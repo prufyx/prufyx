@@ -14,12 +14,14 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/strictjson"
 )
 
-// While the renewal switch is on, the factory automation may still add new
-// knowledge: it renews nothing. An addition is admitted only when it is
-// re-derived, is the factory's alone, and is new: a rule whose ID no pack of
-// the base holds, or a line attestation or served list whose record ID never
-// appeared in any commit reachable from the base, so that removing a record in
-// one change and adding it again in the next does not renew it.
+// While the renewal switch is on, the factory automation renews nothing: a
+// renewal is the renewal automation's alone. Everything else it may do before
+// the switch it may do after it, on the proof any change needs. What it adds
+// must be new: an addition is admitted only when it is re-derived, is the
+// factory's alone, and is a rule whose ID no pack of the base holds, or a line
+// attestation or served list whose record ID never appeared in any commit
+// reachable from the base, so that removing a record in one change and adding
+// it again in the next does not renew it.
 
 // HistoryContext names the repository that holds the base's history.
 type HistoryContext struct {
@@ -47,19 +49,35 @@ func factoryAlone(opts Options, state renewalState) string {
 	return ""
 }
 
-// factoryAdditionRefusal says why a loosening change of the factory automation
-// is not an admitted addition, or "".
-func factoryAdditionRefusal(c *Change, cls *Classification, opts Options, state renewalState, history func() (map[string]bool, error)) string {
+// factoryChangeRefusal says why a loosening change of the factory automation
+// is refused while the renewal switch is on, or "".
+//
+// The switch routes renewals only. A change the factory automation may make
+// before the switch it may make after it, on the proof any change needs. Three
+// kinds are looked at here: an addition, which must be new and re-derived; a
+// change of an existing rule, line attestation or served list, which must say
+// something else than the base (factoryRenewalRefusal); and the pack member an
+// onboarding batch admitted, which moves with a batch signed and checked as
+// before the switch. Anything else is refused as it was.
+func factoryChangeRefusal(c *Change, cls *Classification, opts Options, state renewalState, history func() (map[string]bool, error)) string {
 	if why := factoryAlone(opts, state); why != "" {
 		return why
 	}
 	rule := c.Section == "" && c.Member == "" && c.base == nil && c.head != nil && !c.isSupersede()
 	listed := (c.Section == sectionAttestations || c.Section == sectionServed) && c.rbase == nil && c.rhead != nil
+	existing := (c.Section == "" && c.Member == "" && c.base != nil && c.head != nil) ||
+		((c.Section == sectionAttestations || c.Section == sectionServed) && c.rbase != nil && c.rhead != nil)
 	switch {
-	case !rule && !listed:
-		return "it may only add a new rule, line attestation or served list"
-	case !c.OK || c.Proof != ProofRederived:
-		return "its additions are admitted only when re-derived"
+	case rule, listed:
+		if !c.OK || c.Proof != ProofRederived {
+			return "its additions are admitted only when re-derived"
+		}
+	case existing:
+		return factoryRenewalRefusal(c)
+	case c.Member != "" && c.OK && c.Proof == ProofOnboarding:
+		return ""
+	default:
+		return "it may only add a new rule, line attestation or served list, or change an existing one otherwise than by a renewal"
 	}
 	if rule {
 		for _, pack := range cls.base {
@@ -77,6 +95,33 @@ func factoryAdditionRefusal(c *Change, cls *Classification, opts Options, state 
 		return "this record appeared in the base history: it was removed, and adding it again would renew it"
 	}
 	return ""
+}
+
+// factoryRenewalRefusal says why a change of an existing rule, line attestation
+// or served list is refused to the factory automation, or "". It must be a
+// mechanical record in force on both sides under one extractor, and it must
+// say something else than the base: a change that differs in its times and,
+// under a new build of the extractor, in the extractor's build, and in nothing
+// else, is a renewal. It is one whether or not a class admits it and whether
+// the base is still in force or lapsed, so the class and clock checks of
+// renewalClassOf do not apply here.
+func factoryRenewalRefusal(c *Change) string {
+	s, why := renewalShapeOf(c)
+	if why != "" {
+		return why
+	}
+	fields := []string{"derivedAt", "reviewedAt", "validUntil"}
+	newBuild := s.extractor[0].Version != s.extractor[1].Version || s.extractor[0].CodeDigest != s.extractor[1].CodeDigest
+	if newBuild {
+		fields = append(fields, "extractor")
+	}
+	if !s.same(fields) {
+		return ""
+	}
+	if newBuild {
+		return "it renews nothing while the renewal switch is on: only the times of an existing record and its extractor's build differ from the base"
+	}
+	return "it renews nothing while the renewal switch is on: only the times of an existing record differ from the base"
 }
 
 // recordHistory returns the ID of every line attestation and served list any

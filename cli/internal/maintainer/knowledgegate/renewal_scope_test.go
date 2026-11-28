@@ -151,6 +151,108 @@ func TestRenewalFactoryAdditionRefusals(t *testing.T) {
 	}
 }
 
+// movedAttestationTrees returns a base whose line 90.1 attestation is what an
+// earlier export stored: derived three days ago under the gate's build, and
+// citing the removal where it lay before the upstream moved it. The head holds
+// what the extractor derives now. Nothing else differs.
+func movedAttestationTrees(t *testing.T) (Tree, Tree) {
+	t.Helper()
+	base, head := crdAttestedTrees(t, func(b map[string]any, _ []map[string]any) []map[string]any {
+		return []map[string]any{b}
+	})
+	editPack(t, base, cncfRulesPath, func(p *packDoc) {
+		var records []map[string]any
+		if err := json.Unmarshal(p.fields["lineAttestations"], &records); err != nil || len(records) != 1 {
+			t.Fatalf("the base holds %d attestations: %v", len(records), err)
+		}
+		ev := records[0]["evidence"].(map[string]any)
+		at := gateNow.Add(-72 * time.Hour)
+		ev["derivedAt"] = at.Format(time.RFC3339)
+		ev["reviewedAt"] = at.Format(time.RFC3339)
+		ev["validUntil"] = at.Add(30 * 24 * time.Hour).Format(time.RFC3339)
+		first := ev["sources"].([]any)[0].(map[string]any)
+		end, ok := first["endLine"].(float64)
+		if !ok {
+			t.Fatalf("the first cited span ends at %v", first["endLine"])
+		}
+		first["endLine"] = end + 1
+		raw, err := json.Marshal(records)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.fields["lineAttestations"] = raw
+	})
+	return base, head
+}
+
+// With the switch on, an ordinary export of the factory automation passes as
+// it does with the switch off: a line attestation that says something else
+// than the base's, because the upstream moved, is no renewal and keeps its
+// re-derivation proof. The same change is refused from the renewal
+// automation, which only renews.
+func TestRenewalFactoryOrdinaryExportPasses(t *testing.T) {
+	t.Parallel()
+	base, head := movedAttestationTrees(t)
+	shared := newRenewalFixture(t, base, head)
+	for name, prepare := range map[string]func(t *testing.T, f renewalFixture){
+		"switch off": func(*testing.T, renewalFixture) {},
+		"switch on":  func(t *testing.T, f renewalFixture) { f.on(t) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := shared.clone(t)
+			prepare(t, f)
+			r := renewalRun(t, f, testFactoryLogin, nil)
+			requireRenewed(t, r)
+			if len(r.Changes) != 1 {
+				t.Fatalf("changes: %+v", r.Changes)
+			}
+			c := change(t, r, crdAttestationID("90.1"))
+			if !c.OK || c.Proof != ProofRederived || c.rbase == nil || !containsKind(c.Kinds, KindRepin) {
+				t.Fatalf("the updated attestation: %+v", c)
+			}
+		})
+	}
+	shared.on(t)
+	requireRenewalRefused(t, renewalRun(t, shared, testRenewLogin, nil), "in no approved renewal class")
+}
+
+// With the switch on, an onboarding batch the factory automation proposes
+// passes as it does with the switch off: the batch is signed and checked as
+// before, and the pack member it moves is no renewal.
+func TestRenewalFactoryOnboardingBatchPasses(t *testing.T) {
+	t.Parallel()
+	ob := newOnboardingFixture(t)
+	ob.sign(t, ob.record(t))
+	for _, tr := range []Tree{ob.base, ob.head} {
+		for rel, content := range pinnedCode {
+			setFile(t, tr, rel, content)
+		}
+		writePins(t, tr)
+	}
+	shared := renewalFixture{base: ob.base, head: ob.head, key: ob.key}
+	run := func(t *testing.T, f renewalFixture) *Report {
+		t.Helper()
+		return renewalRun(t, f, testFactoryLogin, func(o *Options) { o.Source = ob.src })
+	}
+	for name, prepare := range map[string]func(t *testing.T, f renewalFixture){
+		"switch off": func(*testing.T, renewalFixture) {},
+		"switch on":  func(t *testing.T, f renewalFixture) { f.on(t) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := shared.clone(t)
+			prepare(t, f)
+			r := run(t, f)
+			requireRenewed(t, r)
+			if c, ok := check(r, CheckOnboarding); !ok || !c.OK {
+				t.Fatalf("onboarding check %+v", c)
+			}
+			if len(r.Changes) != 1 || !r.Changes[0].OK || r.Changes[0].Proof != ProofOnboarding {
+				t.Fatalf("changes: %+v", r.Changes)
+			}
+		})
+	}
+}
+
 // A history that cannot be read completely admits no record.
 func TestRenewalRecordHistoryFailsClosed(t *testing.T) {
 	t.Parallel()
@@ -204,16 +306,40 @@ func TestRenewalRecordHistoryFailsClosed(t *testing.T) {
 	})
 }
 
-// Apart from adding new knowledge, the factory automation loosens nothing
-// while the switch is on: no reactivation, later expiry, change or removal.
-func TestRenewalFactoryChangesNothingExisting(t *testing.T) {
+// While the switch is on the factory automation renews nothing: a renewal of
+// a record in force or of a lapsed one, under the same build or a new one, is
+// refused. Each is still the renewal automation's (a person's, where it is in
+// no class) and, before the switch, the factory automation's own.
+func TestRenewalFactoryRenewsNothing(t *testing.T) {
 	t.Parallel()
+	const renews = "renews nothing while the renewal switch is on"
+	for name, tc := range map[string]struct {
+		trees func(t *testing.T) (Tree, Tree)
+		who   string
+	}{
+		"later validUntil":      {timeOnlyTrees, testRenewLogin},
+		"lapsed record":         {func(t *testing.T) (Tree, Tree) { return storedRuleTimes(t, gateNow.Add(-40*24*time.Hour)) }, testRenewLogin},
+		"new build attestation": {func(t *testing.T) (Tree, Tree) { return renewalTrees(t, nil) }, testRenewLogin},
+		"new build rules":       {func(t *testing.T) (Tree, Tree) { return ruleRenewalTrees(t, nil) }, testPerson},
+	} {
+		t.Run(name, func(t *testing.T) {
+			base, head := tc.trees(t)
+			f := newRenewalFixture(t, base, head)
+			off := f.clone(t)
+			off.bothFile(t, RenewalSwitchPath, offSwitch)
+			f.on(t)
+			requireRenewalRefused(t, renewalRun(t, f.clone(t), testFactoryLogin, nil), renews)
+			requireRenewed(t, renewalRun(t, f.clone(t), tc.who, nil))
+			requireRenewed(t, renewalRun(t, off, testFactoryLogin, nil))
+		})
+	}
+	// What is neither an addition nor an ordinary change is refused as before.
 	const only = "may only add a new rule"
-	for name, trees := range map[string]func(t *testing.T) (Tree, Tree){
-		"later validUntil":      timeOnlyTrees,
-		"new build rules":       func(t *testing.T) (Tree, Tree) { return ruleRenewalTrees(t, nil) },
-		"new build attestation": func(t *testing.T) (Tree, Tree) { return renewalTrees(t, nil) },
-		"reactivation": func(t *testing.T) (Tree, Tree) {
+	for name, tc := range map[string]struct {
+		trees func(t *testing.T) (Tree, Tree)
+		want  string
+	}{
+		"reactivation": {func(t *testing.T) (Tree, Tree) {
 			base, head := timeOnlyTrees(t)
 			editPack(t, base, cncfRulesPath, func(p *packDoc) {
 				for _, e := range p.entries {
@@ -223,8 +349,8 @@ func TestRenewalFactoryChangesNothingExisting(t *testing.T) {
 				}
 			})
 			return base, head
-		},
-		"removal of a rule": func(t *testing.T) (Tree, Tree) {
+		}, "not active on both sides"},
+		"removal of a rule": {func(t *testing.T) (Tree, Tree) {
 			base, head := trees(t)
 			id := readPack(t, head, cncfRulesPath).activeReviewed()[0]
 			editPack(t, head, cncfRulesPath, func(p *packDoc) {
@@ -237,14 +363,13 @@ func TestRenewalFactoryChangesNothingExisting(t *testing.T) {
 				p.entries = kept
 			})
 			return base, head
-		},
+		}, only},
 	} {
 		t.Run(name, func(t *testing.T) {
-			base, head := trees(t)
+			base, head := tc.trees(t)
 			f := newRenewalFixture(t, base, head)
 			f.on(t)
-			history := historyRepo(t, f.base)
-			requireRenewalRefused(t, renewalRun(t, f, testFactoryLogin, func(o *Options) { o.History = history }), only)
+			requireRenewalRefused(t, renewalRun(t, f, testFactoryLogin, nil), tc.want)
 		})
 	}
 }

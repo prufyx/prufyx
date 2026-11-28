@@ -23,7 +23,8 @@ import (
 // on, it cannot be turned off, and the gate refuses every loosening change of
 // any automated or unidentified producer, except renewals of the renewal
 // automation the switch names under an owner signed approval that binds the
-// pinned code (renewal_pins.go), the renewal classes and an expiry.
+// pinned code (renewal_pins.go), the renewal classes and an expiry, and the
+// factory automation's changes that are no renewals (renewal_additions.go).
 //
 // Both files are read from the base tree only, so a change is never judged by
 // its own approval. Nothing here admits a change: every change still needs the

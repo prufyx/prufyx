@@ -58,7 +58,7 @@ embedding them are not pinned.
 
 | Producer of a loosening change | Result |
 |---|---|
-| The factory automation: author and sender its own, every commit its own and verified, the list ending at the checked commit | only a new, re-derived rule, line attestation or served list (below) |
+| The factory automation: author and sender its own, every commit its own and verified, the list ending at the checked commit | as before the switch, except that it renews nothing (below) |
 | The factory automation mixed with a person or an unidentified commit | refused |
 | Another `[bot]` account, or a producer whose author, sender or commits cannot be identified | refused, whatever the change is |
 | The renewal automation: author, sender and every commit its own, every commit verified, the list ending at the checked commit | only a renewal, and only with a usable approval, a re-derived proof and an approved class |
@@ -68,23 +68,32 @@ embedding them are not pinned.
 Tightening changes (a withdrawal, an earlier expiry, a removed line attestation
 or served list) are not affected.
 
-### What the factory automation may still add
+### What the factory automation may add, and what it may not renew
 
-Every addition also needs the proof any change needs, and the proof must be
-re-derivation.
+The switch routes renewals only. Everything the factory automation may do
+before the switch it may do after it, on the proof any change needs, except
+what this section refuses.
 
-- A rule whose ID no pack of the base holds.
-- A line attestation or served list whose record ID never appeared in any commit
-  reachable from the base. The gate reads this from the history of the rule
-  pack at its present path (`--history-git-dir`, `--history-base`). A record
-  that was removed in one change therefore cannot be added again in a later one.
-  Without that history, or when it is shallow, does not match the base tree or
-  holds a version that cannot be read, no record is admitted.
+- An addition must be re-derived and new: a rule whose ID no pack of the base
+  holds, or a line attestation or served list whose record ID never appeared
+  in any commit reachable from the base. The gate reads this from the history
+  of the rule pack at its present path (`--history-git-dir`,
+  `--history-base`). A record that was removed in one change therefore cannot
+  be added again in a later one. Without that history, or when it is shallow,
+  does not match the base tree or holds a version that cannot be read, no
+  record is admitted.
+- A change of an existing mechanical record that differs from the base in its
+  times and in nothing else, under the same extractor build or under a new
+  one, is a renewal, and the factory automation makes none: whether the record
+  is still in force or lapsed, and whether a class admits the change or not.
+- Anything else that is not a renewal passes as before the switch: an existing
+  line attestation that lists a new rule or cites a moved span, a re-pinned
+  rule, and the pack member an onboarding batch moves with it.
 
-Everything else is refused: renewals, reactivations, any change of an existing
-rule or record (an existing line attestation that has to list a new rule
-included), removals of rules, reviewed additions and changes of other pack
-members. A person has to propose those.
+Still refused: reactivations, changes of a record that is not mechanical and
+in force on both sides under one extractor, removals of rules, reviewed
+additions, changes of other pack members and of other record sections. A
+person has to propose those.
 
 ### Renewal classes
 
