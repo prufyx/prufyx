@@ -27,6 +27,7 @@ const usage = `usage:
 	prufyx-maintainer gate prepare-onboarding-metadata --git-dir DIR --base SHA --head SHA
   prufyx-maintainer gate export   --git-dir DIR --commit SHA --out DIR
   prufyx-maintainer gate classify --base DIR --head DIR [--json]
+  prufyx-maintainer gate renewal-pins --tree DIR [--out FILE]
   prufyx-maintainer gate daily-count --git-dir DIR --commits FILE [--bot-login LOGIN]
   prufyx-maintainer gate queue-context --repo OWNER/NAME --ref REF --run-sha SHA --head-ref REF --head-sha SHA
                                   --base-ref REF --base-sha SHA --git-dir DIR --pr-json FILE --out FILE
@@ -66,6 +67,8 @@ func mainWith(args []string, getenv func(string) string, stdout, stderr io.Write
 		code, err = cmdExport(args[1:])
 	case "classify":
 		code, err = cmdClassify(args[1:], layout, stdout)
+	case "renewal-pins":
+		code, err = cmdRenewalPins(args[1:], stdout)
 	case "daily-count":
 		code, err = cmdDailyCount(args[1:], layout, stdout)
 	case "limits":
@@ -679,6 +682,45 @@ func (m monitorFlags) apply(o *Options) {
 		n := m.dailyCount
 		o.DailyLoosening = &n
 	}
+}
+
+// cmdRenewalPins writes the pins file of a tree (or prints it) and, when it
+// writes, prints its digest. It signs nothing.
+func cmdRenewalPins(args []string, stdout io.Writer) (int, error) {
+	var tree, out string
+	f := flag.NewFlagSet("gate renewal-pins", flag.ContinueOnError)
+	f.SetOutput(io.Discard)
+	f.StringVar(&tree, "tree", "", "exported tree of the commit whose files are pinned")
+	f.StringVar(&out, "out", "", "write the pins file here (it must not exist)")
+	if err := parse(f, args); err != nil {
+		return 2, err
+	}
+	if tree == "" {
+		return 2, errors.New("--tree is required\n" + usage)
+	}
+	raw, err := RenderRenewalPins(Tree{Root: tree})
+	if err != nil {
+		return 2, err
+	}
+	if out == "" {
+		if _, err := stdout.Write(raw); err != nil {
+			return 2, err
+		}
+		return 0, nil
+	}
+	file, err := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return 2, err
+	}
+	_, err = file.Write(raw)
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return 2, err
+	}
+	fmt.Fprintln(stdout, RenewalPinsDigest(raw))
+	return 0, nil
 }
 
 func cmdDailyCount(args []string, layout Layout, stdout io.Writer) (int, error) {

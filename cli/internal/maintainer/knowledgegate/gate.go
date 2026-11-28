@@ -83,6 +83,9 @@ type Options struct {
 	// (sha256 of the file without its trailing newline). Without it no
 	// approval is accepted.
 	ApprovalKeysDigest string
+	// automation holds the further automation identities the base's renewal
+	// switch and approval name (renewal_approval.go); Verify sets it.
+	automation []string
 	// RerunWorklist is the worklist this job's own evidence repin run
 	// produced, required to admit a reattestation statement.
 	RerunWorklist []byte
@@ -464,6 +467,11 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 		return approvalKeys, approvalKeysErr
 	}
 
+	// What the base says about renewals, read before any check that asks
+	// whether a change is automated.
+	renewal := loadRenewalState(opts.Base, ownerLogins(opts, loadKeys))
+	opts.automation = append(append([]string{}, renewal.factory...), renewal.renewal...)
+
 	// The extractor run a reviewed line attestation is cross-checked
 	// against, made once per fact family and component at the gate's
 	// clock.
@@ -654,6 +662,10 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 	r.budgetCheck(opts)
 	r.shardStaleCheck(opts)
 	r.limitChecks(cls, opts)
+	// After every admission: the renewal checks only refuse what the other
+	// checks admitted.
+	r.renewalCheck(cls, opts, renewal, loadKeys)
+	r.renewalControlCheck(opts, renewal, loadKeys)
 	r.finish(true)
 	r.autoMerge(opts)
 	r.admitOnboarding(ctx, opts)

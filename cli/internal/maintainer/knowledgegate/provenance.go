@@ -126,7 +126,8 @@ func shortSHA(s string) string {
 // change: its author or the event sender is the automation account, or
 // the author is unknown.
 func botChange(opts Options) bool {
-	return opts.Author == "" || opts.Author == opts.BotLogin || opts.Sender == opts.BotLogin
+	return opts.Author == "" || opts.Author == opts.BotLogin || opts.Sender == opts.BotLogin ||
+		foldIn(opts.Author, opts.automation) || foldIn(opts.Sender, opts.automation)
 }
 
 // pinnedDigest is the digest a repository variable pins a trust file by:
