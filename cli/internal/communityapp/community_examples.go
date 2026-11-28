@@ -409,60 +409,52 @@ func (r runtime) runKyvernoLatestExample() (communityExampleResult, error) {
 	defer os.RemoveAll(work)
 	blocked := []byte(`{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"synthetic-private"},"spec":{"template":{"spec":{"containers":[{"name":"selected","image":"private.example/opaque","command":["reports-controller"],"args":["--reportsChunkSize=16"]}]}}}}`)
 	clean := []byte(strings.Replace(string(blocked), `,"args":["--reportsChunkSize=16"]`, "", 1))
-	// From 1.14.5 and 1.15.3 the hop to 1.19.1 also crosses the boundary of
-	// a custom-resource version-removal rule when the embedded knowledge
-	// holds one (Kyverno UpdateRequest v1beta1, removed at 1.16). The native
-	// route supplies no custom-resource version set, so that rule's claim is
-	// UNKNOWN beside the reviewed rule's, and the clean witness honestly
-	// exits 11 there instead of 0.
+	// Every Kyverno rule these hops select is withdrawn: the upstream upgrade
+	// guide does not support a direct upgrade from previous versions
+	// installed with the YAML manifests, and no input declares the install
+	// method. The route still derives the flag fact, but each witness gets
+	// one UNKNOWN claim per selected rule, RULE_EVIDENCE_WITHDRAWN, and exits
+	// 11. From 1.14.5 and 1.15.3 the hop to 1.19.1 also crosses the boundary
+	// of the withdrawn UpdateRequest rule, whose claim is UNKNOWN alike.
+	witnesses := []struct {
+		name, distribution string
+		raw                []byte
+	}{
+		{"removed flag present", "official_upstream", blocked},
+		{"removed flag absent", "official_upstream", clean},
+		{"custom distribution", "custom_build", clean},
+	}
 	cleanExits := map[string]int{}
-	cleanExit := ExitOK
 	for _, from := range []string{"1.14.5", "1.15.3", "1.16.4", "1.17.2", "1.18.2"} {
-		blockedCode, blockedReport, err := r.prepareKyvernoThenCheck(work, from, "1.19.1", "official_upstream", blocked)
-		if _, ok := kyvernoLatestClaims(blockedReport, "BLOCKED"); err != nil || blockedCode != ExitBlocked || !ok {
-			return communityExampleResult{}, fmt.Errorf("Kyverno %s target-only witness did not produce scoped BLOCKED", from)
-		}
-		cleanCode, cleanReport, err := r.prepareKyvernoThenCheck(work, from, "1.19.1", "official_upstream", clean)
-		crossed, ok := kyvernoLatestClaims(cleanReport, "PASS")
-		want := ExitOK
-		if crossed > 0 {
-			want = ExitUnknown
-		}
-		if err != nil || !ok || cleanCode != want {
-			return communityExampleResult{}, fmt.Errorf("Kyverno %s corrected witness did not produce scoped PASS", from)
-		}
-		cleanExits[from] = cleanCode
-		if cleanCode != ExitOK {
-			cleanExit = cleanCode
-		}
-		unknownCode, unknownReport, err := r.prepareKyvernoThenCheck(work, from, "1.19.1", "custom_build", clean)
-		if _, ok := kyvernoLatestClaims(unknownReport, "UNKNOWN"); err != nil || unknownCode != ExitUnknown || !ok {
-			return communityExampleResult{}, fmt.Errorf("Kyverno %s custom distribution did not produce scoped UNKNOWN", from)
+		for _, witness := range witnesses {
+			code, report, err := r.prepareKyvernoThenCheck(work, from, "1.19.1", witness.distribution, witness.raw)
+			if _, ok := kyvernoLatestClaims(report); err != nil || code != ExitUnknown || !ok {
+				return communityExampleResult{}, fmt.Errorf("Kyverno %s witness (%s) did not produce scoped UNKNOWN", from, witness.name)
+			}
+			cleanExits[from] = code
 		}
 	}
-	return communityExampleResult{Example: "cncf-kyverno-latest", BlockedExit: ExitBlocked, CleanExit: cleanExit, UnknownExit: ExitUnknown, Aggregate: "UNKNOWN", NetworkUsed: false, ClusterUsed: false, PrivateRetained: false, RuntimeObserved: false, ProcessExecuted: false, ScopedClaimOnly: true, CleanExitsByOrigin: cleanExits}, nil
+	return communityExampleResult{Example: "cncf-kyverno-latest", BlockedExit: ExitUnknown, CleanExit: ExitUnknown, UnknownExit: ExitUnknown, Aggregate: "UNKNOWN", NetworkUsed: false, ClusterUsed: false, PrivateRetained: false, RuntimeObserved: false, ProcessExecuted: false, ScopedClaimOnly: true, CleanExitsByOrigin: cleanExits}, nil
 }
 
 // kyvernoLatestClaims reports whether a Kyverno latest-origin report holds
-// exactly one claim that reads no custom-resource version set, with status
-// want, and otherwise only claims that read one and are UNKNOWN; it returns
-// how many of the latter the report holds.
-func kyvernoLatestClaims(report map[string]any, want string) (int, bool) {
+// exactly one claim that reads no custom-resource version set and otherwise
+// only claims that read one, every claim UNKNOWN with RULE_EVIDENCE_WITHDRAWN;
+// it returns how many of the latter the report holds.
+func kyvernoLatestClaims(report map[string]any) (int, bool) {
 	check, _ := report["check"].(map[string]any)
 	claims, _ := check["claims"].([]any)
 	reviewed, crossed := 0, 0
 	for _, value := range claims {
 		claim, _ := value.(map[string]any)
 		status, _ := claim["status"].(string)
+		reason, _ := claim["reasonCode"].(string)
+		if status != "UNKNOWN" || reason != "RULE_EVIDENCE_WITHDRAWN" {
+			return 0, false
+		}
 		if readsCustomResourceSet(claim) {
-			if status != "UNKNOWN" {
-				return 0, false
-			}
 			crossed++
 			continue
-		}
-		if status != want {
-			return 0, false
 		}
 		reviewed++
 	}
