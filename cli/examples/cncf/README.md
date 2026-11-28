@@ -430,9 +430,11 @@ prufyx check cncf --project kyverno --input kyverno-input.json \
   --now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --format json
 ```
 
-While its source review is current, this synthetic example returns scoped
-`BLOCKED` and exit `10`: the proposed invocation still contains the removed
-`--reportsChunkSize` flag. The whole-upgrade assessment remains `UNKNOWN`.
+This check returns `UNKNOWN` with exit `11` for every declaration: the rule
+for the `1.12.5` to `1.13.0` pair is withdrawn, because the upstream upgrade
+guide does not support a direct upgrade from previous versions installed with
+the YAML manifests and no input declares the install method. The whole-upgrade
+assessment remains `UNKNOWN`.
 Preparation exit `0` means `PREPARED`; exit `11`
 means unresolved preparation, while still emitting a minimized `missing` or
 `unsupported` fact in `--format input`. Invalid input returns `2`, and an
