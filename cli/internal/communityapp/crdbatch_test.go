@@ -36,6 +36,15 @@ func batchRuleIDs(project string) []string {
 	return ids
 }
 
+// passExit is the exit of a JSON report whose reviewed claims pass and
+// whose batch claims are batchIDs: 0 without batch claims, 11 with them.
+func passExit(batchIDs []string) int {
+	if len(batchIDs) == 0 {
+		return ExitOK
+	}
+	return ExitUnknown
+}
+
 // batchBeforeReview is the reason of a batch claim at an evaluation time
 // before the batch rule's review; batchAfterReview are its reasons at or
 // after the review: the native routes do not supply the custom-resource
