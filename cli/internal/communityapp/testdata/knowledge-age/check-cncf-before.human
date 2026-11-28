@@ -1,16 +1,16 @@
-BLOCKED  1 must fix · 0 undecided     kyverno 1.12.5 -> 1.13.0, 1 reviewed rule
+BLOCKED  1 must fix · 0 undecided     opa 1.15.2 -> 1.20.2, 1 reviewed rule
 input authority: OPERATOR_DECLARED_MINIMIZED
 
 MUST FIX (1)
-  Kyverno reportsChunkSize removal only for an explicitly declared official upstream reports-controller invocation; image provenance, wrappers, other command surfaces, controller behavior, and whole-upgrade compatibility are unverified
-    source: golang/go/src/flag/flag.go @ 000000000000, lines 0-0, sha256:000000000000
-    source: kyverno/kyverno/cmd/internal/flag.go @ 000000000000, lines 0-0, sha256:000000000000
-    source: kyverno/kyverno/Makefile @ 000000000000, lines 0-0, sha256:000000000000
-    +4 more sources, see --format json
-    fix: For the declared official upstream bare reports-controller surface, remove reportsChunkSize from literal proposed arguments. Otherwise supply an explicit supported surface declaration or keep the result UNKNOWN; review reporting behavior separately.
+  Target-only OPA 1.20.2 producer-mode constraint when explicitly declared v0 consumers remain and relevant modules do not use the rego.v1 import alternative
+    source: open-policy-agent/opa/v1/version/version.go @ 000000000000, lines 0-0, sha256:000000000000
+    source: open-policy-agent/opa/cmd/build.go @ 000000000000, lines 0-0, sha256:000000000000
+    source: open-policy-agent/opa/cmd/build.go @ 000000000000, lines 0-0, sha256:000000000000
+    +5 more sources, see --format json
+    fix: Enable the effective OPA build producer --v0-compatible mode for the declared v0-consumer scenario, or review and declare the rego.v1 import alternative; independently verify policy and bundle compatibility.
 
 Whole upgrade: not proven. This report evaluated only 1 reviewed rule.
 next action: review each scoped claim; whole-upgrade behavior and runtime evidence remain unverified
-7 cited upstream sources (show with -v). Knowledge: embedded cncf-0000-00-00.0. No network used.
+8 cited upstream sources (show with -v). Knowledge: embedded cncf-0000-00-00.0. No network used.
 
 exit 10
