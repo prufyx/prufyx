@@ -30,7 +30,7 @@ func TestPerProjectStoreEvaluatesLikeSingleTarget(t *testing.T) {
 	// Each legacy store is bounded to the project it evaluates. Full source
 	// coverage is independently checked by the project export census.
 	singleStores := map[string]string{}
-	for _, project := range []string{"kyverno", "helm"} {
+	for _, project := range []string{"opa", "helm"} {
 		single, err := knowledgefixture.EmbeddedProjectBundle(project, "5")
 		if err != nil {
 			t.Fatal(err)
@@ -68,7 +68,7 @@ func TestPerProjectStoreEvaluatesLikeSingleTarget(t *testing.T) {
 	for _, tc := range []struct {
 		project string
 		input   []byte
-	}{{"kyverno", []byte(kyvernoInputTrue)}, {"kyverno", []byte(kyvernoInputFalse)}, {"kyverno", empty}, {"helm", empty}} {
+	}{{"opa", []byte(opaInputBlocked)}, {"opa", []byte(opaInputPass)}, {"opa", empty}, {"helm", empty}} {
 		a, err := cncfknowledge.EvaluateCurrent(cncfknowledge.Request{Selection: knowledge.SelectionRequest{StoreRoot: singleStores[tc.project]}, Project: tc.project, Input: tc.input, InputDigest: digest(tc.input)})
 		if err != nil {
 			t.Fatal(err)
@@ -87,8 +87,8 @@ func TestPerProjectStoreEvaluatesLikeSingleTarget(t *testing.T) {
 			t.Fatalf("%s: binding=%+v knowledge=%+v", tc.project, binding, b.Knowledge)
 		}
 	}
-	if report, err := cncfknowledge.EvaluateCurrent(cncfknowledge.Request{Selection: knowledge.SelectionRequest{StoreRoot: splitStore}, Project: "kyverno", Input: []byte(kyvernoInputTrue)}); err != nil || len(report.Check.Check.Claims) == 0 {
-		t.Fatalf("kyverno claims missing from per-project store: %+v err=%v", report.Check.Check.Claims, err)
+	if report, err := cncfknowledge.EvaluateCurrent(cncfknowledge.Request{Selection: knowledge.SelectionRequest{StoreRoot: splitStore}, Project: "opa", Input: []byte(opaInputBlocked)}); err != nil || len(report.Check.Check.Claims) == 0 {
+		t.Fatalf("opa claims missing from per-project store: %+v err=%v", report.Check.Check.Claims, err)
 	}
 
 	absent := cncfknowledge.Request{Selection: knowledge.SelectionRequest{StoreRoot: splitStore}, Project: "visual-studio-code-kubernetes-tools", Input: empty, InputDigest: digest(empty)}
@@ -101,7 +101,7 @@ func TestPerProjectStoreEvaluatesLikeSingleTarget(t *testing.T) {
 	}
 
 	// Historical replay pins the index identities from the report.
-	current := cncfknowledge.Request{Selection: knowledge.SelectionRequest{StoreRoot: splitStore}, Project: "kyverno", Input: []byte(kyvernoInputTrue), InputDigest: digest([]byte(kyvernoInputTrue))}
+	current := cncfknowledge.Request{Selection: knowledge.SelectionRequest{StoreRoot: splitStore}, Project: "opa", Input: []byte(opaInputBlocked), InputDigest: digest([]byte(opaInputBlocked))}
 	original, err := cncfknowledge.EvaluateCurrent(current)
 	if err != nil {
 		t.Fatal(err)

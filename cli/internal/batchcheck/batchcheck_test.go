@@ -43,6 +43,18 @@ func boolFact(id string, value bool) map[string]any {
 	return map[string]any{"id": id, "state": "declared", "boolValue": value}
 }
 
+// opaProposal is the canonical OPA 1.15.2 to 1.20.2 declaration of the signed
+// knowledge tests: v0 consumers remain, no module imports rego.v1, and the
+// producer's --v0-compatible mode on or off. The synthetic knowledge fixture
+// seeds its rule from the same reviewed pair.
+func opaProposal(producerV0Compatible bool) map[string]any {
+	return canonical("pkg:github/open-policy-agent/opa", "1.15.2", "1.20.2", []any{}, []any{
+		boolFact("component.opa.modules_use_rego_v1_import", false),
+		boolFact("component.opa.producer_v0_compatible", producerV0Compatible),
+		boolFact("component.opa.v0_consumers_remain", true),
+	})
+}
+
 func TestEvaluateMixedOutcomesAndDeterministicPrecedence(t *testing.T) {
 	root := t.TempDir()
 	thanos := writeBatchFile(t, filepath.Join(root, "thanos.json"), canonical("pkg:github/thanos-io/thanos", "0.41.0", "0.42.0", []any{}, []any{boolFact("component.thanos.removed_subcommand_flags_present", false)}))
@@ -77,12 +89,8 @@ func TestEvaluateMixedOutcomesAndDeterministicPrecedence(t *testing.T) {
 	// a synthetic signed rule pack reviewed two hours after the clock is always
 	// named as not yet reviewed.
 	synthetic := makeSignedBatchFixtureAt(t, true, time.Now().UTC().Truncate(time.Second).Add(2*time.Hour), time.Now().UTC().Truncate(time.Second).Add(26*time.Hour))
-	writeBatchFile(t, filepath.Join(root, "kyverno.json"), canonical("pkg:github/kyverno/kyverno", "1.12.5", "1.13.0", []any{}, []any{
-		map[string]any{"id": "component.kyverno.distribution", "state": "declared", "enumValue": "official_upstream"},
-		map[string]any{"id": "component.kyverno.execution_surface", "state": "declared", "enumValue": "reports_controller"},
-		map[string]any{"id": "component.kyverno.reports_chunk_size_flag_present", "state": "declared", "boolValue": false},
-	}))
-	pendingPlan := writeBatchFile(t, filepath.Join(root, "pending-plan.json"), signedKnowledgePlan([]Item{{ID: "pending", Kind: "cncf", Project: "kyverno", From: "1.12.5", To: "1.13.0", InputPath: "kyverno.json"}}))
+	writeBatchFile(t, filepath.Join(root, "opa.json"), opaProposal(true))
+	pendingPlan := writeBatchFile(t, filepath.Join(root, "pending-plan.json"), signedKnowledgePlan([]Item{{ID: "pending", Kind: "cncf", Project: "opa", From: "1.15.2", To: "1.20.2", InputPath: "opa.json"}}))
 	pending, _, err := EvaluateWithStore(pendingPlan, root, synthetic.store)
 	if err != nil || len(pending.Items) != 1 || pending.Items[0].Category != "NOT_YET_REVIEWED" || !reflect.DeepEqual(pending.Items[0].Categories, []string{"NOT_YET_REVIEWED"}) {
 		t.Fatalf("synthetic not-yet-reviewed premise: %+v err=%v", pending, err)
@@ -287,15 +295,10 @@ func signedKnowledgePlan(items []Item) Plan {
 func TestEvaluateWithStoreUsesOneCurrentSnapshotForMixedKnowledge(t *testing.T) {
 	fixture := makeSignedBatchFixture(t, true)
 	root := t.TempDir()
-	kyverno := canonical("pkg:github/kyverno/kyverno", "1.12.5", "1.13.0", []any{}, []any{
-		map[string]any{"id": "component.kyverno.distribution", "state": "declared", "enumValue": "official_upstream"},
-		map[string]any{"id": "component.kyverno.execution_surface", "state": "declared", "enumValue": "reports_controller"},
-		map[string]any{"id": "component.kyverno.reports_chunk_size_flag_present", "state": "declared", "boolValue": true},
-	})
-	writeBatchFile(t, filepath.Join(root, "kyverno.json"), kyverno)
+	writeBatchFile(t, filepath.Join(root, "opa.json"), opaProposal(false))
 	writeBatchFile(t, filepath.Join(root, "loki.json"), canonical("pkg:github/grafana/loki", "2.9.8", "3.0.0", []any{}, []any{boolFact("component.loki.compactor_legacy_shared_store_present", false)}))
 	plan := signedKnowledgePlan([]Item{
-		{ID: "signed-cncf", Kind: "cncf", Project: "kyverno", From: "1.12.5", To: "1.13.0", InputPath: "kyverno.json"},
+		{ID: "signed-cncf", Kind: "cncf", Project: "opa", From: "1.15.2", To: "1.20.2", InputPath: "opa.json"},
 		{ID: "embedded-neutral", Kind: "community_project", Project: "loki", From: "2.9.8", To: "3.0.0", InputPath: "loki.json"},
 	})
 	planPath := writeBatchFile(t, filepath.Join(root, "plan.json"), plan)
@@ -323,12 +326,8 @@ func TestEvaluateWithStoreUsesOneCurrentSnapshotForMixedKnowledge(t *testing.T) 
 func TestEvaluateWithStoreEmptyExternalRulesHaveNoEmbeddedFallback(t *testing.T) {
 	fixture := makeSignedBatchFixture(t, false)
 	root := t.TempDir()
-	writeBatchFile(t, filepath.Join(root, "kyverno.json"), canonical("pkg:github/kyverno/kyverno", "1.12.5", "1.13.0", []any{}, []any{
-		map[string]any{"id": "component.kyverno.distribution", "state": "declared", "enumValue": "official_upstream"},
-		map[string]any{"id": "component.kyverno.execution_surface", "state": "declared", "enumValue": "reports_controller"},
-		map[string]any{"id": "component.kyverno.reports_chunk_size_flag_present", "state": "declared", "boolValue": true},
-	}))
-	planPath := writeBatchFile(t, filepath.Join(root, "plan.json"), signedKnowledgePlan([]Item{{ID: "empty-external", Kind: "cncf", Project: "kyverno", From: "1.12.5", To: "1.13.0", InputPath: "kyverno.json"}}))
+	writeBatchFile(t, filepath.Join(root, "opa.json"), opaProposal(false))
+	planPath := writeBatchFile(t, filepath.Join(root, "plan.json"), signedKnowledgePlan([]Item{{ID: "empty-external", Kind: "cncf", Project: "opa", From: "1.15.2", To: "1.20.2", InputPath: "opa.json"}}))
 	report, exit, err := EvaluateWithStore(planPath, root, fixture.store)
 	if err != nil || exit != 11 || len(report.Items) != 1 || report.Items[0].Category != "UNKNOWN_CLAIM" || report.Items[0].KnowledgeOrigin != "external_signed_local" || !strings.Contains(string(report.Items[0].Report), `"claims":[]`) {
 		t.Fatalf("empty external revision fell back: report=%+v exit=%d err=%v", report, exit, err)
@@ -350,12 +349,8 @@ func TestEvaluateWithStoreDifferentiatesSourceEvidenceTimes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture := makeSignedBatchFixtureAt(t, true, tc.generatedAt, tc.evidenceExpiry)
 			root := t.TempDir()
-			writeBatchFile(t, filepath.Join(root, "kyverno.json"), canonical("pkg:github/kyverno/kyverno", "1.12.5", "1.13.0", []any{}, []any{
-				map[string]any{"id": "component.kyverno.distribution", "state": "declared", "enumValue": "official_upstream"},
-				map[string]any{"id": "component.kyverno.execution_surface", "state": "declared", "enumValue": "reports_controller"},
-				map[string]any{"id": "component.kyverno.reports_chunk_size_flag_present", "state": "declared", "boolValue": false},
-			}))
-			planPath := writeBatchFile(t, filepath.Join(root, "plan.json"), signedKnowledgePlan([]Item{{ID: "source-time", Kind: "cncf", Project: "kyverno", From: "1.12.5", To: "1.13.0", InputPath: "kyverno.json"}}))
+			writeBatchFile(t, filepath.Join(root, "opa.json"), opaProposal(true))
+			planPath := writeBatchFile(t, filepath.Join(root, "plan.json"), signedKnowledgePlan([]Item{{ID: "source-time", Kind: "cncf", Project: "opa", From: "1.15.2", To: "1.20.2", InputPath: "opa.json"}}))
 			report, exit, err := EvaluateWithStore(planPath, root, fixture.store)
 			if err != nil || exit != 11 || len(report.Items) != 1 || report.Items[0].Category != tc.category {
 				t.Fatalf("report=%+v exit=%d err=%v", report, exit, err)
@@ -371,7 +366,7 @@ func TestEvaluateWithStoreDifferentiatesSourceEvidenceTimes(t *testing.T) {
 func TestEvaluateWithStorePreflightsAllFilesBeforeStoreOpen(t *testing.T) {
 	root := t.TempDir()
 	writeBatchFile(t, filepath.Join(root, "bad.json"), map[string]any{"not": "canonical"})
-	planPath := writeBatchFile(t, filepath.Join(root, "plan.json"), signedKnowledgePlan([]Item{{ID: "bad", Kind: "cncf", Project: "kyverno", From: "1.12.5", To: "1.13.0", InputPath: "bad.json"}}))
+	planPath := writeBatchFile(t, filepath.Join(root, "plan.json"), signedKnowledgePlan([]Item{{ID: "bad", Kind: "cncf", Project: "opa", From: "1.15.2", To: "1.20.2", InputPath: "bad.json"}}))
 	opens := 0
 	open := func(knowledge.SelectionRequest, []string) (knowledge.VerifiedRevision, error) {
 		opens++
