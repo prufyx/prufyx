@@ -221,7 +221,7 @@ func (r runtime) runKnowledgeCNCFExample() (communityExampleResult, error) {
 	if err := json.Unmarshal(artifacts.Manifest, &manifest); err != nil || len(manifest.Revisions) < 2 || manifest.PrivateKeysPersisted {
 		return communityExampleResult{}, fmt.Errorf("decode synthetic CNCF knowledge manifest")
 	}
-	input := []byte(`{"schema":"prufyx.io/operator-declared-constraint-input/v1alpha1","authority":"OPERATOR_DECLARED_MINIMIZED","current":{"components":[{"component":"pkg:github/kyverno/kyverno","version":"1.12.5","facts":[]}]},"proposed":{"components":[{"component":"pkg:github/kyverno/kyverno","version":"1.13.0","facts":[{"id":"component.kyverno.distribution","state":"declared","enumValue":"official_upstream"},{"id":"component.kyverno.execution_surface","state":"declared","enumValue":"reports_controller"},{"id":"component.kyverno.reports_chunk_size_flag_present","state":"declared","boolValue":true}]}]}}`)
+	input := []byte(`{"schema":"prufyx.io/operator-declared-constraint-input/v1alpha1","authority":"OPERATOR_DECLARED_MINIMIZED","current":{"components":[{"component":"pkg:github/open-policy-agent/opa","version":"1.15.2","facts":[]}]},"proposed":{"components":[{"component":"pkg:github/open-policy-agent/opa","version":"1.20.2","facts":[{"id":"component.opa.modules_use_rego_v1_import","state":"declared","boolValue":false},{"id":"component.opa.producer_v0_compatible","state":"declared","boolValue":false},{"id":"component.opa.v0_consumers_remain","state":"declared","boolValue":true}]}]}}`)
 	inputPath := filepath.Join(work, "input.json")
 	if err := os.WriteFile(inputPath, input, 0o600); err != nil {
 		return communityExampleResult{}, fmt.Errorf("write private CNCF input: %w", err)
@@ -231,7 +231,7 @@ func (r runtime) runKnowledgeCNCFExample() (communityExampleResult, error) {
 		return communityExampleResult{}, fmt.Errorf("import synthetic CNCF revision one: %w", err)
 	}
 	codeOne, reportOne, err := r.checkSyntheticCNCF(inputPath, store, manifest.Revisions[0], receiptOne, "")
-	if err != nil || codeOne != ExitUnknown || !strings.Contains(reportOne, `"UNKNOWN"`) || strings.Contains(reportOne, "kyverno") && strings.Contains(reportOne, "PRIVATE") {
+	if err != nil || codeOne != ExitUnknown || !strings.Contains(reportOne, `"UNKNOWN"`) || strings.Contains(reportOne, "open-policy-agent") && strings.Contains(reportOne, "PRIVATE") {
 		return communityExampleResult{}, fmt.Errorf("CNCF revision one did not remain UNKNOWN")
 	}
 	reportOnePath := filepath.Join(work, "report-one.json")
@@ -254,7 +254,7 @@ func (r runtime) runKnowledgeCNCFExample() (communityExampleResult, error) {
 }
 
 func (r runtime) checkSyntheticCNCF(input, store string, revision knowledgefixture.Revision, receipt, replay string) (int, string, error) {
-	args := []string{"--project", "kyverno", "--input", input, "--knowledge-db", store, "--knowledge-revision", revision.Revision, "--knowledge-bundle-digest", revision.BundleDigest, "--knowledge-trust-receipt-digest", receipt, "--format", "json"}
+	args := []string{"--project", "opa", "--input", input, "--knowledge-db", store, "--knowledge-revision", revision.Revision, "--knowledge-bundle-digest", revision.BundleDigest, "--knowledge-trust-receipt-digest", receipt, "--format", "json"}
 	if replay != "" {
 		args = append(args, "--input-digest", communityDigest(mustReadExample(input)), "--replay-report", replay)
 	}

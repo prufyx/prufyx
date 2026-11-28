@@ -47,14 +47,10 @@ func TestEvaluateWithPerProjectStoreOpensOnlyPlannedProjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	writeBatchFile(t, filepath.Join(root, "kyverno.json"), canonical("pkg:github/kyverno/kyverno", "1.12.5", "1.13.0", []any{}, []any{
-		map[string]any{"id": "component.kyverno.distribution", "state": "declared", "enumValue": "official_upstream"},
-		map[string]any{"id": "component.kyverno.execution_surface", "state": "declared", "enumValue": "reports_controller"},
-		map[string]any{"id": "component.kyverno.reports_chunk_size_flag_present", "state": "declared", "boolValue": true},
-	}))
+	writeBatchFile(t, filepath.Join(root, "opa.json"), opaProposal(false))
 	writeBatchFile(t, filepath.Join(root, "loki.json"), canonical("pkg:github/grafana/loki", "2.9.8", "3.0.0", []any{}, []any{boolFact("component.loki.compactor_legacy_shared_store_present", false)}))
 	planPath := writeBatchFile(t, filepath.Join(root, "plan.json"), signedKnowledgePlan([]Item{
-		{ID: "signed-cncf", Kind: "cncf", Project: "kyverno", From: "1.12.5", To: "1.13.0", InputPath: "kyverno.json"},
+		{ID: "signed-cncf", Kind: "cncf", Project: "opa", From: "1.15.2", To: "1.20.2", InputPath: "opa.json"},
 		{ID: "embedded-neutral", Kind: "community_project", Project: "loki", From: "2.9.8", To: "3.0.0", InputPath: "loki.json"},
 	}))
 	var requested []string
@@ -63,7 +59,7 @@ func TestEvaluateWithPerProjectStoreOpensOnlyPlannedProjects(t *testing.T) {
 		return knowledge.OpenSelectedCNCF(selection, projects)
 	}
 	report, exit, err := evaluate(planPath, root, time.Time{}, store, currentbundle.OpenDirectoryNoFollow, open)
-	if err != nil || exit != 10 || len(report.Items) != 2 || !reflect.DeepEqual(requested, []string{"kyverno"}) {
+	if err != nil || exit != 10 || len(report.Items) != 2 || !reflect.DeepEqual(requested, []string{"opa"}) {
 		t.Fatalf("report=%+v exit=%d err=%v requested=%v", report, exit, err, requested)
 	}
 	if report.KnowledgeRevision != "3" || report.KnowledgeBundleDigest != receipt.TrustReceipt.TargetDigest || report.Items[0].KnowledgeOrigin != "external_signed_local" {

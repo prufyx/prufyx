@@ -36,13 +36,13 @@ type publishedRelease struct {
 }
 
 const (
-	kyvernoReportsChunkSizeRuleID = "kyverno.reports-chunk-size-removed.1-13"
-	kyvernoInputUnknown           = `{"schema":"prufyx.io/operator-declared-constraint-input/v1alpha1","authority":"OPERATOR_DECLARED_MINIMIZED","current":{"components":[{"component":"pkg:github/kyverno/kyverno","version":"1.12.5","facts":[]}]},"proposed":{"components":[{"component":"pkg:github/kyverno/kyverno","version":"1.13.0","facts":[{"id":"component.kyverno.reports_chunk_size_flag_present","state":"declared","boolValue":false}]}]}}`
+	opaFixtureRuleID = "opa.v0-consumer-producer-option-at-1-20-2-from-1-15-2"
+	opaInputUnknown  = `{"schema":"prufyx.io/operator-declared-constraint-input/v1alpha1","authority":"OPERATOR_DECLARED_MINIMIZED","current":{"components":[{"component":"pkg:github/open-policy-agent/opa","version":"1.15.2","facts":[]}]},"proposed":{"components":[{"component":"pkg:github/open-policy-agent/opa","version":"1.20.2","facts":[{"id":"component.opa.producer_v0_compatible","state":"declared","boolValue":false}]}]}}`
 )
 
-// The review identity of the Kyverno rule follows the shipped rule data, so a
+// The review identity of the OPA rule follows the shipped rule data, so a
 // renewal of the rule does not move this test.
-var kyvernoReportsReviewedAt, kyvernoReportsValidUntil = testclock.RuleEvidence(kyvernoReportsChunkSizeRuleID)
+var opaRuleReviewedAt, opaRuleValidUntil = testclock.RuleEvidence(opaFixtureRuleID)
 
 func TestKnowledgeReleasePlanNonemptyReviewedRuleProducerToAdopter(t *testing.T) {
 	t.Parallel()
@@ -89,12 +89,12 @@ func TestKnowledgeReleasePlanNonemptyReviewedRuleProducerToAdopter(t *testing.T)
 		if admission.Revision != release.revision || admission.Purpose != "operator_provided" || !admission.HasRule || admission.RuleDigest == "" || admission.EvidenceExpiresAt == "" || admission.EngineCapabilityDigest == "" || bundle.BundleDigest() != releaseDigest(release.targetRaw) {
 			t.Fatalf("release %d admission=%+v bundle=%q", index, admission, bundle.BundleDigest())
 		}
-		assertExportedKyvernoReviewIdentity(t, release.targetRaw)
+		assertExportedOPAReviewIdentity(t, release.targetRaw)
 		if index == 0 {
 			// Deterministically exercise future source-evidence expiry on the
 			// unmodified exported bundle. This is a pure rule evaluation, not a
 			// claim about current signed-store or TUF freshness.
-			expired, err := bundle.EvaluateRule("kyverno", kyvernoReportsChunkSizeRuleID, []byte(kyvernoInputUnknown), mustParseReleaseTime(t, kyvernoReportsValidUntil))
+			expired, err := bundle.EvaluateRule("opa", opaFixtureRuleID, []byte(opaInputUnknown), mustParseReleaseTime(t, opaRuleValidUntil))
 			if err != nil || len(expired.Check.Claims) != 1 || expired.Check.Claims[0].Status != "UNKNOWN" || expired.Check.Claims[0].ReasonCode != "RULE_EVIDENCE_STALE" || expired.Check.Claims[0].EvidenceFreshness != "stale" || cncfcheck.ClaimExit(expired) != ExitUnknown {
 				t.Fatalf("explicit expiry evaluation=%+v err=%v", expired, err)
 			}
@@ -153,7 +153,7 @@ func TestKnowledgeReleasePlanNonemptyReviewedRuleProducerToAdopter(t *testing.T)
 		if status.SourceEvidenceFreshness != expectedSourceFreshness {
 			t.Fatalf("release %d source freshness=%q want=%q", index, status.SourceEvidenceFreshness, expectedSourceFreshness)
 		}
-		assertCurrentKyvernoRuleOutcomes(t, dir, store, release, active, mustParseReleaseTime(t, kyvernoReportsValidUntil))
+		assertCurrentOPARuleOutcomes(t, dir, store, release, active, mustParseReleaseTime(t, opaRuleValidUntil))
 	}
 
 	beforeRejectedUpdate := snapshotUpdateTree(t, store)
@@ -188,7 +188,7 @@ func TestKnowledgeReleasePlanNonemptyReviewedRuleProducerToAdopter(t *testing.T)
 		t.Fatalf("rejected update changed active selection: status=%+v err=%v", status, err)
 	}
 	t.Run("post-rejection", func(t *testing.T) {
-		assertCurrentKyvernoRuleOutcomes(t, dir, store, releases[1], active, mustParseReleaseTime(t, kyvernoReportsValidUntil))
+		assertCurrentOPARuleOutcomes(t, dir, store, releases[1], active, mustParseReleaseTime(t, opaRuleValidUntil))
 	})
 }
 
@@ -380,7 +380,7 @@ func TestKnowledgeReleasePlanRejectsConflictAndMalformedPlanBeforeFetch(t *testi
 	}
 }
 
-func assertExportedKyvernoReviewIdentity(t *testing.T, target []byte) {
+func assertExportedOPAReviewIdentity(t *testing.T, target []byte) {
 	t.Helper()
 	var exported struct {
 		Pack struct {
@@ -400,18 +400,18 @@ func assertExportedKyvernoReviewIdentity(t *testing.T, target []byte) {
 		t.Fatal(err)
 	}
 	for _, entry := range exported.Pack.Entries {
-		if entry.Project != "kyverno" || entry.Rule.ID != kyvernoReportsChunkSizeRuleID {
+		if entry.Project != "opa" || entry.Rule.ID != opaFixtureRuleID {
 			continue
 		}
-		if entry.Rule.Evidence.ReviewedAt != kyvernoReportsReviewedAt || entry.Rule.Evidence.ValidUntil != kyvernoReportsValidUntil {
-			t.Fatalf("Kyverno review identity changed: reviewedAt=%q validUntil=%q", entry.Rule.Evidence.ReviewedAt, entry.Rule.Evidence.ValidUntil)
+		if entry.Rule.Evidence.ReviewedAt != opaRuleReviewedAt || entry.Rule.Evidence.ValidUntil != opaRuleValidUntil {
+			t.Fatalf("OPA review identity changed: reviewedAt=%q validUntil=%q", entry.Rule.Evidence.ReviewedAt, entry.Rule.Evidence.ValidUntil)
 		}
 		return
 	}
-	t.Fatalf("exported full pack omitted %s", kyvernoReportsChunkSizeRuleID)
+	t.Fatalf("exported full pack omitted %s", opaFixtureRuleID)
 }
 
-func assertCurrentKyvernoRuleOutcomes(t *testing.T, dir, store string, release publishedRelease, receipt knowledge.ImportReceipt, validUntil time.Time) {
+func assertCurrentOPARuleOutcomes(t *testing.T, dir, store string, release publishedRelease, receipt knowledge.ImportReceipt, validUntil time.Time) {
 	t.Helper()
 	cases := []struct {
 		name        string
@@ -419,21 +419,21 @@ func assertCurrentKyvernoRuleOutcomes(t *testing.T, dir, store string, release p
 		freshStatus string
 		freshExit   int
 	}{
-		{name: "pass", input: kyvernoInputFalse, freshStatus: "PASS", freshExit: ExitOK},
-		{name: "blocked", input: kyvernoInputTrue, freshStatus: "BLOCKED", freshExit: ExitBlocked},
-		{name: "unknown", input: kyvernoInputUnknown, freshStatus: "UNKNOWN", freshExit: ExitUnknown},
+		{name: "pass", input: opaInputPass, freshStatus: "PASS", freshExit: ExitOK},
+		{name: "blocked", input: opaInputBlocked, freshStatus: "BLOCKED", freshExit: ExitBlocked},
+		{name: "unknown", input: opaInputUnknown, freshStatus: "UNKNOWN", freshExit: ExitUnknown},
 	}
 	for _, test := range cases {
 		t.Run(release.revision+"-"+test.name, func(t *testing.T) {
 			inputRaw := []byte(test.input)
-			inputPath := writeKnowledgeReleaseFile(t, dir, "kyverno-"+release.revision+"-"+test.name+".json", inputRaw)
+			inputPath := writeKnowledgeReleaseFile(t, dir, "opa-"+release.revision+"-"+test.name+".json", inputRaw)
 			selection := knowledge.SelectionRequest{
 				StoreRoot: store, ExpectedRevision: release.revision,
 				ExpectedBundleDigest:       receipt.TrustReceipt.TargetDigest,
 				ExpectedTrustReceiptDigest: receipt.TrustReceiptDigest,
 			}
 			code, stdout, stderr := runCommunity(t,
-				"check", "cncf", "--project", "kyverno", "--input", inputPath,
+				"check", "cncf", "--project", "opa", "--input", inputPath,
 				"--input-digest", releaseDigest(inputRaw), "--knowledge-db", store,
 				"--knowledge-revision", release.revision,
 				"--knowledge-bundle-digest", receipt.TrustReceipt.TargetDigest,
@@ -444,11 +444,11 @@ func assertCurrentKyvernoRuleOutcomes(t *testing.T, dir, store string, release p
 			if withoutExpiryNote(stderr) != "" || json.Unmarshal([]byte(stdout), &routed) != nil {
 				t.Fatalf("public route code=%d stdout=%q stderr=%q", code, stdout, stderr)
 			}
-			if routed.Assessment != "UNKNOWN" || routed.Knowledge.Origin != "external_signed_local" || routed.Knowledge.TrustSource != "OPERATOR_PROVISIONED" || routed.Knowledge.Purpose != "operator_provided" || routed.Knowledge.Revision != release.revision || routed.Knowledge.BundleDigest != receipt.TrustReceipt.TargetDigest || routed.Knowledge.TrustReceiptDigest != receipt.TrustReceiptDigest || routed.Knowledge.TrustReceipt.APIVersion != "prufyx.io/knowledge-trust-receipt/v2" || routed.Knowledge.TrustReceipt.ExpectedVerificationAssertionsDigest != receipt.TrustReceipt.ExpectedVerificationAssertionsDigest || routed.Knowledge.CurrentNonRevocation != "not_checked_offline" || routed.Check.KnowledgeOrigin != "external_declared" || routed.Check.KnowledgeRevision != release.revision || routed.Check.KnowledgePackDigest != receipt.TrustReceipt.TargetDigest || routed.Check.NetworkUsed || len(routed.Check.Check.Claims) != 1 || routed.Check.Check.Claims[0].RuleID != kyvernoReportsChunkSizeRuleID {
+			if routed.Assessment != "UNKNOWN" || routed.Knowledge.Origin != "external_signed_local" || routed.Knowledge.TrustSource != "OPERATOR_PROVISIONED" || routed.Knowledge.Purpose != "operator_provided" || routed.Knowledge.Revision != release.revision || routed.Knowledge.BundleDigest != receipt.TrustReceipt.TargetDigest || routed.Knowledge.TrustReceiptDigest != receipt.TrustReceiptDigest || routed.Knowledge.TrustReceipt.APIVersion != "prufyx.io/knowledge-trust-receipt/v2" || routed.Knowledge.TrustReceipt.ExpectedVerificationAssertionsDigest != receipt.TrustReceipt.ExpectedVerificationAssertionsDigest || routed.Knowledge.CurrentNonRevocation != "not_checked_offline" || routed.Check.KnowledgeOrigin != "external_declared" || routed.Check.KnowledgeRevision != release.revision || routed.Check.KnowledgePackDigest != receipt.TrustReceipt.TargetDigest || routed.Check.NetworkUsed || len(routed.Check.Check.Claims) != 1 || routed.Check.Check.Claims[0].RuleID != opaFixtureRuleID {
 				t.Fatalf("public route binding=%+v check=%+v", routed.Knowledge, routed.Check)
 			}
 			claim := routed.Check.Check.Claims[0]
-			if claim.EvidenceReviewedAt != kyvernoReportsReviewedAt || claim.EvidenceValidUntil != kyvernoReportsValidUntil {
+			if claim.EvidenceReviewedAt != opaRuleReviewedAt || claim.EvidenceValidUntil != opaRuleValidUntil {
 				t.Fatalf("public route evidence identity=%+v", claim)
 			}
 			evaluatedAt := mustParseReleaseTime(t, routed.Knowledge.EvaluatedAt)
@@ -469,13 +469,13 @@ func assertCurrentKyvernoRuleOutcomes(t *testing.T, dir, store string, release p
 			}
 
 			selected, err := cncfknowledge.EvaluateCurrent(cncfknowledge.Request{
-				Selection: selection, Project: "kyverno", SelectedRuleID: kyvernoReportsChunkSizeRuleID,
+				Selection: selection, Project: "opa", SelectedRuleID: opaFixtureRuleID,
 				Input: inputRaw, InputDigest: releaseDigest(inputRaw),
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if selected.Check.RequestedRuleID != kyvernoReportsChunkSizeRuleID || selected.Check.SelectedRuleID != kyvernoReportsChunkSizeRuleID || len(selected.Check.Check.Claims) != 1 || selected.Check.Check.Claims[0].RuleID != kyvernoReportsChunkSizeRuleID || selected.Check.Check.Claims[0].Status != expectedStatus || cncfknowledge.ClaimExit(selected) != expectedExit || selected.Check.NetworkUsed || selected.Knowledge.Origin != "external_signed_local" {
+			if selected.Check.RequestedRuleID != opaFixtureRuleID || selected.Check.SelectedRuleID != opaFixtureRuleID || len(selected.Check.Check.Claims) != 1 || selected.Check.Check.Claims[0].RuleID != opaFixtureRuleID || selected.Check.Check.Claims[0].Status != expectedStatus || cncfknowledge.ClaimExit(selected) != expectedExit || selected.Check.NetworkUsed || selected.Knowledge.Origin != "external_signed_local" {
 				t.Fatalf("selected rule report=%+v", selected)
 			}
 		})
@@ -514,7 +514,7 @@ func publishedNonemptyReleaseFixture(t *testing.T) ([]byte, string, []publishedR
 	t.Helper()
 	return publishedReleaseFixtureForTargets(t, []string{"71", "72", "73"}, func(t *testing.T, revision string) []byte {
 		t.Helper()
-		target, err := knowledgefixture.EmbeddedProjectBundle("kyverno", revision)
+		target, err := knowledgefixture.EmbeddedProjectBundle("opa", revision)
 		if err != nil {
 			t.Fatal(err)
 		}

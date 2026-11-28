@@ -51,11 +51,14 @@ func requireNeverBare(t *testing.T, name string, jump *scanreport.Jump, hops int
 // the embedded knowledge, an application jump, a jump with an undecided hop
 // and a Kubernetes multi-minor route all list every hop with its status.
 func TestJumpAcceptanceShapes(t *testing.T) {
-	t.Run("kyverno 1.14.5 to 1.16.0 blocks on the 1.15 to 1.16 hop", func(t *testing.T) {
+	t.Run("kyverno 1.14.5 to 1.16.0 leaves the 1.15 to 1.16 hop undecided", func(t *testing.T) {
 		t.Parallel()
 		if !crdbatchids.Shipped() {
 			t.Skip("the embedded knowledge holds no custom-resource rule yet")
 		}
+		// The UpdateRequest v1beta1 removal rule of that hop is withdrawn: its
+		// PASS depended on the install method. The jump names the hop undecided
+		// with its evidence and action, never as a bare UNKNOWN.
 		result := crdScan(t, newKnowledge(t, knowledgeOptions{}), []string{kyvernoUpdateRequestV1beta1}, "--from", "kyverno=1.14.5", "--to", "kyverno=1.16.0", "--resource-scope-complete")
 		var path scanreport.Path
 		for _, p := range result.Report.Paths {
@@ -65,12 +68,8 @@ func TestJumpAcceptanceShapes(t *testing.T) {
 		}
 		requireNeverBare(t, "kyverno", path.Jump, 2)
 		last := path.Jump.Hops[1]
-		if result.Exit != 10 || path.Jump.Status != scanreport.JumpBlocked || last.Status != scanreport.JumpHopBlocked ||
-			len(last.RuleIDs) != 1 || last.RuleIDs[0] != "kyverno.crd-version-removal.updaterequests-kyverno-io.1-15-0-to-1-16-0" || last.From == "1.14.5" {
+		if result.Exit != 11 || path.Jump.Status != scanreport.JumpUnknown || last.Status != scanreport.JumpHopUndecided || len(path.Jump.Missing) != 2 {
 			t.Fatalf("exit %d jump %+v", result.Exit, path.Jump)
-		}
-		if len(result.Report.Findings) != 1 || result.Report.Findings[0].Hop.Index != 2 || len(result.Report.Findings[0].Citations) == 0 {
-			t.Fatalf("findings %+v", result.Report.Findings)
 		}
 	})
 	t.Run("an application jump with an undecided hop is UNKNOWN with the table", func(t *testing.T) {

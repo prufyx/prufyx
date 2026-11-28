@@ -14,9 +14,14 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/knowledgefixture"
 )
 
+// The knowledge tests declare one reviewed OPA scenario, 1.15.2 to 1.20.2: v0
+// consumers remain and no module imports rego.v1, and the producer's
+// --v0-compatible mode is on (pass), off (blocked) or the only fact declared
+// (unknown, in knowledge_release_plan_test.go). The rules are active; the
+// synthetic knowledge fixture seeds its rule from the same one.
 const (
-	kyvernoInputFalse = `{"schema":"prufyx.io/operator-declared-constraint-input/v1alpha1","authority":"OPERATOR_DECLARED_MINIMIZED","current":{"components":[{"component":"pkg:github/kyverno/kyverno","version":"1.12.5","facts":[]}]},"proposed":{"components":[{"component":"pkg:github/kyverno/kyverno","version":"1.13.0","facts":[{"id":"component.kyverno.distribution","state":"declared","enumValue":"official_upstream"},{"id":"component.kyverno.execution_surface","state":"declared","enumValue":"reports_controller"},{"id":"component.kyverno.reports_chunk_size_flag_present","state":"declared","boolValue":false}]}]}}`
-	kyvernoInputTrue  = `{"schema":"prufyx.io/operator-declared-constraint-input/v1alpha1","authority":"OPERATOR_DECLARED_MINIMIZED","current":{"components":[{"component":"pkg:github/kyverno/kyverno","version":"1.12.5","facts":[]}]},"proposed":{"components":[{"component":"pkg:github/kyverno/kyverno","version":"1.13.0","facts":[{"id":"component.kyverno.distribution","state":"declared","enumValue":"official_upstream"},{"id":"component.kyverno.execution_surface","state":"declared","enumValue":"reports_controller"},{"id":"component.kyverno.reports_chunk_size_flag_present","state":"declared","boolValue":true}]}]}}`
+	opaInputPass    = `{"schema":"prufyx.io/operator-declared-constraint-input/v1alpha1","authority":"OPERATOR_DECLARED_MINIMIZED","current":{"components":[{"component":"pkg:github/open-policy-agent/opa","version":"1.15.2","facts":[]}]},"proposed":{"components":[{"component":"pkg:github/open-policy-agent/opa","version":"1.20.2","facts":[{"id":"component.opa.modules_use_rego_v1_import","state":"declared","boolValue":false},{"id":"component.opa.producer_v0_compatible","state":"declared","boolValue":true},{"id":"component.opa.v0_consumers_remain","state":"declared","boolValue":true}]}]}}`
+	opaInputBlocked = `{"schema":"prufyx.io/operator-declared-constraint-input/v1alpha1","authority":"OPERATOR_DECLARED_MINIMIZED","current":{"components":[{"component":"pkg:github/open-policy-agent/opa","version":"1.15.2","facts":[]}]},"proposed":{"components":[{"component":"pkg:github/open-policy-agent/opa","version":"1.20.2","facts":[{"id":"component.opa.modules_use_rego_v1_import","state":"declared","boolValue":false},{"id":"component.opa.producer_v0_compatible","state":"declared","boolValue":false},{"id":"component.opa.v0_consumers_remain","state":"declared","boolValue":true}]}]}}`
 )
 
 type externalCLIFixture struct {
@@ -63,13 +68,13 @@ func importExternalCLIRevision2(t *testing.T, fixture *externalCLIFixture) {
 }
 
 func externalCLIArgs(fixture externalCLIFixture, input, revision, bundle, receipt string) []string {
-	return []string{"check", "cncf", "--project", "kyverno", "--input", input, "--knowledge-db", fixture.store, "--knowledge-revision", revision, "--knowledge-bundle-digest", bundle, "--knowledge-trust-receipt-digest", receipt}
+	return []string{"check", "cncf", "--project", "opa", "--input", input, "--knowledge-db", fixture.store, "--knowledge-revision", revision, "--knowledge-bundle-digest", bundle, "--knowledge-trust-receipt-digest", receipt}
 }
 
 func TestExternalCNCFCLIUsesSeparateStoreAndVerifierClock(t *testing.T) {
 	t.Parallel()
 	fixture := makeExternalCLIFixture(t)
-	input := writeCNCFFile(t, "empty-input.json", []byte(kyvernoInputFalse), 0o600)
+	input := writeCNCFFile(t, "empty-input.json", []byte(opaInputPass), 0o600)
 	args := externalCLIArgs(fixture, input, "1", fixture.manifest.Revisions[0].BundleDigest, fixture.receipt1.TrustReceiptDigest)
 	args = append(args, "--format", "json", "--now", "2026-09-08T12:10:00Z")
 	code, stdout, stderr := runCNCFCLI(t, args...)
@@ -82,7 +87,7 @@ func TestExternalCNCFCLIUsesSeparateStoreAndVerifierClock(t *testing.T) {
 	if code != ExitUnknown || stderr != "" || !strings.Contains(stdout, `"knowledgeOrigin":"external_declared"`) || !strings.Contains(stdout, `"purpose":"synthetic_test_only"`) || !strings.Contains(stdout, `"assessment":"UNKNOWN"`) {
 		t.Fatalf("external empty code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
-	activeInput := writeCNCFFile(t, "active-input.json", []byte(kyvernoInputTrue), 0o600)
+	activeInput := writeCNCFFile(t, "active-input.json", []byte(opaInputBlocked), 0o600)
 	importExternalCLIRevision2(t, &fixture)
 	args = externalCLIArgs(fixture, activeInput, "2", fixture.manifest.Revisions[1].BundleDigest, fixture.receipt2.TrustReceiptDigest)
 	args = append(args, "--format", "json")
@@ -98,7 +103,7 @@ func TestExternalCNCFCLIUsesSeparateStoreAndVerifierClock(t *testing.T) {
 func TestExternalCNCFCLIReplayRequiresAllPinsAndExactReport(t *testing.T) {
 	t.Parallel()
 	fixture := makeExternalCLIFixture(t)
-	inputRaw := []byte(kyvernoInputFalse)
+	inputRaw := []byte(opaInputPass)
 	input := writeCNCFFile(t, "replay-input.json", inputRaw, 0o600)
 	args := externalCLIArgs(fixture, input, "1", fixture.manifest.Revisions[0].BundleDigest, fixture.receipt1.TrustReceiptDigest)
 	args = append(args, "--format", "json", "--input-digest", cncfDigest(inputRaw))
@@ -139,7 +144,7 @@ func TestExternalCNCFCLIPrivateInputAndMalformedCanaryStayLocal(t *testing.T) {
 	if code != ExitUsage || stdout != "" || !strings.Contains(stderr, "external CNCF check failed") || strings.Contains(stderr, canary) || strings.Contains(stderr, malformed) {
 		t.Fatalf("malformed private input code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
-	permissive := writeCNCFFile(t, "permissive.json", []byte(kyvernoInputFalse), 0o644)
+	permissive := writeCNCFFile(t, "permissive.json", []byte(opaInputPass), 0o644)
 	args = externalCLIArgs(fixture, permissive, "1", fixture.manifest.Revisions[0].BundleDigest, fixture.receipt1.TrustReceiptDigest)
 	code, stdout, stderr = runCNCFCLI(t, args...)
 	if code != ExitUsage || stdout != "" || !strings.Contains(stderr, "CNCF input failed local admission") {

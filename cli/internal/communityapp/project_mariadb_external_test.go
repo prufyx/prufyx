@@ -139,12 +139,12 @@ func TestMariaDBExternalReleasedClientProfiles(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("released CNCF import exit=%d output=%s", code, out)
 	}
-	cncfInput := writeCNCFFile(t, "cncf-input.json", []byte(kyvernoInputFalse), 0o600)
-	code, out = run("check", "cncf", "--project", "kyverno", "--input", cncfInput, "--knowledge-db", cncfStore, "--format", "json")
+	cncfInput := writeCNCFFile(t, "cncf-input.json", []byte(opaInputPass), 0o600)
+	code, out = run("check", "cncf", "--project", "opa", "--input", cncfInput, "--knowledge-db", cncfStore, "--format", "json")
 	if code != 0 || !strings.Contains(out, `"status":"PASS"`) || !strings.Contains(out, `"origin":"external_signed_local"`) {
 		t.Fatalf("released supported CNCF check exit=%d output=%s", code, out)
 	}
-	t.Logf("released supported legacy CNCF kyverno check exit=%d scoped PASS", code)
+	t.Logf("released supported legacy CNCF opa check exit=%d scoped PASS", code)
 	before, err := knowledge.InspectConstraintsProjects(store)
 	if err != nil {
 		t.Fatal(err)
