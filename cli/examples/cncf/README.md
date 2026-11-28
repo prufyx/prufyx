@@ -117,10 +117,14 @@ modules, bundles, consumers, or policy syntax.
 The Kyverno walkthrough covers `1.14.5`, `1.15.3`, `1.16.4`, `1.17.2`, and
 `1.18.2` targeting `1.19.1`. It uses the native private workload preparer for
 an official bare `reports-controller` command with a literal
-`--reportsChunkSize` option (`BLOCKED`), definite literal absence (`PASS`), and
-a custom distribution (`UNKNOWN`). The exact `1.15.3` release is used; a
-misleading `v1.15.20` tag was rejected during source qualification because it
-does not identify an official matching stable release.
+`--reportsChunkSize` option, definite literal absence, and a custom
+distribution. The upstream upgrade guide does not support a direct upgrade
+from previous versions installed with the YAML manifests, and no input names
+the install method. Every Kyverno rule is therefore withdrawn, and every
+witness answers `UNKNOWN` (`RULE_EVIDENCE_WITHDRAWN`, exit `11`) until
+Helm-scoped rules exist. The exact `1.15.3` release is used; a misleading
+`v1.15.20` tag was rejected during source qualification because it does not
+identify an official matching stable release.
 
 Both walkthroughs create mode `0600` temporary input files, bind exact bytes by
 digest, and remove the temporary directory. They do not contact a network or
