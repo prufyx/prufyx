@@ -418,7 +418,8 @@ withdrawal.
 
 **Renewal procedure approval.** Off by default. When its switch is on, the
 check `renewal-approval` refuses every loosening change of an automated or
-unidentified producer except approved renewals, and `renewal-control` guards
+unidentified producer except approved renewals and the factory automation's
+new re-derived knowledge, and `renewal-control` guards
 the switch, the approval and the pins (see
 [renewal-approval.md](renewal-approval.md)). Image and chart source data are
 not judged by it. The daily count also covers every automation identity a

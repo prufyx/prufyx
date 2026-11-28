@@ -39,7 +39,7 @@ const usage = `usage:
                                   [--candidate-id pr-N] [--author LOGIN] [--sender LOGIN] [--owner-login LOGIN] [--bot-login LOGIN]
                                   [--head-sha SHA] [--commits FILE] [--max-loosening N]
                                   [--trust-root-digest sha256:...] [--approval-keys-digest sha256:...]
-                                  [--rerun-worklist FILE]
+                                  [--rerun-worklist FILE] [--history-git-dir DIR --history-base SHA]
                                   [--rederive-all [--shard all|i/n|day/n|least/n] [--shard-state FILE]] [--rest-budget N] [--cache-dir DIR] [--concurrency N] --now RFC3339
                                   [--max-withdraw-percent N] [--max-withdraw-project N]
                                   [--daily-loosening-count N] [--max-daily-loosening N] [--shadow]
@@ -273,6 +273,7 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 	var admission admissionFlags
 	var candidateID, source, author, sender, owner, bot, headSHA, commits, digest, keysDigest, rerun, now, report, summary string
 	var onboardingAdmission, admissionEvent string
+	var history HistoryContext
 	var max, concurrency int
 	var citeTimeout time.Duration
 	var all, shadow, botPaused bool
@@ -309,6 +310,8 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 	f.StringVar(&cacheDir, "cache-dir", "", "directory that keeps verified git trees and small blobs between runs")
 	f.IntVar(&concurrency, "concurrency", 0, "concurrent upstream reads for re-derivation")
 	f.DurationVar(&citeTimeout, "citations-timeout", rulecheck.DefaultCitationTimeout, "overall deadline of the citation verification; a run that does not finish in time fails the citations check")
+	f.StringVar(&history.GitDir, "history-git-dir", "", "repository holding the base commit and its whole history, read only to tell a new record from a removed one while the renewal switch is on")
+	f.StringVar(&history.BaseCommit, "history-base", "", "the commit the base tree was exported from")
 	f.StringVar(&now, "now", "", "the gate's clock, RFC 3339 UTC (required)")
 	f.StringVar(&report, "report", "", "write the JSON report to this file")
 	f.StringVar(&summary, "summary", "", "append a Markdown summary to this file")
@@ -335,6 +338,15 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 		return 2, errors.New("--now is required: the gate does not default to the host clock")
 	}
 	opts := Options{Layout: layout, Base: base, Head: head, CandidateID: candidateID, Author: author, Sender: sender, Owner: owner, BotLogin: bot, HeadSHA: headSHA, MaxLoosening: max, TrustRootDigest: digest, ApprovalKeysDigest: keysDigest, RederiveAll: all, Concurrency: concurrency, Shadow: shadow, BotSignerPaused: botPaused}
+	if (history.GitDir == "") != (history.BaseCommit == "") {
+		return 2, errors.New("--history-git-dir and --history-base go together")
+	}
+	if history.GitDir != "" {
+		if !shaRE.MatchString(history.BaseCommit) {
+			return 2, errors.New("--history-base must be a full commit id")
+		}
+		opts.History = &history
+	}
 	opts.AdmissionRESTBudget = restBudget
 	opts.AdmissionEvent = admissionEvent
 	if opts.OnboardingAdmissionInProcess, err = parseOnboardingAdmissionFlag(onboardingAdmission, admission.gitDir); err != nil {

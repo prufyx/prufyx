@@ -83,6 +83,10 @@ type Options struct {
 	// (sha256 of the file without its trailing newline). Without it no
 	// approval is accepted.
 	ApprovalKeysDigest string
+	// History is the repository holding the base's history. Only the factory
+	// automation's new records need it while the renewal switch is on
+	// (renewal_additions.go); nil refuses them.
+	History *HistoryContext
 	// automation holds the further automation identities the base's renewal
 	// switch and approval name (renewal_approval.go); Verify sets it.
 	automation []string
@@ -664,7 +668,7 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 	r.limitChecks(cls, opts)
 	// After every admission: the renewal checks only refuse what the other
 	// checks admitted.
-	r.renewalCheck(cls, opts, renewal, loadKeys)
+	r.renewalCheck(ctx, cls, opts, renewal, loadKeys)
 	r.renewalControlCheck(opts, renewal, loadKeys)
 	r.finish(true)
 	r.autoMerge(opts)

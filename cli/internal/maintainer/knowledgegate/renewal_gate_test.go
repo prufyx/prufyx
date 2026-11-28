@@ -365,7 +365,6 @@ func TestRenewalApprovedRenewals(t *testing.T) {
 	t.Parallel()
 	for name, trees := range map[string]func(t *testing.T) (Tree, Tree){
 		"time only rules":       timeOnlyTrees,
-		"new build rules":       func(t *testing.T) (Tree, Tree) { return ruleRenewalTrees(t, nil) },
 		"new build attestation": func(t *testing.T) (Tree, Tree) { return renewalTrees(t, nil) },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -389,6 +388,14 @@ func TestRenewalOutsideTheClassesIsRefused(t *testing.T) {
 	f := newRenewalFixture(t, base, head)
 	f.on(t)
 	requireRenewalRefused(t, renewalRun(t, f, testRenewLogin, nil), "derivedAt is not later")
+
+	// Rules are never renewed under a new build, although the same change
+	// passes for a person.
+	base, head = ruleRenewalTrees(t, nil)
+	f = newRenewalFixture(t, base, head)
+	f.on(t)
+	requireRenewalRefused(t, renewalRun(t, f.clone(t), testRenewLogin, nil), "only a line attestation is renewed under a new extractor build")
+	requireRenewed(t, renewalRun(t, f, testPerson, nil))
 }
 
 func TestRenewalProducers(t *testing.T) {
@@ -479,9 +486,17 @@ func requireRemovalThenReAdd(t *testing.T, with, without Tree, source Source) {
 	if removed != 1 {
 		t.Fatalf("%d records removed: %+v", removed, r.Changes)
 	}
-	// Step two: no automation brings it back.
+	// Step two: no automation brings it back. The factory is refused by the
+	// base's history, which holds the record before its removal.
+	t.Run("re-add by the factory with the history", func(t *testing.T) {
+		f := newRenewalFixture(t, cloneTree(t, without), cloneTree(t, with))
+		f.on(t)
+		history := historyRepo(t, with, without)
+		r := renewalRun(t, f, testFactoryLogin, func(o *Options) { o.Source, o.History = source, history })
+		requireRenewalRefused(t, r, "appeared in the base history")
+	})
 	for login, want := range map[string]string{
-		testFactoryLogin: "comes from the factory automation",
+		testFactoryLogin: "the base history is unavailable",
 		"helper[bot]":    "comes from another automation account",
 		testRenewLogin:   "in no approved renewal class",
 	} {
@@ -824,7 +839,7 @@ func TestRenewalClasses(t *testing.T) {
 	for _, c := range cls.Changes {
 		if c.Section == "" && c.base != nil && c.head != nil {
 			found = c
-			if class, why := renewalClassOf(c); class != RenewalClassTimeOnly {
+			if class, why := renewalClassOf(c, gateNow); class != RenewalClassTimeOnly {
 				t.Fatalf("%s: %q %s", c.RuleID, class, why)
 			}
 		}
@@ -861,7 +876,7 @@ func TestRenewalClasses(t *testing.T) {
 			}
 			c := *found
 			c.head = &edited
-			class, why := renewalClassOf(&c)
+			class, why := renewalClassOf(&c, gateNow)
 			if class != wantClass || !strings.Contains(why, wantWhy) {
 				t.Fatalf("class %q why %q", class, why)
 			}
@@ -869,13 +884,13 @@ func TestRenewalClasses(t *testing.T) {
 	}
 	advice := func(rule map[string]any) { rule["nextAction"] = "other" }
 	run("advice", advice, nil, "", "more than the times differ")
-	run("advice, new build", advice, otherBuild, "", "more than the times, the extractor build")
-	run("new build", nil, otherBuild, RenewalClassNewBuild, "")
+	run("advice, new build", advice, otherBuild, "", "only a line attestation")
+	run("new build of a rule", nil, otherBuild, "", "only a line attestation")
 	run("sources, same build", nil, set("sources", []any{}), "", "more than the times differ")
-	run("sources, new build", nil, func(ev map[string]any) {
-		otherBuild(ev)
-		ev["sources"] = []any{}
-	}, RenewalClassNewBuild, "")
+	run("derivedAt ahead", nil, func(ev map[string]any) {
+		ev["derivedAt"], ev["reviewedAt"] = stamp(time.Hour), stamp(time.Hour)
+		ev["validUntil"] = stamp(40 * 24 * time.Hour)
+	}, "", "ahead of the gate's clock")
 	run("lease", nil, set("lease", "pinned"), "", "more than the times")
 	run("other extractor", nil, func(ev map[string]any) { ev["extractor"].(map[string]any)["id"] = "other" }, "", "the extractor differs")
 	run("no extractor", nil, func(ev map[string]any) { delete(ev, "extractor") }, "", "no extractor")

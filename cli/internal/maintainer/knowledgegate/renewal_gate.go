@@ -4,10 +4,16 @@ package knowledgegate
 
 import (
 	"bytes"
+	"context"
 	"math"
 	"strings"
 	"time"
+
+	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 )
+
+// renewalNoQueue is added to a refusal in a merge queue run.
+const renewalNoQueue = "a merge queue run admits no automated loosening change: while the renewal switch is on, main has no merge queue and such a change is merged directly"
 
 // Who produced a change, as far as the renewal checks are concerned.
 type renewalProducer int
@@ -101,14 +107,15 @@ func producerOf(opts Options, state renewalState) renewalProducer {
 	return producerPerson
 }
 
-// renewalClassOf names the renewal class of a change, or says why it is in
-// none. Only a mechanical record that was and stays in force, and differs from
-// the base in its times (and, for a new build of the same extractor, its
-// extractor and sources) and in nothing else, is in a class.
-func renewalClassOf(c *Change) (string, string) {
+// renewalClassOf names the renewal class of a change at the gate's clock, or
+// says why it is in none. Only a mechanical record that was and stays in force
+// and differs from the base in its times and in nothing else is in a class; a
+// line attestation of the extractors newBuildRefusal names may also differ in
+// its extractor's version and code digest.
+func renewalClassOf(c *Change, now time.Time) (string, string) {
 	var (
 		basis, state, derived, reviewed, until [2]string
-		extractorID, build                     [2]string
+		extractor                              [2]constraintengine.Extractor
 		same                                   func(fields []string) bool
 	)
 	switch {
@@ -119,7 +126,7 @@ func renewalClassOf(c *Change) (string, string) {
 			if v.Extractor == nil {
 				return "", "no extractor is recorded"
 			}
-			extractorID[i], build[i] = v.Extractor.ID, v.Extractor.Version+"\x00"+v.Extractor.CodeDigest
+			extractor[i] = *v.Extractor
 		}
 		if state[0] != "active" || state[1] != "active" {
 			return "", "the rule is not active on both sides"
@@ -140,7 +147,7 @@ func renewalClassOf(c *Change) (string, string) {
 			if r.Extractor == nil {
 				return "", "no extractor is recorded"
 			}
-			extractorID[i], build[i] = r.Extractor.ID, r.Extractor.Version+"\x00"+r.Extractor.CodeDigest
+			extractor[i] = *r.Extractor
 		}
 		if state[0] != "active" || state[1] != "active" {
 			return "", "the record is not in force on both sides"
@@ -152,7 +159,7 @@ func renewalClassOf(c *Change) (string, string) {
 	if basis[0] != "mechanical" || basis[1] != "mechanical" {
 		return "", "the record is not mechanical on both sides"
 	}
-	if extractorID[0] == "" || extractorID[0] != extractorID[1] {
+	if extractor[0].ID == "" || extractor[0].ID != extractor[1].ID {
 		return "", "the extractor differs"
 	}
 	var at [5]time.Time
@@ -167,6 +174,8 @@ func renewalClassOf(c *Change) (string, string) {
 	switch {
 	case !newDerived.After(oldDerived):
 		return "", "derivedAt is not later"
+	case newDerived.After(now.Add(derivationClockSkew)):
+		return "", "derivedAt is ahead of the gate's clock"
 	case !newReviewed.Equal(newDerived):
 		return "", "reviewedAt is not derivedAt"
 	case !newUntil.After(oldUntil):
@@ -174,15 +183,14 @@ func renewalClassOf(c *Change) (string, string) {
 	case !newUntil.After(newDerived) || newUntil.Sub(newDerived) > MaxRenewedLease:
 		return "", "validUntil is not within 90 days after derivedAt"
 	}
-	times := []string{"derivedAt", "reviewedAt", "validUntil"}
-	if build[0] == build[1] {
-		if !same(times) {
+	if extractor[0].Version == extractor[1].Version && extractor[0].CodeDigest == extractor[1].CodeDigest {
+		if !same([]string{"derivedAt", "reviewedAt", "validUntil"}) {
 			return "", "more than the times differ under the same extractor build"
 		}
 		return RenewalClassTimeOnly, ""
 	}
-	if !same(append(times, "extractor", "sources")) {
-		return "", "more than the times, the extractor build and the sources differ"
+	if why := newBuildRefusal(c, extractor[0], extractor[1]); why != "" {
+		return "", why
 	}
 	return RenewalClassNewBuild, ""
 }
@@ -206,11 +214,13 @@ func renewalOutputPath(opts Options, blocks map[string]bool, p string) bool {
 // renewalCheck refuses the loosening changes the base's switch and approval do
 // not allow. It never admits a change: it only fails one.
 //
-// While the switch is on, automation may loosen in one way only: the renewal
-// automation renewing under a usable approval. Every other loosening of an
-// automated or unidentified producer is refused, new records and rules
-// included, so nothing removed or lapsed can come back under another change.
-func (r *Report) renewalCheck(cls *Classification, opts Options, state renewalState, loadKeys func() (*ApprovalKeys, error)) {
+// While the switch is on, automation may loosen in two ways only: the renewal
+// automation renewing under a usable approval, and the factory automation
+// adding re-derived knowledge that is new (factoryAdditionRefusal). Every
+// other loosening of an automated or unidentified producer is refused, so
+// nothing removed or lapsed can come back under another change. Both need a
+// pull request run: a merge queue run is refused.
+func (r *Report) renewalCheck(ctx context.Context, cls *Classification, opts Options, state renewalState, loadKeys func() (*ApprovalKeys, error)) {
 	var until time.Time
 	var approvalErr error
 	if state.on {
@@ -228,9 +238,24 @@ func (r *Report) renewalCheck(cls *Classification, opts Options, state renewalSt
 	producer := producerOf(opts, state)
 	involved := producer == producerRenewal || producer == producerMixed
 	loosening, refused := 0, []string{}
+	var (
+		seen       map[string]bool
+		seenErr    error
+		seenLoaded bool
+	)
+	history := func() (map[string]bool, error) {
+		if !seenLoaded {
+			seenLoaded = true
+			seen, seenErr = recordHistory(ctx, opts.History, opts.Layout, opts.Base)
+		}
+		return seen, seenErr
+	}
 	refuse := func(c *Change, why string) {
 		c.OK, c.Proof = false, ""
 		why = "renewal approval: " + why
+		if state.on && opts.Sender == mergeQueueLogin {
+			why += "; " + renewalNoQueue
+		}
 		if c.Detail != "" {
 			why = c.Detail + "; " + why
 		}
@@ -250,6 +275,10 @@ func (r *Report) renewalCheck(cls *Classification, opts Options, state renewalSt
 		case producer == producerPerson:
 			// The approval binds automation only; the change needs its own
 			// proof as before.
+		case producer == producerFactory:
+			if why := factoryAdditionRefusal(c, cls, opts, state, history); why != "" {
+				refuse(c, "the renewal switch is on and this loosening change comes from "+producer.String()+": "+why)
+			}
 		case producer != producerRenewal:
 			refuse(c, "the renewal switch is on and this loosening change comes from "+producer.String())
 		case approvalErr != nil:
@@ -257,7 +286,7 @@ func (r *Report) renewalCheck(cls *Classification, opts Options, state renewalSt
 		case c.Proof != ProofRederived:
 			refuse(c, "the renewal automation's renewal is admitted only when re-derived")
 		default:
-			if class, why := renewalClassOf(c); class == "" {
+			if class, why := renewalClassOf(c, opts.Now); class == "" {
 				refuse(c, "the renewal automation only renews, and this change is in no approved renewal class: "+why)
 			}
 		}

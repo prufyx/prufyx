@@ -55,8 +55,10 @@ const (
 		"It does not prove which run produced a change. Pull requests of other authors and repository administrators are not bound by it."
 
 	// The renewal classes: a mechanical record whose times alone moved under
-	// the same extractor build, and one re-derived by a new build of the same
-	// extractor (extractor and sources may then differ too).
+	// the same extractor build, and a custom-resource version or listed
+	// changelog line attestation, outside Kubernetes, re-derived by a new
+	// build of the same extractor with equal sources, a version that is not
+	// lower and another code digest (renewal_newbuild.go).
 	RenewalClassNewBuild = "mechanical-new-build"
 	RenewalClassTimeOnly = "mechanical-time-only"
 

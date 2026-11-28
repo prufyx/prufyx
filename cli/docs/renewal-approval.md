@@ -58,29 +58,64 @@ embedding them are not pinned.
 
 | Producer of a loosening change | Result |
 |---|---|
-| The factory automation, another `[bot]` account, or a producer whose author, sender or commits cannot be identified | refused, whatever the change is: new rules and records included |
+| The factory automation: author and sender its own, every commit its own and verified, the list ending at the checked commit | only a new, re-derived rule, line attestation or served list (below) |
+| The factory automation mixed with a person or an unidentified commit | refused |
+| Another `[bot]` account, or a producer whose author, sender or commits cannot be identified | refused, whatever the change is |
 | The renewal automation: author, sender and every commit its own, every commit verified, the list ending at the checked commit | only a renewal, and only with a usable approval, a re-derived proof and an approved class |
 | The renewal automation mixed with any other account | refused |
 | A person | unchanged; the approval gives nothing |
 
-So while the switch is on, automation adds no knowledge. A record that was
-removed, or that lapsed, cannot come back through an automated pull request.
 Tightening changes (a withdrawal, an earlier expiry, a removed line attestation
 or served list) are not affected.
 
-Classes: `mechanical-time-only` (only `derivedAt`, `reviewedAt` and
-`validUntil` move, under the same extractor build) and `mechanical-new-build`
-(a new build of the same extractor, so the extractor stamp and sources may
-differ too). Both apply to an existing mechanical rule, line attestation or
-served list in force on both sides, and need a later `derivedAt` equal to
-`reviewedAt` and a later `validUntil` at most 90 days after it. The renewal
-automation changes no file other than the packs, their attestations and the
-generated files, is never eligible for automatic merging, and counts as
+### What the factory automation may still add
+
+Every addition also needs the proof any change needs, and the proof must be
+re-derivation.
+
+- A rule whose ID no pack of the base holds.
+- A line attestation or served list whose record ID never appeared in any commit
+  reachable from the base. The gate reads this from the history of the rule
+  pack at its present path (`--history-git-dir`, `--history-base`). A record
+  that was removed in one change therefore cannot be added again in a later one.
+  Without that history, or when it is shallow, does not match the base tree or
+  holds a version that cannot be read, no record is admitted.
+
+Everything else is refused: renewals, reactivations, any change of an existing
+rule or record (an existing line attestation that has to list a new rule
+included), removals of rules, reviewed additions and changes of other pack
+members. A person has to propose those.
+
+### Renewal classes
+
+Both classes apply to an existing mechanical record in force on both sides, and
+need a later `derivedAt` (not ahead of the gate's clock) equal to `reviewedAt`
+and a later `validUntil` at most 90 days after it.
+
+- `mechanical-time-only`: a rule, line attestation or served list in which only
+  `derivedAt`, `reviewedAt` and `validUntil` move, under the same extractor
+  build.
+- `mechanical-new-build`: a `crd.version-removal.*` or `changelog.listed.*`
+  line attestation of a component other than Kubernetes, re-derived by a new
+  build of the same extractor. The code digest changes, the version is a numeric
+  `x.y.z` equal or higher, and nothing else differs but the three times; the
+  sources are equal. Rules, served lists, other families and Kubernetes are not
+  renewed under a new build.
+
+The renewal automation changes no file other than the packs, their attestations
+and the generated files, is never eligible for automatic merging, and counts as
 automation for trust material and for the daily limit.
 
-A merge queue run has another sender and a commit list that ends at the pull
-request head, not at the queue commit, so the renewal automation's loosening
-changes are refused there.
+## Before the switch is turned on
+
+**Main must have no merge queue, and automated changes are merged directly.** A
+merge queue run has another sender and a commit list that ends at the pull
+request head, not at the queue commit. While the switch is on, the gate
+therefore refuses every automated loosening change in a queue run, including one
+that passed on its pull request. The gate cannot read the repository's merge
+settings, so check them before switching on, and keep the queue off while the
+switch is on. A repository that enables a merge queue sees these changes fail in
+the queue; nothing is admitted by it.
 
 An approval is usable only while it is signed by a pinned, unexpired owner key,
 decides `approve`, has not expired, names the switch's identities (the factory
