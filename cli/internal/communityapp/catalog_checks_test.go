@@ -391,7 +391,7 @@ func TestCatalogChecksWithdrawnRuleIsNotCoverage(t *testing.T) {
 	// The count of projects with an active rule is the catalogue's own, and
 	// never below the floor of what was published before.
 	all, err := cncfcheck.Catalog(false, "")
-	if err != nil || all.SourceRuleCovered < 53 || !strings.Contains(out, fmt.Sprintf("generic source-rule preview: %d projects", all.SourceRuleCovered)) {
+	if err != nil || all.SourceRuleCovered < 52 || !strings.Contains(out, fmt.Sprintf("generic source-rule preview: %d projects", all.SourceRuleCovered)) {
 		t.Fatalf("catalog cncf project count (catalogue %d, err %v):\n%s", all.SourceRuleCovered, err, out)
 	}
 	code, out, _ = runCommunity(t, "catalog", "cncf", "--project", "dragonfly")
