@@ -2740,5 +2740,5 @@ A catalogued project is not tested coverage: a catalogue entry says Prufyx holds
 [Unreleased]: https://github.com/prufyx/prufyx/compare/v0.1.0-beta.0...main
 [0.1.0-beta.0]: https://github.com/prufyx/prufyx/releases/tag/v0.1.0-beta.0
 
-No release has been published yet. The two alpha version headings above name
-development milestones, not release tags.
+The two alpha version headings above name development milestones, not release
+tags.
