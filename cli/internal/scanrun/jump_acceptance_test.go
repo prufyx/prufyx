@@ -15,6 +15,7 @@ import (
 const (
 	kyvernoUpdateRequestV1beta1 = "apiVersion: kyverno.io/v1beta1\nkind: UpdateRequest\nmetadata:\n  name: qa-update-request\n  namespace: kyverno\n"
 	kyvernoUpdateRequestV2      = "apiVersion: kyverno.io/v2\nkind: UpdateRequest\nmetadata:\n  name: qa-update-request\n  namespace: kyverno\n"
+	kyvernoUpdateRequestRule    = "kyverno.crd-version-removal.updaterequests-kyverno-io.1-15-0-to-1-16-0"
 )
 
 var hopStatuses = map[string]bool{scanreport.JumpHopBlocked: true, scanreport.JumpHopPass: true, scanreport.JumpHopAttention: true, scanreport.JumpHopUndecided: true}
@@ -70,6 +71,13 @@ func TestJumpAcceptanceShapes(t *testing.T) {
 		last := path.Jump.Hops[1]
 		if result.Exit != 11 || path.Jump.Status != scanreport.JumpUnknown || last.Status != scanreport.JumpHopUndecided || len(path.Jump.Missing) != 2 {
 			t.Fatalf("exit %d jump %+v", result.Exit, path.Jump)
+		}
+		// The rule of that hop is still the withdrawn UpdateRequest v1beta1
+		// removal rule. It no longer blocks, so instead of a rule id on the hop
+		// the report carries its gap, which names the rule and its withdrawn
+		// review.
+		if !hasComponentGap(result.Report, "kyverno", scanreport.ReasonEvidenceExpired, "rule "+kyvernoUpdateRequestRule+" is not current (withdrawn)") {
+			t.Fatalf("gaps %+v", result.Report.Gaps)
 		}
 	})
 	t.Run("an application jump with an undecided hop is UNKNOWN with the table", func(t *testing.T) {
