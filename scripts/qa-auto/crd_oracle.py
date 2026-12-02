@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from qalib import *
 import qa_scope
 import qa_batch_scope
+import target_json
 
 TD = os.path.join(SRC, "cli/internal/extract/crdversions")
 COV = ENV("QA_COV", "")
@@ -85,13 +86,37 @@ def validate_remote(rm, own=None):
         pins = rm["pins"]
         if not isinstance(pins, list) or not pins:
             return "remote pins missing"
+        tags = set()
         for pin in pins:
             if set(pin) != {"tag", "commit"} or not isinstance(pin["tag"], str) or REF_RE.fullmatch(pin["tag"]) is None \
                     or not isinstance(pin["commit"], str) or re.fullmatch(r"[0-9a-f]{40}", pin["commit"], re.A) is None:
                 return "remote pin invalid"
+            if pin["tag"] in tags:
+                return "remote pin tag repeated"
+            tags.add(pin["tag"])
         return ""
     except Exception as e:
         return f"remote invalid: {type(e).__name__}"
+
+
+def load_target(proj):
+    """Strictly load the checked-out target before repository access."""
+    try:
+        with open(f"{TD}/target-{proj}.json", "rb") as target_file:
+            raw = target_file.read(target_json.MAX_BYTES + 1)
+    except OSError:
+        raise ValueError("target rejected: target file unreadable") from None
+    try:
+        return target_json.load(raw)["target"]
+    except ValueError as error:
+        raise ValueError(f"target rejected: {error}") from None
+
+
+def require_project_origin(gd, repo):
+    """Require the exact target origin without discovering an enclosing repository."""
+    r = sh("git", "--git-dir", gd, "remote", "get-url", "origin")
+    if r.returncode or r.stdout.strip() != f"https://github.com/{repo}.git":
+        raise ValueError("project clone belongs to a different repository")
 
 
 def projects_all():
@@ -358,6 +383,8 @@ def crd_rows(tj, gd, tag, tagname=None, rgd=None):
                 any(not isinstance(row.get(key), str) or not row[key].strip() for key in ("G", "V", "K")) or
                 any(type(row.get(key)) is not bool for key in ("Served", "Store"))):
             raise ValueError("helper output contains an invalid GVK row")
+    if len({(row["G"], row["V"], row["K"]) for row in rows}) != len(rows):
+        raise ValueError("helper output repeats a group/version/kind row")
     if not rows and "CustomResourceDefinition" in text:
         raise ValueError("helper omitted every CRD version")
     return rows
@@ -429,16 +456,15 @@ def prepare(proj, cov, plan):
     comp = next((x for x in cov if x["project"] == proj), None)
     if comp is not None:
         plan["requested"].update(f"crd-line|{proj}|{pair['from']}|{pair['to']}" for pair in comp["pairs"])
-    if plan.get("binding"):
-        tj = plan["binding"]["target"]["spec"]
-    else:
-        with open(f"{TD}/target-{proj}.json") as target_file:
-            tj = json.load(target_file)["target"]
+    if not re.fullmatch(r"[A-Za-z0-9_][\w.-]*", proj, re.A):
+        raise ValueError("project name rejected")
+    tj = load_target(proj)
+    if plan.get("binding") is not None:
+        if json.dumps(plan["binding"]["target"]["spec"], sort_keys=True) != json.dumps(tj, sort_keys=True):
+            raise ValueError("target rejected: binding differs from target file")
     repo, bad = validate_target(tj)
     if bad:
         raise ValueError("target rejected: " + bad)
-    if not re.fullmatch(r"[A-Za-z0-9_][\w.-]*", proj, re.A):
-        raise ValueError("project name rejected")
     gd = f"{GITROOT}/{proj}.git"
     os.makedirs(os.path.dirname(gd), exist_ok=True)
     if not os.path.isdir(gd):
@@ -446,6 +472,8 @@ def prepare(proj, cov, plan):
         if r.returncode:
             shutil.rmtree(gd, ignore_errors=True)
             raise ValueError("clone failed")
+    else:
+        require_project_origin(gd, repo)
     r = fetch_tags(proj, gd)
     if r.returncode:
         raise ValueError("fetch tags failed" + (f" (after {FETCH_RETRIES[proj]} retries)" if FETCH_RETRIES.get(proj) else ""))
@@ -459,7 +487,7 @@ def prepare(proj, cov, plan):
             if r.returncode:
                 shutil.rmtree(rgd, ignore_errors=True)
                 raise ValueError("remote clone failed")
-        elif checked("git", "-C", rgd, "remote", "get-url", "origin").strip() != rurl:
+        elif checked("git", "--git-dir", rgd, "remote", "get-url", "origin").strip() != rurl:
             raise ValueError("remote clone belongs to another repository")
         r = fetch_tags(proj, rgd)
         if r.returncode:

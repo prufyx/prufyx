@@ -11,6 +11,13 @@ from unittest.mock import patch
 import crd_oracle as oracle
 import qalib
 
+ORIGINS = {"sample.git": "https://github.com/example/sample.git",
+           "remote--o--cfg.git": "https://github.com/o/cfg.git"}
+
+
+def origin(table, args):
+    return subprocess.CompletedProcess(args, 0, table[os.path.basename(args[2])] + "\n", "")
+
 
 class SourceReadTests(unittest.TestCase):
     def test_empty_requested_blob_is_an_error(self):
@@ -38,6 +45,8 @@ class SourceReadTests(unittest.TestCase):
                 Path(td, "target-sample.json").write_text(json.dumps(target))
                 Path(td, "sample.git").mkdir()
                 def command(*args, **kwargs):
+                    if "get-url" in args:
+                        return origin(ORIGINS, args)
                     if failing_command in args:
                         return subprocess.CompletedProcess(args, 128, "", "unreadable")
                     output = "v1.0.0\nv1.1.0\n" if "tag" in args else ("crds/a.yaml\n" if "ls-tree" in args else "")
@@ -80,22 +89,104 @@ class HelperShapeTests(unittest.TestCase):
     def test_legacy_version_and_output_errors_are_fatal(self):
         helper = os.environ["QA_TEST_CRDGVK"]
         prefix = "apiVersion: apiextensions.k8s.io/v1beta1\nkind: CustomResourceDefinition\nspec:\n  group: sample.example\n  names:\n    kind: Widget\n"
-        valid = prefix + "  version: v1\n"
-        good = subprocess.run([helper], input=valid, text=True, capture_output=True)
-        self.assertEqual(good.returncode, 0)
-        self.assertEqual(json.loads(good.stdout)[0]["V"], "v1")
-        for value in ("0", "false", "''", "'  '", "[]"):
+        listed = "  versions:\n  - name: v1\n    served: true\n    storage: true\n"
+        valid = prefix + listed
+        for text in (valid, valid + "  version: v1\n"):
+            good = subprocess.run([helper], input=text, text=True, capture_output=True)
+            self.assertEqual(good.returncode, 0, good.stderr)
+            self.assertEqual(json.loads(good.stdout)[0]["V"], "v1")
+        other = prefix.replace("Widget", "Gadget")
+        refused = [other + "  version: " + value + "\n" for value in ("v1", "0", "false", "''", "'  '", "[]")]
+        refused += [other + listed + "  version: " + value + "\n" for value in ("v2", "0", "''", "[]")]
+        refused += [other + listed.replace("    storage: true\n", ""), other + listed.replace("served: true", "served: 'true'"),
+                    other + "  versions: []\n", other + "  versions: v1\n", other]
+        refused += [other.replace("apiextensions.k8s.io/v1beta1", api) + listed
+                    for api in ("apiextensions.k8s.io/v2", "example.com/v1", "v1", "''")]
+        refused += [other.replace("apiVersion: apiextensions.k8s.io/v1beta1\n", "") + listed]
+        refused += ["- a\n- b\n", "plain text\n", "7\n", "true\n", "1: a\n"]
+        for text in refused:
             for flag in ([], ["-strip"], ["-sample"]):
-                with self.subTest(version=value, flag=flag):
-                    result = subprocess.run([helper] + flag, input=valid + "---\n" + prefix + "  version: " + value + "\n",
-                                            text=True, capture_output=True)
+                with self.subTest(text=text, flag=flag):
+                    result = subprocess.run([helper] + flag, input=valid + "---\n" + text, text=True, capture_output=True)
                     self.assertNotEqual(result.returncode, 0)
                     self.assertEqual(result.stdout, "")
+        empty = subprocess.run([helper], input=valid + "---\nnull\n---\n---\n", text=True, capture_output=True)
+        self.assertEqual(empty.returncode, 0, empty.stderr)
         if Path("/dev/full").exists():
             for flag in ([], ["-strip"], ["-sample"]):
                 with self.subTest(write_flag=flag), open("/dev/full", "wb") as full:
                     result = subprocess.run([helper] + flag, input=valid, text=True, stdout=full, stderr=subprocess.PIPE)
                     self.assertNotEqual(result.returncode, 0)
+
+
+def definition(kind="Widget", version="v1", name="widgets.sample.example", group="sample.example"):
+    return ("apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\nmetadata:\n  name: " + name +
+            "\nspec:\n  group: " + group + "\n  names:\n    kind: " + kind + "\n  versions:\n  - name: " + version +
+            "\n    served: true\n    storage: true\n")
+
+
+class DefinitionRefusalTests(unittest.TestCase):
+    """The helper and the oracle refuse what the extractor refuses: wrapped lists and repeated definitions."""
+
+    def refused(self, text):
+        helper = os.environ["QA_TEST_CRDGVK"]
+        for flag in ([], ["-strip"], ["-sample"]):
+            with self.subTest(flag=flag, text=text[-200:]):
+                result = subprocess.run([helper] + flag, input=text, text=True, capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+
+    @unittest.skipUnless(os.environ.get("QA_TEST_CRDGVK"), "set QA_TEST_CRDGVK to the built helper")
+    def test_list_wrapped_definitions_are_refused(self):
+        other = definition("Gadget", name="gadgets.sample.example")
+        wrapped = "apiVersion: v1\nkind: List\nitems:\n- " + definition().replace("\n", "\n  ").rstrip() + "\n"
+        typed = wrapped.replace("apiVersion: v1\nkind: List", "apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinitionList")
+        for text in (wrapped, typed, "apiVersion: v1\nkind: ConfigMapList\nitems: []\n"):
+            self.refused(other + "---\n" + text)
+            self.refused(text)
+
+    @unittest.skipUnless(os.environ.get("QA_TEST_CRDGVK"), "set QA_TEST_CRDGVK to the built helper")
+    def test_other_apiextensions_documents_are_refused(self):
+        for head in ("apiVersion: apiextensions.k8s.io/v1\nkind: ConversionReview\n",
+                     "apiVersion: apiextensions.k8s.io/v1\nkind: customresourcedefinition\n",
+                     "apiVersion: apiextensions.k8s.io/v1beta1\n"):
+            self.refused(definition() + "---\n" + head)
+
+    @unittest.skipUnless(os.environ.get("QA_TEST_CRDGVK"), "set QA_TEST_CRDGVK to the built helper")
+    def test_repeated_definitions_are_refused(self):
+        self.refused(definition() + "---\n" + definition())
+        # a stale copy with other versions: no repeated version row, still two sources of one kind
+        self.refused(definition(version="v2") + "---\n" + definition(version="v1alpha1", name="old.sample.example"))
+        # one metadata.name used by two definitions
+        self.refused(definition() + "---\n" + definition("Gadget"))
+        # one definition listing a version twice
+        self.refused(definition() + "  - name: v1\n    served: false\n    storage: false\n")
+
+    @unittest.skipUnless(os.environ.get("QA_TEST_CRDGVK"), "set QA_TEST_CRDGVK to the built helper")
+    def test_bad_trailing_document_never_emits_partial_inventory(self):
+        good = definition("Gadget", name="gadgets.sample.example")
+        for bad in ("invalid: [\n", definition().replace("  group: sample.example\n", ""),
+                    definition().replace("    served: true\n", "    served: 'true'\n"),
+                    definition().replace("    storage: true\n", "")):
+            self.refused(good + "---\n" + bad)
+
+    @unittest.skipUnless(os.environ.get("QA_TEST_CRDGVK"), "set QA_TEST_CRDGVK to the built helper")
+    def test_distinct_definitions_and_other_documents_still_read(self):
+        helper = os.environ["QA_TEST_CRDGVK"]
+        text = "---\n".join((definition(), definition("Gadget", name="gadgets.sample.example"),
+                             definition(group="other.example", name="widgets.other.example"),
+                             "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: widgets.sample.example\n", ""))
+        result = subprocess.run([helper], input=text, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(json.loads(result.stdout)), 3)
+
+    def test_repeated_helper_rows_are_an_error(self):
+        row = dict(G="sample.example", V="v1", K="Widget", Served=True, Store=True)
+        for other in (row, dict(row, Served=False, Store=False)):
+            with self.subTest(other=other), patch.object(oracle, "crd_text", return_value="kind: CustomResourceDefinition"), patch.object(
+                    oracle, "sh", return_value=subprocess.CompletedProcess([], 0, json.dumps([row, other]), "")):
+                with self.assertRaises(ValueError):
+                    oracle.served_set({}, "unused", "v1")
 
 
 class OptionalRemoteTests(unittest.TestCase):
@@ -434,13 +525,28 @@ class RemoteCloneTests(unittest.TestCase):
     RM = {"fromLine": "3.4", "kustomization": "k/kustomization.yaml", "repo": "github.com/o/cfg", "directory": "d",
           "pins": [{"tag": "v1.0.0", "commit": "a" * 40}]}
 
-    def run_prepare(self, td, remote, source, project="sample"):
+    def test_duplicate_remote_pins_refuse_before_clone(self):
+        for commit in ("a" * 40, "b" * 40):
+            remote = dict(self.RM, pins=self.RM["pins"] + [{"tag": "v1.0.0", "commit": commit}])
+            with self.subTest(commit=commit), tempfile.TemporaryDirectory() as td:
+                with patch.object(oracle, "fetch_tags") as fetch:
+                    with self.assertRaisesRegex(ValueError, "remote pin tag repeated"):
+                        self.run_prepare(td, remote, self.ok)
+                    fetch.assert_not_called()
+                    self.assertEqual(self.calls, [])
+
+    def run_prepare(self, td, remote, source, project="sample", origins=None):
         root = Path(td)
         (root / (project + ".git")).mkdir(exist_ok=True)
         (root / ("target-%s.json" % project)).write_text(json.dumps({"target": {
             "repo": "example/sample", "tagPrefixes": ["v"], "paths": [{"path": "crd.yaml"}], "remote": remote}}))
-        with patch.object(oracle, "TD", td), patch.object(oracle, "GITROOT", td), patch.object(oracle, "sh", side_effect=source), \
-                patch.object(oracle, "checked", side_effect=lambda *a: source(*a).stdout), patch.object(oracle, "served_set", return_value=set()):
+        table = dict(ORIGINS, **(origins or {}))
+        self.calls = []
+        def git(*a, **k):
+            self.calls.append(a)
+            return origin(table, a) if "get-url" in a else source(*a, **k)
+        with patch.object(oracle, "TD", td), patch.object(oracle, "GITROOT", td), patch.object(oracle, "sh", side_effect=git), \
+                patch.object(oracle, "checked", side_effect=lambda *a: git(*a).stdout), patch.object(oracle, "served_set", return_value=set()):
             return oracle.prepare(project, [], oracle.new_plan())
 
     @staticmethod
@@ -458,12 +564,8 @@ class RemoteCloneTests(unittest.TestCase):
             with self.subTest(step=step), tempfile.TemporaryDirectory() as td:
                 if step == "fetch":
                     (Path(td) / "remote--o--cfg.git").mkdir()
-                    src = failing(step)
-                    def source(*a, _s=src, **k):
-                        return _s(*a, **k) if "get-url" not in a else subprocess.CompletedProcess(a, 0, "https://github.com/o/cfg.git\n", "")
-                else:
-                    source = failing(step)
-                with self.assertRaises(ValueError):
+                source = failing(step)
+                with self.assertRaisesRegex(ValueError, "remote clone failed" if step == "clone" else "remote fetch tags failed"):
                     self.run_prepare(td, self.RM, source)
 
     def test_clone_is_keyed_by_the_declared_remote_repo(self):
@@ -473,21 +575,20 @@ class RemoteCloneTests(unittest.TestCase):
                 cloned.append(args[-1])
             return subprocess.CompletedProcess(args, 0, "v1.0.0\n" if "tag" in args else "", "")
         with tempfile.TemporaryDirectory() as td:
-            try:
+            with self.assertRaisesRegex(ValueError, "no usable pairs"):
                 self.run_prepare(td, self.RM, source)
-            except ValueError:
-                pass
             self.assertTrue(any(x.endswith("remote--o--cfg.git") for x in cloned), cloned)
             self.assertFalse(any(x.endswith("sample.remote.git") for x in cloned))
 
     def test_existing_clone_of_another_repo_is_refused(self):
-        def source(*args, **kwargs):
-            out = "https://github.com/evil/cfg.git\n" if "get-url" in args else ("v1.0.0\n" if "tag" in args else "")
-            return subprocess.CompletedProcess(args, 0, out, "")
         with tempfile.TemporaryDirectory() as td:
             (Path(td) / "remote--o--cfg.git").mkdir()
-            with self.assertRaises(ValueError):
-                self.run_prepare(td, self.RM, source)
+            with self.assertRaisesRegex(ValueError, "remote clone belongs to another repository"):
+                self.run_prepare(td, self.RM, self.ok,
+                                 origins={"remote--o--cfg.git": "https://github.com/evil/cfg.git"})
+            remote = [c for c in self.calls if c[2].endswith("remote--o--cfg.git")]
+            self.assertTrue(any("get-url" in c for c in remote), self.calls)
+            self.assertFalse(any("fetch" in c for c in remote), self.calls)
 
 
 @unittest.skipUnless(os.environ.get("QA_GOLDEN_JSONL"), "needs QA_GOLDEN_JSONL, QA_GOLDEN_REL and QA_GOLDEN_REMOTE (bare clones, network to fetch them)")
