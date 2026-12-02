@@ -143,7 +143,8 @@ def publication_runner():
     def rule_command(args, **kwargs):
         path = Path(args[args.index("--input") + 1])
         code = 0 if mode == "rules-pass" and path.stem == "v0" else 10
-        return subprocess.CompletedProcess(args, code, "", "")
+        claims = [dict(ruleId="sample.control", status="BLOCKED", reasonCode="R")] if code == 10 else []
+        return subprocess.CompletedProcess(args, code, json.dumps(dict(check=dict(claims=claims))), "")
     # The synthetic rules hold none of the shipped source floors' components; the floors have their own tests.
     with patch.object(source_floors, "cases", return_value=[]), patch.object(
             q, "SRC", str(source)), patch.object(q, "TMP", str(out / "tmp")), patch.object(
