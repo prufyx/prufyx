@@ -89,12 +89,12 @@ func TestReleaseManifestCountsLeftOutDocuments(t *testing.T) {
 func TestMalformedReleaseReturnsNoPartialInventory(t *testing.T) {
 	good := string(gadget(true, false))
 	for name, bad := range map[string]string{
-		"served string": strings.Replace(good, "served: true", "served: 'true'", 1),
-		"storage string": strings.Replace(good, "storage: false", "storage: 'false'", 1),
-		"missing served": strings.Replace(good, "    served: true\n", "", 1),
-		"missing storage": strings.Replace(good, "    storage: false\n", "", 1),
-		"duplicate version": strings.Replace(good, "name: v1\n", "name: v1beta1\n", 1),
-		"unknown CRD version": strings.Replace(good, "apiextensions.k8s.io/v1", "apiextensions.k8s.io/v99", 1),
+		"served string":        strings.Replace(good, "served: true", "served: 'true'", 1),
+		"storage string":       strings.Replace(good, "storage: false", "storage: 'false'", 1),
+		"missing served":       strings.Replace(good, "    served: true\n", "", 1),
+		"missing storage":      strings.Replace(good, "    storage: false\n", "", 1),
+		"duplicate version":    strings.Replace(good, "name: v1\n", "name: v1beta1\n", 1),
+		"unknown CRD version":  strings.Replace(good, "apiextensions.k8s.io/v1", "apiextensions.k8s.io/v99", 1),
 		"duplicate group kind": strings.Replace(string(widgetOnly()), "widgets.fixture.example", "other.fixture.example", 1),
 	} {
 		t.Run(name, func(t *testing.T) {
