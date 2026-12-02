@@ -102,7 +102,7 @@ func buildWorklistAndPack(t *testing.T, packPath string, generatedAt time.Time, 
 		citations = append(citations, evidencerepin.ClassResult{
 			RulePack: packPath, RuleID: spec.id, Project: spec.project, SourceID: spec.id + "-src",
 			Owner: "owner", Repo: "repo-" + spec.id, Path: spec.path, OldCommit: spec.commit, NewCommit: spec.commit,
-			Class: spec.class, Resolution: spec.resolution, Stale: spec.stale,
+			Class: spec.class, Resolution: spec.resolution, Stale: spec.stale, BaselineTag: "v1.2.3",
 		})
 		repos["owner/repo-"+spec.id] = evidencerepin.RepoResolution{
 			Owner: "owner", Repo: "repo-" + spec.id, Status: "RESOLVED", CurrentTag: "v1.2.3",
