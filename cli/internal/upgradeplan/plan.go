@@ -86,6 +86,8 @@ type Plan struct {
 	Headline string  `json:"headline"`
 	Routes   []Route `json:"routes"`
 	Stages   []Stage `json:"stages"`
+	// Explanations retain partial evidence without suggesting executable steps.
+	Explanations []Explanation `json:"explanations,omitempty"`
 	// Gaps are the plan-level reasons a component is not planned.
 	Gaps []Gap `json:"gaps"`
 	// Undecided counts the stages that are not PASS.
@@ -321,6 +323,7 @@ func BuildWithUnknown(report scanreport.Report, latest []string, unknown []Unkno
 	hopTables(&plan)
 	finish(&plan, report, components)
 	attachProvider(&plan, report)
+	projectExplanations(&plan, components)
 	return plan
 }
 
