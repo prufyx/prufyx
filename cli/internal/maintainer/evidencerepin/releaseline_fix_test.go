@@ -187,38 +187,6 @@ func TestPinnedCommitSameVersionHandling(t *testing.T) {
 	}
 }
 
-// Finding 3 (m16).
-func TestLineStillFresh(t *testing.T) {
-	now := fixedNow()()
-	res := ClassResult{Owner: "example", Repo: "proj", Baseline: BaselineReleaseLine, PinnedTag: "v1.25.0", BaselineLine: "1.25", BaselineTag: "v1.25.3"}
-	key := lineKey("example", "proj", "v", "1.25")
-	good := LineResolution{Status: lineResolved, Tag: "v1.25.3", ResolvedAt: stamp(-time.Hour)}
-	mk := func(l *LineResolution) *State {
-		st := newState()
-		if l != nil {
-			st.Lines[key] = *l
-		}
-		return st
-	}
-	if !lineStillFresh(mk(nil), ClassResult{Baseline: BaselineLatest}, now, DefaultMaxAge) {
-		t.Fatal("a latest result has no line to expire")
-	}
-	if !lineStillFresh(mk(&good), res, now, DefaultMaxAge) {
-		t.Fatal("fresh matching line must be reusable")
-	}
-	stale := good
-	stale.ResolvedAt = stamp(-2 * DefaultMaxAge)
-	other := good
-	other.Tag = "v1.25.4"
-	bad := good
-	bad.Status = lineUnderivable
-	for name, st := range map[string]*State{"missing": mk(nil), "stale": mk(&stale), "other tag": mk(&other), "not resolved": mk(&bad)} {
-		if lineStillFresh(st, res, now, DefaultMaxAge) {
-			t.Errorf("%s line must not allow resuming the result", name)
-		}
-	}
-}
-
 func TestResumeRecomputesWhenLineResolutionExpired(t *testing.T) {
 	f := newLineFixture(standardTags, nil, "v1.26.0")
 	f.blob("v1.25.0", "doc.md", "x")

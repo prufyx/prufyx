@@ -110,7 +110,8 @@ func buildRecordPack(t *testing.T, spec recordPackSpec) []byte {
 // worklistFromPack is a fresh worklist over every citation evidence repin
 // finds in packRaw except the padding rules' (rules and records, through evidencerepin.LoadCitations,
 // so the record IDs are the ones repin produces), each classified
-// FILE_IDENTICAL against its own pinned commit. mutate may edit it.
+// FILE_IDENTICAL against the repository's first cited commit. The fixture
+// models identical source bytes across those pins. mutate may edit it.
 func worklistFromPack(t *testing.T, packRaw []byte, at time.Time, mutate func(*evidencerepin.Worklist)) []byte {
 	t.Helper()
 	citations, err := evidencerepin.LoadCitations(chainPackPath, packRaw)
@@ -121,22 +122,25 @@ func worklistFromPack(t *testing.T, packRaw []byte, at time.Time, mutate func(*e
 		Schema: evidencerepin.Schema, Authority: evidencerepin.Authority, GeneratedAt: rfc3339(at),
 		Scope: evidencerepin.WorklistScope{RulePacks: []string{chainPackPath}},
 	}
-	repos := map[string]bool{}
+	repos := map[string]evidencerepin.RepoResolution{}
 	for _, c := range citations {
 		if strings.HasPrefix(c.RuleID, "past-") {
 			continue
 		}
+		key := c.Owner + "/" + c.Repo
+		repo, known := repos[key]
+		if !known {
+			repo = evidencerepin.RepoResolution{
+				Owner: c.Owner, Repo: c.Repo, Status: "RESOLVED", CurrentTag: "v1.2.3", CurrentCommit: c.OldCommit, ResolvedAt: rfc3339(at.Add(-time.Hour)),
+			}
+			repos[key] = repo
+			wl.Repos = append(wl.Repos, repo)
+		}
 		wl.Citations = append(wl.Citations, evidencerepin.ClassResult{
 			RulePack: c.RulePack, RuleID: c.RuleID, Project: c.Project, SourceID: c.SourceID,
-			Owner: c.Owner, Repo: c.Repo, Path: c.Path, OldCommit: c.OldCommit, NewCommit: c.OldCommit,
-			Class: evidencerepin.ClassFileIdentical,
+			Owner: c.Owner, Repo: c.Repo, Path: c.Path, OldCommit: c.OldCommit, NewCommit: repo.CurrentCommit,
+			Class: evidencerepin.ClassFileIdentical, BaselineTag: repo.CurrentTag,
 		})
-		if !repos[c.Owner+"/"+c.Repo] {
-			repos[c.Owner+"/"+c.Repo] = true
-			wl.Repos = append(wl.Repos, evidencerepin.RepoResolution{
-				Owner: c.Owner, Repo: c.Repo, Status: "RESOLVED", CurrentTag: "v1.2.3", CurrentCommit: c.OldCommit, ResolvedAt: rfc3339(at.Add(-time.Hour)),
-			})
-		}
 	}
 	wl.Summary = evidencerepin.Summary{TotalCitations: len(wl.Citations), Classified: len(wl.Citations)}
 	if mutate != nil {

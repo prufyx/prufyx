@@ -955,21 +955,8 @@ func evaluateEligibility(
 			continue
 		}
 		repo, known := repoByKey[citation.Owner+"/"+citation.Repo]
-		if !known {
+		if !known || !evidencerepin.BaselineUsable(citation, repo, lines, attestedAt, freshnessBound) {
 			return reasonStaleBaseline, false
-		}
-		// A repository resolved from a mirror is as old as the mirror's own
-		// last look at it, not as old as the run that read the mirror.
-		resolvedAt, ok := repo.EvidenceAt()
-		if !ok || repo.Stale || attestedAt.Before(resolvedAt) || attestedAt.Sub(resolvedAt) > freshnessBound {
-			return reasonStaleBaseline, false
-		}
-		if isLineBaseline(citation.Baseline) {
-			line, _ := matchingLine(citation, lines)
-			lineResolvedAt, ok := line.EvidenceAt()
-			if !ok || line.Stale || attestedAt.Before(lineResolvedAt) || attestedAt.Sub(lineResolvedAt) > freshnessBound {
-				return reasonStaleBaseline, false
-			}
 		}
 	}
 	if hasRange(candidate.Fields.Range) {

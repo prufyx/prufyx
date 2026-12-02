@@ -402,8 +402,15 @@ compared commit is the line's newest release tag, not the fallback's tag.
 ### What the worklist records
 
 The worklist schema is `prufyx.io/evidence-repin-worklist/v2` (the earlier `v1`
-shape had no baseline fields and is still accepted by `evidence reattest`,
-which treats every `v1` citation as a latest-release comparison). Each citation
+shape is still parsed by `evidence reattest`, which treats a citation without a
+baseline as a latest-release comparison). Renewal requires the compared tag
+and commit to match a fresh usable repository resolution. A legacy worklist
+without the compared tag must be regenerated. A failed repository refresh
+leaves cached comparisons pending or stale; its attempt timestamp cannot
+authorize renewal, including when a previously saved worklist is supplied
+directly to human reattestation. Release-line and verified owner-choice
+comparisons retain their respective binding checks. Future resolution times
+are refused. Each citation
 carries:
 
 | Field | Meaning |

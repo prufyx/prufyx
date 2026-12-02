@@ -564,7 +564,7 @@ func allSameVersion(tags []string) bool {
 func (r *lineResolver) line(pin PinResolution) LineResolution {
 	pinned, _ := parseStrictTag(pin.Tag)
 	key := lineKey(pin.Owner, pin.Repo, pin.Prefix, pin.Line)
-	if existing, ok := r.state.Lines[key]; ok && (existing.Status == lineResolved || existing.Status == lineUnderivable) && r.fresh(existing.ResolvedAt) {
+	if existing, ok := r.state.Lines[key]; ok && !existing.Stale && (existing.Status == lineResolved || existing.Status == lineUnderivable) && r.fresh(existing.ResolvedAt) {
 		// A cached line is only valid for a pin at or below its newest
 		// release; a pin above it means the cache predates that pin.
 		if existing.Status == lineUnderivable {
