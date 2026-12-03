@@ -1840,15 +1840,25 @@ func TestPrepareAndVerifyStayWithinStaggerCapOnRealPacks(t *testing.T) {
 		wl := evidencerepin.Worklist{
 			Schema: evidencerepin.Schema, Authority: evidencerepin.Authority, GeneratedAt: rfc3339(at),
 			Scope: evidencerepin.WorklistScope{RulePacks: []string{tc.path}},
-			Repos: []evidencerepin.RepoResolution{{Owner: "o", Repo: "r", Status: "RESOLVED", CurrentTag: "v1", ResolvedAt: rfc3339(at.Add(-time.Hour))}},
 		}
 		reviews := map[string][]byte{}
+		// One synthetic repository per cited commit, so every comparison is
+		// bound to its repository's resolved latest tag and commit.
+		resolved := map[string]bool{}
 		for _, entry := range doc.Entries {
 			fields, _ := parseRuleFields(entry.Rule)
 			for _, source := range fields.Evidence.Sources {
+				repo := "r-" + source.Revision
+				if !resolved[repo] {
+					resolved[repo] = true
+					wl.Repos = append(wl.Repos, evidencerepin.RepoResolution{
+						Owner: "o", Repo: repo, Status: "RESOLVED", CurrentTag: "v1", CurrentCommit: source.Revision, ResolvedAt: rfc3339(at.Add(-time.Hour)),
+					})
+				}
 				wl.Citations = append(wl.Citations, evidencerepin.ClassResult{
 					RulePack: tc.path, RuleID: fields.ID, Project: entry.Project, SourceID: source.ID,
-					Owner: "o", Repo: "r", OldCommit: source.Revision, NewCommit: source.Revision, Class: evidencerepin.ClassFileIdentical,
+					Owner: "o", Repo: repo, OldCommit: source.Revision, NewCommit: source.Revision, Class: evidencerepin.ClassFileIdentical,
+					BaselineTag: "v1",
 				})
 			}
 		}
