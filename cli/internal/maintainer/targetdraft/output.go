@@ -165,6 +165,7 @@ const (
 	RuleExcludePinnedFixtures  = "exclude-pinned-fixtures"
 	RuleFixtureDrop            = "fixture-drop"
 	RuleForeignCopy            = "foreign-copy"
+	RuleIdenticalCopy          = "identical-copy"
 	RuleGroupKinds             = "group-kinds"
 	RuleKindsOnlyRow           = "kinds-only-row"
 	RuleTagPrefix              = "tag-prefix"

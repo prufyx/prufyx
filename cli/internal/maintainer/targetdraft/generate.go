@@ -459,7 +459,12 @@ type tagResult struct {
 	entries     []Entry    // every file and link of the tree; only with CollapseDirectories
 	defs        []*finding // every definition-bearing file of the tree; same
 	fragments   []string   // patch fragments set aside (sorted)
+	identical   []identicalCopy
 }
+
+// identicalCopy is a file not read because its bytes equal those of a file
+// that is read.
+type identicalCopy struct{ path, read string }
 
 // collapseUnsupported lists the inputs a directory entry cannot represent
 // faithfully; each is a stop, never a fallback.
@@ -546,6 +551,12 @@ func classify(tag, commit string, fs []*finding, rules *Rules, slug, ownerRepo s
 	var filteredFiles []*finding
 	var filteredBy []*PathFilterRule
 	var outside []*finding // definition files outside installPaths, for checkCopies
+	// Byte-identical files are one source: of the files the default selection
+	// would read, the one first in path byte order is read (fs is sorted by
+	// path). Hand-written installPaths and installSurface rules are taken as
+	// written.
+	oneSource := len(rules.InstallPaths) == 0 && len(rules.InstallSurface) == 0
+	readAs := map[[sha256.Size]byte]string{}
 
 	// Phase 1: the files the target reads.
 	for _, f := range fs {
@@ -610,6 +621,15 @@ func classify(tag, commit string, fs []*finding, rules *Rules, slug, ownerRepo s
 		if f.Unreadable != "" {
 			stopAt(StopUnreadableShape, f.Path, f.Unreadable)
 			continue
+		}
+		// An unset digest never matches another file.
+		if oneSource && f.digest != ([sha256.Size]byte{}) {
+			if read, ok := readAs[f.digest]; ok {
+				r.identical = append(r.identical, identicalCopy{path: f.Path, read: read})
+				r.decisions = append(r.decisions, Decision{Rule: RuleIdenticalCopy, Subject: f.Path, Detail: "byte-identical to " + read + ", which is read instead"})
+				continue
+			}
+			readAs[f.digest] = f.Path
 		}
 		r.included[f.Path] = &inclusion{Path: f.Path, Rule: rule, CRDs: f.CRDs, Reach: reach, Depth: depth, LinkKind: rule == RuleIncludeSymlinkResolved}
 		detail := via
@@ -946,6 +966,11 @@ func digestFacts(window []*tagResult) string {
 		// unchanged.
 		for _, p := range r.fragments {
 			lines = append(lines, fmt.Sprintf("%s\tpatch-fragment\t%s", safeField(r.tag), safeField(p)))
+		}
+		// Unread identical copies are facts of the run; lines exist only
+		// with such a copy, so every other digest is unchanged.
+		for _, c := range r.identical {
+			lines = append(lines, fmt.Sprintf("%s\tidentical-copy\t%s\t%s", safeField(r.tag), safeField(c.path), safeField(c.read)))
 		}
 		sort.Strings(lines)
 		for _, l := range lines {

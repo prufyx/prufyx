@@ -4,6 +4,7 @@ package targetdraft
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -35,6 +36,9 @@ type finding struct {
 	Reached    []string // symbolic links that resolve to Path
 	CRDs       []crd
 	Unreadable string // why the bytes could not be read as definitions
+	// digest is the SHA-256 of the file bytes; set only for a readable file
+	// that holds definitions.
+	digest [sha256.Size]byte
 	// fragment marks an unreadable file whose content proves a kustomize
 	// patch fragment (see fragment.go); set only with the opt-in.
 	fragment bool
@@ -249,6 +253,7 @@ func scanTreeFragments(t Tree, skipFragments bool) ([]*finding, []Stop, []string
 				continue
 			} else {
 				f.CRDs = crds
+				f.digest = sha256.Sum256(data)
 			}
 			byPath[res] = f
 		}
