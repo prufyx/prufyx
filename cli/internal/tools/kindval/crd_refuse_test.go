@@ -297,6 +297,42 @@ func TestDuplicateDefinitionNeverDecidesRemoval(t *testing.T) {
 	}
 }
 
+// A release checked on its own is refused whole as well: nothing reaches the
+// cluster and its version claims stay undetermined.
+func TestRefusedSingleReleaseInstallsNothing(t *testing.T) {
+	good := string(gadget(true, false))
+	for name, extra := range map[string]string{
+		"list":           "apiVersion: v1\nkind: List\nitems: []\n",
+		"incomplete crd": strings.Replace(string(widgetOnly()), "    kind: Widget\n", "", 1),
+		"unlisted":       "apiVersion: x.example/v1\nkind: Widget\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			claims := singleVersionClaims()
+			calls := 0
+			run := func(context.Context, string, []string, []byte) ([]byte, []byte, int) {
+				calls++
+				return nil, []byte("unexpected cluster call"), 1
+			}
+			fetch := func(context.Context, string, string, string) ([]byte, error) {
+				return []byte(good + "---\n" + extra), nil
+			}
+			res := runSingle(context.Background(), kube{run: run, kubeconfig: "kc"}, fetch, claims.Singles()[0])
+			if res.Unavailable == "" || res.Error != "" || calls != 0 || len(res.State.CRDs) != 0 || len(res.State.Files) != 0 {
+				t.Fatalf("calls %d result %+v", calls, res)
+			}
+			got := outcomes(evalObserved(claims, singleRuns(res), Provenance{}, time.Unix(0, 0)))
+			if len(got) != 2 {
+				t.Fatalf("outcomes %+v", got)
+			}
+			for id, r := range got {
+				if r.Outcome != OutcomeUndetermined {
+					t.Fatalf("%s: %+v", id, r)
+				}
+			}
+		})
+	}
+}
+
 func TestReleaseManifestRefusesAcrossFiles(t *testing.T) {
 	k := "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: [missing.yaml]\n"
 	for name, second := range map[string][2]string{"duplicate": {"d/b.yaml", string(gadget(true, false))}, "uncited resource": {"d/kustomization.yaml", k}, "trailing slash": {"d/kustomization.yaml", strings.Replace(k, "missing.yaml", "a.yaml/", 1)}} {
