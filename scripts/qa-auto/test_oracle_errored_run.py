@@ -1,5 +1,5 @@
 """An errored run never moves the design baseline; the tag fetch retries only transient network failures, bounded, fail closed."""
-import json, os, subprocess, sys, tempfile, unittest
+import hashlib, json, os, subprocess, sys, tempfile, unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -176,7 +176,9 @@ class FetchRetry(unittest.TestCase):
                     patch.object(crd.os.path, "isdir", lambda p: True), patch.object(crd, "sh", fake_sh), \
                     patch.object(crd, "checked", fake_checked), patch.object(crd.time, "sleep", lambda s: None):
                 plan = crd.new_plan()
-                plan["binding"] = {"target": {"spec": tj}}
+                with open(os.path.join(td, "target-p.json"), "rb") as f:
+                    digest = "sha256:" + hashlib.sha256(f.read()).hexdigest()
+                plan["binding"] = {"target": {"spec": tj, "digest": digest}}
                 try:
                     crd.prepare("p", [], plan)
                 except ValueError as e:

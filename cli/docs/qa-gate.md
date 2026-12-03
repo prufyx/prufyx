@@ -14,6 +14,10 @@ even when another rule's control succeeds.
 The CRD inventory helper buffers the entire input before emitting results. A
 `List` document, repeated definition or malformed CRD refuses the inventory,
 including any earlier valid definitions. Unsupported input cannot prove absence.
+Like the extractor, the helper treats a mapping that is not a
+`CustomResourceDefinition` and not in the `apiextensions.k8s.io` group as another
+object, even when it has no `kind`: a definition damaged in that way is not
+detected.
 
 The CRD and Kubernetes oracles compare each removed group/version/kind with
 its synthetic object's removal-rule finding in the same component. A scoped
@@ -69,10 +73,12 @@ A new field of the Go target structure is refused until it is listed there. Ever
 base target must load, or the gate refuses.
 
 The CRD oracle loads the checkout's target file before any clone; a frozen batch
-binding that differs from it is refused. An existing project clone is used only
-when its origin is exactly `https://github.com/<repo>.git`, also by the kind
-probe. A reviewed repository change, or a host Git rule that rewrites that URL,
-therefore errors until the cached clone or the rule is corrected by hand.
+binding is refused when its target or the digest of the file's bytes differs, or
+the digest is missing. A project clone, cached or just made, is used only when its
+origin is exactly `https://github.com/<repo>.git`, also by the kind probe; a
+remote clone is held to its declared repository in the same way. A reviewed
+repository change, or a host Git rule that rewrites that URL, therefore errors
+until the cached clone or the rule is corrected by hand.
 
 ## Sandbox and run directory
 

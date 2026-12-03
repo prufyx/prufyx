@@ -580,6 +580,16 @@ class RemoteCloneTests(unittest.TestCase):
             self.assertTrue(any(x.endswith("remote--o--cfg.git") for x in cloned), cloned)
             self.assertFalse(any(x.endswith("sample.remote.git") for x in cloned))
 
+    def test_fresh_clone_of_another_origin_is_refused(self):
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaisesRegex(ValueError, "remote clone belongs to another repository"):
+                self.run_prepare(td, self.RM, self.ok,
+                                 origins={"remote--o--cfg.git": "https://github.com/evil/cfg.git"})
+            remote = [c for c in self.calls if any(str(x).endswith("remote--o--cfg.git") for x in c)]
+            self.assertTrue(any("clone" in c for c in remote), self.calls)
+            self.assertTrue(any("get-url" in c for c in remote), self.calls)
+            self.assertFalse(any("fetch" in c for c in remote), self.calls)
+
     def test_existing_clone_of_another_repo_is_refused(self):
         with tempfile.TemporaryDirectory() as td:
             (Path(td) / "remote--o--cfg.git").mkdir()

@@ -371,16 +371,22 @@ class OracleClone(unittest.TestCase):
     def write(self, data):
         Path(self.td.name, "target-a.json").write_bytes(data)
 
-    def prepare(self, binding=None):
-        """Run prepare with git faked: every call is recorded; clone and fetch always fail. Returns the refusal text."""
+    def prepare(self, binding=None, digest="of the file", clone_code=128):
+        """Run prepare with git faked: every call is recorded; fetch always fails, clone fails unless clone_code is 0.
+        A binding carries the digest of the target file's bytes; digest=None leaves it out. Returns the refusal text."""
         def command(*args, **kwargs):
             self.calls.append(args)
             if "get-url" in args:
                 return subprocess.CompletedProcess(args, self.origin_code, self.origin + "\n", "")
-            return subprocess.CompletedProcess(args, 128, "", "refused by test")
+            return subprocess.CompletedProcess(args, clone_code if "clone" in args else 128, "", "refused by test")
         plan = oracle.new_plan()
         if binding is not None:
             plan["binding"] = {"target": {"spec": binding}}
+            target = Path(self.td.name, "target-a.json")
+            if digest == "of the file" and target.exists():
+                digest = "sha256:" + hashlib.sha256(target.read_bytes()).hexdigest()
+            if digest is not None:
+                plan["binding"]["target"]["digest"] = digest
         with patch.object(oracle, "TD", self.td.name), patch.object(oracle, "GITROOT", self.td.name), \
                 patch.object(oracle, "sh", side_effect=command):
             with self.assertRaises(ValueError) as caught:
@@ -429,6 +435,36 @@ class OracleClone(unittest.TestCase):
         self.assertEqual(len(self.network()), 1)
         self.assertIn("https://github.com/o/a.git", self.network()[0])
         self.assertEqual(why, "clone failed")
+
+    def test_binding_of_other_bytes_never_clones(self):
+        self.write(raw(spec("o/a")))
+        frozen = "sha256:" + hashlib.sha256(raw(spec("o/a"))).hexdigest()
+        for label, data, digest in (("reformatted file", raw(spec("o/a")) + b"\n", frozen),
+                                    ("other digest", raw(spec("o/a")), "sha256:" + "0" * 64),
+                                    ("bare hex", raw(spec("o/a")), frozen.split(":")[1]),
+                                    ("no digest", raw(spec("o/a")), None), ("empty digest", raw(spec("o/a")), "")):
+            with self.subTest(label):
+                self.calls = []
+                self.write(data)
+                why = self.prepare(binding=spec("o/a"), digest=digest)
+                self.assertEqual(self.network(), [])
+                self.assertIn("binding digest differs from target file bytes", why)
+
+    def test_fresh_clone_of_another_origin_is_not_fetched(self):
+        self.write(raw(spec("o/a")))
+        for origin, code in (("https://github.com/evil/x.git", 0), ("https://example.com/o/a.git", 0),
+                             ("https://github.com/o/a.git", 128), ("", 0)):
+            with self.subTest(origin=origin, code=code):
+                self.calls, self.origin, self.origin_code = [], origin, code
+                why = self.prepare(clone_code=0)
+                self.assertIn("project clone belongs to a different repository", why)
+                self.assertEqual([c for c in self.network() if "fetch" in c], [])
+                self.assertEqual(len(self.network()), 1)  # the clone only
+
+    def test_fresh_clone_of_the_same_origin_is_fetched(self):
+        self.write(raw(spec("o/a")))
+        self.origin = "https://github.com/o/a.git"
+        self.assertEqual(self.prepare(clone_code=0), "fetch tags failed")
 
     def refused_existing_clone(self):
         self.calls = []

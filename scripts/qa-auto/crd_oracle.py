@@ -8,7 +8,7 @@ is not in it, from consecutive minor lines found in the tags.
 WRONGPASS: a served GVK is gone at TO and the scan exits 0 / says PASS.
 MISMATCH: any other disagreement (missed finding, false finding, CRD family not PASS).
 """
-import argparse, glob, json, os, re, shutil, subprocess, sys, time
+import argparse, glob, hashlib, json, os, re, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from qalib import *
 import qa_scope
@@ -101,13 +101,18 @@ def validate_remote(rm, own=None):
 
 def load_target(proj):
     """Strictly load the checked-out target before repository access."""
+    return read_target(proj)[1]
+
+
+def read_target(proj):
+    """(bytes, target) of the checked-out target from one read, so a binding is compared with what was parsed."""
     try:
         with open(f"{TD}/target-{proj}.json", "rb") as target_file:
             raw = target_file.read(target_json.MAX_BYTES + 1)
     except OSError:
         raise ValueError("target rejected: target file unreadable") from None
     try:
-        return target_json.load(raw)["target"]
+        return raw, target_json.load(raw)["target"]
     except ValueError as error:
         raise ValueError(f"target rejected: {error}") from None
 
@@ -458,10 +463,13 @@ def prepare(proj, cov, plan):
         plan["requested"].update(f"crd-line|{proj}|{pair['from']}|{pair['to']}" for pair in comp["pairs"])
     if not re.fullmatch(r"[A-Za-z0-9_][\w.-]*", proj, re.A):
         raise ValueError("project name rejected")
-    tj = load_target(proj)
+    raw, tj = read_target(proj)
     if plan.get("binding") is not None:
         if json.dumps(plan["binding"]["target"]["spec"], sort_keys=True) != json.dumps(tj, sort_keys=True):
             raise ValueError("target rejected: binding differs from target file")
+        # the frozen digest covers the bytes; a missing digest matches nothing
+        if plan["binding"]["target"].get("digest") != "sha256:" + hashlib.sha256(raw).hexdigest():
+            raise ValueError("target rejected: binding digest differs from target file bytes")
     repo, bad = validate_target(tj)
     if bad:
         raise ValueError("target rejected: " + bad)
@@ -472,8 +480,7 @@ def prepare(proj, cov, plan):
         if r.returncode:
             shutil.rmtree(gd, ignore_errors=True)
             raise ValueError("clone failed")
-    else:
-        require_project_origin(gd, repo)
+    require_project_origin(gd, repo)  # a fresh clone too: a host URL rewrite changes where it came from
     r = fetch_tags(proj, gd)
     if r.returncode:
         raise ValueError("fetch tags failed" + (f" (after {FETCH_RETRIES[proj]} retries)" if FETCH_RETRIES.get(proj) else ""))
@@ -487,7 +494,7 @@ def prepare(proj, cov, plan):
             if r.returncode:
                 shutil.rmtree(rgd, ignore_errors=True)
                 raise ValueError("remote clone failed")
-        elif checked("git", "--git-dir", rgd, "remote", "get-url", "origin").strip() != rurl:
+        if checked("git", "--git-dir", rgd, "remote", "get-url", "origin").strip() != rurl:
             raise ValueError("remote clone belongs to another repository")
         r = fetch_tags(proj, rgd)
         if r.returncode:
