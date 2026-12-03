@@ -3522,33 +3522,33 @@
             },
             {
               "id": "crio-v135-normalization-prefix",
-              "url": "https://github.com/cri-o/cri-o/blob/92c18a2e2673764cd10f89b1a5061e2b26f44209/vendor/github.com/distribution/reference/normalize.go",
+              "url": "https://github.com/cri-o/cri-o/blob/92c18a2e2673764cd10f89b1a5061e2b26f44209/vendor/go.podman.io/image/v5/docker/reference/normalize.go",
               "revision": "92c18a2e2673764cd10f89b1a5061e2b26f44209",
-              "contentDigest": "sha256:7bad23a44f1bca325c5de6185092b9992c55b7db211fa4f5444b2d80853e7599",
+              "contentDigest": "sha256:76ba6f446732a836657b36ca19a2f940497da0ded41dff566f545a30626c46c5",
               "startLine": 10,
               "endLine": 15
             },
             {
               "id": "crio-v135-reference-name-limit",
-              "url": "https://github.com/cri-o/cri-o/blob/92c18a2e2673764cd10f89b1a5061e2b26f44209/vendor/github.com/distribution/reference/reference.go",
+              "url": "https://github.com/cri-o/cri-o/blob/92c18a2e2673764cd10f89b1a5061e2b26f44209/vendor/go.podman.io/image/v5/docker/reference/reference.go",
               "revision": "92c18a2e2673764cd10f89b1a5061e2b26f44209",
-              "contentDigest": "sha256:39d358c9e2539646ea612a6c9eda1d671b3cd71287873a3cc5fd0ffb2be6c6f3",
+              "contentDigest": "sha256:09eee8efc0533bd052af03373ae65fcdb052d1828ccbca7a4af02684a94e660c",
               "startLine": 32,
               "endLine": 38
             },
             {
               "id": "crio-v135-reference-parse",
-              "url": "https://github.com/cri-o/cri-o/blob/92c18a2e2673764cd10f89b1a5061e2b26f44209/vendor/github.com/distribution/reference/reference.go",
+              "url": "https://github.com/cri-o/cri-o/blob/92c18a2e2673764cd10f89b1a5061e2b26f44209/vendor/go.podman.io/image/v5/docker/reference/reference.go",
               "revision": "92c18a2e2673764cd10f89b1a5061e2b26f44209",
-              "contentDigest": "sha256:39d358c9e2539646ea612a6c9eda1d671b3cd71287873a3cc5fd0ffb2be6c6f3",
+              "contentDigest": "sha256:09eee8efc0533bd052af03373ae65fcdb052d1828ccbca7a4af02684a94e660c",
               "startLine": 189,
               "endLine": 218
             },
             {
               "id": "crio-v135-reference-regex",
-              "url": "https://github.com/cri-o/cri-o/blob/92c18a2e2673764cd10f89b1a5061e2b26f44209/vendor/github.com/distribution/reference/regexp.go",
+              "url": "https://github.com/cri-o/cri-o/blob/92c18a2e2673764cd10f89b1a5061e2b26f44209/vendor/go.podman.io/image/v5/docker/reference/regexp.go",
               "revision": "92c18a2e2673764cd10f89b1a5061e2b26f44209",
-              "contentDigest": "sha256:cfbf9c4415228fca53e6fb873a8d926154c27ba7d35556c10487bdc936d5d9aa",
+              "contentDigest": "sha256:2b28300779c30ddd8dd4c8ee3b5f1544f746e4f3c4ceefd3f90266186ee3cf4d",
               "startLine": 16,
               "endLine": 105
             },
@@ -3558,7 +3558,7 @@
               "revision": "92c18a2e2673764cd10f89b1a5061e2b26f44209",
               "contentDigest": "sha256:9b43a49ec53b0288760aab6fb0ede0feff73f148d24563e16a9c32bd5f4f08b1",
               "startLine": 19,
-              "endLine": 31
+              "endLine": 58
             }
           ]
         },

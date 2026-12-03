@@ -7,7 +7,7 @@
     "pack": {
       "revision": "cncf-2026-09-13.8",
       "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:4f68d5a69b3f262baba93543061f43bc7b57668d8d5cc653fb185cfd0fbd54af"
+      "digest": "sha256:99f9ea0f9cc53d5a78be3968ff300e6095663b8c91d7e9ef6b2d904975af3e5b"
     },
     "lines": {
       "capturedOn": "2026-10-31",
