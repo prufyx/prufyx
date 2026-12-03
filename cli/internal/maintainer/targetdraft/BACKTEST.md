@@ -54,6 +54,14 @@ result only. When at least one entry escalated, the per-entry line gains
 ` escalated=true plainStop=CODE` and the summary line gains ` escalated=N` after
 `digest=`; `backtest.json` gains `escalated` only when N is above 0.
 
+Identical copies (always on, no flag): when the rules carry no `installPaths`
+and no `installSurface`, definition files with byte-identical content are one
+source. The one whose path is first in byte order is read; the others are not
+listed in the target and appear in the report as `identical-copy` decisions.
+The window keeps only tags that read the same paths as the newest tag. Two
+files that define the same group and kind and differ in any byte still end in
+the stop `duplicate-crd`.
+
 Patch fragment handling (always on, no flag) sets aside
 kustomize patch fragments as non-install, non-definition files. A fragment is
 only a file whose own content has the extractor's patch-fragment shape (strictly
