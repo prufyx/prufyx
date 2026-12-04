@@ -1,0 +1,17 @@
+{
+  "schema": "prufyx.io/knowledge-approval/v2",
+  "record": {
+    "baseDigest": "absent",
+    "candidateDigest": "sha256:846df286a8c34da11bf6ad5e8e46a5ec5150c8f6bac96d1cd50348368332832e",
+    "candidateId": "pr-901",
+    "decidedAt": "2026-12-04T13:57:54Z",
+    "decision": "approve",
+    "identity": "airstand",
+    "pack": "gate-paths",
+    "ruleId": "pr-901",
+    "scope": "gate-paths",
+    "subject": "gatePaths"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "IWC3bThaf9RWtMp9UdNzn3LTir1Vs9RxF3ANyK3LfxdonDaS75pr9sIrQibUFI0bH6lMoCeLuOU/N5DhZYhXBQ=="
+}
