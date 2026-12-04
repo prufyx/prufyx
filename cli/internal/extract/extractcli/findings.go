@@ -33,34 +33,77 @@ const (
 	maxManifestBytes = 64 << 20
 )
 
+// findingClasses are the classes a scan gives a finding.
+var findingClasses = map[string]bool{
+	crdversions.ClassAntreaModePatch: true, crdversions.ClassCRDPatch: true, crdversions.ClassConflict: true,
+	crdversions.ClassCopy: true, crdversions.ClassExcluded: true, crdversions.ClassExcludedUnread: true,
+	crdversions.ClassExternal: true, crdversions.ClassExtra: true, crdversions.ClassGoDefined: true,
+	crdversions.ClassKustomizeConfig: true, crdversions.ClassLegacyCopy: true, crdversions.ClassNoDefinition: true,
+	crdversions.ClassPrePatch: true, crdversions.ClassPrePatchCopy: true, crdversions.ClassReference: true,
+	crdversions.ClassSchemaPatch: true, crdversions.ClassTemplatedCopy: true, crdversions.ClassUnread: true,
+	crdversions.ClassUnsupported: true, crdversions.ClassVoided: true,
+}
+
 type findingsReport struct {
-	Schema    string            `json:"schema"`
-	Extractor any               `json:"extractor"`
-	Repo      string            `json:"repo"`
-	DerivedAt string            `json:"derivedAt"`
-	Findings  []uniqueFinding   `json:"findings"`
-	Unscanned []unscannedTag    `json:"unscanned"`
-	Pairs     []findingsPairRow `json:"pairs"`
+	Schema         string            `json:"schema"`
+	Extractor      any               `json:"extractor"`
+	Repo           string            `json:"repo"`
+	DerivedAt      string            `json:"derivedAt"`
+	Findings       []uniqueFinding   `json:"findings"`
+	Unscanned      []unscannedTag    `json:"unscanned"`
+	UnscannedLines []unscannedLine   `json:"unscannedLines"`
+	Pairs          []findingsPairRow `json:"pairs"`
 }
 
 // uniqueFinding is one (class, location, path) with every release it was found
-// at. Count is the number of those releases.
+// at. Count is the number of those releases. The lists are the unions over the
+// releases; Variants keeps apart what differs between them.
 type uniqueFinding struct {
-	Class    string   `json:"class"`
-	Location string   `json:"location"`
-	Path     string   `json:"path"`
-	Reasons  []string `json:"reasons"`
-	Details  []string `json:"details"`
-	Lines    []string `json:"lines"`
-	Tags     []string `json:"tags"`
-	Count    int      `json:"count"`
+	Class    string           `json:"class"`
+	Location string           `json:"location"`
+	Path     string           `json:"path"`
+	Reasons  []string         `json:"reasons"`
+	Details  []string         `json:"details"`
+	CRDs     []string         `json:"crds"`
+	Served   []string         `json:"served"`
+	Foreign  []string         `json:"foreign"`
+	Reserved []string         `json:"reserved"`
+	Variants []findingVariant `json:"variants"`
+	Lines    []string         `json:"lines"`
+	Tags     []string         `json:"tags"`
+	Count    int              `json:"count"`
 }
 
-// unscannedTag is a release whose findings are not complete: its inventory or
-// its scan did not finish.
+// findingContent is what one scan recorded about a finding.
+type findingContent struct {
+	SHA256   string   `json:"sha256"`
+	Reason   string   `json:"reason"`
+	Detail   string   `json:"detail"`
+	CRDs     []string `json:"crds"`
+	Served   []string `json:"served"`
+	Foreign  []string `json:"foreign"`
+	Reserved []string `json:"reserved"`
+}
+
+type findingVariant struct {
+	findingContent
+	Tags []string `json:"tags"`
+}
+
+// unscannedTag is a release whose findings are not complete: it was not read,
+// or its inventory or its scan did not finish.
 type unscannedTag struct {
 	Tag     string `json:"tag"`
 	Line    string `json:"line"`
+	Problem string `json:"problem"`
+}
+
+// unscannedLine is a line of a pair that stopped before it recorded the line's
+// releases. The manifest does not name them.
+type unscannedLine struct {
+	Line    string `json:"line"`
+	FromTag string `json:"fromTag"`
+	ToTag   string `json:"toTag"`
 	Problem string `json:"problem"`
 }
 
@@ -71,6 +114,7 @@ type findingsPairRow struct {
 	ToTag               string   `json:"toTag"`
 	Status              string   `json:"status"`
 	WithheldReason      string   `json:"withheldReason"`
+	LinesRecorded       bool     `json:"linesRecorded"`
 	Attested            bool     `json:"attested"`
 	AttestationReason   string   `json:"attestationReason"`
 	Families            []string `json:"families"`
@@ -91,12 +135,25 @@ type manifestPair struct {
 
 type findingKey struct{ class, location, path string }
 
-type findingSeen struct{ reasons, details, lines, tags map[string]bool }
+type findingSeen struct {
+	lines    map[string]bool
+	variants map[string]*variantSeen // by the encoded content
+}
+
+type variantSeen struct {
+	content findingContent
+	tags    map[string]bool
+}
 
 type collector struct {
 	findings  map[findingKey]*findingSeen
 	unscanned map[unscannedTag]bool
-	commits   map[string]string // tag -> commit
+	// notRead are releases a withheld pair did not read; each is unscanned
+	// unless another record scanned the tag (scanned).
+	notRead        map[unscannedTag]bool
+	scanned        map[string]bool
+	unscannedLines map[unscannedLine]bool
+	commits        map[string]string // tag -> commit
 }
 
 func (c *collector) tag(tag, commit string) error {
@@ -110,33 +167,57 @@ func (c *collector) tag(tag, commit string) error {
 	return nil
 }
 
-func (c *collector) add(tag, line string, findings []crdversions.Finding) error {
+// isScanBound reports the entry the extractor puts in a line record for a scan
+// that did not finish: class unread, no path, and at most a detail.
+func isScanBound(f crdversions.Finding) bool {
+	return f.Class == crdversions.ClassUnread && f.Path == "" && f.Location == "" && f.SHA256 == "" && f.Reason == "" &&
+		len(f.CRDs)+len(f.Served)+len(f.Foreign)+len(f.Reserved) == 0
+}
+
+// add takes the findings of one scan. In a line record (lineRecord) the scan
+// bound entry marks the release as unscanned and is not a finding; add returns
+// whether it saw one.
+func (c *collector) add(tag, line string, findings []crdversions.Finding, lineRecord bool) (bool, error) {
 	if findings == nil {
-		return fmt.Errorf("%s: the findings list is missing", tag)
+		return false, fmt.Errorf("%s: the findings list is missing", tag)
 	}
+	bound := false
 	for _, f := range findings {
-		if f.Class == "" {
-			return fmt.Errorf("%s: a finding without a class", tag)
+		if !findingClasses[f.Class] {
+			return false, fmt.Errorf("%s: unknown finding class %q", tag, f.Class)
+		}
+		if lineRecord && isScanBound(f) {
+			c.unscanned[unscannedTag{tag, line, cmp.Or(f.Detail, "the scan is not complete")}] = true
+			bound = true
+			continue
+		}
+		if f.Path == "" {
+			return false, fmt.Errorf("%s: a finding of class %s without a path", tag, f.Class)
 		}
 		k := findingKey{f.Class, f.Location, f.Path}
 		s := c.findings[k]
 		if s == nil {
-			s = &findingSeen{map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}}
+			s = &findingSeen{lines: map[string]bool{}, variants: map[string]*variantSeen{}}
 			c.findings[k] = s
 		}
-		s.tags[tag], s.lines[line] = true, true
-		if f.Reason != "" {
-			s.reasons[f.Reason] = true
+		s.lines[line] = true
+		content := findingContent{SHA256: f.SHA256, Reason: f.Reason, Detail: f.Detail, CRDs: sortedSet(f.CRDs), Served: sortedSet(f.Served), Foreign: sortedSet(f.Foreign), Reserved: sortedSet(f.Reserved)}
+		id, err := json.Marshal(content)
+		if err != nil {
+			return false, err
 		}
-		if f.Detail != "" {
-			s.details[f.Detail] = true
+		v := s.variants[string(id)]
+		if v == nil {
+			v = &variantSeen{content: content, tags: map[string]bool{}}
+			s.variants[string(id)] = v
 		}
+		v.tags[tag] = true
 	}
-	return nil
+	return bound, nil
 }
 
 // inventory takes the scan of one anchor release of a pair.
-func (c *collector) inventory(inv *crdversions.Inventory, tag, commit, line string) error {
+func (c *collector) inventory(inv *crdversions.Inventory, p manifestPair, tag, commit, line string) error {
 	if inv.Tag != tag || inv.Commit != commit {
 		return fmt.Errorf("the inventory of %s is recorded for %q", tag, inv.Tag)
 	}
@@ -149,13 +230,21 @@ func (c *collector) inventory(inv *crdversions.Inventory, tag, commit, line stri
 		if inv.Scan == nil {
 			return nil
 		}
+	case inv.Scan == nil && p.Status == extract.PairWithheld:
+		// The extractor can withhold a pair after it read a release and
+		// before it attached the scan.
+		c.unscanned[unscannedTag{tag, line, "the inventory records no scan: " + p.Reason}] = true
+		return nil
 	case inv.Scan == nil:
 		return fmt.Errorf("%s: a complete inventory without a scan", tag)
 	}
 	if !inv.Scan.Complete {
 		c.unscanned[unscannedTag{tag, line, cmp.Or(inv.Scan.Problem, "the scan is not complete")}] = true
+	} else if inv.Complete {
+		c.scanned[tag] = true
 	}
-	return c.add(tag, line, inv.Scan.Findings)
+	_, err := c.add(tag, line, inv.Scan.Findings, false)
+	return err
 }
 
 // lineTags takes the scan of every release of one line.
@@ -167,14 +256,17 @@ func (c *collector) lineTags(l crdversions.LineRecord) error {
 		if err := c.tag(t.Tag, t.Commit); err != nil {
 			return err
 		}
+		bound, err := c.add(t.Tag, l.Line, t.ScanFindings, true)
+		if err != nil {
+			return err
+		}
 		switch {
 		case !t.Complete:
 			c.unscanned[unscannedTag{t.Tag, l.Line, cmp.Or(t.Problem, "the inventory is not complete")}] = true
 		case !t.ScanClean && len(t.ScanFindings) == 0:
 			c.unscanned[unscannedTag{t.Tag, l.Line, "the scan is not clean and lists no finding"}] = true
-		}
-		if err := c.add(t.Tag, l.Line, t.ScanFindings); err != nil {
-			return err
+		case !bound:
+			c.scanned[t.Tag] = true
 		}
 	}
 	return nil
@@ -214,18 +306,28 @@ func (c *collector) pair(p manifestPair, project string) (findingsPairRow, error
 	if p.Status == extract.PairDerived && (proof.From == nil || proof.To == nil || proof.Lines == nil) {
 		return none, fmt.Errorf("pair %s: derived without both inventories and lines", name)
 	}
-	row := findingsPairRow{FromLine: fromLine, ToLine: toLine, FromTag: p.FromTag, ToTag: p.ToTag, Status: p.Status, WithheldReason: p.Reason, Families: []string{}, CompletenessReasons: []string{}}
-	if proof.From != nil {
-		if err := c.inventory(proof.From, p.FromTag, p.FromCommit, fromLine); err != nil {
+	row := findingsPairRow{FromLine: fromLine, ToLine: toLine, FromTag: p.FromTag, ToTag: p.ToTag, Status: p.Status, WithheldReason: p.Reason, LinesRecorded: proof.Lines != nil, Families: []string{}, CompletenessReasons: []string{}}
+	for _, a := range []struct {
+		inv               *crdversions.Inventory
+		tag, commit, line string
+	}{{proof.From, p.FromTag, p.FromCommit, fromLine}, {proof.To, p.ToTag, p.ToCommit, toLine}} {
+		if a.inv != nil {
+			if err := c.inventory(a.inv, p, a.tag, a.commit, a.line); err != nil {
+				return none, fmt.Errorf("pair %s: %w", name, err)
+			}
+			continue
+		}
+		// Only a withheld pair gets here: it stopped before this release.
+		if err := c.tag(a.tag, a.commit); err != nil {
 			return none, fmt.Errorf("pair %s: %w", name, err)
 		}
+		c.notRead[unscannedTag{a.tag, a.line, "not read: " + p.Reason}] = true
 	}
-	if proof.To != nil {
-		if err := c.inventory(proof.To, p.ToTag, p.ToCommit, toLine); err != nil {
-			return none, fmt.Errorf("pair %s: %w", name, err)
+	if proof.Lines == nil {
+		for _, line := range []string{fromLine, toLine} {
+			c.unscannedLines[unscannedLine{line, p.FromTag, p.ToTag, "the pair does not record the releases of this line: " + p.Reason}] = true
 		}
-	}
-	if proof.Lines != nil {
+	} else {
 		for _, l := range []crdversions.LineRecord{proof.Lines.From, proof.Lines.To} {
 			if err := c.lineTags(l); err != nil {
 				return none, fmt.Errorf("pair %s: %w", name, err)
@@ -266,6 +368,45 @@ func sortedKeys(m map[string]bool) []string {
 	return out
 }
 
+// sortedSet is the distinct values of list, sorted; never nil.
+func sortedSet(list []string) []string {
+	out := append([]string{}, list...)
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// unique builds the report entry of one finding.
+func (s *findingSeen) unique(k findingKey) uniqueFinding {
+	var reasons, details, crds, served, foreign, reserved []string
+	tags := map[string]bool{}
+	ids := make([]string, 0, len(s.variants))
+	for id := range s.variants {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	variants := make([]findingVariant, 0, len(ids))
+	for _, id := range ids {
+		v := s.variants[id]
+		if v.content.Reason != "" {
+			reasons = append(reasons, v.content.Reason)
+		}
+		if v.content.Detail != "" {
+			details = append(details, v.content.Detail)
+		}
+		crds = append(crds, v.content.CRDs...)
+		served = append(served, v.content.Served...)
+		foreign = append(foreign, v.content.Foreign...)
+		reserved = append(reserved, v.content.Reserved...)
+		for t := range v.tags {
+			tags[t] = true
+		}
+		variants = append(variants, findingVariant{findingContent: v.content, Tags: sortedKeys(v.tags)})
+	}
+	return uniqueFinding{Class: k.class, Location: k.location, Path: k.path, Reasons: sortedSet(reasons), Details: sortedSet(details),
+		CRDs: sortedSet(crds), Served: sortedSet(served), Foreign: sortedSet(foreign), Reserved: sortedSet(reserved),
+		Variants: variants, Lines: sortedKeys(s.lines), Tags: sortedKeys(tags), Count: len(tags)}
+}
+
 // findingsOf builds the report of one manifest.
 func findingsOf(raw []byte) (*findingsReport, error) {
 	if err := strictjson.Check(raw); err != nil {
@@ -298,8 +439,8 @@ func findingsOf(raw []byte) (*findingsReport, error) {
 	if len(m.Pairs) == 0 || len(m.Pairs) != m.Totals.Pairs || derived != m.Totals.Derived || len(m.Pairs)-derived != m.Totals.Withheld {
 		return nil, fmt.Errorf("the manifest holds %d pairs (%d derived), its totals say %d (%d derived, %d withheld)", len(m.Pairs), derived, m.Totals.Pairs, m.Totals.Derived, m.Totals.Withheld)
 	}
-	c := &collector{findings: map[findingKey]*findingSeen{}, unscanned: map[unscannedTag]bool{}, commits: map[string]string{}}
-	rep := &findingsReport{Schema: findingsSchema, Extractor: m.Extractor, Repo: m.Repo, DerivedAt: m.DerivedAt, Findings: []uniqueFinding{}, Unscanned: []unscannedTag{}, Pairs: []findingsPairRow{}}
+	c := &collector{findings: map[findingKey]*findingSeen{}, unscanned: map[unscannedTag]bool{}, notRead: map[unscannedTag]bool{}, scanned: map[string]bool{}, unscannedLines: map[unscannedLine]bool{}, commits: map[string]string{}}
+	rep := &findingsReport{Schema: findingsSchema, Extractor: m.Extractor, Repo: m.Repo, DerivedAt: m.DerivedAt, Findings: []uniqueFinding{}, Unscanned: []unscannedTag{}, UnscannedLines: []unscannedLine{}, Pairs: []findingsPairRow{}}
 	seen := map[[2]string]bool{}
 	for _, p := range m.Pairs {
 		key := [2]string{p.FromTag, p.ToTag}
@@ -314,9 +455,19 @@ func findingsOf(raw []byte) (*findingsReport, error) {
 		rep.Pairs = append(rep.Pairs, row)
 	}
 	for k, s := range c.findings {
-		tags := sortedKeys(s.tags)
-		rep.Findings = append(rep.Findings, uniqueFinding{Class: k.class, Location: k.location, Path: k.path, Reasons: sortedKeys(s.reasons), Details: sortedKeys(s.details), Lines: sortedKeys(s.lines), Tags: tags, Count: len(tags)})
+		rep.Findings = append(rep.Findings, s.unique(k))
 	}
+	for u := range c.notRead {
+		if !c.scanned[u.Tag] {
+			c.unscanned[u] = true
+		}
+	}
+	for u := range c.unscannedLines {
+		rep.UnscannedLines = append(rep.UnscannedLines, u)
+	}
+	slices.SortFunc(rep.UnscannedLines, func(a, b unscannedLine) int {
+		return cmp.Or(cmp.Compare(a.FromTag, b.FromTag), cmp.Compare(a.ToTag, b.ToTag), cmp.Compare(a.Line, b.Line))
+	})
 	slices.SortFunc(rep.Findings, func(a, b uniqueFinding) int {
 		return cmp.Or(cmp.Compare(a.Class, b.Class), cmp.Compare(a.Location, b.Location), cmp.Compare(a.Path, b.Path))
 	})
