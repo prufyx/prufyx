@@ -135,14 +135,15 @@ def publication_runner():
             "--out", str(out / "crd.cases.json")]):
         crd.main()
     rules.write_text(json.dumps({"entries": [dict(project="sample", rule=dict(id="sample.control",
-        operator="forbid_predicate_value", subject=dict(component="sample", **{"from": "1.0.0", "to": "2.0.0"}),
+        operator="forbid_predicate_value", reasonCode="R", subject=dict(component="sample", **{"from": "1.0.0", "to": "2.0.0"}),
         condition=dict(side="current", component="sample", factId="component.sample.removed", value=True)))]}))
     rules_allow = out / "rules-allow.json"
     rules_allow.write_text(json.dumps({"sample.control#enc.control": {"ref": "tracked-variant", "reason": "diagnostic only"}}))
     def rule_command(args, **kwargs):
         path = Path(args[args.index("--input") + 1])
         code = 0 if mode == "rules-pass" and path.stem == "v0" else 10
-        return subprocess.CompletedProcess(args, code, "", "")
+        claims = [dict(ruleId="sample.control", status="BLOCKED", reasonCode="R", evidenceFreshness="current")] if code == 10 else []
+        return subprocess.CompletedProcess(args, code, json.dumps(dict(check=dict(claims=claims))), "")
     with patch.object(q, "SRC", str(source)), patch.object(q, "TMP", str(out / "tmp")), patch.object(
             corpus, "variants", return_value=[dict(id="enc.control", data=b"{}", project=None)]), patch.object(
             subprocess, "run", side_effect=rule_command), patch("sys.argv", ["rules_oracle.py", "--out",
