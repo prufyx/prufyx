@@ -49,3 +49,41 @@ func TestRemovalAtListedPathIsNotAttested(t *testing.T) {
 		})
 	}
 }
+
+// What the listed paths never lost is not asked of them: unchanged files, a
+// definition gained and kept, one that serves nothing and stays, a version a
+// rule of the pair removes, and a loss before the earlier line.
+func TestListedPathThatLostNothingStaysAttested(t *testing.T) {
+	const listed = "artifacts/crds.yaml"
+	alpha := crd("Alpha", "v1beta1", "v1")
+	alphaNew := crd("Alpha", "v1beta1:off", "v1")
+	beta := crd("Beta", "v1")
+	unserved := crd("Gamma", "v1:off")
+	join := func(docs ...string) map[string]string {
+		return map[string]string{listed: strings.Join(docs, "---\n")}
+	}
+
+	for _, c := range []struct {
+		name     string
+		rules    int
+		releases []release
+	}{
+		{"unchanged", 0, []release{{"v1.0.0", join(alpha, beta)}, {"v1.1.0", join(alpha, beta)}}},
+		{"unchanged unserved definition", 0, []release{{"v1.0.0", join(alpha, unserved)}, {"v1.1.0", join(alpha, unserved)}}},
+		{"definition added at the later line and kept", 0, []release{{"v1.0.0", join(alpha)}, {"v1.1.0", join(alpha, beta)}, {"v1.1.1", join(alpha, beta)}}},
+		{"definition added at a later patch and kept", 0, []release{{"v1.0.0", join(alpha)}, {"v1.1.0", join(alpha)}, {"v1.1.1", join(alpha, unserved)}}},
+		{"documents reordered", 0, []release{{"v1.0.0", join(alpha, beta)}, {"v1.1.0", join(beta, alpha)}}},
+		{"version removed with a rule", 1, []release{{"v1.0.0", join(alpha, beta)}, {"v1.1.0", join(alphaNew, beta)}}},
+		{"definition gone before the earlier line", 0, []release{{"v0.9.0", join(alpha, beta)}, {"v1.0.0", join(alpha)}, {"v1.1.0", join(alpha)}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tg := attestingTarget()
+			tg.Paths = []PathSpec{{Path: listed}}
+			out := runSynth(t, tg, newSynth(c.releases...))
+			p, _ := pairOf(t, out, "1.0.0", "1.1.0")
+			if p.Attestation == nil || p.Attestation.Status != extract.PairAttested || len(p.Rules) != c.rules {
+				t.Fatalf("pair %s %q attestation %+v, %d rules", p.Status, p.Reason, p.Attestation, len(p.Rules))
+			}
+		})
+	}
+}
