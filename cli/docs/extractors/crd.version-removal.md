@@ -860,8 +860,8 @@ release of the later one, and a pair is not attestable when:
   beside the ones read from it: in a string or in a nested mapping. For a file
   read with its template directives removed, the places that name the kind are
   counted instead, and more of them than definitions counts;
-- content under a reviewed exclusion or a cleared tree that is not read as
-  definitions (an unreadable file, a `List`, a refused template, a packaged
+- content under a reviewed exclusion or a cleared tree that the scan
+  recognises but does not read as definitions (an unreadable file, a `List`, a refused template, a packaged
   chart, a submodule, a reference, a pinned source, or a file with a nested
   definition) is missing at a release of the later line, or does not have
   there the same bytes at the same path as at every earlier release that had
@@ -870,7 +870,11 @@ release of the later one, and a pair is not attestable when:
 These refusals only withhold an attestation; they change no rule. At most 16
 are named for each of these accounts, then a count of the rest. Content in the
 kinds of files the scan does not read (`notRead`) and in other install
-channels outside the listed paths is not compared.
+channels outside the listed paths is not compared. Under a reviewed exclusion
+this includes source files, files with an unknown or no extension, symbolic
+links, archives other than a packaged chart, and YAML, JSON or template files
+that never spell the kind: a definition carried only there, in any encoded
+form, can be lost without being noticed.
 
 `completeness.attestable` is the account a line attestation of the later line
 rests on (see below). It means
