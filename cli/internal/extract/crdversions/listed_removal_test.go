@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package crdversions
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/prufyx/prufyx/cli/internal/extract"
+)
+
+// A definition name of the listed paths that is gone at the later line takes
+// its objects' definition with it, even when every member it served is still
+// served or it served none. A line must not be attested then.
+func TestRemovalAtListedPathIsNotAttested(t *testing.T) {
+	const listed = "artifacts/crds.yaml"
+	alpha := crd("Alpha", "v1")
+	renamed := strings.ReplaceAll(alpha, "alphas", "alphaz")
+	beta := crd("Beta", "v1")
+	unserved := crd("Gamma", "v1:off")
+	join := func(docs ...string) map[string]string {
+		return map[string]string{listed: strings.Join(docs, "---\n")}
+	}
+
+	for _, c := range []struct {
+		name     string
+		releases []release
+	}{
+		{"plural renamed", []release{{"v1.0.0", join(alpha, beta)}, {"v1.1.0", join(renamed, beta)}}},
+		{"definition with no served version deleted", []release{{"v1.0.0", join(alpha, unserved)}, {"v1.1.0", join(alpha)}}},
+		{"plural renamed at a later patch", []release{{"v1.0.0", join(alpha, beta)}, {"v1.1.0", join(alpha, beta)}, {"v1.1.1", join(renamed, beta)}}},
+		{"unserved definition deleted at a later patch", []release{{"v1.0.0", join(alpha, unserved)}, {"v1.1.0", join(alpha, unserved)}, {"v1.1.1", join(alpha)}}},
+		{"unserved definition only at an earlier patch", []release{{"v1.0.0", join(alpha)}, {"v1.0.1", join(alpha, unserved)}, {"v1.1.0", join(alpha)}}},
+		{"definition added and removed within the later line", []release{{"v1.0.0", join(alpha)}, {"v1.1.0", join(alpha)}, {"v1.1.1", join(alpha, beta)}, {"v1.1.2", join(alpha)}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tg := attestingTarget()
+			tg.Paths = []PathSpec{{Path: listed}}
+			out := runSynth(t, tg, newSynth(c.releases...))
+			p, proof := pairOf(t, out, "1.0.0", "1.1.0")
+			var attestation extract.PairAttestation
+			if p.Attestation != nil {
+				attestation = *p.Attestation
+			}
+			t.Logf("pair=%s reason=%q attestation=%s %q rules=%d definitionsRemoved=%d", p.Status, p.Reason, attestation.Status, attestation.Reason, len(p.Rules), len(proof.DefinitionsRemoved))
+			if attestation.Status == extract.PairAttested || len(out.Attestations) != 0 {
+				t.Errorf("line attested although a definition of the listed paths is gone (%d attestations, %d rules)", len(out.Attestations), len(p.Rules))
+			}
+		})
+	}
+}
