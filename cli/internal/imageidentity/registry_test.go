@@ -76,9 +76,41 @@ func refForms(repo, tail string) []string {
 	return forms
 }
 
+// withdrawnProject is the one record that is withdrawn: its cited source never
+// names the image repository. Every other record must be active.
+const withdrawnProject = "mariadb"
+
+// wrongStates lists the records whose evidence state is not the expected one.
+func wrongStates(t *Table) []string {
+	var bad []string
+	for _, r := range t.Records {
+		want := StateActive
+		if r.Project == withdrawnProject {
+			want = StateWithdrawn
+		}
+		if r.Evidence.State != want {
+			bad = append(bad, r.Project+": "+r.Evidence.State)
+		}
+	}
+	return bad
+}
+
+// reactivated copies t with the withdrawn record active, so that what that
+// record says stays pinned while the real table identifies nothing with it.
+func reactivated(t *Table) *Table {
+	c := &Table{Schema: t.Schema, Records: append([]Record(nil), t.Records...)}
+	for i := range c.Records {
+		if c.Records[i].Project == withdrawnProject {
+			c.Records[i].Evidence.State = StateActive
+		}
+	}
+	return c
+}
+
 // check returns every way t disagrees with wants (empty means agreement).
 func check(t *Table) []string {
 	var bad []string
+	t = reactivated(t)
 	for _, w := range wants {
 		for _, ref := range refForms(w.repo, ":"+w.tag) {
 			r := t.Match(ref, testNow)
@@ -159,8 +191,16 @@ func TestEmbeddedTableIsValidCanonicalAndCoversExactlyTheWantedImages(t *testing
 		for _, img := range r.Images {
 			have[img.Repo] = true
 		}
-		if r.OperandRule != OperandRuleNone || r.Evidence.State != StateActive {
-			t.Fatalf("%s: operand rule or state", r.Project)
+		if r.OperandRule != OperandRuleNone {
+			t.Fatalf("%s: operand rule", r.Project)
+		}
+	}
+	if bad := wrongStates(tab); len(bad) > 0 {
+		t.Fatalf("evidence state: %v", bad)
+	}
+	for _, ref := range refForms("docker.io/library/mariadb", ":12.3.3") {
+		if r := tab.Match(ref, testNow); r.Kind != KindUnknown || r.Version != "" {
+			t.Fatalf("withdrawn %s: %+v", ref, r)
 		}
 	}
 	if len(have) != len(wants) {
@@ -183,8 +223,26 @@ func TestEmbeddedTableIsValidCanonicalAndCoversExactlyTheWantedImages(t *testing
 	}
 }
 
+func TestOnlyTheNamedRecordMayBeWithdrawn(t *testing.T) {
+	base := load(t)
+	if bad := wrongStates(base); len(bad) > 0 {
+		t.Fatalf("evidence state: %v", bad)
+	}
+	for i, r := range base.Records {
+		x := clone(t, base)
+		if r.Project == withdrawnProject {
+			x.Records[i].Evidence.State = StateActive
+		} else {
+			x.Records[i].Evidence.State = StateWithdrawn
+		}
+		if len(wrongStates(x)) != 1 {
+			t.Errorf("changed state of %s went unnoticed", r.Project)
+		}
+	}
+}
+
 func TestNegativeCases(t *testing.T) {
-	tab := load(t)
+	tab := reactivated(load(t))
 	for _, tc := range []struct {
 		name, ref string
 		kind      Kind
@@ -233,7 +291,7 @@ func TestOperatorImageNeverImpliesOperandVersion(t *testing.T) {
 	// An operator image identifies the operator's own component; the
 	// operand's component (mariadb server) is never derived from it.
 	op := tab.Match("ghcr.io/mariadb-operator/mariadb-operator:26.10.1", testNow)
-	srv := tab.Match("mariadb:12.3.3", testNow)
+	srv := reactivated(tab).Match("mariadb:12.3.3", testNow)
 	if op.Component == srv.Component || op.Project != "mariadb-operator" || srv.Project != "mariadb" {
 		t.Fatalf("operator %+v operand %+v", op, srv)
 	}
@@ -271,10 +329,13 @@ func TestProviderDistributionBuildsAreNeverUpstreamVersions(t *testing.T) {
 func TestObservableComponentsFollowValidity(t *testing.T) {
 	tab := load(t)
 	got := ObservableComponents(testNow)
-	for _, p := range strings.Fields("cloudnativepg contour dragonfly harbor kubeedge longhorn nats opencost rook velero mariadb mariadb-operator etcd grafana thanos") {
+	for _, p := range strings.Fields("cloudnativepg contour dragonfly harbor kubeedge longhorn nats opencost rook velero mariadb-operator etcd grafana thanos") {
 		if got[p] == "" {
 			t.Fatalf("%s not observable", p)
 		}
+	}
+	if _, ok := got[withdrawnProject]; ok {
+		t.Fatal("the withdrawn record stayed observable")
 	}
 	for _, p := range []string{"alertmanager", "node-exporter", "cluster-api", "kube-state-metrics"} {
 		if _, ok := got[p]; ok {
