@@ -1,6 +1,6 @@
 # Extractor `crd.version-removal`
 
-Version 2.14.0. Derives `forbid_set_member` rules for custom-resource
+Version 2.17.0. Derives `forbid_set_member` rules for custom-resource
 versions that a project's release line no longer serves, from the
 CustomResourceDefinition manifests the project ships in its repository. It is
 deterministic, reads only upstream source pinned by full commit SHA, and
@@ -840,7 +840,37 @@ For every pair, `manifest.json` records under `pairs[].proof`:
   release of both lines), `scan` (the full-tree scan clean at every release),
   `lineWide`, `hop` (`previous-minor` for `M.(m-1) -> M.m`, `major` or
   `skipped-minor`), `attestable` (declared, scan and line-wide, a
-  `previous-minor` hop, and no removed definition) and the `reasons` when not.
+  `previous-minor` hop, no removed definition and none of the losses below) and
+  the `reasons` when not.
+
+Each release is read on its own, so some losses show only across releases. The
+releases are taken in order, every release of the earlier line and then every
+release of the later one, and a pair is not attestable when:
+
+- a CustomResourceDefinition name that the listed paths defined at an earlier
+  release is no longer defined under them at a release of the later line,
+  whatever versions it served (a definition with the same group, kind and
+  versions under another name does not stand in for it). No rule covers such a
+  name;
+- a file outside the listed paths no longer carries a definition it carried at
+  an earlier release, or no longer serves a version of it that no rule of the
+  pair removes. The comparison is by path, so a renamed or moved file counts;
+- a listed file, or a file outside the listed paths that is not under a
+  reviewed exclusion or a cleared tree, holds at any release a definition
+  beside the ones read from it: in a string or in a nested mapping. For a file
+  read with its template directives removed, the places that name the kind are
+  counted instead, and more of them than definitions counts;
+- content under a reviewed exclusion or a cleared tree that is not read as
+  definitions (an unreadable file, a `List`, a refused template, a packaged
+  chart, a submodule, a reference, a pinned source, or a file with a nested
+  definition) is missing at a release of the later line, or does not have
+  there the same bytes at the same path as at every earlier release that had
+  it.
+
+These refusals only withhold an attestation; they change no rule. At most 16
+are named for each of these accounts, then a count of the rest. Content in the
+kinds of files the scan does not read (`notRead`) and in other install
+channels outside the listed paths is not compared.
 
 `completeness.attestable` is the account a line attestation of the later line
 rests on (see below). It means
@@ -858,7 +888,8 @@ For a derived pair it writes one attestation of the later line exactly when:
 
 - `completeness.attestable` holds (every release of both lines read
   completely, a clean full-tree scan at each, rules over both whole lines, no
-  removed definition);
+  removed definition, and no loss between releases that the proof section
+  above lists);
 - the later line is the next minor line of the same major (a new major or a
   skipped minor number is not attested: the family's hop shape is one minor
   line);
@@ -973,6 +1004,16 @@ version must come from a full run of that project's id with this build (which
 then carries the id's own digest), not from an edit of a record that carries
 the old shared digest. From then on, a change to one target only requires
 re-deriving the records of that target's id.
+## Changes from version 2.16.0
+
+Version 2.17.0 withholds a line attestation for the losses between releases
+listed under the proof (definition names gone from the listed paths,
+definitions and served versions lost by files outside them, definitions held
+beside the ones read, and excluded content that is not read). Rules, vectors
+and candidates are unchanged. An attestation published by an earlier version
+is not withdrawn by this change: whether its line still holds is established
+only by running the project's id again with this build.
+
 ## Changes from version 2.9.0
 
 Version 2.10.0 reads a complete `apiextensions.k8s.io/v1beta1` definition in a
