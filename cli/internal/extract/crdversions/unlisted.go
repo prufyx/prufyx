@@ -33,6 +33,75 @@ func (c *Completeness) refuseLosses(losses []string) {
 // maxUnlistedLosses bounds the losses named in the reasons.
 const maxUnlistedLosses = 16
 
+// hiddenLosses says where a loss could not be seen. A file that holds a
+// definition in a string or a nested mapping beside the definitions read
+// from it refuses the pair at any release, since that definition is not
+// compared. Excluded content that is not read as definitions refuses the
+// pair when a release of the later line does not have the same bytes at the
+// same path as every earlier release read that had it.
+func hiddenLosses(from, to []*tagState) []string {
+	var out []string
+	named := map[string]bool{}
+	total := 0
+	refuse := func(path, reason string) {
+		if named[path] {
+			return
+		}
+		named[path] = true
+		if total++; total <= maxUnlistedLosses {
+			out = append(out, reason)
+		}
+	}
+	type sealed struct {
+		tag, id string
+		changed bool
+	}
+	had := map[string]*sealed{}
+	for i, st := range append(append([]*tagState{}, from...), to...) {
+		// An incomplete release is unattestable by itself.
+		if !st.complete() {
+			continue
+		}
+		var here map[string]string
+		nested := st.inv.nested
+		if st.scan != nil {
+			here = st.scan.sealed
+			nested = append(append([]string{}, nested...), st.scan.nested...)
+		}
+		for _, p := range nested {
+			refuse(p, fmt.Sprintf("%s: %s holds a CustomResourceDefinition in a string or a nested mapping beside the definitions read from it: its loss could not be seen", st.tag.Name, p))
+		}
+		if i >= len(from) {
+			for _, p := range sortedPaths(had) {
+				was := had[p]
+				if now, ok := here[p]; !ok || now == "" || was.changed || now != was.id {
+					refuse(p, fmt.Sprintf("%s: %s, excluded with content that is not read as definitions, is not as it was at %s", st.tag.Name, p, was.tag))
+				}
+			}
+		}
+		for p, id := range here {
+			if was := had[p]; was == nil {
+				had[p] = &sealed{tag: st.tag.Name, id: id}
+			} else if was.id != id {
+				was.changed = true
+			}
+		}
+	}
+	if total > maxUnlistedLosses {
+		out = append(out, fmt.Sprintf("and %d more files whose losses could not be seen", total-maxUnlistedLosses))
+	}
+	return out
+}
+
+func sortedPaths[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
 type carriedKey struct{ path, name string }
 
 type carriedAt struct {

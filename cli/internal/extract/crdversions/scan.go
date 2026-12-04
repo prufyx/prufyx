@@ -152,6 +152,10 @@ var (
 	kindValueRE = regexp.MustCompile(`["']?\bkind["']?[ \t]*:[ \t]*(\r?\n[ \t-]*)?["']?CustomResourceDefinition\b`)
 	// embeddedKindRE is a manifest line naming the kind, inside a string.
 	embeddedKindRE = regexp.MustCompile(`(?m)^[ \t-]*["']?kind["']?[ \t]*:[ \t]*["']?CustomResourceDefinition\b`)
+	// looseKindRE is the kind as the value of a key that ends in "kind", also
+	// inside an escaped string: it counts what bytes that cannot be decoded
+	// may hold, so it errs towards counting.
+	looseKindRE = regexp.MustCompile(`kind\\?["']?[ \t]*:[ \t]*(\r?\n[ \t-]*)?\\?["']?CustomResourceDefinition\b`)
 	// goConstructRE is Go code that builds a definition, its spec or a
 	// version as a composite literal with fields.
 	goConstructRE = regexp.MustCompile(`CustomResourceDefinition(Spec|Version|Names)?\{\s*[A-Z][A-Za-z0-9]*\s*:`)
@@ -241,6 +245,12 @@ type ScanRecord struct {
 	// project's definitions in it, whatever the file's class or location. It
 	// is compared across releases (unlisted.go) and is not serialised.
 	carried map[string][]CRD
+	// nested are the files, outside reviewed exclusions and cleared trees,
+	// that hold a definition beside the ones read from them; sealed maps each
+	// excluded path with content that is not read as definitions to the
+	// identity of its bytes. Both are for unlisted.go and not serialised.
+	nested []string
+	sealed map[string]string
 }
 
 // CopyRecord is one file of class copy: why the scan took it for a copy.
@@ -373,6 +383,12 @@ type Finding struct {
 	// defined are the project's definitions read from the file, copy or not
 	// (for ScanRecord.carried; not serialised).
 	defined []CRD
+	// nested: the file holds a definition beside the ones read from it.
+	// tracked: every definition of the file is in ScanRecord.carried. oid
+	// identifies content the scan has no digest of. All for ScanRecord.sealed
+	// and not serialised.
+	nested, tracked bool
+	oid             string
 }
 
 // blocks reports whether a finding keeps the scan from being clean.
@@ -504,6 +520,11 @@ type blobInfo struct {
 	// line naming the kind.
 	kinds    int
 	embedded bool
+	// mentions counts the places the bytes name the kind as a key's value;
+	// legacyNested is set when v1beta1 bytes hold a definition beside the
+	// ones read.
+	mentions     int
+	legacyNested bool
 	// kust is the bytes read as a kustomization (nil when they are not a
 	// single mapping of kind Kustomization or none).
 	kust *kustomization
@@ -692,6 +713,7 @@ func (x *Extractor) scan(ctx context.Context, r extract.PinnedReader, repo extra
 	var blobs []extract.TreeEntry
 	var modeEntries []extract.TreeEntry
 	var commits []string
+	gitlinks := map[string]string{}
 	dirs := []string{""}
 	listed := 0
 	for len(dirs) > 0 {
@@ -717,6 +739,7 @@ func (x *Extractor) scan(ctx context.Context, r extract.PinnedReader, repo extra
 				dirs = append(dirs, e.Path)
 			case "commit":
 				commits = append(commits, e.Path)
+				gitlinks[e.Path] = e.SHA
 			case "blob":
 				blobs = append(blobs, e)
 			}
@@ -740,7 +763,7 @@ func (x *Extractor) scan(ctx context.Context, r extract.PinnedReader, repo extra
 		if at.kind != locTree {
 			hits[at.entry] = true
 		}
-		rec.Findings = append(rec.Findings, placed(Finding{Path: p, Class: ClassUnread, Reason: ReasonSubmodule, Detail: "a submodule: its files are not in this repository"}, at))
+		rec.Findings = append(rec.Findings, placed(Finding{Path: p, Class: ClassUnread, Reason: ReasonSubmodule, Detail: "a submodule: its files are not in this repository", oid: gitlinks[p]}, at))
 	}
 	for _, e := range blobs {
 		if e.Mode == "120000" || declared[e.Path] {
@@ -755,7 +778,7 @@ func (x *Extractor) scan(ctx context.Context, r extract.PinnedReader, repo extra
 			hits[at.entry] = true
 		}
 		if kind == kindPackagedChart {
-			rec.Findings = append(rec.Findings, placed(Finding{Path: e.Path, Class: ClassUnsupported, Reason: ReasonPackagedChart, Detail: "a packaged Helm chart: its files are not read"}, at))
+			rec.Findings = append(rec.Findings, placed(Finding{Path: e.Path, Class: ClassUnsupported, Reason: ReasonPackagedChart, Detail: "a packaged Helm chart: its files are not read", oid: e.SHA}, at))
 			continue
 		}
 		files = append(files, scanFile{path: e.Path, oid: e.SHA, kind: kind, at: at, literal: literal[e.Path]})
@@ -814,6 +837,14 @@ func (x *Extractor) scan(ctx context.Context, r extract.PinnedReader, repo extra
 		if !found {
 			continue
 		}
+		fd.tracked = len(fd.defined) > 0 && !fd.nested
+		if fd.nested {
+			if f.at.kind == locReviewed && !f.at.copies && f.at.prePatch == "" && !f.at.definesNone {
+				rec.seal(f.path, fd.SHA256)
+			} else {
+				rec.nested = append(rec.nested, f.path)
+			}
+		}
 		if len(fd.defined) > 0 {
 			if rec.carried == nil {
 				rec.carried = map[string][]CRD{}
@@ -854,6 +885,7 @@ func (x *Extractor) scan(ctx context.Context, r extract.PinnedReader, repo extra
 			return nil, err
 		}
 	}
+	rec.sealExcluded()
 	for h := range hits {
 		rec.Exclusions = append(rec.Exclusions, h)
 	}
@@ -861,6 +893,36 @@ func (x *Extractor) scan(ctx context.Context, r extract.PinnedReader, repo extra
 	sort.Slice(rec.Findings, func(i, j int) bool { return rec.Findings[i].Path < rec.Findings[j].Path })
 	sort.Slice(rec.CopyRecords, func(i, j int) bool { return rec.CopyRecords[i].Path < rec.CopyRecords[j].Path })
 	return x.storeScan(commit, rec), nil
+}
+
+// seal records the identity of excluded content that is not read.
+func (s *ScanRecord) seal(p, id string) {
+	if s.sealed == nil {
+		s.sealed = map[string]string{}
+	}
+	s.sealed[p] = id
+}
+
+// sealExcluded seals every finding that exclusion or a cleared tree keeps
+// from blocking and whose definitions are not all carried, and moves the
+// nested files among the excluded ones from nested to sealed.
+func (s *ScanRecord) sealExcluded() {
+	excluded := map[string]bool{}
+	for _, f := range s.Findings {
+		if f.Class != ClassExcluded && f.Class != ClassExcludedUnread {
+			continue
+		}
+		excluded[f.Path] = true
+		if f.Class == ClassExcluded && f.tracked {
+			continue
+		}
+		id := f.SHA256
+		if id == "" {
+			id = f.oid
+		}
+		s.seal(f.Path, id)
+	}
+	s.nested = slices.DeleteFunc(s.nested, func(p string) bool { return excluded[p] })
 }
 
 // placed records a finding's location. Under a reviewed exclusion that
@@ -984,6 +1046,7 @@ func summarize(kind int, data []byte) *blobInfo {
 	}
 	info.decoded = true
 	info.kindLike = kindValueRE.Match(data)
+	info.mentions = len(looseKindRE.FindAllIndex(data, -1))
 	_, crds, values, err := parseValues(fileWord, data)
 	if err != nil {
 		if pr, ok := asProblem(err); ok {
@@ -1033,6 +1096,7 @@ func summarizeUnread(data []byte, info *blobInfo) {
 		}
 	case crds != nil:
 		info.legacy = crds
+		info.legacyNested = holdsMore(data, len(crds))
 		return
 	}
 	if len(data) > MaxFileBytes || bytes.Contains(data, []byte(templateMarker)) {
@@ -1041,6 +1105,21 @@ func summarizeUnread(data []byte, info *blobInfo) {
 	if _, values, err := decodeStrict(data); err == nil {
 		info.fragment = readFragments(values)
 	}
+}
+
+// holdsMore reports bytes that may hold a definition beside the defs read
+// from them: in a string, or in a mapping that is not one of those documents.
+// Bytes that do not decode are counted by the places that name the kind.
+func holdsMore(data []byte, defs int) bool {
+	_, values, err := decodeStrict(data)
+	if err != nil {
+		return len(looseKindRE.FindAllIndex(data, -1)) > defs
+	}
+	info := &blobInfo{}
+	for _, v := range values {
+		countKinds(v, info)
+	}
+	return info.embedded || info.kinds > defs
 }
 
 // countKinds counts kind: CustomResourceDefinition at any depth and notes
@@ -2098,6 +2177,7 @@ func (x *Extractor) classifyFile(r extract.PinnedReader, repo extract.RepoRef, c
 			// compared definition by definition like a YAML file.
 			fd = compareDefinitions(fd, g.crds, inv, x.attribution(), false)
 			fd = reasoned(fd, ReasonGzip, g.crds, x.attribution())
+			fd.nested = g.kinds > len(g.crds)
 		case g.kinds > 0:
 			fd.Class, fd.Reason, fd.Detail = ClassReference, ReasonNoTopLevel, "gzip-compressed string literals hold the CustomResourceDefinition kind but define none at the top level"
 		default:
@@ -2181,6 +2261,16 @@ func (x *Extractor) classifyFile(r extract.PinnedReader, repo extract.RepoRef, c
 		// Only a templated file read without its directives reaches here
 		// undecoded.
 		fromTemplate, crds = true, tpl.crds
+	}
+	if len(crds) > 0 {
+		switch {
+		case fromTemplate:
+			fd.nested = info.mentions > len(crds)
+		case info.legacy != nil:
+			fd.nested = info.legacyNested
+		default:
+			fd.nested = info.embedded || info.kinds > len(crds)
+		}
 	}
 	if isKust && info.kust != nil && info.kust.open != "" && !info.embedded && underDefinitionDir(f.path, dirs) {
 		fd.Class, fd.Reason, fd.Detail = ClassReference, ReasonKustomizationOpen, info.kust.open

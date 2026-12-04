@@ -38,7 +38,7 @@ const (
 	// IDPrefix is followed by the project slug: one extractor id per
 	// project, since a run reads one repository.
 	IDPrefix = "crd.version-removal."
-	Version  = "2.16.0"
+	Version  = "2.17.0"
 	// SourceDir is this package's directory under the module's internal/.
 	SourceDir = "extract/crdversions"
 )
@@ -375,6 +375,9 @@ type Inventory struct {
 	// group and kind to another project, or the verified Antrea mode profile
 	// identifies an exact installed dependency; absent when there are none.
 	Foreign []string `json:"foreign,omitempty"`
+	// nested are the listed files that hold a definition beside the ones
+	// read from them (unlisted.go; not serialised).
+	nested []string
 	// Remote records where the definitions were read when the release
 	// installs from another repository; absent otherwise.
 	Remote *RemoteRecord `json:"remote,omitempty"`
@@ -535,6 +538,7 @@ func readInventory(r extract.PinnedReader, repo extract.RepoRef, t Target, at at
 			return inv, err
 		}
 		inv.Channels = append(inv.Channels, ChannelInventory{Name: ch.Name, Paths: ci.Paths, Files: ci.Files, CRDs: ci.CRDs})
+		inv.nested = append(inv.nested, ci.nested...)
 	}
 	return inv, nil
 }
@@ -632,6 +636,9 @@ func readDefinitions(r extract.PinnedReader, repo extract.RepoRef, commit string
 		inv.Files = append(append(inv.Files, rec), included...)
 		if err != nil {
 			return inv, err
+		}
+		if holdsMore(data, len(crds)) {
+			inv.nested = append(inv.nested, f)
 		}
 		for _, c := range crds {
 			if at.foreign(c.Group, c.Kind) {
@@ -1076,6 +1083,7 @@ func (x *Extractor) Extract(ctx context.Context, r extract.PinnedReader, pair ex
 	proof.Completeness = completeness(x.target.Component, fromLine, toLine, fromTags, toTags, lines, proof.DefinitionsRemoved, proof.UnlistedRemovals)
 	proof.Completeness.refuseLosses(listedLosses(fromTags, toTags, proof.DefinitionsRemoved))
 	proof.Completeness.refuseLosses(unlistedLosses(fromTags, toTags, removals))
+	proof.Completeness.refuseLosses(hiddenLosses(fromTags, toTags))
 	res := extract.Extraction{Candidates: out, Proof: proof}
 	att, why := x.attestation(pair, fromLine, toLine, fa, ta, out, proof.Completeness, states)
 	if len(suppressed) > 0 {
