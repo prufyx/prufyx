@@ -455,10 +455,21 @@ func ciWatchdogScript(t *testing.T) string {
 	return ""
 }
 
-// runWatchdog runs the watchdog script against a fake gh whose job list is
-// jobsOut (one JSON object per line) and whose api call may fail; it reports
-// the exit code and whether the run was cancelled.
-func runWatchdog(t *testing.T, jobsOut string, apiFails bool, maxMinutes string) (code int, cancelled bool) {
+// watchdogRun is what one run of the watchdog script did.
+type watchdogRun struct {
+	code      int // -1: still waiting when the fake sleep ended it
+	cancelled bool
+	calls     int      // job list reads
+	sleeps    []string // arguments of every sleep, in order
+	limits    []string // arguments of every timeout, in order
+	out       string
+}
+
+// runWatchdog runs the watchdog script against a fake gh. plan has one letter
+// per job list read: 'o' prints jobsOut (one JSON object per line) and
+// succeeds, 'f' prints partial and fails; the last letter repeats. The fake
+// sleep ends the script at the first poll wait after the plan is used up.
+func runWatchdog(t *testing.T, jobsOut, partial, plan, maxMinutes string) watchdogRun {
 	t.Helper()
 	for _, tool := range []string{"jq", "bash"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -466,31 +477,61 @@ func runWatchdog(t *testing.T, jobsOut string, apiFails bool, maxMinutes string)
 		}
 	}
 	dir := t.TempDir()
-	cancelFile := filepath.Join(dir, "cancelled")
-	fail := "0"
-	if apiFails {
-		fail = "1"
-	}
-	gh := "#!/bin/bash\nif [ \"$1\" = api ]; then [ \"" + fail + "\" = 0 ] || exit 1; cat \"" + filepath.Join(dir, "jobs") + "\"; exit 0; fi\nif [ \"$1 $2\" = \"run cancel\" ]; then : > \"" + cancelFile + "\"; exit 0; fi\nexit 9\n"
-	for name, body := range map[string]string{"gh": gh, "sleep": "#!/bin/bash\nkill -TERM $PPID\n"} {
+	gh := `#!/bin/bash
+if [ "$1" = api ]; then
+  echo x >> "$FAKE/calls"
+  i=$(( $(wc -l < "$FAKE/calls") - 1 ))
+  [ "$i" -lt "${#PLAN}" ] || i=$(( ${#PLAN} - 1 ))
+  if [ "${PLAN:i:1}" = o ]; then cat "$FAKE/jobs"; exit 0; fi
+  cat "$FAKE/partial"
+  echo "gh: Server Error (HTTP 502)" >&2
+  exit 1
+fi
+if [ "$1 $2" = "run cancel" ]; then : > "$FAKE/cancelled"; exit 0; fi
+exit 9
+`
+	// 30 is the poll wait; every other value is a retry wait. The cap on the
+	// number of reads ends a script that never stops retrying.
+	sleep := `#!/bin/bash
+echo "$1" >> "$FAKE/sleeps"
+n=$(wc -l < "$FAKE/calls")
+if { [ "$1" = 30 ] && [ "$n" -ge "${#PLAN}" ]; } || [ "$n" -gt 50 ]; then kill -TERM $PPID; fi
+`
+	limit := `#!/bin/bash
+echo "$1 $2 $3" >> "$FAKE/limits"
+shift 3
+exec "$@"
+`
+	for name, body := range map[string]string{"gh": gh, "sleep": sleep, "timeout": limit} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(dir, "jobs"), []byte(jobsOut), 0o644); err != nil {
-		t.Fatal(err)
+	for name, body := range map[string]string{"jobs": jobsOut, "partial": partial} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	cmd := exec.Command("bash", "-c", ciWatchdogScript(t))
-	cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "REPO=o/r", "RUN_ID=1", "MAX_QUEUE_MINUTES="+maxMinutes)
-	err := cmd.Run()
-	code = 0
+	cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "FAKE="+dir, "PLAN="+plan, "REPO=o/r", "RUN_ID=1", "MAX_QUEUE_MINUTES="+maxMinutes)
+	out, err := cmd.CombinedOutput()
+	r := watchdogRun{out: string(out)}
 	if ee, ok := err.(*exec.ExitError); ok {
-		code = ee.ExitCode()
+		r.code = ee.ExitCode()
 	} else if err != nil {
 		t.Fatal(err)
 	}
-	_, statErr := os.Stat(cancelFile)
-	return code, statErr == nil
+	lines := func(name string) []string {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		return strings.FieldsFunc(string(b), func(c rune) bool { return c == '\n' })
+	}
+	_, statErr := os.Stat(filepath.Join(dir, "cancelled"))
+	r.cancelled = statErr == nil
+	r.calls, r.sleeps, r.limits = len(lines("calls")), lines("sleeps"), lines("limits")
+	return r
 }
 
 func TestCIRunnerWatchdog(t *testing.T) {
@@ -500,28 +541,70 @@ func TestCIRunnerWatchdog(t *testing.T) {
 		return `{"name":"` + name + `","status":"` + status + `","labels":["` + label + `"],"created_at":"` + at + `"}` + "\n"
 	}
 	done := job("Runner watchdog", "in_progress", "ubuntu-24.04", old) + job("Test (core-evidence)", "completed", "self-hosted", old)
+	stale := done + job("Test (core-commands)", "queued", "self-hosted", old)
+	waiting := done + job("Test (core-commands)", "queued", "self-hosted", recent)
 	cases := []struct {
 		name       string
 		jobs       string
-		apiFails   bool
+		partial    string // printed by a failing read before it fails
+		plan       string
 		max        string
 		wantCancel bool
 		wantCode   int
+		wantCalls  int
 	}{
-		{"self-hosted job queued too long", done + job("Test (core-commands)", "queued", "self-hosted", old), false, "30", true, 1},
-		{"stale limit read from the variable", done + job("Test (core-commands)", "queued", "self-hosted", recent), false, "1", true, 1},
-		{"junk limit falls back to 30", done + job("Test (core-commands)", "queued", "self-hosted", old), false, "abc", true, 1},
-		{"job list unreadable", "", true, "30", true, 1},
-		{"job list not json", "not json\n", false, "30", true, 1},
+		{"self-hosted job queued too long", stale, "", "o", "30", true, 1, 1},
+		{"stale limit read from the variable", waiting, "", "o", "1", true, 1, 1},
+		{"junk limit falls back to 30", stale, "", "o", "abc", true, 1, 1},
+		{"job list unreadable", "", "", "f", "30", true, 1, 6},
+		{"job list not json", "not json\n", "", "o", "30", true, 1, 1},
 		// Nothing is stale: the script waits (the fake sleep ends it, exit -1).
-		{"recently queued self-hosted job", done + job("Test (core-commands)", "queued", "self-hosted", recent), false, "30", false, -1},
-		{"hosted job queued long is left to GitHub", done + job("Staticcheck", "queued", "ubuntu-24.04", old), false, "30", false, -1},
-		{"everything finished", done, false, "30", false, 0},
+		{"recently queued self-hosted job", waiting, "", "o", "30", false, -1, 1},
+		{"hosted job queued long is left to GitHub", done + job("Staticcheck", "queued", "ubuntu-24.04", old), "", "o", "30", false, -1, 1},
+		{"everything finished", done, "", "o", "30", false, 0, 1},
+		// Retries. A partial list that says "all finished" must not end the
+		// watchdog, and one that shows a stale job must not cancel.
+		{"one failed read", waiting, "", "fo", "30", false, -1, 2},
+		{"five failed reads then success", waiting, done, "fffffo", "30", false, -1, 6},
+		{"stale job only in the partial output", waiting, stale, "fffffo", "30", false, -1, 6},
+		{"five failed reads then all finished", done, stale, "fffffo", "30", false, 0, 6},
+		{"six failed reads", waiting, done, "ffffff", "30", true, 1, 6},
+		{"a success resets the count", waiting, "", "fffffofffffo", "30", false, -1, 12},
+		{"six failures after a success", waiting, "", "offffff", "30", true, 1, 7},
+		{"stale job found after failed reads", stale, "", "fffffo", "30", true, 1, 6},
+		{"not json after failed reads", "not json\n", "", "fffffo", "30", true, 1, 6},
 	}
 	for _, c := range cases {
-		code, cancelled := runWatchdog(t, c.jobs, c.apiFails, c.max)
-		if cancelled != c.wantCancel || code != c.wantCode {
-			t.Errorf("%s: exit %d cancelled=%v, want exit %d cancelled=%v", c.name, code, cancelled, c.wantCode, c.wantCancel)
+		r := runWatchdog(t, c.jobs, c.partial, c.plan, c.max)
+		if r.cancelled != c.wantCancel || r.code != c.wantCode || r.calls != c.wantCalls {
+			t.Errorf("%s: exit %d cancelled=%v reads=%d, want exit %d cancelled=%v reads=%d\n%s", c.name, r.code, r.cancelled, r.calls, c.wantCode, c.wantCancel, c.wantCalls, r.out)
 		}
+		// Every read is time limited.
+		if len(r.limits) != r.calls {
+			t.Errorf("%s: %d of %d reads under timeout", c.name, len(r.limits), r.calls)
+		}
+		for _, l := range r.limits {
+			if l != "-k 5 30" {
+				t.Errorf("%s: read limited by %q", c.name, l)
+			}
+		}
+	}
+	// The waits of a persistent failure, and one warning per failed attempt.
+	r := runWatchdog(t, "", "", "f", "30")
+	if got := strings.Join(r.sleeps, " "); got != "10 20 40 60 60" {
+		t.Errorf("retry waits %q", got)
+	}
+	for _, n := range []string{"1", "2", "3", "4", "5", "6"} {
+		if !strings.Contains(r.out, "::warning::reading the job list failed (attempt "+n+" of 6)\n") {
+			t.Errorf("no warning for attempt %s\n%s", n, r.out)
+		}
+	}
+	if !strings.Contains(r.out, "::error::the job list cannot be read; cancelling the run\n") {
+		t.Errorf("no cancel reason\n%s", r.out)
+	}
+	// The waits start again after a successful read.
+	r = runWatchdog(t, waiting, "", "ffoffo", "30")
+	if got := strings.Join(r.sleeps, " "); got != "10 20 30 10 20 30" {
+		t.Errorf("waits across a success %q", got)
 	}
 }
