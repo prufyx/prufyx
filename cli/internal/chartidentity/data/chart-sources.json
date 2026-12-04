@@ -7,7 +7,7 @@
       "component": "pkg:github/external-secrets/external-secrets",
       "project": "external-secrets",
       "evidence": {
-        "state": "active",
+        "state": "withdrawn",
         "reviewedAt": "2026-10-11T00:00:00Z",
         "validUntil": "2027-01-09T00:00:00Z",
         "sources": [
@@ -28,7 +28,7 @@
       "component": "pkg:github/istio/istio",
       "project": "istio",
       "evidence": {
-        "state": "active",
+        "state": "withdrawn",
         "reviewedAt": "2026-10-11T00:00:00Z",
         "validUntil": "2027-01-09T00:00:00Z",
         "sources": [
@@ -49,7 +49,7 @@
       "component": "pkg:github/kedacore/keda",
       "project": "keda",
       "evidence": {
-        "state": "active",
+        "state": "withdrawn",
         "reviewedAt": "2026-10-11T00:00:00Z",
         "validUntil": "2027-01-09T00:00:00Z",
         "sources": [
@@ -91,7 +91,7 @@
       "component": "pkg:github/open-telemetry/opentelemetry-collector",
       "project": "opentelemetry",
       "evidence": {
-        "state": "active",
+        "state": "withdrawn",
         "reviewedAt": "2026-10-11T00:00:00Z",
         "validUntil": "2027-01-09T00:00:00Z",
         "sources": [
