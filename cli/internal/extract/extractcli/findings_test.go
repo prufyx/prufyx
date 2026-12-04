@@ -140,9 +140,9 @@ func fromLineTag(m map[string]any, i int) map[string]any {
 
 type gotReport struct {
 	Findings []struct {
-		Class, Location, Path                            string
+		Class, Location, Path                             string
 		Reasons, Details, CRDs, Served, Foreign, Reserved []string
-		Variants                                         []struct {
+		Variants                                          []struct {
 			SHA256, Reason, Detail string
 			CRDs, Served, Tags     []string
 		}
@@ -248,9 +248,9 @@ func TestFindingsListsReleasesAWithheldPairDidNotRead(t *testing.T) {
 		want []string
 		not  string
 	}{
-		"to not read":   {newest(), []string{"v1.3.0 1.3 not read: " + reason}, "v1.2.0 1.2 not read: "},
-		"neither read":  {newest("from"), []string{"v1.2.0 1.2 not read: " + reason, "v1.3.0 1.3 not read: " + reason}, ""},
-		"null members":  {editFindings(t, func(m map[string]any) { proof := at(withheldPair(m), "proof"); proof["from"], proof["to"] = nil, nil }), []string{"v1.2.0 1.2 not read: " + reason}, "v1.1.0 "},
+		"to not read":    {newest(), []string{"v1.3.0 1.3 not read: " + reason}, "v1.2.0 1.2 not read: "},
+		"neither read":   {newest("from"), []string{"v1.2.0 1.2 not read: " + reason, "v1.3.0 1.3 not read: " + reason}, ""},
+		"null members":   {editFindings(t, func(m map[string]any) { proof := at(withheldPair(m), "proof"); proof["from"], proof["to"] = nil, nil }), []string{"v1.2.0 1.2 not read: " + reason}, "v1.1.0 "},
 		"read elsewhere": {editFindings(t, func(m map[string]any) { delete(at(withheldPair(m), "proof"), "from") }), nil, "v1.1.0 "},
 	} {
 		r := reportOf(t, findingsDir(t, tc.raw))
@@ -402,19 +402,19 @@ func TestFindingsRefusesMalformedInput(t *testing.T) {
 		raw  []byte
 		want string
 	}{
-		"empty file":         {[]byte{}, "ambiguous JSON"},
-		"empty object":       {[]byte(`{}`), "unknown manifest schema"},
-		"null":               {[]byte(`null`), "unknown manifest schema"},
-		"truncated":          {good[:len(good)/2], "ambiguous JSON"},
-		"data after":         {append(append([]byte{}, good...), []byte(`{}`)...), "data after the JSON value"},
-		"not utf-8":          {replace("not YAML", "not \xff"), "not valid UTF-8"},
-		"repeated member":    {replace(`"complete": true,`, `"complete": true, "complete": true,`), "repeated"},
-		"case-folded member": {replace(`"complete": true,`, `"complete": true, "Complete": false,`), "differ only in letter case"},
-		"unknown schema":     {replace("extractor-run-manifest/v2", "extractor-run-manifest/v3"), "unknown manifest schema"},
-		"no schema":          {edit(func(m map[string]any) { delete(m, "schema") }), "unknown manifest schema"},
-		"other extractor":    {replace("crd.version-removal.argo-cd", "helm.values.argo.argo-cd"), "not a crd.version-removal."},
-		"no project":         {replace("crd.version-removal.argo-cd", "crd.version-removal."), "not a crd.version-removal."},
-		"unknown top member": {edit(func(m map[string]any) { m["extra"] = 1 }), `unknown field "extra"`},
+		"empty file":          {[]byte{}, "ambiguous JSON"},
+		"empty object":        {[]byte(`{}`), "unknown manifest schema"},
+		"null":                {[]byte(`null`), "unknown manifest schema"},
+		"truncated":           {good[:len(good)/2], "ambiguous JSON"},
+		"data after":          {append(append([]byte{}, good...), []byte(`{}`)...), "data after the JSON value"},
+		"not utf-8":           {replace("not YAML", "not \xff"), "not valid UTF-8"},
+		"repeated member":     {replace(`"complete": true,`, `"complete": true, "complete": true,`), "repeated"},
+		"case-folded member":  {replace(`"complete": true,`, `"complete": true, "Complete": false,`), "differ only in letter case"},
+		"unknown schema":      {replace("extractor-run-manifest/v2", "extractor-run-manifest/v3"), "unknown manifest schema"},
+		"no schema":           {edit(func(m map[string]any) { delete(m, "schema") }), "unknown manifest schema"},
+		"other extractor":     {replace("crd.version-removal.argo-cd", "helm.values.argo.argo-cd"), "not a crd.version-removal."},
+		"no project":          {replace("crd.version-removal.argo-cd", "crd.version-removal."), "not a crd.version-removal."},
+		"unknown top member":  {edit(func(m map[string]any) { m["extra"] = 1 }), `unknown field "extra"`},
 		"unknown pair member": {edit(func(m map[string]any) { derivedPair(m)["extra"] = 1 }), `unknown field "extra"`},
 		"unknown proof member": {edit(func(m map[string]any) {
 			at(derivedPair(m), "proof")["extra"] = 1
@@ -437,22 +437,22 @@ func TestFindingsRefusesMalformedInput(t *testing.T) {
 			at(m, "totals")["derived"] = 0
 			at(m, "totals")["withheld"] = 2
 		}), "unknown status"},
-		"withheld unexplained":     {edit(func(m map[string]any) { delete(withheldPair(m), "reason") }), "withheld without a reason"},
-		"no proof":                 {edit(func(m map[string]any) { delete(withheldPair(m), "proof") }), "no proof"},
-		"null proof":               {edit(func(m map[string]any) { withheldPair(m)["proof"] = nil }), "no proof"},
-		"other target":             {edit(func(m map[string]any) { at(derivedPair(m), "proof")["target"] = "rook" }), "the proof is of target"},
-		"derived without lines":    {edit(func(m map[string]any) { delete(at(derivedPair(m), "proof"), "lines") }), "derived without both inventories and lines"},
-		"derived without to":       {edit(func(m map[string]any) { delete(at(derivedPair(m), "proof"), "to") }), "derived without both inventories and lines"},
-		"inventory of another tag": {edit(func(m map[string]any) { at(derivedPair(m), "proof", "from")["tag"] = "v9.9.9" }), "is recorded for"},
-		"complete without scan":    {edit(func(m map[string]any) { delete(at(derivedPair(m), "proof", "from"), "scan") }), "a complete inventory without a scan"},
-		"scan without findings":    {edit(func(m map[string]any) { delete(at(derivedPair(m), "proof", "from", "scan"), "findings") }), "the findings list is missing"},
+		"withheld unexplained":      {edit(func(m map[string]any) { delete(withheldPair(m), "reason") }), "withheld without a reason"},
+		"no proof":                  {edit(func(m map[string]any) { delete(withheldPair(m), "proof") }), "no proof"},
+		"null proof":                {edit(func(m map[string]any) { withheldPair(m)["proof"] = nil }), "no proof"},
+		"other target":              {edit(func(m map[string]any) { at(derivedPair(m), "proof")["target"] = "rook" }), "the proof is of target"},
+		"derived without lines":     {edit(func(m map[string]any) { delete(at(derivedPair(m), "proof"), "lines") }), "derived without both inventories and lines"},
+		"derived without to":        {edit(func(m map[string]any) { delete(at(derivedPair(m), "proof"), "to") }), "derived without both inventories and lines"},
+		"inventory of another tag":  {edit(func(m map[string]any) { at(derivedPair(m), "proof", "from")["tag"] = "v9.9.9" }), "is recorded for"},
+		"complete without scan":     {edit(func(m map[string]any) { delete(at(derivedPair(m), "proof", "from"), "scan") }), "a complete inventory without a scan"},
+		"scan without findings":     {edit(func(m map[string]any) { delete(at(derivedPair(m), "proof", "from", "scan"), "findings") }), "the findings list is missing"},
 		"line tag without findings": {edit(func(m map[string]any) { fromLineTag(m, 0)["scanFindings"] = nil }), "the findings list is missing"},
-		"finding without class":    {edit(func(m map[string]any) { delete(toScanFinding(m), "class") }), "unknown finding class"},
-		"unknown class":            {edit(func(m map[string]any) { toScanFinding(m)["class"] = "harmless" }), "unknown finding class"},
-		"finding without path":     {lineFinding(map[string]any{"path": "", "class": "extra"}), "without a path"},
-		"marker with a location":   {lineFinding(map[string]any{"path": "", "class": "unread", "location": "default: x"}), "without a path"},
-		"marker with content":      {lineFinding(map[string]any{"path": "", "class": "unread", "sha256": "aa"}), "without a path"},
-		"marker in an inventory":   {edit(func(m map[string]any) { toScanFinding(m)["path"] = "" }), "without a path"},
+		"finding without class":     {edit(func(m map[string]any) { delete(toScanFinding(m), "class") }), "unknown finding class"},
+		"unknown class":             {edit(func(m map[string]any) { toScanFinding(m)["class"] = "harmless" }), "unknown finding class"},
+		"finding without path":      {lineFinding(map[string]any{"path": "", "class": "extra"}), "without a path"},
+		"marker with a location":    {lineFinding(map[string]any{"path": "", "class": "unread", "location": "default: x"}), "without a path"},
+		"marker with content":       {lineFinding(map[string]any{"path": "", "class": "unread", "sha256": "aa"}), "without a path"},
+		"marker in an inventory":    {edit(func(m map[string]any) { toScanFinding(m)["path"] = "" }), "without a path"},
 		"tag at two commits": {edit(func(m map[string]any) {
 			fromLineTag(m, 0)["commit"] = "0000000000000000000000000000000000000999"
 		}), "two commits"},
