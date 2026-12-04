@@ -46,6 +46,10 @@ func TestRemovalAtListedPathIsNotAttested(t *testing.T) {
 			if attestation.Status == extract.PairAttested || len(out.Attestations) != 0 {
 				t.Errorf("line attested although a definition of the listed paths is gone (%d attestations, %d rules)", len(out.Attestations), len(p.Rules))
 			}
+			// Either account of the loss names the definition.
+			if len(proof.DefinitionsRemoved) == 0 && !strings.Contains(attestation.Reason, " is no longer defined under the listed paths") {
+				t.Errorf("reason %q does not name the loss", attestation.Reason)
+			}
 		})
 	}
 }

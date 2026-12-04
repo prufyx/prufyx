@@ -69,6 +69,61 @@ func sortedCarried(m map[carriedKey]*carriedAt) []carriedKey {
 	return keys
 }
 
+// listedLosses says which definition names of the listed paths a release of
+// the later line no longer has, having had them at an earlier release read
+// (any release of the earlier line, or an earlier one of the later line),
+// whatever versions they served ([] when nothing). No rule covers such a
+// name: a rule ranges over versions of a definition the later line keeps.
+// The names in defs are left out, being removed definitions that already
+// keep the pair from attestation.
+func listedLosses(from, to []*tagState, defs []DefinitionRemoval) []string {
+	named := map[string]bool{}
+	for _, d := range defs {
+		named[d.CRD] = true
+	}
+	had := map[string]string{}
+	add := func(st *tagState) {
+		if !st.complete() {
+			return
+		}
+		for i := range st.inv.CRDs {
+			if n := st.inv.CRDs[i].Name; had[n] == "" {
+				had[n] = st.tag.Name
+			}
+		}
+	}
+	for _, st := range from {
+		add(st)
+	}
+	var out []string
+	total := 0
+	for _, st := range to {
+		// An incomplete release is unattestable by itself.
+		if !st.complete() {
+			continue
+		}
+		names := make([]string, 0, len(had))
+		for n := range had {
+			names = append(names, n)
+		}
+		slices.Sort(names)
+		for _, n := range names {
+			if st.byName[n] != nil || named[n] {
+				continue
+			}
+			named[n] = true
+			if total++; total <= maxUnlistedLosses {
+				out = append(out, fmt.Sprintf("%s: %s is no longer defined under the listed paths, which defined it at %s", st.tag.Name, n, had[n]))
+			}
+		}
+		add(st)
+	}
+	if total > maxUnlistedLosses {
+		out = append(out, fmt.Sprintf("and %d more definitions lost under the listed paths", total-maxUnlistedLosses))
+	}
+	return out
+}
+
 // unlistedLosses says what files outside the listed paths lost between the
 // releases, in the order of the releases ([] when nothing). from and to are
 // the releases of the two lines in version order; removals are the pair's
