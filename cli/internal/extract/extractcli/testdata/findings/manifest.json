@@ -1,0 +1,153 @@
+{
+  "schema": "prufyx.io/extractor-run-manifest/v2",
+  "extractor": {"id": "crd.version-removal.argo-cd", "version": "9.9.9", "codeDigest": "sha256:fixture"},
+  "codeFiles": [],
+  "repo": "github.com/argoproj/argo-cd",
+  "derivedAt": "2026-10-04T00:00:00Z",
+  "validUntil": "2027-01-02T00:00:00Z",
+  "commits": [],
+  "outputs": {},
+  "totals": {"pairs": 2, "derived": 1, "withheld": 1, "rules": 0, "vectors": 0, "commitsRead": 0},
+  "pairs": [
+    {
+      "from": "1.1.0",
+      "fromTag": "v1.1.0",
+      "fromCommit": "0000000000000000000000000000000000000110",
+      "to": "1.2.0",
+      "toTag": "v1.2.0",
+      "toCommit": "0000000000000000000000000000000000000120",
+      "status": "withheld",
+      "reason": "at v1.2.0: the tree is not read",
+      "rules": [],
+      "attestation": {"status": "not-attested", "line": "1.2", "families": [], "reason": "the pair is withheld"},
+      "proof": {
+        "target": "argo-cd",
+        "factId": "component.argo_cd.custom_resource_versions_set",
+        "from": {
+          "tag": "v1.1.0",
+          "commit": "0000000000000000000000000000000000000110",
+          "complete": true,
+          "paths": [],
+          "files": [],
+          "crds": [],
+          "scan": {
+            "complete": true,
+            "files": 2,
+            "defaultFiles": 0,
+            "excludedFiles": 0,
+            "exclusions": [],
+            "notRead": [],
+            "copies": [],
+            "findings": [
+              {"path": "hack/b.yaml", "class": "unread", "reason": "undecodable", "detail": "not YAML"},
+              {"path": "examples/a.yaml", "class": "extra", "location": "default: examples", "reason": "v1-extra"}
+            ]
+          }
+        },
+        "to": {
+          "tag": "v1.2.0",
+          "commit": "0000000000000000000000000000000000000120",
+          "complete": false,
+          "problem": "listed directory manifests/crds does not exist",
+          "paths": [],
+          "files": [],
+          "crds": []
+        },
+        "removals": [],
+        "storageChanges": [],
+        "definitionsRemoved": [],
+        "storageHistory": [],
+        "unlistedRemovals": []
+      }
+    },
+    {
+      "from": "1.0.0",
+      "fromTag": "v1.0.0",
+      "fromCommit": "0000000000000000000000000000000000000100",
+      "to": "1.1.0",
+      "toTag": "v1.1.0",
+      "toCommit": "0000000000000000000000000000000000000110",
+      "status": "derived",
+      "rules": [],
+      "attestation": {"status": "not-attested", "line": "1.1", "families": [], "reason": "the scan is not clean"},
+      "proof": {
+        "target": "argo-cd",
+        "factId": "component.argo_cd.custom_resource_versions_set",
+        "from": {
+          "tag": "v1.0.0",
+          "commit": "0000000000000000000000000000000000000100",
+          "complete": true,
+          "paths": [],
+          "files": [],
+          "crds": [],
+          "scan": {
+            "complete": true,
+            "files": 1,
+            "defaultFiles": 0,
+            "excludedFiles": 0,
+            "exclusions": [],
+            "notRead": [],
+            "copies": [],
+            "findings": [
+              {"path": "hack/b.yaml", "class": "unread", "reason": "undecodable", "detail": "not YAML"}
+            ]
+          }
+        },
+        "to": {
+          "tag": "v1.1.0",
+          "commit": "0000000000000000000000000000000000000110",
+          "complete": true,
+          "paths": [],
+          "files": [],
+          "crds": [],
+          "scan": {
+            "complete": true,
+            "files": 2,
+            "defaultFiles": 0,
+            "excludedFiles": 0,
+            "exclusions": [],
+            "notRead": [],
+            "copies": [],
+            "findings": [
+              {"path": "hack/b.yaml", "class": "unread", "reason": "undecodable", "detail": "not YAML"},
+              {"path": "examples/a.yaml", "class": "extra", "location": "default: examples", "reason": "v1-extra"}
+            ]
+          }
+        },
+        "lines": {
+          "from": {
+            "line": "1.0",
+            "tags": [
+              {"tag": "v1.0.0", "commit": "0000000000000000000000000000000000000100", "complete": true, "crds": 0, "added": [], "dropped": [], "scanClean": false,
+               "scanFindings": [{"path": "hack/b.yaml", "class": "unread", "reason": "undecodable", "detail": "not YAML"}]},
+              {"tag": "v1.0.1", "commit": "0000000000000000000000000000000000000101", "complete": true, "crds": 0, "added": [], "dropped": [], "scanClean": false,
+               "scanFindings": [
+                 {"path": "hack/b.yaml", "class": "unread", "reason": "undecodable", "detail": "not YAML"},
+                 {"path": "hack/b.yaml", "class": "unread", "location": "void: hack/", "reason": "undecodable", "detail": "not YAML"}
+               ]},
+              {"tag": "v1.0.2", "commit": "0000000000000000000000000000000000000102", "complete": false, "problem": "a listed file is missing", "crds": 0, "added": [], "dropped": [], "scanClean": false, "scanFindings": []}
+            ]
+          },
+          "to": {
+            "line": "1.1",
+            "tags": [
+              {"tag": "v1.1.0", "commit": "0000000000000000000000000000000000000110", "complete": true, "crds": 0, "added": [], "dropped": [], "scanClean": false,
+               "scanFindings": [
+                 {"path": "examples/a.yaml", "class": "extra", "location": "default: examples", "reason": "v1-extra"},
+                 {"path": "hack/b.yaml", "class": "unread", "reason": "undecodable", "detail": "not YAML"}
+               ]}
+            ]
+          },
+          "lineWide": false,
+          "notLineWide": ["v1.0.2 is not read"]
+        },
+        "removals": [],
+        "storageChanges": [],
+        "definitionsRemoved": [],
+        "storageHistory": [],
+        "unlistedRemovals": [],
+        "completeness": {"declared": false, "scan": false, "lineWide": false, "hop": "previous-minor", "attestable": false, "reasons": ["the scan is not clean at v1.0.0"]}
+      }
+    }
+  ]
+}
