@@ -174,11 +174,6 @@ func TestLossOfUnreadExcludedContentIsNotAttested(t *testing.T) {
 		{"submodule", "reviewed/sub", "x", true},
 	} {
 		for _, later := range []struct{ name, content string }{{"deleted", ""}, {"replaced", "other"}} {
-			// A packaged chart or submodule with other bytes is the same
-			// listing entry in this fixture: only deletion is a case.
-			if later.content != "" && (c.submodule || strings.HasSuffix(c.path, ".tgz")) {
-				continue
-			}
 			t.Run(c.name+"/"+later.name, func(t *testing.T) {
 				before := map[string]string{gapListed: alpha, c.path: c.content}
 				after := map[string]string{gapListed: alpha}
