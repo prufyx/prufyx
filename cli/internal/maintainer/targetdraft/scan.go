@@ -155,7 +155,10 @@ func parseCRDs(data []byte) ([]crd, error) {
 		return nil, nil
 	}
 	if bytes.Contains(data, []byte("{{")) {
-		return nil, errors.New("template syntax")
+		// Only braces quoted in schema descriptions are text, not a template.
+		if ok, err := crdversions.DescriptionMarkersOnly(data); err != nil || !ok {
+			return nil, errors.New("template syntax")
+		}
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	var out []crd
