@@ -1073,8 +1073,8 @@ func (x *Extractor) Extract(ctx context.Context, r extract.PinnedReader, pair ex
 	if u := ta.scan.unreadable(); len(names) > 0 && len(u) > 0 {
 		return withhold(problemf("at %s: %s is %s (%s): a version the rules forbid may still be served there", ta.tag.Name, u[0].Path, u[0].Class, u[0].Detail))
 	}
-	proof.Completeness = completeness(x.target.Component, fromLine, toLine, fromTags, toTags, lines, proof.DefinitionsRemoved, proof.UnlistedRemovals)
-	res := extract.Extraction{Candidates: out, Proof: proof}
+	proof.Completeness = completeness(x.target.Component, fromLine, toLine, fromTags, toTags, lines, proof.DefinitionsRemoved, proof.UnlistedRemovals, unlistedLosses(fromTags, toTags, removals))
+	res :=extract.Extraction{Candidates: out, Proof: proof}
 	att, why := x.attestation(pair, fromLine, toLine, fa, ta, out, proof.Completeness, states)
 	if len(suppressed) > 0 {
 		sort.Strings(suppressed)
@@ -1722,7 +1722,7 @@ func anchorRemovals(fa, ta *tagState) ([]Removal, []DefinitionRemoval, error) {
 	return out, defs, nil
 }
 
-func completeness(component string, fromLine, toLine *releaseLine, from, to []*tagState, lines *LinesRecord, defs []DefinitionRemoval, unlisted []UnlistedRemoval) *Completeness {
+func completeness(component string, fromLine, toLine *releaseLine, from, to []*tagState, lines *LinesRecord, defs []DefinitionRemoval, unlisted []UnlistedRemoval, losses []string) *Completeness {
 	c := &Completeness{Declared: true, Scan: true, LineWide: lines.LineWide, Hop: hopShape(component, fromLine, toLine), Reasons: []string{}}
 	for _, st := range append(append([]*tagState{}, from...), to...) {
 		if !st.complete() {
@@ -1781,7 +1781,10 @@ func completeness(component string, fromLine, toLine *releaseLine, from, to []*t
 	}
 	// An unlisted removal comes from an extra definition, which already
 	// keeps the scan from being clean.
-	c.Attestable = c.Declared && c.Scan && c.LineWide && c.Hop == HopPreviousMinor && len(defs) == 0
+	// A loss in a file outside the listed paths can leave every scan clean
+	// (unlisted.go): it is a reason of its own.
+	c.Reasons = append(c.Reasons, losses...)
+	c.Attestable = c.Declared && c.Scan && c.LineWide && c.Hop == HopPreviousMinor && len(defs) == 0 && len(losses) == 0
 	return c
 }
 
