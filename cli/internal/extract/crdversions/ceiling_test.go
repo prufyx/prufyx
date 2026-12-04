@@ -15,10 +15,17 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/extract"
 )
 
-// A target with a ceiling offers no pair at or above it.
-func TestPairsStopBelowCeiling(t *testing.T) {
-	tg := synthTarget()
-	tg.MinFrom, tg.MaxBefore = [2]int{0, 3}, [2]int{2, 0}
+// kbind v2.0.0 has no deploy/crd directory, where its target reads the
+// definitions. The target stops below 2.0.0: no pair, rule or attestation
+// until the new location is reviewed.
+func TestKbindStopsBelowCeiling(t *testing.T) {
+	tg, ok := TargetFor("kbind")
+	if !ok {
+		t.Fatal("no kbind target")
+	}
+	if tg.MaxBefore != [2]int{2, 0} {
+		t.Fatalf("maxBefore %v, want 2.0", tg.MaxBefore)
+	}
 	idx := extract.ReleaseIndex{Repo: extract.RepoRef{Key: tg.Repo}}
 	for _, name := range []string{"v0.8.0", "v1.8.0", "v1.9.0", "v1.9.1", "v2.0.0", "v2.0.1", "v2.1.0", "v3.0.0", "v10.0.0"} {
 		idx.Tags = append(idx.Tags, extract.Tag{Name: name, Commit: commitOf(name)})
@@ -30,12 +37,20 @@ func TestPairsStopBelowCeiling(t *testing.T) {
 	if want := []string{"0.8.0>1.8.0", "1.8.0>1.9.0"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("pairs %v, want %v", got, want)
 	}
+	raw, err := fs.ReadFile(source, TargetFileName("kbind"))
+	if err != nil || !strings.Contains(string(raw), `"maxBefore": "2.0.0"`) {
+		t.Fatalf("the ceiling is not in the digest-covered target file: %s %v", raw, err)
+	}
+	_, view := New(tg).SourceFiles()
+	if covered, err := fs.ReadFile(view, TargetFileName("kbind")); err != nil || string(covered) != string(raw) {
+		t.Fatalf("the code digest does not read the target file: %v", err)
+	}
 }
 
-// No shipped target has a ceiling: each reads its releases as before.
-func TestNoShippedTargetHasACeiling(t *testing.T) {
+// Only kbind has a ceiling: every other target reads its releases as before.
+func TestOnlyKbindHasACeiling(t *testing.T) {
 	for _, tg := range Targets {
-		if tg.MaxBefore != [2]int{} {
+		if tg.Project != "kbind" && tg.MaxBefore != [2]int{} {
 			t.Errorf("%s: maxBefore %v", tg.Project, tg.MaxBefore)
 		}
 	}
