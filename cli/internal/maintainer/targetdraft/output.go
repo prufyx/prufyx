@@ -257,6 +257,10 @@ type Report struct {
 	// representation of the same file set.
 	Representation string          `json:"representation,omitempty"`
 	Directories    []DirectoryFact `json:"directories,omitempty"`
+	// TagSelection is set only by the "generate" command, and only when it
+	// skipped a listed tag. Generate never sets it, so a recorded report and
+	// its recipe checks do not carry it. Not part of FactsDigest.
+	TagSelection []LineSelection `json:"tagSelection,omitempty"`
 }
 
 // PatchFragmentFact is the patch fragments set aside at one window tag.

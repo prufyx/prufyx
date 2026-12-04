@@ -20,7 +20,10 @@ prufyx-maintainer target-draft record \
 `--expected-row` are required. The optional recipe-v1 inputs are `--catalog`,
 `--component`, `--fact-project`, `--rules`, `--strict-window`,
 `--range-check-tags`, and `--collapse-directories`. An omitted catalog is
-`cncf`. Expected target and row inputs are bounded regular files opened without
+`cncf`. `--tags` takes one final tag per release line: recording never picks.
+`target-draft generate` does pick the newest final tag of each line from a
+longer list; pass `record` the `picked` tags of its `report.json`
+(`tagSelection`), which the recipe then pins. Expected target and row inputs are bounded regular files opened without
 following links; symbolic links, directories, devices, FIFOs, files replaced
 between inspection and opening, and oversized input files are refused.
 
