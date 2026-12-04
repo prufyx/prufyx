@@ -105,16 +105,22 @@ func TestChangeListMajorCitedSuffix(t *testing.T) {
 	}
 }
 
+// majorSuffixRecord is a record current at the fixed instant of the
+// major-suffix tests (2026-11-22), whatever the shared test clock is.
+func majorSuffixRecord(line string, from, to []string) lineattest.LineAttestation {
+	return clRecordWindow(lineattest.FamilyChangelogListedEntries, line, from, to, "2026-09-25T00:00:00Z", "2026-12-20T00:00:00Z")
+}
+
 func TestChangeListMajorSuffixSubsequentJoin(t *testing.T) {
 	base, err := LoadEmbedded()
 	if err != nil {
 		t.Fatal(err)
 	}
 	now, _ := time.Parse(time.RFC3339, "2026-11-22T08:05:00Z")
-	first := clRecord(lineattest.FamilyChangelogListedEntries, "4.1", []string{"4.0.0"}, []string{"4.1.0"})
+	first := majorSuffixRecord("4.1", []string{"4.0.0"}, []string{"4.1.0"})
 	for _, name := range []string{"same commit", "conflicting commit", "no intersection", "missing line"} {
 		t.Run(name, func(t *testing.T) {
-			second := clRecord(lineattest.FamilyChangelogListedEntries, "4.2", []string{"4.1.0"}, []string{"4.2.0"})
+			second := majorSuffixRecord("4.2", []string{"4.1.0"}, []string{"4.2.0"})
 			if name == "conflicting commit" {
 				second.Releases.From[0].Commit = strings.Repeat("e", 40)
 			}
@@ -160,7 +166,7 @@ func TestChangeListMajorSuffixNonfinalRecords(t *testing.T) {
 	// The prerelease parser admits only major 1, and release-list ordering
 	// rejects every multi-entry list containing a prerelease. Use singleton
 	// nonfinal sides: To retains the final H4 join; From is defensive refusal.
-	first := clRecord(lineattest.FamilyChangelogListedEntries, "1.1", []string{"1.0.0"}, []string{"1.1.0"})
+	first := majorSuffixRecord("1.1", []string{"1.0.0"}, []string{"1.1.0"})
 	for _, side := range []string{"from", "to"} {
 		t.Run(side, func(t *testing.T) {
 			from, to := []string{"1.1.0"}, []string{"1.2.0"}
@@ -169,7 +175,7 @@ func TestChangeListMajorSuffixNonfinalRecords(t *testing.T) {
 			} else {
 				to = []string{"1.2.0-rc.1"}
 			}
-			second := clRecord(lineattest.FamilyChangelogListedEntries, "1.2", from, to)
+			second := majorSuffixRecord("1.2", from, to)
 			if err := second.Validate(); err != nil {
 				t.Fatalf("fixture must otherwise validate: %v", err)
 			}
@@ -195,7 +201,7 @@ func TestChangeListMajorSuffixDigestBindsAnchor(t *testing.T) {
 	var original *scanreport.Jump
 	seen := map[string]bool{}
 	for _, anchor := range []lineattest.Release{{Version: "4.0.0", Commit: clCommit("4.0.0")}, {Version: "4.0.0", Commit: strings.Repeat("e", 40)}, {Version: "4.0.1", Commit: clCommit("4.0.0")}} {
-		record := clRecord(lineattest.FamilyChangelogListedEntries, "4.1", []string{"4.0.0"}, []string{"4.1.0"})
+		record := majorSuffixRecord("4.1", []string{"4.0.0"}, []string{"4.1.0"})
 		record.Releases.From[0] = anchor
 		if err := record.Validate(); err != nil {
 			t.Fatalf("fixture must otherwise validate: %v", err)

@@ -26,6 +26,10 @@ const (
 // embedded pack.
 var currentReviewed, currentUntil = supersedeids.Window(58, 30)
 
+// lapsedUntil ends a window that began at currentReviewed and had expired a
+// day before the shared test clock.
+var _, lapsedUntil = supersedeids.Window(58, -1)
+
 var currentWindow = `"reviewedAt":"` + currentReviewed + `","validUntil":"` + currentUntil + `"`
 
 // lineRange is a reviewed range covering the whole lines from-line and

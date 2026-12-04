@@ -15,14 +15,16 @@ import (
 const syntheticSupportReason = "ADDON_KUBERNETES_SUPPORT_RANGE"
 
 // syntheticSupportRule is a support-range rule on the synthetic Kubernetes
-// pair that requires the proposed Kubernetes version to be at least minimum.
-func syntheticSupportRule(id, minimum string) string {
-	rule := syntheticKubernetesRule(id, "require_component_version", syntheticSupportReason, "move to a release line whose documented support range includes the target", `,"dependency":{"side":"proposed","component":"`+noticeComponent+`","comparison":"gte","version":"`+minimum+`"},"severity":"unsupported"`, "2026-09-20T00:00:00Z", "2026-12-19T00:00:00Z")
+// pair that requires the proposed Kubernetes version to be at least minimum,
+// with the given evidence window.
+func syntheticSupportRule(id, minimum, reviewedAt, validUntil string) string {
+	rule := syntheticKubernetesRule(id, "require_component_version", syntheticSupportReason, "move to a release line whose documented support range includes the target", `,"dependency":{"side":"proposed","component":"`+noticeComponent+`","comparison":"gte","version":"`+minimum+`"},"severity":"unsupported"`, reviewedAt, validUntil)
 	return rule
 }
 
+// syntheticSupportEntry is current at the shared test clock.
 func syntheticSupportEntry(id, minimum string) Entry {
-	return Entry{Project: "kubernetes", Description: "Synthetic test-only support range.", RequiredFacts: []Fact{}, Rule: json.RawMessage(syntheticSupportRule(id, minimum))}
+	return Entry{Project: "kubernetes", Description: "Synthetic test-only support range.", RequiredFacts: []Fact{}, Rule: json.RawMessage(syntheticSupportRule(id, minimum, windowReviewed, windowUntil))}
 }
 
 func TestPackSeverityLevel(t *testing.T) {
@@ -81,8 +83,8 @@ func TestClaimExitUnsupported(t *testing.T) {
 	reviewed, until := windowReviewed, windowUntil
 	pass := syntheticKubernetesRule("kubernetes.synthetic-a-pass", "require_component_version", "REVIEWED_SOURCE_CONSTRAINT", "keep the reviewed version", `,"dependency":{"side":"proposed","component":"`+noticeComponent+`","comparison":"gte","version":"1.39.0"}`, reviewed, until)
 	blocked := syntheticKubernetesRule("kubernetes.synthetic-b-blocked", "forbid_target_version", "REVIEWED_SOURCE_CONSTRAINT", "plan a reviewed route", "", reviewed, until)
-	unsupported := syntheticSupportRule("kubernetes.synthetic-c-unsupported", "1.40.0")
-	supported := syntheticSupportRule("kubernetes.synthetic-d-supported", "1.39.0")
+	unsupported := syntheticSupportRule("kubernetes.synthetic-c-unsupported", "1.40.0", reviewed, until)
+	supported := syntheticSupportRule("kubernetes.synthetic-d-supported", "1.39.0", reviewed, until)
 	notice := syntheticNoticeRule("kubernetes.synthetic-e-notice", reviewed, until)
 	now := supersedeids.Clock()
 	inputRaw := noticeInput()
