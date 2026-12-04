@@ -107,6 +107,10 @@ func narrowed(b, h crdversions.Target) []string {
 	if lineLess(b.MinFrom, h.MinFrom) {
 		out = append(out, "minFrom:"+line(h.MinFrom))
 	}
+	// A new or lower ceiling takes releases away.
+	if h.MaxBefore != [2]int{} && (b.MaxBefore == [2]int{} || lineLess(h.MaxBefore, b.MaxBefore)) {
+		out = append(out, "maxBefore:"+line(h.MaxBefore)+".0")
+	}
 	// A head that names a release scheme has no prefixes: switching between
 	// the two grammars is an identity change (targetIdentity), not a loss of
 	// prefixes. Removing the grammar altogether stays narrowing.

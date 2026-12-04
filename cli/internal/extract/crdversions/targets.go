@@ -69,6 +69,12 @@ type Target struct {
 	// MinFrom is the first earlier line (major, minor) a pair may start
 	// from.
 	MinFrom [2]int
+	// MaxBefore, when set (not zero), is the first line (major, minor) the
+	// target does not read: its releases and those of every later line are
+	// outside the run, so no pair, rule or attestation names them (see
+	// withinCeiling). A target sets it where the listed paths no longer
+	// describe the project.
+	MaxBefore [2]int
 	// Paths are the CRD manifest locations, read at every tag of a line.
 	Paths []PathSpec
 	// Exclude lists the parts of the repository whose CRD-like files the
@@ -381,8 +387,11 @@ type targetJSON struct {
 	FactProject        string        `json:"factProject"`
 	TagPrefixes        []string      `json:"tagPrefixes,omitempty"`
 	// ReleaseScheme replaces tagPrefixes; see Target.
-	ReleaseScheme        string                    `json:"releaseScheme,omitempty"`
-	MinFrom              string                    `json:"minFrom"`
+	ReleaseScheme string `json:"releaseScheme,omitempty"`
+	MinFrom       string `json:"minFrom"`
+	// MaxBefore is "X.Y.0", the first release outside the target; see
+	// Target. Raw, so that null and "" are refused and not read as absent.
+	MaxBefore            json.RawMessage           `json:"maxBefore,omitempty"`
 	Attest               bool                      `json:"attest"`
 	ProfileAttestation   bool                      `json:"profileAttestation,omitempty"`
 	Paths                []pathJSON                `json:"paths"`
@@ -596,6 +605,9 @@ func (tj targetJSON) target() (Target, error) {
 	}
 	t.MinFrom[0], _ = strconv.Atoi(m[1])
 	t.MinFrom[1], _ = strconv.Atoi(m[2])
+	if err := tj.ceiling(&t); err != nil {
+		return t, err
+	}
 	if len(tj.Paths) == 0 {
 		return t, fmt.Errorf("no paths")
 	}
@@ -698,6 +710,66 @@ func (tj targetJSON) target() (Target, error) {
 		t.Remote = remote
 	}
 	return t, nil
+}
+
+// ceilingRE is the one spelling of maxBefore: the first release of a line. A
+// ceiling inside a line would cut releases off a line that is still attested
+// as a whole.
+var ceilingRE = regexp.MustCompile(`^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.0$`)
+
+// ceiling validates maxBefore: absent, or the string "X.Y.0" of a line above
+// minFrom, for a target that reads its releases by tag prefix.
+func (tj targetJSON) ceiling(t *Target) error {
+	if tj.MaxBefore == nil {
+		return nil
+	}
+	var text string
+	if err := json.Unmarshal(tj.MaxBefore, &text); err != nil {
+		return fmt.Errorf("maxBefore is not a string")
+	}
+	m := ceilingRE.FindStringSubmatch(text)
+	if m == nil {
+		return fmt.Errorf("maxBefore %q is not major.minor.0", text)
+	}
+	var line [2]int
+	line[0], _ = strconv.Atoi(m[1])
+	line[1], _ = strconv.Atoi(m[2])
+	if line[0] < t.MinFrom[0] || (line[0] == t.MinFrom[0] && line[1] <= t.MinFrom[1]) {
+		return fmt.Errorf("maxBefore %q is not above minFrom %d.%d", text, t.MinFrom[0], t.MinFrom[1])
+	}
+	if t.ReleaseScheme != "" {
+		return fmt.Errorf("maxBefore is not read with a releaseScheme")
+	}
+	t.MaxBefore = line
+	return nil
+}
+
+// withinCeiling reports that a release line is one the target reads.
+func (t Target) withinCeiling(major, minor int) bool {
+	return t.MaxBefore == [2]int{} || major < t.MaxBefore[0] || (major == t.MaxBefore[0] && minor < t.MaxBefore[1])
+}
+
+// pairWithinCeiling reports that both ends of a pair are releases the target
+// reads: for a target with a ceiling, each version and each tag name must be
+// readable and below it. Pairs never offers another one; this holds for a pair
+// that reaches Extract any other way.
+func (t Target) pairWithinCeiling(pair extract.VersionPair) bool {
+	if t.MaxBefore == [2]int{} {
+		return true
+	}
+	for _, end := range [][2]string{{pair.From, pair.FromTag}, {pair.To, pair.ToTag}} {
+		version, _, _, ok := t.releaseOf(end[1])
+		if !ok || version != end[0] {
+			return false
+		}
+		parts := strings.Split(version, ".")
+		major, e1 := strconv.Atoi(parts[0])
+		minor, e2 := strconv.Atoi(parts[1])
+		if e1 != nil || e2 != nil || !t.withinCeiling(major, minor) {
+			return false
+		}
+	}
+	return true
 }
 
 func (tj targetJSON) literalKustomization(t *Target) error {

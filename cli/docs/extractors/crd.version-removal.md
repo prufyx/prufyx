@@ -104,6 +104,25 @@ paths it reads and the number of reviewed exclusions, is listed in
 generated from the target data by `prufyx-maintainer docs-tables`
 (`prufyx-maintainer extract list` lists the registered ids).
 
+### Release ceiling
+
+A target may carry `maxBefore`, the first release it does not read, written
+`X.Y.0` (the start of a line, above `minFrom`; any other value, `null`
+included, refuses the target file, as does `maxBefore` beside a
+`releaseScheme`). Releases of that line and of every later line are outside the
+run: no pair, rule or line review names them, and a pair that reaches the
+extractor with such a release, or with a tag it cannot read as the stated
+version, is withheld. Pairs below the ceiling are derived exactly as without
+it. The ceiling is part of the target file and so of the id's code digest;
+adding or lowering one is a narrowing that needs an entry in the reviewed
+removals list. `crd.schema-removal` does not map a target that has one.
+
+`kbind` has `"maxBefore": "2.0.0"`: release v2.0.0 has no `deploy/crd`
+directory, the listed path of its definitions. Until the new location is
+reviewed and its rules are added, nothing is claimed for `kbind` 2.0.0 or
+later: `scan` answers an upgrade that involves such a release with `UNKNOWN`,
+naming that no reviewed rule or line review decides that pair.
+
 In a listed directory, a file whose name contains `crd` (in any case) but
 does not match the pattern makes the inventory incomplete: it may hold a
 definition the extractor would not read. A listed path must exist at every

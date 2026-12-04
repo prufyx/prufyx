@@ -307,6 +307,12 @@ var removals = []removal{
 	{"minFrom", func(t *testing.T, m fstest.MapFS) {
 		editTarget(t, m, "cilium", func(tg map[string]any) { tg["minFrom"] = "1.16" })
 	}, Removal{Kind: KindNarrowed, Project: "cilium", Detail: "minFrom:1.16"}},
+	{"maxBefore added", func(t *testing.T, m fstest.MapFS) {
+		editTarget(t, m, "cilium", func(tg map[string]any) { tg["maxBefore"] = "2.0.0" })
+	}, Removal{Kind: KindNarrowed, Project: "cilium", Detail: "maxBefore:2.0.0"}},
+	{"maxBefore lowered", func(t *testing.T, m fstest.MapFS) {
+		editTarget(t, m, "kbind", func(tg map[string]any) { tg["maxBefore"] = "1.5.0" })
+	}, Removal{Kind: KindNarrowed, Project: "kbind", Detail: "maxBefore:1.5.0"}},
 	{"tag prefix", func(t *testing.T, m fstest.MapFS) {
 		editTarget(t, m, "kuma", func(tg map[string]any) { tg["tagPrefixes"] = []any{"v"} })
 	}, Removal{Kind: KindNarrowed, Project: "kuma", Detail: "tagPrefix:"}},

@@ -209,6 +209,10 @@ func (x *Extractor) releaseLines(index extract.ReleaseIndex) []*releaseLine {
 		major, _ := strconv.Atoi(parts[0])
 		minor, _ := strconv.Atoi(parts[1])
 		patch, _ := strconv.Atoi(parts[2])
+		if !x.target.withinCeiling(major, minor) {
+			// Whole lines at or above the ceiling are outside the run.
+			continue
+		}
 		r := rel{major, minor, patch, t, version, rank, padded}
 		lk := fmt.Sprintf("%d.%d", major, minor)
 		if sets[lk] == nil {
@@ -937,6 +941,9 @@ func (x *Extractor) Extract(ctx context.Context, r extract.PinnedReader, pair ex
 			return extract.Extraction{}, &extract.Withheld{Reason: p.msg, Proof: proof}
 		}
 		return extract.Extraction{}, err
+	}
+	if !x.target.pairWithinCeiling(pair) {
+		return withhold(problemf("the pair is not two releases below maxBefore %d.%d.0 of the target: from that release on the listed paths are not reviewed", x.target.MaxBefore[0], x.target.MaxBefore[1]))
 	}
 	fromLine := x.lineFor(pair.FromTag, pair.FromCommit, pair.From)
 	toLine := x.lineFor(pair.ToTag, pair.ToCommit, pair.To)
