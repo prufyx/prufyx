@@ -50,16 +50,16 @@
       "project": "keda",
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-11T00:00:00Z",
-        "validUntil": "2027-01-09T00:00:00Z",
+        "reviewedAt": "2026-12-04T20:49:09Z",
+        "validUntil": "2027-03-04T00:00:00Z",
         "sources": [
           {
             "id": "keda-chart-readme",
-            "url": "https://github.com/kedacore/charts/blob/8b3a8837a62fa9e726f01b95990de3ec9a19a8f2/keda/README.md",
-            "revision": "8b3a8837a62fa9e726f01b95990de3ec9a19a8f2",
-            "contentDigest": "sha256:7c5ab67d68b54f6b4cdfdd877dff57f6e5caac7c362dfe41d28531568f03ab9a",
+            "url": "https://github.com/kedacore/charts/blob/e60031491679de31159c64b5e232989e387b0c61/keda/README.md",
+            "revision": "e60031491679de31159c64b5e232989e387b0c61",
+            "contentDigest": "sha256:9b085993e541b495cdff15fe1c4a67be539a590262b9b40003a2e927620c10a6",
             "startLine": 20,
-            "endLine": 20
+            "endLine": 24
           }
         ]
       }
@@ -92,16 +92,16 @@
       "project": "opentelemetry",
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-11T00:00:00Z",
-        "validUntil": "2027-01-09T00:00:00Z",
+        "reviewedAt": "2026-12-04T20:49:09Z",
+        "validUntil": "2027-03-04T00:00:00Z",
         "sources": [
           {
             "id": "opentelemetry-collector-chart-readme",
-            "url": "https://github.com/open-telemetry/opentelemetry-helm-charts/blob/50a037d3be20ccdd781355dd4a7096a6976a2153/charts/opentelemetry-collector/README.md",
-            "revision": "50a037d3be20ccdd781355dd4a7096a6976a2153",
-            "contentDigest": "sha256:ccd924dfa23f7a6945dfded678554ebaf53dcd81baec725e3a21e4a772dd5d3e",
-            "startLine": 16,
-            "endLine": 16
+            "url": "https://github.com/open-telemetry/opentelemetry-helm-charts/blob/cee78d117ad571c08182f074ed693b9f17f956da/charts/opentelemetry-collector/README.md",
+            "revision": "cee78d117ad571c08182f074ed693b9f17f956da",
+            "contentDigest": "sha256:ba756e82140eca2404d153ad0ea41ec3ebd6b5cb0d97a17dc271d1ebd34bea3a",
+            "startLine": 22,
+            "endLine": 33
           }
         ]
       }
