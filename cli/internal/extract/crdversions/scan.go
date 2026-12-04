@@ -237,6 +237,10 @@ type ScanRecord struct {
 	// AntreaModes is freshly verified against the complete pinned mode
 	// source inventory, independently of the CRD-word candidate filter.
 	AntreaModes *AntreaModeRecord `json:"antreaModes,omitempty"`
+	// carried holds, for each file the scan read definitions from, the
+	// project's definitions in it, whatever the file's class or location. It
+	// is compared across releases (unlisted.go) and is not serialised.
+	carried map[string][]CRD
 }
 
 // CopyRecord is one file of class copy: why the scan took it for a copy.
@@ -366,6 +370,9 @@ type Finding struct {
 	// copyNames are the file's own definitions when it is a copy (for the
 	// copy record; not serialised).
 	copyNames []string
+	// defined are the project's definitions read from the file, copy or not
+	// (for ScanRecord.carried; not serialised).
+	defined []CRD
 }
 
 // blocks reports whether a finding keeps the scan from being clean.
@@ -806,6 +813,12 @@ func (x *Extractor) scan(ctx context.Context, r extract.PinnedReader, repo extra
 		}
 		if !found {
 			continue
+		}
+		if len(fd.defined) > 0 {
+			if rec.carried == nil {
+				rec.carried = map[string][]CRD{}
+			}
+			rec.carried[f.path], fd.defined = fd.defined, nil
 		}
 		if len(fd.Foreign) > 0 {
 			rec.ForeignCopies = append(rec.ForeignCopies, ForeignCopy{Path: f.path, Definitions: fd.Foreign})
@@ -2277,6 +2290,7 @@ func compareDefinitions(fd Finding, crds []CRD, inv *Inventory, at attribution, 
 	sort.Strings(fd.Foreign)
 	sort.Strings(fd.Reserved)
 	crds = own
+	fd.defined = own
 	byName := map[string]*CRD{}
 	if inv != nil {
 		for i := range inv.CRDs {
