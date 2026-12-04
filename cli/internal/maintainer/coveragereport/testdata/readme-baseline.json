@@ -19,5 +19,12 @@
     "velero": 5,
     "volcano": 4
   },
-  "withdrawals": []
+  "withdrawals": [
+    {
+      "project": "kyverno",
+      "decidedPairs": 1,
+      "crdPublishedProjects": 1,
+      "reason": "The Kyverno rules are withdrawn: the upstream upgrade guide does not support a direct upgrade from previous versions installed with the YAML manifests, and no input declares the install method. The 1.15 to 1.16 pair was the project's only decided pair and its only published custom-resource rule."
+    }
+  ]
 }
