@@ -3493,8 +3493,8 @@
         ],
         "evidence": {
           "state": "withdrawn",
-          "reviewedAt": "2026-09-11T00:25:14Z",
-          "validUntil": "2026-12-10T00:25:14Z",
+          "reviewedAt": "2026-12-04T07:45:07Z",
+          "validUntil": "2027-02-05T00:00:00Z",
           "sources": [
             {
               "id": "crio-v134-artifact-resolver",
