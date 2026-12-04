@@ -82,6 +82,10 @@ func TestKyvernoPreparationScopedOutputIsMinimizedAndBindsExactBytes(t *testing.
 	}
 }
 
+// The rule of the 1.12.5 to 1.13.0 pair is withdrawn: whatever the adapter
+// derives, the check answers UNKNOWN with RULE_EVIDENCE_WITHDRAWN. The
+// preparation exit still tells a derived declaration (0) from an unresolved
+// one (11), and neither output names the private value.
 func TestKyvernoPreparationFeedsOnlyScopedCheck(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -89,18 +93,17 @@ func TestKyvernoPreparationFeedsOnlyScopedCheck(t *testing.T) {
 		command, args          []string
 		distribution           string
 		prepareCode, checkCode int
-		status                 string
 	}{
-		{"zero args pass", []string{"reports-controller"}, nil, "official_upstream", ExitOK, ExitOK, "PASS"},
-		{"one dash attached blocks", []string{"reports-controller", "-reportsChunkSize=1"}, nil, "official_upstream", ExitOK, ExitBlocked, "BLOCKED"},
-		{"two dash following negative blocks", []string{"reports-controller"}, []string{"--reportsChunkSize", "-1"}, "official_upstream", ExitOK, ExitBlocked, "BLOCKED"},
-		{"omitted distribution", []string{"reports-controller"}, nil, "", ExitUnknown, ExitUnknown, "UNKNOWN"},
-		{"custom distribution", []string{"reports-controller"}, nil, "custom_build", ExitUnknown, ExitUnknown, "UNKNOWN"},
-		{"kyverno surface", []string{"/kyverno"}, nil, "official_upstream", ExitUnknown, ExitUnknown, "UNKNOWN"},
-		{"absolute reports surface", []string{"/reports-controller"}, nil, "official_upstream", ExitUnknown, ExitUnknown, "UNKNOWN"},
-		{"wrapper", []string{"/bin/sh", "-c", "reports-controller --reportsChunkSize=1"}, nil, "official_upstream", ExitUnknown, ExitUnknown, "UNKNOWN"},
-		{"unknown option", []string{"reports-controller"}, []string{"--other=1"}, "official_upstream", ExitUnknown, ExitUnknown, "UNKNOWN"},
-		{"overflow", []string{"reports-controller"}, []string{"--reportsChunkSize=2147483648"}, "official_upstream", ExitUnknown, ExitUnknown, "UNKNOWN"},
+		{"zero args", []string{"reports-controller"}, nil, "official_upstream", ExitOK, ExitUnknown},
+		{"one dash attached", []string{"reports-controller", "-reportsChunkSize=1"}, nil, "official_upstream", ExitOK, ExitUnknown},
+		{"two dash following negative", []string{"reports-controller"}, []string{"--reportsChunkSize", "-1"}, "official_upstream", ExitOK, ExitUnknown},
+		{"omitted distribution", []string{"reports-controller"}, nil, "", ExitUnknown, ExitUnknown},
+		{"custom distribution", []string{"reports-controller"}, nil, "custom_build", ExitUnknown, ExitUnknown},
+		{"kyverno surface", []string{"/kyverno"}, nil, "official_upstream", ExitUnknown, ExitUnknown},
+		{"absolute reports surface", []string{"/reports-controller"}, nil, "official_upstream", ExitUnknown, ExitUnknown},
+		{"wrapper", []string{"/bin/sh", "-c", "reports-controller --reportsChunkSize=1"}, nil, "official_upstream", ExitUnknown, ExitUnknown},
+		{"unknown option", []string{"reports-controller"}, []string{"--other=1"}, "official_upstream", ExitUnknown, ExitUnknown},
+		{"overflow", []string{"reports-controller"}, []string{"--reportsChunkSize=2147483648"}, "official_upstream", ExitUnknown, ExitUnknown},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -116,7 +119,7 @@ func TestKyvernoPreparationFeedsOnlyScopedCheck(t *testing.T) {
 			}
 			preparedPath := writeCNCFFile(t, "prepared.json", []byte(input), 0o600)
 			code, output, stderr := runCNCFCLI(t, "check", "cncf", "--project", "kyverno", "--input", preparedPath, "--input-digest", cncfDigest([]byte(input)), "--now", "2026-09-09T01:00:00Z", "--format", "json")
-			if code != tc.checkCode || stderr != "" || !strings.Contains(output, `"status":"`+tc.status+`"`) || !strings.Contains(output, `"assessment":"UNKNOWN"`) || !strings.Contains(output, `"networkUsed":false`) || strings.Contains(output, "canary-8a2ded") {
+			if code != tc.checkCode || stderr != "" || !strings.Contains(output, `"status":"UNKNOWN"`) || !strings.Contains(output, `"reasonCode":"RULE_EVIDENCE_WITHDRAWN"`) || !strings.Contains(output, `"assessment":"UNKNOWN"`) || !strings.Contains(output, `"networkUsed":false`) || strings.Contains(output, "canary-8a2ded") {
 				t.Fatalf("check code=%d stderr=%q report=%s", code, stderr, output)
 			}
 		})

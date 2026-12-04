@@ -112,8 +112,8 @@ func forceStale(t *testing.T, storeAt, embeddedAt, project string) {
 
 func autoCheckArgs(t *testing.T, extra ...string) []string {
 	t.Helper()
-	input := writeCNCFFile(t, "input.json", []byte(kyvernoInputFalse), 0o600)
-	return append([]string{"check", "cncf", "--project", "kyverno", "--input", input}, extra...)
+	input := writeCNCFFile(t, "input.json", []byte(opaInputPass), 0o600)
+	return append([]string{"check", "cncf", "--project", "opa", "--input", input}, extra...)
 }
 
 type autoKnowledgeJSON struct {
@@ -199,8 +199,8 @@ func TestAutoKnowledgeExplicitDBWins(t *testing.T) {
 	useDefaultStoreHome(t)
 	installDefaultStore(t)
 	other := makeExternalCLIFixture(t)
-	input := writeCNCFFile(t, "empty-input.json", []byte(kyvernoInputFalse), 0o600)
-	args := []string{"check", "cncf", "--project", "kyverno", "--input", input, "--knowledge-db", other.store, "--format", "json"}
+	input := writeCNCFFile(t, "empty-input.json", []byte(opaInputPass), 0o600)
+	args := []string{"check", "cncf", "--project", "opa", "--input", input, "--knowledge-db", other.store, "--format", "json"}
 	code, out, stderr := runCNCFCLI(t, args...)
 	report := decodeAutoJSON(t, out)
 	if stderr != "" || report.Knowledge.Revision != "1" {
@@ -226,7 +226,7 @@ func TestAutoKnowledgePresentButUnusableIsRefused(t *testing.T) {
 	t.Run("corrupted target", func(t *testing.T) {
 		useDefaultStoreHome(t)
 		fixture := installDefaultStore(t)
-		targets, err := filepath.Glob(filepath.Join(fixture.root, "admissions", "*", "*", "projects", "kyverno.json"))
+		targets, err := filepath.Glob(filepath.Join(fixture.root, "admissions", "*", "*", "projects", "opa.json"))
 		if err != nil || len(targets) != 1 {
 			t.Fatalf("targets %v %v", targets, err)
 		}

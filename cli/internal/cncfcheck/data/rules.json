@@ -15198,7 +15198,7 @@
               "url": "https://github.com/kyverno/kyverno/blob/18f9549cb2af30ec0537cd97f3200228d9f42d4b/config/crds/kyverno/kyverno.io_updaterequests.yaml"
             }
           ],
-          "state": "active",
+          "state": "withdrawn",
           "validUntil": "2027-01-28T17:32:02Z"
         },
         "id": "kyverno.crd-version-removal.updaterequests-kyverno-io.1-15-0-to-1-16-0",
@@ -15368,7 +15368,7 @@
               "endLine": 208
             }
           ],
-          "state": "active",
+          "state": "withdrawn",
           "validUntil": "2027-02-02T08:59:00Z"
         },
         "id": "kyverno.reports-chunk-size-removed.1-13",
@@ -15506,7 +15506,7 @@
               "url": "https://github.com/kyverno/kyverno/blob/40ec788d48bb28d83dbf85538e962a59db9d45c6/cmd/reports-controller/main.go"
             }
           ],
-          "state": "active",
+          "state": "withdrawn",
           "validUntil": "2027-02-16T12:00:00Z"
         },
         "id": "kyverno.reports-chunk-size-unsupported-at-1-19-1-from-1-14-5",
@@ -15644,7 +15644,7 @@
               "url": "https://github.com/kyverno/kyverno/blob/40ec788d48bb28d83dbf85538e962a59db9d45c6/cmd/reports-controller/main.go"
             }
           ],
-          "state": "active",
+          "state": "withdrawn",
           "validUntil": "2027-02-17T12:00:00Z"
         },
         "id": "kyverno.reports-chunk-size-unsupported-at-1-19-1-from-1-15-3",
@@ -15782,7 +15782,7 @@
               "url": "https://github.com/kyverno/kyverno/blob/40ec788d48bb28d83dbf85538e962a59db9d45c6/cmd/reports-controller/main.go"
             }
           ],
-          "state": "active",
+          "state": "withdrawn",
           "validUntil": "2027-02-18T12:00:00Z"
         },
         "id": "kyverno.reports-chunk-size-unsupported-at-1-19-1-from-1-16-4",
@@ -15920,7 +15920,7 @@
               "url": "https://github.com/kyverno/kyverno/blob/40ec788d48bb28d83dbf85538e962a59db9d45c6/cmd/reports-controller/main.go"
             }
           ],
-          "state": "active",
+          "state": "withdrawn",
           "validUntil": "2027-02-19T12:00:00Z"
         },
         "id": "kyverno.reports-chunk-size-unsupported-at-1-19-1-from-1-17-2",
@@ -16058,7 +16058,7 @@
               "url": "https://github.com/kyverno/kyverno/blob/40ec788d48bb28d83dbf85538e962a59db9d45c6/cmd/reports-controller/main.go"
             }
           ],
-          "state": "active",
+          "state": "withdrawn",
           "validUntil": "2027-02-15T12:00:00Z"
         },
         "id": "kyverno.reports-chunk-size-unsupported-at-1-19-1-from-1-18-2",

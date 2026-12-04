@@ -21,7 +21,9 @@ func kyvernoNativeArgs(path, from, to, distribution string) []string {
 
 // The native one-step route reuses the already-reviewed PrepareKyvernoScoped
 // adapter; this exercises it end to end for the 1.12.5 -> 1.13.0 pair without
-// a separate prepare step.
+// a separate prepare step. The rule of the pair is withdrawn, so every command
+// shape answers UNKNOWN for that reason, and the route still names no private
+// value.
 func TestKyvernoNativeCheck_BoundedOutcomesAndPrivacy(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
@@ -31,10 +33,10 @@ func TestKyvernoNativeCheck_BoundedOutcomesAndPrivacy(t *testing.T) {
 		reason               string
 		want                 int
 	}{
-		{"removed flag blocks", []string{"reports-controller"}, []string{"--reportsChunkSize=16"}, "official_upstream", "private-canary-blocked", "REVIEWED_SOURCE_CONSTRAINT", ExitBlocked},
-		{"clean command passes", []string{"reports-controller"}, nil, "official_upstream", "private-canary-clean", "REVIEWED_SOURCE_CONSTRAINT", ExitOK},
-		{"other command stays unknown", []string{"reports-cleaner"}, nil, "official_upstream", "private-canary-other", "RULE_APPLICABILITY", ExitUnknown},
-		{"custom distribution stays unknown", []string{"reports-controller"}, []string{"--reportsChunkSize=16"}, "custom_build", "private-canary-custom", "RULE_APPLICABILITY", ExitUnknown},
+		{"removed flag stays unknown", []string{"reports-controller"}, []string{"--reportsChunkSize=16"}, "official_upstream", "private-canary-blocked", "RULE_EVIDENCE_WITHDRAWN", ExitUnknown},
+		{"clean command stays unknown", []string{"reports-controller"}, nil, "official_upstream", "private-canary-clean", "RULE_EVIDENCE_WITHDRAWN", ExitUnknown},
+		{"other command stays unknown", []string{"reports-cleaner"}, nil, "official_upstream", "private-canary-other", "RULE_EVIDENCE_WITHDRAWN", ExitUnknown},
+		{"custom distribution stays unknown", []string{"reports-controller"}, []string{"--reportsChunkSize=16"}, "custom_build", "private-canary-custom", "RULE_EVIDENCE_WITHDRAWN", ExitUnknown},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			raw := kyvernoProposal(t, test.command, test.args, test.canary)
@@ -47,14 +49,14 @@ func TestKyvernoNativeCheck_BoundedOutcomesAndPrivacy(t *testing.T) {
 	}
 }
 
-// The aggregate gate is unchanged by this route: even a scoped PASS keeps the
-// whole-upgrade assessment UNKNOWN.
+// The aggregate gate is unchanged by this route: the withdrawn rule's scoped
+// UNKNOWN keeps the whole-upgrade assessment UNKNOWN.
 func TestKyvernoNativeCheck_KeepsWholeUpgradeAggregateUnknown(t *testing.T) {
 	t.Parallel()
 	raw := kyvernoProposal(t, []string{"reports-controller"}, nil, "private-canary-agg")
 	path := writeCNCFFile(t, "kyverno.json", raw, 0o600)
 	code, stdout, stderr := runCNCFCLI(t, kyvernoNativeArgs(path, "1.12.5", "1.13.0", "official_upstream")...)
-	if code != ExitOK || stderr != "" || !strings.Contains(stdout, `"status":"PASS"`) || !strings.Contains(stdout, `"assessment":"UNKNOWN"`) {
+	if code != ExitUnknown || stderr != "" || !strings.Contains(stdout, `"status":"UNKNOWN"`) || !strings.Contains(stdout, `"reasonCode":"RULE_EVIDENCE_WITHDRAWN"`) || !strings.Contains(stdout, `"assessment":"UNKNOWN"`) {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 	if !strings.Contains(stdout, "WHOLE_UPGRADE_COMPATIBILITY_NOT_EVALUATED") {
@@ -63,6 +65,7 @@ func TestKyvernoNativeCheck_KeepsWholeUpgradeAggregateUnknown(t *testing.T) {
 }
 
 // All five reviewed 1.19.1 origins are routed through the same native path.
+// Their rules are withdrawn, so each witness answers UNKNOWN for that reason.
 func TestKyvernoNativeCheck_AllLatestOriginsAreRouted(t *testing.T) {
 	t.Parallel()
 	for _, from := range []string{"1.14.5", "1.15.3", "1.16.4", "1.17.2", "1.18.2"} {
@@ -70,14 +73,14 @@ func TestKyvernoNativeCheck_AllLatestOriginsAreRouted(t *testing.T) {
 			blockedRaw := kyvernoProposal(t, []string{"reports-controller"}, []string{"--reportsChunkSize=16"}, "private-canary-lb-"+from)
 			blocked := writeCNCFFile(t, "kyverno-latest-blocked.json", blockedRaw, 0o600)
 			code, stdout, stderr := runCNCFCLI(t, kyvernoNativeArgs(blocked, from, "1.19.1", "official_upstream")...)
-			if code != ExitBlocked || stderr != "" || !strings.Contains(stdout, "kyverno.reports-chunk-size-unsupported-at-1-19-1-from-"+strings.ReplaceAll(from, ".", "-")) || !strings.Contains(stdout, `"assessment":"UNKNOWN"`) {
+			if code != ExitUnknown || stderr != "" || !strings.Contains(stdout, "kyverno.reports-chunk-size-unsupported-at-1-19-1-from-"+strings.ReplaceAll(from, ".", "-")) || !strings.Contains(stdout, `"status":"UNKNOWN"`) || !strings.Contains(stdout, `"reasonCode":"RULE_EVIDENCE_WITHDRAWN"`) || !strings.Contains(stdout, `"assessment":"UNKNOWN"`) {
 				t.Fatalf("from=%s code=%d stdout=%q stderr=%q", from, code, stdout, stderr)
 			}
 			checkBatchClaims(t, stdout, kyvernoLatestBatchRuleIDs(from, "1.19.1"))
 			cleanRaw := kyvernoProposal(t, []string{"reports-controller"}, nil, "private-canary-lc-"+from)
 			clean := writeCNCFFile(t, "kyverno-latest-clean.json", cleanRaw, 0o600)
 			code, stdout, stderr = runCNCFCLI(t, kyvernoNativeArgs(clean, from, "1.19.1", "official_upstream")...)
-			if code != passExit(kyvernoLatestBatchRuleIDs(from, "1.19.1")) || stderr != "" || !strings.Contains(stdout, `"status":"PASS"`) || !strings.Contains(stdout, `"assessment":"UNKNOWN"`) {
+			if code != ExitUnknown || stderr != "" || !strings.Contains(stdout, `"status":"UNKNOWN"`) || !strings.Contains(stdout, `"reasonCode":"RULE_EVIDENCE_WITHDRAWN"`) || !strings.Contains(stdout, `"assessment":"UNKNOWN"`) {
 				t.Fatalf("from=%s code=%d stdout=%q stderr=%q", from, code, stdout, stderr)
 			}
 			checkBatchClaims(t, stdout, kyvernoLatestBatchRuleIDs(from, "1.19.1"))
@@ -133,11 +136,11 @@ func TestKyvernoPrepareResourceFeedsNativeCheckEquivalently(t *testing.T) {
 	}
 	prepared := writeCNCFFile(t, "kyverno-canonical.json", []byte(canonical), 0o600)
 	code, report, stderr := runCNCFCLI(t, "check", "cncf", "--project", "kyverno", "--input", prepared, "--input-digest", cncfDigest([]byte(canonical)), "--now", "2026-09-18T10:00:00Z", "--format", "json")
-	if code != ExitBlocked || stderr != "" || !strings.Contains(report, `"status":"BLOCKED"`) {
+	if code != ExitUnknown || stderr != "" || !strings.Contains(report, `"status":"UNKNOWN"`) || !strings.Contains(report, `"reasonCode":"RULE_EVIDENCE_WITHDRAWN"`) {
 		t.Fatalf("check code=%d stdout=%q stderr=%q", code, report, stderr)
 	}
 	nativeCode, nativeReport, nativeErr := runCNCFCLI(t, kyvernoNativeArgs(path, "1.12.5", "1.13.0", "official_upstream")...)
-	if nativeCode != code || nativeErr != "" || !strings.Contains(nativeReport, `"status":"BLOCKED"`) {
+	if nativeCode != code || nativeErr != "" || !strings.Contains(nativeReport, `"status":"UNKNOWN"`) || !strings.Contains(nativeReport, `"reasonCode":"RULE_EVIDENCE_WITHDRAWN"`) {
 		t.Fatalf("native code=%d stdout=%q stderr=%q", nativeCode, nativeReport, nativeErr)
 	}
 }
