@@ -193,13 +193,24 @@ prufyx-maintainer extract findings --out DIR
 ```
 
 Reads `DIR/manifest.json` of a `crd.version-removal.<project>` run (and no other
-file) and prints JSON (`prufyx.io/extractor-scan-findings/v1`): each distinct
-full-tree scan finding (class, location, path) with its releases, lines and
-count; `unscanned`, the releases whose scan did not finish; and for each pair
-whether its line was attested and why not. The output is sorted. A manifest of
-another schema, with an unknown or inconsistent member, or larger than 64 MiB
-exits 2 and prints nothing on standard output. The manifest is not verified
-against the run's pinned bytes (that is `extract verify`).
+file) and prints JSON (`prufyx.io/extractor-scan-findings/v1`):
+
+- `findings`: each distinct full-tree scan finding (class, location, path) with
+  its releases, lines and count, the definitions it holds and serves (`crds`,
+  `served`, `foreign`, `reserved`) and `variants`, what the file held at which
+  releases. Read the variants before treating a path as one thing.
+- `unscanned`: releases whose findings are not complete (not read, or the
+  inventory or scan did not finish).
+- `unscannedLines`: lines of a pair that stopped before it recorded the line's
+  releases. The manifest does not name them.
+- `pairs`: whether each pair recorded its lines and whether its line was
+  attested, with the reason when not.
+
+An empty `findings` list says nothing about the releases in the other two
+lists. The output is sorted. A manifest of another schema, with an unknown or
+inconsistent member or finding class, or larger than 64 MiB exits 2 and prints
+nothing on standard output. The manifest is not verified against the run's
+pinned bytes (that is `extract verify`).
 
 ## `extract run --wants-out`
 
