@@ -40,6 +40,7 @@ const usage = `usage:
   prufyx-maintainer extract supersede --out DIR --pack FILE   (replaces the reviewed rules the run covers; exit 3: refused, nothing written)
   prufyx-maintainer extract inventory --extractor ID (--mirror-state DIR | --fixture DIR) --repo OWNER/NAME --commit SHA
   prufyx-maintainer extract oracle --extractor ID --out DIR --expected FILE
+  prufyx-maintainer extract findings --out DIR   (crd.version-removal runs: the unique full-tree scan findings and each pair's attestation, as JSON)
   prufyx-maintainer extract list`
 
 // Spec is one registered extractor.
@@ -159,6 +160,8 @@ func Main(args []string, existingRules []string, now func() time.Time, stdout, s
 		code, err = cmdSupersede(args[1:], existingRules, stdout, stderr)
 	case "inventory":
 		code, err = cmdInventory(args[1:], stdout, stderr)
+	case "findings":
+		code, err = cmdFindings(args[1:], stdout)
 	case "list":
 		if len(args) != 1 {
 			fmt.Fprintln(stderr, usage)
