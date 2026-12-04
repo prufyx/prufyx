@@ -77,6 +77,7 @@ func newSampleCLIFixture(t *testing.T) sampleCLIFixture {
 		citations = append(citations, evidencerepin.ClassResult{
 			RulePack: reattestWorklistPackPath, RuleID: id, Project: "proj-" + id, SourceID: id + "-src",
 			Owner: "owner", Repo: "repo-" + id, Path: "VERSION", OldCommit: commit, NewCommit: commit, Class: evidencerepin.ClassFileIdentical,
+			BaselineTag: "v1.2.3",
 		})
 		repos = append(repos, evidencerepin.RepoResolution{Owner: "owner", Repo: "repo-" + id, Status: "RESOLVED", CurrentTag: "v1.2.3", CurrentCommit: commit, ResolvedAt: f.at.Add(-time.Hour).Format(time.RFC3339)})
 	}
