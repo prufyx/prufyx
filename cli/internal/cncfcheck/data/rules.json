@@ -11722,8 +11722,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-06T12:00:00Z",
-          "validUntil": "2027-01-04T12:00:00Z",
+          "reviewedAt": "2026-12-04T08:12:30Z",
+          "validUntil": "2027-03-03T08:12:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11800,8 +11800,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-06T12:00:00Z",
-          "validUntil": "2027-01-04T12:00:00Z",
+          "reviewedAt": "2026-12-04T08:12:30Z",
+          "validUntil": "2027-03-03T08:12:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11878,8 +11878,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-06T12:00:00Z",
-          "validUntil": "2027-01-04T12:00:00Z",
+          "reviewedAt": "2026-12-04T08:12:30Z",
+          "validUntil": "2027-03-03T08:12:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11956,8 +11956,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-06T12:00:00Z",
-          "validUntil": "2027-01-04T12:00:00Z",
+          "reviewedAt": "2026-12-04T08:12:30Z",
+          "validUntil": "2027-03-03T08:12:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -13992,13 +13992,13 @@
         },
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:54:28Z",
+          "derivedAt": "2026-12-04T16:59:53Z",
           "extractor": {
-            "codeDigest": "sha256:7b94e1ed652afa63355671bd20e6f131da603822aa53cf8f45cf2790a00955e6",
+            "codeDigest": "sha256:6fa8b4d7bf3df4a4cda88efcc21dea34451b23cd22e07b434ef176e253c6a718",
             "id": "k8s.served-api-removal",
             "version": "1.3.0"
           },
-          "reviewedAt": "2026-10-17T06:54:28Z",
+          "reviewedAt": "2026-12-04T16:59:53Z",
           "sources": [
             {
               "contentDigest": "sha256:eaa344a9dd248fecc53e0f32c1199e3fb58aef0525927a380857f1ecb32dd858",
@@ -14026,7 +14026,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-01T06:54:28Z"
+          "validUntil": "2027-03-04T16:59:53Z"
         },
         "id": "kubernetes.served-api-removal.networking-k8s-io-v1beta1-ingressclass.1-21-0-to-1-22-0",
         "nextAction": "Migrate the named IngressClass manifests to networking.k8s.io/v1. Reassess the complete target apply set. Validate admission, CRDs, stored objects, runtime clients, and API-server configuration separately.",
@@ -14598,13 +14598,13 @@
         },
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:54:28Z",
+          "derivedAt": "2026-12-04T16:59:53Z",
           "extractor": {
-            "codeDigest": "sha256:7b94e1ed652afa63355671bd20e6f131da603822aa53cf8f45cf2790a00955e6",
+            "codeDigest": "sha256:6fa8b4d7bf3df4a4cda88efcc21dea34451b23cd22e07b434ef176e253c6a718",
             "id": "k8s.served-api-removal",
             "version": "1.3.0"
           },
-          "reviewedAt": "2026-10-17T06:54:28Z",
+          "reviewedAt": "2026-12-04T16:59:53Z",
           "sources": [
             {
               "contentDigest": "sha256:e2677b73fb14135c6f09d64b61e462897759cd93e97e91fb7c6800dd1779d708",
@@ -14632,7 +14632,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-01T06:54:28Z"
+          "validUntil": "2027-03-04T16:59:53Z"
         },
         "id": "kubernetes.served-api-removal.scheduling-k8s-io-v1beta1.1-21-0-to-1-22-0",
         "nextAction": "Migrate the named PriorityClass manifests to scheduling.k8s.io/v1. Reassess the complete target apply set. Validate admission, CRDs, stored objects, runtime clients, and API-server configuration separately.",
@@ -14699,13 +14699,13 @@
         },
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:54:28Z",
+          "derivedAt": "2026-12-04T16:59:53Z",
           "extractor": {
-            "codeDigest": "sha256:7b94e1ed652afa63355671bd20e6f131da603822aa53cf8f45cf2790a00955e6",
+            "codeDigest": "sha256:6fa8b4d7bf3df4a4cda88efcc21dea34451b23cd22e07b434ef176e253c6a718",
             "id": "k8s.served-api-removal",
             "version": "1.3.0"
           },
-          "reviewedAt": "2026-10-17T06:54:28Z",
+          "reviewedAt": "2026-12-04T16:59:53Z",
           "sources": [
             {
               "contentDigest": "sha256:79d41113a19c993d6110c629539e77f198e5c3c996977b17c0874bbc2aadbe30",
@@ -14733,7 +14733,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-01T06:54:28Z"
+          "validUntil": "2027-03-04T16:59:53Z"
         },
         "id": "kubernetes.served-api-removal.storage-k8s-io-v1beta1.1-21-0-to-1-22-0",
         "nextAction": "Migrate the named CSIDriver, CSINode, StorageClass or VolumeAttachment manifests to storage.k8s.io/v1. Reassess the complete target apply set. Validate admission, CRDs, stored objects, runtime clients, and API-server configuration separately.",
@@ -40349,11 +40349,11 @@
         "extractor": {
           "id": "k8s.served-api-removal",
           "version": "1.3.0",
-          "codeDigest": "sha256:7b94e1ed652afa63355671bd20e6f131da603822aa53cf8f45cf2790a00955e6"
+          "codeDigest": "sha256:6fa8b4d7bf3df4a4cda88efcc21dea34451b23cd22e07b434ef176e253c6a718"
         },
-        "derivedAt": "2026-10-17T06:54:28Z",
-        "reviewedAt": "2026-10-17T06:54:28Z",
-        "validUntil": "2027-01-01T06:54:28Z",
+        "derivedAt": "2026-12-04T16:59:53Z",
+        "reviewedAt": "2026-12-04T16:59:53Z",
+        "validUntil": "2027-03-04T16:59:53Z",
         "sources": [
           {
             "id": "openapi-1-21-0",
@@ -40465,11 +40465,11 @@
         "extractor": {
           "id": "k8s.served-api-removal",
           "version": "1.3.0",
-          "codeDigest": "sha256:7b94e1ed652afa63355671bd20e6f131da603822aa53cf8f45cf2790a00955e6"
+          "codeDigest": "sha256:6fa8b4d7bf3df4a4cda88efcc21dea34451b23cd22e07b434ef176e253c6a718"
         },
-        "derivedAt": "2026-10-17T06:54:28Z",
-        "reviewedAt": "2026-10-17T06:54:28Z",
-        "validUntil": "2027-01-01T06:54:28Z",
+        "derivedAt": "2026-12-04T16:59:53Z",
+        "reviewedAt": "2026-12-04T16:59:53Z",
+        "validUntil": "2027-03-04T16:59:53Z",
         "sources": [
           {
             "id": "openapi-1-24-0",
@@ -40542,11 +40542,11 @@
         "extractor": {
           "id": "k8s.served-api-removal",
           "version": "1.3.0",
-          "codeDigest": "sha256:7b94e1ed652afa63355671bd20e6f131da603822aa53cf8f45cf2790a00955e6"
+          "codeDigest": "sha256:6fa8b4d7bf3df4a4cda88efcc21dea34451b23cd22e07b434ef176e253c6a718"
         },
-        "derivedAt": "2026-10-17T06:54:28Z",
-        "reviewedAt": "2026-10-17T06:54:28Z",
-        "validUntil": "2027-01-01T06:54:28Z",
+        "derivedAt": "2026-12-04T16:59:53Z",
+        "reviewedAt": "2026-12-04T16:59:53Z",
+        "validUntil": "2027-03-04T16:59:53Z",
         "sources": [
           {
             "id": "openapi-1-26-0",
@@ -40913,11 +40913,11 @@
         "extractor": {
           "id": "k8s.served-api-removal",
           "version": "1.3.0",
-          "codeDigest": "sha256:7b94e1ed652afa63355671bd20e6f131da603822aa53cf8f45cf2790a00955e6"
+          "codeDigest": "sha256:6fa8b4d7bf3df4a4cda88efcc21dea34451b23cd22e07b434ef176e253c6a718"
         },
-        "derivedAt": "2026-10-17T06:54:28Z",
-        "reviewedAt": "2026-10-17T06:54:28Z",
-        "validUntil": "2027-01-01T06:54:28Z",
+        "derivedAt": "2026-12-04T16:59:53Z",
+        "reviewedAt": "2026-12-04T16:59:53Z",
+        "validUntil": "2027-03-04T16:59:53Z",
         "sources": [
           {
             "id": "openapi-1-36-0",

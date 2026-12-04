@@ -241,7 +241,7 @@ func TestJumpDoesNotChangeVerdictOrExit(t *testing.T) {
 // STEPWISE_PASS.
 func TestJumpNeverWrongPass(t *testing.T) {
 	t.Parallel()
-	staleUntil := "2026-09-30T00:00:00Z"
+	staleUntil := lapsedUntil
 	cases := map[string]struct {
 		mutate func(a50, a51 *lineattest.LineAttestation)
 		extra  []string
@@ -355,7 +355,7 @@ func (k jumpPolicyKnowledge) PathPolicyFor(string, time.Time) upgradepath.Status
 // overlaps the hop into 0.51 and decides nothing.
 var jumpLeadRule = strings.NewReplacer(crdLineRuleID, "strimzi.synthetic-lead.kafkatopics.0-50-0-to-0-51-0",
 	`"kafka.strimzi.io/v1beta2/Kafka"`, `"kafka.strimzi.io/v1beta2/KafkaTopic"`,
-	`"state":"active",`, `"state":"active","basis":"lead","derivedAt":"2026-09-23T00:00:00Z",`).Replace(crdLineRule)
+	`"state":"active",`, `"state":"active","basis":"lead","derivedAt":"`+currentReviewed+`",`).Replace(crdLineRule)
 
 // A notice or lead rule that overlaps a hop decides nothing: the hop is never
 // a pass, so the jump is never STEPWISE_PASS even when the review of every

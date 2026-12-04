@@ -39,9 +39,9 @@ func TestPackParityTable(t *testing.T) {
 		case packparity.Blocked:
 			return syntheticKubernetesRule(id, "forbid_target_version", "REVIEWED_SOURCE_CONSTRAINT", "plan a reviewed route", "", reviewed, until)
 		case packparity.Unsupported:
-			return syntheticSupportRule(id, next)
+			return syntheticSupportRule(id, next, reviewed, until)
 		case packparity.Supported:
-			return syntheticSupportRule(id, proposed)
+			return syntheticSupportRule(id, proposed, reviewed, until)
 		}
 		return syntheticNoticeRule(id, reviewed, until)
 	}

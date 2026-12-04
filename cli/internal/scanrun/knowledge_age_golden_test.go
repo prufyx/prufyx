@@ -5,6 +5,7 @@ package scanrun
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -293,22 +294,132 @@ func ageKnowledge(t *testing.T, name, now string) Knowledge {
 // report made over synthetic leases. A rule digest covers the rule's lease, so
 // it is the one field the synthetic leases change; every other byte is
 // compared with the golden file as the scan produced it. shipped is a report
-// over the embedded knowledge with the same findings.
-func useShippedRuleDigests(t *testing.T, report, shipped scanreport.Report) {
+// over the embedded knowledge with the same findings. name and now are the
+// clock of ageClocks the report was made at.
+func useShippedRuleDigests(t *testing.T, report, shipped scanreport.Report, name, now string) {
 	t.Helper()
+	if err := replaceShippedRuleDigests(embeddedPack(t), report.Findings, shipped.Findings, name, now); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// replaceShippedRuleDigests does the work of useShippedRuleDigests. The lease
+// of a finding's rule is moved at the "after" clock (afterPack) and when the
+// rule's entry in the shipped pack was reviewed later than the clock
+// (reviewedByPack). The finding's digest must differ from the shipped one
+// exactly when the lease was moved and equal it otherwise. Whether it was
+// moved is read from the shipped pack, not from the code that moves it.
+func replaceShippedRuleDigests(shippedPack []byte, findings, shipped []scanreport.Finding, name, now string) error {
+	at, err := time.Parse(time.RFC3339, now)
+	if err != nil {
+		return fmt.Errorf("clock %q: %w", now, err)
+	}
+	var pack struct {
+		Entries []struct {
+			Project string `json:"project"`
+			Rule    struct {
+				ID       string `json:"id"`
+				Evidence struct {
+					ReviewedAt string `json:"reviewedAt"`
+				} `json:"evidence"`
+			} `json:"rule"`
+		} `json:"entries"`
+	}
+	if err := json.Unmarshal(shippedPack, &pack); err != nil {
+		return fmt.Errorf("shipped pack: %w", err)
+	}
+	reviews := map[string]string{}
+	for _, entry := range pack.Entries {
+		if entry.Project != kubernetesSlug {
+			continue
+		}
+		if _, dup := reviews[entry.Rule.ID]; dup {
+			return fmt.Errorf("rule %s: twice in the shipped pack", entry.Rule.ID)
+		}
+		reviews[entry.Rule.ID] = entry.Rule.Evidence.ReviewedAt
+	}
 	digests := map[string]string{}
-	for _, finding := range shipped.Findings {
+	for _, finding := range shipped {
 		digests[finding.RuleID] = finding.RuleDigest
 	}
-	if len(report.Findings) == 0 || len(report.Findings) != len(digests) {
-		t.Fatalf("%d findings over synthetic leases, %d shipped", len(report.Findings), len(digests))
+	if len(findings) == 0 || len(findings) != len(digests) {
+		return fmt.Errorf("%d findings over synthetic leases, %d shipped", len(findings), len(digests))
 	}
-	for i, finding := range report.Findings {
+	for i, finding := range findings {
 		digest, ok := digests[finding.RuleID]
-		if !ok || digest == finding.RuleDigest {
-			t.Fatalf("finding %s: no shipped digest to replace", finding.RuleID)
+		if !ok {
+			return fmt.Errorf("finding %s: no shipped digest to replace", finding.RuleID)
 		}
-		report.Findings[i].RuleDigest = digest
+		review, ok := reviews[finding.RuleID]
+		if !ok {
+			return fmt.Errorf("finding %s: no such Kubernetes rule in the shipped pack", finding.RuleID)
+		}
+		reviewed, err := time.Parse(time.RFC3339, review)
+		if err != nil {
+			return fmt.Errorf("finding %s: shipped reviewedAt %q: %w", finding.RuleID, review, err)
+		}
+		moved := name == "after" || reviewed.After(at)
+		if differs := digest != finding.RuleDigest; differs != moved {
+			return fmt.Errorf("finding %s: lease moved %t, but digest differs from the shipped one %t", finding.RuleID, moved, differs)
+		}
+		findings[i].RuleDigest = digest
+	}
+	return nil
+}
+
+// TestReplaceShippedRuleDigests: a digest is replaced only when it differs for
+// a rule whose lease was moved; an unmoved rule's digest is already the shipped
+// one. Everything else is an error.
+func TestReplaceShippedRuleDigests(t *testing.T) {
+	const reviewed = "2001-02-01T00:00:00Z"
+	const earlier, later = "2001-01-31T23:59:59Z", "2001-02-01T00:00:01Z"
+	pack := []byte(`{"entries":[` +
+		`{"project":"` + kubernetesSlug + `","rule":{"id":"a","evidence":{"reviewedAt":"` + reviewed + `"}}},` +
+		`{"project":"` + kubernetesSlug + `","rule":{"id":"b","evidence":{"reviewedAt":"` + reviewed + `"}}},` +
+		`{"project":"` + kubernetesSlug + `","rule":{"id":"undated","evidence":{}}},` +
+		`{"project":"` + otherProject + `","rule":{"id":"other","evidence":{"reviewedAt":"` + reviewed + `"}}}]}`)
+	finding := func(id, digest string) scanreport.Finding {
+		return scanreport.Finding{RuleID: id, RuleDigest: digest}
+	}
+	one := func(id, digest string) []scanreport.Finding { return []scanreport.Finding{finding(id, digest)} }
+	cases := []struct {
+		name              string
+		pack              []byte
+		findings, shipped []scanreport.Finding
+		clock, now        string
+		ok                bool
+	}{
+		{"reviewed after the clock, differs", pack, one("a", "x"), one("a", "s"), "before", earlier, true},
+		{"after clock, differs", pack, one("a", "x"), one("a", "s"), "after", later, true},
+		{"reviewed before the clock, equal", pack, one("a", "s"), one("a", "s"), "inside", later, true},
+		{"reviewed at the clock, equal", pack, one("a", "s"), one("a", "s"), "inside", reviewed, true},
+		{"reviewed after the clock, equal", pack, one("a", "s"), one("a", "s"), "before", earlier, false},
+		{"after clock, equal", pack, one("a", "s"), one("a", "s"), "after", later, false},
+		{"reviewed before the clock, differs", pack, one("a", "x"), one("a", "s"), "inside", later, false},
+		{"reviewed at the clock, differs", pack, one("a", "x"), one("a", "s"), "inside", reviewed, false},
+		{"id not in the shipped report", pack, one("a", "x"), one("b", "s"), "before", earlier, false},
+		{"id not in the shipped pack", pack, one("c", "x"), one("c", "s"), "before", earlier, false},
+		{"id of another project", pack, one("other", "x"), one("other", "s"), "before", earlier, false},
+		{"unknown id, equal", pack, one("c", "s"), one("c", "s"), "inside", later, false},
+		{"no shipped review time", pack, one("undated", "s"), one("undated", "s"), "inside", later, false},
+		{"fewer findings than shipped", pack, one("a", "s"), []scanreport.Finding{finding("a", "s"), finding("b", "s")}, "inside", later, false},
+		{"more findings than shipped", pack, []scanreport.Finding{finding("a", "s"), finding("b", "s")}, one("a", "s"), "inside", later, false},
+		{"no findings", pack, nil, nil, "inside", later, false},
+		{"second finding wrong", pack, []scanreport.Finding{finding("a", "s"), finding("b", "x")}, []scanreport.Finding{finding("a", "s"), finding("b", "s")}, "inside", later, false},
+		{"bad clock", pack, one("a", "s"), one("a", "s"), "inside", "now", false},
+		{"bad pack", []byte(`{`), one("a", "s"), one("a", "s"), "inside", later, false},
+		{"rule twice in the pack", []byte(`{"entries":[{"project":"` + kubernetesSlug + `","rule":{"id":"a","evidence":{"reviewedAt":"` + reviewed + `"}}},{"project":"` + kubernetesSlug + `","rule":{"id":"a","evidence":{"reviewedAt":"` + reviewed + `"}}}]}`), one("a", "s"), one("a", "s"), "inside", later, false},
+	}
+	for _, c := range cases {
+		findings := append([]scanreport.Finding(nil), c.findings...)
+		err := replaceShippedRuleDigests(c.pack, findings, c.shipped, c.clock, c.now)
+		if (err == nil) != c.ok {
+			t.Errorf("%s: error %v, want ok %t", c.name, err, c.ok)
+			continue
+		}
+		if c.ok && findings[0].RuleDigest != c.shipped[0].RuleDigest {
+			t.Errorf("%s: digest %q, want the shipped one", c.name, findings[0].RuleDigest)
+		}
 	}
 }
 
@@ -340,7 +451,7 @@ func TestScanOutputUnchangedNearExpiry(t *testing.T) {
 				}
 			}
 			if knowledge != nil {
-				useShippedRuleDigests(t, result.Report, scanAt(t, nil, supersedeids.ClockString()).Report)
+				useShippedRuleDigests(t, result.Report, scanAt(t, nil, supersedeids.ClockString()).Report, clock.name, clock.now)
 			}
 			for _, format := range scanreport.Formats() {
 				out, err := scanreport.Render(result.Report, format, scanreport.RenderOptions{Verbose: true, ShowPasses: true})

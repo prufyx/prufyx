@@ -31,12 +31,19 @@ func clRelease(versions ...string) []lineattest.Release {
 	return out
 }
 
+// clRecord is a record current at the shared test clock (testNow).
 func clRecord(family, line string, from, to []string) lineattest.LineAttestation {
+	return clRecordWindow(family, line, from, to, currentReviewed, currentUntil)
+}
+
+// clRecordWindow is a record with the given evidence window, for tests that
+// run at their own fixed instant.
+func clRecordWindow(family, line string, from, to []string, reviewedAt, validUntil string) lineattest.LineAttestation {
 	a := lineattest.LineAttestation{
 		Component: clComponent, Line: line, FactFamily: family, Completeness: lineattest.Completeness, RuleIDs: []string{},
 		Releases: &lineattest.Releases{From: clRelease(from...), To: clRelease(to...)},
 		Evidence: lineattest.Evidence{
-			Basis: constraintengine.BasisMechanical, ReviewedAt: "2026-09-25T00:00:00Z", ValidUntil: "2026-12-20T00:00:00Z", DerivedAt: "2026-09-25T00:00:00Z",
+			Basis: constraintengine.BasisMechanical, ReviewedAt: reviewedAt, ValidUntil: validUntil, DerivedAt: reviewedAt,
 			Extractor: &constraintengine.Extractor{ID: "changelog.listed.etcd", Version: "1.0.0", CodeDigest: "sha256:" + strings.Repeat("c", 64)},
 		},
 	}
@@ -234,7 +241,7 @@ func TestChangeListJumpMalformedRecordIsUndecided(t *testing.T) {
 		"no sources":                func(a *lineattest.LineAttestation) { a.Evidence.Sources = nil },
 		"no releases":               func(a *lineattest.LineAttestation) { a.Releases = nil },
 		"empty url":                 func(a *lineattest.LineAttestation) { a.Evidence.Sources[0].URL = "" },
-		"expired":                   func(a *lineattest.LineAttestation) { a.Evidence.ValidUntil = "2026-10-01T00:00:00Z" },
+		"expired":                   func(a *lineattest.LineAttestation) { a.Evidence.ValidUntil = lapsedUntil },
 		"another component":         func(a *lineattest.LineAttestation) { a.Component = "pkg:github/prometheus/prometheus" },
 	}
 	for name, mutate := range mutations {

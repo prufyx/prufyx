@@ -5,7 +5,6 @@ package scanrun
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 	"github.com/prufyx/prufyx/cli/internal/cncfprepare"
@@ -72,7 +71,7 @@ func TestLineReviewInstallProfileTargetBinding(t *testing.T) {
 		{name: "mixed profiles", workspace: mixed, target: "0.51.0"},
 		{name: "unlisted target", workspace: privateTarget, target: "0.51.0"},
 		{name: "unlisted release", workspace: both, target: "0.51.1", detail: "did not read release"},
-		{name: "stale evidence", workspace: both, target: "0.51.0", detail: "is not current", alter: func(a *lineattest.LineAttestation) { a.Evidence.ValidUntil = "2026-10-01T00:00:00Z" }},
+		{name: "stale evidence", workspace: both, target: "0.51.0", detail: "is not current", alter: func(a *lineattest.LineAttestation) { a.Evidence.ValidUntil = lapsedUntil }},
 		{name: "foreign artifact source", workspace: both, target: "0.51.0", alter: func(a *lineattest.LineAttestation) {
 			a.InstallProfiles[len(a.InstallProfiles)-2].Artifacts[0].Source.URL = "https://github.com/example/other/blob/" + a.InstallProfiles[len(a.InstallProfiles)-2].Commit + "/crds/application.yaml"
 		}},
@@ -87,7 +86,7 @@ func TestLineReviewInstallProfileTargetBinding(t *testing.T) {
 			}
 			k := newAttestedCRD(t, &a)
 			report := &scanreport.Report{}
-			r := &customResourceRun{knowledge: k, now: time.Date(2026, 10, 9, 0, 0, 0, 0, time.UTC), report: report, workspace: tc.workspace, slug: "argo-cd", component: component, policy: cncfcheck.DefaultTrustPolicy(), byID: map[string]cncfcheck.ScanRule{}}
+			r := &customResourceRun{knowledge: k, now: parseNow(t), report: report, workspace: tc.workspace, slug: "argo-cd", component: component, policy: cncfcheck.DefaultTrustPolicy(), byID: map[string]cncfcheck.ScanRule{}}
 			member := tc.member
 			if member == "" {
 				member = beta

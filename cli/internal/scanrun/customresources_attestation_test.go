@@ -27,7 +27,7 @@ const crdLineRuleID = "strimzi.crd-version-removal.kafkas-kafka-strimzi-io.0-50-
 var crdLineRule = `{"id":"` + crdLineRuleID + `","operator":"forbid_set_member","subject":{"component":"` + crdComponent + `","from":"0.50.0","to":"0.51.0"},` +
 	`"range":{"from":{"gte":"0.50.0","lt":"0.51.0"},"to":{"gte":"0.51.0","lt":"0.52.0"},"bounds":[{"bound":"from.gte","basis":"PREVIOUS_MINOR_LINE","sourceId":"crd-0-51-0"},{"bound":"from.lt","basis":"REMOVED_IN_RELEASE","sourceId":"crd-0-51-0"},{"bound":"to.gte","basis":"REMOVED_IN_RELEASE","sourceId":"crd-0-51-0"},{"bound":"to.lt","basis":"TARGET_SERIES","sourceId":"crd-0-51-0"}]},` +
 	`"setCondition":{"side":"proposed","component":"` + crdComponent + `","factId":"` + crdSetFact + `","members":["kafka.strimzi.io/v1beta2/Kafka"]},` +
-	`"evidence":{"state":"active","reviewedAt":"2026-09-23T00:00:00Z","validUntil":"2026-12-20T00:00:00Z","sources":[{"id":"crd-0-51-0","url":"https://github.com/strimzi/strimzi-kafka-operator/blob/` + crdRevision + `/install/cluster-operator/040-Crd-kafka.yaml","revision":"` + crdRevision + `","contentDigest":"sha256:` + "0000000000000000000000000000000000000000000000000000000000000000" + `","startLine":1,"endLine":2}]},` +
+	`"evidence":{"state":"active",` + currentWindow + `,"sources":[{"id":"crd-0-51-0","url":"https://github.com/strimzi/strimzi-kafka-operator/blob/` + crdRevision + `/install/cluster-operator/040-Crd-kafka.yaml","revision":"` + crdRevision + `","contentDigest":"sha256:` + "0000000000000000000000000000000000000000000000000000000000000000" + `","startLine":1,"endLine":2}]},` +
 	`"reasonCode":"CRD_VERSION_NOT_SERVED","nextAction":"change apiVersion of Kafka to kafka.strimzi.io/v1 before upgrading to 0.51.0"}`
 
 // attestedCRD is crdKnowledge with line reviews.
@@ -50,7 +50,7 @@ func crdLineAttestation(basis string, ids ...string) lineattest.LineAttestation 
 			From: []lineattest.Release{{Version: "0.50.0", Commit: strings.Repeat("1", 40)}, {Version: "0.50.1", Commit: strings.Repeat("2", 40)}},
 			To:   []lineattest.Release{{Version: "0.51.0", Commit: strings.Repeat("3", 40)}},
 		},
-		Evidence: lineattest.Evidence{Basis: basis, ReviewedAt: "2026-09-25T00:00:00Z", ValidUntil: "2026-12-20T00:00:00Z", Sources: []constraintengine.SourceEvidence{{
+		Evidence: lineattest.Evidence{Basis: basis, ReviewedAt: currentReviewed, ValidUntil: currentUntil, Sources: []constraintengine.SourceEvidence{{
 			ID: "crds-0-51-0", URL: "https://github.com/strimzi/strimzi-kafka-operator/blob/" + crdRevision + "/install/cluster-operator/040-Crd-kafka.yaml",
 			Revision: crdRevision, ContentDigest: "sha256:" + strings.Repeat("0", 64), StartLine: 1, EndLine: 2,
 		}}},
@@ -193,7 +193,7 @@ func TestScanCustomResourceAttestationNotApplied(t *testing.T) {
 	listed := crdLineAttestation(constraintengine.BasisReviewed, crdLineRuleID)
 	unknownListed := crdLineAttestation(constraintengine.BasisReviewed, "strimzi.not-a-rule")
 	expired := crdLineAttestation(constraintengine.BasisMechanical)
-	expired.Evidence.ValidUntil = "2026-10-01T00:00:00Z"
+	expired.Evidence.ValidUntil = lapsedUntil
 	cases := map[string]struct {
 		k      Knowledge
 		docs   []string
@@ -264,7 +264,7 @@ func TestLineReviewNeedsEveryApplicableRuleDecided(t *testing.T) {
 	k := newAttestedCRD(t, &att)
 	run := func(applicable, decided map[string]bool) (*scanreport.FamilyResult, []scanreport.Gap) {
 		report := &scanreport.Report{}
-		r := &customResourceRun{knowledge: k, now: time.Date(2026, 10, 9, 0, 0, 0, 0, time.UTC), report: report, slug: "strimzi", component: crdComponent,
+		r := &customResourceRun{knowledge: k, now: parseNow(t), report: report, slug: "strimzi", component: crdComponent,
 			policy: cncfcheck.DefaultTrustPolicy(), byID: map[string]cncfcheck.ScanRule{}}
 		prepared := cncfprepare.CustomResourceScan{Prepared: cncfprepare.Prepared{Reason: cncfprepare.ReasonCustomResourcesComplete}}
 		var hop scanreport.Hop
