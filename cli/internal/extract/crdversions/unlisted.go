@@ -138,19 +138,30 @@ func sortedCarried(m map[carriedKey]*carriedAt) []carriedKey {
 	return keys
 }
 
-// listedLosses says which definition names of the listed paths a release of
-// the later line no longer has, having had them at an earlier release read
-// (any release of the earlier line, or an earlier one of the later line),
-// whatever versions they served ([] when nothing). No rule covers such a
-// name: a rule ranges over versions of a definition the later line keeps.
-// The names in defs are left out, being removed definitions that already
-// keep the pair from attestation.
-func listedLosses(from, to []*tagState, defs []DefinitionRemoval) []string {
+// listedLosses says what the listed paths lost between the releases ([] when
+// nothing): definition names a release of the later line no longer has, having
+// had them at an earlier release read (any release of the earlier line, or an
+// earlier one of the later line), whatever versions they served; and served
+// versions of a name it keeps, or of a name an install channel keeps, that no
+// rule of the pair removes (a version added and dropped again within the later
+// line has no rule). No rule covers a lost name: a rule ranges over versions of
+// a definition the later line keeps. A version the main paths drop while a
+// channel serves it at that release is retained, not lost. The names in defs
+// are left out, being removed definitions that already keep the pair from
+// attestation.
+func listedLosses(from, to []*tagState, defs []DefinitionRemoval, removals []Removal) []string {
 	named := map[string]bool{}
 	for _, d := range defs {
 		named[d.CRD] = true
 	}
+	ruled := map[string]bool{}
+	for _, rm := range removals {
+		ruled[rm.Member] = true
+	}
 	had := map[string]string{}
+	// served are the members seen served, by channel ("" for the listed
+	// paths) and definition name.
+	served := map[carriedKey]*carriedAt{}
 	add := func(st *tagState) {
 		if !st.complete() {
 			return
@@ -159,17 +170,61 @@ func listedLosses(from, to []*tagState, defs []DefinitionRemoval) []string {
 			if n := st.inv.CRDs[i].Name; had[n] == "" {
 				had[n] = st.tag.Name
 			}
+			carry(served, "", st.tag.Name, &st.inv.CRDs[i])
+		}
+		for _, ch := range st.inv.Channels {
+			for i := range ch.CRDs {
+				carry(served, ch.Name, st.tag.Name, &ch.CRDs[i])
+			}
 		}
 	}
 	for _, st := range from {
 		add(st)
 	}
-	var out []string
-	total := 0
+	var out, versions []string
+	total, lost := 0, 0
+	gone := map[string]bool{}
 	for _, st := range to {
 		// An incomplete release is unattestable by itself.
 		if !st.complete() {
 			continue
+		}
+		here := map[carriedKey]*carriedAt{}
+		for i := range st.inv.CRDs {
+			carry(here, "", st.tag.Name, &st.inv.CRDs[i])
+		}
+		for _, ch := range st.inv.Channels {
+			for i := range ch.CRDs {
+				carry(here, ch.Name, st.tag.Name, &ch.CRDs[i])
+			}
+		}
+		for _, k := range sortedCarried(served) {
+			now := here[k]
+			// A name that is gone is accounted for by name below.
+			if now == nil && k.path == "" {
+				continue
+			}
+			var members []string
+			for m := range served[k].served {
+				if (now == nil || !now.served[m]) && !ruled[m] && (k.path != "" || st.channelServed[m] == "") {
+					members = append(members, m)
+				}
+			}
+			slices.Sort(members)
+			for _, m := range members {
+				key := k.path + "\x00" + k.name + "\x00" + m
+				if gone[key] {
+					continue
+				}
+				gone[key] = true
+				where := "the listed paths"
+				if k.path != "" {
+					where = "install channel " + k.path
+				}
+				if lost++; lost <= maxUnlistedLosses {
+					versions = append(versions, fmt.Sprintf("%s: %s of %s, seen at %s, is no longer served by %s and no rule of the pair removes it", st.tag.Name, m, k.name, served[k].tag, where))
+				}
+			}
 		}
 		names := make([]string, 0, len(had))
 		for n := range had {
@@ -189,6 +244,10 @@ func listedLosses(from, to []*tagState, defs []DefinitionRemoval) []string {
 	}
 	if total > maxUnlistedLosses {
 		out = append(out, fmt.Sprintf("and %d more definitions lost under the listed paths", total-maxUnlistedLosses))
+	}
+	out = append(out, versions...)
+	if lost > maxUnlistedLosses {
+		out = append(out, fmt.Sprintf("and %d more served versions lost under the listed paths", lost-maxUnlistedLosses))
 	}
 	return out
 }

@@ -152,10 +152,14 @@ var (
 	kindValueRE = regexp.MustCompile(`["']?\bkind["']?[ \t]*:[ \t]*(\r?\n[ \t-]*)?["']?CustomResourceDefinition\b`)
 	// embeddedKindRE is a manifest line naming the kind, inside a string.
 	embeddedKindRE = regexp.MustCompile(`(?m)^[ \t-]*["']?kind["']?[ \t]*:[ \t]*["']?CustomResourceDefinition\b`)
-	// looseKindRE is the kind as the value of a key that ends in "kind", also
-	// inside an escaped string: it counts what bytes that cannot be decoded
-	// may hold, so it errs towards counting.
-	looseKindRE = regexp.MustCompile(`kind\\?["']?[ \t]*:[ \t]*(\r?\n[ \t-]*)?\\?["']?CustomResourceDefinition\b`)
+	// looseKindRE is the kind as the value of a key that ends in "kind", on
+	// one line or in flow style, behind quotes, escapes, a tag, an anchor, a
+	// block scalar marker or a comment. It says what a string, or bytes that
+	// cannot be decoded, may hold beside the definitions read, so it errs
+	// towards matching. It does not change how a file is classified.
+	looseKindRE = regexp.MustCompile(`kind\\*["']?(?:\s|\\[nrt])*:` +
+		`(?:\s|\\[nrt]|\\*["']|[\\-]|!<[^>\s]*>|![^\s,{}\[\]"'<\\]*|&[^\s,{}\[\]"'\\]+|[|>][0-9+-]*|#[^\r\n]*)*` +
+		`CustomResourceDefinition\b`)
 	// goConstructRE is Go code that builds a definition, its spec or a
 	// version as a composite literal with fields.
 	goConstructRE = regexp.MustCompile(`CustomResourceDefinition(Spec|Version|Names)?\{\s*[A-Z][A-Za-z0-9]*\s*:`)
@@ -520,6 +524,9 @@ type blobInfo struct {
 	// line naming the kind.
 	kinds    int
 	embedded bool
+	// quoted is set when a string value names the kind as a key's value in
+	// any form (looseKindRE): a definition that is not compared.
+	quoted bool
 	// mentions counts the places the bytes name the kind as a key's value;
 	// legacyNested is set when v1beta1 bytes hold a definition beside the
 	// ones read.
@@ -568,6 +575,21 @@ type gzipRead struct {
 	crds   []CRD
 	// kinds counts the mappings of kind CustomResourceDefinition.
 	kinds int
+	// quoted: as blobInfo.quoted, in what a literal holds.
+	quoted bool
+}
+
+// hides reports bytes that may hold a definition which no comparison reads:
+// in a string, or, where the bytes cannot be decoded, anywhere they name the
+// kind as a value.
+func (b *blobInfo) hides() bool {
+	return b.heldInString() || b.unread != "" && b.mentions > 0
+}
+
+// heldInString reports a string, also one inside compressed literals, that
+// names the kind as a value.
+func (b *blobInfo) heldInString() bool {
+	return b.quoted || b.gzip != nil && b.gzip.quoted
 }
 
 // readGzipLiterals decompresses the gzip string literals of a Go source
@@ -613,6 +635,7 @@ func readGzipLiterals(data []byte) *gzipRead {
 		}
 		g.crds = append(g.crds, sub.crds...)
 		g.kinds += sub.kinds
+		g.quoted = g.quoted || sub.quoted
 		if sub.embedded {
 			g.kinds++
 		}
@@ -835,15 +858,16 @@ func (x *Extractor) scan(ctx context.Context, r extract.PinnedReader, repo extra
 			return nil, err
 		}
 		if !found {
+			// Nothing here is a finding, but a definition may be held.
+			if infos[i].hides() {
+				rec.hide(f, infos[i].sha256)
+			}
 			continue
 		}
+		fd.nested = fd.nested || infos[i].heldInString()
 		fd.tracked = len(fd.defined) > 0 && !fd.nested
 		if fd.nested {
-			if f.at.kind == locReviewed && !f.at.copies && f.at.prePatch == "" && !f.at.definesNone {
-				rec.seal(f.path, fd.SHA256)
-			} else {
-				rec.nested = append(rec.nested, f.path)
-			}
+			rec.hide(f, fd.SHA256)
 		}
 		if len(fd.defined) > 0 {
 			if rec.carried == nil {
@@ -893,6 +917,17 @@ func (x *Extractor) scan(ctx context.Context, r extract.PinnedReader, repo extra
 	sort.Slice(rec.Findings, func(i, j int) bool { return rec.Findings[i].Path < rec.Findings[j].Path })
 	sort.Slice(rec.CopyRecords, func(i, j int) bool { return rec.CopyRecords[i].Path < rec.CopyRecords[j].Path })
 	return x.storeScan(commit, rec), nil
+}
+
+// hide records a file that holds a definition which is not compared: under a
+// reviewed exclusion without a further claim its bytes are sealed, anywhere
+// else it keeps the line from attestation.
+func (s *ScanRecord) hide(f scanFile, id string) {
+	if f.at.kind == locReviewed && !f.at.copies && f.at.prePatch == "" && !f.at.definesNone {
+		s.seal(f.path, id)
+		return
+	}
+	s.nested = append(s.nested, f.path)
 }
 
 // seal records the identity of excluded content that is not read.
@@ -1104,6 +1139,11 @@ func summarizeUnread(data []byte, info *blobInfo) {
 	}
 	if _, values, err := decodeStrict(data); err == nil {
 		info.fragment = readFragments(values)
+		strs := &blobInfo{}
+		for _, v := range values {
+			countKinds(v, strs)
+		}
+		info.quoted = strs.quoted
 	}
 }
 
@@ -1119,7 +1159,7 @@ func holdsMore(data []byte, defs int) bool {
 	for _, v := range values {
 		countKinds(v, info)
 	}
-	return info.embedded || info.kinds > defs
+	return info.embedded || info.quoted || info.kinds > defs
 }
 
 // countKinds counts kind: CustomResourceDefinition at any depth and notes
@@ -1140,6 +1180,9 @@ func countKinds(v any, info *blobInfo) {
 	case string:
 		if embeddedKindRE.MatchString(t) {
 			info.embedded = true
+		}
+		if looseKindRE.MatchString(t) {
+			info.quoted = true
 		}
 	}
 }
@@ -2030,7 +2073,7 @@ func isKustomizationName(base string) bool {
 // kind, a kustomization (kind Kustomization or Component, or a mapping with
 // a kustomization field this scan reads) or a chart (a dependencies key);
 // no mapping at any depth may name the kind as a value and have a spec;
-// and no string may hold a manifest line naming the kind.
+// and no string may name the kind as a key's value in any form.
 func definesNothing(data []byte) string {
 	if len(data) > MaxFileBytes {
 		return fmt.Sprintf("it is over the %d-byte bound", MaxFileBytes)
@@ -2100,7 +2143,7 @@ func definitionInside(v any) string {
 			}
 		}
 	case string:
-		if embeddedKindRE.MatchString(t) || kindValueRE.MatchString(t) {
+		if looseKindRE.MatchString(t) {
 			return "a string holds a manifest that names " + crdKind
 		}
 	}

@@ -163,6 +163,57 @@ func TestServedVersionAddedAndRemovedWithinALine(t *testing.T) {
 	}
 }
 
+// The account of served versions covers install channels, spares a version a
+// channel retains or a rule removes, and is bounded.
+func TestListedVersionLossAccount(t *testing.T) {
+	def := func(name string, versions ...string) CRD {
+		c := CRD{Name: name, Group: synthGroup, Kind: name}
+		for _, v := range versions {
+			c.Versions = append(c.Versions, CRDVersion{Name: v, Served: true})
+		}
+		return c
+	}
+	state := func(tag string, main CRD, channel *CRD, retained ...string) *tagState {
+		inv := &Inventory{Complete: true, CRDs: []CRD{main}}
+		if channel != nil {
+			inv.Channels = []ChannelInventory{{Name: "chart", CRDs: []CRD{*channel}}}
+		}
+		st := &tagState{tag: extract.Tag{Name: tag}, inv: inv, byName: map[string]*CRD{main.Name: &inv.CRDs[0]}, channelServed: map[string]string{}}
+		for _, m := range retained {
+			st.channelServed[m] = "chart"
+		}
+		return st
+	}
+	both, one := def("a", "v1beta1", "v1"), def("a", "v1")
+	beta := member(synthGroup, "v1beta1", "a")
+	losses := func(from, to *tagState, removals ...Removal) []string {
+		return listedLosses([]*tagState{from}, []*tagState{to}, nil, removals)
+	}
+	if got := losses(state("v1.0.0", both, nil), state("v1.1.0", one, nil)); len(got) != 1 {
+		t.Errorf("no rule: %v", got)
+	}
+	if got := losses(state("v1.0.0", both, nil), state("v1.1.0", one, nil), Removal{Member: beta}); len(got) != 0 {
+		t.Errorf("ruled: %v", got)
+	}
+	if got := losses(state("v1.0.0", both, nil), state("v1.1.0", one, &both, beta)); len(got) != 0 {
+		t.Errorf("retained by a channel: %v", got)
+	}
+	if got := losses(state("v1.0.0", one, &both), state("v1.1.0", one, &one)); len(got) != 1 || !strings.Contains(got[0], "install channel chart") {
+		t.Errorf("channel loss: %v", got)
+	}
+	if got := losses(state("v1.0.0", one, &both), state("v1.1.0", one, nil)); len(got) != 2 {
+		t.Errorf("channel gone: %v", got)
+	}
+	var many []string
+	for i := range maxUnlistedLosses + 4 {
+		many = append(many, fmt.Sprintf("v%d", i))
+	}
+	got := losses(state("v1.0.0", def("a", many...), nil), state("v1.1.0", def("a"), nil))
+	if len(got) != maxUnlistedLosses+1 || got[maxUnlistedLosses] != "and 4 more served versions lost under the listed paths" {
+		t.Errorf("bound: %v", got)
+	}
+}
+
 // Each account of losses names at most 16 and counts the rest.
 func TestLossReasonsAreBounded(t *testing.T) {
 	const n = maxUnlistedLosses + 4
