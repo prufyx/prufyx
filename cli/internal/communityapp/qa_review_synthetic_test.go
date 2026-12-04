@@ -82,7 +82,15 @@ func TestQAReviewCrossing(t *testing.T) {
 		t.Skip("QA_REVIEW_OUT is not set")
 	}
 	day := qaPinnedNow.Truncate(24 * time.Hour)
-	rv, un := day.AddDate(0, 0, -1), day.AddDate(0, 0, 30)
+	// The store and batch calls below read the wall clock, so the synthetic rules
+	// must be unexpired on the day the test runs as well as at qaPinnedNow. An
+	// expired rule answers UNKNOWN, which the "block" cases would accept without
+	// having tested anything.
+	valid := day
+	if today := time.Now().UTC().Truncate(24 * time.Hour); today.After(valid) {
+		valid = today
+	}
+	rv, un := day.AddDate(0, 0, -1), valid.AddDate(0, 0, 30)
 	plain := qaEntry(qaCortexP, "cortex.qa-review-plain.1-8-2-to-1-9-0", "qa-other-flag", false, rv, un)
 	crossing := qaEntry(qaCortexP, qaID, qaFlag, true, rv, un)
 	crossing2 := qaEntry(qaCortexP, "cortex.qa-review-crossing2.1-8-2-to-1-9-0", "qa-never-declared", true, rv, un)
