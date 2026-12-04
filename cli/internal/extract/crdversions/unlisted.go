@@ -19,6 +19,17 @@ import (
 // moved or can no longer be read has lost what it carried. A definition the
 // file never carried is not asked of it.
 
+// refuseLosses records the losses as reasons and makes the pair not
+// attestable. A loss can leave every scan clean, so it is a reason of its own.
+// It only ever clears Attestable.
+func (c *Completeness) refuseLosses(losses []string) {
+	if len(losses) == 0 {
+		return
+	}
+	c.Reasons = append(c.Reasons, losses...)
+	c.Attestable = false
+}
+
 // maxUnlistedLosses bounds the losses named in the reasons.
 const maxUnlistedLosses = 16
 
