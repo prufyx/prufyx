@@ -1074,7 +1074,7 @@ func (x *Extractor) Extract(ctx context.Context, r extract.PinnedReader, pair ex
 		return withhold(problemf("at %s: %s is %s (%s): a version the rules forbid may still be served there", ta.tag.Name, u[0].Path, u[0].Class, u[0].Detail))
 	}
 	proof.Completeness = completeness(x.target.Component, fromLine, toLine, fromTags, toTags, lines, proof.DefinitionsRemoved, proof.UnlistedRemovals, unlistedLosses(fromTags, toTags, removals))
-	res :=extract.Extraction{Candidates: out, Proof: proof}
+	res := extract.Extraction{Candidates: out, Proof: proof}
 	att, why := x.attestation(pair, fromLine, toLine, fa, ta, out, proof.Completeness, states)
 	if len(suppressed) > 0 {
 		sort.Strings(suppressed)
