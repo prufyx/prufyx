@@ -71,8 +71,8 @@
       "project": "metallb",
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-11T00:00:00Z",
-        "validUntil": "2027-01-09T00:00:00Z",
+        "reviewedAt": "2026-12-04T20:18:53Z",
+        "validUntil": "2027-03-04T00:00:00Z",
         "sources": [
           {
             "id": "metallb-installation",
@@ -113,8 +113,8 @@
       "project": "cert-manager",
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-11T00:00:00Z",
-        "validUntil": "2027-01-09T00:00:00Z",
+        "reviewedAt": "2026-12-04T20:18:53Z",
+        "validUntil": "2027-03-04T00:00:00Z",
         "sources": [
           {
             "id": "cert-manager-chart-readme",
