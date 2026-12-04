@@ -349,8 +349,10 @@ func shippedSlice(t *testing.T) Tree {
 }
 
 // gateDate is the fixed gate clock of the shipped-tree tests: after the capture
-// date of any addition the repository holds or these tests build.
-var gateDate = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+// date of any addition the repository holds or these tests build, and after the
+// derivation date of every line attestation in the shipped data. Keep it before
+// the first expiry of the shipped rules.
+var gateDate = time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC)
 
 // shippedSliceWithAdditions is shippedSlice plus the repository's own
 // additions file and tag files, when it has them.
