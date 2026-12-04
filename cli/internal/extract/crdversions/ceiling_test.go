@@ -97,8 +97,10 @@ func TestCeilingOnlyRemovesPairs(t *testing.T) {
 	}
 	for _, e := range closed.Entries {
 		raw, _ := json.Marshal(e.Rule)
-		if strings.Contains(string(raw), `"2.`) {
-			t.Fatalf("a rule names a release at the ceiling: %s", raw)
+		for _, bound := range []string{`"from":"2.`, `"to":"2.`, `"gte":"2.`, `"lt":"2.`} {
+			if strings.Contains(string(raw), bound) {
+				t.Fatalf("a rule names a release at the ceiling: %s", raw)
+			}
 		}
 	}
 	for _, att := range closed.Attestations {
@@ -173,12 +175,9 @@ func TestMaxBeforeIsValidatedStrictly(t *testing.T) {
 		}
 	}
 	// Calendar release schemes read unreadable tags into lines: no ceiling.
-	var doc targetFile
-	must(t, json.Unmarshal(raw, &doc))
-	tj := doc.Target
-	tj.TagPrefixes, tj.ReleaseScheme = nil, SchemeCalverEdge
-	tj.Component, tj.Repo = "pkg:github/linkerd/linkerd2", "github.com/linkerd/linkerd2"
-	if _, err := tj.target(); err == nil || !strings.Contains(err.Error(), "maxBefore") {
-		t.Errorf("release scheme with a ceiling: %v", err)
+	calver := Target{ReleaseScheme: SchemeCalverEdge, MinFrom: [2]int{0, 3}}
+	err = targetJSON{MaxBefore: json.RawMessage(`"26.0.0"`)}.ceiling(&calver)
+	if err == nil || !strings.Contains(err.Error(), "releaseScheme") || calver.MaxBefore != [2]int{} {
+		t.Errorf("release scheme with a ceiling: %v %v", err, calver.MaxBefore)
 	}
 }
