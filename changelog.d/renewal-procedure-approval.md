@@ -1,0 +1,3 @@
+### Added
+
+- Knowledge gate: an owner-signed renewal procedure approval with pinned digests and a one-way switch, off by default. While it is off the factory automation's changes are judged as before. Once on, the factory automation renews nothing: its additions must be new, re-derived rules, line attestations and served lists never seen in the history of main, while its other changes pass as before the switch. Renewals are admitted from the separate renewal automation only under a current approval, and every other loosening change of an automated or unidentified producer is refused. Switching on requires that main has no merge queue. Image and chart source data are not judged. See `cli/docs/renewal-approval.md`.

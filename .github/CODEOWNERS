@@ -18,6 +18,11 @@
 # The kill switch.
 /factory/PAUSE @airstand
 
+# The renewal switch, the renewal procedure approval and the pins it binds
+# (the gate verifies them).
+/cli/knowledge/renewal @airstand
+/cli/knowledge/renewal-pins.json @airstand
+
 # The gate and the code its checks rest on.
 /cli/internal/maintainer/knowledgegate/ @airstand
 /cli/internal/maintainer/releasedocs/ @airstand

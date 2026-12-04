@@ -416,6 +416,16 @@ counts rules only, as before.
 Raise the limits with the repository variables below for a deliberate large
 withdrawal.
 
+**Renewal procedure approval.** Off by default. When its switch is on, the
+check `renewal-approval` refuses every loosening change of an automated or
+unidentified producer except approved renewals, and refuses the factory
+automation's renewals and additions that are not new and re-derived; its other
+changes pass as before the switch. `renewal-control` guards
+the switch, the approval and the pins (see
+[renewal-approval.md](renewal-approval.md)). Image and chart source data are
+not judged by it. The daily count also covers every automation identity a
+renewal switch or approval in the counted commits names.
+
 **Daily limit.** The loosening changes the automation merged in the last 24
 hours, plus this change's, may not exceed `--max-daily-loosening` (default
 50); this is in addition to the per-change cap. Because the daily total

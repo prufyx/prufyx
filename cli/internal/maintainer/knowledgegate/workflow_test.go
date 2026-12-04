@@ -201,6 +201,8 @@ func TestWorkflowShape(t *testing.T) {
 		`--metrics "${RUNNER_TEMP}/gate-metrics.json"`,
 		`--alarms "${RUNNER_TEMP}/gate-alarms.json"`,
 		`args+=(--shadow)`,
+		// The base's history, from the objects the job fetched itself.
+		`--history-git-dir "${RUNNER_TEMP}/objects.git" --history-base "${BASE_SHA}"`,
 		`args+=(--daily-loosening-count "$(cat "${RUNNER_TEMP}/daily-count.txt")")`,
 		// The count comes from main's history, with the gate's own code,
 		// and only when the API and the count both succeed.
