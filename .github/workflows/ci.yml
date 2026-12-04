@@ -712,6 +712,9 @@ jobs:
     # job cancels the run when a self-hosted job has been queued longer than
     # CI_RUNNER_QUEUE_MINUTES (default 30), or when the job list cannot be
     # read: the run then ends cancelled, which no required check accepts.
+    # One failed read is not enough (the API returns passing server errors):
+    # it is retried after 10, 20, 40, 60 and 60 seconds, each attempt limited
+    # to 30 seconds, and the run is cancelled only when all six fail in a row.
     name: Runner watchdog
     if: vars.CI_RUNNER_LABELS != ''
     runs-on: ubuntu-24.04
@@ -736,8 +739,18 @@ jobs:
             gh run cancel "${RUN_ID}" -R "${REPO}"
             exit 1
           }
+          waits=(10 20 40 60 60)
+          attempts=$(( ${#waits[@]} + 1 ))
           while true; do
-            jobs=$(gh api --paginate "repos/${REPO}/actions/runs/${RUN_ID}/jobs?per_page=100" --jq '.jobs[] | {name, status, labels, created_at}') || cancel "the job list cannot be read"
+            # A failed call may have printed some pages. The next attempt
+            # overwrites them, and nothing below runs until a call succeeds.
+            failed=0
+            until jobs=$(timeout -k 5 30 gh api --paginate "repos/${REPO}/actions/runs/${RUN_ID}/jobs?per_page=100" --jq '.jobs[] | {name, status, labels, created_at}'); do
+              failed=$(( failed + 1 ))
+              echo "::warning::reading the job list failed (attempt ${failed} of ${attempts})"
+              [ "${failed}" -lt "${attempts}" ] || cancel "the job list cannot be read"
+              sleep "${waits[failed - 1]}"
+            done
             now=$(date +%s)
             stale=$(printf '%s\n' "${jobs}" | jq -s --argjson now "${now}" --argjson max "${max}" '[.[] | select(.status == "queued" and ((.labels // []) | index("self-hosted")) != null and ($now - (.created_at | fromdateiso8601)) > $max)] | length') || cancel "the job list cannot be parsed"
             [ "${stale}" = "0" ] || cancel "a self-hosted job has waited more than ${MAX_QUEUE_MINUTES} minutes for a runner"
