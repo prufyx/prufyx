@@ -3,13 +3,6 @@
   "removals": [
     {
       "kind": "target-narrowed",
-      "project": "kbind",
-      "detail": "maxBefore:2.0.0",
-      "seq": 0,
-      "reason": "Release v2.0.0 has no deploy/crd directory, the listed path of the definitions. No pair, rule or line review from 2.0.0 on until the new location is reviewed and its rules are added; kbind upgrades that involve 2.0.0 stay UNKNOWN."
-    },
-    {
-      "kind": "target-narrowed",
       "project": "istio",
       "detail": "exclude:samples/security/spire/spire-quickstart.yaml@github.com/istio/istio",
       "seq": 0,

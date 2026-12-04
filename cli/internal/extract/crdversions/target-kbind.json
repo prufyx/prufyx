@@ -8,7 +8,6 @@
     "factProject": "kbind",
     "tagPrefixes": ["v"],
     "minFrom": "0.3",
-    "maxBefore": "2.0.0",
     "paths": [
       {"path": "deploy/crd", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
     ],
