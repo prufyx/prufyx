@@ -347,7 +347,7 @@ func summarizeText(p string, data []byte, goFile, build bool) surfaceWords {
 	if build {
 		// The physical lines and every way of continuing one (guard.go).
 		lines := append(strings.Split(text, "\n"), logicalLines(data)...)
-		for _, cont := range continuationREs {
+		for _, cont := range buildContinuationREs {
 			lines = append(lines, continuedLines(data, cont)...)
 		}
 		for _, line := range lines {

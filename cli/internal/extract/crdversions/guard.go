@@ -266,16 +266,18 @@ func logicalLines(data []byte) []string {
 
 // continuationREs match the end of a physical line that goes on in the next
 // one, in the ways logicalLines does not read. The tools that read these
-// files differ (and a "\#" is an escaped "#" to some), so each way is a
-// reading of its own.
+// files differ, so each way is a reading of its own.
 var continuationREs = []*regexp.Regexp{
 	// White space after the backslash.
 	regexp.MustCompile(`\\[ \t]*$`),
 	// A comment after the backslash and white space.
 	regexp.MustCompile(`\\(?:[ \t]*|[ \t]+#.*)$`),
-	// A comment right after the backslash, or after white space.
-	regexp.MustCompile(`\\[ \t]*(?:#.*)?$`),
 }
+
+// buildContinuationREs add, for container builds, a comment right after the
+// backslash. Elsewhere "\#" is an escaped "#".
+var buildContinuationREs = append(continuationREs[:len(continuationREs):len(continuationREs)],
+	regexp.MustCompile(`\\[ \t]*(?:#.*)?$`))
 
 // continuedLines joins the lines that cont continues, the match (backslash,
 // white space, comment) removed. Comment lines and empty lines inside a
@@ -310,10 +312,10 @@ func continuedLines(data []byte, cont *regexp.Regexp) []string {
 }
 
 // everyReading parses the lines of logicalLines and then the lines of each
-// continuation form, and adds what only the later readings find. Nothing the
-// first reading finds is dropped or changed, so a further form can only add
-// references. parse returns lines that are not clipped.
-func everyReading(data []byte, parse func([]string) ([]surfaceLine, string)) ([]surfaceLine, string) {
+// continuation form of conts, and adds what only the later readings find.
+// Nothing the first reading finds is dropped or changed, so a further form
+// can only add references. parse returns lines that are not clipped.
+func everyReading(data []byte, conts []*regexp.Regexp, parse func([]string) ([]surfaceLine, string)) ([]surfaceLine, string) {
 	out, why := parse(logicalLines(data))
 	if why != "" {
 		return nil, why
@@ -326,7 +328,7 @@ func everyReading(data []byte, parse func([]string) ([]surfaceLine, string)) ([]
 		seen[key(out[i])] = true
 		out[i].Text = clip(out[i].Text)
 	}
-	for _, cont := range continuationREs {
+	for _, cont := range conts {
 		more, why := parse(continuedLines(data, cont))
 		if why != "" {
 			return nil, why
@@ -358,7 +360,7 @@ func clip(s string) string {
 // install tool (with the targets of the rule they follow) and the
 // variable assignments whose value holds a path.
 func makeLines(data []byte) ([]surfaceLine, string) {
-	return everyReading(data, parseMake)
+	return everyReading(data, continuationREs, parseMake)
 }
 
 func parseMake(lines []string) ([]surfaceLine, string) {
@@ -415,7 +417,7 @@ func parseMake(lines []string) ([]surfaceLine, string) {
 
 // docLines reads a document: the lines that run an install tool.
 func docLines(data []byte) ([]surfaceLine, string) {
-	return everyReading(data, parseDoc)
+	return everyReading(data, continuationREs, parseDoc)
 }
 
 func parseDoc(lines []string) ([]surfaceLine, string) {
@@ -435,7 +437,7 @@ func parseDoc(lines []string) ([]surfaceLine, string) {
 // removed. A source of "." (the whole context) is left out: what the build
 // then selects is not followed (NotRead).
 func buildLines(data []byte) ([]surfaceLine, string) {
-	return everyReading(data, parseBuild)
+	return everyReading(data, buildContinuationREs, parseBuild)
 }
 
 func parseBuild(lines []string) ([]surfaceLine, string) {
