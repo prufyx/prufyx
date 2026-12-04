@@ -11722,8 +11722,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-06T12:00:00Z",
-          "validUntil": "2027-01-04T12:00:00Z",
+          "reviewedAt": "2026-12-04T08:12:30Z",
+          "validUntil": "2027-03-03T08:12:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11800,8 +11800,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-06T12:00:00Z",
-          "validUntil": "2027-01-04T12:00:00Z",
+          "reviewedAt": "2026-12-04T08:12:30Z",
+          "validUntil": "2027-03-03T08:12:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11878,8 +11878,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-06T12:00:00Z",
-          "validUntil": "2027-01-04T12:00:00Z",
+          "reviewedAt": "2026-12-04T08:12:30Z",
+          "validUntil": "2027-03-03T08:12:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11956,8 +11956,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-06T12:00:00Z",
-          "validUntil": "2027-01-04T12:00:00Z",
+          "reviewedAt": "2026-12-04T08:12:30Z",
+          "validUntil": "2027-03-03T08:12:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
