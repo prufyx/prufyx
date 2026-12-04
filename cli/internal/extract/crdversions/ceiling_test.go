@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io/fs"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -152,12 +153,18 @@ func TestCeilingRefusesADirectPair(t *testing.T) {
 func TestMaxBeforeIsValidatedStrictly(t *testing.T) {
 	raw, err := fs.ReadFile(source, TargetFileName("kbind"))
 	must(t, err)
-	const field = `"maxBefore": "2.0.0"`
-	if !strings.Contains(string(raw), field) {
-		t.Fatal("no ceiling to replace")
+	// The fixture is the kbind target file with exactly the ceiling a case
+	// names, whatever the shipped file holds.
+	plain := regexp.MustCompile(`\n\s*"maxBefore": "[^"]*",`).ReplaceAllString(string(raw), "")
+	const anchor = `"minFrom": "0.3",`
+	if !strings.Contains(plain, anchor) || strings.Contains(plain, "maxBefore") {
+		t.Fatal("no place for a ceiling in the fixture")
+	}
+	if tg, err := LoadTarget(TargetFileName("kbind"), []byte(plain)); err != nil || tg.MaxBefore != [2]int{} {
+		t.Fatalf("without a ceiling: %v %v", tg.MaxBefore, err)
 	}
 	load := func(value string) (Target, error) {
-		return LoadTarget(TargetFileName("kbind"), []byte(strings.Replace(string(raw), field, `"maxBefore": `+value, 1)))
+		return LoadTarget(TargetFileName("kbind"), []byte(strings.Replace(plain, anchor, anchor+"\n    \"maxBefore\": "+value+",", 1)))
 	}
 	for _, ok := range []string{`"2.0.0"`, `"0.4.0"`, `"1.9.0"`} {
 		if tg, err := load(ok); err != nil || tg.MaxBefore == [2]int{} {
