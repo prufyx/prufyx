@@ -18,7 +18,7 @@
           "basis": "mechanical",
           "derivedAt": "2026-10-04T00:00:00Z",
           "extractor": {
-            "codeDigest": "sha256:0dd52f5cdf37af78dd294d539842f09488f416a8cf8af58c25fdbf37ddca5103",
+            "codeDigest": "sha256:a1de55cac4216fb795518fa92e00342f684f2c9e0322d3a4d0a8b53a8f72878f",
             "id": "crd.version-removal.strimzi",
             "version": "2.16.0"
           },
@@ -113,7 +113,7 @@
           "basis": "mechanical",
           "derivedAt": "2026-10-04T00:00:00Z",
           "extractor": {
-            "codeDigest": "sha256:0dd52f5cdf37af78dd294d539842f09488f416a8cf8af58c25fdbf37ddca5103",
+            "codeDigest": "sha256:a1de55cac4216fb795518fa92e00342f684f2c9e0322d3a4d0a8b53a8f72878f",
             "id": "crd.version-removal.strimzi",
             "version": "2.16.0"
           },
@@ -208,7 +208,7 @@
           "basis": "mechanical",
           "derivedAt": "2026-10-04T00:00:00Z",
           "extractor": {
-            "codeDigest": "sha256:0dd52f5cdf37af78dd294d539842f09488f416a8cf8af58c25fdbf37ddca5103",
+            "codeDigest": "sha256:a1de55cac4216fb795518fa92e00342f684f2c9e0322d3a4d0a8b53a8f72878f",
             "id": "crd.version-removal.strimzi",
             "version": "2.16.0"
           },
@@ -303,7 +303,7 @@
           "basis": "mechanical",
           "derivedAt": "2026-10-04T00:00:00Z",
           "extractor": {
-            "codeDigest": "sha256:0dd52f5cdf37af78dd294d539842f09488f416a8cf8af58c25fdbf37ddca5103",
+            "codeDigest": "sha256:a1de55cac4216fb795518fa92e00342f684f2c9e0322d3a4d0a8b53a8f72878f",
             "id": "crd.version-removal.strimzi",
             "version": "2.16.0"
           },
@@ -398,7 +398,7 @@
           "basis": "mechanical",
           "derivedAt": "2026-10-04T00:00:00Z",
           "extractor": {
-            "codeDigest": "sha256:0dd52f5cdf37af78dd294d539842f09488f416a8cf8af58c25fdbf37ddca5103",
+            "codeDigest": "sha256:a1de55cac4216fb795518fa92e00342f684f2c9e0322d3a4d0a8b53a8f72878f",
             "id": "crd.version-removal.strimzi",
             "version": "2.16.0"
           },
@@ -493,7 +493,7 @@
           "basis": "mechanical",
           "derivedAt": "2026-10-04T00:00:00Z",
           "extractor": {
-            "codeDigest": "sha256:0dd52f5cdf37af78dd294d539842f09488f416a8cf8af58c25fdbf37ddca5103",
+            "codeDigest": "sha256:a1de55cac4216fb795518fa92e00342f684f2c9e0322d3a4d0a8b53a8f72878f",
             "id": "crd.version-removal.strimzi",
             "version": "2.16.0"
           },
@@ -588,7 +588,7 @@
           "basis": "mechanical",
           "derivedAt": "2026-10-04T00:00:00Z",
           "extractor": {
-            "codeDigest": "sha256:0dd52f5cdf37af78dd294d539842f09488f416a8cf8af58c25fdbf37ddca5103",
+            "codeDigest": "sha256:a1de55cac4216fb795518fa92e00342f684f2c9e0322d3a4d0a8b53a8f72878f",
             "id": "crd.version-removal.strimzi",
             "version": "2.16.0"
           },
@@ -683,7 +683,7 @@
           "basis": "mechanical",
           "derivedAt": "2026-10-04T00:00:00Z",
           "extractor": {
-            "codeDigest": "sha256:0dd52f5cdf37af78dd294d539842f09488f416a8cf8af58c25fdbf37ddca5103",
+            "codeDigest": "sha256:a1de55cac4216fb795518fa92e00342f684f2c9e0322d3a4d0a8b53a8f72878f",
             "id": "crd.version-removal.strimzi",
             "version": "2.16.0"
           },
@@ -780,7 +780,7 @@
           "basis": "mechanical",
           "derivedAt": "2026-10-04T00:00:00Z",
           "extractor": {
-            "codeDigest": "sha256:0dd52f5cdf37af78dd294d539842f09488f416a8cf8af58c25fdbf37ddca5103",
+            "codeDigest": "sha256:a1de55cac4216fb795518fa92e00342f684f2c9e0322d3a4d0a8b53a8f72878f",
             "id": "crd.version-removal.strimzi",
             "version": "2.16.0"
           },
@@ -877,7 +877,7 @@
           "basis": "mechanical",
           "derivedAt": "2026-10-04T00:00:00Z",
           "extractor": {
-            "codeDigest": "sha256:0dd52f5cdf37af78dd294d539842f09488f416a8cf8af58c25fdbf37ddca5103",
+            "codeDigest": "sha256:a1de55cac4216fb795518fa92e00342f684f2c9e0322d3a4d0a8b53a8f72878f",
             "id": "crd.version-removal.strimzi",
             "version": "2.16.0"
           },
