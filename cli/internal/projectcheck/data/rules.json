@@ -389,8 +389,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:58:00Z",
-          "validUntil": "2027-01-05T09:00:00Z",
+          "reviewedAt": "2026-12-04T08:24:48Z",
+          "validUntil": "2027-03-03T08:24:48Z",
           "sources": [
             {
               "id": "argo-workflows-v3-5-server-basehref",
@@ -2189,8 +2189,8 @@
         ],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:58:00Z",
-          "validUntil": "2027-01-05T09:00:00Z",
+          "reviewedAt": "2026-12-04T08:24:48Z",
+          "validUntil": "2027-03-03T08:24:48Z",
           "sources": [
             {
               "id": "kibana-v9-5-status-config-default",
