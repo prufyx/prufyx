@@ -548,7 +548,8 @@ func TestWeeklyBatchSimulationOnRealPacks(t *testing.T) {
 		start := time.Date(2026, 10, 12, 12, 0, 0, 0, time.UTC)
 		// The human path (V5) rejects a rule reviewed after the chain head, so
 		// the simulation starts after the newest review in the pack it runs
-		// over: rules added later than the fixed date above are reviewed later.
+		// over: rules added or renewed after the fixed date above are reviewed
+		// later.
 		startDoc, err := loadPack(raw)
 		if err != nil {
 			t.Fatal(err)
@@ -657,6 +658,47 @@ func TestWeeklyBatchSimulationOnRealPacks(t *testing.T) {
 	}
 }
 
+// reviewedEntries returns every entry whose rule is not mechanical, whatever
+// its review date: the simulation moves its own start past the newest review,
+// so a renewal never takes a rule out of it. A pack with no such entry is an
+// error, never an empty simulation.
+func reviewedEntries(entries []json.RawMessage) ([]json.RawMessage, error) {
+	var kept []json.RawMessage
+	for _, entry := range entries {
+		var e struct {
+			Rule struct {
+				Evidence struct {
+					Basis string `json:"basis"`
+				} `json:"evidence"`
+			} `json:"rule"`
+		}
+		if err := json.Unmarshal(entry, &e); err != nil {
+			return nil, err
+		}
+		if e.Rule.Evidence.Basis != "mechanical" {
+			kept = append(kept, entry)
+		}
+	}
+	if len(kept) == 0 {
+		return nil, fmt.Errorf("no reviewed (non-mechanical) rule among %d entries: there is nothing to simulate", len(entries))
+	}
+	return kept, nil
+}
+
+func TestReviewedEntriesRefusesAPackWithNoReviewedRule(t *testing.T) {
+	mechanical := json.RawMessage(`{"rule":{"evidence":{"basis":"mechanical","reviewedAt":"2026-01-01T00:00:00Z"}}}`)
+	reviewed := json.RawMessage(`{"rule":{"evidence":{"reviewedAt":"2099-01-01T00:00:00Z"}}}`)
+	for _, entries := range [][]json.RawMessage{nil, {mechanical}, {mechanical, mechanical}} {
+		if kept, err := reviewedEntries(entries); err == nil || !strings.Contains(err.Error(), "nothing to simulate") {
+			t.Fatalf("%d entries: expected a refusal, got %d kept and error %v", len(entries), len(kept), err)
+		}
+	}
+	kept, err := reviewedEntries([]json.RawMessage{mechanical, reviewed})
+	if err != nil || len(kept) != 1 || string(kept[0]) != string(reviewed) {
+		t.Fatalf("expected only the reviewed entry, however late its review, got %d kept and error %v", len(kept), err)
+	}
+}
+
 // withoutMechanicalRules drops every mechanical-basis rule from a pack, and
 // the line attestations that list rules (they name the dropped ones); the
 // empty-list attestations stay.
@@ -666,27 +708,9 @@ func withoutMechanicalRules(t *testing.T, raw []byte) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var kept []json.RawMessage
-	for _, entry := range p.Entries {
-		var e struct {
-			Rule struct {
-				Evidence struct {
-					Basis      string `json:"basis"`
-					ReviewedAt string `json:"reviewedAt"`
-				} `json:"evidence"`
-			} `json:"rule"`
-		}
-		if err := json.Unmarshal(entry, &e); err != nil {
-			t.Fatal(err)
-		}
-		// A reviewed rule that is newer than the simulated chain's start
-		// would need its own review record (V5); the simulation covers
-		// the rules reviewed before it starts.
-		if e.Rule.Evidence.Basis != "mechanical" && e.Rule.Evidence.ReviewedAt <= "2026-10-12T12:00:00Z" {
-			kept = append(kept, entry)
-		}
+	if p.Entries, err = reviewedEntries(p.Entries); err != nil {
+		t.Fatalf("filtered pack is empty: %v", err)
 	}
-	p.Entries = kept
 	if section, ok := p.Members["lineAttestations"]; ok {
 		var atts []json.RawMessage
 		if err := json.Unmarshal(section, &atts); err != nil {
