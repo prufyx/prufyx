@@ -56,7 +56,9 @@ func TestOnlyKbindHasACeiling(t *testing.T) {
 }
 
 func ceilingSynth() synthRepo {
-	a := func(v ...string) map[string]string { return map[string]string{"deploy/crds/a.yaml": crd("Alpha", v...)} }
+	a := func(v ...string) map[string]string {
+		return map[string]string{"deploy/crds/a.yaml": crd("Alpha", v...)}
+	}
 	return newSynth(
 		release{"v1.0.0", a("v1beta1", "v1")},
 		release{"v1.1.0", a("v1")},
@@ -171,10 +173,9 @@ func TestMaxBeforeIsValidatedStrictly(t *testing.T) {
 		}
 	}
 	// Calendar release schemes read unreadable tags into lines: no ceiling.
-	tj := targetJSON{}
 	var doc targetFile
 	must(t, json.Unmarshal(raw, &doc))
-	tj = doc.Target
+	tj := doc.Target
 	tj.TagPrefixes, tj.ReleaseScheme = nil, SchemeCalverEdge
 	tj.Component, tj.Repo = "pkg:github/linkerd/linkerd2", "github.com/linkerd/linkerd2"
 	if _, err := tj.target(); err == nil || !strings.Contains(err.Error(), "maxBefore") {
