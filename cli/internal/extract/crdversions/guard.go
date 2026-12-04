@@ -57,6 +57,12 @@ import (
 // document, script or Makefile that names the file, a kustomization with
 // anything else in it, a chart) still voids the entry.
 //
+// A Makefile, document, shell script or container build is read once per
+// way of continuing a line (logicalLines and continuationREs), and a line
+// found by any of them counts. A copy instruction without arguments, and a
+// line longer than the bound that only a continuation form builds, cannot be
+// checked.
+//
 // A reference voids the exclusion for that tag: the files under it are
 // classified like the files of a default-excluded directory (location
 // "void: <entry>"; Go sources are read too), and a finding of class
@@ -258,6 +264,89 @@ func logicalLines(data []byte) []string {
 	return out
 }
 
+// continuationREs match the end of a physical line that goes on in the next
+// one, in the ways logicalLines does not read. The tools that read these
+// files differ (and a "\#" is an escaped "#" to some), so each way is a
+// reading of its own.
+var continuationREs = []*regexp.Regexp{
+	// White space after the backslash.
+	regexp.MustCompile(`\\[ \t]*$`),
+	// A comment after the backslash and white space.
+	regexp.MustCompile(`\\(?:[ \t]*|[ \t]+#.*)$`),
+	// A comment right after the backslash, or after white space.
+	regexp.MustCompile(`\\[ \t]*(?:#.*)?$`),
+}
+
+// continuedLines joins the lines that cont continues, the match (backslash,
+// white space, comment) removed. Comment lines and empty lines inside a
+// continuation are skipped; a comment line outside one never continues.
+func continuedLines(data []byte, cont *regexp.Regexp) []string {
+	var out []string
+	var cur strings.Builder
+	open := false
+	for _, raw := range strings.Split(string(data), "\n") {
+		raw = strings.TrimRight(raw, "\r")
+		if t := strings.TrimSpace(raw); t == "" || strings.HasPrefix(t, "#") {
+			if !open {
+				out = append(out, raw)
+			}
+			continue
+		}
+		if loc := cont.FindStringIndex(raw); loc != nil {
+			cur.WriteString(raw[:loc[0]])
+			cur.WriteByte(' ')
+			open = true
+			continue
+		}
+		cur.WriteString(raw)
+		out = append(out, cur.String())
+		cur.Reset()
+		open = false
+	}
+	if open {
+		out = append(out, cur.String())
+	}
+	return out
+}
+
+// everyReading parses the lines of logicalLines and then the lines of each
+// continuation form, and adds what only the later readings find. Nothing the
+// first reading finds is dropped or changed, so a further form can only add
+// references. parse returns lines that are not clipped.
+func everyReading(data []byte, parse func([]string) ([]surfaceLine, string)) ([]surfaceLine, string) {
+	out, why := parse(logicalLines(data))
+	if why != "" {
+		return nil, why
+	}
+	key := func(l surfaceLine) string {
+		return l.Assign + "\x00" + strings.Join(l.Targets, " ") + "\x00" + l.Text
+	}
+	seen := map[string]bool{}
+	for i := range out {
+		seen[key(out[i])] = true
+		out[i].Text = clip(out[i].Text)
+	}
+	for _, cont := range continuationREs {
+		more, why := parse(continuedLines(data, cont))
+		if why != "" {
+			return nil, why
+		}
+		for _, l := range more {
+			if k := key(l); !seen[k] {
+				seen[k] = true
+				// A clipped line would hide the words after the bound.
+				if len(l.Text) > maxSurfaceLine {
+					return nil, fmt.Sprintf("a continued line over %d bytes", maxSurfaceLine)
+				}
+				if out = append(out, l); len(out) > maxSurfaceLines {
+					return nil, fmt.Sprintf("more than %d lines in all readings", maxSurfaceLines)
+				}
+			}
+		}
+	}
+	return out, ""
+}
+
 func clip(s string) string {
 	if len(s) > maxSurfaceLine {
 		return s[:maxSurfaceLine]
@@ -269,6 +358,10 @@ func clip(s string) string {
 // install tool (with the targets of the rule they follow) and the
 // variable assignments whose value holds a path.
 func makeLines(data []byte) ([]surfaceLine, string) {
+	return everyReading(data, parseMake)
+}
+
+func parseMake(lines []string) ([]surfaceLine, string) {
 	var out []surfaceLine
 	var targets []string
 	add := func(l surfaceLine) string {
@@ -277,12 +370,12 @@ func makeLines(data []byte) ([]surfaceLine, string) {
 		}
 		return ""
 	}
-	for _, line := range logicalLines(data) {
+	for _, line := range lines {
 		switch {
 		case strings.HasPrefix(line, "\t"):
 			text := strings.TrimSpace(line)
 			if isCommand(text) {
-				if why := add(surfaceLine{Targets: targets, Text: clip(text)}); why != "" {
+				if why := add(surfaceLine{Targets: targets, Text: text}); why != "" {
 					return nil, why
 				}
 			}
@@ -290,12 +383,12 @@ func makeLines(data []byte) ([]surfaceLine, string) {
 		default:
 			if m := makeAssignRE.FindStringSubmatch(line); m != nil {
 				if strings.Contains(m[2], "/") {
-					if why := add(surfaceLine{Assign: m[1], Text: clip(m[2])}); why != "" {
+					if why := add(surfaceLine{Assign: m[1], Text: m[2]}); why != "" {
 						return nil, why
 					}
 				}
 				if isCommand(m[2]) {
-					if why := add(surfaceLine{Text: clip(m[2])}); why != "" {
+					if why := add(surfaceLine{Text: m[2]}); why != "" {
 						return nil, why
 					}
 				}
@@ -304,14 +397,14 @@ func makeLines(data []byte) ([]surfaceLine, string) {
 			if m := makeRuleRE.FindStringSubmatch(line); m != nil {
 				targets = strings.Fields(m[1])
 				if i := strings.Index(line, ";"); i >= 0 && isCommand(line[i:]) {
-					if why := add(surfaceLine{Targets: targets, Text: clip(line[i+1:])}); why != "" {
+					if why := add(surfaceLine{Targets: targets, Text: line[i+1:]}); why != "" {
 						return nil, why
 					}
 				}
 				continue
 			}
 			if isCommand(line) {
-				if why := add(surfaceLine{Text: clip(strings.TrimSpace(line))}); why != "" {
+				if why := add(surfaceLine{Text: strings.TrimSpace(line)}); why != "" {
 					return nil, why
 				}
 			}
@@ -322,10 +415,14 @@ func makeLines(data []byte) ([]surfaceLine, string) {
 
 // docLines reads a document: the lines that run an install tool.
 func docLines(data []byte) ([]surfaceLine, string) {
+	return everyReading(data, parseDoc)
+}
+
+func parseDoc(lines []string) ([]surfaceLine, string) {
 	var out []surfaceLine
-	for _, line := range logicalLines(data) {
+	for _, line := range lines {
 		if isCommand(line) {
-			if out = append(out, surfaceLine{Text: clip(strings.TrimSpace(line))}); len(out) > maxSurfaceLines {
+			if out = append(out, surfaceLine{Text: strings.TrimSpace(line)}); len(out) > maxSurfaceLines {
 				return nil, fmt.Sprintf("more than %d command lines", maxSurfaceLines)
 			}
 		}
@@ -338,13 +435,20 @@ func docLines(data []byte) ([]surfaceLine, string) {
 // removed. A source of "." (the whole context) is left out: what the build
 // then selects is not followed (NotRead).
 func buildLines(data []byte) ([]surfaceLine, string) {
+	return everyReading(data, parseBuild)
+}
+
+func parseBuild(lines []string) ([]surfaceLine, string) {
 	var out []surfaceLine
-	for _, line := range logicalLines(data) {
+	for _, line := range lines {
 		t := strings.TrimSpace(line)
 		if !buildCopyRE.MatchString(t) {
 			continue
 		}
 		words := strings.Fields(t)[1:]
+		if len(words) == 0 {
+			return nil, "a copy instruction without arguments"
+		}
 		if strings.EqualFold(words[0], "artifact") {
 			words = words[1:]
 		}
@@ -372,7 +476,7 @@ func buildLines(data []byte) ([]surfaceLine, string) {
 		if len(kept) == 0 {
 			continue
 		}
-		if out = append(out, surfaceLine{Text: clip(strings.Join(kept, " "))}); len(out) > maxSurfaceLines {
+		if out = append(out, surfaceLine{Text: strings.Join(kept, " ")}); len(out) > maxSurfaceLines {
 			return nil, fmt.Sprintf("more than %d copy instructions", maxSurfaceLines)
 		}
 	}
