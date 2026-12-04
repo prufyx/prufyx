@@ -22,8 +22,8 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "manifest",
@@ -60,8 +60,8 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "manifest",
@@ -100,8 +100,8 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "doc-images",
@@ -138,8 +138,8 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "manifest",
@@ -168,8 +168,8 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "manifest",
@@ -203,24 +203,24 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "values-manager",
-            "url": "https://github.com/dragonflyoss/helm-charts/blob/87b23d318db8464d5386a5a16b9c959590c3e0d6/charts/dragonfly/values.yaml",
-            "revision": "87b23d318db8464d5386a5a16b9c959590c3e0d6",
-            "contentDigest": "sha256:a7635a8ba2231b069dbec192cc5527a5a8344933c167c3906ea71ef952674e7c",
-            "startLine": 80,
-            "endLine": 84
+            "url": "https://github.com/dragonflyoss/helm-charts/blob/c47f4d5cbd8267bf0ab76f4b6b0ba9ce7d8f0763/charts/dragonfly/values.yaml",
+            "revision": "c47f4d5cbd8267bf0ab76f4b6b0ba9ce7d8f0763",
+            "contentDigest": "sha256:ff9eb0b50f0a0008810ec2f6e5a7514a37525f26060bef66aaf5236fbda11561",
+            "startLine": 81,
+            "endLine": 85
           },
           {
             "id": "values-scheduler",
-            "url": "https://github.com/dragonflyoss/helm-charts/blob/87b23d318db8464d5386a5a16b9c959590c3e0d6/charts/dragonfly/values.yaml",
-            "revision": "87b23d318db8464d5386a5a16b9c959590c3e0d6",
-            "contentDigest": "sha256:a7635a8ba2231b069dbec192cc5527a5a8344933c167c3906ea71ef952674e7c",
-            "startLine": 376,
-            "endLine": 380
+            "url": "https://github.com/dragonflyoss/helm-charts/blob/c47f4d5cbd8267bf0ab76f4b6b0ba9ce7d8f0763/charts/dragonfly/values.yaml",
+            "revision": "c47f4d5cbd8267bf0ab76f4b6b0ba9ce7d8f0763",
+            "contentDigest": "sha256:ff9eb0b50f0a0008810ec2f6e5a7514a37525f26060bef66aaf5236fbda11561",
+            "startLine": 366,
+            "endLine": 370
           }
         ]
       }
@@ -241,8 +241,8 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "release-image",
@@ -279,14 +279,14 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "values",
-            "url": "https://github.com/fluent/helm-charts/blob/565b4de795998e6fffff9ff1bff2c162df0e5bfe/charts/fluent-bit/values.yaml",
-            "revision": "565b4de795998e6fffff9ff1bff2c162df0e5bfe",
-            "contentDigest": "sha256:e562eb0094e123e305381e3251ce125732387aff082cad51a2f1897749882430",
+            "url": "https://github.com/fluent/helm-charts/blob/4abf77bb153cc261398f1f32da12cd4a24c54d0e/charts/fluent-bit/values.yaml",
+            "revision": "4abf77bb153cc261398f1f32da12cd4a24c54d0e",
+            "contentDigest": "sha256:12878b0dfc9cf8eccf605068409a156fbb3a7b86070a53171917fd77e71529eb",
             "startLine": 10,
             "endLine": 10
           }
@@ -309,8 +309,8 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "manifest",
@@ -349,30 +349,30 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "values-core",
-            "url": "https://github.com/goharbor/harbor-helm/blob/1b95eb091f73a692634797b3ea15766a6d454d57/values.yaml",
-            "revision": "1b95eb091f73a692634797b3ea15766a6d454d57",
-            "contentDigest": "sha256:7c90bba6db110a663be1b9a9109407af335f185da4b241a02c6b6140fc23ee6e",
+            "url": "https://github.com/goharbor/harbor-helm/blob/321159f4129ef8ccd4476047d4c96f582e2e036e/values.yaml",
+            "revision": "321159f4129ef8ccd4476047d4c96f582e2e036e",
+            "contentDigest": "sha256:ba592581809e215355bd923485db2bb6ee6e47c3549b97b2bce7791ce7abbb59",
             "startLine": 610,
             "endLine": 611
           },
           {
             "id": "values-nginx",
-            "url": "https://github.com/goharbor/harbor-helm/blob/1b95eb091f73a692634797b3ea15766a6d454d57/values.yaml",
-            "revision": "1b95eb091f73a692634797b3ea15766a6d454d57",
-            "contentDigest": "sha256:7c90bba6db110a663be1b9a9109407af335f185da4b241a02c6b6140fc23ee6e",
+            "url": "https://github.com/goharbor/harbor-helm/blob/321159f4129ef8ccd4476047d4c96f582e2e036e/values.yaml",
+            "revision": "321159f4129ef8ccd4476047d4c96f582e2e036e",
+            "contentDigest": "sha256:ba592581809e215355bd923485db2bb6ee6e47c3549b97b2bce7791ce7abbb59",
             "startLine": 503,
             "endLine": 504
           },
           {
             "id": "values-portal",
-            "url": "https://github.com/goharbor/harbor-helm/blob/1b95eb091f73a692634797b3ea15766a6d454d57/values.yaml",
-            "revision": "1b95eb091f73a692634797b3ea15766a6d454d57",
-            "contentDigest": "sha256:7c90bba6db110a663be1b9a9109407af335f185da4b241a02c6b6140fc23ee6e",
+            "url": "https://github.com/goharbor/harbor-helm/blob/321159f4129ef8ccd4476047d4c96f582e2e036e/values.yaml",
+            "revision": "321159f4129ef8ccd4476047d4c96f582e2e036e",
+            "contentDigest": "sha256:ba592581809e215355bd923485db2bb6ee6e47c3549b97b2bce7791ce7abbb59",
             "startLine": 552,
             "endLine": 553
           }
@@ -395,8 +395,8 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "values",
@@ -425,8 +425,8 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "values",
@@ -455,8 +455,8 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "manifest",
@@ -485,8 +485,8 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "values",
@@ -515,8 +515,8 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "values",
@@ -545,8 +545,8 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "values",
@@ -580,8 +580,8 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "values-engine",
@@ -617,7 +617,7 @@
         }
       ],
       "evidence": {
-        "state": "active",
+        "state": "withdrawn",
         "reviewedAt": "2026-10-06T00:00:00Z",
         "validUntil": "2027-01-04T00:00:00Z",
         "sources": [
@@ -643,42 +643,42 @@
         {
           "repo": "ghcr.io/mariadb-operator/mariadb-operator",
           "role": "operator",
-          "sourceId": "chart-appversion"
+          "sourceId": "chart-values"
         }
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "chart-appversion",
-            "url": "https://github.com/mariadb-operator/mariadb-operator/blob/8f43f4304a2d2fc9e442104079b48ad07b13fa50/deploy/charts/mariadb-operator/Chart.yaml",
-            "revision": "8f43f4304a2d2fc9e442104079b48ad07b13fa50",
-            "contentDigest": "sha256:261970741f207cf3513fa9c3bc541c4e7c8b56c330137576949f60c30906a659",
+            "url": "https://github.com/mariadb-operator/mariadb-operator/blob/4a63ce4b7436c881f50b45373b0db719c94cdb02/deploy/charts/mariadb-operator/Chart.yaml",
+            "revision": "4a63ce4b7436c881f50b45373b0db719c94cdb02",
+            "contentDigest": "sha256:f2f1ecfd34c93159fe8625156b3337fa50cbb3d5bac5b6e19ecc0b7990f60e28",
             "startLine": 8,
             "endLine": 8
           },
           {
             "id": "chart-deployment",
-            "url": "https://github.com/mariadb-operator/mariadb-operator/blob/8f43f4304a2d2fc9e442104079b48ad07b13fa50/deploy/charts/mariadb-operator/templates/operator/deployment.yaml",
-            "revision": "8f43f4304a2d2fc9e442104079b48ad07b13fa50",
+            "url": "https://github.com/mariadb-operator/mariadb-operator/blob/4a63ce4b7436c881f50b45373b0db719c94cdb02/deploy/charts/mariadb-operator/templates/operator/deployment.yaml",
+            "revision": "4a63ce4b7436c881f50b45373b0db719c94cdb02",
             "contentDigest": "sha256:cfdcdd6ce765cb9ed64599e5fcc019b1c677ea24f3d3eb906371ad8c67ab3c41",
             "startLine": 60,
             "endLine": 60
           },
           {
             "id": "chart-helper",
-            "url": "https://github.com/mariadb-operator/mariadb-operator/blob/8f43f4304a2d2fc9e442104079b48ad07b13fa50/deploy/charts/mariadb-operator/templates/_helpers.tpl",
-            "revision": "8f43f4304a2d2fc9e442104079b48ad07b13fa50",
+            "url": "https://github.com/mariadb-operator/mariadb-operator/blob/4a63ce4b7436c881f50b45373b0db719c94cdb02/deploy/charts/mariadb-operator/templates/_helpers.tpl",
+            "revision": "4a63ce4b7436c881f50b45373b0db719c94cdb02",
             "contentDigest": "sha256:0c372653768d78a94bb10613dfb1c587a6206a2407a89a84657a17971d0d245b",
             "startLine": 157,
             "endLine": 169
           },
           {
             "id": "chart-values",
-            "url": "https://github.com/mariadb-operator/mariadb-operator/blob/8f43f4304a2d2fc9e442104079b48ad07b13fa50/deploy/charts/mariadb-operator/values.yaml",
-            "revision": "8f43f4304a2d2fc9e442104079b48ad07b13fa50",
+            "url": "https://github.com/mariadb-operator/mariadb-operator/blob/4a63ce4b7436c881f50b45373b0db719c94cdb02/deploy/charts/mariadb-operator/values.yaml",
+            "revision": "4a63ce4b7436c881f50b45373b0db719c94cdb02",
             "contentDigest": "sha256:21ed711b5b54a4eb194d9325e83b24edd723a9fb0e179e97de2ada31476d0413",
             "startLine": 10,
             "endLine": 14
@@ -702,14 +702,14 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "values",
-            "url": "https://github.com/nats-io/k8s/blob/c14e0cfd0065f1a1649e959492bb5d451eacf8a2/helm/charts/nats/values.yaml",
-            "revision": "c14e0cfd0065f1a1649e959492bb5d451eacf8a2",
-            "contentDigest": "sha256:14e69bfe13a37860fb68caee2ca0435830fad90334c47f0418f9781f71febd71",
+            "url": "https://github.com/nats-io/k8s/blob/a74f69e8424e865781c03b93431f3fa2642aba27/helm/charts/nats/values.yaml",
+            "revision": "a74f69e8424e865781c03b93431f3fa2642aba27",
+            "contentDigest": "sha256:ff1acaa092e3a07844932c203ac4de8f648f49625f5a42bbaac585e66f668c9c",
             "startLine": 329,
             "endLine": 330
           }
@@ -737,8 +737,8 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "manifest",
@@ -780,24 +780,24 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "values-exporter",
-            "url": "https://github.com/opencost/opencost-helm-chart/blob/b015eaaf94a7b4c837812d3441ef059c4d8b80a8/charts/opencost/values.yaml",
-            "revision": "b015eaaf94a7b4c837812d3441ef059c4d8b80a8",
-            "contentDigest": "sha256:2fd2e56edc452f3047624059beb600c7a619680effdeadfaf6786c56a6d1ac77",
+            "url": "https://github.com/opencost/opencost-helm-chart/blob/cb338fed229ccde53afe60dcc1e9ca7df9969caf/charts/opencost/values.yaml",
+            "revision": "cb338fed229ccde53afe60dcc1e9ca7df9969caf",
+            "contentDigest": "sha256:500cfe09395ffd60572065f2cadb206a172b31f214f15d7d2b60cfabe491ef76",
             "startLine": 307,
             "endLine": 311
           },
           {
             "id": "values-ui",
-            "url": "https://github.com/opencost/opencost-helm-chart/blob/b015eaaf94a7b4c837812d3441ef059c4d8b80a8/charts/opencost/values.yaml",
-            "revision": "b015eaaf94a7b4c837812d3441ef059c4d8b80a8",
-            "contentDigest": "sha256:2fd2e56edc452f3047624059beb600c7a619680effdeadfaf6786c56a6d1ac77",
-            "startLine": 684,
-            "endLine": 689
+            "url": "https://github.com/opencost/opencost-helm-chart/blob/cb338fed229ccde53afe60dcc1e9ca7df9969caf/charts/opencost/values.yaml",
+            "revision": "cb338fed229ccde53afe60dcc1e9ca7df9969caf",
+            "contentDigest": "sha256:500cfe09395ffd60572065f2cadb206a172b31f214f15d7d2b60cfabe491ef76",
+            "startLine": 685,
+            "endLine": 690
           }
         ]
       }
@@ -818,14 +818,14 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "values",
-            "url": "https://github.com/rook/rook/blob/70452ac10b697160e9f946eb9782990691927e9d/deploy/charts/rook-ceph/values.yaml",
-            "revision": "70452ac10b697160e9f946eb9782990691927e9d",
-            "contentDigest": "sha256:be89e0093390167c377248a4e1802bddce29f2c5c8ad7d57e44325faa57bb6f4",
+            "url": "https://github.com/rook/rook/blob/0338330b484066be277e7d2ac34edec99435dd6d/deploy/charts/rook-ceph/values.yaml",
+            "revision": "0338330b484066be277e7d2ac34edec99435dd6d",
+            "contentDigest": "sha256:8c86aa22d00fc0a3ace32b6aecea854717033fcb0a6d25c7493879257df2f085",
             "startLine": 7,
             "endLine": 10
           }
@@ -853,8 +853,8 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "kube-thanos-manifest",
@@ -891,14 +891,14 @@
       ],
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-06T00:00:00Z",
-        "validUntil": "2027-01-04T00:00:00Z",
+        "reviewedAt": "2026-12-04T07:57:15Z",
+        "validUntil": "2027-03-03T07:57:15Z",
         "sources": [
           {
             "id": "values",
-            "url": "https://github.com/vmware-tanzu/helm-charts/blob/6b2197350079e4d0076ac0cc923ab147b904cdf5/charts/velero/values.yaml",
-            "revision": "6b2197350079e4d0076ac0cc923ab147b904cdf5",
-            "contentDigest": "sha256:3364919b9c239c78e316b021c181c3820c42116dcbce7ae8f708433c50a20d4b",
+            "url": "https://github.com/vmware-tanzu/helm-charts/blob/cd8980cd6dbf002d63b1da6860cd8813a3764dbb/charts/velero/values.yaml",
+            "revision": "cd8980cd6dbf002d63b1da6860cd8813a3764dbb",
+            "contentDigest": "sha256:779c602e90a01b2b0836e61a678ff424fa04c7a139b855ae309e5a81798179e9",
             "startLine": 29,
             "endLine": 30
           }

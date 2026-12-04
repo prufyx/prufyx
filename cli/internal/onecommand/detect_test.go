@@ -56,12 +56,17 @@ func TestImageRegistryMakesProjectsObservableWithFailClosedVersions(t *testing.T
 		return c.Applicability == ApplicableNeedsDeclaration || c.Applicability == ApplicableFullySatisfied
 	}
 	for _, tc := range []struct{ project, from, version string }{
-		{"cloudnativepg", "1.29.0", "1.29.0"}, {"mariadb", "10.11.8", "10.11.8"}, {"mariadb-operator", "26.3.0", "26.3.0"}, {"nats", "2.10.0", "2.10.0"},
+		{"cloudnativepg", "1.29.0", "1.29.0"}, {"mariadb-operator", "26.3.0", "26.3.0"}, {"nats", "2.10.0", "2.10.0"},
 	} {
 		c := findCheck(t, checks, tc.project, tc.from)
 		if !applicable(c) || c.ObservedVersion != tc.version {
 			t.Fatalf("%s: %+v", tc.project, c)
 		}
+	}
+	// The mariadb image record is withdrawn: the image is present but names
+	// nothing, so its check stays unknown.
+	if c := findCheck(t, checks, "mariadb", "10.11.8"); c.Applicability != IndeterminateNotObservable || c.ObservedVersion != "" {
+		t.Fatalf("mariadb: %+v", c)
 	}
 	// present with an unknown version: indeterminate, never a version mismatch.
 	for _, c := range checks {
@@ -93,10 +98,11 @@ func TestObservableComponentDerivesFromRegistryAndHonoursValidity(t *testing.T) 
 	if id, ok := observableComponent("cloudnativepg", now); !ok || id != "pkg:oci/cloudnative-pg/cloudnative-pg" {
 		t.Fatalf("cloudnativepg: %q %v", id, ok)
 	}
-	for _, p := range []string{"mariadb", "mariadb-operator"} {
-		if _, ok := observableComponent(p, now); !ok {
-			t.Fatalf("%s is not observable", p)
-		}
+	if _, ok := observableComponent("mariadb-operator", now); !ok {
+		t.Fatal("mariadb-operator is not observable")
+	}
+	if _, ok := observableComponent("mariadb", now); ok {
+		t.Fatal("the withdrawn mariadb record must not make the project observable")
 	}
 	if _, ok := observableComponent("jaeger", now); ok {
 		t.Fatal("jaeger must not be observable")

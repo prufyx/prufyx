@@ -17,6 +17,7 @@ import (
 // different identities for some projects (a source repository versus an image
 // repository), so the pairing is reviewed here, not derived. A typo in a
 // registry component, or a catalog route that moves, fails this test.
+// The mariadb record is withdrawn, so it has no pairing here.
 var reviewedRouteComponents = map[string]struct{ route, registry string }{
 	"cloudnativepg":    {"pkg:github/cloudnative-pg/cloudnative-pg", "pkg:oci/cloudnative-pg/cloudnative-pg"},
 	"contour":          {"pkg:github/projectcontour/contour", "pkg:oci/projectcontour/contour"},
@@ -32,7 +33,6 @@ var reviewedRouteComponents = map[string]struct{ route, registry string }{
 	"kyverno":          {"pkg:github/kyverno/kyverno", "pkg:oci/kyverno/kyverno"},
 	"loki":             {"pkg:github/grafana/loki", "pkg:oci/grafana/loki"},
 	"longhorn":         {"pkg:github/longhorn/longhorn", "pkg:oci/longhornio/longhorn"},
-	"mariadb":          {"pkg:github/mariadb/server", "pkg:oci/mariadb/server"},
 	"mariadb-operator": {"pkg:github/mariadb-operator/mariadb-operator", "pkg:oci/mariadb-operator/mariadb-operator"},
 	"nats":             {"pkg:github/nats-io/nats-server", "pkg:oci/nats-io/nats-server"},
 	"opencost":         {"pkg:github/opencost/opencost", "pkg:oci/opencost/opencost"},

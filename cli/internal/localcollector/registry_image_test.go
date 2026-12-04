@@ -166,8 +166,14 @@ func TestRegistryImagesOfNonCatalogRecordsAreNotCollected(t *testing.T) {
 					t.Fatalf("%s (catalog none) produced a row: %v", img.Repo, rows)
 				}
 			case imageidentity.CatalogMember:
-				if len(rows) != 1 {
-					t.Fatalf("%s (catalog member) produced %d rows", img.Repo, len(rows))
+				// The mariadb record is withdrawn (its cited source never
+				// names the image repository), so it must produce no row.
+				want := 1
+				if r.Project == "mariadb" {
+					want = 0
+				}
+				if len(rows) != want {
+					t.Fatalf("%s (catalog member) produced %d rows, want %d", img.Repo, len(rows), want)
 				}
 			}
 		}
