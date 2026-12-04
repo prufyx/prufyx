@@ -241,7 +241,7 @@
           "boolValue": true
         },
         "evidence": {
-          "reviewedAt": "2026-11-24T06:00:00Z",
+          "reviewedAt": "2026-12-04T08:24:48Z",
           "sources": [
             {
               "id": "argo-workflows-v3-4-18-origin-identity",
@@ -277,7 +277,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-05T09:00:00Z"
+          "validUntil": "2027-03-03T08:24:48Z"
         },
         "id": "argo-workflows.server-basehref.3-4-18-to-4-1-3",
         "nextAction": "Replace --basehref with --base-href in the selected target argo-server argv; review all other rendered server workloads and arguments separately.",

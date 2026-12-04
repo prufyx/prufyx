@@ -486,7 +486,7 @@ Velero and others.
 Every rule in the CNCF and community-project packs is time-limited.
 
 <!-- validity-window:begin -->
-The 311 active rules shipped today stop being valid, rule by rule, between 2027-01-01 and 2027-03-03 unless their review is renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. 10 of the 311 stop being valid on or before 2027-01-06, in the 6 days starting on the earliest.
+The 311 active rules shipped today stop being valid, rule by rule, between 2027-01-01 and 2027-03-03 unless their review is renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. 9 of the 311 stop being valid on or before 2027-01-06, in the 6 days starting on the earliest.
 <!-- validity-window:end -->
 
 The named cert-manager and Prometheus checks are pinned to
