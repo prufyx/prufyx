@@ -167,17 +167,22 @@ func TestFindingsRefusesMalformedInput(t *testing.T) {
 			m["pairs"] = []any{}
 			m["totals"] = map[string]any{"pairs": 0, "derived": 0, "withheld": 0}
 		}),
-		"pair dropped":      edit(func(m map[string]any) { m["pairs"] = m["pairs"].([]any)[:1] }),
-		"pair repeated":     edit(func(m map[string]any) { p := m["pairs"].([]any); p[0] = p[1]; at(m, "totals")["derived"] = 2; at(m, "totals")["withheld"] = 0 }),
-		"unknown status":    edit(func(m map[string]any) { derived(m)["status"] = "other" }),
-		"withheld unexplained": edit(func(m map[string]any) { delete(withheld(m), "reason") }),
-		"no proof":          edit(func(m map[string]any) { delete(withheld(m), "proof") }),
-		"null proof":        edit(func(m map[string]any) { withheld(m)["proof"] = nil }),
-		"other target":      edit(func(m map[string]any) { at(derived(m), "proof")["target"] = "rook" }),
-		"derived without lines": edit(func(m map[string]any) { delete(at(derived(m), "proof"), "lines") }),
+		"pair dropped": edit(func(m map[string]any) { m["pairs"] = m["pairs"].([]any)[:1] }),
+		"pair repeated": edit(func(m map[string]any) {
+			p := m["pairs"].([]any)
+			p[0] = p[1]
+			at(m, "totals")["derived"] = 2
+			at(m, "totals")["withheld"] = 0
+		}),
+		"unknown status":           edit(func(m map[string]any) { derived(m)["status"] = "other" }),
+		"withheld unexplained":     edit(func(m map[string]any) { delete(withheld(m), "reason") }),
+		"no proof":                 edit(func(m map[string]any) { delete(withheld(m), "proof") }),
+		"null proof":               edit(func(m map[string]any) { withheld(m)["proof"] = nil }),
+		"other target":             edit(func(m map[string]any) { at(derived(m), "proof")["target"] = "rook" }),
+		"derived without lines":    edit(func(m map[string]any) { delete(at(derived(m), "proof"), "lines") }),
 		"inventory of another tag": edit(func(m map[string]any) { at(derived(m), "proof", "from")["tag"] = "v9.9.9" }),
-		"complete without scan": edit(func(m map[string]any) { delete(at(derived(m), "proof", "from"), "scan") }),
-		"scan without findings": edit(func(m map[string]any) { delete(at(derived(m), "proof", "from", "scan"), "findings") }),
+		"complete without scan":    edit(func(m map[string]any) { delete(at(derived(m), "proof", "from"), "scan") }),
+		"scan without findings":    edit(func(m map[string]any) { delete(at(derived(m), "proof", "from", "scan"), "findings") }),
 		"line tag without findings": edit(func(m map[string]any) {
 			at(derived(m), "proof", "lines", "from", "tags", 0)["scanFindings"] = nil
 		}),
