@@ -215,6 +215,9 @@ func TestFindingsRefusesBadFilesAndArguments(t *testing.T) {
 		t.Fatal(err)
 	}
 	good := findingsDir(t, findingsFixture(t))
+	if code, _, stderr := runFindings("--out", good); code != 0 {
+		t.Fatalf("control: exit %d %q", code, stderr)
+	}
 	for name, args := range map[string][]string{
 		"too large":    {"--out", huge},
 		"not regular":  {"--out", notRegular},
@@ -228,7 +231,7 @@ func TestFindingsRefusesBadFilesAndArguments(t *testing.T) {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q", name, code, out, stderr)
 		}
 	}
-	if code, _, _ := runFindings("--out", huge); code == 0 {
-		t.Fatal("oversized manifest read")
+	if _, _, stderr := runFindings("--out", huge); !strings.Contains(stderr, "larger than") {
+		t.Fatalf("an oversized manifest is refused for another reason: %q", stderr)
 	}
 }
