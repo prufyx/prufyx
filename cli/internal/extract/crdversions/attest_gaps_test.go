@@ -86,6 +86,76 @@ func TestLossOfEmbeddedDefinitionIsNotAttested(t *testing.T) {
 	}
 }
 
+// Files that hold nothing beside the definitions read stay attested.
+func TestFilesWithoutNestedDefinitionsStayAttested(t *testing.T) {
+	alpha := crd("Alpha", "v1beta1", "v1")
+	config := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: x\ndata:\n  note: the CustomResourceDefinition of Alpha\n"
+	described := strings.Replace(alpha, "        type: object\n", "        type: object\n        description: Alpha is a CustomResourceDefinition example.\n", 1)
+	const open, dflt = "kustomize/base/install.yaml", "deploy/examples/install.yaml"
+	for _, c := range []struct{ name, listed, path, content string }{
+		{"copy beside a plain object", "", open, alpha + "---\n" + config},
+		{"copy in a default directory", "", dflt, alpha + "---\n" + config},
+		{"v1beta1 copy beside a plain object", "", open, legacyCRD("Alpha", "v1beta1", "v1") + "---\n" + config},
+		{"templated copy", "", open, metallbTemplate(alpha)},
+		{"description that names the kind in prose", "", open, described},
+		{"listed file beside a plain object", alpha + "---\n" + config, "", ""},
+		{"listed description that names the kind in prose", described, "", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			files := map[string]string{gapListed: alpha}
+			if c.listed != "" {
+				files[gapListed] = c.listed
+			}
+			if c.path != "" {
+				files[c.path] = c.content
+			}
+			if attested, _ := gapRun(t, nil, release{"v1.0.0", files}, release{"v1.1.0", files}); !attested {
+				t.Errorf("unchanged line not attested")
+			}
+		})
+	}
+}
+
+// Excluded content that is the same at every release, or that is added and
+// kept, stays attested.
+func TestUnchangedExcludedContentStaysAttested(t *testing.T) {
+	alpha := crd("Alpha", "v1beta1", "v1")
+	beta := crd("Beta", "v1")
+	list := "apiVersion: v1\nkind: List\nitems:\n- " + strings.TrimPrefix(indented(beta, "  "), "  ")
+	inString := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: x\ndata:\n  beta.yaml: |\n" + indented(beta, "    ")
+	files := map[string]string{
+		gapListed:                        alpha,
+		"reviewed/all.yaml":              list,
+		"reviewed/crds.yaml":             kueueTemplate(beta),
+		"reviewed/broken.yaml":           "kind: CustomResourceDefinition\nspec: [\n",
+		"reviewed/install.yaml":          alpha + "---\n" + inString,
+		"reviewed/charts/sub-1.0.0.tgz":  "binary",
+		"reviewed/sub":                   "x",
+		"reviewed/extra/definition.yaml": beta,
+	}
+	without := map[string]string{gapListed: alpha}
+	changedSchema := map[string]string{}
+	for p, c := range files {
+		changedSchema[p] = c
+	}
+	changedSchema["reviewed/extra/definition.yaml"] = strings.Replace(beta, "type: object", "type: object\n        description: changed", 1)
+
+	for _, c := range []struct {
+		name     string
+		releases []release
+	}{
+		{"unchanged", []release{{"v1.0.0", files}, {"v1.1.0", files}, {"v1.1.1", files}}},
+		{"added at the later line and kept", []release{{"v1.0.0", without}, {"v1.1.0", files}, {"v1.1.1", files}}},
+		{"a read definition with another schema", []release{{"v1.0.0", files}, {"v1.1.0", changedSchema}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if attested, _ := gapRun(t, []string{"reviewed/sub"}, c.releases...); !attested {
+				t.Errorf("line not attested")
+			}
+		})
+	}
+}
+
 // M2: content under a reviewed exclusion that is never read as a definition
 // is deleted and the line is still attested.
 func TestLossOfUnreadExcludedContentIsNotAttested(t *testing.T) {
