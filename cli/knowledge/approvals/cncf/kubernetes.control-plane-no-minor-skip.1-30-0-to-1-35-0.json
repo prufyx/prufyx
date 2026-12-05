@@ -1,15 +1,15 @@
 {
   "schema": "prufyx.io/knowledge-approval/v2",
   "record": {
-    "baseDigest": "absent",
-    "candidateDigest": "sha256:a2ec79bdff81c4820080f14bbf081f929f9150406c07260285d012ca3539f989",
-    "candidateId": "pr-196",
-    "decidedAt": "2026-10-23T16:10:15Z",
+    "baseDigest": "sha256:a2ec79bdff81c4820080f14bbf081f929f9150406c07260285d012ca3539f989",
+    "candidateDigest": "sha256:40606c1eda5b6cc733020cb9eb509f0a44647e6734d12346bcb25743b65f8e86",
+    "candidateId": "pr-904",
+    "decidedAt": "2026-12-05T11:06:47Z",
     "decision": "approve",
     "identity": "airstand",
     "pack": "cncf",
     "ruleId": "kubernetes.control-plane-no-minor-skip.1-30-0-to-1-35-0"
   },
   "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
-  "signature": "ez6VJaIfSUKYTPLHNv+koW7HLrCmobAlxt1vwmMt6CpNICXfrsXPDVUYDTSyZctPQZStNqkxI7JODHrfQaaSDw=="
+  "signature": "4tTrpT6t1p6v+2Blw5irgfOq4bqjdoEciHcLJiJq2orI62WtTmQ1AU49MlbLAiuatVGfa94xHBpRez0C5yAKBA=="
 }

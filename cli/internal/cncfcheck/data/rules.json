@@ -91,7 +91,7 @@
           "boolValue": true
         },
         "evidence": {
-          "reviewedAt": "2026-11-24T06:50:00Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
           "sources": [
             {
               "id": "argo-cd-v3-0-23-version",
@@ -159,7 +159,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-09T12:00:00Z"
+          "validUntil": "2027-03-03T18:09:30Z"
         },
         "id": "argo-cd.plain-http-oci-repository-helm4.3-0-23-to-3-5-2",
         "nextAction": "For this selected plain-HTTP Helm OCI repository, set insecureOCIForceHttp to true and do not combine it with insecure; validate dependency repositories separately.",
@@ -589,7 +589,7 @@
           "boolValue": true
         },
         "evidence": {
-          "reviewedAt": "2026-11-24T06:50:00Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
           "sources": [
             {
               "id": "argo-cd-v3-3-14-version",
@@ -657,7 +657,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-08T12:00:00Z"
+          "validUntil": "2027-03-03T18:09:30Z"
         },
         "id": "argo-cd.plain-http-oci-repository-helm4.3-3-14-to-3-5-2",
         "nextAction": "For this selected plain-HTTP Helm OCI repository, set insecureOCIForceHttp to true and do not combine it with insecure; validate dependency repositories separately.",
@@ -1415,7 +1415,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-24T05:00:00Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
           "sources": [
             {
               "id": "c-origin-0-9-47-package-version",
@@ -1459,7 +1459,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-10T05:00:00Z"
+          "validUntil": "2027-03-03T18:09:30Z"
         },
         "id": "cloud-custodian.iam-access-key-json-diff-rejected.0-9-47-to-0-9-52",
         "nextAction": "For the selected complete IAM access-key policy, remove or redesign the direct json-diff filter before package 0.9.52; this check does not evaluate other filters, resources, variables, includes, or policy execution.",
@@ -1494,7 +1494,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-24T05:00:40Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
           "sources": [
             {
               "id": "c-origin-0-9-48-package-version",
@@ -1538,7 +1538,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-10T05:00:40Z"
+          "validUntil": "2027-03-03T18:09:30Z"
         },
         "id": "cloud-custodian.iam-access-key-json-diff-rejected.0-9-48-to-0-9-52",
         "nextAction": "For the selected complete IAM access-key policy, remove or redesign the direct json-diff filter before package 0.9.52; this check does not evaluate other filters, resources, variables, includes, or policy execution.",
@@ -1652,7 +1652,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-24T05:02:00Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
           "sources": [
             {
               "id": "c-origin-0-9-50-package-version",
@@ -1696,7 +1696,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-10T05:02:00Z"
+          "validUntil": "2027-03-03T18:09:30Z"
         },
         "id": "cloud-custodian.iam-access-key-json-diff-rejected.0-9-50-to-0-9-52",
         "nextAction": "For the selected complete IAM access-key policy, remove or redesign the direct json-diff filter before package 0.9.52; this check does not evaluate other filters, resources, variables, includes, or policy execution.",
@@ -9870,8 +9870,8 @@
         "intermediate": "1.30.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-07T12:00:00Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
+          "validUntil": "2027-03-03T18:09:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -9934,8 +9934,8 @@
         "intermediate": "1.30.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-07T12:00:00Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
+          "validUntil": "2027-03-03T18:09:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -9998,8 +9998,8 @@
         "intermediate": "1.30.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-07T12:00:00Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
+          "validUntil": "2027-03-03T18:09:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -10062,8 +10062,8 @@
         "intermediate": "1.30.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-07T12:00:00Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
+          "validUntil": "2027-03-03T18:09:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -10126,8 +10126,8 @@
         "intermediate": "1.30.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-07T12:00:00Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
+          "validUntil": "2027-03-03T18:09:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -10190,8 +10190,8 @@
         "intermediate": "1.30.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-07T12:00:00Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
+          "validUntil": "2027-03-03T18:09:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -10254,8 +10254,8 @@
         "intermediate": "1.30.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-07T12:00:00Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
+          "validUntil": "2027-03-03T18:09:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -10318,8 +10318,8 @@
         "intermediate": "1.31.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-07T12:00:00Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
+          "validUntil": "2027-03-03T18:09:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -10382,8 +10382,8 @@
         "intermediate": "1.31.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-07T12:00:00Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
+          "validUntil": "2027-03-03T18:09:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -10446,8 +10446,8 @@
         "intermediate": "1.31.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-07T12:00:00Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
+          "validUntil": "2027-03-03T18:09:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -10510,8 +10510,8 @@
         "intermediate": "1.31.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-07T12:00:00Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
+          "validUntil": "2027-03-03T18:09:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -10574,8 +10574,8 @@
         "intermediate": "1.31.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-07T12:00:00Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
+          "validUntil": "2027-03-03T18:09:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -10638,8 +10638,8 @@
         "intermediate": "1.31.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-07T12:00:00Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
+          "validUntil": "2027-03-03T18:09:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -10702,8 +10702,8 @@
         "intermediate": "1.32.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-07T12:00:00Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
+          "validUntil": "2027-03-03T18:09:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -10766,8 +10766,8 @@
         "intermediate": "1.32.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-07T12:00:00Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
+          "validUntil": "2027-03-03T18:09:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -10830,8 +10830,8 @@
         "intermediate": "1.32.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-07T12:00:00Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
+          "validUntil": "2027-03-03T18:09:30Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -17403,7 +17403,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
           "sources": [
             {
               "contentDigest": "sha256:c390b0c45db3d9827f3b45c3655d654bc10a2bc391943e1ec8817510f6229499",
@@ -17471,7 +17471,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-11T09:50:12Z"
+          "validUntil": "2027-03-03T18:09:30Z"
         },
         "id": "opa.v0-consumer-producer-option-at-1-20-2-from-1-17-1",
         "nextAction": "Enable the effective OPA build producer --v0-compatible mode for the declared v0-consumer scenario, or review and declare the rego.v1 import alternative; independently verify policy and bundle compatibility.",
@@ -20188,7 +20188,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
           "sources": [
             {
               "contentDigest": "sha256:629498030714922f585aa2414bce578377b3fa9dc587f001fca658ae83c42a9a",
@@ -20208,7 +20208,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-11T09:50:12Z"
+          "validUntil": "2027-03-03T18:09:30Z"
         },
         "id": "prometheus.scrape-classic-histograms.target-config.3-11-3-to-3-14-0",
         "nextAction": "Replace scrape_classic_histograms with always_scrape_classic_histograms in the selected scrape_config, then validate complete configuration, startup, and scraping separately.",
@@ -20687,7 +20687,7 @@
           "version": "1.31.0"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-05T03:27:31Z",
           "sources": [
             {
               "id": "rook-origin-1-15-9-identity",
@@ -20707,7 +20707,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-12T09:50:12Z"
+          "validUntil": "2027-03-03T18:09:30Z"
         },
         "id": "rook.minimum-kubernetes.1-20-7-from-1-15-9",
         "nextAction": "Supply proposed Kubernetes 1.31 or newer for this exact target constraint; supported upgrade routing, CSI migration, Ceph state, chart order, and runtime behavior remain UNKNOWN.",
