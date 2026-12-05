@@ -392,7 +392,8 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 			return scanreport.Hop{}, hopDecision{}, ErrIntegrity
 		}
 		if !visitsIntermediate(r.plan, rule) {
-			result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapIntermediateNotVisited, rule.Scope.ID, r.slug, ref.From, ref.To, rule.Intermediate))
+			line, _ := lineattest.LineOf(rule.Intermediate)
+			result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapIntermediateNotVisited, rule.Scope.ID, line, r.slug))
 		}
 	}
 	// The family is decided on a hop between two exact versions only: an
