@@ -294,11 +294,11 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 	cover.evaluated = true
 	blocked, applicable := false, 0
 	overlapping := map[string]bool{}
-	// family holds every rule over the set: the only rules scan judges for
+	// overSet holds every rule over the set: the only rules scan judges for
 	// this component.
-	family := make(map[string]bool, len(r.rules))
+	overSet := make(map[string]bool, len(r.rules))
 	for _, rule := range r.rules {
-		family[rule.Scope.ID] = true
+		overSet[rule.Scope.ID] = true
 	}
 	// applicableIDs are the verdict rules that overlap the hop; decided
 	// those that the hop's claim decided (PASS or BLOCKED) while covering
@@ -369,7 +369,7 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 	// component (its gap names check cncf), so their claims are neither
 	// reported nor an integrity fault.
 	for id, claim := range claims {
-		if (claim.Status == "PASS" || claim.Status == "BLOCKED") && family[id] && !overlapping[id] {
+		if (claim.Status == "PASS" || claim.Status == "BLOCKED") && overSet[id] && !overlapping[id] {
 			return scanreport.Hop{}, hopDecision{}, ErrIntegrity
 		}
 	}

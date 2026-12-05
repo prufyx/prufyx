@@ -6,7 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
+	"github.com/prufyx/prufyx/cli/internal/cncfprepare"
+	"github.com/prufyx/prufyx/cli/internal/intake"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 	"github.com/prufyx/prufyx/cli/internal/scanrun"
 )
@@ -18,28 +22,56 @@ import (
 // stops on 1.17, which satisfies that rule, and must be reported exactly like
 // the route of a pair the rule does not name.
 func TestCustomResourceRouteIgnoresClaimsOfRulesItDoesNotJudge(t *testing.T) {
+	const (
+		ruleID       = "velero.intermediate-1-17.1-18"
+		from, to     = "1.16.2", "1.18.0"
+		controlTo    = "1.18.1"
+		nowText      = "2026-12-05T00:00:00Z"
+		manifestText = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: sample\n  namespace: default\n"
+	)
 	knowledge, err := scanrun.LoadEmbedded()
 	if err != nil {
 		t.Fatal(err)
 	}
-	shipped := false
-	for _, rule := range knowledge.Rules("velero") {
-		shipped = shipped || rule.Scope.ID == "velero.intermediate-1-17.1-18"
-	}
-	if !shipped {
-		t.Skip("the embedded knowledge holds no rule for the reviewed Velero pair")
-	}
 	manifest := filepath.Join(t.TempDir(), "rendered.yaml")
-	content := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: sample\n  namespace: default\n"
-	if err := os.WriteFile(manifest, []byte(content), 0o600); err != nil {
+	if err := os.WriteFile(manifest, []byte(manifestText), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
+	// The scan has a decided claim to ignore only while the knowledge decides
+	// that rule for the reviewed pair: its evidence is current at the pinned
+	// time and the rule still names the pair. Otherwise this test would pass
+	// without proving anything, so it skips.
+	now, err := time.Parse(time.RFC3339, nowText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace, err := intake.Open([]string{manifest}, intake.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepared, err := cncfprepare.PrepareCustomResourceVersions(workspace, "velero", from, to, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	evaluation, err := knowledge.Evaluate(cncfcheck.DefaultTrustPolicy(), "velero", []string{prepared.Fact}, prepared.Prepared.CanonicalInputJSON, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decided := false
+	for _, claim := range evaluation.Claims {
+		decided = decided || (claim.RuleID == ruleID && claim.Status == "BLOCKED")
+	}
+	if !decided {
+		t.Skip("the embedded knowledge does not decide " + ruleID + " for velero " + from + " -> " + to + " at " + nowText)
+	}
+
 	scan := func(from, to string) scanrun.Result {
 		t.Helper()
 		request, err := scanrun.ParseArgs([]string{manifest,
 			"--from", "velero=" + from, "--to", "velero=" + to,
 			"--distribution", "official_upstream", "--resource-scope-complete", "--target-api-apply-required",
-			"--now", "2026-12-05T00:00:00Z"})
+			"--now", nowText})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -60,27 +92,27 @@ func TestCustomResourceRouteIgnoresClaimsOfRulesItDoesNotJudge(t *testing.T) {
 		return from, statuses
 	}
 
-	reviewed := scan("1.16.2", "1.18.0")
-	control := scan("1.16.2", "1.18.1")
+	reviewed := scan(from, to)
+	control := scan(from, controlTo)
 	if reviewed.Exit != scanreport.ExitUnknown || reviewed.Report.Verdict != scanreport.VerdictUnknown {
 		t.Fatalf("the reviewed pair: exit %d, verdict %s; want an undecided scan", reviewed.Exit, reviewed.Report.Verdict)
 	}
-	reviewedFrom, reviewedStatuses := route(reviewed)
-	controlFrom, controlStatuses := route(control)
-	if len(reviewedFrom) == 0 || len(reviewedFrom) != len(controlFrom) {
-		t.Fatalf("the reviewed pair plans %v, the control pair %v", reviewedFrom, controlFrom)
+	reviewedHops, reviewedStatuses := route(reviewed)
+	controlHops, controlStatuses := route(control)
+	if len(reviewedHops) == 0 || len(reviewedHops) != len(controlHops) {
+		t.Fatalf("the reviewed pair plans %v, the control pair %v", reviewedHops, controlHops)
 	}
-	for i := range reviewedFrom {
-		// The last hop ends at the target, so the two routes differ there only.
-		if i < len(reviewedFrom)-1 && (reviewedFrom[i] != controlFrom[i] || reviewedStatuses[i] != controlStatuses[i]) {
-			t.Fatalf("hop %d differs: %s (%s) and %s (%s)", i+1, reviewedFrom[i], reviewedStatuses[i], controlFrom[i], controlStatuses[i])
+	for i := range reviewedHops {
+		// The two routes differ only in where the last hop ends.
+		if i < len(reviewedHops)-1 && (reviewedHops[i] != controlHops[i] || reviewedStatuses[i] != controlStatuses[i]) {
+			t.Fatalf("hop %d differs: %s (%s) and %s (%s)", i+1, reviewedHops[i], reviewedStatuses[i], controlHops[i], controlStatuses[i])
 		}
 	}
-	if reviewedStatuses[len(reviewedStatuses)-1] != controlStatuses[len(controlStatuses)-1] {
-		t.Fatalf("last hop status %s, the control pair's %s", reviewedStatuses[len(reviewedStatuses)-1], controlStatuses[len(controlStatuses)-1])
+	if last := len(reviewedStatuses) - 1; reviewedStatuses[last] != controlStatuses[last] {
+		t.Fatalf("last hop status %s, the control pair's %s", reviewedStatuses[last], controlStatuses[last])
 	}
 	for _, finding := range reviewed.Report.Findings {
-		if finding.RuleID == "velero.intermediate-1-17.1-18" {
+		if finding.RuleID == ruleID {
 			t.Fatalf("the route stops on 1.17, which satisfies the rule; it is not a finding: %+v", finding)
 		}
 	}
