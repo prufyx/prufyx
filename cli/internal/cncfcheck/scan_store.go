@@ -21,9 +21,10 @@ import (
 // envelopes, admitted by the same checks as the embedded pack. The embedded
 // pack contributes nothing but the compiled catalog and fact registry that
 // every external envelope is admitted against: a project or component that
-// was not opened has no rule, no review and no policy. Two things of the
-// embedded pack bind the result: its removal-crossing rules and its
-// withdrawals (storeSelectionPack).
+// was not opened has no rule, no review and no policy. Three things of the
+// embedded knowledge bind the result: its removal-crossing rules and its rule
+// withdrawals (storeSelectionPack), and its line review withdrawals
+// (storeAttestations).
 func NewStoreScanKnowledge(bundles map[string]ExternalBundle) (*ScanKnowledge, error) {
 	if len(bundles) == 0 {
 		return nil, ErrInvalid
@@ -48,7 +49,7 @@ func NewStoreScanKnowledge(bundles map[string]ExternalBundle) (*ScanKnowledge, e
 		}
 		selected := bundle{landscape: base.landscape, community: base.community, priority: base.priority, pack: external.pack, registry: external.registry, packDigest: external.bundleDigest, catalogueDigest: base.catalogueDigest, external: true}
 		selected.unverifiedSemantic = external.unreadableProject != ""
-		if selected.attestations, err = admitAttestations(external.pack.LineAttestations, len(external.pack.LineAttestations) > 0, external.pack.Entries); err != nil {
+		if selected.attestations, err = storeAttestations(external.pack.LineAttestations, len(external.pack.LineAttestations) > 0, external.pack.Entries); err != nil {
 			return nil, ErrIntegrity
 		}
 		if selected.pathPolicies, err = admitPathPolicies(external.pack.PathPolicies, len(external.pack.PathPolicies) > 0, base.landscape.Projects); err != nil {

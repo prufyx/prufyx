@@ -225,13 +225,14 @@ no directory at that path; the directory must be private to its owner (mode
 - Expired, not yet valid and withdrawn rules in the database behave exactly
   like built-in ones (`EVIDENCE_EXPIRED`). `--require-basis` applies to the
   database's rules and records as it does to the built-in ones.
-- The knowledge database format does not carry line reviews, upgrade-path
-  policies or reviewed served-API lists yet, so the related gaps
-  (`LINE_NOT_ATTESTED`, `NO_REVIEWED_PATH_POLICY`, `API_VERSION_NOT_REVIEWED`)
-  are named exactly as with the built-in knowledge, except that the built-in
-  knowledge attests nine Kubernetes lines as having no served-API removal
-  (see [line-attestations.md](line-attestations.md)); a database cannot. A database that carried such records would be
-  refused when it is imported.
+- Line reviews, upgrade-path policies and reviewed served-API lists come only
+  from the database's own records (see
+  [line-attestations.md](line-attestations.md)); the built-in ones are not
+  added. Where the database has none, the related gaps (`LINE_NOT_ATTESTED`,
+  `NO_REVIEWED_PATH_POLICY`, `API_VERSION_NOT_REVIEWED`) are named.
+- A line review that this prufyx has withdrawn is not used from a database
+  either, unless the database's review is dated after the withdrawal: the line
+  answers UNKNOWN.
 
 The report's provenance names the database: `knowledgeOrigin` is
 `external_signed_local`, `knowledgeRevision` and `knowledgeDigest` identify

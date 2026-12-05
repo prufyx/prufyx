@@ -1,3 +1,4 @@
 ### Changed
 
 - Withdrawn: the custom-resource version line reviews of 42 release lines. The current extractor no longer supports them. For these lines `prufyx scan` now answers UNKNOWN, never PASS, for custom-resource versions: cert-manager 1.17 to 1.21; chaosblade-operator 1.5; cloudnativepg 1.26 to 1.30; crossplane 2.3 and 2.4; istio 1.27 to 1.31; gateway-api 1.2, 1.3 and 1.5; longhorn 1.11 to 1.13; openkruise 1.5 to 1.9; vault-secrets-operator 1.24 and 1.25; rook 1.17; strimzi 0.50, 0.51, 1.1, 1.2 and 1.3; velero 1.14 to 1.18. The published rules are unchanged, so a version they say a release stops serving is still reported.
+- This also applies to local knowledge databases: a database that still carries one of these line reviews, dated no later than 2026-12-06T00:00:00Z, answers UNKNOWN for that line too.
