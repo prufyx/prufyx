@@ -1367,13 +1367,15 @@ func TestSearchEvaluatesEachStateOnce(t *testing.T) {
 	if len(judge.calls) == 0 {
 		t.Fatal("the judge was never called")
 	}
+	// slotTwo is the set of outcomes of the argo transition in slot 2, one
+	// entry per outcome; a state evaluated twice is reported above.
 	slotTwo := map[string]string{}
 	for key, n := range judge.calls {
 		if n != 1 {
 			t.Errorf("evaluated %d times: %q", n, key)
 		}
 		if strings.HasPrefix(key, "argo 1.0.0 2.0.0 ") && strings.Contains(key, "kubernetes=1.31.1") {
-			slotTwo[judge.results[key]] = key
+			slotTwo[judge.results[key]] = ""
 		}
 	}
 	// The same route in the same slot, two states, two outcomes: the memo

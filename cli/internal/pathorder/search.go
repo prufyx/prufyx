@@ -346,9 +346,23 @@ func (r *routeInfo) classify() {
 			// that release. A route with several hops never takes it and
 			// satisfies it; a route with one hop is that transition, so for
 			// it the rule is a hop rule of that hop.
+			//
+			// An anchor rule that does not pin its from blocks the last hop
+			// of a route with several hops wherever that hop runs, but the
+			// Judge reads it for the pair only: asked about the last hop's
+			// own transition it is UNKNOWN and the hop would be admissible.
+			// It is read from the pair where the last hop runs, like an
+			// intermediate the route does not stop on. A rule with a range
+			// stays a hop rule of the last hop: the range is declared for
+			// every transition inside it, the last hop's own one included,
+			// so the Judge reads it for that hop.
 			if rule.PinnedFrom && len(r.hops) > 1 {
 				r.satisfied = append(r.satisfied, i)
 				r.silent[i] = struct{}{}
+			} else if len(r.hops) > 1 && !r.route.Kubernetes && rule.Transition.Range == nil {
+				r.routeRules = append(r.routeRules, i)
+				r.lastRules = append(r.lastRules, i)
+				r.evaluated[i] = struct{}{}
 			} else {
 				r.hopRules[last] = append(r.hopRules[last], i)
 				r.ruleHops[i] = append(r.ruleHops[i], last)
@@ -665,8 +679,8 @@ func (s *session) refuse(rn *run, m move, k int, st State, blocked []Claim) {
 // route moving as a whole reads the hop rules of every hop and its route
 // rules at the one state. A route moving hop by hop reads the hop rules of
 // that hop; a current-side dependency binds where the first hop runs, a
-// proposed-side one and an intermediate the route does not stop on where
-// the last hop runs.
+// proposed-side one, an intermediate the route does not stop on and a
+// forbidden target that does not pin its from where the last hop runs.
 func (s *session) blocked(split []bool, m move, st State, skey string, k int) ([]Claim, error) {
 	if m.app < 0 {
 		r := s.routes[s.kube]
