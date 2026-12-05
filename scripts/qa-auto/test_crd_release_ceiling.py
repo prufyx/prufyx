@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import crd_oracle as crd
+import qa_batch_scope
 import qa_scope
 import qalib
 import test_support
@@ -315,6 +316,29 @@ class Probes(unittest.TestCase):
         self.assertFalse(any(c["error"] or c["wrongpass"] or c["mismatch"] for c in cases), cases)
 
 
+class BatchValidation(unittest.TestCase):
+    TARGET = "crd-ceiling-probe|kbind|v1.9.1|v2.0.0"
+
+    def errors(self, probe_cases):
+        contract = {"head": "a" * 40, "base": "b" * 40, "run_id": "r", "suites": ["crd", "k8s"], "projects": [],
+                    "envelopes": [{"projects": []}]}
+        scopes = {}
+        for suite, profile, targets in (("crd", qa_scope.CRD_PROFILE, [self.TARGET]),
+                                        ("k8s", qa_scope.PROFILE, ["k8s-project|x"])):
+            scope = qa_scope.declare("a" * 40, "b" * 40, "r", targets, targets, [], profile)
+            scope.update(executed=targets, state="COMPLETE")
+            scopes[suite] = scope
+        cases = [qalib.case("k8s", "x"), qalib.case("crd", "unrelated")]
+        cases += [qalib.case("crd", self.TARGET) for _ in range(probe_cases)]
+        return qa_batch_scope.validate(contract, scopes, cases, copy.deepcopy(scopes))
+
+    def test_a_required_probe_needs_exactly_one_case(self):
+        self.assertEqual(self.errors(1), [])
+        for count in (0, 2):
+            with self.subTest(count=count):
+                self.assertEqual(self.errors(count), ["SCOPE_INCOMPLETE: exact scan case missing or duplicated " + self.TARGET])
+
+
 class Accept(unittest.TestCase):
     def verdict(self, report, code=11):
         return crd.probe_verdict(code, report, "kbind", 17)
@@ -367,6 +391,46 @@ class Accept(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(self.mutated(change)[:3], (False, True, False))
         self.assertEqual(self.verdict(real(), code=10)[:3], (False, True, False))
+
+    def test_an_applied_resource_or_a_jump_asking_for_attention_is_a_mismatch(self):
+        def resource(r):
+            return r["customResources"][3]
+        changes = {
+            "evaluated with a verdict": lambda r: resource(r).update(status="EVALUATED", verdict="NO_FINDING"),
+            "evaluated": lambda r: resource(r).update(status="EVALUATED"),
+            "verdict": lambda r: resource(r).update(verdict="NO_FINDING"),
+            "jump": lambda r: r["paths"][0]["jump"].update(status="ATTENTION"),
+            "jump hop": lambda r: r["paths"][0]["jump"]["hops"][1].update(status="ATTENTION"),
+        }
+        for name, change in changes.items():
+            with self.subTest(name):
+                self.assertEqual(self.mutated(change), (False, True, False, "BLOCK_CLAIM"))
+
+    def test_resources_and_jump_must_be_wholly_undecided(self):
+        def jump(r):
+            return r["paths"][0]["jump"]
+        changes = [
+            ("RESOURCES", lambda r: r.pop("customResources")),
+            ("RESOURCES", lambda r: r.update(customResources=None)),
+            ("RESOURCES", lambda r: r.update(customResources={})),
+            ("RESOURCES", lambda r: r["customResources"].append("x")),
+            ("RESOURCES", lambda r: r["customResources"][0].pop("status")),
+            ("RESOURCES", lambda r: r["customResources"][0].update(status="OTHER")),
+            ("JUMP", lambda r: r["paths"][0].update(jump=None)),
+            ("JUMP", lambda r: r["paths"][0].update(jump=[])),
+            ("JUMP", lambda r: jump(r).pop("status")),
+            ("JUMP", lambda r: jump(r).update(status="OTHER")),
+            ("JUMP", lambda r: jump(r).pop("decidedBy")),
+            ("JUMP", lambda r: jump(r).update(decidedBy=[1])),
+            ("JUMP", lambda r: jump(r).update(decidedBy=None)),
+            ("JUMP", lambda r: jump(r).pop("hops")),
+            ("JUMP", lambda r: jump(r)["hops"].append("x")),
+            ("JUMP", lambda r: jump(r)["hops"][0].update(status="OTHER")),
+        ]
+        for n, (clause, change) in enumerate(changes):
+            with self.subTest(n=n, clause=clause):
+                self.assertEqual(self.mutated(change), (False, False, True, clause))
+        self.assertEqual(self.mutated(lambda r: r["paths"][0].pop("jump")), (False, False, False, "OK"))
 
     def test_every_other_departure_is_an_error(self):
         def hop(r):
@@ -455,6 +519,19 @@ class Static(unittest.TestCase):
                 found = self.reasons(self.main_with(reviews=[review(line)]))
                 self.assertEqual(len(found), 1, found)
                 self.assertIn("line review", found[0])
+
+    def assert_refused_pack(self, pack):
+        found = self.reasons(main=pack)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("unreadable or unexpected shape", found[0])
+
+    def test_a_case_variant_member_of_an_entry_is_refused(self):
+        entry = kbind_entry()
+        entry["Rule"] = kbind_entry(to="2.0.0")["rule"]
+        self.assert_refused_pack(self.main_with([entry]))
+
+    def test_a_case_variant_member_of_a_line_review_is_refused(self):
+        self.assert_refused_pack(self.main_with(reviews=[review("1.9", Line="2.0")]))
 
     def test_unreadable_or_unexpected_shape_is_refused(self):
         def shaped(**changes):

@@ -200,6 +200,13 @@ def pack_reaching(pack, members, project, component, ceiling):
     return found
 
 
+def unique_folded_object(pairs):
+    """The product's JSON decoder matches member names without case: two keys equal under casefold() are refused."""
+    if len({key.casefold() for key, _ in pairs}) != len(pairs):
+        raise ValueError("duplicate or case-variant JSON member")
+    return dict(pairs)
+
+
 def ceiling_static(project, repo, ceiling):
     """The complete part of the ceiling check: reasons why the knowledge of the checkout under test claims something about
     a release at or above the ceiling, or cannot be shown not to. Empty only when every pack was read and is clean."""
@@ -207,7 +214,7 @@ def ceiling_static(project, repo, ceiling):
     for path, members in KNOWLEDGE_PACKS:
         try:
             with open(os.path.join(SRC, path), encoding="utf-8") as handle:
-                pack = json.load(handle, object_pairs_hook=qa_batch_scope.unique_object)
+                pack = json.load(handle, object_pairs_hook=unique_folded_object)
             reasons += [f"{path}: {x}" for x in pack_reaching(pack, members, project, "pkg:github/" + repo, ceiling)]
         except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as error:
             reasons.append(f"{path}: unreadable or unexpected shape ({type(error).__name__})")
@@ -227,6 +234,8 @@ def probe_claims(code, report):
     families = [str(f.get("status")) for h in hops for f in _objects(h.get("families"))]
     jumps = [p["jump"] for p in paths if isinstance(p.get("jump"), dict)]
     jumps = [str(j.get("status")) for j in jumps] + [str(h.get("status")) for j in jumps for h in _objects(j.get("hops"))]
+    # a rule or line review applied to a resource, or a jump asking for attention, is a claim about an unread release
+    applied = any(r.get("status") == "EVALUATED" or "verdict" in r for r in _objects(report.get("customResources")))
 
     def nonzero(key):
         return isinstance(summary.get(key), (int, float)) and summary[key] != 0
@@ -235,7 +244,7 @@ def probe_claims(code, report):
                   or any("PASS" in x for x in families + jumps))
     blocked = bool(code == 10 or "BLOCK" in str(report.get("verdict")) or report.get("findings") or nonzero("blockers")
                    or any(str(h.get("status")) in ("COVERED", "BLOCKED") for h in hops)
-                   or any("BLOCK" in x for x in families + jumps))
+                   or any("BLOCK" in x for x in families + jumps) or applied or any("ATTENTION" in x for x in jumps))
     return passed, blocked
 
 
@@ -274,6 +283,16 @@ def probe_refusal(code, report, component, requested):
             # NO_DATA is the one hop status that is not covered, blocked or partial
             if not isinstance(hop, dict) or hop.get("status") != "NO_DATA" or hop.get("families", []) != [] or "attestation" in hop:
                 return "HOP"
+        if "jump" in path:
+            jump = path["jump"]
+            if (not isinstance(jump, dict) or jump.get("status") != "UNKNOWN" or jump.get("decidedBy") != []
+                    or not isinstance(jump.get("hops"), list)
+                    or not all(isinstance(h, dict) and h.get("status") == "UNDECIDED" for h in jump["hops"])):
+                return "JUMP"
+    resources = report.get("customResources")
+    if not isinstance(resources, list) or not all(
+            isinstance(r, dict) and r.get("status") == "NOT_EVALUATED" and "verdict" not in r for r in resources):
+        return "RESOURCES"
     gaps = report.get("gaps")
     if not isinstance(gaps, list) or not all(isinstance(g, dict) for g in gaps):
         return "GAPS"
