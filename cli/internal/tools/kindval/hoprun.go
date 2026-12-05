@@ -7,7 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
+	"strings"
 	"time"
+	"unicode"
 )
 
 // HopRun is prufyx.io/kind-val-hop-run/v2: the add-on upgrade hops run on
@@ -37,6 +40,9 @@ type HopRun struct {
 	ClusterConfigDigest string `json:"clusterConfigDigest"`
 	// Nodes are the nodes of the cluster by role and ordinal, in name order.
 	Nodes []HopNode `json:"nodes"`
+	// ClusterUID is the identity of the cluster: the UID of its kube-system
+	// namespace, read once per run. A repetition needs two different ones.
+	ClusterUID string `json:"clusterUID"`
 	// RunDigest binds the file: the digest of the file with this member
 	// removed.
 	RunDigest string `json:"runDigest"`
@@ -253,6 +259,129 @@ type HopCRDRef struct {
 	Versions []string `json:"versions"`
 }
 
+// MaxClusterUID is the longest cluster identity.
+const MaxClusterUID = 64
+
+// MaxID is the longest id of a claim; a hop result and a record agree.
+const MaxID = 100
+
+// MaxVersion is the longest version string: of a server, of helm, and of a
+// chart, its version or its appVersion.
+const MaxVersion = 64
+
+// MaxTarget is the longest target of a probe.
+const MaxTarget = 300
+
+// MaxCRDName is the longest name of a definition, a DNS subdomain.
+const MaxCRDName = 253
+
+// MaxCRDVersion is the longest version of a definition.
+const MaxCRDVersion = 32
+
+var versionRef = regexp.MustCompile(`^[A-Za-z0-9._+-]{1,64}$`)
+
+var targetRef = regexp.MustCompile(`^[A-Za-z0-9/@._ -]{1,300}$`)
+
+var crdVersionRef = regexp.MustCompile(`^[A-Za-z0-9._-]{1,32}$`)
+
+// isClusterUID reports whether s can be the UID of an object: 1 to 64
+// printable ASCII characters, without space.
+func isClusterUID(s string) bool {
+	if s == "" || len(s) > MaxClusterUID {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x21 || s[i] > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
+// isFileID reports whether s is the id of a claim, of a hop result or of a
+// record: a file name of at most MaxID characters.
+func isFileID(s string) bool { return len(s) <= MaxID && fileNameRef.MatchString(s) }
+
+// isLine reports whether s is a release line, major.minor.
+func isLine(s string) bool {
+	_, _, ok := minorOf(s)
+	return ok && strings.Count(s, ".") == 1
+}
+
+// isChartVersion reports whether v is the version or the appVersion of a
+// chart as the run read it: at most MaxVersion characters without
+// whitespace. A chart the run did not read may hold none; the evaluation
+// asks for both once it was read.
+func isChartVersion(v string) bool {
+	return len(v) <= MaxVersion && strings.IndexFunc(v, unicode.IsSpace) < 0
+}
+
+// isCRDName reports whether s is the name of a definition: a DNS subdomain
+// of at most MaxCRDName characters.
+func isCRDName(s string) bool {
+	if s == "" || len(s) > MaxCRDName {
+		return false
+	}
+	for _, label := range strings.Split(s, ".") {
+		if !isLabel(label) {
+			return false
+		}
+	}
+	return true
+}
+
+// isCRDVersion reports whether v is the version of a definition: at most
+// MaxCRDVersion characters of letters, digits, '.', '_' and '-'.
+func isCRDVersion(v string) bool { return crdVersionRef.MatchString(v) }
+
+// nodeRoles reports whether roles are control-plane or worker, in order,
+// once each.
+func nodeRoles(roles []string) bool {
+	for i, role := range roles {
+		if !oneOf(role, "control-plane", "worker") || (i > 0 && roles[i-1] >= role) {
+			return false
+		}
+	}
+	return len(roles) > 0
+}
+
+// shapeProblem reports the first member of a hop result that is not of its
+// shape, or "": its id, the versions of its charts, the targets of its
+// probes and the names and versions of its definitions are bounded.
+func (h HopResult) shapeProblem() string {
+	if !isFileID(h.ID) {
+		return fmt.Sprintf("id %q is not a file name of at most %d characters", h.ID, MaxID)
+	}
+	for _, ch := range []HopChartRef{h.FromChart, h.ToChart} {
+		if !isChartVersion(ch.Version) || !isChartVersion(ch.AppVersion) {
+			return fmt.Sprintf("a chart holds a version or an appVersion that is not at most %d characters without whitespace", MaxVersion)
+		}
+	}
+	for _, p := range h.Probes {
+		if !targetRef.MatchString(p.Target) {
+			return fmt.Sprintf("the target %q of a probe is not at most %d characters of letters, digits, '/', '.', '@', '-', '_' and space", p.Target, MaxTarget)
+		}
+	}
+	for _, side := range []struct {
+		// name of the side.
+		name string
+		// list is its definitions.
+		list []HopCRDRef
+	}{{"from", h.CRDs.From}, {"to", h.CRDs.To}} {
+		for _, ref := range side.list {
+			if !isCRDName(ref.Name) {
+				return fmt.Sprintf("the definition %q of the %s side is not a DNS subdomain of at most %d characters", ref.Name, side.name, MaxCRDName)
+			}
+			for _, v := range ref.Versions {
+				if !isCRDVersion(v) {
+					return fmt.Sprintf("the version %q of the definition %s is not at most %d characters of letters, digits, '.', '_' and '-'", v, ref.Name, MaxCRDVersion)
+				}
+			}
+		}
+	}
+	return ""
+}
+
 // hopFailures are the failure codes of a hop result.
 var hopFailures = map[string]bool{ReasonToolFailed: true, ReasonUnclassifiedFailure: true, ReasonImagePullFailed: true, ReasonUnschedulable: true, ReasonOOMKilled: true, ReasonChartDigestMismatch: true, ReasonChartAppVersionMismatch: true, ReasonCleanupFailed: true}
 
@@ -321,6 +450,12 @@ func (r HopRun) validate() error {
 	if r.Line == "" || r.ServerVersion == "" || r.HelmVersion == "" {
 		return errors.New("a hop run names its line, serverVersion and helmVersion")
 	}
+	if !isLine(r.Line) {
+		return fmt.Errorf("line %q is not major.minor", r.Line)
+	}
+	if !versionRef.MatchString(r.ServerVersion) || !versionRef.MatchString(r.HelmVersion) {
+		return fmt.Errorf("serverVersion %q and helmVersion %q are at most %d characters of letters, digits, '.', '+', '-' and '_'", r.ServerVersion, r.HelmVersion, MaxVersion)
+	}
 	if _, err := time.Parse(time.RFC3339, r.TakenAt); err != nil {
 		return fmt.Errorf("takenAt %q is not RFC 3339", r.TakenAt)
 	}
@@ -330,12 +465,18 @@ func (r HopRun) validate() error {
 	if err := checkNodes(r.Nodes); err != nil {
 		return err
 	}
+	if !isClusterUID(r.ClusterUID) {
+		return errors.New("clusterUID is the identity of the cluster, the UID of its kube-system namespace: 1 to 64 printable ASCII characters without space")
+	}
 	ids := map[string]bool{}
 	for i, h := range r.Hops {
 		if h.ID == "" || ids[h.ID] {
 			return fmt.Errorf("hop %d: id %q is empty or repeated", i, h.ID)
 		}
 		ids[h.ID] = true
+		if p := h.shapeProblem(); p != "" {
+			return fmt.Errorf("hop %s: %s", h.ID, p)
+		}
 		if h.Failure != "" && !hopFailures[h.Failure] {
 			return fmt.Errorf("hop %s: failure %q is not one of the failure codes", h.ID, h.Failure)
 		}
@@ -376,6 +517,12 @@ func (r HopRun) validate() error {
 			}
 		}
 		if p := h.freeTextProblem(); p != "" {
+			return fmt.Errorf("hop %s: %s", h.ID, p)
+		}
+		// An image reference and an image ID have a validator of their own;
+		// the text redaction is not applied to them, since it would change a
+		// numeric tag.
+		if p := imagesProblem(h.Images); p != "" {
 			return fmt.Errorf("hop %s: %s", h.ID, p)
 		}
 	}

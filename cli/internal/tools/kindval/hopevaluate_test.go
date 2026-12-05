@@ -4,6 +4,8 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -190,12 +192,46 @@ func TestAddonHopDecisionPaths(t *testing.T) {
 		{"probe gave no answer", ExpectHopReady, "", nil, func(h *HopResult) { h.Probes[0].Outcome = StageError }, nil, OutcomeError, ReasonToolFailed, "", ""},
 		{"from chart without digest", ExpectHopReady, "", nil, func(h *HopResult) { h.FromChart.SHA256 = "" }, nil, OutcomeError, ReasonToolFailed, "", ""},
 		{"to chart without digest", ExpectHopReady, "", nil, func(h *HopResult) { h.ToChart.SHA256 = "" }, nil, OutcomeError, ReasonToolFailed, "", ""},
+		{"from chart without repository", ExpectHopReady, "", nil, func(h *HopResult) { h.FromChart.Repository = "" }, nil, OutcomeError, ReasonToolFailed, "", ""},
+		{"from chart without appVersion", ExpectHopReady, "", nil, func(h *HopResult) { h.FromChart.AppVersion = "" }, nil, OutcomeError, ReasonToolFailed, "", ""},
+		{"to chart without a version once the server refused", ExpectHopReady, "", nil, func(h *HopResult) {
+			h.Stages.Upgrade = StageApplyRejected
+			h.ToChart.Version = ""
+		}, nil, OutcomeError, ReasonToolFailed, "", ""},
+		{"omits the declared probe at to", ExpectHopReady, "", nil, func(h *HopResult) { h.Probes = nil }, nil, OutcomeError, ReasonClaimMismatch, "", ""},
+		{"adds a probe", ExpectHopReady, "", nil, func(h *HopResult) {
+			h.Probes = append(h.Probes, HopProbeResult{Kind: ProbeReadable, When: WhenAfter, Target: "v1 Service other", Outcome: ProbeOK})
+		}, nil, OutcomeError, ReasonClaimMismatch, "", ""},
+		{"adds a seed object", ExpectHopReady, "", nil, func(h *HopResult) {
+			h.SeedObjects = append(h.SeedObjects, SeedObjectResult{API: "v1 ConfigMap", Name: "x", Outcome: "created"})
+		}, nil, OutcomeError, ReasonClaimMismatch, "", ""},
+		{"swaps two probes", ExpectHopReady, "", withProbe(fromReadable), func(h *HopResult) {
+			h.Probes[0], h.Probes[1] = h.Probes[1], h.Probes[0]
+		}, nil, OutcomeConfirmed, "", ObservedReady, ""},
 		{"pinned version", ExpectHopReady, "", pinVersion, func(h *HopResult) { h.ToChart.Version = "2.0.1" }, nil, OutcomeError, ReasonChartDigestMismatch, "", ""},
 		{"pinned digest", ExpectHopReady, "", pinDigest, func(h *HopResult) { h.ToChart.SHA256 = testDigest("e") }, nil, OutcomeError, ReasonChartDigestMismatch, "", ""},
 		{"appVersion differs", ExpectHopReady, "", nil, func(h *HopResult) { h.ToChart.AppVersion = "2.0.1" }, nil, OutcomeError, ReasonChartAppVersionMismatch, "", ""},
 		{"appVersion with a v", ExpectHopReady, "", nil, func(h *HopResult) { h.ToChart.AppVersion = "v2.0.0" }, nil, OutcomeConfirmed, "", ObservedReady, ""},
 		{"from not installed", ExpectHopReady, "", nil, setStage("install", StageHelmRejected), nil, OutcomeUndetermined, ReasonFromNotInstalled, "", ""},
 		{"install skipped", ExpectHopReady, "", nil, setStage("install", StageSkipped), nil, OutcomeUndetermined, ReasonFromNotInstalled, "", ""},
+		{"upgrade skipped, stated at to", ExpectHopReady, "", nil, func(h *HopResult) {
+			setStage("upgrade", StageSkipped)(h)
+			crashLooping(h)
+			h.ToChart = HopChartRef{}
+		}, nil, OutcomeError, ReasonToolFailed, "", ""},
+		{"upgrade skipped, nothing stated at to", ExpectHopReady, "", nil, func(h *HopResult) {
+			h.Stages = HopStages{Install: StageHelmRejected, Ready: StageSkipped, Seed: StageSkipped, Upgrade: StageSkipped, After: StageSkipped}
+			skipToProbes(h)
+			h.ToChart = HopChartRef{}
+		}, nil, OutcomeUndetermined, ReasonFromNotInstalled, "", ""},
+		{"upgrade skipped, a to probe answered", ExpectHopReady, "", nil, func(h *HopResult) {
+			h.Stages, h.ToChart = HopStages{Install: StageInstalled, Ready: StageReady, Seed: StageAccepted, Upgrade: StageSkipped, After: StageSkipped}, HopChartRef{}
+			for i := range h.Probes {
+				if h.Probes[i].When != WhenAfter {
+					h.Probes[i].Outcome = StageSkipped
+				}
+			}
+		}, nil, OutcomeError, ReasonToolFailed, "", ""},
 		{"from not ready", ExpectHopReady, "", nil, setStage("ready", StageNotReady), nil, OutcomeUndetermined, ReasonFromNotReady, "", ""},
 		{"from seed rejected", ExpectHopReady, "", nil, setStage("seed", StageRejected), nil, OutcomeUndetermined, ReasonFromSeedRejected, "", ""},
 		{"from probe rejected", ExpectHopReady, "", withProbe(fromReadable), func(h *HopResult) { h.Probes[1].Outcome = ProbeRejected }, nil, OutcomeUndetermined, ReasonFromProbeFailed, "", ""},
@@ -256,8 +292,9 @@ func TestAddonHopDecisionPaths(t *testing.T) {
 		seen[tc.reason] = true
 	}
 	// The run itself is tested apart: a stale run and a digest that does not
-	// match the file (TestHopRunItself).
-	seen[ReasonRunStale], seen[ReasonRunDigestMismatch] = true, true
+	// match the file (TestHopRunItself), a run taken in the future
+	// (TestStaleAndFutureRunsAreDroppedFirst).
+	seen[ReasonRunStale], seen[ReasonRunInFuture], seen[ReasonRunDigestMismatch] = true, true, true
 	for reason := range hopReasons {
 		if !seen[reason] {
 			t.Errorf("no fixture reaches reason %s", reason)
@@ -300,6 +337,439 @@ func notReadyResult(c Claim) HopResult {
 	h := hopReady(c)
 	notReadyOnce(&h)
 	return h
+}
+
+// A repetition needs two clusters: two run files with one cluster identity,
+// however far apart they were taken, are one cluster.
+func TestRepetitionNeedsTwoClusterIdentities(t *testing.T) {
+	claim := hopClaim("example.hop", ExpectHopReady, "")
+	first := hopRunOnAt("1.32", "2026-12-05T13:00:00Z", append(hopControlResults(), notReadyResult(claim))...)
+	second := hopRunOnAt("1.33", "2026-12-05T13:30:00Z", append(hopControlResults(), notReadyResult(claim))...)
+	same := second
+	same.ClusterUID = first.ClusterUID
+	same = sealedRun(same)
+	if same.RunDigest == first.RunDigest {
+		t.Fatal("the two run files have one digest")
+	}
+	if got := outcomes(evalHop(t, claim, Runs{Hops: []HopRun{first, same}}))[claim.ID]; got.Reason != ReasonPossibleTiming || !strings.Contains(got.Detail, "one cluster") {
+		t.Errorf("one cluster twice repeated: %+v", got)
+	}
+	if got := outcomes(evalHop(t, claim, Runs{Hops: []HopRun{first, second}}))[claim.ID]; got.Outcome != OutcomeRefuted || got.Reason != ReasonRepeated {
+		t.Errorf("two clusters did not repeat: %+v", got)
+	}
+}
+
+// A stale or a future run is dropped before anything else is read. A fresh
+// result decides the claim as if the others did not exist; run-stale or
+// run-in-future is returned, as an error, only when no fresh result is left,
+// and then the run taken earliest names the reason. A run lies in the future
+// beyond a clock skew of 5 minutes. The node image and the digests of a
+// dropped run are still checked first: a result that fails them is an error
+// at once. With the controls of a v4 file a dropped run contributes nothing
+// to them either: they are judged on the fresh runs alone.
+func TestStaleAndFutureRunsAreDroppedFirst(t *testing.T) {
+	claim := hopClaim("example.hop", ExpectHopReady, "")
+	decide := func(runs Runs) ClaimResult {
+		return newEvaluator(runs, Provenance{}, &Results{Schema: ResultsSchemaV4}, []Claim{claim}, hopNow).evaluate(claim)
+	}
+	on := func(line, takenAt string, h HopResult) HopRun { return hopRunOnAt(line, takenAt, h) }
+	fresh := on("1.32", "2026-12-05T13:00:00Z", hopReady(claim))
+	stale := on("1.32", "2026-11-01T13:00:00Z", hopReady(claim))
+	future := on("1.32", "2026-12-05T15:00:00Z", hopReady(claim))
+	// One result alone: stale, then in the future.
+	if got := decide(Runs{Hops: []HopRun{stale}}); got.Outcome != OutcomeError || got.Reason != ReasonRunStale || !strings.Contains(got.Detail, "taken at 2026-11-01T13:00:00Z") {
+		t.Errorf("stale alone: %+v", got)
+	}
+	if got := decide(Runs{Hops: []HopRun{future}}); got.Outcome != OutcomeError || got.Reason != ReasonRunInFuture || !strings.Contains(got.Detail, "taken at 2026-12-05T15:00:00Z") {
+		t.Errorf("future alone: %+v", got)
+	}
+	// A stale and a fresh result: the fresh one decides, in either order,
+	// whatever the stale one saw.
+	for _, runs := range []Runs{{Hops: []HopRun{stale, fresh}}, {Hops: []HopRun{fresh, stale}}} {
+		if got := decide(runs); got.Outcome != OutcomeConfirmed || got.Reason != "" || strings.Contains(got.Detail, "2026-11-01") {
+			t.Errorf("stale and fresh: %+v", got)
+		}
+	}
+	unready := on("1.32", "2026-12-05T13:00:00Z", notReadyResult(claim))
+	for _, runs := range []Runs{{Hops: []HopRun{stale, unready}}, {Hops: []HopRun{unready, stale}}} {
+		if got := decide(runs); got.Outcome != OutcomeUndetermined || got.Reason != ReasonPossibleTiming || !strings.Contains(got.Detail, "on line 1.32: not ready at to in the budget on one cluster") {
+			t.Errorf("stale and fresh, the fresh one not ready: %+v", got)
+		}
+	}
+	// A future and a fresh result: the fresh one decides.
+	for _, runs := range []Runs{{Hops: []HopRun{future, unready}}, {Hops: []HopRun{unready, future}}} {
+		if got := decide(runs); got.Outcome != OutcomeUndetermined || got.Reason != ReasonPossibleTiming || !strings.Contains(got.Detail, "one cluster") {
+			t.Errorf("future and fresh: %+v", got)
+		}
+	}
+	// A future and a stale one: nothing fresh is left, and the run taken
+	// earliest, the stale one, names the reason, in either order.
+	for _, runs := range []Runs{{Hops: []HopRun{future, stale}}, {Hops: []HopRun{stale, future}}} {
+		if got := decide(runs); got.Outcome != OutcomeError || got.Reason != ReasonRunStale || !strings.Contains(got.Detail, "on line 1.32: the run was taken at 2026-11-01T13:00:00Z") {
+			t.Errorf("future and stale: %+v", got)
+		}
+	}
+	later := on("1.33", "2026-12-05T15:30:00Z", hopReady(claim))
+	if got := decide(Runs{Hops: []HopRun{later, future}}); got.Reason != ReasonRunInFuture || !strings.Contains(got.Detail, "on line 1.32: the run was taken at 2026-12-05T15:00:00Z") {
+		t.Errorf("two future runs: %+v", got)
+	}
+	// The skew edge: 4 minutes in the future is read, as is exactly 5; 6 is
+	// not.
+	for _, takenAt := range []string{"2026-12-05T14:04:00Z", "2026-12-05T14:05:00Z"} {
+		if got := decide(Runs{Hops: []HopRun{on("1.32", takenAt, hopReady(claim))}}); got.Outcome != OutcomeConfirmed || got.Reason != "" {
+			t.Errorf("taken at %s: %+v", takenAt, got)
+		}
+	}
+	if got := decide(Runs{Hops: []HopRun{on("1.32", "2026-12-05T14:06:00Z", hopReady(claim))}}); got.Reason != ReasonRunInFuture {
+		t.Errorf("six minutes in the future: %+v", got)
+	}
+	// The node image and the digests of the run file come before the drop:
+	// a stale result on an unproven node, or whose bytes changed, is an
+	// error at once, next to a fresh one.
+	unproven := stale
+	unproven.ObservedImageDigests = []string{"kindest/node@sha256:" + strings.Repeat("f", 64)}
+	if got := decide(Runs{Hops: []HopRun{unproven, fresh}}); got.Reason != ReasonImageDigestMismatch {
+		t.Errorf("a stale run on an unproven node: %+v", got)
+	}
+	edited := stale
+	edited.Hops[0].Detail = "changed after sealing"
+	if got := decide(Runs{Hops: []HopRun{edited, fresh}}); got.Reason != ReasonRunDigestMismatch {
+		t.Errorf("a stale result with changed bytes: %+v", got)
+	}
+	observation := stale
+	observation.Hops[0].ObservationDigest = testDigest("e")
+	if got := decide(Runs{Hops: []HopRun{fresh, observation}}); got.Reason != ReasonRunDigestMismatch {
+		t.Errorf("a stale result with a changed observation: %+v", got)
+	}
+	// With the controls of a v4 file, a stale or a future run contributes
+	// nothing: the controls are judged on the fresh runs alone, the fresh
+	// result decides, and the line of the dropped run holds no control of
+	// the kind, in either order of the run files.
+	staleControls := hopRunOnAt("1.32", "2026-11-01T13:00:00Z", append(hopControlResults(), hopReady(claim))...)
+	freshControls := hopRunOnAt("1.33", "2026-12-05T13:00:00Z", append(hopControlResults(), hopReady(claim))...)
+	for _, runs := range []Runs{{Hops: []HopRun{staleControls, freshControls}}, {Hops: []HopRun{freshControls, staleControls}}} {
+		res := evalHop(t, claim, runs)
+		if got := outcomes(res)[claim.ID]; got.Outcome != OutcomeConfirmed || got.Reason != "" || got.Detail != "example from 1.0.0 to 2.0.0 under profile default on line 1.33: ready after the upgrade" {
+			t.Errorf("a stale run next to a fresh one, with controls: %+v", got)
+		}
+		if s, ok := summaryOf(res, KindAddonHop, "1.32"); !ok || s.State != ControlStateAbsent {
+			t.Errorf("the line of the stale run holds a control: %+v", s)
+		}
+		if s, ok := summaryOf(res, KindAddonHop, "1.33"); !ok || s.State != ControlStateOK {
+			t.Errorf("the line of the fresh run: %+v", s)
+		}
+		if _, ok := hasFinding(res, "canary-failed/addon-hop/1.32"); ok {
+			t.Error("the line of the stale run is voided")
+		}
+	}
+	// The same line: a stale run file beside a fresh one, a control of the
+	// stale one misrun, and still the fresh result decides, on the controls
+	// of the fresh run alone.
+	misrun := hopControlResults()
+	for i := range misrun {
+		if misrun[i].ID == "control.addon-hop.not-helm-rejected" {
+			misrun[i].Stages.Upgrade = StageHelmRejected
+		}
+	}
+	sameLine := Runs{Hops: []HopRun{
+		hopRunOnAt("1.32", "2026-11-01T13:00:00Z", append(misrun, notReadyResult(claim))...),
+		hopRunOnAt("1.32", "2026-12-05T13:00:00Z", append(hopControlResults(), hopReady(claim))...),
+	}}
+	res := evalHop(t, claim, sameLine)
+	if got := outcomes(res)[claim.ID]; got.Outcome != OutcomeConfirmed || got.Reason != "" || got.Detail != "example from 1.0.0 to 2.0.0 under profile default on line 1.32: ready after the upgrade" {
+		t.Errorf("a stale run beside a fresh one on the same line: %+v", got)
+	}
+	if s, ok := summaryOf(res, KindAddonHop, "1.32"); !ok || s.State != ControlStateOK {
+		t.Errorf("the line of both runs: %+v", s)
+	}
+	// A claim with only stale or future results keeps its reason: the line
+	// holds no control of the kind, and nothing turns the error into
+	// canary-failed or controls-absent.
+	for _, run := range []HopRun{staleControls, hopRunOnAt("1.32", "2026-12-05T15:00:00Z", append(hopControlResults(), hopReady(claim))...)} {
+		res := evalHop(t, claim, Runs{Hops: []HopRun{run}})
+		got := outcomes(res)[claim.ID]
+		if got.Outcome != OutcomeError || (got.Reason != ReasonRunStale && got.Reason != ReasonRunInFuture) {
+			t.Errorf("a claim with only dropped results: %+v", got)
+		}
+		if s, ok := summaryOf(res, KindAddonHop, "1.32"); !ok || s.State != ControlStateAbsent {
+			t.Errorf("%s: the controls of a dropped run: %+v", got.Reason, s)
+		}
+	}
+}
+
+// The void rule covers every line that holds a result of an addon-hop claim:
+// one of their groups failed and the claim is an error with canary-failed,
+// its findings dropped and no record written, whatever the order of the run
+// files; all of them ok and the claim is decided on the results of every
+// line, so a repetition is possible; a line that holds a result but no
+// control of the kind leaves a decided claim undetermined, controls-absent.
+func TestHopVoidRuleCoversEveryLine(t *testing.T) {
+	both := hopClaim("example.both", ExpectHopReady, "")
+	one := hopClaim("example.one", ExpectHopReady, "")
+	claims := v4Claims(t, []string{"1.32", "1.33"}, both, one)
+	first := hopRunOnAt("1.32", "2026-12-05T13:00:00Z", append(hopControlResults(), hopReady(both), hopReady(one))...)
+	// On the second line the not-helm-rejected control ends at its blocker.
+	misrun := hopControlResults()
+	for i := range misrun {
+		if misrun[i].ID == "control.addon-hop.not-helm-rejected" {
+			misrun[i].Stages.Upgrade = StageHelmRejected
+		}
+	}
+	second := hopRunOnAt("1.33", "2026-12-05T13:30:00Z", append(misrun, hopReady(both))...)
+	for _, runs := range []Runs{{Hops: []HopRun{first, second}}, {Hops: []HopRun{second, first}}} {
+		res := Evaluate(claims, runs, Provenance{}, hopNow)
+		checkReasons(t, "every line", res)
+		got := outcomes(res)
+		if c := got[both.ID]; c.Outcome != OutcomeError || c.Reason != ReasonCanaryFailed || !strings.HasPrefix(c.Detail, "canary failed: control.addon-hop.not-helm-rejected (expected refuted, got confirmed); was: example from 1.0.0 to 2.0.0 under profile default on lines line 1.32 and line 1.33: ready after the upgrade") {
+			t.Errorf("a claim with a result on a voided line: %+v", c)
+		}
+		if c := got[one.ID]; c.Outcome != OutcomeConfirmed || c.Reason != "" || !strings.Contains(c.Detail, "on line 1.32: ready after the upgrade") {
+			t.Errorf("a claim of the sound line only: %+v", c)
+		}
+		if f, ok := hasFinding(res, "canary-failed/addon-hop/1.33"); !ok || f.Severity != SeverityHigh {
+			t.Errorf("finding %+v in %+v", f, res.Findings)
+		}
+		if _, ok := hasFinding(res, "canary-failed/addon-hop/1.32"); ok {
+			t.Error("the sound line is voided")
+		}
+		// No record is written for the voided claim; the claim of the sound
+		// line has one.
+		dir := filepath.Join(t.TempDir(), "records")
+		if err := writeRecords(dir, claims, res, runs, recordProvenance, hopNow); err != nil {
+			t.Fatal(err)
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil || len(entries) != 1 || entries[0].Name() != "example.one.json" {
+			t.Errorf("records %v, %v", entries, err)
+		}
+	}
+	// Both lines ok: decided on both, so two not-ready results repeat.
+	repeated := v4Claims(t, []string{"1.32", "1.33"}, both)
+	okFirst := hopRunOnAt("1.32", "2026-12-05T13:00:00Z", append(hopControlResults(), notReadyResult(both))...)
+	okSecond := hopRunOnAt("1.33", "2026-12-05T13:30:00Z", append(hopControlResults(), notReadyResult(both))...)
+	res := Evaluate(repeated, Runs{Hops: []HopRun{okFirst, okSecond}}, Provenance{}, hopNow)
+	checkReasons(t, "both ok", res)
+	if c := outcomes(res)[both.ID]; c.Outcome != OutcomeRefuted || c.Reason != ReasonRepeated || !strings.Contains(c.Detail, "on lines line 1.32 and line 1.33: not ready at to in the budget") {
+		t.Errorf("two sound lines: %+v", c)
+	}
+	// A line that holds a result but no control of the kind: a file without
+	// the hop controls leaves a decided claim undetermined, on either line.
+	without := Claims{Schema: ClaimsSchemaV4, Lines: []string{"1.32", "1.33"}, Claims: []Claim{both}}
+	res = Evaluate(without, Runs{Hops: []HopRun{hopRunOnAt("1.32", "2026-12-05T13:00:00Z", hopReady(both)), hopRunOnAt("1.33", "2026-12-05T13:30:00Z", hopReady(both))}}, Provenance{}, hopNow)
+	checkReasons(t, "no controls", res)
+	if c := outcomes(res)[both.ID]; c.Outcome != OutcomeUndetermined || c.Reason != ReasonControlsAbsent || !strings.Contains(c.Detail, "no control of kind addon-hop ran on line 1.32") || !strings.Contains(c.Detail, "no control of kind addon-hop ran on line 1.33") {
+		t.Errorf("lines without controls: %+v", c)
+	}
+}
+
+// A hop run file under a v1 or v2 runs directory is no evidence for the
+// claims of those schemas: the node image problems of hop runs are
+// registered for a v4 file only, and turn no earlier claim into an error.
+func TestHopRunsDoNotReachEarlierSchemas(t *testing.T) {
+	unproven := hopRunOn("1.32", hopReady(hopClaim("example.hop", ExpectHopReady, "")))
+	unproven.ObservedImageDigests = nil
+	runs := k8sRuns()
+	runs.Hops = []HopRun{unproven}
+	files := map[string]Claims{"v1": {Schema: ClaimsSchema, Claims: k8sPlainClaims()}}
+	files["v2"] = v2Claims(t, lines3132, k8sPlainClaims()...)
+	for name, claims := range files {
+		res := Evaluate(claims, runs, Provenance{}, time.Unix(0, 0))
+		// A v1 file carries neither reasons nor verdicts.
+		if claims.Schema != ClaimsSchema {
+			checkReasons(t, name, res)
+		}
+		for id, cr := range outcomes(res) {
+			if cr.Reason == ReasonImageDigestMismatch {
+				t.Errorf("%s: %s: %+v", name, id, cr)
+			}
+		}
+		if s, ok := summaryOf(res, KindAddonHop, "1.32"); ok {
+			t.Errorf("%s: a hop control group in the totals: %+v", name, s)
+		}
+	}
+	// The same runs under a v4 file register them.
+	for schema, want := range map[string]int{ResultsSchema: 0, ResultsSchemaV2: 0, ResultsSchemaV4: 1} {
+		if ev := newEvaluator(runs, Provenance{}, &Results{Schema: schema}, nil, hopNow); len(ev.imageProblem) != want {
+			t.Errorf("%s: %d image problems registered, want %d", schema, len(ev.imageProblem), want)
+		}
+	}
+}
+
+// A chart the run read is recorded whole: repository, name, version,
+// appVersion and digest. A result with only a digest where the appVersion is
+// missing gives no answer (tool-failed), never a decision. What a chart
+// holds is compared with the claim without reserve. A chart helm refused was
+// read, like one the run installed or upgraded to.
+func TestReadChartIsWhole(t *testing.T) {
+	claim := hopClaim("example.hop", ExpectHopReady, "")
+	decide := func(change func(*HopResult)) ClaimResult {
+		h := hopReady(claim)
+		change(&h)
+		return outcomes(evalHop(t, claim, oneRun(h)))[claim.ID]
+	}
+	if got := decide(func(h *HopResult) { h.FromChart = HopChartRef{SHA256: testDigest("a")} }); got.Reason != ReasonToolFailed || !strings.Contains(got.Detail, "recorded no repository of the from chart it read") {
+		t.Errorf("only a digest: %+v", got)
+	}
+	if got := decide(func(h *HopResult) { h.FromChart.AppVersion = "" }); got.Reason != ReasonToolFailed || !strings.Contains(got.Detail, "recorded no appVersion of the from chart it read") {
+		t.Errorf("no appVersion: %+v", got)
+	}
+	// The from chart once the install failed, the to chart once the release
+	// did not become ready at to.
+	if got := decide(func(h *HopResult) {
+		h.Stages.Install = StageFailed
+		h.FromChart.Name = ""
+	}); got.Reason != ReasonToolFailed {
+		t.Errorf("install failed without a chart name: %+v", got)
+	}
+	if got := decide(func(h *HopResult) {
+		h.Stages.Upgrade, h.Stages.After = StageFailed, StageNotReady
+		h.ToChart.Version = ""
+	}); got.Reason != ReasonToolFailed {
+		t.Errorf("upgrade failed without a chart version: %+v", got)
+	}
+	// A chart with nothing recorded was not read: nothing of it is compared.
+	// So a hop the run never attempted (every stage skipped, every probe at to
+	// skipped, a failure the tool names) is that failure, not a claim mismatch.
+	if got := decide(func(h *HopResult) {
+		h.Stages = HopStages{Install: StageSkipped, Ready: StageSkipped, Seed: StageSkipped, Upgrade: StageSkipped, After: StageSkipped}
+		skipToProbes(h)
+		h.FromChart, h.ToChart, h.Failure = HopChartRef{}, HopChartRef{}, ReasonToolFailed
+	}); got.Reason != ReasonToolFailed || !strings.Contains(got.Detail, "the run failed (tool-failed)") {
+		t.Errorf("a hop the run never attempted: %+v", got)
+	}
+	// A chart helm refused was read: helm refused it once it had the chart.
+	// The to chart of an upgrade helm refused, and the from chart of an
+	// install helm refused, are recorded whole, or the result is no answer,
+	// never a decision on a chart nobody names.
+	for name, change := range map[string]func(*HopResult){
+		"to chart, upgrade helm refused": func(h *HopResult) {
+			h.Stages.Upgrade = StageHelmRejected
+			h.ToChart = HopChartRef{}
+		},
+		"from chart, install helm refused": func(h *HopResult) {
+			h.Stages.Install = StageHelmRejected
+			h.FromChart = HopChartRef{}
+		},
+	} {
+		if got := decide(change); got.Reason != ReasonToolFailed || !strings.Contains(got.Detail, "recorded no repository of the") || !strings.Contains(got.Detail, "chart it read") {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	// A chart with any member recorded was read: it is recorded whole, also
+	// when helm refused before the install or the upgrade.
+	if got := decide(func(h *HopResult) {
+		h.Stages.Upgrade = StageHelmRejected
+		h.ToChart.AppVersion = ""
+	}); got.Reason != ReasonToolFailed || !strings.Contains(got.Detail, "recorded no appVersion of the to chart it read") {
+		t.Errorf("a to chart without appVersion: %+v", got)
+	}
+	if got := decide(func(h *HopResult) {
+		h.Stages.Install = StageHelmRejected
+		h.FromChart = HopChartRef{SHA256: testDigest("a")}
+	}); got.Reason != ReasonToolFailed || !strings.Contains(got.Detail, "recorded no repository of the from chart it read") {
+		t.Errorf("a from chart helm refused, with only a digest: %+v", got)
+	}
+}
+
+// A chart helm refused was read: helm names the chart it refused, so the run
+// records it whole or the result is no answer, whatever the claim expects.
+// With whole charts a helm-rejected upgrade decides as before, as claimed
+// blocked and as claimed ready, and a record is written for each; with a to
+// chart nothing is recorded of, the claim is tool-failed and writes none.
+func TestHelmRejectedReadsTheChart(t *testing.T) {
+	refused := func(c Claim) HopResult {
+		h := hopReady(c)
+		h.Stages.Upgrade = StageHelmRejected
+		return h
+	}
+	for _, tc := range []struct {
+		// claim of the row.
+		claim Claim
+		// outcome and reason it decides.
+		outcome, reason string
+	}{{hopClaim("example.ready", ExpectHopReady, ""), OutcomeRefuted, BlockerHelmRejected}, {hopClaim("example.blocked", ExpectHopBlocked, BlockerHelmRejected), OutcomeConfirmed, ""}} {
+		claims := v4Claims(t, []string{"1.32"}, tc.claim)
+		runs := oneRun(refused(tc.claim))
+		res := evalHop(t, tc.claim, runs)
+		if got := outcomes(res)[tc.claim.ID]; got.Outcome != tc.outcome || got.Reason != tc.reason || got.Observed != BlockerHelmRejected {
+			t.Errorf("%s: %+v", tc.claim.ID, got)
+		}
+		dir := filepath.Join(t.TempDir(), "records")
+		if err := writeRecords(dir, claims, res, runs, recordProvenance, hopNow); err != nil {
+			t.Fatal(err)
+		}
+		if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 || entries[0].Name() != tc.claim.ID+".json" {
+			t.Errorf("%s: records %v, %v", tc.claim.ID, entries, err)
+		}
+	}
+	// A to chart nothing is recorded of: no answer, and no record.
+	claim := hopClaim("example.ready", ExpectHopReady, "")
+	claims := v4Claims(t, []string{"1.32"}, claim)
+	unread := refused(claim)
+	unread.ToChart = HopChartRef{}
+	runs := oneRun(unread)
+	res := evalHop(t, claim, runs)
+	if got := outcomes(res)[claim.ID]; got.Outcome != OutcomeError || got.Reason != ReasonToolFailed || !strings.Contains(got.Detail, "recorded no repository of the to chart it read") {
+		t.Errorf("an unread to chart helm refused: %+v", got)
+	}
+	dir := filepath.Join(t.TempDir(), "records")
+	if err := writeRecords(dir, claims, res, runs, recordProvenance, hopNow); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Errorf("records for a result that is no answer: %v, %v", entries, err)
+	}
+}
+
+// A result holds exactly the entries the claim declares, in any order: one
+// seed object per before-seed with the same api and name, one create-after
+// probe per after-seed, and one probe per probe of the claim with the
+// claim's kind, when and target. One lacking or added is a claim mismatch.
+func TestResultCorrespondsToTheClaim(t *testing.T) {
+	claim := hopClaim("example.hop", ExpectHopReady, "")
+	claim.Subject.Seed = []json.RawMessage{
+		json.RawMessage(`{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"x","namespace":"elsewhere"}}`),
+		json.RawMessage(`{"apiVersion":"v1","kind":"ConfigMap","after":true,"metadata":{"name":"y"}}`),
+	}
+	claim.Subject.Probes = append(claim.Subject.Probes, HopProbe{Probe: ProbeWritable, APIVersion: "v1", Kind: "ConfigMap", Name: "x", Namespace: "elsewhere"})
+	decide := func(change func(*HopResult)) ClaimResult {
+		h := hopReady(claim)
+		change(&h)
+		return outcomes(evalHop(t, claim, oneRun(h)))[claim.ID]
+	}
+	if got := decide(func(*HopResult) {}); got.Outcome != OutcomeConfirmed || got.Reason != "" {
+		t.Errorf("as declared: %+v", got)
+	}
+	// The order of the entries does not count: the result lists the
+	// create-after probe of the after-seed first, then the two probes of
+	// the claim.
+	if got := decide(func(h *HopResult) { h.Probes[1], h.Probes[2] = h.Probes[2], h.Probes[1] }); got.Outcome != OutcomeConfirmed {
+		t.Errorf("two probes swapped: %+v", got)
+	}
+	for _, tc := range []struct {
+		// name of the case.
+		name string
+		// change breaks the correspondence.
+		change func(*HopResult)
+		// want is in the detail.
+		want string
+	}{
+		{"omits a declared probe at to", func(h *HopResult) { h.Probes = append(h.Probes[:1], h.Probes[2:]...) }, "lacks the probe readable after v1 Service example of the claim"},
+		{"omits the writable probe", func(h *HopResult) { h.Probes = h.Probes[:2] }, "lacks the probe writable after v1 ConfigMap elsewhere/x of the claim"},
+		{"omits the entry of an after-seed", func(h *HopResult) { h.Probes = h.Probes[1:] }, "lacks the probe create-after after v1 ConfigMap y of the claim"},
+		{"adds a probe", func(h *HopResult) {
+			h.Probes = append(h.Probes, HopProbeResult{Kind: ProbeReadable, When: WhenAfter, Target: "v1 Service other", Outcome: ProbeOK})
+		}, "adds a probe the claim does not declare: readable after v1 Service other"},
+		{"omits a seed object", func(h *HopResult) { h.SeedObjects = nil }, "lacks the seed object v1 ConfigMap x of the claim"},
+		{"names another seed object", func(h *HopResult) { h.SeedObjects[0].Name = "z" }, "lacks the seed object v1 ConfigMap x of the claim"},
+		{"adds a seed object", func(h *HopResult) {
+			h.SeedObjects = append(h.SeedObjects, SeedObjectResult{API: "v1 ConfigMap", Name: "z", Outcome: "created"})
+		}, "adds a seed object the claim does not declare: v1 ConfigMap z"},
+	} {
+		if got := decide(tc.change); got.Reason != ReasonClaimMismatch || !strings.Contains(got.Detail, tc.want) {
+			t.Errorf("%s: %+v", tc.name, got)
+		}
+	}
 }
 
 // The run itself: a digest that does not match the file and a run older

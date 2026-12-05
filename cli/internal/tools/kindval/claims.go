@@ -263,6 +263,12 @@ func (c Claims) validate(withControls bool) error {
 			return fmt.Errorf("claim %s: ruleId outside the subject is a member of %s claims", cl.ID, KindAddonHop)
 		}
 		s := cl.Subject
+		// The subject is the union of the members of every kind, and a kind
+		// reads only its own: a claim of another kind carries no member only
+		// an addon-hop claim has.
+		if name := hopOnlyMember(s); name != "" && cl.Kind != KindAddonHop && kindKnown(cl.Kind) {
+			return fmt.Errorf("claim %s (%s): subject.%s is a member of %s claims", cl.ID, cl.Kind, name, KindAddonHop)
+		}
 		var err error
 		switch cl.Kind {
 		case KindServedAPI:
@@ -322,6 +328,46 @@ func (c Claims) validate(withControls bool) error {
 		return c.checkControls()
 	}
 	return nil
+}
+
+// kindKnown reports whether kind is a claim kind of the tool.
+func kindKnown(kind string) bool {
+	switch kind {
+	case KindServedAPI, KindK8sRemoval, KindCRDVersion, KindCRDRemoval, KindCRDPair, KindAddonRule, KindCRDField, KindAddonHop:
+		return true
+	}
+	return false
+}
+
+// hopOnlyMember names the first member of the subject that only an
+// addon-hop claim carries, or "". The release member in its string form is
+// one: on a claim of another kind, Release is set and ReleaseName is not.
+func hopOnlyMember(s Subject) string {
+	switch {
+	case s.Component != "":
+		return "component"
+	case s.Profile != "":
+		return "profile"
+	case s.ReleaseName != "":
+		return "release"
+	case s.Namespace != "":
+		return "namespace"
+	case len(s.Values) > 0:
+		return "values"
+	case s.TimeoutSeconds != 0:
+		return "timeoutSeconds"
+	case len(s.Predicates) > 0:
+		return "predicates"
+	case len(s.Seed) > 0:
+		return "seed"
+	case len(s.Probes) > 0:
+		return "probes"
+	case s.SourceCommit != nil:
+		return "sourceCommit"
+	case s.Blocker != "":
+		return "blocker"
+	}
+	return ""
 }
 
 // validateField checks the subject of a crd-field claim. The value is

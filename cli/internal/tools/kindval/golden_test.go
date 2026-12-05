@@ -120,8 +120,9 @@ func goldenV2Claims(t *testing.T) Claims {
 	return v2Claims(t, []string{"1.32"}, plain...)
 }
 
-// goldenV2Summary is the summary of the v2 golden results
-// (summary-v2.golden.md).
+// goldenV2Summary is the summary of the v2 golden results, kept here as a
+// constant: no summary file stands under testdata. It is compared once the
+// results golden matches.
 const goldenV2Summary = `# KIND-VAL results
 
 Generated 1970-01-01T00:00:00Z; prufyx abc.
@@ -184,7 +185,7 @@ func goldenV4(t *testing.T) (Claims, Runs) {
 	stopped.Stages.After = StageNotReady
 	stopped.Detail = "deployment/example: 0 of 1 replicas ready"
 	stopped.Unready = []UnreadyWorkload{{Workload: "Deployment/example", Container: "example", Reason: "CrashLoopBackOff", ExitCode: 1, Terminations: 3, RestartsAgree: true, Message: "Back-off restarting failed container"}}
-	stopped.Images = HopImages{From: []HopImage{{Image: "example:1.0.0", ImageID: "example@sha256:" + strings.Repeat("c", 64)}}, To: []HopImage{{Image: "example:2.0.0", ImageID: "example@sha256:" + strings.Repeat("d", 64)}}}
+	stopped.Images = HopImages{From: []HopImage{{Image: "example:1.0.0", ImageID: "sha256:" + strings.Repeat("c", 64)}}, To: []HopImage{{Image: "example:2.0.0", ImageID: "sha256:" + strings.Repeat("d", 64)}}}
 	stopped.CRDs.Removed = []string{"gadgets.example.io v1beta1"}
 	for i := range stopped.Probes {
 		stopped.Probes[i].Outcome = StageSkipped
@@ -196,8 +197,9 @@ func goldenV4(t *testing.T) (Claims, Runs) {
 // carry: a development build without a revision, and well-formed digests.
 var goldenV4Provenance = Provenance{Prufyx: Binary{SHA256: testDigest("1")}, LogDigest: testDigest("2"), ClaimsDigest: testDigest("3")}
 
-// goldenV4Summary is the summary of the v4 golden results
-// (summary-v4.golden.md).
+// goldenV4Summary is the summary of the v4 golden results, kept here as a
+// constant: no summary file stands under testdata. It is compared once the
+// results golden matches.
 const goldenV4Summary = `# KIND-VAL results
 
 Generated 2026-12-05T14:00:00Z; prufyx (commit not given).

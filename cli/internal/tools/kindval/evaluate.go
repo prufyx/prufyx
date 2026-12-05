@@ -105,12 +105,17 @@ func runLines(runs Runs) []string {
 // res.
 func newEvaluator(runs Runs, prov Provenance, res *Results, claims []Claim, now time.Time) *evaluator {
 	ev := &evaluator{runs: runs, prov: prov, res: res, sets: map[string]map[string]bool{}, cases: map[string]map[string]VerdictCase{}, pairs: map[string]CRDPairResult{}, pairImage: map[string]string{}, singles: map[string]CRDReleaseResult{}, singleImg: map[string]string{}, fields: map[string]CRDFieldResult{}, fieldImg: map[string]string{}, imageProblem: map[string]string{}}
-	for _, run := range runs.Hops {
-		ev.checkImage(run.Image, run.ObservedImageDigests)
+	ev.v4 = res.Schema == ResultsSchemaV4
+	// The node image problems of hop runs are registered for a v4 file only:
+	// a hop run file under a v1 or v2 runs directory is no evidence for the
+	// claims of those schemas, and must not turn them into errors.
+	if ev.v4 {
+		for _, run := range runs.Hops {
+			ev.checkImage(run.Image, run.ObservedImageDigests)
+		}
 	}
 	ev.hops = flatHops(hopResults(runs))
 	ev.now = now
-	ev.v4 = res.Schema == ResultsSchemaV4
 	for line, s := range runs.Snapshots {
 		ev.sets[line] = servedSet(s)
 	}
@@ -257,10 +262,24 @@ func Evaluate(claims Claims, runs Runs, prov Provenance, now time.Time) Results 
 	return *res
 }
 
+// freshHops are the results of the claim in the runs that may be evaluated.
+// A stale or a future run contributes nothing, to the controls of its line
+// as little as to the decision of the claim (see applyControls).
+func (e *evaluator) freshHops(id string) []hopRef {
+	var fresh []hopRef
+	for _, ref := range e.hops[id] {
+		if reason, _ := runFreshness(ref.run, e.now); reason == "" {
+			fresh = append(fresh, ref)
+		}
+	}
+	return fresh
+}
+
 // groupKey is the control group of a claim: its kind and the line it is
 // decided on (the custom-resource kinds are decided on one line: ""). An
-// addon-hop claim is decided on the line of the hop run that holds its
-// result: "" when no run does.
+// addon-hop claim is decided on the results of every line that holds a fresh
+// one and depends on each of these groups (see applyControls); its key names
+// the line of its first fresh result, "" when no fresh run holds one.
 func (e *evaluator) groupKey(c Claim) (kind, line string) {
 	switch c.Kind {
 	case KindServedAPI:
@@ -269,7 +288,7 @@ func (e *evaluator) groupKey(c Claim) (kind, line string) {
 		to, _ := lineSubject(c.Subject.To)
 		return c.Kind, to
 	case KindAddonHop:
-		if refs := e.hops[c.ID]; len(refs) > 0 {
+		if refs := e.freshHops(c.ID); len(refs) > 0 {
 			return c.Kind, refs[0].run.Line
 		}
 	}
@@ -305,7 +324,7 @@ type controlGroup struct {
 // evidence. A decided claim whose group has no control while its kind has
 // some is undetermined. It then sets the verdicts and the control totals.
 func applyControls(res *Results, plain, controls []Claim, runs Runs, prov Provenance, owner []int, now time.Time) {
-	cev := newEvaluator(runs, prov, &Results{}, controls, now)
+	cev := newEvaluator(runs, prov, &Results{Schema: res.Schema}, controls, now)
 	cev.serversOnly = true
 	groups := map[[2]string]*controlGroup{}
 	res.Controls = []ControlResult{}
@@ -317,9 +336,23 @@ func applyControls(res *Results, plain, controls []Claim, runs Runs, prov Proven
 		noteControl(res, groups, c, cev.evaluate(c), line)
 	}
 	// The hop controls have one id on every run: each run decides its own
-	// set, and the group is the line of the run.
+	// set, and the group is the line of the run. A stale or a future run
+	// decides nothing: its controls are not judged, and a line whose runs
+	// are all stale or future holds no control of the kind. No fresh result
+	// of a claim can be on such a line, so no claim depends on it. Only a
+	// file that holds hop controls judges any: under a v1 or v2 file a hop
+	// run is no evidence at all, and no group of the kind is summarised.
+	hopControls := false
+	for _, c := range controls {
+		hopControls = hopControls || c.Kind == KindAddonHop
+	}
+	droppedLines := map[string]bool{}
 	for _, run := range runs.Hops {
 		if len(run.Hops) == 0 {
+			continue
+		}
+		if reason, _ := runFreshness(run, now); reason != "" {
+			droppedLines[run.Line] = true
 			continue
 		}
 		runEvaluator := *cev
@@ -349,9 +382,28 @@ func applyControls(res *Results, plain, controls []Claim, runs Runs, prov Proven
 	}
 	// A claim is decided by its own group and, for a k8s-removal claim, by
 	// the served-API groups of both its lines too: it reads their snapshots
-	// and dry runs.
+	// and dry runs. An addon-hop claim is decided on the results of every
+	// line that holds a fresh one, so it depends on the group of each of
+	// them: any of them failed voids the claim, and a line without a control
+	// of the kind leaves a decided claim undetermined.
 	deps := func(c Claim) [][2]string {
 		kind, line := cev.groupKey(c)
+		if c.Kind == KindAddonHop {
+			var lines []string
+			seen := map[string]bool{}
+			for _, ref := range cev.freshHops(c.ID) {
+				if !seen[ref.run.Line] {
+					seen[ref.run.Line] = true
+					lines = append(lines, ref.run.Line)
+				}
+			}
+			sortLines(lines)
+			out := make([][2]string, 0, len(lines))
+			for _, l := range lines {
+				out = append(out, [2]string{kind, l})
+			}
+			return out
+		}
 		out := [][2]string{{kind, line}}
 		if c.Kind == KindK8sRemoval {
 			from, _ := lineSubject(c.Subject.From)
@@ -364,6 +416,13 @@ func applyControls(res *Results, plain, controls []Claim, runs Runs, prov Proven
 	withEntries := controlKindsWithEntries()
 	withEntries[KindAddonHop] = true
 	absent := map[[2]string]bool{}
+	// A control whose results were all dropped is absent on that line, where
+	// no fresh run judged one.
+	for line := range droppedLines {
+		if k := [2]string{KindAddonHop, line}; hopControls && groups[k] == nil {
+			absent[k] = true
+		}
+	}
 	voided := map[int]bool{}
 	voidedGroup := map[[2]string]bool{}
 	// failedBy is, for a canary-failed claim, the failed groups it depends on.
@@ -371,8 +430,9 @@ func applyControls(res *Results, plain, controls []Claim, runs Runs, prov Proven
 	for i := range res.Claims {
 		cr := &res.Claims[i]
 		kind, line := cev.groupKey(plain[i])
-		// An addon-hop claim no run holds a result of has no line to group
-		// by: it is undetermined (no-run) and nothing to void.
+		// An addon-hop claim no fresh run holds a result of has no line to
+		// group by: it is undetermined (no-run), or an error on its stale or
+		// future runs, and there is nothing to void.
 		if kind == KindAddonHop && line == "" {
 			continue
 		}

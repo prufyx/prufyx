@@ -115,17 +115,72 @@ var hostNameRef = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9](
 var addressRef = regexp.MustCompile(`^[0-9.]+$|^\[?[0-9a-f:]+\]?$`)
 
 // privateSuffixes end a name that is not on the public DNS.
-var privateSuffixes = []string{"local", "internal", "lan", "home", "localhost"}
+var privateSuffixes = []string{"local", "internal", "lan", "home", "localhost", "corp", "intranet", "home.arpa", "private"}
+
+// wildcardDNSServices answer for any name under them with the address its
+// labels encode, 10.0.0.1.nip.io and 10-0-0-1.sslip.io among them.
+var wildcardDNSServices = []string{"nip.io", "sslip.io", "traefik.me", "localtest.me", "lvh.me", "vcap.me", "local.gd", "ip.oh.dev", "ip6.name"}
+
+// numericLabels reports whether every label of host parses as an integer in
+// decimal, hexadecimal or octal form: 0x7f.0.0.1 and 0177.0.0.1 name an
+// address to a resolver and are no DNS name. A label counts by its digits,
+// whatever its size: one too long for an integer is all digits still.
+func numericLabels(host string) bool {
+	for _, label := range strings.Split(host, ".") {
+		if !numericLabel(label) {
+			return false
+		}
+	}
+	return true
+}
+
+// numericLabel reports whether one label of a host is a number rather than a
+// name: an integer literal, 0x7f, 0177, 0b101 and 0o17 alike; or, past the
+// range of an integer, decimal digits alone or 0x and hex digits.
+func numericLabel(label string) bool {
+	if _, err := strconv.ParseInt(label, 0, 64); err == nil {
+		return true
+	}
+	if strings.HasPrefix(label, "0x") || strings.HasPrefix(label, "0X") {
+		return len(label) > 2 && strings.Trim(label[2:], "0123456789abcdefABCDEF") == ""
+	}
+	return label != "" && strings.Trim(label, "0123456789") == ""
+}
+
+// encodesAddress reports whether a prefix of one or more labels of host, each
+// read with dashes as dots, forms an IP address: the leading labels of
+// 10.0.0.1.nip.io say an address, and so does the one label of
+// 10-0-0-1.sslip.io.
+func encodesAddress(host string) bool {
+	labels := strings.Split(host, ".")
+	for i, label := range labels {
+		labels[i] = strings.ReplaceAll(label, "-", ".")
+	}
+	for n := 1; n <= len(labels); n++ {
+		if net.ParseIP(strings.Join(labels[:n], ".")) != nil {
+			return true
+		}
+	}
+	return false
+}
 
 // publicHost reports whether host is a public DNS name: lower-case letters,
-// digits, dots and dashes, with at least one dot, not an IP address, not
-// localhost, and not ending in a private-use suffix.
+// digits, dots and dashes, with at least one dot; not an address in any of
+// its forms, dotted (10.0.0.1), numeric (0x7f.0.0.1, 0177.0.0.1) or
+// wildcard-DNS (10.0.0.1.nip.io, 10-0-0-1.sslip.io, and any name under a
+// wildcard-DNS service, the service itself included); not localhost; and not
+// ending in a private-use suffix.
 func publicHost(host string) bool {
-	if !hostNameRef.MatchString(host) || !strings.Contains(host, ".") || addressRef.MatchString(host) || host == "localhost" {
+	if !hostNameRef.MatchString(host) || !strings.Contains(host, ".") || addressRef.MatchString(host) || host == "localhost" || numericLabels(host) || encodesAddress(host) {
 		return false
 	}
 	for _, suffix := range privateSuffixes {
 		if strings.HasSuffix(host, "."+suffix) {
+			return false
+		}
+	}
+	for _, service := range wildcardDNSServices {
+		if host == service || strings.HasSuffix(host, "."+service) {
 			return false
 		}
 	}
@@ -142,6 +197,114 @@ func hostOf(repository, scheme string) string {
 		return host
 	}
 	return strings.Trim(rest, "[]")
+}
+
+// MaxImageRef is the longest image reference, and the longest image ID.
+const MaxImageRef = 500
+
+// imageCharsRef is the closed character set of an image reference.
+var imageCharsRef = regexp.MustCompile(`^[A-Za-z0-9._/:@-]+$`)
+
+// imageTagRef is the tag of an image reference.
+var imageTagRef = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$`)
+
+// imageSchemeRef is the scheme of an image ID.
+var imageSchemeRef = regexp.MustCompile(`^[a-z][a-z0-9+.-]*$`)
+
+// imageHost is the host of head, the part of an image reference before its
+// first slash, with the port removed; "" when the port is not a number or
+// the colon stands for anything else.
+func imageHost(head string) string {
+	host, port, err := net.SplitHostPort(head)
+	if err != nil {
+		// No port: a colon left over names no host.
+		if strings.Contains(head, ":") {
+			return ""
+		}
+		return head
+	}
+	if host == "" || port == "" || strings.Trim(port, "0123456789") != "" {
+		return ""
+	}
+	return host
+}
+
+// validImageRef reports whether s is an image reference: at most 500
+// characters of a closed set; a host, when the part before the first slash
+// holds a dot or a colon or is localhost, that passes publicHost without its
+// port, and a path after it; a path with no empty segment; a tag and a digest
+// of their forms, the digest at the end. It is a validator of its own, never
+// the text redaction: that would change a numeric tag, since pause:3.10
+// reads as a host and a port.
+func validImageRef(s string) bool {
+	if len(s) == 0 || len(s) > MaxImageRef || !imageCharsRef.MatchString(s) {
+		return false
+	}
+	// The digest ends the reference; nothing before it holds an @.
+	name := s
+	if i := strings.LastIndex(s, "@"); i >= 0 {
+		if !isDigest(s[i+1:]) || strings.Contains(s[:i], "@") {
+			return false
+		}
+		name = s[:i]
+	}
+	// The tag follows the last colon, when that colon is after the last slash.
+	if i := strings.LastIndex(name, ":"); i > strings.LastIndex(name, "/") {
+		if !imageTagRef.MatchString(name[i+1:]) {
+			return false
+		}
+		name = name[:i]
+	}
+	slash, path, head := strings.Index(name, "/"), name, name
+	if slash >= 0 {
+		head = name[:slash]
+	}
+	if strings.ContainsAny(head, ".:") || head == "localhost" {
+		// A host names the registry: a path follows it, or the reference is
+		// a host alone. Without a host the whole name is the path, a leading
+		// slash included.
+		if slash < 0 || !publicHost(imageHost(head)) {
+			return false
+		}
+		path = name[slash+1:]
+	}
+	for _, segment := range strings.Split(path, "/") {
+		if segment == "" || strings.Contains(segment, ":") {
+			return false
+		}
+	}
+	return true
+}
+
+// validImageID reports whether s is what a runtime resolved an image to: a
+// sha256 digest, or a scheme and an image reference that ends with a digest.
+func validImageID(s string) bool {
+	if len(s) > MaxImageRef {
+		return false
+	}
+	if isDigest(s) {
+		return true
+	}
+	scheme, rest, ok := strings.Cut(s, "://")
+	return ok && imageSchemeRef.MatchString(scheme) && strings.Contains(rest, "@sha256:") && validImageRef(rest)
+}
+
+// imagesProblem reports the first image of the from or the to side that is
+// not an image reference with an image ID, or "".
+func imagesProblem(images HopImages) string {
+	for _, side := range []struct {
+		// name of the side.
+		name string
+		// list is its images.
+		list []HopImage
+	}{{"from", images.From}, {"to", images.To}} {
+		for i, img := range side.list {
+			if !validImageRef(img.Image) || !validImageID(img.ImageID) {
+				return fmt.Sprintf("image %s %d is not an image reference with an image ID: a public host, no empty path segment, a tag, and a sha256 digest in the ID", side.name, i)
+			}
+		}
+	}
+	return ""
 }
 
 // embeddedChartRepository is where the hop controls say their chart comes

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -61,6 +62,16 @@ func seededWith(object string) func(*Claim) {
 	}
 }
 
+// seeded is a change that makes the seed the given objects.
+func seeded(objects ...string) func(*Claim) {
+	return func(c *Claim) {
+		c.Subject.Seed = nil
+		for _, object := range objects {
+			c.Subject.Seed = append(c.Subject.Seed, json.RawMessage(object))
+		}
+	}
+}
+
 // probedWith is a change that makes the probes one probe.
 func probedWith(p HopProbe) func(*Claim) {
 	return func(c *Claim) {
@@ -114,16 +125,23 @@ func hopReady(c Claim) HopResult {
 	return h
 }
 
-// hopRunOnAt is a hop run on the given line, taken at the given time,
-// proven to run its image, holding the results; its digests are the ones
-// the evaluation recomputes.
+// hopRunOnAt is a hop run on the given line, taken at the given time, on a
+// cluster of its own, proven to run its image, holding the results; its
+// digests are the ones the evaluation recomputes.
 func hopRunOnAt(line, takenAt string, hops ...HopResult) HopRun {
+	return hopRunOf("cluster-"+line+"-"+takenAt, line, takenAt, hops...)
+}
+
+// hopRunOf is a hop run on the given line, taken at the given time, on the
+// cluster of the given identity.
+func hopRunOf(uid, line, takenAt string, hops ...HopResult) HopRun {
 	run := HopRun{}
 	run.Schema, run.Line, run.Image = HopRunSchema, line, lineImage(line)
 	run.ObservedImageDigests = []string{"registry.example/node@" + imageDigest(run.Image)}
 	run.ServerVersion, run.HelmVersion, run.TakenAt = "v"+line+".0", "v3.18.0", takenAt
 	run.Architecture, run.ContainerRuntimeVersion, run.ClusterConfigDigest = "amd64", "containerd://1.7.27", testDigest("9")
 	run.Nodes = []HopNode{{Name: "control-plane-0", Roles: []string{"control-plane"}}}
+	run.ClusterUID = uid
 	run.Hops = append([]HopResult(nil), hops...)
 	for i := range run.Hops {
 		run.Hops[i].ObservationDigest = observationDigest(run.Hops[i])
@@ -323,6 +341,36 @@ func TestAddonHopSubjectValidation(t *testing.T) {
 		{"repository on a private suffix", func(c *Claim) {
 			setEnd(c, "to", HopChart{Repository: "https://charts.lan.internal.example.home", Name: "example"}, "2.0.0")
 		}},
+		{"repository in hexadecimal form", func(c *Claim) {
+			setEnd(c, "to", HopChart{Repository: "https://0x7f.0.0.1/charts", Name: "example"}, "2.0.0")
+		}},
+		{"repository in octal form", func(c *Claim) {
+			setEnd(c, "to", HopChart{Repository: "oci://0177.0.0.1/example", Name: "example"}, "2.0.0")
+		}},
+		{"repository on a wildcard-DNS address", func(c *Claim) {
+			setEnd(c, "to", HopChart{Repository: "https://10.0.0.1.nip.io/charts", Name: "example"}, "2.0.0")
+		}},
+		{"repository on a dashed wildcard-DNS address", func(c *Claim) {
+			setEnd(c, "to", HopChart{Repository: "https://10-0-0-1.sslip.io/charts", Name: "example"}, "2.0.0")
+		}},
+		{"repository under a wildcard-DNS service", func(c *Claim) {
+			setEnd(c, "to", HopChart{Repository: "oci://charts.traefik.me/example", Name: "example"}, "2.0.0")
+		}},
+		{"repository on a corporate suffix", func(c *Claim) {
+			setEnd(c, "to", HopChart{Repository: "https://charts.example.corp", Name: "example"}, "2.0.0")
+		}},
+		{"repository on an intranet suffix", func(c *Claim) {
+			setEnd(c, "to", HopChart{Repository: "https://charts.intranet", Name: "example"}, "2.0.0")
+		}},
+		{"repository on a home.arpa suffix", func(c *Claim) {
+			setEnd(c, "to", HopChart{Repository: "https://charts.home.arpa", Name: "example"}, "2.0.0")
+		}},
+		{"repository on a private suffix of the registry", func(c *Claim) {
+			setEnd(c, "to", HopChart{Repository: "oci://registry.example.private/example", Name: "example"}, "2.0.0")
+		}},
+		{"repository with a port and an upper-case letter", func(c *Claim) {
+			setEnd(c, "to", HopChart{Repository: "oci://Charts.Example.io:443/example", Name: "example"}, "2.0.0")
+		}},
 		{"embedded repository outside a control", func(c *Claim) {
 			setEnd(c, "from", HopChart{Repository: embeddedChartRepository, Name: "kindval-control", Version: "0.1.0"}, "0.1.0")
 		}},
@@ -366,6 +414,32 @@ func TestAddonHopSubjectValidation(t *testing.T) {
 		{"seed with stringData", seededWith(`{"apiVersion":"v1","kind":"MyKind","metadata":{"name":"x"},"spec":{"template":{"stringData":"b"}}}`)},
 		{"seed name empty", seededWith(`{"apiVersion":"v1","kind":"ConfigMap"}`)},
 		{"seed namespace not a label", seededWith(`{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"x","namespace":"Bad"}}`)},
+		// One object is seeded once, whatever the flag and the side.
+		{"seed names one object twice", seeded(`{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"x"}}`, `{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"x"}}`)},
+		{"seed names one after-seed twice", seeded(`{"apiVersion":"v1","kind":"ConfigMap","after":true,"metadata":{"name":"x"}}`, `{"apiVersion":"v1","kind":"ConfigMap","after":true,"metadata":{"name":"x"}}`)},
+		{"seed names one object as a before-seed and as an after-seed", seeded(`{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"x"}}`, `{"apiVersion":"v1","kind":"ConfigMap","after":true,"metadata":{"name":"x"}}`)},
+		{"seed names one object twice in the claim's namespace and by name", seeded(`{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"x"}}`, `{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"x","namespace":"hop"}}`)},
+		{"id longer than 100 characters", func(c *Claim) { c.ID = strings.Repeat("a", MaxID+1) }},
+		{"evidence cannot be digested", func(c *Claim) { c.Evidence = json.RawMessage(`{"n":9007199254740993}`) }},
+		{"seed cannot be digested", seededWith(`{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"x"},"spec":{"n":9007199254740993}}`)},
+		// A member of another kind.
+		{"line of a served-API claim", func(c *Claim) { c.Subject.Line = "1.32" }},
+		{"group of a served-API claim", func(c *Claim) { c.Subject.Group = "apps" }},
+		{"version of a served-API claim", func(c *Claim) { c.Subject.Version = "v1" }},
+		{"kind of a served-API claim", func(c *Claim) { c.Subject.Kind = "Deployment" }},
+		{"ruleId under the subject", func(c *Claim) { c.Subject.RuleID = "x.y" }},
+		{"crd of a crd claim", func(c *Claim) { c.Subject.CRD = "gadgets.example.io" }},
+		{"served of a crd-version claim", func(c *Claim) {
+			served := true
+			c.Subject.Served = &served
+		}},
+		{"storage of a crd-version claim", func(c *Claim) {
+			storage := true
+			c.Subject.Storage = &storage
+		}},
+		{"path of a crd-field claim", func(c *Claim) { c.Subject.Path = "spec.a" }},
+		{"change of a crd-field claim", func(c *Claim) { c.Subject.Change = ChangeFieldRemoved }},
+		{"value of a crd-field claim", func(c *Claim) { c.Subject.Value = json.RawMessage(`1`) }},
 		{"probe unknown", probedWith(HopProbe{Probe: "exec", APIVersion: "v1", Kind: "Pod", Name: "x"})},
 		{"probe without object", probedWith(HopProbe{Probe: ProbeReadable, APIVersion: "v1", Kind: "Pod"})},
 		{"probe when unknown", probedWith(HopProbe{Probe: ProbeReadable, When: "during", APIVersion: "v1", Kind: "Pod", Name: "x"})},
@@ -406,6 +480,8 @@ func TestAddonHopSubjectValidation(t *testing.T) {
 	sound.Subject.Seed = []json.RawMessage{beforeSeed, afterSeed}
 	sound.Subject.Probes = append(sound.Subject.Probes, HopProbe{Probe: ProbeWritable, APIVersion: "v1", Kind: "ConfigMap", Name: "x", Namespace: "elsewhere"})
 	sound.Subject.SourceCommit = &HopCommits{From: strings.Repeat("c", 40), To: strings.Repeat("d", 40)}
+	// An id of 100 characters is the longest.
+	sound.ID = strings.Repeat("a", MaxID)
 	if err := validateAddonHop(sound); err != nil {
 		t.Errorf("a sound claim: %v", err)
 	}
@@ -435,6 +511,415 @@ func TestAddonHopSubjectValidation(t *testing.T) {
 	setEnd(&wide, "to", HopChart{Repository: "oci://charts.example.io/example", Name: "example", Version: "2.0.0", SHA256: testDigest("c")}, "2.0.0")
 	if err := validateAddonHop(wide); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A chart repository stands on a public DNS name. Beyond the dotted address
+// it always refused, the numeric forms of an address (decimal, hexadecimal,
+// octal, of any length), the wildcard-DNS form that encodes one in its
+// leading labels (10.0.0.1.nip.io, 10-0-0-1.sslip.io, 10-0-0-1.example.com,
+// one dashed label alone), every name under a wildcard-DNS service and the
+// private-use suffixes are refused; public names stay admitted, with or
+// without a port, and an upper-case letter is refused as before. A label
+// with a dash that reads as no address is a name still.
+func TestPublicHost(t *testing.T) {
+	for _, host := range []string{"charts.jetstack.io", "ghcr.io", "kedacore.github.io", "charts.example.io", "1.2.3.example.com", "v1-2.example.com"} {
+		if !publicHost(host) {
+			t.Errorf("public host %q refused", host)
+		}
+	}
+	for _, host := range []string{
+		// Dotted and numeric forms of an address.
+		"10.0.0.1",
+		"127.0.0.1",
+		"0x7f.0.0.1",
+		"0177.0.0.1",
+		"0X7F.0.0.1",
+		"0x7f.1.2.3",
+		"1.2.3.4.5",
+		"0b101.0.0.1",
+		"0o17.0.0.1",
+		"0x7f.0.0.1.9",
+		// Numeric labels past the range of an integer.
+		"0x" + strings.Repeat("f", 25) + ".0.0.1",
+		"0x7f." + strings.Repeat("1", 25),
+		// The wildcard-DNS form: an address in the leading labels, in one
+		// dashed label alone, or a name under a service that resolves
+		// whatever they say.
+		"10.0.0.1.nip.io",
+		"10-0-0-1.sslip.io",
+		"10-0-0-1.example.com",
+		"214-1-1-1.traefik.me",
+		"1-2-3-4.nip.io",
+		"8.8.8.8.example.com",
+		"nip.io",
+		"charts.nip.io",
+		"sslip.io",
+		"a.sslip.io",
+		"charts.traefik.me",
+		"a.b.localtest.me",
+		"x.lvh.me",
+		"y.vcap.me",
+		"z.local.gd",
+		"w.ip.oh.dev",
+		"v.ip6.name",
+		// Private-use suffixes and localhost.
+		"charts.example.corp",
+		"charts.intranet",
+		"charts.example.home",
+		"example.home.arpa",
+		"example.private",
+		"localhost",
+		"a.localhost",
+		"a.local",
+		// No DNS name at all.
+		"charts",
+		"Charts.Example",
+		"-a.io",
+		"a..io",
+	} {
+		if publicHost(host) {
+			t.Errorf("host %q admitted", host)
+		}
+	}
+	for _, repo := range []string{"https://charts.jetstack.io", "oci://ghcr.io/org/charts", "https://kedacore.github.io/charts", "https://charts.example.io:8443/charts", "oci://charts.example.io:443/example", "https://charts.example.io:443/Charts"} {
+		if !validChartRepository(repo, false) {
+			t.Errorf("repository %q refused", repo)
+		}
+	}
+	for _, repo := range []string{"https://Charts.Example.io:8443/charts", "oci://Charts.Example.io:443/example"} {
+		if validChartRepository(repo, false) {
+			t.Errorf("repository %q admitted", repo)
+		}
+	}
+}
+
+// An image reference and an image ID have a validator of their own, never
+// the text redaction: that would change a numeric tag, since pause:3.10
+// reads as a host and a port. A public host, with or without a port, is
+// admitted; a private or numeric host, localhost, a space, an empty path
+// segment, a malformed tag or digest, and an image ID without a digest are
+// refused.
+func TestImageReferences(t *testing.T) {
+	hex := strings.Repeat("a", 64)
+	for _, ref := range []string{
+		"pause",
+		"pause:3.10",
+		"library/pause",
+		"docker.io/library/pause",
+		"registry.k8s.io/pause:3.10",
+		"registry.k8s.io/pause@sha256:" + hex,
+		"registry.k8s.io/pause:3.10@sha256:" + hex,
+		"registry.k8s.io:443/pause:3.10",
+		"registry.k8s.io:443/pause",
+		"quay.io/jetstack/cert-manager-controller:v1.20.5",
+		"ghcr.io/org/team/chart:1.0.0-rc.1_A",
+		"registry.k8s.io/_/__:x" + strings.Repeat("t", 127),
+		// 500 characters in all.
+		"registry.k8s.io/" + strings.Repeat("p", 484),
+	} {
+		if !validImageRef(ref) {
+			t.Errorf("image reference %q refused", ref)
+		}
+	}
+	for _, ref := range []string{
+		"",
+		// 501 characters.
+		"registry.k8s.io/" + strings.Repeat("p", 485),
+		"registry.k8s.io/pause :3.10",
+		"registry.k8s.io/pa%se",
+		"registry.k8s.io/pause,latest",
+		"registry.k8s.io/pause:é",
+		// Hosts that pass no repository rule.
+		"10.0.0.1/pause:3.10",
+		"127.0.0.1:5000/pause",
+		"localhost/pause",
+		"localhost:5000/pause",
+		"registry:5000/pause",
+		"[::1]/pause",
+		"charts.example.corp/pause",
+		"10.0.0.1.nip.io/pause",
+		"registry.k8s.io:abc/pause",
+		"registry.k8s.io:/pause",
+		// No path after a host, or an empty path segment.
+		"registry.k8s.io",
+		"registry.k8s.io/",
+		"registry.k8s.io//pause",
+		"registry.k8s.io/pause/",
+		"/pause",
+		// Tags and digests out of their forms.
+		"registry.k8s.io/pause:",
+		"registry.k8s.io/pause:-3.10",
+		"registry.k8s.io/pause:.3.10",
+		"registry.k8s.io/pause:x" + strings.Repeat("t", 128),
+		"registry.k8s.io/pause@sha256:abc",
+		"registry.k8s.io/pause@sha512:" + hex,
+		"registry.k8s.io/pause@sha256:" + hex + ":3.10",
+		"registry.k8s.io/p@use@sha256:" + hex,
+		// A colon in the path names no tag.
+		"registry.k8s.io/a:b/c",
+	} {
+		if validImageRef(ref) {
+			t.Errorf("image reference %q admitted", ref)
+		}
+	}
+	for _, id := range []string{
+		"sha256:" + hex,
+		"docker-pullable://registry.k8s.io/pause@sha256:" + hex,
+		"containerd://docker.io/library/pause@sha256:" + hex,
+		"a+1.2-3://x/y@sha256:" + hex,
+	} {
+		if !validImageID(id) {
+			t.Errorf("image ID %q refused", id)
+		}
+	}
+	for _, id := range []string{
+		"",
+		"sha256:abc",
+		"sha512:" + hex,
+		"pause:3.10",
+		"registry.k8s.io/pause:3.10",
+		// A digest without a scheme, and a scheme without a digest.
+		"registry.k8s.io/pause@sha256:" + hex,
+		"docker-pullable://registry.k8s.io/pause:3.10",
+		"://registry.k8s.io/pause@sha256:" + hex,
+		"Docker://registry.k8s.io/pause@sha256:" + hex,
+		"docker-pullable:registry.k8s.io/pause@sha256:" + hex,
+		"docker-pullable://10.0.0.1/pause@sha256:" + hex,
+		"docker-pullable://pause@" + strings.Repeat("s", MaxImageRef),
+	} {
+		if validImageID(id) {
+			t.Errorf("image ID %q admitted", id)
+		}
+	}
+	// The redaction would change what the validator admits: that is why the
+	// images never go through it.
+	if !holdsRedactable("registry.k8s.io/pause:3.10") || redactFreeText("registry.k8s.io/pause:3.10") == "registry.k8s.io/pause:3.10" {
+		t.Fatal("the redaction leaves a numeric tag alone, and the test says otherwise")
+	}
+	if p := imagesProblem(HopImages{From: []HopImage{{Image: "registry.k8s.io/pause:3.10", ImageID: "sha256:" + hex}}, To: []HopImage{}}); p != "" {
+		t.Errorf("a sound image: %s", p)
+	}
+	if p := imagesProblem(HopImages{To: []HopImage{{Image: "registry.k8s.io/pause:3.10", ImageID: "pause:3.10"}}}); p == "" {
+		t.Error("an image ID without a digest admitted")
+	}
+}
+
+// A hop run names the identity of its cluster: the UID of its kube-system
+// namespace, 1 to 64 printable ASCII characters without space. A file
+// without it is refused whole.
+func TestClusterUID(t *testing.T) {
+	for _, uid := range []string{"1", "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0", strings.Repeat("u", MaxClusterUID), "!~"} {
+		if !isClusterUID(uid) {
+			t.Errorf("clusterUID %q refused", uid)
+		}
+	}
+	for _, uid := range []string{"", strings.Repeat("u", MaxClusterUID+1), "two identities", "uid\x7f", "uid\n", "uid\x00", "é"} {
+		if isClusterUID(uid) {
+			t.Errorf("clusterUID %q admitted", uid)
+		}
+	}
+	claim := hopClaim("example.hop", ExpectHopReady, "")
+	for _, uid := range []string{"", strings.Repeat("u", MaxClusterUID+1)} {
+		run := hopRunOn("1.32", hopReady(claim))
+		run.ClusterUID = uid
+		if err := run.validate(); err == nil {
+			t.Errorf("clusterUID %q: accepted", uid)
+		}
+	}
+	// Two runs on one line are two clusters, each with its own identity.
+	if a, b := hopRunOnAt("1.32", "2026-12-05T13:00:00Z", hopReady(claim)), hopRunOnAt("1.32", "2026-12-05T13:30:00Z", hopReady(claim)); a.ClusterUID == b.ClusterUID {
+		t.Error("two runs taken apart have one cluster identity")
+	}
+}
+
+// The subject is the union of the members of every kind, and a kind reads
+// only its own: a claim of another kind carries no member only an addon-hop
+// claim has, in a v1, a v2 and a v4 file, the release member in its string
+// form included, and an addon-hop claim carries no member of another kind.
+func TestSubjectMembersBelongToTheirKind(t *testing.T) {
+	served := func(member string) Claim {
+		data := `{"id":"example.served","kind":"k8s-served-api","expect":"served","subject":{"line":"1.32","version":"v1","kind":"Deployment"` + member + `}}`
+		var c Claim
+		if err := json.Unmarshal([]byte(data), &c); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	file := func(schema string, c Claim) Claims {
+		f := Claims{Schema: schema, Claims: []Claim{c}}
+		if schema != ClaimsSchema {
+			entries, err := loadControls()
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.Lines = []string{"1.32"}
+			f.Claims = append(f.Claims, reviewedControls(entries, f.Lines, claimKinds(f.Claims))...)
+		}
+		return f
+	}
+	member := func(raw string) string { return strings.Trim(raw[:strings.Index(raw, ":")], `"`) }
+	for _, schema := range []string{ClaimsSchema, ClaimsSchemaV2, ClaimsSchemaV4} {
+		if err := file(schema, served("")).Validate(); err != nil {
+			t.Fatalf("%s: a claim with its own members: %v", schema, err)
+		}
+		for _, extra := range []string{
+			`,"component":"x"`, `,"profile":"x"`, `,"release":"x"`, `,"namespace":"x"`, `,"values":{}`, `,"timeoutSeconds":60`,
+			`,"predicates":[{"pointer":"/a","value":1}]`,
+			`,"seed":[{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"x"}}]`,
+			`,"probes":[{"probe":"readable","apiVersion":"v1","kind":"Service","name":"x"}]`,
+			`,"sourceCommit":{"from":"` + strings.Repeat("a", 40) + `","to":"` + strings.Repeat("b", 40) + `"}`,
+			`,"blocker":"helm-rejected"`,
+		} {
+			err := file(schema, served(extra)).Validate()
+			if err == nil || !strings.Contains(err.Error(), "subject."+member(extra[1:])) {
+				t.Errorf("%s: %s: %v", schema, extra, err)
+			}
+		}
+		// The string release member is refused on every old kind: the check
+		// runs before the kind's own, so a bare subject is enough to see it.
+		for _, kind := range []string{KindServedAPI, KindK8sRemoval, KindCRDVersion, KindCRDRemoval, KindCRDPair, KindCRDField, KindAddonRule} {
+			var c Claim
+			if err := json.Unmarshal([]byte(`{"id":"example.other","kind":"`+kind+`","subject":{"release":"x"}}`), &c); err != nil {
+				t.Fatal(err)
+			}
+			for _, schema := range []string{ClaimsSchema, ClaimsSchemaV2, ClaimsSchemaV4} {
+				err := file(schema, c).Validate()
+				if err == nil || !strings.Contains(err.Error(), "subject.release is a member of") {
+					t.Errorf("%s in %s: %v", kind, schema, err)
+				}
+			}
+		}
+	}
+	data, err := json.Marshal(hopClaim("example.hop", ExpectHopReady, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, extra := range []string{
+		`"line":"1.32"`, `"group":"x"`, `"version":"v1"`, `"kind":"Deployment"`, `"ruleId":"x.y"`, `"crd":"x"`, `"served":true`, `"storage":true`,
+		`"path":"a.b"`, `"change":"field-removed"`, `"value":1`,
+	} {
+		broken := strings.Replace(string(data), `"subject":{`, `"subject":{`+extra+`,`, 1)
+		var c Claim
+		if err := json.Unmarshal([]byte(broken), &c); err != nil {
+			t.Fatal(err)
+		}
+		f := Claims{Schema: ClaimsSchemaV4, Lines: []string{"1.32"}, Claims: []Claim{c}}
+		f.Claims = append(f.Claims, addonHopControls()...)
+		err := f.Validate()
+		if err == nil || !strings.Contains(err.Error(), "subject."+member(extra)) {
+			t.Errorf("%s: %v", extra, err)
+		}
+	}
+	// The object form of the release member.
+	broken := strings.Replace(string(data), `"release":"example"`, `"release":{"tag":"v1","commit":"`+strings.Repeat("a", 40)+`","files":["a"]}`, 1)
+	var c Claim
+	if err := json.Unmarshal([]byte(broken), &c); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateAddonHop(c); err == nil || !strings.Contains(err.Error(), "subject.release") {
+		t.Errorf("the object form of release: %v", err)
+	}
+}
+
+// A claim digests as the tool encodes it, the decoded claim marshaled again.
+// A v4 claims file whose claim is not written in that form is refused at
+// load: one with an empty optional member written out, for one. A v1 or v2
+// file is not held to that form and reads as before. A claim in another key
+// order is admitted, and digests the same.
+func TestClaimsAreWrittenAsTheToolEncodesThem(t *testing.T) {
+	dir := t.TempDir()
+	// A file the tool writes loads back.
+	scenario := filepath.Join(dir, "scenario.json")
+	if err := os.WriteFile(scenario, []byte(scenarioJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "claims.json")
+	if code := run([]string{"claims", "--lines", "1.31,1.32", "--crd", scenario, "--schema", "v4", "--out", out}, os.Stdout, os.Stderr); code != 0 {
+		t.Fatalf("v4 exit %d", code)
+	}
+	if _, err := loadClaims(out); err != nil {
+		t.Fatalf("the tool's own file: %v", err)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil || !strings.Contains(string(raw), `"when": "from"`) {
+		t.Fatalf("the written file: %v", err)
+	}
+	// An empty optional member written out is refused by both loaders.
+	written := filepath.Join(dir, "written.json")
+	if err := os.WriteFile(written, []byte(strings.Replace(scenarioJSON, `"when": "from"`, `"when": ""`, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	edited := filepath.Join(dir, "edited.json")
+	if err := os.WriteFile(edited, []byte(strings.Replace(string(raw), `"when": "from"`, `"when": ""`, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for path, load := range map[string]func(string) (Claims, error){written: loadExtraClaims, edited: loadClaims} {
+		if _, err := load(path); err == nil || !strings.Contains(err.Error(), "not written as the tool encodes it") {
+			t.Errorf("%s: an empty when written out: %v", path, err)
+		}
+	}
+	// Only a v4 file is held to that form. A v1 and a v2 file with an empty
+	// optional member written out are read as they were before the form
+	// existed; a v4 file with the same member is refused.
+	claim := `{"id":"example.served","kind":"k8s-served-api","expect":"served","control":"","subject":{"line":"1.32","version":"v1","kind":"Deployment"}}`
+	old := filepath.Join(dir, "v1.json")
+	if err := os.WriteFile(old, []byte(`{"schema":"`+ClaimsSchema+`","claims":[`+claim+`]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, load := range []func(string) (Claims, error){loadClaims, loadExtraClaims} {
+		if got, err := load(old); err != nil || len(got.Claims) != 1 || got.Claims[0].Control != "" {
+			t.Errorf("a v1 file with an empty control written out: %+v, %v", got, err)
+		}
+	}
+	v2 := filepath.Join(dir, "v2.json")
+	data, err := json.Marshal(v2Claims(t, lines3132, k8sPlainClaims()...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	spelled := bytes.Replace(data, []byte(`{"id":`), []byte(`{"control":"","id":`), 1)
+	if bytes.Equal(spelled, data) {
+		t.Fatal("the v2 file holds no claim to spell the member out on")
+	}
+	if err := os.WriteFile(v2, spelled, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := loadClaims(v2); err != nil || got.Schema != ClaimsSchemaV2 || got.Claims[0].Control != "" {
+		t.Errorf("a v2 file with an empty control written out: %+v, %v", got, err)
+	}
+	newer := filepath.Join(dir, "v4.json")
+	if err := os.WriteFile(newer, []byte(`{"schema":"`+ClaimsSchemaV4+`","claims":[`+claim+`]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadExtraClaims(newer); err == nil || !strings.Contains(err.Error(), "not written as the tool encodes it") {
+		t.Errorf("a v4 file with an empty control written out: %v", err)
+	}
+	// A claim in another key order is admitted, and digests the same.
+	reordered := strings.Replace(scenarioJSON, `"probe": "condition", "when": "from"`, `"when": "from", "probe": "condition"`, 1)
+	reordered = strings.Replace(reordered, "\"expect\": \"ready\",\n    \"ruleId\"", "\"ruleId\"", 1)
+	reordered = strings.Replace(reordered, `"kind": "addon-hop",`, "\"kind\": \"addon-hop\",\n    \"expect\": \"ready\",", 1)
+	if reordered == scenarioJSON {
+		t.Fatal("the reordered scenario is the scenario")
+	}
+	other := filepath.Join(dir, "other.json")
+	if err := os.WriteFile(other, []byte(reordered), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	merged, err := loadExtraClaims(other)
+	if err != nil || len(merged.Claims) != 1 {
+		t.Fatalf("a claim in another key order: %v", err)
+	}
+	// It digests as the bytes of the file: the tool's encoding of the claim
+	// has the same canonical form.
+	encoded, _ := json.Marshal(merged.Claims[0])
+	var file struct {
+		Claims []json.RawMessage `json:"claims"`
+	}
+	if err := json.Unmarshal([]byte(reordered), &file); err != nil {
+		t.Fatal(err)
+	}
+	if claimDigest(merged.Claims[0]) == "" || mustDigest(file.Claims[0]) != claimDigest(merged.Claims[0]) || mustDigest(encoded) != claimDigest(merged.Claims[0]) {
+		t.Errorf("the digest of the file and of the encoding differ: %s, %s", mustDigest(file.Claims[0]), claimDigest(merged.Claims[0]))
 	}
 }
 
@@ -591,7 +1076,8 @@ func TestSubjectReleaseMember(t *testing.T) {
 // The digests of a claim follow its values, seed and probes, in claim order.
 func TestClaimDigests(t *testing.T) {
 	claim := hopClaim("example.hop", ExpectHopReady, "")
-	if claimDigest(claim) != claimDigest(claim) || !isDigest(claimDigest(claim)) {
+	twin := hopClaim("example.hop", ExpectHopReady, "")
+	if claimDigest(claim) != claimDigest(twin) || !isDigest(claimDigest(claim)) {
 		t.Fatalf("claim digest %q", claimDigest(claim))
 	}
 	changed := hopClaim("example.hop", ExpectHopReady, "")

@@ -12,18 +12,25 @@ import (
 // its flags; nothing here knows a name.
 var redactBoxes = []string{}
 
-var absolutePathRef = regexp.MustCompile(`/(?:[A-Za-z0-9._~-]+/)+[A-Za-z0-9._~-]+`)
+// absolutePathRef is an absolute path: one of several segments anywhere, or
+// a single segment whose slash begins the text or follows a space or an
+// opening bracket. The first group keeps that character; and/or is no path.
+var absolutePathRef = regexp.MustCompile(`(^|[ (\[{<"'])/(?:[A-Za-z0-9._~-]+/)*[A-Za-z0-9._~-]+|/(?:[A-Za-z0-9._~-]+/)+[A-Za-z0-9._~-]+`)
 
 var ipv4Ref = regexp.MustCompile(`\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b`)
 
 // ipv6CandidateRef matches what may be an IPv6 address; isIPv6 decides.
 var ipv6CandidateRef = regexp.MustCompile(`[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}`)
 
-var userAtHostRef = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+`)
+// userAtHostRef is a user at a host, the host a name (an underscore allowed,
+// as the other host rules allow) or a bracketed address.
+var userAtHostRef = regexp.MustCompile(`[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9._-]+|\[[0-9A-Fa-f:.-]+\])`)
 
-var schemeHostRef = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)[A-Za-z0-9.-]+`)
+// schemeHostRef is the host a scheme names. An underscore is allowed in a
+// host, as the port rule allows too.
+var schemeHostRef = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)[A-Za-z0-9._-]+`)
 
-var hostPortRef = regexp.MustCompile(`(\b[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*)(:\d{1,5}\b)`)
+var hostPortRef = regexp.MustCompile(`(\b[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*)(:\d{1,5}\b)`)
 
 // isIPv6 reports whether a candidate holds an IPv6 address: a compressed
 // form or at least eight groups.
@@ -42,7 +49,9 @@ func isIPv6(candidate string) bool {
 const redacted = "<redacted>"
 
 // redactParts applies one replacement to the text between the redacted
-// values, never to what an earlier replacement made.
+// values, never to what an earlier replacement made. A marker that already
+// stands in the input is text like any other: it splits the text as a marker
+// does, and nothing more happens to it.
 func redactParts(s string, replace func(string) string) string {
 	parts := strings.Split(s, redacted)
 	for i := range parts {
@@ -52,10 +61,14 @@ func redactParts(s string, replace func(string) string) string {
 }
 
 // redactFreeText is the one function that redacts free text before a run
-// file or a record is written.
+// file or a record is written. A user at a host goes before the host a
+// scheme names, so that https://alice@internal.example.com/x loses both. A
+// path is read on the whole text, so that a single segment after a marker is
+// kept: its slash must begin the text or follow a space or an opening
+// bracket, and a marker ends with neither.
 func redactFreeText(s string) string {
-	s = redactParts(s, func(p string) string { return schemeHostRef.ReplaceAllString(p, "${1}"+redacted) })
 	s = redactParts(s, func(p string) string { return userAtHostRef.ReplaceAllString(p, redacted) })
+	s = redactParts(s, func(p string) string { return schemeHostRef.ReplaceAllString(p, "${1}"+redacted) })
 	s = redactParts(s, func(p string) string { return hostPortRef.ReplaceAllString(p, redacted+"${2}") })
 	s = redactParts(s, func(p string) string {
 		return ipv6CandidateRef.ReplaceAllStringFunc(p, func(c string) string {
@@ -66,7 +79,7 @@ func redactFreeText(s string) string {
 		})
 	})
 	s = redactParts(s, func(p string) string { return ipv4Ref.ReplaceAllString(p, redacted) })
-	s = redactParts(s, func(p string) string { return absolutePathRef.ReplaceAllString(p, redacted) })
+	s = absolutePathRef.ReplaceAllString(s, "${1}"+redacted)
 	for _, box := range redactBoxes {
 		if box != "" {
 			s = redactParts(s, func(p string) string { return boxRef(box).ReplaceAllString(p, redacted) })
@@ -75,9 +88,9 @@ func redactFreeText(s string) string {
 	return s
 }
 
-// boxRef matches a box name wherever it stands.
+// boxRef matches a box name wherever it stands, in any case.
 func boxRef(box string) *regexp.Regexp {
-	return regexp.MustCompile(`\b` + regexp.QuoteMeta(box) + `\b`)
+	return regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(box) + `\b`)
 }
 
 // holdsRedactable reports whether redaction would still change the value;

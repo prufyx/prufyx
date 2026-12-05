@@ -11,7 +11,9 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // newTestRecord is the record of a decided addon-hop claim, verdict
@@ -47,7 +49,7 @@ func newTestRecord(c Claim, cr ClaimResult, prov Provenance, now time.Time) (Tes
 	for _, p := range h.Probes {
 		rec.Probes = append(rec.Probes, HopProbeResult{Kind: p.Kind, When: p.When, Target: p.Target, Outcome: p.Outcome})
 	}
-	rec.Detail = redactFreeText(cr.Detail)
+	rec.Detail = boundDetail(redactFreeText(cr.Detail))
 	rec.Images = HopImages{From: append([]HopImage{}, h.Images.From...), To: append([]HopImage{}, h.Images.To...)}
 	rec.Scope = RecordScope{Backend: "kind", Reproduced: recordReproduced, Approximated: []string{}, Omitted: recordOmitted}
 	rec.Runner = RecordRunner{Line: run.Line, ServerVersion: run.ServerVersion, NodeImage: run.Image, ObservedImageDigests: append([]string{}, run.ObservedImageDigests...), HelmVersion: run.HelmVersion, Architecture: run.Architecture, ContainerRuntimeVersion: run.ContainerRuntimeVersion, ClusterConfigDigest: run.ClusterConfigDigest, Nodes: append([]HopNode{}, run.Nodes...)}
@@ -65,8 +67,14 @@ func newTestRecord(c Claim, cr ClaimResult, prov Provenance, now time.Time) (Tes
 }
 
 // decodeTestRecord reads a record strictly: a schema the tool does not know,
-// an unknown member, trailing data or a broken contract is an error.
+// a member named twice, an unknown member, trailing data or a broken contract
+// is an error.
 func decodeTestRecord(data []byte) (TestRecord, error) {
+	// A member named twice is refused on the bytes, before the decoder keeps
+	// the last of the two, as the claims and the run readers do.
+	if repeatedMember(data) {
+		return TestRecord{}, errors.New("an object names a member twice")
+	}
 	var head struct {
 		Schema string `json:"schema"`
 	}
@@ -88,6 +96,38 @@ func decodeTestRecord(data []byte) (TestRecord, error) {
 	return r, r.validate()
 }
 
+// detailCut marks in the detail of a record what boundDetail left out.
+const detailCut = " [cut]"
+
+// boundDetail keeps the detail of a record under MaxDetail bytes, on a rune
+// boundary, marking what was cut. The detail is the evaluation detail plus
+// the diagnosis of every deciding result, and may be longer than the reader
+// admits; the reader keeps its strict check.
+//
+// The cut falls at a word boundary when the cap holds one, and the text is
+// redacted again after the cut: a token cut short can read as an address, a
+// host or a digest to the reader, as 1.2.3.4000 cut to 1.2.3.4 is an address.
+// Redaction may make the text longer, so the cut moves back until the result
+// is under the cap.
+func boundDetail(detail string) string {
+	if len(detail) < MaxDetail {
+		return detail
+	}
+	for limit := MaxDetail - 1 - len(detailCut); limit > 0; limit-- {
+		cut := limit
+		if i := strings.LastIndexAny(detail[:limit], " \t\r\n"); i > 0 {
+			cut = i
+		}
+		for cut > 0 && !utf8.RuneStart(detail[cut]) {
+			cut--
+		}
+		if bound := redactFreeText(detail[:cut]) + detailCut; len(bound) < MaxDetail {
+			return bound
+		}
+	}
+	return detailCut
+}
+
 // checkRecordsDir requires a records directory that is empty or absent: the
 // records of two evaluations never share a directory.
 func checkRecordsDir(dir string) error {
@@ -104,10 +144,11 @@ func checkRecordsDir(dir string) error {
 	return nil
 }
 
-// writeRecords writes the record of every addon-hop claim whose verdict is
-// confirmed-by-execution or refuted (the controls included, so a void group
-// writes nothing) to dir: one file <id>.json per claim, mode 0600, no
-// subdirectory. Every record is checked before any is written.
+// writeRecords writes the record of every addon-hop claim of the results
+// whose verdict is confirmed-by-execution or refuted to dir: one file
+// <id>.json per claim, mode 0600, no subdirectory. The control claims are
+// never among the results, and a void group turns its claims into errors, so
+// it writes nothing. Every record is checked before any is written.
 func writeRecords(dir string, claims Claims, res Results, runs Runs, prov Provenance, now time.Time) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -125,8 +166,8 @@ func writeRecords(dir string, claims Claims, res Results, runs Runs, prov Proven
 		if cr.Kind != KindAddonHop || (cr.Verdict != VerdictConfirmed && cr.Verdict != VerdictRefuted) {
 			continue
 		}
-		if !fileNameRef.MatchString(cr.ID) {
-			return fmt.Errorf("record %s: the id is not a file name", cr.ID)
+		if !isFileID(cr.ID) {
+			return fmt.Errorf("record %s: the id is not a file name of at most %d characters", cr.ID, MaxID)
 		}
 		c, ok := byID[cr.ID]
 		if !ok {

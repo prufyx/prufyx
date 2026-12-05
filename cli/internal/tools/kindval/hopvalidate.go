@@ -15,8 +15,13 @@ import (
 // the record of a decided claim is written as <id>.json.
 func validateAddonHop(c Claim) error {
 	s := c.Subject
-	if !fileNameRef.MatchString(c.ID) {
-		return errors.New("id is a file name: a letter or digit, then letters, digits, '.', '-' and '_'")
+	if !isFileID(c.ID) {
+		return fmt.Errorf("id is a file name of at most %d characters: a letter or digit, then letters, digits, '.', '-' and '_'", MaxID)
+	}
+	// The subject is the union of the members of every kind: an addon-hop
+	// claim carries none of another kind.
+	if name := otherKindMember(s); name != "" {
+		return fmt.Errorf("subject.%s is a member of a claim of another kind", name)
 	}
 	owner, name, ok := githubName(s.Repo)
 	if !isSlug(s.Project) || !ok {
@@ -68,6 +73,7 @@ func validateAddonHop(c Claim) error {
 	if len(seed) > MaxSeedObjects {
 		return fmt.Errorf("seed holds at most %d objects", MaxSeedObjects)
 	}
+	seen := map[string]bool{}
 	for i := range seed {
 		if err = seed[i].check(); err != nil {
 			return fmt.Errorf("seed %d: %v", i, err)
@@ -75,6 +81,20 @@ func validateAddonHop(c Claim) error {
 		if holdsMember(s.Seed[i], "data", "stringData") {
 			return fmt.Errorf("seed %d holds a member named data or stringData: a seed carries no data that could be a credential", i)
 		}
+		// One object is seeded once: an after-seed of the same identity
+		// would exist already, and a second before-seed is a repetition.
+		namespace, name := s.Namespace, ""
+		if seed[i].Metadata != nil {
+			name = seed[i].Metadata.Name
+			if seed[i].Metadata.Namespace != "" {
+				namespace = seed[i].Metadata.Namespace
+			}
+		}
+		key := seed[i].APIVersion + "\x00" + seed[i].Kind + "\x00" + namespace + "\x00" + name
+		if seen[key] {
+			return fmt.Errorf("seed %d names an object an earlier seed names already: %s %s %s", i, seed[i].Kind, name, namespace)
+		}
+		seen[key] = true
 	}
 	for i, p := range s.Probes {
 		if err = checkProbe(p, s.Namespace, seed); err != nil {
@@ -93,7 +113,44 @@ func validateAddonHop(c Claim) error {
 	default:
 		return fmt.Errorf("expect is %s or %s", ExpectHopReady, ExpectHopBlocked)
 	}
+	// The claim digests as a whole: a member the canonical form refuses
+	// would make the claim another claim to the run.
+	if claimDigest(c) == "" {
+		return errors.New("the claim cannot be digested as a whole: a member holds text, a number or a member name the canonical form refuses")
+	}
 	return nil
+}
+
+// otherKindMember names the first member of the subject that belongs to a
+// claim of another kind, or "".
+func otherKindMember(s Subject) string {
+	switch {
+	case s.Line != "":
+		return "line"
+	case s.Group != "":
+		return "group"
+	case s.Version != "":
+		return "version"
+	case s.Kind != "":
+		return "kind"
+	case s.RuleID != "":
+		return "ruleId"
+	case s.Release != nil:
+		return "release"
+	case s.CRD != "":
+		return "crd"
+	case s.Served != nil:
+		return "served"
+	case s.Storage != nil:
+		return "storage"
+	case s.Path != "":
+		return "path"
+	case s.Change != "":
+		return "change"
+	case len(s.Value) > 0:
+		return "value"
+	}
+	return ""
 }
 
 // checkPredicates requires every predicate to name a member or an element

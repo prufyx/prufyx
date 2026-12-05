@@ -10,7 +10,7 @@
 //	kindval snapshot --kubeconfig FILE --line L --image REF --out FILE
 //	kindval verdicts --kubeconfig FILE --line L --dir DIR --out FILE [--claims FILE] [--prufyx BIN --from-version X --to-version Y]
 //	kindval crd      --kubeconfig FILE --line L --image REF --claims FILE --out FILE [--pair ID]
-//	kindval evaluate --claims FILE --runs DIR --out FILE [--summary FILE] [--prufyx BIN] [--prufyx-commit SHA] [--log FILE] [--records DIR]
+//	kindval evaluate --claims FILE --runs DIR --out FILE [--summary FILE] [--prufyx BIN] [--prufyx-commit SHA] [--log FILE] [--records DIR] [--redact-box NAME ...]
 //
 // Files: claims (prufyx.io/kind-val-claims/v1, v2 or v4) is the input, one
 // claim per statement (see docs/kind-val.md for the contract); a v2 or v4
@@ -26,6 +26,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -96,12 +97,18 @@ func readJSON(path string, v any) error {
 	if err != nil {
 		return err
 	}
-	dec := json.NewDecoder(strings.NewReader(string(data)))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
+	if err := decodeJSON(data, v); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	return nil
+}
+
+// decodeJSON reads a JSON document strictly: a member no field names is
+// refused.
+func decodeJSON(data []byte, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	return dec.Decode(v)
 }
 
 func splitLines(s string) []string {
@@ -163,8 +170,12 @@ var claimsSchemas = map[string]string{"v1": ClaimsSchema, "v2": ClaimsSchemaV2, 
 // claims come in a v4 file of this shape.
 func loadExtraClaims(path string) (Claims, error) {
 	var claims Claims
-	if err := readJSON(path, &claims); err != nil {
+	data, err := os.ReadFile(path)
+	if err != nil {
 		return claims, err
+	}
+	if err := decodeJSON(data, &claims); err != nil {
+		return claims, fmt.Errorf("%s: %w", path, err)
 	}
 	if len(claims.Lines) > 0 {
 		return claims, fmt.Errorf("%s: a claims file to merge names no lines", path)
@@ -180,7 +191,6 @@ func loadExtraClaims(path string) (Claims, error) {
 	if check.Schema == ClaimsSchemaV2 {
 		check.Schema = ClaimsSchema
 	}
-	var err error
 	if claims.Schema == ClaimsSchemaV4 {
 		err = claims.validate(false)
 	} else {
@@ -189,19 +199,54 @@ func loadExtraClaims(path string) (Claims, error) {
 	if err != nil {
 		return claims, fmt.Errorf("%s: %w", path, err)
 	}
-	return claims, nil
+	return claims, checkClaimEncoding(path, data, claims)
 }
 
 // loadClaims reads and validates a claims file.
 func loadClaims(path string) (Claims, error) {
 	var claims Claims
-	if err := readJSON(path, &claims); err != nil {
+	data, err := os.ReadFile(path)
+	if err != nil {
 		return claims, err
+	}
+	if err := decodeJSON(data, &claims); err != nil {
+		return claims, fmt.Errorf("%s: %w", path, err)
 	}
 	if err := claims.Validate(); err != nil {
 		return claims, fmt.Errorf("%s: %w", path, err)
 	}
-	return claims, nil
+	return claims, checkClaimEncoding(path, data, claims)
+}
+
+// checkClaimEncoding refuses a claims file whose claim is not written as the
+// tool encodes it. A claim digests as the tool writes it, the decoded claim
+// marshaled again; only a claim written in that same canonical form digests
+// as the bytes of the file, and the two must be one number. Only a v4 claims
+// file is held to that form: the digest of the bytes binds an addon-hop
+// claim to its run, and a v1 or v2 file is read as it was before the form
+// existed.
+func checkClaimEncoding(path string, data []byte, claims Claims) error {
+	if claims.Schema != ClaimsSchemaV4 {
+		return nil
+	}
+	var file struct {
+		Claims []json.RawMessage `json:"claims"`
+	}
+	if err := json.Unmarshal(data, &file); err != nil || len(file.Claims) != len(claims.Claims) {
+		return fmt.Errorf("%s: not a claims file: %v", path, err)
+	}
+	for i, raw := range file.Claims {
+		encoded, err := json.Marshal(claims.Claims[i])
+		if err != nil {
+			return fmt.Errorf("%s: claim %s: %v", path, claims.Claims[i].ID, err)
+		}
+		asWritten, err1 := canonicalJSON(raw)
+		asEncoded, err2 := canonicalJSON(encoded)
+		if err1 != nil || err2 != nil || !bytes.Equal(asWritten, asEncoded) {
+			return fmt.Errorf("%s: claim %s is not written as the tool encodes it, so its digest would not be the digest of the file", path, claims.Claims[i].ID)
+		}
+	}
+	return nil
 }
 
 func cmdSnapshot(ctx context.Context, args []string) error {
@@ -383,12 +428,19 @@ func cmdEvaluate(args []string, stdout io.Writer) error {
 	prufyxBin := fs.String("prufyx", "", "the scanned prufyx binary, for its digest")
 	logPath := fs.String("log", "", "run log, for its digest")
 	records := fs.String("records", "", "directory for the test record of every decided addon-hop claim: a v4 claims file, --prufyx and --log, and an empty directory")
+	var boxes boxNames
+	fs.Var(&boxes, "redact-box", "name of a build or gate box, redacted from every free text and refused by the reader (repeatable)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if *claimsPath == "" || *dir == "" || *out == "" {
 		return errors.New("--claims, --runs and --out are required")
 	}
+	// The names join the boxes the writer redacts and the reader refuses
+	// for this evaluation.
+	before := redactBoxes
+	redactBoxes = append(redactBoxes, boxes...)
+	defer func() { redactBoxes = before }()
 	claims, err := loadClaims(*claimsPath)
 	if err != nil {
 		return err
@@ -445,6 +497,19 @@ func cmdEvaluate(args []string, stdout io.Writer) error {
 }
 
 var imageDigestRef = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
+
+// boxNames is the value of the repeatable --redact-box flag.
+type boxNames []string
+
+func (b *boxNames) String() string { return strings.Join(*b, ", ") }
+
+func (b *boxNames) Set(name string) error {
+	if name == "" {
+		return errors.New("--redact-box names a box")
+	}
+	*b = append(*b, name)
+	return nil
+}
 
 // requireDigest refuses a node image reference that is not pinned by a
 // sha256 digest: a tag names whatever the registry serves today.
