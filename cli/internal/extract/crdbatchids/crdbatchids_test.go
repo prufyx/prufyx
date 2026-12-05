@@ -7,12 +7,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
 
 // The batch statement itself: 13 rules over three projects, every id naming
-// its kind and project, five quiet Strimzi lines.
+// its kind and project, and the five withdrawn Strimzi lines.
 func TestBatchStatement(t *testing.T) {
 	perProject := map[string]int{}
 	seen := map[string]bool{}
@@ -26,8 +27,9 @@ func TestBatchStatement(t *testing.T) {
 	if len(IDs()) != 13 || perProject["crossplane"] != 2 || perProject["kyverno"] != 1 || perProject["strimzi"] != 10 || len(perProject) != 3 {
 		t.Fatalf("batch %d rules %v", len(IDs()), perProject)
 	}
-	if len(Lines()) != 5 {
-		t.Fatalf("%d lines", len(Lines()))
+	const strimzi = "pkg:github/strimzi/strimzi-kafka-operator"
+	if want := []Line{{strimzi, "0.50"}, {strimzi, "0.51"}, {strimzi, "1.1"}, {strimzi, "1.2"}, {strimzi, "1.3"}}; !reflect.DeepEqual(WithdrawnLines(), want) {
+		t.Fatalf("withdrawn lines %v", WithdrawnLines())
 	}
 }
 
@@ -65,37 +67,37 @@ func packOf(entries, lines []string) []byte {
 	return []byte(`{"entries":[` + strings.Join(entries, ",") + `],"lineAttestations":[` + strings.Join(lines, ",") + `]}`)
 }
 
-// Holds accepts exactly the empty and the complete batch, and refuses every
-// partial or altered one.
+// Holds accepts exactly the empty and the complete batch of rules, and refuses
+// every partial or altered one.
 func TestHoldsRefusesPartialAndAlteredBatches(t *testing.T) {
-	var all, quiet []string
+	var all []string
 	for _, r := range Rules() {
 		all = append(all, entryOf(r, r.Members))
 	}
-	for _, l := range Lines() {
-		quiet = append(quiet, lineOf(l, "[]"))
-	}
+	quiet := []string{lineOf(Line{"pkg:github/dapr/dapr", "1.14"}, "[]")}
 	other := `{"project":"argo-cd","rule":{"id":"argo-cd.other-rule","operator":"forbid_enum_value"}}`
 	if held, err := Holds(packOf([]string{other}, nil)); err != nil || held {
 		t.Fatalf("no batch: %v %v", held, err)
 	}
-	if held, err := Holds(packOf(append([]string{other}, all...), quiet)); err != nil || !held {
+	if held, err := Holds(packOf(append([]string{other}, all...), nil)); err != nil || !held {
 		t.Fatalf("whole batch: %v %v", held, err)
+	}
+	if held, err := Holds(packOf(all, quiet)); err != nil || !held {
+		t.Fatalf("whole batch beside a quiet line: %v %v", held, err)
 	}
 	first := Rules()[0]
 	altered := append([]string{entryOf(first, append(first.Members, "x.example/v1/Extra"))}, all[1:]...)
 	for name, pack := range map[string][]byte{
-		"rules without lines":                      packOf(all, nil),
-		"lines without rules":                      packOf(nil, quiet),
 		"one rule missing":                         packOf(all[1:], quiet),
-		"one line missing":                         packOf(all, quiet[1:]),
+		"one rule only":                            packOf(all[:1], nil),
 		"altered members":                          packOf(altered, quiet),
 		"foreign crd rule shapeless":               packOf(append(all, `{"project":"keda","rule":{"id":"keda.crd-version-removal.x"}}`), quiet),
 		"foreign crd rule of another project's id": packOf(append(all, foreignEntry("keda", "cilium.crd-version-removal.x", "pkg:github/keda/keda", "component.keda.custom_resource_versions_set", "proposed")), quiet),
 		"foreign crd rule on the current side":     packOf(append(all, foreignEntry("keda", "keda.crd-version-removal.x", "pkg:github/keda/keda", "component.keda.custom_resource_versions_set", "current")), quiet),
 		"foreign crd rule over another fact":       packOf(append(all, foreignEntry("keda", "keda.crd-version-removal.x", "pkg:github/keda/keda", "component.other.custom_resource_versions_set", "proposed")), quiet),
-		"line with a rule":                         packOf(all, append(quiet[1:], lineOf(Lines()[0], `["`+first.ID+`"]`))),
-		"line without ids":                         packOf(all, append(quiet[1:], lineOf(Lines()[0], "null"))),
+		"withdrawn line with a rule":               packOf(all, []string{lineOf(WithdrawnLines()[0], `["`+first.ID+`"]`)}),
+		"withdrawn line without ids":               packOf(all, []string{lineOf(WithdrawnLines()[0], "null")}),
+		"line without ids":                         packOf(all, []string{lineOf(Line{"pkg:github/dapr/dapr", "1.14"}, "null")}),
 		"repeated line":                            packOf(all, append(quiet, quiet[0])),
 		"foreign line with a rule":                 packOf(all, append(quiet, lineOf(Line{Component: "pkg:github/dapr/dapr", Line: "1.14"}, `["`+first.ID+`"]`))),
 		"foreign repeated line":                    packOf(all, append(quiet, lineOf(Line{Component: "pkg:github/dapr/dapr", Line: "1.14"}, "[]"), lineOf(Line{Component: "pkg:github/dapr/dapr", Line: "1.14"}, "[]"))),
@@ -106,23 +108,48 @@ func TestHoldsRefusesPartialAndAlteredBatches(t *testing.T) {
 	}
 }
 
-// Quiet lines of other projects are accepted whatever they are (the factory's
-// onboarding ships new ones), with the batch whole and with none of it; they
-// never count towards the batch.
-func TestHoldsAcceptsForeignQuietLines(t *testing.T) {
-	var all, quiet []string
+// A pack that carries any withdrawn line attestation is refused, whether the
+// batch's rules are in it or not, alone or beside accepted lines.
+func TestHoldsRefusesWithdrawnLines(t *testing.T) {
+	var all, every []string
 	for _, r := range Rules() {
 		all = append(all, entryOf(r, r.Members))
 	}
-	for _, l := range Lines() {
-		quiet = append(quiet, lineOf(l, "[]"))
+	accepted := lineOf(Line{"pkg:github/dapr/dapr", "1.14"}, "[]")
+	for _, l := range WithdrawnLines() {
+		quiet := lineOf(l, "[]")
+		every = append(every, quiet)
+		for name, pack := range map[string][]byte{
+			"with the rules":        packOf(all, []string{quiet}),
+			"without the rules":     packOf(nil, []string{quiet}),
+			"beside accepted lines": packOf(all, []string{accepted, quiet}),
+		} {
+			if _, err := Holds(pack); err == nil {
+				t.Errorf("withdrawn line %s %s %s: accepted", l.Component, l.Line, name)
+			}
+		}
+	}
+	for name, pack := range map[string][]byte{"with the rules": packOf(all, every), "without the rules": packOf(nil, every)} {
+		if _, err := Holds(pack); err == nil {
+			t.Errorf("every withdrawn line %s: accepted", name)
+		}
+	}
+}
+
+// Quiet lines that are not withdrawn are accepted whatever they are (the
+// factory's onboarding ships new ones), with the batch whole and with none of
+// it; they never count towards the batch.
+func TestHoldsAcceptsForeignQuietLines(t *testing.T) {
+	var all []string
+	for _, r := range Rules() {
+		all = append(all, entryOf(r, r.Members))
 	}
 	foreign := []Line{{"pkg:github/dapr/dapr", "1.14"}, {"pkg:github/tektoncd/pipeline", "1.13"}, {"pkg:github/strimzi/strimzi-kafka-operator", "0.49"}}
 	var extra []string
 	for _, l := range foreign {
 		extra = append(extra, lineOf(l, "[]"))
 	}
-	held, others, err := holds(packOf(all, append(append([]string(nil), quiet...), extra...)))
+	held, others, err := holds(packOf(all, extra))
 	if err != nil || !held || len(others) != len(foreign) {
 		t.Fatalf("whole batch with foreign lines: %v %v %v", held, others, err)
 	}
@@ -130,9 +157,9 @@ func TestHoldsAcceptsForeignQuietLines(t *testing.T) {
 	if err != nil || held || len(others) != len(foreign) {
 		t.Fatalf("no batch with foreign lines: %v %v %v", held, others, err)
 	}
-	// Foreign lines alone never make a partial batch.
-	if _, err := Holds(packOf(all, extra)); err == nil {
-		t.Fatal("rules and foreign lines without the batch's lines accepted")
+	// Foreign lines never make up for a missing batch rule.
+	if _, err := Holds(packOf(all[1:], extra)); err == nil {
+		t.Fatal("a partial batch beside foreign lines accepted")
 	}
 }
 
@@ -145,22 +172,19 @@ func foreignEntry(project, id, component, factID, side string) string {
 // factory's daily export adds them) is accepted beside the whole batch and
 // beside none of it, and never counts towards the batch.
 func TestHoldsAcceptsForeignMechanicalRules(t *testing.T) {
-	var all, quiet []string
+	var all []string
 	for _, r := range Rules() {
 		all = append(all, entryOf(r, r.Members))
 	}
-	for _, l := range Lines() {
-		quiet = append(quiet, lineOf(l, "[]"))
-	}
 	foreign := foreignEntry("cilium", "cilium.crd-version-removal.ciliumnodeconfigs-cilium-io.1-19-0-to-1-20-0", "pkg:github/cilium/cilium", "component.cilium.custom_resource_versions_set", "proposed")
-	if held, err := Holds(packOf(append([]string{foreign}, all...), quiet)); err != nil || !held {
+	if held, err := Holds(packOf(append([]string{foreign}, all...), nil)); err != nil || !held {
 		t.Fatalf("whole batch with a foreign rule: %v %v", held, err)
 	}
 	if held, err := Holds(packOf([]string{foreign}, nil)); err != nil || held {
 		t.Fatalf("no batch with a foreign rule: %v %v", held, err)
 	}
 	// A foreign rule never completes a partial batch.
-	if _, err := Holds(packOf(append([]string{foreign}, all[1:]...), quiet)); err == nil {
+	if _, err := Holds(packOf(append([]string{foreign}, all[1:]...), nil)); err == nil {
 		t.Fatal("a foreign rule made up for a missing batch rule")
 	}
 }
@@ -178,15 +202,13 @@ func mechEntryState(project, slug, basis, extractor, state string) string {
 		project, id, component, basis, state, extractor, component, project)
 }
 
-// A foreign line may list rules only when they are known mechanical rules of
-// the line, exactly; the batch's lines stay quiet; the batch stays all or none.
+// A line may list rules only when they are known mechanical rules of the line,
+// exactly; a withdrawn line is refused even so; the batch's rules stay all or
+// none.
 func TestHoldsForeignLinesWithKnownMechanicalRules(t *testing.T) {
-	var all, quiet []string
+	var all []string
 	for _, r := range Rules() {
 		all = append(all, entryOf(r, r.Members))
-	}
-	for _, l := range Lines() {
-		quiet = append(quiet, lineOf(l, "[]"))
 	}
 	const comp = "pkg:github/openyurt/openyurt"
 	idA := "openyurt" + Marker + "a.1-5-0-to-1-6-0"
@@ -235,22 +257,22 @@ func TestHoldsForeignLinesWithKnownMechanicalRules(t *testing.T) {
 		if (err == nil) != c.ok || held {
 			t.Errorf("%s (no batch): held=%v err=%v, want ok=%v", c.name, held, err, c.ok)
 		}
-		held, err = Holds(packOf(append(append([]string(nil), all...), c.entries...), append(append([]string(nil), quiet...), c.lines...)))
+		held, err = Holds(packOf(append(append([]string(nil), all...), c.entries...), c.lines))
 		if (err == nil) != c.ok || (c.ok && !held) {
 			t.Errorf("%s (whole batch): held=%v err=%v, want ok=%v", c.name, held, err, c.ok)
 		}
 	}
-	// The batch's own lines never carry rules, known or not.
+	// A withdrawn line is refused when it lists a known rule too.
 	known := mech("a")
-	if _, err := Holds(packOf(append([]string{known}, all...), append(append([]string(nil), quiet[1:]...), lineOf(Lines()[0], `["`+idA+`"]`)))); err == nil {
-		t.Error("a batch line listing a known rule accepted")
+	if _, err := Holds(packOf(append([]string{known}, all...), []string{lineOf(WithdrawnLines()[0], `["`+idA+`"]`)})); err == nil {
+		t.Error("a withdrawn line listing a known rule accepted")
 	}
 	// All or none still holds with a foreign line with rules in the pack.
-	if _, err := Holds(packOf(append([]string{known}, all[1:]...), append(append([]string(nil), quiet...), line("1.6", idA)))); err == nil {
+	if _, err := Holds(packOf(append([]string{known}, all[1:]...), []string{line("1.6", idA)})); err == nil {
 		t.Error("partial batch beside a foreign rule line accepted")
 	}
-	if _, err := Holds(packOf(append([]string{known}, all...), append(append([]string(nil), quiet[1:]...), line("1.6", idA)))); err == nil {
-		t.Error("batch with a line missing beside a foreign rule line accepted")
+	if _, err := Holds(packOf(append([]string{known}, all...), []string{lineOf(WithdrawnLines()[0], "[]"), line("1.6", idA)})); err == nil {
+		t.Error("a withdrawn line beside a foreign rule line accepted")
 	}
 	// The line is counted among the other lines, not the batch's.
 	held, others, err := holds(packOf([]string{known}, []string{line("1.6", idA)}))
