@@ -187,7 +187,7 @@ func (tc fieldCase) run(t *testing.T, cluster *fieldCluster) (CRDFieldResult, Cl
 	}
 	runs := Runs{Snapshots: map[string]Snapshot{}, CRD: []CRDRun{{Schema: CRDRunSchema, Line: "1.37", Image: "img@sha256:crd", ObservedImageDigests: []string{"img@sha256:crd"}, Pairs: []CRDPairResult{res}, Fields: fields}}}
 	out := Evaluate(claims, runs, Provenance{}, time.Unix(0, 0))
-	ev := newEvaluator(runs, Provenance{}, &Results{}, claims.Claims)
+	ev := newEvaluator(runs, Provenance{}, &Results{}, claims.Claims, time.Unix(0, 0))
 	return fields[0], ev.evaluate(tc.claim), out
 }
 

@@ -181,13 +181,13 @@ func uniqueLines(lines []string) []string {
 	return out
 }
 
-// checkControls requires the controls of a v2 claims file to be exactly the
-// reviewed controls expanded for its lines and the kinds of its claims:
-// none missing, none added, none changed. A caller cannot invent, edit or
-// drop a control.
+// checkControls requires the controls of a v2 or v4 claims file to be
+// exactly the reviewed controls expanded for its lines and the kinds of its
+// claims: none missing, none added, none changed. A caller cannot invent,
+// edit or drop a control.
 func (c Claims) checkControls() error {
 	if len(c.Lines) == 0 {
-		return errors.New("a v2 claims file names its lines")
+		return fmt.Errorf("a %s claims file names its lines", c.Schema)
 	}
 	for _, l := range c.Lines {
 		if _, _, ok := minorOf(l); !ok || strings.Count(l, ".") != 1 {
@@ -202,7 +202,7 @@ func (c Claims) checkControls() error {
 		return err
 	}
 	want := map[string]string{}
-	for _, ctl := range ExpandControls(entries, c.Lines, claimKinds(c.Claims)) {
+	for _, ctl := range reviewedControls(entries, c.Lines, claimKinds(c.Claims)) {
 		b, _ := json.Marshal(ctl)
 		want[ctl.ID] = string(b)
 	}
