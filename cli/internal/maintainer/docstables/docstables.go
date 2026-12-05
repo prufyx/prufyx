@@ -114,7 +114,11 @@ func CRDTargets(targets []crdversions.Target) string {
 		if r := t.Remote; r != nil {
 			manifests = fmt.Sprintf("before %d.%d: %s; from %d.%d: the files listed by %s of %s, at the tag %s names (pinned tags: %d)", r.FromLine[0], r.FromLine[1], manifests, r.FromLine[0], r.FromLine[1], code(r.Directory+"/kustomization.yaml"), code(r.Repo), code(r.Kustomization), len(r.Pins))
 		}
-		fmt.Fprintf(&b, "| %s | %s | %s | %s | %d.%d | %s | %s | %d |\n", code(t.ExtractorID()), catalog, code(t.Repo), strings.Join(tags, ", then "), t.MinFrom[0], t.MinFrom[1], attests, manifests, len(t.Exclude))
+		first := fmt.Sprintf("%d.%d", t.MinFrom[0], t.MinFrom[1])
+		if t.MaxBefore != [2]int{} {
+			first += fmt.Sprintf(" (only releases below %d.%d.0)", t.MaxBefore[0], t.MaxBefore[1])
+		}
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %d |\n", code(t.ExtractorID()), catalog, code(t.Repo), strings.Join(tags, ", then "), first, attests, manifests, len(t.Exclude))
 	}
 	return b.String()
 }

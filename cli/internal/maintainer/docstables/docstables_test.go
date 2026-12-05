@@ -33,6 +33,23 @@ func TestTablesAreWellFormed(t *testing.T) {
 	}
 }
 
+// A target with a release ceiling says so in its row; one without does not.
+func TestReleaseCeilingIsStated(t *testing.T) {
+	tg, ok := crdversions.TargetFor("cilium")
+	if !ok {
+		t.Fatal("no cilium target")
+	}
+	const words = "(only releases below "
+	tg.MaxBefore = [2]int{}
+	if got := CRDTargets([]crdversions.Target{tg}); strings.Contains(got, words) {
+		t.Errorf("no ceiling, but the table states one:\n%s", got)
+	}
+	tg.MaxBefore = [2]int{9, 4}
+	if got := CRDTargets([]crdversions.Target{tg}); !strings.Contains(got, words+"9.4.0)") {
+		t.Errorf("the ceiling is not stated:\n%s", got)
+	}
+}
+
 // Each target and each project of the data has exactly one row.
 func TestOneRowPerEntry(t *testing.T) {
 	files := Generate()

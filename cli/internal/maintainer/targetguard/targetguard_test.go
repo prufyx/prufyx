@@ -307,6 +307,9 @@ var removals = []removal{
 	{"minFrom", func(t *testing.T, m fstest.MapFS) {
 		editTarget(t, m, "cilium", func(tg map[string]any) { tg["minFrom"] = "1.16" })
 	}, Removal{Kind: KindNarrowed, Project: "cilium", Detail: "minFrom:1.16"}},
+	{"maxBefore added", func(t *testing.T, m fstest.MapFS) {
+		editTarget(t, m, "cilium", func(tg map[string]any) { tg["maxBefore"] = "2.0.0" })
+	}, Removal{Kind: KindNarrowed, Project: "cilium", Detail: "maxBefore:2.0.0"}},
 	{"tag prefix", func(t *testing.T, m fstest.MapFS) {
 		editTarget(t, m, "kuma", func(tg map[string]any) { tg["tagPrefixes"] = []any{"v"} })
 	}, Removal{Kind: KindNarrowed, Project: "kuma", Detail: "tagPrefix:"}},
@@ -425,6 +428,33 @@ func TestNarrowingTheOtherWayRoundsTrip(t *testing.T) {
 	base := mustLoad(t, m, true)
 	if got := Diff(base, head); len(got) != 0 {
 		t.Fatalf("widening listed as removal: %+v", got)
+	}
+}
+
+// Lowering a ceiling takes releases away; keeping, raising or dropping one
+// does not.
+func TestLoweringACeilingIsNarrowing(t *testing.T) {
+	capped := func(value string) Inputs {
+		m := realTree(t)
+		editTarget(t, m, "cilium", func(tg map[string]any) {
+			if value == "" {
+				delete(tg, "maxBefore")
+				return
+			}
+			tg["maxBefore"] = value
+		})
+		return mustLoad(t, m, false)
+	}
+	base, lowered := capped("3.0.0"), capped("2.0.0")
+	want := Removal{Kind: KindNarrowed, Project: "cilium", Detail: "maxBefore:2.0.0"}
+	if got := Diff(base, lowered); len(got) != 1 || got[0].id() != want.id() {
+		t.Fatalf("Diff = %+v, want %+v", got, want)
+	}
+	wantCheck(t, CheckRemovals(base, lowered), CheckRemovalUnlisted, "cilium")
+	for _, value := range []string{"3.0.0", "4.0.0", ""} {
+		if got := Diff(base, capped(value)); len(got) != 0 {
+			t.Errorf("ceiling %q listed as removal: %+v", value, got)
+		}
 	}
 }
 

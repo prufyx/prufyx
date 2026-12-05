@@ -1,6 +1,6 @@
 # Extractor `crd.version-removal`
 
-Version 2.14.0. Derives `forbid_set_member` rules for custom-resource
+Version 2.17.0. Derives `forbid_set_member` rules for custom-resource
 versions that a project's release line no longer serves, from the
 CustomResourceDefinition manifests the project ships in its repository. It is
 deterministic, reads only upstream source pinned by full commit SHA, and
@@ -103,6 +103,19 @@ paths it reads and the number of reviewed exclusions, is listed in
 [../generated/crd-version-targets.md](../generated/crd-version-targets.md),
 generated from the target data by `prufyx-maintainer docs-tables`
 (`prufyx-maintainer extract list` lists the registered ids).
+
+### Release ceiling
+
+A target may carry `maxBefore`, the first release it does not read, written
+`X.Y.0` (the start of a line, above `minFrom`; any other value, `null`
+included, refuses the target file, as does `maxBefore` beside a
+`releaseScheme`). Releases of that line and of every later line are outside the
+run: no pair, rule or line review names them, and a pair that reaches the
+extractor with such a release, or with a tag it cannot read as the stated
+version, is withheld. Pairs below the ceiling are derived exactly as without
+it. The ceiling is part of the target file and so of the id's code digest;
+adding or lowering one is a narrowing that needs an entry in the reviewed
+removals list. `crd.schema-removal` does not map a target that has one.
 
 In a listed directory, a file whose name contains `crd` (in any case) but
 does not match the pattern makes the inventory incomplete: it may hold a
@@ -417,7 +430,7 @@ Through the offline factory mirror (or a fixture tree), never the network.
   | `external` | a Helm `Chart.yaml` with a dependency whose `repository` is another repository (`https://`, `oci://`, an alias such as `@repo`; not a local `file://` path or none), or a kustomization with a remote resource, component or base (a URL, `github.com/...`, `git@...`, `?ref=`) |
   | `excluded` | a file under a reviewed exclusion that does not declare copies, whose content is recorded (path, sha256, the definitions it holds) |
   | `excluded-unread` | the same, when its content could not be read |
-  | `no-definition` | a YAML or JSON file under a reviewed exclusion with `"defines": "none"` that, at this release, is within the size bound, holds no template syntax, is strictly decodable, has no document that is an `apiextensions.k8s.io` object, of the kind, a kustomization (kind `Kustomization` or `Component`, or a mapping with a resource, base, component, patch, configuration or replacement field) or names `dependencies`, no mapping at any depth that holds the kind as the value of any key and has a `spec`, and no string that holds a manifest line naming the kind; recorded with its sha256 (see below) |
+  | `no-definition` | a YAML or JSON file under a reviewed exclusion with `"defines": "none"` that, at this release, is within the size bound, holds no template syntax, is strictly decodable, has no document that is an `apiextensions.k8s.io` object, of the kind, a kustomization (kind `Kustomization` or `Component`, or a mapping with a resource, base, component, patch, configuration or replacement field) or names `dependencies`, no mapping at any depth that holds the kind as the value of any key and has a `spec`, and no string that names the kind as a key's value in any form; recorded with its sha256 (see below) |
   | `exclusion-void` | a reviewed exclusion that an install surface refers to at this release (see below); it blocks attestation |
 
   The effect depends on the class and the location:
@@ -840,7 +853,67 @@ For every pair, `manifest.json` records under `pairs[].proof`:
   release of both lines), `scan` (the full-tree scan clean at every release),
   `lineWide`, `hop` (`previous-minor` for `M.(m-1) -> M.m`, `major` or
   `skipped-minor`), `attestable` (declared, scan and line-wide, a
-  `previous-minor` hop, and no removed definition) and the `reasons` when not.
+  `previous-minor` hop, no removed definition and none of the losses below) and
+  the `reasons` when not.
+
+Each release is read on its own, so some losses show only across releases. The
+releases are taken in order, every release of the earlier line and then every
+release of the later one, and a pair is not attestable when:
+
+- a CustomResourceDefinition name that the listed paths defined at an earlier
+  release is no longer defined under them at a release of the later line,
+  whatever versions it served (a definition with the same group, kind and
+  versions under another name does not stand in for it). No rule covers such a
+  name;
+- a file outside the listed paths no longer carries a definition it carried at
+  an earlier release, or no longer serves a version of it that no rule of the
+  pair removes. The comparison is by path, so a renamed or moved file counts;
+- a served version that the listed paths, or an install channel, served at an
+  earlier release is not served there at a release of the later line, and no
+  rule of the pair removes it (a version added and dropped again within the
+  later line has no rule). A version the listed paths drop while an install
+  channel serves it at that release is retained, not lost;
+- a listed file, or a file outside the listed paths that is not under a
+  reviewed exclusion or a cleared tree, holds at any release a definition that
+  is not compared: in a string or in a nested mapping, whether or not the file
+  also defines one at the top level. A string counts when it names the kind as
+  the value of a key ending in `kind`, on a line of its own or in flow style or
+  one-line JSON, also behind quotes, escapes, a tag, an anchor, a block scalar
+  marker or a comment, so prose of that shape counts too. For a file read with
+  its template directives removed, the places that name the kind that way are
+  counted instead, and more of them than definitions counts; bytes that cannot
+  be decoded and name it that way count;
+- content under a reviewed exclusion or a cleared tree that the scan
+  recognises but does not read as definitions (an unreadable file, a `List`, a refused template, a packaged
+  chart, a submodule, a reference, a pinned source, or a file that holds a
+  definition that is not compared, as above) is missing at a release of the later line, or does not have
+  there the same bytes at the same path as at every earlier release that had
+  it.
+
+These refusals only withhold an attestation; they change no rule. At most 16
+are named for each of these accounts, then a count of the rest.
+
+Limits. A definition carried only in one of these places can be lost without
+being noticed, wherever the file lies:
+
+- the kinds of files the scan does not read (`notRead`), among them Go sources
+  outside a path that contains `crd` (so manifests in their string literals),
+  Go sources under a default-excluded directory or a reviewed exclusion, files
+  with an unknown or no extension, symbolic links and archives other than a
+  packaged chart. Template, jsonnet and cue sources that name the kind are
+  read as findings, not compared definition by definition; a Go source that is
+  read is searched only for definitions it builds and for gzip-compressed
+  string literals;
+- base64 or any other encoding inside a string, including a Secret's `data` or
+  a ConfigMap's `binaryData`;
+- bytes that never spell the kind name literally (escaped characters, a name
+  joined from parts), and a kind value given only through a YAML alias inside a
+  string or in bytes that cannot be decoded;
+- install channels the target does not list.
+
+The comparison is of bytes and paths in the repository. It does not establish
+that a file, or a chart or kustomization that names it, installs anything, so
+an unchanged file does not show that users still get the definition.
 
 `completeness.attestable` is the account a line attestation of the later line
 rests on (see below). It means
@@ -858,7 +931,8 @@ For a derived pair it writes one attestation of the later line exactly when:
 
 - `completeness.attestable` holds (every release of both lines read
   completely, a clean full-tree scan at each, rules over both whole lines, no
-  removed definition);
+  removed definition, and no loss between releases that the proof section
+  above lists);
 - the later line is the next minor line of the same major (a new major or a
   skipped minor number is not attested: the family's hop shape is one minor
   line);
@@ -973,6 +1047,20 @@ version must come from a full run of that project's id with this build (which
 then carries the id's own digest), not from an edit of a record that carries
 the old shared digest. From then on, a change to one target only requires
 re-deriving the records of that target's id.
+
+## Changes from version 2.16.0
+
+Version 2.17.0 withholds a line attestation for the losses between releases
+listed under the proof (definition names gone from the listed paths, served
+versions lost by them or by an install channel without a rule, definitions and
+served versions lost by files outside them, definitions held in a form that is
+not compared, and excluded content that is not read). A reviewed exclusion that
+declares its files define nothing also refuses a string that names the kind as
+a value in any form. Rules, vectors
+and candidates are unchanged. An attestation published by an earlier version
+is not withdrawn by this change: whether its line still holds is established
+only by running the project's id again with this build.
+
 ## Changes from version 2.9.0
 
 Version 2.10.0 reads a complete `apiextensions.k8s.io/v1beta1` definition in a

@@ -1,0 +1,326 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package crdversions
+
+import (
+	"fmt"
+	"slices"
+	"sort"
+)
+
+// A file outside the listed paths may be the one users install. Each release
+// is classified on its own, and a file with only some of the listed
+// definitions is a copy, so what such a file loses shows only across
+// releases. A line is not attested when, at a release of the later line, a
+// file no longer carries a definition it carried outside the listed paths at
+// an earlier release read (any release of the earlier line, or an earlier one
+// of the later line), or no longer serves a version of it that no rule of the
+// pair removes. The comparison is by path: a file that was deleted, renamed,
+// moved or can no longer be read has lost what it carried. A definition the
+// file never carried is not asked of it.
+
+// refuseLosses records the losses as reasons and makes the pair not
+// attestable. A loss can leave every scan clean, so it is a reason of its own.
+// It only ever clears Attestable.
+func (c *Completeness) refuseLosses(losses []string) {
+	if len(losses) == 0 {
+		return
+	}
+	c.Reasons = append(c.Reasons, losses...)
+	c.Attestable = false
+}
+
+// maxUnlistedLosses bounds the losses named in the reasons.
+const maxUnlistedLosses = 16
+
+// hiddenLosses says where a loss could not be seen. A file that holds a
+// definition in a string or a nested mapping beside the definitions read
+// from it refuses the pair at any release, since that definition is not
+// compared. Excluded content that is not read as definitions refuses the
+// pair when a release of the later line does not have the same bytes at the
+// same path as every earlier release read that had it.
+func hiddenLosses(from, to []*tagState) []string {
+	var out []string
+	named := map[string]bool{}
+	total := 0
+	refuse := func(path, reason string) {
+		if named[path] {
+			return
+		}
+		named[path] = true
+		if total++; total <= maxUnlistedLosses {
+			out = append(out, reason)
+		}
+	}
+	type sealed struct {
+		tag, id string
+		changed bool
+	}
+	had := map[string]*sealed{}
+	for i, st := range append(append([]*tagState{}, from...), to...) {
+		// An incomplete release is unattestable by itself.
+		if !st.complete() {
+			continue
+		}
+		var here map[string]string
+		nested := st.inv.nested
+		if st.scan != nil {
+			here = st.scan.sealed
+			nested = append(append([]string{}, nested...), st.scan.nested...)
+		}
+		for _, p := range nested {
+			refuse(p, fmt.Sprintf("%s: %s holds a CustomResourceDefinition in a string or a nested mapping beside the definitions read from it: its loss could not be seen", st.tag.Name, p))
+		}
+		if i >= len(from) {
+			for _, p := range sortedPaths(had) {
+				was := had[p]
+				if now, ok := here[p]; !ok || now == "" || was.changed || now != was.id {
+					refuse(p, fmt.Sprintf("%s: %s, excluded with content that is not read as definitions, is not as it was at %s", st.tag.Name, p, was.tag))
+				}
+			}
+		}
+		for p, id := range here {
+			if was := had[p]; was == nil {
+				had[p] = &sealed{tag: st.tag.Name, id: id}
+			} else if was.id != id {
+				was.changed = true
+			}
+		}
+	}
+	if total > maxUnlistedLosses {
+		out = append(out, fmt.Sprintf("and %d more files whose losses could not be seen", total-maxUnlistedLosses))
+	}
+	return out
+}
+
+func sortedPaths[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+type carriedKey struct{ path, name string }
+
+type carriedAt struct {
+	tag    string
+	served map[string]bool
+}
+
+// carry adds the definition c of the file at p, first seen at tag.
+func carry(m map[carriedKey]*carriedAt, p, tag string, c *CRD) {
+	k := carriedKey{path: p, name: c.Name}
+	e := m[k]
+	if e == nil {
+		e = &carriedAt{tag: tag, served: map[string]bool{}}
+		m[k] = e
+	}
+	for _, v := range c.Versions {
+		if v.Served {
+			e.served[member(c.Group, v.Name, c.Kind)] = true
+		}
+	}
+}
+
+func sortedCarried(m map[carriedKey]*carriedAt) []carriedKey {
+	keys := make([]carriedKey, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].path != keys[j].path {
+			return keys[i].path < keys[j].path
+		}
+		return keys[i].name < keys[j].name
+	})
+	return keys
+}
+
+// listedLosses says what the listed paths lost between the releases ([] when
+// nothing): definition names a release of the later line no longer has, having
+// had them at an earlier release read (any release of the earlier line, or an
+// earlier one of the later line), whatever versions they served; and served
+// versions of a name it keeps, or of a name an install channel keeps, that no
+// rule of the pair removes (a version added and dropped again within the later
+// line has no rule). No rule covers a lost name: a rule ranges over versions of
+// a definition the later line keeps. A version the main paths drop while a
+// channel serves it at that release is retained, not lost. The names in defs
+// are left out, being removed definitions that already keep the pair from
+// attestation.
+func listedLosses(from, to []*tagState, defs []DefinitionRemoval, removals []Removal) []string {
+	named := map[string]bool{}
+	for _, d := range defs {
+		named[d.CRD] = true
+	}
+	ruled := map[string]bool{}
+	for _, rm := range removals {
+		ruled[rm.Member] = true
+	}
+	had := map[string]string{}
+	// served are the members seen served, by channel ("" for the listed
+	// paths) and definition name.
+	served := map[carriedKey]*carriedAt{}
+	add := func(st *tagState) {
+		if !st.complete() {
+			return
+		}
+		for i := range st.inv.CRDs {
+			if n := st.inv.CRDs[i].Name; had[n] == "" {
+				had[n] = st.tag.Name
+			}
+			carry(served, "", st.tag.Name, &st.inv.CRDs[i])
+		}
+		for _, ch := range st.inv.Channels {
+			for i := range ch.CRDs {
+				carry(served, ch.Name, st.tag.Name, &ch.CRDs[i])
+			}
+		}
+	}
+	for _, st := range from {
+		add(st)
+	}
+	var out, versions []string
+	total, lost := 0, 0
+	gone := map[string]bool{}
+	for _, st := range to {
+		// An incomplete release is unattestable by itself.
+		if !st.complete() {
+			continue
+		}
+		here := map[carriedKey]*carriedAt{}
+		for i := range st.inv.CRDs {
+			carry(here, "", st.tag.Name, &st.inv.CRDs[i])
+		}
+		for _, ch := range st.inv.Channels {
+			for i := range ch.CRDs {
+				carry(here, ch.Name, st.tag.Name, &ch.CRDs[i])
+			}
+		}
+		for _, k := range sortedCarried(served) {
+			now := here[k]
+			// A name that is gone is accounted for by name below.
+			if now == nil && k.path == "" {
+				continue
+			}
+			var members []string
+			for m := range served[k].served {
+				if (now == nil || !now.served[m]) && !ruled[m] && (k.path != "" || st.channelServed[m] == "") {
+					members = append(members, m)
+				}
+			}
+			slices.Sort(members)
+			for _, m := range members {
+				key := k.path + "\x00" + k.name + "\x00" + m
+				if gone[key] {
+					continue
+				}
+				gone[key] = true
+				where := "the listed paths"
+				if k.path != "" {
+					where = "install channel " + k.path
+				}
+				if lost++; lost <= maxUnlistedLosses {
+					versions = append(versions, fmt.Sprintf("%s: %s of %s, seen at %s, is no longer served by %s and no rule of the pair removes it", st.tag.Name, m, k.name, served[k].tag, where))
+				}
+			}
+		}
+		names := make([]string, 0, len(had))
+		for n := range had {
+			names = append(names, n)
+		}
+		slices.Sort(names)
+		for _, n := range names {
+			if st.byName[n] != nil || named[n] {
+				continue
+			}
+			named[n] = true
+			if total++; total <= maxUnlistedLosses {
+				out = append(out, fmt.Sprintf("%s: %s is no longer defined under the listed paths, which defined it at %s", st.tag.Name, n, had[n]))
+			}
+		}
+		add(st)
+	}
+	if total > maxUnlistedLosses {
+		out = append(out, fmt.Sprintf("and %d more definitions lost under the listed paths", total-maxUnlistedLosses))
+	}
+	out = append(out, versions...)
+	if lost > maxUnlistedLosses {
+		out = append(out, fmt.Sprintf("and %d more served versions lost under the listed paths", lost-maxUnlistedLosses))
+	}
+	return out
+}
+
+// unlistedLosses says what files outside the listed paths lost between the
+// releases, in the order of the releases ([] when nothing). from and to are
+// the releases of the two lines in version order; removals are the pair's
+// rules.
+func unlistedLosses(from, to []*tagState, removals []Removal) []string {
+	ruled := map[string]bool{}
+	for _, rm := range removals {
+		ruled[rm.Member] = true
+	}
+	outside := map[carriedKey]*carriedAt{}
+	add := func(st *tagState) {
+		if st.scan == nil {
+			return
+		}
+		for p, crds := range st.scan.carried {
+			for i := range crds {
+				carry(outside, p, st.tag.Name, &crds[i])
+			}
+		}
+	}
+	for _, st := range from {
+		add(st)
+	}
+	var out []string
+	named := map[string]bool{}
+	total := 0
+	lose := func(what, reason string) {
+		if named[what] {
+			return
+		}
+		named[what] = true
+		if total++; total <= maxUnlistedLosses {
+			out = append(out, reason)
+		}
+	}
+	for _, st := range to {
+		// An incomplete release is unattestable by itself.
+		if !st.complete() {
+			continue
+		}
+		here := map[carriedKey]*carriedAt{}
+		if st.scan != nil {
+			for p, crds := range st.scan.carried {
+				for i := range crds {
+					carry(here, p, st.tag.Name, &crds[i])
+				}
+			}
+		}
+		for _, k := range sortedCarried(outside) {
+			was, now := outside[k], here[k]
+			if now == nil {
+				lose(k.path+"\x00"+k.name, fmt.Sprintf("%s: %s, outside the listed paths, no longer carries %s, which it carried at %s", st.tag.Name, k.path, k.name, was.tag))
+				continue
+			}
+			var members []string
+			for m := range was.served {
+				if !now.served[m] && !ruled[m] {
+					members = append(members, m)
+				}
+			}
+			slices.Sort(members)
+			for _, m := range members {
+				lose(k.path+"\x00"+k.name+"\x00"+m, fmt.Sprintf("%s: %s, outside the listed paths, no longer serves %s of %s, which no rule of the pair removes", st.tag.Name, k.path, m, k.name))
+			}
+		}
+		add(st)
+	}
+	if total > maxUnlistedLosses {
+		out = append(out, fmt.Sprintf("and %d more losses in files outside the listed paths", total-maxUnlistedLosses))
+	}
+	return out
+}

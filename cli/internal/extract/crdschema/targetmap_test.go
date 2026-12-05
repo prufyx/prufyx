@@ -65,6 +65,7 @@ func TestTargetFromCRDVersionsSynthetic(t *testing.T) {
 		{name: "declared channel only", mut: func(x *crdversions.Target) { x.DeclaredChannel = "standard" }, want: []string{ReasonMapChannels}},
 		{name: "remote", mut: func(x *crdversions.Target) { x.Remote = &crdversions.Remote{} }, want: []string{ReasonMapRemote}},
 		{name: "not attested", mut: func(x *crdversions.Target) { x.Attest = false }, want: []string{ReasonMapNotAttested}},
+		{name: "ceiling", mut: func(x *crdversions.Target) { x.MaxBefore = [2]int{2, 0} }, want: []string{ReasonMapCeiling}},
 		{name: "recursive dir", mut: func(x *crdversions.Target) {
 			p := dirSpec("config/crd")
 			p.Recursive = true
@@ -217,7 +218,7 @@ func TestTargetFromCRDVersionsPilots(t *testing.T) {
 // break this test: it only requires a closed outcome.
 func TestTargetFromCRDVersionsRealInvariants(t *testing.T) {
 	closed := map[string]bool{ReasonMapRepo: true, ReasonMapNotAttested: true, ReasonMapTagPrefix: true,
-		ReasonMapReleaseScheme: true, ReasonMapExclude: true, ReasonMapChannels: true, ReasonMapRemote: true, ReasonMapPath: true}
+		ReasonMapReleaseScheme: true, ReasonMapExclude: true, ReasonMapChannels: true, ReasonMapRemote: true, ReasonMapPath: true, ReasonMapCeiling: true}
 	for _, tg := range realTargets(t) {
 		m, rs := TargetFromCRDVersions(tg)
 		got := m.Target

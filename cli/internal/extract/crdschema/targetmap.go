@@ -3,6 +3,7 @@
 package crdschema
 
 import (
+	"fmt"
 	"path"
 	"regexp"
 	"strings"
@@ -35,6 +36,7 @@ import (
 //   - declared channel or channels: crdschema reads one set of files.
 //   - remote: crdschema reads only the repository it is given.
 //   - a target that does not attest.
+//   - a release ceiling (maxBefore): crdschema reads every release.
 //   - paths that are recursive, optional, or use a match or guard other than
 //     the default pair, and anything that is not a clean path: crdschema reads
 //     a directory one level deep and treats a missing path as a fault.
@@ -62,6 +64,7 @@ const (
 	ReasonMapChannels      = "MAP_CHANNELS"
 	ReasonMapRemote        = "MAP_REMOTE"
 	ReasonMapPath          = "MAP_PATH"
+	ReasonMapCeiling       = "MAP_CEILING"
 )
 
 // Mapping is a mapped target and the exact tag prefixes of the crdversions
@@ -163,6 +166,9 @@ func TargetFromCRDVersions(c crdversions.Target) (Mapping, Reasons) {
 	}
 	if !c.Attest {
 		add(ReasonMapNotAttested, c.Project)
+	}
+	if c.MaxBefore != [2]int{} {
+		add(ReasonMapCeiling, fmt.Sprintf("%d.%d.0", c.MaxBefore[0], c.MaxBefore[1]))
 	}
 
 	var files, dirs []string
