@@ -209,8 +209,9 @@ state = "ALARM" if alarm else ("INCONCLUSIVE" if (er or cap_breach or unowned_ca
 baseline_stored = state == "GREEN" and a.mode == "full" and not a.adhoc and not seed_failed
 design_baseline = (design or None) if baseline_stored else kept_design
 unowned_baseline = unowned_n if baseline_stored else kept_unowned
-seed_field = " SEEDED=none" if (seed_state is None and seed_failed) else (f" SEEDED={seed_state['caught']}/{seed_state['total']}" if seed_state else "")
-line = f"WRONGPASS={len(wp)} MISMATCH={len(mm)} NEWMISMATCH={len(new)} KNOWN_GAP={len(known_gap)} ERR={len(er)} DESIGN_UNKNOWN_WHOLE_CRD={design}{f" ORACLE_CHANGED design={kept_design or 0}->{design}" if oracle_changed else ""}{" ORACLE_RISE" if oracle_rise else ""}{" RISE" if design_rise else ""}{" CAP" if cap_breach else ""} UNOWNED_REMOVAL_UNKNOWN={unowned_n}{" UNOWNED_RISE" if unowned_rise else ""}{" UNOWNED_CAP" if unowned_cap_breach else ""}{" UNOWNED_DROP" if unowned_drop else ""}{" DROP" if design_drop else ""}{seed_field} sha={a.sha[:8]} mode={a.mode} {state}"
+unknown_ceiling = sum(1 for c in cases if c.get("detail", {}).get("status") == "UNKNOWN_ABOVE_CEILING")
+seed_field = " SEEDED=none"if (seed_state is None and seed_failed) else (f" SEEDED={seed_state['caught']}/{seed_state['total']}" if seed_state else "")
+line = f"WRONGPASS={len(wp)} MISMATCH={len(mm)} NEWMISMATCH={len(new)} KNOWN_GAP={len(known_gap)} ERR={len(er)} DESIGN_UNKNOWN_WHOLE_CRD={design}{f" ORACLE_CHANGED design={kept_design or 0}->{design}" if oracle_changed else ""}{" ORACLE_RISE" if oracle_rise else ""}{" RISE" if design_rise else ""}{" CAP" if cap_breach else ""} UNOWNED_REMOVAL_UNKNOWN={unowned_n}{" UNOWNED_RISE" if unowned_rise else ""}{" UNOWNED_CAP" if unowned_cap_breach else ""}{" UNOWNED_DROP" if unowned_drop else ""}{" DROP" if design_drop else ""} UNKNOWN_ABOVE_CEILING={unknown_ceiling}{seed_field} sha={a.sha[:8]} mode={a.mode} {state}"
 fetch_retries = sum(c.get("detail", {}).get("fetch_retries", 0) for c in cases if type(c.get("detail", {}).get("fetch_retries")) is int)
 now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 unsupported = sum(1 for c in cases if c.get("detail", {}).get("status") == "UNSUPPORTED_COMMUNITY")
@@ -226,7 +227,7 @@ rise = (unsupported > previous_count if type(previous_count) is int and a.mode !
 summ = {"scopes": scopes, "run_id": os.environ.get("QA_RUN_ID", ""), "base": os.environ.get("QA_BASE", ""), "time": now, "sha": a.sha, "mode": a.mode, "state": state, "verdict": line, "wrongpass": len(wp),
         "mismatch": len(mm), "new_mismatch": len(new), "known_gap": len(known_gap), "known_gap_cases": [ckey(c) for c in known_gap], "known_gap_nosig": nosig,
         "resolved_gaps": resolved_gaps, "known_gap_registration_breach": gaps_breach, "errors": len(er),
-        "fetch_retries": fetch_retries, "unsupported_community": unsupported, "unsupported_community_rise": rise, "unknown_earliest_served": unknown_floor,
+        "fetch_retries": fetch_retries, "unsupported_community": unsupported, "unsupported_community_rise": rise, "unknown_earliest_served": unknown_floor, "unknown_above_ceiling": unknown_ceiling,
         "design_unknown_whole_crd_removal": design, "design_unknown_whole_crd_rise": design_rise, "design_unknown_whole_crd_cap_breach": cap_breach, "design_unknown_whole_crd_oracle_rise": oracle_rise, "design_unknown_whole_crd_drop": design_drop, "design_unknown_whole_crd_baseline": design_baseline, "unowned_removal_unknown": unowned_n, "unowned_removal_unknown_rise": unowned_rise, "unowned_removal_unknown_drop": unowned_drop, "unowned_removal_unknown_cap_breach": unowned_cap_breach, "unowned_removal_unknown_baseline": unowned_baseline, "cases": len(cases),
         "baseline_seeded": seeded, "seeded": seed_state, "skipped": skipped, "adhoc": a.adhoc, "note": a.note,
         "wrongpass_cases": wp[:50], "new_mismatch_cases": new[:50], "error_cases": er[:20]}
@@ -237,7 +238,8 @@ status["seeded"] = None if seed_state is None else f"{seed_state['caught']}/{see
 status.update(known_gap_nosig=nosig, known_gap=len(known_gap), known_gap_cases=[ckey(c) for c in known_gap], resolved_gaps=resolved_gaps,
               known_gap_registration_breach=gaps_breach, oracle_changed=oracle_changed, oracle_digest=kept_digest,
               known_gap_keys=sorted(prev_gap_keys if (gaps_breach or a.mode != "full" or a.adhoc or seed_failed) else registry),
-              unknown_earliest_served=unknown_floor, unsupported_community=unsupported, unsupported_community_rise=rise)
+              unknown_earliest_served=unknown_floor, unknown_above_ceiling=unknown_ceiling, unsupported_community=unsupported,
+              unsupported_community_rise=rise)
 status["alarm"] = alarm
 if seed_failed:
     # the real suites did not run: keep every previous counter and baseline, record only the failed verdict
