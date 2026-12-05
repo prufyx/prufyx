@@ -20,9 +20,9 @@ that a whole upgrade is safe.
 - The MariaDB Operator project check uses embedded knowledge by default. An
   explicit local knowledge store may be selected for supported rules.
 - This release cannot read later knowledge packages that require a newer version
-  (exit `15`), including renewals and withdrawals. It keeps using the knowledge
-  it already has until those rules expire (up to 90 days from their review).
-  During that time an older stored answer, including a `PASS`, may be wrong.
+  (`db update` refuses them as too new), including renewals and withdrawals. It
+  keeps using the knowledge it already has until those rules expire (up to ninety
+  days from their review). During that time an older stored answer, including a `PASS`, may be wrong.
   Upgrade to keep receiving updates.
 
 ## What changed in this release
