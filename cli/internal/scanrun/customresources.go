@@ -62,6 +62,9 @@ type customResourceRun struct {
 	whole          *hopCover
 	blocked        map[intake.Source]bool
 	unknownVersion bool
+	// plan is the route the hops belong to. It tells whether the route stops
+	// on the line a rule's intermediate version names.
+	plan upgradepath.Plan
 }
 
 // newCustomResourceRun returns the run of a targeted slug that has a
@@ -156,6 +159,7 @@ func (r *customResourceRun) evaluate(from, to string) error {
 	if policy != nil {
 		path.Policy = policy.Policy
 	}
+	r.plan = plan
 	var decisions []hopDecision
 	for _, planned := range plan.Hops {
 		hop, decision, err := r.hop(planned, nil)
@@ -294,6 +298,12 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 	cover.evaluated = true
 	blocked, applicable := false, 0
 	overlapping := map[string]bool{}
+	// overSet holds every rule over the set: the only rules scan judges for
+	// this component.
+	overSet := make(map[string]bool, len(r.rules))
+	for _, rule := range r.rules {
+		overSet[rule.Scope.ID] = true
+	}
 	// applicableIDs are the verdict rules that overlap the hop; decided
 	// those that the hop's claim decided (PASS or BLOCKED) while covering
 	// the whole hop under the trust policy; blocks those that blocked.
@@ -356,9 +366,34 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 			result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapRuleStatusNotUnderstood, rule.Scope.ID, quote(claim.Status)))
 		}
 	}
+	// Every decided claim of a rule over the set must belong to a rule that
+	// overlaps the hop: a decided claim matched the engine input, which lies
+	// inside the hop.
 	for id, claim := range claims {
-		if (claim.Status == "PASS" || claim.Status == "BLOCKED") && !overlapping[id] {
+		if claim.Status != "PASS" && claim.Status != "BLOCKED" {
+			continue
+		}
+		if overSet[id] {
+			if !overlapping[id] {
+				return scanreport.Hop{}, hopDecision{}, ErrIntegrity
+			}
+			continue
+		}
+		// The engine also returns the claims of the project's rules that read
+		// no fact of the set. Scan judges a custom-resource project only for
+		// that set, so a PASS of such a rule is no pass of the scan. A route
+		// that stops on the line an intermediate rule names satisfies that
+		// rule, so its BLOCKED claim says nothing. A route that does not stop
+		// there names the rule in a gap: a blocker is never dropped. Any other
+		// decided claim of a rule outside the set is not one this run can
+		// place.
+		rule := r.byID[id]
+		if claim.Status != "BLOCKED" || rule.Intermediate == "" {
 			return scanreport.Hop{}, hopDecision{}, ErrIntegrity
+		}
+		if !visitsIntermediate(r.plan, rule) {
+			line, _ := lineattest.LineOf(rule.Intermediate)
+			result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapIntermediateNotVisited, rule.Scope.ID, line, r.slug))
 		}
 	}
 	// The family is decided on a hop between two exact versions only: an
