@@ -166,6 +166,14 @@ change. Giving `--source` or `--release-plan` keeps the rules described above
   readable package imports normally. The message names the minimum version when
   the package states one; upgrade prufyx. A package that fails signature, hash or
   digest checks is still an integrity failure (exit `3`).
+- **What you miss while refused.** A prufyx below a package's minimum version
+  refuses the whole package, including renewals and withdrawals. It keeps using
+  the knowledge it already has, so an older answer, including a `PASS`, may be
+  wrong until the rule behind it expires (up to 90 days from that rule's review;
+  a [pinned lease](knowledge-gate.md#pinned-leases) rule, read from
+  `v0.1.0-beta.2`, has no such end). Upgrade prufyx to keep receiving updates.
+  A development build (built from source without a release version) accepts any
+  minimum version.
 - **Built for another engine capability (exit `15`).** A package whose index was
   built for a different engine capability than this build compiles (the fact
   registry, policy or engine contract differ) is reported as
