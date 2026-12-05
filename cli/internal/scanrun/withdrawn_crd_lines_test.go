@@ -90,9 +90,9 @@ func TestScanWithdrawnCRDLinesAreUnknown(t *testing.T) {
 	if total != 42 {
 		t.Fatalf("%d withdrawn lines, want 42", total)
 	}
-	// The control: a line that is still reviewed is found by the same scan, so
-	// the checks above are not empty.
-	if _, hop := lineHop(t, knowledge, "gateway-api", "1.6"); hop.Attestation == nil || len(hop.Families) != 1 || hop.Families[0].Status != scanreport.FamilyPass {
+	// The control: a line that is still reviewed is found and decided by the
+	// same scan, so the checks above are not empty.
+	if _, hop := lineHop(t, knowledge, "dapr", "1.15"); hop.Attestation == nil || len(hop.Families) != 1 || hop.Families[0].Status != scanreport.FamilyPass {
 		t.Fatalf("control: hop %+v attestation %+v", hop, hop.Attestation)
 	}
 }
