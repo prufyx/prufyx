@@ -76,11 +76,17 @@ func TestPlanCommand(t *testing.T) {
 		t.Fatalf("newest-covered without lines %d", code)
 	}
 	// An application resolves newest-covered only with a current reviewed
-	// path policy too. cert-manager has none in the embedded knowledge:
-	// refused, naming what is missing, no plan.
-	code, stdout, stderr = runPlan(t, path, "--from", "cert-manager=1.14.0", "--to", "cert-manager=newest-covered", "--now", supersedeids.ClockString(), "--format", "json")
-	if code != ExitUsage || stdout != "" || !strings.Contains(stderr, "no reviewed upgrade path policy for cert-manager: give an exact version with --to cert-manager=X.Y.Z") {
+	// path policy too. dapr has a reviewed line and no path policy in the
+	// embedded knowledge: refused, naming what is missing, no plan.
+	code, stdout, stderr = runPlan(t, path, "--from", "dapr=1.14.0", "--to", "dapr=newest-covered", "--now", supersedeids.ClockString(), "--format", "json")
+	if code != ExitUsage || stdout != "" || !strings.Contains(stderr, "no reviewed upgrade path policy for dapr: give an exact version with --to dapr=X.Y.Z") {
 		t.Fatalf("app newest-covered without policy %d\n%s\n%s", code, stdout, stderr)
+	}
+	// cert-manager's line reviews are withdrawn: it has no reviewed line left,
+	// so newest-covered is refused and no plan is printed.
+	code, stdout, stderr = runPlan(t, path, "--from", "cert-manager=1.14.0", "--to", "cert-manager=newest-covered", "--now", supersedeids.ClockString(), "--format", "json")
+	if code != ExitUsage || stdout != "" || !strings.Contains(stderr, "no current reviewed release line of cert-manager: --to cert-manager=newest-covered cannot be resolved") {
+		t.Fatalf("app newest-covered with withdrawn lines %d\n%s\n%s", code, stdout, stderr)
 	}
 	// An explicit version without a policy stays: one hop, UNKNOWN, noted.
 	code, stdout, stderr = runPlan(t, path, "--from", "cert-manager=1.20.0", "--to", "cert-manager=1.21.3", "--now", supersedeids.ClockString(), "--format", "json")
