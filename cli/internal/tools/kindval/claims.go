@@ -221,11 +221,20 @@ func pairID(project, fromTag, toTag string) string { return project + "." + from
 // Validate checks the claims document: known kinds, unique ids, complete
 // subjects, and one commit and file list per project release.
 func (c Claims) Validate() error {
+	return c.validate(true)
+}
+
+// validate checks the claims; withControls false leaves the lines and the
+// controls aside, as for a file that `kindval claims --crd` merges.
+func (c Claims) validate(withControls bool) error {
 	v2 := c.Schema == ClaimsSchemaV2
-	if c.Schema != ClaimsSchema && !v2 {
-		return fmt.Errorf("schema %q is neither %s nor %s", c.Schema, ClaimsSchema, ClaimsSchemaV2)
+	v4 := c.Schema == ClaimsSchemaV4
+	// A schema the tool does not know is refused whole, the retired v3
+	// draft among them.
+	if c.Schema != ClaimsSchema && !v2 && !v4 {
+		return fmt.Errorf("schema %q is neither %s, %s nor %s", c.Schema, ClaimsSchema, ClaimsSchemaV2, ClaimsSchemaV4)
 	}
-	if !v2 && len(c.Lines) > 0 {
+	if !v2 && !v4 && len(c.Lines) > 0 {
 		return fmt.Errorf("lines are a %s member", ClaimsSchemaV2)
 	}
 	ids := map[string]bool{}
@@ -244,12 +253,14 @@ func (c Claims) Validate() error {
 		}
 		ids[cl.ID] = true
 		switch {
-		case cl.Control != "" && !v2:
+		case cl.Control != "" && !v2 && !v4:
 			return fmt.Errorf("claim %s: control is a %s member", cl.ID, ClaimsSchemaV2)
-		case cl.Control != "" && cl.Control != ControlTrue && cl.Control != ControlFalse:
+		case cl.Control != "" && cl.Control != ControlTrue && cl.Control != ControlFalse && !(cl.Control == ControlUndetermined && cl.Kind == KindAddonHop):
 			return fmt.Errorf("claim %s: control must be \"true\" or \"false\"", cl.ID)
-		case v2 && (cl.Control != "") != strings.HasPrefix(cl.ID, "control."):
+		case (v2 || v4) && (cl.Control != "") != strings.HasPrefix(cl.ID, "control."):
 			return fmt.Errorf("claim %s: only a control has an id starting with control.", cl.ID)
+		case cl.Kind != KindAddonHop && cl.RuleID != "":
+			return fmt.Errorf("claim %s: ruleId outside the subject is a member of %s claims", cl.ID, KindAddonHop)
 		}
 		s := cl.Subject
 		var err error
@@ -292,6 +303,13 @@ func (c Claims) Validate() error {
 					err = release(s.Project, to)
 				}
 			}
+		case KindAddonHop:
+			// Only v4 holds addon-hop claims: the kind came with it.
+			if !v4 {
+				err = fmt.Errorf("needs schema %s", ClaimsSchemaV4)
+			} else {
+				err = validateAddonHop(cl)
+			}
 		case KindAddonRule:
 		default:
 			err = fmt.Errorf("unknown kind %q", cl.Kind)
@@ -300,7 +318,7 @@ func (c Claims) Validate() error {
 			return fmt.Errorf("claim %s (%s): %v", cl.ID, cl.Kind, err)
 		}
 	}
-	if v2 {
+	if (v2 || v4) && withControls {
 		return c.checkControls()
 	}
 	return nil

@@ -6,20 +6,23 @@
 // subcommands against it. The evaluation is offline; only snapshot,
 // verdicts and crd talk to a cluster, and crd fetches manifests from GitHub.
 //
-//	kindval claims   --lines 1.30,1.31 [--crd FILE] [--schema v1|v2] --out FILE
+//	kindval claims   --lines 1.30,1.31 [--crd FILE] [--schema v1|v2|v4] --out FILE
 //	kindval snapshot --kubeconfig FILE --line L --image REF --out FILE
 //	kindval verdicts --kubeconfig FILE --line L --dir DIR --out FILE [--claims FILE] [--prufyx BIN --from-version X --to-version Y]
 //	kindval crd      --kubeconfig FILE --line L --image REF --claims FILE --out FILE [--pair ID]
-//	kindval evaluate --claims FILE --runs DIR --out FILE [--summary FILE] [--prufyx BIN] [--prufyx-commit SHA] [--log FILE]
+//	kindval evaluate --claims FILE --runs DIR --out FILE [--summary FILE] [--prufyx BIN] [--prufyx-commit SHA] [--log FILE] [--records DIR]
 //
-// Files: claims (prufyx.io/kind-val-claims/v1 or v2) is the input, one claim
-// per statement (see docs/kind-val.md for the contract); a v2 file also
-// carries the reviewed control claims of its lines. Snapshot, verdicts and
-// crd outputs are one file per cluster under the runs directory; evaluate
-// writes the results (prufyx.io/kind-val-results/v1, or v2 for a v2 claims
-// file): every claim confirmed, refuted, undetermined or error (v2 adds a
-// verdict, a reason code and the controls), the served-API differences
-// between consecutive lines, and the findings.
+// Files: claims (prufyx.io/kind-val-claims/v1, v2 or v4) is the input, one
+// claim per statement (see docs/kind-val.md for the contract); a v2 or v4
+// file also carries the reviewed control claims of its lines. Snapshot,
+// verdicts and crd outputs are one file per cluster under the runs
+// directory; evaluate writes the results (prufyx.io/kind-val-results/v1, v2
+// for a v2 claims file, v4 for a v4 one): every claim confirmed, refuted,
+// undetermined or error (v2 adds a verdict, a reason code and the controls),
+// the served-API differences between consecutive lines, and the findings.
+// No subcommand runs an add-on upgrade hop yet: a hop run file is read when
+// one is under the runs directory, and `evaluate --records` writes the test
+// record of every decided addon-hop claim of a v4 file.
 package main
 
 import (
@@ -116,15 +119,15 @@ func cmdClaims(args []string) error {
 	lines := fs.String("lines", "", "comma-separated release lines of the matrix (1.30,1.31,...)")
 	extra := fs.String("crd", "", "claims file whose claims are merged in (custom-resource claims, or any other)")
 	out := fs.String("out", "", "output file")
-	schema := fs.String("schema", "v1", "claims schema to write: v1, or v2 (verdicts, reason codes and the reviewed controls)")
+	schema := fs.String("schema", "v1", "claims schema to write: v1; v2 (verdicts, reason codes and the reviewed controls); v4 (v2 plus add-on upgrade hop claims)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if *lines == "" || *out == "" {
 		return errors.New("--lines and --out are required")
 	}
-	if *schema != "v1" && *schema != "v2" {
-		return fmt.Errorf("--schema %q is neither v1 nor v2", *schema)
+	if claimsSchemas[*schema] == "" {
+		return fmt.Errorf("--schema %q is neither v1, v2 nor v4", *schema)
 	}
 	matrix := uniqueLines(splitLines(*lines))
 	claims := Claims{Schema: ClaimsSchema, Claims: KubernetesClaims(matrix)}
@@ -135,15 +138,15 @@ func cmdClaims(args []string) error {
 		}
 		claims.Claims = append(claims.Claims, more.Claims...)
 	}
-	if *schema == "v2" {
+	if *schema != "v1" {
 		// The controls of every kind the claims have join the run, so the
 		// same clusters decide them.
-		claims.Schema, claims.Lines = ClaimsSchemaV2, matrix
+		claims.Schema, claims.Lines = claimsSchemas[*schema], matrix
 		controls, err := loadControls()
 		if err != nil {
 			return err
 		}
-		claims.Claims = append(claims.Claims, ExpandControls(controls, matrix, claimKinds(claims.Claims))...)
+		claims.Claims = append(claims.Claims, reviewedControls(controls, matrix, claimKinds(claims.Claims))...)
 	}
 	if err := claims.Validate(); err != nil {
 		return err
@@ -151,9 +154,13 @@ func cmdClaims(args []string) error {
 	return writeJSON(*out, claims)
 }
 
-// loadExtraClaims reads a claims file to merge (v1 or v2). Controls come
+// claimsSchemas maps the --schema flag of the claims command to a schema.
+var claimsSchemas = map[string]string{"v1": ClaimsSchema, "v2": ClaimsSchemaV2, "v4": ClaimsSchemaV4}
+
+// loadExtraClaims reads a claims file to merge (v1, v2 or v4). Controls come
 // only from the binary: a file that carries controls or lines (a claims file
-// written by a v2 run) is refused.
+// written by a v2 or v4 run) is refused. A project's add-on upgrade hop
+// claims come in a v4 file of this shape.
 func loadExtraClaims(path string) (Claims, error) {
 	var claims Claims
 	if err := readJSON(path, &claims); err != nil {
@@ -167,12 +174,19 @@ func loadExtraClaims(path string) (Claims, error) {
 			return claims, fmt.Errorf("%s: claim %s: the control member and ids starting with control. are reserved for the reviewed controls file", path, c.ID)
 		}
 	}
-	// Validate as v1: the members of the claims themselves are the same.
+	// Validate as v1: the members of the claims themselves are the same. A
+	// v4 file is validated as v4, since only v4 may hold addon-hop claims.
 	check := claims
 	if check.Schema == ClaimsSchemaV2 {
 		check.Schema = ClaimsSchema
 	}
-	if err := check.Validate(); err != nil {
+	var err error
+	if claims.Schema == ClaimsSchemaV4 {
+		err = claims.validate(false)
+	} else {
+		err = check.Validate()
+	}
+	if err != nil {
 		return claims, fmt.Errorf("%s: %w", path, err)
 	}
 	return claims, nil
@@ -290,10 +304,10 @@ func cmdCRD(ctx context.Context, args []string) error {
 	return writeJSON(*out, cr)
 }
 
-// loadRuns reads every snapshot, verdicts and crd file under dir (by their
-// schema, whatever the file name).
+// loadRuns reads every snapshot, verdicts, crd and hop run file under dir
+// (by their schema, whatever the file name).
 func loadRuns(dir string) (Runs, error) {
-	runs := Runs{Snapshots: map[string]Snapshot{}, Verdicts: map[string]VerdictRun{}}
+	runs := Runs{Snapshots: map[string]Snapshot{}, Verdicts: map[string]VerdictRun{}, Hops: []HopRun{}}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return runs, err
@@ -332,6 +346,28 @@ func loadRuns(dir string) (Runs, error) {
 				return runs, err
 			}
 			runs.CRD = append(runs.CRD, c)
+		case HopRunSchema:
+			var h HopRun
+			if err := readJSON(path, &h); err != nil {
+				return runs, err
+			}
+			// The evaluation recomputes the digest of the file: bind it to
+			// the bytes it was read from. A hop run that breaks its
+			// contract is refused whole: its results would be read as
+			// evidence.
+			if err := h.bindRun(data); err != nil {
+				return runs, fmt.Errorf("%s: %w", path, err)
+			}
+			if err := h.validate(); err != nil {
+				return runs, fmt.Errorf("%s: %w", path, err)
+			}
+			runs.Hops = append(runs.Hops, h)
+		default:
+			// A hop run of a schema the tool does not know, the v1 draft
+			// among them, is refused: it is not evidence.
+			if strings.HasPrefix(head.Schema, "prufyx.io/kind-val-hop-run/") {
+				return runs, fmt.Errorf("%s: schema %q is not %s", path, head.Schema, HopRunSchema)
+			}
 		}
 	}
 	return runs, nil
@@ -340,12 +376,13 @@ func loadRuns(dir string) (Runs, error) {
 func cmdEvaluate(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("evaluate", flag.ContinueOnError)
 	claimsPath := fs.String("claims", "", "claims file")
-	dir := fs.String("runs", "", "directory with the snapshot, verdicts and crd files")
+	dir := fs.String("runs", "", "directory with the snapshot, verdicts, crd and hop run files")
 	out := fs.String("out", "", "results file")
 	summary := fs.String("summary", "", "summary file (Markdown); the summary is also printed")
 	prufyxCommit := fs.String("prufyx-commit", "", "source revision the scanned prufyx binary was built from")
 	prufyxBin := fs.String("prufyx", "", "the scanned prufyx binary, for its digest")
 	logPath := fs.String("log", "", "run log, for its digest")
+	records := fs.String("records", "", "directory for the test record of every decided addon-hop claim: a v4 claims file, --prufyx and --log, and an empty directory")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -371,13 +408,35 @@ func cmdEvaluate(args []string, stdout io.Writer) error {
 			return err
 		}
 	}
-	res := Evaluate(claims, runs, prov, time.Now())
+	if *records != "" {
+		// Nothing is written for a v1 or v2 file: a record is the evidence
+		// of an addon-hop claim, and only v4 holds the kind.
+		if claims.Schema != ClaimsSchemaV4 {
+			return fmt.Errorf("--records needs a %s claims file", ClaimsSchemaV4)
+		}
+		if *prufyxBin == "" || *logPath == "" {
+			return errors.New("--records needs --prufyx and --log: the record carries both digests")
+		}
+		if err := checkRecordsDir(*records); err != nil {
+			return err
+		}
+		if prov.ClaimsDigest, err = fileDigest(*claimsPath); err != nil {
+			return err
+		}
+	}
+	now := time.Now()
+	res := Evaluate(claims, runs, prov, now)
 	if err := writeJSON(*out, res); err != nil {
 		return err
 	}
 	text := Summary(res)
 	if *summary != "" {
 		if err := os.WriteFile(*summary, []byte(text), 0o600); err != nil {
+			return err
+		}
+	}
+	if *records != "" {
+		if err := writeRecords(*records, claims, res, runs, prov, now); err != nil {
 			return err
 		}
 	}

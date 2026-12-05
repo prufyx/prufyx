@@ -2,21 +2,36 @@
 
 package main
 
-import "encoding/json"
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"strings"
+)
 
 // Schemas of the files the tool reads and writes.
 const (
 	ClaimsSchema    = "prufyx.io/kind-val-claims/v1"
 	ClaimsSchemaV2  = "prufyx.io/kind-val-claims/v2"
+	ClaimsSchemaV4  = "prufyx.io/kind-val-claims/v4"
 	SnapshotSchema  = "prufyx.io/kind-val-snapshot/v1"
 	VerdictsSchema  = "prufyx.io/kind-val-verdicts/v1"
 	CRDRunSchema    = "prufyx.io/kind-val-crd-run/v1"
+	HopRunSchema    = "prufyx.io/kind-val-hop-run/v2"
 	ResultsSchema   = "prufyx.io/kind-val-results/v1"
 	ResultsSchemaV2 = "prufyx.io/kind-val-results/v2"
+	ResultsSchemaV4 = "prufyx.io/kind-val-results/v4"
 	ControlsSchema  = "prufyx.io/kind-val-controls/v1"
+	// TestRecordSchema is the schema of the record `kindval evaluate
+	// --records` writes for a decided addon-hop claim.
+	TestRecordSchema = "prufyx.io/test-record/v2"
+	// DecisionRules names the rules of docs/kind-val.md that decide an
+	// addon-hop claim; it changes whenever one of them changes.
+	DecisionRules = "addon-hop-rules/1"
 )
 
-// Claim kinds.
+// Claim kinds. addon-hop (claims v4 only) is an add-on chart upgrade hop.
 const (
 	KindServedAPI  = "k8s-served-api"
 	KindK8sRemoval = "k8s-removal"
@@ -25,6 +40,7 @@ const (
 	KindCRDPair    = "crd-pair"
 	KindAddonRule  = "addon-rule"
 	KindCRDField   = "crd-field"
+	KindAddonHop   = "addon-hop"
 )
 
 // Field changes a crd-field claim names: what the To release's schema does
@@ -91,6 +107,58 @@ const (
 	ReasonObjectNotBuildable = "object-not-buildable"
 	ReasonFromRejected       = "from-rejected"
 	ReasonOtherRejection     = "other-rejection"
+	// addon-hop. ReasonClaimMismatch: the hop result is not this claim's run.
+	ReasonClaimMismatch = "claim-mismatch"
+	// ReasonToolFailed: a stage or a probe gave no answer, or the run
+	// recorded no digest of a chart it used.
+	ReasonToolFailed = "tool-failed"
+	// ReasonUnclassifiedFailure: the run failed for no named reason.
+	ReasonUnclassifiedFailure = "unclassified-failure"
+	// ReasonImagePullFailed: the run failed on an image pull.
+	ReasonImagePullFailed = "image-pull-failed"
+	// ReasonUnschedulable: the run failed on an unschedulable workload.
+	ReasonUnschedulable = "unschedulable"
+	// ReasonOOMKilled: the run failed on a container the kernel killed for
+	// memory.
+	ReasonOOMKilled = "oom-killed"
+	// ReasonChartDigestMismatch: a pinned chart version or digest differs
+	// from what the run read.
+	ReasonChartDigestMismatch = "chart-digest-mismatch"
+	// ReasonChartAppVersionMismatch: the appVersion the run read differs
+	// from the claim's, after normalization.
+	ReasonChartAppVersionMismatch = "chart-appversion-mismatch"
+	// ReasonCleanupFailed: the cleanup after the hop failed.
+	ReasonCleanupFailed = "cleanup-failed"
+	// ReasonRunStale: the run is older than 30 days.
+	ReasonRunStale = "run-stale"
+	// ReasonRunDigestMismatch: the digest of the run file does not match
+	// the file.
+	ReasonRunDigestMismatch = "run-digest-mismatch"
+	// ReasonRepositoryRefused: the chart repository did not resolve to
+	// public addresses only.
+	ReasonRepositoryRefused = "repository-refused"
+	// ReasonFromNotInstalled: the from chart was not installed.
+	ReasonFromNotInstalled = "from-not-installed"
+	// ReasonFromNotReady: the from release did not become ready.
+	ReasonFromNotReady = "from-not-ready"
+	// ReasonFromSeedRejected: the before-seeds were not accepted.
+	ReasonFromSeedRejected = "from-seed-rejected"
+	// ReasonFromProbeFailed: a probe run before the upgrade was not ok.
+	ReasonFromProbeFailed = "from-probe-failed"
+	// ReasonUnverifiedClean: the run did not prove the cluster clean.
+	ReasonUnverifiedClean = "unverified-clean"
+	// ReasonPossibleTiming: a timing class on one run, or results that do
+	// not agree: never a blocker.
+	ReasonPossibleTiming = "possible-timing"
+	// ReasonRepeated: a timing class seen on two clusters with one
+	// observation.
+	ReasonRepeated = "repeated"
+	// ReasonOtherBlocker: the upgrade stopped at another deterministic
+	// blocker than the one the claim names.
+	ReasonOtherBlocker = "other-blocker"
+	// ReasonNoToProbe: no probe at to ran and was ok, so ready decides
+	// nothing.
+	ReasonNoToProbe = "no-to-probe"
 )
 
 // Reasons is the closed list of reason codes.
@@ -101,6 +169,26 @@ var Reasons = []string{
 	ReasonDisagreement, ReasonCanaryFailed, ReasonControlsAbsent,
 	ReasonSchemaPermissive, ReasonPathNotInFrom, ReasonValueMissing, ReasonObjectNotBuildable,
 	ReasonFromRejected, ReasonOtherRejection,
+	ReasonClaimMismatch, ReasonToolFailed, ReasonUnclassifiedFailure, ReasonImagePullFailed, ReasonUnschedulable, ReasonOOMKilled,
+	ReasonChartDigestMismatch, ReasonChartAppVersionMismatch, ReasonCleanupFailed, ReasonRunStale, ReasonRunDigestMismatch,
+	ReasonRepositoryRefused, ReasonFromNotInstalled, ReasonFromNotReady, ReasonFromSeedRejected, ReasonFromProbeFailed,
+	ReasonUnverifiedClean, ReasonPossibleTiming, ReasonRepeated, ReasonOtherBlocker, ReasonNoToProbe,
+	BlockerHelmRejected, BlockerApplyRejected, BlockerCrashLoop, BlockerProbeRejected,
+}
+
+// hopReasons are the reason codes of addon-hop claims plus the blockers a
+// refuted claim carries as its reason. They may be absent from the reason
+// table of docs/kind-val.md only until that table is extended; every other
+// code is documented there.
+var hopReasons = codeSet(ReasonClaimMismatch, ReasonToolFailed, ReasonUnclassifiedFailure, ReasonImagePullFailed, ReasonUnschedulable, ReasonOOMKilled, ReasonChartDigestMismatch, ReasonChartAppVersionMismatch, ReasonCleanupFailed, ReasonRunStale, ReasonRunDigestMismatch, ReasonRepositoryRefused, ReasonFromNotInstalled, ReasonFromNotReady, ReasonFromSeedRejected, ReasonFromProbeFailed, ReasonUnverifiedClean, ReasonPossibleTiming, ReasonRepeated, ReasonOtherBlocker, ReasonNoToProbe, BlockerHelmRejected, BlockerApplyRejected, BlockerCrashLoop, BlockerProbeRejected)
+
+// codeSet is the set of its arguments.
+func codeSet(codes ...string) map[string]bool {
+	out := map[string]bool{}
+	for _, c := range codes {
+		out[c] = true
+	}
+	return out
 }
 
 // Control expectations: a control claim is known true (expected confirmed)
@@ -109,6 +197,10 @@ const (
 	ControlTrue  = "true"
 	ControlFalse = "false"
 )
+
+// ControlUndetermined: an addon-hop control that expects an undetermined
+// claim with reason possible-timing.
+const ControlUndetermined = "undetermined"
 
 // Control group states (results v2, totals.controls).
 const (
@@ -148,6 +240,8 @@ type Claim struct {
 	// Control marks a reviewed control claim (v2 only): "true" when the
 	// claim is known to hold, "false" when it is known not to.
 	Control string `json:"control,omitempty"`
+	// RuleID (addon-hop) is the shipped rule the claim reproduces.
+	RuleID string `json:"ruleId,omitempty"`
 }
 
 // Subject is the union of the subject members of every claim kind; a kind
@@ -177,6 +271,129 @@ type Subject struct {
 	Path   string          `json:"path,omitempty"`
 	Change string          `json:"change,omitempty"`
 	Value  json.RawMessage `json:"value,omitempty"`
+	// addon-hop: Component is the package the chart belongs to
+	// (pkg:github/<owner>/<name>); the chart sides are From and To.
+	Component string `json:"component,omitempty"`
+	// Profile is the named configuration: one claim per profile and hop.
+	Profile string `json:"profile,omitempty"`
+	// ReleaseName is the release member of an addon-hop claim, a release
+	// name; Release is the release member of a crd-version claim.
+	ReleaseName string `json:"-"`
+	// Namespace is the namespace of both releases of the hop.
+	Namespace string `json:"namespace,omitempty"`
+	// Values is the one values object of both releases of the hop.
+	Values json.RawMessage `json:"values,omitempty"`
+	// TimeoutSeconds is the rollout wait budget of the install and of the
+	// upgrade.
+	TimeoutSeconds int `json:"timeoutSeconds,omitempty"`
+	// Predicates are the configuration predicates the claim is scoped to.
+	Predicates []HopPredicate `json:"predicates,omitempty"`
+	// Seed holds the objects created before the upgrade and, with after,
+	// after it.
+	Seed []json.RawMessage `json:"seed,omitempty"`
+	// Probes are the probes of the hop.
+	Probes []HopProbe `json:"probes,omitempty"`
+	// SourceCommit is what the author declares; the run does not verify it.
+	SourceCommit *HopCommits `json:"sourceCommit,omitempty"`
+	// Blocker is the way the upgrade stops when expect is blocked.
+	Blocker string `json:"blocker,omitempty"`
+}
+
+// subjectField is one member of Subject on the wire: the JSON name of a
+// field and the field's index.
+type subjectField struct {
+	// name is the JSON member; index is the field of Subject.
+	name  string
+	index int
+}
+
+// subjectFields are the members of Subject in the order they are written.
+var subjectFields = func() (out []subjectField) {
+	t := reflect.TypeOf(Subject{})
+	for i := 0; i < t.NumField(); i++ {
+		name := strings.Split(t.Field(i).Tag.Get("json"), ",")[0]
+		if name != "-" {
+			out = append(out, subjectField{name: name, index: i})
+		}
+	}
+	return out
+}()
+
+// MarshalJSON writes the subject member by member, as its fields are
+// declared. The `release` member is a release object (crd-version) or, for
+// an addon-hop claim, a release name.
+func (s Subject) MarshalJSON() ([]byte, error) {
+	type plain Subject
+	data, err := json.Marshal(plain(s))
+	if err != nil {
+		return nil, err
+	}
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(data, &members); err != nil {
+		return nil, err
+	}
+	if s.ReleaseName != "" {
+		members["release"] = rawString(s.ReleaseName)
+	}
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for _, f := range subjectFields {
+		v, ok := members[f.name]
+		if !ok {
+			continue
+		}
+		if b.Len() > 1 {
+			b.WriteByte(',')
+		}
+		fmt.Fprintf(&b, "%q:%s", f.name, v)
+	}
+	b.WriteByte('}')
+	return b.Bytes(), nil
+}
+
+// UnmarshalJSON reads the subject strictly: a member no field names is
+// refused, whichever case it is written in. The `release` member is a
+// release object for crd-version and a release name for addon-hop.
+func (s *Subject) UnmarshalJSON(data []byte) error {
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(data, &members); err != nil {
+		return err
+	}
+	known := map[string]bool{}
+	for _, f := range subjectFields {
+		known[f.name] = true
+	}
+	for name := range members {
+		if !known[name] {
+			return fmt.Errorf("unknown member %q", name)
+		}
+	}
+	v := reflect.ValueOf(s).Elem()
+	*s = Subject{}
+	for _, f := range subjectFields {
+		raw, ok := members[f.name]
+		if !ok {
+			continue
+		}
+		if f.name == "release" && isJSONString(raw) {
+			if err := json.Unmarshal(raw, &s.ReleaseName); err != nil {
+				return err
+			}
+			continue
+		}
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(v.Field(f.index).Addr().Interface()); err != nil {
+			return fmt.Errorf("%s: %w", f.name, err)
+		}
+	}
+	return nil
+}
+
+// isJSONString reports whether a JSON value is a string.
+func isJSONString(raw []byte) bool {
+	trimmed := bytes.TrimSpace(raw)
+	return len(trimmed) > 0 && trimmed[0] == '"'
 }
 
 // CRDRelease is one release of a project: its tag, the commit the tag
@@ -478,6 +695,12 @@ type ClaimResult struct {
 	NodeImageDigest string          `json:"nodeImageDigest,omitempty"`
 	LogDigest       string          `json:"logDigest,omitempty"`
 	Evidence        json.RawMessage `json:"evidence,omitempty"`
+	// Observed (v4 only) is what decided an addon-hop claim: ready, or the
+	// blocker or timing class the runs saw.
+	Observed string `json:"observed,omitempty"`
+	// deciding is, for a decided addon-hop claim, the results that decided
+	// it; never written.
+	deciding []hopRef
 }
 
 // LineDiff is the served-API difference between two consecutive lines, and
