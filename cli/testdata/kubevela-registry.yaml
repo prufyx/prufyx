@@ -1,0 +1,4 @@
+# Single-repository registry for mirroring KubeVela.
+schema: prufyx.io/factory-registry/v1
+repos:
+  - github.com/kubevela/kubevela
