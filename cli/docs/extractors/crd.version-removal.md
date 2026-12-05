@@ -117,6 +117,12 @@ it. The ceiling is part of the target file and so of the id's code digest;
 adding or lowering one is a narrowing that needs an entry in the reviewed
 removals list. `crd.schema-removal` does not map a target that has one.
 
+`kbind` has `"maxBefore": "2.0.0"`: release v2.0.0 has no `deploy/crd`
+directory, the listed path of its definitions. Until the new location is
+reviewed and its rules are added, nothing is claimed for `kbind` 2.0.0 or
+later: `scan` answers an upgrade that involves such a release with `UNKNOWN`,
+naming that no reviewed rule or line review decides that pair.
+
 In a listed directory, a file whose name contains `crd` (in any case) but
 does not match the pattern makes the inventory incomplete: it may hold a
 definition the extractor would not read. A listed path must exist at every
