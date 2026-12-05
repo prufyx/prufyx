@@ -1,15 +1,15 @@
 {
   "schema": "prufyx.io/knowledge-approval/v2",
   "record": {
-    "baseDigest": "absent",
-    "candidateDigest": "sha256:14be6f22fbc54b908d7bcae8feb699c77e94d30d14701ebb357ffa5fcc0eb35b",
-    "candidateId": "pr-196",
-    "decidedAt": "2026-10-23T16:10:06Z",
+    "baseDigest": "sha256:14be6f22fbc54b908d7bcae8feb699c77e94d30d14701ebb357ffa5fcc0eb35b",
+    "candidateDigest": "sha256:136af15ceff066feefea47a451bfd4dd34c2ad70a4e3cc34fce995acf323d26c",
+    "candidateId": "pr-904",
+    "decidedAt": "2026-12-05T11:06:37Z",
     "decision": "approve",
     "identity": "airstand",
     "pack": "cncf",
     "ruleId": "kubernetes.control-plane-no-minor-skip.1-29-0-to-1-37-0"
   },
   "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
-  "signature": "EM9yRt3tLicN8WtY/CwqJ22Mllf0ZKun5LiRkI4ugM6lv2TrFU9CiFecYrT/mMtwieDjlovItL11JLULGBKmDQ=="
+  "signature": "e4tbZCWaYZyOp6so0M3ddIJhJGDB+lVEOtIfx+oJwZTXhHR6ycXynJahu8ub9CbUfK2RG60Kz/H/ifdlwBy/AA=="
 }

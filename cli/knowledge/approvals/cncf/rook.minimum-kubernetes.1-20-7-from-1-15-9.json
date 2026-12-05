@@ -1,15 +1,15 @@
 {
   "schema": "prufyx.io/knowledge-approval/v2",
   "record": {
-    "baseDigest": "sha256:96b9bc604f212bfe987b580d703a2c64778397bba8d5dfdc4493f2943a64408d",
-    "candidateDigest": "sha256:3e4ab21669ccd570ad89efd338617cb200fe6b19d2f90593c0a0e4f6f2000788",
-    "candidateId": "pr-821",
-    "decidedAt": "2026-11-25T13:30:50Z",
+    "baseDigest": "sha256:3e4ab21669ccd570ad89efd338617cb200fe6b19d2f90593c0a0e4f6f2000788",
+    "candidateDigest": "sha256:5d66e2be4aa23a9404357a485d95255a197c640b624cf9d366c2c6f0e18084ab",
+    "candidateId": "pr-904",
+    "decidedAt": "2026-12-05T11:07:07Z",
     "decision": "approve",
     "identity": "airstand",
     "pack": "cncf",
     "ruleId": "rook.minimum-kubernetes.1-20-7-from-1-15-9"
   },
   "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
-  "signature": "5vEjQ9r4CbbrfSWtCQvEvciUuFl/Lp6Sq+Ac3VvGvrY/hsSMPJSpAlqSo0i42vNnu0aBpBlmTW+YPpT8ktmjAA=="
+  "signature": "Z71o50qIbp64CXbF+qycnEsLvhBuqFxuaMDDXJZoN9sCJ7Hu7toDe7sK/nn76ZatFh4cJquRwbvLbKCl/deJBQ=="
 }
