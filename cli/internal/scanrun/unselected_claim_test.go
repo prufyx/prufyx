@@ -5,6 +5,7 @@ package scanrun_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -99,8 +100,18 @@ func TestCustomResourceRouteIgnoresClaimsOfRulesItDoesNotJudge(t *testing.T) {
 	}
 	reviewedHops, reviewedStatuses := route(reviewed)
 	controlHops, controlStatuses := route(control)
-	if len(reviewedHops) == 0 || len(reviewedHops) != len(controlHops) {
-		t.Fatalf("the reviewed pair plans %v, the control pair %v", reviewedHops, controlHops)
+	if len(reviewedHops) < 2 || len(reviewedHops) != len(controlHops) {
+		t.Fatalf("the reviewed pair must plan at least two hops, through 1.17; it plans %v, the control pair %v", reviewedHops, controlHops)
+	}
+	// The premise of the whole test: the route stops on the line the rule
+	// names, which satisfies the rule, so the scan has nothing to report.
+	stopsOnLine := false
+	last := len(reviewed.Report.Paths[0].Hops) - 1
+	for _, hop := range reviewed.Report.Paths[0].Hops[:last] {
+		stopsOnLine = stopsOnLine || lineOf(hop.To) == "1.17"
+	}
+	if !stopsOnLine {
+		t.Fatalf("the route of the reviewed pair must stop on line 1.17: %v", reviewedHops)
 	}
 	for i := range reviewedHops {
 		// The two routes differ only in where the last hop ends.
@@ -116,4 +127,15 @@ func TestCustomResourceRouteIgnoresClaimsOfRulesItDoesNotJudge(t *testing.T) {
 			t.Fatalf("the route stops on 1.17, which satisfies the rule; it is not a finding: %+v", finding)
 		}
 	}
+}
+
+// lineOf returns the minor line of a hop end, which is a release version or
+// a whole line.
+func lineOf(end scanreport.Endpoint) string {
+	first, rest, found := strings.Cut(end.String(), ".")
+	if !found {
+		return first
+	}
+	second, _, _ := strings.Cut(rest, ".")
+	return first + "." + second
 }

@@ -162,6 +162,11 @@ const (
 	// GapPinnedNowStale: --now pins the evaluation time before the end date
 	// of knowledge rules that have expired at the real time.
 	GapPinnedNowStale GapKey = ReasonEvidenceExpired + "/pinned-now"
+	// GapIntermediateNotVisited: a rule without facts outside the custom-resource
+	// set requires an intermediate version, and the planned route does not
+	// stop on its line. Scan does not judge that rule for the component; it
+	// names it, so that a blocker is never dropped.
+	GapIntermediateNotVisited GapKey = ReasonComponentNotCovered + "/intermediate-not-visited"
 )
 
 // Reason is the gap reason of the key.
@@ -211,6 +216,8 @@ var gapMessages = map[GapKey]gapMessage{
 		"check the versions, or scan each upgrade step separately", 3},
 	GapComponentNotCovered: {"%[1]s is not evaluated by scan yet",
 		"run prufyx check cncf --project %[1]s, or verify its upgrade notes by hand", 1},
+	GapIntermediateNotVisited: {"rule %[1]s requires the upgrade %[2]s %[3]s -> %[4]s to stop on line %[5]s; the planned route does not, and scan judges %[2]s only for its custom-resource versions",
+		"plan the upgrade through %[5]s.x first, or run prufyx check cncf --project %[2]s for the rule's next action", 5},
 	GapProjectNotInKnowledge: {"the selected knowledge database has no knowledge for %[1]s, so nothing about it was checked",
 		"update the knowledge database to a revision that covers %[1]s, or verify its upgrade notes by hand", 1},
 	GapProjectRulesDeferred: {"rules of %[1]s in the knowledge database need facts this prufyx does not know; supported findings remain scoped and incomplete",
