@@ -35,10 +35,22 @@ func (k *ScanKnowledge) DeferredRules(project string) int { return k.deferred[pr
 
 func (k *ScanKnowledge) UnreadableTarget(project string) bool { return k.unreadable[project] }
 
+// RuleDependency is the component version a require_component_version rule
+// reads: the side and the component the version is read from, the comparison
+// and the version it is held against, each as the pack writes it.
+type RuleDependency struct {
+	Side       string
+	Component  string
+	Comparison string
+	Version    string
+}
+
 // ScanRule is the selection view of one admitted rule: its scope for line
 // attestations (id, subject component, line, fact families, reviewed
 // transition), the facts it reads, whether it is a notice (one-way or set
-// notice), its rule-provided description and its next action.
+// notice), its rule-provided description and its next action. Operator and
+// DependencyBound expose its operator and the component version a
+// require_component_version rule reads.
 type ScanRule struct {
 	Project string
 	Scope   lineattest.RuleScope
@@ -63,6 +75,12 @@ type ScanRule struct {
 	// Intermediate is the mandatory intermediate version of a
 	// require_intermediate_version rule; empty for every other operator.
 	Intermediate string
+	// operator is the rule's operator as the pack writes it; dependency is
+	// the component version a require_component_version rule reads, nil for
+	// every other rule and for a rule that holds none. Both are read only
+	// through Operator and DependencyBound.
+	operator   string
+	dependency *RuleDependency
 }
 
 // NewScanRule reads the selection view of one raw rule. It does not
@@ -86,6 +104,14 @@ func NewScanRule(project, description string, raw json.RawMessage) (ScanRule, er
 			FactID  string   `json:"factId"`
 			Members []string `json:"members"`
 		} `json:"setCondition"`
+		// Dependency is the component version a require_component_version
+		// rule reads, as the pack writes it; nil when the rule holds none.
+		Dependency *struct {
+			Side       string `json:"side"`
+			Component  string `json:"component"`
+			Comparison string `json:"comparison"`
+			Version    string `json:"version"`
+		} `json:"dependency"`
 	}
 	if json.Unmarshal(raw, &shape) != nil || json.Unmarshal(raw, &action) != nil {
 		return ScanRule{}, ErrIntegrity
@@ -93,9 +119,12 @@ func NewScanRule(project, description string, raw json.RawMessage) (ScanRule, er
 	// Every notice operator (one-way and set notices); a lead is told by
 	// its basis.
 	notice := constraintengine.IsNoticeOperator(shape.Operator)
-	rule := ScanRule{Project: project, Scope: scope, Notice: notice, SetNotice: constraintengine.IsSetNoticeOperator(shape.Operator), Basis: constraintengine.EffectiveBasis(action.Evidence.Basis), Severity: action.Severity, Description: description, NextAction: action.NextAction}
+	rule := ScanRule{Project: project, Scope: scope, Notice: notice, SetNotice: constraintengine.IsSetNoticeOperator(shape.Operator), Basis: constraintengine.EffectiveBasis(action.Evidence.Basis), Severity: action.Severity, Description: description, NextAction: action.NextAction, operator: shape.Operator}
 	if shape.Operator == "require_intermediate_version" {
 		rule.Intermediate = action.Intermediate
+	}
+	if shape.Operator == "require_component_version" && action.Dependency != nil {
+		rule.dependency = &RuleDependency{Side: action.Dependency.Side, Component: action.Dependency.Component, Comparison: action.Dependency.Comparison, Version: action.Dependency.Version}
 	}
 	for _, condition := range shape.conditions() {
 		rule.Facts = append(rule.Facts, condition.FactID)
@@ -114,6 +143,20 @@ func NewScanRule(project, description string, raw json.RawMessage) (ScanRule, er
 		rule.SetMembers = append([]string{}, action.SetCondition.Members...)
 	}
 	return rule, nil
+}
+
+// Operator is the rule's operator as the pack writes it; empty for a zero
+// ScanRule.
+func (r ScanRule) Operator() string { return r.operator }
+
+// DependencyBound is the component version a require_component_version rule
+// reads, and true; false for every other operator and for a zero ScanRule.
+// The value is a copy of what the admitted rule holds.
+func (r ScanRule) DependencyBound() (RuleDependency, bool) {
+	if r.dependency == nil {
+		return RuleDependency{}, false
+	}
+	return *r.dependency, true
 }
 
 // LoadScanKnowledge admits the embedded knowledge exactly as every check
