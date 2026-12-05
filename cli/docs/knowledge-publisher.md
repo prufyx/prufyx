@@ -701,6 +701,18 @@ refuses any pack whose `distributions` section is not empty, and the
 knowledge gate admits no provider fact while the oldest supported client pin is
 below that release (see [knowledge-gate.md](knowledge-gate.md#provider-facts)).
 
+**What a refused client misses.** A minimum client version applies to the whole
+package, not only to the records that need it. A client below it refuses every
+such package (`db update`, `db import` and `db verify` exit `15` and change
+nothing), including later renewals and withdrawals. It keeps using the knowledge
+it already has, so an older answer, possibly a wrong `PASS`, can stand until the
+rule behind it expires (up to 90 days from that rule's review) or the client is
+upgraded. A rule under a [pinned lease](knowledge-gate.md#pinned-leases), which
+clients read from `v0.1.0-beta.2`, has no such 90-day end. Only an upgrade lets
+the client receive updates again. A development build (a build from source
+without a release version) accepts any minimum client version, so it does not
+show what a released client does.
+
 **Listed changelog entries.** A `changelog.listed_entries` attestation (the
 family behind the L figures) is readable only from the first release that knows
 the family (`cncfcheck.ListedFamilyFloor`, a build-time constant that is above

@@ -52,6 +52,10 @@ embedded knowledge was not used (an invalid or tampered database is still exit
 `3`). Upgrade prufyx, drop `--knowledge-db`, or wait for the feed to be republished
 if this prufyx is the newer side.
 
+While a too-new refusal lasts you get no renewals or withdrawals, so an older
+answer, including a `PASS`, may be wrong: see "What you miss while refused" in
+[knowledge-updates.md](knowledge-updates.md).
+
 Rank when several apply: `3` and `2` stop the command; otherwise blocked
 (`10`), then not checked (`11`), then pass.
 
