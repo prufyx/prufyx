@@ -1,0 +1,107 @@
+{
+  "schema": "prufyx.io/test-record/v2",
+  "decisionRules": "addon-hop-rules/1",
+  "claimsSchema": "prufyx.io/kind-val-claims/v4",
+  "id": "example.ready",
+  "project": "example",
+  "component": "pkg:github/example/example",
+  "profile": "default",
+  "expect": "ready",
+  "observed": "ready",
+  "outcome": "HOP_READY",
+  "ruleId": "example.rule",
+  "declared": {
+    "sourceCommit": {
+      "from": "cccccccccccccccccccccccccccccccccccccccc",
+      "to": "dddddddddddddddddddddddddddddddddddddddd"
+    },
+    "unverified": true
+  },
+  "from": {
+    "repository": "https://charts.example.io",
+    "chart": "example",
+    "version": "1.0.0",
+    "appVersion": "1.0.0",
+    "sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "to": {
+    "repository": "https://charts.example.io",
+    "chart": "example",
+    "version": "2.0.0",
+    "appVersion": "2.0.0",
+    "sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "deployment": {
+    "mode": "helm",
+    "release": "example",
+    "namespace": "hop",
+    "valuesDigest": "sha256:cf528d468fef72e7e82fd99f5302c49b3f76ca1e52e849cfd841c2d3f356718f",
+    "seedDigest": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "probesDigest": "sha256:cc23aa7e4df67d86713595d5c3f634313b196f599d27e616ecfbd6acd0b51d0e"
+  },
+  "predicates": [],
+  "probes": [
+    {
+      "kind": "readable",
+      "when": "after",
+      "target": "v1 Service example",
+      "outcome": "ok"
+    }
+  ],
+  "detail": "example from 1.0.0 to 2.0.0 under profile default on line 1.32: ready after the upgrade",
+  "images": {
+    "from": [],
+    "to": []
+  },
+  "scope": {
+    "backend": "kind",
+    "reproduced": [
+      "the install of the from chart with the stated values",
+      "the seed objects",
+      "the in-place upgrade to the to chart with the same values",
+      "the rollout and readiness of the release",
+      "the listed probes"
+    ],
+    "approximated": [],
+    "omitted": [
+      "production storage, network, identity and load",
+      "multi-replica failover and version skew during the rollout",
+      "data under real volumes",
+      "behaviour no probe covered"
+    ]
+  },
+  "runner": {
+    "line": "1.32",
+    "serverVersion": "v1.32.0",
+    "nodeImage": "kindest/node:v1.32.0@sha256:4444444444444444444444444444444444444444444444444444444444444442",
+    "observedImageDigests": [
+      "registry.example/node@sha256:4444444444444444444444444444444444444444444444444444444444444442"
+    ],
+    "helmVersion": "v3.18.0",
+    "architecture": "amd64",
+    "containerRuntimeVersion": "containerd://1.7.27",
+    "clusterConfigDigest": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+    "nodes": [
+      {
+        "name": "control-plane-0",
+        "roles": [
+          "control-plane"
+        ]
+      }
+    ]
+  },
+  "run": {
+    "runDigest": "sha256:33d7f0af833ff1049d4cf9686dc2f1e9005316148d2d8c5f996240c26c14d27c",
+    "runTakenAt": "2026-12-05T13:00:00Z"
+  },
+  "claimDigest": "sha256:3e2499fd90bcfe75a25d93a9cd23a1478c4ed4fb81837144b19979727cb885b3",
+  "observationDigest": "sha256:f12979a60b04c37006d2f619421d7ff0694f84df20de6aaffd9f6cba337d150c",
+  "tool": {
+    "commit": "",
+    "sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "claimsDigest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+    "logDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  },
+  "generatedAt": "2026-12-05T14:00:00Z",
+  "validUntil": "2027-03-05T13:00:00Z"
+}

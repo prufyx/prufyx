@@ -14,12 +14,17 @@ type Runs struct {
 	Snapshots map[string]Snapshot
 	Verdicts  map[string]VerdictRun
 	CRD       []CRDRun
+	// Hops are the add-on upgrade hop runs, one per cluster.
+	Hops []HopRun
 }
 
 // Provenance is what every claim result carries about the run.
 type Provenance struct {
 	Prufyx    Binary
 	LogDigest string
+	// ClaimsDigest is the digest of the claims file; it goes into a test
+	// record and into no result.
+	ClaimsDigest string
 }
 
 // gapNotServed is the scan gap that names a manifest API the target does
@@ -54,6 +59,14 @@ type evaluator struct {
 	imageProblem map[string]string
 	// claimed is, by pair id, every member a crd-removal claim names.
 	claimed map[string]map[string]bool
+	// hops are the hop results by claim id, every result with the run that
+	// holds it.
+	hops map[string][]hopRef
+	// now is the evaluation time: a run is evaluated only up to 30 days
+	// after it was taken.
+	now time.Time
+	// v4: the results are v4, the only schema with the members v4 added.
+	v4 bool
 	// serversOnly decides k8s-removal claims on the API servers without the
 	// scan (the controls: they check the clusters, not the scanner).
 	serversOnly bool
@@ -90,8 +103,14 @@ func runLines(runs Runs) []string {
 
 // newEvaluator indexes the runs for the given claims; its findings go to
 // res.
-func newEvaluator(runs Runs, prov Provenance, res *Results, claims []Claim) *evaluator {
+func newEvaluator(runs Runs, prov Provenance, res *Results, claims []Claim, now time.Time) *evaluator {
 	ev := &evaluator{runs: runs, prov: prov, res: res, sets: map[string]map[string]bool{}, cases: map[string]map[string]VerdictCase{}, pairs: map[string]CRDPairResult{}, pairImage: map[string]string{}, singles: map[string]CRDReleaseResult{}, singleImg: map[string]string{}, fields: map[string]CRDFieldResult{}, fieldImg: map[string]string{}, imageProblem: map[string]string{}}
+	for _, run := range runs.Hops {
+		ev.checkImage(run.Image, run.ObservedImageDigests)
+	}
+	ev.hops = flatHops(hopResults(runs))
+	ev.now = now
+	ev.v4 = res.Schema == ResultsSchemaV4
 	for line, s := range runs.Snapshots {
 		ev.sets[line] = servedSet(s)
 	}
@@ -156,11 +175,17 @@ func (e *evaluator) evaluate(c Claim) ClaimResult {
 // controls: they are evaluated apart, and a group of claims whose controls
 // did not all come out as expected is void (see applyControls).
 func Evaluate(claims Claims, runs Runs, prov Provenance, now time.Time) Results {
-	v2 := claims.Schema == ClaimsSchemaV2
+	v4 := claims.Schema == ClaimsSchemaV4
+	// A v4 file is a v2 file that may also hold addon-hop claims: same
+	// controls, verdicts and reasons.
+	v2 := claims.Schema == ClaimsSchemaV2 || v4
 	res := &Results{Schema: ResultsSchema, GeneratedAt: now.UTC().Format(time.RFC3339), Prufyx: prov.Prufyx, LogDigest: prov.LogDigest, Lines: []LineSummary{}, Claims: []ClaimResult{}, Diffs: []LineDiff{}, Findings: []Finding{}}
 	plain, controls := claims.Claims, []Claim(nil)
 	if v2 {
 		res.Schema = ResultsSchemaV2
+		if v4 {
+			res.Schema = ResultsSchemaV4
+		}
 		plain = nil
 		for _, c := range claims.Claims {
 			if c.Control == "" {
@@ -170,7 +195,7 @@ func Evaluate(claims Claims, runs Runs, prov Provenance, now time.Time) Results 
 			}
 		}
 	}
-	ev := newEvaluator(runs, prov, res, plain)
+	ev := newEvaluator(runs, prov, res, plain, now)
 	lines := runLines(runs)
 	for _, line := range lines {
 		s := runs.Snapshots[line]
@@ -194,7 +219,7 @@ func Evaluate(claims Claims, runs Runs, prov Provenance, now time.Time) Results 
 	ev.diffs(lines, plain)
 	own(ownerNone)
 	if v2 {
-		applyControls(res, plain, controls, runs, prov, owner)
+		applyControls(res, plain, controls, runs, prov, owner, now)
 	} else {
 		for i := range res.Claims {
 			res.Claims[i].Reason, res.Claims[i].Verdict = "", ""
@@ -233,14 +258,20 @@ func Evaluate(claims Claims, runs Runs, prov Provenance, now time.Time) Results 
 }
 
 // groupKey is the control group of a claim: its kind and the line it is
-// decided on (the custom-resource kinds are decided on one line: "").
-func groupKey(c Claim) (kind, line string) {
+// decided on (the custom-resource kinds are decided on one line: ""). An
+// addon-hop claim is decided on the line of the hop run that holds its
+// result: "" when no run does.
+func (e *evaluator) groupKey(c Claim) (kind, line string) {
 	switch c.Kind {
 	case KindServedAPI:
 		return c.Kind, c.Subject.Line
 	case KindK8sRemoval:
 		to, _ := lineSubject(c.Subject.To)
 		return c.Kind, to
+	case KindAddonHop:
+		if refs := e.hops[c.ID]; len(refs) > 0 {
+			return c.Kind, refs[0].run.Line
+		}
 	}
 	return c.Kind, ""
 }
@@ -253,8 +284,11 @@ const (
 
 // expectedOutcome is the outcome a control must have.
 func expectedOutcome(control string) string {
-	if control == ControlTrue {
+	switch control {
+	case ControlTrue:
 		return OutcomeConfirmed
+	case ControlUndetermined:
+		return OutcomeUndetermined
 	}
 	return OutcomeRefuted
 }
@@ -270,30 +304,33 @@ type controlGroup struct {
 // that did not come out as expected: nothing a void group shows is
 // evidence. A decided claim whose group has no control while its kind has
 // some is undetermined. It then sets the verdicts and the control totals.
-func applyControls(res *Results, plain, controls []Claim, runs Runs, prov Provenance, owner []int) {
-	cev := newEvaluator(runs, prov, &Results{}, controls)
+func applyControls(res *Results, plain, controls []Claim, runs Runs, prov Provenance, owner []int, now time.Time) {
+	cev := newEvaluator(runs, prov, &Results{}, controls, now)
 	cev.serversOnly = true
 	groups := map[[2]string]*controlGroup{}
 	res.Controls = []ControlResult{}
 	for _, c := range controls {
-		cr := cev.evaluate(c)
-		kind, line := groupKey(c)
-		ctl := ControlResult{ID: c.ID, Kind: c.Kind, Line: line, Expected: c.Control, Outcome: cr.Outcome, Reason: cr.Reason, Detail: cr.Detail}
-		ctl.OK = cr.Outcome == expectedOutcome(c.Control)
-		res.Controls = append(res.Controls, ctl)
-		g := groups[[2]string{kind, line}]
-		if g == nil {
-			g = &controlGroup{summary: ControlSummary{Kind: kind, Line: line, State: ControlStateOK}}
-			groups[[2]string{kind, line}] = g
+		if c.Kind == KindAddonHop {
+			continue
 		}
-		if c.Control == ControlTrue {
-			g.summary.True++
-		} else {
-			g.summary.False++
+		_, line := cev.groupKey(c)
+		noteControl(res, groups, c, cev.evaluate(c), line)
+	}
+	// The hop controls have one id on every run: each run decides its own
+	// set, and the group is the line of the run.
+	for _, run := range runs.Hops {
+		if len(run.Hops) == 0 {
+			continue
 		}
-		if !ctl.OK {
-			g.summary.State = ControlStateFailed
-			g.failed = append(g.failed, ctl)
+		runEvaluator := *cev
+		runEvaluator.hops = map[string][]hopRef{}
+		for _, h := range run.Hops {
+			runEvaluator.hops[h.ID] = []hopRef{{result: h, run: run}}
+		}
+		for _, c := range controls {
+			if c.Kind == KindAddonHop {
+				noteControl(res, groups, c, runEvaluator.evaluate(c), run.Line)
+			}
 		}
 	}
 	sort.Slice(res.Controls, func(i, j int) bool { return res.Controls[i].ID < res.Controls[j].ID })
@@ -314,7 +351,7 @@ func applyControls(res *Results, plain, controls []Claim, runs Runs, prov Proven
 	// the served-API groups of both its lines too: it reads their snapshots
 	// and dry runs.
 	deps := func(c Claim) [][2]string {
-		kind, line := groupKey(c)
+		kind, line := cev.groupKey(c)
 		out := [][2]string{{kind, line}}
 		if c.Kind == KindK8sRemoval {
 			from, _ := lineSubject(c.Subject.From)
@@ -322,7 +359,10 @@ func applyControls(res *Results, plain, controls []Claim, runs Runs, prov Proven
 		}
 		return out
 	}
+	// The addon-hop controls are made in code, not read from controls.json:
+	// the kind always has entries.
 	withEntries := controlKindsWithEntries()
+	withEntries[KindAddonHop] = true
 	absent := map[[2]string]bool{}
 	voided := map[int]bool{}
 	voidedGroup := map[[2]string]bool{}
@@ -330,7 +370,12 @@ func applyControls(res *Results, plain, controls []Claim, runs Runs, prov Proven
 	failedBy := map[int][][2]string{}
 	for i := range res.Claims {
 		cr := &res.Claims[i]
-		kind, line := groupKey(plain[i])
+		kind, line := cev.groupKey(plain[i])
+		// An addon-hop claim no run holds a result of has no line to group
+		// by: it is undetermined (no-run) and nothing to void.
+		if kind == KindAddonHop && line == "" {
+			continue
+		}
 		if !withEntries[kind] {
 			absent[[2]string{kind, ""}] = true
 			continue
@@ -360,10 +405,12 @@ func applyControls(res *Results, plain, controls []Claim, runs Runs, prov Proven
 			voided[i], voidedGroup[[2]string{kind, line}] = true, true
 			cr.Outcome, cr.Reason = OutcomeError, ReasonCanaryFailed
 			cr.Detail = "canary failed: " + strings.Join(failed, ", ") + "; was: " + cr.Detail
+			cr.Observed = ""
 		case len(missing) > 0 && (cr.Outcome == OutcomeConfirmed || cr.Outcome == OutcomeRefuted):
 			voided[i], voidedGroup[[2]string{kind, line}] = true, true
 			cr.Outcome, cr.Reason = OutcomeUndetermined, ReasonControlsAbsent
 			cr.Detail += "; " + strings.Join(missing, "; ")
+			cr.Observed = ""
 		}
 	}
 
@@ -499,6 +546,34 @@ func applyControls(res *Results, plain, controls []Claim, runs Runs, prov Proven
 	}
 }
 
+// noteControl records one control's outcome and counts it in the group of
+// its kind on its line.
+func noteControl(res *Results, groups map[[2]string]*controlGroup, c Claim, cr ClaimResult, line string) {
+	ctl := ControlResult{ID: c.ID, Kind: c.Kind, Line: line, Expected: c.Control, Outcome: cr.Outcome, Reason: cr.Reason, Detail: cr.Detail}
+	// A control of the hop kind may expect an undetermined claim, with
+	// reason possible-timing: that too must come out as expected.
+	ctl.OK = cr.Outcome == expectedOutcome(c.Control) && (c.Control != ControlUndetermined || cr.Reason == ReasonPossibleTiming)
+	res.Controls = append(res.Controls, ctl)
+	k := [2]string{c.Kind, line}
+	g := groups[k]
+	if g == nil {
+		g = &controlGroup{summary: ControlSummary{Kind: c.Kind, Line: line, State: ControlStateOK}}
+		groups[k] = g
+	}
+	// A control that expects an undetermined claim counts as neither true
+	// nor false: it shows a third answer, not one of the two.
+	switch c.Control {
+	case ControlTrue:
+		g.summary.True++
+	case ControlFalse:
+		g.summary.False++
+	}
+	if !ctl.OK {
+		g.summary.State = ControlStateFailed
+		g.failed = append(g.failed, ctl)
+	}
+}
+
 // diffOf is the later line of the dropped difference a finding id belongs
 // to ("diff.<next>.<case>"), or "".
 func diffOf(id string, voidDiff map[string]string) string {
@@ -586,6 +661,8 @@ func (e *evaluator) claim(c Claim) ClaimResult {
 		e.crdPair(c, &cr)
 	case KindCRDField:
 		e.crdField(c, &cr)
+	case KindAddonHop:
+		e.addonHop(c, &cr)
 	default:
 		cr.Detail, cr.Reason = "not evaluated by kind-val", ReasonNotEvaluated
 	}
@@ -1117,6 +1194,9 @@ func Summary(res Results) string {
 			col = 0
 		case KindK8sRemoval:
 			col = 2
+		case KindAddonHop:
+			// Decided on a hop run, counted on the line below.
+			continue
 		}
 		switch c.Outcome {
 		case OutcomeConfirmed:
@@ -1131,6 +1211,27 @@ func Summary(res Results) string {
 	}
 	t := res.Totals
 	fmt.Fprintf(&b, "\nClaims: %d confirmed, %d refuted, %d undetermined, %d error. Findings: %d HIGH, %d MEDIUM, %d INFO.\n", t.Confirmed, t.Refuted, t.Undetermined, t.Error, t.High, t.Medium, t.Info)
+	if res.Schema == ResultsSchemaV4 {
+		// One line for the add-on hop claims: the evidence a kind run can
+		// produce, none of it production fidelity.
+		var confirmed, refuted, undetermined, errored int
+		for _, c := range res.Claims {
+			if c.Kind != KindAddonHop {
+				continue
+			}
+			switch c.Outcome {
+			case OutcomeConfirmed:
+				confirmed++
+			case OutcomeRefuted:
+				refuted++
+			case OutcomeError:
+				errored++
+			default:
+				undetermined++
+			}
+		}
+		fmt.Fprintf(&b, "Add-on hop claims: %d confirmed, %d refuted, %d undetermined, %d error.\n", confirmed, refuted, undetermined, errored)
+	}
 	if len(res.Diffs) > 0 {
 		b.WriteString("\n## Served-API changes between consecutive lines\n\n")
 		for _, d := range res.Diffs {
@@ -1146,7 +1247,7 @@ func Summary(res Results) string {
 			fmt.Fprintf(&b, "- %s %s: %s\n", f.Severity, f.ID, f.Message)
 		}
 	}
-	if res.Schema == ResultsSchemaV2 {
+	if res.Schema == ResultsSchemaV2 || res.Schema == ResultsSchemaV4 {
 		b.WriteString("\n## Controls\n\n")
 		for _, c := range res.Totals.Controls {
 			fmt.Fprintf(&b, "- %s %s: %s (%d true, %d false)", c.Kind, orAll(c.Line), c.State, c.True, c.False)
