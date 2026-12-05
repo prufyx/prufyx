@@ -294,6 +294,12 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 	cover.evaluated = true
 	blocked, applicable := false, 0
 	overlapping := map[string]bool{}
+	// family holds every rule over the set: the only rules scan judges for
+	// this component.
+	family := make(map[string]bool, len(r.rules))
+	for _, rule := range r.rules {
+		family[rule.Scope.ID] = true
+	}
 	// applicableIDs are the verdict rules that overlap the hop; decided
 	// those that the hop's claim decided (PASS or BLOCKED) while covering
 	// the whole hop under the trust policy; blocks those that blocked.
@@ -356,8 +362,14 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 			result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapRuleStatusNotUnderstood, rule.Scope.ID, quote(claim.Status)))
 		}
 	}
+	// Every decided claim of a rule over the set must belong to a rule that
+	// overlaps the hop: a decided claim matched the engine input, which lies
+	// inside the hop. The engine also returns the claims of the project's
+	// rules that read no fact of the set. Scan does not judge those for this
+	// component (its gap names check cncf), so their claims are neither
+	// reported nor an integrity fault.
 	for id, claim := range claims {
-		if (claim.Status == "PASS" || claim.Status == "BLOCKED") && !overlapping[id] {
+		if (claim.Status == "PASS" || claim.Status == "BLOCKED") && family[id] && !overlapping[id] {
 			return scanreport.Hop{}, hopDecision{}, ErrIntegrity
 		}
 	}
