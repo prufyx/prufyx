@@ -3,6 +3,7 @@
 package scanrun
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -54,6 +55,140 @@ func lineHop(t *testing.T, knowledge Knowledge, slug, line string) (Result, scan
 	}
 	t.Fatalf("%s %s: no single hop in %+v", slug, line, result.Report.Paths)
 	return Result{}, scanreport.Hop{}
+}
+
+// packWithWithdrawnReviews is the embedded pack with a review of every
+// withdrawn line added back, each dated reviewedAt: what a package signed
+// before the withdrawal carries.
+func packWithWithdrawnReviews(t *testing.T, reviewedAt time.Time) []byte {
+	t.Helper()
+	var pack map[string]json.RawMessage
+	if err := json.Unmarshal(embeddedPack(t), &pack); err != nil {
+		t.Fatal(err)
+	}
+	atts, err := lineattest.Parse(pack["lineAttestations"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var template lineattest.LineAttestation
+	for _, a := range atts {
+		if a.Component == "pkg:github/dapr/dapr" && a.Line == "1.15" && a.FactFamily == lineattest.FamilyCustomResourceVersions {
+			template = a
+		}
+	}
+	if template.Component == "" {
+		t.Fatal("no template review")
+	}
+	for _, w := range withdrawnCRDLines {
+		for _, line := range w.lines {
+			major, minor, _ := strings.Cut(line, ".")
+			n, err := strconv.Atoi(minor)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a := template
+			a.Component, a.Line, a.RuleIDs, a.InstallProfiles = w.component, line, []string{}, nil
+			a.Releases = &lineattest.Releases{
+				From: []lineattest.Release{{Version: fmt.Sprintf("%s.%d.0", major, n-1), Commit: strings.Repeat("1", 40)}},
+				To:   []lineattest.Release{{Version: line + ".0", Commit: strings.Repeat("2", 40)}},
+			}
+			a.Evidence.Basis, a.Evidence.Extractor, a.Evidence.DerivedAt = "reviewed", nil, ""
+			a.Evidence.ReviewedAt = reviewedAt.UTC().Format(time.RFC3339)
+			a.Evidence.ValidUntil = reviewedAt.UTC().Add(60 * 24 * time.Hour).Format(time.RFC3339)
+			atts = append(atts, a)
+		}
+	}
+	if pack["lineAttestations"], err = lineattest.Marshal(atts); err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.Marshal(pack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// A signed local database that still carries a withdrawn line review answers
+// UNKNOWN on that line, in both layouts. Only a review dated strictly after the
+// withdrawal is used.
+func TestScanStoreCannotRestoreWithdrawnCRDLines(t *testing.T) {
+	withdrawnAt := time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)
+	now := withdrawnAt.Add(24 * time.Hour)
+	var slugs []string
+	for _, w := range withdrawnCRDLines {
+		slugs = append(slugs, w.slug)
+	}
+	slugs = append(slugs, "dapr")
+	for _, layout := range storeLayouts {
+		for name, c := range map[string]struct {
+			reviewedAt time.Time
+			used       bool
+		}{
+			"earlier review":        {withdrawnAt.Add(-24 * time.Hour), false},
+			"review at withdrawal":  {withdrawnAt, false},
+			"review after withdraw": {withdrawnAt.Add(time.Second), true},
+		} {
+			t.Run(layout+"/"+name, func(t *testing.T) {
+				fixture := newStoreFixture(t, layout, slugs...)
+				fixture.importPack(packWithWithdrawnReviews(t, c.reviewedAt), "5")
+				opened, err := OpenStore(fixture.store, slugs)
+				if err != nil {
+					t.Fatal(err)
+				}
+				moved := *opened
+				moved.info.EvaluatedAt = now
+				scanHop := func(slug, line string) (Result, scanreport.Hop) {
+					major, minor, _ := strings.Cut(line, ".")
+					n, err := strconv.Atoi(minor)
+					if err != nil {
+						t.Fatal(err)
+					}
+					_, paths := files(t, map[string]string{"settings.yaml": settingsDoc})
+					result := mustScan(t, &moved, append(append([]string{}, paths...), "--resource-scope-complete",
+						"--from", fmt.Sprintf("%s=%s.%d.0", slug, major, n-1), "--to", fmt.Sprintf("%s=%s.0", slug, line))...)
+					for _, path := range result.Report.Paths {
+						if path.Component == slug && len(path.Hops) == 1 {
+							return result, path.Hops[0]
+						}
+					}
+					t.Fatalf("%s %s: no single hop in %+v", slug, line, result.Report.Paths)
+					return Result{}, scanreport.Hop{}
+				}
+				for _, w := range withdrawnCRDLines {
+					for _, line := range w.lines {
+						reviews := moved.AttestationsFor(w.component, line, lineattest.FamilyCustomResourceVersions, now)
+						result, hop := scanHop(w.slug, line)
+						if c.used {
+							if len(reviews) != 1 || hop.Attestation == nil || len(hop.Families) != 1 || hop.Families[0].Status != scanreport.FamilyPass {
+								t.Errorf("%s %s: a newer review is not used: hop %+v", w.slug, line, hop)
+							}
+							continue
+						}
+						if len(reviews) != 0 {
+							t.Errorf("%s %s is reviewed: %+v", w.slug, line, reviews)
+						}
+						if got, _, ok := moved.snapshot.NewestAttestedRelease(w.component, now); ok && got == line {
+							t.Errorf("%s: newest attested line is the withdrawn %s", w.slug, line)
+						}
+						if result.Exit != 11 || result.Report.Verdict == scanreport.VerdictPass || result.Report.Verdict == scanreport.VerdictBlocked {
+							t.Errorf("%s %s: exit %d verdict %s", w.slug, line, result.Exit, result.Report.Verdict)
+						}
+						if len(hop.Families) != 0 || hop.Attestation != nil || hop.Status == scanreport.HopCovered || hop.Status == scanreport.HopBlocked {
+							t.Errorf("%s %s: hop %+v", w.slug, line, hop)
+						}
+						if human := string(scanreport.Human(result.Report, scanreport.HumanOptions{})); strings.Contains(human, "PASS within") {
+							t.Errorf("%s %s: a scoped pass:\n%s", w.slug, line, human)
+						}
+					}
+				}
+				// The control: a review of another line of the same database
+				// is used.
+				if _, hop := scanHop("dapr", "1.15"); hop.Attestation == nil || len(hop.Families) != 1 || hop.Families[0].Status != scanreport.FamilyPass {
+					t.Fatalf("control: hop %+v attestation %+v", hop, hop.Attestation)
+				}
+			})
+		}
+	}
 }
 
 // An upgrade into a withdrawn line is UNKNOWN with the embedded knowledge:
