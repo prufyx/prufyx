@@ -319,8 +319,8 @@ line even when it did not apply, so a JSON consumer reads `families[]`, not the
 presence of `attestation`.
 
 ```
-  strimzi 0.50.1 -> 0.51.0: PASS within crd.custom_resource_versions only (line 0.51 attested complete, mechanical evidence): no manifest uses a version that strimzi 0.51.0 stops serving
-    scope: the custom-resource versions (group/version/Kind) that the project's own CustomResourceDefinitions serve; not schemas, conversion, stored versions, other projects' CustomResourceDefinitions or anything else about the project; nothing else about strimzi is checked
+  <project> <from> -> <to>: PASS within crd.custom_resource_versions only (line <line> attested complete, mechanical evidence): no manifest uses a version that <project> <to> stops serving
+    scope: the custom-resource versions (group/version/Kind) that the project's own CustomResourceDefinitions serve; not schemas, conversion, stored versions, other projects' CustomResourceDefinitions or anything else about the project; nothing else about <project> is checked
 ```
 
 A family result never makes the hop `COVERED`, the project covered, or the
