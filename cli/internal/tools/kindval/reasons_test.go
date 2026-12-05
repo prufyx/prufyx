@@ -142,9 +142,8 @@ func TestEveryNonConfirmedResultHasAListedReason(t *testing.T) {
 			}
 		}
 	}
-	// The docs table lists the closed list. The addon-hop codes may be
-	// missing from it only until the table is extended with them: no other
-	// code is undocumented, and no documented code is unknown.
+	// The docs table lists the closed list: no code is undocumented, and no
+	// documented code is unknown.
 	doc := reasonsInDocs(t)
 	for _, r := range doc {
 		if !known[r] {
@@ -152,7 +151,7 @@ func TestEveryNonConfirmedResultHasAListedReason(t *testing.T) {
 		}
 	}
 	for _, r := range Reasons {
-		if !listed(doc, r) && !hopReasons[r] {
+		if !listed(doc, r) {
 			t.Fatalf("reason %s is missing from the docs table", r)
 		}
 	}

@@ -177,9 +177,8 @@ var Reasons = []string{
 }
 
 // hopReasons are the reason codes of addon-hop claims plus the blockers a
-// refuted claim carries as its reason. They may be absent from the reason
-// table of docs/kind-val.md only until that table is extended; every other
-// code is documented there.
+// refuted claim carries as its reason. The tests iterate them: a fixture
+// reaches each, and the reason table of docs/kind-val.md lists each.
 var hopReasons = codeSet(ReasonClaimMismatch, ReasonToolFailed, ReasonUnclassifiedFailure, ReasonImagePullFailed, ReasonUnschedulable, ReasonOOMKilled, ReasonChartDigestMismatch, ReasonChartAppVersionMismatch, ReasonCleanupFailed, ReasonRunStale, ReasonRunDigestMismatch, ReasonRepositoryRefused, ReasonFromNotInstalled, ReasonFromNotReady, ReasonFromSeedRejected, ReasonFromProbeFailed, ReasonUnverifiedClean, ReasonPossibleTiming, ReasonRepeated, ReasonOtherBlocker, ReasonNoToProbe, BlockerHelmRejected, BlockerApplyRejected, BlockerCrashLoop, BlockerProbeRejected)
 
 // codeSet is the set of its arguments.
