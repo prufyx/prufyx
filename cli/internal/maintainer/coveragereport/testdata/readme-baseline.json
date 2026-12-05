@@ -19,5 +19,11 @@
     "velero": 5,
     "volcano": 4
   },
-  "withdrawals": []
+  "withdrawals": [
+    {"project": "cert-manager", "decidedPairs": 2, "crdPublishedProjects": 0, "reason": "CRD line attestations 1.17-1.21 withdrawn: the current extractor no longer supports them"},
+    {"project": "istio", "decidedPairs": 5, "crdPublishedProjects": 0, "reason": "CRD line attestations 1.27-1.31 withdrawn: the current extractor no longer supports them"},
+    {"project": "openkruise", "decidedPairs": 2, "crdPublishedProjects": 0, "reason": "CRD line attestations 1.5-1.9 withdrawn: the current extractor no longer supports them"},
+    {"project": "strimzi", "decidedPairs": 4, "crdPublishedProjects": 0, "reason": "CRD line attestations 0.50, 0.51 and 1.1-1.3 withdrawn: the current extractor no longer supports them"},
+    {"project": "velero", "decidedPairs": 5, "crdPublishedProjects": 0, "reason": "CRD line attestations 1.14-1.18 withdrawn: the current extractor no longer supports them"}
+  ]
 }
