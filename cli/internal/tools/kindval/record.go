@@ -223,8 +223,8 @@ func (r *TestRecord) validate() error {
 	if r.DecisionRules != DecisionRules || r.ClaimsSchema != ClaimsSchemaV4 {
 		return fmt.Errorf("decisionRules %q is not %s, or claimsSchema %q is not %s", r.DecisionRules, DecisionRules, r.ClaimsSchema, ClaimsSchemaV4)
 	}
-	if !fileNameRef.MatchString(r.ID) || !isSlug(r.Project) || !componentRef.MatchString(r.Component) || !isSlug(r.Profile) {
-		return errors.New("needs an id that is a file name, a project slug, component pkg:github/<owner>/<name> and a profile slug")
+	if !isFileID(r.ID) || !isSlug(r.Project) || !componentRef.MatchString(r.Component) || !isSlug(r.Profile) {
+		return fmt.Errorf("needs an id that is a file name of at most %d characters, a project slug, component pkg:github/<owner>/<name> and a profile slug", MaxID)
 	}
 	if r.Expect != ExpectHopReady && r.Expect != ExpectHopBlocked {
 		return fmt.Errorf("expect %q is %s or %s", r.Expect, ExpectHopReady, ExpectHopBlocked)
@@ -243,8 +243,8 @@ func (r *TestRecord) validate() error {
 	}
 	control := strings.HasPrefix(r.ID, "control.")
 	for side, ch := range map[string]RecordChart{"from": r.From, "to": r.To} {
-		if !validChartRepository(ch.Repository, control) || ch.Chart == "" || ch.Version == "" || normalizeAppVersion(ch.AppVersion) == "" || !isDigest(ch.SHA256) {
-			return fmt.Errorf("%s is not a chart repository, chart, version, appVersion and sha256:<64 hex>", side)
+		if !validChartRepository(ch.Repository, control) || ch.Chart == "" || ch.Version == "" || normalizeAppVersion(ch.AppVersion) == "" || !isDigest(ch.SHA256) || !isChartVersion(ch.Version) || !isChartVersion(ch.AppVersion) {
+			return fmt.Errorf("%s is not a chart repository, chart, version, appVersion and sha256:<64 hex>, the version and the appVersion at most %d characters without whitespace", side, MaxVersion)
 		}
 	}
 	if normalizeAppVersion(r.From.AppVersion) == normalizeAppVersion(r.To.AppVersion) {
@@ -259,12 +259,15 @@ func (r *TestRecord) validate() error {
 		}
 	}
 	for i, p := range r.Probes {
-		if !oneOf(p.Kind, ProbeReadable, ProbeWritable, ProbeCondition, ProbeCreateAfter) || !oneOf(p.When, WhenFrom, WhenAfter) || p.Target == "" || !oneOf(p.Outcome, ProbeOK, ProbeRejected, ProbeUnmet, StageSkipped) || p.Detail != "" {
-			return fmt.Errorf("probe %d is not kind, when, target and an outcome, without detail", i)
+		if !oneOf(p.Kind, ProbeReadable, ProbeWritable, ProbeCondition, ProbeCreateAfter) || !oneOf(p.When, WhenFrom, WhenAfter) || !targetRef.MatchString(p.Target) || !oneOf(p.Outcome, ProbeOK, ProbeRejected, ProbeUnmet, StageSkipped) || p.Detail != "" {
+			return fmt.Errorf("probe %d is not kind, when, a target of at most %d characters and an outcome, without detail", i, MaxTarget)
 		}
 	}
 	if len(r.Detail) > MaxDetail || holdsRedactable(r.Detail) {
 		return fmt.Errorf("detail is at most %d characters, redacted", MaxDetail)
+	}
+	if p := imagesProblem(r.Images); p != "" {
+		return errors.New(p)
 	}
 	if r.Scope.Backend != "kind" || strings.Join(r.Scope.Reproduced, "\x00") != strings.Join(recordReproduced, "\x00") || len(r.Scope.Approximated) != 0 || strings.Join(r.Scope.Omitted, "\x00") != strings.Join(recordOmitted, "\x00") {
 		return errors.New("scope is backend kind, the fixed reproduced list, nothing approximated and the fixed omitted list")
@@ -272,8 +275,11 @@ func (r *TestRecord) validate() error {
 	if err := checkNodes(r.Runner.Nodes); err != nil {
 		return err
 	}
-	if r.Runner.Line == "" || r.Runner.ServerVersion == "" || r.Runner.HelmVersion == "" || r.Runner.Architecture == "" || r.Runner.ContainerRuntimeVersion == "" || !isDigest(r.Runner.ClusterConfigDigest) || !imageDigestRef.MatchString(r.Runner.NodeImage) {
-		return errors.New("runner needs a line, serverVersion, helmVersion, architecture, containerRuntimeVersion, clusterConfigDigest and a nodeImage pinned by a digest")
+	if !isLine(r.Runner.Line) || r.Runner.Architecture == "" || r.Runner.ContainerRuntimeVersion == "" || !isDigest(r.Runner.ClusterConfigDigest) || !imageDigestRef.MatchString(r.Runner.NodeImage) {
+		return errors.New("runner needs a line major.minor, architecture, containerRuntimeVersion, clusterConfigDigest and a nodeImage pinned by a digest")
+	}
+	if !versionRef.MatchString(r.Runner.ServerVersion) || !versionRef.MatchString(r.Runner.HelmVersion) {
+		return fmt.Errorf("the serverVersion %q and the helmVersion %q of the runner are at most %d characters of letters, digits, '.', '+', '-' and '_'", r.Runner.ServerVersion, r.Runner.HelmVersion, MaxVersion)
 	}
 	if !observesDigest(r.Runner.ObservedImageDigests, r.Runner.NodeImage) {
 		return errors.New("the observed image digests of the runner do not include the digest of its node image")
@@ -308,14 +314,15 @@ func (r *TestRecord) validate() error {
 	return nil
 }
 
-// checkNodes requires nodes named by role and ordinal, in name order.
+// checkNodes requires nodes named by role and ordinal, in name order, each
+// with roles control-plane or worker, in order, once each.
 func checkNodes(nodes []HopNode) error {
 	if len(nodes) == 0 {
 		return errors.New("the runner lists its nodes")
 	}
 	for i, n := range nodes {
-		if !nodeOrdinalRef.MatchString(n.Name) || len(n.Roles) == 0 || !strings.HasPrefix(n.Name, n.Roles[0]+"-") {
-			return fmt.Errorf("node %d is not named by its role and an ordinal", i)
+		if !nodeOrdinalRef.MatchString(n.Name) || !nodeRoles(n.Roles) || !strings.HasPrefix(n.Name, n.Roles[0]+"-") {
+			return fmt.Errorf("node %d is not named by its role and an ordinal, with roles control-plane or worker in order", i)
 		}
 		if i > 0 && nodes[i-1].Name >= n.Name {
 			return errors.New("nodes are in name order, each once")

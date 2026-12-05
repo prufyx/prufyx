@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"regexp"
+	"math/big"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,23 +19,31 @@ import (
 	"unicode/utf8"
 )
 
-// maxCanonicalInt is 2^53: an integer above it in absolute value is refused,
-// since a double cannot hold it exactly.
+// maxCanonicalInt is 2^53: a whole number above it in absolute value is
+// refused, since a double cannot hold it exactly. The bound is on the exact
+// value as written, not on the double it rounds to.
 const maxCanonicalInt = 1 << 53
 
-// replacementEscape is the JSON escape of U+FFFD.
-var replacementEscape = regexp.MustCompile(`\\u[fF]{3}[dD]`)
+// maxCanonicalValue is 2^53 as an exact number.
+var maxCanonicalValue = new(big.Rat).SetInt64(maxCanonicalInt)
 
 // canonicalJSON is the RFC 8785 (JSON Canonicalization Scheme) form of a
 // JSON value: object members sorted by the code units of their UTF-16
 // names, strings as a JavaScript engine writes them, every number as the
-// shortest decimal form that reads back as the same IEEE 754 double. Three
-// inputs are refused instead: text that is not valid UTF-8, a string that
-// decodes to U+FFFD from a lone surrogate, and an integer whose absolute
-// value is above 2^53.
+// shortest decimal form that reads back as the same IEEE 754 double. Four
+// inputs are refused instead: text that is not valid UTF-8; a \u escape of a
+// surrogate that is not part of a pair; a whole number above 2^53 in
+// absolute value, however it is written; and an object that names a member
+// twice.
 func canonicalJSON(raw []byte) ([]byte, error) {
 	if !utf8.Valid(raw) {
 		return nil, errors.New("not valid UTF-8")
+	}
+	if loneSurrogate(raw) {
+		return nil, errors.New("a string holds a \\u escape of a surrogate that is not part of a pair")
+	}
+	if repeatedMember(raw) {
+		return nil, errors.New("an object names a member twice")
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
@@ -46,9 +54,6 @@ func canonicalJSON(raw []byte) ([]byte, error) {
 	if err := dec.Decode(new(any)); !errors.Is(err, io.EOF) {
 		return nil, errors.New("trailing data after the JSON value")
 	}
-	if hasReplacement(v) && !bytes.Contains(raw, []byte{0xEF, 0xBF, 0xBD}) && !replacementEscape.Match(raw) {
-		return nil, errors.New("a string holds a lone surrogate")
-	}
 	var b bytes.Buffer
 	if err := writeCanonical(&b, v); err != nil {
 		return nil, err
@@ -56,25 +61,108 @@ func canonicalJSON(raw []byte) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// hasReplacement reports whether a decoded value holds U+FFFD in a string.
-func hasReplacement(v any) bool {
-	switch x := v.(type) {
-	case string:
-		return strings.ContainsRune(x, 0xFFFD)
-	case []any:
-		for _, e := range x {
-			if hasReplacement(e) {
-				return true
-			}
+// loneSurrogate reports whether the text holds a \u escape of a surrogate
+// that is not part of a pair: a high surrogate must be followed at once by a
+// low one, and a low one must follow a high one. The escapes are read from
+// the text string by string: a genuine U+FFFD, as bytes or as an escape,
+// hides none of them, and an escaped backslash before a u starts no escape.
+// Text that is not JSON is left to the decoder.
+func loneSurrogate(raw []byte) bool {
+	unit := func(s []byte) (uint32, bool) {
+		if len(s) < 4 {
+			return 0, false
 		}
-	case map[string]any:
-		for k, e := range x {
-			if hasReplacement(k) || hasReplacement(e) {
+		v, err := strconv.ParseUint(string(s[:4]), 16, 32)
+		return uint32(v), err == nil
+	}
+	inString := false
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		switch {
+		case !inString:
+			inString = c == '"'
+		case c == '"':
+			inString = false
+		case c != '\\':
+		default:
+			if i++; i >= len(raw) || raw[i] != 'u' {
+				continue
+			}
+			u, ok := unit(raw[i+1:])
+			if !ok {
+				return false
+			}
+			switch {
+			case u >= 0xdc00 && u <= 0xdfff:
+				// A low surrogate that does not follow a high one: a high
+				// one skips its low one below.
 				return true
+			case u >= 0xd800 && u <= 0xdbff:
+				if i+6 >= len(raw) || raw[i+5] != '\\' || raw[i+6] != 'u' {
+					return true
+				}
+				if v, ok := unit(raw[i+7:]); !ok || v < 0xdc00 || v > 0xdfff {
+					return true
+				}
+				i += 6
 			}
 		}
 	}
 	return false
+}
+
+// repeatedMember reports whether an object of the JSON text names a member
+// twice: a reader that keeps the last one would digest another value than
+// the one written first. It walks the tokens with a stack of the names seen
+// in each object. Text that is not JSON is left to the decoder.
+func repeatedMember(raw []byte) bool {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	// stack holds the member names seen in each open object, nil for an
+	// array; keys says for each open container whether its next token is a
+	// member name.
+	var stack []map[string]bool
+	var keys []bool
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		switch t := tok.(type) {
+		case json.Delim:
+			switch t {
+			case '{', '[':
+				stack, keys = append(stack, nil), append(keys, t == '{')
+				if t == '{' {
+					stack[len(stack)-1] = map[string]bool{}
+				}
+				continue
+			}
+			// A container closes: it was the value of a member of its
+			// parent, when the parent is an object.
+			stack, keys = stack[:len(stack)-1], keys[:len(keys)-1]
+			if len(stack) == 0 {
+				return false
+			}
+		case string:
+			top := len(stack) - 1
+			if top < 0 {
+				return false
+			}
+			if keys[top] {
+				if stack[top][t] {
+					return true
+				}
+				stack[top][t] = true
+				keys[top] = false
+				continue
+			}
+		}
+		// A scalar or a closed container is a value: in an object, a member
+		// name follows.
+		if top := len(stack) - 1; top >= 0 && stack[top] != nil {
+			keys[top] = true
+		}
+	}
 }
 
 // writeCanonical writes the canonical form of a decoded JSON value.
@@ -169,19 +257,62 @@ func writeCanonicalString(b *bytes.Buffer, s string) {
 	b.WriteByte('"')
 }
 
+// exponentSpan is how far beyond the length of a number literal its exponent
+// must reach before the number is never tested as a whole number (see
+// wideExponent).
+const exponentSpan = 400
+
+// wideExponent reports whether the exponent of a number literal reaches
+// further than the literal is long, by exponentSpan and more. Such a number
+// is no whole number a double holds: with a positive exponent it is at the
+// least 10^exponentSpan once its fraction digits are taken off, and they are
+// as many as the literal is long; with a negative one it has more fraction
+// shift than digits, so it is below one in absolute value. The rule for
+// doubles refuses or passes it. What is left has an exponent no longer than
+// its literal, so the test of the bound costs no more than the input.
+func wideExponent(literal string) bool {
+	i := strings.IndexAny(literal, "eE")
+	if i < 0 {
+		return false
+	}
+	// Leading zeros of the exponent say nothing.
+	digits := strings.TrimLeft(literal[i+1:], "+-0")
+	if digits == "" {
+		return false
+	}
+	// More digits than an integer of 64 bits holds reach further than any
+	// literal.
+	if len(digits) > 19 {
+		return true
+	}
+	e, err := strconv.ParseInt(literal[i+1:], 10, 64)
+	span := int64(len(literal) + exponentSpan)
+	return err != nil || e > span || e < -span
+}
+
+// wholeAboveBound reports whether a number literal is a whole number above
+// 2^53 in absolute value, by its exact value as written. The exponent is
+// read from the text first: a wide one is never computed, as 10^999999999
+// would cost its exponent in time and memory, and says no whole number a
+// double holds.
+func wholeAboveBound(literal string) bool {
+	if wideExponent(literal) {
+		return false
+	}
+	r, ok := new(big.Rat).SetString(strings.ToLower(literal))
+	return ok && r.IsInt() && r.Abs(r).Cmp(maxCanonicalValue) > 0
+}
+
 // writeCanonicalNumber writes a number in the shortest decimal form that
 // reads back as the same double, by the rules of the ECMAScript
 // Number::toString.
 func writeCanonicalNumber(b *bytes.Buffer, n json.Number) error {
 	literal := n.String()
-	if !strings.ContainsAny(literal, ".eE") {
-		i, err := strconv.ParseInt(literal, 10, 64)
-		if err != nil {
-			return fmt.Errorf("integer %s is too large", literal)
-		}
-		if i > maxCanonicalInt || i < -maxCanonicalInt {
-			return fmt.Errorf("integer %s is above 2^53 in absolute value", literal)
-		}
+	// The bound is on the exact value as written: a whole number above 2^53
+	// in absolute value is refused, however it is written, 9007199254740993.0
+	// and 1e17 alike, though the double it rounds to is 2^53 itself.
+	if wholeAboveBound(literal) {
+		return fmt.Errorf("number %s is a whole number above 2^53 in absolute value", literal)
 	}
 	x, err := n.Float64()
 	if err != nil {
@@ -262,8 +393,10 @@ func mustDigest(raw []byte) string {
 	return d
 }
 
-// claimDigest is the digest of the whole claim object as it stands in the
-// claims file.
+// claimDigest is the digest of the whole claim object as the tool encodes it:
+// the decoded claim marshaled again, in the canonical form. It is the digest
+// of the bytes of the claim in the claims file only when that claim is
+// written in the same form, which the loaders of a claims file require.
 func claimDigest(c Claim) string {
 	data, err := json.Marshal(c)
 	if err != nil {

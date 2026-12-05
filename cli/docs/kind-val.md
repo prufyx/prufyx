@@ -257,7 +257,7 @@ schema `prufyx.io/kind-val-results/v2`. A `v1` claims file gives exactly the
 `v1` results described above, byte for byte; `evaluate` reads both.
 `kind-val.sh` writes `v1` claims (and so `v1` results, exactly as before)
 unless it is given `--v2`; `kindval claims` writes `v1` unless it is given
-`--schema v2`.
+`--schema v2` or `--schema v4`.
 
 ### What v2 adds
 
@@ -315,9 +315,10 @@ entry.
 | `other-rejection` | undetermined | `crd-field`: `to` refuses the object, but not for the claimed change on the claimed path. |
 | `claim-mismatch` | error | `addon-hop`: the hop result is not this claim's run: another claim digest, values, seed or probes digest, release, namespace, profile, or another chart repository or name. A result of another scenario never decides the claim. |
 | `run-digest-mismatch` | error | `addon-hop`: the digest of the run file, or of the observation in it, does not match the bytes. |
-| `run-stale` | error | `addon-hop`: the run was taken more than 30 days before the evaluation, or its `takenAt` is not a time. |
+| `run-stale` | error | `addon-hop`: the run was taken more than 30 days before the evaluation, or its `takenAt` is not a time. Stale runs are dropped first; this reason is returned only when no fresh result of the claim is left. |
+| `run-in-future` | error | `addon-hop`: the run's `takenAt` lies in the future beyond a clock skew of 5 minutes. Such runs are dropped first; this reason is returned only when no fresh result of the claim is left. |
 | `repository-refused` | error | `addon-hop`: the chart repository did not resolve to public addresses only. |
-| `tool-failed` | error | `addon-hop`: a stage or a probe gave no answer, or the run recorded no digest of a chart it installed or upgraded to. |
+| `tool-failed` | error | `addon-hop`: a stage or a probe gave no answer; the run skipped the upgrade and still reports the release or a probe at `to`; or a chart it read is not recorded whole (repository, name, version, `appVersion` or digest). |
 | `unclassified-failure` | error | `addon-hop`: the run failed for no named reason. |
 | `image-pull-failed` | error | `addon-hop`: the run failed on an image pull. |
 | `unschedulable` | error | `addon-hop`: the run failed on a workload that could not be scheduled. |
@@ -477,8 +478,8 @@ control member, and holds `addon-hop` claims:
 | --- | --- |
 | `id` | A file name: `[A-Za-z0-9][A-Za-z0-9._-]*`, no slash, since the record of a decided claim is written as `<id>.json`. Ids starting with `control.` are reserved. |
 | `project`, `repo`, `component` | Slug; `github.com/<owner>/<name>`; `pkg:github/<owner>/<name>` with the same owner and name. |
-| `profile` | Slug: the named configuration. One claim per profile and hop. |
-| `chart.repository` | An `https://` chart repository URL or an `oci://` reference on a public host: a lower-case DNS name with at least one dot, not an IP address, not `localhost`, not a name ending in `.local`, `.internal`, `.lan`, `.home` or `.localhost`. No user name, query or fragment. Only the controls may name `embedded://kindval/control`. |
+| `profile` | Slug: the named configuration, such as `crds-enabled` or `chart-defaults`. A scenario states a hop under each profile it names in its own claim; nothing counts them. |
+| `chart.repository` | An `https://` chart repository URL or an `oci://` reference on a public host: a lower-case DNS name with at least one dot, and none of these: an IP address; a name whose labels all parse as numbers in decimal, hexadecimal or octal form (`0x7f.0.0.1`); a wildcard-DNS form, that is a name whose leading labels, read with dashes as dots, form an IP address (`10.0.0.1.nip.io`, `10-0-0-1.sslip.io`), or a name under a wildcard-DNS service (`nip.io`, `sslip.io`, `traefik.me`, `localtest.me`, `lvh.me`, `vcap.me`, `local.gd`, `ip.oh.dev`, `ip6.name`); `localhost`; a name ending in `.local`, `.internal`, `.lan`, `.home`, `.localhost`, `.corp`, `.intranet`, `.home.arpa` or `.private`. No user name, query or fragment. Only the controls may name `embedded://kindval/control`. |
 | `chart.name`, `chart.version`, `chart.sha256` | `name` is the chart name. `version` is optional: the chart version; empty means the run resolves it from `appVersion`. `sha256` is optional: `sha256:<64 hex>` of the chart package, a pin for a rerun. |
 | `appVersion` | Required. `from.appVersion` and `to.appVersion` differ. Equality is judged on the normalized form: surrounding space removed and one leading `v` or `V` removed on both sides. A run records the chart's own string. |
 | `release`, `namespace` | DNS-1123 labels. |
@@ -486,20 +487,27 @@ control member, and holds `addon-hop` claims:
 | `timeoutSeconds` | Optional, 60 to 1800, default 300: the rollout wait budget of the install and of the upgrade. |
 | `predicates` | Optional array of `{"pointer", "value"}`. Each pointer names a member or an element of `values` (JSON pointer, RFC 6901, no `-`) whose value is JSON-equal to `value`; `value` is not `null`. They are the configuration predicates a record is scoped to. |
 | `sourceCommit` | Optional `{"from", "to"}`, each 40 lower-case hex. Declared by the author; the run does not verify it and the record labels it so. |
-| `seed` | Optional array of at most 32 objects, each with `apiVersion`, `kind` and `metadata.name`; the rest of the manifest is free. `metadata.namespace` defaults to `namespace`. `List`, `Secret` and an empty name are refused, and so is any object that holds a member named `data` or `stringData` anywhere in it: a seed carries no data that could be a credential. `after: true` (boolean, default false) marks an object created only after the upgrade succeeded. |
+| `seed` | Optional array of at most 32 objects, each with `apiVersion`, `kind` and `metadata.name`; the rest of the manifest is free. `metadata.namespace` defaults to `namespace`. No two of them are alike in apiVersion, kind, namespace and name. `List`, `Secret` and an empty name are refused, and so is any object that holds a member named `data` or `stringData` anywhere in it: a seed carries no data that could be a credential. `after: true` (boolean, default false) marks an object created only after the upgrade succeeded. |
 | `probes` | Optional array. `probe` is `readable`, `writable` or `condition`. `when` is `from` (run before the upgrade, after the before-seeds) or `after` (the default). Each names its object with `apiVersion`, `kind`, `name` and an optional `namespace` (the claim's unless set). A `condition` probe carries `condition: {type, status ("True" or "False"), timeoutSeconds (1 to 600)}`. A `writable` probe must name a before-seed, apiVersion, kind, name and namespace alike: the dry run starts from the declared seed manifest, never from the live object. |
 | `expect`, `blocker`, `ruleId` | `expect` is `ready` or `blocked`. `blocker` is required exactly when `expect` is `blocked`: one of `helm-rejected`, `apply-rejected`, `crash-loop`, `probe-rejected`. `ruleId` is optional: the shipped rule the claim reproduces. |
 
 Decoding is strict: an unknown member is refused, in whatever case it is
-written.
+written. A claim of another kind may not carry a member of this kind, and an
+`addon-hop` claim may not carry a member of another kind. The id is at most
+100 characters.
 
 The digest of a JSON value here and in a record is the digest of the form
 RFC 8785, the JSON Canonicalization Scheme, defines: properties sorted by
 the code units of their UTF-16 names, strings as a JavaScript engine writes
 them, every number as the shortest form that reads back as the same IEEE
-754 double. Three inputs are refused instead of digested: text that is not
-valid UTF-8, a string that decodes to U+FFFD from a lone surrogate, and an
-integer whose absolute value is above 2^53.
+754 double. Four inputs are refused instead of digested: text that is not
+valid UTF-8, a string that holds a lone surrogate, a number that is an
+integer with an absolute value above 2^53 (`9007199254740993.0` and `1e17`
+among them), and an object with a repeated member name. The third refusal
+is narrower than the scheme, which canonicalizes such a number: here it is
+refused, because a double cannot hold it exactly. The implementation is
+checked against the published vectors of the scheme's reference repository,
+with their largest number (`1E30`) left out for that reason.
 
 ### The hop run: `prufyx.io/kind-val-hop-run/v2`
 
@@ -516,6 +524,7 @@ else. A file that breaks the contract is refused whole.
   "architecture": "amd64", "containerRuntimeVersion": "containerd://1.7.27",
   "clusterConfigDigest": "sha256:<64 hex>",
   "nodes": [{"name": "control-plane-0", "roles": ["control-plane"]}],
+  "clusterUID": "<UID of the kube-system namespace>",
   "runDigest": "sha256:<digest of the file with this member removed>",
   "hops": [{
     "id": "example.hop.1.0.0-to-2.0.0.default",
@@ -532,7 +541,7 @@ else. A file that breaks the contract is refused whole.
     "probes": [{"kind": "condition", "when": "from", "target": "example.io/v1 Gadget hop-gadget", "outcome": "ok"}],
     "rejections": [], "unready": [],
     "observationDigest": "sha256:<64 hex>",
-    "images": {"from": [{"image": "example:1.0.0", "imageID": "example@sha256:<64 hex>"}], "to": [{"image": "example:2.0.0", "imageID": "example@sha256:<64 hex>"}]},
+    "images": {"from": [{"image": "example:1.0.0", "imageID": "sha256:<64 hex>"}], "to": [{"image": "example:2.0.0", "imageID": "sha256:<64 hex>"}]},
     "crds": {"from": [{"name": "gadgets.example.io", "versions": ["v1"]}], "to": [{"name": "gadgets.example.io", "versions": ["v1"]}], "removed": [], "leftover": []}
   }]
 }
@@ -543,13 +552,19 @@ Run members: `takenAt` is when the run started; `architecture` and
 is the digest of the bytes of the cluster configuration the cluster was
 created from; `nodes` names each node by its role and an ordinal
 (`control-plane-0`, `worker-0`), in name order, never by a cluster or host
-name. `runDigest` binds the file: the evaluation recomputes the digest of
-the file with this member removed and refuses a run whose digest differs.
+name. `clusterUID` is the identity of the cluster, the UID of its
+`kube-system` namespace. `runDigest` binds the file: the evaluation
+recomputes the digest of the file with this member removed and refuses a run
+whose digest differs.
 
 Freshness is one rule, and time counts from `takenAt` in both its places. A
-run is evaluated only while it is at most 30 days old. A record written
-from it is valid until exactly 90 days after `takenAt`, so every record has
-at least 60 days of life when it is written.
+run is evaluated only while it is at most 30 days old, and never when its
+`takenAt` lies in the future beyond a clock skew of 5 minutes. A record
+written from it is valid until exactly 90 days after `takenAt`, so every
+record has at least 60 days of life when it is written. When a claim has
+results from several runs, the stale and the future runs are dropped first;
+their reason is returned only when no fresh result is left. Such a run
+contributes no control either: the controls are judged on fresh runs only.
 
 | Stage | Values | Meaning |
 | --- | --- | --- |
@@ -562,7 +577,10 @@ at least 60 days of life when it is written.
 The other members of a hop result:
 
 - `claimDigest`, `valuesDigest`, `seedDigest`, `probesDigest`: what the run
-  took the claim to be.
+  took the claim to be. `claimDigest` is the digest of the claim as this
+  tool encodes it; a claims file whose bytes are not in that form is refused
+  when it is read, so the digest of the bytes and the digest of the decoded
+  claim are one number.
 - `cleanBefore`: `fresh` (the first hop on a new cluster), `verified` (the
   cluster was checked clean after the previous hop), or `unverified`.
 - `repositoryCheck`: `public`, `private` or `unresolved`, from resolving the
@@ -595,7 +613,11 @@ The other members of a hop result:
 - `images`, `crds`: the images the release ran at from and at to; the served
   versions of every definition at from and at to, with `removed` (served at
   from and not at to) and `leftover` (definitions from had and to no longer
-  has).
+  has). An image reference and an image ID pass a dedicated validator, not
+  the text redaction: at most 500 characters, a closed character set, a
+  host that passes the repository host rules when one is named, and a
+  `sha256:` digest in every image ID. (The redaction of free text would
+  change a numeric tag, `pause:3.10`, which reads as a host and a port.)
 - `observationDigest`: the digest of what the run observed: the stages, the
   failure code, each not-ready entry's workload, container, reason, exit
   code and terminations, each rejection's reason and object, and each
@@ -610,9 +632,9 @@ carry text that did not come from the claim. Before a run file or a record
 is written, each is redacted by one function that replaces with
 `<redacted>`: an absolute path, an IPv4 or IPv6 address, a user at a host, a
 host name where a host is named as such (after a scheme, or before a colon
-and a port), and the name of a build or gate box wherever it stands. A
-dotted object name such as `certificates.cert-manager.io` is kept. The
-strict reader of a record refuses a value that the function would still
+and a port), and the name of a build or gate box wherever it stands, in any
+case. A dotted object name such as `certificates.cert-manager.io` is kept.
+The strict reader of a record refuses a value that the function would still
 change.
 
 ### How an addon-hop claim is decided
@@ -623,18 +645,28 @@ evaluation:
 1. No result: `undetermined`, `no-run`. The node image digest not among the
    observed digests: `error`, `image-digest-mismatch`.
 2. The run itself: a `runDigest` or `observationDigest` that does not match
-   the bytes gives `error`, `run-digest-mismatch`; a `takenAt` more than 30
-   days old gives `error`, `run-stale`.
+   the bytes gives `error`, `run-digest-mismatch`. A result of a run more
+   than 30 days old, or of a run whose `takenAt` lies in the future beyond
+   the 5 minute skew, is dropped first; `run-stale` or `run-in-future` is
+   returned only when no fresh result of the claim is left.
 3. Claim mismatch: the result must be this claim's result. A `claimDigest`
    that is not the digest of the claim, or a `valuesDigest`, `seedDigest`
    or `probesDigest` that differs from the claim's, or a `release`,
    `namespace` or `profile` that differs, or a chart read from another
-   repository or under another name: `error`, `claim-mismatch`. A result of
-   another scenario never decides this claim.
+   repository or under another name, or `seedObjects` that are not one entry
+   per before-seed, or `probes` that are not one entry per after-seed and
+   per probe of the claim (kind, `when` and target alike): `error`,
+   `claim-mismatch`. A result of another scenario never decides this claim.
 4. `repositoryCheck` not `public`: `error`, `repository-refused`. `failure`
    set, or a stage or a probe that gave no answer: `error` with that reason,
-   or `tool-failed`. A `sha256` of a chart the run installed or upgraded to
-   that is empty: `error`, `tool-failed`.
+   or `tool-failed`. A chart the run read whose repository, name, version,
+   `appVersion` or `sha256` is empty: `error`, `tool-failed`. A chart was
+   read when the run recorded anything of it, or when it was installed,
+   upgraded to, refused by the server, refused by helm or failed; a chart
+   that was none of these and has nothing recorded was not read, and
+   nothing of it is compared. A result whose upgrade was skipped and that
+   still reports the release or a probe at `to` is `error`, `tool-failed`:
+   an inconsistent run decides nothing.
 5. A pinned `version` or `sha256` that differs from what the run read:
    `error`, `chart-digest-mismatch`. An `appVersion` the run read that
    differs after normalization: `error`, `chart-appversion-mismatch`.
@@ -663,10 +695,12 @@ wins: `helm-rejected`, `apply-rejected`, `crash-loop`, `probe-rejected`,
 A timing class never blocks on one run. With one result, or with results
 that do not agree, the claim is `undetermined` with reason `possible-timing`.
 It becomes decisive only by repetition: two results of the claim, from two
-distinct clusters (two run files with different `runDigest`, their
-`takenAt` at least 10 minutes apart), each with `cleanBefore` `fresh` or
-`verified`, with the same `observationDigest`. Then the claim is decided on
-them with reason `repeated`.
+distinct clusters (two run files with different `runDigest` and two
+different `clusterUID`, their `takenAt` at least 10 minutes apart), each
+with `cleanBefore` `fresh` or `verified`, with the same `observationDigest`.
+Then the claim is decided on them with reason `repeated`. Results that do
+not agree on one observed value leave the claim `undetermined` with reason
+`possible-timing`, however many there are.
 
 A decision on `ready` needs a probe at `to`. `ready` decides a claim, in
 either direction, only when at least one probe at `to` ran and was `ok`;
@@ -704,11 +738,12 @@ kind expects its verdict: `true` (confirmed), `false` (refuted), or
 | `control.addon-hop.not-helm-rejected` | `false`: says `blocked` by `helm-rejected` and comes `ready` | 0.8.0 |
 | `control.addon-hop.not-crash-loop` | `false`: says `blocked` by `crash-loop` and comes `ready` | 0.9.0 |
 
-The void rule is the existing one: a control of the group not as expected
-turns every hop claim of that line into `error` `canary-failed` and drops
-its findings, with one `HIGH` finding `canary-failed/addon-hop/<line>`; a
-group with no control makes a decided claim `undetermined`
-`controls-absent`. The chart versions the controls name are not in the
+The void rule is the existing one, and it covers every line that holds a
+result of the claim: a control of the kind not as expected on any of those
+lines turns the claim into `error` `canary-failed` and drops its findings,
+with one `HIGH` finding `canary-failed/addon-hop/<line>` per failed line; a
+line that holds results but no control of the kind leaves a decided claim
+`undetermined` `controls-absent`. The chart versions the controls name are not in the
 repository yet: they arrive with the subcommand that runs hops, and until
 then no run holds a result of a control.
 
@@ -719,8 +754,10 @@ whose verdict is `confirmed-by-execution` or `refuted` after the controls
 were applied: file `<id>.json`, mode 0600, no subdirectory. A void group
 writes nothing. The flag is for a v4 claims file only, needs `--prufyx` and
 `--log` (the record carries both digests), and an empty directory: the
-records of two evaluations never share one. Every record is checked before
-any is written. This is the record of the golden fixture:
+records of two evaluations never share one. A repeatable `--redact-box NAME`
+names a build or gate box whose name the writer redacts and the reader
+refuses. Every record is checked before any is written. This is the record
+of the golden fixture:
 
 ```json
 {
@@ -816,7 +853,7 @@ any is written. This is the record of the golden fixture:
     ]
   },
   "run": {
-    "runDigest": "sha256:33d7f0af833ff1049d4cf9686dc2f1e9005316148d2d8c5f996240c26c14d27c",
+    "runDigest": "sha256:736315ee5deea485119f26dd7194d2bb9eaf3581d731c0923447e79a0d6bdd3f",
     "runTakenAt": "2026-12-05T13:00:00Z"
   },
   "claimDigest": "sha256:3e2499fd90bcfe75a25d93a9cd23a1478c4ed4fb81837144b19979727cb885b3",
@@ -833,13 +870,15 @@ any is written. This is the record of the golden fixture:
 ```
 
 `ruleId` and `declared` are omitted when the claim has none. `predicates`
-are the claim's, `probes` the outcomes of the run without their detail.
+are the claim's, `probes` the outcomes of the run without their detail, and
+`detail` is bounded to fewer than 1000 characters after redaction.
 `generatedAt` is the evaluation time; `validUntil` is exactly 90 days after
 `runTakenAt` (the freshness rule above). The strict validator refuses an
 unknown member, a malformed digest, an outcome outside `HOP_READY |
 HOP_BLOCKED | HOP_UNKNOWN`, an outcome that does not match the `expect` and
-`observed` pair, a `validUntil` that is not 90 days after `runTakenAt`, and
-a free-text value that redaction would still change.
+`observed` pair, a `validUntil` that is not 90 days after `runTakenAt`, a
+member outside its shape (a line, a version, a node role, a definition name,
+an image), and a free-text value that redaction would still change.
 
 | Claim | Verdict | `observed` | Record outcome |
 | --- | --- | --- | --- |
@@ -866,9 +905,17 @@ produced it.
 At this commit the contracts, the evaluation and the record writer exist
 and are tested with fakes. No subcommand runs a hop: `evaluate` reads a hop
 run file when one is under the runs directory. Nothing in the CLI or in the
-shipped knowledge reads a record, and the knowledge gate admits no rule on
-such evidence. A record is reference evidence from kind, never production
-fidelity.
+shipped knowledge reads a record, the knowledge gate admits no rule on such
+evidence, and no record is admitted anywhere. A record is reference evidence
+from kind, never production fidelity.
+
+The evaluation recomputes the digests and reads the rest as the run wrote
+it. Until the subcommand that runs hops exists, no tool of this repository
+produces a run file, and the fields that record an action are trusted on
+the word of whoever wrote the file: the retry window before a probe is
+`rejected`, the terminations behind `restartsAgree`, the clean check behind
+`cleanBefore`, the addresses behind `repositoryCheck`, the digest of a chart
+package, and the reason behind a rejection.
 
 ## Running
 
@@ -909,13 +956,13 @@ and the cluster creation of all runs take turns on `--create-lock FILE` (default
 The subcommands can be run one by one against any kubeconfig:
 
 ```text
-kindval claims   --lines 1.36,1.37 [--crd FILE] [--schema v2|v4] --out claims.json
+kindval claims   --lines 1.36,1.37 [--crd FILE] [--schema v1|v2|v4] --out claims.json
 kindval snapshot --kubeconfig KC --line 1.37 --image REF --out runs/snapshot-1.37.json
 kindval verdicts --kubeconfig KC --line 1.37 --dir corpus --out runs/verdicts-1.37.json \
                  --claims claims.json --prufyx BIN --from-version 1.36.4 --to-version 1.37.0
 kindval crd      --kubeconfig KC --line 1.37 --image REF --claims claims.json --out runs/crd-1.37.json [--pair ID]
 kindval evaluate --claims claims.json --runs runs --out results.json --summary summary.md \
-                 --prufyx BIN --prufyx-commit SHA --log run.log [--records DIR]
+                 --prufyx BIN --prufyx-commit SHA --log run.log [--records DIR] [--redact-box NAME]
 ```
 
 The corpus of `verdicts` is one minimal manifest per removal the table

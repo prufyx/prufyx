@@ -198,7 +198,7 @@ func githubName(repo string) (owner, name string, ok bool) {
 		return "", "", false
 	}
 	owner, name, ok = strings.Cut(strings.TrimPrefix(repo, "github.com/"), "/")
-	if !ownerNameRef.MatchString(owner) || !ownerNameRef.MatchString(name) {
+	if !ok || !ownerNameRef.MatchString(owner) || !ownerNameRef.MatchString(name) {
 		return "", "", false
 	}
 	return owner, name, true

@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,7 +52,13 @@ func TestLoadRunsReadsHopRunsBySchema(t *testing.T) {
 	failure := bytes.Replace(data, []byte(`"fromChart":`), []byte(`"failure":"boom","fromChart":`), 1)
 	draft := bytes.Replace(data, []byte(HopRunSchema), []byte("prufyx.io/kind-val-hop-run/v1"), 1)
 	short := bytes.Replace(data, []byte(`"takenAt": "2026-12-05T13:00:00Z"`), []byte(`"takenAt": "yesterday"`), 1)
-	for name, broken := range map[string][]byte{"unknown member": unknown, "stage out of the list": stage, "failure out of the list": failure, "v1 draft": draft, "takenAt not RFC 3339": short} {
+	// A run file without the identity of its cluster, and one whose image
+	// stands on a private address, are refused whole.
+	noIdentity := hopRunOn("1.32", hopReady(claim))
+	noIdentity.ClusterUID = ""
+	privateImage := hopRunOn("1.32", hopReady(claim))
+	privateImage.Hops[0].Images = HopImages{From: []HopImage{{Image: "10.0.0.1/pause:3.10", ImageID: "sha256:" + strings.Repeat("a", 64)}}}
+	for name, broken := range map[string][]byte{"unknown member": unknown, "stage out of the list": stage, "failure out of the list": failure, "v1 draft": draft, "takenAt not RFC 3339": short, "no clusterUID": runFile(t, noIdentity), "image on a private address": runFile(t, privateImage)} {
 		other := t.TempDir()
 		writeRun(t, other, broken)
 		if _, err := loadRuns(other); err == nil {
@@ -118,6 +125,63 @@ func TestHopResultValidation(t *testing.T) {
 		{"error with an address", func(h *HopResult) { h.Error = "dial 10.0.0.5:6443: refused" }},
 		{"error with a user at a host", func(h *HopResult) { h.Error = "ssh pivot@build.internal" }},
 		{"error with a scheme host", func(h *HopResult) { h.Error = "Get https://charts.example.io/x" }},
+		// Images: a validator of their own, which admits a numeric tag and
+		// refuses what is no image reference.
+		{"image on a private address", func(h *HopResult) {
+			h.Images.From = []HopImage{{Image: "10.0.0.1/pause:3.10", ImageID: "sha256:" + strings.Repeat("a", 64)}}
+		}},
+		{"image on localhost", func(h *HopResult) {
+			h.Images.To = []HopImage{{Image: "localhost:5000/pause:3.10", ImageID: "sha256:" + strings.Repeat("a", 64)}}
+		}},
+		{"image with a space", func(h *HopResult) {
+			h.Images.To = []HopImage{{Image: "registry.k8s.io/pause :3.10", ImageID: "sha256:" + strings.Repeat("a", 64)}}
+		}},
+		{"image with an empty path segment", func(h *HopResult) {
+			h.Images.To = []HopImage{{Image: "registry.k8s.io//pause:3.10", ImageID: "sha256:" + strings.Repeat("a", 64)}}
+		}},
+		{"image with a malformed tag", func(h *HopResult) {
+			h.Images.To = []HopImage{{Image: "registry.k8s.io/pause:-", ImageID: "sha256:" + strings.Repeat("a", 64)}}
+		}},
+		{"image with a malformed digest", func(h *HopResult) {
+			h.Images.To = []HopImage{{Image: "registry.k8s.io/pause@sha256:abc", ImageID: "sha256:" + strings.Repeat("a", 64)}}
+		}},
+		{"image too long", func(h *HopResult) {
+			h.Images.To = []HopImage{{Image: "registry.k8s.io/" + strings.Repeat("p", MaxImageRef), ImageID: "sha256:" + strings.Repeat("a", 64)}}
+		}},
+		{"image empty", func(h *HopResult) {
+			h.Images.To = []HopImage{{Image: "", ImageID: "sha256:" + strings.Repeat("a", 64)}}
+		}},
+		{"image ID undigested", func(h *HopResult) {
+			h.Images.To = []HopImage{{Image: "registry.k8s.io/pause:3.10", ImageID: "registry.k8s.io/pause:3.10"}}
+		}},
+		{"image ID with a scheme but no digest", func(h *HopResult) {
+			h.Images.To = []HopImage{{Image: "registry.k8s.io/pause:3.10", ImageID: "docker-pullable://registry.k8s.io/pause:3.10"}}
+		}},
+		{"image ID without a scheme", func(h *HopResult) {
+			h.Images.To = []HopImage{{Image: "registry.k8s.io/pause:3.10", ImageID: "registry.k8s.io/pause@sha256:" + strings.Repeat("a", 64)}}
+		}},
+		{"image ID empty", func(h *HopResult) {
+			h.Images.To = []HopImage{{Image: "registry.k8s.io/pause:3.10", ImageID: ""}}
+		}},
+		// The shape of what is copied without one: ids, versions, targets
+		// and definitions are bounded.
+		{"id longer than 100 characters", func(h *HopResult) { h.ID = strings.Repeat("a", MaxID+1) }},
+		{"chart version with whitespace", func(h *HopResult) { h.FromChart.AppVersion = "1.0.0 " }},
+		{"chart version too long", func(h *HopResult) { h.ToChart.Version = strings.Repeat("1", MaxVersion+1) }},
+		{"probe target too long", func(h *HopResult) { h.Probes[0].Target = strings.Repeat("t", MaxTarget+1) }},
+		{"probe target with a colon", func(h *HopResult) { h.Probes[0].Target = "v1 Service x:y" }},
+		{"definition name not a DNS subdomain", func(h *HopResult) {
+			h.CRDs.From = []HopCRDRef{{Name: "Gadgets.Example.io", Versions: []string{"v1"}}}
+		}},
+		{"definition name too long", func(h *HopResult) {
+			h.CRDs.From = []HopCRDRef{{Name: strings.Repeat("a.", MaxCRDName/2) + "io", Versions: []string{"v1"}}}
+		}},
+		{"definition version too long", func(h *HopResult) {
+			h.CRDs.To = []HopCRDRef{{Name: "gadgets.example.io", Versions: []string{strings.Repeat("v", MaxCRDVersion+1)}}}
+		}},
+		{"definition version with a space", func(h *HopResult) {
+			h.CRDs.To = []HopCRDRef{{Name: "gadgets.example.io", Versions: []string{"v1 beta"}}}
+		}},
 	} {
 		if err := with(tc.change).validate(); err == nil {
 			t.Errorf("%s: accepted", tc.name)
@@ -127,7 +191,14 @@ func TestHopResultValidation(t *testing.T) {
 		h.Detail = strings.Repeat("x", MaxDetail)
 		h.Error = "the server refused it"
 		h.Probes[0].Detail = "dial <redacted>:6443"
+		h.ID = strings.Repeat("a", MaxID)
+		h.ToChart.Version, h.ToChart.AppVersion = strings.Repeat("1", MaxVersion), "2.0.0+build_1"
+		h.Probes[0].Target = "example.io/v1 Gadget " + strings.Repeat("x", MaxTarget-23)
 		h.Unready = []UnreadyWorkload{{Workload: "Deployment/example", Container: "c", Reason: "CrashLoopBackOff", ExitCode: 1, Terminations: 3, RestartsAgree: true}}
+		h.Images = HopImages{
+			From: []HopImage{{Image: "registry.k8s.io/pause:3.10@sha256:" + strings.Repeat("a", 64), ImageID: "sha256:" + strings.Repeat("b", 64)}},
+			To:   []HopImage{{Image: "quay.io/jetstack/cert-manager-controller:v1.20.5", ImageID: "docker-pullable://quay.io/jetstack/cert-manager-controller@sha256:" + strings.Repeat("c", 64)}},
+		}
 	})
 	if err := sound.validate(); err != nil {
 		t.Errorf("bounded, redacted text refused: %v", err)
@@ -152,12 +223,42 @@ func TestHopResultValidation(t *testing.T) {
 			run.Nodes = []HopNode{{Name: "worker-0", Roles: []string{"worker"}}, {Name: "control-plane-0", Roles: []string{"control-plane"}}}
 		}},
 		{"takenAt not RFC 3339", func(run *HopRun) { run.TakenAt = "2026-12-05" }},
+		{"no clusterUID", func(run *HopRun) { run.ClusterUID = "" }},
+		{"clusterUID too long", func(run *HopRun) { run.ClusterUID = strings.Repeat("u", MaxClusterUID+1) }},
+		{"clusterUID with a space", func(run *HopRun) { run.ClusterUID = "two identities" }},
+		{"clusterUID with a control character", func(run *HopRun) { run.ClusterUID = "uid\x7f" }},
+		// The shape of the run: a line is major.minor, the versions are
+		// bounded, and a node's roles are control-plane or worker, in order,
+		// once each.
+		{"line with a patch", func(run *HopRun) { run.Line = "1.32.3" }},
+		{"line without a minor", func(run *HopRun) { run.Line = "1" }},
+		{"line not a number", func(run *HopRun) { run.Line = "latest" }},
+		{"serverVersion with a space", func(run *HopRun) { run.ServerVersion = "v1.32.0 x" }},
+		{"serverVersion with a slash", func(run *HopRun) { run.ServerVersion = "v1.32.0/kind" }},
+		{"helmVersion too long", func(run *HopRun) { run.HelmVersion = strings.Repeat("v", MaxVersion+1) }},
+		{"node with an unknown role", func(run *HopRun) {
+			run.Nodes = []HopNode{{Name: "control-plane-0", Roles: []string{"control-plane", "master"}}}
+		}},
+		{"node roles out of order", func(run *HopRun) {
+			run.Nodes = []HopNode{{Name: "control-plane-0", Roles: []string{"worker", "control-plane"}}}
+		}},
+		{"node role twice", func(run *HopRun) {
+			run.Nodes = []HopNode{{Name: "control-plane-0", Roles: []string{"control-plane", "control-plane"}}}
+		}},
 	} {
 		run := hopRunOn("1.32", hopReady(claim))
 		tc.change(&run)
 		if err := run.validate(); err == nil {
 			t.Errorf("%s: accepted", tc.name)
 		}
+	}
+	// The bounds themselves are fine: both roles on one node, a helm
+	// version with a build suffix, and an id of 100 characters.
+	shaped := hopRunOn("1.32", hopReady(claim))
+	shaped.Nodes = []HopNode{{Name: "control-plane-0", Roles: []string{"control-plane", "worker"}}, {Name: "worker-0", Roles: []string{"worker"}}}
+	shaped.HelmVersion, shaped.ServerVersion = "v3.18.0+gabcdef_1", strings.Repeat("v", MaxVersion)
+	if err := shaped.validate(); err != nil {
+		t.Errorf("a run of its shape refused: %v", err)
 	}
 }
 
@@ -226,9 +327,14 @@ func TestHopResultsKeepEveryRun(t *testing.T) {
 }
 
 // Free text is redacted by one function: an absolute path, an IPv4 or IPv6
-// address, a user at a host, a host named as such (after a scheme, or
-// before a port) and the name of a build or gate box become <redacted>; a
-// dotted object name is kept. The strict reader refuses what it would
+// address, a user at a host (a name with an underscore allowed, or a
+// bracketed address), a host named as such (after a scheme, or before a
+// port; an underscore allowed) and the
+// name of a build or gate box, in any case, become <redacted>; a dotted
+// object name is kept. A user at a host goes before the scheme. A path of
+// one segment is redacted when its slash begins the text or follows a space
+// or an opening bracket. A marker that stands in the input is text and
+// changes nothing more. The strict reader refuses what redaction would
 // still change.
 func TestRedaction(t *testing.T) {
 	redactBoxes = []string{"buildbox"}
@@ -246,13 +352,35 @@ func TestRedaction(t *testing.T) {
 		{"from https://charts.example.io/x", "from https://<redacted>/x"},
 		{"oci://ghcr.io/prufyx/charts", "oci://<redacted><redacted>"},
 		{"registry.example.io:5000/x", "<redacted>:5000/x"},
-		{"on buildbox and on BUILDBOX", "on <redacted> and on BUILDBOX"},
+		{"on buildbox and on BUILDBOX", "on <redacted> and on <redacted>"},
 		{"certificates.cert-manager.io is kept", "certificates.cert-manager.io is kept"},
 		{"at 13:00:00Z", "at 13:00:00Z"},
 		{"the pod example-abc in namespace hop", "the pod example-abc in namespace hop"},
 		{"run.log and values.yaml", "run.log and values.yaml"},
 		{"sha256:1111111111111111", "sha256:1111111111111111"},
 		{"and/or either", "and/or either"},
+		// A user at a host goes first, and takes a bracketed host.
+		{"https://alice@internal.example.com/x", "https://<redacted>/x"},
+		{"oci://bob@charts.example.com/a/b", "oci://<redacted><redacted>"},
+		{"ssh user@[::1]", "ssh <redacted>"},
+		{"ssh user@[2001:db8::1]:22", "ssh <redacted>:22"},
+		// The host of a user at a host takes an underscore and a dash, whole.
+		{"as admin@my_registry.example.com", "as <redacted>"},
+		{"login deploy@build-1.my_registry.example.com", "login <redacted>"},
+		{"as deploy@[fd00::1]", "as <redacted>"},
+		// An underscore is a character of a host.
+		{"https://my_registry.example.com/x", "https://<redacted>/x"},
+		{"my_registry.example.com:5000/x", "<redacted>:5000/x"},
+		// A path of one segment: at the start, after a space or an opening
+		// bracket; not inside a word, and not after a marker.
+		{"/root", "<redacted>"},
+		{"(see /root)", "(see <redacted>)"},
+		{"[warn] /etc/config was read", "[warn] <redacted> was read"},
+		{"{\"path\": \"/etc/config\"}", "{\"path\": \"<redacted>\"}"},
+		{"a/root stays", "a/root stays"},
+		{"https://charts.example.io/x", "https://<redacted>/x"},
+		{"was <redacted> already", "was <redacted> already"},
+		{"dial <redacted>:6443", "dial <redacted>:6443"},
 	} {
 		if got := redactFreeText(tc.raw); got != tc.want {
 			t.Errorf("%q: %q, want %q", tc.raw, got, tc.want)
@@ -275,5 +403,71 @@ func TestRedaction(t *testing.T) {
 	}
 	if err := run.validate(); err != nil {
 		t.Errorf("a redacted run is refused: %v", err)
+	}
+}
+
+// --redact-box, repeatable, adds the names of build or gate boxes to the
+// ones the reader refuses and the writer redacts, in any case, for the one
+// evaluation; without it such a text stands. A name that is in no free text
+// changes nothing there, and the writer redacts it from the detail of a
+// record.
+func TestRedactBoxFlag(t *testing.T) {
+	if len(redactBoxes) != 0 {
+		t.Fatalf("boxes set before the test: %v", redactBoxes)
+	}
+	defer func() { redactBoxes = []string{} }()
+	dir := t.TempDir()
+	claim := hopClaim("example.hop", ExpectHopReady, "")
+	setEnd(&claim, "from", HopChart{Repository: "https://charts.example.io", Name: "buildbox"}, "1.0.0")
+	claims := v4Claims(t, []string{"1.32"}, claim)
+	named := hopReady(claim)
+	named.Detail = "ran on buildbox and on gatebox"
+	out := filepath.Join(dir, "results.json")
+	if err := os.MkdirAll(filepath.Join(dir, "case"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	evaluate := func(hop HopRun, args ...string) int {
+		claimsPath, runsDir := writeHopRunFiles(t, filepath.Join(dir, "case"), claims, hop)
+		return run(append([]string{"evaluate", "--claims", claimsPath, "--runs", runsDir, "--out", out, "--prufyx", claimsPath, "--log", claimsPath}, args...), io.Discard, os.Stderr)
+	}
+	// Each run holds the controls as expected, so that the claim is decided.
+	withControls := func(h HopResult) HopRun { return hopRunOn("1.32", append(hopControlResults(), h)...) }
+	if code := evaluate(withControls(named)); code != 0 {
+		t.Fatalf("without the flag: exit %d", code)
+	}
+	for _, args := range [][]string{
+		{"--redact-box", "buildbox"},
+		{"--redact-box", "gatebox"},
+		{"--redact-box", "buildbox", "--redact-box", "gatebox"},
+		{"--redact-box", "BUILDBOX"},
+	} {
+		if code := evaluate(withControls(named), args...); code != 1 {
+			t.Errorf("%v: exit %d", args, code)
+		}
+		if len(redactBoxes) != 0 {
+			t.Errorf("%v: the flag outlived the command: %v", args, redactBoxes)
+		}
+	}
+	// The writer redacts the name from the detail of a record: there it
+	// stands as the name of the from chart.
+	records := filepath.Join(dir, "records")
+	if code := evaluate(withControls(hopReady(claim)), "--records", records, "--redact-box", "buildbox"); code != 0 {
+		t.Fatalf("a name in no free text: exit %d", code)
+	}
+	data, err := os.ReadFile(filepath.Join(records, "example.hop.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := decodeTestRecord(data)
+	if err != nil || !strings.HasPrefix(rec.Detail, "<redacted> from 1.0.0 to 2.0.0 under profile default on line 1.32: ready after the upgrade") || rec.From.Chart != "buildbox" {
+		t.Errorf("the record of a redacted box: %q, %v", rec.Detail, err)
+	}
+	// The reader of a record refuses the name too.
+	redactBoxes = []string{"buildbox"}
+	rec.Detail = "buildbox from 1.0.0"
+	if data, err := json.Marshal(rec); err != nil {
+		t.Fatal(err)
+	} else if _, err := decodeTestRecord(data); err == nil {
+		t.Error("the reader admitted a record naming the box")
 	}
 }
