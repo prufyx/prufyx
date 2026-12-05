@@ -388,10 +388,12 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 		// decided claim of a rule outside the set is not one this run can
 		// place.
 		rule := r.byID[id]
-		if claim.Status != "BLOCKED" || rule.Intermediate == "" || visitsIntermediate(r.plan, rule) {
+		if claim.Status != "BLOCKED" || rule.Intermediate == "" {
 			return scanreport.Hop{}, hopDecision{}, ErrIntegrity
 		}
-		result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapIntermediateNotVisited, rule.Scope.ID, r.slug, ref.From, ref.To, rule.Intermediate))
+		if !visitsIntermediate(r.plan, rule) {
+			result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapIntermediateNotVisited, rule.Scope.ID, r.slug, ref.From, ref.To, rule.Intermediate))
+		}
 	}
 	// The family is decided on a hop between two exact versions only: an
 	// intermediate line end stands for releases the review did not read, and
