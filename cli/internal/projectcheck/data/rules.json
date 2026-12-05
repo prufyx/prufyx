@@ -2560,9 +2560,9 @@
           "boolValue": true
         },
         "evidence": {
-          "state": "active",
-          "reviewedAt": "2026-12-04T17:05:34Z",
-          "validUntil": "2027-03-03T17:05:34Z",
+          "state": "withdrawn",
+          "reviewedAt": "2026-11-18T09:58:00Z",
+          "validUntil": "2027-01-06T09:00:00Z",
           "sources": [
             {
               "id": "loki-v2-config-validate",
