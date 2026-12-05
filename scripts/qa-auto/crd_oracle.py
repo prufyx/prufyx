@@ -94,6 +94,226 @@ def validate_remote(rm, own=None):
         return f"remote invalid: {type(e).__name__}"
 
 
+# A target's `maxBefore` (the first release its listed paths no longer describe) is honoured only for the exact project,
+# repository and value reviewed here. This record is the oracle's own, never read from the checkout under test.
+CEILINGS = {"kbind": ("kbind-dev/kbind", "2.0.0")}
+CEILING_RE = re.compile(r"(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.0", re.A)
+MINOR_RE = re.compile(r"(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})", re.A)
+RELEASE_RE = re.compile(r"(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})", re.A)
+
+
+def reviewed_ceiling(proj, repo, tj):
+    """(major, minor) of the reviewed ceiling, or None for a target without maxBefore (checked in full). Any other spelling,
+    project, repository, value or type raises: a ceiling is never silently ignored or obeyed."""
+    refused = "ceiling not reviewed by the oracle"
+    if any(k != "maxBefore" and k.casefold() == "maxbefore" for k in tj):
+        raise ValueError(refused + ": maxBefore is spelled differently")
+    if "maxBefore" not in tj:
+        return None
+    value = tj["maxBefore"]
+    if not isinstance(value, str) or CEILINGS.get(proj) != (repo, value):
+        raise ValueError(f"{refused}: {proj} {repo} maxBefore={repr(value)[:40]}")
+    m = CEILING_RE.fullmatch(value)
+    floor = tj.get("minFrom")
+    floor = MINOR_RE.fullmatch(floor) if isinstance(floor, str) else None
+    if not m or not floor or (int(m[1]), int(m[2])) <= (int(floor[1]), int(floor[2])):
+        raise ValueError(refused + ": maxBefore must be X.Y.0 above minFrom")
+    return int(m[1]), int(m[2])
+
+
+def below_ceiling(version, ceiling):
+    """True only for an exact X.Y.Z version of a line below the ceiling; anything unparsable is False."""
+    m = RELEASE_RE.fullmatch(version) if isinstance(version, str) else None
+    return bool(m) and (int(m[1]), int(m[2])) < ceiling
+
+
+def ceiling_probes(lines, ceiling):
+    """(source tag, [(fromTag, toTag)]): the newest release below the ceiling, and the pairs asked with its documents.
+    lines maps (major, minor) to its release tags in version order. No release below the ceiling raises."""
+    older = [line for line in lines if line < ceiling]
+    if not older:
+        raise ValueError("ceiling probes: no release below the ceiling")
+    source = lines[max(older)][-1]
+    above = sorted(line for line in lines if line >= ceiling)
+    pairs = [(source, tag) for line in above for tag in (lines[line][0], lines[line][-1])]
+    pairs += [(lines[line][0], lines[line][-1]) for line in above]
+    pairs += [(lines[a][-1], lines[b][0]) for a, b in zip(above, above[1:])]
+    return source, list(dict.fromkeys(p for p in pairs if p[0] != p[1]))
+
+
+# Knowledge files of the checkout under test that can hold a rule, with their known top-level members. Only the first can
+# hold line reviews; the second (the community check pack) refuses that member.
+KNOWLEDGE_PACKS = (
+    ("cli/internal/cncfcheck/data/rules.json", frozenset(
+        {"schema", "revision", "policyId", "policyDigest", "landscapeFileDigest", "registryDigest", "entries",
+         "lineAttestations", "pathPolicies", "distributions", "servedAPIs"})),
+    ("cli/internal/projectcheck/data/rules.json", frozenset({"schema", "revision", "policyId", "policyDigest", "entries"})),
+)
+# The members of a rule that names one exact pair. range, crossing, intermediate or any new member can reach further.
+EXACT_RULE_MEMBERS = frozenset({"id", "operator", "subject", "condition", "setCondition", "appliesWhen", "reasonCode",
+                                "nextAction", "evidence"})
+
+
+def _strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, (dict, list)):
+        for item in value.values() if isinstance(value, dict) else value:
+            yield from _strings(item)
+
+
+def _typed(value, kind):
+    if not isinstance(value, kind):
+        raise TypeError("unexpected shape")
+    return value
+
+
+def pack_reaching(pack, members, project, component, ceiling):
+    """Rules and line reviews of the project's custom-resource version family that are not wholly below the ceiling.
+    Any unexpected shape raises."""
+    if not set(_typed(pack, dict)) <= members:
+        raise ValueError("unknown pack member")
+    found = []
+    entries = _typed(pack["entries"], list)
+    if not entries:
+        raise ValueError("no entries")
+    for entry in entries:
+        rule = _typed(_typed(entry, dict)["rule"], dict)
+        subject = _typed(rule["subject"], dict)
+        owner, named = _typed(entry["project"], str), _typed(subject["component"], str)
+        if owner != project and named != component:
+            continue
+        if not any(x.endswith(".custom_resource_versions_set") for x in _strings(rule)):
+            continue
+        if not (set(rule) <= EXACT_RULE_MEMBERS and set(subject) == {"component", "from", "to"}
+                and below_ceiling(subject["from"], ceiling) and below_ceiling(subject["to"], ceiling)):
+            found.append(f"rule {str(rule.get('id'))[:120]} does not name an exact pair below the ceiling")
+    if "lineAttestations" in pack:
+        for review in _typed(pack["lineAttestations"], list):
+            named = _typed(_typed(review, dict)["component"], str)
+            line, family = _typed(review["line"], str), _typed(review["factFamily"], str)
+            if named != component or family != FAMILY:
+                continue
+            m = MINOR_RE.fullmatch(line)
+            if not m or (int(m[1]), int(m[2])) >= ceiling:
+                found.append(f"line review of {line[:20]} reaches the ceiling")
+    return found
+
+
+def unique_folded_object(pairs):
+    """The product's JSON decoder matches member names without case: two keys equal under casefold() are refused."""
+    if len({key.casefold() for key, _ in pairs}) != len(pairs):
+        raise ValueError("duplicate or case-variant JSON member")
+    return dict(pairs)
+
+
+def ceiling_static(project, repo, ceiling):
+    """The complete part of the ceiling check: reasons why the knowledge of the checkout under test claims something about
+    a release at or above the ceiling, or cannot be shown not to. Empty only when every pack was read and is clean."""
+    reasons = []
+    for path, members in KNOWLEDGE_PACKS:
+        try:
+            with open(os.path.join(SRC, path), encoding="utf-8") as handle:
+                pack = json.load(handle, object_pairs_hook=unique_folded_object)
+            reasons += [f"{path}: {x}" for x in pack_reaching(pack, members, project, "pkg:github/" + repo, ceiling)]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as error:
+            reasons.append(f"{path}: unreadable or unexpected shape ({type(error).__name__})")
+    return reasons
+
+
+def _objects(value):
+    return [x for x in value if isinstance(x, dict)] if isinstance(value, list) else []
+
+
+def probe_claims(code, report):
+    """(pass claimed, block claimed), read from whatever parts of the answer are readable."""
+    report = report if isinstance(report, dict) else {}
+    summary = report.get("summary") if isinstance(report.get("summary"), dict) else {}
+    paths = _objects(report.get("paths"))
+    hops = [h for p in paths for h in _objects(p.get("hops"))]
+    families = [str(f.get("status")) for h in hops for f in _objects(h.get("families"))]
+    jumps = [p["jump"] for p in paths if isinstance(p.get("jump"), dict)]
+    jumps = [str(j.get("status")) for j in jumps] + [str(h.get("status")) for j in jumps for h in _objects(j.get("hops"))]
+    # a rule or line review applied to a resource, or a jump asking for attention, is a claim about an unread release
+    applied = any(r.get("status") == "EVALUATED" or "verdict" in r for r in _objects(report.get("customResources")))
+
+    def nonzero(key):
+        return isinstance(summary.get(key), (int, float)) and summary[key] != 0
+
+    passed = bool(is_pass(code, report) or nonzero("passes") or report.get("passes")
+                  or any("PASS" in x for x in families + jumps))
+    blocked = bool(code == 10 or "BLOCK" in str(report.get("verdict")) or report.get("findings") or nonzero("blockers")
+                   or any(str(h.get("status")) in ("COVERED", "BLOCKED") for h in hops)
+                   or any("BLOCK" in x for x in families + jumps) or applied or any("ATTENTION" in x for x in jumps))
+    return passed, blocked
+
+
+def probe_complete(report, requested):
+    return (isinstance(report, dict) and isinstance(report.get("summary"), dict)
+            and complete_scan_scope(report, requested))
+
+
+def probe_refusal(code, report, component, requested):
+    """None only for the one accepted answer to a probe (UNKNOWN, nothing claimed, the component not covered); else a short
+    code naming the first failing clause. A missing or wrongly typed member is never accepted."""
+    if code != 11:
+        return "EXIT"
+    if not isinstance(report, dict):
+        return "UNREADABLE"
+    if report.get("verdict") != "UNKNOWN":
+        return "VERDICT"
+    if not probe_complete(report, requested):
+        return "INCOMPLETE"
+    if not isinstance(report.get("findings"), list) or report["findings"]:
+        return "FINDINGS"
+    if any(type(report["summary"].get(k)) is not int or report["summary"][k] != 0 for k in ("passes", "blockers")):
+        return "COUNTS"
+    if not isinstance(report.get("passes"), list) or report["passes"]:
+        return "PASSES"
+    paths = report.get("paths")
+    if not isinstance(paths, list) or not all(isinstance(p, dict) and isinstance(p.get("component"), str) for p in paths):
+        return "PATHS"
+    mine = [p for p in paths if p["component"] == component]
+    if not mine:
+        return "NO_PATH"
+    for path in mine:
+        if not isinstance(path.get("hops"), list):
+            return "HOPS"
+        for hop in path["hops"]:
+            # NO_DATA is the one hop status that is not covered, blocked or partial
+            if not isinstance(hop, dict) or hop.get("status") != "NO_DATA" or hop.get("families", []) != [] or "attestation" in hop:
+                return "HOP"
+        if "jump" in path:
+            jump = path["jump"]
+            if (not isinstance(jump, dict) or jump.get("status") != "UNKNOWN" or jump.get("decidedBy") != []
+                    or not isinstance(jump.get("hops"), list)
+                    or not all(isinstance(h, dict) and h.get("status") == "UNDECIDED" for h in jump["hops"])):
+                return "JUMP"
+    resources = report.get("customResources")
+    if not isinstance(resources, list) or not all(
+            isinstance(r, dict) and r.get("status") == "NOT_EVALUATED" and "verdict" not in r for r in resources):
+        return "RESOURCES"
+    gaps = report.get("gaps")
+    if not isinstance(gaps, list) or not all(isinstance(g, dict) for g in gaps):
+        return "GAPS"
+    if not any(g.get("component") == component and g.get("reason") == "COMPONENT_NOT_COVERED" for g in gaps):
+        return "NO_GAP"
+    return None
+
+
+def probe_verdict(code, report, component, requested):
+    """(wrongpass, mismatch, error, clause) of one probe. Any pass claim is a wrong PASS even when the rest is unreadable;
+    a block claim is a mismatch; every other answer that is not the accepted one is an error."""
+    passed, blocked = probe_claims(code, report)
+    incomplete = not probe_complete(report, requested)
+    if passed:
+        return True, False, incomplete, "PASS_CLAIM"
+    if blocked:
+        return False, True, incomplete, "BLOCK_CLAIM"
+    clause = probe_refusal(code, report, component, requested)
+    return False, False, clause is not None, clause or "OK"
+
+
 def projects_all():
     return sorted(re.sub(r"^target-|\.json$", "", os.path.basename(p)) for p in glob.glob(TD + "/target-*.json"))
 
@@ -439,7 +659,10 @@ def prepare(proj, cov, plan):
         raise ValueError("target rejected: " + bad)
     if not re.fullmatch(r"[A-Za-z0-9_][\w.-]*", proj, re.A):
         raise ValueError("project name rejected")
-    gd = f"{GITROOT}/{proj}.git"
+    ceiling = reviewed_ceiling(proj, repo, tj)
+    if ceiling:
+        plan["ceiling_static"] = ceiling_static(proj, repo, ceiling)
+    gd =f"{GITROOT}/{proj}.git"
     os.makedirs(os.path.dirname(gd), exist_ok=True)
     if not os.path.isdir(gd):
         r = sh("git", "clone", "-q", "--bare", "--filter=blob:none", "--", f"https://github.com/{repo}.git", gd)
@@ -492,8 +715,25 @@ def prepare(proj, cov, plan):
             check_served_floor(tj.get("minFrom"), vkey(tag[len(pref):])[:2], cache[tag])
         return cache[tag]
 
+    if ceiling:
+        source, probes = ceiling_probes(lines, ceiling)
+        probes = [(f"crd-ceiling-probe|{proj}|{f}|{t}", f, t) for f, t in probes]
+        plan["requested"].update(target for target, _, _ in probes)
+        source_set = served(source)
+        if not source_set:
+            raise ValueError("ceiling probes: served set of the newest release below the ceiling is empty")
+        plan["probes"] = [(target, f, t, source_set) for target, f, t in probes]
+        unread = sorted(line for line in lines if line >= ceiling)
+        plan["ceiling_unknown"] = dict(
+            ceiling=tj["maxBefore"], lines=[f"{a}.{b}" for a, b in unread],
+            releases=[tag for line in unread for tag in lines[line]],
+            evidence="releases at or above the reviewed ceiling are not read: the listed paths no longer describe them",
+            reason="no PASS claim at or above the ceiling",
+            next_test="review the layout of the releases at and above the ceiling, then move or remove maxBefore")
+
     if comp is None:
-        pairs = adjacent_pairs(sorted(lines), tj.get("minFrom"), proj)
+        # only derived pairs are cut at the ceiling; coverage pairs and proof pairs are not
+        pairs = adjacent_pairs(sorted(line for line in lines if not ceiling or line < ceiling), tj.get("minFrom"), proj)
         if tj.get("minFrom") and lines_from(sorted(lines), "") != lines_from(sorted(lines), tj.get("minFrom")):
             # target data has no independent earliest-served field: releases below minFrom were not observed
             plan["floor_unknown"] = dict(floor=tj["minFrom"], evidence="minFrom is declared, not independently observed below the floor",
@@ -535,6 +775,8 @@ def prepare(proj, cov, plan):
         f, t = pair["fromTag"], pair["toTag"]
         if not f.startswith(pref) or not t.startswith(pref):
             raise ValueError("proof tags do not match target prefix")
+        if ceiling and not (below_ceiling(f[len(pref):], ceiling) and below_ceiling(t[len(pref):], ceiling)):
+            raise ValueError("proof pair reaches the ceiling")
         sf, st = served(f), served(t)
         if not sf:
             raise ValueError("required proof pair source served set empty")
@@ -964,6 +1206,24 @@ def execute(plan):
                         executed=j.get("summary", {}).get("documentsRead"), expectRemoved=["/".join(x) for x in removed],
                         nExpect=len(removed), nFindings=len(j.get("findings", [])),
                         **({"proof_pair": plan["proof_pairs"][target]} if target in plan.get("proof_pairs", {}) else {})))
+    for n, (target, f, t, sf) in enumerate(plan.get("probes", [])):
+        fn = f"{TMP}/crd/{proj}-probe-{n}.yaml"
+        write_private(fn, "---\n".join(doc(g, v, k) for (g, v, k) in sorted(sf)))
+        try:
+            code, j, tail = prufyx("scan", fn, f"{proj}={scan_version(plan.get('gd'), pref, f[len(pref):])}",
+                                   f"{proj}={scan_version(plan.get('gd'), pref, t[len(pref):])}")
+        finally:
+            os.remove(fn)
+        executed.add(target)
+        wp, mm, error, clause = probe_verdict(code, j, proj, len(sf))
+        if not probe_complete(j, len(sf)):
+            omitted.append(dict(target=target, reason="candidate response unreadable or incomplete; replay the full input"))
+        out.append(case("crd", target, wrongpass=wp, mismatch=mm, error=error, exit=code, clause=clause, requested=len(sf),
+                        verdict=(j or {}).get("verdict"), **({"why": tail} if j is None else {})))
+    if plan.get("ceiling_static"):
+        out.append(case("crd", f"crd-ceiling-static|{proj}", error=True, why="; ".join(plan["ceiling_static"])[:2000]))
+    if plan.get("ceiling_unknown"):
+        out.append(case("crd", f"crd-ceiling|{proj}", status="UNKNOWN_ABOVE_CEILING", **plan["ceiling_unknown"]))
     for exclusion in plan["excluded"]:
         out.append(case("crd", exclusion["target"], status="EXCLUDED", **exclusion))
     if plan.get("floor_unknown"):

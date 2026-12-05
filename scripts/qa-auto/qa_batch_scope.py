@@ -204,7 +204,7 @@ def validate(contract, scopes, cases, declarations):
     for target in crd.get("required", []):
         if target.startswith("crd|"):
             key = target[len("crd|"):]
-        elif target.startswith("crd-proof|"):
+        elif target.startswith(("crd-proof|", "crd-ceiling-probe|")):
             key = target
         else:
             continue
