@@ -224,7 +224,11 @@ expired rule, a missing declaration. Read the reason lines. Full tables:
 - If `prufyx db update` exits `15` ("too new for this prufyx"), the published
   knowledge needs a newer prufyx. Nothing was changed and your current database
   and the embedded knowledge keep working; upgrade prufyx, then run `db update`
-  again. Do not remove the store for this. The same exit with the reason
+  again. Upgrade soon: until you do, you get no renewals or withdrawals, and an
+  older answer, including a `PASS`, may be wrong until its rule expires (up to
+  90 days from its review; a pinned lease rule has no such end, see
+  [knowledge-updates.md](knowledge-updates.md)). Do not remove the store for
+  this. The same exit with the reason
   `KNOWLEDGE_CAPABILITY_MISMATCH` means the feed was built for another engine
   capability than your build (a project was added to the supported table, a fact
   registered or the engine changed): upgrade prufyx if it is older than the feed
