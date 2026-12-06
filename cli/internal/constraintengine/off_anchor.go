@@ -36,8 +36,10 @@ func markOffAnchorSiblings(input inputDocument, rules []rule, claims []Claim) {
 				continue
 			}
 			claims[index].offAnchorSibling = true
-			claims[index].NextAction = boundedAction(fmt.Sprintf("rule %s is not reviewed for the declared pair, although its reviewed pair %s %s -> %s lies inside a reviewed range of this transition; check it by hand against its cited source or request coverage: %s", sibling.ID, sibling.Subject.Component, sibling.Subject.From, sibling.Subject.To, RequestCoverageURL),
-				"a rule reviewed at a pair inside a reviewed range of this transition is not reviewed for the declared pair; check it by hand against its cited source")
+			// A next action is bounded (publicText), so the fallback keeps
+			// the rule id and fits every admitted id.
+			claims[index].NextAction = boundedAction(fmt.Sprintf("rule %s is not reviewed for this pair; its reviewed pair %s -> %s is inside a reviewed range of this upgrade: check it by hand", sibling.ID, sibling.Subject.From, sibling.Subject.To),
+				fmt.Sprintf("rule %s is not reviewed for this pair: check it by hand", sibling.ID))
 			break
 		}
 	}

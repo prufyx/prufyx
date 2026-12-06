@@ -418,10 +418,10 @@ func (b bundle) ruleSetSelected(project, from, to, requestedRuleID string, decla
 	rules := make([]json.RawMessage, 0, 2)
 	var skipped []NotEvaluatedRule
 	selectedRuleID := ""
-	// ranged are the verdict rules that match the pair through their reviewed
-	// range. A selection for the whole transition also keeps every verdict rule
-	// whose anchor lies inside one of those ranges without matching the pair, so
-	// it is reported as unreviewed (constraintengine RangeHoldsUnmatched).
+	// ranged are the verdict rules with a reviewed range. A selection for the
+	// whole transition also keeps every verdict rule whose anchor lies inside
+	// the range of one that matches the pair, without matching it itself, so it
+	// is reported as unreviewed (constraintengine RangeHoldsUnmatched).
 	var ranged []constraintengine.RuleTransition
 	if requestedRuleID == "" {
 		for _, e := range b.pack.Entries {
@@ -436,7 +436,7 @@ func (b bundle) ruleSetSelected(project, from, to, requestedRuleID string, decla
 			if err != nil {
 				return constraintengine.RuleSet{}, 0, "", nil, ErrIntegrity
 			}
-			if !neutral && subject.Match(from, to) == constraintengine.MatchRange {
+			if !neutral && subject.Range != nil {
 				ranged = append(ranged, subject)
 			}
 		}

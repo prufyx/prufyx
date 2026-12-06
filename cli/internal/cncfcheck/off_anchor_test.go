@@ -76,7 +76,7 @@ func offAnchorBundle(t *testing.T, entries ...Entry) bundle {
 	return b
 }
 
-func claimByID(report Report, id string) (constraintengine.Claim, bool) {
+func offAnchorClaim(report Report, id string) (constraintengine.Claim, bool) {
 	for _, claim := range report.Check.Claims {
 		if claim.RuleID == id {
 			return claim, true
@@ -87,7 +87,7 @@ func claimByID(report Report, id string) (constraintengine.Claim, bool) {
 
 func assertOffAnchorClaim(t *testing.T, report Report, id string) {
 	t.Helper()
-	claim, found := claimByID(report, id)
+	claim, found := offAnchorClaim(report, id)
 	if !found || claim.Status != "UNKNOWN" || claim.ReasonCode != "RULE_TRANSITION_NOT_REVIEWED" || !claim.IsOffAnchorSibling() || !strings.Contains(claim.NextAction, id) || claim.SubjectMatch != nil {
 		t.Fatalf("%s: found=%v claim=%+v", id, found, claim)
 	}
@@ -101,6 +101,7 @@ func TestOffAnchorSiblingNamed(t *testing.T) {
 	ranged := offAnchorEntry(t, offAnchorRangedID, offAnchorCronFact, "1.40.0", "1.41.0", true, "")
 	sibling := offAnchorEntry(t, offAnchorSiblingID, offAnchorFlowFact, "1.40.0", "1.41.0", false, "")
 	outside := offAnchorEntry(t, offAnchorSiblingID, offAnchorFlowFact, "1.38.0", "1.39.0", false, "")
+	elsewhere := offAnchorEntry(t, offAnchorSiblingID, offAnchorFlowFact, "1.40.2", "1.41.3", false, "")
 	cases := []struct {
 		name        string
 		entries     []Entry
@@ -113,7 +114,10 @@ func TestOffAnchorSiblingNamed(t *testing.T) {
 		{"off anchor to side only", []Entry{ranged, sibling}, "1.40.0", "1.41.1", false, 11, 2, true},
 		{"off anchor from side only", []Entry{ranged, sibling}, "1.40.1", "1.41.0", false, 11, 2, true},
 		{"a blocker still blocks", []Entry{ranged, sibling}, "1.40.1", "1.41.2", true, 10, 2, true},
-		{"anchor pair is unchanged", []Entry{ranged, sibling}, "1.40.0", "1.41.0", false, 11, 2, false},
+		{"shared anchor pair matches both", []Entry{ranged, sibling}, "1.40.0", "1.41.0", false, 11, 2, false},
+		{"sibling anchored elsewhere at the ranged anchor", []Entry{ranged, elsewhere}, "1.40.0", "1.41.0", false, 11, 2, true},
+		{"sibling anchored elsewhere off both anchors", []Entry{ranged, elsewhere}, "1.40.1", "1.41.2", false, 11, 2, true},
+		{"sibling at its own anchor", []Entry{ranged, elsewhere}, "1.40.2", "1.41.3", false, 11, 2, false},
 		{"anchor outside the range stays out", []Entry{ranged, outside}, "1.40.1", "1.41.2", false, 0, 1, false},
 		{"no ranged rule, no sibling", []Entry{ranged}, "1.40.1", "1.41.2", false, 0, 1, false},
 	}
@@ -130,7 +134,7 @@ func TestOffAnchorSiblingNamed(t *testing.T) {
 			}
 			if tc.named {
 				assertOffAnchorClaim(t, report, offAnchorSiblingID)
-			} else if claim, found := claimByID(report, offAnchorSiblingID); found && claim.IsOffAnchorSibling() {
+			} else if claim, found := offAnchorClaim(report, offAnchorSiblingID); found && claim.IsOffAnchorSibling() {
 				t.Fatalf("marked: %+v", claim)
 			}
 		})
@@ -246,18 +250,34 @@ func TestOffAnchorChartSibling(t *testing.T) {
 func TestOffAnchorPublishedRules(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		project, component, ruleID, fact, anchorFrom, anchorTo, from, to string
+		project, ruleID, anchorFrom, anchorTo, from, to string
 	}{
-		{"crossplane", "pkg:github/crossplane/crossplane", "crossplane.composition-resources-mode-removed.1-20-2-0", `"id":"component.crossplane.composition_mode","state":"declared","enumValue":"resources"`, "1.20.0", "2.0.0", "1.20.1", "2.0.1"},
-		{"strimzi", "pkg:github/strimzi/strimzi-kafka-operator", "strimzi.kafka-v1beta2-api-removed.1-0", `"id":"component.strimzi.kafka_v1beta2_api_present","state":"declared","boolValue":true`, "0.51.0", "1.0.0", "0.51.0", "1.0.1"},
+		{"crossplane", "crossplane.composition-resources-mode-removed.1-20-2-0", "1.20.0", "2.0.0", "1.20.1", "2.0.1"},
+		{"strimzi", "strimzi.kafka-v1beta2-api-removed.1-0", "0.51.0", "1.0.0", "0.51.0", "1.0.1"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.project, func(t *testing.T) {
 			t.Parallel()
 			reviewed, _ := ruleEvidenceBounds(t, tc.ruleID)
 			now := reviewed.Add(time.Hour)
+			// The reviewed blocking input of the rule, moved to another pair.
+			var blocked []byte
+			for _, vector := range reviewedVectors(t) {
+				for _, scenario := range vector.Cases {
+					if vector.RuleID == tc.ruleID && scenario.Status == "BLOCKED" && blocked == nil {
+						blocked = scenario.Input
+					}
+				}
+			}
+			if blocked == nil {
+				t.Fatal("no reviewed blocking input")
+			}
 			input := func(from, to string) []byte {
-				return []byte(`{"schema":"` + constraintengine.InputSchema + `","authority":"` + constraintengine.InputAuthority + `","current":{"components":[{"component":"` + tc.component + `","version":"` + from + `","facts":[]}]},"proposed":{"components":[{"component":"` + tc.component + `","version":"` + to + `","facts":[{` + tc.fact + `}]}]}}`)
+				raw, err := withTransition(blocked, from, to)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return raw
 			}
 			report, err := Check(tc.project, input(tc.from, tc.to), now)
 			if err != nil || ClaimExit(report) != 11 {

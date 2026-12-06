@@ -62,6 +62,17 @@ func TestOffAnchorSiblingNamed(t *testing.T) {
 	if claim.RuleID != lokiCompactorRuleID || claim.Status != "UNKNOWN" || claim.ReasonCode != "RULE_TRANSITION_NOT_REVIEWED" || !claim.IsOffAnchorSibling() || !strings.Contains(claim.NextAction, lokiCompactorRuleID) {
 		t.Fatalf("claim=%+v", claim)
 	}
+	// At the ranged rule's own anchor pair, an exact rule anchored elsewhere
+	// inside the range is kept too.
+	rule["subject"] = map[string]any{"component": "pkg:github/grafana/loki", "from": "2.9.0", "to": "3.0.0"}
+	if ranged.Rule, err = json.Marshal(rule); err != nil {
+		t.Fatal(err)
+	}
+	b.pack.Entries = []entry{ranged, exact}
+	atAnchor, err := checkWithBundle(b, "loki", []byte(strings.Replace(strings.Replace(string(input), `"version":"2.9.9"`, `"version":"2.9.0"`, 1), `"version":"3.0.1"`, `"version":"3.0.0"`, 1)), reviewed.Add(time.Hour))
+	if err != nil || ClaimExit(atAnchor) != 11 || len(atAnchor.Check.Claims) != 2 || !atAnchor.Check.Claims[1].IsOffAnchorSibling() {
+		t.Fatalf("exit=%d err=%v claims=%+v", ClaimExit(atAnchor), err, atAnchor.Check.Claims)
+	}
 	selected, err := checkWithBundleRule(b, "loki", input, reviewed.Add(time.Hour), rangedID)
 	if err != nil || len(selected.Check.Claims) != 1 {
 		t.Fatalf("a selected rule brought another in: %+v %v", selected.Check.Claims, err)

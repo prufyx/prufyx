@@ -464,8 +464,18 @@ func TestSyntheticGraduatedCNCFJourneys(t *testing.T) {
 						t.Fatalf("missing reason %s: %q", wantReason, stdout)
 					}
 					checkBatchClaims(t, stdout, batchIDs)
-					if offPair && strings.Count(stdout, `"ruleId":`) != len(batchIDs) {
-						t.Fatalf("wrong transition reports a rule outside the batch: %q", stdout)
+					// Crossplane's wrong transition lies inside a batch
+					// range that holds the anchor of the exact composition
+					// rule: that rule is named too, as unreviewed.
+					outside := 0
+					if offPair && journey.project == "crossplane" {
+						outside = 1
+						if !strings.Contains(stdout, `"ruleId":"crossplane.composition-resources-mode-removed.1-20-2-0"`) || !strings.Contains(stdout, `"reasonCode":"RULE_TRANSITION_NOT_REVIEWED"`) {
+							t.Fatalf("wrong transition does not name the exact rule: %q", stdout)
+						}
+					}
+					if offPair && strings.Count(stdout, `"ruleId":`) != len(batchIDs)+outside {
+						t.Fatalf("wrong transition reports an unexpected rule outside the batch: %q", stdout)
 					}
 				})
 			}

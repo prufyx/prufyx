@@ -84,14 +84,18 @@ func (t RuleTransition) Match(from, to string) MatchMode {
 	return MatchNone
 }
 
-// RangeHoldsUnmatched reports that the declared pair matches this subject
-// through its reviewed range while sibling, a subject of the same component
-// and chart, does not match the pair although its anchor lies inside that
-// range. The sibling was reviewed at a pair the range stands for and says
-// nothing about the declared one, so a selection that keeps this rule must
-// keep the sibling too: it stays undetermined, never silently absent.
+// RangeHoldsUnmatched reports that this subject has a reviewed range, the
+// declared pair matches it as its anchor or through that range, and sibling, a
+// subject of the same component and chart, does not match the pair although
+// its anchor lies inside the range. The sibling was reviewed at a pair the
+// range stands for and says nothing about the declared one, so a selection
+// that keeps this rule must keep the sibling too: it stays undetermined, never
+// silently absent. A match by removal crossing alone is not a range match.
 func (t RuleTransition) RangeHoldsUnmatched(sibling RuleTransition, from, to string) bool {
-	if sibling.Component != t.Component || !sameChart(sibling.Chart, t.Chart) || t.Match(from, to) != MatchRange || sibling.Match(from, to) != MatchNone {
+	if t.Range == nil || sibling.Component != t.Component || !sameChart(sibling.Chart, t.Chart) || sibling.Match(from, to) != MatchNone {
+		return false
+	}
+	if mode := t.Match(from, to); mode != MatchRange && mode != MatchAnchor {
 		return false
 	}
 	return inBound(sibling.From, t.Range.From) && inBound(sibling.To, t.Range.To)

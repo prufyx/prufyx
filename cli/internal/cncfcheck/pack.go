@@ -712,8 +712,8 @@ func (b bundle) selectForInput(project string, raw []byte) (selection, error) {
 
 // withOffAnchorSiblings returns matched plus every verdict rule of candidates
 // that does not match the declared versions although its anchor lies inside the
-// range of a matched verdict rule that matches them through that range
-// (constraintengine RangeHoldsUnmatched). Narrowing to the matching rules must
+// range of a matched verdict rule that matches them as its anchor or through
+// that range (constraintengine RangeHoldsUnmatched). Narrowing to the matching rules must
 // not drop such a rule: the engine reports it as unreviewed for the pair. A
 // notice or lead rule neither brings a sibling in nor is brought in. The result
 // is in ascending rule id, as the engine requires, and never smaller than
