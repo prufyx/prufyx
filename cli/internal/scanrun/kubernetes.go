@@ -894,7 +894,7 @@ func (r *kubernetesRun) hop(hop upgradepath.Hop, unplanned bool) (scanreport.Hop
 		}
 	}
 
-	for _, rule := range offAnchorSiblings(r.rules, r.component, fromVersion, toVersion) {
+	for _, rule := range offAnchorSiblings(r.rules, r.component, fromVersion, toVersion, true) {
 		if hop.Overlaps(rule.Scope.Transition) {
 			// Judged above as a rule of the hop.
 			continue
@@ -1232,7 +1232,7 @@ func (r *kubernetesRun) wholeUpgrade(from, to string, plan upgradepath.Plan) err
 		}
 		r.judge(rule, eval, ref, false)
 	}
-	for _, rule := range offAnchorSiblings(r.rules, r.component, from, to) {
+	for _, rule := range offAnchorSiblings(r.rules, r.component, from, to, true) {
 		r.gap(&ref, scanreport.GapRuleNotDecided, rule.Scope.ID, offAnchorReason)
 	}
 	return nil

@@ -13,12 +13,14 @@ import (
 // The check routes report each as unreviewed for the pair; scan does the same,
 // so such a rule never leaves a hop covered. No notice or lead rule takes part,
 // and neither does a chart rule: from and to are application versions.
-func offAnchorSiblings(rules []cncfcheck.ScanRule, component, from, to string) []cncfcheck.ScanRule {
-	// A rule with a set condition is decided only where the caller supplies the
-	// component configuration; scan never decides it, so it takes no part here
-	// (a scan never lets a feature-gate set rule change its answer).
+func offAnchorSiblings(rules []cncfcheck.ScanRule, component, from, to string, skipSet bool) []cncfcheck.ScanRule {
+	// skipSet leaves out the rules with a set condition. The application scan
+	// never decides them (a feature-gate set rule needs the component
+	// configuration, which scan does not have), so they take no part there and
+	// never change a scan answer. The custom-resource scan decides its set
+	// rules and passes false.
 	verdict := func(rule cncfcheck.ScanRule) bool {
-		return rule.Scope.Component == component && rule.Scope.Transition.Chart == nil && !rule.Notice && !rule.SetNotice && rule.SetFact == "" && rule.Basis != constraintengine.BasisLead
+		return rule.Scope.Component == component && rule.Scope.Transition.Chart == nil && !rule.Notice && !rule.SetNotice && !(skipSet && rule.SetFact != "") && rule.Basis != constraintengine.BasisLead
 	}
 	var siblings []cncfcheck.ScanRule
 	for _, sibling := range rules {

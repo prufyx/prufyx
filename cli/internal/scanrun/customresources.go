@@ -310,7 +310,7 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 	applicableIDs, decided, blocks := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	// A rule left unreviewed inside a matched range is an applicable rule that
 	// nothing decided, so the line review cannot decide the family either.
-	for _, rule := range offAnchorSiblings(r.rules, r.component, fromVersion, toVersion) {
+	for _, rule := range offAnchorSiblings(r.rules, r.component, fromVersion, toVersion, false) {
 		if hop.Overlaps(rule.Scope.Transition) {
 			continue
 		}
