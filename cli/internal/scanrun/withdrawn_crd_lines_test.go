@@ -112,10 +112,23 @@ func packWithWithdrawnReviews(t *testing.T, reviewedAt time.Time) []byte {
 // UNKNOWN on that line, in both layouts. Only a review dated strictly after the
 // withdrawal is used.
 func TestScanStoreCannotRestoreWithdrawnCRDLines(t *testing.T) {
+	// The withdrawn projects are checked in small stores: one store of all of
+	// them exceeds the size bound of the legacy layout fixture.
+	const groupSize = 1
+	for i := 0; i < len(withdrawnCRDLines); i += groupSize {
+		group := withdrawnCRDLines[i:min(i+groupSize, len(withdrawnCRDLines))]
+		t.Run(group[0].slug, func(t *testing.T) { checkWithdrawnStore(t, group) })
+	}
+}
+
+func checkWithdrawnStore(t *testing.T, group []struct {
+	slug, component string
+	lines           []string
+}) {
 	withdrawnAt := time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)
 	now := withdrawnAt.Add(24 * time.Hour)
 	var slugs []string
-	for _, w := range withdrawnCRDLines {
+	for _, w := range group {
 		slugs = append(slugs, w.slug)
 	}
 	slugs = append(slugs, "dapr")
@@ -154,7 +167,7 @@ func TestScanStoreCannotRestoreWithdrawnCRDLines(t *testing.T) {
 					t.Fatalf("%s %s: no single hop in %+v", slug, line, result.Report.Paths)
 					return Result{}, scanreport.Hop{}
 				}
-				for _, w := range withdrawnCRDLines {
+				for _, w := range group {
 					for _, line := range w.lines {
 						reviews := moved.AttestationsFor(w.component, line, lineattest.FamilyCustomResourceVersions, now)
 						result, hop := scanHop(w.slug, line)
