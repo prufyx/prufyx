@@ -61,6 +61,11 @@ listed in the target and appear in the report as `identical-copy` decisions.
 The window keeps only tags that read the same paths as the newest tag. Two
 files that define the same group and kind and differ in any byte still end in
 the stop `duplicate-crd`.
+The path read is chosen by byte order only; it need not be the copy users
+install. If the copies drift apart at a later tag, only a new `generate` run
+with that tag stops (`duplicate-crd`); a difference limited to the schema or
+storage flag of a copy that is not read is not detected by derive or
+`verify-pr`.
 
 Patch fragment handling (always on, no flag) sets aside
 kustomize patch fragments as non-install, non-definition files. A fragment is
