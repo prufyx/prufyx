@@ -18,6 +18,11 @@ const (
 	offAnchorFlowFact  = "component.kubernetes.flowcontrol_v1beta3_removed_gvk_present"
 )
 
+// offAnchorClock lies inside the evidence window the synthetic rules carry
+// (reviewed 2026-09-20, valid until 2026-12-19), so the claims are judged on
+// their transition and not on stale evidence.
+var offAnchorClock = time.Date(2026, time.October, 15, 0, 0, 0, 0, time.UTC)
+
 // offAnchorEntry clones the shipped CronJob rule into a test-only reviewed
 // predicate rule over fact with the anchor from -> to. With ranged it covers
 // every release of the two anchor lines 1.40 and 1.41.
@@ -125,7 +130,7 @@ func TestOffAnchorSiblingNamed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			b := offAnchorBundle(t, tc.entries...)
-			report, err := b.check("kubernetes", "", kubernetesInput(t, tc.from, tc.to, tc.present), rangeReviewClock)
+			report, err := b.check("kubernetes", "", kubernetesInput(t, tc.from, tc.to, tc.present), offAnchorClock)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -149,12 +154,12 @@ func TestOffAnchorSiblingFamilySelection(t *testing.T) {
 		offAnchorEntry(t, offAnchorRangedID, offAnchorCronFact, "1.40.0", "1.41.0", true, ""),
 		offAnchorEntry(t, offAnchorSiblingID, offAnchorFlowFact, "1.40.0", "1.41.0", false, ""))
 	input := kubernetesInput(t, "1.40.1", "1.41.2", false)
-	report, err := b.checkFacts("kubernetes", []string{offAnchorCronFact, offAnchorFlowFact}, input, rangeReviewClock)
+	report, err := b.checkFacts("kubernetes", []string{offAnchorCronFact, offAnchorFlowFact}, input, offAnchorClock)
 	if err != nil || ClaimExit(report) != 11 {
 		t.Fatalf("exit=%d err=%v", ClaimExit(report), err)
 	}
 	assertOffAnchorClaim(t, report, offAnchorSiblingID)
-	report, err = b.checkFacts("kubernetes", []string{offAnchorCronFact}, input, rangeReviewClock)
+	report, err = b.checkFacts("kubernetes", []string{offAnchorCronFact}, input, offAnchorClock)
 	if err != nil || len(report.Check.Claims) != 1 || ClaimExit(report) != 0 {
 		t.Fatalf("a rule outside the family was selected: %+v %v", report.Check.Claims, err)
 	}
@@ -180,7 +185,7 @@ func TestOffAnchorFactlessSibling(t *testing.T) {
 	}
 	factless.Rule = raw
 	b := offAnchorBundle(t, factless, offAnchorEntry(t, offAnchorRangedID, offAnchorCronFact, "1.40.0", "1.41.0", true, ""))
-	report, err := b.checkFacts("kubernetes", []string{offAnchorCronFact}, kubernetesInput(t, "1.40.1", "1.41.2", false), rangeReviewClock)
+	report, err := b.checkFacts("kubernetes", []string{offAnchorCronFact}, kubernetesInput(t, "1.40.1", "1.41.2", false), offAnchorClock)
 	if err != nil || ClaimExit(report) != 11 {
 		t.Fatalf("exit=%d err=%v claims=%+v", ClaimExit(report), err, report.Check.Claims)
 	}
@@ -196,14 +201,14 @@ func TestOffAnchorSiblingTrustPolicy(t *testing.T) {
 	input := kubernetesInput(t, "1.40.1", "1.41.2", false)
 
 	lead := offAnchorBundle(t, ranged, offAnchorEntry(t, offAnchorSiblingID, offAnchorFlowFact, "1.40.0", "1.41.0", false, constraintengine.BasisLead))
-	report, err := lead.check("kubernetes", "", input, rangeReviewClock)
+	report, err := lead.check("kubernetes", "", input, offAnchorClock)
 	if err != nil || len(report.Check.Claims) != 1 || ClaimExit(report) != 0 {
 		t.Fatalf("lead: %+v %v", report.Check.Claims, err)
 	}
 
 	consensus := offAnchorBundle(t, ranged, offAnchorEntry(t, offAnchorSiblingID, offAnchorFlowFact, "1.40.0", "1.41.0", false, constraintengine.BasisConsensus))
 	consensus.policy = mustPolicy(t, "reviewed")
-	report, err = consensus.check("kubernetes", "", input, rangeReviewClock)
+	report, err = consensus.check("kubernetes", "", input, offAnchorClock)
 	if err != nil || ClaimExit(report) != 11 || report.TrustPolicy == nil || report.TrustPolicy.ExcludedRules != 1 {
 		t.Fatalf("consensus left out: %+v %+v %v", report.Check.Claims, report.TrustPolicy, err)
 	}
@@ -220,7 +225,7 @@ func TestOffAnchorSiblingExternalBundle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err := parsed.Evaluate("kubernetes", kubernetesInput(t, "1.40.1", "1.41.2", false), rangeReviewClock)
+	report, err := parsed.Evaluate("kubernetes", kubernetesInput(t, "1.40.1", "1.41.2", false), offAnchorClock)
 	if err != nil || ClaimExit(report) != 11 {
 		t.Fatalf("exit=%d err=%v claims=%+v", ClaimExit(report), err, report.Check.Claims)
 	}
@@ -238,7 +243,7 @@ func TestOffAnchorChartSibling(t *testing.T) {
 		return `{"components":[{"component":"pkg:github/kubernetes/kubernetes","version":"` + version + `","chart":{"source":"https://charts.example.io","name":"kubernetes"},"facts":[]}]}`
 	}
 	input := []byte(`{"schema":"` + constraintengine.InputSchema + `","authority":"` + constraintengine.InputAuthority + `","current":` + side("1.38.1") + `,"proposed":` + side("1.39.2") + `}`)
-	report, err := b.checkFacts("kubernetes", []string{syntheticSetFact}, input, rangeReviewClock)
+	report, err := b.checkFacts("kubernetes", []string{syntheticSetFact}, input, offAnchorClock)
 	if err != nil || ClaimExit(report) != 11 || len(report.Check.Claims) != 2 {
 		t.Fatalf("exit=%d err=%v claims=%+v", ClaimExit(report), err, report.Check.Claims)
 	}

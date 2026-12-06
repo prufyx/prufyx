@@ -14,8 +14,11 @@ import (
 // so such a rule never leaves a hop covered. No notice or lead rule takes part,
 // and neither does a chart rule: from and to are application versions.
 func offAnchorSiblings(rules []cncfcheck.ScanRule, component, from, to string) []cncfcheck.ScanRule {
+	// A rule with a set condition is decided only where the caller supplies the
+	// component configuration; scan never decides it, so it takes no part here
+	// (a scan never lets a feature-gate set rule change its answer).
 	verdict := func(rule cncfcheck.ScanRule) bool {
-		return rule.Scope.Component == component && rule.Scope.Transition.Chart == nil && !rule.Notice && !rule.SetNotice && rule.Basis != constraintengine.BasisLead
+		return rule.Scope.Component == component && rule.Scope.Transition.Chart == nil && !rule.Notice && !rule.SetNotice && rule.SetFact == "" && rule.Basis != constraintengine.BasisLead
 	}
 	var siblings []cncfcheck.ScanRule
 	for _, sibling := range rules {
