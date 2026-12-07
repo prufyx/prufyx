@@ -2,7 +2,7 @@
   "schema": "prufyx.io/coverage-readme-counts/v2",
   "report": {
     "schema": "prufyx.io/coverage-report/v1",
-    "now": "2026-12-05T03:27:31Z",
+    "now": "2026-12-07T10:45:46Z",
     "window": 6,
     "pack": {
       "revision": "cncf-2026-09-13.8",
@@ -19,7 +19,7 @@
       "entries": 9,
       "clockOn": "2026-11-10"
     },
-    "clockAttestedAt": "2026-12-05T03:27:31Z",
+    "clockAttestedAt": "2026-12-07T10:45:46Z",
     "packProjectsCovered": 71,
     "crdVersionProjects": 87,
     "crdPublishedProjects": 35,
@@ -6999,5 +6999,5 @@
       "g": 44
     }
   },
-  "readmeBlockSha256": "f166bd778a13a2bbb003484f92ba98edb2c2edc7eb5082d4206cf98f98199add"
+  "readmeBlockSha256": "34e6c44f5bad3193ec348e718741261fc6050428c32f524649c136e4058f7850"
 }
