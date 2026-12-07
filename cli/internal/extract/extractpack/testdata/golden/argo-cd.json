@@ -18,9 +18,9 @@
           "basis": "mechanical",
           "derivedAt": "2026-10-04T00:00:00Z",
           "extractor": {
-            "codeDigest": "sha256:e475fefb325d7ff05b57f3961d3435ecbd14372c62ce012fa3bafdb7994a2eee",
+            "codeDigest": "sha256:94f164933867f9173a851e077076de5b7a6e68090c72f358d449619c2bcad5d7",
             "id": "crd.version-removal.argo-cd",
-            "version": "2.17.0"
+            "version": "2.18.0"
           },
           "reviewedAt": "2026-10-04T00:00:00Z",
           "sources": [
@@ -113,9 +113,9 @@
           "basis": "mechanical",
           "derivedAt": "2026-10-04T00:00:00Z",
           "extractor": {
-            "codeDigest": "sha256:e475fefb325d7ff05b57f3961d3435ecbd14372c62ce012fa3bafdb7994a2eee",
+            "codeDigest": "sha256:94f164933867f9173a851e077076de5b7a6e68090c72f358d449619c2bcad5d7",
             "id": "crd.version-removal.argo-cd",
-            "version": "2.17.0"
+            "version": "2.18.0"
           },
           "reviewedAt": "2026-10-04T00:00:00Z",
           "sources": [
@@ -199,9 +199,9 @@
         "basis": "mechanical",
         "derivedAt": "2026-10-04T00:00:00Z",
         "extractor": {
-          "codeDigest": "sha256:e475fefb325d7ff05b57f3961d3435ecbd14372c62ce012fa3bafdb7994a2eee",
+          "codeDigest": "sha256:94f164933867f9173a851e077076de5b7a6e68090c72f358d449619c2bcad5d7",
           "id": "crd.version-removal.argo-cd",
-          "version": "2.17.0"
+          "version": "2.18.0"
         },
         "reviewedAt": "2026-10-04T00:00:00Z",
         "sources": [
@@ -256,9 +256,9 @@
         "basis": "mechanical",
         "derivedAt": "2026-10-04T00:00:00Z",
         "extractor": {
-          "codeDigest": "sha256:e475fefb325d7ff05b57f3961d3435ecbd14372c62ce012fa3bafdb7994a2eee",
+          "codeDigest": "sha256:94f164933867f9173a851e077076de5b7a6e68090c72f358d449619c2bcad5d7",
           "id": "crd.version-removal.argo-cd",
-          "version": "2.17.0"
+          "version": "2.18.0"
         },
         "reviewedAt": "2026-10-04T00:00:00Z",
         "sources": [

@@ -232,32 +232,128 @@ func Oracle(outDir string, expectedRaw []byte) ([]string, error) {
 			diffs = append(diffs, fmt.Sprintf("ATTESTABLE %s: expected %v", what, *e.Attestable))
 		}
 	}
+	for _, info := range pairs {
+		if info.rec.Status == extract.PairDerived {
+			diffs = append(diffs, legacyDiffs(info.rec, info.proof)...)
+		}
+	}
 	diffs = append(diffs, sourceDiffs(pairs2inventories(pairs))...)
 	sort.Strings(diffs)
 	return diffs, nil
 }
 
-// sourceDiffs checks, for every definition of a derived pair that was read
-// from a source apiVersion other than v1, what no expectation can state: the
-// apiVersion is the one the narrow reader admits, and the lines of every
-// version (entry, served, storage) are set, so a citation never points at
-// line 0.
+// legacyDiffs reports a derived pair that is marked attestable although a
+// release read left out a v1beta1 definition beside a v1 one: such a pair is
+// never attestable, whatever an expectation says. The left-out definitions
+// are the notes of the two anchors' inventories and of their install
+// channels, the findings of reason v1beta1-superseded of the lines' scan
+// records, and the completeness reason that counts them at any other
+// release read.
+func legacyDiffs(p extract.PairRecord, proof PairProof) []string {
+	if proof.Completeness == nil || !proof.Completeness.Attestable {
+		return nil
+	}
+	n, counted := 0, false
+	for _, inv := range []*Inventory{proof.From, proof.To} {
+		if inv == nil {
+			continue
+		}
+		n += len(inv.Legacy)
+		for i := range inv.Channels {
+			n += len(inv.Channels[i].Legacy)
+		}
+	}
+	if proof.Lines != nil {
+		for _, line := range []LineRecord{proof.Lines.From, proof.Lines.To} {
+			for _, tag := range line.Tags {
+				for _, f := range tag.ScanFindings {
+					if f.Reason == ReasonLegacySuperseded {
+						n++
+					}
+				}
+			}
+		}
+	}
+	// A completeness reason says that a release read left definitions out
+	// without holding them as notes in the proof (a release of a line that
+	// is not an anchor). It counts once.
+	for _, r := range proof.Completeness.Reasons {
+		if strings.Contains(r, legacyLeftOutText) {
+			counted = true
+		}
+	}
+	if n == 0 && !counted {
+		return nil
+	}
+	what := fmt.Sprintf("%d %s definition(s) left out beside v1 definitions", n, crdAPIVersionV1beta1)
+	if counted {
+		what = "left-out " + crdAPIVersionV1beta1 + " definitions that a completeness reason counts"
+	}
+	return []string{fmt.Sprintf("LEGACY %s -> %s: attestable over %s", p.From, p.To, what)}
+}
+
+// sourceDiffs checks, for every inventory of a derived pair (the listed
+// paths, also those of another repository the release installs from, and
+// each install channel), what no expectation can state. For every definition
+// read from a source apiVersion other than v1: the apiVersion is the one the
+// narrow reader admits, and the lines of every version (entry, served,
+// storage) are set, so a citation never points at line 0. For the v1beta1
+// documents left out beside a v1 definition: no name is read as v1 and as
+// v1beta1 in one listing (a v1beta1 source is read only where the listing
+// holds no v1 definition of its name), every note names the v1 definition it
+// was left out beside, and the record of its file holds it.
 func sourceDiffs(invs []*Inventory) []string {
 	var diffs []string
 	for _, inv := range invs {
 		if inv == nil {
 			continue
 		}
-		for _, c := range inv.CRDs {
-			if c.SourceAPIVersion == "" {
-				continue
-			}
-			if c.SourceAPIVersion != crdAPIVersionV1beta1 {
-				diffs = append(diffs, fmt.Sprintf("SOURCE %s at %s: unexpected sourceApiVersion %q", c.Name, inv.Tag, c.SourceAPIVersion))
-			}
-			if err := checkCitedLines(c); err != nil {
-				diffs = append(diffs, fmt.Sprintf("LINES %s at %s: %v", c.Name, inv.Tag, err))
-			}
+		diffs = append(diffs, listingSourceDiffs(inv.Tag, inv.CRDs, inv.Legacy, inv.Files)...)
+		for _, ch := range inv.Channels {
+			diffs = append(diffs, listingSourceDiffs(inv.Tag, ch.CRDs, ch.Legacy, ch.Files)...)
+		}
+	}
+	return diffs
+}
+
+// listingSourceDiffs is sourceDiffs over one listing: its definitions read
+// as sources, its notes and the records of its files.
+func listingSourceDiffs(tag string, crds []CRD, notes []LegacyNote, files []FileRecord) []string {
+	var diffs []string
+	v1 := map[string]CRD{}
+	for _, c := range crds {
+		if c.SourceAPIVersion == "" {
+			v1[c.Name] = c
+		}
+	}
+	for _, c := range crds {
+		if c.SourceAPIVersion == "" {
+			continue
+		}
+		if c.SourceAPIVersion != crdAPIVersionV1beta1 {
+			diffs = append(diffs, fmt.Sprintf("SOURCE %s at %s: unexpected sourceApiVersion %q", c.Name, tag, c.SourceAPIVersion))
+		}
+		if _, both := v1[c.Name]; both {
+			diffs = append(diffs, fmt.Sprintf("SOURCE %s at %s: read as v1 and as v1beta1", c.Name, tag))
+		}
+		if err := checkCitedLines(c); err != nil {
+			diffs = append(diffs, fmt.Sprintf("LINES %s at %s: %v", c.Name, tag, err))
+		}
+	}
+	records := map[string]FileRecord{}
+	for _, f := range files {
+		records[f.Path] = f
+	}
+	leftOut := map[string]int{}
+	for _, n := range notes {
+		leftOut[n.Path]++
+	}
+	for _, n := range notes {
+		if s := v1[n.Name]; s.Name != n.Name || s.Path != n.SourcePath || s.Document != n.SourceDocument {
+			diffs = append(diffs, fmt.Sprintf("LEGACY %s at %s: left out beside no v1 definition", n.Name, tag))
+		}
+		if f, ok := records[n.Path]; !ok || n.Document < 1 || n.Document > f.Documents || f.Legacy != leftOut[n.Path] {
+			diffs = append(diffs, fmt.Sprintf("LEGACY %s at %s: its file record does not hold it", n.Name, tag))
 		}
 	}
 	return diffs

@@ -53,12 +53,20 @@ import (
 //     strictly read, at least one of them an apiextensions.k8s.io/v1beta1
 //     definition (version and versions, served and storage flags as the
 //     v1beta1 API defines them), and every one in the inventory with the
-//     same group, kind, versions and served flags. A v1beta1 definition that
-//     serves other versions is a conflict, one the inventory does not hold
-//     is an extra definition, exactly as for a v1 copy.
+//     same group and kind. An agreeing copy has the listed versions and
+//     served flags (reason v1beta1-same-serving). A v1beta1 definition that
+//     serves other versions or flags is a superseded copy when the
+//     inventory holds its name as a v1 definition of the same group and
+//     kind: the listed v1 definition is what a rule speaks for, so the copy
+//     is not a competing definition, and the file is a legacy copy with the
+//     reason v1beta1-superseded and a detail naming each such definition.
+//     It is a conflict when the inventory holds the name only as a v1beta1
+//     source or with another group or kind, and an extra definition when
+//     the inventory does not hold it, exactly as for a v1 copy.
 //
-// None of the three blocks attestation. Everything else that names the kind
-// keeps its class (unread, reference, ...).
+// None of the three keeps the scan from being clean (a superseded copy
+// keeps a line attestation away, see completeness). Everything else that
+// names the kind keeps its class (unread, reference, ...).
 
 // Classes of the kubebuilder scaffolding and legacy copies.
 const (
@@ -72,8 +80,11 @@ const (
 	// kind only reach conversion settings or metadata labels and
 	// annotations.
 	ClassKustomizeConfig = "kustomize-config"
-	// ClassLegacyCopy: apiextensions.k8s.io/v1beta1 definitions that agree
-	// with the inventory (group, kind, versions and served flags).
+	// ClassLegacyCopy: apiextensions.k8s.io/v1beta1 definitions of
+	// definitions the inventory holds with the same group and kind: an
+	// agreeing copy (the listed versions and served flags) or a superseded
+	// one (other versions or flags beside a listed v1 definition), which is
+	// told by its reason and detail.
 	ClassLegacyCopy = "legacy-copy"
 )
 
@@ -467,7 +478,12 @@ func parseLegacy(data []byte) ([]CRD, error) {
 			}
 			c, err = parseCRD(fileWord, doc, obj, nodes[i], next, lines)
 		case crdAPIVersionV1beta1:
-			c, err = parseCRDV1beta1(doc, obj, nodes[i])
+			if c, err = parseCRDV1beta1(doc, obj, nodes[i]); err == nil {
+				// The mark of a v1beta1 definition: compareDefinitions
+				// tells a superseded copy by it. These definitions never
+				// reach an output record.
+				c.SourceAPIVersion = crdAPIVersionV1beta1
+			}
 		default:
 			return nil, problemf("%s document %d is a CustomResourceDefinition of apiVersion %q", fileWord, doc, apiVersion)
 		}
@@ -490,24 +506,13 @@ func parseLegacy(data []byte) ([]CRD, error) {
 // and stored).
 func parseCRDV1beta1(doc int, obj map[string]any, root *yaml.Node) (CRD, error) {
 	where := fmt.Sprintf("%s document %d", fileWord, doc)
-	meta, spec := mapping(obj, "metadata"), mapping(obj, "spec")
-	if meta == nil || spec == nil {
-		return CRD{}, problemf("%s: a CustomResourceDefinition without metadata or spec", where)
+	id, why := readIdentity(obj)
+	if why != "" {
+		return CRD{}, problemf("%s: %s", where, why)
 	}
-	names := mapping(spec, "names")
-	c := CRD{Name: str(meta, "name"), Group: str(spec, "group"), Kind: str(names, "kind"), Plural: str(names, "plural"), Scope: str(spec, "scope"), Document: doc, StartLine: root.Line}
-	switch {
-	case len(c.Group) > maxNameBytes || !groupRE.MatchString(c.Group):
-		return CRD{}, problemf("%s: spec.group %q is not a valid API group", where, c.Group)
-	case !pluralRE.MatchString(c.Plural):
-		return CRD{}, problemf("%s: spec.names.plural %q is not valid", where, c.Plural)
-	case !kindRE.MatchString(c.Kind):
-		return CRD{}, problemf("%s: spec.names.kind %q is not valid", where, c.Kind)
-	case c.Name != c.Plural+"."+c.Group:
-		return CRD{}, problemf("%s: metadata.name %q is not <plural>.<group>", where, c.Name)
-	case c.Scope != "Namespaced" && c.Scope != "Cluster":
-		return CRD{}, problemf("%s: spec.scope %q is not Namespaced or Cluster", where, c.Scope)
-	}
+	c := CRD{Name: id.name, Group: id.group, Kind: id.kind, Plural: id.plural, Scope: id.scope, Document: doc, StartLine: root.Line}
+	// The identity is valid, so the spec mapping exists.
+	spec := mapping(obj, "spec")
 	single, hasSingle := spec["version"]
 	singleName, _ := single.(string)
 	if hasSingle && (!versionRE.MatchString(singleName) || len(singleName) > maxVersionNameByte) {
