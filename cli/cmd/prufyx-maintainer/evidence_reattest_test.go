@@ -101,6 +101,7 @@ func newReattestFixture(t *testing.T) reattestFixture {
 		Citations: []evidencerepin.ClassResult{{
 			RulePack: reattestWorklistPackPath, RuleID: "rule-a", Project: "proj-a", SourceID: "rule-a-src",
 			Owner: "owner", Repo: "repo", Path: "VERSION", OldCommit: commit, NewCommit: commit, Class: evidencerepin.ClassFileIdentical,
+			BaselineTag: "v1.2.3",
 		}},
 	})
 	if err != nil {

@@ -1178,7 +1178,7 @@ func isFresh(timestamp string, now time.Time, maxAge time.Duration) bool {
 	if err != nil {
 		return false
 	}
-	return now.Sub(parsed) <= maxAge
+	return freshEvidence(parsed, now, maxAge)
 }
 
 // oldestResolvedAt returns the earliest ResolvedAt among repos, or "" if
@@ -1390,7 +1390,7 @@ func BuildWorklistWithOptions(ctx context.Context, citations []Citation, project
 	rateLimited := false
 	resolver := newLineResolver(ctx, apiFetcher, state, now, maxAge, &rateLimited)
 	for _, key := range repoOrder {
-		if existing, ok := state.Repos[key]; ok && existing.Status == repoResolved && isFresh(existing.ResolvedAt, now(), maxAge) {
+		if existing, ok := state.Repos[key]; ok && existing.Status == repoResolved && !existing.Stale && isFresh(existing.ResolvedAt, now(), maxAge) {
 			// Still fresh: resume without re-resolving or re-stamping.
 			continue
 		}
@@ -1467,20 +1467,26 @@ func BuildWorklistWithOptions(ctx context.Context, citations []Citation, project
 	for _, citation := range filtered {
 		citationKey := citation.key()
 		existing, hadExisting := state.Results[citationKey]
-		if hadExisting && existing.Class != ClassPending && existing.Class != ClassNoReleaseBaseline && isFresh(existing.ClassifiedAt, now(), maxAge) && resultMode(existing) == baselineMode && lineStillFresh(state, existing, now(), maxAge) && ownerChoiceStillHolds(existing, state.Repos[citation.repoKey()], buildOpts.Baselines) {
+		resolution := state.Repos[citation.repoKey()]
+		var cachedLines []LineResolution
+		if key, ok := resultLineKey(existing); ok {
+			cachedLines = append(cachedLines, state.Lines[key])
+		}
+		if hadExisting && existing.Class != ClassPending && existing.Class != ClassNoReleaseBaseline && isFresh(existing.ClassifiedAt, now(), maxAge) && resultMode(existing) == baselineMode && BaselineUsable(existing, resolution, cachedLines, now(), maxAge) && ownerChoiceStillHolds(existing, resolution, buildOpts.Baselines) {
 			// Still fresh: resume without reclassifying or re-stamping.
 			results = append(results, existing)
 			continue
 		}
-		resolution := state.Repos[citation.repoKey()]
-		resolutionUsable := resolution.Status == repoResolved && isFresh(resolution.ResolvedAt, now(), maxAge)
+		resolutionAt, resolutionTimeOK := resolution.EvidenceAt()
+		resolutionFresh := !resolution.Stale && resolution.Owner == citation.Owner && resolution.Repo == citation.Repo && resolutionTimeOK && freshEvidence(resolutionAt, now(), maxAge)
+		resolutionUsable := resolution.Status == repoResolved && resolutionFresh
 		noBaseline := resolution.Status == repoNoReleasesOrTags && resolution.Determination.definitive() && isFresh(resolution.ResolvedAt, now(), maxAge)
 		// An ambiguous latest still lets a citation whose release line is
 		// proven use that line; every other citation stays pending.
-		ambiguousUsable := resolution.Status == repoPendingAmbiguous && baselineMode == BaselineModeReleaseLine && isFresh(resolution.ResolvedAt, now(), maxAge)
+		ambiguousUsable := resolution.Status == repoPendingAmbiguous && baselineMode == BaselineModeReleaseLine && resolutionFresh
 		// The owner's choice supplies a baseline only where the citation
 		// would otherwise be pending: a proven release line still wins.
-		ownerUsable := resolution.Status == repoPendingAmbiguous && resolution.OwnerBaseline != nil && ownerBaselineHeld(resolution.OwnerBaseline, citation.Owner+"/"+citation.Repo, buildOpts.Baselines) && isFresh(resolution.ResolvedAt, now(), maxAge)
+		ownerUsable := resolution.Status == repoPendingAmbiguous && resolution.OwnerBaseline != nil && ownerBaselineHeld(resolution.OwnerBaseline, citation.Owner+"/"+citation.Repo, buildOpts.Baselines) && resolutionFresh
 		var result ClassResult
 		switch {
 		case noBaseline:
@@ -1736,17 +1742,6 @@ func pendingResult(citation Citation, detail string) ClassResult {
 func linePrefixOf(tag string) string {
 	parsed, _ := parseStrictTag(tag)
 	return parsed.Prefix
-}
-
-// lineStillFresh reports whether a resumable result's release-line
-// resolution is still within maxAge; a latest-baseline result has none.
-func lineStillFresh(state *State, result ClassResult, now time.Time, maxAge time.Duration) bool {
-	key, isLine := resultLineKey(result)
-	if !isLine {
-		return true
-	}
-	line, ok := state.Lines[key]
-	return ok && line.Status == lineResolved && line.Tag == result.BaselineTag && isFresh(line.ResolvedAt, now, maxAge)
 }
 
 // resultLineKey is the state key of the line record a line-baseline result

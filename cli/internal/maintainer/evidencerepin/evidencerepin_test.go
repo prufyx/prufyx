@@ -689,7 +689,7 @@ func TestFreshStateResumesWithoutReclassifying(t *testing.T) {
 		RulePack: "p", RuleID: "r1", Project: "a", SourceID: "s1",
 		Owner: "owner1", Repo: "repo1", Path: "x",
 		OldCommit: commitA, NewCommit: commitA, OldStart: 1, OldEnd: 1,
-		Class: ClassNoNewRelease, ClassifiedAt: classifiedAt,
+		Class: ClassNoNewRelease, ClassifiedAt: classifiedAt, BaselineTag: "v1",
 	}
 
 	blankAPIFetcher := &fakeAPIFetcher{responses: map[string]struct {
