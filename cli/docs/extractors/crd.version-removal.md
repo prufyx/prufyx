@@ -1,6 +1,6 @@
 # Extractor `crd.version-removal`
 
-Version 2.17.0. Derives `forbid_set_member` rules for custom-resource
+Version 2.18.0. Derives `forbid_set_member` rules for custom-resource
 versions that a project's release line no longer serves, from the
 CustomResourceDefinition manifests the project ships in its repository. It is
 deterministic, reads only upstream source pinned by full commit SHA, and
@@ -363,6 +363,26 @@ Through the offline factory mirror (or a fixture tree), never the network.
   `preserveUnknownFields` are not read or normalised. The `v1beta2` version of
   the API group and v1beta1 definitions anywhere else (the full-tree scan,
   fragments) keep their earlier handling.
+- **A v1beta1 definition beside the v1 definition of the same name** (2.18.0).
+  A listed `apiextensions.k8s.io/v1beta1` definition, complete or not, is left
+  out when the same listing also holds a `v1` definition of the same name,
+  group and kind, kept as this project's own. It is not read as a source and it
+  does not stop the release; the v1 definition is the only source. The
+  inventory records it under `legacy`: `path`, `document` and `name`;
+  `complete`, false for a form the narrow reader does not read; `served`, the
+  members a complete document states as served; and `sourcePath` and
+  `sourceDocument`, the v1 definition read instead. The file's record counts
+  its documents under `legacy`, and `crds` counts the definitions read as
+  sources. An install channel's inventory and the inventory of another
+  repository carry the same member. Without a v1 definition of that name the
+  rules above stand: a complete v1beta1 definition is a source, and the
+  `spec.version`-only form and every other incomplete shape refuse the file
+  with the reason above, whatever their name, group or kind say. A v1beta1
+  definition whose group and kind the table gives to another project is left
+  out as any foreign definition is when it is complete, and refuses its file
+  when it is not. Two v1beta1 definitions of one name with no v1 definition of
+  it, and a v1beta1 definition beside a v1 definition of the same name and
+  another kind, stop the release as before.
 - **Inert Helm helpers.** A `.tpl` under a chart's `templates/` may be
   recorded as `no-definition` under `static-helper-empty-v1`. The reader
   parses every helper definition and root, without rendering or evaluating
@@ -423,7 +443,7 @@ Through the offline factory mirror (or a fixture tree), never the network.
   | `schema-patch` | a kustomization whose only mentions of the kind are patch targets, each patch (a file, or a string given inline under `patch`) a JSON 6902 list whose every operation path lies under `/spec/versions/N/schema/`, `/spec/conversion`, at `/spec/preserveUnknownFields` or under metadata labels and annotations, or a `crd-patch` fragment (below) of listed definitions; an inline patch that is a mapping or a strategic merge string keeps the file a `reference` |
   | `crd-patch` | a kubebuilder strategic merge patch fragment (`webhook_in_*.yaml`, `cainjection_in_*.yaml`) below a declared definition kustomization directory: every document is an `apiextensions.k8s.io/v1` or `v1beta1` `CustomResourceDefinition` of a listed definition with nothing but `metadata.name`, metadata labels and annotations, `spec.conversion` (strategy, webhook client configuration, review versions) and `spec.preserveUnknownFields`, each of its known shape; a template, any other key (`spec.versions`, `spec.version`, `spec.group`, a `$patch` or `$retainKeys` directive, ...) or a definition the listed paths do not hold leaves the file `unread` |
   | `kustomize-config` | a kustomize transformer configuration (`kustomizeconfig.yaml`) below a declared definition kustomization directory that holds only `nameReference`, `namespace`, `varReference`, `commonLabels` and `commonAnnotations`, in which every field spec of the kind names the `apiextensions.k8s.io` group, and it and every field spec without a kind a path under `spec/conversion` or metadata labels and annotations; otherwise the file stays a `reference`. Every configuration a kustomization below such a directory names (`configurations`), and every `kustomizeconfig.yaml` there, is read even when it never contains the kind name (a field spec without a kind applies to every kind); one that cannot be read or has an unchecked field spec is a `reference` |
-  | `legacy-copy` | every definition in it is strictly read, at least one is an `apiextensions.k8s.io/v1beta1` definition (versions from `spec.versions` with `served` and `storage`, the first equal to `spec.version` when both are given, or from `spec.version` alone, served and stored; exactly one storage version), and every one is in the inventory with the same group, kind, versions and `served` flags; a v1beta1 definition with other versions or flags is a `conflict`, one not in the inventory `extra`, an incomplete one `unread` |
+  | `legacy-copy` | every definition in it is strictly read, at least one is an `apiextensions.k8s.io/v1beta1` definition (versions from `spec.versions` with `served` and `storage`, the first equal to `spec.version` when both are given, or from `spec.version` alone, served and stored; exactly one storage version), and every one is in the inventory with the same group and kind. Where every one also has the versions and `served` flags of the listed file, the reason is `v1beta1-same-serving`. A v1beta1 definition with other versions or flags is not a competing definition when the inventory holds its name as a listed **v1** definition of the same group and kind: the file is still `legacy-copy`, with the reason `v1beta1-superseded` and a detail that names each such definition with what it states in the file and what the listed file states. It is a `conflict` when the inventory holds the name only as a v1beta1 source or with another group or kind; one not in the inventory is `extra`, an incomplete one `unread` |
   | `templated-copy` | a templated file in the open tree, a default-excluded directory or a reviewed exclusion that does not declare copies, whose rendered versions its literal lines determine (see below) and which, read that way, is a copy; recorded with its definitions and the members they serve |
   | `pre-patch-copy` | a file under a reviewed exclusion with `prePatch` whose rendering the scan accepted (see below): with the kustomization's patches applied, its definitions are listed ones with the same versions and `served` flags; recorded with its definitions, the members they serve and, in the detail, the operations applied to each |
   | `pre-patch` | the kustomization named by such an exclusion, when its rendering is accepted |
@@ -442,7 +462,12 @@ Through the offline factory mirror (or a fixture tree), never the network.
   The effect depends on the class and the location:
 
   - `copy`, `templated-copy`, `schema-patch`, `crd-patch`, `kustomize-config`,
-    `legacy-copy`, `pre-patch-copy` and `pre-patch`: none, anywhere.
+    `legacy-copy`, `pre-patch-copy` and `pre-patch`: none, anywhere. A
+    `legacy-copy` with the reason `v1beta1-superseded` decides nothing either:
+    the pair is derived and its rules are those of the listed v1 definitions,
+    and the pair is not attested (below). The file is carried like a copy, so
+    a later release that no longer holds it, or that holds it with other
+    served versions, is a loss.
   - `conflict` in the open tree: the pair is withheld when the release is a
     pair's first release; otherwise the pair's rules hold for the anchor pair
     only.
@@ -818,10 +843,13 @@ For every pair, `manifest.json` records under `pairs[].proof`:
   `complete`, `problem` (when incomplete), `paths` (each listed path: `file`,
   `directory` or `missing`, files read and directory entries ignored), `files`
   (path, `sha256:` digest of the whole file, size, lines, documents, CRDs,
-  other documents), `crds` (each with `name`, `group`, `kind`, `plural`,
+  other documents, and `legacy`, the number of its documents left out beside
+  the v1 definition of the same name), `crds` (each with `name`, `group`,
+  `kind`, `plural`,
   `scope`, `path`, `document`, `startLine`, `versionsLine`, `storageVersion` and
   `versions`, each with `name`, `served`, `storage`, `startLine`, `endLine`,
-  `servedLine`, `storageLine`) and `scan` (`complete`, `problem`, `files` read
+  `servedLine`, `storageLine`), `legacy` (each v1beta1 definition left out
+  beside the v1 definition of the same name, as described above), and `scan` (`complete`, `problem`, `files` read
   and how many of them lie under a default-excluded directory
   (`defaultFiles`) or a reviewed exclusion (`excludedFiles`), the default
   segments and reviewed entries that hold a file (`exclusions`), the kinds of
@@ -937,8 +965,11 @@ For a derived pair it writes one attestation of the later line exactly when:
 
 - `completeness.attestable` holds (every release of both lines read
   completely, a clean full-tree scan at each, rules over both whole lines, no
-  removed definition, and no loss between releases that the proof section
-  above lists);
+  removed definition, no loss between releases that the proof section
+  above lists, and no superseded v1beta1 definition at any release read: no
+  `legacy` note in the inventory of the listed paths, of an install channel or
+  of another repository, and no `legacy-copy` finding with the reason
+  `v1beta1-superseded`);
 - the later line is the next minor line of the same major (a new major or a
   skipped minor number is not attested: the family's hop shape is one minor
   line);
@@ -968,7 +999,18 @@ These field names are stable within major version 2.
   than 512 CRDs or 64 versions of one CRD), when a CRD changes group or kind,
   when an anchor holds a conflicting copy, or when a definition disappears
   without a clean scan. The pair is then withheld: no rule, and the manifest
-  says why.
+  says why. One case is none of these: a listed `apiextensions.k8s.io/v1beta1`
+  definition beside the v1 definition of the same name is left out and
+  recorded (above).
+- Anything about a v1beta1 definition that was left out. A rule speaks for the
+  listed v1 definition. Kubernetes stopped serving `apiextensions.k8s.io/v1beta1`
+  in 1.22, so from 1.22 on such a document is rejected by the API server, or
+  skipped by a chart, and the v1 definition is the only one a release can
+  install. Before 1.22 both are served. A cluster there that was
+  installed from the v1beta1 document serves what that document states: it may
+  still serve a version a rule forbids (the rule then reports a removal that is
+  not real there), and a version that only the v1beta1 document of the later
+  release served has no rule. That is why such a pair is never attested.
 - Anything about storage versions (recorded only, and named in the next
   action), stored objects, conversion webhooks, schema or field changes inside
   a version, kustomize patches other than schema-only JSON 6902 patches, CRDs
@@ -1053,6 +1095,26 @@ version must come from a full run of that project's id with this build (which
 then carries the id's own digest), not from an edit of a record that carries
 the old shared digest. From then on, a change to one target only requires
 re-deriving the records of that target's id.
+
+## Changes from version 2.17.0
+
+Version 2.18.0 leaves an `apiextensions.k8s.io/v1beta1` definition out, as a
+recorded note, when the same listing holds a `v1` definition of the same name,
+group and kind (above): in the listed paths, where it used to refuse the file
+or to stop the release as a name read twice, and in the full-tree scan, where
+the file used to be a `conflict` and is now a `legacy-copy` with the reason
+`v1beta1-superseded`. It adds the `legacy` member of an inventory and of a file
+record, and withholds the attestation of a pair with such a note. The output
+of every derived pair is unchanged for every target and file without such a
+definition, including every agreeing v1beta1 copy, except the extractor
+version and the code digest. A release that is withheld keeps its stop: the
+first one in path order, with its text, unless the rule applies to it. Its
+list of files read can be longer. The listing now decides a release only
+after reading its listed files, where it used to stop reading at the first
+file it could not read or decode. It still stops there when no v1beta1
+definition was read before that file; once one was read, it reads on to the
+end, because a later file may hold the v1 definition. The oracle reports a
+derived pair that is marked attestable although a definition was left out.
 
 ## Changes from version 2.16.0
 
