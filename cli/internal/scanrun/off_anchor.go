@@ -15,10 +15,11 @@ import (
 // and neither does a chart rule: from and to are application versions.
 func offAnchorSiblings(rules []cncfcheck.ScanRule, component, from, to string, skipSet bool) []cncfcheck.ScanRule {
 	// skipSet leaves out the rules with a set condition. The application scan
-	// never decides them (a feature-gate set rule needs the component
-	// configuration, which scan does not have), so they take no part there and
-	// never change a scan answer. The custom-resource scan decides its set
-	// rules and passes false.
+	// supplies no set fact (its facts are the removal booleans and the kubelet
+	// skew), so it never decides such a rule; off its anchor the rule takes no
+	// part here, as before this change. A set rule that overlaps the hop is
+	// still judged with the hop's rules (and leaves a gap there). The
+	// custom-resource scan decides its set rules and passes false.
 	verdict := func(rule cncfcheck.ScanRule) bool {
 		return rule.Scope.Component == component && rule.Scope.Transition.Chart == nil && !rule.Notice && !rule.SetNotice && !(skipSet && rule.SetFact != "") && rule.Basis != constraintengine.BasisLead
 	}
