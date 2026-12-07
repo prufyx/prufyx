@@ -40003,11 +40003,11 @@
         "extractor": {
           "id": "changelog.listed.openfga",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-06T02:12:12Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-0.1.0",
@@ -40105,11 +40105,11 @@
         "extractor": {
           "id": "changelog.listed.openfga",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-06T02:12:12Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-1.2.0",
@@ -40155,11 +40155,11 @@
         "extractor": {
           "id": "changelog.listed.openfga",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-06T02:12:12Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-1.7.0",
@@ -40277,11 +40277,11 @@
         "extractor": {
           "id": "changelog.listed.openfga",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-06T02:12:12Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-1.9.0",
@@ -40387,11 +40387,11 @@
         "extractor": {
           "id": "changelog.listed.openfga",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-06T02:12:12Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-1.10.0",
@@ -40513,11 +40513,11 @@
         "extractor": {
           "id": "changelog.listed.openfga",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-06T02:12:12Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-1.11.0",
@@ -40631,11 +40631,11 @@
         "extractor": {
           "id": "changelog.listed.openfga",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-06T02:12:12Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-1.12.0",
@@ -40689,11 +40689,11 @@
         "extractor": {
           "id": "changelog.listed.openfga",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-06T02:12:12Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-1.13.0",
@@ -40751,11 +40751,11 @@
         "extractor": {
           "id": "changelog.listed.openfga",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-06T02:12:12Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-1.14.0",
@@ -40821,11 +40821,11 @@
         "extractor": {
           "id": "changelog.listed.openfga",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-06T02:12:12Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-1.15.0",
@@ -40879,11 +40879,11 @@
         "extractor": {
           "id": "changelog.listed.openfga",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-06T02:12:12Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-1.16.0",
@@ -40937,11 +40937,11 @@
         "extractor": {
           "id": "changelog.listed.openfga",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-06T02:12:12Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-1.17.0",
@@ -41003,11 +41003,11 @@
         "extractor": {
           "id": "changelog.listed.openfga",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-06T02:12:12Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-1.18.0",
@@ -41081,11 +41081,11 @@
         "extractor": {
           "id": "changelog.listed.openfga",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-06T02:12:12Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-1.19.0",
@@ -41123,11 +41123,11 @@
         "extractor": {
           "id": "changelog.listed.openfga",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-06T02:12:12Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-1.20.0",
@@ -41165,11 +41165,11 @@
         "extractor": {
           "id": "changelog.listed.openfga",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-06T02:12:12Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-1.21.0",
@@ -41211,11 +41211,11 @@
         "extractor": {
           "id": "changelog.listed.openfga",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-06T02:12:12Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-1.22.0",
@@ -41265,11 +41265,11 @@
         "extractor": {
           "id": "changelog.listed.openfga",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-06T02:12:12Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-1.23.0",
@@ -42275,11 +42275,11 @@
         "extractor": {
           "id": "changelog.listed.prometheus",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T07:35:25Z",
-        "reviewedAt": "2026-11-21T07:35:25Z",
-        "validUntil": "2027-01-07T07:35:25Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-0.4.0",
@@ -42317,11 +42317,11 @@
         "extractor": {
           "id": "changelog.listed.prometheus",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T07:35:25Z",
-        "reviewedAt": "2026-11-21T07:35:25Z",
-        "validUntil": "2027-01-07T07:35:25Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-0.5.0",
@@ -42359,11 +42359,11 @@
         "extractor": {
           "id": "changelog.listed.prometheus",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T07:35:25Z",
-        "reviewedAt": "2026-11-21T07:35:25Z",
-        "validUntil": "2027-01-07T07:35:25Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-0.6.0",
@@ -42401,11 +42401,11 @@
         "extractor": {
           "id": "changelog.listed.prometheus",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T07:35:25Z",
-        "reviewedAt": "2026-11-21T07:35:25Z",
-        "validUntil": "2027-01-07T07:35:25Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-0.7.0",
@@ -42443,11 +42443,11 @@
         "extractor": {
           "id": "changelog.listed.prometheus",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T07:35:25Z",
-        "reviewedAt": "2026-11-21T07:35:25Z",
-        "validUntil": "2027-01-07T07:35:25Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-0.8.0",
@@ -42485,11 +42485,11 @@
         "extractor": {
           "id": "changelog.listed.prometheus",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T07:35:25Z",
-        "reviewedAt": "2026-11-21T07:35:25Z",
-        "validUntil": "2027-01-07T07:35:25Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-0.9.0",
@@ -42527,11 +42527,11 @@
         "extractor": {
           "id": "changelog.listed.prometheus",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T07:35:25Z",
-        "reviewedAt": "2026-11-21T07:35:25Z",
-        "validUntil": "2027-01-07T07:35:25Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-0.10.0",
@@ -42573,11 +42573,11 @@
         "extractor": {
           "id": "changelog.listed.prometheus",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T07:35:25Z",
-        "reviewedAt": "2026-11-21T07:35:25Z",
-        "validUntil": "2027-01-07T07:35:25Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-0.11.0",
@@ -42627,11 +42627,11 @@
         "extractor": {
           "id": "changelog.listed.prometheus",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T07:35:25Z",
-        "reviewedAt": "2026-11-21T07:35:25Z",
-        "validUntil": "2027-01-07T07:35:25Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-0.12.0",
@@ -42685,11 +42685,11 @@
         "extractor": {
           "id": "changelog.listed.prometheus",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T07:35:25Z",
-        "reviewedAt": "2026-11-21T07:35:25Z",
-        "validUntil": "2027-01-07T07:35:25Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-0.13.0",
@@ -42775,11 +42775,11 @@
         "extractor": {
           "id": "changelog.listed.prometheus",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T07:35:25Z",
-        "reviewedAt": "2026-11-21T07:35:25Z",
-        "validUntil": "2027-01-07T07:35:25Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-0.14.0",
@@ -42821,11 +42821,11 @@
         "extractor": {
           "id": "changelog.listed.prometheus",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T07:35:25Z",
-        "reviewedAt": "2026-11-21T07:35:25Z",
-        "validUntil": "2027-01-07T07:35:25Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-0.15.0",
@@ -42883,11 +42883,11 @@
         "extractor": {
           "id": "changelog.listed.prometheus",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T07:35:25Z",
-        "reviewedAt": "2026-11-21T07:35:25Z",
-        "validUntil": "2027-01-07T07:35:25Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-0.16.0",
@@ -42949,11 +42949,11 @@
         "extractor": {
           "id": "changelog.listed.prometheus",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T07:35:25Z",
-        "reviewedAt": "2026-11-21T07:35:25Z",
-        "validUntil": "2027-01-07T07:35:25Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-0.17.0",
@@ -42991,11 +42991,11 @@
         "extractor": {
           "id": "changelog.listed.prometheus",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T07:35:25Z",
-        "reviewedAt": "2026-11-21T07:35:25Z",
-        "validUntil": "2027-01-07T07:35:25Z",
+        "derivedAt": "2026-12-07T21:08:26Z",
+        "reviewedAt": "2026-12-07T21:08:26Z",
+        "validUntil": "2027-03-07T21:08:26Z",
         "sources": [
           {
             "id": "changelog-0.18.0",
