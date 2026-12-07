@@ -18,10 +18,10 @@ deterministic engine computes every verdict: no model runs on your machine. When
 evidence does not decide the question, the answer is `UNKNOWN`, not a guess.
 
 > **Status: public beta (pre-release).** The [`v0.1.0-beta.0` release](https://github.com/prufyx/prufyx/releases/tag/v0.1.0-beta.0)
-> is available for testing. The binary carries embedded, time-limited knowledge,
-> and `prufyx db update`
-> refreshes it from the official signed feed. Results are scoped findings, not a
-> guarantee that a whole upgrade is safe.
+> is available for testing. The binary carries embedded, time-limited knowledge.
+> The `v0.1.0-beta.0` build cannot read the current official signed feed
+> (`prufyx db update` exits `15`), so it does not get newer knowledge from it.
+> Results are scoped findings, not a guarantee that a whole upgrade is safe.
 
 ## Try it and tell us
 
@@ -589,9 +589,10 @@ status:
   tagged release builds are reproducible and carry their build identity. See
   [releasing](cli/docs/releasing.md).
 
-**Planned:** a published release with prebuilt binaries and automated GitOps
-release gates. Neither exists today. The official signed knowledge feed is
-published; `prufyx db update` fetches it.
+**Planned:** automated GitOps release gates. They do not exist today.
+Pre-releases with prebuilt binaries are on the
+[releases page](https://github.com/prufyx/prufyx/releases). The official signed
+knowledge feed is published; `prufyx db update` fetches it.
 
 ## Privacy and offline operation
 
