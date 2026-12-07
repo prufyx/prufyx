@@ -367,7 +367,8 @@ jobs:
                 --max-daily-loosening "${MAX_DAILY_LOOSENING}"
                 --report "${RUNNER_TEMP}/gate-report.json" --summary "${GITHUB_STEP_SUMMARY}"
                 --metrics "${RUNNER_TEMP}/gate-metrics.json"
-                --alarms "${RUNNER_TEMP}/gate-alarms.json" --alarms-markdown "${RUNNER_TEMP}/gate-alarms.md")
+                --alarms "${RUNNER_TEMP}/gate-alarms.json" --alarms-markdown "${RUNNER_TEMP}/gate-alarms.md"
+                --history-git-dir "${RUNNER_TEMP}/objects.git" --history-base "${BASE_SHA}")
           if [ "${BOT_SIGNER_PAUSED}" = false ] && [ -f "${RUNNER_TEMP}/admission-commits.json" ]; then
             args+=(--admission-git-dir "${RUNNER_TEMP}/objects.git"
                    --admission-base "${BASE_SHA}" --admission-head "${HEAD_SHA}"

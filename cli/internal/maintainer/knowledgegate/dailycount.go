@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/prufyx/prufyx/cli/internal/strictjson"
 )
@@ -63,6 +64,65 @@ func (l Layout) exportedPaths() []string {
 	return out
 }
 
+// automationIdentities is the factory automation's login and every automation
+// identity a renewal switch or approval names in any listed commit or its first
+// parent, so the day's count covers the renewal automation as well. A commit or
+// file that cannot be read fails the count.
+func automationIdentities(ctx context.Context, gitDir string, commits []DailyCommit, bot string) ([]string, error) {
+	var named renewalState
+	g := &OnboardingGitContext{GitDir: gitDir}
+	seen := map[string]bool{}
+	for _, c := range commits {
+		revs := []string{c.SHA}
+		if c.Parent != nil && shaRE.MatchString(*c.Parent) {
+			revs = append(revs, *c.Parent)
+		}
+		for _, rev := range revs {
+			if !shaRE.MatchString(rev) {
+				return nil, errors.New("commit list: a commit id is not a full commit id")
+			}
+			listing, err := admissionGit(ctx, g, "ls-tree", rev, "--", RenewalSwitchPath, RenewalApprovalPath)
+			if err != nil {
+				return nil, fmt.Errorf("commit %s: %w", logSafe(rev), err)
+			}
+			for _, line := range strings.Split(string(listing), "\n") {
+				if line == "" {
+					continue
+				}
+				// "<mode> blob <object>\t<path>"
+				meta, name, found := strings.Cut(line, "\t")
+				fields := strings.Fields(meta)
+				if !found || len(fields) != 3 || fields[1] != "blob" {
+					return nil, fmt.Errorf("commit %s: unexpected renewal file entry", logSafe(rev))
+				}
+				if seen[name+"\x00"+fields[2]] {
+					continue
+				}
+				seen[name+"\x00"+fields[2]] = true
+				raw, err := admissionGit(ctx, g, "cat-file", "blob", fields[2])
+				if err != nil {
+					return nil, fmt.Errorf("commit %s: %w", logSafe(rev), err)
+				}
+				switch name {
+				case RenewalSwitchPath:
+					s, err := decodeRenewalSwitch(raw)
+					if err != nil {
+						return nil, fmt.Errorf("commit %s: %w", logSafe(rev), err)
+					}
+					named.applySwitch(s, []string{DefaultOwnerLogin})
+				case RenewalApprovalPath:
+					a, err := decodeRenewalApproval(raw)
+					if err != nil {
+						return nil, fmt.Errorf("commit %s: %w", logSafe(rev), err)
+					}
+					named.applyApproval(a)
+				}
+			}
+		}
+	}
+	return append(append([]string{bot}, named.factory...), named.renewal...), nil
+}
+
 // DailyCount counts the loosening changes the automation merged: for every
 // listed commit not authored by someone else (an unknown author counts),
 // the commit is classified against its first parent with the same code as
@@ -79,9 +139,13 @@ func DailyCount(ctx context.Context, layout Layout, gitDir string, commits []Dai
 		return 0, err
 	}
 	defer os.RemoveAll(scratch)
+	identities, err := automationIdentities(ctx, gitDir, commits, bot)
+	if err != nil {
+		return 0, err
+	}
 	total := 0
 	for i, c := range commits {
-		if c.Author != nil && *c.Author != bot {
+		if c.Author != nil && !foldIn(*c.Author, identities) {
 			continue
 		}
 		if c.Parent == nil || !shaRE.MatchString(*c.Parent) {
