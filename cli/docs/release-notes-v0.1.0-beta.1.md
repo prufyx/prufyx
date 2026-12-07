@@ -24,6 +24,14 @@ that a whole upgrade is safe.
   keeps using the knowledge it already has until those rules expire (up to ninety
   days from their review). During that time an older stored answer, including a `PASS`, may be wrong.
   Upgrade to keep receiving updates.
+- A knowledge package that this build cannot read, for example one that names a
+  newer minimum client or was built for another engine capability, is refused by
+  `prufyx db update` and `prufyx db import`. The embedded knowledge and the
+  current local database stay in use. Upgrade prufyx.
+- `v0.1.0-beta.0` cannot read the current official feed. Upgrade to a newer
+  release to receive newer knowledge.
+- Embedded rules are time-limited. After a rule ends, a run that uses the
+  embedded knowledge answers `UNKNOWN` for it.
 
 ## What changed in this release
 
