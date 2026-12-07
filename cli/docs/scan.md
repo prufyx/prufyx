@@ -366,6 +366,31 @@ are always listed. A gap never hides a blocker, and it always prevents a pass.
 Absence of evidence is never a pass: anything that could not be decided is a
 named gap and the answer stays `11`.
 
+## Partial evidence in upgrade plans
+
+Plan JSON retains schema `prufyx.io/upgrade-plan/v1alpha1`. Routes with a
+`jump.scope` of partial listed-entry explanation provide evidence only. Their
+`stages`, route `stops` and route `hopTable` contain no steps from that path,
+and the route's `hops` is zero. The informational `jump` retains its source
+entries, missing evidence, next actions and release identities.
+
+The additive `explanations` array retains the removed records' verdicts,
+findings, unsupported results, notices, gaps, provider facts and citations.
+Each record has the exact partial `scope` and an `originalIndex` for provenance;
+it has no execution `index` or `order`. Its endpoints identify cited evidence,
+not required stops or upgrade sequencing. Whole-upgrade evidence retains its
+`wholeUpgrade` marker and original scope.
+
+Remaining stages are numbered consecutively from one, in their original
+relative order. Embedded evidence `hop.index` values retain the scan's original
+identities. `undecided` and headline stage/hop counts describe remaining stages
+and route hops only; partial evidence records have a separate count. The
+aggregate `verdict` and `exitCode` still include all evidence, including moved
+records. An empty `stages` array does not establish PASS. Human and Markdown
+output show these records under “Partial evidence”, without numbered stages.
+Consumers that ignore the new field retain the verdict and partial jump scope;
+consumers requiring the complete evidence must also read `explanations`.
+
 ## How an upgrade is planned and checked
 
 Kubernetes upgrades one minor release line at a time. When the knowledge holds

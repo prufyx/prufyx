@@ -88,7 +88,7 @@ func TestChangeListMajorCitedSuffix(t *testing.T) {
 			if plan.ExitCode != 11 {
 				t.Fatalf("plan exit=%d", plan.ExitCode)
 			}
-			if len(plan.Routes) != 1 || len(plan.Routes[0].Stops) != 0 {
+			if len(plan.Stages) != 0 || len(plan.Explanations) != 2 || plan.Undecided != 0 || len(plan.Routes) != 1 || len(plan.Routes[0].Stops) != 0 || len(plan.Routes[0].HopTable) != 0 || plan.Routes[0].Hops != 0 {
 				t.Fatalf("partial citations became required stops: %+v", plan.Routes)
 			}
 			for _, format := range upgradeplan.Formats() {
@@ -97,6 +97,14 @@ func TestChangeListMajorCitedSuffix(t *testing.T) {
 					t.Fatal(err)
 				}
 				text := strings.ReplaceAll(string(raw), `\_`, "_")
+				if strings.Contains(text, "Stage 1") || !strings.Contains(text, "0 hops in 0 stages") {
+					t.Fatalf("plan %s suggests partial evidence is executable: %s", format, raw)
+				}
+				for _, exact := range []string{source.URL, source.Revision, source.ContentDigest, "each release line", "upstream upgrade guide"} {
+					if !strings.Contains(text, exact) {
+						t.Fatalf("plan %s lost evidence %q: %s", format, exact, raw)
+					}
+				}
 				if !strings.Contains(text, "partial listed-entry explanation") || !strings.Contains(text, scanreport.ReasonMajorHopNotCovered) {
 					t.Fatalf("plan %s lost scope: %s", format, raw)
 				}

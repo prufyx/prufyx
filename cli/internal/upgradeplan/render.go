@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/providerfacts"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
@@ -105,6 +106,46 @@ func render(plan Plan, md bool) []byte {
 			line("         not PASS because: %s", strings.Join(s.Reasons, ", "))
 		}
 	}
+	if len(plan.Explanations) > 0 {
+		head("Partial evidence")
+		line("%s", partialEvidenceNote)
+		for _, e := range plan.Explanations {
+			line("  %s %s -> %s: %s (evidence status: %s)", e.Component, e.From, e.To, e.Verdict, e.HopStatus)
+			line("    scope: %s", e.Scope)
+			for _, f := range e.Findings {
+				line("    BLOCKED %s: %s", f.RuleID, f.Title)
+				if f.Fix != "" {
+					line("      fix: %s", f.Fix)
+				}
+				citations(line, f.Evidence.Citations)
+			}
+			for _, f := range e.Unsupported {
+				line("    UNSUPPORTED %s: %s", f.RuleID, f.Title)
+				if f.Fix != "" {
+					line("      fix: %s", f.Fix)
+				}
+				citations(line, f.Evidence.Citations)
+			}
+			for _, n := range e.Notices {
+				line("    one-way change %s", n)
+			}
+			for _, n := range e.NoticeEvidence {
+				citations(line, n.Citations)
+			}
+			for _, g := range e.Gaps {
+				line("    gap %s: %s", g.Reason, g.Detail)
+				if g.Action != "" {
+					line("      action: %s", g.Action)
+				}
+			}
+			for _, f := range e.Provider {
+				providerLine(line, "    ", f)
+			}
+			if len(e.Reasons) > 0 {
+				line("    not PASS because: %s", strings.Join(e.Reasons, ", "))
+			}
+		}
+	}
 	if p := plan.Provider; p != nil {
 		head(fmt.Sprintf("Provider: %s (declared), evaluated at %s, knowledge revision %s", p.Provider, p.Now, p.KnowledgeRevision))
 		for _, f := range p.Target {
@@ -127,6 +168,12 @@ func render(plan Plan, md bool) []byte {
 		}
 	}
 	return out.Bytes()
+}
+
+func citations(line func(string, ...any), sources []constraintengine.SourceEvidence) {
+	for _, s := range sources {
+		line("      source: %s lines %d-%d at %s sha256 %s", s.URL, s.StartLine, s.EndLine, s.Revision, s.ContentDigest)
+	}
 }
 
 func providerLine(line func(string, ...any), indent string, f providerfacts.Finding) {
