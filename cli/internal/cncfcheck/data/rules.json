@@ -13285,13 +13285,13 @@
         },
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:54:28Z",
+          "derivedAt": "2026-12-07T20:42:30Z",
           "extractor": {
-            "codeDigest": "sha256:7b94e1ed652afa63355671bd20e6f131da603822aa53cf8f45cf2790a00955e6",
+            "codeDigest": "sha256:6fa8b4d7bf3df4a4cda88efcc21dea34451b23cd22e07b434ef176e253c6a718",
             "id": "k8s.served-api-removal",
             "version": "1.3.0"
           },
-          "reviewedAt": "2026-10-17T06:54:28Z",
+          "reviewedAt": "2026-12-07T20:42:30Z",
           "sources": [
             {
               "contentDigest": "sha256:ba28a7d1826b7be89b1dcdfc899bf8512491e09ecd3877a2c57b5adff54172e4",
@@ -13319,7 +13319,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-08T06:54:28Z"
+          "validUntil": "2027-03-07T20:42:30Z"
         },
         "id": "kubernetes.served-api-removal.discovery-k8s-io-v1beta1.1-24-0-to-1-25-0",
         "nextAction": "Migrate the named EndpointSlice manifests to discovery.k8s.io/v1. Use nodeName and zone, not topology. Reassess the complete target apply set. Validate admission, CRDs, stored objects, runtime clients, and API-server configuration separately.",
@@ -13386,13 +13386,13 @@
         },
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:54:28Z",
+          "derivedAt": "2026-12-07T20:42:30Z",
           "extractor": {
-            "codeDigest": "sha256:7b94e1ed652afa63355671bd20e6f131da603822aa53cf8f45cf2790a00955e6",
+            "codeDigest": "sha256:6fa8b4d7bf3df4a4cda88efcc21dea34451b23cd22e07b434ef176e253c6a718",
             "id": "k8s.served-api-removal",
             "version": "1.3.0"
           },
-          "reviewedAt": "2026-10-17T06:54:28Z",
+          "reviewedAt": "2026-12-07T20:42:30Z",
           "sources": [
             {
               "contentDigest": "sha256:0d9c50c313d3277ca3a9d379d1585d36f059d78534e89d164e72375d3f3c93e7",
@@ -13420,7 +13420,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-08T06:54:28Z"
+          "validUntil": "2027-03-07T20:42:30Z"
         },
         "id": "kubernetes.served-api-removal.events-k8s-io-v1beta1.1-24-0-to-1-25-0",
         "nextAction": "Migrate the named Event manifests to events.k8s.io/v1. involvedObject is now regarding. Reassess the complete target apply set. Validate admission, CRDs, stored objects, runtime clients, and API-server configuration separately.",
@@ -14093,13 +14093,13 @@
         },
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:54:28Z",
+          "derivedAt": "2026-12-07T20:42:30Z",
           "extractor": {
-            "codeDigest": "sha256:7b94e1ed652afa63355671bd20e6f131da603822aa53cf8f45cf2790a00955e6",
+            "codeDigest": "sha256:6fa8b4d7bf3df4a4cda88efcc21dea34451b23cd22e07b434ef176e253c6a718",
             "id": "k8s.served-api-removal",
             "version": "1.3.0"
           },
-          "reviewedAt": "2026-10-17T06:54:28Z",
+          "reviewedAt": "2026-12-07T20:42:30Z",
           "sources": [
             {
               "contentDigest": "sha256:f22d0fb0d76000167072255bbb59015251cc853bd33d23b9f37fc90236afb600",
@@ -14127,7 +14127,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-08T06:54:28Z"
+          "validUntil": "2027-03-07T20:42:30Z"
         },
         "id": "kubernetes.served-api-removal.networking-k8s-io-v1beta1.1-36-0-to-1-37-0",
         "nextAction": "Migrate the named IPAddress or ServiceCIDR manifests to networking.k8s.io/v1. Reassess the complete target apply set. Validate admission, CRDs, stored objects, runtime clients, and API-server configuration separately.",
@@ -14194,13 +14194,13 @@
         },
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:54:28Z",
+          "derivedAt": "2026-12-07T20:42:30Z",
           "extractor": {
-            "codeDigest": "sha256:7b94e1ed652afa63355671bd20e6f131da603822aa53cf8f45cf2790a00955e6",
+            "codeDigest": "sha256:6fa8b4d7bf3df4a4cda88efcc21dea34451b23cd22e07b434ef176e253c6a718",
             "id": "k8s.served-api-removal",
             "version": "1.3.0"
           },
-          "reviewedAt": "2026-10-17T06:54:28Z",
+          "reviewedAt": "2026-12-07T20:42:30Z",
           "sources": [
             {
               "contentDigest": "sha256:36a1d6307d77f3f543be347266dc0dc79c505f38c4987a07af4451c322feb6ea",
@@ -14228,7 +14228,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-08T06:54:28Z"
+          "validUntil": "2027-03-07T20:42:30Z"
         },
         "id": "kubernetes.served-api-removal.node-k8s-io-v1beta1.1-24-0-to-1-25-0",
         "nextAction": "Migrate the named RuntimeClass manifests to node.k8s.io/v1. Reassess the complete target apply set. Validate admission, CRDs, stored objects, runtime clients, and API-server configuration separately.",
@@ -14800,13 +14800,13 @@
         },
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:54:28Z",
+          "derivedAt": "2026-12-07T20:42:30Z",
           "extractor": {
-            "codeDigest": "sha256:7b94e1ed652afa63355671bd20e6f131da603822aa53cf8f45cf2790a00955e6",
+            "codeDigest": "sha256:6fa8b4d7bf3df4a4cda88efcc21dea34451b23cd22e07b434ef176e253c6a718",
             "id": "k8s.served-api-removal",
             "version": "1.3.0"
           },
-          "reviewedAt": "2026-10-17T06:54:28Z",
+          "reviewedAt": "2026-12-07T20:42:30Z",
           "sources": [
             {
               "contentDigest": "sha256:d7cafe52fd328e90e3379c8211f52479df544b6b52950ab9cadefa468145a97f",
@@ -14834,7 +14834,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-08T06:54:28Z"
+          "validUntil": "2027-03-07T20:42:30Z"
         },
         "id": "kubernetes.served-api-removal.storage-k8s-io-v1beta1.1-26-0-to-1-27-0",
         "nextAction": "Migrate the named CSIStorageCapacity manifests to storage.k8s.io/v1. Reassess the complete target apply set. Validate admission, CRDs, stored objects, runtime clients, and API-server configuration separately.",
