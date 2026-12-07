@@ -14,7 +14,6 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/extract/crdbatchids"
 	"github.com/prufyx/prufyx/cli/internal/intake"
-	"github.com/prufyx/prufyx/cli/internal/lineattest"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
 
@@ -60,7 +59,7 @@ type crdKnowledge struct {
 }
 
 // withoutBatch is knowledge without the custom-resource batch crdbatchids
-// states: its rules, their claims and its line attestations are left out,
+// states: its rules and their claims are left out,
 // so that the test-only Strimzi rules here are the only custom-resource
 // rules, as they were before the batch shipped. While the shipped pack does
 // not hold the batch it is the knowledge unchanged. The shipped batch is
@@ -104,17 +103,6 @@ func (k withoutBatch) Evaluate(policy cncfcheck.TrustPolicy, project string, fac
 	}
 	evaluation.Claims = claims
 	return evaluation, nil
-}
-
-func (k withoutBatch) AttestationsFor(component, line, family string, now time.Time) []lineattest.Status {
-	if family == crdbatchids.FactFamily && crdbatchids.Shipped() {
-		for _, l := range crdbatchids.Lines() {
-			if l.Component == component && l.Line == line {
-				return nil
-			}
-		}
-	}
-	return k.Knowledge.AttestationsFor(component, line, family, now)
 }
 
 // crdBaseKnowledge is the test knowledge without the shipped batch.

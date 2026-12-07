@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Package crdbatchids names, for tests only, the second batch of mechanical
-// custom-resource version-removal rules (crd.version-removal extractors) and
-// the line attestations that come with it: 13 rules for Crossplane, Kyverno
-// and Strimzi, and five quiet Strimzi lines. The shipped pack holds
-// the whole batch or none of it; other custom-resource version-removal rules
-// (the factory's mechanical ones) may sit beside it. Tests whose
-// expectations depend on the batch (rule counts, claim counts, route
-// outcomes) state both cases through this package, so that they pass before
-// and after the data change and stay exact in each. The package
-// is a leaf (it imports nothing of this module) so that any package's tests
-// can use it. No production code imports it.
+// custom-resource version-removal rules (crd.version-removal extractors):
+// 13 rules for Crossplane, Kyverno and Strimzi. The shipped pack holds all
+// of the batch's rules or none of them; other custom-resource version-removal
+// rules (the factory's mechanical ones) may sit beside them. The batch also
+// came with five quiet Strimzi line attestations. Those are withdrawn
+// (WithdrawnLines): the current extractor no longer supports them, so a pack
+// that carries one is refused, and an upgrade to such a line is UNKNOWN, never
+// PASS. Attesting one of them again means removing it from that list in the
+// same change. Tests whose expectations depend on the batch (rule counts,
+// claim counts, route outcomes) state both cases through this package, so
+// that they pass before and after the data change and stay exact in each. The
+// package is a leaf (it imports nothing of this module) so that any package's
+// tests can use it. No production code imports it.
 package crdbatchids
 
 import (
@@ -62,14 +65,15 @@ var rules = []Rule{
 	{"strimzi.crd-version-removal.strimzipodsets-core-strimzi-io.0-51-0-to-1-0-0", "strimzi", "pkg:github/strimzi/strimzi-kafka-operator", "0.51.0", "1.0.0", []string{"core.strimzi.io/v1beta2/StrimziPodSet"}},
 }
 
-// Line is one line attestation of the family: the batch's are quiet (no
-// rule) lines of the custom-resource version family.
+// Line names one line attestation of the family by component and line.
 type Line struct {
 	Component string
 	Line      string
 }
 
-var lines = []Line{
+// withdrawnLines are the batch's former quiet line attestations. The shipped
+// pack must not carry any of them.
+var withdrawnLines = []Line{
 	{"pkg:github/strimzi/strimzi-kafka-operator", "0.50"},
 	{"pkg:github/strimzi/strimzi-kafka-operator", "0.51"},
 	{"pkg:github/strimzi/strimzi-kafka-operator", "1.1"},
@@ -109,19 +113,18 @@ func ProjectRules(project string) []Rule {
 	return out
 }
 
-// Lines returns the batch's line attestations.
-func Lines() []Line { return append([]Line(nil), lines...) }
+// WithdrawnLines returns the batch's withdrawn line attestations.
+func WithdrawnLines() []Line { return append([]Line(nil), withdrawnLines...) }
 
 // ShippedLines returns every custom-resource-family line attestation the
-// shipped pack carries once the batch is shipped (the batch's, the other
-// quiet lines the pack holds and the foreign lines that list known
-// mechanical rules, whatever project they belong to),
-// ordered as the pack orders them; none before.
+// shipped pack carries once the batch is shipped (the quiet lines the pack
+// holds and the lines that list known mechanical rules, whatever project they
+// belong to), ordered by component and line; none before.
 func ShippedLines() []Line {
 	if !Shipped() {
 		return nil
 	}
-	out := append(Lines(), shippedOthers...)
+	out := append([]Line(nil), shippedOthers...)
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Component != out[j].Component {
 			return out[i].Component < out[j].Component
@@ -135,8 +138,7 @@ var (
 	shippedOnce sync.Once
 	shipped     bool
 	shippedErr  error
-	// shippedOthers are the quiet lines of the shipped pack that are not
-	// the batch's.
+	// shippedOthers are the lines of the family the shipped pack holds.
 	shippedOthers []Line
 	// shippedForeign are the ids of the custom-resource version-removal
 	// rules of the shipped pack that are not the batch's.
@@ -264,10 +266,11 @@ type subject struct {
 	To        string `json:"to"`
 }
 
-// Holds reports whether pack holds the batch (true) or none of it (false).
-// It is an error when the pack:
-//   - holds part of the batch, or a batch rule that differs from its
+// Holds reports whether pack holds the batch's rules (true) or none of them
+// (false). It is an error when the pack:
+//   - holds part of the batch's rules, or a batch rule that differs from its
 //     statement here (project, operator, subject, set condition);
+//   - holds a withdrawn line attestation of the batch (WithdrawnLines);
 //   - repeats a rule id or a line attestation of the family;
 //   - holds a custom-resource version-removal rule outside the batch that is
 //     not shaped like its project's mechanical rule;
@@ -277,7 +280,7 @@ type subject struct {
 //     the pack's own line check).
 //
 // Well-shaped foreign rules are accepted and never count as the batch. Lines
-// of the family that are not the batch's are accepted whatever project they
+// of the family that are not withdrawn are accepted whatever project they
 // belong to when they are quiet or list their known rules exactly: other
 // changes ship them (and the factory's onboarding adds more), so no list of
 // them is kept here.
@@ -286,8 +289,7 @@ func Holds(pack []byte) (bool, error) {
 	return held, err
 }
 
-// holds is Holds that also returns the pack's lines of the family that are
-// not the batch's.
+// holds is Holds that also returns the pack's lines of the family.
 func holds(pack []byte) (bool, []Line, error) {
 	var p struct {
 		Entries []struct {
@@ -353,47 +355,41 @@ func holds(pack []byte) (bool, []Line, error) {
 			return false, nil, fmt.Errorf("the pack's rule %s differs from the batch's statement of it", got.ID)
 		}
 	}
-	attested := 0
+	withdrawn := map[Line]bool{}
+	for _, l := range withdrawnLines {
+		withdrawn[l] = true
+	}
 	var others []Line
 	seen := map[Line]bool{}
 	for _, a := range p.LineAttestations {
 		if a.FactFamily != FactFamily {
 			continue
 		}
-		if l := (Line{a.Component, a.Line}); seen[l] {
+		l := Line{a.Component, a.Line}
+		if withdrawn[l] {
+			return false, nil, fmt.Errorf("the pack carries the withdrawn %s line attestation %s %s", FactFamily, a.Component, a.Line)
+		}
+		if seen[l] {
 			return false, nil, fmt.Errorf("the pack's %s line attestation %s %s is repeated", FactFamily, a.Component, a.Line)
-		} else {
-			seen[l] = true
 		}
-		inBatch := false
-		for _, l := range lines {
-			if l.Component == a.Component && l.Line == a.Line {
-				inBatch = true
-			}
-		}
-		if a.RuleIDs == nil || (inBatch && len(*a.RuleIDs) != 0) {
+		seen[l] = true
+		if a.RuleIDs == nil {
 			return false, nil, fmt.Errorf("the pack's %s line attestation %s %s is not a quiet line", FactFamily, a.Component, a.Line)
 		}
-		if !inBatch {
-			// Quiet or not, a line that is not the batch's is consistent with
-			// the pack's known mechanical rules for its component and line.
-			if err := foreignLineError(a.Component, a.Line, *a.RuleIDs, known); err != nil {
-				return false, nil, err
-			}
+		// Quiet or not, a line is consistent with the pack's known mechanical
+		// rules for its component and line.
+		if err := foreignLineError(a.Component, a.Line, *a.RuleIDs, known); err != nil {
+			return false, nil, err
 		}
-		if inBatch {
-			attested++
-		} else {
-			others = append(others, Line{a.Component, a.Line})
-		}
+		others = append(others, l)
 	}
-	switch {
-	case held == 0 && attested == 0:
+	switch held {
+	case 0:
 		return false, others, nil
-	case held == len(rules) && attested == len(lines):
+	case len(rules):
 		return true, others, nil
 	}
-	return false, nil, fmt.Errorf("the pack holds %d of the batch's %d rules and %d of its %d line attestations, want all or none", held, len(rules), attested, len(lines))
+	return false, nil, fmt.Errorf("the pack holds %d of the batch's %d rules, want all or none", held, len(rules))
 }
 
 // knownRule is what holds keeps of a mechanical rule that is not the batch's.
@@ -412,8 +408,9 @@ func lineOfRelease(version string) string {
 	return parts[0] + "." + parts[1]
 }
 
-// foreignLineError checks a line attestation of the family that is not the
-// batch's and lists rules. Such a line is accepted only when every listed
+// foreignLineError checks a line attestation of the family against the
+// mechanical rules that are not the batch's. A line that lists rules is
+// accepted only when every listed
 // rule is a known mechanical rule and the list is complete: a known
 // mechanical rule is a rule of the pack, not the batch's, whose id names its
 // own project, that is shaped as foreignRuleError requires, whose evidence
