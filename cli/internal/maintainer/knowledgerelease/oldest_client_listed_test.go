@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -23,8 +24,138 @@ import (
 // oldest supported client (the commit in cli/knowledge/oldest-supported-client.txt,
 // for example from `git archive`). The test builds that client with the release
 // version stamp and runs it against signed packages; it is an integration test
-// (it compiles two more programs) and is skipped when the variable is unset.
+// (it compiles three programs) and is skipped when the variable is unset. The
+// tree is only read: the control helper is built in a temporary copy.
 const pinnedClientSourceEnv = "PRUFYX_PINNED_CLIENT_SRC"
+
+// evidenceHorizon is where shiftEvidence puts the earliest evidence end of a
+// fixture pack: after the test clock by more than any lifetime a release or
+// a verify applies, inside the 90 day review window both engines enforce.
+const evidenceHorizon = 30 * 24 * time.Hour
+
+var evidenceTimeRE = regexp.MustCompile(`"(reviewedAt|validUntil|derivedAt)":(\s*)"([^"]*)"`)
+
+func evidenceTime(t *testing.T, raw []byte) time.Time {
+	t.Helper()
+	at, err := time.Parse(time.RFC3339, string(raw))
+	if err != nil || at.Location() != time.UTC || at.Format(time.RFC3339) != string(raw) {
+		t.Fatalf("evidence time %q is not canonical UTC RFC 3339: %v", raw, err)
+	}
+	return at
+}
+
+// shiftEvidence moves every evidence time of a rule pack (reviewedAt,
+// validUntil, derivedAt) by one offset, so that the earliest validUntil is
+// now+evidenceHorizon. One offset keeps every window length and the order of
+// all times, so every check on review windows holds as before; the bytes
+// outside the times are unchanged. The fixture then never expires with the
+// wall clock: its windows follow the test clock.
+func shiftEvidence(t *testing.T, pack []byte, now time.Time) []byte {
+	t.Helper()
+	var earliest time.Time
+	for _, m := range evidenceTimeRE.FindAllSubmatch(pack, -1) {
+		if at := evidenceTime(t, m[3]); string(m[1]) == "validUntil" && (earliest.IsZero() || at.Before(earliest)) {
+			earliest = at
+		}
+	}
+	if earliest.IsZero() {
+		t.Fatal("the pack has no validUntil: the shift would be vacuous")
+	}
+	offset := now.UTC().Truncate(time.Second).Add(evidenceHorizon).Sub(earliest)
+	return evidenceTimeRE.ReplaceAllFunc(pack, func(match []byte) []byte {
+		m := evidenceTimeRE.FindSubmatch(match)
+		return []byte(`"` + string(m[1]) + `":` + string(m[2]) + `"` + evidenceTime(t, m[3]).Add(offset).Format(time.RFC3339) + `"`)
+	})
+}
+
+// withListedPackAt is withListedPack over listedPack with its evidence times
+// shifted to the test clock now.
+func withListedPackAt(t *testing.T, now time.Time, edit func(index cncfcheck.ExternalTarget) cncfcheck.ExternalTarget) {
+	t.Helper()
+	pack := shiftEvidence(t, listedPack(t), now)
+	original := buildPinned
+	t.Cleanup(func() { buildPinned = original })
+	buildPinned = func(revision string, _ []byte, oldest string) (cncfcheck.ExternalTarget, []cncfcheck.ExternalTarget, int, error) {
+		index, targets, n, err := cncfcheck.BuildExternalTargetsFromPackPinned(pack, revision, oldest)
+		if err == nil && edit != nil {
+			index = edit(index)
+		}
+		return index, targets, n, err
+	}
+}
+
+// pinnedControlMain is written into a temporary copy of the pinned source
+// tree as cmd/pinned-control, inside the pinned module, so it may import the
+// pinned internal packages. It runs the pinned tree's own release code
+// (knowledgerelease.Run, which builds the targets with cncfcheck and signs
+// them with knowledgesign and knowledgepublish) at an injected clock: the
+// pinned release command reads the wall clock and has no clock option.
+const pinnedControlMain = `// SPDX-License-Identifier: AGPL-3.0-only
+
+// Command pinned-control is a test helper. It signs this tree's embedded
+// knowledge as a first cncf-projects release at the clock it is given.
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/prufyx/prufyx/cli/internal/maintainer/knowledgerelease"
+)
+
+func main() {
+	var o knowledgerelease.Options
+	now := flag.String("now", "", "release clock, UTC RFC 3339")
+	flag.StringVar(&o.Revision, "revision", "", "knowledge revision")
+	flag.StringVar(&o.Root, "root", "", "signed root")
+	flag.StringVar(&o.RootDigest, "root-digest", "", "root digest")
+	flag.StringVar(&o.TargetsKey, "targets-key", "", "targets role key")
+	flag.StringVar(&o.SnapshotKey, "snapshot-key", "", "snapshot role key")
+	flag.StringVar(&o.TimestampKey, "timestamp-key", "", "timestamp role key")
+	flag.StringVar(&o.PassphraseFile, "passphrase-file", "", "key passphrase file")
+	flag.StringVar(&o.OutputDir, "output-dir", "", "new output directory")
+	flag.Parse()
+	at, err := time.Parse(time.RFC3339, *now)
+	if err != nil || flag.NArg() != 0 {
+		fmt.Fprintln(os.Stderr, "pinned-control: bad arguments")
+		os.Exit(2)
+	}
+	o.Profile, o.FirstRelease, o.Version, o.Now = knowledgerelease.ProfileCNCFProjects, true, 1, at
+	if _, err := knowledgerelease.Run(o); err != nil {
+		fmt.Fprintln(os.Stderr, "pinned-control:", err)
+		os.Exit(1)
+	}
+}
+`
+
+// buildPinnedControl copies the pinned cli module into a temporary
+// directory, shifts its embedded rule pack to the test clock now, adds the
+// control helper and builds it. The pinned source tree is never written.
+func buildPinnedControl(t *testing.T, pinCLI, version, out string, now time.Time) {
+	t.Helper()
+	copyCLI := filepath.Join(t.TempDir(), "cli")
+	if err := os.CopyFS(copyCLI, os.DirFS(pinCLI)); err != nil {
+		t.Fatalf("copy the pinned source: %v", err)
+	}
+	rules := filepath.Join("internal", "cncfcheck", "data", "rules.json")
+	raw, err := os.ReadFile(filepath.Join(pinCLI, rules))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(copyCLI, rules), shiftEvidence(t, raw, now), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	helper := filepath.Join(copyCLI, "cmd", "pinned-control")
+	if err := os.Mkdir(helper, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(helper, "main.go"), []byte(pinnedControlMain), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	buildClient(t, copyCLI, "pinned-control", version, out)
+}
 
 func pinFileVersion(t *testing.T) string {
 	t.Helper()
@@ -87,9 +218,22 @@ func runVerify(t *testing.T, client, tarPath string, o Options, revision string)
 // the same root:
 //   - a package that carries the listed family and names the floor: exit 15,
 //     "too new", never an integrity failure (exit 3);
-//   - the control, a package the pinned client's own release tool built
-//     without the family: exit 0;
+//   - the control, a package without the family built and signed by the
+//     pinned engine's own release code: exit 0 with VERIFIED;
 //   - the same family package read by a client at the floor: exit 0.
+//
+// The control proves the harness (root, keys, revision and digest
+// assertions, package layout) is one the pinned client accepts, so its exit
+// 15 on the family package is caused by that package's content. It is built
+// by the pinned release code, not this tree's: the pinned client admits only
+// an index made for its own engine capability, which no package of this tree
+// matches. It no longer runs the pinned release command: that command packs
+// the pinned embedded knowledge as it is and reads the wall clock, so it
+// fails for good once that knowledge's evidence has expired. Instead a helper
+// built in a temporary copy of the pinned tree runs the same release code
+// over the pinned knowledge with every evidence time moved by one offset to
+// the test clock (shiftEvidence). The family packages get the same shift, so
+// no package of this test expires with this tree's or the pinned data.
 //
 // It also records what the pinned client does with a family package that does
 // not name the floor (the defect the floor closes): a refusal for another cause (engine capability) at best.
@@ -103,30 +247,34 @@ func TestOldestClientRefusesListedFamilyTooNew(t *testing.T) {
 		t.Fatalf("%s=%s holds no cli/go.mod: %v", pinnedClientSourceEnv, src, err)
 	}
 	pinVersion := pinFileVersion(t)
+	// The pinned client checks role expiry against the wall clock, so the
+	// test clock is the wall clock; every evidence window follows it.
+	now := time.Now().UTC().Truncate(time.Second)
 	bin := t.TempDir()
-	pinned, pinnedMaintainer, floorClient := filepath.Join(bin, "pinned"), filepath.Join(bin, "pinned-maintainer"), filepath.Join(bin, "at-floor")
+	pinned, pinnedControl, floorClient := filepath.Join(bin, "pinned"), filepath.Join(bin, "pinned-control"), filepath.Join(bin, "at-floor")
 	buildClient(t, pinCLI, "prufyx-community", pinVersion, pinned)
-	buildClient(t, pinCLI, "prufyx-maintainer", pinVersion, pinnedMaintainer)
+	buildPinnedControl(t, pinCLI, pinVersion, pinnedControl, now)
 	buildClient(t, filepath.Join("..", "..", ".."), "prufyx-community", cncfcheck.ListedFamilyFloor, floorClient)
 
 	// The family package: signed by this tree's release with the pin at the floor.
-	withListedPack(t, nil)
+	withListedPackAt(t, now, nil)
 	o := projectsFixture(t)
-	o.Now = time.Now().UTC().Truncate(time.Second)
+	o.Now = now
 	o.OldestClient = cncfcheck.ListedFamilyFloor
 	if _, err := Run(o); err != nil {
 		t.Fatal(err)
 	}
 	familyTar := filepath.Join(o.OutputDir, "cncf-projects-"+o.Revision+".tar")
 
-	// The control: the pinned client's own release tool, same keys and root.
+	// The control: the pinned engine's own release code over the pinned
+	// knowledge shifted to the test clock, same revision, keys and root.
 	control := filepath.Join(filepath.Dir(o.OutputDir), "control")
-	cmd := exec.Command(pinnedMaintainer, "knowledge-publish", "release", "--profile", "cncf-projects", "--first-release",
-		"--revision", o.Revision, "--version", "1", "--root", o.Root, "--root-digest", o.RootDigest,
-		"--targets-key", o.TargetsKey, "--snapshot-key", o.SnapshotKey, "--timestamp-key", o.TimestampKey,
-		"--passphrase-file", o.PassphraseFile, "--output-dir", control)
+	cmd := exec.Command(pinnedControl, "-now", now.Format(time.RFC3339),
+		"-revision", o.Revision, "-root", o.Root, "-root-digest", o.RootDigest,
+		"-targets-key", o.TargetsKey, "-snapshot-key", o.SnapshotKey, "-timestamp-key", o.TimestampKey,
+		"-passphrase-file", o.PassphraseFile, "-output-dir", control)
 	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("the pinned client's release tool: %v\n%s", err, output)
+		t.Fatalf("the pinned release code: %v\n%s", err, output)
 	}
 	controlTar := filepath.Join(control, "cncf-projects-"+o.Revision+".tar")
 
@@ -156,7 +304,7 @@ func TestOldestClientRefusesListedFamilyTooNew(t *testing.T) {
 		index.Bytes = bytes.Replace(index.Bytes, member, nil, 1)
 		return index
 	}
-	withListedPack(t, dropFloor)
+	withListedPackAt(t, now, dropFloor)
 	bare := projectsFixture(t)
 	bare.Now = o.Now
 	bare.OldestClient = cncfcheck.ListedFamilyFloor
