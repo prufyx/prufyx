@@ -280,38 +280,123 @@ func TestComponentInScopeWithoutAnAttestationStaysUnknown(t *testing.T) {
 	}
 }
 
+// evidenceWindow is a fixed, test-only review window for one project's rules.
+type evidenceWindow struct{ reviewedAt, validUntil time.Time }
+
+// redatedCorpus returns the embedded corpus with the review window of every
+// rule of the named projects replaced by a fixed one, together with the
+// embedded attestation bound to the resulting rule set. Nothing but those two
+// evidence dates changes, so renewing a production rule cannot move the
+// instants a test evaluates at.
+func redatedCorpus(t *testing.T, windows map[string]evidenceWindow) (bundle, []byte) {
+	t.Helper()
+	b := testBundle(t)
+	object := func(raw []byte) map[string]json.RawMessage {
+		var out map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &out); err != nil || out == nil {
+			t.Fatalf("decode rule object: %v", err)
+		}
+		return out
+	}
+	encode := func(value any) json.RawMessage {
+		raw, err := json.Marshal(value)
+		if err != nil {
+			t.Fatalf("encode rule object: %v", err)
+		}
+		return raw
+	}
+	entries := append(b.pack.Entries[:0:0], b.pack.Entries...)
+	redated := map[string]int{}
+	for index := range entries {
+		window, ok := windows[entries[index].Project]
+		if !ok {
+			continue
+		}
+		rule := object(entries[index].Rule)
+		evidence := object(rule["evidence"])
+		evidence["reviewedAt"] = encode(window.reviewedAt.Format(time.RFC3339))
+		evidence["validUntil"] = encode(window.validUntil.Format(time.RFC3339))
+		rule["evidence"] = encode(evidence)
+		entries[index].Rule = encode(rule)
+		redated[entries[index].Project]++
+	}
+	for project := range windows {
+		if redated[project] == 0 {
+			t.Fatalf("no %s rule to re-date", project)
+		}
+	}
+	b.pack.Entries = entries
+	digest, err := b.unfilteredRuleSetDigest()
+	if err != nil {
+		t.Fatalf("digest of the re-dated corpus: %v", err)
+	}
+	return b, reattest(t, func(a *Attestation) { a.RuleSetDigest = digest })
+}
+
 // TestExpiredRuleDoesNotPoisonAnUnrelatedComponent is the property scope.go:24
-// warns about, exercised against the real corpus at a real expiry boundary.
+// warns about, exercised against the real corpus at a fixed expiry boundary.
 //
-// The clock is one hour after the earliest end of the loki rules, so a loki
-// rule has expired; the premise that the mariadb-operator rule the pair
-// uses is still in force is checked below, not assumed. A completeness
-// verdict for mariadb-operator must survive that: applicability rests on
-// declared versions and declared fact values, never on another rule's
+// The review windows of the loki and mariadb-operator rules are fixed by the
+// test, and the clock is one hour after the loki window ends: both loki rules
+// have expired while the mariadb-operator rules are still in force. A
+// completeness verdict for mariadb-operator must survive that: applicability
+// rests on declared versions and declared fact values, never on another rule's
 // evidence freshness.
 func TestExpiredRuleDoesNotPoisonAnUnrelatedComponent(t *testing.T) {
-	b := testBundle(t)
-	now := testclock.AfterProjectFirstExpiry("loki")
-	if _, until := testclock.RuleEvidence("mariadb-operator.upgrade-26-6.requires-dataplane-prerequisite"); !now.Before(mustTime(t, until)) {
-		t.Fatalf("no instant has a loki rule expired and the operator rule in force: %s, rule ends %s", now.Format(time.RFC3339), until)
+	reviewedAt := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	lokiUntil := time.Date(2026, time.February, 1, 0, 0, 0, 0, time.UTC)
+	operatorUntil := time.Date(2026, time.April, 1, 0, 0, 0, 0, time.UTC)
+	b, attestation := redatedCorpus(t, map[string]evidenceWindow{
+		"loki":             {reviewedAt, lokiUntil},
+		"mariadb-operator": {reviewedAt, operatorUntil},
+	})
+	now := lokiUntil.Add(time.Hour)
+
+	// The embedded attestation does not carry over to the re-dated rules.
+	if _, err := assessScopeWith(b, embeddedAttestation(t), lokiInput(t), now); !errors.Is(err, ErrIntegrity) {
+		t.Fatalf("embedded attestation accepted over a re-dated corpus: %v", err)
+	}
+
+	// Before the boundary the same loki input resolves, so what changes below
+	// is the expiry alone.
+	fresh, err := assessScopeWith(b, attestation, lokiInput(t), lokiUntil.Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fresh.Assessment != constraintengine.AssessmentScopeCompletePass {
+		t.Fatalf("loki assessment=%q before expiry, want SCOPE_COMPLETE_PASS: %+v", fresh.Assessment, fresh.Check.ScopeCompleteness)
 	}
 
 	// Confirm the premise rather than assuming it: loki's rules really are
 	// stale at this instant, and they really are in the same corpus.
-	stale, err := assessScopeWith(b, embeddedAttestation(t), lokiInput(t), now)
+	stale, err := assessScopeWith(b, attestation, lokiInput(t), now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if stale.Assessment != constraintengine.AssessmentUnknown {
 		t.Fatalf("loki assessment=%q at an expired instant, want UNKNOWN", stale.Assessment)
 	}
+	staleRules := map[string]bool{}
 	for _, skipped := range stale.Check.ScopeCompleteness.Components[0].NotEvaluated {
-		if skipped.RuleID == "loki.compactor-shared-store.2-9-to-3-0" && skipped.ReasonCode != "RULE_EVIDENCE_STALE" {
+		if skipped.ReasonCode != "RULE_EVIDENCE_STALE" {
 			t.Fatalf("expected a stale loki rule, got %+v", skipped)
 		}
+		staleRules[skipped.RuleID] = true
+	}
+	if len(staleRules) != 2 || !staleRules["loki.compactor-shared-store.2-9-to-3-0"] || !staleRules["loki.structured-metadata-tsdb-v13.2-9-8-to-3-0-0"] {
+		t.Fatalf("stale loki rules=%v, want both", staleRules)
 	}
 
-	report, err := assessScopeWith(b, embeddedAttestation(t), operatorInput(t), now)
+	// The operator rules expire too once their own window ends.
+	expired, err := assessScopeWith(b, attestation, operatorInput(t), operatorUntil.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if expired.Assessment != constraintengine.AssessmentUnknown {
+		t.Fatalf("operator assessment=%q after its own expiry, want UNKNOWN", expired.Assessment)
+	}
+
+	report, err := assessScopeWith(b, attestation, operatorInput(t), now)
 	if err != nil {
 		t.Fatal(err)
 	}
