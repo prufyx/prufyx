@@ -69,15 +69,15 @@ func TestRunnerArchitectureAndRuntimeAreBounded(t *testing.T) {
 // top and in the metadata, and so is a member named twice.
 func TestSeedRefusesCaseVariantMembers(t *testing.T) {
 	for name, object := range map[string]string{
-		"Kind after kind":           `{"apiVersion":"v1","kind":"Secret","Kind":"ConfigMap","metadata":{"name":"x"}}`,
-		"KIND before kind":          `{"apiVersion":"v1","KIND":"Secret","kind":"ConfigMap","metadata":{"name":"x"}}`,
-		"apiversion":                `{"apiVersion":"v1","apiversion":"v2","kind":"ConfigMap","metadata":{"name":"x"}}`,
-		"Metadata":                  `{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"x"},"Metadata":{"name":"y"}}`,
-		"After":                     `{"apiVersion":"v1","kind":"ConfigMap","After":true,"metadata":{"name":"x"}}`,
-		"Name in metadata":          `{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"x","Name":"y"}}`,
-		"Namespace in metadata":     `{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"x","namespace":"a","NameSpace":"b"}}`,
-		"kind with a Kelvin sign":   "{\"apiVersion\":\"v1\",\"kind\":\"Secret\",\"\u212aind\":\"ConfigMap\",\"metadata\":{\"name\":\"x\"}}",
-		"kind named twice":          `{"apiVersion":"v1","kind":"Secret","kind":"ConfigMap","metadata":{"name":"x"}}`,
+		"Kind after kind":              `{"apiVersion":"v1","kind":"Secret","Kind":"ConfigMap","metadata":{"name":"x"}}`,
+		"KIND before kind":             `{"apiVersion":"v1","KIND":"Secret","kind":"ConfigMap","metadata":{"name":"x"}}`,
+		"apiversion":                   `{"apiVersion":"v1","apiversion":"v2","kind":"ConfigMap","metadata":{"name":"x"}}`,
+		"Metadata":                     `{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"x"},"Metadata":{"name":"y"}}`,
+		"After":                        `{"apiVersion":"v1","kind":"ConfigMap","After":true,"metadata":{"name":"x"}}`,
+		"Name in metadata":             `{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"x","Name":"y"}}`,
+		"Namespace in metadata":        `{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"x","namespace":"a","NameSpace":"b"}}`,
+		"kind with a Kelvin sign":      "{\"apiVersion\":\"v1\",\"kind\":\"Secret\",\"\u212aind\":\"ConfigMap\",\"metadata\":{\"name\":\"x\"}}",
+		"kind named twice":             `{"apiVersion":"v1","kind":"Secret","kind":"ConfigMap","metadata":{"name":"x"}}`,
 		"name named twice in metadata": `{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"x","name":"y"}}`,
 	} {
 		c := hopClaim("example.hop", ExpectHopReady, "")
