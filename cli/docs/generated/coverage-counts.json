@@ -2,12 +2,12 @@
   "schema": "prufyx.io/coverage-readme-counts/v2",
   "report": {
     "schema": "prufyx.io/coverage-report/v1",
-    "now": "2026-12-07T21:08:26Z",
+    "now": "2026-12-08T12:32:16Z",
     "window": 6,
     "pack": {
       "revision": "cncf-2026-09-13.8",
       "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:f789c1e655bf9ef26736d99fdb031ef9d2c354f03d99b5b373c9f0aee6fac70e"
+      "digest": "sha256:897d9f153013073d7eb45fd141dd031e4b3d400523b3caefa06081bf6484bd3f"
     },
     "lines": {
       "capturedOn": "2026-10-31",
@@ -19,10 +19,10 @@
       "entries": 9,
       "clockOn": "2026-11-10"
     },
-    "clockAttestedAt": "2026-12-07T21:08:26Z",
-    "packProjectsCovered": 71,
+    "clockAttestedAt": "2026-12-08T12:32:16Z",
+    "packProjectsCovered": 72,
     "crdVersionProjects": 87,
-    "crdPublishedProjects": 35,
+    "crdPublishedProjects": 36,
     "fleet": {
       "projects": 79,
       "pairs": 395,
@@ -5841,7 +5841,9 @@
         "expiring14d": 0
       }
     ],
-    "projectsWithoutLines": [],
+    "projectsWithoutLines": [
+      "kubevela"
+    ],
     "expiringProjects": [],
     "v2": {
       "tiersVerified": false,
@@ -5921,13 +5923,13 @@
     }
   },
   "inventoryCounts": {
-    "cncfRuleProjects": 53,
-    "cncfSourceRules": 260,
+    "cncfRuleProjects": 54,
+    "cncfSourceRules": 264,
     "cncfSourceRulesWithdrawn": 8,
     "communityProjectRuleProjects": 10,
     "communityProjectSourceRules": 51,
-    "executableProjects": 67,
-    "selectedSourceOnlyProjects": 12,
+    "executableProjects": 68,
+    "selectedSourceOnlyProjects": 11,
     "selectedSourceProjects": 58
   },
   "forms": {
@@ -6999,5 +7001,5 @@
       "g": 44
     }
   },
-  "readmeBlockSha256": "08b8fe235e2c10540bde871e83855a5f4e455808ce81334135b425a385d21441"
+  "readmeBlockSha256": "a9180ecd950c6049e3d5ccd73f2b98ddddd6b979a22e7911c10237809988bd39"
 }
