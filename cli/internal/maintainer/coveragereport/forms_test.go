@@ -162,7 +162,7 @@ func TestReadmeBlockHasNoSummedTotal(t *testing.T) {
 	if rows != 3 {
 		t.Errorf("%d table rows, want one per project (3)", rows)
 	}
-	for _, want := range []string{"<details>", "</details>", "A/B decided, then k8s served-API, then S, then L, then G", "Only A/B is called decided", "never PASS"} {
+	for _, want := range []string{"<details>", "</details>", "A/B decided, then k8s served-API, then S, then L, then U, then G", "Only A/B is called decided", "never PASS"} {
 		if !strings.Contains(block, want) {
 			t.Errorf("block lacks %q", want)
 		}

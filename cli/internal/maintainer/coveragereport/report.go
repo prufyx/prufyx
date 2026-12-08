@@ -54,7 +54,14 @@ type Input struct {
 	// adds the completeness members and ignores Window, which must be 0.
 	All bool
 	// Declared is the declared-unknown file; nil means the embedded one.
+	// Both windows read it with the same decoder and the same rule.
 	Declared []byte
+	// ProjectClass is the project-class table, the machine source of a
+	// no-family declaration; nil means the embedded one.
+	ProjectClass []byte
+	// Cohort is the fixed-cohort file; nil means the embedded one. It
+	// applies only to the snapshot whose digest it names.
+	Cohort []byte
 	// CRDVersionProjects is copied into the report when set (see
 	// CRDProjectCount); zero leaves the member out.
 	CRDVersionProjects int
@@ -100,6 +107,10 @@ type Pair struct {
 	// stays G, never a pass; no scan reads it yet.
 	// Its Status is G: it is not counted in A, B or S.
 	Changelog bool `json:"changelog,omitempty"`
+	// Declared marks a G pair that is declared unknown (U) by a current
+	// declaration whose public machine source verifies. The status stays G:
+	// it decides nothing and is never counted in A, B, S or L.
+	Declared *DeclaredMark `json:"declared,omitempty"`
 	// Cells and Weight are metric v2 members of the last two pairs of a
 	// tiered project; absent unless Input.V2 is set. Cells maps a v2 family
 	// to attested, bounded or open.
@@ -118,7 +129,11 @@ type Project struct {
 	Project string `json:"project"`
 	// Catalog is "community" for a community-catalog project and absent for
 	// a CNCF one.
-	Catalog  string   `json:"catalog,omitempty"`
+	Catalog string `json:"catalog,omitempty"`
+	// Cohort is set only when the fixed cohort applies: "catalogue-only"
+	// for a cohort project outside the denominator, "expanded" for a CNCF
+	// project outside the fixed cohort. Empty for a fixed-cohort project.
+	Cohort   string   `json:"cohort,omitempty"`
 	Priority bool     `json:"priority"`
 	Window   []string `json:"window"`
 	Pairs    []Pair   `json:"pairs"`
@@ -232,8 +247,14 @@ type Report struct {
 	Priority             Totals `json:"priorityProjects"`
 	// CommunityCatalog totals the community-catalog projects apart from
 	// the fleet; it is absent when the lines snapshot lists none.
-	CommunityCatalog *Totals   `json:"communityCatalog,omitempty"`
-	Families         []Family  `json:"families"`
+	CommunityCatalog *Totals `json:"communityCatalog,omitempty"`
+	// Cohort describes the fixed cohort when it applies to the snapshot;
+	// Fleet then holds the fixed-cohort projects only. CatalogueOnly and
+	// ExpandedCohort total the projects outside it, never in the headline.
+	Cohort         *CohortInfo `json:"cohort,omitempty"`
+	CatalogueOnly  *Totals     `json:"catalogueOnly,omitempty"`
+	ExpandedCohort *Totals     `json:"expandedCohort,omitempty"`
+	Families       []Family    `json:"families"`
 	Projects         []Project `json:"projects"`
 	// WithoutLines lists projects with a valid rule or attestation but no
 	// lines in the snapshot (a community project: a current attestation).
@@ -658,20 +679,38 @@ func Compute(in Input) (Report, error) {
 		}
 	}
 
+	// The declared-unknown file and the project-class table its no-family
+	// records derive from: one decoder and one rule for every window.
+	declaredRaw := in.Declared
+	if declaredRaw == nil {
+		declaredRaw = embeddedDeclared
+	}
+	declared, err := ParseDeclared(declaredRaw)
+	if err != nil {
+		return Report{}, err
+	}
+	classRaw := in.ProjectClass
+	if classRaw == nil {
+		classRaw = embeddedProjectClass
+	}
+	classFile, err := ParseProjectClass(classRaw)
+	if err != nil {
+		return Report{}, err
+	}
+	classes := classIndex(classFile)
+	marker := newDeclMarker(now, declared.Declarations, classes)
+
 	var comp *completer
 	famCounts := map[string]*Counts{}
 	if in.All {
-		declaredRaw := in.Declared
-		if declaredRaw == nil {
-			declaredRaw = embeddedDeclared
-		}
-		declared, err := ParseDeclared(declaredRaw)
-		if err != nil {
-			return Report{}, err
-		}
 		report.LinesSnapshot = snapshotInfo(report.Lines.Digest, linesFile.CapturedOn, now)
 		report.Declared = &DeclaredInfo{Digest: digestOf(declaredRaw), Records: len(declared.Declarations)}
-		comp = newCompleter(now, atts, byID, declared.Declarations, linesFile.CapturedOn)
+		for _, d := range declared.Declarations {
+			if !d.sourceVerified(classes) {
+				report.Declared.Unverified++
+			}
+		}
+		comp = newCompleter(now, atts, byID, declared.Declarations, linesFile.CapturedOn, classes)
 		comp.capturedBy = addedOn
 	}
 
@@ -737,6 +776,23 @@ func Compute(in Input) (Report, error) {
 	}
 	sort.Strings(slugs)
 
+	// The fixed cohort, when it names this snapshot.
+	cohortRaw := in.Cohort
+	if cohortRaw == nil {
+		cohortRaw = embeddedCohort
+	}
+	cncfSlugs := map[string]bool{}
+	for _, slug := range slugs {
+		if !in.Catalog.Community(slug) {
+			cncfSlugs[slug] = true
+		}
+	}
+	cohortOf, cohortInfo, err := cohortGroups(cohortRaw, report.Lines.Digest, cncfSlugs)
+	if err != nil {
+		return Report{}, err
+	}
+	report.Cohort = cohortInfo
+
 	familyA := map[string]int{}
 	familyB := map[string]int{}
 	for _, slug := range slugs {
@@ -754,7 +810,12 @@ func Compute(in Input) (Report, error) {
 		community := in.Catalog.Community(slug)
 		if community {
 			row.Catalog = CatalogCommunity
+		} else if cohortOf != nil {
+			row.Cohort = cohortOf[slug]
 		}
+		// A fleet member is a CNCF project inside the fixed cohort (every
+		// CNCF project when no cohort applies).
+		fleetMember := !community && row.Cohort == ""
 		inWindow := map[string]bool{}
 		for _, l := range lines {
 			inWindow[l] = true
@@ -776,6 +837,11 @@ func Compute(in Input) (Report, error) {
 		row.Expiring += expiringAtt[slug]
 		for i := 0; i+1 < len(lines); i++ {
 			pair := classify(slug, lines[i], lines[i+1], byProject[slug], attsByProject[slug], byID, pl.Releases)
+			// U sits below every evidence state: only a G pair that nothing
+			// lists can be declared unknown.
+			if pair.Status == StatusG && !pair.Changelog {
+				pair.Declared = marker.mark(slug, lines[i], lines[i+1])
+			}
 			row.Pairs = append(row.Pairs, pair)
 			if _, member := in.ChangelogTargetComponents[slug]; member && !community {
 				if mixed[in.ChangelogTargetComponents[slug]] {
@@ -785,7 +851,7 @@ func Compute(in Input) (Report, error) {
 					report.changelog.addPair(pair, changelogGapReason(in.ChangelogTargetComponents[slug], lines[i], lines[i+1], atts, now, byID, pl.Releases, mixed))
 				}
 			}
-			if form, ferr := FormOf(pair); !community && ferr == nil && form == "ab" {
+			if form, ferr := FormOf(pair); fleetMember && ferr == nil && form == "ab" {
 				if pair.canBlock {
 					report.split.canBlock++
 				} else {
@@ -796,14 +862,14 @@ func Compute(in Input) (Report, error) {
 			case StatusA:
 				row.A++
 				for _, f := range pair.Families {
-					if !community {
+					if fleetMember {
 						familyA[f]++
 					}
 				}
 			case StatusB:
 				row.B++
 				for _, f := range pair.Families {
-					if !community {
+					if fleetMember {
 						familyB[f]++
 					}
 				}
@@ -836,6 +902,15 @@ func Compute(in Input) (Report, error) {
 		row.VCA = ratio(row.A, len(row.Pairs))
 		report.Projects = append(report.Projects, row)
 	}
+	// withPairsOf counts, per totals, the projects with at least one pair:
+	// the divisor of VCMean.
+	withPairsOf := map[*Totals]int{}
+	group := func(t **Totals) *Totals {
+		if *t == nil {
+			*t = &Totals{}
+		}
+		return *t
+	}
 	for _, p := range report.Projects {
 		add := func(t *Totals) {
 			t.Projects++
@@ -850,6 +925,7 @@ func Compute(in Input) (Report, error) {
 				t.C1++
 			}
 			if len(p.Pairs) > 0 {
+				withPairsOf[t]++
 				t.VCMean += p.VC // summed, divided below
 				if p.VC >= 0.6 {
 					t.C3++
@@ -859,11 +935,16 @@ func Compute(in Input) (Report, error) {
 				}
 			}
 		}
-		if p.Catalog == CatalogCommunity {
-			if report.CommunityCatalog == nil {
-				report.CommunityCatalog = &Totals{}
-			}
-			add(report.CommunityCatalog)
+		switch {
+		case p.Catalog == CatalogCommunity:
+			add(group(&report.CommunityCatalog))
+			continue
+		case p.Cohort == CohortCatalogueOnly:
+			add(group(&report.CatalogueOnly))
+			report.Cohort.CatalogueOnlyPairs += len(p.Pairs)
+			continue
+		case p.Cohort == CohortExpanded:
+			add(group(&report.ExpandedCohort))
 			continue
 		}
 		add(&report.Fleet)
@@ -874,28 +955,20 @@ func Compute(in Input) (Report, error) {
 			add(&report.Priority)
 		}
 	}
+	// The fixed cohort holds exactly the pairs it was counted with, in the
+	// window it was counted in; anything else is a changed denominator.
+	if report.Cohort != nil && !in.All && window == DefaultWindow && report.Fleet.Pairs+report.Cohort.CatalogueOnlyPairs != report.Cohort.Pairs {
+		return Report{}, fmt.Errorf("%w: cohort: the fixed cohort holds %d pairs in this snapshot, the cohort file %d", ErrInvalid, report.Fleet.Pairs+report.Cohort.CatalogueOnlyPairs, report.Cohort.Pairs)
+	}
 	totals := []*Totals{&report.Fleet, &report.Priority}
-	if report.CommunityCatalog != nil {
-		totals = append(totals, report.CommunityCatalog)
+	for _, t := range []*Totals{report.CommunityCatalog, report.CatalogueOnly, report.ExpandedCohort} {
+		if t != nil {
+			totals = append(totals, t)
+		}
 	}
 	for _, t := range totals {
-		withPairs := 0
-		for _, p := range report.Projects {
-			if len(p.Pairs) == 0 {
-				continue
-			}
-			switch {
-			case t == report.CommunityCatalog:
-				if p.Catalog == CatalogCommunity {
-					withPairs++
-				}
-			case p.Catalog == CatalogCommunity:
-			case t == &report.Fleet || p.Priority:
-				withPairs++
-			}
-		}
-		if withPairs > 0 {
-			t.VCMean = math.Round(t.VCMean/float64(withPairs)*10000) / 10000
+		if n := withPairsOf[t]; n > 0 {
+			t.VCMean = math.Round(t.VCMean/float64(n)*10000) / 10000
 		}
 		t.VCPairs = ratio(t.A+t.B, t.Pairs)
 		t.SPairs = ratio(t.S, t.Pairs)

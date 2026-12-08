@@ -75,6 +75,9 @@ type SnapshotInfo struct {
 type DeclaredInfo struct {
 	Digest  string `json:"digest"`
 	Records int    `json:"records"`
+	// Unverified counts the records whose public machine source does not
+	// verify (every v1 record among them): they are no statement.
+	Unverified int `json:"unverified,omitempty"`
 }
 
 const (
@@ -97,10 +100,12 @@ type completer struct {
 	// capturedBy maps an added project to its own capture date; the
 	// snapshot reasons of such a project use that date, not the pinned one.
 	capturedBy map[string]string
+	// classes resolves the source of a no-family declaration.
+	classes map[string]ProjectClassRow
 }
 
-func newCompleter(now time.Time, atts []lineattest.LineAttestation, byID map[string]*ruleRec, decls []Declaration, capturedOn string) *completer {
-	c := &completer{now: now, atts: atts, byID: byID, decls: map[declKey]Declaration{}, declsByProject: map[string][]Declaration{}}
+func newCompleter(now time.Time, atts []lineattest.LineAttestation, byID map[string]*ruleRec, decls []Declaration, capturedOn string, classes map[string]ProjectClassRow) *completer {
+	c := &completer{now: now, atts: atts, byID: byID, decls: map[declKey]Declaration{}, declsByProject: map[string][]Declaration{}, classes: classes}
 	for _, d := range decls {
 		c.decls[d.key()] = d
 		c.declsByProject[d.Project] = append(c.declsByProject[d.Project], d)
@@ -322,18 +327,28 @@ func (c *completer) evaluate(slug string, pl ProjectLines, window []string) *Com
 	return out
 }
 
-// invalidDeclarations counts the project's declarations that name a family it
-// is not registered in (or a chart-line family), or a pair that is not two
+// invalidDeclarations counts the project's declarations whose public machine
+// source does not verify (every v1 record), that name a family it is not
+// registered in (or a chart-line family), or a pair that is not two
 // consecutive lines of the snapshot. Such a declaration is ignored and makes
-// the project incomplete.
+// the project incomplete. A verified no-family declaration of a project no
+// family covers is not counted here: the project is incomplete for having
+// no family.
 func (c *completer) invalidDeclarations(slug string, pl ProjectLines, regs []registration) int {
 	n := 0
 	for _, d := range c.declsByProject[slug] {
+		if !d.sourceVerified(c.classes) {
+			n++
+			continue
+		}
 		ok := false
 		for _, r := range regs {
 			if r.family == d.Family && r.space == projectLines {
 				ok = true
 			}
+		}
+		if d.Family == "" && len(regs) == 0 {
+			ok = true
 		}
 		if ok {
 			ok = false
@@ -352,7 +367,8 @@ func (c *completer) invalidDeclarations(slug string, pl ProjectLines, regs []reg
 
 // pairState decides one pair of one family: decided by a qualifying
 // attestation, declared unknown, or undeclared. A declaration never replaces
-// an attestation; it only fills a pair that has none.
+// an attestation; it only fills a pair that has none, and only when its
+// public machine source verifies (a v1 record never does).
 func (c *completer) pairState(slug string, r registration, pl ProjectLines, from, to string) int {
 	if r.space != projectLines {
 		return stateUndeclared
@@ -360,7 +376,7 @@ func (c *completer) pairState(slug string, r registration, pl ProjectLines, from
 	if c.attested(slug, r, pl, from, to) {
 		return stateDecided
 	}
-	if d, ok := c.decls[declKey{slug, r.family, from}]; ok && sameLine(d.To, to) && d.currentAt(c.now) {
+	if d, ok := c.decls[declKey{slug, r.family, from}]; ok && sameLine(d.To, to) && d.sourceVerified(c.classes) && d.currentAt(c.now) {
 		return stateDeclared
 	}
 	return stateUndeclared
