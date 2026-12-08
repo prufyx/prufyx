@@ -1,0 +1,157 @@
+{
+  "schema": "prufyx.io/kind-val-results/v4",
+  "generatedAt": "2026-12-05T14:00:00Z",
+  "prufyx": {
+    "sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  },
+  "logDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+  "lines": [],
+  "claims": [
+    {
+      "id": "example.ready",
+      "kind": "addon-hop",
+      "outcome": "confirmed",
+      "verdict": "confirmed-by-execution",
+      "detail": "example from 1.0.0 to 2.0.0 under profile default on line 1.32: ready after the upgrade",
+      "nodeImageDigest": "sha256:4444444444444444444444444444444444444444444444444444444444444442",
+      "logDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "observed": "ready"
+    },
+    {
+      "id": "example.blocked",
+      "kind": "addon-hop",
+      "outcome": "confirmed",
+      "verdict": "confirmed-by-execution",
+      "detail": "example from 1.0.0 to 2.0.0 under profile default on line 1.32: blocked by crash-loop as claimed; deployment/example: 0 of 1 replicas ready; Deployment/example container example: CrashLoopBackOff (3 terminations) (Back-off restarting failed container)",
+      "nodeImageDigest": "sha256:4444444444444444444444444444444444444444444444444444444444444442",
+      "logDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "observed": "crash-loop"
+    },
+    {
+      "id": "example.unblocked",
+      "kind": "addon-hop",
+      "outcome": "refuted",
+      "verdict": "refuted",
+      "reason": "disagreement",
+      "detail": "example from 1.0.0 to 2.0.0 under profile default on line 1.32: ready after the upgrade; the claim says helm-rejected blocks it",
+      "nodeImageDigest": "sha256:4444444444444444444444444444444444444444444444444444444444444442",
+      "logDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "observed": "ready"
+    }
+  ],
+  "controls": [
+    {
+      "id": "control.addon-hop.apply-rejected",
+      "kind": "addon-hop",
+      "line": "1.32",
+      "expected": "true",
+      "outcome": "confirmed",
+      "ok": true,
+      "detail": "kindval-control from 0.1.0 to 0.4.0 under profile default on line 1.32: blocked by apply-rejected as claimed; server refused upgrade Deployment.kindval-control: Invalid"
+    },
+    {
+      "id": "control.addon-hop.crash-loop",
+      "kind": "addon-hop",
+      "line": "1.32",
+      "expected": "true",
+      "outcome": "confirmed",
+      "ok": true,
+      "detail": "kindval-control from 0.1.0 to 0.5.0 under profile default on line 1.32: blocked by crash-loop as claimed; Deployment/kindval-control container control: CrashLoopBackOff (3 terminations)"
+    },
+    {
+      "id": "control.addon-hop.helm-rejected",
+      "kind": "addon-hop",
+      "line": "1.32",
+      "expected": "true",
+      "outcome": "confirmed",
+      "ok": true,
+      "detail": "kindval-control from 0.1.0 to 0.3.0 under profile default on line 1.32: blocked by helm-rejected as claimed"
+    },
+    {
+      "id": "control.addon-hop.not-crash-loop",
+      "kind": "addon-hop",
+      "line": "1.32",
+      "expected": "false",
+      "outcome": "refuted",
+      "ok": true,
+      "reason": "disagreement",
+      "detail": "kindval-control from 0.1.0 to 0.9.0 under profile default on line 1.32: ready after the upgrade; the claim says crash-loop blocks it"
+    },
+    {
+      "id": "control.addon-hop.not-helm-rejected",
+      "kind": "addon-hop",
+      "line": "1.32",
+      "expected": "false",
+      "outcome": "refuted",
+      "ok": true,
+      "reason": "disagreement",
+      "detail": "kindval-control from 0.1.0 to 0.8.0 under profile default on line 1.32: ready after the upgrade; the claim says helm-rejected blocks it"
+    },
+    {
+      "id": "control.addon-hop.probe-rejected",
+      "kind": "addon-hop",
+      "line": "1.32",
+      "expected": "true",
+      "outcome": "confirmed",
+      "ok": true,
+      "detail": "kindval-control from 0.1.0 to 0.6.0 under profile default on line 1.32: blocked by probe-rejected as claimed; server refused v1 ConfigMap kindval-control-after: Invalid"
+    },
+    {
+      "id": "control.addon-hop.ready",
+      "kind": "addon-hop",
+      "line": "1.32",
+      "expected": "true",
+      "outcome": "confirmed",
+      "ok": true,
+      "detail": "kindval-control from 0.1.0 to 0.2.0 under profile default on line 1.32: ready after the upgrade"
+    },
+    {
+      "id": "control.addon-hop.webhook-unavailable",
+      "kind": "addon-hop",
+      "line": "1.32",
+      "expected": "undetermined",
+      "outcome": "undetermined",
+      "ok": true,
+      "reason": "possible-timing",
+      "detail": "kindval-control from 0.1.0 to 0.7.0 under profile default on line 1.32: refused by the server for a transient reason on one cluster, and a slow, not ready or transiently refused release is never a blocker on one run"
+    }
+  ],
+  "diffs": [],
+  "findings": [
+    {
+      "severity": "MEDIUM",
+      "id": "hop-not-blocked/example.unblocked",
+      "message": "example from 1.0.0 to 2.0.0 under profile default on line 1.32: the hop is ready, but the claim says it is blocked by helm-rejected"
+    },
+    {
+      "severity": "INFO",
+      "id": "hop-version-removed/example.blocked",
+      "message": "1.0.0 to 2.0.0: served at from and not at to: gadgets.example.io v1beta1"
+    }
+  ],
+  "totals": {
+    "claims": 3,
+    "confirmed": 2,
+    "refuted": 1,
+    "undetermined": 0,
+    "error": 0,
+    "high": 0,
+    "medium": 1,
+    "info": 1,
+    "verdicts": {
+      "confirmed-by-execution": 2,
+      "refuted": 1,
+      "undetermined": 0,
+      "error": 0
+    },
+    "controls": [
+      {
+        "kind": "addon-hop",
+        "line": "1.32",
+        "state": "ok",
+        "true": 5,
+        "false": 2
+      }
+    ]
+  }
+}

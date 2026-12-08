@@ -228,8 +228,26 @@ func TestClaimsCommandWritesControls(t *testing.T) {
 	if code := run([]string{"claims", "--lines", "1.31,1.32", "--crd", v2, "--schema", "v2", "--out", filepath.Join(dir, "again.json")}, os.Stdout, os.Stderr); code != 1 {
 		t.Fatalf("re-fed v2 claims: exit %d", code)
 	}
-	if code := run([]string{"claims", "--lines", "1.31", "--schema", "v3", "--out", filepath.Join(dir, "x.json")}, os.Stdout, os.Stderr); code != 1 {
-		t.Fatalf("--schema v3: exit %d", code)
+	// v4 is v2 plus the add-on upgrade hop claims: a run without one has
+	// the controls of its kinds only. The retired v3 draft is not written.
+	v4 := filepath.Join(dir, "v4.json")
+	if code := run([]string{"claims", "--lines", "1.31", "--schema", "v4", "--out", v4}, os.Stdout, os.Stderr); code != 0 {
+		t.Fatalf("--schema v4: exit %d", code)
+	}
+	hopFree, err := loadClaims(v4)
+	hopControls := 0
+	for _, c := range hopFree.Claims {
+		if c.Kind == KindAddonHop {
+			hopControls++
+		}
+	}
+	if err != nil || hopFree.Schema != ClaimsSchemaV4 || hopControls != 0 {
+		t.Fatalf("v4 claims: %s, %d hop claims, %v", hopFree.Schema, hopControls, err)
+	}
+	for _, schema := range []string{"v3", "v5"} {
+		if code := run([]string{"claims", "--lines", "1.31", "--schema", schema, "--out", v4}, os.Stdout, os.Stderr); code != 1 {
+			t.Fatalf("--schema %s: exit %d", schema, code)
+		}
 	}
 }
 

@@ -1,0 +1,160 @@
+{
+  "schema": "prufyx.io/kind-val-results/v2",
+  "generatedAt": "1970-01-01T00:00:00Z",
+  "prufyx": {
+    "commit": "abc",
+    "sha256": "sha256:bin"
+  },
+  "logDigest": "sha256:log",
+  "lines": [
+    {
+      "line": "1.31",
+      "serverVersion": "v1.31.0",
+      "image": "kindest/node:v1.31.0@sha256:4444444444444444444444444444444444444444444444444444444444444441",
+      "served": 4
+    },
+    {
+      "line": "1.32",
+      "serverVersion": "v1.32.0",
+      "image": "kindest/node:v1.32.0@sha256:4444444444444444444444444444444444444444444444444444444444444442",
+      "served": 2
+    }
+  ],
+  "claims": [
+    {
+      "id": "k8s.1.32.flowcontrol.apiserver.k8s.io_v1beta3_FlowSchema.not_served",
+      "kind": "k8s-served-api",
+      "outcome": "confirmed",
+      "verdict": "confirmed-by-execution",
+      "detail": "not served by v1.32.0",
+      "prufyxCommit": "abc",
+      "nodeImageDigest": "sha256:4444444444444444444444444444444444444444444444444444444444444442",
+      "logDigest": "sha256:log",
+      "evidence": {
+        "source": "t"
+      }
+    },
+    {
+      "id": "k8s.1.32.apps_v1_DaemonSet.not_served",
+      "kind": "k8s-served-api",
+      "outcome": "refuted",
+      "verdict": "refuted",
+      "reason": "disagreement",
+      "detail": "served by v1.32.0",
+      "prufyxCommit": "abc",
+      "nodeImageDigest": "sha256:4444444444444444444444444444444444444444444444444444444444444442",
+      "logDigest": "sha256:log",
+      "evidence": {
+        "source": "t"
+      }
+    },
+    {
+      "id": "addon",
+      "kind": "addon-rule",
+      "outcome": "undetermined",
+      "verdict": "undetermined",
+      "reason": "not-evaluated",
+      "detail": "not evaluated by kind-val",
+      "prufyxCommit": "abc",
+      "logDigest": "sha256:log"
+    }
+  ],
+  "controls": [
+    {
+      "id": "control.served.apps_v1_DaemonSet.not_served.1.32",
+      "kind": "k8s-served-api",
+      "line": "1.32",
+      "expected": "false",
+      "outcome": "refuted",
+      "ok": true,
+      "reason": "disagreement",
+      "detail": "served by v1.32.0"
+    },
+    {
+      "id": "control.served.apps_v1_DaemonSet.served.1.32",
+      "kind": "k8s-served-api",
+      "line": "1.32",
+      "expected": "true",
+      "outcome": "confirmed",
+      "ok": true,
+      "detail": "served by v1.32.0"
+    },
+    {
+      "id": "control.served.apps_v1_Deployment.not_served.1.32",
+      "kind": "k8s-served-api",
+      "line": "1.32",
+      "expected": "false",
+      "outcome": "refuted",
+      "ok": true,
+      "reason": "disagreement",
+      "detail": "served by v1.32.0"
+    },
+    {
+      "id": "control.served.apps_v1_Deployment.served.1.32",
+      "kind": "k8s-served-api",
+      "line": "1.32",
+      "expected": "true",
+      "outcome": "confirmed",
+      "ok": true,
+      "detail": "served by v1.32.0"
+    },
+    {
+      "id": "control.served.flowcontrol.apiserver.k8s.io_v1beta3_FlowSchema.not_served.1.32",
+      "kind": "k8s-served-api",
+      "line": "1.32",
+      "expected": "true",
+      "outcome": "confirmed",
+      "ok": true,
+      "detail": "not served by v1.32.0"
+    },
+    {
+      "id": "control.served.flowcontrol.apiserver.k8s.io_v1beta3_FlowSchema.served.1.32",
+      "kind": "k8s-served-api",
+      "line": "1.32",
+      "expected": "false",
+      "outcome": "refuted",
+      "ok": true,
+      "reason": "disagreement",
+      "detail": "not served by v1.32.0"
+    }
+  ],
+  "diffs": [],
+  "findings": [
+    {
+      "severity": "MEDIUM",
+      "id": "k8s.1.32.apps_v1_DaemonSet.not_served",
+      "message": "line 1.32 (v1.32.0): the claim says apps/v1 DaemonSet is not_served, the API server says served"
+    }
+  ],
+  "totals": {
+    "claims": 3,
+    "confirmed": 1,
+    "refuted": 1,
+    "undetermined": 1,
+    "error": 0,
+    "high": 0,
+    "medium": 1,
+    "info": 0,
+    "verdicts": {
+      "confirmed-by-execution": 1,
+      "refuted": 1,
+      "undetermined": 1,
+      "error": 0
+    },
+    "controls": [
+      {
+        "kind": "addon-rule",
+        "state": "absent",
+        "true": 0,
+        "false": 0
+      },
+      {
+        "kind": "k8s-served-api",
+        "line": "1.32",
+        "state": "ok",
+        "true": 3,
+        "false": 3
+      }
+    ]
+  }
+}
