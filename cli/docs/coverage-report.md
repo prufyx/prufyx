@@ -415,7 +415,11 @@ and a next action from closed lists, derived from a public, committed machine
 source. A declaration decides nothing: the pair's status stays G, it is never
 counted in A, B, S or L, and it never changes a verdict. The declarations are
 a generated file embedded in the tool (`data/declared-unknown.json` in the
-package; it declares nothing yet), or the file given with `--declared`. They
+package; it declares nothing yet), or the file given with `--declared`. A
+file given with `--declared` is verified against the embedded project-class
+table, which is empty and cannot be supplied on the command line: until
+project-class sources can be supplied, a user `--declared` file cannot give
+U, and each of its records counts as unverified. They
 are not part of the rule pack. Both windows read the file with the same
 decoder and the same rule; the ALL window records its digest, the number of
 records and the number whose source does not verify under `declared`.
@@ -480,8 +484,9 @@ never replaces an attestation.
 
 The file is generated, never edited by hand: `RegenerateDeclared` derives it
 from the class table and the pinned lines snapshot with its additions, at the
-file's own `generatedAt`, spreading `validUntil` over 11 weeks (20 to 90
-days). A test compares the shipped file with that regeneration byte for byte,
+file's own `generatedAt`, spreading `validUntil` over weekly steps: 55 to 90
+days for a batch of up to 60 records, and down to 41 days for a larger batch
+so that no ISO week holds more than the week cap. A test compares the shipped file with that regeneration byte for byte,
 so a removed source, a dangling digest or a hand edit fails it, and it fails
 when a record falls inside the 14-day expiry horizon at the report time
 recorded in `cli/docs/generated/coverage-counts.json`.

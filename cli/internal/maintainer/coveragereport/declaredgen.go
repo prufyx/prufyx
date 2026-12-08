@@ -11,11 +11,26 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/lineattest"
 )
 
-// staggerWeeks is how many weeks the validUntil of one generated batch is
-// spread over: record i lapses (90 - 7*(i mod staggerWeeks)) days after the
-// batch, so the earliest lapse is 20 days out, beyond the 14-day expiry
-// horizon, and no week holds more than about 1/11 of the batch.
-const staggerWeeks = 11
+// The validUntil of one generated batch is spread over weekly steps: record i
+// lapses (90 - 7*(i mod k)) days after the batch. k is the fewest steps, at
+// least minStaggerSteps, for which no ISO week holds more than weekCap
+// records (lapses exactly 7 days apart always fall in different ISO weeks).
+// Batches of up to 60 records lapse 55 to 90 days out; a larger batch takes
+// one or two more steps (down to 41 days) to stay under the week cap.
+const (
+	minStaggerSteps = 6
+	maxStaggerSteps = 11
+)
+
+// staggerSteps returns k for a batch of n records.
+func staggerSteps(n int) int {
+	for k := minStaggerSteps; k < maxStaggerSteps; k++ {
+		if (n+k-1)/k <= weekCap(n) {
+			return k
+		}
+	}
+	return maxStaggerSteps
+}
 
 // RegenerateDeclared derives the declared-unknown file (schema v2) from the
 // committed public machine sources only: the project-class table and the
@@ -85,9 +100,10 @@ func RegenerateDeclared(classRaw, linesRaw, additionsRaw []byte, generatedAt tim
 		return lineattest.LineLess(a.From, b.From)
 	})
 	stamp := at.Format(time.RFC3339)
+	steps := staggerSteps(len(recs))
 	for i := range recs {
 		recs[i].DeclaredAt = stamp
-		days := 90 - 7*(i%staggerWeeks)
+		days := 90 - 7*(i%steps)
 		recs[i].ValidUntil = at.Add(time.Duration(days) * 24 * time.Hour).Format(time.RFC3339)
 	}
 	out, err := json.MarshalIndent(struct {

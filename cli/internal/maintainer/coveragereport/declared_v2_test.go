@@ -157,7 +157,8 @@ func TestDeclaredUnknownForm(t *testing.T) {
 	}
 
 	// Expiry on an injected clock: records lapse 90, 83, 76, 69, 62 days
-	// after the batch. At +70 days only the first is beyond the horizon.
+	// after the batch (a batch this small spreads over 55 to 90 days). At
+	// +70 days only the first is beyond the horizon.
 	late := declBatch.Add(70 * 24 * time.Hour)
 	if row := rowForms(t, computeWith(t, linesRaw, class, declared, late, false), noFam); row.U != 1 || row.G != 4 {
 		t.Fatalf("at +70 days: %+v, want U 1 G 4", row)
@@ -168,6 +169,49 @@ func TestDeclaredUnknownForm(t *testing.T) {
 	// A declaration dated after the evaluation clock is not in force.
 	if row := rowForms(t, computeWith(t, linesRaw, class, declared, declBatch.Add(-time.Hour), false), noFam); row.U != 0 {
 		t.Fatalf("before declaredAt: %+v", row)
+	}
+}
+
+// The generated validUntil spread: never beyond 90 days, never inside 41
+// days, 55 to 90 days for a batch of up to 60, and no ISO week over the
+// week cap, for any batch size and any batch weekday.
+func TestDeclaredStagger(t *testing.T) {
+	for n := 1; n <= 3000; n++ {
+		k := staggerSteps(n)
+		if n <= 60 && k != minStaggerSteps {
+			t.Fatalf("n=%d: %d steps, want %d (55 to 90 days)", n, k, minStaggerSteps)
+		}
+		if low := 90 - 7*(k-1); low < 41 || low <= 14 {
+			t.Fatalf("n=%d: earliest lapse %d days", n, low)
+		}
+		for wd := 0; wd < 7; wd++ {
+			at := declBatch.Add(time.Duration(wd) * 24 * time.Hour)
+			perWeek := map[string]int{}
+			for i := 0; i < n; i++ {
+				y, w := at.Add(time.Duration(90-7*(i%k)) * 24 * time.Hour).ISOWeek()
+				perWeek[fmt.Sprint(y, w)]++
+			}
+			for wk, c := range perWeek {
+				if c > weekCap(n) {
+					t.Fatalf("n=%d: %d lapses in week %s, cap %d", n, c, wk, weekCap(n))
+				}
+			}
+		}
+	}
+	// The generator uses it: a six-line project lapses 90 down to 62 days.
+	linesRaw := noFamLines(t)
+	var f DeclaredFile
+	if err := json.Unmarshal(regen(t, classJSON(classRow(noFam, ClassSpecification)), linesRaw), &f); err != nil {
+		t.Fatal(err)
+	}
+	for i, d := range f.Declarations {
+		until, err := time.Parse(time.RFC3339, d.ValidUntil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if days := int(until.Sub(declBatch).Hours() / 24); days != 90-7*i || days < 55 {
+			t.Fatalf("record %d lapses after %d days", i, days)
+		}
 	}
 }
 
@@ -315,6 +359,53 @@ func TestDeclaredMarkFailsClosed(t *testing.T) {
 	}
 }
 
+// A verified declaration never lowers evidence: on a no-family project whose
+// first pair is listed (L) and whose second pair has an exact-pair rule (S),
+// the pairs stay L and S and carry no declared mark. Without the rule and the
+// list the same declarations make both pairs U, so they are verified.
+func TestVerifiedDeclarationKeepsSAndL(t *testing.T) {
+	linesRaw := []byte(fmt.Sprintf(`{"schema":%q,"projects":{%q:{"lines":["1.8","1.9","1.10"],"releases":{"1.8":["1.8.0"],"1.9":["1.9.0","1.9.1"],"1.10":["1.10.0"]}}}}`, LinesSchema, noFam))
+	if len(registrations(noFam)) != 0 {
+		t.Fatal("setup: the project has a family registration")
+	}
+	class := classJSON(classRow(noFam, ClassSpecification))
+	declared := regen(t, class, linesRaw)
+	rule := strings.Replace(relnotesSetRule("n.r", "1.9.0", "1.10.0", ""), `"project":"prometheus"`, fmt.Sprintf(`"project":%q`, noFam), 1)
+	members := map[string]string{noFam: listedComp}
+	now := declBatch.Add(7 * 24 * time.Hour)
+	run := func(rules, atts []string) Report {
+		t.Helper()
+		r, err := Compute(Input{Pack: pack(rules, atts), Lines: linesRaw, Now: now, ProjectClass: class, Declared: declared, ChangelogTargetComponents: members})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+
+	if row := rowForms(t, run(nil, nil), noFam); row.U != 2 || row.Pairs != 2 {
+		t.Fatalf("setup: without evidence the declarations give %+v, want U 2", row)
+	}
+	r := run([]string{rule}, []string{listedAttJSON(listedComp, "1.9.0", "1.9.1")})
+	var pairs []Pair
+	for _, p := range r.Projects {
+		if p.Project == noFam {
+			pairs = p.Pairs
+		}
+	}
+	if len(pairs) != 2 {
+		t.Fatalf("pairs %+v", pairs)
+	}
+	if p := pairs[0]; p.Status != StatusG || !p.Changelog || p.Declared != nil {
+		t.Fatalf("listed pair: %+v", p)
+	}
+	if p := pairs[1]; p.Status != StatusS || p.Declared != nil {
+		t.Fatalf("exact-pair pair: %+v", p)
+	}
+	if row := rowForms(t, r, noFam); row.L != 1 || row.S != 1 || row.U != 0 || row.G != 0 {
+		t.Fatalf("row %+v, want L 1 S 1 U 0", row)
+	}
+}
+
 // The regeneration check of the shipped file: it equals the regeneration
 // from the committed public sources (the class table and the pinned
 // snapshot with its additions) at its own generatedAt, and no record falls
@@ -439,6 +530,16 @@ func TestReadmeWordingAndCohortHeadline(t *testing.T) {
 		t.Fatal("README coverage markers not found")
 	}
 	checkReadmeWording(t, "README.md", readme[begin:end])
+	// The committed block is over the fixed cohort: a cohort that silently
+	// stops applying fails here, not only by a changed number.
+	for _, want := range []string{"upgrades of the fixed cohort.", "Fixed cohort: 395 upgrades; 25 upgrades of 5 catalogue-only projects", "of 74 in the fixed cohort"} {
+		if !strings.Contains(readme[begin:end], want) {
+			t.Errorf("README.md coverage block lacks %q", want)
+		}
+	}
+	if strings.Contains(readme[begin:end], "in the fleet") {
+		t.Error("README.md coverage block counts projects \"in the fleet\" instead of the fixed cohort")
+	}
 }
 
 // The fixed cohort of the pinned snapshot: 79 projects, 395 upgrades; the
