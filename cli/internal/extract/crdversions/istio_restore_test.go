@@ -44,7 +44,7 @@ func istioMetadataFile(extra ...string) string {
 }
 
 func hasReason(c *Completeness, part string) bool {
-	return slices.ContainsFunc(c.Reasons, func(r string) bool { return strings.Contains(r, part) })
+	return c != nil && slices.ContainsFunc(c.Reasons, func(r string) bool { return strings.Contains(r, part) })
 }
 
 // The schema metadata file changes between releases. As a plain exclusion
@@ -79,13 +79,13 @@ func TestIstioSchemaMetadataDefinesNone(t *testing.T) {
 	plain.Exclude = slices.Clone(tg.Exclude)
 	plain.Exclude[i].DefinesNone = false
 	proof = istioPair(t, plain, from, to)
-	if proof.Completeness.Attestable || !hasReason(&proof.Completeness, istioMetadata+", excluded with content that is not read as definitions") {
+	if proof.Completeness.Attestable || !hasReason(proof.Completeness, istioMetadata+", excluded with content that is not read as definitions") {
 		t.Fatalf("a plain exclusion must keep refusing a changed metadata file: %+v", proof.Completeness)
 	}
 
 	// The claim is checked: a definition in the file blocks attestation.
 	for name, content := range map[string]string{
-		"an Istio definition":       crd("Beta", "v1"),
+		"an Istio definition":        crd("Beta", "v1"),
 		"a definition beside a list": istioMetadataFile() + "---\n" + crd("Beta", "v1"),
 	} {
 		proof = istioPair(t, tg, from, map[string]string{istioMetadata: content})
@@ -126,14 +126,14 @@ func TestIstioPilotTestdataReservedGroups(t *testing.T) {
 	old := tg
 	old.Exclude = append(slices.Clone(tg.Exclude), Exclusion{Path: istioPilotDir, Repo: tg.Repo, Reason: "copies of third-party CRDs", Evidence: "the entry as it was before the reserved-group rule applied to the directory"})
 	proof = istioPair(t, old, from, to)
-	if proof.Completeness.Attestable || !hasReason(&proof.Completeness, istioInfer+", outside the listed paths, no longer carries inferencemodels."+group) {
+	if proof.Completeness.Attestable || !hasReason(proof.Completeness, istioInfer+", outside the listed paths, no longer carries inferencemodels."+group) {
 		t.Fatalf("under the old exclusion the lost kind must refuse the pair: %+v", proof.Completeness)
 	}
 
 	// The directory is not excluded: a definition Istio owns, or one of a
 	// group outside the reserved namespaces, blocks attestation there.
 	for name, extra := range map[string]map[string]string{
-		"an Istio definition":           {istioPilotDir + "istio-crd.yaml": crd("Gamma", "v1")},
+		"an Istio definition":              {istioPilotDir + "istio-crd.yaml": crd("Gamma", "v1")},
 		"a third-party group not reserved": {istioPilotDir + "spire-crd.yaml": crdDoc("spire.spiffe.io", "ClusterSPIFFEID", "clusterspiffeids", "v1alpha1 true true")},
 	} {
 		with := map[string]string{}
