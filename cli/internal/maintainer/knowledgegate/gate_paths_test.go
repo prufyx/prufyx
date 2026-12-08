@@ -95,6 +95,66 @@ func TestGatePathsDefaultList(t *testing.T) {
 	}
 }
 
+// The renderer packages gate their code files only: a test, a testdata or a
+// data file there is not a gate path, a code file is.
+func TestGatePathsRendererCodeOnly(t *testing.T) {
+	t.Parallel()
+	l := DefaultLayout()
+	for _, p := range []string{
+		"cli/internal/maintainer/releasenotes/report.go", "cli/internal/maintainer/releasenotes/counts.go",
+		"cli/internal/maintainer/coveragereport/render.go", "cli/internal/maintainer/coveragereport/readme.go",
+	} {
+		if !l.gatePath(p) {
+			t.Errorf("%s is not a gate path", p)
+		}
+	}
+	for _, p := range []string{
+		"cli/internal/maintainer/releasenotes/counts_test.go", "cli/internal/maintainer/releasenotes/testdata/a.json",
+		"cli/internal/maintainer/coveragereport/report_test.go", "cli/internal/maintainer/coveragereport/testdata/x/readme.md",
+		"cli/internal/maintainer/coveragereport/data/tiers.json", "cli/internal/maintainer/coveragereport/testdata/render.go",
+		"cli/internal/maintainer/coveragereport/sub/render.go",
+	} {
+		if l.gatePath(p) {
+			t.Errorf("%s is a gate path", p)
+		}
+	}
+	// Through the gate: a renderer test change runs without an approval, a
+	// renderer code change still needs one.
+	f := newGatePathFixture(t, "cli/internal/maintainer/coveragereport/report_test.go")
+	requirePass(t, f.run(t, "pr-42"))
+	g := newGatePathFixture(t, "cli/internal/maintainer/coveragereport/report.go")
+	requireGatePathFail(t, g.run(t, "pr-42"))
+	g.sign(t, "pr-42")
+	requirePass(t, g.run(t, "pr-42"))
+}
+
+// Every non-test Go file of the renderer packages is listed, so a new code
+// file cannot change what the gates compare without an owner approval.
+func TestRendererCodeFilesAreGatePaths(t *testing.T) {
+	t.Parallel()
+	l := DefaultLayout()
+	n := 0
+	for _, dir := range []string{"cli/internal/maintainer/releasenotes", "cli/internal/maintainer/coveragereport"} {
+		entries, err := os.ReadDir(filepath.Join(repoRoot, filepath.FromSlash(dir)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			name := e.Name()
+			if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			n++
+			if !l.gatePath(dir + "/" + name) {
+				t.Errorf("%s/%s is not a gate path", dir, name)
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("no renderer code file found; the guard reads the wrong directories")
+	}
+}
+
 // A change that touches no gate file is not affected.
 func TestGatePathsUntouchedPasses(t *testing.T) {
 	t.Parallel()
