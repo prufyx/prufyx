@@ -95,6 +95,52 @@ func TestIstioSchemaMetadataDefinesNone(t *testing.T) {
 	}
 }
 
+// The two MCS API templates of the pilot test data cannot be read (their
+// group and version are template placeholders). They are excluded by exact
+// path; in the default-excluded directory they blocked every line.
+func TestIstioPilotTestdataMCSTemplates(t *testing.T) {
+	tg := target(t, "istio")
+	mcs := []string{istioPilotDir + "mcs-serviceexport-crd.yaml", istioPilotDir + "mcs-serviceimport-crd.yaml"}
+	for _, p := range mcs {
+		i := slices.IndexFunc(tg.Exclude, func(e Exclusion) bool { return e.Path == p })
+		if i < 0 || tg.Exclude[i].Copies || tg.Exclude[i].PrePatch != "" || tg.Exclude[i].DefinesNone || tg.Exclude[i].Foreign != nil || tg.Exclude[i].Pinned != nil || tg.Exclude[i].Repo != tg.Repo {
+			t.Fatalf("want one plain entry for exactly %s: %+v", p, tg.Exclude)
+		}
+	}
+	template := func(kind string) string {
+		return "apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\nmetadata:\n  name: " + strings.ToLower(kind) + "s.{{ .Group }}\nspec:\n  group: {{ .Group }}\n  scope: Namespaced\n  names:\n    plural: " + strings.ToLower(kind) + "s\n    kind: " + kind + "\n  versions:\n    - name: {{ .Version }}\n      served: true\n      storage: true\n"
+	}
+	both := map[string]string{mcs[0]: template("ServiceExport"), mcs[1]: template("ServiceImport")}
+
+	proof := istioPair(t, tg, both, both)
+	if !proof.Completeness.Attestable {
+		t.Fatalf("the unchanged MCS templates must not refuse the pair: %+v", proof.Completeness)
+	}
+
+	// Without the two entries the templates are unread files in a
+	// default-excluded directory and block attestation.
+	bare := tg
+	bare.Exclude = slices.DeleteFunc(slices.Clone(tg.Exclude), func(e Exclusion) bool { return slices.Contains(mcs, e.Path) })
+	if proof = istioPair(t, bare, both, both); proof.Completeness.Attestable {
+		t.Fatalf("unexcluded MCS templates must block attestation: %+v", proof.Completeness)
+	}
+
+	// The entries name two files only: another template beside them blocks.
+	other := map[string]string{istioPilotDir + "other-crd.yaml": template("Other")}
+	for p, c := range both {
+		other[p] = c
+	}
+	if proof = istioPair(t, tg, other, other); proof.Completeness.Attestable {
+		t.Fatalf("a template outside the two entries must block attestation: %+v", proof.Completeness)
+	}
+
+	// The excluded bytes are sealed: a changed template refuses the pair.
+	changed := map[string]string{mcs[0]: template("ServiceExport") + "      subresources: {}\n", mcs[1]: template("ServiceImport")}
+	if proof = istioPair(t, tg, both, changed); proof.Completeness.Attestable || !hasReason(proof.Completeness, mcs[0]+", excluded with content that is not read as definitions") {
+		t.Fatalf("a changed excluded template must refuse the pair: %+v", proof.Completeness)
+	}
+}
+
 // The pilot integration test data hold copies of third-party definitions in
 // Kubernetes-reserved API groups (Gateway API, its inference extension, the
 // MCS API). Without a reviewed exclusion they lie in a default-excluded
