@@ -232,7 +232,9 @@ Outcomes: `confirmed` (the API server agrees), `refuted` (it disagrees),
 evaluated), `error` (the run for the claim failed: a fetch, an apply, or a
 scan that gave no report, or a kubectl call that did not reach the API server: missing binary, connection refused, timeout, TLS or kubeconfig failure, which is never read as "served"). Only `confirmed` counts as agreement.
 `nodeImageDigest` is the digest of the node image of the cluster the claim
-was decided on (the `to` line of a removal, the CRD line for CRD claims);
+was decided on (the `to` line of a removal, the CRD line for CRD claims, the
+first fresh result of an `addon-hop` claim, none when every result of it
+was stale or in the future);
 `prufyxCommit` comes from `evaluate --prufyx-commit` (a development build
 reports its revision as unbound); `logDigest` is the digest of the run log
 at evaluation time.
@@ -331,7 +333,8 @@ entry.
 | `from-seed-rejected` | undetermined | `addon-hop`: the before-seeds were not accepted. |
 | `from-probe-failed` | undetermined | `addon-hop`: a probe run before the upgrade was not `ok`. |
 | `unverified-clean` | undetermined | `addon-hop`: the run did not prove the cluster clean before the hop. |
-| `possible-timing` | undetermined | `addon-hop`: a slow, not-ready or transiently refused release on one cluster, or results that do not agree. Never a blocker on one run. |
+| `possible-timing` | undetermined | `addon-hop`: a slow, not-ready or transiently refused release on one cluster, or results of one line that do not agree. Never a blocker on one run. |
+| `lines-disagree` | undetermined | `addon-hop`: the results agree within each line but not across the lines. Never a blocker. |
 | `repeated` | refuted | `addon-hop`: a timing class seen on two clusters with one observation, on a claim that expected `ready`. |
 | `other-blocker` | undetermined | `addon-hop`: the upgrade stopped at another blocker than the one the claim names. |
 | `no-to-probe` | undetermined | `addon-hop`: the release is ready, but no probe at `to` ran and was `ok`, so `ready` decides nothing. |
@@ -487,7 +490,7 @@ control member, and holds `addon-hop` claims:
 | `timeoutSeconds` | Optional, 60 to 1800, default 300: the rollout wait budget of the install and of the upgrade. |
 | `predicates` | Optional array of `{"pointer", "value"}`. Each pointer names a member or an element of `values` (JSON pointer, RFC 6901, no `-`) whose value is JSON-equal to `value`; `value` is not `null`. They are the configuration predicates a record is scoped to. |
 | `sourceCommit` | Optional `{"from", "to"}`, each 40 lower-case hex. Declared by the author; the run does not verify it and the record labels it so. |
-| `seed` | Optional array of at most 32 objects, each with `apiVersion`, `kind` and `metadata.name`; the rest of the manifest is free. `metadata.namespace` defaults to `namespace`. No two of them are alike in apiVersion, kind, namespace and name. `List`, `Secret` and an empty name are refused, and so is any object that holds a member named `data` or `stringData` anywhere in it: a seed carries no data that could be a credential. `after: true` (boolean, default false) marks an object created only after the upgrade succeeded. |
+| `seed` | Optional array of at most 32 objects, each with `apiVersion`, `kind` and `metadata.name`; the rest of the manifest is free. `metadata.namespace` defaults to `namespace`. No two of them are alike in apiVersion, kind, namespace and name. `List`, `Secret` and an empty name are refused, and so is any object that holds a member named `data` or `stringData` anywhere in it: a seed carries no data that could be a credential. `after: true` (boolean, default false) marks an object created only after the upgrade succeeded. An object that names a member twice, or names `apiVersion`, `kind`, `metadata`, `after`, `metadata.name` or `metadata.namespace` in another case (`Kind`), is refused. |
 | `probes` | Optional array. `probe` is `readable`, `writable` or `condition`. `when` is `from` (run before the upgrade, after the before-seeds) or `after` (the default). Each names its object with `apiVersion`, `kind`, `name` and an optional `namespace` (the claim's unless set). A `condition` probe carries `condition: {type, status ("True" or "False"), timeoutSeconds (1 to 600)}`. A `writable` probe must name a before-seed, apiVersion, kind, name and namespace alike: the dry run starts from the declared seed manifest, never from the live object. |
 | `expect`, `blocker`, `ruleId` | `expect` is `ready` or `blocked`. `blocker` is required exactly when `expect` is `blocked`: one of `helm-rejected`, `apply-rejected`, `crash-loop`, `probe-rejected`. `ruleId` is optional: the shipped rule the claim reproduces. |
 
@@ -548,7 +551,11 @@ else. A file that breaks the contract is refused whole.
 ```
 
 Run members: `takenAt` is when the run started; `architecture` and
-`containerRuntimeVersion` come from the node objects; `clusterConfigDigest`
+`containerRuntimeVersion` come from the node objects, the architecture 1 to
+32 lower-case letters, digits and `_` (`amd64`), the runtime
+`<scheme>://<version>` (`containerd://2.1.1`), a version of at most 64
+letters, digits, `.`, `_`, `+` and `-`, in the run and in every record
+written from it; `clusterConfigDigest`
 is the digest of the bytes of the cluster configuration the cluster was
 created from; `nodes` names each node by its role and an ordinal
 (`control-plane-0`, `worker-0`), in name order, never by a cluster or host
@@ -589,7 +596,8 @@ The other members of a hop result:
   run used, the `appVersion` the chart declares and the digest of the chart
   package. `sha256` is required once the chart was installed or upgraded to.
 - `seedObjects[]`: `api` (`<apiVersion> <kind>`), `name`, `outcome`
-  (`created`, `rejected`, `error`, `skipped`), `message`.
+  (`created`, `rejected`, `error`, `skipped`), `message`. `api` is at most
+  300 characters and `name` at most 253, both redacted.
 - `probes[]`: `kind` (`readable`, `writable`, `condition`, `create-after`),
   `when`, `target`, `outcome` (`ok`, `rejected`, `unmet`, `skipped`,
   `error`), `detail`. One entry per probe of the claim, and one
@@ -600,12 +608,15 @@ The other members of a hop result:
   of the probe refused), `reason` (the reason the server gave), `object`
   (the object it named, bounded), and `deterministic`, true only when the
   reason is `Invalid`, `Forbidden`, `BadRequest` or `AlreadyExists` and an
-  object is named.
+  object is named. `stage` has the shape of a probe target; `reason` is at
+  most 128 characters, redacted.
 - `unready[]`: at most 20 of `workload`, `container`, `reason`, `exitCode`,
   `terminations` (how many terminations of that container the run saw),
   `restartsAgree` (every termination had the same exit code, and at least
   three), `message` (at most 500 characters). `workload` and `container`
-  are names from the release; no pod name is kept.
+  are names from the release; no pod name is kept. `workload` is at most 300
+  characters, `container` at most 253 and `reason` at most 128, all
+  redacted.
 - `failure`: empty, or `tool-failed`, `unclassified-failure`,
   `image-pull-failed`, `unschedulable`, `oom-killed`,
   `chart-digest-mismatch`, `chart-appversion-mismatch`, `cleanup-failed`. An
@@ -613,7 +624,9 @@ The other members of a hop result:
 - `images`, `crds`: the images the release ran at from and at to; the served
   versions of every definition at from and at to, with `removed` (served at
   from and not at to) and `leftover` (definitions from had and to no longer
-  has). An image reference and an image ID pass a dedicated validator, not
+  has). Each `removed` entry is `<definition> <version>` and each `leftover`
+  entry a definition name, of the shapes of the definitions and their
+  versions. An image reference and an image ID pass a dedicated validator, not
   the text redaction: at most 500 characters, a closed character set, a
   host that passes the repository host rules when one is named, and a
   `sha256:` digest in every image ID. (The redaction of free text would
@@ -699,8 +712,10 @@ distinct clusters (two run files with different `runDigest` and two
 different `clusterUID`, their `takenAt` at least 10 minutes apart), each
 with `cleanBefore` `fresh` or `verified`, with the same `observationDigest`.
 Then the claim is decided on them with reason `repeated`. Results that do
-not agree on one observed value leave the claim `undetermined` with reason
-`possible-timing`, however many there are.
+not agree on one observed value leave the claim `undetermined`, however
+many there are: with reason `possible-timing` when two results of one line
+disagree, and with reason `lines-disagree` when the results agree within
+each line but not across the lines.
 
 A decision on `ready` needs a probe at `to`. `ready` decides a claim, in
 either direction, only when at least one probe at `to` ran and was `ok`;

@@ -278,6 +278,9 @@ func (r *TestRecord) validate() error {
 	if !isLine(r.Runner.Line) || r.Runner.Architecture == "" || r.Runner.ContainerRuntimeVersion == "" || !isDigest(r.Runner.ClusterConfigDigest) || !imageDigestRef.MatchString(r.Runner.NodeImage) {
 		return errors.New("runner needs a line major.minor, architecture, containerRuntimeVersion, clusterConfigDigest and a nodeImage pinned by a digest")
 	}
+	if p := runnerProblem(r.Runner.Architecture, r.Runner.ContainerRuntimeVersion); p != "" {
+		return fmt.Errorf("runner: %s", p)
+	}
 	if !versionRef.MatchString(r.Runner.ServerVersion) || !versionRef.MatchString(r.Runner.HelmVersion) {
 		return fmt.Errorf("the serverVersion %q and the helmVersion %q of the runner are at most %d characters of letters, digits, '.', '+', '-' and '_'", r.Runner.ServerVersion, r.Runner.HelmVersion, MaxVersion)
 	}

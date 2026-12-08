@@ -313,7 +313,7 @@ func TestRecordDetailIsBounded(t *testing.T) {
 	}
 	// The record is written, and reads back valid.
 	dir := filepath.Join(t.TempDir(), "records")
-	if err := writeRecords(dir, claims, res, runs, recordProvenance, hopNow); err != nil {
+	if err := writeRecords(dir, claims, res, recordProvenance, hopNow); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "example.hop.json"))

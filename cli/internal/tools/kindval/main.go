@@ -488,7 +488,7 @@ func cmdEvaluate(args []string, stdout io.Writer) error {
 		}
 	}
 	if *records != "" {
-		if err := writeRecords(*records, claims, res, runs, prov, now); err != nil {
+		if err := writeRecords(*records, claims, res, prov, now); err != nil {
 			return err
 		}
 	}
