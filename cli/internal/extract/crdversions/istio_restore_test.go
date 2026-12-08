@@ -89,7 +89,7 @@ func TestIstioSchemaMetadataDefinesNone(t *testing.T) {
 		"a definition beside a list": istioMetadataFile() + "---\n" + crd("Beta", "v1"),
 	} {
 		proof = istioPair(t, tg, from, map[string]string{istioMetadata: content})
-		if proof.Completeness.Attestable {
+		if proof.Completeness.Attestable || !hasReason(proof.Completeness, "1.31.0: the full-tree scan found extra ("+definesNonePrefix+istioMetadata+") files") {
 			t.Fatalf("%s in the metadata file must block attestation: %+v", name, proof.Completeness)
 		}
 	}
@@ -121,7 +121,7 @@ func TestIstioPilotTestdataMCSTemplates(t *testing.T) {
 	// default-excluded directory and block attestation.
 	bare := tg
 	bare.Exclude = slices.DeleteFunc(slices.Clone(tg.Exclude), func(e Exclusion) bool { return slices.Contains(mcs, e.Path) })
-	if proof = istioPair(t, bare, both, both); proof.Completeness.Attestable {
+	if proof = istioPair(t, bare, both, both); proof.Completeness.Attestable || !hasReason(proof.Completeness, "1.31.0: the full-tree scan found unread (default: tests) files") {
 		t.Fatalf("unexcluded MCS templates must block attestation: %+v", proof.Completeness)
 	}
 
@@ -130,7 +130,7 @@ func TestIstioPilotTestdataMCSTemplates(t *testing.T) {
 	for p, c := range both {
 		other[p] = c
 	}
-	if proof = istioPair(t, tg, other, other); proof.Completeness.Attestable {
+	if proof = istioPair(t, tg, other, other); proof.Completeness.Attestable || !hasReason(proof.Completeness, "1.31.0: the full-tree scan found unread (default: tests) files") {
 		t.Fatalf("a template outside the two entries must block attestation: %+v", proof.Completeness)
 	}
 
@@ -142,9 +142,10 @@ func TestIstioPilotTestdataMCSTemplates(t *testing.T) {
 }
 
 // The pilot integration test data hold copies of third-party definitions in
-// Kubernetes-reserved API groups (Gateway API, its inference extension, the
-// MCS API). Without a reviewed exclusion they lie in a default-excluded
-// directory, where a definition of a reserved group the target does not own
+// Kubernetes-reserved API groups (Gateway API and its inference extension;
+// the MCS API templates are excluded by exact path, see
+// TestIstioPilotTestdataMCSTemplates). Without a reviewed exclusion the
+// copies lie in a default-excluded directory, where a definition of a reserved group the target does not own
 // is left out like one of another project: the inference extension dropping
 // one of its kinds is no loss of Istio's. Under the old directory exclusion
 // the same change refused the pair.
@@ -190,8 +191,24 @@ func TestIstioPilotTestdataReservedGroups(t *testing.T) {
 			with[p] = c
 		}
 		proof = istioPair(t, tg, from, with)
-		if proof.Completeness.Attestable {
+		if proof.Completeness.Attestable || !hasReason(proof.Completeness, "1.31.0: the full-tree scan found extra (default: tests) files") {
 			t.Fatalf("%s in %s must block attestation: %+v", name, istioPilotDir, proof.Completeness)
 		}
+	}
+
+	// An agreeing copy of a definition Istio owns (networking.istio.io) in
+	// the directory is carried: when it disappears at the next release the
+	// pair is refused, though the listed file still holds the definition.
+	vs := crdDoc("networking.istio.io", "VirtualService", "virtualservices", "v1 true true")
+	listed := crd("Alpha", "v1") + "---\n" + vs
+	copyPath := istioPilotDir + "virtualservice-crd.yaml"
+	proof = istioPair(t, tg, map[string]string{istioListed: listed, copyPath: vs}, map[string]string{istioListed: listed})
+	if proof.Completeness.Attestable || !hasReason(proof.Completeness, "1.31.0: "+copyPath+", outside the listed paths, no longer carries virtualservices.networking.istio.io, which it carried at 1.30.0") {
+		t.Fatalf("a lost copy of an Istio definition in %s must refuse the pair: %+v", istioPilotDir, proof.Completeness)
+	}
+	// The same copy present at both releases is an agreeing copy: no refusal.
+	proof = istioPair(t, tg, map[string]string{istioListed: listed, copyPath: vs}, map[string]string{istioListed: listed, copyPath: vs})
+	if !proof.Completeness.Attestable {
+		t.Fatalf("an agreeing copy kept at both releases must not refuse the pair: %+v", proof.Completeness)
 	}
 }
