@@ -489,16 +489,18 @@ recorded in `cli/docs/generated/coverage-counts.json`.
 ### Fixed cohort
 
 The headline numbers of the README block are over a fixed cohort
-(`data/fleet-cohort.json`): the CNCF projects of the pinned lines snapshot
-whose digest the file names, 79 projects and 395 upgrades in the default
-window. Five of them are catalogue-only (libraries, specifications or tools
+(`data/fleet-cohort.json`): the CNCF projects of the pinned lines snapshot,
+each with the exact lines of its window, 79 projects and 395 upgrades in the
+default window. Five of them are catalogue-only (libraries, specifications or tools
 with no install upgrade surface: buildpacks, cloud-custodian,
 container-network-interface-cni, in-toto, the-update-framework-tuf); their 25
 upgrades are listed separately and are not in the denominator, which is 370.
 A CNCF project outside the file is the expanded cohort, shown apart and never
-in the headline. The cohort applies only to the snapshot it names and only
-when every cohort project is a CNCF project of it; when it applies, a pair
-count other than the file's refuses the report. A project leaves the cohort
+in the headline. The cohort applies only when every cohort project is a CNCF
+project of the snapshot whose last lines are exactly the lines the file
+records, so the same pairs are counted whichever lines file holds them; a
+report it does not apply to prints no cohort sentence, and a test holds the
+cohort of the pinned snapshot. A project leaves the cohort
 only through a documented change of this file.
 
 ### `--complete`

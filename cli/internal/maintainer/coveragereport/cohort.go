@@ -5,6 +5,9 @@ package coveragereport
 import (
 	_ "embed"
 	"fmt"
+	"slices"
+
+	"github.com/prufyx/prufyx/cli/internal/lineattest"
 )
 
 // CohortSchema identifies the fixed-cohort file.
@@ -32,22 +35,27 @@ const maxCohortProjects = 1024
 //go:embed data/fleet-cohort.json
 var embeddedCohort []byte
 
+// CohortProject is one project of the cohort with the lines of the window it
+// was counted on.
+type CohortProject struct {
+	Project string   `json:"project"`
+	Lines   []string `json:"lines"`
+}
+
 // CohortCatalogueOnlyEntry is one catalogue-only project of the cohort.
 type CohortCatalogueOnlyEntry struct {
 	Project string `json:"project"`
 	Class   string `json:"class"`
 }
 
-// CohortFile is the fixed cohort: the CNCF projects of one pinned lines
-// snapshot and the number of window pairs they hold.
+// CohortFile is the fixed cohort: the CNCF projects it was counted on, each
+// with the exact lines of its window, and the number of window pairs they
+// hold.
 type CohortFile struct {
-	Schema string `json:"schema"`
-	// LinesDigest binds the cohort to the pinned snapshot it was counted
-	// on. A report of another snapshot does not apply the cohort.
-	LinesDigest   string                     `json:"linesDigest"`
+	Schema        string                     `json:"schema"`
 	Window        int                        `json:"window"`
 	Pairs         int                        `json:"pairs"`
-	Projects      []string                   `json:"projects"`
+	Projects      []CohortProject            `json:"projects"`
 	CatalogueOnly []CohortCatalogueOnlyEntry `json:"catalogueOnly"`
 }
 
@@ -64,8 +72,9 @@ type CohortInfo struct {
 }
 
 // ParseCohort strictly decodes and validates a cohort file: unknown
-// members refused, projects sorted and unique, catalogue-only projects a
-// sorted, unique subset with the one class.
+// members refused, projects sorted and unique, each with exactly a window of
+// ascending release lines, catalogue-only projects a sorted, unique subset
+// with the one class.
 func ParseCohort(raw []byte) (CohortFile, error) {
 	var f CohortFile
 	if err := strictDecode(raw, &f, "cohort"); err != nil {
@@ -75,12 +84,10 @@ func ParseCohort(raw []byte) (CohortFile, error) {
 	switch {
 	case f.Schema != CohortSchema:
 		return CohortFile{}, bad("unknown schema")
-	case !sourceDigestRE.MatchString(f.LinesDigest):
-		return CohortFile{}, bad("linesDigest must be sha256:<64 hex>")
 	case f.Window != DefaultWindow:
 		return CohortFile{}, bad("the window must be the default window")
 	case len(f.Projects) == 0 || len(f.Projects) > maxCohortProjects:
-		return CohortFile{}, bad("projects must hold 1 to 1024 slugs")
+		return CohortFile{}, bad("projects must hold 1 to 1024 projects")
 	case f.Pairs != len(f.Projects)*(DefaultWindow-1):
 		return CohortFile{}, bad("pairs must be the window pairs of every project")
 	case f.CatalogueOnly == nil:
@@ -88,13 +95,21 @@ func ParseCohort(raw []byte) (CohortFile, error) {
 	}
 	in := map[string]bool{}
 	for i, p := range f.Projects {
-		if !slugRE.MatchString(p) {
+		if !slugRE.MatchString(p.Project) {
 			return CohortFile{}, bad("bad project slug")
 		}
-		if i > 0 && f.Projects[i-1] >= p {
+		if i > 0 && f.Projects[i-1].Project >= p.Project {
 			return CohortFile{}, bad("projects must be sorted and unique")
 		}
-		in[p] = true
+		if len(p.Lines) != f.Window {
+			return CohortFile{}, bad(p.Project + ": lines must hold exactly the window")
+		}
+		for j, l := range p.Lines {
+			if !lineattest.ValidLine(l) || (j > 0 && !lineattest.LineLess(p.Lines[j-1], l)) {
+				return CohortFile{}, bad(p.Project + ": lines must be ascending release lines")
+			}
+		}
+		in[p.Project] = true
 	}
 	for i, c := range f.CatalogueOnly {
 		switch {
@@ -112,23 +127,21 @@ func ParseCohort(raw []byte) (CohortFile, error) {
 // cohortGroups returns, when the cohort applies, the group of every CNCF
 // project ("" for a fixed-cohort project, CohortCatalogueOnly or
 // CohortExpanded) and the info the report carries; nil when it does not
-// apply. It applies only to the snapshot with linesDigest and only when
-// every cohort project is a CNCF project of it under the catalog the report
-// is computed with. A report it does not apply to prints no cohort sentence
-// at all, so the README of the repository (which the head test regenerates
-// and compares) cannot lose a cohort project silently: the test of the
-// pinned snapshot's cohort fails first. Once it applies, a pair count that
-// differs from the file is an error (Compute).
-func cohortGroups(raw []byte, linesDigest string, cncf map[string]bool) (map[string]string, *CohortInfo, error) {
+// apply. It applies only when every cohort project is a CNCF project of the
+// snapshot (under the catalog the report is computed with) whose last lines
+// are exactly the window the cohort was counted on: the same pairs, whichever
+// file holds them. A report it does not apply to prints no cohort sentence at
+// all, so the README of the repository (which the head test regenerates and
+// compares) cannot lose a cohort project silently: the test of the pinned
+// snapshot's cohort fails first.
+func cohortGroups(raw []byte, lines map[string][]string, cncf map[string]bool) (map[string]string, *CohortInfo, error) {
 	f, err := ParseCohort(raw)
 	if err != nil {
 		return nil, nil, err
 	}
-	if f.LinesDigest != linesDigest {
-		return nil, nil, nil
-	}
 	for _, p := range f.Projects {
-		if !cncf[p] {
+		have := lines[p.Project]
+		if !cncf[p.Project] || len(have) < f.Window || !slices.Equal(have[len(have)-f.Window:], p.Lines) {
 			return nil, nil, nil
 		}
 	}
@@ -137,7 +150,7 @@ func cohortGroups(raw []byte, linesDigest string, cncf map[string]bool) (map[str
 		groups[slug] = CohortExpanded
 	}
 	for _, p := range f.Projects {
-		groups[p] = ""
+		groups[p.Project] = ""
 	}
 	info := &CohortInfo{Digest: digestOf(raw), Pairs: f.Pairs, CatalogueOnly: []string{}}
 	for _, c := range f.CatalogueOnly {

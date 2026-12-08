@@ -409,7 +409,10 @@ func TestReadmeWordingAndCohortHeadline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cohort := []byte(fmt.Sprintf(`{"schema":%q,"linesDigest":%q,"window":6,"pairs":15,"projects":["alpha-demo","beta-demo","kubernetes"],"catalogueOnly":[{"project":"beta-demo","class":%q}]}`, CohortSchema, digestOf(raw), ClassCatalogueOnly))
+	cohort := []byte(fmt.Sprintf(`{"schema":%q,"window":6,"pairs":15,"projects":[%s,%s,%s],"catalogueOnly":[{"project":"beta-demo","class":%q}]}`, CohortSchema,
+		cohortProject("alpha-demo", "1.0", "1.1", "1.2", "1.3", "1.4", "1.5"),
+		cohortProject("beta-demo", "2.0", "2.1", "2.2", "2.3", "2.4", "2.5"),
+		cohortProject("kubernetes", "1.25", "1.26", "1.27", "1.28", "1.29", "1.30"), ClassCatalogueOnly))
 	r, err := Compute(Input{Pack: pack(nil, nil), Lines: raw, Now: baselineNow, Cohort: cohort})
 	if err != nil {
 		t.Fatal(err)
@@ -463,6 +466,14 @@ func TestFixedCohortOfThePinnedSnapshot(t *testing.T) {
 	}
 }
 
+func cohortProject(project string, lines ...string) string {
+	quoted := make([]string, len(lines))
+	for i, l := range lines {
+		quoted[i] = fmt.Sprintf("%q", l)
+	}
+	return fmt.Sprintf(`{"project":%q,"lines":[%s]}`, project, strings.Join(quoted, ","))
+}
+
 func TestCohortFailsClosed(t *testing.T) {
 	raw, err := MarshalLines(LinesFile{Schema: LinesSchema, CapturedOn: allCaptured, Projects: map[string]ProjectLines{
 		"alpha-demo": {Lines: []string{"1.0", "1.1", "1.2", "1.3", "1.4", "1.5"}},
@@ -471,37 +482,35 @@ func TestCohortFailsClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cohortOf := func(digest, projects, only string, pairs int) []byte {
-		return []byte(fmt.Sprintf(`{"schema":%q,"linesDigest":%q,"window":6,"pairs":%d,"projects":[%s],"catalogueOnly":[%s]}`, CohortSchema, digest, pairs, projects, only))
+	alpha := cohortProject("alpha-demo", "1.0", "1.1", "1.2", "1.3", "1.4", "1.5")
+	cohortOf := func(projects, only string, pairs int) []byte {
+		return []byte(fmt.Sprintf(`{"schema":%q,"window":6,"pairs":%d,"projects":[%s],"catalogueOnly":[%s]}`, CohortSchema, pairs, projects, only))
 	}
 	compute := func(c []byte) (Report, error) {
 		return Compute(Input{Pack: pack(nil, nil), Lines: raw, Now: baselineNow, Cohort: c})
 	}
-	// A cohort counted on another snapshot does not apply.
-	r, err := compute(cohortOf("sha256:"+strings.Repeat("c", 64), `"alpha-demo"`, "", 5))
-	if err != nil || r.Cohort != nil || r.Fleet.Projects != 2 {
-		t.Fatalf("other snapshot: %v %+v %+v", err, r.Cohort, r.Fleet)
+	// A cohort counted on other lines does not apply: no cohort sentence,
+	// no group; the repository's own cohort is held by the test of the
+	// pinned snapshot above.
+	for name, c := range map[string][]byte{
+		"other lines":          cohortOf(cohortProject("alpha-demo", "0.9", "1.0", "1.1", "1.2", "1.3", "1.4"), "", 5),
+		"fewer snapshot lines": cohortOf(alpha+","+cohortProject("beta-demo", "1.9", "2.0", "2.1", "2.2", "2.3", "2.4"), "", 10),
+		"missing project":      cohortOf(alpha+","+cohortProject("zeta-demo", "1.0", "1.1", "1.2", "1.3", "1.4", "1.5"), "", 10),
+	} {
+		r, err := compute(c)
+		if err != nil || r.Cohort != nil || r.CatalogueOnly != nil || r.ExpandedCohort != nil || r.Fleet.Projects != 2 {
+			t.Fatalf("%s: %v cohort %+v fleet %+v", name, err, r.Cohort, r.Fleet)
+		}
 	}
-	// The pinned snapshot holds fewer pairs than the cohort: refused.
-	if _, err := compute(cohortOf(digestOf(raw), `"alpha-demo","beta-demo"`, "", 10)); err == nil {
-		t.Fatal("a cohort whose pairs the snapshot does not hold was applied")
-	}
-	// A cohort project missing from the snapshot, or not a CNCF project
-	// under the catalog used: the cohort does not apply, no cohort sentence
-	// is printed (the repository's own cohort is held by the test of the
-	// pinned snapshot above).
-	r, err = compute(cohortOf(digestOf(raw), `"alpha-demo","zeta-demo"`, "", 10))
-	if err != nil || r.Cohort != nil || r.CatalogueOnly != nil || r.ExpandedCohort != nil {
-		t.Fatalf("a cohort project missing from the snapshot: %v %+v", err, r.Cohort)
-	}
-	good := cohortOf(digestOf(raw), `"alpha-demo"`, "", 5)
+	good := cohortOf(alpha, "", 5)
 	bad := map[string][]byte{
 		"unknown member":           bytes.Replace(good, []byte(`"window"`), []byte(`"extra":1,"window"`), 1),
-		"pairs not window pairs":   cohortOf(digestOf(raw), `"alpha-demo"`, "", 6),
-		"unsorted":                 cohortOf(digestOf(raw), `"beta-demo","alpha-demo"`, "", 10),
-		"catalogue-only outside":   cohortOf(digestOf(raw), `"alpha-demo"`, `{"project":"beta-demo","class":"`+ClassCatalogueOnly+`"}`, 5),
-		"catalogue-only bad class": cohortOf(digestOf(raw), `"alpha-demo"`, `{"project":"alpha-demo","class":"other"}`, 5),
-		"bad digest":               cohortOf("sha256:x", `"alpha-demo"`, "", 5),
+		"pairs not window pairs":   cohortOf(alpha, "", 6),
+		"unsorted":                 cohortOf(cohortProject("beta-demo", "2.0", "2.1", "2.2", "2.3", "2.4", "2.5")+","+alpha, "", 10),
+		"short window":             cohortOf(cohortProject("alpha-demo", "1.1", "1.2", "1.3", "1.4", "1.5"), "", 5),
+		"descending lines":         cohortOf(cohortProject("alpha-demo", "1.5", "1.4", "1.3", "1.2", "1.1", "1.0"), "", 5),
+		"catalogue-only outside":   cohortOf(alpha, `{"project":"beta-demo","class":"`+ClassCatalogueOnly+`"}`, 5),
+		"catalogue-only bad class": cohortOf(alpha, `{"project":"alpha-demo","class":"other"}`, 5),
 		"other window":             bytes.Replace(good, []byte(`"window":6`), []byte(`"window":7`), 1),
 	}
 	for name, c := range bad {
@@ -510,7 +519,7 @@ func TestCohortFailsClosed(t *testing.T) {
 		}
 	}
 	// beta-demo outside the cohort is the expanded cohort, never the fleet.
-	r, err = compute(good)
+	r, err := compute(good)
 	if err != nil || r.Cohort == nil || r.Fleet.Projects != 1 || r.ExpandedCohort == nil || r.ExpandedCohort.Projects != 1 {
 		t.Fatalf("expanded: %v fleet %+v expanded %+v", err, r.Fleet, r.ExpandedCohort)
 	}

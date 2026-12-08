@@ -782,12 +782,14 @@ func Compute(in Input) (Report, error) {
 		cohortRaw = embeddedCohort
 	}
 	cncfSlugs := map[string]bool{}
+	snapshotLines := map[string][]string{}
 	for _, slug := range slugs {
+		snapshotLines[slug] = linesFile.Projects[slug].Lines
 		if !in.Catalog.Community(slug) {
 			cncfSlugs[slug] = true
 		}
 	}
-	cohortOf, cohortInfo, err := cohortGroups(cohortRaw, report.Lines.Digest, cncfSlugs)
+	cohortOf, cohortInfo, err := cohortGroups(cohortRaw, snapshotLines, cncfSlugs)
 	if err != nil {
 		return Report{}, err
 	}
