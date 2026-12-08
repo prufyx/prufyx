@@ -554,7 +554,7 @@ Run members: `takenAt` is when the run started; `architecture` and
 `containerRuntimeVersion` come from the node objects, the architecture 1 to
 32 lower-case letters, digits and `_` (`amd64`), the runtime
 `<scheme>://<version>` (`containerd://2.1.1`), a version of at most 64
-letters, digits, `.`, `_`, `+` and `-`, in the run and in every record
+letters, digits, `.`, `_`, `+` and `-` that holds no IPv4 address, in the run and in every record
 written from it; `clusterConfigDigest`
 is the digest of the bytes of the cluster configuration the cluster was
 created from; `nodes` names each node by its role and an ordinal
@@ -597,7 +597,9 @@ The other members of a hop result:
   package. `sha256` is required once the chart was installed or upgraded to.
 - `seedObjects[]`: `api` (`<apiVersion> <kind>`), `name`, `outcome`
   (`created`, `rejected`, `error`, `skipped`), `message`. `api` is at most
-  300 characters and `name` at most 253, both redacted.
+  300 characters and `name` at most 253; both hold no path, address or host
+  name (a value redaction would change is refused), and the writer's
+  redaction cleans them before the run is written.
 - `probes[]`: `kind` (`readable`, `writable`, `condition`, `create-after`),
   `when`, `target`, `outcome` (`ok`, `rejected`, `unmet`, `skipped`,
   `error`), `detail`. One entry per probe of the claim, and one
@@ -609,14 +611,18 @@ The other members of a hop result:
   (the object it named, bounded), and `deterministic`, true only when the
   reason is `Invalid`, `Forbidden`, `BadRequest` or `AlreadyExists` and an
   object is named. `stage` has the shape of a probe target; `reason` is at
-  most 128 characters, redacted.
+  most 128 characters and holds no path, address or host name (a value
+  redaction would change is refused); the writer's redaction cleans it
+  before the run is written.
 - `unready[]`: at most 20 of `workload`, `container`, `reason`, `exitCode`,
   `terminations` (how many terminations of that container the run saw),
   `restartsAgree` (every termination had the same exit code, and at least
   three), `message` (at most 500 characters). `workload` and `container`
   are names from the release; no pod name is kept. `workload` is at most 300
-  characters, `container` at most 253 and `reason` at most 128, all
-  redacted.
+  characters, `container` at most 253 and `reason` at most 128; all three
+  hold no path, address or host name (a value redaction would change is
+  refused), and the writer's redaction cleans them before the run is
+  written.
 - `failure`: empty, or `tool-failed`, `unclassified-failure`,
   `image-pull-failed`, `unschedulable`, `oom-killed`,
   `chart-digest-mismatch`, `chart-appversion-mismatch`, `cleanup-failed`. An

@@ -48,6 +48,8 @@ func TestRunnerArchitectureAndRuntimeAreBounded(t *testing.T) {
 		{"runtime with a space", "amd64", "containerd://2.1.1 x"},
 		{"runtime too long", "amd64", "containerd://" + strings.Repeat("1", 65)},
 		{"runtime with a user", "amd64", "containerd://pivot@build"},
+		{"runtime version an address", "amd64", "containerd://10.0.0.5"},
+		{"runtime version holding an address", "amd64", "containerd://1.7.27-10.0.0.5"},
 	} {
 		run := hopRunOn("1.32", hopReady(claim))
 		run.Architecture, run.ContainerRuntimeVersion = bad.arch, bad.runtime
@@ -191,6 +193,40 @@ func TestRunFileRefusesRepeatedMembersAndTrailingData(t *testing.T) {
 	}
 	if _, err := runFileDigest(data); err != nil {
 		t.Errorf("a sound run: %v", err)
+	}
+}
+
+// A run written through redactRun passes the reader: every text the reader
+// checks is cleaned on the writer side, the names and reasons the reader
+// now bounds among them, and the observation digest follows.
+func TestRedactRunCleansWhatTheReaderChecks(t *testing.T) {
+	claim := hopClaim("example.hop", ExpectHopReady, "")
+	h := hopReady(claim)
+	h.SeedObjects = []SeedObjectResult{{API: "v1 /home/someone/kc", Name: "10.0.0.5", Outcome: "created"}}
+	h.Rejections = []HopRejection{{Stage: "upgrade", Reason: "pivot@build.internal", Object: "x"}}
+	h.Unready = []UnreadyWorkload{{Workload: "Deployment /home/someone/kc", Container: "dial 10.0.0.5", Reason: "https://build.internal/x"}}
+	dirty := hopRunOn("1.32", h)
+	if err := dirty.validate(); err == nil {
+		t.Fatal("the unredacted run is accepted: the fixture holds nothing to clean")
+	}
+	run := hopRunOn("1.32", h)
+	run.RunDigest = ""
+	redactRun(&run)
+	run = sealedRun(run)
+	dir := t.TempDir()
+	writeRun(t, dir, runFile(t, run))
+	runs, err := loadRuns(dir)
+	if err != nil {
+		t.Fatalf("the redacted run is refused: %v", err)
+	}
+	got := runs.Hops[0].Hops[0]
+	for _, s := range []string{got.SeedObjects[0].API, got.SeedObjects[0].Name, got.Rejections[0].Reason, got.Unready[0].Workload, got.Unready[0].Container, got.Unready[0].Reason} {
+		if holdsRedactable(s) || strings.Contains(s, "someone") || strings.Contains(s, "10.0.0.5") || strings.Contains(s, "build.internal") {
+			t.Errorf("a value still holds what redaction removes: %q", s)
+		}
+	}
+	if got.ObservationDigest != observationDigest(got) {
+		t.Error("the observation digest does not follow the redacted result")
 	}
 }
 

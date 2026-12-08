@@ -309,6 +309,11 @@ func runnerProblem(architecture, runtime string) string {
 	if !runtimeVersionRef.MatchString(runtime) {
 		return fmt.Sprintf("containerRuntimeVersion %q is not <scheme>://<version>: a scheme of at most 32 lower-case letters, digits and '-', a version of at most 64 characters of letters, digits, '.', '_', '+' and '-'", runtime)
 	}
+	// The text redaction would change every runtime, as a scheme names a
+	// host to it; an address in the version is refused on its own rule.
+	if _, version, _ := strings.Cut(runtime, "://"); ipv4Ref.MatchString(version) {
+		return fmt.Sprintf("the version of containerRuntimeVersion %q holds an address", runtime)
+	}
 	return ""
 }
 
