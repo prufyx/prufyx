@@ -67,7 +67,9 @@ func TestDue(t *testing.T) {
 func TestMatchSources(t *testing.T) {
 	a, b := day(2027, 1, 1), day(2027, 2, 1)
 	sources := []knowledgeage.Source{{ID: "x", Expiries: []time.Time{b, a}}, {ID: "y", Expiries: []time.Time{a}}}
-	entry := func(at time.Time) knowledgeage.Entry { return knowledgeage.Entry{Kind: "rule", ID: "r", ValidUntil: at} }
+	entry := func(at time.Time) knowledgeage.Entry {
+		return knowledgeage.Entry{Kind: "rule", ID: "r", ValidUntil: at}
+	}
 	cases := []struct {
 		name    string
 		entries []knowledgeage.Entry
