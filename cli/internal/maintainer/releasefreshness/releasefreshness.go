@@ -132,14 +132,25 @@ func chartSource() ([]knowledgeage.Source, error) {
 
 // Run prints the earliest embedded evidence expiry (RFC 3339, UTC) on stdout.
 // With --commit-date it also fails when that expiry is earlier than the
-// commit date plus --min-days.
-func Run(args []string, stdout, _ io.Writer) error {
+// commit date plus --min-days. With --due-before and --json it instead lists
+// the entries due for renewal (runDue); that mode takes no other flag.
+func Run(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("release-freshness", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	commitDate := flags.String("commit-date", "", "tagged commit date, RFC 3339")
 	minDays := flags.Int("min-days", DefaultMinDays, "minimum days of validity after the commit date (at least 1)")
+	dueBefore := flags.String("due-before", "", "list the entries whose end date is before this instant, RFC 3339 (with --json)")
+	asJSON := flags.Bool("json", false, "print the due list as JSON (with --due-before)")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *minDays < 1 {
 		return errors.New("usage: release-freshness [--commit-date RFC3339] [--min-days N]")
+	}
+	set := map[string]bool{}
+	flags.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	if set["due-before"] || set["json"] {
+		if !set["due-before"] || !*asJSON || set["commit-date"] || set["min-days"] {
+			return errors.New(dueUsage)
+		}
+		return runDue(*dueBefore, stdout, stderr)
 	}
 	sources, err := embedded()
 	if err != nil {
