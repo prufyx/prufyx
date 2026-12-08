@@ -112,6 +112,13 @@ type FileRecord struct {
 	Documents      int    `json:"documents"`
 	CRDs           int    `json:"crds"`
 	OtherDocuments int    `json:"otherDocuments"`
+	// Legacy is the number of the file's apiextensions.k8s.io/v1beta1
+	// documents left out beside a v1 definition of the same name, group
+	// and kind (each is a LegacyNote of the inventory); absent when there
+	// are none. CRDs counts the definitions that are sources (kept, or left
+	// out as another project's), so for a file, documents = crds +
+	// otherDocuments + legacy.
+	Legacy int `json:"legacy,omitempty"`
 	// TemplateRead is set when the file carries template markers and was
 	// read under the metadata-only rule (template_metadata.go): the markers
 	// lie in full-line comments and in label and annotation strings only.
@@ -133,15 +140,56 @@ func parseFile(path string, data []byte) (FileRecord, []CRD, error) {
 
 // parseValues is parseFile that also returns the decoded documents.
 func parseValues(path string, data []byte) (FileRecord, []CRD, []any, error) {
-	return parseValuesAs(path, data, false)
+	rec, crds, _, values, err := parseValuesAs(path, data, false)
+	return rec, crds, values, err
 }
 
 // parseInventoryFile is parseFile for a listed definition file, the source
-// of a fact: it also reads a complete apiextensions.k8s.io/v1beta1
-// definition (see v1beta1Refusal for what makes one complete).
-func parseInventoryFile(path string, data []byte) (FileRecord, []CRD, error) {
-	rec, crds, _, err := parseValuesAs(path, data, true)
-	return rec, crds, err
+// of a fact (readDefinitions): it also reads a complete
+// apiextensions.k8s.io/v1beta1 definition (see v1beta1Refusal for what
+// makes one complete), and returns an incomplete v1beta1 document whose
+// identity can be read among the legacy documents, with the reason the
+// narrow reader gives for it, instead of refusing the file at it: the
+// listing decides over that document. What the reader cannot read, and a
+// document without a valid identity, refuse the file as parseFile refuses
+// them. The readers of the scan (parseFile, parseValues) refuse every
+// v1beta1 document.
+func parseInventoryFile(path string, data []byte) (FileRecord, []CRD, []legacyDocument, error) {
+	rec, crds, legacy, _, err := parseValuesAs(path, data, true)
+	return rec, crds, legacy, err
+}
+
+// LegacyNote is one apiextensions.k8s.io/v1beta1 definition of a listed file
+// that was left out because the same listing holds a v1 definition of the
+// same name, group and kind kept as this project's own: the v1 definition is
+// the source, and the v1beta1 one is neither a source nor a refusal.
+type LegacyNote struct {
+	Path     string `json:"path"`
+	Document int    `json:"document"`
+	Name     string `json:"name"`
+	// Complete is false for a form the narrow reader does not read.
+	Complete bool `json:"complete"`
+	// Served are the members a complete document states as served; absent
+	// when it states none.
+	Served []string `json:"served,omitempty"`
+	// SourcePath and SourceDocument are the v1 definition read instead.
+	SourcePath     string `json:"sourcePath"`
+	SourceDocument int    `json:"sourceDocument"`
+}
+
+// legacyDocument is an apiextensions.k8s.io/v1beta1 document of a listed
+// file that is not read as a source (v1beta1Refusal is not empty) and whose
+// identity can be read: name, group, plural, kind and scope pass the checks
+// of parseCRDV1beta1. refusal is the reason the narrow reader gives for the
+// document, and others the number of documents of other kinds the reader had
+// counted when it met it: a listing that refuses the file over the document
+// restores the record to what that refusal left. The listing decides over it
+// (readDefinitions); it is never serialised.
+type legacyDocument struct {
+	document          int
+	name, group, kind string
+	refusal           string
+	others            int
 }
 
 // v1beta1Refusal returns why a v1beta1 definition is not read as a source:
@@ -197,11 +245,19 @@ func checkCitedLines(c CRD) error {
 	return nil
 }
 
-func parseValuesAs(path string, data []byte, narrowV1beta1 bool) (FileRecord, []CRD, []any, error) {
+// parseValuesAs is the reader of every manifest. With narrowV1beta1 (the
+// listing, parseInventoryFile) a complete apiextensions.k8s.io/v1beta1
+// definition is a source, and an incomplete one whose identity can be read
+// is returned among the legacy documents while the file is read on; without
+// it (the scan) a v1beta1 document refuses the file.
+func parseValuesAs(path string, data []byte, narrowV1beta1 bool) (FileRecord, []CRD, []legacyDocument, []any, error) {
 	sum := sha256.Sum256(data)
 	rec := FileRecord{Path: path, SHA256: "sha256:" + hex.EncodeToString(sum[:]), Size: len(data), Lines: extract.CountLines(data)}
+	refuse := func(err error) (FileRecord, []CRD, []legacyDocument, []any, error) {
+		return rec, nil, nil, nil, err
+	}
 	if len(data) > MaxFileBytes {
-		return rec, nil, nil, problemf("%s is %d bytes, over the %d-byte bound", path, len(data), MaxFileBytes)
+		return refuse(problemf("%s is %d bytes, over the %d-byte bound", path, len(data), MaxFileBytes))
 	}
 	nodes, values, err := decodeStrict(data)
 	if bytes.Contains(data, []byte(templateMarker)) {
@@ -217,29 +273,30 @@ func parseValuesAs(path string, data []byte, narrowV1beta1 bool) (FileRecord, []
 			}
 		}
 		if err != nil || why != "" {
-			return rec, nil, nil, problemf("%s contains template syntax (%q): it is not a rendered manifest", path, templateMarker)
+			return refuse(problemf("%s contains template syntax (%q): it is not a rendered manifest", path, templateMarker))
 		}
 	}
 	if err != nil {
-		return rec, nil, nil, problemf("%s is not decodable within the strict YAML subset (anchors, aliases, tags, duplicate keys and oversized documents are refused)", path)
+		return refuse(problemf("%s is not decodable within the strict YAML subset (anchors, aliases, tags, duplicate keys and oversized documents are refused)", path))
 	}
 	rec.Documents = len(values)
 	lines := splitLines(data)
 	var crds []CRD
+	var legacy []legacyDocument
 	for i, v := range values {
 		doc := i + 1
 		obj, ok := v.(map[string]any)
 		if !ok {
-			return rec, nil, nil, problemf("%s document %d is not a mapping", path, doc)
+			return refuse(problemf("%s document %d is not a mapping", path, doc))
 		}
 		apiVersion, _ := obj["apiVersion"].(string)
 		kind, _ := obj["kind"].(string)
 		if kind == "List" || strings.HasSuffix(kind, "List") {
-			return rec, nil, nil, problemf("%s document %d is a %s: list items are not read", path, doc, kind)
+			return refuse(problemf("%s document %d is a %s: list items are not read", path, doc, kind))
 		}
 		if kind != crdKind {
 			if strings.HasPrefix(apiVersion, crdAPIGroupPrefix) {
-				return rec, nil, nil, problemf("%s document %d has apiVersion %s and kind %q", path, doc, apiVersion, kind)
+				return refuse(problemf("%s document %d has apiVersion %s and kind %q", path, doc, apiVersion, kind))
 			}
 			rec.OtherDocuments++
 			continue
@@ -255,9 +312,19 @@ func parseValuesAs(path string, data []byte, narrowV1beta1 bool) (FileRecord, []
 			if !v1beta1 {
 				msg := fmt.Sprintf("%s document %d is a CustomResourceDefinition of apiVersion %q; only %s is read", path, doc, apiVersion, crdAPIVersion)
 				if refusal != "" {
+					// The narrow reader alone sets refusal. An incomplete
+					// v1beta1 document of a listed file is decided over the
+					// whole listing (readDefinitions): left out when a v1
+					// definition of the same name, group and kind is listed,
+					// refused over otherwise. One whose identity cannot be
+					// read is refused here.
 					msg += " (" + crdAPIVersionV1beta1 + " is read only with spec.versions: " + refusal + ")"
+					if id, why := readIdentity(obj); why == "" {
+						legacy = append(legacy, legacyDocument{document: doc, name: id.name, group: id.group, kind: id.kind, refusal: msg, others: rec.OtherDocuments})
+						continue
+					}
 				}
-				return rec, nil, nil, problem{msg}
+				return refuse(problem{msg})
 			}
 		}
 		next := 0
@@ -269,9 +336,9 @@ func parseValuesAs(path string, data []byte, narrowV1beta1 bool) (FileRecord, []
 			if pr, ok := asProblem(err); ok && v1beta1 {
 				// Every refusal of a v1beta1 definition keeps the reason
 				// of the v1-only reader and adds the detail.
-				return rec, nil, nil, problemf("%s document %d is a CustomResourceDefinition of apiVersion %q; only %s is read (%s is read only when complete: %s)", path, doc, apiVersion, crdAPIVersion, crdAPIVersionV1beta1, pr.msg)
+				return refuse(problemf("%s document %d is a CustomResourceDefinition of apiVersion %q; only %s is read (%s is read only when complete: %s)", path, doc, apiVersion, crdAPIVersion, crdAPIVersionV1beta1, pr.msg))
 			}
-			return rec, nil, nil, err
+			return refuse(err)
 		}
 		if v1beta1 {
 			crd.SourceAPIVersion = crdAPIVersionV1beta1
@@ -279,13 +346,43 @@ func parseValuesAs(path string, data []byte, narrowV1beta1 bool) (FileRecord, []
 				afterParseV1beta1(&crd)
 			}
 			if err := checkCitedLines(crd); err != nil {
-				return rec, nil, nil, err
+				return refuse(err)
 			}
 		}
 		crds = append(crds, crd)
 	}
 	rec.CRDs = len(crds)
-	return rec, crds, values, nil
+	return rec, crds, legacy, values, nil
+}
+
+// definitionIdentity is the identity a definition of either API version
+// states.
+type definitionIdentity struct{ name, group, plural, kind, scope string }
+
+// readIdentity reads the identity of a CustomResourceDefinition mapping and
+// reports why it is not valid ("" when it is): the checks parseCRDV1beta1
+// applies, with the text of their reasons. A document whose identity passes
+// can be told from another of the same name; nothing else is read of it.
+func readIdentity(obj map[string]any) (definitionIdentity, string) {
+	meta, spec := mapping(obj, "metadata"), mapping(obj, "spec")
+	if meta == nil || spec == nil {
+		return definitionIdentity{}, "a CustomResourceDefinition without metadata or spec"
+	}
+	names := mapping(spec, "names")
+	id := definitionIdentity{name: str(meta, "name"), group: str(spec, "group"), kind: str(names, "kind"), plural: str(names, "plural"), scope: str(spec, "scope")}
+	switch {
+	case len(id.group) > maxNameBytes || !groupRE.MatchString(id.group):
+		return id, fmt.Sprintf("spec.group %q is not a valid API group", id.group)
+	case !pluralRE.MatchString(id.plural):
+		return id, fmt.Sprintf("spec.names.plural %q is not valid", id.plural)
+	case !kindRE.MatchString(id.kind):
+		return id, fmt.Sprintf("spec.names.kind %q is not valid", id.kind)
+	case id.name != id.plural+"."+id.group:
+		return id, fmt.Sprintf("metadata.name %q is not <plural>.<group>", id.name)
+	case id.scope != "Namespaced" && id.scope != "Cluster":
+		return id, fmt.Sprintf("spec.scope %q is not Namespaced or Cluster", id.scope)
+	}
+	return id, ""
 }
 
 func splitLines(data []byte) []string {

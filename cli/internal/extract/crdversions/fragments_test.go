@@ -66,9 +66,15 @@ func TestKubebuilderScaffolding(t *testing.T) {
 		extra      files
 		status     string
 		attestable bool
-		class      string // the class of the one finding ("" none blocks)
-		path       string // the file of that finding
-		reason     string
+		// clean: the scan is clean although the pair is not attestable (a
+		// superseded copy keeps the line attestation away by its own
+		// reason).
+		clean  bool
+		class  string // the class of the one finding ("" none blocks)
+		path   string // the file of that finding
+		reason string
+		// code is the reason code of that finding, when the row names one.
+		code string
 	}{
 		// Patch fragments.
 		{name: "cainjection fragment", extra: withKust(map[string]string{"deploy/patches/cainjection_in_alphas.yaml": cainjectionFragment}), status: extract.PairDerived, attestable: true, class: ClassCRDPatch, path: "deploy/patches/cainjection_in_alphas.yaml", reason: "alphas.synth.example.io"},
@@ -177,19 +183,22 @@ func TestKubebuilderScaffolding(t *testing.T) {
 		// v1beta1 copies.
 		{name: "v1beta1 copy", extra: func(v ...string) map[string]string {
 			return map[string]string{"deploy/v1beta1/a.yaml": legacyCRD("Alpha", v...)}
-		}, status: extract.PairDerived, attestable: true, class: ClassLegacyCopy, path: "deploy/v1beta1/a.yaml"},
+		}, status: extract.PairDerived, attestable: true, class: ClassLegacyCopy, path: "deploy/v1beta1/a.yaml", code: ReasonLegacy + "-same-serving"},
 		{name: "v1beta1 copy with a single version", extra: func(v ...string) map[string]string {
 			if len(v) > 1 {
 				return map[string]string{"deploy/v1beta1/a.yaml": legacyCRD("Alpha", v...)}
 			}
 			return map[string]string{"deploy/v1beta1/a.yaml": strings.Replace(legacyCRD("Alpha"), "  scope: Namespaced\n", "  scope: Namespaced\n  version: "+v[0]+"\n", 1)}
-		}, status: extract.PairDerived, attestable: true, class: ClassLegacyCopy, path: "deploy/v1beta1/a.yaml"},
+		}, status: extract.PairDerived, attestable: true, class: ClassLegacyCopy, path: "deploy/v1beta1/a.yaml", code: ReasonLegacy + "-same-serving"},
 		{name: "v1beta1 copy beside a v1 definition", extra: func(v ...string) map[string]string {
 			return map[string]string{"install.yaml": "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: x\n---\n" + crd("Alpha", v...) + "---\n" + legacyCRD("Alpha", v...)}
-		}, status: extract.PairDerived, attestable: true, class: ClassLegacyCopy, path: "install.yaml"},
+		}, status: extract.PairDerived, attestable: true, class: ClassLegacyCopy, path: "install.yaml", code: ReasonLegacy + "-same-serving"},
+		// A v1beta1 copy that differs from the listed v1 definition of its
+		// name is superseded: a legacy copy with its own reason, not a
+		// conflict, and no line attestation.
 		{name: "v1beta1 copy serving another version", extra: func(v ...string) map[string]string {
 			return map[string]string{"deploy/v1beta1/a.yaml": legacyCRD("Alpha", append([]string{"v2"}, v...)...)}
-		}, status: extract.PairWithheld, reason: "deploy/v1beta1/a.yaml defines alphas.synth.example.io differently from the listed paths"},
+		}, status: extract.PairDerived, clean: true, class: ClassLegacyCopy, path: "deploy/v1beta1/a.yaml", reason: "alphas.synth.example.io: versions ", code: ReasonLegacySuperseded},
 		{name: "v1beta1 copy not serving a version", extra: func(v ...string) map[string]string {
 			// The first served version is not served; the last entry
 			// stays the storage version.
@@ -198,7 +207,7 @@ func TestKubebuilderScaffolding(t *testing.T) {
 				off = append(off, "v0")
 			}
 			return map[string]string{"deploy/v1beta1/a.yaml": legacyCRD("Alpha", off...)}
-		}, status: extract.PairWithheld, reason: "defines alphas.synth.example.io differently"},
+		}, status: extract.PairDerived, clean: true, class: ClassLegacyCopy, path: "deploy/v1beta1/a.yaml", reason: " in deploy/crds/a.yaml", code: ReasonLegacySuperseded},
 		{name: "v1beta1 copy of an unlisted definition", extra: same(map[string]string{"deploy/v1beta1/g.yaml": legacyCRD("Gamma", "v1")}), status: extract.PairDerived, class: ClassExtra, path: "deploy/v1beta1/g.yaml"},
 		{name: "v1beta1 version not first in the list", extra: same(map[string]string{"deploy/v1beta1/a.yaml": strings.Replace(legacyCRD("Alpha", "v1beta1", "v1"), "  version: v1beta1\n", "  version: v1\n", 1)}), status: extract.PairWithheld, reason: "deploy/v1beta1/a.yaml is unread (the file document 1: spec.version v1 of alphas.synth.example.io is not the first entry"},
 		{name: "v1beta1 with two storage versions", extra: same(map[string]string{"deploy/v1beta1/a.yaml": strings.Replace(legacyCRD("Alpha", "v1beta1", "v1"), "storage: false", "storage: true", 1)}), status: extract.PairWithheld, reason: "2 storage versions"},
@@ -243,14 +252,23 @@ func TestKubebuilderScaffolding(t *testing.T) {
 				if tc.class == "" {
 					continue
 				}
-				if found == nil || found.Class != tc.class || !strings.Contains(found.Detail, tc.reason) {
-					t.Fatalf("%s: finding %+v, want %s %q (findings %+v)", inv.Tag, found, tc.class, tc.reason, inv.Scan.Findings)
+				if found == nil || found.Class != tc.class || !strings.Contains(found.Detail, tc.reason) || (tc.code != "" && found.Reason != tc.code) {
+					t.Fatalf("%s: finding %+v, want %s %q %q (findings %+v)", inv.Tag, found, tc.class, tc.reason, tc.code, inv.Scan.Findings)
 				}
-				if found.blocks() == tc.attestable {
-					t.Fatalf("%s: finding %+v blocks %v", inv.Tag, found, found.blocks())
+				if want := !tc.attestable && !tc.clean; found.blocks() != want {
+					t.Fatalf("%s: finding %+v blocks %v, want %v", inv.Tag, found, found.blocks(), want)
 				}
 			}
-			if !tc.attestable && (proof.Completeness.Scan || !strings.Contains(strings.Join(proof.Completeness.Reasons, "\n"), "found "+tc.class)) {
+			reasons := strings.Join(proof.Completeness.Reasons, "\n")
+			switch {
+			case tc.attestable:
+			case tc.clean:
+				// A clean scan: the superseded copy keeps the line
+				// attestation away by its own reason.
+				if !proof.Completeness.Scan || !strings.Contains(reasons, crdAPIVersionV1beta1+" definition(s) beside v1 definitions of the same name were left out") {
+					t.Fatalf("completeness %+v", proof.Completeness)
+				}
+			case proof.Completeness.Scan || !strings.Contains(reasons, "found "+tc.class):
 				t.Fatalf("completeness %+v", proof.Completeness)
 			}
 		})

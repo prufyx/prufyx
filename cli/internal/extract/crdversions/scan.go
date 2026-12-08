@@ -299,6 +299,7 @@ const (
 	ReasonDefinesNoneRefused   = "defines-none-refused"
 	ReasonV1                   = "v1"
 	ReasonLegacy               = "v1beta1"
+	ReasonLegacySuperseded     = "v1beta1-superseded"
 	ReasonGzip                 = "gzip"
 	ReasonTemplated            = "templated"
 
@@ -384,6 +385,11 @@ type Finding struct {
 	// copyNames are the file's own definitions when it is a copy (for the
 	// copy record; not serialised).
 	copyNames []string
+	// superseded are the texts compareDefinitions collects for the file's
+	// v1beta1 definitions that differ from the listed v1 definition of
+	// their name, group and kind: the detail of a superseded copy, and what
+	// completeness counts (not serialised).
+	superseded []string
 	// defined are the project's definitions read from the file, copy or not
 	// (for ScanRecord.carried; not serialised).
 	defined []CRD
@@ -2390,7 +2396,17 @@ func (x *Extractor) classifyFile(r extract.PinnedReader, repo extract.RepoRef, c
 		}
 		fd.Class, fd.Reason, fd.Detail = ClassUnread, ReasonTemplateNotCopy, "with template directives removed, it is not a copy of the listed paths: "+what
 	case info.legacy != nil && fd.Class == ClassCopy:
-		fd.Class, fd.Detail = ClassLegacyCopy, "apiextensions.k8s.io/v1beta1 definitions with the versions and served flags of the listed paths"
+		// A legacy copy. A v1beta1 copy that differs from the listed v1
+		// definitions of its names is not a competing definition: it is
+		// carried like a copy, never a conflict, and keeps the line
+		// attestation away; only its reason and detail differ from those of
+		// an agreeing copy.
+		fd.Class = ClassLegacyCopy
+		if len(fd.superseded) > 0 {
+			fd.Reason, fd.Detail = ReasonLegacySuperseded, "apiextensions.k8s.io/v1beta1 copy of listed v1 definitions, not a competing definition: "+strings.Join(fd.superseded, "; ")
+		} else {
+			fd.Detail = "apiextensions.k8s.io/v1beta1 definitions with the versions and served flags of the listed paths"
+		}
 	case info.legacy != nil && fd.Class == ClassConflict:
 		fd.Detail = "apiextensions.k8s.io/v1beta1 copy: " + fd.Detail
 	}
@@ -2405,6 +2421,13 @@ func (x *Extractor) classifyFile(r extract.PinnedReader, repo extract.RepoRef, c
 // inventory: copy, extra or conflict. A definition of a group and kind the reviewed
 // table assigns to another project is not the project's: it is left out (a
 // file of such definitions only is a copy), as the inventory leaves it out.
+//
+// A v1beta1 definition (SourceAPIVersion set) whose name the inventory
+// holds as a v1 definition of the same group and kind is a superseded copy:
+// it is never a conflict, and when it differs from the listed file one text
+// is collected for the detail of a superseded copy (a legacy copy with the
+// reason v1beta1-superseded). One whose listed definition is itself v1beta1,
+// or has another group or kind, is compared as any other.
 //
 // With reserved set (the file lies under a default-excluded directory that is
 // not void), a definition of a documentation name or Kubernetes-reserved
@@ -2441,6 +2464,10 @@ func compareDefinitions(fd Finding, crds []CRD, inv *Inventory, at attribution, 
 				fd.Class = ClassExtra
 			}
 		case !sameServing(known, c):
+			if supersedes(known, c) {
+				fd.superseded = append(fd.superseded, fmt.Sprintf("%s: versions %s here, %s in %s", c.Name, servingString(c), servingString(known), known.Path))
+				continue
+			}
 			fd.Class = ClassConflict
 			fd.Detail = fmt.Sprintf("%s: versions %s here, %s in %s", c.Name, servingString(c), servingString(known), known.Path)
 		}
@@ -2449,6 +2476,13 @@ func compareDefinitions(fd Finding, crds []CRD, inv *Inventory, at attribution, 
 		fd.CRDs, fd.Served = nil, nil
 	}
 	return fd
+}
+
+// supersedes reports whether the v1beta1 definition c is a copy of the
+// listed v1 definition known: the inventory holds its name as a v1
+// definition (SourceAPIVersion empty) of the same group and kind.
+func supersedes(known, c *CRD) bool {
+	return known != nil && known.SourceAPIVersion == "" && c.SourceAPIVersion != "" && known.Group == c.Group && known.Kind == c.Kind
 }
 
 // definitionsOf returns the names of definitions and the members they

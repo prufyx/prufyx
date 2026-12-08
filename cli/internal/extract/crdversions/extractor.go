@@ -38,7 +38,7 @@ const (
 	// IDPrefix is followed by the project slug: one extractor id per
 	// project, since a run reads one repository.
 	IDPrefix = "crd.version-removal."
-	Version  = "2.17.0"
+	Version  = "2.18.0"
 	// SourceDir is this package's directory under the module's internal/.
 	SourceDir = "extract/crdversions"
 )
@@ -374,6 +374,11 @@ type Inventory struct {
 	Paths              []PathRecord `json:"paths"`
 	Files              []FileRecord `json:"files"`
 	CRDs               []CRD        `json:"crds"`
+	// Legacy are the apiextensions.k8s.io/v1beta1 definitions of the listed
+	// paths left out beside a v1 definition of the same name, group and
+	// kind (see LegacyNote), in file order then document order; absent when
+	// there are none.
+	Legacy []LegacyNote `json:"legacy,omitempty"`
 	// Foreign names the definitions found under the listed paths that were
 	// left out because the reviewed custom-resource table assigns their
 	// group and kind to another project, or the verified Antrea mode profile
@@ -399,6 +404,10 @@ type ChannelInventory struct {
 	Paths []PathRecord `json:"paths"`
 	Files []FileRecord `json:"files"`
 	CRDs  []CRD        `json:"crds"`
+	// Legacy are the channel's v1beta1 definitions left out beside a v1
+	// definition of the same name, group and kind, as Inventory.Legacy;
+	// absent when there are none.
+	Legacy []LegacyNote `json:"legacy,omitempty"`
 }
 
 // PathRecord is one listed path and what was found there.
@@ -541,7 +550,7 @@ func readInventory(r extract.PinnedReader, repo extract.RepoRef, t Target, at at
 			}
 			return inv, err
 		}
-		inv.Channels = append(inv.Channels, ChannelInventory{Name: ch.Name, Paths: ci.Paths, Files: ci.Files, CRDs: ci.CRDs})
+		inv.Channels = append(inv.Channels, ChannelInventory{Name: ch.Name, Paths: ci.Paths, Files: ci.Files, CRDs: ci.CRDs, Legacy: ci.Legacy})
 		inv.nested = append(inv.nested, ci.nested...)
 	}
 	return inv, nil
@@ -599,70 +608,206 @@ type origin struct {
 // custom-resource table assigns to another project is not this project's
 // (a bundled copy of another project's CRDs): it is left out of the
 // inventory, and recorded by name in inv.Foreign.
+//
+// An apiextensions.k8s.io/v1beta1 definition, complete or not, whose name
+// the same listing holds as a v1 definition of the same group and kind kept
+// as this project's own is left out and recorded as a LegacyNote: the v1
+// definition is the source. The files are read in path order until an error
+// stops the reading, as they always were, unless a file read without an
+// error holds a v1beta1 definition: the reading then goes on, because a
+// later file may hold the v1 definition. The files read are decided in path
+// order and their documents in document order, and a stop is the first of
+// them, with the inventory as it stood there. Without such a v1 definition
+// every outcome is as it was: a complete v1beta1 definition is a source, and
+// an incomplete one refuses its file with the narrow reader's reason.
 func readDefinitions(r extract.PinnedReader, repo extract.RepoRef, commit string, files []string, inv *Inventory, other *origin, at attribution) (*Inventory, error) {
 	sort.Strings(files)
-	byName := map[string]string{}
-	byKind := map[string]string{}
+	// One listed file as it was read: what it holds until it is decided.
+	type listed struct {
+		// parsed: the file was read as a manifest and has a record.
+		parsed   bool
+		rec      FileRecord
+		included []FileRecord
+		crds     []CRD
+		legacy   []legacyDocument
+		// nested: the file holds a definition beside the ones read from it.
+		nested bool
+		err    error
+	}
+	read := make([]listed, len(files))
+	// mayApply: a file read so far without an error holds a v1beta1
+	// definition, so the rule may apply to it.
+	mayApply := false
+	// hold keeps the error of file i and reports whether the reading stops
+	// there: the files after it are not read.
+	hold := func(i int, lf listed) bool {
+		read[i] = lf
+		if mayApply {
+			return false
+		}
+		read = read[:i+1]
+		return true
+	}
 	var claims *specIncludeClaims
 	for i, f := range files {
+		lf := listed{}
 		if i > 0 && files[i-1] == f {
-			return inv, problemf("%s is listed twice", f)
+			lf.err = problemf("%s is listed twice", f)
+			if hold(i, lf) {
+				break
+			}
+			continue
 		}
 		data, err := r.Read(repo, commit, f)
 		if isNotFound(err) {
-			return inv, problemf("listed file %s does not exist", f)
+			lf.err = problemf("listed file %s does not exist", f)
+			if hold(i, lf) {
+				break
+			}
+			continue
 		}
 		if err != nil {
-			return inv, err
+			lf.err = err
+			if hold(i, lf) {
+				break
+			}
+			continue
 		}
-		rec, crds, err := parseInventoryFile(f, data)
-		var included []FileRecord
+		lf.rec, lf.crds, lf.legacy, err = parseInventoryFile(f, data)
+		lf.parsed = true
 		if err != nil && other == nil {
 			// A template of the admitted spec-include shape (specinclude.go);
 			// any refusal leaves the failure above.
 			if sh := parseSpecIncludeTemplate(data); sh != nil {
 				inc, ierr := readSpecInclude(r, repo, commit, f, sh)
 				if ierr != nil {
-					return inv, ierr
+					lf.parsed, lf.err = false, ierr
+					if hold(i, lf) {
+						break
+					}
+					continue
 				}
 				if claims == nil {
 					claims = newSpecIncludeClaims(files)
 				}
 				if inc != nil && claims.take(f, inc.Path) {
-					recs := inc.records(rec)
-					rec, included, crds, err = recs[0], recs[1:], inc.CRDs, nil
+					recs := inc.records(lf.rec)
+					lf.rec, lf.included, lf.crds, lf.legacy, err = recs[0], recs[1:], inc.CRDs, nil, nil
 				}
 			}
 		}
 		if other != nil {
-			rec.Repo, rec.Commit = other.repo.Key, other.commit
+			lf.rec.Repo, lf.rec.Commit = other.repo.Key, other.commit
 		}
-		inv.Files = append(append(inv.Files, rec), included...)
+		lf.err = err
+		if err == nil && holdsMore(data, len(lf.crds)+len(lf.legacy)) {
+			lf.nested = true
+		}
 		if err != nil {
-			return inv, err
+			if hold(i, lf) {
+				break
+			}
+			continue
 		}
-		if holdsMore(data, len(crds)) {
+		read[i] = lf
+		mayApply = mayApply || len(lf.legacy) > 0
+		for j := range lf.crds {
+			mayApply = mayApply || lf.crds[j].SourceAPIVersion != ""
+		}
+	}
+	// The v1 definitions a v1beta1 document can be left out beside: those of
+	// the files read without an error that are this project's own (the first
+	// of a name in path order).
+	v1 := map[string]*CRD{}
+	for i := range read {
+		if read[i].err != nil {
+			continue
+		}
+		for j := range read[i].crds {
+			c := &read[i].crds[j]
+			if c.SourceAPIVersion == "" && !at.foreign(c.Group, c.Kind) && v1[c.Name] == nil {
+				v1[c.Name] = c
+			}
+		}
+	}
+	byName := map[string]string{}
+	byKind := map[string]string{}
+	for i := range read {
+		lf := &read[i]
+		f := files[i]
+		recAt := len(inv.Files)
+		if lf.parsed {
+			inv.Files = append(append(inv.Files, lf.rec), lf.included...)
+		}
+		if lf.err != nil {
+			return inv, lf.err
+		}
+		// A file with an incomplete v1beta1 document the listing does not
+		// leave out is refused as a whole, as its reader refused it before
+		// anything of it was counted: none of its documents is decided, and
+		// its record counts no definition.
+		for _, d := range lf.legacy {
+			if s := v1[d.name]; s == nil || s.Group != d.group || s.Kind != d.kind {
+				inv.Files[recAt].CRDs, inv.Files[recAt].OtherDocuments = 0, d.others
+				return inv, problem{d.refusal}
+			}
+		}
+		if lf.nested {
 			inv.nested = append(inv.nested, f)
 		}
-		for _, c := range crds {
-			if at.foreign(c.Group, c.Kind) {
-				inv.Foreign = append(inv.Foreign, c.Name)
+		note := func(n LegacyNote) error {
+			inv.Legacy = append(inv.Legacy, n)
+			inv.Files[recAt].Legacy++
+			if n.Complete {
+				// The reader counted the definition under crds. Left out, it
+				// is not a source: for a file, documents = crds +
+				// otherDocuments + legacy.
+				inv.Files[recAt].CRDs--
+			}
+			if len(inv.Legacy) > MaxCRDsPerTag {
+				return problemf("more than %d %s definitions beside v1 definitions", MaxCRDsPerTag, crdAPIVersionV1beta1)
+			}
+			return nil
+		}
+		// The file's documents, in document order.
+		for ci, li := 0, 0; ci < len(lf.crds) || li < len(lf.legacy); {
+			if li == len(lf.legacy) || (ci < len(lf.crds) && lf.crds[ci].Document < lf.legacy[li].document) {
+				c := lf.crds[ci]
+				ci++
+				if at.foreign(c.Group, c.Kind) {
+					inv.Foreign = append(inv.Foreign, c.Name)
+					continue
+				}
+				if supersedes(v1[c.Name], &c) {
+					if err := note(legacyNote(f, &c, v1[c.Name])); err != nil {
+						return inv, err
+					}
+					continue
+				}
+				if other != nil {
+					c.Repo, c.Commit = other.repo.Key, other.commit
+				}
+				if prev, dup := byName[c.Name]; dup {
+					return inv, problemf("CustomResourceDefinition %s is defined in both %s and %s", c.Name, prev, c.Path)
+				}
+				gk := c.Group + "/" + c.Kind
+				if prev, dup := byKind[gk]; dup {
+					return inv, problemf("kind %s is defined by both %s and %s", gk, prev, c.Name)
+				}
+				byName[c.Name], byKind[gk] = c.Path, c.Name
+				inv.CRDs = append(inv.CRDs, c)
+				if len(inv.CRDs) > MaxCRDsPerTag {
+					return inv, problemf("more than %d CustomResourceDefinitions", MaxCRDsPerTag)
+				}
 				continue
 			}
-			if other != nil {
-				c.Repo, c.Commit = other.repo.Key, other.commit
-			}
-			if prev, dup := byName[c.Name]; dup {
-				return inv, problemf("CustomResourceDefinition %s is defined in both %s and %s", c.Name, prev, c.Path)
-			}
-			gk := c.Group + "/" + c.Kind
-			if prev, dup := byKind[gk]; dup {
-				return inv, problemf("kind %s is defined by both %s and %s", gk, prev, c.Name)
-			}
-			byName[c.Name], byKind[gk] = c.Path, c.Name
-			inv.CRDs = append(inv.CRDs, c)
-			if len(inv.CRDs) > MaxCRDsPerTag {
-				return inv, problemf("more than %d CustomResourceDefinitions", MaxCRDsPerTag)
+			// Every incomplete document of the file is left out: the check
+			// before the loop refused the file otherwise.
+			d := lf.legacy[li]
+			li++
+			s := v1[d.name]
+			if err := note(LegacyNote{Path: f, Document: d.document, Name: d.name, SourcePath: s.Path, SourceDocument: s.Document}); err != nil {
+				return inv, err
 			}
 		}
 	}
@@ -672,6 +817,19 @@ func readDefinitions(r extract.PinnedReader, repo extract.RepoRef, commit string
 	sort.Slice(inv.CRDs, func(i, j int) bool { return inv.CRDs[i].Name < inv.CRDs[j].Name })
 	sort.Strings(inv.Foreign)
 	return inv, nil
+}
+
+// legacyNote is the note of the complete v1beta1 definition c of the listed
+// file f, left out beside the v1 definition src.
+func legacyNote(f string, c, src *CRD) LegacyNote {
+	n := LegacyNote{Path: f, Document: c.Document, Name: c.Name, Complete: true, SourcePath: src.Path, SourceDocument: src.Document}
+	for _, v := range c.Versions {
+		if v.Served {
+			n.Served = append(n.Served, member(c.Group, v.Name, c.Kind))
+		}
+	}
+	sort.Strings(n.Served)
+	return n
 }
 
 // Removal is one version served in the earlier line and not served in the
@@ -1741,6 +1899,7 @@ func anchorRemovals(fa, ta *tagState) ([]Removal, []DefinitionRemoval, error) {
 
 func completeness(component string, fromLine, toLine *releaseLine, from, to []*tagState, lines *LinesRecord, defs []DefinitionRemoval, unlisted []UnlistedRemoval) *Completeness {
 	c := &Completeness{Declared: true, Scan: true, LineWide: lines.LineWide, Hop: hopShape(component, fromLine, toLine), Reasons: []string{}}
+	legacy := false
 	for _, st := range append(append([]*tagState{}, from...), to...) {
 		if !st.complete() {
 			c.Declared = false
@@ -1771,6 +1930,14 @@ func completeness(component string, fromLine, toLine *releaseLine, from, to []*t
 			sort.Strings(classes)
 			c.Reasons = append(c.Reasons, fmt.Sprintf("%s: the full-tree scan found %s files", st.tag.Name, strings.Join(classes, ", ")))
 		}
+		// No line attestation over a v1beta1 definition left out beside a
+		// v1 one: a rule speaks for the listed v1 definition, and a cluster
+		// before 1.22 installed from the v1beta1 document serves what that
+		// document states.
+		if n := supersededCount(st.inv, st.scan); n > 0 {
+			legacy = true
+			c.Reasons = append(c.Reasons, fmt.Sprintf("%s: %d %s %s: a line attestation names what the listed v1 definitions serve", st.tag.Name, n, crdAPIVersionV1beta1, legacyLeftOutText))
+		}
 	}
 	if !lines.LineWide {
 		c.Reasons = append(c.Reasons, "the rules hold for the anchor pair only")
@@ -1798,8 +1965,36 @@ func completeness(component string, fromLine, toLine *releaseLine, from, to []*t
 	}
 	// An unlisted removal comes from an extra definition, which already
 	// keeps the scan from being clean.
-	c.Attestable = c.Declared && c.Scan && c.LineWide && c.Hop == HopPreviousMinor && len(defs) == 0
+	c.Attestable = c.Declared && c.Scan && c.LineWide && c.Hop == HopPreviousMinor && len(defs) == 0 && !legacy
 	return c
+}
+
+// legacyLeftOutText is the middle of the completeness reason that counts the
+// v1beta1 definitions a release read left out beside v1 ones. The oracle
+// knows the reason by it.
+const legacyLeftOutText = "definition(s) beside v1 definitions of the same name were left out"
+
+// supersededCount counts the v1beta1 definitions a complete release read
+// left out beside v1 definitions of the same name: the notes of the listed
+// paths (also those of another repository the release installs from), the
+// notes of every install channel, and the superseded copies of its scan. A
+// superseded copy is a finding of class legacy-copy whose superseded texts
+// are not empty; the class alone never counts, an agreeing copy is a legacy
+// copy too.
+func supersededCount(inv *Inventory, scan *ScanRecord) int {
+	n := len(inv.Legacy)
+	for i := range inv.Channels {
+		n += len(inv.Channels[i].Legacy)
+	}
+	if scan == nil {
+		return n
+	}
+	for _, f := range scan.Findings {
+		if f.Class == ClassLegacyCopy && len(f.superseded) > 0 {
+			n++
+		}
+	}
+	return n
 }
 
 // kindOf is the kind of a definition some release of the earlier line

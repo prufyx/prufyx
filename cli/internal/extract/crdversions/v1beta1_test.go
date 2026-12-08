@@ -36,7 +36,7 @@ func lineNumberOf(t *testing.T, text, needle string, nth int) int {
 // storage keys, exactly as the v1 reader does.
 func TestV1beta1ReadAsSource(t *testing.T) {
 	text := betaCRD("Alpha", "v1beta1", "v1")
-	_, crds, err := parseInventoryFile("deploy/crds/a.yaml", []byte(text))
+	_, crds, _, err := parseInventoryFile("deploy/crds/a.yaml", []byte(text))
 	if err != nil || len(crds) != 1 {
 		t.Fatalf("crds %v err %v", crds, err)
 	}
@@ -64,7 +64,7 @@ func TestV1beta1ReadAsSource(t *testing.T) {
 
 // v1 records carry no sourceApiVersion member: their bytes are unchanged.
 func TestV1RecordHasNoSourceMember(t *testing.T) {
-	_, crds, err := parseInventoryFile("deploy/crds/a.yaml", []byte(crd("Alpha", "v1beta1", "v1")))
+	_, crds, _, err := parseInventoryFile("deploy/crds/a.yaml", []byte(crd("Alpha", "v1beta1", "v1")))
 	must(t, err)
 	raw, err := json.Marshal(crds[0])
 	must(t, err)
@@ -73,27 +73,22 @@ func TestV1RecordHasNoSourceMember(t *testing.T) {
 	}
 }
 
-// Every shape the narrow reader does not admit stays refused, with the
-// reason of the v1-only reader.
+// What the reader of a listed file does not read as a source. What it
+// cannot read, and a document without a valid identity, refuse the file
+// with the reason of the v1-only reader. A shape that only looks complete
+// is handed to the listing as a legacy document carrying that reason, and
+// the listing refuses the file over it when no v1 definition of its name is
+// listed (legacy_superseded_test.go).
 func TestV1beta1Withheld(t *testing.T) {
 	good := betaCRD("Alpha", "v1beta1", "v1")
 	versionOnly := legacyCRD("Alpha") + "  version: v1\n"
-	cases := []struct{ name, text, want string }{
-		{"spec.version only", versionOnly, ""},
-		{"neither version nor versions", legacyCRD("Alpha"), ""},
-		{"spec.version differs from the first entry", strings.Replace(good, "  version: v1beta1\n", "  version: v1\n", 1), ""},
-		{"spec.version not a string", strings.Replace(good, "  version: v1beta1\n", "  version: 1\n", 1), ""},
-		{"served missing", strings.Replace(good, "    served: true\n", "", 1), ""},
-		{"storage missing", strings.Replace(good, "    storage: false\n", "", 1), ""},
-		{"served string", strings.Replace(good, "    served: true\n", "    served: \"true\"\n", 1), ""},
-		{"storage string", strings.Replace(good, "    storage: true\n", "    storage: \"true\"\n", 1), ""},
+	for _, tc := range []struct{ name, text, want string }{
+		{"name not plural.group", strings.Replace(good, "name: alphas.synth.example.io", "name: other.synth.example.io", 1), ""},
+		{"spec.version only, name not plural.group", strings.Replace(versionOnly, "name: alphas.", "name: others.", 1), ""},
 		{"two storage versions", strings.Replace(good, "storage: false", "storage: true", 1), ""},
 		{"no storage version", strings.Replace(good, "storage: true", "storage: false", 1), ""},
 		{"duplicate version name", strings.Replace(good, "  - name: v1\n", "  - name: v1beta1\n", 1), ""},
-		{"empty versions list", strings.Replace(good, "  versions:\n  - name: v1beta1\n    served: true\n    storage: false\n  - name: v1\n    served: true\n    storage: true\n", "  versions: []\n", 1), ""},
-		{"versions entry not a mapping", strings.Replace(good, "  - name: v1beta1\n    served: true\n    storage: false\n", "  - v1beta1\n", 1), ""},
 		{"bad version name", strings.Replace(good, "- name: v1\n", "- name: V1\n", 1), ""},
-		{"name not plural.group", strings.Replace(good, "name: alphas.synth.example.io", "name: other.synth.example.io", 1), ""},
 		{"v1beta2", strings.Replace(good, "apiextensions.k8s.io/v1beta1", "apiextensions.k8s.io/v1beta2", 1), "only apiextensions.k8s.io/v1 is read"},
 		{"templated", "{{- if .Values.crds }}\n" + good, "template syntax"},
 		{"List", "apiVersion: v1\nkind: List\nitems: []\n", "list items are not read"},
@@ -102,12 +97,11 @@ func TestV1beta1Withheld(t *testing.T) {
 		{"duplicate key", strings.Replace(good, "    served: true\n", "    served: true\n    served: false\n", 1), "strict YAML subset"},
 		{"oversized", good + "#" + strings.Repeat("x", MaxFileBytes) + "\n", "-byte bound"},
 		{"other kind in the group", "apiVersion: apiextensions.k8s.io/v1beta1\nkind: Other\n", "has apiVersion"},
-	}
-	for _, tc := range cases {
+	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, crds, err := parseInventoryFile("deploy/crds/a.yaml", []byte(tc.text))
-			if err == nil || len(crds) != 0 {
-				t.Fatalf("read %v, err %v", crds, err)
+			_, crds, legacy, err := parseInventoryFile("deploy/crds/a.yaml", []byte(tc.text))
+			if err == nil || len(crds) != 0 || len(legacy) != 0 {
+				t.Fatalf("read %v %v, err %v", crds, legacy, err)
 			}
 			want := tc.want
 			if want == "" {
@@ -118,8 +112,34 @@ func TestV1beta1Withheld(t *testing.T) {
 			}
 		})
 	}
+	// A shape that only looks complete: one legacy document, with today's
+	// line, and no source.
+	const noVersions = "it has no spec.versions list (the spec.version-only form states no served or storage line)"
+	for _, tc := range []struct{ name, text, reason string }{
+		{"spec.version only", versionOnly, noVersions},
+		{"neither version nor versions", legacyCRD("Alpha"), noVersions},
+		{"spec.version differs from the first entry", strings.Replace(good, "  version: v1beta1\n", "  version: v1\n", 1), "spec.version is not the name of the first spec.versions entry"},
+		{"spec.version not a string", strings.Replace(good, "  version: v1beta1\n", "  version: 1\n", 1), "spec.version is not the name of the first spec.versions entry"},
+		{"served missing", strings.Replace(good, "    served: true\n", "", 1), "spec.versions[0] does not state served as a boolean"},
+		{"storage missing", strings.Replace(good, "    storage: false\n", "", 1), "spec.versions[0] does not state storage as a boolean"},
+		{"served string", strings.Replace(good, "    served: true\n", "    served: \"true\"\n", 1), "spec.versions[0] does not state served as a boolean"},
+		{"storage string", strings.Replace(good, "    storage: true\n", "    storage: \"true\"\n", 1), "spec.versions[1] does not state storage as a boolean"},
+		{"empty versions list", strings.Replace(good, "  versions:\n  - name: v1beta1\n    served: true\n    storage: false\n  - name: v1\n    served: true\n    storage: true\n", "  versions: []\n", 1), noVersions},
+		{"versions entry not a mapping", strings.Replace(good, "  - name: v1beta1\n    served: true\n    storage: false\n", "  - v1beta1\n", 1), "spec.versions[0] is not a mapping"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, crds, legacy, err := parseInventoryFile("deploy/crds/a.yaml", []byte(tc.text))
+			if err != nil || len(crds) != 0 || len(legacy) != 1 {
+				t.Fatalf("read %v %v, err %v", crds, legacy, err)
+			}
+			d := legacy[0]
+			if d.document != 1 || d.name != "alphas."+synthGroup || d.group != synthGroup || d.kind != "Alpha" || d.refusal != legacyNarrowLine("deploy/crds/a.yaml", 1, tc.reason) {
+				t.Fatalf("legacy document %+v", d)
+			}
+		})
+	}
 	// The good text is read, so every case above fails for its mutation.
-	if _, crds, err := parseInventoryFile("deploy/crds/a.yaml", []byte(good)); err != nil || len(crds) != 1 {
+	if _, crds, _, err := parseInventoryFile("deploy/crds/a.yaml", []byte(good)); err != nil || len(crds) != 1 {
 		t.Fatalf("good: %v %v", crds, err)
 	}
 }
@@ -130,8 +150,8 @@ func TestV1beta1Withheld(t *testing.T) {
 func TestV1beta1WrongPassAttempts(t *testing.T) {
 	// Implied flags: no served/storage keys at all.
 	implied := strings.NewReplacer("    served: true\n", "", "    storage: false\n", "", "    storage: true\n", "").Replace(betaCRD("Alpha", "v1beta1", "v1"))
-	if _, crds, err := parseInventoryFile("deploy/crds/a.yaml", []byte(implied)); err == nil || len(crds) != 0 {
-		t.Fatalf("implied flags read: %v %v", crds, err)
+	if _, crds, legacy, err := parseInventoryFile("deploy/crds/a.yaml", []byte(implied)); err != nil || len(crds) != 0 || len(legacy) != 1 {
+		t.Fatalf("implied flags read: %v %v %v", crds, legacy, err)
 	}
 	// End to end: the pair stays withheld, with no rule.
 	s := newSynth(
@@ -144,7 +164,7 @@ func TestV1beta1WrongPassAttempts(t *testing.T) {
 		t.Fatalf("spec.version-only pair %+v entries %d", p, len(out.Entries))
 	}
 	// Citation line 0 fails the guard for each line, and the oracle reports it.
-	_, crds, err := parseInventoryFile("deploy/crds/a.yaml", []byte(betaCRD("Alpha", "v1beta1", "v1")))
+	_, crds, _, err := parseInventoryFile("deploy/crds/a.yaml", []byte(betaCRD("Alpha", "v1beta1", "v1")))
 	must(t, err)
 	for name, mutate := range map[string]func(c *CRD){
 		"start":    func(c *CRD) { c.StartLine = 0 },
@@ -230,9 +250,11 @@ func TestV1beta1PairsAndOracle(t *testing.T) {
 	}
 }
 
-// The existing conflict checks run across both apiVersions: the same CRD
-// name or kind in a v1 file and a v1beta1 file of the listed paths
-// withholds the pair, whatever the versions.
+// The conflict checks run across both apiVersions for everything but one
+// case: the same CRD name in a v1 file and a v1beta1 file of the listed
+// paths no longer stops the release. The v1beta1 definition is left out
+// beside the v1 definition of its name and recorded as one note, whatever
+// the versions (legacy_superseded_test.go pins what stays withheld).
 func TestV1beta1ConflictAcrossAPIVersions(t *testing.T) {
 	for name, extra := range map[string]map[string]string{
 		"same name, same versions":      {"deploy/crds/b.yaml": crd("Alpha", "v1")},
@@ -249,9 +271,10 @@ func TestV1beta1ConflictAcrossAPIVersions(t *testing.T) {
 				release{"v1.1.0", map[string]string{"deploy/crds/a.yaml": crd("Alpha", "v1")}},
 			)
 			out := runSynth(t, synthTarget(), s)
-			p, _ := pairOf(t, out, "1.0.0", "1.1.0")
-			if p.Status != extract.PairWithheld || !strings.Contains(p.Reason, "is defined in both") || len(out.Entries) != 0 {
-				t.Fatalf("pair %+v", p)
+			p, proof := pairOf(t, out, "1.0.0", "1.1.0")
+			want := []LegacyNote{{Path: "deploy/crds/a.yaml", Document: 1, Name: "alphas." + synthGroup, Complete: true, Served: []string{synthGroup + "/v1/Alpha", synthGroup + "/v1beta1/Alpha"}, SourcePath: "deploy/crds/b.yaml", SourceDocument: 1}}
+			if p.Status != extract.PairDerived || !legacySameNotes(proof.From.Legacy, want) || len(proof.To.Legacy) != 0 || proof.Completeness.Attestable {
+				t.Fatalf("pair %s %q notes %+v completeness %+v", p.Status, p.Reason, proof.From.Legacy, proof.Completeness)
 			}
 		})
 	}
@@ -277,7 +300,7 @@ func FuzzV1beta1Source(f *testing.F) {
 	f.Add([]byte(betaCRD("Alpha", "v1")))
 	f.Add([]byte(crd("Alpha", "v1")))
 	f.Fuzz(func(t *testing.T, data []byte) {
-		_, src, err := parseInventoryFile("f.yaml", data)
+		_, src, _, err := parseInventoryFile("f.yaml", data)
 		legacy, lerr := parseLegacy(data)
 		if err != nil {
 			return
@@ -326,20 +349,20 @@ func TestV1beta1GuardRunsInReader(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			afterParseV1beta1 = mutate
 			defer func() { afterParseV1beta1 = nil }()
-			_, crds, err := parseInventoryFile("deploy/crds/a.yaml", text)
+			_, crds, _, err := parseInventoryFile("deploy/crds/a.yaml", text)
 			if err == nil || len(crds) != 0 || !strings.Contains(err.Error(), "citable") {
 				t.Fatalf("line 0 read: %v %v", crds, err)
 			}
 		})
 	}
 	// Without the hook the same file is read.
-	if _, crds, err := parseInventoryFile("deploy/crds/a.yaml", text); err != nil || len(crds) != 1 {
+	if _, crds, _, err := parseInventoryFile("deploy/crds/a.yaml", text); err != nil || len(crds) != 1 {
 		t.Fatalf("%v %v", crds, err)
 	}
 	// The hook never touches v1 definitions.
 	afterParseV1beta1 = func(c *CRD) { c.StartLine = 0 }
 	defer func() { afterParseV1beta1 = nil }()
-	if _, crds, err := parseInventoryFile("deploy/crds/a.yaml", []byte(crd("Alpha", "v1"))); err != nil || len(crds) != 1 {
+	if _, crds, _, err := parseInventoryFile("deploy/crds/a.yaml", []byte(crd("Alpha", "v1"))); err != nil || len(crds) != 1 {
 		t.Fatalf("v1 %v %v", crds, err)
 	}
 }
@@ -348,7 +371,7 @@ func TestV1beta1GuardRunsInReader(t *testing.T) {
 // digest over them: the same definition read as v1beta1 and with the member
 // dropped digests differently.
 func TestV1beta1SourceMemberChangesDigest(t *testing.T) {
-	_, crds, err := parseInventoryFile("deploy/crds/a.yaml", []byte(betaCRD("Alpha", "v1beta1", "v1")))
+	_, crds, _, err := parseInventoryFile("deploy/crds/a.yaml", []byte(betaCRD("Alpha", "v1beta1", "v1")))
 	must(t, err)
 	with, err := extract.Canonical(Inventory{CRDs: crds})
 	must(t, err)
