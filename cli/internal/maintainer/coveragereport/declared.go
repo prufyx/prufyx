@@ -3,11 +3,9 @@
 package coveragereport
 
 import (
-	"bytes"
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"io"
 	"regexp"
 	"slices"
 	"time"
@@ -196,20 +194,6 @@ type declaredFileV2 struct {
 type declKey struct{ project, family, from string }
 
 func (d Declaration) key() declKey { return declKey{d.Project, d.Family, d.From} }
-
-// strictDecode decodes raw into v, refusing unknown members and trailing
-// data; what names the document in the error.
-func strictDecode(raw []byte, v any, what string) error {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		return fmt.Errorf("%w: %s: %v", ErrInvalid, what, err)
-	}
-	if _, err := dec.Token(); err != io.EOF {
-		return fmt.Errorf("%w: %s: trailing data", ErrInvalid, what)
-	}
-	return nil
-}
 
 // ParseDeclared strictly decodes and validates a declared-unknown file. The
 // schema member selects the decoder; unknown members are rejected, records

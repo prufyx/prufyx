@@ -255,7 +255,7 @@ type Report struct {
 	CatalogueOnly  *Totals     `json:"catalogueOnly,omitempty"`
 	ExpandedCohort *Totals     `json:"expandedCohort,omitempty"`
 	Families       []Family    `json:"families"`
-	Projects         []Project `json:"projects"`
+	Projects       []Project   `json:"projects"`
 	// WithoutLines lists projects with a valid rule or attestation but no
 	// lines in the snapshot (a community project: a current attestation).
 	// Their pairs are unknown, never counted as covered.
