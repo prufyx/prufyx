@@ -167,6 +167,38 @@ func TestDueOnEmbeddedData(t *testing.T) {
 	}
 }
 
+// Image and chart identity records are outside the knowledge gate's packs, so
+// no renewal may treat them as mechanical: their origin is always unknown.
+func TestIdentityEntriesAreNeverMechanical(t *testing.T) {
+	images, err := imageEntries()
+	if err != nil {
+		t.Fatal(err)
+	}
+	charts, err := chartEntries()
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity := map[string]bool{
+		knowledgeage.KindImageIdentity:   true,
+		knowledgeage.KindChartSource:     true,
+		knowledgeage.KindChartAppVersion: true,
+	}
+	for _, e := range append(images, charts...) {
+		if !identity[e.Kind] {
+			t.Fatalf("identity reader returned kind %q", e.Kind)
+		}
+		if e.Origin != knowledgeage.OriginUnknown {
+			t.Fatalf("%s %q has origin %q, want %q", e.Kind, e.ID, e.Origin, knowledgeage.OriginUnknown)
+		}
+	}
+	all, _ := runDueJSON(t, "2100-01-01T00:00:00Z")
+	for _, item := range all {
+		if identity[item.Kind] && item.Origin != knowledgeage.OriginUnknown {
+			t.Fatalf("due list: %s %q has origin %q", item.Kind, item.ID, item.Origin)
+		}
+	}
+}
+
 func TestDueUsage(t *testing.T) {
 	for _, args := range [][]string{
 		{"--json"},

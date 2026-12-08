@@ -168,8 +168,10 @@ func imageEntries() ([]knowledgeage.Entry, error) {
 	return out, nil
 }
 
-// chartEntries is chartSource with each record's key. A chart-source record
-// has no basis field (origin unknown); an app-version record names its basis.
+// chartEntries is chartSource with each record's key. Image and chart
+// identity records are outside the knowledge gate's packs, so the gate never
+// re-derives them: their origin is always unknown, whatever basis an
+// app-version record names, and no renewal treats them as mechanical.
 func chartEntries() ([]knowledgeage.Entry, error) {
 	sources, appVersions, err := chartidentity.LoadEmbedded()
 	if err != nil {
@@ -200,7 +202,7 @@ func chartEntries() ([]knowledgeage.Entry, error) {
 		out = append(out, knowledgeage.Entry{
 			Kind:       knowledgeage.KindChartAppVersion,
 			ID:         r.Component + " " + r.Chart + " " + r.ChartVersion,
-			Origin:     knowledgeage.OriginOfBasis(r.Evidence.Basis),
+			Origin:     knowledgeage.OriginUnknown,
 			ValidUntil: end,
 		})
 	}
