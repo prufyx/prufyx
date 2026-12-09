@@ -24,20 +24,20 @@
     "crdVersionProjects": 87,
     "crdPublishedProjects": 41,
     "fleet": {
-      "projects": 79,
-      "pairs": 395,
+      "projects": 74,
+      "pairs": 370,
       "a": 62,
       "b": 17,
-      "s": 38,
-      "g": 278,
-      "listedChangelog": 18,
-      "c1": 61,
+      "s": 34,
+      "g": 257,
+      "listedChangelog": 13,
+      "c1": 56,
       "c3": 15,
       "c5": 9,
-      "vcPairs": 0.2,
-      "vcMean": 0.2,
-      "sPairs": 0.0962,
-      "rulesInWindow": 163
+      "vcPairs": 0.2135,
+      "vcMean": 0.2135,
+      "sPairs": 0.0919,
+      "rulesInWindow": 155
     },
     "priorityProjects": {
       "projects": 30,
@@ -69,6 +69,34 @@
       "vcMean": 0.5111,
       "sPairs": 0,
       "rulesInWindow": 0
+    },
+    "cohort": {
+      "digest": "sha256:6a031b6c65a5c9409803b250ce1497cf49f512d54f4e99160398d2f934e1a0e6",
+      "pairs": 395,
+      "catalogueOnly": [
+        "buildpacks",
+        "cloud-custodian",
+        "container-network-interface-cni",
+        "in-toto",
+        "the-update-framework-tuf"
+      ],
+      "catalogueOnlyPairs": 25
+    },
+    "catalogueOnly": {
+      "projects": 5,
+      "pairs": 25,
+      "a": 0,
+      "b": 0,
+      "s": 4,
+      "g": 21,
+      "listedChangelog": 5,
+      "c1": 5,
+      "c3": 0,
+      "c5": 0,
+      "vcPairs": 0,
+      "vcMean": 0,
+      "sPairs": 0.16,
+      "rulesInWindow": 8
     },
     "families": [
       {
@@ -272,6 +300,7 @@
       },
       {
         "project": "buildpacks",
+        "cohort": "catalogue-only",
         "priority": false,
         "window": [
           "0.16",
@@ -641,6 +670,7 @@
       },
       {
         "project": "cloud-custodian",
+        "cohort": "catalogue-only",
         "priority": false,
         "window": [
           "9.48",
@@ -838,6 +868,7 @@
       },
       {
         "project": "container-network-interface-cni",
+        "cohort": "catalogue-only",
         "priority": false,
         "window": [
           "0.7",
@@ -2615,6 +2646,7 @@
       },
       {
         "project": "in-toto",
+        "cohort": "catalogue-only",
         "priority": false,
         "window": [
           "2.0",
@@ -5543,6 +5575,7 @@
       },
       {
         "project": "the-update-framework-tuf",
+        "cohort": "catalogue-only",
         "priority": false,
         "window": [
           "3.1",
@@ -5942,6 +5975,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 0
       },
       {
@@ -5952,6 +5986,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -5963,17 +5998,19 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
       {
         "project": "buildpacks",
-        "group": "fleet",
+        "group": "catalogue-only",
         "pairs": 5,
         "ab": 0,
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -5985,6 +6022,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 0
       },
       {
@@ -5995,6 +6033,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6006,6 +6045,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6017,6 +6057,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 1,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6028,17 +6069,19 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 3,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
       {
         "project": "cloud-custodian",
-        "group": "fleet",
+        "group": "catalogue-only",
         "pairs": 5,
         "ab": 0,
         "k8s": 0,
         "s": 2,
         "l": 0,
+        "u": 0,
         "g": 3,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6050,6 +6093,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6061,6 +6105,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6072,17 +6117,19 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
       {
         "project": "container-network-interface-cni",
-        "group": "fleet",
+        "group": "catalogue-only",
         "pairs": 5,
         "ab": 0,
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6094,6 +6141,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6105,6 +6153,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 0
       },
       {
@@ -6115,6 +6164,7 @@
         "k8s": 0,
         "s": 1,
         "l": 4,
+        "u": 0,
         "g": 0
       },
       {
@@ -6125,6 +6175,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6136,6 +6187,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6147,6 +6199,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6158,6 +6211,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6169,6 +6223,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 0
       },
       {
@@ -6179,6 +6234,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 0
       },
       {
@@ -6189,6 +6245,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6200,6 +6257,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6211,6 +6269,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6222,6 +6281,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6233,6 +6293,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6244,6 +6305,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 0
       },
       {
@@ -6254,6 +6316,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6265,6 +6328,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6276,6 +6340,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6287,6 +6352,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 0
       },
       {
@@ -6297,6 +6363,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6308,6 +6375,7 @@
         "k8s": 0,
         "s": 3,
         "l": 1,
+        "u": 0,
         "g": 1,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6319,6 +6387,7 @@
         "k8s": 0,
         "s": 2,
         "l": 0,
+        "u": 0,
         "g": 3,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6330,6 +6399,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 0
       },
       {
@@ -6340,6 +6410,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 2,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6351,6 +6422,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 0
       },
       {
@@ -6361,6 +6433,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6372,6 +6445,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 0
       },
       {
@@ -6382,17 +6456,19 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
       {
         "project": "in-toto",
-        "group": "fleet",
+        "group": "catalogue-only",
         "pairs": 5,
         "ab": 0,
         "k8s": 0,
         "s": 0,
         "l": 4,
+        "u": 0,
         "g": 1,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6404,6 +6480,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6415,6 +6492,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6426,6 +6504,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6437,6 +6516,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6448,6 +6528,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 0
       },
       {
@@ -6458,6 +6539,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 0
       },
       {
@@ -6468,6 +6550,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6479,6 +6562,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 0
       },
       {
@@ -6489,6 +6573,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6500,6 +6585,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6511,6 +6597,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 3,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6522,6 +6609,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6533,6 +6621,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6544,6 +6633,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 0
       },
       {
@@ -6554,6 +6644,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6565,6 +6656,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6576,6 +6668,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6587,6 +6680,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 0
       },
       {
@@ -6597,6 +6691,7 @@
         "k8s": 5,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 0
       },
       {
@@ -6607,6 +6702,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6618,6 +6714,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6629,6 +6726,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 1,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6640,6 +6738,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 3,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6651,6 +6750,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6662,6 +6762,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6673,6 +6774,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6684,6 +6786,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6695,6 +6798,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6706,6 +6810,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 0
       },
       {
@@ -6716,6 +6821,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 1,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6727,6 +6833,7 @@
         "k8s": 0,
         "s": 2,
         "l": 0,
+        "u": 0,
         "g": 1,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6738,6 +6845,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6749,6 +6857,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 0
       },
       {
@@ -6759,6 +6868,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6770,6 +6880,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6781,6 +6892,7 @@
         "k8s": 0,
         "s": 1,
         "l": 4,
+        "u": 0,
         "g": 0
       },
       {
@@ -6791,6 +6903,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6802,6 +6915,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6813,6 +6927,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 2,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6824,6 +6939,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6835,6 +6951,7 @@
         "k8s": 0,
         "s": 1,
         "l": 4,
+        "u": 0,
         "g": 0
       },
       {
@@ -6845,6 +6962,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6856,6 +6974,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6867,6 +6986,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6878,6 +6998,7 @@
         "k8s": 0,
         "s": 2,
         "l": 0,
+        "u": 0,
         "g": 3,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6889,6 +7010,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6900,6 +7022,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 3,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6911,6 +7034,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 0
       },
       {
@@ -6921,17 +7045,19 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
       {
         "project": "the-update-framework-tuf",
-        "group": "fleet",
+        "group": "catalogue-only",
         "pairs": 5,
         "ab": 0,
         "k8s": 0,
         "s": 1,
         "l": 1,
+        "u": 0,
         "g": 3,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6943,6 +7069,7 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 5,
         "gapReason": "NO_RULE_OR_ATTESTATION"
       },
@@ -6954,6 +7081,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6965,6 +7093,7 @@
         "k8s": 0,
         "s": 1,
         "l": 0,
+        "u": 0,
         "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
@@ -6976,19 +7105,21 @@
         "k8s": 0,
         "s": 0,
         "l": 0,
+        "u": 0,
         "g": 1,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       }
     ],
     "fleet": {
-      "projects": 79,
-      "pairs": 395,
-      "projectsWithAnswer": 50,
+      "projects": 74,
+      "pairs": 370,
+      "projectsWithAnswer": 46,
       "ab": 74,
       "k8s": 5,
-      "s": 38,
-      "l": 18,
-      "g": 260
+      "s": 34,
+      "l": 13,
+      "u": 0,
+      "g": 244
     },
     "community": {
       "projects": 18,
@@ -6998,8 +7129,20 @@
       "k8s": 0,
       "s": 0,
       "l": 0,
+      "u": 0,
       "g": 44
+    },
+    "catalogueOnly": {
+      "projects": 5,
+      "pairs": 25,
+      "projectsWithAnswer": 4,
+      "ab": 0,
+      "k8s": 0,
+      "s": 4,
+      "l": 5,
+      "u": 0,
+      "g": 16
     }
   },
-  "readmeBlockSha256": "20961f0be37aafd93988be59ccd6741443ae9f0a91a461dd5b920d7520f15539"
+  "readmeBlockSha256": "91ec3caf83b0af773835f156dadced9c1e357018a79f142e4a4dae404dc68636"
 }
