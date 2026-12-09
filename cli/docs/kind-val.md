@@ -764,9 +764,108 @@ result of the claim: a control of the kind not as expected on any of those
 lines turns the claim into `error` `canary-failed` and drops its findings,
 with one `HIGH` finding `canary-failed/addon-hop/<line>` per failed line; a
 line that holds results but no control of the kind leaves a decided claim
-`undetermined` `controls-absent`. The chart versions the controls name are not in the
-repository yet: they arrive with the subcommand that runs hops, and until
-then no run holds a result of a control.
+`undetermined` `controls-absent`. The chart of the controls is carried by the
+tool (see `kindval hop`): nine packages, 0.1.0 to 0.9.0, each built the same
+way every time.
+
+### Running hops: `kindval hop`
+
+```text
+kindval hop --kubeconfig KC --line 1.34 --image REF --cluster-config FILE --claims claims.json \
+            --out runs/hop-1.34.json [--id ID ...] [--observed-digests D] [--redact-box NAME ...]
+```
+
+It runs every `addon-hop` claim of a v4 claims file (or the ones `--id`
+names), in file order, on the cluster of the kubeconfig, and writes one run
+file `prufyx.io/kind-val-hop-run/v2` that `evaluate` reads. It never creates
+a cluster, and it refuses one that is not a kind cluster (the context name
+starts with `kind-` and every node has a `kind://` provider ID), one whose
+API server is not the named line, and an `--image` without `@sha256:`. The
+output must not exist: a run file is never overwritten. The current context
+of the file is read once, and every call of helm and kubectl after it is pinned
+to that context (`--kube-context`, `--context`): use a kubeconfig of its own for
+the kind cluster, not a shared one, so that nothing else changes it during a
+run.
+
+For each claim, in this order:
+
+1. **Preflight, for the whole file, before anything is fetched or touched.**
+   Each claim passes the contract of its kind again (a seed with `data`,
+   `stringData` or a `Secret`, a private repository, the embedded repository
+   outside the controls are refused here too; so is a seed that names another
+   namespace than the hop's, or is of a cluster-scoped kind). Each chart names a name and a
+   version that are no command line option, and a `sha256` pin; an embedded
+   control chart is pinned by the tool. A claim that fails stops the command.
+2. **Repository.** The host must pass the repository rules above and resolve
+   to public addresses only: a private, loopback, link-local, shared
+   (`100.64.0.0/10`), reserved, documentation or multicast address, or an
+   IPv6 form of one, makes `repositoryCheck` `private`; a host that does not
+   resolve is `unresolved`. Either way nothing is fetched, nothing is
+   installed, every stage is `skipped`, and `evaluate` gives `error`
+   `repository-refused`. The check runs before any fetch to the named host;
+   `helm` then resolves the host again and follows the repository index. An
+   HTTP redirect, an `http://` or private address in the index, and the token
+   service or a blob redirect of an OCI registry are not covered by this
+   check: the sha256 pin of step 3 is the only protection of the result there.
+3. **Charts.** Both packages are fetched (`helm pull`, no credential, no
+   flag that weakens the transport), read, and compared with the claim before
+   anything is installed: another chart name is `tool-failed`; another chart
+   version or a `sha256` that is not the pin is `chart-digest-mismatch`;
+   another `appVersion` is `chart-appversion-mismatch`. The digest is the
+   runner's own, of the bytes it holds, never helm's.
+4. **Clean cluster.** `fresh` for the first hop when the cluster holds only
+   the base namespaces, no release and no definition the run did not find at
+   its start; `verified` for a later hop after the same holds for its
+   namespace. Anything else is `unverified`: nothing is installed.
+5. **From side.** Install with `helm install --wait` under the claim's
+   values, stable readiness (the workloads ready on two readings in a row
+   inside the budget; a release that flaps never is), the before-seeds
+   created in order (the first refusal skips the rest), the probes at `from`,
+   and one more reading of the workloads: a release that was ready and is not
+   any more is `not-ready`.
+6. **Upgrade.** `helm upgrade --wait` with the same values file, never
+   rolled back. A refusal of the chart or of its values is `helm-rejected`; a
+   refusal of the server is `apply-rejected` with the reason and object it
+   named, `deterministic` only for the four reasons of the contract with an
+   object. A release that is not ready in the budget is `failed`.
+7. **To side.** Stable readiness again; the after-seeds are created and each
+   is a `create-after` probe; the probes at `to`; a last reading of the
+   workloads. A probe that is refused or finds nothing is asked up to three
+   times, two seconds apart, and recorded only when every try agrees. The
+   restarts of a container agree only when the readings saw one exit code
+   and at least three terminations.
+8. **Cleanup.** The release is uninstalled, the namespace and the
+   definitions this hop's install or upgrade added (and recorded) are deleted,
+   and the cluster is read again; a definition that is not in the baseline and
+   was not recorded by the hop is left in place and is a failure.
+   A cluster that is not clean afterwards gives `failure` `cleanup-failed`
+   and a `cleanupError`; the next hop finds it `unverified`.
+
+Reading the workloads of a namespace covers deployments, stateful sets, daemon
+sets and pods; a pod that cannot pull its image, cannot be scheduled or was
+killed for memory gives the failure code `image-pull-failed`, `unschedulable`
+or `oom-killed`, which is never a blocker.
+
+**No secrets.** helm and kubectl get a closed environment: `PATH`, `HOME` and
+`TMPDIR` (a directory of the run, removed at the end), the three `HELM_*_HOME`
+directories under it, and `LANG`. Nothing else of the environment of the tool
+reaches them (no proxy, no cloud or registry setting, no `KUBECONFIG`); the
+kubeconfig goes by flag. A seed carries no `data` or `stringData`.
+
+**Writing.** Every free text goes through the one redaction before the run is
+built (`redactRun` runs on the whole run again before it is written), the
+observation digests are recomputed, the file is sealed with its `runDigest`,
+and the run is then checked as the strict reader checks it. A run that does
+not pass is not written. The controls are run as the claims they are: the
+embedded chart `kindval-control` of repository `embedded://kindval/control`
+is written from the binary into the working directory and installed from
+there.
+
+What a run does not prove: the repository host is resolved once before the
+fetch, and helm may follow a link of the repository index to another host,
+which the digest pin makes harmless to the result but not to the network
+request; the exit codes of restarts are those seen between readings, not all
+of them; the embedded control charts have not been run on a real cluster yet.
 
 ### Test records: `prufyx.io/test-record/v2`
 
@@ -923,17 +1022,17 @@ another Kubernetes version or another chart version with the same
 `appVersion`. It is unsigned: hashes bind content, they do not establish who
 produced it.
 
-At this commit the contracts, the evaluation and the record writer exist
-and are tested with fakes. No subcommand runs a hop: `evaluate` reads a hop
-run file when one is under the runs directory. Nothing in the CLI or in the
+At this commit the contracts, the evaluation, the record writer and the
+runner (`kindval hop`) exist and are tested with fakes; no hop has been run
+on a real cluster yet. Nothing in the CLI or in the
 shipped knowledge reads a record, the knowledge gate admits no rule on such
 evidence, and no record is admitted anywhere. A record is reference evidence
 from kind, never production fidelity.
 
 The evaluation recomputes the digests and reads the rest as the run wrote
-it. Until the subcommand that runs hops exists, no tool of this repository
-produces a run file, and the fields that record an action are trusted on
-the word of whoever wrote the file: the retry window before a probe is
+it. A run file is trusted on the word of whoever wrote it, also when
+`kindval hop` did: the fields that record an action are the runner's own
+observation, not a proof: the retry window before a probe is
 `rejected`, the terminations behind `restartsAgree`, the clean check behind
 `cleanBefore`, the addresses behind `repositoryCheck`, the digest of a chart
 package, and the reason behind a rejection.
@@ -982,6 +1081,8 @@ kindval snapshot --kubeconfig KC --line 1.37 --image REF --out runs/snapshot-1.3
 kindval verdicts --kubeconfig KC --line 1.37 --dir corpus --out runs/verdicts-1.37.json \
                  --claims claims.json --prufyx BIN --from-version 1.36.4 --to-version 1.37.0
 kindval crd      --kubeconfig KC --line 1.37 --image REF --claims claims.json --out runs/crd-1.37.json [--pair ID]
+kindval hop      --kubeconfig KC --line 1.37 --image REF --cluster-config FILE --claims claims.json \
+                 --out runs/hop-1.37.json [--id ID ...] [--observed-digests D]
 kindval evaluate --claims claims.json --runs runs --out results.json --summary summary.md \
                  --prufyx BIN --prufyx-commit SHA --log run.log [--records DIR] [--redact-box NAME]
 ```
@@ -1022,8 +1123,8 @@ cannot be read; a failed fetch (network, HTTP status), install or cleanup is
   removal the table knows but no published rule decides is reported as
   `UNKNOWN` with the `API_VERSION_NOT_SERVED` gap, which the harness counts
   as refuted (`MEDIUM`), never as a pass.
-- No subcommand runs an add-on upgrade hop: the hop run contract, the
-  decision rules and the record writer are tested with fixtures, and
-  `evaluate` reads a hop run file when one is under the runs directory.
+- `kindval hop` is tested with fakes of kind, helm and kubectl, never on a
+  real cluster; the hop run contract, the decision rules and the record
+  writer are tested with fixtures.
   Nothing in the CLI or in the shipped knowledge reads a record; a record is
   reference evidence from kind, never production fidelity.

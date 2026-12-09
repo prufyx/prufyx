@@ -4,12 +4,14 @@
 // servers (kind clusters). It never creates a cluster itself:
 // scripts/kind-val.sh creates one cluster per release line and calls the
 // subcommands against it. The evaluation is offline; only snapshot,
-// verdicts and crd talk to a cluster, and crd fetches manifests from GitHub.
+// verdicts, crd and hop talk to a cluster, crd fetches manifests from GitHub
+// and hop fetches chart packages from public repositories.
 //
 //	kindval claims   --lines 1.30,1.31 [--crd FILE] [--schema v1|v2|v4] --out FILE
 //	kindval snapshot --kubeconfig FILE --line L --image REF --out FILE
 //	kindval verdicts --kubeconfig FILE --line L --dir DIR --out FILE [--claims FILE] [--prufyx BIN --from-version X --to-version Y]
 //	kindval crd      --kubeconfig FILE --line L --image REF --claims FILE --out FILE [--pair ID]
+//	kindval hop      --kubeconfig FILE --line L --image REF --cluster-config FILE --claims FILE --out FILE [--id ID ...] [--observed-digests D] [--redact-box NAME ...]
 //	kindval evaluate --claims FILE --runs DIR --out FILE [--summary FILE] [--prufyx BIN] [--prufyx-commit SHA] [--log FILE] [--records DIR] [--redact-box NAME ...]
 //
 // Files: claims (prufyx.io/kind-val-claims/v1, v2 or v4) is the input, one
@@ -20,9 +22,9 @@
 // for a v2 claims file, v4 for a v4 one): every claim confirmed, refuted,
 // undetermined or error (v2 adds a verdict, a reason code and the controls),
 // the served-API differences between consecutive lines, and the findings.
-// No subcommand runs an add-on upgrade hop yet: a hop run file is read when
-// one is under the runs directory, and `evaluate --records` writes the test
-// record of every decided addon-hop claim of a v4 file.
+// `hop` runs the addon-hop claims of a v4 file on a kind cluster it is given
+// and writes one hop run file under the runs directory; `evaluate --records`
+// writes the test record of every decided addon-hop claim of a v4 file.
 package main
 
 import (
@@ -48,7 +50,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: kindval claims|snapshot|verdicts|crd|evaluate [flags]")
+		fmt.Fprintln(stderr, "usage: kindval claims|snapshot|verdicts|crd|hop|evaluate [flags]")
 		return 2
 	}
 	ctx := context.Background()
@@ -62,6 +64,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdVerdicts(ctx, args[1:])
 	case "crd":
 		err = cmdCRD(ctx, args[1:])
+	case "hop":
+		err = cmdHop(ctx, args[1:])
 	case "evaluate":
 		err = cmdEvaluate(args[1:], stdout)
 	default:
