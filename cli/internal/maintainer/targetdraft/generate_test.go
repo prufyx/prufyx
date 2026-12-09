@@ -280,7 +280,7 @@ func TestTypedStops(t *testing.T) {
 		}, StopRuleMatchesNothing},
 		{"duplicate definition", func() error {
 			return kn(all(func(m *memTree) {
-				m.files["config/core/300-resources/service2.yaml"] = m.files["config/core/300-resources/service.yaml"]
+				m.files["config/core/300-resources/service2.yaml"] = []byte(string(m.files["config/core/300-resources/service.yaml"]) + "\n")
 			}), kr())
 		}, StopDuplicateCRD},
 		{"reserved group in an install path", func() error {

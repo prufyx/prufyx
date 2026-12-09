@@ -1,0 +1,3 @@
+### Changed
+
+- `prufyx-maintainer target-draft generate` reads byte-identical copies of a definition file as one source (the path first in byte order) when the rules carry no `installPaths` or `installSurface`, and reports the others as `identical-copy`. Copies that differ in any byte still end in the stop `duplicate-crd`. The path read is chosen by byte order only and need not be the copy users install. If the copies drift apart at a later tag, only a new `generate` run with that tag stops; a difference limited to the schema or storage flag of a copy that is not read is not detected by derive or `verify-pr`.
