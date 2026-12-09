@@ -812,7 +812,9 @@ For each claim, in this order:
    anything is installed: another chart name is `tool-failed`; another chart
    version or a `sha256` that is not the pin is `chart-digest-mismatch`;
    another `appVersion` is `chart-appversion-mismatch`. The digest is the
-   runner's own, of the bytes it holds, never helm's.
+   runner's own, of the bytes it holds, never helm's. On a digest mismatch the
+   run records the claim's own name, version and `appVersion` beside the digest
+   it read: what the package says of itself is not recorded, so those three are the claim's.
 4. **Clean cluster.** `fresh` for the first hop when the cluster holds only
    the base namespaces, no release and no definition the run did not find at
    its start; `verified` for a later hop after the same holds for its
@@ -835,9 +837,11 @@ For each claim, in this order:
    restarts of a container agree only when the readings saw one exit code
    and at least three terminations.
 8. **Cleanup.** The release is uninstalled, the namespace and the
-   definitions this hop's install or upgrade added (and recorded) are deleted,
-   and the cluster is read again; a definition that is not in the baseline and
-   was not recorded by the hop is left in place and is a failure.
+   definitions the hop recorded are deleted: every definition that is not in
+   the baseline and appeared up to the start of cleanup, including one that
+   appeared between the clean check and the start of cleanup, whoever made it.
+   The cluster is read again; a definition that appears later, after the start
+   of cleanup, is left in place and is a failure.
    A cluster that is not clean afterwards gives `failure` `cleanup-failed`
    and a `cleanupError`; the next hop finds it `unverified`.
 

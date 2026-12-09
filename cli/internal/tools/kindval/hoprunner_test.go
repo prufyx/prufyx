@@ -62,6 +62,11 @@ type fakeWorld struct {
 	installCRD string
 	// uninstallHook runs when the release is uninstalled.
 	uninstallHook func()
+	// readyHook runs once, at the first reading of the workloads: what a
+	// release registers at run time.
+	readyHook func()
+	// dryRunsOnCreated counts server dry runs of objects a create made.
+	dryRunsOnCreated int
 }
 
 func newWorld() *fakeWorld {
@@ -204,6 +209,10 @@ func (c fakeHopCluster) Create(_ context.Context, _ string, manifest []byte) clu
 }
 
 func (c fakeHopCluster) DryRun(_ context.Context, _ string, manifest []byte) clusterAnswer {
+	// An apply of an object that a create made: counted, as the server takes it.
+	if c.w.objects[nameOf(manifest)] {
+		c.w.dryRunsOnCreated++
+	}
 	return c.answer(manifest)
 }
 
@@ -217,6 +226,11 @@ func (c fakeHopCluster) Condition(context.Context, string, string, string, strin
 
 func (c fakeHopCluster) Readiness(context.Context, string) (hopReadiness, error) {
 	w := c.w
+	if w.readyHook != nil {
+		hook := w.readyHook
+		w.readyHook = nil
+		hook()
+	}
 	if w.readySeq != nil {
 		v := w.readySeq[min(w.readIdx, len(w.readySeq)-1)]
 		w.readIdx++
