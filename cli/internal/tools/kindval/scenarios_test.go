@@ -67,8 +67,21 @@ func scenarioFiles(t *testing.T) []string {
 
 func TestScenarioFilesDecodeStrictly(t *testing.T) {
 	files := scenarioFiles(t)
-	if len(files) != 10 {
-		t.Errorf("want 10 scenario files, have %d", len(files))
+	have := map[string]bool{}
+	for _, f := range files {
+		have[filepath.ToSlash(f)] = true
+	}
+	// A required minimum, not a total: later batches add files beside these.
+	for _, want := range []string{
+		"coredns/1.12-to-1.13", "coredns/1.13-to-1.14",
+		"kube-state-metrics/2.18-to-2.19", "kube-state-metrics/2.19-to-2.20",
+		"metrics-server/0.7-to-0.8", "metrics-server/0.8-to-0.9",
+		"fluent-bit/4.2-to-5.0", "fluent-bit/5.0-to-5.1",
+		"ingress-nginx/1.13-to-1.14", "ingress-nginx/1.14-to-1.15",
+	} {
+		if !have["scenarios/"+want+".json"] {
+			t.Errorf("required scenario file %s.json is missing", want)
+		}
 	}
 	for _, f := range files {
 		data, err := os.ReadFile(f)
