@@ -253,6 +253,8 @@ var clusterScopedKinds = map[string]bool{
 	"CertificateSigningRequest": true, "ClusterTrustBundle": true, "DeviceClass": true,
 	"ResourceSlice": true, "PodSecurityPolicy": true, "FlowSchema": true, "PriorityLevelConfiguration": true,
 	"SelfSubjectAccessReview": true, "SubjectAccessReview": true, "TokenReview": true,
+	"VolumeAttributesClass": true, "ServiceCIDR": true, "IPAddress": true, "StorageVersionMigration": true,
+	"DeviceTaintRule": true, "ClusterCIDR": true,
 }
 
 // refuseSeedScope refuses a claim whose seed leaves the namespace of the hop:
@@ -852,6 +854,7 @@ func (r *hopRunner) runHop(ctx context.Context, c Claim, first bool) (h HopResul
 		failHop(&h, ReasonToolFailed, err.Error())
 		return h
 	}
+	r.noteCRDs(ctx)
 	h.CRDs.From = r.newCRDs(fromCRDs)
 	if h.Images.From, err = r.images(ctx, s.Namespace); err != nil {
 		failHop(&h, ReasonToolFailed, err.Error())
@@ -1027,6 +1030,7 @@ func (r *hopRunner) afterImagesAndCRDs(ctx context.Context, namespace string, h 
 		failHop(h, ReasonToolFailed, err.Error())
 		return
 	}
+	r.noteCRDs(ctx)
 	h.CRDs.To = r.newCRDs(crds)
 	h.CRDs.Removed, h.CRDs.Leftover = removedVersions(h.CRDs.From, h.CRDs.To)
 }
@@ -1049,6 +1053,8 @@ func (r *hopRunner) noteCRDs(ctx context.Context) {
 // failure of the hop, and the next hop finds it unverified.
 func (r *hopRunner) cleanup(ctx context.Context, s Subject, h *HopResult) {
 	var problems []string
+	// Definitions registered at run time are recorded before anything is removed.
+	r.noteCRDs(ctx)
 	if err := r.helm.Uninstall(ctx, s.ReleaseName, s.Namespace); err != nil {
 		problems = append(problems, "uninstall: "+err.Error())
 	}

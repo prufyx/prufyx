@@ -108,6 +108,9 @@ func TestHopWritableProbeIsAnApply(t *testing.T) {
 	if !found || len(h.Rejections) != 0 {
 		t.Errorf("probes %+v, rejections %+v", h.Probes, h.Rejections)
 	}
+	if w.dryRunsOnCreated == 0 {
+		t.Error("no server dry run of an object that a create made")
+	}
 	// The fake server does refuse a second create.
 	c := fakeHopCluster{w}
 	if a := c.Create(context.Background(), "hop", []byte(`{"metadata":{"name":"again"}}`)); a.Outcome != answerAccepted {
@@ -279,6 +282,40 @@ func TestHopCleanupDeletesOnlyWhatTheHopRecorded(t *testing.T) {
 	}
 	if h.Failure != ReasonCleanupFailed || h.CleanupError == "" {
 		t.Errorf("failure %q, cleanup %q", h.Failure, h.CleanupError)
+	}
+
+	// A definition the release registers after install, once it is ready, is
+	// recorded and removed, and the hop is not cleanup-failed.
+	w = newWorld()
+	claim = exampleClaim(t, w, "example.hop")
+	w.readyHook = func() { w.crds["late.example.io"] = []string{"v1"} }
+	h = testRunner(t, w).runHop(context.Background(), claim, true)
+	if _, left := w.crds["late.example.io"]; left {
+		t.Error("a definition registered at run time was left")
+	}
+	if h.Failure == ReasonCleanupFailed || h.CleanupError != "" {
+		t.Errorf("failure %q, cleanup %q", h.Failure, h.CleanupError)
+	}
+
+	// One registered only during the uninstall is not recorded: stray.
+	w = newWorld()
+	claim = exampleClaim(t, w, "example.hop")
+	w.uninstallHook = func() { w.crds["during.example.io"] = []string{"v1"} }
+	h = testRunner(t, w).runHop(context.Background(), claim, true)
+	if _, left := w.crds["during.example.io"]; !left || h.Failure != ReasonCleanupFailed {
+		t.Errorf("left %v, failure %q", left, h.Failure)
+	}
+}
+
+// Each cluster-scoped kind of the closed list is refused as a seed.
+func TestHopPreflightRefusesMoreClusterScopedKinds(t *testing.T) {
+	w := newWorld()
+	for _, kind := range []string{"VolumeAttributesClass", "ServiceCIDR", "IPAddress", "StorageVersionMigration", "DeviceTaintRule", "ClusterCIDR"} {
+		c := exampleClaim(t, w, "example.hop")
+		seededWith(`{"apiVersion":"example.io/v1","kind":"` + kind + `","metadata":{"name":"x"}}`)(&c)
+		if err := hopPreflight([]Claim{c}); err == nil {
+			t.Errorf("%s: a seed of it passed", kind)
+		}
 	}
 }
 

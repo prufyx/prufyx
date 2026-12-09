@@ -812,7 +812,9 @@ For each claim, in this order:
    anything is installed: another chart name is `tool-failed`; another chart
    version or a `sha256` that is not the pin is `chart-digest-mismatch`;
    another `appVersion` is `chart-appversion-mismatch`. The digest is the
-   runner's own, of the bytes it holds, never helm's.
+   runner's own, of the bytes it holds, never helm's. On a digest mismatch the
+   run records the claim's own name, version and `appVersion` beside the digest
+   it read: the package was not read, so those three are the claim's.
 4. **Clean cluster.** `fresh` for the first hop when the cluster holds only
    the base namespaces, no release and no definition the run did not find at
    its start; `verified` for a later hop after the same holds for its
