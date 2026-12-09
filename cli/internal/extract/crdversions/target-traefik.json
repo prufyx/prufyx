@@ -1,0 +1,70 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "traefik",
+    "catalog": "community",
+    "name": "traefik",
+    "repo": "github.com/traefik/traefik",
+    "component": "pkg:github/traefik/traefik",
+    "factProject": "traefik",
+    "tagPrefixes": [
+      "v"
+    ],
+    "minFrom": "3.2",
+    "attest": true,
+    "paths": [
+      {
+        "path": "docs/content/reference/dynamic-configuration/kubernetes-crd-definition-v1.yml"
+      },
+      {
+        "path": "integration/fixtures/gateway-api-conformance/operator/01-operator.yml",
+        "optional": true
+      }
+    ],
+    "exclude": [
+      {
+        "path": "docs/content/reference/dynamic-configuration/traefik.containo.us_tlsoptions.yaml",
+        "repo": "github.com/traefik/traefik",
+        "reason": "legacy-group tlsoptions.traefik.containo.us, a different CRD from tlsoptions.traefik.io in the declared aggregate; group removed in v3",
+        "evidence": "Pinned at v3.4.5 (9bf14b67) and v3.5.6 (bb10b9df); the file is present v3.4.5..v3.6.7 (blob 6c7fdc91) and absent at v3.2.5, v3.3.7, v3.6.25, v3.7.18. It defines tlsoptions.traefik.containo.us (v1alpha1), not part of the aggregate, which script/code-gen.sh builds as cat traefik.io_*.yaml. Zero references to it in docs text, Makefile, script, CI, integration or packaging at v3.2.5..v3.7.18; docs/content/migrate/v2-to-v3-details.md states the traefik.containo.us API group is removed in v3."
+      },
+      {
+        "path": "integration/fixtures/gateway-api-conformance/*.yml",
+        "repo": "github.com/traefik/traefik",
+        "reason": "Third-party Gateway API bundles at the conformance directory root.",
+        "evidence": "Pinned final releases v3.2.5 (03c170f2), v3.3.7 (74bc9330), v3.4.5 (9bf14b67), v3.5.6 (bb10b9df), v3.6.25 (4b18b24b), v3.7.18 (89e11274). gateway_api_conformance_test.go loads the Gateway API bundles in v3.6/v3.7. This pattern matches root YAML files only, never the operator/01-operator.yml file: the owned gateway.traefik.io definition is a declared target path. No Makefile, package, Dockerfile or documented production install path references these fixtures."
+      },
+      {
+        "path": "integration/fixtures/k8s-conformance/",
+        "repo": "github.com/traefik/traefik",
+        "reason": "Third-party Gateway API bundles for the earlier conformance suite.",
+        "evidence": "Pinned final releases v3.2.5 (03c170f2), v3.3.7 (74bc9330), v3.4.5 (9bf14b67), v3.5.6 (bb10b9df), v3.6.25 (4b18b24b), v3.7.18 (89e11274). k8s_conformance_test.go loads the Gateway API bundles as k3s test manifests in v3.2-v3.5; this directory is absent from the later final anchors. No Makefile, package, Dockerfile or documented production install path references these fixtures."
+      },
+      {
+        "path": "integration/fixtures/k8s-gateway/",
+        "repo": "github.com/traefik/traefik",
+        "reason": "Third-party Gateway API bundles for Kubernetes Gateway tests.",
+        "evidence": "Pinned final releases v3.2.5 (03c170f2), v3.3.7 (74bc9330), v3.4.5 (9bf14b67), v3.5.6 (bb10b9df), v3.6.25 (4b18b24b), v3.7.18 (89e11274). k8s_gateway_test.go loads the Gateway API bundles as k3s test manifests at v3.7.18; this directory is absent at the five earlier anchors. No Makefile, package, Dockerfile or documented production install path references these fixtures."
+      },
+      {
+        "path": "integration/fixtures/k8s/00-experimental-*.yml",
+        "repo": "github.com/traefik/traefik",
+        "reason": "Third-party Gateway API bundles for Kubernetes integration tests.",
+        "evidence": "Pinned final releases v3.2.5 (03c170f2), v3.3.7 (74bc9330), v3.4.5 (9bf14b67), v3.5.6 (bb10b9df), v3.6.25 (4b18b24b), v3.7.18 (89e11274). k8s_test.go loads these upstream Gateway API conformance bundles as k3s test manifests. This pattern does not match the owned 01-traefik-crd.yml copy or the gateway operator path. No Makefile, package, Dockerfile or documented production install path references these fixtures."
+      },
+      {
+        "path": "integration/fixtures/k8s/01-traefik-crd.yml",
+        "repo": "github.com/traefik/traefik",
+        "reason": "Serving-equivalent integration-test copy of the declared traefik.io aggregate, checked by the copy reader.",
+        "evidence": "Pinned final releases v3.2.5 (03c170f2), v3.3.7 (74bc9330), v3.4.5 (9bf14b67), v3.5.6 (bb10b9df), v3.6.25 (4b18b24b), v3.7.18 (89e11274). script/code-gen.sh copies the declared aggregate to 01-traefik-crd.yml; k8s_test.go loads it through the k3s manifest mount in older releases and its YAML glob in v3.6/v3.7. It contains the same ten traefik.io definitions as the aggregate. Every definition must match the declared serving surface; unreadable, extra or changed serving definitions still block.",
+        "copies": true
+      },
+      {
+        "path": "integration/fixtures/knative/",
+        "repo": "github.com/traefik/traefik",
+        "reason": "Third-party Knative CRD bundles for conformance tests.",
+        "evidence": "Pinned final releases v3.2.5 (03c170f2), v3.3.7 (74bc9330), v3.4.5 (9bf14b67), v3.5.6 (bb10b9df), v3.6.25 (4b18b24b), v3.7.18 (89e11274). knative_conformance_test.go loads the upstream Knative Serving and networking bundles in v3.6/v3.7; these are not Traefik API groups. No Makefile, package, Dockerfile or documented production install path references these fixtures."
+      }
+    ]
+  }
+}
