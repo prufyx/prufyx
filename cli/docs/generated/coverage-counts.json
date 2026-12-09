@@ -2,12 +2,12 @@
   "schema": "prufyx.io/coverage-readme-counts/v2",
   "report": {
     "schema": "prufyx.io/coverage-report/v1",
-    "now": "2026-12-08T12:37:00Z",
+    "now": "2026-12-09T11:08:35Z",
     "window": 6,
     "pack": {
       "revision": "cncf-2026-09-13.8",
       "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:6307bc23774f38ecd3e9c62ab43eba1a264cad19d02cdc6b9fa48ea87c6db424"
+      "digest": "sha256:1cd692c3bb55d5ea08f1884026d9ca1b4112fc4545593e845624b23a9edebb98"
     },
     "lines": {
       "capturedOn": "2026-10-31",
@@ -19,39 +19,39 @@
       "entries": 9,
       "clockOn": "2026-11-10"
     },
-    "clockAttestedAt": "2026-12-08T12:37:00Z",
+    "clockAttestedAt": "2026-12-09T11:08:35Z",
     "packProjectsCovered": 72,
     "crdVersionProjects": 87,
-    "crdPublishedProjects": 41,
+    "crdPublishedProjects": 42,
     "fleet": {
       "projects": 79,
       "pairs": 395,
-      "a": 62,
+      "a": 65,
       "b": 17,
       "s": 38,
-      "g": 278,
+      "g": 275,
       "listedChangelog": 18,
       "c1": 61,
-      "c3": 15,
+      "c3": 16,
       "c5": 9,
-      "vcPairs": 0.2,
-      "vcMean": 0.2,
+      "vcPairs": 0.2076,
+      "vcMean": 0.2076,
       "sPairs": 0.0962,
       "rulesInWindow": 163
     },
     "priorityProjects": {
       "projects": 30,
       "pairs": 150,
-      "a": 16,
+      "a": 19,
       "b": 14,
       "s": 20,
-      "g": 100,
+      "g": 97,
       "listedChangelog": 9,
       "c1": 28,
-      "c3": 6,
+      "c3": 7,
       "c5": 2,
-      "vcPairs": 0.2,
-      "vcMean": 0.2,
+      "vcPairs": 0.22,
+      "vcMean": 0.22,
       "sPairs": 0.1333,
       "rulesInWindow": 118
     },
@@ -73,7 +73,7 @@
     "families": [
       {
         "family": "crd.custom_resource_versions",
-        "a": 57,
+        "a": 60,
         "b": 3
       },
       {
@@ -2731,17 +2731,26 @@
           {
             "from": "1.26",
             "to": "1.27",
-            "status": "G"
+            "status": "A",
+            "families": [
+              "crd.custom_resource_versions"
+            ]
           },
           {
             "from": "1.27",
             "to": "1.28",
-            "status": "G"
+            "status": "A",
+            "families": [
+              "crd.custom_resource_versions"
+            ]
           },
           {
             "from": "1.28",
             "to": "1.29",
-            "status": "G"
+            "status": "A",
+            "families": [
+              "crd.custom_resource_versions"
+            ]
           },
           {
             "from": "1.29",
@@ -2774,12 +2783,12 @@
             "weight": 3
           }
         ],
-        "a": 0,
+        "a": 3,
         "b": 0,
         "s": 0,
-        "g": 5,
-        "vc": 0,
-        "vcA": 0,
+        "g": 2,
+        "vc": 0.6,
+        "vcA": 0.6,
         "covered": true,
         "validRules": 1,
         "rulesInWindow": 0,
@@ -6411,11 +6420,11 @@
         "project": "istio",
         "group": "fleet",
         "pairs": 5,
-        "ab": 0,
+        "ab": 3,
         "k8s": 0,
         "s": 0,
         "l": 0,
-        "g": 5,
+        "g": 2,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
       {
@@ -6983,12 +6992,12 @@
     "fleet": {
       "projects": 79,
       "pairs": 395,
-      "projectsWithAnswer": 50,
-      "ab": 74,
+      "projectsWithAnswer": 51,
+      "ab": 77,
       "k8s": 5,
       "s": 38,
       "l": 18,
-      "g": 260
+      "g": 257
     },
     "community": {
       "projects": 18,
@@ -7001,5 +7010,5 @@
       "g": 44
     }
   },
-  "readmeBlockSha256": "20961f0be37aafd93988be59ccd6741443ae9f0a91a461dd5b920d7520f15539"
+  "readmeBlockSha256": "04f9a7352f3f6155a529b3f3b5479fd3be654a7bbd659e3bc93121e8c2e165e4"
 }

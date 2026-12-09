@@ -2,7 +2,7 @@
   "schema": "prufyx.io/cncf-corpus-attestation/v1alpha1",
   "attestation": "COMPLETE_REVIEWED_RULES_FOR_LISTED_COMPONENTS",
   "revision": "cncf-2026-09-13.8",
-  "packDigest": "sha256:6307bc23774f38ecd3e9c62ab43eba1a264cad19d02cdc6b9fa48ea87c6db424",
+  "packDigest": "sha256:1cd692c3bb55d5ea08f1884026d9ca1b4112fc4545593e845624b23a9edebb98",
   "ruleSetDigest": "sha256:d779dcf60fbb0a5dbb3289458e0e6bec35bace768afa76bcb7494e8d5447e8d3",
   "ruleCount": 272,
   "components": [
