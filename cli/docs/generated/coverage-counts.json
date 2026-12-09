@@ -2,12 +2,12 @@
   "schema": "prufyx.io/coverage-readme-counts/v2",
   "report": {
     "schema": "prufyx.io/coverage-report/v1",
-    "now": "2026-12-08T12:32:16Z",
+    "now": "2026-12-08T12:37:00Z",
     "window": 6,
     "pack": {
       "revision": "cncf-2026-09-13.8",
       "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:897d9f153013073d7eb45fd141dd031e4b3d400523b3caefa06081bf6484bd3f"
+      "digest": "sha256:6307bc23774f38ecd3e9c62ab43eba1a264cad19d02cdc6b9fa48ea87c6db424"
     },
     "lines": {
       "capturedOn": "2026-10-31",
@@ -19,10 +19,10 @@
       "entries": 9,
       "clockOn": "2026-11-10"
     },
-    "clockAttestedAt": "2026-12-08T12:32:16Z",
+    "clockAttestedAt": "2026-12-08T12:37:00Z",
     "packProjectsCovered": 72,
     "crdVersionProjects": 87,
-    "crdPublishedProjects": 36,
+    "crdPublishedProjects": 41,
     "fleet": {
       "projects": 79,
       "pairs": 395,
@@ -7001,5 +7001,5 @@
       "g": 44
     }
   },
-  "readmeBlockSha256": "a9180ecd950c6049e3d5ccd73f2b98ddddd6b979a22e7911c10237809988bd39"
+  "readmeBlockSha256": "20961f0be37aafd93988be59ccd6741443ae9f0a91a461dd5b920d7520f15539"
 }
