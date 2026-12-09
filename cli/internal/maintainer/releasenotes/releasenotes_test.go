@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
 )
 
 func writeTree(t *testing.T, files map[string]string) string {
@@ -81,6 +83,56 @@ func render(t *testing.T, from, to map[string]string) string {
 	return mustRender(t, a, b, Options{FromLabel: "v1", ToLabel: "main", PRs: []PR{{Number: 7, Title: "Add thing"}, {Title: "Merge branch 'x'"}}})
 }
 
+// A U count is its own row, never inside G or A/B; the fixed cohort is named
+// with its catalogue-only projects, and a previous release without a cohort
+// is said to have counted every CNCF project.
+func TestRenderUndecidedRowAndCohort(t *testing.T) {
+	a, err := ReadSnapshot(DirTree{writeTree(t, fromFiles())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := ReadSnapshot(DirTree{writeTree(t, toFiles())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := testOptions(t, Options{FromLabel: "v1", ToLabel: "main"})
+	marked := false
+	for i := range o.Cur.Report.Projects {
+		p := &o.Cur.Report.Projects[i]
+		for j := range p.Pairs {
+			if pr := &p.Pairs[j]; !marked && p.Catalog == "" && pr.Status == coveragereport.StatusG && !pr.Changelog {
+				pr.Declared = &coveragereport.DeclaredMark{Reason: coveragereport.ReasonNoFamilySpecification, NextAction: coveragereport.ActionChangelogRow}
+				marked = true
+			}
+		}
+	}
+	if !marked {
+		t.Fatal("the fixture has no plain G fleet pair")
+	}
+	o.Cur.Report.Cohort = &coveragereport.CohortInfo{Pairs: 9, CatalogueOnly: []string{"lib-a", "spec-b"}, CatalogueOnlyPairs: 3}
+	out, err := Render(a, b, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"| Declared unknown, with reason (U, not decided) | 0 | 1 | +1 |",
+		"| No statement (G) | 1 | 1 | 0 |",
+		"Fixed cohort of main: 9 upgrades; 3 upgrades of 2 catalogue-only projects (libraries, specifications or tools with no install upgrade surface: lib-a, spec-b) are listed separately",
+		"v1 counted every CNCF project of the snapshot",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Gap (G)") {
+		t.Error("the G row is still called a gap")
+	}
+	o.Cur.Report.Cohort = nil
+	if out, err := Render(a, b, o); err != nil || strings.Contains(out, "Fixed cohort") {
+		t.Fatalf("a cohort sentence without a cohort: %v", err)
+	}
+}
+
 func TestRenderFixtureTrees(t *testing.T) {
 	out := render(t, fromFiles(), toFiles())
 	for _, want := range []string{
@@ -91,7 +143,8 @@ func TestRenderFixtureTrees(t *testing.T) {
 		"| Kubernetes minors with a line attestation | 1 | 2 | +1 |",
 		"| A/B decided (whole release-line pair; Kubernetes served-API only pairs excluded) | 2 | 2 | 0 |",
 		"| Kubernetes served-API (decided) | 0 | 0 | 0 |",
-		"| Gap (G) | 1 | 2 | +1 |",
+		"| No statement (G) | 1 | 2 | +1 |",
+		"| Declared unknown, with reason (U, not decided) | 0 | 0 | 0 |",
 		"| Upgrades between consecutive release lines | 4 | 6 | +2 |",
 		"### Coverage since the previous release",
 		"### Projects added to the support inventory (3)",

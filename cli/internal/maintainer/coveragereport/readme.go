@@ -126,7 +126,12 @@ func RenderREADMEBlock(r Report, inventoryJSON []byte, now time.Time) (string, e
 	w("| CNCF source rules, active | %d across %d projects (%d withdrawn, not used) |\n", c["cncfSourceRules"], c["cncfRuleProjects"], c["cncfSourceRulesWithdrawn"])
 	w("| Rules for further, non-CNCF projects | %d across %d projects |\n", c["communityProjectSourceRules"], c["communityProjectRuleProjects"])
 	w("| Projects with at least one executable check (a rule, a named check or a profile; says nothing about which upgrades it decides) | %d |\n", c["executableProjects"])
-	w("| Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below) | %d of %d |\n", r.withPairs, f.Projects)
+	// The headline group: the fixed cohort when it applies, else the fleet.
+	scope, among := "the fleet", ""
+	if r.Cohort != nil {
+		scope, among = "the fixed cohort", " in the fixed cohort"
+	}
+	w("| Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below) | %d of %d%s |\n", r.withPairs, f.Projects, among)
 	w("| Projects catalogued with retained public sources | %d (%d of them source-only, no check) |\n", c["selectedSourceProjects"], c["selectedSourceOnlyProjects"])
 	w("| Projects with reviewed CRD targets (a reviewed `crd.custom_resource_versions` target) | %d |\n", r.CRDVersionProjects)
 	w("| "+readmeCRDLabel+" | %d |\n\n", r.CRDPublishedProjects)
@@ -137,12 +142,28 @@ func RenderREADMEBlock(r Report, inventoryJSON []byte, now time.Time) (string, e
 	if forms.Fleet.Pairs != f.Pairs {
 		return "", fmt.Errorf("report: the forms table has %d fleet pairs, the fleet totals %d", forms.Fleet.Pairs, f.Pairs)
 	}
-	w("Version-coverage by form, over the last five minor upgrades of each of the %d CNCF-catalog projects of the snapshot (%d upgrades between consecutive release lines). Each upgrade is counted once, under its strongest form, in this order: A/B decided, then k8s served-API, then S, then L, then G. Only A/B is called decided: a valid rule or attestation covers every version of both release lines. k8s served-API is an answer from the Kubernetes served-API family alone. S is a rule for one exact version pair only. L is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. G is a gap, with its reason. There is no total over the forms.\n\n", f.Projects, f.Pairs)
-	w("Projects with an answer of any form (A/B, k8s served-API, S or L): %d of %d in the fleet", forms.Fleet.ProjectsWithAnswer, forms.Fleet.Projects)
+	if err := checkFormsSum(forms); err != nil {
+		return "", err
+	}
+	fl := forms.Fleet
+	w("Decided A/B: %d of %d upgrades of %s. k8s served-API: %d. S exact-pair rule only: %d. Listed only (L, not decided): %d. Declared unknown (U, not decided): %d. No statement (G): %d.\n\n", fl.AB, f.Pairs, scope, fl.K8s, fl.S, fl.L, fl.U, fl.G)
+	if co := r.Cohort; co != nil {
+		w("Fixed cohort: %d upgrades; %d upgrades of %d catalogue-only projects (libraries, specifications or tools with no install upgrade surface: %s) are listed separately and are not among the %d.", co.Pairs, co.CatalogueOnlyPairs, len(co.CatalogueOnly), strings.Join(co.CatalogueOnly, ", "), f.Pairs)
+		if ex := r.ExpandedCohort; ex != nil {
+			w(" %d projects added after the cohort was fixed (%d upgrades) are shown as the expanded cohort and are not among the %d.", ex.Projects, ex.Pairs, f.Pairs)
+		}
+		w("\n\n")
+	}
+	what := "CNCF-catalog projects of the snapshot"
+	if r.Cohort != nil {
+		what = "projects of the fixed cohort"
+	}
+	w("Version-coverage by form, over the last five minor upgrades of each of the %d %s (%d upgrades between consecutive release lines). Each upgrade is counted once, under its strongest form, in this order: A/B decided, then k8s served-API, then S, then L, then U, then G. Only A/B is called decided: a valid rule or attestation covers every version of both release lines. k8s served-API is an answer from the Kubernetes served-API family alone. S is a rule for one exact version pair only. L is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. U is declared unknown, with reason: a reason and a next action from closed lists, derived from a public committed source and current at the evaluation time; it is not decided and is never added to A/B. G is no statement: nobody has stated anything about the upgrade; the table gives its reason. There is no total over the forms.\n\n", f.Projects, what, f.Pairs)
+	w("Projects with an answer of any form (A/B, k8s served-API, S or L): %d of %d in %s", forms.Fleet.ProjectsWithAnswer, forms.Fleet.Projects, scope)
 	if cc := r.CommunityCatalog; cc != nil {
 		w("; %d of %d in the community group, which is marked in the table and outside the release-line fleet", forms.Community.ProjectsWithAnswer, forms.Community.Projects)
 	}
-	w(".\n\n<details>\n<summary>Per project: A/B decided, k8s served-API, S, L listed not judged, G gap with reason</summary>\n\n")
+	w(".\n\n<details>\n<summary>Per project: A/B decided, k8s served-API, S, L listed not judged, U declared unknown with reason, G no statement with reason</summary>\n\n")
 	w("%s\n</details>\n\n", renderFormsTable(forms))
 	w("Kubernetes: %d valid rules, but %d fall in its window %s to %s; %d of %d upgrades in that window are gaps.\n\n", k.ValidRules, k.RulesInWindow, k.Window[0], k.Window[len(k.Window)-1], k.G, k.A+k.B+k.S+k.G)
 	if cl := changelogSentence(r.changelog); cl != "" {
@@ -160,6 +181,24 @@ func RenderREADMEBlock(r Report, inventoryJSON []byte, now time.Time) (string, e
 		}
 	}
 	return b.String(), nil
+}
+
+// checkFormsSum refuses a forms table in which a row or a group does not
+// add up: AB + K8s + S + L + U + G must equal the pairs of every row and of
+// every group.
+func checkFormsSum(t FormsTable) error {
+	for _, r := range t.Rows {
+		if r.Forms.total() != r.Pairs {
+			return fmt.Errorf("report: the forms of %s add up to %d, it has %d upgrades", r.Project, r.Forms.total(), r.Pairs)
+		}
+	}
+	groups := map[string]*FormsGroup{GroupFleet: &t.Fleet, GroupCommunity: &t.Community, GroupCatalogueOnly: t.CatalogueOnly, GroupExpanded: t.Expanded}
+	for name, g := range groups {
+		if g != nil && g.Forms.total() != g.Pairs {
+			return fmt.Errorf("report: the forms of the %s group add up to %d, it has %d upgrades", name, g.Forms.total(), g.Pairs)
+		}
+	}
+	return nil
 }
 
 // noBlockSentence says, without a count, that some decided upgrades are

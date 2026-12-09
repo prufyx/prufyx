@@ -358,10 +358,13 @@ func TestCompleteClauseC(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s := k8sScenario("1.19", "1.20", "1.21")
 			s.extra = []string{mechanicalRule(t, "rule-one", c.evidence)}
-			s.skip = map[string]bool{"1.21": true}
-			// Only the pair into 1.20 lists the rule; 1.21 is declared unknown.
-			s.declared = declJSON(declRecord("kubernetes", lineattest.FamilyKubernetesRemovedServedGVK, "1.20", "1.21", ReasonScanNotClean, "2026-12-15T00:00:00Z"))
-			s.mutate = func(a *lineattest.LineAttestation) { a.RuleIDs = []string{"rule-one"} }
+			// Only the pair into 1.20 lists the rule; 1.21 is attested
+			// with no rule.
+			s.mutate = func(a *lineattest.LineAttestation) {
+				if a.Line == "1.20" {
+					a.RuleIDs = []string{"rule-one"}
+				}
+			}
 			assertComplete(t, s.project(t), c.complete, "")
 		})
 	}
@@ -417,7 +420,8 @@ func TestCompleteClauseD(t *testing.T) {
 }
 
 // Clause (e): every pair is decided or declared unknown; declared unknown
-// needs a reviewed, current, valid record.
+// needs a current record whose public machine source verifies. A v1 record
+// has no source: it never fills a pair and is counted as invalid.
 func TestCompleteClauseEAndDeclared(t *testing.T) {
 	fam := lineattest.FamilyKubernetesRemovedServedGVK
 	valid := declRecord("kubernetes", fam, "1.20", "1.21", ReasonGoDefinedCRDs, "2026-12-15T00:00:00Z")
@@ -432,13 +436,14 @@ func TestCompleteClauseEAndDeclared(t *testing.T) {
 		skipAttested bool
 	}{
 		{"nothing declared", "", false, 0, 1, 0, 1, true},
-		{"valid declaration fills the pair", declJSON(valid), true, 0, 1, 1, 0, true},
-		{"declaration never replaces an attestation", declJSON(valid), true, 0, 2, 0, 0, false},
-		{"declaration expiring within 14 days is ignored", declJSON(declRecord("kubernetes", fam, "1.20", "1.21", ReasonScanNotClean, "2026-10-22T12:00:00Z")), false, 0, 1, 0, 1, true},
-		{"expired declaration is ignored", declJSON(declRecord("kubernetes", fam, "1.20", "1.21", ReasonScanNotClean, "2026-10-05T00:00:00Z")), false, 0, 1, 0, 1, true},
+		{"v1 declaration fills nothing", declJSON(valid), false, 1, 1, 0, 1, true},
+		{"v1 declaration beside an attestation", declJSON(valid), false, 1, 2, 0, 0, false},
+		{"v1 declaration expiring within 14 days", declJSON(declRecord("kubernetes", fam, "1.20", "1.21", ReasonScanNotClean, "2026-10-22T12:00:00Z")), false, 1, 1, 0, 1, true},
+		{"expired v1 declaration", declJSON(declRecord("kubernetes", fam, "1.20", "1.21", ReasonScanNotClean, "2026-10-05T00:00:00Z")), false, 1, 1, 0, 1, true},
 		{"to is not the next snapshot line", declJSON(declRecord("kubernetes", fam, "1.20", "1.22", ReasonScanNotClean, "2026-12-15T00:00:00Z")), false, 1, 1, 0, 1, true},
 		{"family not registered for the project", declJSON(declRecord("kubernetes", lineattest.FamilyCustomResourceVersions, "1.20", "1.21", ReasonScanNotClean, "2026-12-15T00:00:00Z")), false, 1, 1, 0, 1, true},
-		{"declaration of a pair the snapshot lacks", declJSON(valid, declRecord("kubernetes", fam, "1.21", "1.22", ReasonScanNotClean, "2026-12-15T00:00:00Z")), false, 1, 1, 1, 0, true},
+		{"two v1 declarations", declJSON(valid, declRecord("kubernetes", fam, "1.21", "1.22", ReasonScanNotClean, "2026-12-15T00:00:00Z")), false, 2, 1, 0, 1, true},
+		{"empty v2 file", `{"schema":"` + DeclaredSchemaV2 + `","generatedAt":"2026-10-01T00:00:00Z","declarations":[]}`, false, 0, 1, 0, 1, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -454,10 +459,10 @@ func TestCompleteClauseEAndDeclared(t *testing.T) {
 			}
 		})
 	}
-	// A new major is declared, never attested.
+	// A new major is never attested, and a v1 declaration does not fill it.
 	s := k8sScenario("1.19", "1.20", "2.0")
 	s.declared = declJSON(declRecord("kubernetes", fam, "1.20", "2.0", ReasonScanNotClean, "2026-12-15T00:00:00Z"))
-	assertComplete(t, s.project(t), true, "")
+	assertComplete(t, s.project(t), false, whyInvalidDecl)
 }
 
 func TestParseDeclared(t *testing.T) {

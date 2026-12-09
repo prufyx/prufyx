@@ -410,38 +410,103 @@ the families are covered, or that the snapshot lists every upstream release.
 
 ### Declared unknown
 
-A pair that cannot be decided can be declared unknown with a reason from a
-closed list. The declarations are a reviewed file embedded in the tool
-(`data/declared-unknown.json` in the package; it declares nothing yet), or the
-file given with `--declared`. They are not part of the rule pack. The report
-records the digest and the number of records used under `declared`.
+A pair that cannot be decided can be declared unknown (form U) with a reason
+and a next action from closed lists, derived from a public, committed machine
+source. A declaration decides nothing: the pair's status stays G, it is never
+counted in A, B, S or L, and it never changes a verdict. The declarations are
+a generated file embedded in the tool (`data/declared-unknown.json` in the
+package; it declares nothing yet), or the file given with `--declared`. A
+file given with `--declared` is verified against the embedded project-class
+table, which is empty and cannot be supplied on the command line: until
+project-class sources can be supplied, a user `--declared` file cannot give
+U, and each of its records counts as unverified. They
+are not part of the rule pack. Both windows read the file with the same
+decoder and the same rule; the ALL window records its digest, the number of
+records and the number whose source does not verify under `declared`.
 
 ```json
 {
-  "schema": "prufyx.io/coverage-declared-unknown/v1",
+  "schema": "prufyx.io/coverage-declared-unknown/v2",
+  "generatedAt": "2026-10-01T00:00:00Z",
   "declarations": [
     {
-      "project": "example", "family": "crd.custom_resource_versions",
-      "from": "1.2", "to": "1.3", "reason": "blocked:go-defined-crds",
-      "note": "short reviewed explanation",
-      "declaredAt": "2026-10-01T00:00:00Z", "validUntil": "2026-12-15T00:00:00Z"
+      "project": "example", "family": "",
+      "from": "1.2", "to": "1.3", "reason": "no-family:specification",
+      "nextAction": "changelog-row",
+      "source": {"kind": "project-class", "digest": "sha256:<64 hex>"},
+      "declaredAt": "2026-10-01T00:00:00Z", "validUntil": "2026-12-30T00:00:00Z"
     }
   ]
 }
 ```
 
+The schema string selects the decoder; a file holds one schema. A
+`prufyx.io/coverage-declared-unknown/v1` file still reads, but a v1 record has
+no source and no next action: it never makes a pair U (the pair stays G) and
+it is counted in `invalidDeclarations`. Version 2 has no free-text member.
+
 Reasons: `blocked:go-defined-crds`, `blocked:templated-only`,
 `blocked:other-repository`, `frozen:tag-deleted`, `conflict:shared-group`,
-`scan:not-clean`. The decoder is strict: unknown members are rejected, records
-are sorted by project, family and `from`, a project, family and `from` appear
-once, `note` is at most 512 bytes and `validUntil` is after `declaredAt` by at
-most 90 days. A bad file refuses the whole report. A declaration counts only
-while it is current and valid for more than 14 days beyond `--now`; an
-expired one is ignored. `to` must be the next snapshot line after `from`, and
-the family must be one the project is registered in; a declaration that is not
-is ignored and counted in `invalidDeclarations`, which makes the project
-incomplete. A declaration never replaces an attestation: it only fills a pair
-that has none.
+`scan:not-clean`, `no-family:node-runtime`, `no-family:cli-or-library`,
+`no-family:specification`, `no-family:needs-cloud-provider`,
+`crds:not-onboarded`, `crds:no-manifest-at-from-line`,
+`hop:install-failed-with-defaults`, `hop:not-reproducible`,
+`listed:entry-missing`. Next actions: `onboard-crd-target`,
+`extractor-work-item`, `kind-hop-scenario`, `changelog-row`, `reviewed-rule`,
+`customer-runner`, `none-upstream-frozen`. The decoder holds a matrix of the
+actions each reason allows; `none-upstream-frozen` (the missing evidence
+cannot be obtained) goes only with `frozen:tag-deleted`.
+
+Source kinds are a closed list of public, committed artefacts this tree can
+verify. Today the list holds one kind, `project-class`: a row of the reviewed
+project-class table (`data/project-class.json`, shipped empty), whose digest
+is the sha256 of the row's canonical JSON. It carries only the `no-family:*`
+reasons, only for a project that no registered family covers, with an empty
+`family`. A reason whose only source is not public has no admitted kind, so it
+is no statement (G). A change to the class table is a reviewed data change:
+each row names the class and a public https link of a closed link class.
+
+The decoder is strict: unknown members are rejected, records are sorted by
+project, family and `from`, a project, family and `from` appear once,
+`declaredAt` is not after `generatedAt`, and `validUntil` is after
+`declaredAt` by at most 90 days. At most max(10, 15% of the records) may
+lapse in one ISO week. A bad file refuses the whole report.
+
+A declaration makes a pair U only when its source verifies at report time
+(the digest matches the committed row, and the reason and next action are the
+ones the row derives), it is current at the evaluation time and valid for
+more than 14 days beyond it, `to` is the next snapshot line after `from`, the
+pair is G and listed by nothing, and, for a project with families, every
+registered family that covers the pair has such a declaration (a chart-line
+family never can). Anything else is G; in the ALL window it is counted in
+`invalidDeclarations`, which makes the project incomplete. A declaration
+never replaces an attestation.
+
+The file is generated, never edited by hand: `RegenerateDeclared` derives it
+from the class table and the pinned lines snapshot with its additions, at the
+file's own `generatedAt`, spreading `validUntil` over weekly steps: 55 to 90
+days for a batch of up to 60 records, and down to 41 days for a larger batch
+so that no ISO week holds more than the week cap. A test compares the shipped file with that regeneration byte for byte,
+so a removed source, a dangling digest or a hand edit fails it, and it fails
+when a record falls inside the 14-day expiry horizon at the report time
+recorded in `cli/docs/generated/coverage-counts.json`.
+
+### Fixed cohort
+
+The headline numbers of the README block are over a fixed cohort
+(`data/fleet-cohort.json`): the CNCF projects of the pinned lines snapshot,
+each with the exact lines of its window, 79 projects and 395 upgrades in the
+default window. Five of them are catalogue-only (libraries, specifications or tools
+with no install upgrade surface: buildpacks, cloud-custodian,
+container-network-interface-cni, in-toto, the-update-framework-tuf); their 25
+upgrades are listed separately and are not in the denominator, which is 370.
+A CNCF project outside the file is the expanded cohort, shown apart and never
+in the headline. The cohort applies only when every cohort project is a CNCF
+project of the snapshot whose last lines are exactly the lines the file
+records, so the same pairs are counted whichever lines file holds them; a
+report it does not apply to prints no cohort sentence, and a test holds the
+cohort of the pinned snapshot. A project leaves the cohort
+only through a documented change of this file.
 
 ### `--complete`
 

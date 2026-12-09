@@ -1,4 +1,5 @@
 {
-  "schema": "prufyx.io/coverage-declared-unknown/v1",
+  "schema": "prufyx.io/coverage-declared-unknown/v2",
+  "generatedAt": "2026-12-07T21:08:26Z",
   "declarations": []
 }
