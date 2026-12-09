@@ -14981,6 +14981,386 @@
       }
     },
     {
+      "description": "KubeVela 1.9.0 no longer serves version v1alpha2 of ApplicationRevision (CustomResourceDefinition applicationrevisions.core.oam.dev), which 1.8.0 served. Derived from the complete CustomResourceDefinition manifests at every release of 1.8 and 1.9, with a scan of the whole repository at each; it holds for upgrades from any 1.8 release to any 1.9 release. Storage versions, stored objects, conversion and schema changes are not checked.",
+      "project": "kubevela",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/kubevela/kubevela",
+          "description": "Custom-resource versions (group/version/Kind) of the KubeVela custom resources in the complete target apply set.",
+          "enumTokens": null,
+          "id": "component.kubevela.custom_resource_versions_set",
+          "side": "proposed",
+          "type": "set"
+        }
+      ],
+      "rule": {
+        "evidence": {
+          "basis": "mechanical",
+          "derivedAt": "2026-12-08T12:32:16Z",
+          "extractor": {
+            "codeDigest": "sha256:ce3ae39479f10dc270094a8ef821c2f999f4013702292f8f25e23db8aed0361d",
+            "id": "crd.version-removal.kubevela",
+            "version": "2.18.0"
+          },
+          "reviewedAt": "2026-12-08T12:32:16Z",
+          "sources": [
+            {
+              "contentDigest": "sha256:3917648c7612ad69ef80d7bb9ecac42a215896c7e1c6a2d685bdcef7cb6b7bd1",
+              "endLine": 2566,
+              "id": "crd-1-9-0",
+              "revision": "da3618ad2743713f38508fe28fef1b2d34810034",
+              "startLine": 1,
+              "url": "https://github.com/kubevela/kubevela/blob/da3618ad2743713f38508fe28fef1b2d34810034/charts/vela-core/crds/core.oam.dev_applicationrevisions.yaml"
+            },
+            {
+              "contentDigest": "sha256:23bb40045d74afa3b87aff4d45d6d6061808280b180e2fbfd7c40d0c5d312ae1",
+              "endLine": 2080,
+              "id": "crd-versions-1-8-0",
+              "revision": "fcd721ffed6013777962befb68fff96424b67b06",
+              "startLine": 21,
+              "url": "https://github.com/kubevela/kubevela/blob/fcd721ffed6013777962befb68fff96424b67b06/charts/vela-core/crds/core.oam.dev_applicationrevisions.yaml"
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-03-08T12:32:16Z"
+        },
+        "id": "kubevela.crd-version-removal.applicationrevisions-core-oam-dev.1-8-0-to-1-9-0",
+        "nextAction": "migrate ApplicationRevision manifests/clients to core.oam.dev/v1beta1; for managed objects, follow supported controller migration or investigate before upgrade to 1.9.0",
+        "operator": "forbid_set_member",
+        "range": {
+          "bounds": [
+            {
+              "basis": "PREVIOUS_MINOR_LINE",
+              "bound": "from.gte",
+              "sourceId": "crd-versions-1-8-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "from.lt",
+              "sourceId": "crd-versions-1-8-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "to.gte",
+              "sourceId": "crd-1-9-0"
+            },
+            {
+              "basis": "TARGET_SERIES",
+              "bound": "to.lt",
+              "sourceId": "crd-1-9-0"
+            }
+          ],
+          "from": {
+            "gte": "1.8.0",
+            "lt": "1.9.0"
+          },
+          "to": {
+            "gte": "1.9.0",
+            "lt": "1.10.0"
+          }
+        },
+        "reasonCode": "CRD_VERSION_NOT_SERVED",
+        "setCondition": {
+          "component": "pkg:github/kubevela/kubevela",
+          "factId": "component.kubevela.custom_resource_versions_set",
+          "members": [
+            "core.oam.dev/v1alpha2/ApplicationRevision"
+          ],
+          "side": "proposed"
+        },
+        "subject": {
+          "component": "pkg:github/kubevela/kubevela",
+          "from": "1.8.0",
+          "to": "1.9.0"
+        }
+      }
+    },
+    {
+      "description": "KubeVela 1.9.0 no longer serves version v1alpha2 of Application (CustomResourceDefinition applications.core.oam.dev), which 1.8.0 served. Derived from the complete CustomResourceDefinition manifests at every release of 1.8 and 1.9, with a scan of the whole repository at each; it holds for upgrades from any 1.8 release to any 1.9 release. Storage versions, stored objects, conversion and schema changes are not checked.",
+      "project": "kubevela",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/kubevela/kubevela",
+          "description": "Custom-resource versions (group/version/Kind) of the KubeVela custom resources in the complete target apply set.",
+          "enumTokens": null,
+          "id": "component.kubevela.custom_resource_versions_set",
+          "side": "proposed",
+          "type": "set"
+        }
+      ],
+      "rule": {
+        "evidence": {
+          "basis": "mechanical",
+          "derivedAt": "2026-12-08T12:32:16Z",
+          "extractor": {
+            "codeDigest": "sha256:ce3ae39479f10dc270094a8ef821c2f999f4013702292f8f25e23db8aed0361d",
+            "id": "crd.version-removal.kubevela",
+            "version": "2.18.0"
+          },
+          "reviewedAt": "2026-12-08T12:32:16Z",
+          "sources": [
+            {
+              "contentDigest": "sha256:e09af0ca32e40cea9c7c1015e475d0e8c66b2ec037dc5207e1e9c9ccd947932a",
+              "endLine": 797,
+              "id": "crd-1-9-0",
+              "revision": "da3618ad2743713f38508fe28fef1b2d34810034",
+              "startLine": 1,
+              "url": "https://github.com/kubevela/kubevela/blob/da3618ad2743713f38508fe28fef1b2d34810034/charts/vela-core/crds/core.oam.dev_applications.yaml"
+            },
+            {
+              "contentDigest": "sha256:3d21ad13e43d7aa459e627458e0650476832740b536c508c8e43f9383a9fee90",
+              "endLine": 883,
+              "id": "crd-versions-1-8-0",
+              "revision": "fcd721ffed6013777962befb68fff96424b67b06",
+              "startLine": 22,
+              "url": "https://github.com/kubevela/kubevela/blob/fcd721ffed6013777962befb68fff96424b67b06/charts/vela-core/crds/core.oam.dev_applications.yaml"
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-03-08T12:32:16Z"
+        },
+        "id": "kubevela.crd-version-removal.applications-core-oam-dev.1-8-0-to-1-9-0",
+        "nextAction": "migrate Application manifests/clients to core.oam.dev/v1beta1; for managed objects, follow supported controller migration or investigate before upgrade to 1.9.0",
+        "operator": "forbid_set_member",
+        "range": {
+          "bounds": [
+            {
+              "basis": "PREVIOUS_MINOR_LINE",
+              "bound": "from.gte",
+              "sourceId": "crd-versions-1-8-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "from.lt",
+              "sourceId": "crd-versions-1-8-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "to.gte",
+              "sourceId": "crd-1-9-0"
+            },
+            {
+              "basis": "TARGET_SERIES",
+              "bound": "to.lt",
+              "sourceId": "crd-1-9-0"
+            }
+          ],
+          "from": {
+            "gte": "1.8.0",
+            "lt": "1.9.0"
+          },
+          "to": {
+            "gte": "1.9.0",
+            "lt": "1.10.0"
+          }
+        },
+        "reasonCode": "CRD_VERSION_NOT_SERVED",
+        "setCondition": {
+          "component": "pkg:github/kubevela/kubevela",
+          "factId": "component.kubevela.custom_resource_versions_set",
+          "members": [
+            "core.oam.dev/v1alpha2/Application"
+          ],
+          "side": "proposed"
+        },
+        "subject": {
+          "component": "pkg:github/kubevela/kubevela",
+          "from": "1.8.0",
+          "to": "1.9.0"
+        }
+      }
+    },
+    {
+      "description": "KubeVela 1.9.0 no longer serves version v1alpha2 of ComponentDefinition (CustomResourceDefinition componentdefinitions.core.oam.dev), which 1.8.0 served. Derived from the complete CustomResourceDefinition manifests at every release of 1.8 and 1.9, with a scan of the whole repository at each; it holds for upgrades from any 1.8 release to any 1.9 release. Storage versions, stored objects, conversion and schema changes are not checked.",
+      "project": "kubevela",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/kubevela/kubevela",
+          "description": "Custom-resource versions (group/version/Kind) of the KubeVela custom resources in the complete target apply set.",
+          "enumTokens": null,
+          "id": "component.kubevela.custom_resource_versions_set",
+          "side": "proposed",
+          "type": "set"
+        }
+      ],
+      "rule": {
+        "evidence": {
+          "basis": "mechanical",
+          "derivedAt": "2026-12-08T12:32:16Z",
+          "extractor": {
+            "codeDigest": "sha256:ce3ae39479f10dc270094a8ef821c2f999f4013702292f8f25e23db8aed0361d",
+            "id": "crd.version-removal.kubevela",
+            "version": "2.18.0"
+          },
+          "reviewedAt": "2026-12-08T12:32:16Z",
+          "sources": [
+            {
+              "contentDigest": "sha256:af69e13fa295ce06381c0e189ae680f8a4194fa39d76a798cafb963b336cd350",
+              "endLine": 277,
+              "id": "crd-1-9-0",
+              "revision": "da3618ad2743713f38508fe28fef1b2d34810034",
+              "startLine": 1,
+              "url": "https://github.com/kubevela/kubevela/blob/da3618ad2743713f38508fe28fef1b2d34810034/charts/vela-core/crds/core.oam.dev_componentdefinitions.yaml"
+            },
+            {
+              "contentDigest": "sha256:aac4346388aec6a86580e2ac86271f8559165f0ac9493b79136410372ce16c5c",
+              "endLine": 347,
+              "id": "crd-versions-1-8-0",
+              "revision": "fcd721ffed6013777962befb68fff96424b67b06",
+              "startLine": 21,
+              "url": "https://github.com/kubevela/kubevela/blob/fcd721ffed6013777962befb68fff96424b67b06/charts/vela-core/crds/core.oam.dev_componentdefinitions.yaml"
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-03-08T12:32:16Z"
+        },
+        "id": "kubevela.crd-version-removal.componentdefinitions-core-oam-dev.1-8-0-to-1-9-0",
+        "nextAction": "migrate ComponentDefinition manifests/clients to core.oam.dev/v1beta1; for managed objects, follow supported controller migration or investigate before upgrade to 1.9.0",
+        "operator": "forbid_set_member",
+        "range": {
+          "bounds": [
+            {
+              "basis": "PREVIOUS_MINOR_LINE",
+              "bound": "from.gte",
+              "sourceId": "crd-versions-1-8-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "from.lt",
+              "sourceId": "crd-versions-1-8-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "to.gte",
+              "sourceId": "crd-1-9-0"
+            },
+            {
+              "basis": "TARGET_SERIES",
+              "bound": "to.lt",
+              "sourceId": "crd-1-9-0"
+            }
+          ],
+          "from": {
+            "gte": "1.8.0",
+            "lt": "1.9.0"
+          },
+          "to": {
+            "gte": "1.9.0",
+            "lt": "1.10.0"
+          }
+        },
+        "reasonCode": "CRD_VERSION_NOT_SERVED",
+        "setCondition": {
+          "component": "pkg:github/kubevela/kubevela",
+          "factId": "component.kubevela.custom_resource_versions_set",
+          "members": [
+            "core.oam.dev/v1alpha2/ComponentDefinition"
+          ],
+          "side": "proposed"
+        },
+        "subject": {
+          "component": "pkg:github/kubevela/kubevela",
+          "from": "1.8.0",
+          "to": "1.9.0"
+        }
+      }
+    },
+    {
+      "description": "KubeVela 1.9.0 no longer serves version v1alpha2 of TraitDefinition (CustomResourceDefinition traitdefinitions.core.oam.dev), which 1.8.0 served. Derived from the complete CustomResourceDefinition manifests at every release of 1.8 and 1.9, with a scan of the whole repository at each; it holds for upgrades from any 1.8 release to any 1.9 release. Storage versions, stored objects, conversion and schema changes are not checked.",
+      "project": "kubevela",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/kubevela/kubevela",
+          "description": "Custom-resource versions (group/version/Kind) of the KubeVela custom resources in the complete target apply set.",
+          "enumTokens": null,
+          "id": "component.kubevela.custom_resource_versions_set",
+          "side": "proposed",
+          "type": "set"
+        }
+      ],
+      "rule": {
+        "evidence": {
+          "basis": "mechanical",
+          "derivedAt": "2026-12-08T12:32:16Z",
+          "extractor": {
+            "codeDigest": "sha256:ce3ae39479f10dc270094a8ef821c2f999f4013702292f8f25e23db8aed0361d",
+            "id": "crd.version-removal.kubevela",
+            "version": "2.18.0"
+          },
+          "reviewedAt": "2026-12-08T12:32:16Z",
+          "sources": [
+            {
+              "contentDigest": "sha256:407d566d33a268d1644b6cf4507422bb4d115bab0bcac872c39401aa5cf8d25a",
+              "endLine": 284,
+              "id": "crd-1-9-0",
+              "revision": "da3618ad2743713f38508fe28fef1b2d34810034",
+              "startLine": 1,
+              "url": "https://github.com/kubevela/kubevela/blob/da3618ad2743713f38508fe28fef1b2d34810034/charts/vela-core/crds/core.oam.dev_traitdefinitions.yaml"
+            },
+            {
+              "contentDigest": "sha256:7594ad9c959e0b34af66a2faa68edc3cec1f22335852de6ada5bf9c80a6c8439",
+              "endLine": 339,
+              "id": "crd-versions-1-8-0",
+              "revision": "fcd721ffed6013777962befb68fff96424b67b06",
+              "startLine": 21,
+              "url": "https://github.com/kubevela/kubevela/blob/fcd721ffed6013777962befb68fff96424b67b06/charts/vela-core/crds/core.oam.dev_traitdefinitions.yaml"
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-03-08T12:32:16Z"
+        },
+        "id": "kubevela.crd-version-removal.traitdefinitions-core-oam-dev.1-8-0-to-1-9-0",
+        "nextAction": "migrate TraitDefinition manifests/clients to core.oam.dev/v1beta1; for managed objects, follow supported controller migration or investigate before upgrade to 1.9.0",
+        "operator": "forbid_set_member",
+        "range": {
+          "bounds": [
+            {
+              "basis": "PREVIOUS_MINOR_LINE",
+              "bound": "from.gte",
+              "sourceId": "crd-versions-1-8-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "from.lt",
+              "sourceId": "crd-versions-1-8-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "to.gte",
+              "sourceId": "crd-1-9-0"
+            },
+            {
+              "basis": "TARGET_SERIES",
+              "bound": "to.lt",
+              "sourceId": "crd-1-9-0"
+            }
+          ],
+          "from": {
+            "gte": "1.8.0",
+            "lt": "1.9.0"
+          },
+          "to": {
+            "gte": "1.9.0",
+            "lt": "1.10.0"
+          }
+        },
+        "reasonCode": "CRD_VERSION_NOT_SERVED",
+        "setCondition": {
+          "component": "pkg:github/kubevela/kubevela",
+          "factId": "component.kubevela.custom_resource_versions_set",
+          "members": [
+            "core.oam.dev/v1alpha2/TraitDefinition"
+          ],
+          "side": "proposed"
+        },
+        "subject": {
+          "component": "pkg:github/kubevela/kubevela",
+          "from": "1.8.0",
+          "to": "1.9.0"
+        }
+      }
+    },
+    {
       "project": "kubevirt",
       "description": "KubeVirt 1.9.0 requires each supplied VM or VMI interface to have exactly one binding method or binding plugin; this resource-local check does not inspect admission, feature gates, plugins, or runtime behavior.",
       "requiredFacts": [
