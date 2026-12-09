@@ -1,0 +1,121 @@
+{
+  "schema": "prufyx.io/kind-val-claims/v4",
+  "claims": [
+    {
+      "id": "metrics-server.hop.0.7-to-0.8.chart-defaults",
+      "kind": "addon-hop",
+      "subject": {
+        "project": "metrics-server",
+        "repo": "github.com/kubernetes-sigs/metrics-server",
+        "component": "pkg:github/kubernetes-sigs/metrics-server",
+        "profile": "chart-defaults",
+        "from": {
+          "chart": {
+            "repository": "https://kubernetes-sigs.github.io/metrics-server",
+            "name": "metrics-server",
+            "version": "3.12.2",
+            "sha256": "sha256:e904ffa2fe33c429e12cac8aa013ba38f42d944e315d060e94230a53b98985cf"
+          },
+          "appVersion": "0.7.2"
+        },
+        "to": {
+          "chart": {
+            "repository": "https://kubernetes-sigs.github.io/metrics-server",
+            "name": "metrics-server",
+            "version": "3.13.1",
+            "sha256": "sha256:084e6edb680cf4e2acc30bd496568c53fdf663cbacf6e17876b25785c35b7a13"
+          },
+          "appVersion": "0.8.1"
+        },
+        "release": "metrics-server",
+        "namespace": "hop",
+        "timeoutSeconds": 600,
+        "values": {},
+        "seed": [
+          {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {
+              "name": "hop-seed",
+              "labels": {
+                "app": "hop-probe"
+              }
+            }
+          },
+          {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {
+              "name": "hop-seed-after",
+              "labels": {
+                "app": "hop-probe"
+              }
+            },
+            "after": true
+          }
+        ],
+        "probes": [
+          {
+            "probe": "condition",
+            "when": "from",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "metrics-server",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          },
+          {
+            "probe": "condition",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "metrics-server",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "v1",
+            "kind": "Service",
+            "name": "metrics-server"
+          },
+          {
+            "probe": "writable",
+            "when": "from",
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "name": "hop-seed"
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "name": "hop-seed-after"
+          },
+          {
+            "probe": "condition",
+            "apiVersion": "apiregistration.k8s.io/v1",
+            "kind": "APIService",
+            "name": "v1beta1.metrics.k8s.io",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          }
+        ]
+      },
+      "expect": "ready",
+      "evidence": {
+        "line": "1.32",
+        "source": "public chart repository index",
+        "objectNames": "from the chart naming helpers with release name = chart name; not confirmed by a render; APIService probe is cluster-scoped"
+      }
+    }
+  ]
+}
