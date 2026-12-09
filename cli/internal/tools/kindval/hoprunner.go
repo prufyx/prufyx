@@ -1065,9 +1065,10 @@ func (r *hopRunner) cleanup(ctx context.Context, s Subject, h *HopResult) {
 	if err != nil {
 		problems = append(problems, "definitions: "+err.Error())
 	}
-	// Only definitions this hop recorded are deleted; one that is not in the
-	// baseline and not recorded is not this hop's to delete, and stays a
-	// problem.
+	// Deleted: every definition not in the baseline that was recorded up to the
+	// start of cleanup, whoever made it (one that appeared between the clean
+	// check and the start of cleanup is the hop's). One that appears later is
+	// not recorded, is left in place, and is a failure.
 	var added, stray []string
 	for _, c := range r.newCRDs(crds) {
 		if r.created[c.Name] {

@@ -262,8 +262,9 @@ func TestHopKubectlRefusalsAreRead(t *testing.T) {
 	}
 }
 
-// Cleanup deletes the definitions this hop's install added and no other: one
-// that appears from elsewhere is left in place, and is a failure of the hop.
+// Cleanup deletes every non-baseline definition recorded up to its start,
+// whoever made it; one that appears later is left in place, and is a failure
+// of the hop.
 func TestHopCleanupDeletesOnlyWhatTheHopRecorded(t *testing.T) {
 	w := newWorld()
 	w.installCRD = "mine.example.io"
@@ -292,6 +293,20 @@ func TestHopCleanupDeletesOnlyWhatTheHopRecorded(t *testing.T) {
 	h = testRunner(t, w).runHop(context.Background(), claim, true)
 	if _, left := w.crds["late.example.io"]; left {
 		t.Error("a definition registered at run time was left")
+	}
+	if h.Failure == ReasonCleanupFailed || h.CleanupError != "" {
+		t.Errorf("failure %q, cleanup %q", h.Failure, h.CleanupError)
+	}
+
+	// A release that never gets ready returns before the reads at from: the
+	// note at the start of cleanup alone records the late definition.
+	w = newWorld()
+	claim = exampleClaim(t, w, "example.hop")
+	w.readySeq = []bool{false}
+	w.readyHook = func() { w.crds["late2.example.io"] = []string{"v1"} }
+	h = testRunner(t, w).runHop(context.Background(), claim, true)
+	if _, left := w.crds["late2.example.io"]; left {
+		t.Error("a definition registered while the release was unready was left")
 	}
 	if h.Failure == ReasonCleanupFailed || h.CleanupError != "" {
 		t.Errorf("failure %q, cleanup %q", h.Failure, h.CleanupError)
