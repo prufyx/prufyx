@@ -150,9 +150,12 @@ const (
 	ReasonFromProbeFailed = "from-probe-failed"
 	// ReasonUnverifiedClean: the run did not prove the cluster clean.
 	ReasonUnverifiedClean = "unverified-clean"
-	// ReasonPossibleTiming: a timing class on one run, or results that do
-	// not agree: never a blocker.
+	// ReasonPossibleTiming: a timing class on one run, or results of one
+	// line that do not agree: never a blocker.
 	ReasonPossibleTiming = "possible-timing"
+	// ReasonLinesDisagree: the results agree within each line but not
+	// across the lines: never a blocker.
+	ReasonLinesDisagree = "lines-disagree"
 	// ReasonRepeated: a timing class seen on two clusters with one
 	// observation.
 	ReasonRepeated = "repeated"
@@ -175,14 +178,14 @@ var Reasons = []string{
 	ReasonClaimMismatch, ReasonToolFailed, ReasonUnclassifiedFailure, ReasonImagePullFailed, ReasonUnschedulable, ReasonOOMKilled,
 	ReasonChartDigestMismatch, ReasonChartAppVersionMismatch, ReasonCleanupFailed, ReasonRunStale, ReasonRunInFuture, ReasonRunDigestMismatch,
 	ReasonRepositoryRefused, ReasonFromNotInstalled, ReasonFromNotReady, ReasonFromSeedRejected, ReasonFromProbeFailed,
-	ReasonUnverifiedClean, ReasonPossibleTiming, ReasonRepeated, ReasonOtherBlocker, ReasonNoToProbe,
+	ReasonUnverifiedClean, ReasonPossibleTiming, ReasonLinesDisagree, ReasonRepeated, ReasonOtherBlocker, ReasonNoToProbe,
 	BlockerHelmRejected, BlockerApplyRejected, BlockerCrashLoop, BlockerProbeRejected,
 }
 
 // hopReasons are the reason codes of addon-hop claims plus the blockers a
 // refuted claim carries as its reason. The tests iterate them: a fixture
 // reaches each, and the reason table of docs/kind-val.md lists each.
-var hopReasons = codeSet(ReasonClaimMismatch, ReasonToolFailed, ReasonUnclassifiedFailure, ReasonImagePullFailed, ReasonUnschedulable, ReasonOOMKilled, ReasonChartDigestMismatch, ReasonChartAppVersionMismatch, ReasonCleanupFailed, ReasonRunStale, ReasonRunInFuture, ReasonRunDigestMismatch, ReasonRepositoryRefused, ReasonFromNotInstalled, ReasonFromNotReady, ReasonFromSeedRejected, ReasonFromProbeFailed, ReasonUnverifiedClean, ReasonPossibleTiming, ReasonRepeated, ReasonOtherBlocker, ReasonNoToProbe, BlockerHelmRejected, BlockerApplyRejected, BlockerCrashLoop, BlockerProbeRejected)
+var hopReasons = codeSet(ReasonClaimMismatch, ReasonToolFailed, ReasonUnclassifiedFailure, ReasonImagePullFailed, ReasonUnschedulable, ReasonOOMKilled, ReasonChartDigestMismatch, ReasonChartAppVersionMismatch, ReasonCleanupFailed, ReasonRunStale, ReasonRunInFuture, ReasonRunDigestMismatch, ReasonRepositoryRefused, ReasonFromNotInstalled, ReasonFromNotReady, ReasonFromSeedRejected, ReasonFromProbeFailed, ReasonUnverifiedClean, ReasonPossibleTiming, ReasonLinesDisagree, ReasonRepeated, ReasonOtherBlocker, ReasonNoToProbe, BlockerHelmRejected, BlockerApplyRejected, BlockerCrashLoop, BlockerProbeRejected)
 
 // codeSet is the set of its arguments.
 func codeSet(codes ...string) map[string]bool {

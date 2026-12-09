@@ -247,7 +247,7 @@ func TestAddonHopDecisionPaths(t *testing.T) {
 			notReadyOnce(h)
 			h.Unready[0].Terminations = 4
 		}, OutcomeUndetermined, ReasonPossibleTiming, "", ""},
-		{"runs disagree, ready and not ready", ExpectHopReady, "", nil, nil, notReadyOnce, OutcomeUndetermined, ReasonPossibleTiming, "", ""},
+		{"lines disagree, ready and not ready", ExpectHopReady, "", nil, nil, notReadyOnce, OutcomeUndetermined, ReasonLinesDisagree, "", ""},
 		{"other claim digest", ExpectHopReady, "", nil, func(h *HopResult) { h.ClaimDigest = testDigest("e") }, nil, OutcomeError, ReasonClaimMismatch, "", ""},
 		{"other values digest", ExpectHopReady, "", nil, func(h *HopResult) { h.ValuesDigest = testDigest("e") }, nil, OutcomeError, ReasonClaimMismatch, "", ""},
 		{"other seed digest", ExpectHopReady, "", nil, func(h *HopResult) { h.SeedDigest = testDigest("e") }, nil, OutcomeError, ReasonClaimMismatch, "", ""},
@@ -535,7 +535,7 @@ func TestHopVoidRuleCoversEveryLine(t *testing.T) {
 		// No record is written for the voided claim; the claim of the sound
 		// line has one.
 		dir := filepath.Join(t.TempDir(), "records")
-		if err := writeRecords(dir, claims, res, runs, recordProvenance, hopNow); err != nil {
+		if err := writeRecords(dir, claims, res, recordProvenance, hopNow); err != nil {
 			t.Fatal(err)
 		}
 		entries, err := os.ReadDir(dir)
@@ -695,7 +695,7 @@ func TestHelmRejectedReadsTheChart(t *testing.T) {
 			t.Errorf("%s: %+v", tc.claim.ID, got)
 		}
 		dir := filepath.Join(t.TempDir(), "records")
-		if err := writeRecords(dir, claims, res, runs, recordProvenance, hopNow); err != nil {
+		if err := writeRecords(dir, claims, res, recordProvenance, hopNow); err != nil {
 			t.Fatal(err)
 		}
 		if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 || entries[0].Name() != tc.claim.ID+".json" {
@@ -713,7 +713,7 @@ func TestHelmRejectedReadsTheChart(t *testing.T) {
 		t.Errorf("an unread to chart helm refused: %+v", got)
 	}
 	dir := filepath.Join(t.TempDir(), "records")
-	if err := writeRecords(dir, claims, res, runs, recordProvenance, hopNow); err != nil {
+	if err := writeRecords(dir, claims, res, recordProvenance, hopNow); err != nil {
 		t.Fatal(err)
 	}
 	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {

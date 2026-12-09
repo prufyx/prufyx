@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"strings"
 	"time"
@@ -284,6 +285,45 @@ var targetRef = regexp.MustCompile(`^[A-Za-z0-9/@._ -]{1,300}$`)
 
 var crdVersionRef = regexp.MustCompile(`^[A-Za-z0-9._-]{1,32}$`)
 
+// architectureRef is the architecture of the nodes as the API server reports
+// it: amd64, arm64, s390x for example.
+var architectureRef = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
+
+// runtimeVersionRef is the container runtime of the nodes as the API server
+// reports it: a scheme and a version, containerd://2.1.1 or cri-o://1.32.0
+// for example.
+var runtimeVersionRef = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}://[A-Za-z0-9._+-]{1,64}$`)
+
+// MaxObjectName is the longest name of an object or of a container.
+const MaxObjectName = 253
+
+// MaxReason is the longest reason: of a not-ready workload, of a refusal.
+const MaxReason = 128
+
+// runnerProblem reports the first of architecture and containerRuntimeVersion
+// that is not of its closed shape, or "". Both reach a TestRecord.
+func runnerProblem(architecture, runtime string) string {
+	if !architectureRef.MatchString(architecture) {
+		return fmt.Sprintf("architecture %q is not 1 to 32 characters of lower-case letters, digits and '_'", architecture)
+	}
+	if !runtimeVersionRef.MatchString(runtime) {
+		return fmt.Sprintf("containerRuntimeVersion %q is not <scheme>://<version>: a scheme of at most 32 lower-case letters, digits and '-', a version of at most 64 characters of letters, digits, '.', '_', '+' and '-'", runtime)
+	}
+	// The text redaction would change every runtime, as a scheme names a
+	// host to it; an address in the version is refused on its own rule.
+	if _, version, _ := strings.Cut(runtime, "://"); ipv4Ref.MatchString(version) {
+		return fmt.Sprintf("the version of containerRuntimeVersion %q holds an address", runtime)
+	}
+	return ""
+}
+
+// isRemovedVersion reports whether s is "<name> <version>": a definition and
+// a version it no longer serves.
+func isRemovedVersion(s string) bool {
+	name, version, ok := strings.Cut(s, " ")
+	return ok && isCRDName(name) && isCRDVersion(version)
+}
+
 // isClusterUID reports whether s can be the UID of an object: 1 to 64
 // printable ASCII characters, without space.
 func isClusterUID(s string) bool {
@@ -409,7 +449,11 @@ func (h HopResult) freeTextProblem() string {
 		}
 	}
 	for _, o := range h.SeedObjects {
-		if p := textProblem("seedObjects.message", o.Message, MaxFreeText); p != "" {
+		if p := firstTextProblem(
+			textProblem("seedObjects.api", o.API, MaxTarget),
+			textProblem("seedObjects.name", o.Name, MaxObjectName),
+			textProblem("seedObjects.message", o.Message, MaxFreeText),
+		); p != "" {
 			return p
 		}
 	}
@@ -419,12 +463,30 @@ func (h HopResult) freeTextProblem() string {
 		}
 	}
 	for _, r := range h.Rejections {
-		if p := textProblem("rejections.object", r.Object, MaxFreeText); p != "" {
+		if p := firstTextProblem(
+			textProblem("rejections.reason", r.Reason, MaxReason),
+			textProblem("rejections.object", r.Object, MaxFreeText),
+		); p != "" {
 			return p
 		}
 	}
 	for _, u := range h.Unready {
-		if p := textProblem("unready.message", u.Message, MaxFreeText); p != "" {
+		if p := firstTextProblem(
+			textProblem("unready.workload", u.Workload, MaxTarget),
+			textProblem("unready.container", u.Container, MaxObjectName),
+			textProblem("unready.reason", u.Reason, MaxReason),
+			textProblem("unready.message", u.Message, MaxFreeText),
+		); p != "" {
+			return p
+		}
+	}
+	return ""
+}
+
+// firstTextProblem is the first problem that is not "", or "".
+func firstTextProblem(problems ...string) string {
+	for _, p := range problems {
+		if p != "" {
 			return p
 		}
 	}
@@ -461,6 +523,9 @@ func (r HopRun) validate() error {
 	}
 	if r.Architecture == "" || r.ContainerRuntimeVersion == "" || !isDigest(r.ClusterConfigDigest) || !isDigest(r.RunDigest) {
 		return errors.New("a hop run names its architecture, containerRuntimeVersion, clusterConfigDigest and runDigest")
+	}
+	if p := runnerProblem(r.Architecture, r.ContainerRuntimeVersion); p != "" {
+		return errors.New(p)
 	}
 	if err := checkNodes(r.Nodes); err != nil {
 		return err
@@ -507,6 +572,21 @@ func (r HopRun) validate() error {
 			if x.Stage == "" || x.Reason == "" || x.Deterministic != (deterministicReasons[x.Reason] && x.Object != "") {
 				return fmt.Errorf("hop %s: rejection %d is not a stage, a reason and an honest deterministic flag", h.ID, j)
 			}
+			// The stage is "upgrade" or the target of a probe: of the shape
+			// of a target.
+			if !targetRef.MatchString(x.Stage) {
+				return fmt.Errorf("hop %s: the stage of rejection %d is not at most %d characters of letters, digits, '/', '.', '@', '-', '_' and space", h.ID, j, MaxTarget)
+			}
+		}
+		for _, s := range h.CRDs.Removed {
+			if !isRemovedVersion(s) {
+				return fmt.Errorf("hop %s: crds.removed %q is not \"<definition> <version>\"", h.ID, s)
+			}
+		}
+		for _, s := range h.CRDs.Leftover {
+			if !isCRDName(s) {
+				return fmt.Errorf("hop %s: crds.leftover %q is not a DNS subdomain of at most %d characters", h.ID, s, MaxCRDName)
+			}
 		}
 		if len(h.Unready) > MaxUnready {
 			return fmt.Errorf("hop %s: unready lists %d workloads, at most %d", h.ID, len(h.Unready), MaxUnready)
@@ -530,12 +610,20 @@ func (r HopRun) validate() error {
 }
 
 // runFileDigest is the digest of a run file with its runDigest member
-// removed.
+// removed. A file that names a member twice, at the top or deeper, or holds
+// data after its one JSON value is refused: the map below would keep the
+// last of two members, and the decoder would stop before the rest.
 func runFileDigest(data []byte) (string, error) {
+	if repeatedMember(data) {
+		return "", errors.New("an object names a member twice")
+	}
 	var members map[string]json.RawMessage
 	dec := json.NewDecoder(bytes.NewReader(data))
 	if err := dec.Decode(&members); err != nil {
 		return "", err
+	}
+	if err := dec.Decode(new(any)); !errors.Is(err, io.EOF) {
+		return "", errors.New("trailing data after the run")
 	}
 	delete(members, "runDigest")
 	rest, err := json.Marshal(members)

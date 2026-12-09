@@ -148,8 +148,10 @@ func checkRecordsDir(dir string) error {
 // whose verdict is confirmed-by-execution or refuted to dir: one file
 // <id>.json per claim, mode 0600, no subdirectory. The control claims are
 // never among the results, and a void group turns its claims into errors, so
-// it writes nothing. Every record is checked before any is written.
-func writeRecords(dir string, claims Claims, res Results, runs Runs, prov Provenance, now time.Time) error {
+// it writes nothing. Every record is checked before any is written; a file
+// is created only when none of its name exists, and a write that fails
+// midway removes the files this call wrote.
+func writeRecords(dir string, claims Claims, res Results, prov Provenance, now time.Time) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
@@ -193,10 +195,40 @@ func writeRecords(dir string, claims Claims, res Results, runs Runs, prov Proven
 		files[cr.ID+".json"] = data
 	}
 	sort.Strings(ids)
+	var written []string
 	for _, id := range ids {
-		if err := os.WriteFile(filepath.Join(dir, id+".json"), files[id+".json"], 0o600); err != nil {
-			return err
+		path := filepath.Join(dir, id+".json")
+		created, err := createRecordFile(path, files[id+".json"])
+		if created {
+			written = append(written, path)
 		}
+		if err == nil {
+			continue
+		}
+		// A record set is whole or absent: remove what this call created,
+		// the file it could not finish among them, and nothing else.
+		for _, w := range written {
+			_ = os.Remove(w)
+		}
+		return fmt.Errorf("record %s: %w", id, err)
 	}
 	return nil
+}
+
+// createRecordFile creates one record file; a test replaces it to fail a
+// write midway.
+var createRecordFile = writeNewFile
+
+// writeNewFile writes data to a file that must not exist yet, mode 0600. It
+// reports whether it created the file, also when the write then failed.
+func writeNewFile(path string, data []byte) (bool, error) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return false, err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return true, err
+	}
+	return true, f.Close()
 }

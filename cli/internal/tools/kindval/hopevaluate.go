@@ -57,14 +57,15 @@ func (e *evaluator) addonHop(c Claim, cr *ClaimResult) {
 			cr.Detail = where + " on line " + run.Line + ": " + detail
 			return
 		}
-		// The node image digest reported is the one of the first result that
-		// decides.
-		if len(fresh) == 0 {
-			cr.NodeImageDigest = imageDigest(run.Image)
-		}
 		if reason, _ := runFreshness(run, e.now); reason != "" {
 			dropped = append(dropped, ref)
 			continue
+		}
+		// The node image digest reported is the one of the first result that
+		// decides; a dropped result decides nothing, so when every result is
+		// dropped none is reported.
+		if len(fresh) == 0 {
+			cr.NodeImageDigest = imageDigest(run.Image)
 		}
 		if outcome, reason, detail := checkHopResult(c, h, run, digests); reason != "" {
 			cr.Outcome, cr.Reason = outcome, reason
@@ -492,8 +493,16 @@ func (e *evaluator) decideHop(c Claim, cr *ClaimResult, where string, seen []obs
 		distinct[o.observed] = true
 	}
 	if len(distinct) > 1 {
-		cr.Reason = ReasonPossibleTiming
-		cr.Detail = where + ": the runs do not agree: " + observedList(seen)
+		// Runs of one line that do not agree are timing; runs that agree
+		// within each line but not across lines are a difference between the
+		// lines, which no repetition on one line explains. Either way the
+		// claim is undetermined.
+		cr.Reason = ReasonLinesDisagree
+		cr.Detail = where + ": the lines do not agree: " + observedList(seen)
+		if disagreeWithinLine(seen) {
+			cr.Reason = ReasonPossibleTiming
+			cr.Detail = where + ": the runs do not agree: " + observedList(seen)
+		}
 		return
 	}
 	observed := seen[0].observed
@@ -579,6 +588,19 @@ func repeating(seen []observedRef, deciding *[]hopRef) bool {
 				return true
 			}
 		}
+	}
+	return false
+}
+
+// disagreeWithinLine reports whether two results of one line observed
+// different values.
+func disagreeWithinLine(seen []observedRef) bool {
+	byLine := map[string]string{}
+	for _, o := range seen {
+		if v, ok := byLine[o.ref.run.Line]; ok && v != o.observed {
+			return true
+		}
+		byLine[o.ref.run.Line] = o.observed
 	}
 	return false
 }

@@ -99,24 +99,34 @@ func holdsRedactable(s string) bool {
 	return redactFreeText(s) != s
 }
 
-// redactRun redacts the free text of a hop run before it is written.
+// redactRun redacts the free text of a hop run before it is written: every
+// text the reader refuses when redaction would still change it. An
+// observation digest that matched the result before is recomputed, since
+// the names and reasons it covers may change.
 func redactRun(run *HopRun) {
 	for i := range run.Hops {
 		h := &run.Hops[i]
+		matched := h.ObservationDigest != "" && h.ObservationDigest == observationDigest(*h)
 		h.Detail = redactFreeText(h.Detail)
 		h.Error = redactFreeText(h.Error)
 		h.CleanupError = redactFreeText(h.CleanupError)
 		for j := range h.SeedObjects {
-			h.SeedObjects[j].Message = redactFreeText(h.SeedObjects[j].Message)
+			o := &h.SeedObjects[j]
+			o.API, o.Name, o.Message = redactFreeText(o.API), redactFreeText(o.Name), redactFreeText(o.Message)
 		}
 		for j := range h.Probes {
 			h.Probes[j].Detail = redactFreeText(h.Probes[j].Detail)
 		}
 		for j := range h.Rejections {
-			h.Rejections[j].Object = redactFreeText(h.Rejections[j].Object)
+			r := &h.Rejections[j]
+			r.Reason, r.Object = redactFreeText(r.Reason), redactFreeText(r.Object)
 		}
 		for j := range h.Unready {
-			h.Unready[j].Message = redactFreeText(h.Unready[j].Message)
+			u := &h.Unready[j]
+			u.Workload, u.Container, u.Reason, u.Message = redactFreeText(u.Workload), redactFreeText(u.Container), redactFreeText(u.Reason), redactFreeText(u.Message)
+		}
+		if matched {
+			h.ObservationDigest = observationDigest(*h)
 		}
 	}
 }

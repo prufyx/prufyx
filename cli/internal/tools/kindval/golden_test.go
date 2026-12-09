@@ -242,7 +242,7 @@ func TestGoldenRecord(t *testing.T) {
 		t.Skip("the v4 results golden is not in place yet")
 	}
 	dir := filepath.Join(t.TempDir(), "records")
-	if err := writeRecords(dir, claims, res, runs, goldenV4Provenance, hopNow); err != nil {
+	if err := writeRecords(dir, claims, res, goldenV4Provenance, hopNow); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"example.blocked.json", "example.unblocked.json"} {

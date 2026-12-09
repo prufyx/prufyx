@@ -404,10 +404,60 @@ func (h seedHead) check() error {
 	return nil
 }
 
-// seedHeads reads the declared members of the seed objects.
+// seedHeadMembers are the members of a seed object the contract reads, and
+// seedMetaMembers those of its metadata.
+var (
+	seedHeadMembers = []string{"apiVersion", "kind", "metadata", "after"}
+	seedMetaMembers = []string{"name", "namespace"}
+)
+
+// caseVariantMember is the first member of a JSON object whose name is one
+// of names in another case, or "". The decoder matches member names without
+// regard to case and keeps the last match, so {"kind":"Secret","Kind":"x"}
+// would read as kind x; the contract reads each of these names exactly once.
+func caseVariantMember(raw []byte, names ...string) (string, error) {
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &members); err != nil {
+		return "", err
+	}
+	for k := range members {
+		for _, name := range names {
+			if k != name && strings.EqualFold(k, name) {
+				return k, nil
+			}
+		}
+	}
+	return "", nil
+}
+
+// seedHeads reads the declared members of the seed objects. A seed object
+// that names a member twice, or names a member the contract reads in another
+// case, is refused: the decoder would keep another value than the checks
+// see.
 func seedHeads(seed []json.RawMessage) ([]seedHead, error) {
 	out := make([]seedHead, 0, len(seed))
 	for i, raw := range seed {
+		if repeatedMember(raw) {
+			return nil, fmt.Errorf("seed %d: an object names a member twice", i)
+		}
+		variant, err := caseVariantMember(raw, seedHeadMembers...)
+		if err != nil {
+			return nil, fmt.Errorf("seed %d: %v", i, err)
+		}
+		if variant == "" {
+			var top map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &top); err != nil {
+				return nil, fmt.Errorf("seed %d: %v", i, err)
+			}
+			if meta, ok := top["metadata"]; ok && !bytes.Equal(bytes.TrimSpace(meta), []byte("null")) {
+				if variant, err = caseVariantMember(meta, seedMetaMembers...); err != nil {
+					return nil, fmt.Errorf("seed %d: metadata: %v", i, err)
+				}
+			}
+		}
+		if variant != "" {
+			return nil, fmt.Errorf("seed %d: member %q is one the contract reads, in another case", i, variant)
+		}
 		var h seedHead
 		if err := json.Unmarshal(raw, &h); err != nil {
 			return nil, fmt.Errorf("seed %d: %v", i, err)
