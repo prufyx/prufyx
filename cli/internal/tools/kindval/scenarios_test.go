@@ -125,17 +125,17 @@ func TestScenarioFilesRefuseViolations(t *testing.T) {
 		"localhost":         strings.Replace(good, repo, `"repository": "https://localhost"`, 1),
 		// Only checkScenario's own guards catch these: Claims.validate
 		// accepts a chart without a digest or a version.
-		"digest dropped from":   dropNth(t, good, `,\n\s*"sha256": "sha256:[0-9a-f]{64}"`, 0),
-		"digest dropped to":     dropNth(t, good, `,\n\s*"sha256": "sha256:[0-9a-f]{64}"`, 1),
-		"version dropped from":  dropNth(t, good, `\n\s*"version": "[^"]*",`, 0),
-		"version dropped to":    dropNth(t, good, `\n\s*"version": "[^"]*",`, 1),
-		"profile other slug":    strings.Replace(good, `"profile": "chart-defaults"`, `"profile": "default"`, 1),
-		"single probe":          regexp.MustCompile(`(?s)"probes": \[.*?\n\s*\]`).ReplaceAllString(good, `"probes": [{"probe": "readable", "apiVersion": "v1", "kind": "Service", "name": "x"}]`),
-		"digest short":      strings.Replace(good, digest, digest[:len(digest)-1], 1),
-		"digest upper":      strings.Replace(good, digest, strings.ToUpper(digest), 1),
-		"profile":           strings.Replace(good, `"chart-defaults"`, `"tuned"`, 1),
-		"values override":   strings.Replace(good, `"values": {}`, `"values": {"replicaCount": 2}`, 1),
-		"unknown member":    strings.Replace(good, `"expect"`, `"extra": 1, "expect"`, 1),
+		"digest dropped from":  dropNth(t, good, `,\n\s*"sha256": "sha256:[0-9a-f]{64}"`, 0),
+		"digest dropped to":    dropNth(t, good, `,\n\s*"sha256": "sha256:[0-9a-f]{64}"`, 1),
+		"version dropped from": dropNth(t, good, `\n\s*"version": "[^"]*",`, 0),
+		"version dropped to":   dropNth(t, good, `\n\s*"version": "[^"]*",`, 1),
+		"profile other slug":   strings.Replace(good, `"profile": "chart-defaults"`, `"profile": "default"`, 1),
+		"single probe":         regexp.MustCompile(`(?s)"probes": \[.*?\n\s*\]`).ReplaceAllString(good, `"probes": [{"probe": "readable", "apiVersion": "v1", "kind": "Service", "name": "x"}]`),
+		"digest short":         strings.Replace(good, digest, digest[:len(digest)-1], 1),
+		"digest upper":         strings.Replace(good, digest, strings.ToUpper(digest), 1),
+		"profile":              strings.Replace(good, `"chart-defaults"`, `"tuned"`, 1),
+		"values override":      strings.Replace(good, `"values": {}`, `"values": {"replicaCount": 2}`, 1),
+		"unknown member":       strings.Replace(good, `"expect"`, `"extra": 1, "expect"`, 1),
 	}
 	for name, bad := range cases {
 		if bad == good {
