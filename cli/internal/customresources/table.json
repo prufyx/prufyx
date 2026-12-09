@@ -1584,7 +1584,7 @@
       "groups": [
         {
           "name": "traefik.io",
-          "source": "https://github.com/traefik/traefik/blob/04aa6bb4f9776f2ba87e5cd181d250e3610e6419/docs/content/reference/dynamic-configuration/traefik.io_ingressroutes.yaml"
+          "source": "https://github.com/traefik/traefik/blob/04aa6bb4f9776f2ba87e5cd181d250e3610e6419/docs/content/reference/dynamic-configuration/kubernetes-crd-definition-v1.yml"
         }
       ]
     },
