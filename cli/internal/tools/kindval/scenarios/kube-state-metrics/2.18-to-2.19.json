@@ -1,0 +1,110 @@
+{
+  "schema": "prufyx.io/kind-val-claims/v4",
+  "claims": [
+    {
+      "id": "kube-state-metrics.hop.2.18-to-2.19.chart-defaults",
+      "kind": "addon-hop",
+      "subject": {
+        "project": "kube-state-metrics",
+        "repo": "github.com/kubernetes/kube-state-metrics",
+        "component": "pkg:github/kubernetes/kube-state-metrics",
+        "profile": "chart-defaults",
+        "from": {
+          "chart": {
+            "repository": "https://prometheus-community.github.io/helm-charts",
+            "name": "kube-state-metrics",
+            "version": "7.3.0",
+            "sha256": "sha256:62e6abd9d5258df919ac383a5da730f7705840c8f5988915a9f3ad7e52eab144"
+          },
+          "appVersion": "2.18.0"
+        },
+        "to": {
+          "chart": {
+            "repository": "https://prometheus-community.github.io/helm-charts",
+            "name": "kube-state-metrics",
+            "version": "8.3.1",
+            "sha256": "sha256:4b82e7b129c3cbb38aba1c22f6011204bdd28e91a60dc969f71d0a96e0efdf39"
+          },
+          "appVersion": "2.19.1"
+        },
+        "release": "kube-state-metrics",
+        "namespace": "hop",
+        "timeoutSeconds": 600,
+        "values": {},
+        "seed": [
+          {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {
+              "name": "hop-seed",
+              "labels": {
+                "app": "hop-probe"
+              }
+            }
+          },
+          {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {
+              "name": "hop-seed-after",
+              "labels": {
+                "app": "hop-probe"
+              }
+            },
+            "after": true
+          }
+        ],
+        "probes": [
+          {
+            "probe": "condition",
+            "when": "from",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "kube-state-metrics",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          },
+          {
+            "probe": "condition",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "kube-state-metrics",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "v1",
+            "kind": "Service",
+            "name": "kube-state-metrics"
+          },
+          {
+            "probe": "writable",
+            "when": "from",
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "name": "hop-seed"
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "name": "hop-seed-after"
+          }
+        ]
+      },
+      "expect": "ready",
+      "evidence": {
+        "line": "1.32",
+        "source": "public chart repository index",
+        "objectNames": "from the chart naming helpers with release name = chart name; not confirmed by a render"
+      }
+    }
+  ]
+}

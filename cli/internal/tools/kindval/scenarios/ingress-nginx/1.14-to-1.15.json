@@ -1,0 +1,152 @@
+{
+  "schema": "prufyx.io/kind-val-claims/v4",
+  "claims": [
+    {
+      "id": "ingress-nginx.hop.1.14-to-1.15.chart-defaults",
+      "kind": "addon-hop",
+      "subject": {
+        "project": "ingress-nginx",
+        "repo": "github.com/kubernetes/ingress-nginx",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "profile": "chart-defaults",
+        "from": {
+          "chart": {
+            "repository": "https://kubernetes.github.io/ingress-nginx",
+            "name": "ingress-nginx",
+            "version": "4.14.5",
+            "sha256": "sha256:93ea7cf2677577a489e14fc94d6026a1194cf2e453dc86bf43da7162109f0d59"
+          },
+          "appVersion": "1.14.5"
+        },
+        "to": {
+          "chart": {
+            "repository": "https://kubernetes.github.io/ingress-nginx",
+            "name": "ingress-nginx",
+            "version": "4.15.1",
+            "sha256": "sha256:3eff0bd18151d6e6b1c441463410571443dda1ac78292cb189346628de784f0c"
+          },
+          "appVersion": "1.15.1"
+        },
+        "release": "ingress-nginx",
+        "namespace": "hop",
+        "timeoutSeconds": 600,
+        "values": {},
+        "seed": [
+          {
+            "apiVersion": "networking.k8s.io/v1",
+            "kind": "Ingress",
+            "metadata": {
+              "name": "hop-ingress"
+            },
+            "spec": {
+              "ingressClassName": "nginx",
+              "rules": [
+                {
+                  "host": "hop.example.com",
+                  "http": {
+                    "paths": [
+                      {
+                        "path": "/",
+                        "pathType": "Prefix",
+                        "backend": {
+                          "service": {
+                            "name": "hop-backend",
+                            "port": {
+                              "number": 80
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "apiVersion": "networking.k8s.io/v1",
+            "kind": "Ingress",
+            "metadata": {
+              "name": "hop-ingress-after"
+            },
+            "spec": {
+              "ingressClassName": "nginx",
+              "rules": [
+                {
+                  "host": "hop.example.com",
+                  "http": {
+                    "paths": [
+                      {
+                        "path": "/",
+                        "pathType": "Prefix",
+                        "backend": {
+                          "service": {
+                            "name": "hop-backend",
+                            "port": {
+                              "number": 80
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "after": true
+          }
+        ],
+        "probes": [
+          {
+            "probe": "condition",
+            "when": "from",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "ingress-nginx-controller",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          },
+          {
+            "probe": "condition",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "ingress-nginx-controller",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "v1",
+            "kind": "Service",
+            "name": "ingress-nginx-controller"
+          },
+          {
+            "probe": "writable",
+            "when": "from",
+            "apiVersion": "networking.k8s.io/v1",
+            "kind": "Ingress",
+            "name": "hop-ingress"
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "networking.k8s.io/v1",
+            "kind": "Ingress",
+            "name": "hop-ingress-after"
+          }
+        ]
+      },
+      "expect": "ready",
+      "evidence": {
+        "line": "1.32",
+        "source": "public chart repository index",
+        "objectNames": "from the chart naming helpers with release name = chart name; not confirmed by a render"
+      }
+    }
+  ]
+}

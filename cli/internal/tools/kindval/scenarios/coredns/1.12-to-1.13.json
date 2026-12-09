@@ -1,0 +1,110 @@
+{
+  "schema": "prufyx.io/kind-val-claims/v4",
+  "claims": [
+    {
+      "id": "coredns.hop.1.12-to-1.13.chart-defaults",
+      "kind": "addon-hop",
+      "subject": {
+        "project": "coredns",
+        "repo": "github.com/coredns/coredns",
+        "component": "pkg:github/coredns/coredns",
+        "profile": "chart-defaults",
+        "from": {
+          "chart": {
+            "repository": "https://coredns.github.io/helm",
+            "name": "coredns",
+            "version": "1.44.3",
+            "sha256": "sha256:903c99198cda6cac4baa25061975b85f1357c6d05bc039ea6ed582ac1346b5cc"
+          },
+          "appVersion": "1.12.3"
+        },
+        "to": {
+          "chart": {
+            "repository": "https://coredns.github.io/helm",
+            "name": "coredns",
+            "version": "1.46.2",
+            "sha256": "sha256:4c12217e06b5bf8cddf6250df55852832fbd5e0e4c89520fd10a96d0c4867b2b"
+          },
+          "appVersion": "1.13.1"
+        },
+        "release": "coredns",
+        "namespace": "hop",
+        "timeoutSeconds": 600,
+        "values": {},
+        "seed": [
+          {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {
+              "name": "hop-seed",
+              "labels": {
+                "app": "hop-probe"
+              }
+            }
+          },
+          {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {
+              "name": "hop-seed-after",
+              "labels": {
+                "app": "hop-probe"
+              }
+            },
+            "after": true
+          }
+        ],
+        "probes": [
+          {
+            "probe": "condition",
+            "when": "from",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "coredns",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          },
+          {
+            "probe": "condition",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "coredns",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "v1",
+            "kind": "Service",
+            "name": "coredns"
+          },
+          {
+            "probe": "writable",
+            "when": "from",
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "name": "hop-seed"
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "name": "hop-seed-after"
+          }
+        ]
+      },
+      "expect": "ready",
+      "evidence": {
+        "line": "1.32",
+        "source": "public chart repository index",
+        "objectNames": "from the chart naming helpers with release name = chart name; not confirmed by a render"
+      }
+    }
+  ]
+}
