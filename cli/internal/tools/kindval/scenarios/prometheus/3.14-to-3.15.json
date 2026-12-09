@@ -1,0 +1,110 @@
+{
+  "schema": "prufyx.io/kind-val-claims/v4",
+  "claims": [
+    {
+      "id": "prometheus.hop.3.14-to-3.15.chart-defaults",
+      "kind": "addon-hop",
+      "subject": {
+        "project": "prometheus",
+        "repo": "github.com/prometheus/prometheus",
+        "component": "pkg:github/prometheus/prometheus",
+        "profile": "chart-defaults",
+        "from": {
+          "chart": {
+            "repository": "https://prometheus-community.github.io/helm-charts",
+            "name": "prometheus",
+            "version": "29.33.0",
+            "sha256": "sha256:13c9e37af08ace1cda2b931abf79c6e3e184866c624d00b24534184d124e171d"
+          },
+          "appVersion": "v3.14.0"
+        },
+        "to": {
+          "chart": {
+            "repository": "https://prometheus-community.github.io/helm-charts",
+            "name": "prometheus",
+            "version": "29.41.0",
+            "sha256": "sha256:54aa4b2161661084b2779e88ec3f655bfa9a046d97a326b9de9f4a5ec4289bd2"
+          },
+          "appVersion": "v3.15.1"
+        },
+        "release": "prometheus",
+        "namespace": "hop",
+        "timeoutSeconds": 600,
+        "values": {},
+        "seed": [
+          {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {
+              "name": "hop-seed",
+              "labels": {
+                "app": "hop-probe"
+              }
+            }
+          },
+          {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {
+              "name": "hop-seed-after",
+              "labels": {
+                "app": "hop-probe"
+              }
+            },
+            "after": true
+          }
+        ],
+        "probes": [
+          {
+            "probe": "condition",
+            "when": "from",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "prometheus-server",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          },
+          {
+            "probe": "condition",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "prometheus-server",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "v1",
+            "kind": "Service",
+            "name": "prometheus-server"
+          },
+          {
+            "probe": "writable",
+            "when": "from",
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "name": "hop-seed"
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "name": "hop-seed-after"
+          }
+        ]
+      },
+      "expect": "ready",
+      "evidence": {
+        "line": "1.32",
+        "source": "public chart repository index",
+        "objectNames": "from the chart naming helpers with release name = chart name; not confirmed by a render"
+      }
+    }
+  ]
+}
