@@ -114,7 +114,7 @@
       "evidence": {
         "line": "1.32",
         "source": "public chart repository index",
-        "objectNames": "from the chart naming helpers with release name = chart name; not confirmed by a render; APIService probe is cluster-scoped"
+        "objectNames": "from the chart naming helpers with release name = chart name; not confirmed by a render; APIService probe is cluster-scoped. On kind the chart defaults may need kubelet-insecure-tls; a failed readiness is typed, not a pass."
       }
     }
   ]

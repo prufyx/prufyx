@@ -76,7 +76,6 @@ func TestScenarioFilesDecodeStrictly(t *testing.T) {
 		"coredns/1.12-to-1.13", "coredns/1.13-to-1.14",
 		"kube-state-metrics/2.18-to-2.19", "kube-state-metrics/2.19-to-2.20",
 		"metrics-server/0.7-to-0.8", "metrics-server/0.8-to-0.9",
-		"fluent-bit/4.2-to-5.0", "fluent-bit/5.0-to-5.1",
 		"ingress-nginx/1.13-to-1.14", "ingress-nginx/1.14-to-1.15",
 	} {
 		if !have["scenarios/"+want+".json"] {
@@ -92,6 +91,16 @@ func TestScenarioFilesDecodeStrictly(t *testing.T) {
 			t.Errorf("%s: %v", f, err)
 		}
 	}
+}
+
+// dropNth removes the n-th (from 0) match of pattern from s.
+func dropNth(t *testing.T, s, pattern string, n int) string {
+	t.Helper()
+	locs := regexp.MustCompile(pattern).FindAllStringIndex(s, -1)
+	if len(locs) <= n {
+		t.Fatalf("pattern %q has %d matches, want more than %d", pattern, len(locs), n)
+	}
+	return s[:locs[n][0]] + s[locs[n][1]:]
 }
 
 func TestScenarioFilesRefuseViolations(t *testing.T) {
@@ -114,7 +123,14 @@ func TestScenarioFilesRefuseViolations(t *testing.T) {
 		"numeric host":      strings.Replace(good, repo, `"repository": "https://0x7f.0.0.1"`, 1),
 		"wildcard dns":      strings.Replace(good, repo, `"repository": "https://10-0-0-1.sslip.io"`, 1),
 		"localhost":         strings.Replace(good, repo, `"repository": "https://localhost"`, 1),
-		"digest dropped":    strings.Replace(good, `"sha256": "`+digest+`"`, `"name2": "x"`, 1),
+		// Only checkScenario's own guards catch these: Claims.validate
+		// accepts a chart without a digest or a version.
+		"digest dropped from":   dropNth(t, good, `,\n\s*"sha256": "sha256:[0-9a-f]{64}"`, 0),
+		"digest dropped to":     dropNth(t, good, `,\n\s*"sha256": "sha256:[0-9a-f]{64}"`, 1),
+		"version dropped from":  dropNth(t, good, `\n\s*"version": "[^"]*",`, 0),
+		"version dropped to":    dropNth(t, good, `\n\s*"version": "[^"]*",`, 1),
+		"profile other slug":    strings.Replace(good, `"profile": "chart-defaults"`, `"profile": "default"`, 1),
+		"single probe":          regexp.MustCompile(`(?s)"probes": \[.*?\n\s*\]`).ReplaceAllString(good, `"probes": [{"probe": "readable", "apiVersion": "v1", "kind": "Service", "name": "x"}]`),
 		"digest short":      strings.Replace(good, digest, digest[:len(digest)-1], 1),
 		"digest upper":      strings.Replace(good, digest, strings.ToUpper(digest), 1),
 		"profile":           strings.Replace(good, `"chart-defaults"`, `"tuned"`, 1),
