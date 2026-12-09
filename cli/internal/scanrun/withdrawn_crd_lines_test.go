@@ -25,7 +25,13 @@ var withdrawnCRDLines = []struct {
 	{"chaosblade-operator", "pkg:github/chaosblade-io/chaosblade-operator", []string{"1.5"}},
 	{"cloudnativepg", "pkg:github/cloudnative-pg/cloudnative-pg", []string{"1.26", "1.27", "1.28", "1.29", "1.30"}},
 	{"crossplane", "pkg:github/crossplane/crossplane", []string{"2.3", "2.4"}},
-	{"istio", "pkg:github/istio/istio", []string{"1.27", "1.28", "1.29", "1.30", "1.31"}},
+	// Istio 1.27, 1.28, 1.29 and 1.32 are attested again (the pairs 1.26 to
+	// 1.27, 1.27 to 1.28, 1.28 to 1.29 and 1.31 to 1.32 are attestable). 1.30
+	// and 1.31 stay withdrawn and stable: a templated golden file under
+	// operator/cmd/mesh/testdata/manifest-generate/output/ changes between
+	// 1.29 and 1.31 and the scan cannot read it, so their pairs are not
+	// attestable.
+	{"istio", "pkg:github/istio/istio", []string{"1.30", "1.31"}},
 	{"gateway-api", "pkg:github/kubernetes-sigs/gateway-api", []string{"1.2", "1.3", "1.5"}},
 	{"longhorn", "pkg:github/longhorn/longhorn", []string{"1.11", "1.12", "1.13"}},
 	{"openkruise", "pkg:github/openkruise/kruise", []string{"1.5", "1.6", "1.7", "1.8", "1.9"}},
@@ -235,8 +241,8 @@ func TestScanWithdrawnCRDLinesAreUnknown(t *testing.T) {
 			}
 		}
 	}
-	if total != 42 {
-		t.Fatalf("%d withdrawn lines, want 42", total)
+	if total != 39 {
+		t.Fatalf("%d withdrawn lines, want 39", total)
 	}
 	// The control: a line that is still reviewed is found and decided by the
 	// same scan, so the checks above are not empty.
