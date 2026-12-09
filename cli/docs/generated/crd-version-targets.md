@@ -34,7 +34,7 @@ The reviewed targets of the `crd.version-removal` extractor
 | `crd.version-removal.gateway-api` | community | `github.com/kubernetes-sigs/gateway-api` | `vX.Y.Z` | 1.1 | yes | channel `standard` (declared): files matching `^[^.][^/]*\.ya?ml$` in `config/crd/standard`; channel `experimental`, read only to keep the versions it still serves out of rules: files matching `^[^.][^/]*\.ya?ml$` in `config/crd/experimental` | 1 |
 | `crd.version-removal.github-actions-runner-operator` | community | `github.com/evryfs/github-actions-runner-operator` | `vX.Y.Z`, then `X.Y.Z` | 0.6 | yes | files matching `^[^.][^/]*\.ya?ml$` in `config/crd/bases` | 0 |
 | `crd.version-removal.grafana-operator` | community | `github.com/grafana/grafana-operator` | `vX.Y.Z`, then `X.Y.Z` | 5.20 | no | files matching `^[^.][^/]*\.ya?ml$` in `config/crd/bases` | 0 |
-| `crd.version-removal.istio` | CNCF | `github.com/istio/istio` | `X.Y.Z` | 1.26 | yes | `manifests/charts/base/files/crd-all.gen.yaml` | 8 |
+| `crd.version-removal.istio` | CNCF | `github.com/istio/istio` | `X.Y.Z` | 1.26 | yes | `manifests/charts/base/files/crd-all.gen.yaml` | 9 |
 | `crd.version-removal.k6-operator` | community | `github.com/grafana/k6-operator` | `vX.Y.Z`, then `X.Y.Z` | 1.2 | no | files matching `^[^.][^/]*\.ya?ml$` in `config/crd/bases` | 0 |
 | `crd.version-removal.k8gb` | CNCF | `github.com/k8gb-io/k8gb` | `vX.Y.Z` | 0.16 | no | files matching `^k8gb\.[^/]*\.ya?ml$` in `chart/k8gb/crd` | 0 |
 | `crd.version-removal.k8s-cleaner` | community | `github.com/gianlucam76/k8s-cleaner` | `vX.Y.Z` | 0.19 | yes | files matching `^[^.][^/]*\.ya?ml$` in `config/crd/bases` | 0 |
