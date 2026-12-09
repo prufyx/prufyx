@@ -1,0 +1,100 @@
+{
+  "schema": "prufyx.io/kind-val-claims/v4",
+  "claims": [
+    {
+      "id": "dragonfly.hop.2.4-to-2.5.chart-defaults",
+      "kind": "addon-hop",
+      "subject": {
+        "project": "dragonfly",
+        "repo": "github.com/dragonflyoss/dragonfly",
+        "component": "pkg:github/dragonflyoss/dragonfly",
+        "profile": "chart-defaults",
+        "from": {
+          "chart": {
+            "repository": "https://dragonflyoss.github.io/helm-charts",
+            "name": "dragonfly",
+            "version": "1.6.21",
+            "sha256": "sha256:a4097b9f1306f38272e448c099b22a09390b0b515b6b1557288ecdd394d5e794"
+          },
+          "appVersion": "2.4.3"
+        },
+        "to": {
+          "chart": {
+            "repository": "https://dragonflyoss.github.io/helm-charts",
+            "name": "dragonfly",
+            "version": "1.11.1",
+            "sha256": "sha256:509743d71de6cbacde709fa2bcc77ce336293809b6948138c8d6874bf9c171e3"
+          },
+          "appVersion": "2.5.5"
+        },
+        "release": "dragonfly",
+        "namespace": "hop",
+        "timeoutSeconds": 600,
+        "values": {},
+        "seed": [
+          {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {
+              "name": "hop-seed",
+              "labels": {
+                "app": "hop-probe"
+              }
+            }
+          },
+          {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {
+              "name": "hop-seed-after",
+              "labels": {
+                "app": "hop-probe"
+              }
+            },
+            "after": true
+          }
+        ],
+        "probes": [
+          {
+            "probe": "readable",
+            "when": "from",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "dragonfly-manager"
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "dragonfly-manager"
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "v1",
+            "kind": "Service",
+            "name": "dragonfly-manager"
+          },
+          {
+            "probe": "writable",
+            "when": "from",
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "name": "hop-seed"
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "name": "hop-seed-after"
+          }
+        ]
+      },
+      "expect": "ready",
+      "evidence": {
+        "line": "1.32",
+        "source": "public chart repository index",
+        "objectNames": "from the chart naming helpers with release name = chart name; not confirmed by a render"
+      }
+    }
+  ]
+}
