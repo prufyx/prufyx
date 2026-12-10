@@ -2,12 +2,12 @@
   "schema": "prufyx.io/coverage-readme-counts/v2",
   "report": {
     "schema": "prufyx.io/coverage-report/v1",
-    "now": "2026-12-08T12:37:00Z",
+    "now": "2026-12-09T14:10:04Z",
     "window": 6,
     "pack": {
       "revision": "cncf-2026-09-13.8",
       "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:6307bc23774f38ecd3e9c62ab43eba1a264cad19d02cdc6b9fa48ea87c6db424"
+      "digest": "sha256:cc2fdc68a6cbccc1ea84aa0edfd1a4f39c27e5dd5c22ab3bad6a54967c9163cd"
     },
     "lines": {
       "capturedOn": "2026-10-31",
@@ -19,23 +19,23 @@
       "entries": 9,
       "clockOn": "2026-11-10"
     },
-    "clockAttestedAt": "2026-12-08T12:37:00Z",
+    "clockAttestedAt": "2026-12-09T14:10:04Z",
     "packProjectsCovered": 72,
     "crdVersionProjects": 87,
     "crdPublishedProjects": 41,
     "fleet": {
       "projects": 79,
       "pairs": 395,
-      "a": 62,
+      "a": 60,
       "b": 17,
       "s": 38,
-      "g": 278,
+      "g": 280,
       "listedChangelog": 18,
       "c1": 61,
       "c3": 15,
       "c5": 9,
-      "vcPairs": 0.2,
-      "vcMean": 0.2,
+      "vcPairs": 0.1949,
+      "vcMean": 0.1949,
       "sPairs": 0.0962,
       "rulesInWindow": 163
     },
@@ -73,7 +73,7 @@
     "families": [
       {
         "family": "crd.custom_resource_versions",
-        "a": 57,
+        "a": 55,
         "b": 3
       },
       {
@@ -5383,26 +5383,20 @@
           {
             "from": "0.22",
             "to": "0.23",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
+            "status": "G"
           },
           {
             "from": "0.23",
             "to": "0.24",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
+            "status": "G"
           }
         ],
-        "a": 2,
+        "a": 0,
         "b": 0,
         "s": 0,
-        "g": 3,
-        "vc": 0.4,
-        "vcA": 0.4,
+        "g": 5,
+        "vc": 0,
+        "vcA": 0,
         "covered": true,
         "validRules": 0,
         "rulesInWindow": 0,
@@ -6896,11 +6890,11 @@
         "project": "submariner",
         "group": "fleet",
         "pairs": 5,
-        "ab": 2,
+        "ab": 0,
         "k8s": 0,
         "s": 0,
         "l": 0,
-        "g": 3,
+        "g": 5,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
       {
@@ -6983,12 +6977,12 @@
     "fleet": {
       "projects": 79,
       "pairs": 395,
-      "projectsWithAnswer": 50,
-      "ab": 74,
+      "projectsWithAnswer": 49,
+      "ab": 72,
       "k8s": 5,
       "s": 38,
       "l": 18,
-      "g": 260
+      "g": 262
     },
     "community": {
       "projects": 18,
@@ -7001,5 +6995,5 @@
       "g": 44
     }
   },
-  "readmeBlockSha256": "20961f0be37aafd93988be59ccd6741443ae9f0a91a461dd5b920d7520f15539"
+  "readmeBlockSha256": "e56bf85909960a0cc7d1476453bbc99049312f785b0d0b86f9d1382150e4457e"
 }
