@@ -256,44 +256,6 @@ func ReservedNamespace(group string) bool {
 	return false
 }
 
-// XK8sSubgroupOwner is the generic owner rule for the reserved x-k8s.io
-// namespace: group is a proper subgroup of x-k8s.io (never x-k8s.io itself,
-// k8s.io, kubernetes.io or their other subgroups; lower case labels only) and
-// ownerRepo is the canonical "<owner>/<name>" of a GitHub repository whose
-// owner is exactly kubernetes or kubernetes-sigs. The comparison is exact and
-// case-sensitive; any doubt (empty, ".git", trailing slash or dot, extra path,
-// ssh or URL form) is false. The repository is a claim of the caller (a
-// generator flag or a table component); the onboarding verifier binds it to
-// the real upstream.
-func XK8sSubgroupOwner(group, ownerRepo string) bool {
-	const suffix = ".x-k8s.io"
-	if len(group) <= len(suffix) || !strings.HasSuffix(group, suffix) {
-		return false
-	}
-	for _, label := range strings.Split(strings.TrimSuffix(group, suffix), ".") {
-		if label == "" {
-			return false
-		}
-		for _, r := range label {
-			if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
-				return false
-			}
-		}
-	}
-	owner, name, ok := strings.Cut(ownerRepo, "/")
-	if !ok || name == "" || strings.HasSuffix(name, ".git") || strings.HasSuffix(name, ".") {
-		return false
-	}
-	// the name is a plain repository name: letters, digits, dot, underscore and
-	// dash only (no path, query, fragment, version, ssh or URL syntax)
-	for _, r := range name {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-') {
-			return false
-		}
-	}
-	return owner == "kubernetes" || owner == "kubernetes-sigs"
-}
-
 // documentationNames are the domains RFC 2606 reserves for documentation,
 // and documentationTLDs the labels RFC 2606 and RFC 6761 reserve as top-level
 // names. Nothing registered or served by a project can lie under them.
@@ -607,10 +569,7 @@ func validate(projects []Project, records []ReservedGroup) bool {
 				return false
 			}
 			if ReservedNamespace(g.Name) {
-				// A reviewed record, or the generic owner rule (a subgroup of
-				// x-k8s.io of a kubernetes or kubernetes-sigs repository);
-				// either way the group is listed whole.
-				if g.Kinds != nil || (!ownsReserved(records, g.Name, p.Slug, repository) && !XK8sSubgroupOwner(g.Name, strings.TrimPrefix(p.Component, "pkg:github/"))) {
+				if g.Kinds != nil || !ownsReserved(records, g.Name, p.Slug, repository) {
 					return false
 				}
 			} else if !strings.Contains(g.Name, ".") {
