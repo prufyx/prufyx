@@ -281,9 +281,15 @@ func XK8sSubgroupOwner(group, ownerRepo string) bool {
 		}
 	}
 	owner, name, ok := strings.Cut(ownerRepo, "/")
-	if !ok || name == "" || strings.ContainsAny(name, "/:@ \t\r\n") ||
-		strings.HasSuffix(name, ".git") || strings.HasSuffix(name, ".") {
+	if !ok || name == "" || strings.HasSuffix(name, ".git") || strings.HasSuffix(name, ".") {
 		return false
+	}
+	// the name is a plain repository name: letters, digits, dot, underscore and
+	// dash only (no path, query, fragment, version, ssh or URL syntax)
+	for _, r := range name {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-') {
+			return false
+		}
 	}
 	return owner == "kubernetes" || owner == "kubernetes-sigs"
 }

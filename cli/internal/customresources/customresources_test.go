@@ -233,6 +233,11 @@ func TestXK8sSubgroupOwnerRule(t *testing.T) {
 		{"kueue.x-k8s.io", "kubernetes-sigs/kueue/", false},
 		{"kueue.x-k8s.io", "", false},
 		{"kueue.x-k8s.io", "some-user/kueue", false},
+		{"kueue.x-k8s.io", "kubernetes-sigs/kueue@v1", false},
+		{"kueue.x-k8s.io", "kubernetes-sigs/kueue?x=y", false},
+		{"kueue.x-k8s.io", "kubernetes-sigs/kueue#f", false},
+		{"kueue.x-k8s.io", "kubernetes-sigs/kueue ", false},
+		{"kueue.x-k8s.io", "kubernetes-sigs/kue%75e", false},
 	} {
 		if got := XK8sSubgroupOwner(c.group, c.repo); got != c.want {
 			t.Errorf("XK8sSubgroupOwner(%q, %q) = %v, want %v", c.group, c.repo, got, c.want)
@@ -251,6 +256,21 @@ func TestXK8sSubgroupOwnerRule(t *testing.T) {
 		if listed(c[0], c[1]) {
 			t.Errorf("row %v accepted", c)
 		}
+	}
+	// two whole listings of one rule-admitted group by two kubernetes-sigs
+	// components never load: the first claimant is not shared
+	two := []Project{community("a", "kubernetes-sigs/a", "kueue.x-k8s.io"), community("b", "kubernetes-sigs/b", "kueue.x-k8s.io")}
+	if validate(two, nil) {
+		t.Error("two whole listings of a rule-admitted group accepted")
+	}
+	// a group with a reviewed record for another slug is never listed by the
+	// rule for a different project
+	rec := []ReservedGroup{{Name: "kueue.x-k8s.io", Owner: "a", Repository: "https://github.com/kubernetes-sigs/a", Reason: "defined by the a repository's CRDs only"}}
+	if !validate([]Project{community("a", "kubernetes-sigs/a", "kueue.x-k8s.io")}, rec) {
+		t.Fatal("record owner refused")
+	}
+	if validate([]Project{community("b", "kubernetes-sigs/b", "kueue.x-k8s.io")}, rec) {
+		t.Error("rule-admitted listing of a group recorded for another slug accepted")
 	}
 	// a kinds listing is never accepted for a reserved group
 	p := community("p", "kubernetes-sigs/kueue", "kueue.x-k8s.io")

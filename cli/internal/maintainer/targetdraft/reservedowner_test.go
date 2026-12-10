@@ -2,6 +2,7 @@ package targetdraft
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/prufyx/prufyx/cli/internal/customresources"
@@ -78,20 +79,33 @@ func TestReservedStopAgainstShippedRecords(t *testing.T) {
 		if reservedStop(r.Name, r.Owner, repo) {
 			t.Errorf("%s: owner with exact repository stopped", r.Name)
 		}
-		if !xk8sSubgroupOwner(r.Name, repo) && !reservedStop(r.Name, r.Owner+"-carrier", repo) {
-			t.Errorf("%s: carrier slug not stopped", r.Name)
+		// The generic x-k8s.io owner rule lets a kubernetes or kubernetes-sigs
+		// repository through the reserved stop whatever the slug; the stop that
+		// takes over for a carrier or another repository is the index one
+		// (group-owned-elsewhere), asserted through classify.
+		generic := xk8sSubgroupOwner(r.Name, repo)
+		if generic {
+			for _, other := range []string{repo, "kubernetes-sigs/other-repo", "kubernetes/other-repo"} {
+				if reservedStop(r.Name, r.Owner+"-carrier", other) {
+					t.Errorf("%s: generic rule did not admit %s", r.Name, other)
+				}
+				if !roHas(roStops(r.Owner+"-carrier", other, r.Name, false), StopGroupOwnedElsewhere) {
+					t.Errorf("%s: carrier %s did not get %s", r.Name, other, StopGroupOwnedElsewhere)
+				}
+			}
+		} else {
+			if !reservedStop(r.Name, r.Owner+"-carrier", repo) {
+				t.Errorf("%s: carrier slug not stopped", r.Name)
+			}
+			if !reservedStop(r.Name, r.Owner, repo+"x") {
+				t.Errorf("%s: other repository not stopped", r.Name)
+			}
+			if !reservedStop("x."+r.Name, r.Owner, repo) {
+				t.Errorf("%s: subgroup of a record not stopped", r.Name)
+			}
 		}
-		// The generic x-k8s.io owner rule (TestXK8sSubgroupOwnerRule) lets any
-		// kubernetes or kubernetes-sigs repository through, so only the
-		// others are compared here.
-		if !xk8sSubgroupOwner(r.Name, repo+"x") && !reservedStop(r.Name, r.Owner, repo+"x") {
-			t.Errorf("%s: other repository not stopped", r.Name)
-		}
-		if !reservedStop(r.Name, r.Owner, "fork/"+repo) {
+		if !reservedStop(r.Name, r.Owner, "fork/"+repo) || !reservedStop(r.Name, r.Owner, "some-user/"+r.Owner) {
 			t.Errorf("%s: fork repository not stopped", r.Name)
-		}
-		if !xk8sSubgroupOwner("x."+r.Name, repo) && !reservedStop("x."+r.Name, r.Owner, repo) {
-			t.Errorf("%s: subgroup of a record not stopped", r.Name)
 		}
 	}
 	if !reservedStop("unrecorded.storage.k8s.io", "some-project", "some-org/some-project") {
@@ -185,6 +199,82 @@ func TestClassifyReservedGroupFilteredSite(t *testing.T) {
 	}
 	if !roHas(roStops(roSlug, roRepo, roGroup, true), StopFilterHidesOwned) {
 		t.Fatal("recorded owner hiding its own group behind a filter must stop")
+	}
+}
+
+// Filtered-copy site for the owners the generic rule is for: a kubernetes or
+// kubernetes-sigs target. A filtered copy of a group another project lists is a
+// legitimate copy; of an unlisted x-k8s.io subgroup it stops (filter-hides-
+// unowned, no longer a silent reserved-namespace copy); of the target's own
+// group it stops (filter-hides-owned).
+func TestClassifyFilteredSiteForKubernetesOwners(t *testing.T) {
+	for _, repo := range []string{"kubernetes-sigs/kueue", "kubernetes/kueue"} {
+		if s := roStops(roSlug, repo, "cluster.x-k8s.io", true); len(s) != 0 {
+			t.Errorf("%s: filtered copy of a listed group stopped: %+v", repo, s)
+		}
+		if !roHas(roStops(roSlug, repo, "unlisted-thing.x-k8s.io", true), StopFilterHidesUnowned) {
+			t.Errorf("%s: filtered copy of an unlisted x-k8s.io subgroup not stopped with %s", repo, StopFilterHidesUnowned)
+		}
+		if !roHas(roStops(roSlug, repo, roGroup, true), StopFilterHidesOwned) {
+			t.Errorf("%s: filtered copy of the own group not stopped with %s", repo, StopFilterHidesOwned)
+		}
+		// outside the two organisations the reserved stop keeps the old result
+		if s := roStops(roSlug, "some-user/kueue", "unlisted-thing.x-k8s.io", true); len(s) != 0 {
+			t.Errorf("fork: filtered reserved copy changed: %+v", s)
+		}
+	}
+}
+
+// Read site: the generic rule admits an unlisted subgroup for kubernetes and
+// kubernetes-sigs owners only.
+func TestClassifyReadSiteOwnerRule(t *testing.T) {
+	for _, repo := range []string{"kubernetes-sigs/thing", "kubernetes/thing"} {
+		if s := roStops("thing", repo, "unlisted-thing.x-k8s.io", false); len(s) != 0 {
+			t.Errorf("%s: owner rule stopped: %+v", repo, s)
+		}
+	}
+	for _, repo := range []string{"some-user/thing", "kubernetes-sigs-evil/thing", "Kubernetes-Sigs/thing", "kubernetes-sigs/thing.git"} {
+		if !roHas(roStops("thing", repo, "unlisted-thing.x-k8s.io", false), StopReservedGroup) {
+			t.Errorf("%s: not stopped with %s", repo, StopReservedGroup)
+		}
+	}
+}
+
+// The admission is visible: the report carries one owner-admitted-group
+// decision for a rule-admitted group and none for a recorded one.
+func TestGenerateReportsOwnerAdmittedGroup(t *testing.T) {
+	src := ipSource(func(_ string, m *memTree) {
+		m.files["api/config/crd/thing.x-k8s.io_things.yaml"] = ipDocs(ipCRD("unlisted-thing.x-k8s.io", "Thing"))
+	})
+	i := ipInput(src, ipRules(t, `[`+ipEntry+`]`))
+	i.Slug, i.Name, i.Repo = "thing", "Thing", "github.com/kubernetes-sigs/thing"
+	res, err := Generate(i)
+	if err != nil || res == nil {
+		t.Fatalf("generate: %v", err)
+	}
+	n := 0
+	for _, d := range res.Report.Decisions {
+		if d.Rule == RuleOwnerAdmittedGroup && d.Subject == "unlisted-thing.x-k8s.io" && strings.Contains(d.Detail, "kubernetes-sigs/thing") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("report has %d %s decisions, want 1: %+v", n, RuleOwnerAdmittedGroup, res.Report.Decisions)
+	}
+	// a recorded owner gets no such decision
+	rec := ipSource(func(_ string, m *memTree) {
+		m.files["api/config/crd/kueue.x-k8s.io_workloads.yaml"] = ipDocs(ipCRD(roGroup, "Workload"))
+	})
+	j := ipInput(rec, ipRules(t, `[`+ipEntry+`]`))
+	j.Slug, j.Name, j.Repo = roSlug, "Kueue", "github.com/"+roRepo
+	if res, err := Generate(j); err != nil || res == nil {
+		t.Fatalf("recorded owner: %v", err)
+	} else {
+		for _, d := range res.Report.Decisions {
+			if d.Rule == RuleOwnerAdmittedGroup {
+				t.Errorf("recorded owner got %+v", d)
+			}
+		}
 	}
 }
 

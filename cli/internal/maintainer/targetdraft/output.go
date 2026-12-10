@@ -168,6 +168,7 @@ const (
 	RuleIdenticalCopy          = "identical-copy"
 	RuleGroupKinds             = "group-kinds"
 	RuleKindsOnlyRow           = "kinds-only-row"
+	RuleOwnerAdmittedGroup     = "owner-admitted-group"
 	RuleTagPrefix              = "tag-prefix"
 	RuleMinFrom                = "min-from"
 	RuleCollapseDirectory      = "collapse-directory"
@@ -662,6 +663,9 @@ func build(in Input, catalog, component, fact, ownerRepo, prefix string, prefixe
 	}
 	for _, g := range gfacts {
 		add(Decision{Rule: RuleGroupKinds, Subject: g.Name, Detail: strings.Join(g.Kinds, ",")})
+		if customresources.ReservedNamespace(g.Name) && xk8sSubgroupOwner(g.Name, ownerRepo) && !ownsReserved(customresources.ReservedGroups(), g.Name, in.Slug, ownerRepo) {
+			add(Decision{Rule: RuleOwnerAdmittedGroup, Subject: g.Name, Detail: "subgroup of x-k8s.io admitted by the owner rule: the repository " + ownerRepo + " is the operator's claim and no reviewed record names it; a carrier of another project's group is not told apart from the owner while that owner is unlisted, so review must confirm that " + ownerRepo + " defines this group"})
+		}
 		if o, a := idx.Owner(g.Name); a == customresources.Ambiguous || (a == customresources.Owned && o != in.Slug) {
 			add(Decision{Rule: RuleKindsOnlyRow, Subject: g.Name, Detail: "the group is listed by other projects kind by kind; the row lists only the kinds read here and is a proposal, never merged by the generator"})
 		}
