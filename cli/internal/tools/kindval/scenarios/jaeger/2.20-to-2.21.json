@@ -1,0 +1,110 @@
+{
+  "schema": "prufyx.io/kind-val-claims/v4",
+  "claims": [
+    {
+      "id": "jaeger.hop.2.20-to-2.21.chart-defaults",
+      "kind": "addon-hop",
+      "subject": {
+        "project": "jaeger",
+        "repo": "github.com/jaegertracing/jaeger",
+        "component": "pkg:github/jaegertracing/jaeger",
+        "profile": "chart-defaults",
+        "from": {
+          "chart": {
+            "repository": "https://jaegertracing.github.io/helm-charts",
+            "name": "jaeger",
+            "version": "4.13.1",
+            "sha256": "sha256:fc16f5b68572ccd0f9164219759f1102834cee6145d754ba5718596f81a5170b"
+          },
+          "appVersion": "2.20.0"
+        },
+        "to": {
+          "chart": {
+            "repository": "https://jaegertracing.github.io/helm-charts",
+            "name": "jaeger",
+            "version": "4.14.1",
+            "sha256": "sha256:52be65fe0adc2de8ea08c7c880c3698296ef14740c26166ef106b7b1d789c326"
+          },
+          "appVersion": "2.21.0"
+        },
+        "release": "jaeger",
+        "namespace": "hop",
+        "timeoutSeconds": 600,
+        "values": {},
+        "seed": [
+          {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {
+              "name": "hop-seed",
+              "labels": {
+                "app": "hop-probe"
+              }
+            }
+          },
+          {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {
+              "name": "hop-seed-after",
+              "labels": {
+                "app": "hop-probe"
+              }
+            },
+            "after": true
+          }
+        ],
+        "probes": [
+          {
+            "probe": "condition",
+            "when": "from",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "jaeger",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          },
+          {
+            "probe": "condition",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "jaeger",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "v1",
+            "kind": "Service",
+            "name": "jaeger"
+          },
+          {
+            "probe": "writable",
+            "when": "from",
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "name": "hop-seed"
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "name": "hop-seed-after"
+          }
+        ]
+      },
+      "expect": "ready",
+      "evidence": {
+        "line": "1.32",
+        "source": "public chart repository index",
+        "objectNames": "from the chart naming helpers with release name = chart name; not confirmed by a render"
+      }
+    }
+  ]
+}
