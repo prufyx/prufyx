@@ -119,6 +119,9 @@ func TestGenerateEmitsReservedRecordForOwnerRule(t *testing.T) {
 		if rec.Name != want.Name || rec.Owner != want.Owner || rec.Repository != want.Repository {
 			t.Fatalf("%s: record %+v, want %+v", owner, rec, want)
 		}
+		if !strings.Contains(rec.Reason, "reviewer confirms") || strings.Contains(rec.Reason, "is defined by") {
+			t.Errorf("%s: reason must be neutral: %q", owner, rec.Reason)
+		}
 		n := 0
 		for _, d := range res.Report.Decisions {
 			if d.Rule == RuleOwnerAdmittedGroup && d.Subject == g {

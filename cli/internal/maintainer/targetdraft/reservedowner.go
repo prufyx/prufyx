@@ -108,7 +108,7 @@ func reservedRecordFor(group, slug, ownerRepo string) (ReservedRecord, bool) {
 		Name:       group,
 		Owner:      slug,
 		Repository: "https://github.com/" + ownerRepo,
-		Reason:     "the group is defined by the CustomResourceDefinitions of github.com/" + ownerRepo,
+		Reason:     "admitted by the x-k8s.io owner rule for github.com/" + ownerRepo + "; the reviewer confirms that this repository defines the group",
 	}, true
 }
 
