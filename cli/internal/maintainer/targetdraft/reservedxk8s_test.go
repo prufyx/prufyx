@@ -177,7 +177,13 @@ func TestGenerateOwnerRuleRefusals(t *testing.T) {
 			t.Errorf("%s: result returned", c.name)
 			continue
 		}
-		wantStop(t, err, StopReservedGroup)
+		// a non-canonical repository spelling is refused earlier, by the
+		// canonical-form stop; either way nothing is admitted and no record exists
+		want := StopReservedGroup
+		if c.repo != strings.ToLower(c.repo) || strings.HasSuffix(c.repo, ".git") {
+			want = StopRepoNotCanonical
+		}
+		wantStop(t, err, want)
 	}
 	// empty repository is refused before any rule (bad input), never admitted
 	if res, err := Generate(xk8sInput(t, "thing", "", "unlisted-thing.x-k8s.io")); res != nil || err == nil {
