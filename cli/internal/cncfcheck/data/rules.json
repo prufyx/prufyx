@@ -30254,9 +30254,9 @@
           "version": "2.18.0",
           "codeDigest": "sha256:4bb26dd8408a9a5b71ff3b6c23fe0a11fd12fded7d0c275de7fa6ff9f7078a23"
         },
-        "derivedAt": "2026-12-09T11:08:35Z",
-        "reviewedAt": "2026-12-09T11:08:35Z",
-        "validUntil": "2027-03-09T11:08:35Z",
+        "derivedAt": "2026-12-10T19:05:43Z",
+        "reviewedAt": "2026-12-10T19:05:43Z",
+        "validUntil": "2027-03-10T19:05:43Z",
         "sources": [
           {
             "id": "crds-1-26-0",
@@ -30380,9 +30380,9 @@
           "version": "2.18.0",
           "codeDigest": "sha256:4bb26dd8408a9a5b71ff3b6c23fe0a11fd12fded7d0c275de7fa6ff9f7078a23"
         },
-        "derivedAt": "2026-12-09T11:08:35Z",
-        "reviewedAt": "2026-12-09T11:08:35Z",
-        "validUntil": "2027-03-09T11:08:35Z",
+        "derivedAt": "2026-12-10T19:05:43Z",
+        "reviewedAt": "2026-12-10T19:05:43Z",
+        "validUntil": "2027-03-10T19:05:43Z",
         "sources": [
           {
             "id": "crds-1-27-0",
@@ -30510,9 +30510,9 @@
           "version": "2.18.0",
           "codeDigest": "sha256:4bb26dd8408a9a5b71ff3b6c23fe0a11fd12fded7d0c275de7fa6ff9f7078a23"
         },
-        "derivedAt": "2026-12-09T11:08:35Z",
-        "reviewedAt": "2026-12-09T11:08:35Z",
-        "validUntil": "2027-03-09T11:08:35Z",
+        "derivedAt": "2026-12-10T19:05:43Z",
+        "reviewedAt": "2026-12-10T19:05:43Z",
+        "validUntil": "2027-03-10T19:05:43Z",
         "sources": [
           {
             "id": "crds-1-28-0",
@@ -30584,9 +30584,9 @@
           "version": "2.18.0",
           "codeDigest": "sha256:4bb26dd8408a9a5b71ff3b6c23fe0a11fd12fded7d0c275de7fa6ff9f7078a23"
         },
-        "derivedAt": "2026-12-09T11:08:35Z",
-        "reviewedAt": "2026-12-09T11:08:35Z",
-        "validUntil": "2027-03-09T11:08:35Z",
+        "derivedAt": "2026-12-10T19:05:43Z",
+        "reviewedAt": "2026-12-10T19:05:43Z",
+        "validUntil": "2027-03-10T19:05:43Z",
         "sources": [
           {
             "id": "crds-1-31-0",
