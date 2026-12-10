@@ -1,0 +1,110 @@
+{
+  "schema": "prufyx.io/kind-val-claims/v4",
+  "claims": [
+    {
+      "id": "argo-cd.hop.3.3-to-3.4.chart-defaults",
+      "kind": "addon-hop",
+      "subject": {
+        "project": "argo-cd",
+        "repo": "github.com/argoproj/argo-cd",
+        "component": "pkg:github/argoproj/argo-cd",
+        "profile": "chart-defaults",
+        "from": {
+          "chart": {
+            "repository": "https://argoproj.github.io/argo-helm",
+            "name": "argo-cd",
+            "version": "9.5.11",
+            "sha256": "sha256:4f2be5443bf73e27d247499c3bfba7ff6e02268d94cc80477aef23e1aea8b01f"
+          },
+          "appVersion": "v3.3.9"
+        },
+        "to": {
+          "chart": {
+            "repository": "https://argoproj.github.io/argo-helm",
+            "name": "argo-cd",
+            "version": "10.2.2",
+            "sha256": "sha256:4ee0aa7e01697f230c6e946fd5757f61503287db9af2d2d6bb975874ff6393b4"
+          },
+          "appVersion": "v3.4.6"
+        },
+        "release": "argo-cd",
+        "namespace": "hop",
+        "timeoutSeconds": 600,
+        "values": {},
+        "seed": [
+          {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {
+              "name": "hop-seed",
+              "labels": {
+                "app": "hop-probe"
+              }
+            }
+          },
+          {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {
+              "name": "hop-seed-after",
+              "labels": {
+                "app": "hop-probe"
+              }
+            },
+            "after": true
+          }
+        ],
+        "probes": [
+          {
+            "probe": "condition",
+            "when": "from",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "argo-cd-server",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          },
+          {
+            "probe": "condition",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "argo-cd-server",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "v1",
+            "kind": "Service",
+            "name": "argo-cd-server"
+          },
+          {
+            "probe": "writable",
+            "when": "from",
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "name": "hop-seed"
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "name": "hop-seed-after"
+          }
+        ]
+      },
+      "expect": "ready",
+      "evidence": {
+        "line": "1.32",
+        "source": "public chart repository index",
+        "objectNames": "from the chart naming helpers with release name = chart name; not confirmed by a render"
+      }
+    }
+  ]
+}
