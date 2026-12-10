@@ -1,0 +1,148 @@
+[
+  {
+    "project": "istio",
+    "description": "Istio 1.27.0 removes the Lightstep and OpenCensus telemetry providers; the upgrade notes tell operators to use the OpenTelemetry provider instead. The fact is read from the meshConfig extensionProviders of the selected rendered configuration of the proposed bundle: true when at least one provider entry is of type lightstep or opencensus, false only when the selection is declared complete and none is present. Providers set only through a mechanism outside the selected manifests are outside the claim.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.istio.lightstep_or_opencensus_provider_present",
+        "component": "pkg:github/istio/istio",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the meshConfig extensionProviders of the selected rendered configuration of the proposed bundle contain at least one entry of type lightstep or opencensus. An incomplete selection is not a negative reading."
+      }
+    ],
+    "rule": {
+      "id": "istio.lightstep-opencensus-providers-removed.1-26-0-to-1-27-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/istio/istio",
+        "from": "1.26.0",
+        "to": "1.27.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/istio/istio",
+        "factId": "component.istio.lightstep_or_opencensus_provider_present",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "istio-io-1-27-upgrade-notes-telemetry-providers",
+            "url": "https://github.com/istio/istio.io/blob/315487e71035a9ad8045f05ec314b5c9cf061a35/content/en/news/releases/1.27.x/announcing-1.27/upgrade-notes/index.md",
+            "revision": "315487e71035a9ad8045f05ec314b5c9cf061a35",
+            "contentDigest": "sha256:2977f2178a5faf029c0070c21673e490e1c8b38f58d2c42a14c194bd9ae1ef51",
+            "startLine": 23,
+            "endLine": 25
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Replace every Lightstep and OpenCensus extension provider with the OpenTelemetry provider before upgrading to Istio 1.27.0."
+    }
+  },
+  {
+    "project": "istio",
+    "description": "Istio 1.28.0 removes support for the v1alpha3 version of the Gateway API BackendTLSPolicy; only the v1 version is supported. The fact is read from the apiVersion of the BackendTLSPolicy objects in the selected rendered manifests of the proposed bundle: true when at least one object is of version gateway.networking.k8s.io/v1alpha3, false only when the selection is declared complete and none is. Objects that exist only in a running cluster are outside the claim.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.istio.backendtlspolicy_v1alpha3_present",
+        "component": "pkg:github/istio/istio",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the selected rendered manifests of the proposed bundle contain at least one BackendTLSPolicy of apiVersion gateway.networking.k8s.io/v1alpha3. An incomplete selection is not a negative reading."
+      }
+    ],
+    "rule": {
+      "id": "istio.backendtlspolicy-v1alpha3-removed.1-27-0-to-1-28-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/istio/istio",
+        "from": "1.27.0",
+        "to": "1.28.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/istio/istio",
+        "factId": "component.istio.backendtlspolicy_v1alpha3_present",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "istio-io-1-28-upgrade-notes-backendtlspolicy-alpha",
+            "url": "https://github.com/istio/istio.io/blob/ce91f4d106204cee0e2d552da3692eda98d4e98f/content/en/news/releases/1.28.x/announcing-1.28/upgrade-notes/index.md",
+            "revision": "ce91f4d106204cee0e2d552da3692eda98d4e98f",
+            "contentDigest": "sha256:9b949c45eacf340b666733a9735327335e27e83a3589dcd2ac7427fe9861ca6b",
+            "startLine": 41,
+            "endLine": 46
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Move every BackendTLSPolicy to the v1 API version before upgrading to Istio 1.28.0."
+    }
+  },
+  {
+    "project": "istio",
+    "description": "Istio 1.30.0 reads TLSRoute and ReferenceGrant from the Gateway API v1 Standard channel and needs the Gateway API CRDs at v1.5.x; without them these resources become invisible to istiod and TLS passthrough listeners report no attached routes. The source states the CRD requirement generally; TLSRoute and ReferenceGrant are its stated consequences. The rule applies only when the selected rendered manifests of the proposed bundle contain a TLSRoute or a ReferenceGrant, so this guard is narrower than the source. It checks the declared Gateway API version of the proposed bundle against the documented lower bound 1.5.0 only. A PASS means only that the declared version meets the documented lower bound; nothing is claimed above 1.5.x, and Gateway API 1.6 or later also passes this rule because the source states no upper bound.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.istio.gateway_api_tlsroute_or_referencegrant_present",
+        "component": "pkg:github/istio/istio",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the selected rendered manifests of the proposed bundle contain at least one TLSRoute or ReferenceGrant object of group gateway.networking.k8s.io. It selects the scope of the Gateway API requirement and does not read the Gateway API CRDs of a cluster."
+      }
+    ],
+    "rule": {
+      "id": "istio.gateway-api-crds-1-5-required.1-29-0-to-1-30-0",
+      "operator": "require_component_version",
+      "subject": {
+        "component": "pkg:github/istio/istio",
+        "from": "1.29.0",
+        "to": "1.30.0"
+      },
+      "dependency": {
+        "side": "proposed",
+        "component": "pkg:github/kubernetes-sigs/gateway-api",
+        "comparison": "gte",
+        "version": "1.5.0"
+      },
+      "appliesWhen": [
+        {
+          "side": "proposed",
+          "component": "pkg:github/istio/istio",
+          "factId": "component.istio.gateway_api_tlsroute_or_referencegrant_present",
+          "boolValue": true
+        }
+      ],
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "istio-io-1-30-upgrade-notes-gateway-api-crds",
+            "url": "https://github.com/istio/istio.io/blob/c9976158cad45e79d5afb31b995bfdd255a8be0d/content/en/news/releases/1.30.x/announcing-1.30/upgrade-notes/index.md",
+            "revision": "c9976158cad45e79d5afb31b995bfdd255a8be0d",
+            "contentDigest": "sha256:0f54bc55c95b97ac31422d9bd719ec04eedc35eeafb4d27654e4ec093acbe3e4",
+            "startLine": 12,
+            "endLine": 25
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Install the Gateway API CRDs at v1.5.x from the Standard channel before upgrading to Istio 1.30.0, and declare that version in the proposed bundle. A pass means only that the documented lower bound is met; nothing is claimed above 1.5.x."
+    }
+  }
+]
