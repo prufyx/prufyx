@@ -1,6 +1,6 @@
 # Explicit knowledge downloads
 
-This unreleased Community source capability downloads a complete signed package
+This Community source capability, available from `v0.1.0-beta.1`, downloads a complete signed package
 from an operator-selected HTTPS URL, retains it locally, and imports it through
 the existing TUF verifier. Checks and historical replay continue to run offline.
 There is no startup refresh, account, telemetry, or upload API. The Prufyx trust
@@ -249,6 +249,10 @@ An empty pin means the profile has no pinned root. Then an explicit
 `--bootstrap-root` and `--bootstrap-root-digest` are required, as described above.
 Only `cncf-projects` is pinned (the pin was set in a reviewed source change); `db verify`,
 `db import`, `scan` and `check` are not affected by pins.
+
+Two labels do not describe this pin. `trustRootDigest "UNPINNED"` in
+`prufyx version` is the release build-identity placeholder, and
+`trust source: OPERATOR_PROVISIONED` is a constant in every knowledge receipt.
 
 To set a pin, compute the digest of the offline-created version 1 `root.json`
 (`shasum -a 256 root.json`, written as `sha256:<hex>`), put it in the `pins` table of
