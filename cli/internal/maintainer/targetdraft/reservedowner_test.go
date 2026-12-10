@@ -78,7 +78,7 @@ func TestReservedStopAgainstShippedRecords(t *testing.T) {
 		if reservedStop(r.Name, r.Owner, repo) {
 			t.Errorf("%s: owner with exact repository stopped", r.Name)
 		}
-		if !reservedStop(r.Name, r.Owner+"-carrier", repo) {
+		if !xk8sSubgroupOwner(r.Name, repo) && !reservedStop(r.Name, r.Owner+"-carrier", repo) {
 			t.Errorf("%s: carrier slug not stopped", r.Name)
 		}
 		// The generic x-k8s.io owner rule (TestXK8sSubgroupOwnerRule) lets any
