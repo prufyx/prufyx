@@ -1,6 +1,6 @@
 # Explicit knowledge downloads
 
-This unreleased Community source capability downloads a complete signed package
+This Community capability, available from `v0.1.0-beta.0`, downloads a complete signed package
 from an operator-selected HTTPS URL, retains it locally, and imports it through
 the existing TUF verifier. Checks and historical replay continue to run offline.
 There is no startup refresh, account, telemetry, or upload API. The Prufyx trust
@@ -214,8 +214,8 @@ change. Giving `--source` or `--release-plan` keeps the rules described above
   installed prufyx; after such a change, older builds report the mismatch until
   they are upgraded. If a database from the old feed is installed and you
   upgrade prufyx, run `prufyx db update` first: until then `scan` and `check` may
-  stop with exit `3` instead of using the embedded knowledge (fix planned for
-  beta.1). Since beta.1, `prufyx db status`, the import output and the scan
+  stop with exit `3` instead of using the embedded knowledge (addressed in
+  `v0.1.0-beta.1`). Since `v0.1.0-beta.1`, `prufyx db status`, the import output and the scan
   report's `knowledgeStore` say when the database holds a feed of a later
   release (`compat`, `unreadableProjects`), so such a database is no longer
   only an `INTEGRITY_FAILURE`; `scan` and `check cncf` with `--knowledge-db`
@@ -250,6 +250,10 @@ An empty pin means the profile has no pinned root. Then an explicit
 `--bootstrap-root` and `--bootstrap-root-digest` are required, as described above.
 Only `cncf-projects` is pinned (the pin was set in a reviewed source change); `db verify`,
 `db import`, `scan` and `check` are not affected by pins.
+
+Two labels do not describe this pin. `trustRootDigest "UNPINNED"` in
+`prufyx version` is the release build-identity placeholder, and
+`trust source: OPERATOR_PROVISIONED` is a constant in every knowledge receipt.
 
 To set a pin, compute the digest of the offline-created version 1 `root.json`
 (`shasum -a 256 root.json`, written as `sha256:<hex>`), put it in the `pins` table of
