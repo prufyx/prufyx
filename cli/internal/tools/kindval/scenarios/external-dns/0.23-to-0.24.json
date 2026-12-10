@@ -1,0 +1,110 @@
+{
+  "schema": "prufyx.io/kind-val-claims/v4",
+  "claims": [
+    {
+      "id": "external-dns.hop.0.23-to-0.24.chart-defaults",
+      "kind": "addon-hop",
+      "subject": {
+        "project": "external-dns",
+        "repo": "github.com/kubernetes-sigs/external-dns",
+        "component": "pkg:github/kubernetes-sigs/external-dns",
+        "profile": "chart-defaults",
+        "from": {
+          "chart": {
+            "repository": "https://kubernetes-sigs.github.io/external-dns",
+            "name": "external-dns",
+            "version": "1.23.0",
+            "sha256": "sha256:6d149b9b04db1dc9e46b3693a4eca4ac90d6bba5e3b2a0fdd067ce3f7bfbc31e"
+          },
+          "appVersion": "0.23.0"
+        },
+        "to": {
+          "chart": {
+            "repository": "https://kubernetes-sigs.github.io/external-dns",
+            "name": "external-dns",
+            "version": "1.24.0",
+            "sha256": "sha256:ebd3e13e32fca4aabf9d07090cca8c4bf4f73bcc89e5254e5650388bdac2e34a"
+          },
+          "appVersion": "0.24.0"
+        },
+        "release": "external-dns",
+        "namespace": "hop",
+        "timeoutSeconds": 600,
+        "values": {},
+        "seed": [
+          {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {
+              "name": "hop-seed",
+              "labels": {
+                "app": "hop-probe"
+              }
+            }
+          },
+          {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {
+              "name": "hop-seed-after",
+              "labels": {
+                "app": "hop-probe"
+              }
+            },
+            "after": true
+          }
+        ],
+        "probes": [
+          {
+            "probe": "condition",
+            "when": "from",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "external-dns",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          },
+          {
+            "probe": "condition",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "external-dns",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "external-dns"
+          },
+          {
+            "probe": "writable",
+            "when": "from",
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "name": "hop-seed"
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "name": "hop-seed-after"
+          }
+        ]
+      },
+      "expect": "ready",
+      "evidence": {
+        "line": "1.32",
+        "source": "public chart repository index",
+        "objectNames": "from the chart naming helpers with release name = chart name; not confirmed by a render"
+      }
+    }
+  ]
+}
