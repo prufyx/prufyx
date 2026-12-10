@@ -1,0 +1,110 @@
+{
+  "schema": "prufyx.io/kind-val-claims/v4",
+  "claims": [
+    {
+      "id": "harbor.hop.2.14-to-2.15.chart-defaults",
+      "kind": "addon-hop",
+      "subject": {
+        "project": "harbor",
+        "repo": "github.com/goharbor/harbor",
+        "component": "pkg:github/goharbor/harbor",
+        "profile": "chart-defaults",
+        "from": {
+          "chart": {
+            "repository": "https://helm.goharbor.io",
+            "name": "harbor",
+            "version": "1.18.4",
+            "sha256": "sha256:f74c4ac6858124d5efee577ff75364cdb05101e50ccabebfb4e85fbaf5fc4e40"
+          },
+          "appVersion": "2.14.4"
+        },
+        "to": {
+          "chart": {
+            "repository": "https://helm.goharbor.io",
+            "name": "harbor",
+            "version": "1.19.5",
+            "sha256": "sha256:ee2a33740216ef8bd79f994b6b81fbedf0c64480ff40bb146f83475beffa9eb0"
+          },
+          "appVersion": "2.15.5"
+        },
+        "release": "harbor",
+        "namespace": "hop",
+        "timeoutSeconds": 900,
+        "values": {},
+        "seed": [
+          {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {
+              "name": "hop-seed",
+              "labels": {
+                "app": "hop-probe"
+              }
+            }
+          },
+          {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {
+              "name": "hop-seed-after",
+              "labels": {
+                "app": "hop-probe"
+              }
+            },
+            "after": true
+          }
+        ],
+        "probes": [
+          {
+            "probe": "condition",
+            "when": "from",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "harbor-portal",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          },
+          {
+            "probe": "condition",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "harbor-portal",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "v1",
+            "kind": "Service",
+            "name": "harbor-core"
+          },
+          {
+            "probe": "writable",
+            "when": "from",
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "name": "hop-seed"
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "name": "hop-seed-after"
+          }
+        ]
+      },
+      "expect": "ready",
+      "evidence": {
+        "line": "1.32",
+        "source": "public chart repository index",
+        "objectNames": "from the chart naming helpers with release name = chart name; not confirmed by a render"
+      }
+    }
+  ]
+}
