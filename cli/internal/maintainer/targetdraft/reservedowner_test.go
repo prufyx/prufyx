@@ -81,10 +81,16 @@ func TestReservedStopAgainstShippedRecords(t *testing.T) {
 		if !reservedStop(r.Name, r.Owner+"-carrier", repo) {
 			t.Errorf("%s: carrier slug not stopped", r.Name)
 		}
-		if !reservedStop(r.Name, r.Owner, repo+"x") || !reservedStop(r.Name, r.Owner, "fork/"+repo) {
+		// The generic x-k8s.io owner rule (TestXK8sSubgroupOwnerRule) lets any
+		// kubernetes or kubernetes-sigs repository through, so only the
+		// others are compared here.
+		if !xk8sSubgroupOwner(r.Name, repo+"x") && !reservedStop(r.Name, r.Owner, repo+"x") {
 			t.Errorf("%s: other repository not stopped", r.Name)
 		}
-		if !reservedStop("x."+r.Name, r.Owner, repo) {
+		if !reservedStop(r.Name, r.Owner, "fork/"+repo) {
+			t.Errorf("%s: fork repository not stopped", r.Name)
+		}
+		if !xk8sSubgroupOwner("x."+r.Name, repo) && !reservedStop("x."+r.Name, r.Owner, repo) {
 			t.Errorf("%s: subgroup of a record not stopped", r.Name)
 		}
 	}
@@ -149,11 +155,11 @@ func TestClassifyReservedGroupReadSite(t *testing.T) {
 		t.Fatalf("record owner stopped: %+v", s)
 	}
 	for name, c := range map[string][3]string{
-		"carrier":          {"csi-driver-nfs", roRepo, roGroup},
+		"carrier":          {"csi-driver-nfs", "some-org/kueue", roGroup},
 		"other repository": {roSlug, "fork/kueue", roGroup},
 		"case variant":     {roSlug, "Kubernetes-sigs/kueue", roGroup},
 		"dot git":          {roSlug, roRepo + ".git", roGroup},
-		"other group":      {roSlug, roRepo, "other.x-k8s.io"},
+		"other group":      {roSlug, "some-org/kueue", "other.x-k8s.io"},
 		"unrecorded group": {"some-project", "some-org/some-project", "unrecorded.storage.k8s.io"},
 		"kubernetes.io":    {roSlug, roRepo, "x.kubernetes.io"},
 		"k8s.io":           {roSlug, roRepo, "policy.networking.k8s.io"},
@@ -168,7 +174,7 @@ func TestClassifyReservedGroupReadSite(t *testing.T) {
 // copy; the recorded owner may not hide its own group behind a filter; a
 // group without a record is unchanged.
 func TestClassifyReservedGroupFilteredSite(t *testing.T) {
-	if s := roStops("csi-driver-nfs", roRepo, roGroup, true); len(s) != 0 {
+	if s := roStops("csi-driver-nfs", "some-org/kueue", roGroup, true); len(s) != 0 {
 		t.Fatalf("carrier copy changed: %+v", s)
 	}
 	if s := roStops(roSlug, roRepo, "policy.networking.k8s.io", true); len(s) != 0 {
@@ -204,7 +210,7 @@ func TestGenerateReservedGroupRecordEndToEnd(t *testing.T) {
 	if !bytes.Contains(res.A, []byte(roGroup)) {
 		t.Errorf("emitted target does not name %s", roGroup)
 	}
-	for _, c := range [][2]string{{roSlug, "github.com/fork/kueue"}, {"carrier", "github.com/" + roRepo}} {
+	for _, c := range [][2]string{{roSlug, "github.com/fork/kueue"}, {"carrier", "github.com/some-org/kueue"}} {
 		res, err := Generate(in(c[0], c[1]))
 		if res != nil {
 			t.Errorf("%v: result returned with a stop", c)

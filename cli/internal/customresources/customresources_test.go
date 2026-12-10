@@ -209,6 +209,57 @@ func TestValidateReservedGroupOwnership(t *testing.T) {
 	}
 }
 
+// The generic owner rule lists a subgroup of x-k8s.io whole, without a record,
+// for a kubernetes or kubernetes-sigs repository only.
+func TestXK8sSubgroupOwnerRule(t *testing.T) {
+	for _, c := range []struct {
+		group, repo string
+		want        bool
+	}{
+		{"autoscaling.x-k8s.io", "kubernetes-sigs/autoscaler", true},
+		{"kueue.x-k8s.io", "kubernetes-sigs/kueue", true},
+		{"autoscaling.x-k8s.io", "kubernetes/autoscaler", true},
+		{"kueue.x-k8s.io", "kubernetes/kueue", true},
+		{"x-k8s.io", "kubernetes-sigs/kueue", false},
+		{"k8s.io", "kubernetes/kubernetes", false},
+		{"foo.k8s.io", "kubernetes/kubernetes", false},
+		{"kubernetes.io", "kubernetes/kubernetes", false},
+		{"foo.kubernetes.io", "kubernetes-sigs/kueue", false},
+		{"Kueue.x-k8s.io", "kubernetes-sigs/kueue", false},
+		{"kueue.x-k8s.io", "kubernetes-sigs-evil/kueue", false},
+		{"kueue.x-k8s.io", "Kubernetes-Sigs/kueue", false},
+		{"kueue.x-k8s.io", "kubernetes-sigs/kueue.git", false},
+		{"kueue.x-k8s.io", "git@github.com:kubernetes-sigs/kueue", false},
+		{"kueue.x-k8s.io", "kubernetes-sigs/kueue/", false},
+		{"kueue.x-k8s.io", "", false},
+		{"kueue.x-k8s.io", "some-user/kueue", false},
+	} {
+		if got := XK8sSubgroupOwner(c.group, c.repo); got != c.want {
+			t.Errorf("XK8sSubgroupOwner(%q, %q) = %v, want %v", c.group, c.repo, got, c.want)
+		}
+	}
+	listed := func(group, repo string) bool {
+		return validate([]Project{community("p", repo, group)}, nil)
+	}
+	if !listed("autoscaling.x-k8s.io", "kubernetes-sigs/autoscaler") || !listed("kueue.x-k8s.io", "kubernetes/kueue") {
+		t.Error("owner rule row refused")
+	}
+	for _, c := range [][2]string{
+		{"x-k8s.io", "kubernetes-sigs/kueue"}, {"foo.k8s.io", "kubernetes/kubernetes"}, {"foo.kubernetes.io", "kubernetes-sigs/kueue"},
+		{"kueue.x-k8s.io", "some-user/kueue"}, {"kueue.x-k8s.io", "kubernetes-sigs-evil/kueue"},
+	} {
+		if listed(c[0], c[1]) {
+			t.Errorf("row %v accepted", c)
+		}
+	}
+	// a kinds listing is never accepted for a reserved group
+	p := community("p", "kubernetes-sigs/kueue", "kueue.x-k8s.io")
+	p.Groups[0].Kinds = []string{"Workload"}
+	if validate([]Project{p}, nil) {
+		t.Error("kinds listing of a reserved group accepted")
+	}
+}
+
 // A community project carries its own provenance: the repository its
 // component names and that repository's licence file at a full commit.
 func TestValidateCommunityProvenance(t *testing.T) {

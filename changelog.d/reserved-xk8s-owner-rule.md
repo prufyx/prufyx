@@ -1,0 +1,3 @@
+### Changed
+
+- `prufyx-maintainer target-draft generate` no longer stops with `reserved-group` for a subgroup of `x-k8s.io` (for example `autoscaling.x-k8s.io` or `kueue.x-k8s.io`) when the upstream repository given is exactly `kubernetes/<name>` or `kubernetes-sigs/<name>`. The comparison is exact and case-sensitive: `x-k8s.io` itself, `k8s.io`, `kubernetes.io` and their other subgroups, any other owner, a lookalike owner, a `.git`, ssh, URL or trailing-slash spelling and an empty repository keep the stop. The repository is the operator's claim; the onboarding verifier still binds it to the real upstream. The ownership list in the custom-resource table is unchanged and still decides every other reserved group.
