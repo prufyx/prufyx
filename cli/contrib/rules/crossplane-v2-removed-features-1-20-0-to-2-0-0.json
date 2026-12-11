@@ -1,0 +1,94 @@
+[
+  {
+    "project": "crossplane",
+    "description": "Crossplane 2.0.0 removes the ControllerConfig type (pkg.crossplane.io/v1alpha1), which 1.20.0 still accepted; the upgrade guide tells operators to move every ControllerConfig to DeploymentRuntimeConfig before upgrading. The source is the v2.4 docs copy of the Crossplane v2 upgrade guide, which names 1.20 as the only supported source line. The fact is read from the selected rendered manifests of the proposed configuration: true when at least one object of kind ControllerConfig in group pkg.crossplane.io is present, false only when the selection is declared complete and none is present. Objects that exist only in a running cluster and are not part of the selection are outside the claim.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.crossplane.controller_config_present",
+        "component": "pkg:github/crossplane/crossplane",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the selected rendered manifests of the proposed configuration contain at least one ControllerConfig object of group pkg.crossplane.io. It is read from manifests the caller supplies; an incomplete selection is not a negative reading."
+      }
+    ],
+    "rule": {
+      "id": "crossplane.controllerconfig-type-removed.1-20-0-to-2-0-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/crossplane/crossplane",
+        "from": "1.20.0",
+        "to": "2.0.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/crossplane/crossplane",
+        "factId": "component.crossplane.controller_config_present",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "crossplane-docs-upgrade-to-v2-controllerconfig",
+            "url": "https://github.com/crossplane/docs/blob/765bcaa5c27c2a4b280a4c0d4030907e95bbbbb8/content/v2.4/guides/upgrade-to-crossplane-v2.md",
+            "revision": "765bcaa5c27c2a4b280a4c0d4030907e95bbbbb8",
+            "contentDigest": "sha256:203325efa852f63bdba9e9c7f8b7a347a758fc9ef2c2e7b092e63bb6f31a7439",
+            "startLine": 82,
+            "endLine": 87
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Convert every ControllerConfig to a DeploymentRuntimeConfig and remove the ControllerConfig objects before upgrading to Crossplane 2.0.0."
+    }
+  },
+  {
+    "project": "crossplane",
+    "description": "Crossplane 2.0.0 removes the default registry flag (--registry): every package must use a fully qualified name that includes the registry host, and the upgrade guide tells operators to update packages without a registry host before upgrading. The source is the v2.4 docs copy of the Crossplane v2 upgrade guide, which names 1.20 as the only supported source line. The fact is read from the spec.package field of the Provider, Function and Configuration objects (group pkg.crossplane.io) in the selected rendered manifests of the proposed configuration: true when at least one package reference has no registry host, false only when the selection is declared complete and every package reference carries one. Packages installed only in a running cluster are outside the claim.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.crossplane.package_reference_without_registry_host_present",
+        "component": "pkg:github/crossplane/crossplane",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether any Provider, Function or Configuration object of group pkg.crossplane.io in the selected rendered manifests of the proposed configuration has a spec.package value without a registry host. A reference has a registry host when its first path segment, before the first slash, contains a dot or a colon or is localhost (so host.example/org/pkg:v1, host:5000/org/pkg:v1 and localhost/org/pkg:v1 have one, and org/pkg:v1 has none). A bare name without a slash has none. A digest-only reference is read the same way, by its first path segment. A reference the reader cannot classify makes the fact unsupported, not false. An incomplete selection is not a negative reading."
+      }
+    ],
+    "rule": {
+      "id": "crossplane.package-reference-without-registry-host.1-20-0-to-2-0-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/crossplane/crossplane",
+        "from": "1.20.0",
+        "to": "2.0.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/crossplane/crossplane",
+        "factId": "component.crossplane.package_reference_without_registry_host_present",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "crossplane-docs-upgrade-to-v2-registry-flag",
+            "url": "https://github.com/crossplane/docs/blob/765bcaa5c27c2a4b280a4c0d4030907e95bbbbb8/content/v2.4/guides/upgrade-to-crossplane-v2.md",
+            "revision": "765bcaa5c27c2a4b280a4c0d4030907e95bbbbb8",
+            "contentDigest": "sha256:203325efa852f63bdba9e9c7f8b7a347a758fc9ef2c2e7b092e63bb6f31a7439",
+            "startLine": 116,
+            "endLine": 128
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Give every Provider, Function and Configuration a fully qualified package name that includes the registry host before upgrading to Crossplane 2.0.0."
+    }
+  }
+]
