@@ -1,0 +1,94 @@
+[
+  {
+    "project": "thanos",
+    "description": "The Thanos 0.38.0 changelog lists under Changed a breaking change for Query and Ruler: \"removed legacy flags to pass endpoints `--store`, `--metadata`, `--rule`, `--exemplar`.\" The fact is declared by the caller from the literal arguments of the proposed Query and Ruler; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared arguments, so a flag passed by a mechanism outside the selection is not seen, and the changelog does not say how a component behaves when it is still given one of the flags. The deprecation of `--store.sd-file` and `--store.sd-interval` named in the same line, which the changelog does not list as removed, and the other changes of Thanos 0.38.0, are outside the claim, and an incomplete selection is not a negative reading. The changelog (CHANGELOG.md in the Thanos repository) is read at tag v0.38.0 (revision 0439da0d), the target of this hop; the changelog may have been edited after 0.38.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.thanos.removed_endpoint_flags_present",
+        "component": "pkg:github/thanos-io/thanos",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the literal arguments of the proposed Query and Ruler, that at least one of --store, --metadata, --rule or --exemplar is passed. This applies to Query and Ruler only; an argument list that is not fully resolved is not a negative reading."
+      }
+    ],
+    "rule": {
+      "id": "thanos.legacy-endpoint-flags-removed.0-37-0-to-0-38-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/thanos-io/thanos",
+        "from": "0.37.0",
+        "to": "0.38.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/thanos-io/thanos",
+        "factId": "component.thanos.removed_endpoint_flags_present",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "thanos-changelog-0-38-legacy-endpoint-flags-removed",
+            "url": "https://github.com/thanos-io/thanos/blob/0439da0dd291735c36bb515c03e9dfa0012c76c9/CHANGELOG.md",
+            "revision": "0439da0dd291735c36bb515c03e9dfa0012c76c9",
+            "contentDigest": "sha256:ff09b6b3a36de8036ed8df4461e42a4b1f4cd3bd775a9c5ddf158c4fe94f81c5",
+            "startLine": 44,
+            "endLine": 44
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Thanos 0.38.0, check the Query and Ruler arguments for --store, --metadata, --rule and --exemplar; the changelog says these legacy flags were removed."
+    }
+  },
+  {
+    "project": "thanos",
+    "description": "The Thanos 0.41.0 changelog lists under Changed a breaking change for Receive: \"shuffle sharding now uses consistent hashing for stability on scale. Existing tenant-to-node assignments will change on upgrade.\" The fact is declared by the caller from the proposed Receive hashring configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared configuration, a hashring outside the selection is not seen, and the note states no failure. The other changes of Thanos 0.41.0, including the deprecated native histogram flag of Receive and Ruler and the effect of reassigned tenants on data placement, are outside the claim, and an incomplete selection is not a negative reading. The changelog (CHANGELOG.md in the Thanos repository) is read at tag v0.41.0 (revision cb1396b9), the target of this hop; the changelog may have been edited after 0.41.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.thanos.receive_shuffle_sharding_in_use",
+        "component": "pkg:github/thanos-io/thanos",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the proposed Receive hashring configuration, that tenants are assigned to Receive nodes by shuffle sharding. True when they are; false only when the configuration is declared complete and shuffle sharding is not used."
+      }
+    ],
+    "rule": {
+      "id": "thanos.receive-shuffle-sharding-assignments-change.0-40-0-to-0-41-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/thanos-io/thanos",
+        "from": "0.40.0",
+        "to": "0.41.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/thanos-io/thanos",
+        "factId": "component.thanos.receive_shuffle_sharding_in_use",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "thanos-changelog-0-41-receive-shuffle-sharding",
+            "url": "https://github.com/thanos-io/thanos/blob/cb1396b916241f63fff75e4f5362ea65f18f2303/CHANGELOG.md",
+            "revision": "cb1396b916241f63fff75e4f5362ea65f18f2303",
+            "contentDigest": "sha256:4954a8f6dddd930c82a949862270131fd2771cdd13ccfeb6e5109772649b2356",
+            "startLine": 41,
+            "endLine": 41
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Thanos 0.41.0, check whether Receive tenants are assigned by shuffle sharding; the changelog says existing tenant-to-node assignments will change on upgrade."
+    }
+  }
+]

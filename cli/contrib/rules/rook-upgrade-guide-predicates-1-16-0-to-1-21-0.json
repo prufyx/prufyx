@@ -1,0 +1,340 @@
+[
+  {
+    "project": "rook",
+    "description": "The Rook 1.17 upgrade guide lists under its breaking changes that Kafka notifications configured via CephBucketTopic resources now default to the PLAIN authentication mechanism and that \"`&mechanism=<auth type>` via `opaqueData` is no longer possible.\" (the text continues that any mechanism other than PLAIN needs a change to the CephBucketTopic resources). The fact is declared by the caller from the CephBucketTopic resources of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected CephBucketTopic resources, so a topic outside the selection is not seen, and the guide does not say how Rook reacts to a topic that still carries the entry. The other breaking changes of Rook 1.17.0, including the S3 user credential purge, the ObjectBucketClaim options and the minimum Kubernetes version, are outside the claim, and an incomplete selection is not a negative reading. The Rook upgrade guide (Documentation/Upgrade/rook-upgrade.md in the Rook repository) is read at tag v1.17.0 (revision 45977257), the target of this hop; the guide may have been edited after 1.17.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.rook.bucket_topic_kafka_mechanism_in_opaque_data",
+        "component": "pkg:github/rook/rook",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the CephBucketTopic resources of the proposed configuration, that at least one sets the Kafka authentication mechanism through endpoint.kafka.opaqueData with a mechanism= entry. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "rook.kafka-mechanism-via-opaquedata-removed.1-16-0-to-1-17-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/rook/rook",
+        "from": "1.16.0",
+        "to": "1.17.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/rook/rook",
+        "factId": "component.rook.bucket_topic_kafka_mechanism_in_opaque_data",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "rook-upgrade-1-17-kafka-mechanism-opaquedata",
+            "url": "https://github.com/rook/rook/blob/45977257a85740470f63aafb39947448d13de33e/Documentation/Upgrade/rook-upgrade.md",
+            "revision": "45977257a85740470f63aafb39947448d13de33e",
+            "contentDigest": "sha256:478a573b90db3292a0a255e8ec2ead28beebd078d0146c016f415f5e924f75e9",
+            "startLine": 74,
+            "endLine": 80
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Rook 1.17.0, check the CephBucketTopic resources for a Kafka mechanism set through opaqueData; the upgrade guide says that is no longer possible."
+    }
+  },
+  {
+    "project": "rook",
+    "description": "The Rook 1.17 upgrade guide lists under its breaking changes that \"S3 users provisioned via CephObjectStoreUser resources no longer allow multiple credentials to\" exist on the underlying S3 users unless explicitly managed by Rook, and that Rook will purge all but one of the undeclared credentials. The fact is declared by the caller from an inventory of the S3 users behind the CephObjectStoreUser resources of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared inventory, so users outside it are not seen, and the guide does not say which credential Rook keeps. The other breaking changes of Rook 1.17.0, including the Kafka authentication mechanism, the ObjectBucketClaim options and the minimum Kubernetes version, are outside the claim, and an incomplete selection is not a negative reading. The Rook upgrade guide (Documentation/Upgrade/rook-upgrade.md in the Rook repository) is read at tag v1.17.0 (revision 45977257), the target of this hop; the guide may have been edited after 1.17.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.rook.object_store_user_has_undeclared_s3_credentials",
+        "component": "pkg:github/rook/rook",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from an inventory of the S3 users behind the CephObjectStoreUser resources of the proposed configuration, that at least one user holds more than one credential and the extra credentials are not managed through Rook. True when at least one does; false only when the inventory is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "rook.undeclared-s3-credentials-purged.1-16-0-to-1-17-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/rook/rook",
+        "from": "1.16.0",
+        "to": "1.17.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/rook/rook",
+        "factId": "component.rook.object_store_user_has_undeclared_s3_credentials",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "rook-upgrade-1-17-s3-user-credentials-purged",
+            "url": "https://github.com/rook/rook/blob/45977257a85740470f63aafb39947448d13de33e/Documentation/Upgrade/rook-upgrade.md",
+            "revision": "45977257a85740470f63aafb39947448d13de33e",
+            "contentDigest": "sha256:478a573b90db3292a0a255e8ec2ead28beebd078d0146c016f415f5e924f75e9",
+            "startLine": 58,
+            "endLine": 64
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Rook 1.17.0, check the S3 users behind the CephObjectStoreUser resources for extra credentials; the upgrade guide says Rook purges all but one undeclared credential."
+    }
+  },
+  {
+    "project": "rook",
+    "description": "The Rook 1.19 upgrade guide lists under its breaking changes: \"The minimum supported Ceph version is v19.2.0.\" and that Rook v1.18 clusters running Ceph v18 must upgrade to Ceph v19.2.0 or higher before upgrading Rook. The fact is declared by the caller from the CephCluster cephVersion image of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared image, so a cluster whose running Ceph release differs from its declared image is not seen, and the guide does not say how Rook behaves with an unsupported release. The other breaking changes of Rook 1.19.0, including the minimum Kubernetes version, the activeStandby behavior and the Helm chart image settings, are outside the claim, and an incomplete selection is not a negative reading. The Rook upgrade guide (Documentation/Upgrade/rook-upgrade.md in the Rook repository) is read at tag v1.19.0 (revision 4f33c4d6), the target of this hop; the guide may have been edited after 1.19.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.rook.ceph_image_older_than_19_2_0",
+        "component": "pkg:github/rook/rook",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the CephCluster cephVersion image (or the cephImage setting of the rook-ceph-cluster chart) of the proposed configuration, that the Ceph release is older than v19.2.0. True when it is; false only when the selection is declared complete and the release is v19.2.0 or newer."
+      }
+    ],
+    "rule": {
+      "id": "rook.ceph-v18-below-minimum.1-18-0-to-1-19-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/rook/rook",
+        "from": "1.18.0",
+        "to": "1.19.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/rook/rook",
+        "factId": "component.rook.ceph_image_older_than_19_2_0",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "rook-upgrade-1-19-ceph-minimum-version",
+            "url": "https://github.com/rook/rook/blob/4f33c4d6926d6d39f1582ddcfbdfc23cc923de82/Documentation/Upgrade/rook-upgrade.md",
+            "revision": "4f33c4d6926d6d39f1582ddcfbdfc23cc923de82",
+            "contentDigest": "sha256:eb21b8748d9aef9433bb1939d5732642f06cb4817e9bcfc48fc9963ff47133f2",
+            "startLine": 60,
+            "endLine": 61
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Rook 1.19.0, check the Ceph release of the CephCluster; the upgrade guide says Ceph v18 clusters must move to v19.2.0 or higher first."
+    }
+  },
+  {
+    "project": "rook",
+    "description": "The Rook 1.19 upgrade guide lists under its breaking changes that the rook-ceph-cluster chart has changed where the Ceph image is defined, and for a custom values.yaml gives the instruction to remove the cephVersion section (link markup omitted), ending: \"section from the `cephClusterSpec`, to avoid a conflict with the new settings.\" The fact is declared by the caller from the custom Helm values of the rook-ceph-cluster chart in the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected values file, so values passed by other means are not seen, and the guide does not describe the effect of the conflict. The other breaking changes of Rook 1.19.0, including the minimum Ceph version, the minimum Kubernetes version and the activeStandby behavior, and the new cephImage settings themselves, are outside the claim, and an incomplete selection is not a negative reading. The Rook upgrade guide (Documentation/Upgrade/rook-upgrade.md in the Rook repository) is read at tag v1.19.0 (revision 4f33c4d6), the target of this hop; the guide may have been edited after 1.19.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.rook.helm_cluster_values_set_ceph_version",
+        "component": "pkg:github/rook/rook",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the custom values file of the rook-ceph-cluster Helm chart in the proposed configuration, that cephClusterSpec still carries a cephVersion section. True when it does; false only when the values are declared complete and it does not."
+      }
+    ],
+    "rule": {
+      "id": "rook.helm-cluster-values-ceph-version-conflict.1-18-0-to-1-19-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/rook/rook",
+        "from": "1.18.0",
+        "to": "1.19.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/rook/rook",
+        "factId": "component.rook.helm_cluster_values_set_ceph_version",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "rook-upgrade-1-19-helm-ceph-version-section",
+            "url": "https://github.com/rook/rook/blob/4f33c4d6926d6d39f1582ddcfbdfc23cc923de82/Documentation/Upgrade/rook-upgrade.md",
+            "revision": "4f33c4d6926d6d39f1582ddcfbdfc23cc923de82",
+            "contentDigest": "sha256:eb21b8748d9aef9433bb1939d5732642f06cb4817e9bcfc48fc9963ff47133f2",
+            "startLine": 67,
+            "endLine": 70
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Rook 1.19.0, check the custom rook-ceph-cluster values for a cephVersion section under cephClusterSpec; the upgrade guide says to remove it to avoid a conflict."
+    }
+  },
+  {
+    "project": "rook",
+    "description": "The Rook 1.19 upgrade guide lists under its breaking changes a changed behavior of the activeStandby property of the CephFilesystem CRD: \"When set to `false`, the standby MDS daemon deployment will be scaled down and removed,\" rather than only disabling the standby cache. The fact is declared by the caller from the CephFilesystem resources of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected resources, a filesystem outside the selection is not seen, and the note states no failure. The other breaking changes of Rook 1.19.0, including the minimum Ceph version, the minimum Kubernetes version and the Helm chart image settings, are outside the claim, and an incomplete selection is not a negative reading. The Rook upgrade guide (Documentation/Upgrade/rook-upgrade.md in the Rook repository) is read at tag v1.19.0 (revision 4f33c4d6), the target of this hop; the guide may have been edited after 1.19.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.rook.filesystem_active_standby_false",
+        "component": "pkg:github/rook/rook",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the CephFilesystem resources of the proposed configuration, that at least one sets metadataServer.activeStandby to false. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "rook.filesystem-active-standby-false-removes-standby.1-18-0-to-1-19-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/rook/rook",
+        "from": "1.18.0",
+        "to": "1.19.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/rook/rook",
+        "factId": "component.rook.filesystem_active_standby_false",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "rook-upgrade-1-19-active-standby-false",
+            "url": "https://github.com/rook/rook/blob/4f33c4d6926d6d39f1582ddcfbdfc23cc923de82/Documentation/Upgrade/rook-upgrade.md",
+            "revision": "4f33c4d6926d6d39f1582ddcfbdfc23cc923de82",
+            "contentDigest": "sha256:eb21b8748d9aef9433bb1939d5732642f06cb4817e9bcfc48fc9963ff47133f2",
+            "startLine": 63,
+            "endLine": 65
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Rook 1.19.0, check CephFilesystem resources that set activeStandby to false; the upgrade guide says the standby MDS deployment is now scaled down and removed."
+    }
+  },
+  {
+    "project": "rook",
+    "description": "The Rook 1.20 upgrade guide lists under its breaking changes that Rook no longer deploys CSI drivers and that the existing CSI settings of the rook-ceph-operator-config \"ConfigMap must be migrated to the ceph-csi-operator resources.\" The fact is declared by the caller from the rook-ceph-operator-config ConfigMap of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared ConfigMap, so CSI settings passed by other means are not seen, and the guide does not say what happens to a setting that is not migrated. The other breaking changes of Rook 1.20.0, including the minimum Kubernetes version, and the ceph-csi-operator resources themselves, are outside the claim, and an incomplete selection is not a negative reading. The Rook upgrade guide (Documentation/Upgrade/rook-upgrade.md in the Rook repository) is read at tag v1.20.0 (revision 51bca7e4), the target of this hop; the guide may have been edited after 1.20.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.rook.csi_settings_in_operator_config",
+        "component": "pkg:github/rook/rook",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the rook-ceph-operator-config ConfigMap of the proposed configuration, that it carries at least one CSI setting. True when it does; false only when the ConfigMap is declared complete and holds none."
+      }
+    ],
+    "rule": {
+      "id": "rook.csi-settings-in-operator-config-must-migrate.1-19-0-to-1-20-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/rook/rook",
+        "from": "1.19.0",
+        "to": "1.20.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/rook/rook",
+        "factId": "component.rook.csi_settings_in_operator_config",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "rook-upgrade-1-20-csi-settings-migrate",
+            "url": "https://github.com/rook/rook/blob/51bca7e46d7557031dde89c900483e6c0681ce23/Documentation/Upgrade/rook-upgrade.md",
+            "revision": "51bca7e46d7557031dde89c900483e6c0681ce23",
+            "contentDigest": "sha256:14b4b94f88eff9232455b3aaaaad352b95f2c273330ff8838948c143ed2875d8",
+            "startLine": 39,
+            "endLine": 42
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Rook 1.20.0, check the rook-ceph-operator-config ConfigMap for CSI settings; the upgrade guide says they must be migrated to the ceph-csi-operator resources."
+    }
+  },
+  {
+    "project": "rook",
+    "description": "The Rook 1.21 upgrade guide lists under its breaking changes that Ceph msgrv2 is required by default and says: \"Msgrv2 requires the 5.11 kernel. If you have an older kernel, disable the msgrv2 protocol\" with the CephCluster setting `network.connections.requireMsgr2: false` (the Helm value goes under cephClusterSpec). The fact is declared by the caller from the node inventory and the CephCluster resource of the proposed configuration; the engine does not read the cluster. The guard fact selects the nodes the guide names (a kernel older than 5.11); the rule applies only when it is true. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared inventory and setting, a node outside the inventory is not seen, and the guide does not say what a node with an older kernel sees when the setting is left at its default. The other breaking changes of Rook 1.21.0, including the Helm chart tag format, the minimum Kubernetes version, the existing mounts that stay on msgrv1 and the mon failover behavior, are outside the claim, and an incomplete selection is not a negative reading. The Rook upgrade guide (Documentation/Upgrade/rook-upgrade.md in the Rook repository) is read at tag v1.21.0 (revision f190ca3b), the target of this hop; the guide may have been edited after 1.21.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.rook.node_kernel_older_than_5_11",
+        "component": "pkg:github/rook/rook",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the node inventory of the proposed configuration, that at least one node runs a kernel older than 5.11. It selects the scope of the rule. True when at least one does; false only when the inventory is declared complete and none does."
+      },
+      {
+        "side": "proposed",
+        "id": "component.rook.require_msgr2_disabled",
+        "component": "pkg:github/rook/rook",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the CephCluster resource (or the cephClusterSpec of the Helm values) of the proposed configuration, that network.connections.requireMsgr2 is set to false. True when it is; false when it is unset or true, and only when the selection is declared complete."
+      }
+    ],
+    "rule": {
+      "id": "rook.msgr2-required-needs-kernel-5-11.1-20-0-to-1-21-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/rook/rook",
+        "from": "1.20.0",
+        "to": "1.21.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/rook/rook",
+        "factId": "component.rook.require_msgr2_disabled",
+        "boolValue": false
+      },
+      "appliesWhen": [
+        {
+          "side": "proposed",
+          "component": "pkg:github/rook/rook",
+          "factId": "component.rook.node_kernel_older_than_5_11",
+          "boolValue": true
+        }
+      ],
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "rook-upgrade-1-21-msgr2-kernel-5-11",
+            "url": "https://github.com/rook/rook/blob/f190ca3b45f131da03641741e9e03b2584cd7d5e/Documentation/Upgrade/rook-upgrade.md",
+            "revision": "f190ca3b45f131da03641741e9e03b2584cd7d5e",
+            "contentDigest": "sha256:bfad18a92db1c36a3c9316204ecf7654762678f3d496fe4c44dcf059f99add89",
+            "startLine": 41,
+            "endLine": 44
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Rook 1.21.0, check the CephCluster network.connections.requireMsgr2 setting where nodes run a kernel older than 5.11; the upgrade guide says to disable msgrv2 there."
+    }
+  }
+]
