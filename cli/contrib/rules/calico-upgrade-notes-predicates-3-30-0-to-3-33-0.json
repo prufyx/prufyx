@@ -1,0 +1,516 @@
+[
+  {
+    "project": "calico",
+    "description": "The Calico 3.31 release notes list under Breaking Changes that \"kubeletVolumePath has been moved to the `installation` section of Helm chart values.yaml\". The line does not say what the chart does with a value still set at the old top-level position. The fact is declared by the caller from the selected Helm values of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected values, so values applied outside the selection are not seen, and the line states a move, not a failure. The other changes of Calico 3.31 are outside the claim, and an incomplete selection is not a negative reading. The cited text is in the tigera/docs documentation repository (versioned docs, which can be edited after release), read at the pinned commit f0b89594a74064051ad5e93c77caac0e72aa66fc, and not in the projectcalico/calico repository.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.calico.helm_top_level_kubelet_volume_path_set",
+        "component": "pkg:github/projectcalico/calico",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Calico Helm chart values of the proposed configuration, that kubeletVolumePath is set at the top level of the values, outside the installation section. True when it is; false only when the selection is declared complete and it is not set at the top level."
+      }
+    ],
+    "rule": {
+      "id": "calico.kubelet-volume-path-moved-in-helm-values.3-30-0-to-3-31-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/projectcalico/calico",
+        "from": "3.30.0",
+        "to": "3.31.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/projectcalico/calico",
+        "factId": "component.calico.helm_top_level_kubelet_volume_path_set",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "calico-release-notes-3-31-kubelet-volume-path-moved",
+            "url": "https://github.com/tigera/docs/blob/f0b89594a74064051ad5e93c77caac0e72aa66fc/calico_versioned_docs/version-3.31/release-notes/index.mdx",
+            "revision": "f0b89594a74064051ad5e93c77caac0e72aa66fc",
+            "contentDigest": "sha256:aefab20128e49b74dab26225ffecaf8c01973b58fa6513491e5935c39cfbf031",
+            "startLine": 94,
+            "endLine": 96
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Calico 3.31.0, move kubeletVolumePath in the Calico Helm chart values under the installation section, where the 3.31 release notes list it as moved."
+    }
+  },
+  {
+    "project": "calico",
+    "description": "The Calico 3.32 release notes list that AdminNetworkPolicy and BaselineAdminNetworkPolicy API support is removed in favor of ClusterNetworkPolicy, and say \"These resources must be removed or replaced by ClusterNetworkPolicy before upgrade, since Calico v3.32 and newer won't enforce them.\" The 3.33 upgrade notes repeat this under their 3.32 marker and add that the resources stop taking effect silently. The fact is declared by the caller from the selected manifests of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, so a resource applied outside the selection is not seen. The other changes of Calico 3.32, including the Typha upgrade order and the policy name change on the etcd datastore, are outside the claim, and an incomplete selection is not a negative reading. The cited text is in the tigera/docs documentation repository (versioned docs, which can be edited after release), read at the pinned commit f0b89594a74064051ad5e93c77caac0e72aa66fc, and not in the projectcalico/calico repository.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.calico.admin_network_policy_declared",
+        "component": "pkg:github/projectcalico/calico",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the manifests of the proposed configuration, that an AdminNetworkPolicy or BaselineAdminNetworkPolicy resource is present. True when at least one is; false only when the selection is declared complete and none is."
+      }
+    ],
+    "rule": {
+      "id": "calico.adminnetworkpolicy-no-longer-enforced.3-31-0-to-3-32-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/projectcalico/calico",
+        "from": "3.31.0",
+        "to": "3.32.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/projectcalico/calico",
+        "factId": "component.calico.admin_network_policy_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "calico-release-notes-3-32-adminnetworkpolicy-removed",
+            "url": "https://github.com/tigera/docs/blob/f0b89594a74064051ad5e93c77caac0e72aa66fc/calico_versioned_docs/version-3.32/release-notes/index.mdx",
+            "revision": "f0b89594a74064051ad5e93c77caac0e72aa66fc",
+            "contentDigest": "sha256:246b4e6bcf2d47a11ada05e5b04ecea480ef37fe08179575534a9e53946906f6",
+            "startLine": 238,
+            "endLine": 238
+          },
+          {
+            "id": "calico-upgrade-notes-3-33-adminnetworkpolicy-not-enforced",
+            "url": "https://github.com/tigera/docs/blob/f0b89594a74064051ad5e93c77caac0e72aa66fc/calico_versioned_docs/version-3.33/operations/upgrading/upgrade-notes.mdx",
+            "revision": "f0b89594a74064051ad5e93c77caac0e72aa66fc",
+            "contentDigest": "sha256:2df6348366297e4b693d76a1e3433dff79d9973366b10011d1d70382013e9ae0",
+            "startLine": 216,
+            "endLine": 225
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Calico 3.32.0, replace each AdminNetworkPolicy and BaselineAdminNetworkPolicy with an equivalent ClusterNetworkPolicy, or remove it; 3.32 does not enforce them."
+    }
+  },
+  {
+    "project": "calico",
+    "description": "The Calico 3.32 release notes say \"The Tier allow-tigera has been renamed to calico-system.\" The line says the renamed tier must be updated manually if the installation does not use the Tigera Operator or has custom Network Policies within it, and does not say how a reference to the old name behaves. The fact is declared by the caller from the selected policy manifests of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, so a policy applied outside the selection is not seen, and an operator-managed installation may be updated by the operator itself. The other changes of Calico 3.32 are outside the claim, and an incomplete selection is not a negative reading. The cited text is in the tigera/docs documentation repository (versioned docs, which can be edited after release), read at the pinned commit f0b89594a74064051ad5e93c77caac0e72aa66fc, and not in the projectcalico/calico repository.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.calico.allow_tigera_tier_referenced",
+        "component": "pkg:github/projectcalico/calico",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Calico policy manifests of the proposed configuration, that a NetworkPolicy or GlobalNetworkPolicy names the tier allow-tigera. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "calico.allow-tigera-tier-renamed.3-31-0-to-3-32-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/projectcalico/calico",
+        "from": "3.31.0",
+        "to": "3.32.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/projectcalico/calico",
+        "factId": "component.calico.allow_tigera_tier_referenced",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "calico-release-notes-3-32-allow-tigera-tier-renamed",
+            "url": "https://github.com/tigera/docs/blob/f0b89594a74064051ad5e93c77caac0e72aa66fc/calico_versioned_docs/version-3.32/release-notes/index.mdx",
+            "revision": "f0b89594a74064051ad5e93c77caac0e72aa66fc",
+            "contentDigest": "sha256:246b4e6bcf2d47a11ada05e5b04ecea480ef37fe08179575534a9e53946906f6",
+            "startLine": 198,
+            "endLine": 198
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Calico 3.32.0, update policies and resources that name the tier allow-tigera to name calico-system, as the 3.32 release notes require for custom policies or installs without the operator."
+    }
+  },
+  {
+    "project": "calico",
+    "description": "The Calico 3.33 upgrade notes say that most components now ship inside one calico/calico image and that the images it replaces are not published for 3.33, so \"a mirror or a pinned reference to any of them fails to pull after the upgrade\". The notes list calico/node, calico/whisker, calico/third-party-cni-plugins, the Windows images, the Envoy images and the Istio images as still published separately. The fact is declared by the caller from the selected manifests, values and mirror lists of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selection, so a mirror or pin applied outside it is not seen. The other changes of Calico 3.33, including the eBPF kernel floor, the netkit default and the Felix metrics default, are outside the claim, and an incomplete selection is not a negative reading. The cited text is in the tigera/docs documentation repository (versioned docs, which can be edited after release), read at the pinned commit f0b89594a74064051ad5e93c77caac0e72aa66fc, and not in the projectcalico/calico repository.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.calico.replaced_component_image_pinned",
+        "component": "pkg:github/projectcalico/calico",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the manifests, Helm values or mirror lists of the proposed configuration, that an image reference names one of the thirteen images that 3.33 no longer publishes: calico/typha, calico/cni, calico/ctl, calico/apiserver, calico/kube-controllers, calico/goldmane, calico/dikastes, calico/csi, calico/node-driver-registrar, calico/pod2daemon-flexvol, calico/key-cert-provisioner, calico/flannel-migration-controller or calico/whisker-backend. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "calico.replaced-component-images-not-published.3-32-0-to-3-33-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/projectcalico/calico",
+        "from": "3.32.0",
+        "to": "3.33.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/projectcalico/calico",
+        "factId": "component.calico.replaced_component_image_pinned",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "calico-upgrade-notes-3-33-single-image",
+            "url": "https://github.com/tigera/docs/blob/f0b89594a74064051ad5e93c77caac0e72aa66fc/calico_versioned_docs/version-3.33/operations/upgrading/upgrade-notes.mdx",
+            "revision": "f0b89594a74064051ad5e93c77caac0e72aa66fc",
+            "contentDigest": "sha256:2df6348366297e4b693d76a1e3433dff79d9973366b10011d1d70382013e9ae0",
+            "startLine": 13,
+            "endLine": 26
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Calico 3.33.0, mirror calico/calico and update image pins, digests and scanner configuration that name the thirteen images 3.33 no longer publishes."
+    }
+  },
+  {
+    "project": "calico",
+    "description": "The Calico 3.33 upgrade notes, under a breaking change warning for Calico Ingress Gateway, say \"Merged gateways (`mergeGateways: true`) are no longer supported, so each gateway gets its own load balancer.\" The notes do not say how a Gateway that keeps mergeGateways: true is handled. The fact is declared by the caller from the selected Calico Ingress Gateway manifests of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, so a Gateway applied outside the selection is not seen. The other changes of Calico 3.33, including the eBPF kernel floor, the netkit default and the Felix metrics default, are outside the claim, and an incomplete selection is not a negative reading. The cited text is in the tigera/docs documentation repository (versioned docs, which can be edited after release), read at the pinned commit f0b89594a74064051ad5e93c77caac0e72aa66fc, and not in the projectcalico/calico repository.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.calico.ingress_gateway_merge_gateways_enabled",
+        "component": "pkg:github/projectcalico/calico",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Calico Ingress Gateway manifests of the proposed configuration (the Envoy Gateway parameters of a GatewayClass), that mergeGateways is true. True when it is; false only when the selection is declared complete and it is not."
+      }
+    ],
+    "rule": {
+      "id": "calico.merged-gateways-unsupported.3-32-0-to-3-33-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/projectcalico/calico",
+        "from": "3.32.0",
+        "to": "3.33.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/projectcalico/calico",
+        "factId": "component.calico.ingress_gateway_merge_gateways_enabled",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "calico-upgrade-notes-3-33-merged-gateways",
+            "url": "https://github.com/tigera/docs/blob/f0b89594a74064051ad5e93c77caac0e72aa66fc/calico_versioned_docs/version-3.33/operations/upgrading/upgrade-notes.mdx",
+            "revision": "f0b89594a74064051ad5e93c77caac0e72aa66fc",
+            "contentDigest": "sha256:2df6348366297e4b693d76a1e3433dff79d9973366b10011d1d70382013e9ae0",
+            "startLine": 52,
+            "endLine": 70
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Calico 3.33.0, plan one load balancer, DNS record and certificate per Gateway; merged gateways (mergeGateways: true) are no longer supported."
+    }
+  },
+  {
+    "project": "calico",
+    "description": "The Calico 3.33 upgrade notes say \"Existing proxies move out of the `tigera-gateway` namespace\". They add that anything pinned to tigera-gateway, in network policy, monitoring and external DNS, stops matching the proxies, and that each proxy now runs in the namespace of its Gateway. The fact is declared by the caller from the selected manifests of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, so a resource applied outside the selection is not seen, and a reference to tigera-gateway that does not target the proxies is not a failure. The other changes of Calico 3.33, including the eBPF kernel floor, the netkit default and the Felix metrics default, are outside the claim, and an incomplete selection is not a negative reading. The cited text is in the tigera/docs documentation repository (versioned docs, which can be edited after release), read at the pinned commit f0b89594a74064051ad5e93c77caac0e72aa66fc, and not in the projectcalico/calico repository.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.calico.tigera_gateway_namespace_pinned",
+        "component": "pkg:github/projectcalico/calico",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the network policy, monitoring or DNS manifests of the proposed configuration, that a resource selects or names the namespace tigera-gateway for the Calico Ingress Gateway proxies. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "calico.tigera-gateway-namespace-pin-stops-matching.3-32-0-to-3-33-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/projectcalico/calico",
+        "from": "3.32.0",
+        "to": "3.33.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/projectcalico/calico",
+        "factId": "component.calico.tigera_gateway_namespace_pinned",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "calico-upgrade-notes-3-33-gateway-namespace-move",
+            "url": "https://github.com/tigera/docs/blob/f0b89594a74064051ad5e93c77caac0e72aa66fc/calico_versioned_docs/version-3.33/operations/upgrading/upgrade-notes.mdx",
+            "revision": "f0b89594a74064051ad5e93c77caac0e72aa66fc",
+            "contentDigest": "sha256:2df6348366297e4b693d76a1e3433dff79d9973366b10011d1d70382013e9ae0",
+            "startLine": 52,
+            "endLine": 70
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Calico 3.33.0, re-point network policy, monitoring and external DNS from the tigera-gateway namespace to each Gateway's namespace; the proxies move out of tigera-gateway."
+    }
+  },
+  {
+    "project": "calico",
+    "description": "The Calico 3.33 upgrade notes say that \"Gateway API v1.6 removes `sessionPersistence.idleTimeout` from `HTTPRoute`\". They add that a manifest using it is rejected once the CRDs are upgraded. The fact is declared by the caller from the selected HTTPRoute manifests of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, so a route applied outside the selection is not seen, and a route that Calico Ingress Gateway does not serve is not affected. The other changes of Calico 3.33, including the eBPF kernel floor, the netkit default and the Felix metrics default, are outside the claim, and an incomplete selection is not a negative reading. The cited text is in the tigera/docs documentation repository (versioned docs, which can be edited after release), read at the pinned commit f0b89594a74064051ad5e93c77caac0e72aa66fc, and not in the projectcalico/calico repository.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.calico.httproute_session_persistence_idle_timeout_set",
+        "component": "pkg:github/projectcalico/calico",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the HTTPRoute manifests of the proposed configuration that Calico Ingress Gateway serves, that a rule sets sessionPersistence.idleTimeout. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "calico.httproute-session-persistence-idle-timeout-removed.3-32-0-to-3-33-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/projectcalico/calico",
+        "from": "3.32.0",
+        "to": "3.33.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/projectcalico/calico",
+        "factId": "component.calico.httproute_session_persistence_idle_timeout_set",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "calico-upgrade-notes-3-33-gateway-api-v1-6",
+            "url": "https://github.com/tigera/docs/blob/f0b89594a74064051ad5e93c77caac0e72aa66fc/calico_versioned_docs/version-3.33/operations/upgrading/upgrade-notes.mdx",
+            "revision": "f0b89594a74064051ad5e93c77caac0e72aa66fc",
+            "contentDigest": "sha256:2df6348366297e4b693d76a1e3433dff79d9973366b10011d1d70382013e9ae0",
+            "startLine": 72,
+            "endLine": 82
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Calico 3.33.0, remove sessionPersistence.idleTimeout from every HTTPRoute that Calico Ingress Gateway serves; Gateway API v1.6 removes the field and the manifest is rejected."
+    }
+  },
+  {
+    "project": "calico",
+    "description": "The Calico 3.33 upgrade notes say that \"Envoy Gateway v1.9 rejects an empty `clientIPDetection` in `ClientTrafficPolicy`\". They add that a manifest using it is rejected once the CRDs are upgraded. The fact is declared by the caller from the selected ClientTrafficPolicy manifests of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, so a policy applied outside the selection is not seen, and the notes do not define what counts as empty. The other changes of Calico 3.33, including the eBPF kernel floor, the netkit default and the Felix metrics default, are outside the claim, and an incomplete selection is not a negative reading. The cited text is in the tigera/docs documentation repository (versioned docs, which can be edited after release), read at the pinned commit f0b89594a74064051ad5e93c77caac0e72aa66fc, and not in the projectcalico/calico repository.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.calico.client_traffic_policy_empty_client_ip_detection_set",
+        "component": "pkg:github/projectcalico/calico",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the ClientTrafficPolicy manifests of the proposed configuration, that a policy has a clientIPDetection field with no content. True when at least one does; false only when the selection is declared complete and none does. Only policies for the gateway served by Calico Ingress Gateway count; a separate Envoy Gateway install is outside the claim."
+      }
+    ],
+    "rule": {
+      "id": "calico.clienttrafficpolicy-empty-client-ip-detection-rejected.3-32-0-to-3-33-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/projectcalico/calico",
+        "from": "3.32.0",
+        "to": "3.33.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/projectcalico/calico",
+        "factId": "component.calico.client_traffic_policy_empty_client_ip_detection_set",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "calico-upgrade-notes-3-33-client-traffic-policy",
+            "url": "https://github.com/tigera/docs/blob/f0b89594a74064051ad5e93c77caac0e72aa66fc/calico_versioned_docs/version-3.33/operations/upgrading/upgrade-notes.mdx",
+            "revision": "f0b89594a74064051ad5e93c77caac0e72aa66fc",
+            "contentDigest": "sha256:2df6348366297e4b693d76a1e3433dff79d9973366b10011d1d70382013e9ae0",
+            "startLine": 72,
+            "endLine": 82
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Calico 3.33.0, remove any empty clientIPDetection from every ClientTrafficPolicy; the Envoy Gateway v1.9 bundled with 3.33 rejects it."
+    }
+  },
+  {
+    "project": "calico",
+    "description": "The Calico 3.33 upgrade notes say \"Creating or updating an IP pool is now rejected when its CIDR overlaps an existing pool.\" They add that pools already stored keep working and that an overlapping pool cannot be edited until the overlap is resolved. The fact is declared by the caller from the selected IPPool manifests of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, so a pool applied outside the selection is not seen, and stored pools keep working, so the failure is on a later create or update. The other changes of Calico 3.33, including the eBPF kernel floor, the netkit default and the Felix metrics default, are outside the claim, and an incomplete selection is not a negative reading. The cited text is in the tigera/docs documentation repository (versioned docs, which can be edited after release), read at the pinned commit f0b89594a74064051ad5e93c77caac0e72aa66fc, and not in the projectcalico/calico repository.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.calico.overlapping_ip_pool_cidrs_declared",
+        "component": "pkg:github/projectcalico/calico",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the IPPool manifests of the proposed configuration, that two IP pools have overlapping CIDRs. True when at least one pair does; false only when the selection is declared complete and no pair does."
+      }
+    ],
+    "rule": {
+      "id": "calico.overlapping-ip-pools-rejected.3-32-0-to-3-33-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/projectcalico/calico",
+        "from": "3.32.0",
+        "to": "3.33.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/projectcalico/calico",
+        "factId": "component.calico.overlapping_ip_pool_cidrs_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "calico-upgrade-notes-3-33-overlapping-ip-pools",
+            "url": "https://github.com/tigera/docs/blob/f0b89594a74064051ad5e93c77caac0e72aa66fc/calico_versioned_docs/version-3.33/operations/upgrading/upgrade-notes.mdx",
+            "revision": "f0b89594a74064051ad5e93c77caac0e72aa66fc",
+            "contentDigest": "sha256:2df6348366297e4b693d76a1e3433dff79d9973366b10011d1d70382013e9ae0",
+            "startLine": 113,
+            "endLine": 122
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Calico 3.33.0, resolve overlapping IP pool CIDRs if you expect to edit those pools afterwards; 3.33 rejects creating or updating a pool that overlaps another."
+    }
+  },
+  {
+    "project": "calico",
+    "description": "The Calico 3.33 upgrade notes say that Calico no longer publishes -fips tagged images or boringcrypto binaries, that the fipsMode field still exists on the Installation API but is deprecated, and that \"leaving it set to `Enabled` marks the installation degraded after the upgrade\". The notes do not say whether the workloads keep running while the installation is degraded. The fact is declared by the caller from the selected Installation resource of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected resource, so an Installation applied outside the selection is not seen. The other changes of Calico 3.33, including the eBPF kernel floor, the netkit default and the Felix metrics default, are outside the claim, and an incomplete selection is not a negative reading. The cited text is in the tigera/docs documentation repository (versioned docs, which can be edited after release), read at the pinned commit f0b89594a74064051ad5e93c77caac0e72aa66fc, and not in the projectcalico/calico repository.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.calico.installation_fips_mode_enabled",
+        "component": "pkg:github/projectcalico/calico",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Installation resource of the proposed configuration, that spec.fipsMode is Enabled. True when it is; false only when the selection is declared complete and fipsMode is absent or Disabled."
+      }
+    ],
+    "rule": {
+      "id": "calico.fips-mode-removed.3-32-0-to-3-33-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/projectcalico/calico",
+        "from": "3.32.0",
+        "to": "3.33.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/projectcalico/calico",
+        "factId": "component.calico.installation_fips_mode_enabled",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "calico-upgrade-notes-3-33-fips-mode-removed",
+            "url": "https://github.com/tigera/docs/blob/f0b89594a74064051ad5e93c77caac0e72aa66fc/calico_versioned_docs/version-3.33/operations/upgrading/upgrade-notes.mdx",
+            "revision": "f0b89594a74064051ad5e93c77caac0e72aa66fc",
+            "contentDigest": "sha256:2df6348366297e4b693d76a1e3433dff79d9973366b10011d1d70382013e9ae0",
+            "startLine": 137,
+            "endLine": 147
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Calico 3.33.0, remove fipsMode from the Installation or set it to Disabled, and move off -fips image tags; 3.33 publishes no -fips images and an Enabled setting degrades the installation."
+    }
+  },
+  {
+    "project": "calico",
+    "description": "The Calico 3.33 release notes say that the cni.projectcalico.org/ipAddrs annotation honours the allowedUses of the target IP pool: \"requesting an IP from a pool that does not permit workload use fails instead of allocating from it\". The line does not say how a pool with no allowedUses is treated. The fact is declared by the caller from the selected pod and IPPool manifests of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, so a pod or pool applied outside the selection is not seen, and the address match is a caller judgement. The other changes of Calico 3.33, including the eBPF kernel floor, the netkit default and the Felix metrics default, are outside the claim, and an incomplete selection is not a negative reading. The cited text is in the tigera/docs documentation repository (versioned docs, which can be edited after release), read at the pinned commit f0b89594a74064051ad5e93c77caac0e72aa66fc, and not in the projectcalico/calico repository.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.calico.ip_addrs_annotation_pool_lacks_workload_use",
+        "component": "pkg:github/projectcalico/calico",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the pod and IPPool manifests of the proposed configuration, that a pod sets the cni.projectcalico.org/ipAddrs annotation to an address inside an IP pool whose allowedUses does not include Workload. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "calico.ip-addrs-annotation-pool-without-workload-use.3-32-0-to-3-33-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/projectcalico/calico",
+        "from": "3.32.0",
+        "to": "3.33.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/projectcalico/calico",
+        "factId": "component.calico.ip_addrs_annotation_pool_lacks_workload_use",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "calico-release-notes-3-33-ip-addrs-allowed-uses",
+            "url": "https://github.com/tigera/docs/blob/f0b89594a74064051ad5e93c77caac0e72aa66fc/calico_versioned_docs/version-3.33/release-notes/index.mdx",
+            "revision": "f0b89594a74064051ad5e93c77caac0e72aa66fc",
+            "contentDigest": "sha256:52f846ae382b3c2e3c1554e70dbe4d8e5b2f2971cfc29484a935a658ecfadc53",
+            "startLine": 64,
+            "endLine": 64
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Calico 3.33.0, add Workload to allowedUses of any IP pool that holds an address requested with the cni.projectcalico.org/ipAddrs annotation, or request another address; 3.33 fails that request."
+    }
+  }
+]
