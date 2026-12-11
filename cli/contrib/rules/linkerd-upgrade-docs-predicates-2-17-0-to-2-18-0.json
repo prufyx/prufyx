@@ -1,0 +1,64 @@
+[
+  {
+    "project": "linkerd",
+    "description": "The Linkerd 2.18 guide on migrating Gateway API ownership says \"Do not include `--set installGatewayAPI=false` at this stage, as it would delete the Gateway API CRDs and their associated CRs, disrupting any defined policies and routes.\" The guide describes a Helm upgrade of the linkerd-crds chart to 2.18 with installGatewayAPI set to false, not an uninstall of Linkerd; it describes the Helm path: it says the warning applies while upgrading the linkerd-crds chart to 2.18 and that from then on installGatewayAPI=false keeps the CRDs externally managed. Both facts are declared by the caller from the Gateway API CRD manifests and the Helm values of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests and values, so a chart upgrade made outside the selection is not seen, and it does not read the CLI path. The CLI upgrade path, upgrades after the 2.18 transition, the Gateway API version the guide installs and the other changes of Linkerd 2.18.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.linkerd.gateway_api_crds_managed_by_linkerd",
+        "component": "pkg:github/linkerd/linkerd2",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Gateway API CustomResourceDefinition manifests or the Helm release inventory supplied with the proposed configuration, that the gateway.networking.k8s.io CRDs were installed by the linkerd-crds chart, that is, are Linkerd-managed rather than externally managed. The caller decides this; the rule makes no claim about how it is detected. It selects the scope of the rule. True when they are Linkerd-managed; false only when the selection is declared complete and they are not."
+      },
+      {
+        "side": "proposed",
+        "id": "component.linkerd.crds_chart_install_gateway_api_false_set",
+        "component": "pkg:github/linkerd/linkerd2",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Helm values or the Helm arguments of the proposed configuration, that the linkerd-crds chart is upgraded with installGatewayAPI set to false. True when it is; false only when the selection is declared complete and it is not."
+      }
+    ],
+    "rule": {
+      "id": "linkerd.crds-chart-gateway-api-uninstall-deletes-crs.2-17-0-to-2-18-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/linkerd/linkerd2",
+        "from": "2.17.0",
+        "to": "2.18.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/linkerd/linkerd2",
+        "factId": "component.linkerd.crds_chart_install_gateway_api_false_set",
+        "boolValue": true
+      },
+      "appliesWhen": [
+        {
+          "side": "proposed",
+          "component": "pkg:github/linkerd/linkerd2",
+          "factId": "component.linkerd.gateway_api_crds_managed_by_linkerd",
+          "boolValue": true
+        }
+      ],
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "linkerd-gateway-api-ownership-migration-2-18-crds-chart-uninstall-warning",
+            "url": "https://github.com/linkerd/website/blob/9fae165a6ea493b2b4378ef3cd993a70ac3d7292/linkerd.io/content/2.18/tasks/gateway-api-ownership-migration.md",
+            "revision": "9fae165a6ea493b2b4378ef3cd993a70ac3d7292",
+            "contentDigest": "sha256:12c0930076a3b7b8983e37f627b1da7e7679df3ea7cda60a2497b25bfe30d6a9",
+            "startLine": 58,
+            "endLine": 64
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "When upgrading linkerd-crds to 2.18.0 with Linkerd-managed Gateway API CRDs, do not set installGatewayAPI=false; the 2.18 migration guide says it deletes the CRDs and their CRs."
+    }
+  }
+]
