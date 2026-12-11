@@ -12,7 +12,7 @@
     "lines": {
       "capturedOn": "2026-10-31",
       "pinnedOn": "2026-11-07",
-      "digest": "sha256:9d16ecf0db79b50d0f234e15c73a2ba0566a0ca2475b2ed8a2d2d91a212e5410"
+      "digest": "sha256:91b78091f26bb130c6608dc8d2dfbf59346f0b29cbae24d9c343ff25fd23eafe"
     },
     "additions": {
       "digest": "sha256:67d50ddab79abd641d43f21479f6f23055dafcbfae1bda38da6aa21a355e3899",
@@ -26,16 +26,16 @@
     "fleet": {
       "projects": 79,
       "pairs": 395,
-      "a": 62,
+      "a": 60,
       "b": 17,
       "s": 38,
-      "g": 278,
+      "g": 280,
       "listedChangelog": 18,
       "c1": 61,
       "c3": 15,
       "c5": 9,
-      "vcPairs": 0.2,
-      "vcMean": 0.2,
+      "vcPairs": 0.1949,
+      "vcMean": 0.1949,
       "sPairs": 0.0962,
       "rulesInWindow": 163
     },
@@ -73,7 +73,7 @@
     "families": [
       {
         "family": "crd.custom_resource_versions",
-        "a": 57,
+        "a": 55,
         "b": 3
       },
       {
@@ -5357,19 +5357,14 @@
         "project": "submariner",
         "priority": false,
         "window": [
-          "0.19",
           "0.20",
           "0.21",
           "0.22",
           "0.23",
-          "0.24"
+          "0.24",
+          "0.25"
         ],
         "pairs": [
-          {
-            "from": "0.19",
-            "to": "0.20",
-            "status": "G"
-          },
           {
             "from": "0.20",
             "to": "0.21",
@@ -5383,26 +5378,25 @@
           {
             "from": "0.22",
             "to": "0.23",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
+            "status": "G"
           },
           {
             "from": "0.23",
             "to": "0.24",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
+            "status": "G"
+          },
+          {
+            "from": "0.24",
+            "to": "0.25",
+            "status": "G"
           }
         ],
-        "a": 2,
+        "a": 0,
         "b": 0,
         "s": 0,
-        "g": 3,
-        "vc": 0.4,
-        "vcA": 0.4,
+        "g": 5,
+        "vc": 0,
+        "vcA": 0,
         "covered": true,
         "validRules": 0,
         "rulesInWindow": 0,
@@ -6896,11 +6890,11 @@
         "project": "submariner",
         "group": "fleet",
         "pairs": 5,
-        "ab": 2,
+        "ab": 0,
         "k8s": 0,
         "s": 0,
         "l": 0,
-        "g": 3,
+        "g": 5,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
       {
@@ -6983,12 +6977,12 @@
     "fleet": {
       "projects": 79,
       "pairs": 395,
-      "projectsWithAnswer": 50,
-      "ab": 74,
+      "projectsWithAnswer": 49,
+      "ab": 72,
       "k8s": 5,
       "s": 38,
       "l": 18,
-      "g": 260
+      "g": 262
     },
     "community": {
       "projects": 18,
@@ -7001,5 +6995,5 @@
       "g": 44
     }
   },
-  "readmeBlockSha256": "20961f0be37aafd93988be59ccd6741443ae9f0a91a461dd5b920d7520f15539"
+  "readmeBlockSha256": "87e53dfbb30a9bae12dd08d61cd5384575532e3e69f88a502cd37adca713f0e2"
 }

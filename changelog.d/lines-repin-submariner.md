@@ -1,0 +1,3 @@
+### Fixed
+
+- The release-line snapshot is re-pinned as lines-2026-12-11.json so that submariner carries 0.23.5, 0.24.3 and the new line 0.25 (0.25.0), read from the upstream tag listings with `coverage lines-from-tags`. Line attestations count only when their releases equal the snapshot's releases exactly; the attestations re-derived from the current tags name 0.23.1 to 0.23.5 and 0.24.0 to 0.24.3, which the previous pin did not list. Only the submariner entry differs from the previous pin (also in the canonical lines file); capturedOn and pinnedOn are unchanged, so the evaluation clock is unchanged. The previous pin file is untouched.
