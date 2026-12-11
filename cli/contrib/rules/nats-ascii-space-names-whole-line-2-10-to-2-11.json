@@ -1,0 +1,121 @@
+[
+  {
+    "project": "nats",
+    "description": "Whole-line NATS 2.10 to 2.11: the official configuration parser of every NATS 2.11 release rejects ASCII spaces in directly declared server, cluster and gateway names, and the parser of every NATS 2.10 release accepts them. Read of server/opts.go at each release tag, without release candidates: v2.10.0 to v2.10.29 (all 28 published releases; v2.10.13 and v2.10.15 do not exist) contain no space check on these names, and v2.11.0 to v2.11.17 (all 17 published releases; v2.11.13 does not exist) contain it in the server_name, cluster.name and gateway.name cases. The change release is 2.11.0. This checks only submitted literal names and does not resolve includes, variables, defaults, startup behavior, connectivity or whole-upgrade compatibility.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.nats.selected_name_has_ascii_space",
+        "component": "pkg:github/nats-io/nats-server",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether any explicitly selected literal server_name, cluster.name, or gateway.name contains an ASCII space. Missing, duplicate, dynamic, or unsupported configuration leaves the fact unavailable."
+      }
+    ],
+    "rule": {
+      "id": "nats.names-with-ascii-spaces-rejected.whole-line-2-10-to-2-11",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/nats-io/nats-server",
+        "from": "2.10.29",
+        "to": "2.11.17"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/nats-io/nats-server",
+        "factId": "component.nats.selected_name_has_ascii_space",
+        "boolValue": true
+      },
+      "appliesWhen": [],
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T10:50:00Z",
+        "validUntil": "2027-03-11T10:50:00Z",
+        "sources": [
+          {
+            "id": "nats-2-10-29-server-name-accepted",
+            "url": "https://github.com/nats-io/nats-server/blob/f91ddd892565760834f27404a92b80a57b8ec149/server/opts.go",
+            "revision": "f91ddd892565760834f27404a92b80a57b8ec149",
+            "contentDigest": "sha256:62049455eb3b87796f27bad4edf49f85f6eb424a1f0cb332c07c00c700bef64a",
+            "startLine": 891,
+            "endLine": 892
+          },
+          {
+            "id": "nats-2-10-29-cluster-name-accepted",
+            "url": "https://github.com/nats-io/nats-server/blob/f91ddd892565760834f27404a92b80a57b8ec149/server/opts.go",
+            "revision": "f91ddd892565760834f27404a92b80a57b8ec149",
+            "contentDigest": "sha256:62049455eb3b87796f27bad4edf49f85f6eb424a1f0cb332c07c00c700bef64a",
+            "startLine": 1684,
+            "endLine": 1685
+          },
+          {
+            "id": "nats-2-10-29-gateway-name-accepted",
+            "url": "https://github.com/nats-io/nats-server/blob/f91ddd892565760834f27404a92b80a57b8ec149/server/opts.go",
+            "revision": "f91ddd892565760834f27404a92b80a57b8ec149",
+            "contentDigest": "sha256:62049455eb3b87796f27bad4edf49f85f6eb424a1f0cb332c07c00c700bef64a",
+            "startLine": 1914,
+            "endLine": 1915
+          },
+          {
+            "id": "nats-2-11-0-server-name-rejected",
+            "url": "https://github.com/nats-io/nats-server/blob/99e836e9afca6fce007094c44af434dd7afde02d/server/opts.go",
+            "revision": "99e836e9afca6fce007094c44af434dd7afde02d",
+            "contentDigest": "sha256:23c448091f6adc24c646523feefb0cb60aae2da8ba735cc9a61ace37a368f1e9",
+            "startLine": 984,
+            "endLine": 991
+          },
+          {
+            "id": "nats-2-11-0-cluster-name-rejected",
+            "url": "https://github.com/nats-io/nats-server/blob/99e836e9afca6fce007094c44af434dd7afde02d/server/opts.go",
+            "revision": "99e836e9afca6fce007094c44af434dd7afde02d",
+            "contentDigest": "sha256:23c448091f6adc24c646523feefb0cb60aae2da8ba735cc9a61ace37a368f1e9",
+            "startLine": 1783,
+            "endLine": 1790
+          },
+          {
+            "id": "nats-2-11-0-gateway-name-rejected",
+            "url": "https://github.com/nats-io/nats-server/blob/99e836e9afca6fce007094c44af434dd7afde02d/server/opts.go",
+            "revision": "99e836e9afca6fce007094c44af434dd7afde02d",
+            "contentDigest": "sha256:23c448091f6adc24c646523feefb0cb60aae2da8ba735cc9a61ace37a368f1e9",
+            "startLine": 2019,
+            "endLine": 2026
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Remove ASCII spaces from every explicitly supplied server, cluster, or gateway name before proposing the 2.11 line, then recheck the same literal configuration. This does not validate includes, default names, connectivity, or the whole upgrade.",
+      "range": {
+        "from": {
+          "gte": "2.10.0",
+          "lt": "2.11.0"
+        },
+        "to": {
+          "gte": "2.11.0",
+          "lt": "2.12.0"
+        },
+        "bounds": [
+          {
+            "bound": "from.gte",
+            "basis": "PREVIOUS_MINOR_LINE",
+            "sourceId": "nats-2-10-29-server-name-accepted"
+          },
+          {
+            "bound": "from.lt",
+            "basis": "CHANGED_IN_RELEASE",
+            "sourceId": "nats-2-11-0-server-name-rejected"
+          },
+          {
+            "bound": "to.gte",
+            "basis": "CHANGED_IN_RELEASE",
+            "sourceId": "nats-2-11-0-server-name-rejected"
+          },
+          {
+            "bound": "to.lt",
+            "basis": "TARGET_SERIES",
+            "sourceId": "nats-2-11-0-server-name-rejected"
+          }
+        ]
+      }
+    }
+  }
+]
