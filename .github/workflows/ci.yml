@@ -593,10 +593,6 @@ jobs:
               jq -cn --arg p "${pkg}" '{package: $p, timeout_minutes: 50, go_timeout: "40m"}'
             fi
           done | jq -cs '.')
-          if [ "${EVENT_NAME}" = "schedule" ]; then
-            # knowledgegate is too slow under -race for every commit; the nightly covers it.
-            matrix=$(printf '%s' "${matrix}" | jq -c '. + [{package: "./internal/maintainer/knowledgegate/", timeout_minutes: 90, go_timeout: "85m"}]')
-          fi
           echo "race matrix: ${matrix}"
           echo "matrix=${matrix}" >> "${GITHUB_OUTPUT:-/dev/stdout}"
 
@@ -631,9 +627,43 @@ jobs:
           RACE_PACKAGE: ${{ matrix.package }}
           RACE_TIMEOUT: ${{ matrix.go_timeout }}
         # Published binaries stay CGO_ENABLED=0; only this job needs cgo for -race.
-        # knowledgegate is raced by the nightly run only: under -race it ran past
-        # 60 minutes (it already runs in the test-knowledgegate job, also with the tag).
+        # knowledgegate is raced by the race-knowledgegate job below (nightly only).
         run: go test -race -timeout "${RACE_TIMEOUT}" "${RACE_PACKAGE}"
+
+  race-knowledgegate:
+    # knowledgegate is too slow under -race for one job (it ran past 60 minutes)
+    # and for every commit, so the nightly run spreads it over SHARDS jobs by
+    # scripts/ci-test-shard.sh, like test-knowledgegate. Advisory, like race.
+    name: Race detector (./internal/maintainer/knowledgegate/ ${{ matrix.shard }}/4)
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    env:
+      SHARDS: "4"
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          # Full history and tags: the listed-family floor test reads them.
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+
+      - name: Test with the race detector
+        working-directory: cli
+        env:
+          CGO_ENABLED: "1"
+          SHARD: ${{ matrix.shard }}
+        run: ../scripts/ci-test-shard.sh "${SHARD}" "${SHARDS}" ./internal/maintainer/knowledgegate/ -- -race -timeout 60m
 
   staticcheck:
     name: Staticcheck
