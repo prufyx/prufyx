@@ -1,0 +1,416 @@
+[
+  {
+    "project": "envoy",
+    "description": "The Envoy 1.37.0 changelog (read at the tag v1.37.0, in changelogs/current.yaml) says \"Removed runtime guard ``envoy.reloadable_features.reject_early_connect_data``.\" It adds that this is now controlled by the router filter config option reject_connect_request_early_data. The changelog does not say what Envoy does with a runtime entry for the removed key. The fact is declared by the caller from the selected runtime layers of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected runtime layers, so an entry applied outside the selection is not seen, and the changelog states no failure for a leftover entry. The other changes of Envoy 1.37.0, including the new reset-code defaults and the new container-aware CPU sizing are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.envoy.runtime_reject_early_connect_data_declared",
+        "component": "pkg:github/envoyproxy/envoy",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the runtime layers of the proposed Envoy configuration, an entry for the key envoy.reloadable_features.reject_early_connect_data with any value. True when an entry is declared; false only when the selection is declared complete and no entry for the key is present."
+      }
+    ],
+    "rule": {
+      "id": "envoy.runtime-guard-reject-early-connect-data-removed.1-36-0-to-1-37-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/envoyproxy/envoy",
+        "from": "1.36.0",
+        "to": "1.37.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/envoyproxy/envoy",
+        "factId": "component.envoy.runtime_reject_early_connect_data_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "envoy-changelog-1-37-0-reject-early-connect-data-guard-removed",
+            "url": "https://github.com/envoyproxy/envoy/blob/6d9bb7d9a85d616b220d1f8fe67b61f82bbdb8d3/changelogs/current.yaml",
+            "revision": "6d9bb7d9a85d616b220d1f8fe67b61f82bbdb8d3",
+            "contentDigest": "sha256:80114ed13b6f648714e84a669b116664e358a37792452a501f49bf031dca468f",
+            "startLine": 282,
+            "endLine": 287
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Envoy 1.37.0, check and remove the runtime entry envoy.reloadable_features.reject_early_connect_data and use the router filter option reject_connect_request_early_data; the guard has been removed."
+    }
+  },
+  {
+    "project": "envoy",
+    "description": "The Envoy 1.37.0 changelog (read at the tag v1.37.0, in changelogs/current.yaml) says \"Removed runtime guard ``envoy.reloadable_features.http1_balsa_allow_cr_or_lf_at_request_start`` and legacy code paths.\" The changelog does not say what Envoy does with a runtime entry for the removed key. The fact is declared by the caller from the selected runtime layers of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected runtime layers, so an entry applied outside the selection is not seen, and the changelog states no failure for a leftover entry. The other changes of Envoy 1.37.0, including the new reset-code defaults and the new container-aware CPU sizing are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.envoy.runtime_http1_balsa_allow_cr_or_lf_at_request_start_declared",
+        "component": "pkg:github/envoyproxy/envoy",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the runtime layers of the proposed Envoy configuration, an entry for the key envoy.reloadable_features.http1_balsa_allow_cr_or_lf_at_request_start with any value. True when an entry is declared; false only when the selection is declared complete and no entry for the key is present."
+      }
+    ],
+    "rule": {
+      "id": "envoy.runtime-guard-http1-balsa-cr-or-lf-removed.1-36-0-to-1-37-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/envoyproxy/envoy",
+        "from": "1.36.0",
+        "to": "1.37.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/envoyproxy/envoy",
+        "factId": "component.envoy.runtime_http1_balsa_allow_cr_or_lf_at_request_start_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "envoy-changelog-1-37-0-http1-balsa-cr-or-lf-guard-removed",
+            "url": "https://github.com/envoyproxy/envoy/blob/6d9bb7d9a85d616b220d1f8fe67b61f82bbdb8d3/changelogs/current.yaml",
+            "revision": "6d9bb7d9a85d616b220d1f8fe67b61f82bbdb8d3",
+            "contentDigest": "sha256:80114ed13b6f648714e84a669b116664e358a37792452a501f49bf031dca468f",
+            "startLine": 258,
+            "endLine": 260
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Envoy 1.37.0, check and remove the runtime entry for envoy.reloadable_features.http1_balsa_allow_cr_or_lf_at_request_start; the guard and its legacy code path have been removed."
+    }
+  },
+  {
+    "project": "envoy",
+    "description": "The Envoy 1.38.0 changelog (read at the tag v1.38.0, in changelogs/current.yaml) says that the TCP proxy filter \"now requires max_early_data_bytes to be explicitly set when using upstream_connect_mode modes other than ``IMMEDIATE`` (i.e., ``ON_DOWNSTREAM_DATA`` or ``ON_DOWNSTREAM_TLS_HANDSHAKE``)\" and that \"Configurations using these modes without ``max_early_data_bytes`` will now fail validation at startup.\" The fact is declared by the caller from the selected listener filter configuration of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected listener configuration, so a TCP proxy applied outside the selection is not seen, and the changelog does not say how a configuration is selected or checked at startup. The other changes of Envoy 1.38.0, including the new default of enforce_rsa_key_usage and the on-demand CDS stream change are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.envoy.tcp_proxy_delayed_connect_lacks_max_early_data_bytes",
+        "component": "pkg:github/envoyproxy/envoy",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the listener filter configuration of the proposed Envoy configuration, a TCP proxy filter whose upstream_connect_mode is ON_DOWNSTREAM_DATA or ON_DOWNSTREAM_TLS_HANDSHAKE and that does not set max_early_data_bytes. True when at least one such filter is declared; false only when the selection is declared complete and every such filter sets max_early_data_bytes (0 counts as set) or none uses those modes."
+      }
+    ],
+    "rule": {
+      "id": "envoy.tcp-proxy-delayed-connect-needs-max-early-data-bytes.1-37-0-to-1-38-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/envoyproxy/envoy",
+        "from": "1.37.0",
+        "to": "1.38.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/envoyproxy/envoy",
+        "factId": "component.envoy.tcp_proxy_delayed_connect_lacks_max_early_data_bytes",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "envoy-changelog-1-38-0-tcp-proxy-max-early-data-bytes-required",
+            "url": "https://github.com/envoyproxy/envoy/blob/f1dd21b16c244bda00edfb5ffce577e12d0d2ec2/changelogs/current.yaml",
+            "revision": "f1dd21b16c244bda00edfb5ffce577e12d0d2ec2",
+            "contentDigest": "sha256:9151f85c4e32ed524fd84f2d02d6ee49ec38af3e9c0f35de8d29a2245be119ce",
+            "startLine": 4,
+            "endLine": 12
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Envoy 1.38.0, set max_early_data_bytes (0 disables early data buffering) on every TCP proxy that uses ON_DOWNSTREAM_DATA or ON_DOWNSTREAM_TLS_HANDSHAKE; without it validation fails at startup."
+    }
+  },
+  {
+    "project": "envoy",
+    "description": "The Envoy 1.38.0 changelog (read at the tag v1.38.0, in changelogs/current.yaml) says \"Removed the runtime guard ``envoy.reloadable_features.oauth2_encrypt_tokens``.\" It adds that token cookies (access, ID, refresh) remain encrypted by default and that the disable_token_encryption filter configuration turns encryption off if needed. The changelog does not say what Envoy does with a runtime entry for the removed key. The fact is declared by the caller from the selected runtime layers of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected runtime layers, so an entry applied outside the selection is not seen, and the changelog states no failure for a leftover entry. The other changes of Envoy 1.38.0, including the new default of enforce_rsa_key_usage and the on-demand CDS stream change are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.envoy.runtime_oauth2_encrypt_tokens_declared",
+        "component": "pkg:github/envoyproxy/envoy",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the runtime layers of the proposed Envoy configuration, an entry for the key envoy.reloadable_features.oauth2_encrypt_tokens with any value. True when an entry is declared; false only when the selection is declared complete and no entry for the key is present."
+      }
+    ],
+    "rule": {
+      "id": "envoy.runtime-guard-oauth2-encrypt-tokens-removed.1-37-0-to-1-38-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/envoyproxy/envoy",
+        "from": "1.37.0",
+        "to": "1.38.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/envoyproxy/envoy",
+        "factId": "component.envoy.runtime_oauth2_encrypt_tokens_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "envoy-changelog-1-38-0-oauth2-encrypt-tokens-guard-removed",
+            "url": "https://github.com/envoyproxy/envoy/blob/f1dd21b16c244bda00edfb5ffce577e12d0d2ec2/changelogs/current.yaml",
+            "revision": "f1dd21b16c244bda00edfb5ffce577e12d0d2ec2",
+            "contentDigest": "sha256:9151f85c4e32ed524fd84f2d02d6ee49ec38af3e9c0f35de8d29a2245be119ce",
+            "startLine": 416,
+            "endLine": 420
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Envoy 1.38.0, check and remove the runtime entry envoy.reloadable_features.oauth2_encrypt_tokens; token cookies stay encrypted by default and the OAuth2 filter option disable_token_encryption turns encryption off."
+    }
+  },
+  {
+    "project": "envoy",
+    "description": "The Envoy 1.39.0 changelog (read at the tag v1.39.0) says that the enforce_rsa_key_usage option \"has been deprecated and ignored. Envoy now always enforces the ``keyUsage`` extension in peer certificates. Configurations setting this option to ``false`` will no longer have any effect and enforcement will be used.\" The changelog does not say how a handshake with a certificate whose keyUsage is incompatible ends. The fact is declared by the caller from the selected UpstreamTlsContext configuration of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected UpstreamTlsContext messages, so a message applied outside the selection is not seen, and the changelog states no failure beyond the ignored option. The other changes of Envoy 1.39.0, including the build-system and OpenTelemetry tracer changes are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.envoy.tls_enforce_rsa_key_usage_false_declared",
+        "component": "pkg:github/envoyproxy/envoy",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the UpstreamTlsContext configuration of the proposed Envoy configuration, that enforce_rsa_key_usage is set to false. True when at least one UpstreamTlsContext sets it to false; false only when the selection is declared complete and no UpstreamTlsContext sets it to false."
+      }
+    ],
+    "rule": {
+      "id": "envoy.tls-enforce-rsa-key-usage-false-ignored.1-38-0-to-1-39-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/envoyproxy/envoy",
+        "from": "1.38.0",
+        "to": "1.39.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/envoyproxy/envoy",
+        "factId": "component.envoy.tls_enforce_rsa_key_usage_false_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "envoy-changelog-1-39-0-enforce-rsa-key-usage-ignored",
+            "url": "https://github.com/envoyproxy/envoy/blob/8eea3285d6bdb89f8ea34632cfe7ce1608a8f374/changelogs/1.39.0.yaml",
+            "revision": "8eea3285d6bdb89f8ea34632cfe7ce1608a8f374",
+            "contentDigest": "sha256:f12090e464fd177bd0f783ea9897d9947a5d42af368d1d865cdad55dcb311210",
+            "startLine": 19,
+            "endLine": 23
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Envoy 1.39.0, plan for enforce_rsa_key_usage false having no effect: Envoy then always enforces keyUsage in peer certificates, so check the certificates the UpstreamTlsContext messages use."
+    }
+  },
+  {
+    "project": "envoy",
+    "description": "The Envoy 1.40.0 changelog (read at the tag v1.40.0) says \"Removed the runtime guard ``envoy.reloadable_features.validate_upstream_headers`` and the legacy code path it guarded.\" The changelog does not say what Envoy does with a runtime entry for the removed key. The fact is declared by the caller from the selected runtime layers of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected runtime layers, so an entry applied outside the selection is not seen, and the changelog states no failure for a leftover entry. The other changes of Envoy 1.40.0, including the build-system changes and the removal of the other runtime guards listed there are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.envoy.runtime_validate_upstream_headers_declared",
+        "component": "pkg:github/envoyproxy/envoy",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the runtime layers of the proposed Envoy configuration, an entry for the key envoy.reloadable_features.validate_upstream_headers with any value. True when an entry is declared; false only when the selection is declared complete and no entry for the key is present."
+      }
+    ],
+    "rule": {
+      "id": "envoy.runtime-guard-validate-upstream-headers-removed.1-39-0-to-1-40-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/envoyproxy/envoy",
+        "from": "1.39.0",
+        "to": "1.40.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/envoyproxy/envoy",
+        "factId": "component.envoy.runtime_validate_upstream_headers_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "envoy-changelog-1-40-0-validate-upstream-headers-removed",
+            "url": "https://github.com/envoyproxy/envoy/blob/9e5580933739775e8bce696a57a2e1bc99368f23/changelogs/1.40.0.yaml",
+            "revision": "9e5580933739775e8bce696a57a2e1bc99368f23",
+            "contentDigest": "sha256:7d8686a7a33cb84c0bcb2815fa14ef7fad5da94e22206cd8133fa690a6b4c387",
+            "startLine": 2731,
+            "endLine": 2734
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Envoy 1.40.0, check and remove the runtime entry envoy.reloadable_features.validate_upstream_headers; the guard and its legacy code path have been removed."
+    }
+  },
+  {
+    "project": "envoy",
+    "description": "The Envoy 1.40.0 changelog (read at the tag v1.40.0) says \"Removed the runtime guard ``envoy.reloadable_features.oauth2_cleanup_cookies`` and the legacy code path it guarded.\" It adds that the OAuth2 filter now always removes the OAuth flow cookies from a request before it is forwarded upstream. The changelog does not say what Envoy does with a runtime entry for the removed key. The fact is declared by the caller from the selected runtime layers of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected runtime layers, so an entry applied outside the selection is not seen, and the changelog states no failure for a leftover entry. The other changes of Envoy 1.40.0, including the build-system changes and the removal of the other runtime guards listed there are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.envoy.runtime_oauth2_cleanup_cookies_declared",
+        "component": "pkg:github/envoyproxy/envoy",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the runtime layers of the proposed Envoy configuration, an entry for the key envoy.reloadable_features.oauth2_cleanup_cookies with any value. True when an entry is declared; false only when the selection is declared complete and no entry for the key is present."
+      }
+    ],
+    "rule": {
+      "id": "envoy.runtime-guard-oauth2-cleanup-cookies-removed.1-39-0-to-1-40-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/envoyproxy/envoy",
+        "from": "1.39.0",
+        "to": "1.40.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/envoyproxy/envoy",
+        "factId": "component.envoy.runtime_oauth2_cleanup_cookies_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "envoy-changelog-1-40-0-oauth2-cleanup-cookies-removed",
+            "url": "https://github.com/envoyproxy/envoy/blob/9e5580933739775e8bce696a57a2e1bc99368f23/changelogs/1.40.0.yaml",
+            "revision": "9e5580933739775e8bce696a57a2e1bc99368f23",
+            "contentDigest": "sha256:7d8686a7a33cb84c0bcb2815fa14ef7fad5da94e22206cd8133fa690a6b4c387",
+            "startLine": 2739,
+            "endLine": 2745
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Envoy 1.40.0, check and remove the runtime entry envoy.reloadable_features.oauth2_cleanup_cookies; the OAuth2 filter then always removes its flow cookies before forwarding upstream."
+    }
+  },
+  {
+    "project": "envoy",
+    "description": "The Envoy 1.40.0 changelog (read at the tag v1.40.0) says \"Removed runtime flag ``envoy.reloadable_features.reject_empty_trusted_ca_file`` and legacy code paths.\" The changelog does not say what Envoy does with a runtime entry for the removed key. The fact is declared by the caller from the selected runtime layers of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected runtime layers, so an entry applied outside the selection is not seen, and the changelog states no failure for a leftover entry. The other changes of Envoy 1.40.0, including the build-system changes and the removal of the other runtime guards listed there are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.envoy.runtime_reject_empty_trusted_ca_file_declared",
+        "component": "pkg:github/envoyproxy/envoy",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the runtime layers of the proposed Envoy configuration, an entry for the key envoy.reloadable_features.reject_empty_trusted_ca_file with any value. True when an entry is declared; false only when the selection is declared complete and no entry for the key is present."
+      }
+    ],
+    "rule": {
+      "id": "envoy.runtime-guard-reject-empty-trusted-ca-file-removed.1-39-0-to-1-40-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/envoyproxy/envoy",
+        "from": "1.39.0",
+        "to": "1.40.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/envoyproxy/envoy",
+        "factId": "component.envoy.runtime_reject_empty_trusted_ca_file_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "envoy-changelog-1-40-0-reject-empty-trusted-ca-file-removed",
+            "url": "https://github.com/envoyproxy/envoy/blob/9e5580933739775e8bce696a57a2e1bc99368f23/changelogs/1.40.0.yaml",
+            "revision": "9e5580933739775e8bce696a57a2e1bc99368f23",
+            "contentDigest": "sha256:7d8686a7a33cb84c0bcb2815fa14ef7fad5da94e22206cd8133fa690a6b4c387",
+            "startLine": 2798,
+            "endLine": 2801
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Envoy 1.40.0, check and remove the runtime entry envoy.reloadable_features.reject_empty_trusted_ca_file; the flag and its legacy code paths have been removed."
+    }
+  },
+  {
+    "project": "envoy",
+    "description": "The Envoy 1.40.0 changelog (read at the tag v1.40.0) says \"Removed the runtime guard ``envoy.reloadable_features.generic_proxy_codec_buffer_limit`` and the legacy code path it guarded.\" It adds that the generic proxy Dubbo, HTTP/1 and Kafka codecs now always fail decoding when the buffered data exceeds the connection buffer limit. The changelog does not say what Envoy does with a runtime entry for the removed key. The fact is declared by the caller from the selected runtime layers of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected runtime layers, so an entry applied outside the selection is not seen, and the changelog states no failure for a leftover entry. The other changes of Envoy 1.40.0, including the build-system changes and the removal of the other runtime guards listed there are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.envoy.runtime_generic_proxy_codec_buffer_limit_declared",
+        "component": "pkg:github/envoyproxy/envoy",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the runtime layers of the proposed Envoy configuration, an entry for the key envoy.reloadable_features.generic_proxy_codec_buffer_limit with any value. True when an entry is declared; false only when the selection is declared complete and no entry for the key is present."
+      }
+    ],
+    "rule": {
+      "id": "envoy.runtime-guard-generic-proxy-codec-buffer-limit-removed.1-39-0-to-1-40-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/envoyproxy/envoy",
+        "from": "1.39.0",
+        "to": "1.40.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/envoyproxy/envoy",
+        "factId": "component.envoy.runtime_generic_proxy_codec_buffer_limit_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "envoy-changelog-1-40-0-generic-proxy-codec-buffer-limit-removed",
+            "url": "https://github.com/envoyproxy/envoy/blob/9e5580933739775e8bce696a57a2e1bc99368f23/changelogs/1.40.0.yaml",
+            "revision": "9e5580933739775e8bce696a57a2e1bc99368f23",
+            "contentDigest": "sha256:7d8686a7a33cb84c0bcb2815fa14ef7fad5da94e22206cd8133fa690a6b4c387",
+            "startLine": 2720,
+            "endLine": 2724
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Envoy 1.40.0, check and remove the runtime entry envoy.reloadable_features.generic_proxy_codec_buffer_limit; the generic proxy codecs now always fail decoding past the connection buffer limit."
+    }
+  }
+]
