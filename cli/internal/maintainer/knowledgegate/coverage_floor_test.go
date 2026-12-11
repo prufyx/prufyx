@@ -5,9 +5,11 @@ package knowledgegate
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -308,7 +310,7 @@ func TestCoverageFloorShippedData(t *testing.T) {
 	}
 	t.Logf("decided pairs %d, CRD projects %d", report.Fleet.A+report.Fleet.B, report.CRDPublishedProjects)
 	r := &Report{}
-	r.coverageFloorCheck(Options{Layout: DefaultLayout(), Base: tree, Head: tree, Now: gateDate})
+	r.coverageFloorCheck(Options{Layout: DefaultLayout(), Base: tree, Head: tree, Now: gateDate(t)})
 	if len(r.Checks) != 1 || !r.Checks[0].OK {
 		t.Fatalf("%+v", r.Checks)
 	}
@@ -348,11 +350,110 @@ func shippedSlice(t *testing.T) Tree {
 	return tr
 }
 
-// gateDate is the fixed gate clock of the shipped-tree tests: after the capture
-// date of any addition the repository holds or these tests build, and after the
-// derivation date of every line attestation in the shipped data. Keep it before
-// the first expiry of the shipped rules.
-var gateDate = time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC)
+// gateDateMargin is larger than every offset the shipped-tree tests add to the
+// tree's clock: a re-derive moves it by 24h and the tests chain two of them,
+// the addition test adds one day, a future rule review is gate+48h.
+const gateDateMargin = 72 * time.Hour
+
+var (
+	gateDateOnce  sync.Once
+	gateDateValue time.Time
+	gateDateErr   error
+)
+
+// gateDate is the gate clock of the shipped-tree tests, derived from the
+// shipped tree and never a calendar constant: the tree's own evaluation clock
+// (its newest derivation, review or capture date) plus gateDateMargin, rounded
+// up to a day. So it is after the capture date and derivation date of every
+// line attestation of the shipped data and of every fixture these tests build
+// from it, and it must stay before the first expiry (validUntil) of the shipped
+// rules and before the 2027-01-01 dates of the future-dated fixtures (which
+// must remain after the clock and refused); both are asserted.
+func gateDate(t *testing.T) time.Time {
+	t.Helper()
+	gateDateOnce.Do(func() { gateDateValue, gateDateErr = computeGateDate() })
+	if gateDateErr != nil {
+		t.Fatal(gateDateErr)
+	}
+	return gateDateValue
+}
+
+// mustGateDate is gateDate for helpers without a *testing.T: a clock that
+// cannot be derived or is out of bounds stops the run with the same message.
+func mustGateDate() time.Time {
+	gateDateOnce.Do(func() { gateDateValue, gateDateErr = computeGateDate() })
+	if gateDateErr != nil {
+		panic(gateDateErr)
+	}
+	return gateDateValue
+}
+
+func computeGateDate() (time.Time, error) {
+	root, err := filepath.Abs(repoRoot)
+	if err != nil {
+		return time.Time{}, err
+	}
+	tree := Tree{Root: root}
+	clock, err := treeEvalClock(tree)
+	if err != nil {
+		return time.Time{}, err
+	}
+	gate := clock.UTC().Add(gateDateMargin).Truncate(24 * time.Hour)
+	if gate.Before(clock.UTC().Add(gateDateMargin)) {
+		gate = gate.Add(24 * time.Hour)
+	}
+	if !gate.Before(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)) {
+		return time.Time{}, fmt.Errorf("the derived gate clock %s is not before 2027-01-01, the date of the future-dated fixtures, which would no longer be after it", gate.Format(time.RFC3339))
+	}
+	var first time.Time
+	for _, rel := range []string{cncfRulesPath, commRulesPath} {
+		raw, err := tree.Read(rel, MaxFileBytes)
+		if err != nil {
+			return time.Time{}, err
+		}
+		var doc any
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			return time.Time{}, fmt.Errorf("%s: %w", rel, err)
+		}
+		if err := earliestValidUntil(doc, &first); err != nil {
+			return time.Time{}, fmt.Errorf("%s: %w", rel, err)
+		}
+	}
+	if !first.IsZero() && !gate.Before(first) {
+		return time.Time{}, fmt.Errorf("the derived gate clock %s is not before the first expiry of the shipped rules %s: renew the rules", gate.Format(time.RFC3339), first.Format(time.RFC3339))
+	}
+	return gate, nil
+}
+
+// earliestValidUntil walks a decoded rule pack and lowers *first to the
+// earliest validUntil it holds.
+func earliestValidUntil(v any, first *time.Time) error {
+	switch x := v.(type) {
+	case map[string]any:
+		for k, e := range x {
+			if s, ok := e.(string); ok && k == "validUntil" {
+				ts, err := time.Parse(time.RFC3339, s)
+				if err != nil {
+					return fmt.Errorf("validUntil %q: %w", s, err)
+				}
+				if first.IsZero() || ts.Before(*first) {
+					*first = ts.UTC()
+				}
+				continue
+			}
+			if err := earliestValidUntil(e, first); err != nil {
+				return err
+			}
+		}
+	case []any:
+		for _, e := range x {
+			if err := earliestValidUntil(e, first); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
 
 // shippedSliceWithAdditions is shippedSlice plus the repository's own
 // additions file and tag files, when it has them.
@@ -376,7 +477,7 @@ func shippedSliceWithAdditions(t *testing.T) Tree {
 
 func shippedFloorCheck(base, head Tree) Check {
 	r := &Report{}
-	r.coverageFloorCheck(Options{Layout: DefaultLayout(), Base: base, Head: head, Now: gateDate})
+	r.coverageFloorCheck(Options{Layout: DefaultLayout(), Base: base, Head: head, Now: mustGateDate()})
 	return r.Checks[0]
 }
 
@@ -500,7 +601,7 @@ func TestCoverageFloorAcceptsRederiveWithNewerDatesAtTheTreeClock(t *testing.T) 
 		t.Fatalf("a future-dated attestation is not refused: %+v", c)
 	}
 	// An unreadable attestation section fails closed.
-	if err := attestationsNotFuture(Tree{Root: t.TempDir()}, gateDate); err == nil {
+	if err := attestationsNotFuture(Tree{Root: t.TempDir()}, gateDate(t)); err == nil {
 		t.Fatal("a tree without a rule pack passed the attestation time bound")
 	}
 
@@ -648,7 +749,7 @@ func TestAttestationBoundFailsClosedAndCoversCommunity(t *testing.T) {
 	cm := readPack(t, tr, commRulesPath)
 	cm.fields["lineAttestations"] = raw
 	cm.write(t, tr, commRulesPath)
-	if err := attestationsNotFuture(tr, gateDate); err == nil || !strings.Contains(err.Error(), "after the gate's clock") {
+	if err := attestationsNotFuture(tr, gateDate(t)); err == nil || !strings.Contains(err.Error(), "after the gate's clock") {
 		t.Fatalf("a future community attestation was accepted: %v", err)
 	}
 	after, err := treeEvalClock(tr)
@@ -682,7 +783,7 @@ func TestRuleReviewBoundRefusesNewFutureReviewAndMovesClock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := ruleReviewsNotFuture(base, head, gateDate); err != nil {
+	if err := ruleReviewsNotFuture(base, head, gateDate(t)); err != nil {
 		t.Fatalf("the unchanged slice is refused: %v", err)
 	}
 	if err := ruleReviewsNotFuture(base, head, time.Time{}); err == nil || !strings.Contains(err.Error(), "no clock") {
@@ -692,7 +793,7 @@ func TestRuleReviewBoundRefusesNewFutureReviewAndMovesClock(t *testing.T) {
 	if err := ruleReviewsNotFuture(base, head, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatalf("a head without a new review was refused: %v", err)
 	}
-	future := gateDate.Add(48 * time.Hour).UTC().Format(time.RFC3339)
+	future := gateDate(t).Add(48 * time.Hour).UTC().Format(time.RFC3339)
 	setReview := func(value string) {
 		cn := readPack(t, head, cncfRulesPath)
 		if len(cn.entries) == 0 {
@@ -710,17 +811,17 @@ func TestRuleReviewBoundRefusesNewFutureReviewAndMovesClock(t *testing.T) {
 		cn.write(t, head, cncfRulesPath)
 	}
 	setReview(future)
-	if err := ruleReviewsNotFuture(base, head, gateDate); err == nil || !strings.Contains(err.Error(), "after the gate's clock") {
+	if err := ruleReviewsNotFuture(base, head, gateDate(t)); err == nil || !strings.Contains(err.Error(), "after the gate's clock") {
 		t.Fatalf("a new future rule review was accepted: %v", err)
 	}
 	// The floor check of the gate carries the bound.
 	wired := &Report{}
-	wired.coverageFloorCheck(Options{Layout: DefaultLayout(), Base: base, Head: head, Now: gateDate})
+	wired.coverageFloorCheck(Options{Layout: DefaultLayout(), Base: base, Head: head, Now: gateDate(t)})
 	if c := wired.Checks[0]; c.OK || !strings.Contains(c.Detail, "rule review is dated") {
 		t.Fatalf("the coverage floor accepted a new future rule review: %+v", c)
 	}
 	// The same future review already in the base is not a new one.
-	if err := ruleReviewsNotFuture(head, head, gateDate); err != nil {
+	if err := ruleReviewsNotFuture(head, head, gateDate(t)); err != nil {
 		t.Fatalf("a review already in the base was refused: %v", err)
 	}
 	after, err := treeEvalClock(head)
@@ -728,7 +829,7 @@ func TestRuleReviewBoundRefusesNewFutureReviewAndMovesClock(t *testing.T) {
 		t.Fatalf("a rule review did not move the clock: %v -> %v %v", before, after, err)
 	}
 	setReview("not a time")
-	if err := ruleReviewsNotFuture(base, head, gateDate); err == nil {
+	if err := ruleReviewsNotFuture(base, head, gateDate(t)); err == nil {
 		t.Fatal("an unreadable rule review time was accepted")
 	}
 	if _, err := treeEvalClock(head); err == nil {

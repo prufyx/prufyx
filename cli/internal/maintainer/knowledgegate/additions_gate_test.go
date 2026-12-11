@@ -236,8 +236,8 @@ func TestAdditionsMoveTheClockAndAddProjects(t *testing.T) {
 	// The addition is captured the day after the shipped clock, so the test
 	// does not depend on the calendar date of the shipped data.
 	addDate := before.UTC().AddDate(0, 0, 1).Format("2006-01-02")
-	if day, _ := time.Parse("2006-01-02", addDate); day.After(gateDate) {
-		t.Fatalf("shipped clock %v leaves no day before the gate date %v for an addition: move gateDate", before, gateDate)
+	if day, _ := time.Parse("2006-01-02", addDate); day.After(gateDate(t)) {
+		t.Fatalf("shipped clock %v leaves no day before the gate date %v for an addition", before, gateDate(t))
 	}
 	putAdditions(t, head, addDate, "zz-new")
 	r, _, after, err := coverageReportOf(head, defaultTablePath)
@@ -373,7 +373,7 @@ func TestCoverageFloorOnShippedTreeWithItsAdditions(t *testing.T) {
 	if c := shippedFloorCheck(tree, tree); !c.OK {
 		t.Fatalf("the shipped data with its additions is refused: %s", c.Detail)
 	}
-	if err := additionsNotFuture(tree, gateDate); err != nil {
+	if err := additionsNotFuture(tree, gateDate(t)); err != nil {
 		t.Fatal(err)
 	}
 }
