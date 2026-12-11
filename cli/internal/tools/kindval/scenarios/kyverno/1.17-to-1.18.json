@@ -1,0 +1,110 @@
+{
+  "schema": "prufyx.io/kind-val-claims/v4",
+  "claims": [
+    {
+      "id": "kyverno.hop.1.17-to-1.18.chart-defaults",
+      "kind": "addon-hop",
+      "subject": {
+        "project": "kyverno",
+        "repo": "github.com/kyverno/kyverno",
+        "component": "pkg:github/kyverno/kyverno",
+        "profile": "chart-defaults",
+        "from": {
+          "chart": {
+            "repository": "https://kyverno.github.io/kyverno",
+            "name": "kyverno",
+            "version": "3.7.2",
+            "sha256": "sha256:bc35fc5752f52a7f6cd1e30156156f5707d8484285906aabf01e91ea3704ee48"
+          },
+          "appVersion": "v1.17.2"
+        },
+        "to": {
+          "chart": {
+            "repository": "https://kyverno.github.io/kyverno",
+            "name": "kyverno",
+            "version": "3.8.2",
+            "sha256": "sha256:f4fc787cf1d6781eefb9e9b45837edcddcfae984c872888289914e97207cc5de"
+          },
+          "appVersion": "v1.18.2"
+        },
+        "release": "kyverno",
+        "namespace": "hop",
+        "timeoutSeconds": 600,
+        "values": {},
+        "seed": [
+          {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {
+              "name": "hop-seed",
+              "labels": {
+                "app": "hop-probe"
+              }
+            }
+          },
+          {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {
+              "name": "hop-seed-after",
+              "labels": {
+                "app": "hop-probe"
+              }
+            },
+            "after": true
+          }
+        ],
+        "probes": [
+          {
+            "probe": "condition",
+            "when": "from",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "kyverno-admission-controller",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          },
+          {
+            "probe": "condition",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "kyverno-admission-controller",
+            "condition": {
+              "type": "Available",
+              "status": "True",
+              "timeoutSeconds": 300
+            }
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "v1",
+            "kind": "Service",
+            "name": "kyverno-svc"
+          },
+          {
+            "probe": "writable",
+            "when": "from",
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "name": "hop-seed"
+          },
+          {
+            "probe": "readable",
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "name": "hop-seed-after"
+          }
+        ]
+      },
+      "expect": "ready",
+      "evidence": {
+        "line": "1.32",
+        "source": "public chart repository index",
+        "objectNames": "from the chart naming helpers with release name = chart name; not confirmed by a render"
+      }
+    }
+  ]
+}
