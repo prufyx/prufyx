@@ -1,0 +1,232 @@
+[
+  {
+    "project": "velero",
+    "description": "The Velero 1.14 changelog, under Breaking changes, says \"CSI plugin has been merged into velero repo in v1.14 release.  It will be installed by default as an internal plugin, and should not be installed via\" the plugins parameter of the install command. The fact is declared by the caller from the Velero install options or server Deployment of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared plugin list, and the changelog says the plugin should not be installed that way and states no failure. The other changes of Velero 1.14, the other plugins and what Velero does with a duplicate CSI plugin are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision 6adcf06b (tag v1.18.0); the 1.14 section may have been edited after 1.14.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.velero.install_plugins_lists_csi_plugin",
+        "component": "pkg:github/velero-io/velero",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Velero install options or server Deployment of the proposed configuration, that the separate CSI plugin is still listed among the plugins to install. True when it is; false only when the selection is declared complete and the CSI plugin is not listed."
+      }
+    ],
+    "rule": {
+      "id": "velero.csi-plugin-merged-into-server.1-13-0-to-1-14-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/velero-io/velero",
+        "from": "1.13.0",
+        "to": "1.14.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/velero-io/velero",
+        "factId": "component.velero.install_plugins_lists_csi_plugin",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "velero-changelog-1-14-csi-plugin-merged",
+            "url": "https://github.com/velero-io/velero/blob/6adcf06b5b0e6fb93998d3e101e2cbdc134fa3c3/changelogs/CHANGELOG-1.14.md",
+            "revision": "6adcf06b5b0e6fb93998d3e101e2cbdc134fa3c3",
+            "contentDigest": "sha256:eb67aa6f459d642b490f76853a42fd9a0af4fe1c068557258f048d9dc2800ebd",
+            "startLine": 38,
+            "endLine": 38
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading Velero to 1.14.0, drop the separate CSI plugin from the plugins to install; the changelog says CSI support is now an internal plugin."
+    }
+  },
+  {
+    "project": "velero",
+    "description": "The Velero 1.14 changelog, under Breaking changes, says \"The default resource requests and limitations for node agent are removed in v1.14, to make the node agent pods have the QoS class of \"BestEffort\"\". The fact is declared by the caller from the node agent DaemonSet of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared DaemonSet, a node agent installed by other means is not seen, and the changelog states no failure. The other changes of Velero 1.14, the resources a node agent needs, and how Kubernetes treats a BestEffort pod under node pressure are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision 6adcf06b (tag v1.18.0); the 1.14 section may have been edited after 1.14.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.velero.node_agent_sets_no_explicit_resources",
+        "component": "pkg:github/velero-io/velero",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the node agent DaemonSet of the proposed configuration, that it sets no explicit resource requests or limits and so depends on defaults. True when none is set; false only when the DaemonSet is declared complete and sets at least one."
+      }
+    ],
+    "rule": {
+      "id": "velero.node-agent-default-resources-removed.1-13-0-to-1-14-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/velero-io/velero",
+        "from": "1.13.0",
+        "to": "1.14.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/velero-io/velero",
+        "factId": "component.velero.node_agent_sets_no_explicit_resources",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "velero-changelog-1-14-node-agent-default-resources",
+            "url": "https://github.com/velero-io/velero/blob/6adcf06b5b0e6fb93998d3e101e2cbdc134fa3c3/changelogs/CHANGELOG-1.14.md",
+            "revision": "6adcf06b5b0e6fb93998d3e101e2cbdc134fa3c3",
+            "contentDigest": "sha256:eb67aa6f459d642b490f76853a42fd9a0af4fe1c068557258f048d9dc2800ebd",
+            "startLine": 39,
+            "endLine": 39
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading Velero to 1.14.0, set explicit resource requests and limits on the node agent if it needs a QoS class above BestEffort; the changelog removes the defaults."
+    }
+  },
+  {
+    "project": "velero",
+    "description": "The Velero 1.15 changelog, under Limitations/Known issues, says \"if a volume is mounted as read-only in SELinux environments, the read privilege is not granted to any user, as a result, the data mover backup will fail\". The fact is declared by the caller from the node and data movement configuration of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared configuration and does not read whether the backup PVC option that runs the backup pod as a super privileged container is enabled. The other changes of Velero 1.15, the option the changelog adds to the backup PVC configuration, pod security admission settings and file system backup are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision 6adcf06b (tag v1.18.0); the 1.15 section may have been edited after 1.15.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.velero.read_only_backup_pvc_on_selinux_declared",
+        "component": "pkg:github/velero-io/velero",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the node and data movement configuration of the proposed configuration, that data mover backup pods run on SELinux-enforcing nodes with the backup PVC mounted read-only. True when both hold; false only when the selection is declared complete and at least one does not."
+      }
+    ],
+    "rule": {
+      "id": "velero.backup-pvc-read-only-selinux.1-14-0-to-1-15-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/velero-io/velero",
+        "from": "1.14.0",
+        "to": "1.15.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/velero-io/velero",
+        "factId": "component.velero.read_only_backup_pvc_on_selinux_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "velero-changelog-1-15-read-only-backup-pvc-selinux",
+            "url": "https://github.com/velero-io/velero/blob/6adcf06b5b0e6fb93998d3e101e2cbdc134fa3c3/changelogs/CHANGELOG-1.15.md",
+            "revision": "6adcf06b5b0e6fb93998d3e101e2cbdc134fa3c3",
+            "contentDigest": "sha256:ca7bbab833ca341a1d52ea53bf42196ff18ab78b4cbfb02a7b101bc6610e4d63",
+            "startLine": 62,
+            "endLine": 64
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading Velero to 1.15.0, check data mover backups on SELinux nodes with a read-only backup PVC; the changelog says they fail unless the backup PVC option it adds is enabled."
+    }
+  },
+  {
+    "project": "velero",
+    "description": "The Velero 1.17 changelog, under Breaking changes, says backup of fs-backup under the Restic path is removed in v1.17, so \"`--uploader-type=restic` is not a valid installation configuration anymore\". The fact is declared by the caller from the Velero install options or server Deployment arguments of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared uploader type, so an installation configured by other means is not seen. Restores from backups made under the Restic path, which the changelog says remain possible until v1.19, and the other changes of Velero 1.17 are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision 6adcf06b (tag v1.18.0); the 1.17 section may have been edited after 1.17.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.velero.uploader_type_restic_declared",
+        "component": "pkg:github/velero-io/velero",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Velero install options or server Deployment arguments of the proposed configuration, that the uploader type is restic. True when it is; false only when the selection is declared complete and the uploader type is not restic."
+      }
+    ],
+    "rule": {
+      "id": "velero.restic-uploader-type-removed.1-16-0-to-1-17-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/velero-io/velero",
+        "from": "1.16.0",
+        "to": "1.17.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/velero-io/velero",
+        "factId": "component.velero.uploader_type_restic_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "velero-changelog-1-17-restic-uploader-removed",
+            "url": "https://github.com/velero-io/velero/blob/6adcf06b5b0e6fb93998d3e101e2cbdc134fa3c3/changelogs/CHANGELOG-1.17.md",
+            "revision": "6adcf06b5b0e6fb93998d3e101e2cbdc134fa3c3",
+            "contentDigest": "sha256:bef059428b6ab85b2db8300b73e22677120576e240959899a2074eb025450262",
+            "startLine": 60,
+            "endLine": 61
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading Velero to 1.17.0, change the uploader type from restic to kopia; the changelog says restic is not a valid installation configuration anymore."
+    }
+  },
+  {
+    "project": "velero",
+    "description": "The Velero 1.17 changelog, under Breaking changes, says the repository maintenance job configurations moved to the repository maintenance job configMap and \"in v1.17 below Velero sever parameters are removed\": --keep-latest-maintenance-jobs, --maintenance-job-cpu-request, --maintenance-job-mem-request, --maintenance-job-cpu-limit and --maintenance-job-mem-limit. The fact is declared by the caller from the Velero server Deployment arguments of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared arguments, and the changelog states no failure and does not say how the server reacts to a removed parameter. The contents of the repository maintenance job configMap, the other changes of Velero 1.17 and the other server parameters are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision 6adcf06b (tag v1.18.0); the 1.17 section may have been edited after 1.17.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.velero.removed_maintenance_job_flag_set",
+        "component": "pkg:github/velero-io/velero",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Velero server Deployment arguments of the proposed configuration, that at least one of --keep-latest-maintenance-jobs, --maintenance-job-cpu-request, --maintenance-job-mem-request, --maintenance-job-cpu-limit or --maintenance-job-mem-limit is set. True when any is; false only when the arguments are declared complete and none is set."
+      }
+    ],
+    "rule": {
+      "id": "velero.maintenance-job-server-flags-removed.1-16-0-to-1-17-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/velero-io/velero",
+        "from": "1.16.0",
+        "to": "1.17.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/velero-io/velero",
+        "factId": "component.velero.removed_maintenance_job_flag_set",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "velero-changelog-1-17-maintenance-job-flags-removed",
+            "url": "https://github.com/velero-io/velero/blob/6adcf06b5b0e6fb93998d3e101e2cbdc134fa3c3/changelogs/CHANGELOG-1.17.md",
+            "revision": "6adcf06b5b0e6fb93998d3e101e2cbdc134fa3c3",
+            "contentDigest": "sha256:bef059428b6ab85b2db8300b73e22677120576e240959899a2074eb025450262",
+            "startLine": 63,
+            "endLine": 69
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading Velero to 1.17.0, move the maintenance job settings from server parameters to the repository maintenance job configMap; the five server parameters are removed."
+    }
+  }
+]

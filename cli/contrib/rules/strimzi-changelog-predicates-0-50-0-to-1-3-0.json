@@ -1,0 +1,508 @@
+[
+  {
+    "project": "strimzi",
+    "description": "The Strimzi changelog for 0.51.0 says \"Add support for Kafka 4.2.0 and remove support for Kafka 4.0.0 and 4.0.1\". The fact is declared by the caller from the Kafka resources of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared Kafka versions, and the changelog states no failure for a cluster left at a removed version. The other changes of Strimzi 0.51.0, the Kafka versions it still supports and the order in which Kafka and the operator are upgraded are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision 0d138c48 (tag 1.3.0); the 0.51.0 section may have been edited after 0.51.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.strimzi.kafka_4_0_version_declared",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Kafka resources of the proposed configuration, that a Kafka cluster is configured with Kafka version 4.0.0 or 4.0.1. True when at least one is; false only when the selection of Kafka resources is declared complete and none is."
+      }
+    ],
+    "rule": {
+      "id": "strimzi.kafka-4-0-support-removed.0-50-0-to-0-51-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "from": "0.50.0",
+        "to": "0.51.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "factId": "component.strimzi.kafka_4_0_version_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "strimzi-changelog-0-51-0-kafka-4-0-support-removed",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/0d138c48b936d07cfb4715a27fda2948cdee0fe5/CHANGELOG.md",
+            "revision": "0d138c48b936d07cfb4715a27fda2948cdee0fe5",
+            "contentDigest": "sha256:ddf1de2e297b83d558604f7cb2777c7469a20525cf416d8ca4442bd9c61509c9",
+            "startLine": 121,
+            "endLine": 121
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Check any Kafka cluster declared at version 4.0.0 or 4.0.1 before relying on the upgrade to Strimzi 0.51.0; the changelog removes support for those versions."
+    }
+  },
+  {
+    "project": "strimzi",
+    "description": "The Strimzi changelog for 0.51.0 says that from 0.51 on Strimzi supports only Kubernetes 1.30 and newer, and \"Kubernetes 1.27, 1.28, and 1.29 are not supported anymore.\" The fact is declared by the caller from the declared version of the target Kubernetes cluster; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared Kubernetes minor version, and the changelog is a support statement that states no failure. The other changes of Strimzi 0.51.0 and the behavior of the operator on an unsupported Kubernetes version are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision 0d138c48 (tag 1.3.0); the 0.51.0 section may have been edited after 0.51.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.strimzi.kubernetes_1_27_to_1_29_declared",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares that the Kubernetes cluster that will run the proposed Strimzi operator is on minor version 1.27, 1.28 or 1.29. True when it is; false only when the declared Kubernetes version of the target cluster is a different minor version."
+      }
+    ],
+    "rule": {
+      "id": "strimzi.kubernetes-1-27-to-1-29-unsupported.0-50-0-to-0-51-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "from": "0.50.0",
+        "to": "0.51.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "factId": "component.strimzi.kubernetes_1_27_to_1_29_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "strimzi-changelog-0-51-0-kubernetes-1-30-minimum",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/0d138c48b936d07cfb4715a27fda2948cdee0fe5/CHANGELOG.md",
+            "revision": "0d138c48b936d07cfb4715a27fda2948cdee0fe5",
+            "contentDigest": "sha256:ddf1de2e297b83d558604f7cb2777c7469a20525cf416d8ca4442bd9c61509c9",
+            "startLine": 129,
+            "endLine": 130
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading Strimzi to 0.51.0, move the target cluster to Kubernetes 1.30 or newer; the changelog no longer supports 1.27, 1.28 and 1.29."
+    }
+  },
+  {
+    "project": "strimzi",
+    "description": "The Strimzi changelog for 1.0.0 says the standalone Topic Operator now reads certificates directly from the Kubernetes Secrets in PEM format, and that the STRIMZI_TLS_ENABLED, STRIMZI_TLS_AUTH_ENABLED, STRIMZI_PUBLIC_CA, STRIMZI_TRUSTSTORE_LOCATION, STRIMZI_TRUSTSTORE_PASSWORD, STRIMZI_KEYSTORE_LOCATION and STRIMZI_KEYSTORE_PASSWORD \"environment variables are not used anymore and will be ignored if set\". The fact is declared by the caller from the standalone Topic Operator Deployment of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared Deployment, so a Topic Operator configured by other means is not seen, and the changelog states no failure, only that the variables are ignored. The replacement variables and RBAC rights the changelog names, the Topic Operator embedded in the Entity Operator, and the other changes of Strimzi 1.0.0 are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision 0d138c48 (tag 1.3.0); the 1.0.0 section may have been edited after 1.0.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.strimzi.topic_operator_removed_tls_env_set",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the standalone Topic Operator Deployment of the proposed configuration, that at least one of the environment variables STRIMZI_TLS_ENABLED, STRIMZI_TLS_AUTH_ENABLED, STRIMZI_PUBLIC_CA, STRIMZI_TRUSTSTORE_LOCATION, STRIMZI_TRUSTSTORE_PASSWORD, STRIMZI_KEYSTORE_LOCATION or STRIMZI_KEYSTORE_PASSWORD is set. True when any is; false only when the Deployment is declared complete and none is set."
+      }
+    ],
+    "rule": {
+      "id": "strimzi.topic-operator-tls-env-vars-ignored.0-51-0-to-1-0-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "from": "0.51.0",
+        "to": "1.0.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "factId": "component.strimzi.topic_operator_removed_tls_env_set",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "strimzi-changelog-1-0-0-topic-operator-tls-env",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/0d138c48b936d07cfb4715a27fda2948cdee0fe5/CHANGELOG.md",
+            "revision": "0d138c48b936d07cfb4715a27fda2948cdee0fe5",
+            "contentDigest": "sha256:ddf1de2e297b83d558604f7cb2777c7469a20525cf416d8ca4442bd9c61509c9",
+            "startLine": 110,
+            "endLine": 117
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading Strimzi to 1.0.0, replace the removed Topic Operator TLS variables with the PEM-based variables the changelog names; the removed ones are ignored if set."
+    }
+  },
+  {
+    "project": "strimzi",
+    "description": "The Strimzi changelog for 1.0.0 says \"Open Policy Agent (OPA) authorizer plugin is not bundled as part of the Strimzi Container images anymore\", and that to keep using it the plugin has to be added through a custom Kafka container image or additional volumes. The fact is declared by the caller from the Kafka resources of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared authorizer, so an OPA plugin already added by a custom image or volume is not seen, and the changelog states no failure. The way a custom plugin is added, the custom authorization type the changelog names, and the other changes of Strimzi 1.0.0 are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision 0d138c48 (tag 1.3.0); the 1.0.0 section may have been edited after 1.0.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.strimzi.kafka_opa_authorizer_declared",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Kafka resources of the proposed configuration, that a Kafka cluster is configured to use the Open Policy Agent (OPA) authorizer. True when at least one is; false only when the selection of Kafka resources is declared complete and none is."
+      }
+    ],
+    "rule": {
+      "id": "strimzi.opa-authorizer-not-bundled.0-51-0-to-1-0-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "from": "0.51.0",
+        "to": "1.0.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "factId": "component.strimzi.kafka_opa_authorizer_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "strimzi-changelog-1-0-0-opa-authorizer-not-bundled",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/0d138c48b936d07cfb4715a27fda2948cdee0fe5/CHANGELOG.md",
+            "revision": "0d138c48b936d07cfb4715a27fda2948cdee0fe5",
+            "contentDigest": "sha256:ddf1de2e297b83d558604f7cb2777c7469a20525cf416d8ca4442bd9c61509c9",
+            "startLine": 102,
+            "endLine": 104
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading Strimzi to 1.0.0, add the OPA authorizer as a custom plugin as the changelog describes, or use another authorizer; the plugin is no longer bundled in the images."
+    }
+  },
+  {
+    "project": "strimzi",
+    "description": "The Strimzi changelog for 1.0.0, on the HTTP bridge update, says the \"`/metrics` endpoint is no longer available on the regular HTTP interface (port 8080 by default)\", that it is now on the management interface 8081, and that monitoring configurations should be updated \"to avoid metrics collection failures\". The fact is declared by the caller from the monitoring configuration of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared scrape configuration, so a scrape defined outside the selection is not seen. Whether Kafka Bridge is deployed, the other changes of the HTTP bridge 1.0.0 and the other changes of Strimzi 1.0.0 are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision 0d138c48 (tag 1.3.0); the 1.0.0 section may have been edited after 1.0.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.strimzi.bridge_metrics_scraped_on_http_port",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the monitoring configuration of the proposed configuration, that Kafka Bridge metrics are scraped on the regular HTTP port (8080 by default) rather than on the management port 8081. True when they are; false only when the monitoring selection is declared complete and no scrape targets the regular HTTP port."
+      }
+    ],
+    "rule": {
+      "id": "strimzi.bridge-metrics-port-moved.0-51-0-to-1-0-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "from": "0.51.0",
+        "to": "1.0.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "factId": "component.strimzi.bridge_metrics_scraped_on_http_port",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "strimzi-changelog-1-0-0-bridge-metrics-port",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/0d138c48b936d07cfb4715a27fda2948cdee0fe5/CHANGELOG.md",
+            "revision": "0d138c48b936d07cfb4715a27fda2948cdee0fe5",
+            "contentDigest": "sha256:ddf1de2e297b83d558604f7cb2777c7469a20525cf416d8ca4442bd9c61509c9",
+            "startLine": 108,
+            "endLine": 109
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading Strimzi to 1.0.0, point Kafka Bridge metrics scraping at the management port 8081; /metrics is no longer on the regular HTTP port."
+    }
+  },
+  {
+    "project": "strimzi",
+    "description": "The Strimzi changelog for 1.1.0 lists \"Remove support for Kafka 4.1.x\". The fact is declared by the caller from the Kafka resources of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared Kafka versions, and the changelog states no failure for a cluster left at a removed version. The other changes of Strimzi 1.1.0, the Kafka versions it supports and the order in which Kafka and the operator are upgraded are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision 0d138c48 (tag 1.3.0); the 1.1.0 section may have been edited after 1.1.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.strimzi.kafka_4_1_version_declared",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Kafka resources of the proposed configuration, that a Kafka cluster is configured with a Kafka 4.1.x version. True when at least one is; false only when the selection of Kafka resources is declared complete and none is."
+      }
+    ],
+    "rule": {
+      "id": "strimzi.kafka-4-1-support-removed.1-0-0-to-1-1-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "from": "1.0.0",
+        "to": "1.1.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "factId": "component.strimzi.kafka_4_1_version_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "strimzi-changelog-1-1-0-kafka-4-1-support-removed",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/0d138c48b936d07cfb4715a27fda2948cdee0fe5/CHANGELOG.md",
+            "revision": "0d138c48b936d07cfb4715a27fda2948cdee0fe5",
+            "contentDigest": "sha256:ddf1de2e297b83d558604f7cb2777c7469a20525cf416d8ca4442bd9c61509c9",
+            "startLine": 47,
+            "endLine": 47
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Check any Kafka 4.1.x cluster before relying on the upgrade to Strimzi 1.1.0; the changelog removes support for Kafka 4.1.x."
+    }
+  },
+  {
+    "project": "strimzi",
+    "description": "The Strimzi changelog for 1.1.0 says \"The entity-operator healthcheck port names have been renamed from `healthcheck` to `healthcheck-to` (topic-operator) and `healthcheck-uo` (user-operator)\", and that references in custom PodMonitor, ServiceMonitor, NetworkPolicy or similar resources need to be updated. The fact is declared by the caller from the custom monitoring and network resources of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared resources, so a reference defined outside the selection is not seen, and the changelog states no failure and does not say what a stale reference does. The other changes of Strimzi 1.1.0 and the behavior of a resource that still names the old port are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision 0d138c48 (tag 1.3.0); the 1.1.0 section may have been edited after 1.1.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.strimzi.resources_reference_old_healthcheck_port_name",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the custom PodMonitor, ServiceMonitor, NetworkPolicy or similar resources of the proposed configuration, that at least one references the Entity Operator port name healthcheck. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "strimzi.entity-operator-healthcheck-port-names.1-0-0-to-1-1-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "from": "1.0.0",
+        "to": "1.1.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "factId": "component.strimzi.resources_reference_old_healthcheck_port_name",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "strimzi-changelog-1-1-0-entity-operator-port-names",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/0d138c48b936d07cfb4715a27fda2948cdee0fe5/CHANGELOG.md",
+            "revision": "0d138c48b936d07cfb4715a27fda2948cdee0fe5",
+            "contentDigest": "sha256:ddf1de2e297b83d558604f7cb2777c7469a20525cf416d8ca4442bd9c61509c9",
+            "startLine": 62,
+            "endLine": 62
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading Strimzi to 1.1.0, update custom PodMonitor, ServiceMonitor and NetworkPolicy resources that name the port healthcheck to the renamed Entity Operator ports."
+    }
+  },
+  {
+    "project": "strimzi",
+    "description": "The Strimzi changelog for 1.2.0 says \"The `ServerSideApplyPhase1` feature gate moves to GA stage and is permanently enabled without the possibility to disable it.\" The fact is declared by the caller from the Cluster Operator feature gates configuration of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared feature gates, and the changelog states no failure for a configuration that still disables the gate. The other changes of Strimzi 1.2.0 and what the operator does with a feature gates entry for a gate that is now permanent are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision 0d138c48 (tag 1.3.0); the 1.2.0 section may have been edited after 1.2.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.strimzi.feature_gate_disables_server_side_apply_phase1",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Cluster Operator feature gates configuration of the proposed configuration, that the ServerSideApplyPhase1 feature gate is disabled. True when it is; false only when the configuration is declared complete and the gate is not disabled."
+      }
+    ],
+    "rule": {
+      "id": "strimzi.server-side-apply-phase1-not-disableable.1-1-0-to-1-2-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "from": "1.1.0",
+        "to": "1.2.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "factId": "component.strimzi.feature_gate_disables_server_side_apply_phase1",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "strimzi-changelog-1-2-0-server-side-apply-phase1-ga",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/0d138c48b936d07cfb4715a27fda2948cdee0fe5/CHANGELOG.md",
+            "revision": "0d138c48b936d07cfb4715a27fda2948cdee0fe5",
+            "contentDigest": "sha256:ddf1de2e297b83d558604f7cb2777c7469a20525cf416d8ca4442bd9c61509c9",
+            "startLine": 30,
+            "endLine": 30
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading Strimzi to 1.2.0, remove the entry that disables the ServerSideApplyPhase1 feature gate from the Cluster Operator configuration; the gate is permanently enabled."
+    }
+  },
+  {
+    "project": "strimzi",
+    "description": "The Strimzi changelog for 1.2.0 lists \"Removed deprecated resource state metrics - the KSM (kube-state-metrics) should be used instead.\" The fact is declared by the caller from the dashboards, alert rules and scrape configuration of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared monitoring selection, the changelog does not name the removed metrics, and it states no failure. Which metrics were removed, the other changes of Strimzi 1.2.0 and the metrics of the Kafka resources themselves are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision 0d138c48 (tag 1.3.0); the 1.2.0 section may have been edited after 1.2.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.strimzi.monitoring_uses_operator_resource_state_metrics",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the dashboards, alert rules and scrape configuration of the proposed configuration, that they read resource state metrics. True when they do; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "strimzi.resource-state-metrics-removed.1-1-0-to-1-2-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "from": "1.1.0",
+        "to": "1.2.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "factId": "component.strimzi.monitoring_uses_operator_resource_state_metrics",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "strimzi-changelog-1-2-0-resource-state-metrics-removed",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/0d138c48b936d07cfb4715a27fda2948cdee0fe5/CHANGELOG.md",
+            "revision": "0d138c48b936d07cfb4715a27fda2948cdee0fe5",
+            "contentDigest": "sha256:ddf1de2e297b83d558604f7cb2777c7469a20525cf416d8ca4442bd9c61509c9",
+            "startLine": 34,
+            "endLine": 34
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading Strimzi to 1.2.0, move dashboards and alerts that read the operators' resource state metrics to kube-state-metrics, as the changelog directs."
+    }
+  },
+  {
+    "project": "strimzi",
+    "description": "The Strimzi changelog for 1.3.0 says that from 1.3.0 on Strimzi supports only Kubernetes 1.32 and newer, and \"Kubernetes 1.30 and 1.31 are not supported anymore.\" The fact is declared by the caller from the declared version of the target Kubernetes cluster; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared Kubernetes minor version, and the changelog is a support statement that states no failure. The other changes of Strimzi 1.3.0 and the behavior of the operator on an unsupported Kubernetes version are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at revision 0d138c48 (tag 1.3.0).",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.strimzi.kubernetes_1_30_or_1_31_declared",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares that the Kubernetes cluster that will run the proposed Strimzi operator is on minor version 1.30 or 1.31. True when it is; false only when the declared Kubernetes version of the target cluster is a different minor version."
+      }
+    ],
+    "rule": {
+      "id": "strimzi.kubernetes-1-30-1-31-unsupported.1-2-0-to-1-3-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "from": "1.2.0",
+        "to": "1.3.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "factId": "component.strimzi.kubernetes_1_30_or_1_31_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "strimzi-changelog-1-3-0-kubernetes-1-32-minimum",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/0d138c48b936d07cfb4715a27fda2948cdee0fe5/CHANGELOG.md",
+            "revision": "0d138c48b936d07cfb4715a27fda2948cdee0fe5",
+            "contentDigest": "sha256:ddf1de2e297b83d558604f7cb2777c7469a20525cf416d8ca4442bd9c61509c9",
+            "startLine": 19,
+            "endLine": 20
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading Strimzi to 1.3.0, move the target cluster to Kubernetes 1.32 or newer; the changelog no longer supports 1.30 and 1.31."
+    }
+  },
+  {
+    "project": "strimzi",
+    "description": "The Strimzi changelog for 1.3.0 says \"The `UseConnectBuildWithBuildah` feature gate moves to GA stage, is enabled by default without option to be disabled\". The fact is declared by the caller from the Cluster Operator feature gates configuration of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared feature gates, and the changelog states no failure for a configuration that still disables the gate. The other changes of Strimzi 1.3.0, the Kafka Connect build itself and what the operator does with a feature gates entry for a gate that is now permanent are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at revision 0d138c48 (tag 1.3.0).",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.strimzi.feature_gate_disables_connect_build_with_buildah",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Cluster Operator feature gates configuration of the proposed configuration, that the UseConnectBuildWithBuildah feature gate is disabled. True when it is; false only when the configuration is declared complete and the gate is not disabled."
+      }
+    ],
+    "rule": {
+      "id": "strimzi.connect-build-buildah-not-disableable.1-2-0-to-1-3-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "from": "1.2.0",
+        "to": "1.3.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "factId": "component.strimzi.feature_gate_disables_connect_build_with_buildah",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "strimzi-changelog-1-3-0-connect-build-buildah-ga",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/0d138c48b936d07cfb4715a27fda2948cdee0fe5/CHANGELOG.md",
+            "revision": "0d138c48b936d07cfb4715a27fda2948cdee0fe5",
+            "contentDigest": "sha256:ddf1de2e297b83d558604f7cb2777c7469a20525cf416d8ca4442bd9c61509c9",
+            "startLine": 9,
+            "endLine": 9
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading Strimzi to 1.3.0, remove the entry that disables the UseConnectBuildWithBuildah feature gate from the Cluster Operator configuration; the gate can no longer be disabled."
+    }
+  }
+]
