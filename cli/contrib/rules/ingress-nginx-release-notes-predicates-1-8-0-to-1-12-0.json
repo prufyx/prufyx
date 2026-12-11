@@ -1,0 +1,526 @@
+[
+  {
+    "project": "ingress-nginx",
+    "description": "The ingress-nginx 1.9.0 changelog lists \"Deprecate and remove AJP support (#10158)\". The changelog line names no error and no replacement. The fact is declared by the caller from the selected manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected Ingress manifests, so an Ingress applied outside the selection is not seen, and it does not read how the controller treats such an Ingress. The other changes of ingress-nginx 1.9.0, other backend protocols and the deprecation of AJP before 1.9.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.ingress_nginx.ajp_backend_protocol_used",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Ingress manifests of the proposed configuration, that an Ingress sets the annotation nginx.ingress.kubernetes.io/backend-protocol to AJP. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "ingress-nginx.ajp-backend-protocol-removed.1-8-0-to-1-9-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "from": "1.8.0",
+        "to": "1.9.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "factId": "component.ingress_nginx.ajp_backend_protocol_used",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "ingress-nginx-changelog-1-9-0-ajp-support-removed",
+            "url": "https://github.com/kubernetes/ingress-nginx/blob/dbb11b92ddb77bee9c35e462479129354c84f939/changelog/controller-1.9.0.md",
+            "revision": "dbb11b92ddb77bee9c35e462479129354c84f939",
+            "contentDigest": "sha256:8785326c585cfdd4c8ed0c943f2d8332d8f02cc477dda7cb385a9a300494f565",
+            "startLine": 60,
+            "endLine": 60
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to ingress-nginx 1.9.0, move every Ingress that sets backend-protocol to AJP to another backend protocol; the 1.9.0 changelog removes AJP support."
+    }
+  },
+  {
+    "project": "ingress-nginx",
+    "description": "The ingress-nginx 1.9.0 changelog lists \"Disable user snippets per default (#10393)\", and the ConfigMap reference says allow-snippet-annotations \"Enables Ingress to parse and add *-snippet annotations/directives created by the user\". The changelog line does not say what happens to an Ingress that keeps a snippet annotation. Both facts are declared by the caller from the selected manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, so a ConfigMap or Ingress applied outside the selection is not seen, and the configmap reference cited is the current one, not the 1.9 copy. The other changes of ingress-nginx 1.9.0, annotation validation and the risk level of other annotations are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.ingress_nginx.snippet_annotation_used",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Ingress manifests of the proposed configuration, that an Ingress sets configuration-snippet, server-snippet or another annotation whose name ends in -snippet. It selects the scope of the rule. True when at least one does; false only when the selection is declared complete and none does."
+      },
+      {
+        "side": "proposed",
+        "id": "component.ingress_nginx.allow_snippet_annotations_enabled",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the ConfigMap of the proposed controller configuration, that the key allow-snippet-annotations is set to \"true\". True when it is; false only when the selection is declared complete and the key is absent or not \"true\"."
+      }
+    ],
+    "rule": {
+      "id": "ingress-nginx.user-snippets-disabled-by-default.1-8-0-to-1-9-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "from": "1.8.0",
+        "to": "1.9.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "factId": "component.ingress_nginx.allow_snippet_annotations_enabled",
+        "boolValue": false
+      },
+      "appliesWhen": [
+        {
+          "side": "proposed",
+          "component": "pkg:github/kubernetes/ingress-nginx",
+          "factId": "component.ingress_nginx.snippet_annotation_used",
+          "boolValue": true
+        }
+      ],
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "ingress-nginx-changelog-1-9-0-user-snippets-disabled",
+            "url": "https://github.com/kubernetes/ingress-nginx/blob/dbb11b92ddb77bee9c35e462479129354c84f939/changelog/controller-1.9.0.md",
+            "revision": "dbb11b92ddb77bee9c35e462479129354c84f939",
+            "contentDigest": "sha256:8785326c585cfdd4c8ed0c943f2d8332d8f02cc477dda7cb385a9a300494f565",
+            "startLine": 18,
+            "endLine": 18
+          },
+          {
+            "id": "ingress-nginx-configmap-allow-snippet-annotations",
+            "url": "https://github.com/kubernetes/ingress-nginx/blob/dbb11b92ddb77bee9c35e462479129354c84f939/docs/user-guide/nginx-configuration/configmap.md",
+            "revision": "dbb11b92ddb77bee9c35e462479129354c84f939",
+            "contentDigest": "sha256:f0bbf0b57bc10fa4549069426fd30b8d55412643831ab5bb646df0de677606de",
+            "startLine": 243,
+            "endLine": 245
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to ingress-nginx 1.9.0, set allow-snippet-annotations to \"true\" in the controller ConfigMap only if you trust every Ingress author, or remove the snippet annotations; 1.9.0 disables them by default."
+    }
+  },
+  {
+    "project": "ingress-nginx",
+    "description": "The ingress-nginx 1.10.0 changelog lists under breaking changes \"This version dropped Opentracing and zipkin modules, just Opentelemetry is supported\". The notes name no option keys and no error. The fact is declared by the caller from the selected manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the option keys in the fact definition are the reviewer's reading of the module names, and the rule reads only the selected manifests. The OpenTelemetry settings, other tracing backends and the other changes of ingress-nginx 1.10.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.ingress_nginx.opentracing_or_zipkin_configured",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the ConfigMap and Ingress manifests of the proposed configuration, that the controller is configured for Opentracing or Zipkin: the ConfigMap sets enable-opentracing to \"true\" or any key starting with opentracing- or zipkin-, or an Ingress sets the annotation enable-opentracing. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "ingress-nginx.opentracing-zipkin-dropped.1-9-0-to-1-10-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "from": "1.9.0",
+        "to": "1.10.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "factId": "component.ingress_nginx.opentracing_or_zipkin_configured",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "ingress-nginx-changelog-1-10-0-opentracing-zipkin-dropped",
+            "url": "https://github.com/kubernetes/ingress-nginx/blob/dbb11b92ddb77bee9c35e462479129354c84f939/changelog/controller-1.10.0.md",
+            "revision": "dbb11b92ddb77bee9c35e462479129354c84f939",
+            "contentDigest": "sha256:cc7d1eb644dc64949433de78fe30dc99d291a5e2102b57fd39d71c976f6af87e",
+            "startLine": 7,
+            "endLine": 7
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to ingress-nginx 1.10.0, move tracing from Opentracing or Zipkin to OpenTelemetry; the 1.10.0 notes drop both modules."
+    }
+  },
+  {
+    "project": "ingress-nginx",
+    "description": "The ingress-nginx 1.10.0 changelog lists under breaking changes \"This version dropped support for GeoIP (legacy). Only GeoIP2 is supported\". The notes name no error. The fact is declared by the caller from the selected manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests and not the unset default of use-geoip, so a controller that relies on the default is not seen. The GeoIP2 settings, database licensing and the other changes of ingress-nginx 1.10.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.ingress_nginx.legacy_geoip_enabled",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the ConfigMap and the controller Deployment of the proposed configuration, that legacy GeoIP is in use: the ConfigMap sets use-geoip to \"true\" explicitly, or legacy GeoIP database files are mounted into the controller. The unset default of use-geoip is not read. True when at least one holds; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "ingress-nginx.legacy-geoip-dropped.1-9-0-to-1-10-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "from": "1.9.0",
+        "to": "1.10.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "factId": "component.ingress_nginx.legacy_geoip_enabled",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "ingress-nginx-changelog-1-10-0-legacy-geoip-dropped",
+            "url": "https://github.com/kubernetes/ingress-nginx/blob/dbb11b92ddb77bee9c35e462479129354c84f939/changelog/controller-1.10.0.md",
+            "revision": "dbb11b92ddb77bee9c35e462479129354c84f939",
+            "contentDigest": "sha256:cc7d1eb644dc64949433de78fe30dc99d291a5e2102b57fd39d71c976f6af87e",
+            "startLine": 9,
+            "endLine": 9
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to ingress-nginx 1.10.0, move from legacy GeoIP to GeoIP2 (use-geoip2); the 1.10.0 notes drop legacy GeoIP."
+    }
+  },
+  {
+    "project": "ingress-nginx",
+    "description": "The ingress-nginx 1.10.0 changelog lists under breaking changes \"This version does not support chroot image, this will be fixed on a future minor patch release\". The notes say the support is expected back in a later patch release, so the rule names the 1.10.0 hop only. The fact is declared by the caller from the selected manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected workload manifests, and a later patch release may support the image again. Patch releases after 1.10.0, the security settings of the chroot image and the other changes of ingress-nginx 1.10.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.ingress_nginx.chroot_image_used",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the controller Deployment or DaemonSet of the proposed configuration, that the controller container image is the controller-chroot image. True when it is; false only when the selection is declared complete and the image is another one."
+      }
+    ],
+    "rule": {
+      "id": "ingress-nginx.chroot-image-unsupported.1-9-0-to-1-10-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "from": "1.9.0",
+        "to": "1.10.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "factId": "component.ingress_nginx.chroot_image_used",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "ingress-nginx-changelog-1-10-0-chroot-image-unsupported",
+            "url": "https://github.com/kubernetes/ingress-nginx/blob/dbb11b92ddb77bee9c35e462479129354c84f939/changelog/controller-1.10.0.md",
+            "revision": "dbb11b92ddb77bee9c35e462479129354c84f939",
+            "contentDigest": "sha256:cc7d1eb644dc64949433de78fe30dc99d291a5e2102b57fd39d71c976f6af87e",
+            "startLine": 6,
+            "endLine": 6
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to ingress-nginx 1.10.0, use the standard controller image; the 1.10.0 notes say the chroot image is not supported in that release."
+    }
+  },
+  {
+    "project": "ingress-nginx",
+    "description": "The ingress-nginx 1.12.0 changelog lists \"Remove global-rate-limit feature (#11851)\" and says \"This removes the following configuration options\" and \"It also removes the following annotations\", naming six ConfigMap keys and four annotations. The notes name no error message. The fact is declared by the caller from the selected manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, so an option set outside the selection is not seen. The local rate limit annotations, the other changes of ingress-nginx 1.12.0 and any replacement are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.ingress_nginx.global_rate_limit_option_set",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the ConfigMap and Ingress manifests of the proposed configuration, that a removed global rate limit option is set: a ConfigMap key global-rate-limit-memcached-host, global-rate-limit-memcached-port, global-rate-limit-memcached-connect-timeout, global-rate-limit-memcached-max-idle-timeout, global-rate-limit-memcached-pool-size or global-rate-limit-status-code, or an Ingress annotation global-rate-limit, global-rate-limit-window, global-rate-limit-key or global-rate-limit-ignored-cidrs. True when at least one is; false only when the selection is declared complete and none is."
+      }
+    ],
+    "rule": {
+      "id": "ingress-nginx.global-rate-limit-removed.1-11-0-to-1-12-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "from": "1.11.0",
+        "to": "1.12.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "factId": "component.ingress_nginx.global_rate_limit_option_set",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "ingress-nginx-changelog-1-12-0-global-rate-limit-removed",
+            "url": "https://github.com/kubernetes/ingress-nginx/blob/dbb11b92ddb77bee9c35e462479129354c84f939/changelog/controller-1.12.0.md",
+            "revision": "dbb11b92ddb77bee9c35e462479129354c84f939",
+            "contentDigest": "sha256:6ca39f3352fed0ac15e1e211b92934e63fb4332e0a702132c7937b0d0919e143",
+            "startLine": 117,
+            "endLine": 133
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to ingress-nginx 1.12.0, remove the global-rate-limit ConfigMap keys and annotations and use another rate limit; the 1.12.0 notes remove the feature."
+    }
+  },
+  {
+    "project": "ingress-nginx",
+    "description": "The ingress-nginx 1.12.0 changelog lists \"Remove 3rd party lua plugin support (#11821)\" and says it removes the configuration option `plugins` and \"support for user provided Lua plugins in the `/etc/nginx/lua/plugins` directory\". The notes name no error message. The fact is declared by the caller from the selected manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, so plugin files baked into a custom image are not seen. Custom images, the other changes of ingress-nginx 1.12.0 and any replacement for the plugin logic are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.ingress_nginx.lua_plugins_configured",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the ConfigMap and the controller workload of the proposed configuration, that user provided Lua plugins are in use: the ConfigMap sets the key plugins, or files are mounted into /etc/nginx/lua/plugins. True when at least one holds; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "ingress-nginx.lua-plugins-removed.1-11-0-to-1-12-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "from": "1.11.0",
+        "to": "1.12.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "factId": "component.ingress_nginx.lua_plugins_configured",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "ingress-nginx-changelog-1-12-0-lua-plugins-removed",
+            "url": "https://github.com/kubernetes/ingress-nginx/blob/dbb11b92ddb77bee9c35e462479129354c84f939/changelog/controller-1.12.0.md",
+            "revision": "dbb11b92ddb77bee9c35e462479129354c84f939",
+            "contentDigest": "sha256:6ca39f3352fed0ac15e1e211b92934e63fb4332e0a702132c7937b0d0919e143",
+            "startLine": 152,
+            "endLine": 158
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to ingress-nginx 1.12.0, remove the plugins ConfigMap key and the files mounted into /etc/nginx/lua/plugins; the 1.12.0 notes remove third party Lua plugin support."
+    }
+  },
+  {
+    "project": "ingress-nginx",
+    "description": "The ingress-nginx 1.12.0 changelog lists \"Metrics: Disable by default. (#12153)\" and says \"`--enable-metrics` gets disabled by default\". The notes mark the change as breaking and name no error message. Both facts are declared by the caller from the selected manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, so a scrape configuration or argument outside the selection is not seen. The metrics-per-host arguments, dashboards, the other changes of ingress-nginx 1.12.0 and the metrics that stay enabled are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.ingress_nginx.metrics_scrape_declared",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the manifests of the proposed configuration, that a ServiceMonitor, PodMonitor or Prometheus scrape configuration targets the ingress-nginx controller metrics. It selects the scope of the rule. True when at least one does; false only when the selection is declared complete and none does."
+      },
+      {
+        "side": "proposed",
+        "id": "component.ingress_nginx.enable_metrics_arg_set",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the rendered controller workload of the proposed configuration, that the controller arguments contain --enable-metrics set to true. True when they do; false only when the selection is declared complete and the argument is absent or false."
+      }
+    ],
+    "rule": {
+      "id": "ingress-nginx.metrics-disabled-by-default.1-11-0-to-1-12-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "from": "1.11.0",
+        "to": "1.12.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "factId": "component.ingress_nginx.enable_metrics_arg_set",
+        "boolValue": false
+      },
+      "appliesWhen": [
+        {
+          "side": "proposed",
+          "component": "pkg:github/kubernetes/ingress-nginx",
+          "factId": "component.ingress_nginx.metrics_scrape_declared",
+          "boolValue": true
+        }
+      ],
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "ingress-nginx-changelog-1-12-0-metrics-disabled-by-default",
+            "url": "https://github.com/kubernetes/ingress-nginx/blob/dbb11b92ddb77bee9c35e462479129354c84f939/changelog/controller-1.12.0.md",
+            "revision": "dbb11b92ddb77bee9c35e462479129354c84f939",
+            "contentDigest": "sha256:6ca39f3352fed0ac15e1e211b92934e63fb4332e0a702132c7937b0d0919e143",
+            "startLine": 51,
+            "endLine": 55
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to ingress-nginx 1.12.0, set the controller argument --enable-metrics if you scrape the controller; 1.12.0 disables metrics by default."
+    }
+  },
+  {
+    "project": "ingress-nginx",
+    "description": "The ingress-nginx 1.12.0 changelog lists \"Enable security features by default (#11819)\" and says \"`allow-cross-namespace-resources` gets disabled by default\"; the ConfigMap reference says the option \"Enables users to consume cross namespace resource on annotations\". The changelog line does not say what happens to an annotation that keeps a cross namespace reference. Both facts are declared by the caller from the selected manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, so a ConfigMap or Ingress outside the selection is not seen, and the configmap reference cited is the current one, not the 1.12 copy. The other defaults changed in the same entry (annotation validation, annotations-risk-level, strict-validate-path-type), the other changes of ingress-nginx 1.12.0 and Secrets read through other settings are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.ingress_nginx.cross_namespace_resource_reference_used",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Ingress manifests of the proposed configuration, that an Ingress sets one of the annotations auth-secret, auth-proxy-set-header, auth-tls-secret, fastcgi-params-configmap or proxy-ssl-secret to a reference outside its own namespace. It selects the scope of the rule. True when at least one does; false only when the selection is declared complete and none does."
+      },
+      {
+        "side": "proposed",
+        "id": "component.ingress_nginx.allow_cross_namespace_resources_enabled",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the ConfigMap of the proposed controller configuration, that the key allow-cross-namespace-resources is set to \"true\". True when it is; false only when the selection is declared complete and the key is absent or not \"true\"."
+      }
+    ],
+    "rule": {
+      "id": "ingress-nginx.cross-namespace-resources-disabled-by-default.1-11-0-to-1-12-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "from": "1.11.0",
+        "to": "1.12.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "factId": "component.ingress_nginx.allow_cross_namespace_resources_enabled",
+        "boolValue": false
+      },
+      "appliesWhen": [
+        {
+          "side": "proposed",
+          "component": "pkg:github/kubernetes/ingress-nginx",
+          "factId": "component.ingress_nginx.cross_namespace_resource_reference_used",
+          "boolValue": true
+        }
+      ],
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "ingress-nginx-changelog-1-12-0-cross-namespace-disabled",
+            "url": "https://github.com/kubernetes/ingress-nginx/blob/dbb11b92ddb77bee9c35e462479129354c84f939/changelog/controller-1.12.0.md",
+            "revision": "dbb11b92ddb77bee9c35e462479129354c84f939",
+            "contentDigest": "sha256:6ca39f3352fed0ac15e1e211b92934e63fb4332e0a702132c7937b0d0919e143",
+            "startLine": 139,
+            "endLine": 149
+          },
+          {
+            "id": "ingress-nginx-configmap-allow-cross-namespace-resources",
+            "url": "https://github.com/kubernetes/ingress-nginx/blob/dbb11b92ddb77bee9c35e462479129354c84f939/docs/user-guide/nginx-configuration/configmap.md",
+            "revision": "dbb11b92ddb77bee9c35e462479129354c84f939",
+            "contentDigest": "sha256:f0bbf0b57bc10fa4549069426fd30b8d55412643831ab5bb646df0de677606de",
+            "startLine": 231,
+            "endLine": 241
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to ingress-nginx 1.12.0, move the referenced Secrets and ConfigMaps into the Ingress namespace, or set allow-cross-namespace-resources to \"true\" knowing the risk; 1.12.0 disables it by default."
+    }
+  },
+  {
+    "project": "ingress-nginx",
+    "description": "The ingress-nginx 1.12.0 changelog lists \"Metrics: Remove `ingress_upstream_latency_seconds`. (#11795)\" and says \"This metric has already been deprecated and is now getting removed.\" The notes name no replacement metric. The fact is declared by the caller from the selected manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, so a rule or dashboard outside the selection is not seen. Other metrics, the other changes of ingress-nginx 1.12.0 and any replacement metric are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.ingress_nginx.removed_latency_metric_referenced",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the manifests of the proposed configuration, that a PrometheusRule, alert, recording rule or dashboard refers to the metric ingress_upstream_latency_seconds of the controller. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "ingress-nginx.upstream-latency-metric-removed.1-11-0-to-1-12-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "from": "1.11.0",
+        "to": "1.12.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/kubernetes/ingress-nginx",
+        "factId": "component.ingress_nginx.removed_latency_metric_referenced",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "ingress-nginx-changelog-1-12-0-upstream-latency-metric-removed",
+            "url": "https://github.com/kubernetes/ingress-nginx/blob/dbb11b92ddb77bee9c35e462479129354c84f939/changelog/controller-1.12.0.md",
+            "revision": "dbb11b92ddb77bee9c35e462479129354c84f939",
+            "contentDigest": "sha256:6ca39f3352fed0ac15e1e211b92934e63fb4332e0a702132c7937b0d0919e143",
+            "startLine": 161,
+            "endLine": 163
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to ingress-nginx 1.12.0, change every alert, recording rule and dashboard that reads ingress_upstream_latency_seconds to a metric that still exists."
+    }
+  }
+]
