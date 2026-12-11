@@ -277,6 +277,15 @@ func RuleTransitionOf(raw []byte) (RuleTransition, error) {
 // forbid_set_member, else the ranged schema when at least one rule has a
 // range, the original exact-only schema otherwise.
 func RulesSchemaFor(rules []json.RawMessage) (string, error) {
+	window, err := AnyKubernetesWindowRule(rules)
+	if err != nil {
+		return "", err
+	}
+	if window {
+		// A window document holds window rules and nothing else; ParseRuleSet
+		// refuses a mixed one.
+		return RulesSchemaKubernetesWindow, nil
+	}
 	chartRanged, err := AnyChartRangedRule(rules)
 	if err != nil {
 		return "", err

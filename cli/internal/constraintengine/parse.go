@@ -143,7 +143,7 @@ func ParseRuleSet(raw []byte, registry Registry) (RuleSet, error) {
 	if err := decodeStrict(raw, &document); err != nil {
 		return RuleSet{}, err
 	}
-	if (document.Schema != RulesSchema && document.Schema != RulesSchemaRanged && document.Schema != RulesSchemaSet && document.Schema != RulesSchemaNotice && document.Schema != RulesSchemaBasis && document.Schema != RulesSchemaSeverity && document.Schema != RulesSchemaCrossing && document.Schema != RulesSchemaChart && document.Schema != RulesSchemaChartNotice && document.Schema != RulesSchemaChartRanged && document.Schema != RulesSchemaBoundaryCovered) || !idRE.MatchString(document.Revision) || !idRE.MatchString(document.PolicyID) || !digestRE.MatchString(document.PolicyDigest) || len(document.Rules) > maxRules {
+	if (document.Schema != RulesSchema && document.Schema != RulesSchemaRanged && document.Schema != RulesSchemaSet && document.Schema != RulesSchemaNotice && document.Schema != RulesSchemaBasis && document.Schema != RulesSchemaSeverity && document.Schema != RulesSchemaCrossing && document.Schema != RulesSchemaChart && document.Schema != RulesSchemaChartNotice && document.Schema != RulesSchemaChartRanged && document.Schema != RulesSchemaBoundaryCovered && document.Schema != RulesSchemaKubernetesWindow) || !idRE.MatchString(document.Revision) || !idRE.MatchString(document.PolicyID) || !digestRE.MatchString(document.PolicyDigest) || len(document.Rules) > maxRules {
 		return RuleSet{}, fmt.Errorf("ruleset identity: %w", ErrInvalid)
 	}
 	ranged, setOperator, notice, basis, severity, crossing, chart, chartNotice, chartRanged := false, false, false, false, false, false, false, false, false
@@ -177,8 +177,22 @@ func ParseRuleSet(raw []byte, registry Registry) (RuleSet, error) {
 	// document has exactly one schema and one engine contract.
 	// The boundary-covered schema is chosen by the document alone and also
 	// admits every lower feature; it is meaningless without a range.
+	// The window schema admits window rules and nothing else, and no other
+	// schema admits a window rule.
+	kubernetes := document.Schema == RulesSchemaKubernetesWindow
+	if kubernetes {
+		if err := validateKubernetesWindowDocument(document); err != nil {
+			return RuleSet{}, err
+		}
+	} else {
+		for _, rule := range document.Rules {
+			if rule.Operator == OperatorKubernetesWindow {
+				return RuleSet{}, fmt.Errorf("a window rule needs the window schema: %w", ErrInvalid)
+			}
+		}
+	}
 	covered := document.Schema == RulesSchemaBoundaryCovered
-	if covered && !ranged || !covered && document.Schema != requiredRulesSchema(ranged, setOperator, notice, basis, severity, crossing, chart, chartNotice, chartRanged) {
+	if !kubernetes && (covered && !ranged || !covered && document.Schema != requiredRulesSchema(ranged, setOperator, notice, basis, severity, crossing, chart, chartNotice, chartRanged)) {
 		return RuleSet{}, fmt.Errorf("ruleset schema does not match range, set, notice operator, basis, severity, crossing, chart, set notice or chart range use: %w", ErrInvalid)
 	}
 	if ranged || crossing {
@@ -194,7 +208,7 @@ func ParseRuleSet(raw []byte, registry Registry) (RuleSet, error) {
 	if err := validateCorpus(document); err != nil {
 		return RuleSet{}, err
 	}
-	return RuleSet{document: document, digest: digestJSON(document), registryDigest: registry.Digest(), ranged: ranged, setOperator: setOperator, notice: notice, basis: basis, severity: severity, crossing: crossing, chart: chart, chartNotice: chartNotice, chartRanged: chartRanged, boundaryCovered: covered, seal: &ruleSetSeal{}}, nil
+	return RuleSet{document: document, digest: digestJSON(document), registryDigest: registry.Digest(), ranged: ranged, setOperator: setOperator, notice: notice, basis: basis, severity: severity, crossing: crossing, chart: chart, chartNotice: chartNotice, chartRanged: chartRanged, boundaryCovered: covered, kubernetesWindow: kubernetes, seal: &ruleSetSeal{}}, nil
 }
 
 // validateCorpus admits a completeness attestation only when the document can
@@ -230,6 +244,14 @@ func validateCorpus(document ruleDocument) error {
 }
 
 func validateRule(rule rule, registry Registry) error {
+	if rule.Operator == OperatorKubernetesWindow {
+		return validateKubernetesWindowRule(rule)
+	}
+	// The window fields and the engine's window reason codes belong to window
+	// rules alone.
+	if rule.Window != nil || rule.Subject.Line != "" || rule.Subject.PatchFrom != "" || rule.Subject.PatchTo != "" || reservedKubernetesWindowReason(rule.ReasonCode) {
+		return fmt.Errorf("window fields and reason codes belong to window rules: %w", ErrInvalid)
+	}
 	if !idRE.MatchString(rule.ID) || !reasonRE.MatchString(rule.ReasonCode) || !publicText(rule.NextAction) || !componentRE.MatchString(rule.Subject.Component) || !validVersion(rule.Subject.From) || !validVersion(rule.Subject.To) || sameVersion(rule.Subject.From, rule.Subject.To) {
 		return fmt.Errorf("rule base fields: %w", ErrInvalid)
 	}
@@ -562,7 +584,7 @@ func validateRuleShape(raw []byte) error {
 		return ErrInvalid
 	}
 	for _, ruleRaw := range rules {
-		rule, err := exactObject(ruleRaw, []string{"id", "operator", "subject", "evidence", "reasonCode", "nextAction"}, []string{"condition", "setCondition", "appliesWhen", "dependency", "intermediate", "range", "severity", "crossing"})
+		rule, err := exactObject(ruleRaw, []string{"id", "operator", "subject", "evidence", "reasonCode", "nextAction"}, []string{"condition", "setCondition", "appliesWhen", "dependency", "intermediate", "range", "severity", "crossing", "window"})
 		if err != nil {
 			return err
 		}
@@ -579,7 +601,15 @@ func validateRuleShape(raw []byte) error {
 				return err
 			}
 		}
-		subject, err := exactObject(rule["subject"], []string{"component", "from", "to"}, []string{"chart"})
+		subjectRequired, subjectOptional := []string{"component", "from", "to"}, []string{"chart"}
+		var operator string
+		if json.Unmarshal(rule["operator"], &operator) == nil && operator == OperatorKubernetesWindow {
+			subjectRequired, subjectOptional = []string{"component", "line", "patchFrom"}, []string{"patchTo"}
+			if err := validateKubernetesWindowShape(rule["window"]); err != nil {
+				return err
+			}
+		}
+		subject, err := exactObject(rule["subject"], subjectRequired, subjectOptional)
 		if err != nil {
 			return err
 		}

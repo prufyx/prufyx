@@ -97,6 +97,18 @@ func buildScopeCompleteness(input inputDocument, rules ruleDocument, claims []Cl
 	}
 	outOfScope, notices, leads := 0, 0, 0
 	for position, candidate := range rules.Rules {
+		// A window rule is never evaluated: its claim is listed as applicable
+		// and not verified, not applicable or undetermined, never as evidence
+		// (kubernetes_window.go).
+		if candidate.Operator == OperatorKubernetesWindow {
+			if _, inScope := declared[candidate.Subject.Component]; !inScope {
+				outOfScope++
+				continue
+			}
+			target := &components[index[candidate.Subject.Component]]
+			target.NotEvaluated = append(target.NotEvaluated, kubernetesNotEvaluated(candidate.ID, claims[position]))
+			continue
+		}
 		// A notice or lead rule is verdict-neutral: it is counted, never
 		// partitioned, so the aggregate is exactly what it would be without
 		// it.
@@ -162,6 +174,10 @@ func buildScopeCompleteness(input inputDocument, rules ruleDocument, claims []Cl
 // The precedence itself lives in validation.ReduceDecision, which already
 // refuses to turn zero or incomplete relations into a pass.
 func deriveAssessment(scope *ScopeCompleteness, claims []Claim) (string, string, error) {
+	if scope.ContractDigest == scopeContractDigestKubernetesWindow() {
+		// A window report is always UNKNOWN.
+		return deriveKubernetesAssessment(scope, claims)
+	}
 	statuses := make(map[string]string, len(claims))
 	rangeMatched := make(map[string]bool, len(claims))
 	for _, claim := range claims {
@@ -277,6 +293,9 @@ func validScopeBlock(scope *ScopeCompleteness, claims []Claim, engineDigest stri
 	}
 	if scope.OutOfScopeRules < 0 || scope.NoticeRules < 0 || scope.LeadRules < 0 || len(scope.Components) == 0 || len(scope.Components) > maxComponents {
 		return false
+	}
+	if scope.ContractDigest == scopeContractDigestKubernetesWindow() {
+		return validKubernetesScopeBlock(scope, claims)
 	}
 	// Notice and lead claims are never referenced by a component: they are
 	// only counted, and each count must be exactly theirs.

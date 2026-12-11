@@ -335,10 +335,13 @@ type rule struct {
 	// Crossing is optional and only on a forbid operator (crossing.go). When
 	// absent the rule marshals, digests and evaluates exactly as before the
 	// field existed.
-	Crossing   *CrossingSpec `json:"crossing,omitempty"`
-	Evidence   evidence      `json:"evidence"`
-	ReasonCode string        `json:"reasonCode"`
-	NextAction string        `json:"nextAction"`
+	Crossing *CrossingSpec `json:"crossing,omitempty"`
+	// Window is used only by require_kubernetes_window. When absent the rule
+	// marshals, digests and evaluates exactly as before the field existed.
+	Window     *kubernetesWindow `json:"window,omitempty"`
+	Evidence   evidence          `json:"evidence"`
+	ReasonCode string            `json:"reasonCode"`
+	NextAction string            `json:"nextAction"`
 }
 
 type transition struct {
@@ -346,8 +349,15 @@ type transition struct {
 	// Chart is optional (chart.go). When absent the rule marshals, digests
 	// and matches exactly as before the field existed.
 	Chart *ChartRef `json:"chart,omitempty"`
-	From  string    `json:"from"`
-	To    string    `json:"to"`
+	// From and To are the anchor pair of every rule but a window rule, which
+	// states a project line instead (kubernetes_window.go): there they are
+	// absent and Line, PatchFrom and PatchTo are present. A rule that is not a
+	// window rule marshals and digests exactly as before the fields existed.
+	From      string `json:"from,omitempty"`
+	To        string `json:"to,omitempty"`
+	Line      string `json:"line,omitempty"`
+	PatchFrom string `json:"patchFrom,omitempty"`
+	PatchTo   string `json:"patchTo,omitempty"`
 }
 
 type factCondition struct {
@@ -481,6 +491,8 @@ type RuleSet struct {
 	chart          bool
 	chartNotice    bool
 	chartRanged    bool
+	// kubernetesWindow is set by the schema alone (kubernetes_window.go).
+	kubernetesWindow bool
 	// boundaryCovered is set by the schema alone (boundary_cover.go).
 	boundaryCovered bool
 	seal            *ruleSetSeal
@@ -539,6 +551,10 @@ type Claim struct {
 	// (boundary_cover.go). It is present only under the boundary-covered
 	// contract, so every other claim serializes exactly as before.
 	CoveringRuleID string `json:"coveringRuleId,omitempty"`
+	// KubernetesWindow discloses the row of a window claim. It is present on
+	// every claim of a window document and on no other claim, so every other
+	// claim serializes exactly as before the operator existed.
+	KubernetesWindow *KubernetesWindowMatch `json:"kubernetesWindow,omitempty"`
 }
 
 // SubjectMatch discloses a range match: the reviewed anchor pair and the
@@ -653,6 +669,9 @@ func EngineContractDigest() string { return engineContractDigest() }
 func EngineContractDigestRanged() string { return engineContractDigestRanged() }
 
 func (r RuleSet) engineDigest() string {
+	if r.kubernetesWindow {
+		return engineContractDigestKubernetesWindow()
+	}
 	if r.boundaryCovered {
 		return engineContractDigestBoundaryCovered()
 	}
@@ -731,6 +750,8 @@ func scopeDigestFor(engineDigest string) string {
 		return scopeContractDigestChartRanged()
 	case engineContractDigestBoundaryCovered():
 		return scopeContractDigestBoundaryCovered()
+	case engineContractDigestKubernetesWindow():
+		return scopeContractDigestKubernetesWindow()
 	}
 	return ""
 }

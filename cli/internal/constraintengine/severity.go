@@ -170,6 +170,10 @@ func ScopeContractDigestSeverity() string { return scopeContractDigestSeverity()
 func validSeverityClaims(report Report) bool {
 	severityContract := atLeastSeverityContract(report.EngineContractDigest)
 	for _, claim := range report.Claims {
+		if claim.IsKubernetesWindow() {
+			// Judged by validKubernetesWindowClaims.
+			continue
+		}
 		if claim.Severity != "" {
 			if !severityContract || claim.Severity != SeverityUnsupported || claim.Operator != "require_component_version" || claim.IsLead() || claim.EvidenceBasis == BasisConsensus || claim.Status == "BLOCKED" || claim.Status == StatusNotice || claim.MatchedMembers != nil || claim.MissingMembers != nil {
 				return false
@@ -214,6 +218,9 @@ const (
 	RuleKindOneWayNotice = "one_way_notice"
 	// RuleKindSetNotice is a notice over a declared set (notice_set.go).
 	RuleKindSetNotice = "set_notice"
+	// RuleKindKubernetesWindow is an upstream-stated Kubernetes window
+	// (kubernetes_window.go).
+	RuleKindKubernetesWindow = "kubernetes_window"
 )
 
 // RawRuleKind classifies one raw rule for display: RuleKindOneWayNotice for a
@@ -234,6 +241,8 @@ func RawRuleKind(raw json.RawMessage) (string, error) {
 		return RuleKindOneWayNotice, nil
 	case IsSetNoticeOperator(shape.Operator):
 		return RuleKindSetNotice, nil
+	case shape.Operator == OperatorKubernetesWindow:
+		return RuleKindKubernetesWindow, nil
 	case shape.Severity == SeverityUnsupported:
 		return RuleKindSupportRange, nil
 	}
