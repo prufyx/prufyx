@@ -316,11 +316,14 @@ expired rule, a missing declaration. Read the reason lines. Full tables:
   catalogued, and some decided upgrades come from attestations that list no
   rule and so can never answer `BLOCKED`. The generated block in the
   [README](../../README.md#coverage) has the current figures and that split.
-- Community-catalog projects are mostly not scannable in beta.0: those without
-  data in the embedded knowledge are refused by `scan`, `plan` and
+- Community-catalog projects are mostly not scannable (documented in beta.0
+  and not changed by the beta.1 changelog): those without data in the
+  embedded knowledge are refused by `scan`, `plan` and
   `check cncf --custom-resources` with exit `2` instead of answering. The
-  README block counts the ones that are accepted. Scanning the rest is planned
-  for beta.1.
+  README block counts the ones that are accepted. Scanning the rest remains
+  planned. Since beta.1, a scan reports a project whose target holds rules
+  this build cannot evaluate with the gap `PROJECT_NOT_IN_KNOWLEDGE` instead
+  of failing.
 - Patch-only upgrades within one release line are not evaluated for removals.
 - Prufyx never infers what you did not declare, and does not prove migration
   completion, runtime compatibility, availability, data safety or security.
