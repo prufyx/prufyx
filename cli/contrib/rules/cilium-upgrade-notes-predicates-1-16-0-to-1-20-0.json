@@ -1,0 +1,872 @@
+[
+  {
+    "project": "cilium",
+    "description": "The Cilium 1.17 upgrade notes say \"Support for L7 protocol visibility using Pod annotations (``policy.cilium.io/proxy-visibility``), deprecated since v1.15, has been removed.\" The notes name no error and do not say what happens to a workload that keeps the annotation. The fact is declared by the caller from the workload manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, so an annotation applied outside the selection is not seen. What happens to a workload that keeps the annotation, the replacement for L7 visibility, annotations applied outside the selection and the other changes of Cilium 1.17.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cilium.proxy_visibility_annotation_present",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the workload manifests of the proposed configuration (Pods and the pod templates of Deployments, StatefulSets, DaemonSets, Jobs and CronJobs), that at least one carries the annotation policy.cilium.io/proxy-visibility. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "cilium.proxy-visibility-annotation-removed.1-16-0-to-1-17-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cilium/cilium",
+        "from": "1.16.0",
+        "to": "1.17.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cilium/cilium",
+        "factId": "component.cilium.proxy_visibility_annotation_present",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cilium-upgrade-notes-1-17-proxy-visibility-annotation-removed",
+            "url": "https://github.com/cilium/cilium/blob/c2bbf787eab9b7f728fcc861904d9bcf17e4ba9b/Documentation/operations/upgrade.rst",
+            "revision": "c2bbf787eab9b7f728fcc861904d9bcf17e4ba9b",
+            "contentDigest": "sha256:09600d9b905c2cc911848a009353704802ac076aa9015810b56812eb8b6ad0c3",
+            "startLine": 320,
+            "endLine": 321
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Cilium 1.17.0, remove the policy.cilium.io/proxy-visibility annotation from your workloads; the 1.17 notes say that support was removed."
+    }
+  },
+  {
+    "project": "cilium",
+    "description": "The Cilium 1.17 upgrade notes say \"The ``metallb-bgp`` integration Helm options ``bgp.enabled``, ``bgp.announce.podCIDR``, and ``bgp.announce.loadbalancerIP`` have been removed.\" The notes say users are required to use the Cilium BGP control plane instead; they do not say what happens to a configuration that still sets the removed options. The fact is declared by the caller from the Helm values or agent configuration of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected values, so options set outside the selection are not seen. What a configuration that still sets the removed options does, the bgpControlPlane options, options set outside the selection and the other changes of Cilium 1.17.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cilium.metallb_bgp_integration_options_set",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Helm values or the agent configuration of the proposed configuration, that at least one removed MetalLB BGP integration option is set to enable or configure the integration: the Helm values bgp.enabled, bgp.announce.podCIDR and bgp.announce.loadbalancerIP, or the agent flags bgp-config-path, bgp-announce-lb-ip and bgp-announce-pod-cidr. The bgpControlPlane values are different options and are not read. True when at least one is set; false only when the selection is declared complete and none is."
+      }
+    ],
+    "rule": {
+      "id": "cilium.metallb-bgp-options-removed.1-16-0-to-1-17-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cilium/cilium",
+        "from": "1.16.0",
+        "to": "1.17.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cilium/cilium",
+        "factId": "component.cilium.metallb_bgp_integration_options_set",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cilium-upgrade-notes-1-17-metallb-bgp-agent-flags-removed",
+            "url": "https://github.com/cilium/cilium/blob/c2bbf787eab9b7f728fcc861904d9bcf17e4ba9b/Documentation/operations/upgrade.rst",
+            "revision": "c2bbf787eab9b7f728fcc861904d9bcf17e4ba9b",
+            "contentDigest": "sha256:09600d9b905c2cc911848a009353704802ac076aa9015810b56812eb8b6ad0c3",
+            "startLine": 367,
+            "endLine": 369
+          },
+          {
+            "id": "cilium-upgrade-notes-1-17-metallb-bgp-helm-options-removed",
+            "url": "https://github.com/cilium/cilium/blob/c2bbf787eab9b7f728fcc861904d9bcf17e4ba9b/Documentation/operations/upgrade.rst",
+            "revision": "c2bbf787eab9b7f728fcc861904d9bcf17e4ba9b",
+            "contentDigest": "sha256:09600d9b905c2cc911848a009353704802ac076aa9015810b56812eb8b6ad0c3",
+            "startLine": 398,
+            "endLine": 400
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Cilium 1.17.0, remove the MetalLB bgp.* Helm options and the matching agent flags and configure BGP advertisements through bgpControlPlane."
+    }
+  },
+  {
+    "project": "cilium",
+    "description": "The Cilium 1.17 upgrade notes say \"The previously deprecated built-in WireGuard userspace-mode fallback (Helm ``wireguard.userspaceFallback``) has been removed.\" The notes add that users of WireGuard transparent encryption are required to use a Linux kernel with WireGuard support; they do not say what happens to a configuration that still sets the removed value. The fact is declared by the caller from the Helm values or agent configuration of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected values and does not check the kernel of the nodes. The kernel of the nodes, what a configuration that still sets the removed value does, values set outside the selection and the other changes of Cilium 1.17.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cilium.wireguard_userspace_fallback_set",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Helm values or the agent configuration of the proposed configuration, that the removed value wireguard.userspaceFallback is set to true. True when it is; false only when the selection is declared complete and it is not."
+      }
+    ],
+    "rule": {
+      "id": "cilium.wireguard-userspace-fallback-removed.1-16-0-to-1-17-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cilium/cilium",
+        "from": "1.16.0",
+        "to": "1.17.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cilium/cilium",
+        "factId": "component.cilium.wireguard_userspace_fallback_set",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cilium-upgrade-notes-1-17-wireguard-userspace-fallback-removed",
+            "url": "https://github.com/cilium/cilium/blob/c2bbf787eab9b7f728fcc861904d9bcf17e4ba9b/Documentation/operations/upgrade.rst",
+            "revision": "c2bbf787eab9b7f728fcc861904d9bcf17e4ba9b",
+            "contentDigest": "sha256:09600d9b905c2cc911848a009353704802ac076aa9015810b56812eb8b6ad0c3",
+            "startLine": 364,
+            "endLine": 366
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Cilium 1.17.0, remove wireguard.userspaceFallback and make sure the nodes run a Linux kernel with WireGuard support; the 1.17 notes say the fallback was removed."
+    }
+  },
+  {
+    "project": "cilium",
+    "description": "The Cilium 1.17 upgrade notes say \"Support for Consul, deprecated since v1.12, has been removed.\" The notes name no error and do not say what happens to an agent that is still configured for Consul. The fact is declared by the caller from the Helm values or the cilium-config ConfigMap of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected configuration, so a key-value store configured outside the selection is not seen. What an agent configured for Consul does, a key-value store configured outside the selection and the other changes of Cilium 1.17.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cilium.kvstore_consul_configured",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Helm values or the cilium-config ConfigMap of the proposed configuration, that the key-value store backend is set to consul (kvstore=consul). True when it is; false only when the selection is declared complete and it is not."
+      }
+    ],
+    "rule": {
+      "id": "cilium.consul-kvstore-removed.1-16-0-to-1-17-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cilium/cilium",
+        "from": "1.16.0",
+        "to": "1.17.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cilium/cilium",
+        "factId": "component.cilium.kvstore_consul_configured",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cilium-upgrade-notes-1-17-consul-kvstore-removed",
+            "url": "https://github.com/cilium/cilium/blob/c2bbf787eab9b7f728fcc861904d9bcf17e4ba9b/Documentation/operations/upgrade.rst",
+            "revision": "c2bbf787eab9b7f728fcc861904d9bcf17e4ba9b",
+            "contentDigest": "sha256:09600d9b905c2cc911848a009353704802ac076aa9015810b56812eb8b6ad0c3",
+            "startLine": 304,
+            "endLine": 304
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Cilium 1.17.0, move the Cilium key-value store from Consul to etcd or to Kubernetes CRDs; the 1.17 notes say that Consul support was removed."
+    }
+  },
+  {
+    "project": "cilium",
+    "description": "The Cilium 1.18 upgrade notes say \"The deprecated Helm option ``enableCiliumEndpointSlice`` has been removed. Set ``ciliumEndpointSlice.enabled`` instead to enable CiliumEndpointSlices.\" The notes do not say whether a values file that still sets the removed option is rejected or ignored. The fact is declared by the caller from the Helm values of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected values, so CiliumEndpointSlices enabled through another route are not seen, and it does not check ciliumEndpointSlice.enabled. Whether a values file with the removed option is rejected or ignored, the value ciliumEndpointSlice.enabled, values set outside the selection and the other changes of Cilium 1.18.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cilium.enable_cilium_endpoint_slice_value_true",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Helm values of the proposed configuration, that the removed top-level value enableCiliumEndpointSlice is set to true. The value ciliumEndpointSlice.enabled is the replacement and is not read. True when the removed value is set to true; false only when the selection is declared complete and it is not."
+      }
+    ],
+    "rule": {
+      "id": "cilium.enable-cilium-endpoint-slice-value-removed.1-17-0-to-1-18-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cilium/cilium",
+        "from": "1.17.0",
+        "to": "1.18.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cilium/cilium",
+        "factId": "component.cilium.enable_cilium_endpoint_slice_value_true",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cilium-upgrade-notes-1-18-enable-endpoint-slice-value-removed",
+            "url": "https://github.com/cilium/cilium/blob/274205f001bb24b89d19f0fe7c3fb3aca20030c2/Documentation/operations/upgrade.rst",
+            "revision": "274205f001bb24b89d19f0fe7c3fb3aca20030c2",
+            "contentDigest": "sha256:2fbcd6d24b3357138300dcd333c3d4415a890a4c758d4c7c838a92723502d68a",
+            "startLine": 417,
+            "endLine": 418
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Cilium 1.18.0, replace the enableCiliumEndpointSlice Helm value with ciliumEndpointSlice.enabled; the 1.18 notes say the old option was removed."
+    }
+  },
+  {
+    "project": "cilium",
+    "description": "The Cilium 1.18 upgrade notes say \"The previously deprecated External Workloads feature has been removed.\" The notes also give the command that removes the stale CRD; they name no error for a configuration that still uses the feature. The fact is declared by the caller from the manifests and Helm values of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests and values, so a CiliumExternalWorkload applied outside the selection is not seen. What a configuration that still uses the feature does, stale resources outside the selection and the other changes of Cilium 1.18.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cilium.external_workloads_in_use",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the manifests and Helm values of the proposed configuration, that the External Workloads feature is in use: a CiliumExternalWorkload resource is selected or the Helm values enable External Workloads. True when it is; false only when the selection is declared complete and it is not."
+      }
+    ],
+    "rule": {
+      "id": "cilium.external-workloads-removed.1-17-0-to-1-18-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cilium/cilium",
+        "from": "1.17.0",
+        "to": "1.18.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cilium/cilium",
+        "factId": "component.cilium.external_workloads_in_use",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cilium-upgrade-notes-1-18-external-workloads-removed",
+            "url": "https://github.com/cilium/cilium/blob/274205f001bb24b89d19f0fe7c3fb3aca20030c2/Documentation/operations/upgrade.rst",
+            "revision": "274205f001bb24b89d19f0fe7c3fb3aca20030c2",
+            "contentDigest": "sha256:2fbcd6d24b3357138300dcd333c3d4415a890a4c758d4c7c838a92723502d68a",
+            "startLine": 339,
+            "endLine": 339
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Cilium 1.18.0, stop using the External Workloads feature and delete its CiliumExternalWorkload resources; the 1.18 notes say the feature was removed."
+    }
+  },
+  {
+    "project": "cilium",
+    "description": "The Cilium 1.18 upgrade notes say \"The Helm value of ``enableIPv4Masquerade`` in ``eni`` mode changes from ``true`` to ``false`` by default from 1.18.\" The notes state a default change and name no failure. Both facts are declared by the caller from the Helm values of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the notes state a default change, not a failure, and the rule cannot see whether the cluster relies on IPv4 masquerading. Whether the cluster relies on IPv4 masquerading, values set outside the selection and the other changes of Cilium 1.18.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cilium.ipam_mode_eni",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Helm values of the proposed configuration, that Cilium runs in ENI mode (ipam.mode=eni). It selects the scope of the rule. True when it does; false only when the selection is declared complete and it does not."
+      },
+      {
+        "side": "proposed",
+        "id": "component.cilium.ipv4_masquerade_explicitly_kept_enabled",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Helm values of the proposed configuration, that enableIPv4Masquerade is set explicitly to true or that upgradeCompatibility is set to a value strictly lower than 1.18. True when either is set; false only when the selection is declared complete and neither is."
+      }
+    ],
+    "rule": {
+      "id": "cilium.eni-ipv4-masquerade-default-false.1-17-0-to-1-18-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cilium/cilium",
+        "from": "1.17.0",
+        "to": "1.18.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cilium/cilium",
+        "factId": "component.cilium.ipv4_masquerade_explicitly_kept_enabled",
+        "boolValue": false
+      },
+      "appliesWhen": [
+        {
+          "side": "proposed",
+          "component": "pkg:github/cilium/cilium",
+          "factId": "component.cilium.ipam_mode_eni",
+          "boolValue": true
+        }
+      ],
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cilium-upgrade-notes-1-18-eni-ipv4-masquerade-default-false",
+            "url": "https://github.com/cilium/cilium/blob/274205f001bb24b89d19f0fe7c3fb3aca20030c2/Documentation/operations/upgrade.rst",
+            "revision": "274205f001bb24b89d19f0fe7c3fb3aca20030c2",
+            "contentDigest": "sha256:2fbcd6d24b3357138300dcd333c3d4415a890a4c758d4c7c838a92723502d68a",
+            "startLine": 315,
+            "endLine": 318
+          },
+          {
+            "id": "cilium-upgrade-notes-1-18-eni-ipv4-masquerade-helm-note",
+            "url": "https://github.com/cilium/cilium/blob/274205f001bb24b89d19f0fe7c3fb3aca20030c2/Documentation/operations/upgrade.rst",
+            "revision": "274205f001bb24b89d19f0fe7c3fb3aca20030c2",
+            "contentDigest": "sha256:2fbcd6d24b3357138300dcd333c3d4415a890a4c758d4c7c838a92723502d68a",
+            "startLine": 412,
+            "endLine": 412
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "If you rely on IPv4 masquerading in ENI mode, set enableIPv4Masquerade=true explicitly before upgrading to Cilium 1.18.0, or keep upgradeCompatibility below 1.18; the default changed to false."
+    }
+  },
+  {
+    "project": "cilium",
+    "description": "The Cilium 1.18 upgrade notes say \"The previously deprecated field ``spec.transport.localPort`` in ``CiliumBGPPeerConfig`` has been removed and will be ignored if it was configured in the ``v2alpha1`` version.\" The notes say the field is ignored; they name no error. The fact is declared by the caller from the CiliumBGPPeerConfig manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, so a resource applied outside the selection is not seen. Whether the peering still works without the port, resources of apiVersion cilium.io/v2, resources applied outside the selection and the other changes of Cilium 1.18.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cilium.bgp_peer_config_v2alpha1_local_port_set",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the CiliumBGPPeerConfig manifests of the proposed configuration, that at least one resource of apiVersion cilium.io/v2alpha1 sets spec.transport.localPort. Resources of apiVersion cilium.io/v2 are not read. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "cilium.bgp-peer-config-v2alpha1-local-port-ignored.1-17-0-to-1-18-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cilium/cilium",
+        "from": "1.17.0",
+        "to": "1.18.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cilium/cilium",
+        "factId": "component.cilium.bgp_peer_config_v2alpha1_local_port_set",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cilium-upgrade-notes-1-18-bgp-peer-config-local-port-ignored",
+            "url": "https://github.com/cilium/cilium/blob/274205f001bb24b89d19f0fe7c3fb3aca20030c2/Documentation/operations/upgrade.rst",
+            "revision": "274205f001bb24b89d19f0fe7c3fb3aca20030c2",
+            "contentDigest": "sha256:2fbcd6d24b3357138300dcd333c3d4415a890a4c758d4c7c838a92723502d68a",
+            "startLine": 296,
+            "endLine": 299
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Cilium 1.18.0, move CiliumBGPPeerConfig to cilium.io/v2 and drop spec.transport.localPort; the 1.18 notes say the field is removed and ignored."
+    }
+  },
+  {
+    "project": "cilium",
+    "description": "The Cilium 1.19 upgrade notes say \"If the flag is not explicitly configured and you are using the feature in your policies, then the feature will forward the traffic without authentication and the policy will be updated with a validation warning to inform you that the authentication rules are ineffective.\" The notes say the flag is now disabled by default. Both facts are declared by the caller from the policy manifests and the Helm values or agent configuration of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests and values, so a flag or a policy set outside the selection is not seen. Policies and values outside the selection, how the validation warning appears and the other changes of Cilium 1.19.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cilium.network_policies_use_mutual_authentication",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the CiliumNetworkPolicy and CiliumClusterwideNetworkPolicy manifests of the proposed configuration, that at least one rule requires mutual authentication (the authentication.mode field). It selects the scope of the rule. True when at least one does; false only when the selection is declared complete and none does."
+      },
+      {
+        "side": "proposed",
+        "id": "component.cilium.mesh_auth_flag_explicitly_enabled",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Helm values or the agent configuration of the proposed configuration, that the mesh feature flag (Helm authentication.enabled, agent flag mesh-auth-enabled) is explicitly set to true. True when it is; false only when the selection is declared complete and it is not."
+      }
+    ],
+    "rule": {
+      "id": "cilium.mutual-authentication-flag-default-off.1-18-0-to-1-19-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cilium/cilium",
+        "from": "1.18.0",
+        "to": "1.19.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cilium/cilium",
+        "factId": "component.cilium.mesh_auth_flag_explicitly_enabled",
+        "boolValue": false
+      },
+      "appliesWhen": [
+        {
+          "side": "proposed",
+          "component": "pkg:github/cilium/cilium",
+          "factId": "component.cilium.network_policies_use_mutual_authentication",
+          "boolValue": true
+        }
+      ],
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cilium-upgrade-notes-1-19-mutual-authentication-flag-default-off",
+            "url": "https://github.com/cilium/cilium/blob/7c6667e1e707d7f39a4af3409c2a9ebea2917d32/Documentation/operations/upgrade.rst",
+            "revision": "7c6667e1e707d7f39a4af3409c2a9ebea2917d32",
+            "contentDigest": "sha256:81df65eda398345ebb2e14b5a63587a991d87e4d1c9a2c459ce6370b9007b497",
+            "startLine": 305,
+            "endLine": 312
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Cilium 1.19.0, set authentication.enabled=true explicitly if your policies use mutual authentication; the 1.19 notes say the flag is now off and such rules become ineffective."
+    }
+  },
+  {
+    "project": "cilium",
+    "description": "The Cilium 1.19 upgrade notes say \"The previously deprecated ``CiliumBGPPeeringPolicy`` CRD and its control plane (BGPv1) has been removed.\" The notes say to migrate to the cilium.io/v2 BGP resources before upgrading; they name no error. The fact is declared by the caller from the manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, so a resource applied outside the selection is not seen. Whether the cilium.io/v2 BGP resources are configured, resources applied outside the selection and the other changes of Cilium 1.19.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cilium.bgp_peering_policy_resources_present",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the manifests of the proposed configuration, that at least one CiliumBGPPeeringPolicy resource is selected. True when at least one is; false only when the selection is declared complete and none is."
+      }
+    ],
+    "rule": {
+      "id": "cilium.bgp-peering-policy-removed.1-18-0-to-1-19-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cilium/cilium",
+        "from": "1.18.0",
+        "to": "1.19.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cilium/cilium",
+        "factId": "component.cilium.bgp_peering_policy_resources_present",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cilium-upgrade-notes-1-19-bgp-peering-policy-removed",
+            "url": "https://github.com/cilium/cilium/blob/7c6667e1e707d7f39a4af3409c2a9ebea2917d32/Documentation/operations/upgrade.rst",
+            "revision": "7c6667e1e707d7f39a4af3409c2a9ebea2917d32",
+            "contentDigest": "sha256:81df65eda398345ebb2e14b5a63587a991d87e4d1c9a2c459ce6370b9007b497",
+            "startLine": 343,
+            "endLine": 345
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Cilium 1.19.0, migrate CiliumBGPPeeringPolicy to the cilium.io/v2 BGP resources (cluster config, peer config, advertisement); the 1.19 notes say BGPv1 was removed."
+    }
+  },
+  {
+    "project": "cilium",
+    "description": "The Cilium 1.19 upgrade notes say \"``bpf.tproxy=true`` is incompatible with netkit datapath mode. If netkit is also enabled, Cilium will fail to start.\" The notes do not say whether Cilium 1.18 accepted this combination. Both facts are declared by the caller from the Helm values or the cilium-config ConfigMap of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected configuration, so a datapath mode or a proxy setting made outside the selection is not seen. Whether Cilium 1.18 accepted the combination, the veth mode, values set outside the selection and the other changes of Cilium 1.19.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cilium.bpf_tproxy_enabled",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Helm values or the cilium-config ConfigMap of the proposed configuration, that bpf.tproxy is set to true. It selects the scope of the rule. True when it is; false only when the selection is declared complete and it is not."
+      },
+      {
+        "side": "proposed",
+        "id": "component.cilium.netkit_datapath_mode_enabled",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Helm values or the cilium-config ConfigMap of the proposed configuration, that the datapath mode is netkit (bpf.datapathMode set to netkit). True when it is; false only when the selection is declared complete and it is not."
+      }
+    ],
+    "rule": {
+      "id": "cilium.tproxy-with-netkit-start-failure.1-18-0-to-1-19-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cilium/cilium",
+        "from": "1.18.0",
+        "to": "1.19.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cilium/cilium",
+        "factId": "component.cilium.netkit_datapath_mode_enabled",
+        "boolValue": true
+      },
+      "appliesWhen": [
+        {
+          "side": "proposed",
+          "component": "pkg:github/cilium/cilium",
+          "factId": "component.cilium.bpf_tproxy_enabled",
+          "boolValue": true
+        }
+      ],
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cilium-upgrade-notes-1-19-tproxy-with-netkit-start-failure",
+            "url": "https://github.com/cilium/cilium/blob/7c6667e1e707d7f39a4af3409c2a9ebea2917d32/Documentation/operations/upgrade.rst",
+            "revision": "7c6667e1e707d7f39a4af3409c2a9ebea2917d32",
+            "contentDigest": "sha256:81df65eda398345ebb2e14b5a63587a991d87e4d1c9a2c459ce6370b9007b497",
+            "startLine": 379,
+            "endLine": 380
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Cilium 1.19.0, use veth datapath mode or disable bpf.tproxy; the 1.19 notes say bpf.tproxy=true with netkit makes Cilium fail to start."
+    }
+  },
+  {
+    "project": "cilium",
+    "description": "The Cilium 1.19 upgrade notes say \"The previously deprecated ``--enable-node-port``, ``--enable-host-port``, and ``--enable-external-ips`` flags have been removed. To enable the corresponding features, users must set ``--kube-proxy-replacement=true``.\" The notes do not say what an agent given a removed flag does. The quote shows only the first line of the removed-flag list; the grouped fact covers every flag in lines 489 to 505 of the notes. The fact is declared by the caller from the Helm values, the cilium-config ConfigMap or the agent arguments of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads one grouped fact over many flags, and a flag set outside the selection is not seen. What an agent given a removed flag does, the Helm value names behind the flags, flags set outside the selection and the other changes of Cilium 1.19.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cilium.removed_1_19_agent_flag_set",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Helm values, the cilium-config ConfigMap or the agent arguments of the proposed configuration, that at least one flag the 1.19 notes list as removed is set: --bpf-lb-proto-diff, --enable-recorder, the --hubble-recorder-* flags, --enable-session-affinity, --enable-internal-traffic-policy, --enable-svc-source-range-check, --enable-node-port, --enable-host-port, --enable-external-ips, --enable-custom-calls, --enable-ipv4-egress-gateway, --egress-multi-home-ip-rule-compat or --l2-pod-announcements-interface. True when at least one is; false only when the selection is declared complete and none is."
+      }
+    ],
+    "rule": {
+      "id": "cilium.removed-agent-flags.1-18-0-to-1-19-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cilium/cilium",
+        "from": "1.18.0",
+        "to": "1.19.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cilium/cilium",
+        "factId": "component.cilium.removed_1_19_agent_flag_set",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cilium-upgrade-notes-1-19-removed-agent-flags",
+            "url": "https://github.com/cilium/cilium/blob/7c6667e1e707d7f39a4af3409c2a9ebea2917d32/Documentation/operations/upgrade.rst",
+            "revision": "7c6667e1e707d7f39a4af3409c2a9ebea2917d32",
+            "contentDigest": "sha256:81df65eda398345ebb2e14b5a63587a991d87e4d1c9a2c459ce6370b9007b497",
+            "startLine": 489,
+            "endLine": 505
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Cilium 1.19.0, remove the flags the 1.19 notes list as removed, for example --enable-node-port, and set --kube-proxy-replacement=true where you relied on them."
+    }
+  },
+  {
+    "project": "cilium",
+    "description": "The Cilium 1.20 upgrade notes say \"Envoy Go Extensions (proxylib) was removed after deprecation in Cilium 1.18. If you have ``CiliumNetworkPolicy`` or ``CiliumClusterwideNetworkPolicy`` network policies with the section ``.spec.ingress[].toPorts[].rules`` or ``.spec.egress[].toPorts[].rules``, with the sub-field ``kafka``, ``l7`` or ``l7proto``, remove the corresponding ``rules`` section from the policy before upgrading.\" The notes name no error and do not say what happens to a policy that keeps the section. The fact is declared by the caller from the policy manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, so a policy applied outside the selection is not seen. What happens to a policy that keeps the section, policies applied outside the selection and the other changes of Cilium 1.20.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cilium.policy_toports_rules_kafka_l7_present",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the CiliumNetworkPolicy and CiliumClusterwideNetworkPolicy manifests of the proposed configuration, that at least one has a section .spec.ingress[].toPorts[].rules or .spec.egress[].toPorts[].rules with the sub-field kafka, l7 or l7proto. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "cilium.proxylib-kafka-policy-rules-removed.1-19-0-to-1-20-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cilium/cilium",
+        "from": "1.19.0",
+        "to": "1.20.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cilium/cilium",
+        "factId": "component.cilium.policy_toports_rules_kafka_l7_present",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cilium-upgrade-notes-1-20-proxylib-kafka-policy-rules-removed",
+            "url": "https://github.com/cilium/cilium/blob/450c53145dc0a872ae20dfb05598c94ef55a71e2/Documentation/operations/upgrade-current.inc",
+            "revision": "450c53145dc0a872ae20dfb05598c94ef55a71e2",
+            "contentDigest": "sha256:cc1f5b034889f5cc0d0eeb89ea914de3f9ea073ba85a40ffc9041e92a2b03f54",
+            "startLine": 17,
+            "endLine": 22
+          },
+          {
+            "id": "cilium-upgrade-notes-1-20-proxylib-kafka-support-removed",
+            "url": "https://github.com/cilium/cilium/blob/450c53145dc0a872ae20dfb05598c94ef55a71e2/Documentation/operations/upgrade-current.inc",
+            "revision": "450c53145dc0a872ae20dfb05598c94ef55a71e2",
+            "contentDigest": "sha256:cc1f5b034889f5cc0d0eeb89ea914de3f9ea073ba85a40ffc9041e92a2b03f54",
+            "startLine": 161,
+            "endLine": 162
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Cilium 1.20.0, remove the toPorts rules section (kafka, l7, l7proto) from your CiliumNetworkPolicy and CiliumClusterwideNetworkPolicy resources; the 1.20 notes say support was removed."
+    }
+  },
+  {
+    "project": "cilium",
+    "description": "The Cilium 1.20 upgrade notes say \"CiliumNetworkPolicy and CiliumClusterwideNetworkPolicy resources that specify neither ``spec`` nor ``specs`` are now rejected at admission time by the Kubernetes API server via a CEL validation rule.\" The notes add that empty policies already present in the cluster are not affected and that a create or update that results in an empty policy is rejected. The fact is declared by the caller from the policy manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, and a policy already in the cluster that is never created or updated again is not affected. Empty policies already present in the cluster, policies applied outside the selection and the other changes of Cilium 1.20.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cilium.policy_without_spec_or_specs_present",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the manifests of the proposed configuration, that at least one CiliumNetworkPolicy or CiliumClusterwideNetworkPolicy specifies neither spec nor specs. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "cilium.empty-network-policy-rejected.1-19-0-to-1-20-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cilium/cilium",
+        "from": "1.19.0",
+        "to": "1.20.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cilium/cilium",
+        "factId": "component.cilium.policy_without_spec_or_specs_present",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cilium-upgrade-notes-1-20-empty-network-policy-rejected",
+            "url": "https://github.com/cilium/cilium/blob/450c53145dc0a872ae20dfb05598c94ef55a71e2/Documentation/operations/upgrade-current.inc",
+            "revision": "450c53145dc0a872ae20dfb05598c94ef55a71e2",
+            "contentDigest": "sha256:cc1f5b034889f5cc0d0eeb89ea914de3f9ea073ba85a40ffc9041e92a2b03f54",
+            "startLine": 48,
+            "endLine": 54
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Cilium 1.20.0, remove or fill every CiliumNetworkPolicy and CiliumClusterwideNetworkPolicy that has neither spec nor specs; the 1.20 notes say such resources are now rejected."
+    }
+  },
+  {
+    "project": "cilium",
+    "description": "The Cilium 1.20 upgrade notes say \"The previously deprecated ``--enable-encryption-strict-mode`` agent flag (Helm ``encryption.strictMode.enabled``) has been removed in favor of ``--enable-encryption-strict-mode-egress`` (Helm ``encryption.strictMode.egress.enabled``).\" The notes do not say what a values file that still sets a removed option does, including whether the strict mode behavior it asked for stays in force. The fact is declared by the caller from the Helm values, the cilium-config ConfigMap or the agent arguments of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected values, and a removed option set outside the selection is not seen. What a values file with a removed option does, the egress replacement values, options set outside the selection and the other changes of Cilium 1.20.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cilium.removed_strict_mode_values_set",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Helm values, the cilium-config ConfigMap or the agent arguments of the proposed configuration, that at least one removed encryption strict mode option is set: the Helm values encryption.strictMode.enabled, encryption.strictMode.cidrs and encryption.strictMode.allowRemoteNodeIdentities, or the flags --enable-encryption-strict-mode, --encryption-strict-mode-cidr and --encryption-strict-mode-allow-remote-node-identities. The encryption.strictMode.egress values are the replacements and are not read. True when at least one is set; false only when the selection is declared complete and none is."
+      }
+    ],
+    "rule": {
+      "id": "cilium.encryption-strict-mode-values-removed.1-19-0-to-1-20-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cilium/cilium",
+        "from": "1.19.0",
+        "to": "1.20.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cilium/cilium",
+        "factId": "component.cilium.removed_strict_mode_values_set",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cilium-upgrade-notes-1-20-encryption-strict-mode-values-removed",
+            "url": "https://github.com/cilium/cilium/blob/450c53145dc0a872ae20dfb05598c94ef55a71e2/Documentation/operations/upgrade-current.inc",
+            "revision": "450c53145dc0a872ae20dfb05598c94ef55a71e2",
+            "contentDigest": "sha256:cc1f5b034889f5cc0d0eeb89ea914de3f9ea073ba85a40ffc9041e92a2b03f54",
+            "startLine": 185,
+            "endLine": 196
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Cilium 1.20.0, replace encryption.strictMode.enabled, cidrs and allowRemoteNodeIdentities with the encryption.strictMode.egress values; the 1.20 notes say the old ones were removed."
+    }
+  },
+  {
+    "project": "cilium",
+    "description": "The Cilium 1.20 upgrade notes say \"If you install the v1.6 Standard version of the ``TLSRoute`` resource, any existing ``TLSRoute`` objects *will not be able to be read by the apiserver from etcd*, and will effectively *disappear* from your cluster.\" The notes tell users who use TLSRoute to install the Experimental version of the resource from Gateway API v1.6.1, which still includes the v1alpha2 version of the CRD, and to back up their TLSRoute resources. Both facts are declared by the caller from the TLSRoute manifests and the Gateway API CRD manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, so a CRD or a TLSRoute installed outside the selection is not seen. The Gateway API v1.6.1 minimum for other resources, CRDs and routes outside the selection and the other changes of Cilium 1.20.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cilium.tlsroute_resources_present",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the manifests of the proposed configuration, that at least one TLSRoute resource is in use. It selects the scope of the rule. True when at least one is; false only when the selection is declared complete and none is."
+      },
+      {
+        "side": "proposed",
+        "id": "component.cilium.tlsroute_crd_from_standard_v1_6_selected",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Gateway API CustomResourceDefinition manifests selected for the proposed configuration, that the TLSRoute CRD comes from the Gateway API v1.6 Standard channel install. The Experimental install is a different source and is not read. True when the Standard v1.6 TLSRoute CRD is selected; false only when the selection is declared complete and it is not."
+      }
+    ],
+    "rule": {
+      "id": "cilium.tlsroute-standard-v1-6-crd-hides-objects.1-19-0-to-1-20-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cilium/cilium",
+        "from": "1.19.0",
+        "to": "1.20.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cilium/cilium",
+        "factId": "component.cilium.tlsroute_crd_from_standard_v1_6_selected",
+        "boolValue": true
+      },
+      "appliesWhen": [
+        {
+          "side": "proposed",
+          "component": "pkg:github/cilium/cilium",
+          "factId": "component.cilium.tlsroute_resources_present",
+          "boolValue": true
+        }
+      ],
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cilium-upgrade-notes-1-20-tlsroute-standard-v1-6-crd-hides-objects",
+            "url": "https://github.com/cilium/cilium/blob/450c53145dc0a872ae20dfb05598c94ef55a71e2/Documentation/operations/upgrade-current.inc",
+            "revision": "450c53145dc0a872ae20dfb05598c94ef55a71e2",
+            "contentDigest": "sha256:cc1f5b034889f5cc0d0eeb89ea914de3f9ea073ba85a40ffc9041e92a2b03f54",
+            "startLine": 29,
+            "endLine": 43
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Cilium 1.20.0, back up TLSRoute resources and install the Experimental TLSRoute CRD of Gateway API v1.6.1, not the Standard one; the 1.20 notes say objects would disappear."
+    }
+  },
+  {
+    "project": "cilium",
+    "description": "The Cilium 1.20 upgrade notes say \"The previously deprecated support for providing Cluster Mesh TLS certificates and keys as helm values has been removed.\" The notes add that users are now expected to pre-create these secrets outside of the Cilium Helm chart when setting clustermesh.apiserver.tls.auto.enabled=false; they do not say what a values file that still carries them does. The fact is declared by the caller from the Helm values of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected values, and the chart values are not the only place a certificate can come from. What a values file that still carries them does, secrets created outside the chart, values set outside the selection and the other changes of Cilium 1.20.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cilium.clustermesh_tls_material_in_helm_values_set",
+        "component": "pkg:github/cilium/cilium",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Helm values of the proposed configuration, that Cluster Mesh TLS certificates or their private keys are given as chart values (under clustermesh.apiserver.tls) instead of pre-created Kubernetes Secrets. True when they are; false only when the selection is declared complete and they are not."
+      }
+    ],
+    "rule": {
+      "id": "cilium.clustermesh-tls-in-helm-values-removed.1-19-0-to-1-20-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cilium/cilium",
+        "from": "1.19.0",
+        "to": "1.20.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cilium/cilium",
+        "factId": "component.cilium.clustermesh_tls_material_in_helm_values_set",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cilium-upgrade-notes-1-20-clustermesh-tls-in-helm-values-removed",
+            "url": "https://github.com/cilium/cilium/blob/450c53145dc0a872ae20dfb05598c94ef55a71e2/Documentation/operations/upgrade-current.inc",
+            "revision": "450c53145dc0a872ae20dfb05598c94ef55a71e2",
+            "contentDigest": "sha256:cc1f5b034889f5cc0d0eeb89ea914de3f9ea073ba85a40ffc9041e92a2b03f54",
+            "startLine": 208,
+            "endLine": 211
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Cilium 1.20.0, create the Cluster Mesh TLS Secrets outside the chart and set clustermesh.apiserver.tls.auto.enabled=false; the 1.20 notes say chart-value certificates were removed."
+    }
+  }
+]
