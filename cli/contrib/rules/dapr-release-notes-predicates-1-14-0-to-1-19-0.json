@@ -1,0 +1,202 @@
+[
+  {
+    "project": "dapr",
+    "description": "The Dapr 1.15.0 release notes state under Breaking Changes, Scheduler Service: \"When upgrading from Dapr 1.14 to 1.15, the existing data directory will be removed, resulting in the loss of all jobs\" and, with the SchedulerReminders preview feature enabled, of actor reminders as well; they describe a snapshot of the embedded etcd of the Scheduler with etcdctl before upgrading. The facts are declared by the caller from the selected rendered manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. Whether the Scheduler holds any job or reminder, a Scheduler outside the selection and the other changes of Dapr 1.15.0 are outside the claim, so BLOCKED is a reason to take the snapshot, not proof that data exists, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.dapr.scheduler_service_present",
+        "component": "pkg:github/dapr/dapr",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the selected rendered manifests of the proposed configuration, that a Dapr Scheduler service is deployed (a dapr-scheduler-server StatefulSet). True when at least one is present; false only when the selection is declared complete and none is present. It does not read the stored jobs or reminders of the Scheduler."
+      }
+    ],
+    "rule": {
+      "id": "dapr.scheduler-data-directory-removed.1-14-0-to-1-15-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/dapr/dapr",
+        "from": "1.14.0",
+        "to": "1.15.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/dapr/dapr",
+        "factId": "component.dapr.scheduler_service_present",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "dapr-1-15-0-notes-scheduler-data-directory-removed",
+            "url": "https://github.com/dapr/dapr/blob/5d28ef822fca8c2d104d0ee33d8b64c0c4c47bb4/docs/release_notes/v1.15.0.md",
+            "revision": "5d28ef822fca8c2d104d0ee33d8b64c0c4c47bb4",
+            "contentDigest": "sha256:f9f8b1cfc9f962eeed131b5117d8ece76984cdd4760b42620c00a0dcc8fee3c6",
+            "startLine": 478,
+            "endLine": 479
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Dapr 1.15.0, snapshot the embedded etcd of the Scheduler with etcdctl as the release notes describe; its data directory is removed on upgrade and jobs (and SchedulerReminders reminders) are lost."
+    }
+  },
+  {
+    "project": "dapr",
+    "description": "The Dapr 1.15.0 release notes list as BREAKING in the Dapr Runtime issues: \"The scheduler is now used by default for actor reminders. Migration is required from an existing statestore-backed reminder system.\" They link issue 8045 and give no steps. The facts are declared by the caller from the selected rendered manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. Whether any reminder is stored in the state store, the migration steps and the other changes of Dapr 1.15.0 are outside the claim; a state store marked for actors is only the configuration that can hold such reminders, so BLOCKED is a reason to look, not proof, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.dapr.actor_state_store_component_present",
+        "component": "pkg:github/dapr/dapr",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the selected rendered manifests of the proposed configuration, that at least one Dapr state Component has the metadata actorStateStore set to true. True when at least one does; false only when the selection is declared complete and none does. It does not read stored reminders."
+      }
+    ],
+    "rule": {
+      "id": "dapr.actor-statestore-reminders-need-migration.1-14-0-to-1-15-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/dapr/dapr",
+        "from": "1.14.0",
+        "to": "1.15.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/dapr/dapr",
+        "factId": "component.dapr.actor_state_store_component_present",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "dapr-1-15-0-notes-scheduler-actor-reminders-migration",
+            "url": "https://github.com/dapr/dapr/blob/5d28ef822fca8c2d104d0ee33d8b64c0c4c47bb4/docs/release_notes/v1.15.0.md",
+            "revision": "5d28ef822fca8c2d104d0ee33d8b64c0c4c47bb4",
+            "contentDigest": "sha256:f9f8b1cfc9f962eeed131b5117d8ece76984cdd4760b42620c00a0dcc8fee3c6",
+            "startLine": 119,
+            "endLine": 119
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Dapr 1.15.0, plan the migration of statestore-backed actor reminders to the Scheduler; the release notes mark it as required and link issue 8045 for details."
+    }
+  },
+  {
+    "project": "dapr",
+    "description": "The Dapr 1.19.0 release notes state under Breaking Changes: \"helm upgrade does not update CRDs. Until the 1.19 WorkflowAccessPolicy CRD is applied, the API server drops the new requires field, so a rule written with requires applies without that gate.\" The facts are declared by the caller from the selected rendered manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. The CRD fact is the caller's statement about its own upgrade plan, not read from the manifests; declare it true when the CRDs are applied by any route before the upgrade. Which WorkflowAccessPolicy objects exist in the cluster, how the upgrade is run and the other changes of Dapr 1.19.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.dapr.helm_upgrade_crds_applied_first",
+        "component": "pkg:github/dapr/dapr",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares that the Dapr 1.19 CustomResourceDefinitions are applied before the Helm upgrade to 1.19.0 runs. It selects the scope of the rule; false only when the caller declares that they are not applied first. It is a statement about the upgrade plan and is not read from rendered manifests."
+      },
+      {
+        "side": "proposed",
+        "id": "component.dapr.workflow_access_policy_requires_field_present",
+        "component": "pkg:github/dapr/dapr",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the selected rendered manifests of the proposed configuration, that at least one WorkflowAccessPolicy object sets the requires field on a rule. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "dapr.workflow-access-policy-requires-dropped-without-crd-update.1-18-0-to-1-19-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/dapr/dapr",
+        "from": "1.18.0",
+        "to": "1.19.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/dapr/dapr",
+        "factId": "component.dapr.workflow_access_policy_requires_field_present",
+        "boolValue": true
+      },
+      "appliesWhen": [
+        {
+          "side": "proposed",
+          "component": "pkg:github/dapr/dapr",
+          "factId": "component.dapr.helm_upgrade_crds_applied_first",
+          "boolValue": false
+        }
+      ],
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "dapr-1-19-0-notes-helm-upgrade-crds-first",
+            "url": "https://github.com/dapr/dapr/blob/5d28ef822fca8c2d104d0ee33d8b64c0c4c47bb4/docs/release_notes/v1.19.0.md",
+            "revision": "5d28ef822fca8c2d104d0ee33d8b64c0c4c47bb4",
+            "contentDigest": "sha256:0d93e161e30f73ec7b3f26f104234390dd93551a0b33ae4f1148cd737d581779",
+            "startLine": 774,
+            "endLine": 774
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before running helm upgrade to Dapr 1.19.0, apply the 1.19 CRDs first; until the WorkflowAccessPolicy CRD is updated the API server drops the requires field and the rule applies without that gate."
+    }
+  },
+  {
+    "project": "dapr",
+    "description": "The Dapr 1.19.0 release notes state under Breaking Changes, Components, that for pubsub.solace.amqp \"TLS settings (caCert, clientCert, clientKey) on a plain amqp:// URL are now rejected when the component initializes. Before, the component ignored them and connected without TLS.\" The facts are declared by the caller from the selected rendered manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. A URL or setting supplied through a secret reference that the caller cannot read is not declared false. Other Solace settings, other components and the other changes of Dapr 1.19.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.dapr.solace_amqp_tls_settings_on_plain_url_present",
+        "component": "pkg:github/dapr/dapr",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the selected rendered manifests of the proposed configuration, that at least one Component of type pubsub.solace.amqp has a connection URL with the scheme amqp:// (not amqps://) and sets caCert, clientCert or clientKey in its metadata. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "dapr.solace-amqp-tls-settings-rejected-on-plain-url.1-18-0-to-1-19-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/dapr/dapr",
+        "from": "1.18.0",
+        "to": "1.19.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/dapr/dapr",
+        "factId": "component.dapr.solace_amqp_tls_settings_on_plain_url_present",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "dapr-1-19-0-notes-solace-amqp-tls-on-plain-url",
+            "url": "https://github.com/dapr/dapr/blob/5d28ef822fca8c2d104d0ee33d8b64c0c4c47bb4/docs/release_notes/v1.19.0.md",
+            "revision": "5d28ef822fca8c2d104d0ee33d8b64c0c4c47bb4",
+            "contentDigest": "sha256:0d93e161e30f73ec7b3f26f104234390dd93551a0b33ae4f1148cd737d581779",
+            "startLine": 792,
+            "endLine": 792
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Dapr 1.19.0, review pubsub.solace.amqp components that set caCert, clientCert or clientKey on a plain amqp:// URL: 1.19 rejects them at init, where 1.18 ignored them and connected without TLS."
+    }
+  }
+]
