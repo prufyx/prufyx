@@ -1,0 +1,248 @@
+[
+  {
+    "project": "contour",
+    "description": "The Contour 1.29.0 changelog says \"Contour can no longer be configured with a GatewayClass controller name (gateway.controllerName in the config file or ContourConfiguration CRD), as the config field has been removed.\" The line does not say how Contour reacts to a configuration that still sets the field. The fact is declared by the caller from the selected Contour configuration of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected configuration, so a configuration applied outside the selection is not seen. The other changes of Contour 1.29.0, including the default xDS server and the default use of EndpointSlices, are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.contour.gateway_controller_name_configured",
+        "component": "pkg:github/projectcontour/contour",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Contour configuration file or the ContourConfiguration resource of the proposed configuration, that gateway.controllerName is set. True when it is; false only when the selection is declared complete and the field is absent."
+      }
+    ],
+    "rule": {
+      "id": "contour.gateway-controller-name-removed.1-28-0-to-1-29-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/projectcontour/contour",
+        "from": "1.28.0",
+        "to": "1.29.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/projectcontour/contour",
+        "factId": "component.contour.gateway_controller_name_configured",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "contour-changelog-1-29-0-gateway-controller-name-removed",
+            "url": "https://github.com/projectcontour/contour/blob/33ed744ca805265a65760e145ec158bd40f92187/changelogs/CHANGELOG-v1.29.0.md",
+            "revision": "33ed744ca805265a65760e145ec158bd40f92187",
+            "contentDigest": "sha256:cfe6f3a3dbce07cf91aa32b277561d0edaad49e06c4d521150604cac6837d470",
+            "startLine": 99,
+            "endLine": 102
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Contour 1.29.0, remove gateway.controllerName from the Contour configuration and use gateway.gatewayRef or the Gateway provisioner instead; the field has been removed."
+    }
+  },
+  {
+    "project": "contour",
+    "description": "The Contour 1.29.0 changelog says \"Contour no longer informs on v1beta1 resources that have graduated to v1.\" It adds that users should ensure they have updated CRDs to Gateway API v1.0.0 or newer, and does not say what Contour does with CRDs that serve only v1beta1. The fact is declared by the caller from the selected Gateway API CustomResourceDefinitions of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected definitions, so CRDs applied outside the selection are not seen, and the changelog states no failure for older CRDs. The other changes of Contour 1.29.0 and any Gateway API resource other than GatewayClass, Gateway and HTTPRoute are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.contour.gateway_api_core_crds_lack_v1",
+        "component": "pkg:github/projectcontour/contour",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Gateway API CustomResourceDefinitions of the proposed configuration, that the GatewayClass, Gateway or HTTPRoute definition does not serve the v1 version (for example a Gateway API release older than v1.0.0). True when at least one does not; false only when the selection is declared complete and all three serve v1."
+      }
+    ],
+    "rule": {
+      "id": "contour.gateway-api-v1beta1-no-longer-informed.1-28-0-to-1-29-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/projectcontour/contour",
+        "from": "1.28.0",
+        "to": "1.29.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/projectcontour/contour",
+        "factId": "component.contour.gateway_api_core_crds_lack_v1",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "contour-changelog-1-29-0-gateway-api-v1-informers",
+            "url": "https://github.com/projectcontour/contour/blob/33ed744ca805265a65760e145ec158bd40f92187/changelogs/CHANGELOG-v1.29.0.md",
+            "revision": "33ed744ca805265a65760e145ec158bd40f92187",
+            "contentDigest": "sha256:cfe6f3a3dbce07cf91aa32b277561d0edaad49e06c4d521150604cac6837d470",
+            "startLine": 45,
+            "endLine": 51
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Contour 1.29.0, update the Gateway API CRDs to v1.0.0 or newer so GatewayClass, Gateway and HTTPRoute serve v1; Contour 1.29.0 no longer informs on their v1beta1 versions."
+    }
+  },
+  {
+    "project": "contour",
+    "description": "The Contour 1.30.0 changelog, on the update to Gateway API v1.1.0, says \"This will require any existing users of this policy to uninstall the v1alpha2 version before installing this newer version.\" The changelog does not say what happens if the v1alpha2 version stays installed. The fact is declared by the caller from the selected manifests and definitions of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selection, so a definition applied outside it is not seen. The other changes of Contour 1.30.0, including GRPCRoute at v1 and hostname isolation, are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.contour.backendtlspolicy_v1alpha2_declared",
+        "component": "pkg:github/projectcontour/contour",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the manifests or CustomResourceDefinitions of the proposed configuration, that a BackendTLSPolicy at gateway.networking.k8s.io/v1alpha2 is present or still served. True when it is; false only when the selection is declared complete and none is."
+      }
+    ],
+    "rule": {
+      "id": "contour.backendtlspolicy-v1alpha2-uninstall.1-29-0-to-1-30-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/projectcontour/contour",
+        "from": "1.29.0",
+        "to": "1.30.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/projectcontour/contour",
+        "factId": "component.contour.backendtlspolicy_v1alpha2_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "contour-changelog-1-30-0-backendtlspolicy-v1alpha3",
+            "url": "https://github.com/projectcontour/contour/blob/33ed744ca805265a65760e145ec158bd40f92187/changelogs/CHANGELOG-v1.30.0.md",
+            "revision": "33ed744ca805265a65760e145ec158bd40f92187",
+            "contentDigest": "sha256:b923cb93120f07a859b0d822834fa6218ab3a357c2c51cf48fbb9f96a37d35a9",
+            "startLine": 29,
+            "endLine": 37
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Contour 1.30.0, uninstall the BackendTLSPolicy v1alpha2 version before installing the v1alpha3 one that Gateway API v1.1.0 brings, as the Contour 1.30.0 changelog requires."
+    }
+  },
+  {
+    "project": "contour",
+    "description": "The Contour 1.31.0 changelog says \"Since there is now only one supported xDS server, the config fields for selecting an xDS server implementation have been removed.\" The line does not name the fields; the 1.29.0 changelog names server.xds-server-type and spec.xdsServer.type, and does not say how Contour reacts to a configuration that still sets them. The fact is declared by the caller from the selected Contour configuration of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected configuration, so a configuration applied outside the selection is not seen. The other changes of Contour 1.31.0, including global external authorization and the overload manager, are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.contour.xds_server_type_configured",
+        "component": "pkg:github/projectcontour/contour",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Contour configuration file (server.xds-server-type) or the ContourConfiguration resource (spec.xdsServer.type) of the proposed configuration, that an xDS server type is set. True when one is; false only when the selection is declared complete and none is."
+      }
+    ],
+    "rule": {
+      "id": "contour.xds-server-type-fields-removed.1-30-0-to-1-31-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/projectcontour/contour",
+        "from": "1.30.0",
+        "to": "1.31.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/projectcontour/contour",
+        "factId": "component.contour.xds_server_type_configured",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "contour-changelog-1-29-0-xds-server-type-fields",
+            "url": "https://github.com/projectcontour/contour/blob/33ed744ca805265a65760e145ec158bd40f92187/changelogs/CHANGELOG-v1.29.0.md",
+            "revision": "33ed744ca805265a65760e145ec158bd40f92187",
+            "contentDigest": "sha256:cfe6f3a3dbce07cf91aa32b277561d0edaad49e06c4d521150604cac6837d470",
+            "startLine": 23,
+            "endLine": 41
+          },
+          {
+            "id": "contour-changelog-1-31-0-xds-server-type-removed",
+            "url": "https://github.com/projectcontour/contour/blob/33ed744ca805265a65760e145ec158bd40f92187/changelogs/CHANGELOG-v1.31.0.md",
+            "revision": "33ed744ca805265a65760e145ec158bd40f92187",
+            "contentDigest": "sha256:33e36a3f6f88d78e51c061021648887bd54983341233ceb3ca3b78ab7b0da9bf",
+            "startLine": 109,
+            "endLine": 115
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Contour 1.31.0, remove the xDS server type setting from the Contour configuration file and the ContourConfiguration resource; the legacy contour xDS server and its selecting fields are removed."
+    }
+  },
+  {
+    "project": "contour",
+    "description": "The Contour 1.31.0 changelog says \"the remaining Endpoint handling code, along with the associated `useEndpointSlices` feature flag, has been removed.\" It adds that this should be a no-op change for most users, only affecting those that opted into continuing to use the Endpoints API, and the 1.29.0 changelog gives featureFlags: [\"useEndpointSlices=false\"] as that opt-out. The fact is declared by the caller from the selected Contour configuration of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected configuration, so a configuration applied outside the selection is not seen, and the changelog states no failure beyond the removal. The other changes of Contour 1.31.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.contour.endpoint_slices_opt_out_declared",
+        "component": "pkg:github/projectcontour/contour",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Contour configuration file or the ContourConfiguration resource of the proposed configuration, that the feature flags include useEndpointSlices=false. True when they do; false only when the selection is declared complete and they do not."
+      }
+    ],
+    "rule": {
+      "id": "contour.endpoints-api-opt-out-flag-removed.1-30-0-to-1-31-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/projectcontour/contour",
+        "from": "1.30.0",
+        "to": "1.31.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/projectcontour/contour",
+        "factId": "component.contour.endpoint_slices_opt_out_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "contour-changelog-1-29-0-endpoint-slices-opt-out",
+            "url": "https://github.com/projectcontour/contour/blob/33ed744ca805265a65760e145ec158bd40f92187/changelogs/CHANGELOG-v1.29.0.md",
+            "revision": "33ed744ca805265a65760e145ec158bd40f92187",
+            "contentDigest": "sha256:cfe6f3a3dbce07cf91aa32b277561d0edaad49e06c4d521150604cac6837d470",
+            "startLine": 56,
+            "endLine": 61
+          },
+          {
+            "id": "contour-changelog-1-31-0-use-endpoint-slices-removed",
+            "url": "https://github.com/projectcontour/contour/blob/33ed744ca805265a65760e145ec158bd40f92187/changelogs/CHANGELOG-v1.31.0.md",
+            "revision": "33ed744ca805265a65760e145ec158bd40f92187",
+            "contentDigest": "sha256:33e36a3f6f88d78e51c061021648887bd54983341233ceb3ca3b78ab7b0da9bf",
+            "startLine": 117,
+            "endLine": 124
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Contour 1.31.0, remove the useEndpointSlices=false feature flag from the Contour configuration; the flag and the Endpoints API handling it selected are removed."
+    }
+  }
+]
