@@ -1,0 +1,366 @@
+[
+  {
+    "project": "cert-manager",
+    "description": "The cert-manager 1.21 release notes say the Helm chart no longer creates the default Role and RoleBinding that let the controller create tokens for its own ServiceAccount (serviceaccounts/token: create), and that for a serviceAccountRef.name pointing at the controller ServiceAccount \"you must now either create your own `Role`/`RoleBinding` granting `serviceaccounts/token: create`\" or migrate to a dedicated ServiceAccount. The notes name no error message. Both facts are declared by the caller from the selected manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected manifests, so a Role and RoleBinding applied outside the selection are not seen, and it does not check whether the current side relied on the default RBAC of the chart. How the token request fails, ambient or IRSA authentication, the cert-manager-edit role change and the other changes of cert-manager 1.21.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cert_manager.service_account_ref_names_controller_service_account",
+        "component": "pkg:github/cert-manager/cert-manager",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Issuer and ClusterIssuer manifests of the proposed configuration, that a Vault or Route53 serviceAccountRef.name names the ServiceAccount the cert-manager controller itself runs as. It selects the scope of the rule. True when at least one does; false only when the selection is declared complete and none does."
+      },
+      {
+        "side": "proposed",
+        "id": "component.cert_manager.controller_service_account_token_create_rbac_present",
+        "component": "pkg:github/cert-manager/cert-manager",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the manifests of the proposed configuration, that a Role and RoleBinding of its own grant serviceaccounts/token: create on the cert-manager controller ServiceAccount. RBAC created by the chart before 1.21 does not count. True when such a pair is present; false only when the selection is declared complete and none is."
+      }
+    ],
+    "rule": {
+      "id": "cert-manager.controller-sa-token-rbac-removed.1-20-0-to-1-21-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cert-manager/cert-manager",
+        "from": "1.20.0",
+        "to": "1.21.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cert-manager/cert-manager",
+        "factId": "component.cert_manager.controller_service_account_token_create_rbac_present",
+        "boolValue": false
+      },
+      "appliesWhen": [
+        {
+          "side": "proposed",
+          "component": "pkg:github/cert-manager/cert-manager",
+          "factId": "component.cert_manager.service_account_ref_names_controller_service_account",
+          "boolValue": true
+        }
+      ],
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cert-manager-release-notes-1-21-token-rbac-removed",
+            "url": "https://github.com/cert-manager/website/blob/b1953e8656dda86881310c4a067ad87e4ddcc1dd/content/docs/releases/release-notes/release-notes-1.21.md",
+            "revision": "b1953e8656dda86881310c4a067ad87e4ddcc1dd",
+            "contentDigest": "sha256:94e036ecb27a589f80e853c6c5ca7b56e6e534d49a39d9bffe689af459008555",
+            "startLine": 16,
+            "endLine": 18
+          },
+          {
+            "id": "cert-manager-upgrade-1-20-to-1-21-token-rbac-removed",
+            "url": "https://github.com/cert-manager/website/blob/b1953e8656dda86881310c4a067ad87e4ddcc1dd/content/docs/releases/upgrading/upgrading-1.20-1.21.md",
+            "revision": "b1953e8656dda86881310c4a067ad87e4ddcc1dd",
+            "contentDigest": "sha256:fd8b2fb1b228ca8c926bcde9e9d63dabc2614b29cc8c76ce49547ed5b248736b",
+            "startLine": 8,
+            "endLine": 16
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to cert-manager 1.21.0, create your own Role and RoleBinding granting serviceaccounts/token: create on the controller ServiceAccount, or move serviceAccountRef to a dedicated ServiceAccount; the 1.21 notes drop the chart default."
+    }
+  },
+  {
+    "project": "cert-manager",
+    "description": "The cert-manager 1.21 release notes say \"The controller Service metrics port has been renamed from `tcp-prometheus-servicemonitor` to `http-metrics`\", and the upgrade notes tell users with custom Prometheus scrape configurations that reference the old Service port name to update them. The notes do not say what a scrape configuration that keeps the old name does. The fact is declared by the caller from the selected manifests of the proposed configuration (ServiceMonitor, PodMonitor or scrape configuration); the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. The removed Helm values prometheus.servicemonitor.targetPort, prometheus.servicemonitor.path and prometheus.podmonitor.path, which the shipped cert-manager values check reads, the other changes of cert-manager 1.21.0 and scrape configurations outside the selection are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cert_manager.metrics_service_port_name_old_referenced",
+        "component": "pkg:github/cert-manager/cert-manager",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the manifests of the proposed configuration, that a ServiceMonitor, PodMonitor or Prometheus scrape configuration refers to the cert-manager controller Service port by the name tcp-prometheus-servicemonitor. True when at least one does; false only when the selection is declared complete and none does. The port name http-metrics is a different name and is not read."
+      }
+    ],
+    "rule": {
+      "id": "cert-manager.metrics-service-port-name-renamed.1-20-0-to-1-21-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cert-manager/cert-manager",
+        "from": "1.20.0",
+        "to": "1.21.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cert-manager/cert-manager",
+        "factId": "component.cert_manager.metrics_service_port_name_old_referenced",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cert-manager-release-notes-1-21-metrics-port-renamed",
+            "url": "https://github.com/cert-manager/website/blob/b1953e8656dda86881310c4a067ad87e4ddcc1dd/content/docs/releases/release-notes/release-notes-1.21.md",
+            "revision": "b1953e8656dda86881310c4a067ad87e4ddcc1dd",
+            "contentDigest": "sha256:94e036ecb27a589f80e853c6c5ca7b56e6e534d49a39d9bffe689af459008555",
+            "startLine": 32,
+            "endLine": 32
+          },
+          {
+            "id": "cert-manager-upgrade-1-20-to-1-21-metrics-port-renamed",
+            "url": "https://github.com/cert-manager/website/blob/b1953e8656dda86881310c4a067ad87e4ddcc1dd/content/docs/releases/upgrading/upgrading-1.20-1.21.md",
+            "revision": "b1953e8656dda86881310c4a067ad87e4ddcc1dd",
+            "contentDigest": "sha256:fd8b2fb1b228ca8c926bcde9e9d63dabc2614b29cc8c76ce49547ed5b248736b",
+            "startLine": 49,
+            "endLine": 58
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to cert-manager 1.21.0, change every ServiceMonitor, PodMonitor or scrape configuration that names the port tcp-prometheus-servicemonitor to http-metrics, as the 1.21 upgrade notes say."
+    }
+  },
+  {
+    "project": "cert-manager",
+    "description": "The cert-manager 1.21.1 release notes say the patch release \"fixes a controller panic for Certificates with `spec.renewal.policy: Disabled`\" and list \"Avoid controller panic if a Certificate sets spec.renewal.policy=Disabled\" among the changes since v1.21.0, so the panic is present in 1.21.0. This is a bug fixed in a patch release, not a removal. The notes list \"a new `renewal` field on the Certificate API\" among the 1.21 features, so only a configuration written for 1.21 can carry it. The fact is declared by the caller from the Certificate manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. Later 1.21 patch releases, other controller panics, the other regression listed for 1.21.0 and the other changes of cert-manager 1.21.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cert_manager.certificate_renewal_policy_disabled_present",
+        "component": "pkg:github/cert-manager/cert-manager",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Certificate manifests of the proposed configuration, that at least one Certificate sets spec.renewal.policy to Disabled. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "cert-manager.renewal-policy-disabled-controller-panic.1-20-0-to-1-21-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cert-manager/cert-manager",
+        "from": "1.20.0",
+        "to": "1.21.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cert-manager/cert-manager",
+        "factId": "component.cert_manager.certificate_renewal_policy_disabled_present",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cert-manager-release-notes-1-21-1-renewal-policy-panic-change",
+            "url": "https://github.com/cert-manager/website/blob/b1953e8656dda86881310c4a067ad87e4ddcc1dd/content/docs/releases/release-notes/release-notes-1.21.md",
+            "revision": "b1953e8656dda86881310c4a067ad87e4ddcc1dd",
+            "contentDigest": "sha256:94e036ecb27a589f80e853c6c5ca7b56e6e534d49a39d9bffe689af459008555",
+            "startLine": 225,
+            "endLine": 225
+          },
+          {
+            "id": "cert-manager-release-notes-1-21-1-renewal-policy-panic-summary",
+            "url": "https://github.com/cert-manager/website/blob/b1953e8656dda86881310c4a067ad87e4ddcc1dd/content/docs/releases/release-notes/release-notes-1.21.md",
+            "revision": "b1953e8656dda86881310c4a067ad87e4ddcc1dd",
+            "contentDigest": "sha256:94e036ecb27a589f80e853c6c5ca7b56e6e534d49a39d9bffe689af459008555",
+            "startLine": 211,
+            "endLine": 217
+          },
+          {
+            "id": "cert-manager-release-notes-1-21-renewal-field-new",
+            "url": "https://github.com/cert-manager/website/blob/b1953e8656dda86881310c4a067ad87e4ddcc1dd/content/docs/releases/release-notes/release-notes-1.21.md",
+            "revision": "b1953e8656dda86881310c4a067ad87e4ddcc1dd",
+            "contentDigest": "sha256:94e036ecb27a589f80e853c6c5ca7b56e6e534d49a39d9bffe689af459008555",
+            "startLine": 39,
+            "endLine": 39
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to cert-manager 1.21.0, remove spec.renewal.policy: Disabled from every Certificate or install a later 1.21 patch release; the 1.21.1 notes fix a controller panic for it."
+    }
+  },
+  {
+    "project": "cert-manager",
+    "description": "The cert-manager 1.19 release notes say \"Enforced ACME HTTP-01 solver validation to properly reject configurations when multiple ingress options (`class`, `ingressClassName`, `name`) are specified simultaneously\". The fact is declared by the caller from the Issuer and ClusterIssuer manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. Solvers that use the Gateway API, other solver options, the error message and the other changes of cert-manager 1.19.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cert_manager.http01_ingress_solver_multiple_selection_options_set",
+        "component": "pkg:github/cert-manager/cert-manager",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Issuer and ClusterIssuer manifests of the proposed configuration, that at least one ACME HTTP-01 ingress solver sets more than one of class, ingressClassName and name. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "cert-manager.http01-multiple-ingress-options-rejected.1-18-0-to-1-19-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cert-manager/cert-manager",
+        "from": "1.18.0",
+        "to": "1.19.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cert-manager/cert-manager",
+        "factId": "component.cert_manager.http01_ingress_solver_multiple_selection_options_set",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cert-manager-release-notes-1-19-solver-validation-change",
+            "url": "https://github.com/cert-manager/website/blob/b1953e8656dda86881310c4a067ad87e4ddcc1dd/content/docs/releases/release-notes/release-notes-1.19.md",
+            "revision": "b1953e8656dda86881310c4a067ad87e4ddcc1dd",
+            "contentDigest": "sha256:cec3a371b616ccf43cb187f6f7c5da3f5c25fba763e247a68d69af8d0a4262a7",
+            "startLine": 198,
+            "endLine": 198
+          },
+          {
+            "id": "cert-manager-release-notes-1-19-solver-validation-summary",
+            "url": "https://github.com/cert-manager/website/blob/b1953e8656dda86881310c4a067ad87e4ddcc1dd/content/docs/releases/release-notes/release-notes-1.19.md",
+            "revision": "b1953e8656dda86881310c4a067ad87e4ddcc1dd",
+            "contentDigest": "sha256:cec3a371b616ccf43cb187f6f7c5da3f5c25fba763e247a68d69af8d0a4262a7",
+            "startLine": 28,
+            "endLine": 28
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to cert-manager 1.19.0, keep only one of class, ingressClassName and name in each ACME HTTP-01 ingress solver; the 1.19 notes reject solvers that set several."
+    }
+  },
+  {
+    "project": "cert-manager",
+    "description": "The cert-manager 1.18 release notes say ACME HTTP-01 ingress challenges now use PathType Exact and \"This change is incompatible with certain versions and configurations of the `ingress-nginx` Ingress controller\": with the strict-validate-path-type option enabled, which is on by default in ingress-nginx 1.12.0 and later until fixed releases (v1.12.6, v1.13.2), the admission webhook denies the challenge path, and the notes show the resulting error. Both facts are declared by the caller from the selected manifests of the proposed configuration; the engine does not read the cluster, and the caller applies the ingress-nginx version limits of the notes when it declares the second fact. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the fact depends on how the caller reads the ingress-nginx version and option. The ACMEHTTP01IngressPathTypeExact feature gate, which the notes offer as a workaround and which a later 1.18 patch release adds, the OpenShift router and the other changes of cert-manager 1.18.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cert_manager.http01_ingress_solver_present",
+        "component": "pkg:github/cert-manager/cert-manager",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Issuer and ClusterIssuer manifests of the proposed configuration, that at least one ACME HTTP-01 solver uses an ingress. It selects the scope of the rule. True when at least one does; false only when the selection is declared complete and none does."
+      },
+      {
+        "side": "proposed",
+        "id": "component.cert_manager.ingress_nginx_strict_path_validation_active",
+        "component": "pkg:github/cert-manager/cert-manager",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares that the ingress controller serving the HTTP-01 ingresses of the proposed configuration is ingress-nginx with strict-validate-path-type in effect: set to true, or left at the default of a version that enables it by default and lacks the fix named in the cert-manager 1.18 notes (v1.12.6 or v1.13.2 and later). True when it is; false only when the selection is declared complete and it is not."
+      }
+    ],
+    "rule": {
+      "id": "cert-manager.http01-exact-path-type-ingress-nginx-strict-validation.1-17-0-to-1-18-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cert-manager/cert-manager",
+        "from": "1.17.0",
+        "to": "1.18.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cert-manager/cert-manager",
+        "factId": "component.cert_manager.ingress_nginx_strict_path_validation_active",
+        "boolValue": true
+      },
+      "appliesWhen": [
+        {
+          "side": "proposed",
+          "component": "pkg:github/cert-manager/cert-manager",
+          "factId": "component.cert_manager.http01_ingress_solver_present",
+          "boolValue": true
+        }
+      ],
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cert-manager-release-notes-1-18-exact-path-type-ingress-nginx",
+            "url": "https://github.com/cert-manager/website/blob/b1953e8656dda86881310c4a067ad87e4ddcc1dd/content/docs/releases/release-notes/release-notes-1.18.md",
+            "revision": "b1953e8656dda86881310c4a067ad87e4ddcc1dd",
+            "contentDigest": "sha256:2d13485df448ff795f93c41ad450763a8da3e545cfd547c85aed67626912c52a",
+            "startLine": 39,
+            "endLine": 44
+          },
+          {
+            "id": "cert-manager-release-notes-1-18-ingress-nginx-fixed-versions",
+            "url": "https://github.com/cert-manager/website/blob/b1953e8656dda86881310c4a067ad87e4ddcc1dd/content/docs/releases/release-notes/release-notes-1.18.md",
+            "revision": "b1953e8656dda86881310c4a067ad87e4ddcc1dd",
+            "contentDigest": "sha256:2d13485df448ff795f93c41ad450763a8da3e545cfd547c85aed67626912c52a",
+            "startLine": 79,
+            "endLine": 81
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to cert-manager 1.18.0, upgrade ingress-nginx to a release with the path validation fix or turn strict-validate-path-type off; the 1.18 notes show the webhook denying the challenge path."
+    }
+  },
+  {
+    "project": "cert-manager",
+    "description": "The cert-manager 1.19 release notes say \"There is a bug in `v1.19.0` which may cause certificates to be re-issued unnecessarily\" and list the fix \"in case kind or group in the `issuerRef` of a Certificate was omitted, upgrading to `1.19.x` incorrectly caused the certificate to be renewed\", released in 1.19.1. The effect is an unneeded renewal, not a failed upgrade. The fact is declared by the caller from the Certificate manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof. The 1.19.1 and later patch releases, issuerRef values changed to the runtime defaults, renewal cost and the other changes of cert-manager 1.19.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.cert_manager.certificate_issuer_ref_kind_or_group_omitted",
+        "component": "pkg:github/cert-manager/cert-manager",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Certificate manifests of the proposed configuration, that at least one Certificate omits kind or group in spec.issuerRef. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "cert-manager.issuerref-kind-group-omitted-renewed.1-18-0-to-1-19-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/cert-manager/cert-manager",
+        "from": "1.18.0",
+        "to": "1.19.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/cert-manager/cert-manager",
+        "factId": "component.cert_manager.certificate_issuer_ref_kind_or_group_omitted",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "cert-manager-release-notes-1-19-issuerref-fix",
+            "url": "https://github.com/cert-manager/website/blob/b1953e8656dda86881310c4a067ad87e4ddcc1dd/content/docs/releases/release-notes/release-notes-1.19.md",
+            "revision": "b1953e8656dda86881310c4a067ad87e4ddcc1dd",
+            "contentDigest": "sha256:cec3a371b616ccf43cb187f6f7c5da3f5c25fba763e247a68d69af8d0a4262a7",
+            "startLine": 170,
+            "endLine": 170
+          },
+          {
+            "id": "cert-manager-release-notes-1-19-reissue-bug",
+            "url": "https://github.com/cert-manager/website/blob/b1953e8656dda86881310c4a067ad87e4ddcc1dd/content/docs/releases/release-notes/release-notes-1.19.md",
+            "revision": "b1953e8656dda86881310c4a067ad87e4ddcc1dd",
+            "contentDigest": "sha256:cec3a371b616ccf43cb187f6f7c5da3f5c25fba763e247a68d69af8d0a4262a7",
+            "startLine": 15,
+            "endLine": 15
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Do not upgrade to cert-manager 1.19.0 while a Certificate omits kind or group in issuerRef; the 1.19 notes say it renews such certificates and fix it in 1.19.1, so install the latest 1.19 patch."
+    }
+  }
+]
