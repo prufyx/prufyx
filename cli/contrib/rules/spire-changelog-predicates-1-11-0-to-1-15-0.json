@@ -1,0 +1,232 @@
+[
+  {
+    "project": "spire",
+    "description": "The SPIRE changelog, in the Removed list of its 1.12.0 section, says: \"The deprecated `k8s_sat` NodeAttestor plugin (#5703)\". The fact is declared by the caller from the server and agent configuration of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared entry, the changelog does not say how a configuration that still names the plugin is handled, and a plugin loaded by other means is not seen. The other changes of 1.12.0 are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision b7db9650 (tag v1.15.0); its 1.12.0 section may have been edited after 1.12.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.spire.k8s_sat_node_attestor_declared",
+        "component": "pkg:github/spiffe/spire",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the server and agent configuration of the proposed configuration, that an entry for the k8s_sat node attestor plugin is declared. True when an entry is declared; false only when the selection is declared complete and no entry is."
+      }
+    ],
+    "rule": {
+      "id": "spire.k8s-sat-node-attestor-removed.1-11-0-to-1-12-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/spiffe/spire",
+        "from": "1.11.0",
+        "to": "1.12.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/spiffe/spire",
+        "factId": "component.spire.k8s_sat_node_attestor_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "spire-changelog-1-12-0-k8s-sat-removed",
+            "url": "https://github.com/spiffe/spire/blob/b7db9650aa98598ee7af21d7a75fbab8f6b70d42/CHANGELOG.md",
+            "revision": "b7db9650aa98598ee7af21d7a75fbab8f6b70d42",
+            "contentDigest": "sha256:124116fafdbb734d0978941ebbfc1a037d9ed942b30d27f9e9b597687472f4a1",
+            "startLine": 309,
+            "endLine": 309
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to SPIRE 1.12.0, check the server and agent configuration for a k8s_sat node attestor entry; the changelog lists the plugin as removed."
+    }
+  },
+  {
+    "project": "spire",
+    "description": "The SPIRE changelog, in the Removed list of its 1.13.0 section, says: \"The deprecated `use_legacy_downstream_x509_ca_ttl` server configurable (#5703)\". The fact is declared by the caller from the server configuration of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared entry, the changelog does not say how a configuration that still sets the key is handled, and a key set by other means is not seen. The other changes of 1.13.0 are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision b7db9650 (tag v1.15.0); its 1.13.0 section may have been edited after 1.13.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.spire.server_use_legacy_downstream_x509_ca_ttl_declared",
+        "component": "pkg:github/spiffe/spire",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the server configuration of the proposed configuration, that an entry for the use_legacy_downstream_x509_ca_ttl setting is declared. True when an entry is declared; false only when the selection is declared complete and no entry is."
+      }
+    ],
+    "rule": {
+      "id": "spire.use-legacy-downstream-x509-ca-ttl-removed.1-12-0-to-1-13-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/spiffe/spire",
+        "from": "1.12.0",
+        "to": "1.13.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/spiffe/spire",
+        "factId": "component.spire.server_use_legacy_downstream_x509_ca_ttl_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "spire-changelog-1-13-0-use-legacy-downstream-x509-ca-ttl-removed",
+            "url": "https://github.com/spiffe/spire/blob/b7db9650aa98598ee7af21d7a75fbab8f6b70d42/CHANGELOG.md",
+            "revision": "b7db9650aa98598ee7af21d7a75fbab8f6b70d42",
+            "contentDigest": "sha256:124116fafdbb734d0978941ebbfc1a037d9ed942b30d27f9e9b597687472f4a1",
+            "startLine": 217,
+            "endLine": 217
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to SPIRE 1.13.0, check the server configuration for a use_legacy_downstream_x509_ca_ttl entry; the changelog lists the setting as removed."
+    }
+  },
+  {
+    "project": "spire",
+    "description": "The SPIRE changelog, in the Removed list of its 1.13.0 section, says: \"The deprecated `use_rego_v1` server configurable (#6219)\". The fact is declared by the caller from the server configuration of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared entry, the changelog does not say how a configuration that still sets the key is handled, and a key set by other means is not seen. The other changes of 1.13.0 are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision b7db9650 (tag v1.15.0); its 1.13.0 section may have been edited after 1.13.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.spire.server_use_rego_v1_declared",
+        "component": "pkg:github/spiffe/spire",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the server configuration of the proposed configuration, that an entry for the use_rego_v1 setting is declared. True when an entry is declared; false only when the selection is declared complete and no entry is."
+      }
+    ],
+    "rule": {
+      "id": "spire.use-rego-v1-removed.1-12-0-to-1-13-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/spiffe/spire",
+        "from": "1.12.0",
+        "to": "1.13.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/spiffe/spire",
+        "factId": "component.spire.server_use_rego_v1_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "spire-changelog-1-13-0-use-rego-v1-removed",
+            "url": "https://github.com/spiffe/spire/blob/b7db9650aa98598ee7af21d7a75fbab8f6b70d42/CHANGELOG.md",
+            "revision": "b7db9650aa98598ee7af21d7a75fbab8f6b70d42",
+            "contentDigest": "sha256:124116fafdbb734d0978941ebbfc1a037d9ed942b30d27f9e9b597687472f4a1",
+            "startLine": 218,
+            "endLine": 218
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to SPIRE 1.13.0, check the server configuration for a use_rego_v1 entry; the changelog lists the setting as removed."
+    }
+  },
+  {
+    "project": "spire",
+    "description": "The SPIRE changelog, in the Changed list of its 1.15.0 section, says: \"Stop wrapping objects in slices when printing (#6655)\", followed by the warning \"This is a potentially breaking change if you make use of the JSON output of the CLI\" (emphasis markup omitted). The changelog does not say which commands change. The fact is declared by the caller from the scripts and tools of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared selection, and a consumer outside it is not seen. The other changes of 1.15.0 are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at revision b7db9650 (tag v1.15.0), the release of this hop.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.spire.cli_json_output_consumed",
+        "component": "pkg:github/spiffe/spire",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the scripts and tools of the proposed configuration, that at least one parses the JSON output of the spire-server or spire-agent command line. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "spire.cli-json-output-unwrapped.1-14-0-to-1-15-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/spiffe/spire",
+        "from": "1.14.0",
+        "to": "1.15.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/spiffe/spire",
+        "factId": "component.spire.cli_json_output_consumed",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "spire-changelog-1-15-0-cli-json-output",
+            "url": "https://github.com/spiffe/spire/blob/b7db9650aa98598ee7af21d7a75fbab8f6b70d42/CHANGELOG.md",
+            "revision": "b7db9650aa98598ee7af21d7a75fbab8f6b70d42",
+            "contentDigest": "sha256:124116fafdbb734d0978941ebbfc1a037d9ed942b30d27f9e9b597687472f4a1",
+            "startLine": 28,
+            "endLine": 29
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to SPIRE 1.15.0, check scripts and tools that parse the JSON output of the spire-server or spire-agent CLI; the changelog calls the change potentially breaking for them."
+    }
+  },
+  {
+    "project": "spire",
+    "description": "The SPIRE changelog, in the Changed list of its 1.15.0 section, says: \"A metric label was renamed from 'bootstraped' to 'bootstrapped' (#6503)\". The changelog does not name the metric. The fact is declared by the caller from the alert rules, recording rules and dashboards of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared selection, the changelog states no failure, and a query outside the selection is not seen. The other changes of 1.15.0 are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at revision b7db9650 (tag v1.15.0), the release of this hop.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.spire.metric_label_bootstraped_queried",
+        "component": "pkg:github/spiffe/spire",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the alert rules, recording rules and dashboards of the proposed configuration, that at least one selects the metric label spelled bootstraped. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "spire.metric-label-bootstraped-renamed.1-14-0-to-1-15-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/spiffe/spire",
+        "from": "1.14.0",
+        "to": "1.15.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/spiffe/spire",
+        "factId": "component.spire.metric_label_bootstraped_queried",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "spire-changelog-1-15-0-metric-label-renamed",
+            "url": "https://github.com/spiffe/spire/blob/b7db9650aa98598ee7af21d7a75fbab8f6b70d42/CHANGELOG.md",
+            "revision": "b7db9650aa98598ee7af21d7a75fbab8f6b70d42",
+            "contentDigest": "sha256:124116fafdbb734d0978941ebbfc1a037d9ed942b30d27f9e9b597687472f4a1",
+            "startLine": 20,
+            "endLine": 20
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to SPIRE 1.15.0, check alert rules and dashboards for the metric label spelled bootstraped; the changelog says it was renamed to bootstrapped."
+    }
+  }
+]
