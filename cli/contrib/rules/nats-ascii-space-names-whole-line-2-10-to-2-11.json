@@ -33,14 +33,6 @@
         "validUntil": "2027-03-11T10:50:00Z",
         "sources": [
           {
-            "id": "nats-2-10-29-server-name-accepted",
-            "url": "https://github.com/nats-io/nats-server/blob/f91ddd892565760834f27404a92b80a57b8ec149/server/opts.go",
-            "revision": "f91ddd892565760834f27404a92b80a57b8ec149",
-            "contentDigest": "sha256:62049455eb3b87796f27bad4edf49f85f6eb424a1f0cb332c07c00c700bef64a",
-            "startLine": 891,
-            "endLine": 892
-          },
-          {
             "id": "nats-2-10-29-cluster-name-accepted",
             "url": "https://github.com/nats-io/nats-server/blob/f91ddd892565760834f27404a92b80a57b8ec149/server/opts.go",
             "revision": "f91ddd892565760834f27404a92b80a57b8ec149",
@@ -57,12 +49,12 @@
             "endLine": 1915
           },
           {
-            "id": "nats-2-11-0-server-name-rejected",
-            "url": "https://github.com/nats-io/nats-server/blob/99e836e9afca6fce007094c44af434dd7afde02d/server/opts.go",
-            "revision": "99e836e9afca6fce007094c44af434dd7afde02d",
-            "contentDigest": "sha256:23c448091f6adc24c646523feefb0cb60aae2da8ba735cc9a61ace37a368f1e9",
-            "startLine": 984,
-            "endLine": 991
+            "id": "nats-2-10-29-server-name-accepted",
+            "url": "https://github.com/nats-io/nats-server/blob/f91ddd892565760834f27404a92b80a57b8ec149/server/opts.go",
+            "revision": "f91ddd892565760834f27404a92b80a57b8ec149",
+            "contentDigest": "sha256:62049455eb3b87796f27bad4edf49f85f6eb424a1f0cb332c07c00c700bef64a",
+            "startLine": 891,
+            "endLine": 892
           },
           {
             "id": "nats-2-11-0-cluster-name-rejected",
@@ -79,6 +71,14 @@
             "contentDigest": "sha256:23c448091f6adc24c646523feefb0cb60aae2da8ba735cc9a61ace37a368f1e9",
             "startLine": 2019,
             "endLine": 2026
+          },
+          {
+            "id": "nats-2-11-0-server-name-rejected",
+            "url": "https://github.com/nats-io/nats-server/blob/99e836e9afca6fce007094c44af434dd7afde02d/server/opts.go",
+            "revision": "99e836e9afca6fce007094c44af434dd7afde02d",
+            "contentDigest": "sha256:23c448091f6adc24c646523feefb0cb60aae2da8ba735cc9a61ace37a368f1e9",
+            "startLine": 984,
+            "endLine": 991
           }
         ]
       },
