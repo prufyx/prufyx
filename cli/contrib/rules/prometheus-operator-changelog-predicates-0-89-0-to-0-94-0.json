@@ -1,0 +1,232 @@
+[
+  {
+    "project": "prometheus-operator",
+    "description": "The prometheus-operator changelog, in its 0.90.0 section, lists a [CHANGE/BUGFIX] item: \"Validate that the remote-write URL scheme is either `http` or `https`.\" The item does not say what the operator does with a resource whose URL uses another scheme. The fact is declared by the caller from the remote-write URLs of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared selection, the changelog states no failure, and remote-write URLs set by other means are not seen. The other changes of 0.90.0 are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision 2e4af1d7 (tag v0.94.0); its 0.90.0 section may have been edited after 0.90.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.prometheus-operator.remote_write_url_scheme_not_http",
+        "component": "pkg:github/prometheus-operator/prometheus-operator",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the remoteWrite entries of the Prometheus and PrometheusAgent resources of the proposed configuration, that at least one remote-write URL has a scheme other than http or https. True when at least one does; false only when the selection is declared complete and every remote-write URL uses http or https."
+      }
+    ],
+    "rule": {
+      "id": "prometheus-operator.remote-write-url-scheme-validated.0-89-0-to-0-90-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/prometheus-operator/prometheus-operator",
+        "from": "0.89.0",
+        "to": "0.90.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/prometheus-operator/prometheus-operator",
+        "factId": "component.prometheus-operator.remote_write_url_scheme_not_http",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "prometheus-operator-changelog-0-90-0-remote-write-url-scheme",
+            "url": "https://github.com/prometheus-operator/prometheus-operator/blob/2e4af1d7d8f0ae634fcf0ac967a76fb381a65542/CHANGELOG.md",
+            "revision": "2e4af1d7d8f0ae634fcf0ac967a76fb381a65542",
+            "contentDigest": "sha256:ca6b85ba251521cebeda2bb67a40a71ed64e0b1b4068274b6064ac136184df54",
+            "startLine": 98,
+            "endLine": 98
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to 0.90.0, check that every remote-write URL in the Prometheus and PrometheusAgent resources uses the http or https scheme, as the changelog item on URL scheme validation says."
+    }
+  },
+  {
+    "project": "prometheus-operator",
+    "description": "The prometheus-operator changelog, in its 0.91.0 section, lists a [CHANGE] item: \"Enforce mutual exclusion of `basicAuth`, `authorization` and `oauth2` in `ScrapeConfig` CRD.\" The item does not say what a resource that sets several of them sees. The fact is declared by the caller from the ScrapeConfig resources of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared selection, the changelog states no failure, and ScrapeConfig resources outside it are not seen. The other changes of 0.91.0 are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision 2e4af1d7 (tag v0.94.0); its 0.91.0 section may have been edited after 0.91.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.prometheus-operator.scrapeconfig_several_auth_methods",
+        "component": "pkg:github/prometheus-operator/prometheus-operator",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the ScrapeConfig resources of the proposed configuration, that at least one sets more than one of basicAuth, authorization and oauth2. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "prometheus-operator.scrapeconfig-auth-mutual-exclusion.0-90-0-to-0-91-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/prometheus-operator/prometheus-operator",
+        "from": "0.90.0",
+        "to": "0.91.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/prometheus-operator/prometheus-operator",
+        "factId": "component.prometheus-operator.scrapeconfig_several_auth_methods",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "prometheus-operator-changelog-0-91-0-scrapeconfig-auth-exclusion",
+            "url": "https://github.com/prometheus-operator/prometheus-operator/blob/2e4af1d7d8f0ae634fcf0ac967a76fb381a65542/CHANGELOG.md",
+            "revision": "2e4af1d7d8f0ae634fcf0ac967a76fb381a65542",
+            "contentDigest": "sha256:ca6b85ba251521cebeda2bb67a40a71ed64e0b1b4068274b6064ac136184df54",
+            "startLine": 63,
+            "endLine": 63
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to 0.91.0, check that no ScrapeConfig sets more than one of basicAuth, authorization and oauth2, as the changelog item on mutual exclusion says."
+    }
+  },
+  {
+    "project": "prometheus-operator",
+    "description": "The prometheus-operator changelog, in its 0.92.0 section, lists a [CHANGE] item: \"Add URL validation for the `tokenUrl` field in OAuth2 configuration across all CRDs.\" The item does not say what a resource with an invalid URL sees. The fact is declared by the caller from the OAuth2 sections of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared selection, the changelog states no failure, and the validity test of the operator is not restated here. The other changes of 0.92.0, including the URL validation of RemoteReadSpec, are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision 2e4af1d7 (tag v0.94.0); its 0.92.0 section may have been edited after 0.92.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.prometheus-operator.oauth2_endpoint_url_invalid",
+        "component": "pkg:github/prometheus-operator/prometheus-operator",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the resources of the proposed configuration that carry an OAuth2 section, that at least one tokenUrl field of that section does not hold a valid URL. True when at least one does not; false only when the selection is declared complete and every such field holds a valid URL."
+      }
+    ],
+    "rule": {
+      "id": "prometheus-operator.oauth2-url-validation.0-91-0-to-0-92-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/prometheus-operator/prometheus-operator",
+        "from": "0.91.0",
+        "to": "0.92.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/prometheus-operator/prometheus-operator",
+        "factId": "component.prometheus-operator.oauth2_endpoint_url_invalid",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "prometheus-operator-changelog-0-92-0-oauth2-url-validation",
+            "url": "https://github.com/prometheus-operator/prometheus-operator/blob/2e4af1d7d8f0ae634fcf0ac967a76fb381a65542/CHANGELOG.md",
+            "revision": "2e4af1d7d8f0ae634fcf0ac967a76fb381a65542",
+            "contentDigest": "sha256:ca6b85ba251521cebeda2bb67a40a71ed64e0b1b4068274b6064ac136184df54",
+            "startLine": 44,
+            "endLine": 44
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to 0.92.0, check the OAuth2 tokenUrl fields in the resources of the proposed configuration, as the changelog item on URL validation says."
+    }
+  },
+  {
+    "project": "prometheus-operator",
+    "description": "The prometheus-operator changelog, in its 0.93.0 section, lists a [CHANGE] item: \"Switch from uint to int types in the Go definition of the CRDs and add API validations to reject negative values.\" The item does not name the fields. The fact is declared by the caller from the custom resources of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared selection, and the item does not list which fields now reject negative values. The other changes of 0.93.0 are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at the later revision 2e4af1d7 (tag v0.94.0); its 0.93.0 section may have been edited after 0.93.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.prometheus-operator.negative_numeric_field_declared",
+        "component": "pkg:github/prometheus-operator/prometheus-operator",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the custom resources of the proposed configuration, that at least one numeric field holds a negative value. True when at least one does; false only when the selection is declared complete and no numeric field holds a negative value."
+      }
+    ],
+    "rule": {
+      "id": "prometheus-operator.negative-values-rejected.0-92-0-to-0-93-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/prometheus-operator/prometheus-operator",
+        "from": "0.92.0",
+        "to": "0.93.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/prometheus-operator/prometheus-operator",
+        "factId": "component.prometheus-operator.negative_numeric_field_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "prometheus-operator-changelog-0-93-0-negative-values-rejected",
+            "url": "https://github.com/prometheus-operator/prometheus-operator/blob/2e4af1d7d8f0ae634fcf0ac967a76fb381a65542/CHANGELOG.md",
+            "revision": "2e4af1d7d8f0ae634fcf0ac967a76fb381a65542",
+            "contentDigest": "sha256:ca6b85ba251521cebeda2bb67a40a71ed64e0b1b4068274b6064ac136184df54",
+            "startLine": 26,
+            "endLine": 26
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to 0.93.0, check the custom resources of the proposed configuration for negative numeric values, which the changelog item says the CRD validation now rejects."
+    }
+  },
+  {
+    "project": "prometheus-operator",
+    "description": "The prometheus-operator changelog, in its 0.94.0 section, lists a [CHANGE] item that the operator will \"discard zero-value duration fields (`retention`, `clusterGossipInterval`, `clusterPushpullInterval`, `clusterPeerTimeout`) in `Alertmanager` resources instead of passing them as CLI flags, which Alertmanager rejects and can cause startup failures.\" The item also says the ignored fields are reported via the `IgnoredFields` status condition. The failure it names belongs to the earlier behaviour of passing the flags; the item does not say what the discarding changes for a resource that sets such a field. The fact is declared by the caller from the Alertmanager resources of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared selection, and a field the caller did not declare is not seen. The other changes of 0.94.0, including the default Alertmanager version and the Thanos requirement, are outside the claim, and an incomplete selection is not a negative reading. The changelog is read at revision 2e4af1d7 (tag v0.94.0), the release of this hop.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.prometheus-operator.alertmanager_zero_duration_field_declared",
+        "component": "pkg:github/prometheus-operator/prometheus-operator",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Alertmanager resources of the proposed configuration, that at least one of the fields retention, clusterGossipInterval, clusterPushpullInterval and clusterPeerTimeout is set to a zero duration. True when at least one is; false only when the selection is declared complete and none is."
+      }
+    ],
+    "rule": {
+      "id": "prometheus-operator.alertmanager-zero-duration-fields-discarded.0-93-0-to-0-94-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/prometheus-operator/prometheus-operator",
+        "from": "0.93.0",
+        "to": "0.94.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/prometheus-operator/prometheus-operator",
+        "factId": "component.prometheus-operator.alertmanager_zero_duration_field_declared",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "prometheus-operator-changelog-0-94-0-alertmanager-zero-duration",
+            "url": "https://github.com/prometheus-operator/prometheus-operator/blob/2e4af1d7d8f0ae634fcf0ac967a76fb381a65542/CHANGELOG.md",
+            "revision": "2e4af1d7d8f0ae634fcf0ac967a76fb381a65542",
+            "contentDigest": "sha256:ca6b85ba251521cebeda2bb67a40a71ed64e0b1b4068274b6064ac136184df54",
+            "startLine": 3,
+            "endLine": 3
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to 0.94.0, check the Alertmanager resources for zero-value duration fields; the operator now discards them and reports them in the IgnoredFields status condition."
+    }
+  }
+]
