@@ -1,0 +1,156 @@
+[
+  {
+    "project": "jaeger",
+    "description": "The Jaeger 2.20.0 changelog lists under Backend Changes, Breaking Changes: \"Feat(es): remove support for elasticsearch v6\". The changelog gives no failure message and no migration steps. The facts are declared by the caller from the selected collector configuration of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. How a configuration that still targets Elasticsearch 6 fails, OpenSearch, the version value left to auto-detection and the other changes of Jaeger 2.20.0 are outside the claim; the caller declares the version from its own knowledge of the server, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.jaeger.elasticsearch_v6_backend_present",
+        "component": "pkg:github/jaegertracing/jaeger",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Jaeger storage configuration in the selected manifests of the proposed configuration, that an Elasticsearch storage backend is configured against a server of major version 6 (the version property is 6 or the caller states that the server is 6.x). True when at least one is; false only when the selection is declared complete and none is. The server is not queried."
+      }
+    ],
+    "rule": {
+      "id": "jaeger.elasticsearch-v6-support-removed.2-19-0-to-2-20-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/jaegertracing/jaeger",
+        "from": "2.19.0",
+        "to": "2.20.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/jaegertracing/jaeger",
+        "factId": "component.jaeger.elasticsearch_v6_backend_present",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "jaeger-changelog-2-20-0-elasticsearch-v6-removed",
+            "url": "https://github.com/jaegertracing/jaeger/blob/988f4e495eeabe6f9644f1e27fbf05f58e24bf55/CHANGELOG.md",
+            "revision": "988f4e495eeabe6f9644f1e27fbf05f58e24bf55",
+            "contentDigest": "sha256:aaf6a41acd5f1e9f20a683ce9844ca50005524f549578bccbc57a56545d9f18c",
+            "startLine": 576,
+            "endLine": 576
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Jaeger 2.20.0, move any Elasticsearch 6 storage to a version Jaeger still supports; the 2.20.0 changelog lists the removal of Elasticsearch v6 support."
+    }
+  },
+  {
+    "project": "jaeger",
+    "description": "The Jaeger 2.20.0 changelog lists under Breaking Changes: \"Feat(mcp): merge jaegermcp extension into jaegerquery extension\", and a comment of the query extension's AI configuration says that the mcp block \"replaces the retired standalone jaeger_mcp extension (which served :16687)\". Neither says what a configuration that still names the extension does. The facts are declared by the caller from the selected collector configuration of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. The effect on a configuration that keeps the extension, other extensions and the other changes of Jaeger 2.20.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.jaeger.jaeger_mcp_extension_present",
+        "component": "pkg:github/jaegertracing/jaeger",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the selected Jaeger collector configuration of the proposed configuration, that an extension named jaeger_mcp is declared under extensions or listed in service.extensions. True when it is; false only when the selection is declared complete and it is not."
+      }
+    ],
+    "rule": {
+      "id": "jaeger.jaeger-mcp-extension-merged-into-query.2-19-0-to-2-20-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/jaegertracing/jaeger",
+        "from": "2.19.0",
+        "to": "2.20.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/jaegertracing/jaeger",
+        "factId": "component.jaeger.jaeger_mcp_extension_present",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "jaeger-changelog-2-20-0-mcp-extension-merged",
+            "url": "https://github.com/jaegertracing/jaeger/blob/988f4e495eeabe6f9644f1e27fbf05f58e24bf55/CHANGELOG.md",
+            "revision": "988f4e495eeabe6f9644f1e27fbf05f58e24bf55",
+            "contentDigest": "sha256:aaf6a41acd5f1e9f20a683ce9844ca50005524f549578bccbc57a56545d9f18c",
+            "startLine": 577,
+            "endLine": 577
+          },
+          {
+            "id": "jaeger-query-ai-config-jaeger-mcp-retired",
+            "url": "https://github.com/jaegertracing/jaeger/blob/988f4e495eeabe6f9644f1e27fbf05f58e24bf55/cmd/jaeger/internal/extension/jaegerquery/internal/jaegerai/config.go",
+            "revision": "988f4e495eeabe6f9644f1e27fbf05f58e24bf55",
+            "contentDigest": "sha256:d5317f4e1c42cceab0e32ea1b5248682fb3c469e7d483f6e9b41d85abb3f5a61",
+            "startLine": 65,
+            "endLine": 69
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Jaeger 2.20.0, remove the standalone jaeger_mcp extension from the configuration and enable MCP in the jaeger_query extension; the 2.20.0 changelog merges it there and a source comment calls it retired."
+    }
+  },
+  {
+    "project": "jaeger",
+    "description": "The Jaeger 2.21.0 changelog lists under Breaking Changes: \"Replace ai.enable_mcp with an optional ai.mcp config block\", and a comment of the query extension's AI configuration says of the mcp block: \"Present enables it, absent disables it\" and that an empty block (`mcp: {}`) is enough. Neither says what a configuration that still sets the old key does. The facts are declared by the caller from the selected collector configuration of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. The effect of leaving the old key, other keys of the ai block and the other changes of Jaeger 2.21.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.jaeger.ai_enable_mcp_key_present",
+        "component": "pkg:github/jaegertracing/jaeger",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the selected Jaeger collector configuration of the proposed configuration, that the ai block of the jaeger_query extension sets the key enable_mcp (written ai.enable_mcp in the changelog). True when it does; false only when the selection is declared complete and it does not."
+      }
+    ],
+    "rule": {
+      "id": "jaeger.ai-enable-mcp-replaced-by-ai-mcp-block.2-20-0-to-2-21-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/jaegertracing/jaeger",
+        "from": "2.20.0",
+        "to": "2.21.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/jaegertracing/jaeger",
+        "factId": "component.jaeger.ai_enable_mcp_key_present",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "jaeger-changelog-2-21-0-ai-enable-mcp-replaced",
+            "url": "https://github.com/jaegertracing/jaeger/blob/988f4e495eeabe6f9644f1e27fbf05f58e24bf55/CHANGELOG.md",
+            "revision": "988f4e495eeabe6f9644f1e27fbf05f58e24bf55",
+            "contentDigest": "sha256:aaf6a41acd5f1e9f20a683ce9844ca50005524f549578bccbc57a56545d9f18c",
+            "startLine": 346,
+            "endLine": 346
+          },
+          {
+            "id": "jaeger-query-ai-config-mcp-block",
+            "url": "https://github.com/jaegertracing/jaeger/blob/988f4e495eeabe6f9644f1e27fbf05f58e24bf55/cmd/jaeger/internal/extension/jaegerquery/internal/jaegerai/config.go",
+            "revision": "988f4e495eeabe6f9644f1e27fbf05f58e24bf55",
+            "contentDigest": "sha256:d5317f4e1c42cceab0e32ea1b5248682fb3c469e7d483f6e9b41d85abb3f5a61",
+            "startLine": 65,
+            "endLine": 69
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Jaeger 2.21.0, replace ai.enable_mcp with an ai.mcp block (an empty mcp: {} enables MCP), as the 2.21.0 changelog and a comment of the query extension's configuration describe."
+    }
+  }
+]
