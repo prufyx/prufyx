@@ -413,6 +413,38 @@
       ]
     },
     {
+      "slug": "flux",
+      "catalog": "cncf",
+      "factProject": "flux",
+      "component": "pkg:github/fluxcd/flux2",
+      "groups": [
+        {
+          "name": "helm.toolkit.fluxcd.io",
+          "source": "https://github.com/fluxcd/helm-controller/blob/e398cd10d266f435cc3945730133a7e3314c98be/config/crd/bases/helm.toolkit.fluxcd.io_helmreleases.yaml"
+        },
+        {
+          "name": "image.toolkit.fluxcd.io",
+          "source": "https://github.com/fluxcd/image-reflector-controller/blob/3c35e4843ba9bf74416517809b7e8b59923e499f/config/crd/bases/image.toolkit.fluxcd.io_imagerepositories.yaml"
+        },
+        {
+          "name": "kustomize.toolkit.fluxcd.io",
+          "source": "https://github.com/fluxcd/kustomize-controller/blob/7981b14cca8877bbd0693880a2225bbc1c3da9a5/config/crd/bases/kustomize.toolkit.fluxcd.io_kustomizations.yaml"
+        },
+        {
+          "name": "notification.toolkit.fluxcd.io",
+          "source": "https://github.com/fluxcd/notification-controller/blob/8b17412fcb3447257d68687cf1a5ecc46bea1043/config/crd/bases/notification.toolkit.fluxcd.io_alerts.yaml"
+        },
+        {
+          "name": "source.extensions.fluxcd.io",
+          "source": "https://github.com/fluxcd/source-watcher/blob/c25107d5d02c35b18b36b25d2f0653f50dff1264/config/crd/bases/source.extensions.fluxcd.io_artifactgenerators.yaml"
+        },
+        {
+          "name": "source.toolkit.fluxcd.io",
+          "source": "https://github.com/fluxcd/source-controller/blob/1c7923cf2e2395563da70d7a716ab6094be624ff/config/crd/bases/source.toolkit.fluxcd.io_gitrepositories.yaml"
+        }
+      ]
+    },
+    {
       "slug": "function-mesh",
       "catalog": "community",
       "upstream": {
