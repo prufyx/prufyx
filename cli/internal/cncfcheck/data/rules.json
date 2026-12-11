@@ -24353,12 +24353,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.trivy-operator",
-          "version": "2.16.0",
-          "codeDigest": "sha256:0e759f2664699eee2515045525d01d07c008437dc4e77ce10adcbe0a216d685e"
+          "version": "2.18.0",
+          "codeDigest": "sha256:6152b911a35bbe283a0043a9810e9388cec6bfaa901e857e4bb08aa3bf2bfacd"
         },
-        "derivedAt": "2026-12-07T10:07:19Z",
-        "reviewedAt": "2026-12-07T10:07:19Z",
-        "validUntil": "2027-02-28T10:07:19Z",
+        "derivedAt": "2026-12-11T14:59:42Z",
+        "reviewedAt": "2026-12-11T14:59:42Z",
+        "validUntil": "2027-03-01T14:59:42Z",
         "sources": [
           {
             "id": "crds-0-31-0",
@@ -24403,12 +24403,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.trivy-operator",
-          "version": "2.16.0",
-          "codeDigest": "sha256:0e759f2664699eee2515045525d01d07c008437dc4e77ce10adcbe0a216d685e"
+          "version": "2.18.0",
+          "codeDigest": "sha256:6152b911a35bbe283a0043a9810e9388cec6bfaa901e857e4bb08aa3bf2bfacd"
         },
-        "derivedAt": "2026-12-07T10:07:19Z",
-        "reviewedAt": "2026-12-07T10:07:19Z",
-        "validUntil": "2027-02-28T10:07:19Z",
+        "derivedAt": "2026-12-11T14:59:42Z",
+        "reviewedAt": "2026-12-11T14:59:42Z",
+        "validUntil": "2027-03-01T14:59:42Z",
         "sources": [
           {
             "id": "crds-0-32-0",
@@ -24453,12 +24453,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.trivy-operator",
-          "version": "2.16.0",
-          "codeDigest": "sha256:0e759f2664699eee2515045525d01d07c008437dc4e77ce10adcbe0a216d685e"
+          "version": "2.18.0",
+          "codeDigest": "sha256:6152b911a35bbe283a0043a9810e9388cec6bfaa901e857e4bb08aa3bf2bfacd"
         },
-        "derivedAt": "2026-12-07T10:07:19Z",
-        "reviewedAt": "2026-12-07T10:07:19Z",
-        "validUntil": "2027-02-28T10:07:19Z",
+        "derivedAt": "2026-12-11T14:59:42Z",
+        "reviewedAt": "2026-12-11T14:59:42Z",
+        "validUntil": "2027-03-01T14:59:42Z",
         "sources": [
           {
             "id": "crds-0-33-0",
@@ -24503,12 +24503,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.trivy-operator",
-          "version": "2.16.0",
-          "codeDigest": "sha256:0e759f2664699eee2515045525d01d07c008437dc4e77ce10adcbe0a216d685e"
+          "version": "2.18.0",
+          "codeDigest": "sha256:6152b911a35bbe283a0043a9810e9388cec6bfaa901e857e4bb08aa3bf2bfacd"
         },
-        "derivedAt": "2026-12-07T10:07:19Z",
-        "reviewedAt": "2026-12-07T10:07:19Z",
-        "validUntil": "2027-02-28T10:07:19Z",
+        "derivedAt": "2026-12-11T14:59:42Z",
+        "reviewedAt": "2026-12-11T14:59:42Z",
+        "validUntil": "2027-03-01T14:59:42Z",
         "sources": [
           {
             "id": "crds-0-34-0",
@@ -24557,12 +24557,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.trivy-operator",
-          "version": "2.16.0",
-          "codeDigest": "sha256:0e759f2664699eee2515045525d01d07c008437dc4e77ce10adcbe0a216d685e"
+          "version": "2.18.0",
+          "codeDigest": "sha256:6152b911a35bbe283a0043a9810e9388cec6bfaa901e857e4bb08aa3bf2bfacd"
         },
-        "derivedAt": "2026-12-07T10:07:19Z",
-        "reviewedAt": "2026-12-07T10:07:19Z",
-        "validUntil": "2027-02-28T10:07:19Z",
+        "derivedAt": "2026-12-11T14:59:42Z",
+        "reviewedAt": "2026-12-11T14:59:42Z",
+        "validUntil": "2027-03-01T14:59:42Z",
         "sources": [
           {
             "id": "crds-0-35-0",
@@ -24611,12 +24611,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.trivy-operator",
-          "version": "2.16.0",
-          "codeDigest": "sha256:0e759f2664699eee2515045525d01d07c008437dc4e77ce10adcbe0a216d685e"
+          "version": "2.18.0",
+          "codeDigest": "sha256:6152b911a35bbe283a0043a9810e9388cec6bfaa901e857e4bb08aa3bf2bfacd"
         },
-        "derivedAt": "2026-12-07T10:07:19Z",
-        "reviewedAt": "2026-12-07T10:07:19Z",
-        "validUntil": "2027-02-28T10:07:19Z",
+        "derivedAt": "2026-12-11T14:59:42Z",
+        "reviewedAt": "2026-12-11T14:59:42Z",
+        "validUntil": "2027-03-01T14:59:42Z",
         "sources": [
           {
             "id": "crds-0-36-0",
@@ -27779,12 +27779,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.fluent-operator",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7eff7b393b64e59cdef45c8ffcf9d49395085fb75bff3811ccdc3d016af80e0b"
+          "version": "2.18.0",
+          "codeDigest": "sha256:8f0f6576282f4f599f4a27e00335203d2e6203f8d2ec7a24398cbd2762313c80"
         },
-        "derivedAt": "2026-12-02T02:08:16Z",
-        "reviewedAt": "2026-12-02T02:08:16Z",
-        "validUntil": "2027-03-02T02:08:16Z",
+        "derivedAt": "2026-12-11T15:02:49Z",
+        "reviewedAt": "2026-12-11T15:02:49Z",
+        "validUntil": "2027-03-04T15:02:49Z",
         "sources": [
           {
             "id": "crds-3-10-0",
@@ -27833,12 +27833,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.fluent-operator",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7eff7b393b64e59cdef45c8ffcf9d49395085fb75bff3811ccdc3d016af80e0b"
+          "version": "2.18.0",
+          "codeDigest": "sha256:8f0f6576282f4f599f4a27e00335203d2e6203f8d2ec7a24398cbd2762313c80"
         },
-        "derivedAt": "2026-12-02T02:08:16Z",
-        "reviewedAt": "2026-12-02T02:08:16Z",
-        "validUntil": "2027-03-02T02:08:16Z",
+        "derivedAt": "2026-12-11T15:02:49Z",
+        "reviewedAt": "2026-12-11T15:02:49Z",
+        "validUntil": "2027-03-04T15:02:49Z",
         "sources": [
           {
             "id": "crds-3-10-0",
@@ -27883,12 +27883,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.fluent-operator",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7eff7b393b64e59cdef45c8ffcf9d49395085fb75bff3811ccdc3d016af80e0b"
+          "version": "2.18.0",
+          "codeDigest": "sha256:8f0f6576282f4f599f4a27e00335203d2e6203f8d2ec7a24398cbd2762313c80"
         },
-        "derivedAt": "2026-12-02T02:08:16Z",
-        "reviewedAt": "2026-12-02T02:08:16Z",
-        "validUntil": "2027-03-02T02:08:16Z",
+        "derivedAt": "2026-12-11T15:02:49Z",
+        "reviewedAt": "2026-12-11T15:02:49Z",
+        "validUntil": "2027-03-04T15:02:49Z",
         "sources": [
           {
             "id": "crds-3-11-0",
@@ -37098,12 +37098,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-3-0",
@@ -37172,12 +37172,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-4-0",
@@ -37226,12 +37226,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-5-0",
@@ -37280,12 +37280,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-6-0",
@@ -37330,12 +37330,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-7-0",
@@ -37380,12 +37380,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-8-0",
@@ -37430,12 +37430,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-10-0",
@@ -37480,12 +37480,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-10-0",
@@ -37534,12 +37534,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-11-0",
@@ -37648,12 +37648,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-12-0",
@@ -37762,12 +37762,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-13-0",
@@ -37820,12 +37820,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-14-0",
@@ -37894,12 +37894,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-15-0",
@@ -37964,12 +37964,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-16-0",
@@ -38022,12 +38022,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-17-0",
@@ -38092,12 +38092,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-18-0",
@@ -38158,12 +38158,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-19-0",
@@ -38224,12 +38224,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-20-0",
@@ -38286,12 +38286,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-21-0",
@@ -38336,12 +38336,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-22-0",
@@ -38390,12 +38390,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-23-0",
@@ -38448,12 +38448,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-24-0",
@@ -38502,12 +38502,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-25-0",
@@ -38552,12 +38552,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-26-0",
@@ -38602,12 +38602,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-28T02:08:22Z",
-        "reviewedAt": "2026-11-28T02:08:22Z",
-        "validUntil": "2027-02-26T02:08:22Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-27-0",
@@ -38652,12 +38652,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-29T00:08:09Z",
-        "reviewedAt": "2026-11-29T00:08:09Z",
-        "validUntil": "2027-01-30T00:08:09Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-28-0",
@@ -38706,12 +38706,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubeswift",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7a019873877e78066b3c8977f91056c3bfa8879e0344f8777afab8c215cafbab"
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
         },
-        "derivedAt": "2026-11-30T04:07:58Z",
-        "reviewedAt": "2026-11-30T04:07:58Z",
-        "validUntil": "2027-02-21T04:07:58Z",
+        "derivedAt": "2026-12-11T14:59:53Z",
+        "reviewedAt": "2026-12-11T14:59:53Z",
+        "validUntil": "2027-03-09T14:59:53Z",
         "sources": [
           {
             "id": "crds-0-29-0",
@@ -40598,12 +40598,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubernetes-ingress",
-          "version": "2.16.0",
-          "codeDigest": "sha256:6eab0f76bab141cf4cde66990b25911d204e871a00afd864faa2005024ed0c24"
+          "version": "2.18.0",
+          "codeDigest": "sha256:efc3de1a1dbdc768b955698fc26f17b5b2b022d3cc6b0ce22e9dee7369024247"
         },
-        "derivedAt": "2026-12-09T14:10:04Z",
-        "reviewedAt": "2026-12-09T14:10:04Z",
-        "validUntil": "2027-02-02T14:10:04Z",
+        "derivedAt": "2026-12-11T15:01:22Z",
+        "reviewedAt": "2026-12-11T15:01:22Z",
+        "validUntil": "2027-02-09T15:01:22Z",
         "sources": [
           {
             "id": "crds-5-2-0",
@@ -40676,12 +40676,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubernetes-ingress",
-          "version": "2.16.0",
-          "codeDigest": "sha256:6eab0f76bab141cf4cde66990b25911d204e871a00afd864faa2005024ed0c24"
+          "version": "2.18.0",
+          "codeDigest": "sha256:efc3de1a1dbdc768b955698fc26f17b5b2b022d3cc6b0ce22e9dee7369024247"
         },
-        "derivedAt": "2026-12-09T14:10:04Z",
-        "reviewedAt": "2026-12-09T14:10:04Z",
-        "validUntil": "2027-02-02T14:10:04Z",
+        "derivedAt": "2026-12-11T15:01:22Z",
+        "reviewedAt": "2026-12-11T15:01:22Z",
+        "validUntil": "2027-02-09T15:01:22Z",
         "sources": [
           {
             "id": "crds-5-3-0",
@@ -40754,12 +40754,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubernetes-ingress",
-          "version": "2.16.0",
-          "codeDigest": "sha256:6eab0f76bab141cf4cde66990b25911d204e871a00afd864faa2005024ed0c24"
+          "version": "2.18.0",
+          "codeDigest": "sha256:efc3de1a1dbdc768b955698fc26f17b5b2b022d3cc6b0ce22e9dee7369024247"
         },
-        "derivedAt": "2026-12-09T14:10:04Z",
-        "reviewedAt": "2026-12-09T14:10:04Z",
-        "validUntil": "2027-02-02T14:10:04Z",
+        "derivedAt": "2026-12-11T15:01:22Z",
+        "reviewedAt": "2026-12-11T15:01:22Z",
+        "validUntil": "2027-02-09T15:01:22Z",
         "sources": [
           {
             "id": "crds-5-4-0",
@@ -40832,12 +40832,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubernetes-ingress",
-          "version": "2.16.0",
-          "codeDigest": "sha256:6eab0f76bab141cf4cde66990b25911d204e871a00afd864faa2005024ed0c24"
+          "version": "2.18.0",
+          "codeDigest": "sha256:efc3de1a1dbdc768b955698fc26f17b5b2b022d3cc6b0ce22e9dee7369024247"
         },
-        "derivedAt": "2026-12-09T14:10:04Z",
-        "reviewedAt": "2026-12-09T14:10:04Z",
-        "validUntil": "2027-02-02T14:10:04Z",
+        "derivedAt": "2026-12-11T15:01:22Z",
+        "reviewedAt": "2026-12-11T15:01:22Z",
+        "validUntil": "2027-02-09T15:01:22Z",
         "sources": [
           {
             "id": "crds-5-5-0",
@@ -40898,12 +40898,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubernetes-ingress",
-          "version": "2.16.0",
-          "codeDigest": "sha256:6eab0f76bab141cf4cde66990b25911d204e871a00afd864faa2005024ed0c24"
+          "version": "2.18.0",
+          "codeDigest": "sha256:efc3de1a1dbdc768b955698fc26f17b5b2b022d3cc6b0ce22e9dee7369024247"
         },
-        "derivedAt": "2026-12-09T14:10:04Z",
-        "reviewedAt": "2026-12-09T14:10:04Z",
-        "validUntil": "2027-02-02T14:10:04Z",
+        "derivedAt": "2026-12-11T15:01:22Z",
+        "reviewedAt": "2026-12-11T15:01:22Z",
+        "validUntil": "2027-02-09T15:01:22Z",
         "sources": [
           {
             "id": "crds-5-6-0",
@@ -49792,12 +49792,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.submariner",
-          "version": "2.16.0",
-          "codeDigest": "sha256:171394b1c81777c66fb8c520a39a0b18ea6fa284615ad80e21f415624b923fa8"
+          "version": "2.18.0",
+          "codeDigest": "sha256:bcf4fc1d4d35e2696fdb3ac8c4ed53b3ce4c9ac94f2dfbacdc998b3569ab789e"
         },
-        "derivedAt": "2026-12-01T10:09:05Z",
-        "reviewedAt": "2026-12-01T10:09:05Z",
-        "validUntil": "2027-02-15T10:09:05Z",
+        "derivedAt": "2026-12-11T15:01:10Z",
+        "reviewedAt": "2026-12-11T15:01:10Z",
+        "validUntil": "2027-02-19T15:01:10Z",
         "sources": [
           {
             "id": "crds-0-22-0",
@@ -49870,12 +49870,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.submariner",
-          "version": "2.16.0",
-          "codeDigest": "sha256:171394b1c81777c66fb8c520a39a0b18ea6fa284615ad80e21f415624b923fa8"
+          "version": "2.18.0",
+          "codeDigest": "sha256:bcf4fc1d4d35e2696fdb3ac8c4ed53b3ce4c9ac94f2dfbacdc998b3569ab789e"
         },
-        "derivedAt": "2026-12-01T10:09:05Z",
-        "reviewedAt": "2026-12-01T10:09:05Z",
-        "validUntil": "2027-02-15T10:09:05Z",
+        "derivedAt": "2026-12-11T15:01:10Z",
+        "reviewedAt": "2026-12-11T15:01:10Z",
+        "validUntil": "2027-02-19T15:01:10Z",
         "sources": [
           {
             "id": "crds-0-23-1",
@@ -49932,12 +49932,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.submariner",
-          "version": "2.16.0",
-          "codeDigest": "sha256:171394b1c81777c66fb8c520a39a0b18ea6fa284615ad80e21f415624b923fa8"
+          "version": "2.18.0",
+          "codeDigest": "sha256:bcf4fc1d4d35e2696fdb3ac8c4ed53b3ce4c9ac94f2dfbacdc998b3569ab789e"
         },
-        "derivedAt": "2026-12-01T10:09:05Z",
-        "reviewedAt": "2026-12-01T10:09:05Z",
-        "validUntil": "2027-02-15T10:09:05Z",
+        "derivedAt": "2026-12-11T15:01:10Z",
+        "reviewedAt": "2026-12-11T15:01:10Z",
+        "validUntil": "2027-02-19T15:01:10Z",
         "sources": [
           {
             "id": "crds-0-24-0",
