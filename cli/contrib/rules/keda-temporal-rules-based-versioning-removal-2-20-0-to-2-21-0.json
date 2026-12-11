@@ -1,0 +1,88 @@
+[
+  {
+    "project": "keda",
+    "description": "KEDA 2.21.0 rejects the Temporal scaler trigger metadata settings buildId, selectAllActive and selectUnversioned: its migration guide states they are removed and that a ScaledObject or ScaledJob containing any of them 'now fails scaler metadata parsing', and the 2.21.0 source tags them deprecated, which the typed-config parser turns into an error. KEDA 2.20.0 accepted them with a deprecation announcement. The two facts are declared by the caller from the rendered manifests; the engine does not read the cluster, so a PASS reflects the declared facts only. Settings supplied through an environment-variable form or a trigger authentication reference are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.keda.temporal_trigger_present",
+        "component": "pkg:github/kedacore/keda",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the rendered manifests, that the selected ScaledObject and ScaledJob resources of the proposed configuration contain at least one trigger of type temporal. It selects the Temporal scaler scope and does not prove that the Temporal endpoint is reachable."
+      },
+      {
+        "side": "proposed",
+        "id": "component.keda.temporal_rules_based_versioning_setting_present",
+        "component": "pkg:github/kedacore/keda",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the rendered manifests, that the literal metadata of any selected Temporal trigger sets buildId, selectAllActive or selectUnversioned. True when at least one of the three keys is present; false only when the selection is declared complete and none of them is present in any Temporal trigger. Values, workerDeploymentName and workerDeploymentBuildId are not read."
+      }
+    ],
+    "rule": {
+      "id": "keda.temporal-rules-based-versioning-settings-removed.2-20-0-to-2-21-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/kedacore/keda",
+        "from": "2.20.0",
+        "to": "2.21.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/kedacore/keda",
+        "factId": "component.keda.temporal_rules_based_versioning_setting_present",
+        "boolValue": true
+      },
+      "appliesWhen": [
+        {
+          "side": "proposed",
+          "component": "pkg:github/kedacore/keda",
+          "factId": "component.keda.temporal_trigger_present",
+          "boolValue": true
+        }
+      ],
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "keda-docs-2-21-migration-temporal-settings",
+            "url": "https://github.com/kedacore/keda-docs/blob/c4ddb41d59ef8c768ca707df52e06adac4c4a7ed/content/docs/2.21/migration.md",
+            "revision": "c4ddb41d59ef8c768ca707df52e06adac4c4a7ed",
+            "contentDigest": "sha256:c4b35c4fc8b77984524c749f6a9e816da3f017efb7b42880498524af0f9b1ab9",
+            "startLine": 141,
+            "endLine": 146
+          },
+          {
+            "id": "keda-v2200-temporal-settings-deprecated-not-removed",
+            "url": "https://github.com/kedacore/keda/blob/5322ecb9c19fb37e59344afbb388471d40efc0d8/pkg/scalers/temporal_scaler.go",
+            "revision": "5322ecb9c19fb37e59344afbb388471d40efc0d8",
+            "contentDigest": "sha256:19fb84e6bc5f0722fce20aa5021a011d83d54ea5b6cb4b8a899ffe5bf07712fb",
+            "startLine": 49,
+            "endLine": 53
+          },
+          {
+            "id": "keda-v2210-deprecated-parameter-is-an-error",
+            "url": "https://github.com/kedacore/keda/blob/626ded5d783108bedf647e20bbc83f8e458e02e4/pkg/scalers/scalersconfig/typed_config.go",
+            "revision": "626ded5d783108bedf647e20bbc83f8e458e02e4",
+            "contentDigest": "sha256:14452ae3a6a9bbc58da31ee162892c6eb4f28ed44e0a3e9db180e283537be505",
+            "startLine": 247,
+            "endLine": 251
+          },
+          {
+            "id": "keda-v2210-temporal-settings-deprecated-tag",
+            "url": "https://github.com/kedacore/keda/blob/626ded5d783108bedf647e20bbc83f8e458e02e4/pkg/scalers/temporal_scaler.go",
+            "revision": "626ded5d783108bedf647e20bbc83f8e458e02e4",
+            "contentDigest": "sha256:e1231daddaa0b79899d242b535c552e7ba28e502b17ffd9977fd26570f74a0be",
+            "startLine": 64,
+            "endLine": 68
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to KEDA 2.21.0, remove the settings for unversioned workers; for versioned workers set both workerDeploymentName and workerDeploymentBuildId in the Temporal trigger."
+    }
+  }
+]
