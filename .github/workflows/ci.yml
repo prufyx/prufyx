@@ -693,13 +693,13 @@ jobs:
           persist-credentials: false
 
       # Scans with the newest Go patch release so a stdlib fix is what is scanned
-      # (1.26.11 fixes GO-2026-6859); release builds stay on their pinned
+      # (1.26.12 fixes GO-2026-7049, GO-2026-7051 and GO-2026-7052 (net/http)); release builds stay on their pinned
       # toolchain. setup-go reads the go directive, not the toolchain line, of
       # go.mod.
       - name: Set up Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache-dependency-path: cli/go.sum
 
       - name: Install govulncheck
