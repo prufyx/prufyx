@@ -131,8 +131,8 @@ func TestReleaseWorkflowRestoresNoCacheAndKeepsNoToken(t *testing.T) {
 // bytes depend on it.
 func TestReleaseWorkflowPinsTheExactGoToolchain(t *testing.T) {
 	step := workflowStepNamed(t, releaseWorkflow(t), "build", "Set up Go")
-	if v, _ := step.With["go-version"].(string); v != "1.26.10" {
-		t.Errorf("go-version = %v, want the exact release \"1.26.10\"", step.With["go-version"])
+	if v, _ := step.With["go-version"].(string); v != "1.26.12" {
+		t.Errorf("go-version = %v, want the exact release \"1.26.12\"", step.With["go-version"])
 	}
 	if _, ok := step.With["go-version-file"]; ok {
 		t.Error("go-version-file must not be set next to an exact go-version")
