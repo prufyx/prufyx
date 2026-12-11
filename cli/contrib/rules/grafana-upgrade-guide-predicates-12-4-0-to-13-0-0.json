@@ -1,0 +1,356 @@
+[
+  {
+    "project": "grafana",
+    "description": "The Grafana 13.0 upgrade guide (the file is in the Grafana repository, in its docs tree) says \"In Grafana 13, support for the Image Renderer plugin is removed\" and that for \"You run the Image Renderer as a Grafana plugin. After upgrading, the plugin no longer works for rendering screenshots or scheduled reports.\" The fact is declared by the caller from the plugin list or provisioning of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected plugin declaration, so a plugin installed outside the selection is not seen. The other changes of Grafana 13.0.0, including the Image Renderer authentication default, and the standalone renderer service are outside the claim, and an incomplete selection is not a negative reading. The guide is read at the later revision 752e3462 (tag v13.3.0); the 13.0 guide may have been edited after 13.0.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.grafana.image_renderer_plugin_in_use",
+        "component": "pkg:github/grafana/grafana",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the plugin list or provisioning of the proposed configuration, that the Image Renderer runs as a Grafana plugin. True when it does; false only when the selection is declared complete and it does not."
+      }
+    ],
+    "rule": {
+      "id": "grafana.image-renderer-plugin-support-removed.12-4-0-to-13-0-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/grafana/grafana",
+        "from": "12.4.0",
+        "to": "13.0.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/grafana/grafana",
+        "factId": "component.grafana.image_renderer_plugin_in_use",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "grafana-upgrade-13-0-image-renderer-plugin-removed",
+            "url": "https://github.com/grafana/grafana/blob/752e3462ff71a43a5c1fb62d00a482fa2dc0ee6a/docs/sources/upgrade-guide/upgrade-v13/upgrade-v13.0/index.md",
+            "revision": "752e3462ff71a43a5c1fb62d00a482fa2dc0ee6a",
+            "contentDigest": "sha256:3b325a90c6b0bc149feec34a09de7f83c92e08cee0e5ff0a85c369006bd2c59c",
+            "startLine": 81,
+            "endLine": 93
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Grafana 13.0.0, deploy the image renderer as a separate service alongside Grafana; the upgrade guide says the plugin no longer works for screenshots or scheduled reports."
+    }
+  },
+  {
+    "project": "grafana",
+    "description": "The Grafana 13.0 upgrade guide (the file is in the Grafana repository, in its docs tree) says \"The `grafana-cli` and `grafana-server` commands, deprecated since Grafana v10.0, are removed in Grafana v13.0.\" and asks to update scripts, systemd units, Docker entrypoints and CI pipelines to `grafana cli` and `grafana server`. The fact is declared by the caller from the selected scripts, units, entrypoints and pipelines of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected automation, so a command run by hand or from automation outside the selection is not seen. The other changes of Grafana 13.0.0 are outside the claim, and an incomplete selection is not a negative reading. The guide is read at the later revision 752e3462 (tag v13.3.0); the 13.0 guide may have been edited after 13.0.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.grafana.cli_or_server_command_in_automation",
+        "component": "pkg:github/grafana/grafana",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the scripts, systemd units, Docker entrypoints and CI pipelines of the proposed configuration, that any of them runs grafana-cli or grafana-server. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "grafana.grafana-cli-and-grafana-server-commands-removed.12-4-0-to-13-0-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/grafana/grafana",
+        "from": "12.4.0",
+        "to": "13.0.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/grafana/grafana",
+        "factId": "component.grafana.cli_or_server_command_in_automation",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "grafana-upgrade-13-0-cli-server-commands-removed",
+            "url": "https://github.com/grafana/grafana/blob/752e3462ff71a43a5c1fb62d00a482fa2dc0ee6a/docs/sources/upgrade-guide/upgrade-v13/upgrade-v13.0/index.md",
+            "revision": "752e3462ff71a43a5c1fb62d00a482fa2dc0ee6a",
+            "contentDigest": "sha256:3b325a90c6b0bc149feec34a09de7f83c92e08cee0e5ff0a85c369006bd2c59c",
+            "startLine": 149,
+            "endLine": 152
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Grafana 13.0.0, change scripts, systemd units, Docker entrypoints and CI pipelines from grafana-cli and grafana-server to grafana cli and grafana server; the old commands are removed."
+    }
+  },
+  {
+    "project": "grafana",
+    "description": "The Grafana 13.0 upgrade guide (the file is in the Grafana repository, in its docs tree) says \"Data source APIs that reference data sources by numeric `id` have been deprecated since Grafana 9. In Grafana 13, they're disabled by default.\" and that the `datasourceLegacyIdApi` feature flag temporarily re-enables them. The text does not say what a call to a disabled endpoint returns. Both facts are declared by the caller from the selected automation and Grafana configuration of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected automation and configuration, so a caller outside the selection is not seen, and the rule is a default change with no stated failure. The other changes of Grafana 13.0.0 and the later removal of the flag are outside the claim, and an incomplete selection is not a negative reading. The guide is read at the later revision 752e3462 (tag v13.3.0); the 13.0 guide may have been edited after 13.0.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.grafana.datasource_numeric_id_api_used",
+        "component": "pkg:github/grafana/grafana",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the scripts, dashboards provisioning and tooling of the proposed configuration, that any of them calls a data source API endpoint by numeric id rather than uid. It selects the scope of the rule. True when at least one does; false only when the selection is declared complete and none does."
+      },
+      {
+        "side": "proposed",
+        "id": "component.grafana.datasource_legacy_id_api_toggle_enabled",
+        "component": "pkg:github/grafana/grafana",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Grafana configuration of the proposed configuration, that the datasourceLegacyIdApi feature toggle is enabled. True when it is; false only when the selection is declared complete and it is not."
+      }
+    ],
+    "rule": {
+      "id": "grafana.datasource-numeric-id-apis-disabled-by-default.12-4-0-to-13-0-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/grafana/grafana",
+        "from": "12.4.0",
+        "to": "13.0.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/grafana/grafana",
+        "factId": "component.grafana.datasource_legacy_id_api_toggle_enabled",
+        "boolValue": false
+      },
+      "appliesWhen": [
+        {
+          "side": "proposed",
+          "component": "pkg:github/grafana/grafana",
+          "factId": "component.grafana.datasource_numeric_id_api_used",
+          "boolValue": true
+        }
+      ],
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "grafana-upgrade-13-0-datasource-id-api-disabled",
+            "url": "https://github.com/grafana/grafana/blob/752e3462ff71a43a5c1fb62d00a482fa2dc0ee6a/docs/sources/upgrade-guide/upgrade-v13/upgrade-v13.0/index.md",
+            "revision": "752e3462ff71a43a5c1fb62d00a482fa2dc0ee6a",
+            "contentDigest": "sha256:3b325a90c6b0bc149feec34a09de7f83c92e08cee0e5ff0a85c369006bd2c59c",
+            "startLine": 66,
+            "endLine": 79
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Grafana 13.0.0, switch data source API calls from numeric id to uid; the id APIs are disabled by default and datasourceLegacyIdApi only re-enables them temporarily."
+    }
+  },
+  {
+    "project": "grafana",
+    "description": "The Grafana 13.0 upgrade guide (the file is in the Grafana repository, in its docs tree) says \"`DELETE /api/alertmanager/grafana/config/api/v1/alerts` is removed.\" and \"`POST /api/alertmanager/grafana/config/api/v1/receivers/test` is removed.\" and says affected users call these endpoints in automation scripts, Terraform providers or custom tooling. The fact is declared by the caller from the selected automation of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected automation, so a client outside the selection is not seen. The endpoints that are only restricted to admin users, the Alertmanager status permission and the other changes of Grafana 13.0.0 are outside the claim, and an incomplete selection is not a negative reading. The guide is read at the later revision 752e3462 (tag v13.3.0); the 13.0 guide may have been edited after 13.0.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.grafana.removed_alertmanager_config_endpoint_called",
+        "component": "pkg:github/grafana/grafana",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the scripts, Terraform configuration and tooling of the proposed configuration, that any of them calls DELETE /api/alertmanager/grafana/config/api/v1/alerts or POST /api/alertmanager/grafana/config/api/v1/receivers/test. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "grafana.legacy-alertmanager-config-endpoints-removed.12-4-0-to-13-0-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/grafana/grafana",
+        "from": "12.4.0",
+        "to": "13.0.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/grafana/grafana",
+        "factId": "component.grafana.removed_alertmanager_config_endpoint_called",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "grafana-upgrade-13-0-alertmanager-endpoints-removed",
+            "url": "https://github.com/grafana/grafana/blob/752e3462ff71a43a5c1fb62d00a482fa2dc0ee6a/docs/sources/upgrade-guide/upgrade-v13/upgrade-v13.0/index.md",
+            "revision": "752e3462ff71a43a5c1fb62d00a482fa2dc0ee6a",
+            "contentDigest": "sha256:3b325a90c6b0bc149feec34a09de7f83c92e08cee0e5ff0a85c369006bd2c59c",
+            "startLine": 154,
+            "endLine": 166
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Grafana 13.0.0, move calls to the two removed Alertmanager config endpoints to the notifications.alerting.grafana.app/v1beta1 resource APIs named in the upgrade guide."
+    }
+  },
+  {
+    "project": "grafana",
+    "description": "The Grafana 13.0 upgrade guide (the file is in the Grafana repository, in its docs tree) says \"A migration bug in Grafana v13.0.0 might cause dashboards and folders to be lost or reverted when upgrading from Grafana v12.x.x with Git Sync enabled.\" It says the bug affects only self-managed instances with the feature flags `provisioning`, `kubernetesClientDashboardsFolders` and `kubernetesDashboards` enabled on v12.x.x, that v13.0.0 was removed from distribution and the fix shipped in v13.0.1, and that a database restore is needed if the upgrade already ran. The fact is declared by the caller for the instance being upgraded; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected configuration, and it blocks the exact target 13.0.0 only. The upgrade to 13.0.1 that the text names, the recovery paths and the other changes of Grafana 13.0.0 are outside the claim, and an incomplete selection is not a negative reading. The guide is read at the later revision 752e3462 (tag v13.3.0); the 13.0 guide may have been edited after 13.0.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.grafana.git_sync_feature_flags_all_enabled",
+        "component": "pkg:github/grafana/grafana",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, for the instance being upgraded, that the feature toggles provisioning, kubernetesClientDashboardsFolders and kubernetesDashboards are all enabled. True when all three are; false only when the selection is declared complete and at least one is not."
+      }
+    ],
+    "rule": {
+      "id": "grafana.git-sync-migration-may-lose-dashboards.12-4-0-to-13-0-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/grafana/grafana",
+        "from": "12.4.0",
+        "to": "13.0.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/grafana/grafana",
+        "factId": "component.grafana.git_sync_feature_flags_all_enabled",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "grafana-upgrade-13-0-git-sync-migration-bug",
+            "url": "https://github.com/grafana/grafana/blob/752e3462ff71a43a5c1fb62d00a482fa2dc0ee6a/docs/sources/upgrade-guide/upgrade-v13/upgrade-v13.0/index.md",
+            "revision": "752e3462ff71a43a5c1fb62d00a482fa2dc0ee6a",
+            "contentDigest": "sha256:3b325a90c6b0bc149feec34a09de7f83c92e08cee0e5ff0a85c369006bd2c59c",
+            "startLine": 26,
+            "endLine": 38
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Back up the database first and target Grafana 13.0.1 or later instead of 13.0.0: the guide says 13.0.0 may lose dashboards and folders on instances with the three Git Sync toggles enabled."
+    }
+  },
+  {
+    "project": "grafana",
+    "description": "The Grafana 13.0 upgrade guide (the file is in the Grafana repository, in its docs tree) says \"Roles that contain deprecated permissions may fail during create, update, delete, or assignment operations.\" The listed permissions are data source UID-scoped permissions on a global role, `fixed:annotations.dashboard:writer`, `fixed:annotations.dashboard:reader`, `annotations:type:dashboard` and `annotations:*`. The fact is declared by the caller from the selected role definitions of the proposed configuration (Terraform, API payloads or provisioning); the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected role definitions, so a role created outside the selection is not seen, and the text says only that such operations may fail. The other RBAC changes, the Alertmanager status permission and the other changes of Grafana 13.0.0 are outside the claim, and an incomplete selection is not a negative reading. The guide is read at the later revision 752e3462 (tag v13.3.0); the 13.0 guide may have been edited after 13.0.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.grafana.custom_role_holds_deprecated_permission",
+        "component": "pkg:github/grafana/grafana",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the role definitions of the proposed configuration, that any custom role holds a data source uid-scoped permission on a global role, fixed:annotations.dashboard:writer, fixed:annotations.dashboard:reader, annotations:type:dashboard or annotations:*. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "grafana.rbac-custom-roles-with-deprecated-permissions.12-4-0-to-13-0-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/grafana/grafana",
+        "from": "12.4.0",
+        "to": "13.0.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/grafana/grafana",
+        "factId": "component.grafana.custom_role_holds_deprecated_permission",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "grafana-upgrade-13-0-rbac-deprecated-permissions",
+            "url": "https://github.com/grafana/grafana/blob/752e3462ff71a43a5c1fb62d00a482fa2dc0ee6a/docs/sources/upgrade-guide/upgrade-v13/upgrade-v13.0/index.md",
+            "revision": "752e3462ff71a43a5c1fb62d00a482fa2dc0ee6a",
+            "contentDigest": "sha256:3b325a90c6b0bc149feec34a09de7f83c92e08cee0e5ff0a85c369006bd2c59c",
+            "startLine": 195,
+            "endLine": 216
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Grafana 13.0.0, replace the deprecated permissions in custom roles with the scopes the upgrade guide names; roles that hold them may fail to create, update, delete or assign."
+    }
+  },
+  {
+    "project": "grafana",
+    "description": "The Grafana 13.0 upgrade guide (the file is in the Grafana repository, in its docs tree) says \"After upgrading to Grafana v13.0, if you use the Image Renderer, you must set a `[rendering]renderer_token` in your Grafana configuration file to a value that isn't empty or the default value (`-`), and configure the Image Renderer with the same token value.\" The guide says \"Grafana v13.0 enables the `renderAuthJWT` feature toggle by default\" and \"to revert to opaque token authentication, disable the feature toggle in your Grafana configuration file\". The text does not say how rendering fails without the token. Both facts are declared by the caller from the Grafana configuration of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected configuration, so a token set outside the selection or the matching renderer setting is not seen. The other changes of Grafana 13.0.0 and the removal of the renderer plugin are outside the claim, and an incomplete selection is not a negative reading. The guide is read at the later revision 752e3462 (tag v13.3.0); the 13.0 guide may have been edited after 13.0.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.grafana.image_renderer_jwt_auth_applies",
+        "component": "pkg:github/grafana/grafana",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Grafana configuration of the proposed configuration, that an Image Renderer is used and the renderAuthJWT feature toggle is not disabled. It selects the scope of the rule. True when both hold; false only when the selection is declared complete and at least one does not."
+      },
+      {
+        "side": "proposed",
+        "id": "component.grafana.renderer_token_set_non_default",
+        "component": "pkg:github/grafana/grafana",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Grafana configuration of the proposed configuration, that renderer_token in the rendering section is set to a value that is neither empty nor the default (-). True when it is; false only when the selection is declared complete and it is empty or the default."
+      }
+    ],
+    "rule": {
+      "id": "grafana.image-renderer-jwt-auth-needs-renderer-token.12-4-0-to-13-0-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/grafana/grafana",
+        "from": "12.4.0",
+        "to": "13.0.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/grafana/grafana",
+        "factId": "component.grafana.renderer_token_set_non_default",
+        "boolValue": false
+      },
+      "appliesWhen": [
+        {
+          "side": "proposed",
+          "component": "pkg:github/grafana/grafana",
+          "factId": "component.grafana.image_renderer_jwt_auth_applies",
+          "boolValue": true
+        }
+      ],
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "grafana-upgrade-13-0-renderer-jwt-token",
+            "url": "https://github.com/grafana/grafana/blob/752e3462ff71a43a5c1fb62d00a482fa2dc0ee6a/docs/sources/upgrade-guide/upgrade-v13/upgrade-v13.0/index.md",
+            "revision": "752e3462ff71a43a5c1fb62d00a482fa2dc0ee6a",
+            "contentDigest": "sha256:3b325a90c6b0bc149feec34a09de7f83c92e08cee0e5ff0a85c369006bd2c59c",
+            "startLine": 95,
+            "endLine": 114
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Grafana 13.0.0, set [rendering] renderer_token to a non-empty, non-default value and give the Image Renderer the same token, or disable renderAuthJWT; restart Grafana."
+    }
+  }
+]

@@ -1,0 +1,102 @@
+[
+  {
+    "project": "loki",
+    "description": "The Loki upgrade guide, in its 3.3.0 section on experimental bloom filters, says \"the bloom block format changed and any previously created block is incompatible with the new format\", and recommends deleting all existing bloom blocks and metas under the bloom path of the configured object store before upgrading. The 3.3 release notes list the new bloom block schema (V3) as a breaking change. The text does not say how Loki reacts to an old block that is left in place. The fact is declared by the caller from a listing of the object store of the proposed configuration; the engine does not read the cluster or the store. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared listing, so blocks written to a store outside the selection are not seen. The other changes of Loki 3.3.0, including the replacement of the Bloom Compactor by the Bloom Planner and Bloom Builder, are outside the claim, and an incomplete selection is not a negative reading. The upgrade guide is read at the later revision 3361de24 (tag v3.7.0) for its 3.3.0 section; that guide may have been edited after 3.3.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.loki.bloom_blocks_in_object_store",
+        "component": "pkg:github/grafana/loki",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from a listing of the object store of the proposed configuration, that bloom blocks or metas written before the upgrade exist under its bloom path. True when at least one does; false only when the listing is declared complete and the bloom path holds none."
+      }
+    ],
+    "rule": {
+      "id": "loki.bloom-blocks-incompatible-new-format.3-2-0-to-3-3-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/grafana/loki",
+        "from": "3.2.0",
+        "to": "3.3.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/grafana/loki",
+        "factId": "component.loki.bloom_blocks_in_object_store",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "loki-release-notes-3-3-bloom-block-schema-v3",
+            "url": "https://github.com/grafana/loki/blob/3361de24b692875d77bd7433cd6baa7c68dc0ef9/docs/sources/release-notes/v3-3.md",
+            "revision": "3361de24b692875d77bd7433cd6baa7c68dc0ef9",
+            "contentDigest": "sha256:c91b080f28170b738e55cbf4af00dc73d355bdae058fc3d735e39d5101928d89",
+            "startLine": 81,
+            "endLine": 81
+          },
+          {
+            "id": "loki-upgrade-guide-3-3-bloom-blocks-incompatible",
+            "url": "https://github.com/grafana/loki/blob/3361de24b692875d77bd7433cd6baa7c68dc0ef9/docs/sources/setup/upgrade/_index.md",
+            "revision": "3361de24b692875d77bd7433cd6baa7c68dc0ef9",
+            "contentDigest": "sha256:13641b9a64414db9bacc9424a1c7104c139450dbfc3ad9a305b8dbe3927ba38f",
+            "startLine": 138,
+            "endLine": 147
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Loki 3.3.0, delete the existing bloom blocks and metas under the bloom path of the object store, as the upgrade guide recommends; blocks created before 3.3.0 are incompatible with the new format."
+    }
+  },
+  {
+    "project": "loki",
+    "description": "The Loki 3.6 release notes list under Upgrade Considerations a breaking change to the Loki UI: the UI has been moved to a Grafana plugin, and \"Enabling the UI in the helm chart will now only enable the APIs needed by the plugin, and will host them on the querier\". The note does not say what an installation that still relies on the built-in UI sees, and the Loki upgrade guide has no 3.6 entry about it. The fact is declared by the caller from the Helm values of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected Helm values, so a UI enabled by other means is not seen, and the note states no failure. The other changes of Loki 3.6.0, the Helm chart versions themselves and the Grafana plugin, are outside the claim, and an incomplete selection is not a negative reading. The release notes are read at the later revision 3361de24 (tag v3.7.0); the 3.6 release notes may have been edited after 3.6.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.loki.helm_ui_enabled",
+        "component": "pkg:github/grafana/loki",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Helm values of the proposed configuration, that the Loki UI is enabled in the chart. True when it is; false only when the selection is declared complete and it is not."
+      }
+    ],
+    "rule": {
+      "id": "loki.ui-moved-to-grafana-plugin.3-5-0-to-3-6-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/grafana/loki",
+        "from": "3.5.0",
+        "to": "3.6.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/grafana/loki",
+        "factId": "component.loki.helm_ui_enabled",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "loki-release-notes-3-6-ui-moved-to-plugin",
+            "url": "https://github.com/grafana/loki/blob/3361de24b692875d77bd7433cd6baa7c68dc0ef9/docs/sources/release-notes/v3-6.md",
+            "revision": "3361de24b692875d77bd7433cd6baa7c68dc0ef9",
+            "contentDigest": "sha256:dba76fc15d5a78f1217783652f312d07bcae87eb2080f127d33de3c02088f8be",
+            "startLine": 191,
+            "endLine": 191
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Loki 3.6.0, check the Helm UI setting: the Loki UI has moved to a Grafana plugin, and enabling the chart UI now only enables the plugin APIs on the querier."
+    }
+  }
+]
