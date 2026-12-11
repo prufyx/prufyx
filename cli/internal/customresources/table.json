@@ -375,6 +375,24 @@
       ]
     },
     {
+      "slug": "external-dns",
+      "catalog": "community",
+      "upstream": {
+        "name": "ExternalDNS",
+        "repository": "https://github.com/kubernetes-sigs/external-dns",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/kubernetes-sigs/external-dns/blob/c40894ac060e0920b2b49035df18005954f83a7a/LICENSE.md"
+      },
+      "factProject": "external_dns",
+      "component": "pkg:github/kubernetes-sigs/external-dns",
+      "groups": [
+        {
+          "name": "externaldns.k8s.io",
+          "source": "https://github.com/kubernetes-sigs/external-dns/blob/c40894ac060e0920b2b49035df18005954f83a7a/config/crd/standard/dnsendpoints.externaldns.k8s.io.yaml"
+        }
+      ]
+    },
+    {
       "slug": "external-secrets",
       "catalog": "cncf",
       "factProject": "external_secrets",
@@ -1665,6 +1683,12 @@
       "owner": "cluster-api",
       "repository": "https://github.com/kubernetes-sigs/cluster-api",
       "reason": "the clusterctl Provider and Metadata types are CRDs of kubernetes-sigs/cluster-api (cmd/clusterctl) only"
+    },
+    {
+      "name": "externaldns.k8s.io",
+      "owner": "external-dns",
+      "repository": "https://github.com/kubernetes-sigs/external-dns",
+      "reason": "the DNSEndpoint and DNSRecord types are CRDs of kubernetes-sigs/external-dns only; kube-apiserver does not serve this custom resource group"
     },
     {
       "name": "gateway.networking.k8s.io",

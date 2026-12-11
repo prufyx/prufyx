@@ -1,0 +1,17 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "external-dns",
+    "catalog": "community",
+    "name": "ExternalDNS",
+    "repo": "github.com/kubernetes-sigs/external-dns",
+    "component": "pkg:github/kubernetes-sigs/external-dns",
+    "factProject": "external_dns",
+    "tagPrefixes": ["v"],
+    "minFrom": "0.19",
+    "paths": [
+      {"path": "config/crd/standard", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
+    ],
+    "exclude": []
+  }
+}
