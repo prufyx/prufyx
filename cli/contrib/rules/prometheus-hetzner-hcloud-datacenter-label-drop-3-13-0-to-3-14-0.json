@@ -1,0 +1,72 @@
+[
+  {
+    "project": "prometheus",
+    "description": "Prometheus 3.14.0 drops the __meta_hetzner_datacenter label for hcloud targets of Hetzner service discovery, following its removal from the Hetzner Cloud API; the 3.11.0 changelog had already announced that this label stops working for the hcloud role. A relabeling step that reads the label on an hcloud target no longer finds it set, so keep, drop or rewrite steps built on it stop matching what they matched before. The source is the Prometheus changelog at the pinned revision. Both facts are declared by the caller from the Prometheus configuration it supplies; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. The robot role, labels set by other discovery mechanisms, reads of the label through labelmap or a regex over label names (so a PASS cannot rule them out) and settings supplied outside the selected configuration are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.prometheus.hetzner_hcloud_sd_present",
+        "component": "pkg:github/prometheus/prometheus",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Prometheus configuration of the proposed configuration, that at least one scrape job has a hetzner_sd_configs entry with role hcloud. It selects the scope of the rule and does not prove that the Hetzner API is reachable."
+      },
+      {
+        "side": "proposed",
+        "id": "component.prometheus.hetzner_datacenter_label_referenced",
+        "component": "pkg:github/prometheus/prometheus",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Prometheus configuration of the proposed configuration, that any relabel_configs or metric_relabel_configs entry of a job with a hetzner_sd_configs entry of role hcloud lists the exact label name __meta_hetzner_datacenter in source_labels. The fact is job-scoped: it counts source_labels of any relabel step of a job that declares an hcloud entry, so a job that mixes hcloud and robot entries can be reported, and metric_relabel_configs cannot see __meta_* labels, so listing the label there over-reports. Such over-reporting is possible and BLOCKED is a reason to look, not proof. True when at least one entry does; false only when the selection is declared complete and none does. The labels __meta_hetzner_robot_datacenter, __meta_hetzner_hcloud_datacenter_location and __meta_hetzner_hcloud_datacenter_location_network_zone are different names and are not read."
+      }
+    ],
+    "rule": {
+      "id": "prometheus.hetzner-hcloud-datacenter-label-dropped.3-13-0-to-3-14-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/prometheus/prometheus",
+        "from": "3.13.0",
+        "to": "3.14.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/prometheus/prometheus",
+        "factId": "component.prometheus.hetzner_datacenter_label_referenced",
+        "boolValue": true
+      },
+      "appliesWhen": [
+        {
+          "side": "proposed",
+          "component": "pkg:github/prometheus/prometheus",
+          "factId": "component.prometheus.hetzner_hcloud_sd_present",
+          "boolValue": true
+        }
+      ],
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "prometheus-changelog-3-11-hetzner-datacenter-label-announced",
+            "url": "https://github.com/prometheus/prometheus/blob/bbec65ff1057604d88d9bcd114cb48f9fa469a42/CHANGELOG.md",
+            "revision": "bbec65ff1057604d88d9bcd114cb48f9fa469a42",
+            "contentDigest": "sha256:0f173bc6b7cf13ec9aeb4b8cfab752f48d38c1f43ddf430f28190ac87ef74847",
+            "startLine": 464,
+            "endLine": 466
+          },
+          {
+            "id": "prometheus-changelog-3-14-hetzner-datacenter-label-dropped",
+            "url": "https://github.com/prometheus/prometheus/blob/bbec65ff1057604d88d9bcd114cb48f9fa469a42/CHANGELOG.md",
+            "revision": "bbec65ff1057604d88d9bcd114cb48f9fa469a42",
+            "contentDigest": "sha256:0f173bc6b7cf13ec9aeb4b8cfab752f48d38c1f43ddf430f28190ac87ef74847",
+            "startLine": 287,
+            "endLine": 291
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Prometheus 3.14.0, remove or replace every use of __meta_hetzner_datacenter in the relabeling of hcloud Hetzner jobs; the changelog names no replacement, so check the Hetzner service discovery documentation."
+    }
+  }
+]

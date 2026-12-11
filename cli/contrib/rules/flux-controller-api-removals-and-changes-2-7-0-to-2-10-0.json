@@ -1,0 +1,274 @@
+[
+  {
+    "project": "flux",
+    "description": "Flux 2.8.0 ships helm-controller 1.5.0, kustomize-controller 1.8.0 and source-controller 1.8.0, and the changelogs of all three state that their v2beta2 (helm.toolkit.fluxcd.io) and v1beta2 (kustomize.toolkit.fluxcd.io and source.toolkit.fluxcd.io) APIs were removed, with the instruction to migrate stored objects before upgrading the CRDs. The source for the shipped controller versions is the Flux 2.8.0 install manifests. The fact is declared by the caller from the selected rendered manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. Stored versions in a running cluster, objects outside the selection and the removals of other Flux releases are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.flux.v1beta2_or_v2beta2_api_object_present",
+        "component": "pkg:github/fluxcd/flux2",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the selected rendered manifests of the proposed configuration, that at least one object has the apiVersion helm.toolkit.fluxcd.io/v2beta2, kustomize.toolkit.fluxcd.io/v1beta2 or source.toolkit.fluxcd.io/v1beta2. True when at least one such object is present; false only when the selection is declared complete and none is present. It does not read stored versions in a cluster."
+      }
+    ],
+    "rule": {
+      "id": "flux.v1beta2-and-v2beta2-apis-removed.2-7-0-to-2-8-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/fluxcd/flux2",
+        "from": "2.7.0",
+        "to": "2.8.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/fluxcd/flux2",
+        "factId": "component.flux.v1beta2_or_v2beta2_api_object_present",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "flux2-2-8-0-helm-controller-version",
+            "url": "https://github.com/fluxcd/flux2/blob/ac71dd88a3e6170a068873ea78aafe90f8c9c82c/manifests/bases/helm-controller/kustomization.yaml",
+            "revision": "ac71dd88a3e6170a068873ea78aafe90f8c9c82c",
+            "contentDigest": "sha256:c8435f55259a5dbbcadbdc0f7747498ab3eeb96b57ec91f8f08e4a041917c2a0",
+            "startLine": 4,
+            "endLine": 5
+          },
+          {
+            "id": "flux2-2-8-0-kustomize-controller-version",
+            "url": "https://github.com/fluxcd/flux2/blob/ac71dd88a3e6170a068873ea78aafe90f8c9c82c/manifests/bases/kustomize-controller/kustomization.yaml",
+            "revision": "ac71dd88a3e6170a068873ea78aafe90f8c9c82c",
+            "contentDigest": "sha256:4176f247a008940ee7e51cbc55cdf86b4cf42f2292d80dc2865e324466132a08",
+            "startLine": 4,
+            "endLine": 5
+          },
+          {
+            "id": "flux2-2-8-0-source-controller-version",
+            "url": "https://github.com/fluxcd/flux2/blob/ac71dd88a3e6170a068873ea78aafe90f8c9c82c/manifests/bases/source-controller/kustomization.yaml",
+            "revision": "ac71dd88a3e6170a068873ea78aafe90f8c9c82c",
+            "contentDigest": "sha256:db9d72ddaba1fe185b04662d05532e00198634e4ae8e6f09d3b37deeea2feb6e",
+            "startLine": 4,
+            "endLine": 5
+          },
+          {
+            "id": "helm-controller-changelog-1-5-0-v2beta2-removed",
+            "url": "https://github.com/fluxcd/helm-controller/blob/302cf16a5d7b4df843c29057a66c780a99623b8e/CHANGELOG.md",
+            "revision": "302cf16a5d7b4df843c29057a66c780a99623b8e",
+            "contentDigest": "sha256:cebe857913daec3746a2f458cb5bba6d8546bc9deafc7642512359e6a7517674",
+            "startLine": 411,
+            "endLine": 420
+          },
+          {
+            "id": "kustomize-controller-changelog-1-8-0-v1beta2-removed",
+            "url": "https://github.com/fluxcd/kustomize-controller/blob/9ef7bd4bdb7c1e97b0411e3edb7221305985491d/CHANGELOG.md",
+            "revision": "9ef7bd4bdb7c1e97b0411e3edb7221305985491d",
+            "contentDigest": "sha256:d08dd29a3fedfaf35e846b9f81e3e80ca528c6cb809f1c201b856aa729c9f379",
+            "startLine": 414,
+            "endLine": 422
+          },
+          {
+            "id": "source-controller-changelog-1-8-0-v1beta2-removed",
+            "url": "https://github.com/fluxcd/source-controller/blob/c63cc60fd498bd034a0e1460058b7a119f02a3ce/CHANGELOG.md",
+            "revision": "c63cc60fd498bd034a0e1460058b7a119f02a3ce",
+            "contentDigest": "sha256:f43d2206fa732011167ba7b43dccc977e50647583eb7b9322b05861b08b2a6c2",
+            "startLine": 429,
+            "endLine": 438
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Flux 2.8.0, move every object that uses helm.toolkit.fluxcd.io/v2beta2, kustomize.toolkit.fluxcd.io/v1beta2 or source.toolkit.fluxcd.io/v1beta2 to the current API version and run the upstream flux migrate step."
+    }
+  },
+  {
+    "project": "flux",
+    "description": "Flux 2.9.0 ships notification-controller 1.9.x, whose changelog states that the notification.toolkit.fluxcd.io/v1beta2 API group reached end-of-life and was removed from the CRDs, and asks operators to migrate remaining v1beta2 resources to v1 before upgrading. The source for the shipped controller version is the Flux 2.9.0 install manifests. The fact is declared by the caller from the selected rendered manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. Stored versions in a running cluster, objects outside the selection and the other removals and changes of Flux 2.9.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.flux.notification_v1beta2_api_object_present",
+        "component": "pkg:github/fluxcd/flux2",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the selected rendered manifests of the proposed configuration, that at least one object has an apiVersion in the notification.toolkit.fluxcd.io group with the version v1beta2. True when at least one such object is present; false only when the selection is declared complete and none is present. It does not read stored versions in a cluster."
+      }
+    ],
+    "rule": {
+      "id": "flux.notification-v1beta2-api-removed.2-8-0-to-2-9-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/fluxcd/flux2",
+        "from": "2.8.0",
+        "to": "2.9.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/fluxcd/flux2",
+        "factId": "component.flux.notification_v1beta2_api_object_present",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "flux2-2-9-0-notification-controller-version",
+            "url": "https://github.com/fluxcd/flux2/blob/dcc7def046cba2fe8d15d9737a4c250100f62fe0/manifests/bases/notification-controller/kustomization.yaml",
+            "revision": "dcc7def046cba2fe8d15d9737a4c250100f62fe0",
+            "contentDigest": "sha256:43bd9787cd2ea78c444de94d3ae1fd630a51e0f3c3d11896f32313faff1ecb3b",
+            "startLine": 4,
+            "endLine": 5
+          },
+          {
+            "id": "notification-controller-changelog-1-9-0-v1beta2-removed",
+            "url": "https://github.com/fluxcd/notification-controller/blob/7556522708820bf667709d8cff67ef824ad74d30/CHANGELOG.md",
+            "revision": "7556522708820bf667709d8cff67ef824ad74d30",
+            "contentDigest": "sha256:2ef4c242ef5c4bee613e714df3395ec5e382224ea3082f5792e87d016b377c00",
+            "startLine": 242,
+            "endLine": 254
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Move every object of the notification.toolkit.fluxcd.io group that uses v1beta2 to the current API version before upgrading to Flux 2.9.0, following the upgrade procedure linked in the notification-controller changelog."
+    }
+  },
+  {
+    "project": "flux",
+    "description": "Flux 2.9.0 ships helm-controller 1.6.x, whose changelog marks as a breaking change that the default post-render strategy is now combined, aligned with Helm v4.2, so hooks are passed to post-renderers; the previous behavior is kept by enabling the UseHelm3Defaults feature gate or by setting .spec.postRenderStrategy on the HelmRelease. The source for the controller versions of 2.8.0 and 2.9.0 is the install manifests of both releases. The two facts are declared by the caller from the selected rendered manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. Whether the chart hooks actually change the rendered output, HelmReleases created outside the selection and the other changes of Flux 2.9.0 are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.flux.helm_controller_use_helm3_defaults_gate_enabled",
+        "component": "pkg:github/fluxcd/flux2",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the feature-gate settings of the helm-controller Deployment in the selected rendered manifests of the proposed configuration, that the UseHelm3Defaults feature gate is enabled. It selects the scope of the rule; false only when the selection is declared complete and the gate is not enabled."
+      },
+      {
+        "side": "proposed",
+        "id": "component.flux.helmrelease_post_renderers_without_strategy_present",
+        "component": "pkg:github/fluxcd/flux2",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the selected rendered manifests of the proposed configuration, that at least one HelmRelease of group helm.toolkit.fluxcd.io has a non-empty .spec.postRenderers and no .spec.postRenderStrategy. True when at least one such HelmRelease is present; false only when the selection is declared complete and none is present."
+      }
+    ],
+    "rule": {
+      "id": "flux.helmrelease-postrender-default-combined.2-8-0-to-2-9-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/fluxcd/flux2",
+        "from": "2.8.0",
+        "to": "2.9.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/fluxcd/flux2",
+        "factId": "component.flux.helmrelease_post_renderers_without_strategy_present",
+        "boolValue": true
+      },
+      "appliesWhen": [
+        {
+          "side": "proposed",
+          "component": "pkg:github/fluxcd/flux2",
+          "factId": "component.flux.helm_controller_use_helm3_defaults_gate_enabled",
+          "boolValue": false
+        }
+      ],
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "flux2-2-8-0-helm-controller-version",
+            "url": "https://github.com/fluxcd/flux2/blob/ac71dd88a3e6170a068873ea78aafe90f8c9c82c/manifests/bases/helm-controller/kustomization.yaml",
+            "revision": "ac71dd88a3e6170a068873ea78aafe90f8c9c82c",
+            "contentDigest": "sha256:c8435f55259a5dbbcadbdc0f7747498ab3eeb96b57ec91f8f08e4a041917c2a0",
+            "startLine": 4,
+            "endLine": 5
+          },
+          {
+            "id": "flux2-2-9-0-helm-controller-version",
+            "url": "https://github.com/fluxcd/flux2/blob/dcc7def046cba2fe8d15d9737a4c250100f62fe0/manifests/bases/helm-controller/kustomization.yaml",
+            "revision": "dcc7def046cba2fe8d15d9737a4c250100f62fe0",
+            "contentDigest": "sha256:15b5f400f3a683d48356cd3d272a10b52681cb9ce6e733b006aa8231ed656ca4",
+            "startLine": 4,
+            "endLine": 5
+          },
+          {
+            "id": "helm-controller-changelog-1-6-0-postrender-default",
+            "url": "https://github.com/fluxcd/helm-controller/blob/302cf16a5d7b4df843c29057a66c780a99623b8e/CHANGELOG.md",
+            "revision": "302cf16a5d7b4df843c29057a66c780a99623b8e",
+            "contentDigest": "sha256:cebe857913daec3746a2f458cb5bba6d8546bc9deafc7642512359e6a7517674",
+            "startLine": 251,
+            "endLine": 271
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Flux 2.9.0, if the chart has hooks, set .spec.postRenderStrategy on every HelmRelease with post-renderers or enable the UseHelm3Defaults gate of helm-controller, as its changelog describes."
+    }
+  },
+  {
+    "project": "flux",
+    "description": "Flux 2.10.0 ships notification-controller 1.10.0, whose changelog marks as a breaking change that when a v1beta3 Alert or Provider is converted to v1, the deprecated Alert.spec.summary and Provider.spec.interval fields are dropped, and names eventMetadata.summary as the replacement for the summary. The source for the shipped controller version is the Flux 2.10.0 install manifests. The fact is declared by the caller from the selected rendered manifests of the proposed configuration; the engine does not read the cluster. A PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. The other dropped settings named in the changelog (the static JWT token for Azure Event Hub and TLS or proxy configuration in Provider.spec.secretRef) live in Secrets, which are not read and are outside the claim, as are objects outside the selection and the other changes of Flux 2.10.0; an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.flux.notification_v1beta3_dropped_fields_present",
+        "component": "pkg:github/fluxcd/flux2",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the selected rendered manifests of the proposed configuration, that at least one Alert of apiVersion notification.toolkit.fluxcd.io/v1beta3 sets .spec.summary, or at least one Provider of that apiVersion sets .spec.interval. Only the presence of the two fields is read, not their values and not any Secret. True when at least one is present; false only when the selection is declared complete and none is present."
+      }
+    ],
+    "rule": {
+      "id": "flux.notification-v1beta3-fields-dropped-on-v1-conversion.2-9-0-to-2-10-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/fluxcd/flux2",
+        "from": "2.9.0",
+        "to": "2.10.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/fluxcd/flux2",
+        "factId": "component.flux.notification_v1beta3_dropped_fields_present",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "flux2-2-10-0-notification-controller-version",
+            "url": "https://github.com/fluxcd/flux2/blob/3fa784edd773d56630bb9f62645e08f70c2cff0a/manifests/bases/notification-controller/kustomization.yaml",
+            "revision": "3fa784edd773d56630bb9f62645e08f70c2cff0a",
+            "contentDigest": "sha256:863d1cb0cc9ea8512bb90f53bedfeeb8424a7ea0b5c45daf2b8aefe11affafc0",
+            "startLine": 4,
+            "endLine": 5
+          },
+          {
+            "id": "notification-controller-changelog-1-10-0-v1beta3-fields-dropped",
+            "url": "https://github.com/fluxcd/notification-controller/blob/7556522708820bf667709d8cff67ef824ad74d30/CHANGELOG.md",
+            "revision": "7556522708820bf667709d8cff67ef824ad74d30",
+            "contentDigest": "sha256:2ef4c242ef5c4bee613e714df3395ec5e382224ea3082f5792e87d016b377c00",
+            "startLine": 53,
+            "endLine": 71
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Flux 2.10.0, replace Alert.spec.summary with eventMetadata.summary and remove Provider.spec.interval from v1beta3 objects, as the notification-controller changelog describes."
+    }
+  }
+]
