@@ -14,7 +14,7 @@ release-docs-check:
 check: release-docs-check
 
 toolchain-check:
-	@version="$$(GOTOOLCHAIN=local $(GO) env GOVERSION)"; test "$$version" = go1.26.10 || { echo "Go 1.26.10 is required; found $$version" >&2; exit 1; }
+	@version="$$(GOTOOLCHAIN=local $(GO) env GOVERSION)"; test "$$version" = go1.26.12 || { echo "Go 1.26.12 is required; found $$version" >&2; exit 1; }
 
 staticcheck: toolchain-check
 	@go_root="$$(GOTOOLCHAIN=local $(GO) env GOROOT)"; status=0; \
