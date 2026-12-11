@@ -183,6 +183,16 @@ class ValidateFeed(unittest.TestCase):
                 self.bad(feed([item(4, 40, 400, "refused", word, "sample")]))
                 self.bad(feed([held, item(5, 50, 500, "held", "unknown-reason", "sample")]))
 
+    def test_held_needs_reserved_record(self):
+        held = item(4, 40, 400, "held", "needs-reserved-record", "sample")
+        got = self.ok(feed([held]))
+        self.assertEqual(got[0]["reason"], "needs-reserved-record")
+        generic = S.comment_body(item(4, 40, 400, "held", "no-crds", "sample"))
+        self.assertEqual(S.comment_body(held), generic.replace("Reason code: no-crds", "Reason code: needs-reserved-record"))
+        self.bad(feed([item(4, 40, 400, "held", "needs-reserved-records", "sample")]))
+        self.bad(feed([item(4, 40, 400, "refused", "needs-reserved-record", "sample")]))
+        self.bad(feed([held, item(5, 50, 500, "held", "unknown-reason", "sample")]))
+
     def test_comment_text_is_closed(self):
         for state in S.STATES:
             reason = S.REASONS[state][0] if state in S.REASONS else ""
