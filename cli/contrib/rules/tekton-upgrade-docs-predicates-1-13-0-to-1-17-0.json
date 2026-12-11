@@ -1,0 +1,156 @@
+[
+  {
+    "project": "tekton",
+    "description": "The Tekton Pipelines 1.13 compute resources page says the internal containers \"ship with minimal default resource requests and limits so that pods can be scheduled in namespaces with ResourceQuotas\"; the 1.14 page says they \"do not set resource requests or limits by default\" and that \"Namespaces that enforce ResourceQuotas might require every container, including Tekton internal containers, to set explicit requests or limits.\" The fact is declared by the caller from the namespaces and the default-container-resource-requirements ConfigMap of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared namespaces and ConfigMap, and the page says a quota namespace might require the settings, not that it does. The values of the former defaults, the CPU throttling reason the 1.14 page gives, Steps and Sidecars, and the other changes of 1.14.0 are outside the claim, and an incomplete selection is not a negative reading. The 1.13 page is read at tag v1.13.0 (commit 31e72265) and the 1.14 page at tag v1.14.0 (commit 8afd0f7d), the source and target versions of this hop.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.tekton.quota_namespace_without_internal_container_resources",
+        "component": "pkg:github/tektoncd/pipeline",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares that a namespace where TaskRuns run enforces a ResourceQuota that requires explicit requests or limits on every container, and that the default-container-resource-requirements ConfigMap of the proposed configuration has no entries for the internal containers prepare, place-scripts, working-dir-initializer and sidecar-tekton-log-results. True when both hold; false only when the selection is declared complete and at least one does not hold."
+      }
+    ],
+    "rule": {
+      "id": "tekton.internal-container-default-resources-dropped.1-13-0-to-1-14-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/tektoncd/pipeline",
+        "from": "1.13.0",
+        "to": "1.14.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/tektoncd/pipeline",
+        "factId": "component.tekton.quota_namespace_without_internal_container_resources",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "tekton-compute-resources-1-13-internal-container-defaults",
+            "url": "https://github.com/tektoncd/pipeline/blob/31e722655767d364a6ec07728ce7658743141fa1/docs/compute-resources.md",
+            "revision": "31e722655767d364a6ec07728ce7658743141fa1",
+            "contentDigest": "sha256:9edd8c92af354af2ae904f126bcb5bd4ae8c1af91ea132b7e44acec7b5701e04",
+            "startLine": 319,
+            "endLine": 325
+          },
+          {
+            "id": "tekton-compute-resources-1-14-no-internal-defaults",
+            "url": "https://github.com/tektoncd/pipeline/blob/8afd0f7d5aae3504267eb42bf342847911b7b4d1/docs/compute-resources.md",
+            "revision": "8afd0f7d5aae3504267eb42bf342847911b7b4d1",
+            "contentDigest": "sha256:63d2db8b82f13d2a9405d74f5018d8bdfd8f4676d2967f60b2794b2a1a4cdbfd",
+            "startLine": 319,
+            "endLine": 325
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Tekton Pipelines 1.14.0, set default-container-resource-requirements entries for the internal containers in quota namespaces; 1.14 sets no resource requests or limits on them by default."
+    }
+  },
+  {
+    "project": "tekton",
+    "description": "The Tekton Pipelines 1.15 additional configs page says of `set-security-context`: \"Set this flag to `true` to set a security context\" with \"By default, this is set to `false`.\"; the 1.16 page says the flag \"defaults to\" true and that \"Some injected images and Kubernetes implementations (for example, OpenShift) may not support the generated security context\" (the source wraps that sentence over two lines). The fact is declared by the caller from the feature-flags ConfigMap of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the page says some images or implementations may not support the generated security context, not that a given cluster is affected, and the rule reads only the declared ConfigMap. Which images or platforms are affected, the security contexts of user-defined Steps and Sidecars and the other changes of 1.16.0 are outside the claim, and an incomplete selection is not a negative reading. The 1.15 page is read at tag v1.15.0 (commit 70f73081) and the 1.16 page at tag v1.16.0 (commit 63c28f04), the source and target versions of this hop.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.tekton.set_security_context_unset_in_feature_flags",
+        "component": "pkg:github/tektoncd/pipeline",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the feature-flags ConfigMap of the proposed configuration, that `set-security-context` is not set, so the default applies. True when it is not set; false only when the selection is declared complete and the flag is set explicitly."
+      }
+    ],
+    "rule": {
+      "id": "tekton.set-security-context-default-true.1-15-0-to-1-16-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/tektoncd/pipeline",
+        "from": "1.15.0",
+        "to": "1.16.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/tektoncd/pipeline",
+        "factId": "component.tekton.set_security_context_unset_in_feature_flags",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "tekton-additional-configs-1-15-set-security-context-default-false",
+            "url": "https://github.com/tektoncd/pipeline/blob/70f730815249a12aa725266fba7f3ff39653aaea/docs/additional-configs.md",
+            "revision": "70f730815249a12aa725266fba7f3ff39653aaea",
+            "contentDigest": "sha256:733fd3fbd14f20d12f7d4601df49abeaefff600001c1a55cfd68afda54e81788",
+            "startLine": 450,
+            "endLine": 451
+          },
+          {
+            "id": "tekton-additional-configs-1-16-set-security-context-default-true",
+            "url": "https://github.com/tektoncd/pipeline/blob/63c28f04184a855dc9af5b501ac22fce289692dc/docs/additional-configs.md",
+            "revision": "63c28f04184a855dc9af5b501ac22fce289692dc",
+            "contentDigest": "sha256:a8f3b6b2814e2f8877365c0fe3710bc75144783e29ec34bef7c7daa5bfadcf67",
+            "startLine": 560,
+            "endLine": 568
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Tekton Pipelines 1.16.0, set set-security-context explicitly in feature-flags: the default changes from false to true, and some platforms may not support it."
+    }
+  },
+  {
+    "project": "tekton",
+    "description": "The Tekton Pipelines 1.17 additional configs page says of `keep-status-spec-descriptions` that \"documentation-only `description` fields are stripped from the `status.taskSpec` and `status.pipelineSpec` snapshots by default\", that the original Task and Pipeline objects keep their descriptions, and that the flag retains them during a migration window. The fact is declared by the caller from the tooling of the selection and the feature-flags ConfigMap of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the note states no failure and says the controller never uses these fields during execution, and the rule reads only the declared selection. Other fields of the status snapshots, the stored Task and Pipeline objects and the other changes of 1.17.0 are outside the claim, and an incomplete selection is not a negative reading. The page is read at tag v1.17.0 (commit 61e02215), the target version of this hop.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.tekton.tooling_reads_status_spec_descriptions",
+        "component": "pkg:github/tektoncd/pipeline",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares that tooling of the selection reads `description` fields from the status.taskSpec or status.pipelineSpec of TaskRuns or PipelineRuns, and that the feature-flags ConfigMap of the proposed configuration does not set keep-status-spec-descriptions to \"true\". True when both hold; false only when the selection is declared complete and at least one does not hold."
+      }
+    ],
+    "rule": {
+      "id": "tekton.status-spec-descriptions-stripped-by-default.1-16-0-to-1-17-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/tektoncd/pipeline",
+        "from": "1.16.0",
+        "to": "1.17.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/tektoncd/pipeline",
+        "factId": "component.tekton.tooling_reads_status_spec_descriptions",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "tekton-additional-configs-1-17-keep-status-spec-descriptions",
+            "url": "https://github.com/tektoncd/pipeline/blob/61e02215132ce7bef054ff7e1fb074f217716c1a/docs/additional-configs.md",
+            "revision": "61e02215132ce7bef054ff7e1fb074f217716c1a",
+            "contentDigest": "sha256:4ec10b707c3eb077cb8e45b1a0d141f954ee45e6ad0fb526d000d6c2173b20cc",
+            "startLine": 422,
+            "endLine": 422
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Tekton Pipelines 1.17.0, check tooling that reads descriptions from status.taskSpec or status.pipelineSpec; set keep-status-spec-descriptions to true to retain them."
+    }
+  }
+]

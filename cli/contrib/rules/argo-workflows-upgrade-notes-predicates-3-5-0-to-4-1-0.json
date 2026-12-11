@@ -1,0 +1,548 @@
+[
+  {
+    "project": "argo-workflows",
+    "description": "The Argo Workflows upgrade guide, in its 3.6 section on removed redundant Server environment variables, says \"`ALLOWED_LINK_PROTOCOL` and `BASE_HREF` have been removed as redundant.\" and names `ARGO_ALLOWED_LINK_PROTOCOL` and `ARGO_BASE_HREF` as the replacements. The fact is declared by the caller from the Argo Server Deployment of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared Deployment, so a variable set by other means is not seen, and a variable that is set no longer has the effect it had. The replacement variables, the `--basehref` flag and `ARGO_BASEHREF` spelling change (covered by a separate published rule) and the other changes of 3.6.0 are outside the claim, and an incomplete selection is not a negative reading. The upgrade guide is read at tag v3.6.0 (commit b26ed4aa), the target version of this hop.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.argo-workflows.server_sets_removed_env_vars",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Argo Server Deployment of the proposed configuration, that the server container sets the environment variable ALLOWED_LINK_PROTOCOL or BASE_HREF. True when at least one is set; false only when the selection is declared complete and neither is set."
+      }
+    ],
+    "rule": {
+      "id": "argo-workflows.server-env-vars-allowed-link-protocol-base-href-removed.3-5-0-to-3-6-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/argoproj/argo-workflows",
+        "from": "3.5.0",
+        "to": "3.6.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "factId": "component.argo-workflows.server_sets_removed_env_vars",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "argo-workflows-upgrading-3-6-server-env-vars-removed",
+            "url": "https://github.com/argoproj/argo-workflows/blob/b26ed4aa4dee395844531efa4a76a022183bec22/docs/upgrading.md",
+            "revision": "b26ed4aa4dee395844531efa4a76a022183bec22",
+            "contentDigest": "sha256:f56dfdc66915a7e80c345b86834a2c0ffefad891e44563ec4c61ee8199967778",
+            "startLine": 26,
+            "endLine": 27
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Argo Workflows 3.6.0, replace ALLOWED_LINK_PROTOCOL and BASE_HREF on the Argo Server with ARGO_ALLOWED_LINK_PROTOCOL and ARGO_BASE_HREF, as the upgrade guide states."
+    }
+  },
+  {
+    "project": "argo-workflows",
+    "description": "The Argo Workflows upgrade guide, in its 3.6 section on the legacy insecure pod patch fallback, says it was removed and \"For the Emissary executor to work properly, you must set up RBAC.\" The workflow RBAC page of the same tag says \"The minimum for the executor to function\" for versions 3.4 and later is a Role with the rule: apiGroup `argoproj.io`, resource `workflowtaskresults`, verbs `create` and `patch`. The page does not say what a workflow sees without that rule. The fact is declared by the caller from the RBAC objects of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared RBAC objects, so permissions granted by other means are not seen, and the notes state no failure. Other permissions a workflow needs for its own work, which the page says depend on the workflow, and the other changes of 3.6.0 are outside the claim, and an incomplete selection is not a negative reading. The upgrade guide and the RBAC page are read at tag v3.6.0 (commit b26ed4aa), the target version of this hop.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.argo-workflows.workflow_sa_lacks_workflowtaskresults_create_patch",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the RBAC objects of the proposed configuration, that the service account workflow pods run under (workflow.spec.serviceAccountName, or the default service account of the workflow's namespace) is not granted both create and patch on workflowtaskresults in apiGroup argoproj.io. True when it is not granted both; false only when the selection is declared complete and it is granted both."
+      }
+    ],
+    "rule": {
+      "id": "argo-workflows.emissary-rbac-required-legacy-pod-patch-removed.3-5-0-to-3-6-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/argoproj/argo-workflows",
+        "from": "3.5.0",
+        "to": "3.6.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "factId": "component.argo-workflows.workflow_sa_lacks_workflowtaskresults_create_patch",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "argo-workflows-upgrading-3-6-legacy-pod-patch-rbac",
+            "url": "https://github.com/argoproj/argo-workflows/blob/b26ed4aa4dee395844531efa4a76a022183bec22/docs/upgrading.md",
+            "revision": "b26ed4aa4dee395844531efa4a76a022183bec22",
+            "contentDigest": "sha256:f56dfdc66915a7e80c345b86834a2c0ffefad891e44563ec4c61ee8199967778",
+            "startLine": 29,
+            "endLine": 31
+          },
+          {
+            "id": "argo-workflows-workflow-rbac-3-6-executor-minimum",
+            "url": "https://github.com/argoproj/argo-workflows/blob/b26ed4aa4dee395844531efa4a76a022183bec22/docs/workflow-rbac.md",
+            "revision": "b26ed4aa4dee395844531efa4a76a022183bec22",
+            "contentDigest": "sha256:052c1a45adc79fda2f445eec3b9891ca0950fa53481164e81fd8be64f81c4d72",
+            "startLine": 11,
+            "endLine": 28
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Argo Workflows 3.6.0, grant workflow pod service accounts create and patch on workflowtaskresults (argoproj.io), the executor minimum in the workflow RBAC page."
+    }
+  },
+  {
+    "project": "argo-workflows",
+    "description": "The Argo Workflows upgrade guide, in its 3.6 section on `ARGO_TEMPLATE`, says the variable \"is no longer available inside the `main` container of your workflow pods\" and that it is documented \"as we are aware that some users of Argo Workflows use this.\" The fact is declared by the caller from the workflow templates of the selection and the code of their main containers; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared selection, so code that reads the variable indirectly is not seen. Other uses of `ARGO_TEMPLATE`, for example in init or wait containers, which the note does not mention, and the other changes of 3.6.0 are outside the claim, and an incomplete selection is not a negative reading. The upgrade guide is read at tag v3.6.0 (commit b26ed4aa), the target version of this hop.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.argo-workflows.main_container_reads_argo_template",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the workflow templates and the code run in their main containers, that a main container reads the environment variable ARGO_TEMPLATE. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "argo-workflows.argo-template-env-removed-from-main-container.3-5-0-to-3-6-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/argoproj/argo-workflows",
+        "from": "3.5.0",
+        "to": "3.6.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "factId": "component.argo-workflows.main_container_reads_argo_template",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "argo-workflows-upgrading-3-6-argo-template-removed",
+            "url": "https://github.com/argoproj/argo-workflows/blob/b26ed4aa4dee395844531efa4a76a022183bec22/docs/upgrading.md",
+            "revision": "b26ed4aa4dee395844531efa4a76a022183bec22",
+            "contentDigest": "sha256:f56dfdc66915a7e80c345b86834a2c0ffefad891e44563ec4c61ee8199967778",
+            "startLine": 153,
+            "endLine": 156
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Argo Workflows 3.6.0, find workflow main containers that read ARGO_TEMPLATE; the variable is no longer available there."
+    }
+  },
+  {
+    "project": "argo-workflows",
+    "description": "The Argo Workflows upgrade guide, in its 3.6 section on custom metrics, says custom metric names and labels must now be valid Prometheus and OpenTelemetry names and \"This prevents the use of `:`, which was usable in earlier versions of workflows\". The fact is declared by the caller from the metrics sections of the workflows and workflow templates of the selection; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared selection, so metrics defined elsewhere are not seen. Other name or label validity rules of the new naming, the metric renames and the other changes of 3.6.0 are outside the claim, and an incomplete selection is not a negative reading. The upgrade guide is read at tag v3.6.0 (commit b26ed4aa), the target version of this hop.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.argo-workflows.custom_metric_name_or_label_has_colon",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the workflow and workflow template metrics sections of the proposed configuration, that a custom metric name or label contains a colon. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "argo-workflows.custom-metric-colon-name-not-allowed.3-5-0-to-3-6-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/argoproj/argo-workflows",
+        "from": "3.5.0",
+        "to": "3.6.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "factId": "component.argo-workflows.custom_metric_name_or_label_has_colon",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "argo-workflows-upgrading-3-6-custom-metric-colon",
+            "url": "https://github.com/argoproj/argo-workflows/blob/b26ed4aa4dee395844531efa4a76a022183bec22/docs/upgrading.md",
+            "revision": "b26ed4aa4dee395844531efa4a76a022183bec22",
+            "contentDigest": "sha256:f56dfdc66915a7e80c345b86834a2c0ffefad891e44563ec4c61ee8199967778",
+            "startLine": 132,
+            "endLine": 132
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Argo Workflows 3.6.0, rename custom metrics and labels that contain a colon; 3.6 no longer allows ':' in custom metric names and labels."
+    }
+  },
+  {
+    "project": "argo-workflows",
+    "description": "The Argo Workflows upgrade guide, in its 3.6 section on custom metrics, says a custom metric defined as one type in one workflow and as another type of the same name in a different workflow \"will no-longer work in 3.6, and custom metrics may not be redefined.\" The fact is declared by the caller from the metrics sections of the workflows and workflow templates of the selection; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared selection, so a redefinition across selections is not seen, and the note does not say how a redefinition fails. Metrics defined by the controller itself, the metric renames and the other changes of 3.6.0 are outside the claim, and an incomplete selection is not a negative reading. The upgrade guide is read at tag v3.6.0 (commit b26ed4aa), the target version of this hop.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.argo-workflows.custom_metric_redefined_with_other_type",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the metrics sections of the workflows and workflow templates of the proposed configuration, that one custom metric name is defined as one metric type in one place and as a different type in another. True when at least one name is; false only when the selection is declared complete and none is."
+      }
+    ],
+    "rule": {
+      "id": "argo-workflows.custom-metric-redefined-with-other-type-not-allowed.3-5-0-to-3-6-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/argoproj/argo-workflows",
+        "from": "3.5.0",
+        "to": "3.6.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "factId": "component.argo-workflows.custom_metric_redefined_with_other_type",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "argo-workflows-upgrading-3-6-custom-metric-redefinition",
+            "url": "https://github.com/argoproj/argo-workflows/blob/b26ed4aa4dee395844531efa4a76a022183bec22/docs/upgrading.md",
+            "revision": "b26ed4aa4dee395844531efa4a76a022183bec22",
+            "contentDigest": "sha256:f56dfdc66915a7e80c345b86834a2c0ffefad891e44563ec4c61ee8199967778",
+            "startLine": 134,
+            "endLine": 134
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Argo Workflows 3.6.0, give each custom metric name one metric type; defining a name as two types no longer works in 3.6."
+    }
+  },
+  {
+    "project": "argo-workflows",
+    "description": "The Argo Workflows upgrade guide, in its 3.6 section on metrics changes, says \"The Prometheus `/metrics` endpoint now has TLS enabled by default.\" and that setting `metricsConfig.secure` to `false` disables it. The fact is declared by the caller from the scrape configuration and the controller configuration of the selection; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared selection, and the note states no failure for a plain HTTP scraper. The metric renames, the OpenTelemetry export option and the other changes of 3.6.0 are outside the claim, and an incomplete selection is not a negative reading. The upgrade guide is read at tag v3.6.0 (commit b26ed4aa), the target version of this hop.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.argo-workflows.metrics_scraped_plain_without_secure_false",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares that the Prometheus /metrics endpoint of the workflow controller is scraped over plain HTTP and that the controller configuration of the proposed side does not set metricsConfig.secure to false. True when both hold; false only when the selection is declared complete and at least one does not hold."
+      }
+    ],
+    "rule": {
+      "id": "argo-workflows.metrics-endpoint-tls-default-on.3-5-0-to-3-6-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/argoproj/argo-workflows",
+        "from": "3.5.0",
+        "to": "3.6.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "factId": "component.argo-workflows.metrics_scraped_plain_without_secure_false",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "argo-workflows-upgrading-3-6-metrics-tls-default",
+            "url": "https://github.com/argoproj/argo-workflows/blob/b26ed4aa4dee395844531efa4a76a022183bec22/docs/upgrading.md",
+            "revision": "b26ed4aa4dee395844531efa4a76a022183bec22",
+            "contentDigest": "sha256:f56dfdc66915a7e80c345b86834a2c0ffefad891e44563ec4c61ee8199967778",
+            "startLine": 140,
+            "endLine": 141
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Argo Workflows 3.6.0, check how the controller /metrics endpoint is scraped: TLS is on by default; metricsConfig.secure false turns it off."
+    }
+  },
+  {
+    "project": "argo-workflows",
+    "description": "The Argo Workflows 4.0 upgrade guide, in its Deprecations section, says \"Several features were marked for deprecation in 3.6, and are now removed\" and lists \"`schedule` in CronWorkflows, `podPriority`, `mutex` and `semaphore` in Workflows and WorkflowTemplates.\" This rule concerns the `schedule` field of a CronWorkflow. The deprecations page of the same tag says \"The spec field `schedule` which takes a single value is replaced by `schedules` which takes a list.\" The fact is declared by the caller from the manifests of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared manifests, so a manifest outside the selection is not seen, and the note does not say how a manifest that still sets the field is treated. The replacement `schedules` and how to migrate to it, which the deprecations page describes, the Python SDK removal and the other changes of 4.0.0 are outside the claim, and an incomplete selection is not a negative reading. The upgrade guide and the deprecations page are read at tag v4.0.0 (commit a8bff4a7), the target version of this hop.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.argo-workflows.cronworkflow_uses_schedule_field",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the CronWorkflows of the proposed configuration, that one sets the `schedule` field. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "argo-workflows.cronworkflow-schedule-field-removed.3-7-0-to-4-0-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/argoproj/argo-workflows",
+        "from": "3.7.0",
+        "to": "4.0.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "factId": "component.argo-workflows.cronworkflow_uses_schedule_field",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "argo-workflows-deprecations-4-0-cronworkflow-schedule",
+            "url": "https://github.com/argoproj/argo-workflows/blob/a8bff4a72130bc1a13d95c6f73ff3fafec880287/docs/deprecations.md",
+            "revision": "a8bff4a72130bc1a13d95c6f73ff3fafec880287",
+            "contentDigest": "sha256:b42fc578326c4ce46f6ce774d7583738e3fba60715af76d5d797766036ee7af6",
+            "startLine": 21,
+            "endLine": 23
+          },
+          {
+            "id": "argo-workflows-upgrading-4-0-deprecated-features-removed",
+            "url": "https://github.com/argoproj/argo-workflows/blob/a8bff4a72130bc1a13d95c6f73ff3fafec880287/docs/upgrading.md",
+            "revision": "a8bff4a72130bc1a13d95c6f73ff3fafec880287",
+            "contentDigest": "sha256:ec88a514a35eb121a555e4b2b893ab6e644c361d770813e6c56460fa5a7e3832",
+            "startLine": 12,
+            "endLine": 15
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Argo Workflows 4.0.0, migrate off the `schedule` field of a CronWorkflow as the deprecations page describes; the upgrade guide says it is removed in 4.0."
+    }
+  },
+  {
+    "project": "argo-workflows",
+    "description": "The Argo Workflows 4.0 upgrade guide, in its Deprecations section, says \"Several features were marked for deprecation in 3.6, and are now removed\" and lists \"`schedule` in CronWorkflows, `podPriority`, `mutex` and `semaphore` in Workflows and WorkflowTemplates.\" This rule concerns `podPriority` in Workflows and WorkflowTemplates. The deprecations page of the same tag says \"The Workflow spec field `podPriority` which takes a numeric value is deprecated and `podPriorityClassName` should be used instead.\" The fact is declared by the caller from the manifests of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared manifests, so a manifest outside the selection is not seen, and the note does not say how a manifest that still sets the field is treated. The replacement `podPriorityClassName` and how to migrate to it, which the deprecations page describes, the Python SDK removal and the other changes of 4.0.0 are outside the claim, and an incomplete selection is not a negative reading. The upgrade guide and the deprecations page are read at tag v4.0.0 (commit a8bff4a7), the target version of this hop.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.argo-workflows.workflow_uses_pod_priority",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Workflows and WorkflowTemplates of the proposed configuration, that one sets `podPriority`. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "argo-workflows.workflow-pod-priority-field-removed.3-7-0-to-4-0-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/argoproj/argo-workflows",
+        "from": "3.7.0",
+        "to": "4.0.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "factId": "component.argo-workflows.workflow_uses_pod_priority",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "argo-workflows-deprecations-4-0-workflow-podpriority",
+            "url": "https://github.com/argoproj/argo-workflows/blob/a8bff4a72130bc1a13d95c6f73ff3fafec880287/docs/deprecations.md",
+            "revision": "a8bff4a72130bc1a13d95c6f73ff3fafec880287",
+            "contentDigest": "sha256:b42fc578326c4ce46f6ce774d7583738e3fba60715af76d5d797766036ee7af6",
+            "startLine": 81,
+            "endLine": 83
+          },
+          {
+            "id": "argo-workflows-upgrading-4-0-deprecated-features-removed",
+            "url": "https://github.com/argoproj/argo-workflows/blob/a8bff4a72130bc1a13d95c6f73ff3fafec880287/docs/upgrading.md",
+            "revision": "a8bff4a72130bc1a13d95c6f73ff3fafec880287",
+            "contentDigest": "sha256:ec88a514a35eb121a555e4b2b893ab6e644c361d770813e6c56460fa5a7e3832",
+            "startLine": 12,
+            "endLine": 15
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Argo Workflows 4.0.0, migrate off `podPriority` in Workflows and WorkflowTemplates as the deprecations page describes; the upgrade guide says it is removed in 4.0."
+    }
+  },
+  {
+    "project": "argo-workflows",
+    "description": "The Argo Workflows 4.0 upgrade guide, in its Deprecations section, says \"Several features were marked for deprecation in 3.6, and are now removed\" and lists \"`schedule` in CronWorkflows, `podPriority`, `mutex` and `semaphore` in Workflows and WorkflowTemplates.\" This rule concerns `mutex` in Workflows and WorkflowTemplates. The deprecations page of the same tag says \"The synchronization field `mutex` which takes a single value is replaced by `mutexes` which takes a list.\" The fact is declared by the caller from the manifests of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared manifests, so a manifest outside the selection is not seen, and the note does not say how a manifest that still sets the field is treated. The replacement `mutexes` and the plural list form, which the deprecations page describes, the Python SDK removal and the other changes of 4.0.0 are outside the claim, and an incomplete selection is not a negative reading. The upgrade guide and the deprecations page are read at tag v4.0.0 (commit a8bff4a7), the target version of this hop.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.argo-workflows.workflow_uses_mutex",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Workflows and WorkflowTemplates of the proposed configuration, that one sets the singular `synchronization.mutex` field; the plural `mutexes` form is not that field. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "argo-workflows.workflow-mutex-field-removed.3-7-0-to-4-0-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/argoproj/argo-workflows",
+        "from": "3.7.0",
+        "to": "4.0.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "factId": "component.argo-workflows.workflow_uses_mutex",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "argo-workflows-deprecations-4-0-synchronization-mutex",
+            "url": "https://github.com/argoproj/argo-workflows/blob/a8bff4a72130bc1a13d95c6f73ff3fafec880287/docs/deprecations.md",
+            "revision": "a8bff4a72130bc1a13d95c6f73ff3fafec880287",
+            "contentDigest": "sha256:b42fc578326c4ce46f6ce774d7583738e3fba60715af76d5d797766036ee7af6",
+            "startLine": 39,
+            "endLine": 41
+          },
+          {
+            "id": "argo-workflows-upgrading-4-0-deprecated-features-removed",
+            "url": "https://github.com/argoproj/argo-workflows/blob/a8bff4a72130bc1a13d95c6f73ff3fafec880287/docs/upgrading.md",
+            "revision": "a8bff4a72130bc1a13d95c6f73ff3fafec880287",
+            "contentDigest": "sha256:ec88a514a35eb121a555e4b2b893ab6e644c361d770813e6c56460fa5a7e3832",
+            "startLine": 12,
+            "endLine": 15
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Argo Workflows 4.0.0, migrate off `mutex` in Workflows and WorkflowTemplates as the deprecations page describes; the upgrade guide says it is removed in 4.0."
+    }
+  },
+  {
+    "project": "argo-workflows",
+    "description": "The Argo Workflows 4.0 upgrade guide, in its Deprecations section, says \"Several features were marked for deprecation in 3.6, and are now removed\" and lists \"`schedule` in CronWorkflows, `podPriority`, `mutex` and `semaphore` in Workflows and WorkflowTemplates.\" This rule concerns `semaphore` in Workflows and WorkflowTemplates. The deprecations page of the same tag says \"The synchronization field `semaphore` which takes a single value is replaced by `semaphores` which takes a list.\" The fact is declared by the caller from the manifests of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared manifests, so a manifest outside the selection is not seen, and the note does not say how a manifest that still sets the field is treated. The replacement `semaphores` and the plural list form, which the deprecations page describes, the Python SDK removal and the other changes of 4.0.0 are outside the claim, and an incomplete selection is not a negative reading. The upgrade guide and the deprecations page are read at tag v4.0.0 (commit a8bff4a7), the target version of this hop.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.argo-workflows.workflow_uses_semaphore",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Workflows and WorkflowTemplates of the proposed configuration, that one sets the singular `synchronization.semaphore` field; the plural `semaphores` form is not that field. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "argo-workflows.workflow-semaphore-field-removed.3-7-0-to-4-0-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/argoproj/argo-workflows",
+        "from": "3.7.0",
+        "to": "4.0.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "factId": "component.argo-workflows.workflow_uses_semaphore",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "argo-workflows-deprecations-4-0-synchronization-semaphore",
+            "url": "https://github.com/argoproj/argo-workflows/blob/a8bff4a72130bc1a13d95c6f73ff3fafec880287/docs/deprecations.md",
+            "revision": "a8bff4a72130bc1a13d95c6f73ff3fafec880287",
+            "contentDigest": "sha256:b42fc578326c4ce46f6ce774d7583738e3fba60715af76d5d797766036ee7af6",
+            "startLine": 58,
+            "endLine": 60
+          },
+          {
+            "id": "argo-workflows-upgrading-4-0-deprecated-features-removed",
+            "url": "https://github.com/argoproj/argo-workflows/blob/a8bff4a72130bc1a13d95c6f73ff3fafec880287/docs/upgrading.md",
+            "revision": "a8bff4a72130bc1a13d95c6f73ff3fafec880287",
+            "contentDigest": "sha256:ec88a514a35eb121a555e4b2b893ab6e644c361d770813e6c56460fa5a7e3832",
+            "startLine": 12,
+            "endLine": 15
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Argo Workflows 4.0.0, migrate off `semaphore` in Workflows and WorkflowTemplates as the deprecations page describes; the upgrade guide says it is removed in 4.0."
+    }
+  },
+  {
+    "project": "argo-workflows",
+    "description": "The Argo Workflows 4.1 upgrade guide says \"The `INFORMER_WRITE_BACK` environment variable has been removed.\" and that, if the variable is set, it can be removed from the configuration. The fact is declared by the caller from the workflow controller Deployment of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared Deployment, the note states no failure, and it says the behavior the variable chose is no longer needed. The effect of the new mechanisms that replace the variable and the other changes of 4.1.0 are outside the claim, and an incomplete selection is not a negative reading. The upgrade guide is read at tag v4.1.0 (commit e5ed20d5), the target version of this hop.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.argo-workflows.controller_sets_informer_write_back",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the workflow controller Deployment of the proposed configuration, that the controller container sets the environment variable INFORMER_WRITE_BACK. True when it does; false only when the selection is declared complete and it does not."
+      }
+    ],
+    "rule": {
+      "id": "argo-workflows.informer-write-back-env-removed.4-0-0-to-4-1-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/argoproj/argo-workflows",
+        "from": "4.0.0",
+        "to": "4.1.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/argoproj/argo-workflows",
+        "factId": "component.argo-workflows.controller_sets_informer_write_back",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "argo-workflows-upgrading-4-1-informer-write-back-removed",
+            "url": "https://github.com/argoproj/argo-workflows/blob/e5ed20d5cb54d4708d5aeb29148b3e49922f795c/docs/upgrading.md",
+            "revision": "e5ed20d5cb54d4708d5aeb29148b3e49922f795c",
+            "contentDigest": "sha256:9451c2c8974803b47c892a12d3d657761c3557b5201b240a502801546be73a89",
+            "startLine": 25,
+            "endLine": 30
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Argo Workflows 4.1.0, remove INFORMER_WRITE_BACK from the workflow controller configuration; the upgrade guide says the variable has been removed."
+    }
+  }
+]
