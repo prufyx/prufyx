@@ -320,8 +320,11 @@ A project is catalogued when it has a reviewed custom-resource target (87 projec
 
 In beta.0, a community-catalog project without data in the embedded knowledge
 is not scannable: `scan`, `plan` and `check cncf --custom-resources` refuse it
-with exit `2` instead of answering. The generated sentence above counts the
-community projects that hold CRD knowledge.
+with exit `2` instead of answering. The beta.1 changelog lists no change to
+that refusal; scanning these projects remains planned. What beta.1 changed is
+that a scan reports a project whose target holds rules this build cannot
+evaluate with the gap `PROJECT_NOT_IN_KNOWLEDGE` instead of failing. The
+generated sentence above counts the community projects that hold CRD knowledge.
 
 ## Coverage
 
