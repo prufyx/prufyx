@@ -1,0 +1,240 @@
+[
+  {
+    "project": "etcd",
+    "description": "The etcd 3.6 change log, in its section for v3.6.0-rc.0 whose header links the code changes v3.5.0...v3.6.0, lists under Breaking Changes, Flags Removed: \"The following flags have been removed\", namely --enable-v2, --experimental-enable-v2v3, --proxy, --proxy-failure-wait, --proxy-refresh-interval, --proxy-dial-timeout, --proxy-write-timeout and --proxy-read-timeout. The change log does not say how etcd 3.6.0 reacts to a removed flag that is still set. The fact is declared by the caller from the start-up flags of the proposed etcd servers; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared flags, so a flag set in a place outside the selection is not seen. The other changes of etcd 3.6.0, including the removed etcdctl commands and the other breaking changes, are outside the claim, and an incomplete selection is not a negative reading. The change log is read at the later revision ad30c878 (main branch; the change-log directory is absent from the v3.6.0 and v3.7.4 tags); it may have been edited after 3.6.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.etcd.removed_flag_in_server_configuration",
+        "component": "pkg:github/etcd-io/etcd",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the start-up flags of the proposed etcd servers, that any of the eight flags listed as removed in the 3.6 change log is set: --enable-v2, --experimental-enable-v2v3, --proxy, --proxy-failure-wait, --proxy-refresh-interval, --proxy-dial-timeout, --proxy-write-timeout, --proxy-read-timeout. True when at least one is set; false only when the selection is declared complete and none is set."
+      }
+    ],
+    "rule": {
+      "id": "etcd.removed-v2-and-proxy-flags.3-5-0-to-3-6-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/etcd-io/etcd",
+        "from": "3.5.0",
+        "to": "3.6.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/etcd-io/etcd",
+        "factId": "component.etcd.removed_flag_in_server_configuration",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "etcd-changelog-3-6-flags-removed",
+            "url": "https://github.com/etcd-io/etcd/blob/ad30c878a88125d87b9047e431aa52c00e2398bd/CHANGELOG/CHANGELOG-3.6.md",
+            "revision": "ad30c878a88125d87b9047e431aa52c00e2398bd",
+            "contentDigest": "sha256:306cce580f5fb90c82d593d323cb3dea5f84f35ed5635129e39d3a2061f417b5",
+            "startLine": 392,
+            "endLine": 414
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Check the etcd start-up flags before upgrading to 3.6.0: --enable-v2, --experimental-enable-v2v3 and the --proxy flags are listed as removed in the 3.6 change log; check whether any are set."
+    }
+  },
+  {
+    "project": "etcd",
+    "description": "The etcd 3.6 change log, in its section for v3.6.0-rc.0 whose header links the code changes v3.5.0...v3.6.0, lists under Breaking Changes that etcd \"doesn't support serving client requests on the peer listen endpoints (--listen-peer-urls)\". The change log does not say how etcd 3.6.0 answers a client that still connects to a peer listen endpoint. The fact is declared by the caller from the client endpoint lists of the applications that use the proposed cluster and the --listen-peer-urls of its members; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared endpoint lists, so a client outside the selection is not seen. The other changes of etcd 3.6.0 are outside the claim, and an incomplete selection is not a negative reading. The change log is read at the later revision ad30c878 (main branch; the change-log directory is absent from the v3.6.0 and v3.7.4 tags); it may have been edited after 3.6.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.etcd.clients_use_peer_listen_endpoints",
+        "component": "pkg:github/etcd-io/etcd",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares that at least one client of the proposed etcd cluster is configured with an endpoint that is an address listed in the --listen-peer-urls of a member. True when at least one is; false only when the selection of client configurations is declared complete and none is."
+      }
+    ],
+    "rule": {
+      "id": "etcd.client-requests-on-peer-listen-endpoints.3-5-0-to-3-6-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/etcd-io/etcd",
+        "from": "3.5.0",
+        "to": "3.6.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/etcd-io/etcd",
+        "factId": "component.etcd.clients_use_peer_listen_endpoints",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "etcd-changelog-3-6-peer-listen-endpoints",
+            "url": "https://github.com/etcd-io/etcd/blob/ad30c878a88125d87b9047e431aa52c00e2398bd/CHANGELOG/CHANGELOG-3.6.md",
+            "revision": "ad30c878a88125d87b9047e431aa52c00e2398bd",
+            "contentDigest": "sha256:306cce580f5fb90c82d593d323cb3dea5f84f35ed5635129e39d3a2061f417b5",
+            "startLine": 392,
+            "endLine": 399
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Check that no etcd client uses a member's --listen-peer-urls address before upgrading to 3.6.0; the change log says etcd does not support serving client requests on the peer listen endpoints."
+    }
+  },
+  {
+    "project": "etcd",
+    "description": "The etcd 3.6 change log, in its section for v3.6.0-rc.0 whose header links the code changes v3.5.0...v3.6.0, lists \"Removed etcdctl defrag --data-dir\", \"Removed etcdctl snapshot status\" and \"Removed etcdctl snapshot restore\" (link markup omitted), and, further down, \"Removed legacy etcdutl backup\" (link markup omitted). The change log does not say what the tools print when an old invocation is used. The fact is declared by the caller from the scripts, jobs and runbooks of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared scripts, so an invocation outside the selection is not seen. The other changes of etcd 3.6.0, including the tools that replace the removed commands, are outside the claim, and an incomplete selection is not a negative reading. The change log is read at the later revision ad30c878 (main branch; the change-log directory is absent from the v3.6.0 and v3.7.4 tags); it may have been edited after 3.6.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.etcd.removed_command_in_automation",
+        "component": "pkg:github/etcd-io/etcd",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the scripts, jobs and runbooks of the proposed configuration, that any of these is invoked: etcdctl defrag --data-dir, etcdctl snapshot status, etcdctl snapshot restore, etcdutl backup. True when at least one is; false only when the selection is declared complete and none is."
+      }
+    ],
+    "rule": {
+      "id": "etcd.removed-etcdctl-and-etcdutl-commands.3-5-0-to-3-6-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/etcd-io/etcd",
+        "from": "3.5.0",
+        "to": "3.6.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/etcd-io/etcd",
+        "factId": "component.etcd.removed_command_in_automation",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "etcd-changelog-3-6-etcdctl-removed",
+            "url": "https://github.com/etcd-io/etcd/blob/ad30c878a88125d87b9047e431aa52c00e2398bd/CHANGELOG/CHANGELOG-3.6.md",
+            "revision": "ad30c878a88125d87b9047e431aa52c00e2398bd",
+            "contentDigest": "sha256:306cce580f5fb90c82d593d323cb3dea5f84f35ed5635129e39d3a2061f417b5",
+            "startLine": 392,
+            "endLine": 422
+          },
+          {
+            "id": "etcd-changelog-3-6-etcdutl-backup-removed",
+            "url": "https://github.com/etcd-io/etcd/blob/ad30c878a88125d87b9047e431aa52c00e2398bd/CHANGELOG/CHANGELOG-3.6.md",
+            "revision": "ad30c878a88125d87b9047e431aa52c00e2398bd",
+            "contentDigest": "sha256:306cce580f5fb90c82d593d323cb3dea5f84f35ed5635129e39d3a2061f417b5",
+            "startLine": 436,
+            "endLine": 442
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Check scripts and runbooks for etcdctl defrag --data-dir, etcdctl snapshot status or restore and etcdutl backup before upgrading to 3.6.0; the change log lists them as removed."
+    }
+  },
+  {
+    "project": "etcd",
+    "description": "The etcd 3.7 change log lists under Breaking Changes of its v3.7.0-rc.0 section, the first pre-release of 3.7.0, \"Removed v2discovery\" (link markup omitted). The change log does not link that section to the 3.7.0 release other than by the rc.0 name, and does not say how etcd reacts to a bootstrap that still uses v2 discovery. The fact is declared by the caller from the bootstrap settings of the proposed etcd servers; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared bootstrap settings, so a cluster bootstrapped by other means is not seen. The other changes of etcd 3.7.0, including the other removals of the same list, are outside the claim, and an incomplete selection is not a negative reading. The change log is read at the later revision ad30c878 (main branch; the change-log directory is absent from the v3.6.0 and v3.7.4 tags); it may have been edited after 3.7.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.etcd.bootstrap_uses_v2_discovery",
+        "component": "pkg:github/etcd-io/etcd",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the bootstrap settings of the proposed etcd servers, that the cluster is bootstrapped through the v2 discovery protocol. True when it is; false only when the selection is declared complete and it is not."
+      }
+    ],
+    "rule": {
+      "id": "etcd.v2discovery-removed.3-6-0-to-3-7-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/etcd-io/etcd",
+        "from": "3.6.0",
+        "to": "3.7.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/etcd-io/etcd",
+        "factId": "component.etcd.bootstrap_uses_v2_discovery",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "etcd-changelog-3-7-v2discovery-removed",
+            "url": "https://github.com/etcd-io/etcd/blob/ad30c878a88125d87b9047e431aa52c00e2398bd/CHANGELOG/CHANGELOG-3.7.md",
+            "revision": "ad30c878a88125d87b9047e431aa52c00e2398bd",
+            "contentDigest": "sha256:427958ad74b0a4e5cb25a003e04c3d500a7e201cef0e6091d8772af6bc52b739",
+            "startLine": 122,
+            "endLine": 127
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Check how the etcd cluster is bootstrapped before upgrading to 3.7.0: the change log lists v2discovery as removed under Breaking Changes of its v3.7.0-rc.0 section."
+    }
+  },
+  {
+    "project": "etcd",
+    "description": "The etcd 3.7 change log lists under Breaking Changes of its v3.7.0-rc.0 section, the first pre-release of 3.7.0, \"We no longer release individual architecture Docker image tags\" (link markup omitted) and \"Please use the multi-arch manifest\". The change log does not link that section to the 3.7.0 release other than by the rc.0 name, and does not say what a pull of such a tag returns. The fact is declared by the caller from the image references of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared image references, so an image mirrored or retagged elsewhere is not seen. The other changes of etcd 3.7.0 are outside the claim, and an incomplete selection is not a negative reading. The change log is read at the later revision ad30c878 (main branch; the change-log directory is absent from the v3.6.0 and v3.7.4 tags); it may have been edited after 3.7.0.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.etcd.arch_specific_image_tag_in_use",
+        "component": "pkg:github/etcd-io/etcd",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the image references of the proposed configuration, that an etcd image is referenced by an individual architecture tag instead of the multi-arch manifest. True when at least one is; false only when the selection is declared complete and none is."
+      }
+    ],
+    "rule": {
+      "id": "etcd.individual-architecture-image-tags.3-6-0-to-3-7-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/etcd-io/etcd",
+        "from": "3.6.0",
+        "to": "3.7.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/etcd-io/etcd",
+        "factId": "component.etcd.arch_specific_image_tag_in_use",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "etcd-changelog-3-7-architecture-image-tags",
+            "url": "https://github.com/etcd-io/etcd/blob/ad30c878a88125d87b9047e431aa52c00e2398bd/CHANGELOG/CHANGELOG-3.7.md",
+            "revision": "ad30c878a88125d87b9047e431aa52c00e2398bd",
+            "contentDigest": "sha256:427958ad74b0a4e5cb25a003e04c3d500a7e201cef0e6091d8772af6bc52b739",
+            "startLine": 122,
+            "endLine": 130
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Check the etcd image references before upgrading to 3.7.0: the change log says individual architecture Docker image tags are no longer released; use the multi-arch manifest."
+    }
+  }
+]

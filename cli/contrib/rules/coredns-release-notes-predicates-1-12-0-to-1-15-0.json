@@ -1,0 +1,110 @@
+[
+  {
+    "project": "coredns",
+    "description": "The CoreDNS 1.13.0 release notes list under Noteworthy Changes \"plugin/forward: No failover to next upstream when receiving SERVFAIL or REFUSED response codes\" (link markup omitted). The note states no failure and does not say which configurations are affected. The fact is declared by the caller from the Corefile of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared Corefile, the note states no failure, and a forward block outside the selection is not seen. The other changes of CoreDNS 1.13.0 are outside the claim, and an incomplete selection is not a negative reading. The notes are read at tag v1.13.0 (revision 51f94b0b).",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.coredns.forward_relies_on_servfail_refused_failover",
+        "component": "pkg:github/coredns/coredns",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the Corefile of the proposed configuration, that a forward block lists more than one upstream and the deployment relies on the next upstream being tried after a SERVFAIL or REFUSED answer. True when it does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "coredns.forward-no-failover-on-servfail-refused.1-12-0-to-1-13-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/coredns/coredns",
+        "from": "1.12.0",
+        "to": "1.13.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/coredns/coredns",
+        "factId": "component.coredns.forward_relies_on_servfail_refused_failover",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "coredns-notes-1-13-forward-failover",
+            "url": "https://github.com/coredns/coredns/blob/51f94b0bb4c59996459b98d395fe9f090906abe8/notes/coredns-1.13.0.md",
+            "revision": "51f94b0bb4c59996459b98d395fe9f090906abe8",
+            "contentDigest": "sha256:279333d2533a0b7c574469e8242d05fdb3e737c8d9aa4edf6b09ba491f6c663b",
+            "startLine": 23,
+            "endLine": 32
+          },
+          {
+            "id": "coredns-notes-1-13-front-matter",
+            "url": "https://github.com/coredns/coredns/blob/51f94b0bb4c59996459b98d395fe9f090906abe8/notes/coredns-1.13.0.md",
+            "revision": "51f94b0bb4c59996459b98d395fe9f090906abe8",
+            "contentDigest": "sha256:279333d2533a0b7c574469e8242d05fdb3e737c8d9aa4edf6b09ba491f6c663b",
+            "startLine": 1,
+            "endLine": 8
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Check the forward blocks of the Corefile before upgrading to CoreDNS 1.13.0: the release notes say there is no failover to the next upstream when SERVFAIL or REFUSED is received."
+    }
+  },
+  {
+    "project": "coredns",
+    "description": "The CoreDNS 1.15.0 release notes list under Noteworthy Changes \"plugin/file: Reject SOA owners that do not match the zone\" (link markup omitted). The note does not say what a zone file with such an owner sees. The fact is declared by the caller from the zone files of the file plugin in the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the declared zone files, so a zone served by another plugin or outside the selection is not seen. The other changes of CoreDNS 1.15.0 are outside the claim, and an incomplete selection is not a negative reading. The 1.15.0 notes cover everything since 1.14.x, so an item may already be present in a 1.14.y patch; the hop from exactly 1.14.0 stays the subject. The notes are read at tag v1.15.0 (revision a6fde3fe).",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.coredns.file_zone_soa_owner_differs",
+        "component": "pkg:github/coredns/coredns",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares, from the zone files of the file plugin in the proposed configuration, that the owner name of a zone file's SOA record differs from the zone the file is served for. True when at least one does; false only when the selection is declared complete and none does."
+      }
+    ],
+    "rule": {
+      "id": "coredns.file-zone-soa-owner-mismatch.1-14-0-to-1-15-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/coredns/coredns",
+        "from": "1.14.0",
+        "to": "1.15.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/coredns/coredns",
+        "factId": "component.coredns.file_zone_soa_owner_differs",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "coredns-notes-1-15-front-matter",
+            "url": "https://github.com/coredns/coredns/blob/a6fde3fe339c6ec848447e11cc9796be8c97b4e0/notes/coredns-1.15.0.md",
+            "revision": "a6fde3fe339c6ec848447e11cc9796be8c97b4e0",
+            "contentDigest": "sha256:6fa662bbcf027981e2dd288ba27335a751399c464c38d411403e147889ba1480",
+            "startLine": 1,
+            "endLine": 8
+          },
+          {
+            "id": "coredns-notes-1-15-soa-owner",
+            "url": "https://github.com/coredns/coredns/blob/a6fde3fe339c6ec848447e11cc9796be8c97b4e0/notes/coredns-1.15.0.md",
+            "revision": "a6fde3fe339c6ec848447e11cc9796be8c97b4e0",
+            "contentDigest": "sha256:6fa662bbcf027981e2dd288ba27335a751399c464c38d411403e147889ba1480",
+            "startLine": 51,
+            "endLine": 84
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Check the zone files served by the file plugin before upgrading to CoreDNS 1.15.0: the release notes say SOA owners that do not match the zone are now rejected."
+    }
+  }
+]
