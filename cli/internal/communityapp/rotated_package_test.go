@@ -61,7 +61,7 @@ func TestRotatedPackage_InitializedStoreImportsAndContinuesAtSuccessor(t *testin
 	if err != nil || rotatedImport.Status != "IMPORTED" || !rotatedImport.TrustStateAdvanced || rotatedImport.TrustReceipt.Root.Version != 2 || len(rotatedImport.TrustReceipt.RootHistory) != 2 || rotatedImport.TrustReceipt.RootHistory[0].Digest != old.RootDigest || rotatedImport.TrustReceipt.RootHistory[1].Digest != releaseDigest(transition) {
 		t.Fatalf("rotated import=%+v err=%v", rotatedImport, err)
 	}
-	assertRotatedKyvernoOutcomes(t, store, rotatedImport, mustParseReleaseTime(t, kyvernoReportsValidUntil))
+	assertRotatedOPARuleOutcomes(t, store, rotatedImport, mustParseReleaseTime(t, opaRuleValidUntil))
 
 	// A package that redundantly includes the already consumed successor is not
 	// an update for this store; the rejected attempt must preserve its prefix.
@@ -85,18 +85,18 @@ func TestRotatedPackage_InitializedStoreImportsAndContinuesAtSuccessor(t *testin
 	}
 }
 
-func assertRotatedKyvernoOutcomes(t *testing.T, store string, receipt knowledge.ImportReceipt, validUntil time.Time) {
+func assertRotatedOPARuleOutcomes(t *testing.T, store string, receipt knowledge.ImportReceipt, validUntil time.Time) {
 	t.Helper()
 	for _, test := range []struct {
 		input string
 		want  string
 	}{
-		{kyvernoInputFalse, "PASS"},
-		{kyvernoInputTrue, "BLOCKED"},
-		{kyvernoInputUnknown, "UNKNOWN"},
+		{opaInputPass, "PASS"},
+		{opaInputBlocked, "BLOCKED"},
+		{opaInputUnknown, "UNKNOWN"},
 	} {
-		result, err := cncfknowledge.EvaluateCurrent(cncfknowledge.Request{Selection: knowledge.SelectionRequest{StoreRoot: store, ExpectedRevision: "92", ExpectedBundleDigest: receipt.TrustReceipt.TargetDigest, ExpectedTrustReceiptDigest: receipt.TrustReceiptDigest}, Project: "kyverno", SelectedRuleID: kyvernoReportsChunkSizeRuleID, Input: []byte(test.input), InputDigest: releaseDigest([]byte(test.input))})
-		if err != nil || result.Knowledge.Origin != "external_signed_local" || result.Knowledge.Revision != "92" || result.Knowledge.BundleDigest != receipt.TrustReceipt.TargetDigest || result.Knowledge.TrustReceiptDigest != receipt.TrustReceiptDigest || result.Check.KnowledgeOrigin != "external_declared" || result.Check.KnowledgeRevision != "92" || result.Knowledge.ProjectTarget == nil || result.Check.KnowledgePackDigest != result.Knowledge.ProjectTarget.Digest || len(result.Check.Check.Claims) != 1 || result.Check.Check.Claims[0].RuleID != kyvernoReportsChunkSizeRuleID {
+		result, err := cncfknowledge.EvaluateCurrent(cncfknowledge.Request{Selection: knowledge.SelectionRequest{StoreRoot: store, ExpectedRevision: "92", ExpectedBundleDigest: receipt.TrustReceipt.TargetDigest, ExpectedTrustReceiptDigest: receipt.TrustReceiptDigest}, Project: "opa", SelectedRuleID: opaFixtureRuleID, Input: []byte(test.input), InputDigest: releaseDigest([]byte(test.input))})
+		if err != nil || result.Knowledge.Origin != "external_signed_local" || result.Knowledge.Revision != "92" || result.Knowledge.BundleDigest != receipt.TrustReceipt.TargetDigest || result.Knowledge.TrustReceiptDigest != receipt.TrustReceiptDigest || result.Check.KnowledgeOrigin != "external_declared" || result.Check.KnowledgeRevision != "92" || result.Knowledge.ProjectTarget == nil || result.Check.KnowledgePackDigest != result.Knowledge.ProjectTarget.Digest || len(result.Check.Check.Claims) != 1 || result.Check.Check.Claims[0].RuleID != opaFixtureRuleID {
 			t.Fatalf("selected evaluation=%+v err=%v", result, err)
 		}
 		claim := result.Check.Check.Claims[0]
@@ -124,8 +124,8 @@ func exportedRotatedTarget(t *testing.T, revision string) rotatedTarget {
 	var projects []knowledgepublish.Target
 	for _, target := range targets {
 		projects = append(projects, knowledgepublish.Target{Path: target.Path, Raw: target.Bytes})
-		if target.Path == cncfcheck.ProjectTargetPath("kyverno") {
-			assertExportedKyvernoReviewIdentity(t, target.Bytes)
+		if target.Path == cncfcheck.ProjectTargetPath("opa") {
+			assertExportedOPAReviewIdentity(t, target.Bytes)
 		}
 	}
 	return rotatedTarget{index.Bytes, projects}

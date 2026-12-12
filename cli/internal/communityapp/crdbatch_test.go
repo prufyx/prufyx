@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 	"github.com/prufyx/prufyx/cli/internal/extract/crdbatchids"
 	"github.com/prufyx/prufyx/cli/internal/testclock"
 )
@@ -65,11 +66,16 @@ var batchAfterReview = []string{
 	"RULE_TRANSITION_NOT_REVIEWED",
 }
 
-// batchReasonOK reports whether reason is the reason a batch claim reviewed at
-// reviewedAt holds in a report evaluated at evaluatedAt (both RFC 3339): exactly
-// batchBeforeReview before the review, one of batchAfterReview from it on.
-func batchReasonOK(t *testing.T, evaluatedAt, reviewedAt, reason string) bool {
+// batchReasonOK reports whether reason is the reason a batch claim of ruleID,
+// reviewed at reviewedAt, holds in a report evaluated at evaluatedAt (both
+// RFC 3339): RULE_EVIDENCE_WITHDRAWN for a rule the embedded pack withdrew,
+// which answers UNKNOWN at any clock; exactly batchBeforeReview before the
+// review; one of batchAfterReview from it on.
+func batchReasonOK(t *testing.T, ruleID, evaluatedAt, reviewedAt, reason string) bool {
 	t.Helper()
+	if reason == "RULE_EVIDENCE_WITHDRAWN" {
+		return embeddedRuleWithdrawn(t, ruleID)
+	}
 	now, err := time.Parse(time.RFC3339, evaluatedAt)
 	if err != nil {
 		t.Fatalf("report evaluatedAt %q: %v", evaluatedAt, err)
@@ -84,9 +90,24 @@ func batchReasonOK(t *testing.T, evaluatedAt, reviewedAt, reason string) bool {
 	return slices.Contains(batchAfterReview, reason)
 }
 
+// embeddedRuleWithdrawn reports whether the embedded pack withdrew ruleID.
+func embeddedRuleWithdrawn(t *testing.T, ruleID string) bool {
+	t.Helper()
+	ids, err := cncfcheck.EmbeddedRuleIdentities()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		if id.RuleID == ruleID {
+			return id.Withdrawn
+		}
+	}
+	return false
+}
+
 // checkBatchClaims fails unless the claims of the JSON CNCF check report
 // stdout that name a rule of the batch are exactly want, each UNKNOWN with
-// reason batchBeforeReview.
+// a reason batchReasonOK accepts.
 func checkBatchClaims(t *testing.T, stdout string, want []string) {
 	t.Helper()
 	var report struct {
@@ -112,7 +133,7 @@ func checkBatchClaims(t *testing.T, stdout string, want []string) {
 		if !batch[claim.RuleID] {
 			continue
 		}
-		if claim.Status != "UNKNOWN" || !batchReasonOK(t, report.Check.EvaluatedAt, claim.EvidenceReviewedAt, claim.ReasonCode) {
+		if claim.Status != "UNKNOWN" || !batchReasonOK(t, claim.RuleID, report.Check.EvaluatedAt, claim.EvidenceReviewedAt, claim.ReasonCode) {
 			t.Fatalf("batch claim %s is %s %s", claim.RuleID, claim.Status, claim.ReasonCode)
 		}
 		got = append(got, claim.RuleID)

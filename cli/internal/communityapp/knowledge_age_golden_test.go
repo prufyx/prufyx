@@ -38,9 +38,9 @@ var ageClocks = func() []struct{ name, now string } {
 var batchAgeClocks = ruleAgeClocks("thanos.receive-store-flags-removed.0-42")
 
 // cncfAgeClocks are the same instants for the one rule the golden check cncf
-// run evaluates (a Kyverno rule): the verdict follows that rule's own end, not
+// run evaluates (an OPA rule): the verdict follows that rule's own end, not
 // the pack's earliest one, which a renewal of other rules moves.
-var cncfAgeClocks = ruleAgeClocks(kyvernoReportsChunkSizeRuleID)
+var cncfAgeClocks = ruleAgeClocks(opaFixtureRuleID)
 
 // ruleAgeClocks gives the before, inside and after instants of one rule: 31, 17
 // days before and 3 days after the day its evidence ends.
@@ -117,11 +117,11 @@ func ageGolden(t *testing.T, name string, got []byte) {
 // existed; only the clock they record differs between them.
 func TestCheckOutputUnchangedNearExpiry(t *testing.T) {
 	t.Parallel()
-	input := writeCNCFFile(t, "input.json", []byte(kyvernoInputTrue), 0o600)
+	input := writeCNCFFile(t, "input.json", []byte(opaInputBlocked), 0o600)
 	root, plan := writeEmbeddedCLIBatch(t)
 	for _, clock := range ageClocks {
 		for _, format := range []string{"human", "json"} {
-			code, stdout, _ := runCNCFCLI(t, "check", "cncf", "--project", "kyverno", "--input", input, "--now", cncfAgeClocks[clock.name], "--format", format)
+			code, stdout, _ := runCNCFCLI(t, "check", "cncf", "--project", "opa", "--input", input, "--now", cncfAgeClocks[clock.name], "--format", format)
 			ageGolden(t, fmt.Sprintf("check-cncf-%s.%s", clock.name, format), []byte(fmt.Sprintf("%s\nexit %d\n", stdout, code)))
 			code, stdout, _ = runCNCFCLI(t, "check", "batch", "--plan", plan, "--root", root, "--now", batchAgeClocks[clock.name], "--format", format)
 			ageGolden(t, fmt.Sprintf("check-batch-%s.%s", clock.name, format), []byte(fmt.Sprintf("%s\nexit %d\n", stdout, code)))

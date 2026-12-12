@@ -583,6 +583,13 @@ func TestSupportInventory_WithdrawnRuleIsExcludedButListed(t *testing.T) {
 		"etcd.v2-proxy-flags-removed.3-6":                                         "etcd",
 		"harbor.installer-with-chartmuseum-flag-removed.2-10-to-2-15":             "harbor",
 		"harbor.installer-with-chartmuseum-flag-removed.2-11-to-2-15":             "harbor",
+		"kyverno.crd-version-removal.updaterequests-kyverno-io.1-15-0-to-1-16-0":  "kyverno",
+		"kyverno.reports-chunk-size-removed.1-13":                                 "kyverno",
+		"kyverno.reports-chunk-size-unsupported-at-1-19-1-from-1-14-5":            "kyverno",
+		"kyverno.reports-chunk-size-unsupported-at-1-19-1-from-1-15-3":            "kyverno",
+		"kyverno.reports-chunk-size-unsupported-at-1-19-1-from-1-16-4":            "kyverno",
+		"kyverno.reports-chunk-size-unsupported-at-1-19-1-from-1-17-2":            "kyverno",
+		"kyverno.reports-chunk-size-unsupported-at-1-19-1-from-1-18-2":            "kyverno",
 	}
 	if document.Counts.CNCFSourceRulesWithdrawn != len(wantWithdrawn) {
 		t.Fatalf("expected %d withdrawn CNCF rules, got %d", len(wantWithdrawn), document.Counts.CNCFSourceRulesWithdrawn)
@@ -601,12 +608,12 @@ func TestSupportInventory_WithdrawnRuleIsExcludedButListed(t *testing.T) {
 		}
 	}
 	for _, project := range document.Projects {
-		if project.ProjectID != "cri-o" {
+		if project.ProjectID != "cri-o" && project.ProjectID != "kyverno" {
 			continue
 		}
 		for _, cap := range project.Capabilities {
 			if cap.Kind == "embedded_cncf_source_rule" {
-				t.Fatalf("cri-o still carries an executable cncf_embedded_source_rule capability despite its only rule being withdrawn: %#v", project.Capabilities)
+				t.Fatalf("%s still carries an executable cncf_embedded_source_rule capability despite having no active rule: %#v", project.ProjectID, project.Capabilities)
 			}
 		}
 	}

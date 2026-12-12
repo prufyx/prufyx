@@ -59,20 +59,25 @@ func TestLatestOPAExactOriginsGenericCLI(t *testing.T) {
 	}
 }
 
+// Every rule of the five exact origins to 1.19.1 is withdrawn: a prepared
+// input for one of them gets UNKNOWN with RULE_EVIDENCE_WITHDRAWN, whatever
+// its command shape or distribution declares. A hop off the reviewed target
+// stays UNKNOWN without selecting them.
 func TestLatestKyvernoExactOriginsNativeCLI(t *testing.T) {
 	t.Parallel()
 	for _, from := range []string{"1.14.5", "1.15.3", "1.16.4", "1.17.2", "1.18.2"} {
 		for _, tc := range []struct {
-			name, to, distribution, status string
-			command, args                  []string
-			prepareCode, checkCode         int
+			name, to, distribution string
+			command, args          []string
+			prepareCode, checkCode int
+			withdrawn              bool
 		}{
-			{"blocked", "1.19.1", "official_upstream", "BLOCKED", []string{"reports-controller"}, []string{"--reportsChunkSize=16"}, ExitOK, ExitBlocked},
-			{"pass", "1.19.1", "official_upstream", "PASS", []string{"reports-controller"}, nil, ExitOK, ExitOK},
-			{"missing-distribution", "1.19.1", "", "UNKNOWN", []string{"reports-controller"}, nil, ExitUnknown, ExitUnknown},
-			{"custom", "1.19.1", "custom_build", "UNKNOWN", []string{"reports-controller"}, nil, ExitUnknown, ExitUnknown},
-			{"wrapper", "1.19.1", "official_upstream", "UNKNOWN", []string{"/bin/sh", "-c"}, []string{"reports-controller --reportsChunkSize=16"}, ExitUnknown, ExitUnknown},
-			{"wrong-target", "1.19.2", "official_upstream", "UNKNOWN", []string{"reports-controller"}, []string{"--reportsChunkSize=16"}, ExitUnknown, ExitUnknown},
+			{"removed flag", "1.19.1", "official_upstream", []string{"reports-controller"}, []string{"--reportsChunkSize=16"}, ExitOK, ExitUnknown, true},
+			{"clean command", "1.19.1", "official_upstream", []string{"reports-controller"}, nil, ExitOK, ExitUnknown, true},
+			{"missing-distribution", "1.19.1", "", []string{"reports-controller"}, nil, ExitUnknown, ExitUnknown, true},
+			{"custom", "1.19.1", "custom_build", []string{"reports-controller"}, nil, ExitUnknown, ExitUnknown, true},
+			{"wrapper", "1.19.1", "official_upstream", []string{"/bin/sh", "-c"}, []string{"reports-controller --reportsChunkSize=16"}, ExitUnknown, ExitUnknown, true},
+			{"wrong-target", "1.19.2", "official_upstream", []string{"reports-controller"}, []string{"--reportsChunkSize=16"}, ExitUnknown, ExitUnknown, false},
 		} {
 			t.Run(from+"/"+tc.name, func(t *testing.T) {
 				raw := kyvernoProposal(t, tc.command, tc.args, "private-latest-kyverno")
@@ -88,11 +93,7 @@ func TestLatestKyvernoExactOriginsNativeCLI(t *testing.T) {
 				preparedRaw := []byte(prepared)
 				preparedPath := writeCNCFFile(t, "kyverno-prepared.json", preparedRaw, 0o600)
 				checkCode, output, checkErr := runCNCFCLI(t, "check", "cncf", "--project", "kyverno", "--input", preparedPath, "--input-digest", cncfDigest(preparedRaw), "--now", "2026-09-12T09:34:00Z", "--format", "json")
-				wantCode := tc.checkCode
-				if wantCode == ExitOK {
-					wantCode = passExit(kyvernoLatestBatchRuleIDs(from, tc.to))
-				}
-				if checkCode != wantCode || checkErr != "" || !strings.Contains(output, `"assessment":"UNKNOWN"`) || (tc.status != "UNKNOWN" && !strings.Contains(output, `"status":"`+tc.status+`"`)) || strings.Contains(output, "private-latest-kyverno") {
+				if checkCode != tc.checkCode || checkErr != "" || !strings.Contains(output, `"assessment":"UNKNOWN"`) || (tc.withdrawn && !strings.Contains(output, `"reasonCode":"RULE_EVIDENCE_WITHDRAWN"`)) || strings.Contains(output, "private-latest-kyverno") {
 					t.Fatalf("check code=%d stderr=%q output=%s", checkCode, checkErr, output)
 				}
 				checkBatchClaims(t, output, kyvernoLatestBatchRuleIDs(from, tc.to))

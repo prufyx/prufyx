@@ -32179,7 +32179,7 @@
             ]
           }
         },
-        "status": "PASS"
+        "status": "UNKNOWN"
       },
       {
         "name": "blocked",
@@ -32217,7 +32217,7 @@
             ]
           }
         },
-        "status": "BLOCKED"
+        "status": "UNKNOWN"
       },
       {
         "name": "missing",
@@ -32329,7 +32329,7 @@
             ]
           }
         },
-        "status": "PASS"
+        "status": "UNKNOWN"
       },
       {
         "name": "blocked",
@@ -32371,7 +32371,7 @@
             ]
           }
         },
-        "status": "BLOCKED"
+        "status": "UNKNOWN"
       },
       {
         "name": "legacy_boolean_only",
@@ -32944,7 +32944,7 @@
           "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
         },
         "name": "satisfied",
-        "status": "PASS"
+        "status": "UNKNOWN"
       },
       {
         "input": {
@@ -32986,7 +32986,7 @@
           "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
         },
         "name": "blocked",
-        "status": "BLOCKED"
+        "status": "UNKNOWN"
       },
       {
         "input": {
@@ -33561,7 +33561,7 @@
           "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
         },
         "name": "satisfied",
-        "status": "PASS"
+        "status": "UNKNOWN"
       },
       {
         "input": {
@@ -33603,7 +33603,7 @@
           "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
         },
         "name": "blocked",
-        "status": "BLOCKED"
+        "status": "UNKNOWN"
       },
       {
         "input": {
@@ -34178,7 +34178,7 @@
           "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
         },
         "name": "satisfied",
-        "status": "PASS"
+        "status": "UNKNOWN"
       },
       {
         "input": {
@@ -34220,7 +34220,7 @@
           "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
         },
         "name": "blocked",
-        "status": "BLOCKED"
+        "status": "UNKNOWN"
       },
       {
         "input": {
@@ -34795,7 +34795,7 @@
           "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
         },
         "name": "satisfied",
-        "status": "PASS"
+        "status": "UNKNOWN"
       },
       {
         "input": {
@@ -34837,7 +34837,7 @@
           "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
         },
         "name": "blocked",
-        "status": "BLOCKED"
+        "status": "UNKNOWN"
       },
       {
         "input": {
@@ -35412,7 +35412,7 @@
           "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
         },
         "name": "satisfied",
-        "status": "PASS"
+        "status": "UNKNOWN"
       },
       {
         "input": {
@@ -35454,7 +35454,7 @@
           "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
         },
         "name": "blocked",
-        "status": "BLOCKED"
+        "status": "UNKNOWN"
       },
       {
         "input": {

@@ -572,8 +572,8 @@ func TestFluentdInvalidRubyVersionIsInvalidInput(t *testing.T) {
 // withdrawn rules of the pack must be counted apart, so that the
 // catalogue counts the projects with an active rule only: never fewer than
 // the floor, and exactly the projects whose own active rule count is above
-// zero (cri-o has none).
-const projectsWithActiveRulesFloor = 53
+// zero (cri-o, contour and kyverno have none).
+const projectsWithActiveRulesFloor = 52
 
 // projectsWithActiveRules counts the projects of the catalogue whose own
 // active rule count is above zero, a count independent of the inventory's
@@ -633,6 +633,13 @@ func TestCatalogueCountsActiveRulesOnly(t *testing.T) {
 		"etcd.v2-proxy-flags-removed.3-6":                                         "etcd",
 		"harbor.installer-with-chartmuseum-flag-removed.2-10-to-2-15":             "harbor",
 		"harbor.installer-with-chartmuseum-flag-removed.2-11-to-2-15":             "harbor",
+		"kyverno.crd-version-removal.updaterequests-kyverno-io.1-15-0-to-1-16-0":  "kyverno",
+		"kyverno.reports-chunk-size-removed.1-13":                                 "kyverno",
+		"kyverno.reports-chunk-size-unsupported-at-1-19-1-from-1-14-5":            "kyverno",
+		"kyverno.reports-chunk-size-unsupported-at-1-19-1-from-1-15-3":            "kyverno",
+		"kyverno.reports-chunk-size-unsupported-at-1-19-1-from-1-16-4":            "kyverno",
+		"kyverno.reports-chunk-size-unsupported-at-1-19-1-from-1-17-2":            "kyverno",
+		"kyverno.reports-chunk-size-unsupported-at-1-19-1-from-1-18-2":            "kyverno",
 	}
 	withdrawn := 0
 	for _, id := range ids {

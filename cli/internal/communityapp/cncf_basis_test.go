@@ -216,7 +216,7 @@ func TestExternalRouteShowsTrustPolicy(t *testing.T) {
 	t.Parallel()
 	fixture := makeExternalCLIFixture(t)
 	importExternalCLIRevision2(t, &fixture)
-	input := writeCNCFFile(t, "active-input.json", []byte(kyvernoInputTrue), 0o600)
+	input := writeCNCFFile(t, "active-input.json", []byte(opaInputBlocked), 0o600)
 	args := append(externalCLIArgs(fixture, input, "2", fixture.manifest.Revisions[1].BundleDigest, fixture.receipt2.TrustReceiptDigest), "--require-basis", "mechanical")
 	code, stdout, stderr := runCNCFCLI(t, args...)
 	if code != ExitUnknown || stderr != "" || !strings.Contains(stdout, "trust policy: evidence basis mechanical only; 1 rule left out, so the result cannot pass\n") {

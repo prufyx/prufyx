@@ -730,7 +730,7 @@ etcd 3.6 and 3.7 upgrade guides and `server/embed/config.go` at commit
 
 ## Kyverno removed reportsChunkSize flag
 
-The native Kyverno route decides whether one caller-selected container's
+The native Kyverno route derives whether one caller-selected container's
 explicitly declared official-upstream bare literal `reports-controller`
 command literally contains the `reportsChunkSize` option. It covers the
 reviewed `1.12.5` to `1.13.0` removal and, separately, the target-only
@@ -739,6 +739,12 @@ reviewed `1.12.5` to `1.13.0` removal and, separately, the target-only
 existing `kyverno.reports-chunk-size-removed.1-13` and
 `kyverno.reports-chunk-size-unsupported-at-1-19-1-from-*` rules; it does not
 add a project, rule, or upgrade-pair claim.
+
+All these rules are withdrawn: the upstream upgrade guide does not support a
+direct upgrade from previous versions installed with the YAML manifests, and
+no input declares the install method. Every transition of this route reports
+`UNKNOWN` (`RULE_EVIDENCE_WITHDRAWN`), for a command that holds the option and
+for one that lacks it.
 
 ```sh
 umask 077
@@ -753,10 +759,9 @@ chmod 600 kyverno-workload.json
 ```
 
 The caller selects exactly one container by name and declares the proposed
-distribution. A selected container whose command is the bare literal
-`reports-controller` and whose arguments contain `reportsChunkSize` is
-`BLOCKED`; the same surface without that option is a scoped `PASS` for this
-one removal constraint.
+distribution. The adapter still derives the flag fact from a selected container
+whose command is the bare literal `reports-controller`; no active rule reads it
+for these pairs, so the fact decides nothing.
 
 The adapter models no Kyverno option table: it recognizes only the
 `reportsChunkSize` option name in `-name`, `--name`, `-name=value`, or

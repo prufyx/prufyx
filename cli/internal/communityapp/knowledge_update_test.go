@@ -58,7 +58,7 @@ func TestKnowledgeUpdateChangesCoverageWithOneBinaryAndRetainsExactPackage(t *te
 	}
 	root := writeCNCFFile(t, "root.json", artifacts.Root, 0o600)
 	store := filepath.Join(t.TempDir(), "store")
-	input := writeCNCFFile(t, "PRIVATE-input.json", []byte(kyvernoInputTrue), 0o600)
+	input := writeCNCFFile(t, "PRIVATE-input.json", []byte(opaInputBlocked), 0o600)
 	for i, raw := range [][]byte{artifacts.Revision1, artifacts.Revision2} {
 		args, out := updateCLIArgs(t, store, "retained.tar")
 		if i == 0 {
@@ -79,7 +79,7 @@ func TestKnowledgeUpdateChangesCoverageWithOneBinaryAndRetainsExactPackage(t *te
 		if err != nil || info.Mode().Perm() != 0o600 {
 			t.Fatal("retained file is not private", err)
 		}
-		checkCode, report, checkErr := runCNCFCLI(t, "check", "cncf", "--project", "kyverno", "--input", input, "--knowledge-db", store, "--format", "json")
+		checkCode, report, checkErr := runCNCFCLI(t, "check", "cncf", "--project", "opa", "--input", input, "--knowledge-db", store, "--format", "json")
 		want := ExitUnknown
 		if i == 1 {
 			want = ExitBlocked
