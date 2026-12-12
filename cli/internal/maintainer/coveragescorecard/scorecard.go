@@ -32,8 +32,9 @@ import (
 var ErrInvalid = errors.New("coveragescorecard: invalid input")
 
 // MaxSnapshotAgeDays is how old the line snapshot of a project may be, at the
-// explicit as-of date, for C1 to hold. The value is a named choice of this
-// package, not a measured figure.
+// explicit as-of date, for C1 to hold. The value is PROVISIONAL: a named
+// choice of this package, not a measured figure. The report output says so
+// (limit=14d(provisional)).
 const MaxSnapshotAgeDays = 14
 
 // CRDFamily is the applicability family of check C4.
@@ -222,7 +223,7 @@ func c1(in Input, slug string, p coveragereport.Project, inReport bool, asOf tim
 		return Check{No, ReasonSnapshotAfterAsOf, used}
 	}
 	age := int(asOf.Sub(t).Hours() / 24)
-	used += fmt.Sprintf(",ageDays=%d,maxAgeDays=%d", age, MaxSnapshotAgeDays)
+	used += fmt.Sprintf(",ageDays=%d,limit=%dd(provisional)", age, MaxSnapshotAgeDays)
 	if age > MaxSnapshotAgeDays {
 		return Check{No, ReasonSnapshotStale, used}
 	}
