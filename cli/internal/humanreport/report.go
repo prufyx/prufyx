@@ -348,6 +348,7 @@ func (w *writer) writeGroup(g group, label, trailing string, verbose, listTitles
 			if line, ok := it.claim.MatchedMembersLine(); ok {
 				w.printf("    %s\n", line)
 			}
+			w.writeWindowLines(it.claim)
 			w.writeLocations(it.claim.RuleID, verbose)
 			w.writeSources(it.claim, verbose)
 			if verbose {
@@ -366,6 +367,7 @@ func (w *writer) writeGroup(g group, label, trailing string, verbose, listTitles
 		if verbose {
 			for _, it := range g.items {
 				w.printf("    %s\n", it.title)
+				w.writeWindowLines(it.claim)
 				w.writeLocations(it.claim.RuleID, verbose)
 				w.writeSources(it.claim, verbose)
 				w.writeRule(it.claim)
@@ -373,6 +375,20 @@ func (w *writer) writeGroup(g group, label, trailing string, verbose, listTitles
 		}
 	}
 	w.printf("    %s: %s\n", label, action)
+}
+
+// writeWindowLines prints the statement of an upstream-stated Kubernetes
+// window claim under its title: what upstream says, the current state as
+// context, the order its windows allow, each line labelled as an upstream
+// statement that Prufyx did not reproduce. Any other claim prints nothing.
+func (w *writer) writeWindowLines(claim constraintengine.Claim) {
+	lines, ok := claim.KubernetesWindowLines()
+	if !ok {
+		return
+	}
+	for _, line := range lines {
+		w.printf("    %s\n", line)
+	}
 }
 
 func (w *writer) writeRule(claim constraintengine.Claim) {
