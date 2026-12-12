@@ -26104,6 +26104,170 @@
       }
     },
     {
+      "component": "pkg:github/crossplane/crossplane",
+      "line": "2.4",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "2.3.0",
+            "commit": "d13e114e1f124e69fa90351de663700a7d6a7ada"
+          },
+          {
+            "version": "2.3.1",
+            "commit": "41c6f9c4729175cf0f953cbf267378b8734e8d27"
+          },
+          {
+            "version": "2.3.2",
+            "commit": "90d8b72ad8b829f0bcd7d7d5a98eaa0d579f244a"
+          },
+          {
+            "version": "2.3.3",
+            "commit": "09ffaea39ccaea0f80817e35b5bbd3632b4e7e0d"
+          },
+          {
+            "version": "2.3.4",
+            "commit": "c2670a735103660d7f436585447f2071bc1de973"
+          },
+          {
+            "version": "2.3.5",
+            "commit": "4d314ce54006c573c5f0a7437a2ceabf29d73b8a"
+          },
+          {
+            "version": "2.3.6",
+            "commit": "6b926e71c6ad5a05779accf6708fddf4d0af62c9"
+          },
+          {
+            "version": "2.3.7",
+            "commit": "14c53aac914d393b5bcc00962fbc90d4be5d35bc"
+          },
+          {
+            "version": "2.3.8",
+            "commit": "99f1a830073d77f9a81e9997357d1c7bd9d42788"
+          }
+        ],
+        "to": [
+          {
+            "version": "2.4.0",
+            "commit": "61fa450c0c14a75bf5632872bd4a5b6945ec5a26"
+          },
+          {
+            "version": "2.4.1",
+            "commit": "077bf2f5ff70724111d53017bfa7e08e0a938248"
+          },
+          {
+            "version": "2.4.2",
+            "commit": "bf8ffd4048a0bb1b408b8b745e31960c717009cb"
+          },
+          {
+            "version": "2.4.3",
+            "commit": "c8efca8ce90b3296c7cb5fdeab82aeb22d98025f"
+          },
+          {
+            "version": "2.4.4",
+            "commit": "0238c0894f4e626bd2a9807ebb2c569d0c604a0c"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.crossplane",
+          "version": "2.18.0",
+          "codeDigest": "sha256:02dc25a4eca0eb424a54cbad106800252e4628b2af65a6f0e3ee1771fa1bae1c"
+        },
+        "derivedAt": "2026-12-12T16:20:13Z",
+        "reviewedAt": "2026-12-12T16:20:13Z",
+        "validUntil": "2027-03-12T16:20:13Z",
+        "sources": [
+          {
+            "id": "crds-2-3-0",
+            "url": "https://github.com/crossplane/crossplane/blob/d13e114e1f124e69fa90351de663700a7d6a7ada/cluster/crds/apiextensions.crossplane.io_compositeresourcedefinitions.yaml",
+            "revision": "d13e114e1f124e69fa90351de663700a7d6a7ada",
+            "contentDigest": "sha256:fd430e433e202905c4eaa3321857788c8680d0351269ecf8d24593aa58af68aa",
+            "startLine": 1,
+            "endLine": 1370
+          },
+          {
+            "id": "crds-2-4-0",
+            "url": "https://github.com/crossplane/crossplane/blob/61fa450c0c14a75bf5632872bd4a5b6945ec5a26/cluster/crds/apiextensions.crossplane.io_compositeresourcedefinitions.yaml",
+            "revision": "61fa450c0c14a75bf5632872bd4a5b6945ec5a26",
+            "contentDigest": "sha256:9888f2d756a2ce62b4fabdca885020b7b102eaea49991a910c389abd21001633",
+            "startLine": 1,
+            "endLine": 1370
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/crossplane/crossplane",
+      "line": "2.5",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "2.4.0",
+            "commit": "61fa450c0c14a75bf5632872bd4a5b6945ec5a26"
+          },
+          {
+            "version": "2.4.1",
+            "commit": "077bf2f5ff70724111d53017bfa7e08e0a938248"
+          },
+          {
+            "version": "2.4.2",
+            "commit": "bf8ffd4048a0bb1b408b8b745e31960c717009cb"
+          },
+          {
+            "version": "2.4.3",
+            "commit": "c8efca8ce90b3296c7cb5fdeab82aeb22d98025f"
+          },
+          {
+            "version": "2.4.4",
+            "commit": "0238c0894f4e626bd2a9807ebb2c569d0c604a0c"
+          }
+        ],
+        "to": [
+          {
+            "version": "2.5.0",
+            "commit": "90f0698999e9537bc59774f1d9ba541ce112ba55"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.crossplane",
+          "version": "2.18.0",
+          "codeDigest": "sha256:02dc25a4eca0eb424a54cbad106800252e4628b2af65a6f0e3ee1771fa1bae1c"
+        },
+        "derivedAt": "2026-12-12T16:20:13Z",
+        "reviewedAt": "2026-12-12T16:20:13Z",
+        "validUntil": "2027-03-12T16:20:13Z",
+        "sources": [
+          {
+            "id": "crds-2-4-0",
+            "url": "https://github.com/crossplane/crossplane/blob/61fa450c0c14a75bf5632872bd4a5b6945ec5a26/cluster/crds/apiextensions.crossplane.io_compositeresourcedefinitions.yaml",
+            "revision": "61fa450c0c14a75bf5632872bd4a5b6945ec5a26",
+            "contentDigest": "sha256:9888f2d756a2ce62b4fabdca885020b7b102eaea49991a910c389abd21001633",
+            "startLine": 1,
+            "endLine": 1370
+          },
+          {
+            "id": "crds-2-5-0",
+            "url": "https://github.com/crossplane/crossplane/blob/90f0698999e9537bc59774f1d9ba541ce112ba55/cluster/crds/apiextensions.crossplane.io_compositeresourcedefinitions.yaml",
+            "revision": "90f0698999e9537bc59774f1d9ba541ce112ba55",
+            "contentDigest": "sha256:9888f2d756a2ce62b4fabdca885020b7b102eaea49991a910c389abd21001633",
+            "startLine": 1,
+            "endLine": 1370
+          }
+        ]
+      }
+    },
+    {
       "component": "pkg:github/cyclops-ui/cyclops",
       "line": "0.20",
       "factFamily": "crd.custom_resource_versions",
