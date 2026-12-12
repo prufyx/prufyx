@@ -329,21 +329,21 @@ generated sentence above counts the community projects that hold CRD knowledge.
 ## Coverage
 
 <!-- coverage:begin -->
-Generated on 2026-12-11 by `scripts/readme-coverage.sh` (do not edit this block by hand). Release lines captured 2026-10-31, evaluated on 2026-11-07. 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-11-10 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-11T15:02:49Z, the time of the newest line attestation or rule review, which is later than the date clock above.
+Generated on 2026-12-12 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the block is evaluated on 2026-12-12 (the later of the snapshot's evaluation date and every capture date).
 
 | Executable rules | Count |
 | --- | --- |
 | CNCF source rules, active | 264 across 54 projects (8 withdrawn, not used) |
 | Rules for further, non-CNCF projects | 51 across 10 projects |
 | Projects with at least one executable check (a rule, a named check or a profile; says nothing about which upgrades it decides) | 68 |
-| Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below) | 49 of 79 |
+| Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below) | 47 of 79 |
 | Projects catalogued with retained public sources | 58 (11 of them source-only, no check) |
 | Projects with reviewed CRD targets (a reviewed `crd.custom_resource_versions` target) | 87 |
 | Projects with a published CRD rule or line attestation | 41 |
 
 Version-coverage by form, over the last five minor upgrades of each of the 79 CNCF-catalog projects of the snapshot (395 upgrades between consecutive release lines). Each upgrade is counted once, under its strongest form, in this order: A/B decided, then k8s served-API, then S, then L, then G. Only A/B is called decided: a valid rule or attestation covers every version of both release lines. k8s served-API is an answer from the Kubernetes served-API family alone. S is a rule for one exact version pair only. L is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. G is a gap, with its reason. There is no total over the forms.
 
-Projects with an answer of any form (A/B, k8s served-API, S or L): 50 of 79 in the fleet; 10 of 18 in the community group, which is marked in the table and outside the release-line fleet.
+Projects with an answer of any form (A/B, k8s served-API, S or L): 49 of 79 in the fleet; 10 of 18 in the community group, which is marked in the table and outside the release-line fleet.
 
 <details>
 <summary>Per project: A/B decided, k8s served-API, S, L listed not judged, G gap with reason</summary>
@@ -366,9 +366,9 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 50 of 79 in t
 | coredns | release-line fleet | 5 | 0 | 0 | 1 | 4 | 0 | - |
 | cortex | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
 | cri-o | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
-| crossplane | release-line fleet | 5 | 1 | 0 | 0 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
+| crossplane | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NOT_DECIDED_FOR_THIS_PAIR |
 | cubefs | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
-| dapr | release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
+| dapr | release-line fleet | 5 | 2 | 0 | 0 | 0 | 3 | NOT_DECIDED_FOR_THIS_PAIR |
 | dex | release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
 | distribution | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
 | dragonfly | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NOT_DECIDED_FOR_THIS_PAIR |
@@ -383,7 +383,7 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 50 of 79 in t
 | fluentd | release-line fleet | 5 | 0 | 0 | 3 | 1 | 1 | NOT_DECIDED_FOR_THIS_PAIR |
 | flux | release-line fleet | 5 | 0 | 0 | 2 | 0 | 3 | NOT_DECIDED_FOR_THIS_PAIR |
 | grafana | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
-| harbor | release-line fleet | 5 | 4 | 0 | 1 | 0 | 0 | - |
+| harbor | release-line fleet | 5 | 3 | 0 | 1 | 0 | 1 | NOT_DECIDED_FOR_THIS_PAIR |
 | helm | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NOT_DECIDED_FOR_THIS_PAIR |
 | in-toto | release-line fleet | 5 | 0 | 0 | 0 | 4 | 1 | NOT_DECIDED_FOR_THIS_PAIR |
 | ingress-nginx | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
@@ -392,7 +392,7 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 50 of 79 in t
 | k8gb | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | k8up | release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
 | karmada | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
-| keda | release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
+| keda | release-line fleet | 5 | 4 | 0 | 0 | 0 | 1 | NOT_DECIDED_FOR_THIS_PAIR |
 | keycloak | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NOT_DECIDED_FOR_THIS_PAIR |
 | kibana | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | kmesh | release-line fleet | 5 | 2 | 0 | 0 | 0 | 3 | NOT_DECIDED_FOR_THIS_PAIR |
@@ -413,22 +413,22 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 50 of 79 in t
 | nats | release-line fleet | 5 | 2 | 0 | 2 | 0 | 1 | NOT_DECIDED_FOR_THIS_PAIR |
 | opa | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
 | opencost | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NOT_DECIDED_FOR_THIS_PAIR |
-| openfga | release-line fleet | 5 | 0 | 0 | 1 | 4 | 0 | - |
+| openfga | release-line fleet | 5 | 0 | 0 | 0 | 4 | 1 | NOT_DECIDED_FOR_THIS_PAIR |
 | openkruise | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | opentelemetry | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NOT_DECIDED_FOR_THIS_PAIR |
 | openyurt | release-line fleet | 5 | 3 | 0 | 0 | 0 | 2 | NOT_DECIDED_FOR_THIS_PAIR |
-| prometheus | release-line fleet | 5 | 0 | 0 | 1 | 4 | 0 | - |
+| prometheus | release-line fleet | 5 | 0 | 0 | 1 | 2 | 2 | NOT_DECIDED_FOR_THIS_PAIR |
 | rook | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
-| spire | release-line fleet | 5 | 0 | 0 | 2 | 0 | 3 | NOT_DECIDED_FOR_THIS_PAIR |
+| spire | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
 | strimzi | release-line fleet | 5 | 1 | 0 | 0 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
 | submariner | release-line fleet | 5 | 3 | 0 | 0 | 0 | 2 | NOT_DECIDED_FOR_THIS_PAIR |
-| tekton | release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
+| tekton | release-line fleet | 5 | 2 | 0 | 0 | 0 | 3 | NOT_DECIDED_FOR_THIS_PAIR |
 | thanos | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
 | the-update-framework-tuf | release-line fleet | 5 | 0 | 0 | 1 | 1 | 3 | NOT_DECIDED_FOR_THIS_PAIR |
 | traefik | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | velero | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
 | vitess | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
-| volcano | release-line fleet | 5 | 4 | 0 | 0 | 0 | 1 | NOT_DECIDED_FOR_THIS_PAIR |
+| volcano | release-line fleet | 5 | 2 | 0 | 0 | 0 | 3 | NOT_DECIDED_FOR_THIS_PAIR |
 | burrito (community) | community, outside the release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
 | chaosblade-operator (community) | community, outside the release-line fleet | 5 | 4 | 0 | 0 | 0 | 1 | NOT_DECIDED_FOR_THIS_PAIR |
 | cluster-api (community) | community, outside the release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
@@ -452,7 +452,7 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 50 of 79 in t
 
 Kubernetes: 63 valid rules, but 19 fall in its window 1.32 to 1.37; 0 of 5 upgrades in that window are gaps.
 
-Changelog-listed (`changelog.listed_entries`): 17 upgrades where every final release of the line has a listed entry at its own release commit; listed, not judged; never a pass; not counted as decided; no scan reads it yet, 12 gap over 35 upgrades of its member projects (0 more decided by a source family or a rule, 6 by a rule for one exact version pair only). 13 projects have a changelog target; that is catalogue coverage, not the number of upgrades decided. Gap reasons: MIXED_MEMBER 5, NO_ATTESTATION 7.
+Changelog-listed (`changelog.listed_entries`): 15 upgrades where every final release of the line has a listed entry at its own release commit; listed, not judged; never a pass; not counted as decided; no scan reads it yet, 15 gap over 35 upgrades of its member projects (0 more decided by a source family or a rule, 5 by a rule for one exact version pair only). 13 projects have a changelog target; that is catalogue coverage, not the number of upgrades decided. Gap reasons: MIXED_MEMBER 5, NO_ATTESTATION 8, STALE_RELEASES 2.
 
 Decided means a valid rule or attestation covers every version of both release lines. It never means a whole-upgrade PASS. Some decided upgrades are decided only by line attestations that list no rule (`crd.custom_resource_versions`): for them an attestation can only give a family-scoped PASS (`scan` prints "PASS within <family> only"), never BLOCKED. An exact-pair rule decides only the versions it names. The metric is defined in the [coverage report guide](cli/docs/coverage-report.md); it is not a statement that any upgrade is safe.
 

@@ -2,7 +2,7 @@
   "schema": "prufyx.io/coverage-readme-counts/v2",
   "report": {
     "schema": "prufyx.io/coverage-report/v1",
-    "now": "2026-12-11T15:02:49Z",
+    "now": "2026-12-12T12:00:00Z",
     "window": 6,
     "pack": {
       "revision": "cncf-2026-09-13.8",
@@ -10,50 +10,48 @@
       "digest": "sha256:8168528a0c878260f3dc538394a5ba955d3cac43da2e02ef2f20c73b95c2e3e7"
     },
     "lines": {
-      "capturedOn": "2026-10-31",
-      "pinnedOn": "2026-11-07",
-      "digest": "sha256:91b78091f26bb130c6608dc8d2dfbf59346f0b29cbae24d9c343ff25fd23eafe"
+      "capturedOn": "2026-12-12",
+      "digest": "sha256:204cb705d23bfec080021f530b0357f82a9e2450eb45d244e975e730bebf56ba"
     },
     "additions": {
       "digest": "sha256:67d50ddab79abd641d43f21479f6f23055dafcbfae1bda38da6aa21a355e3899",
       "entries": 9,
-      "clockOn": "2026-11-10"
+      "clockOn": "2026-12-12"
     },
-    "clockAttestedAt": "2026-12-11T15:02:49Z",
     "packProjectsCovered": 72,
     "crdVersionProjects": 87,
     "crdPublishedProjects": 41,
     "fleet": {
       "projects": 79,
       "pairs": 395,
-      "a": 63,
-      "b": 17,
-      "s": 38,
-      "g": 277,
-      "listedChangelog": 18,
+      "a": 54,
+      "b": 15,
+      "s": 36,
+      "g": 290,
+      "listedChangelog": 16,
       "c1": 61,
-      "c3": 16,
-      "c5": 9,
-      "vcPairs": 0.2025,
-      "vcMean": 0.2025,
-      "sPairs": 0.0962,
-      "rulesInWindow": 163
+      "c3": 13,
+      "c5": 6,
+      "vcPairs": 0.1747,
+      "vcMean": 0.1747,
+      "sPairs": 0.0911,
+      "rulesInWindow": 148
     },
     "priorityProjects": {
       "projects": 30,
       "pairs": 150,
-      "a": 16,
-      "b": 14,
+      "a": 15,
+      "b": 12,
       "s": 20,
-      "g": 100,
-      "listedChangelog": 9,
+      "g": 103,
+      "listedChangelog": 7,
       "c1": 28,
       "c3": 6,
-      "c5": 2,
-      "vcPairs": 0.2,
-      "vcMean": 0.2,
+      "c5": 1,
+      "vcPairs": 0.18,
+      "vcMean": 0.18,
       "sPairs": 0.1333,
-      "rulesInWindow": 118
+      "rulesInWindow": 106
     },
     "communityCatalog": {
       "projects": 18,
@@ -73,8 +71,8 @@
     "families": [
       {
         "family": "crd.custom_resource_versions",
-        "a": 58,
-        "b": 3
+        "a": 49,
+        "b": 2
       },
       {
         "family": "kubernetes.removed_served_gvk",
@@ -84,7 +82,7 @@
       {
         "family": "other",
         "a": 0,
-        "b": 14
+        "b": 13
       }
     ],
     "projects": [
@@ -156,19 +154,14 @@
         "project": "argo-cd",
         "priority": true,
         "window": [
-          "3.0",
           "3.1",
           "3.2",
           "3.3",
           "3.4",
-          "3.5"
+          "3.5",
+          "3.6"
         ],
         "pairs": [
-          {
-            "from": "3.0",
-            "to": "3.1",
-            "status": "G"
-          },
           {
             "from": "3.1",
             "to": "3.2",
@@ -182,7 +175,12 @@
           {
             "from": "3.3",
             "to": "3.4",
-            "status": "G",
+            "status": "G"
+          },
+          {
+            "from": "3.4",
+            "to": "3.5",
+            "status": "S",
             "cells": {
               "cli.flags": "open",
               "config.keys": "open",
@@ -195,9 +193,9 @@
             "weight": 1.5
           },
           {
-            "from": "3.4",
-            "to": "3.5",
-            "status": "S",
+            "from": "3.5",
+            "to": "3.6",
+            "status": "G",
             "cells": {
               "cli.flags": "open",
               "config.keys": "open",
@@ -218,7 +216,7 @@
         "vcA": 0,
         "covered": true,
         "validRules": 7,
-        "rulesInWindow": 5,
+        "rulesInWindow": 4,
         "expiring14d": 0
       },
       {
@@ -692,19 +690,14 @@
         "project": "cloudnativepg",
         "priority": false,
         "window": [
-          "1.25",
           "1.26",
           "1.27",
           "1.28",
           "1.29",
-          "1.30"
+          "1.30",
+          "1.31"
         ],
         "pairs": [
-          {
-            "from": "1.25",
-            "to": "1.26",
-            "status": "G"
-          },
           {
             "from": "1.26",
             "to": "1.27",
@@ -724,6 +717,11 @@
             "from": "1.29",
             "to": "1.30",
             "status": "S"
+          },
+          {
+            "from": "1.30",
+            "to": "1.31",
+            "status": "G"
           }
         ],
         "a": 0,
@@ -1096,19 +1094,14 @@
         "project": "cortex",
         "priority": false,
         "window": [
-          "1.16",
           "1.17",
           "1.18",
           "1.19",
           "1.20",
-          "1.21"
+          "1.21",
+          "1.22"
         ],
         "pairs": [
-          {
-            "from": "1.16",
-            "to": "1.17",
-            "status": "G"
-          },
           {
             "from": "1.17",
             "to": "1.18",
@@ -1128,6 +1121,11 @@
             "from": "1.20",
             "to": "1.21",
             "status": "S"
+          },
+          {
+            "from": "1.21",
+            "to": "1.22",
+            "status": "G"
           }
         ],
         "a": 0,
@@ -1138,7 +1136,7 @@
         "vcA": 0,
         "covered": true,
         "validRules": 7,
-        "rulesInWindow": 5,
+        "rulesInWindow": 4,
         "expiring14d": 0
       },
       {
@@ -1214,22 +1212,14 @@
         "project": "crossplane",
         "priority": true,
         "window": [
-          "1.20",
           "2.0",
           "2.1",
           "2.2",
           "2.3",
-          "2.4"
+          "2.4",
+          "2.5"
         ],
         "pairs": [
-          {
-            "from": "1.20",
-            "to": "2.0",
-            "status": "B",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
-          },
           {
             "from": "2.0",
             "to": "2.1",
@@ -1243,17 +1233,7 @@
           {
             "from": "2.2",
             "to": "2.3",
-            "status": "G",
-            "cells": {
-              "cli.flags": "open",
-              "config.keys": "open",
-              "crd.schema": "open",
-              "crd.versions": "open",
-              "helm.values": "open",
-              "k8s.api": "open",
-              "k8s.min": "open"
-            },
-            "weight": 1.5
+            "status": "G"
           },
           {
             "from": "2.3",
@@ -1268,18 +1248,33 @@
               "k8s.api": "open",
               "k8s.min": "open"
             },
+            "weight": 1.5
+          },
+          {
+            "from": "2.4",
+            "to": "2.5",
+            "status": "G",
+            "cells": {
+              "cli.flags": "open",
+              "config.keys": "open",
+              "crd.schema": "open",
+              "crd.versions": "open",
+              "helm.values": "open",
+              "k8s.api": "open",
+              "k8s.min": "open"
+            },
             "weight": 3
           }
         ],
         "a": 0,
-        "b": 1,
+        "b": 0,
         "s": 0,
-        "g": 4,
-        "vc": 0.2,
+        "g": 5,
+        "vc": 0,
         "vcA": 0,
         "covered": true,
         "validRules": 3,
-        "rulesInWindow": 3,
+        "rulesInWindow": 0,
         "expiring14d": 0
       },
       {
@@ -1362,34 +1357,25 @@
           {
             "from": "1.16",
             "to": "1.17",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
+            "status": "G"
           },
           {
             "from": "1.17",
             "to": "1.18",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
+            "status": "G"
           },
           {
             "from": "1.18",
             "to": "1.19",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
+            "status": "G"
           }
         ],
-        "a": 5,
+        "a": 2,
         "b": 0,
         "s": 0,
-        "g": 0,
-        "vc": 1,
-        "vcA": 1,
+        "g": 3,
+        "vc": 0.4,
+        "vcA": 0.4,
         "covered": true,
         "validRules": 1,
         "rulesInWindow": 1,
@@ -1680,19 +1666,14 @@
         "project": "emissary-ingress",
         "priority": false,
         "window": [
-          "3.7",
           "3.8",
           "3.9",
           "3.10",
           "4.0",
-          "4.1"
+          "4.1",
+          "4.2"
         ],
         "pairs": [
-          {
-            "from": "3.7",
-            "to": "3.8",
-            "status": "G"
-          },
           {
             "from": "3.8",
             "to": "3.9",
@@ -1711,6 +1692,11 @@
           {
             "from": "4.0",
             "to": "4.1",
+            "status": "G"
+          },
+          {
+            "from": "4.1",
+            "to": "4.2",
             "status": "G"
           }
         ],
@@ -1928,19 +1914,14 @@
         "project": "external-secrets",
         "priority": false,
         "window": [
-          "2.9",
           "2.10",
           "2.11",
           "2.12",
           "2.13",
-          "2.14"
+          "2.14",
+          "2.15"
         ],
         "pairs": [
-          {
-            "from": "2.9",
-            "to": "2.10",
-            "status": "G"
-          },
           {
             "from": "2.10",
             "to": "2.11",
@@ -1959,6 +1940,11 @@
           {
             "from": "2.13",
             "to": "2.14",
+            "status": "G"
+          },
+          {
+            "from": "2.14",
+            "to": "2.15",
             "status": "G"
           }
         ],
@@ -2467,22 +2453,14 @@
         "project": "harbor",
         "priority": true,
         "window": [
-          "2.10",
           "2.11",
           "2.12",
           "2.13",
           "2.14",
-          "2.15"
+          "2.15",
+          "2.16"
         ],
         "pairs": [
-          {
-            "from": "2.10",
-            "to": "2.11",
-            "status": "B",
-            "families": [
-              "other"
-            ]
-          },
           {
             "from": "2.11",
             "to": "2.12",
@@ -2505,17 +2483,7 @@
             "status": "B",
             "families": [
               "other"
-            ],
-            "cells": {
-              "cli.flags": "open",
-              "config.keys": "open",
-              "crd.schema": "open",
-              "crd.versions": "open",
-              "helm.values": "open",
-              "k8s.api": "open",
-              "k8s.min": "open"
-            },
-            "weight": 1.5
+            ]
           },
           {
             "from": "2.14",
@@ -2530,18 +2498,33 @@
               "k8s.api": "open",
               "k8s.min": "open"
             },
+            "weight": 1.5
+          },
+          {
+            "from": "2.15",
+            "to": "2.16",
+            "status": "G",
+            "cells": {
+              "cli.flags": "open",
+              "config.keys": "open",
+              "crd.schema": "open",
+              "crd.versions": "open",
+              "helm.values": "open",
+              "k8s.api": "open",
+              "k8s.min": "open"
+            },
             "weight": 3
           }
         ],
         "a": 0,
-        "b": 4,
+        "b": 3,
         "s": 1,
-        "g": 0,
-        "vc": 0.8,
+        "g": 1,
+        "vc": 0.6,
         "vcA": 0,
         "covered": true,
         "validRules": 9,
-        "rulesInWindow": 7,
+        "rulesInWindow": 6,
         "expiring14d": 0
       },
       {
@@ -2720,19 +2703,14 @@
         "project": "istio",
         "priority": true,
         "window": [
-          "1.26",
           "1.27",
           "1.28",
           "1.29",
           "1.30",
-          "1.31"
+          "1.31",
+          "1.32"
         ],
         "pairs": [
-          {
-            "from": "1.26",
-            "to": "1.27",
-            "status": "G"
-          },
           {
             "from": "1.27",
             "to": "1.28",
@@ -2746,6 +2724,11 @@
           {
             "from": "1.29",
             "to": "1.30",
+            "status": "G"
+          },
+          {
+            "from": "1.30",
+            "to": "1.31",
             "status": "G",
             "cells": {
               "cli.flags": "open",
@@ -2759,8 +2742,8 @@
             "weight": 1.5
           },
           {
-            "from": "1.30",
-            "to": "1.31",
+            "from": "1.31",
+            "to": "1.32",
             "status": "G",
             "cells": {
               "cli.flags": "open",
@@ -2789,19 +2772,14 @@
         "project": "jaeger",
         "priority": true,
         "window": [
-          "2.17",
           "2.18",
           "2.19",
           "2.20",
           "2.21",
-          "2.22"
+          "2.22",
+          "2.23"
         ],
         "pairs": [
-          {
-            "from": "2.17",
-            "to": "2.18",
-            "status": "G"
-          },
           {
             "from": "2.18",
             "to": "2.19",
@@ -2815,6 +2793,11 @@
           {
             "from": "2.20",
             "to": "2.21",
+            "status": "G"
+          },
+          {
+            "from": "2.21",
+            "to": "2.22",
             "status": "G",
             "cells": {
               "cli.flags": "open",
@@ -2828,8 +2811,8 @@
             "weight": 1.5
           },
           {
-            "from": "2.21",
-            "to": "2.22",
+            "from": "2.22",
+            "to": "2.23",
             "status": "G",
             "cells": {
               "cli.flags": "open",
@@ -2851,26 +2834,21 @@
         "vcA": 0,
         "covered": true,
         "validRules": 6,
-        "rulesInWindow": 3,
+        "rulesInWindow": 2,
         "expiring14d": 0
       },
       {
         "project": "k8gb",
         "priority": false,
         "window": [
-          "0.16",
           "0.17",
           "0.18",
           "0.19",
           "0.20",
-          "1.0"
+          "1.0",
+          "1.1"
         ],
         "pairs": [
-          {
-            "from": "0.16",
-            "to": "0.17",
-            "status": "G"
-          },
           {
             "from": "0.17",
             "to": "0.18",
@@ -2889,6 +2867,11 @@
           {
             "from": "0.20",
             "to": "1.0",
+            "status": "G"
+          },
+          {
+            "from": "1.0",
+            "to": "1.1",
             "status": "G"
           }
         ],
@@ -3138,15 +3121,12 @@
           {
             "from": "2.20",
             "to": "2.21",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ],
+            "status": "G",
             "cells": {
               "cli.flags": "open",
               "config.keys": "open",
               "crd.schema": "open",
-              "crd.versions": "attested",
+              "crd.versions": "open",
               "helm.values": "open",
               "k8s.api": "open",
               "k8s.min": "open"
@@ -3154,12 +3134,12 @@
             "weight": 3
           }
         ],
-        "a": 5,
+        "a": 4,
         "b": 0,
         "s": 0,
-        "g": 0,
-        "vc": 1,
-        "vcA": 1,
+        "g": 1,
+        "vc": 0.8,
+        "vcA": 0.8,
         "covered": true,
         "validRules": 1,
         "rulesInWindow": 1,
@@ -3781,19 +3761,14 @@
         "project": "kubevirt",
         "priority": false,
         "window": [
-          "1.4",
           "1.5",
           "1.6",
           "1.7",
           "1.8",
-          "1.9"
+          "1.9",
+          "1.10"
         ],
         "pairs": [
-          {
-            "from": "1.4",
-            "to": "1.5",
-            "status": "G"
-          },
           {
             "from": "1.5",
             "to": "1.6",
@@ -3813,6 +3788,11 @@
             "from": "1.8",
             "to": "1.9",
             "status": "S"
+          },
+          {
+            "from": "1.9",
+            "to": "1.10",
+            "status": "G"
           }
         ],
         "a": 0,
@@ -3961,19 +3941,14 @@
         "project": "kyverno",
         "priority": true,
         "window": [
-          "1.14",
           "1.15",
           "1.16",
           "1.17",
           "1.18",
-          "1.19"
+          "1.19",
+          "1.20"
         ],
         "pairs": [
-          {
-            "from": "1.14",
-            "to": "1.15",
-            "status": "G"
-          },
           {
             "from": "1.15",
             "to": "1.16",
@@ -3990,7 +3965,12 @@
           {
             "from": "1.17",
             "to": "1.18",
-            "status": "G",
+            "status": "G"
+          },
+          {
+            "from": "1.18",
+            "to": "1.19",
+            "status": "S",
             "cells": {
               "cli.flags": "open",
               "config.keys": "open",
@@ -4003,9 +3983,9 @@
             "weight": 1.5
           },
           {
-            "from": "1.18",
-            "to": "1.19",
-            "status": "S",
+            "from": "1.19",
+            "to": "1.20",
+            "status": "G",
             "cells": {
               "cli.flags": "open",
               "config.keys": "open",
@@ -4026,7 +4006,7 @@
         "vcA": 0,
         "covered": true,
         "validRules": 7,
-        "rulesInWindow": 6,
+        "rulesInWindow": 5,
         "expiring14d": 0
       },
       {
@@ -4615,19 +4595,14 @@
         "project": "opa",
         "priority": true,
         "window": [
-          "1.17",
           "1.18",
           "1.19",
           "1.20",
           "1.21",
-          "1.22"
+          "1.22",
+          "1.23"
         ],
         "pairs": [
-          {
-            "from": "1.17",
-            "to": "1.18",
-            "status": "G"
-          },
           {
             "from": "1.18",
             "to": "1.19",
@@ -4641,6 +4616,11 @@
           {
             "from": "1.20",
             "to": "1.21",
+            "status": "G"
+          },
+          {
+            "from": "1.21",
+            "to": "1.22",
             "status": "G",
             "cells": {
               "cli.flags": "open",
@@ -4654,8 +4634,8 @@
             "weight": 1.5
           },
           {
-            "from": "1.21",
-            "to": "1.22",
+            "from": "1.22",
+            "to": "1.23",
             "status": "G",
             "cells": {
               "cli.flags": "open",
@@ -4677,7 +4657,7 @@
         "vcA": 0,
         "covered": true,
         "validRules": 6,
-        "rulesInWindow": 3,
+        "rulesInWindow": 2,
         "expiring14d": 0
       },
       {
@@ -4733,19 +4713,14 @@
         "project": "openfga",
         "priority": false,
         "window": [
-          "1.17",
           "1.18",
           "1.19",
           "1.20",
           "1.21",
-          "1.22"
+          "1.22",
+          "1.23"
         ],
         "pairs": [
-          {
-            "from": "1.17",
-            "to": "1.18",
-            "status": "S"
-          },
           {
             "from": "1.18",
             "to": "1.19",
@@ -4769,18 +4744,23 @@
             "to": "1.22",
             "status": "G",
             "changelog": true
+          },
+          {
+            "from": "1.22",
+            "to": "1.23",
+            "status": "G"
           }
         ],
         "a": 0,
         "b": 0,
-        "s": 1,
-        "g": 4,
+        "s": 0,
+        "g": 5,
         "listedChangelog": 4,
         "vc": 0,
         "vcA": 0,
         "covered": true,
         "validRules": 2,
-        "rulesInWindow": 1,
+        "rulesInWindow": 0,
         "expiring14d": 0
       },
       {
@@ -5013,36 +4993,35 @@
         "project": "prometheus",
         "priority": true,
         "window": [
-          "3.10",
-          "3.11",
           "3.12",
           "3.13",
           "3.14",
-          "3.15"
+          "3.15",
+          "3.16",
+          "3.17"
         ],
         "pairs": [
           {
-            "from": "3.10",
-            "to": "3.11",
-            "status": "G",
-            "changelog": true
-          },
-          {
-            "from": "3.11",
-            "to": "3.12",
-            "status": "G",
-            "changelog": true
-          },
-          {
             "from": "3.12",
             "to": "3.13",
-            "status": "G",
-            "changelog": true
+            "status": "G"
           },
           {
             "from": "3.13",
             "to": "3.14",
-            "status": "S",
+            "status": "S"
+          },
+          {
+            "from": "3.14",
+            "to": "3.15",
+            "status": "G",
+            "changelog": true
+          },
+          {
+            "from": "3.15",
+            "to": "3.16",
+            "status": "G",
+            "changelog": true,
             "cells": {
               "cli.flags": "open",
               "config.keys": "open",
@@ -5055,10 +5034,9 @@
             "weight": 1.5
           },
           {
-            "from": "3.14",
-            "to": "3.15",
+            "from": "3.16",
+            "to": "3.17",
             "status": "G",
-            "changelog": true,
             "cells": {
               "cli.flags": "open",
               "config.keys": "open",
@@ -5075,12 +5053,12 @@
         "b": 0,
         "s": 1,
         "g": 4,
-        "listedChangelog": 4,
+        "listedChangelog": 2,
         "vc": 0,
         "vcA": 0,
         "covered": true,
         "validRules": 15,
-        "rulesInWindow": 8,
+        "rulesInWindow": 4,
         "expiring14d": 0
       },
       {
@@ -5256,19 +5234,14 @@
         "project": "spire",
         "priority": false,
         "window": [
-          "1.10",
           "1.11",
           "1.12",
           "1.13",
           "1.14",
-          "1.15"
+          "1.15",
+          "1.16"
         ],
         "pairs": [
-          {
-            "from": "1.10",
-            "to": "1.11",
-            "status": "S"
-          },
           {
             "from": "1.11",
             "to": "1.12",
@@ -5288,17 +5261,22 @@
             "from": "1.14",
             "to": "1.15",
             "status": "G"
+          },
+          {
+            "from": "1.15",
+            "to": "1.16",
+            "status": "G"
           }
         ],
         "a": 0,
         "b": 0,
-        "s": 2,
-        "g": 3,
+        "s": 1,
+        "g": 4,
         "vc": 0,
         "vcA": 0,
         "covered": true,
         "validRules": 2,
-        "rulesInWindow": 2,
+        "rulesInWindow": 1,
         "expiring14d": 0
       },
       {
@@ -5415,37 +5393,23 @@
         "project": "tekton",
         "priority": false,
         "window": [
-          "1.13",
           "1.14",
           "1.15",
           "1.16",
           "1.17",
-          "1.18"
+          "1.18",
+          "1.19"
         ],
         "pairs": [
           {
-            "from": "1.13",
-            "to": "1.14",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
-          },
-          {
             "from": "1.14",
             "to": "1.15",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
+            "status": "G"
           },
           {
             "from": "1.15",
             "to": "1.16",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
+            "status": "G"
           },
           {
             "from": "1.16",
@@ -5462,14 +5426,19 @@
             "families": [
               "crd.custom_resource_versions"
             ]
+          },
+          {
+            "from": "1.18",
+            "to": "1.19",
+            "status": "G"
           }
         ],
-        "a": 5,
+        "a": 2,
         "b": 0,
         "s": 0,
-        "g": 0,
-        "vc": 1,
-        "vcA": 1,
+        "g": 3,
+        "vc": 0.4,
+        "vcA": 0.4,
         "covered": true,
         "validRules": 1,
         "rulesInWindow": 0,
@@ -5648,19 +5617,14 @@
         "project": "velero",
         "priority": true,
         "window": [
-          "1.13",
           "1.14",
           "1.15",
           "1.16",
           "1.17",
-          "1.18"
+          "1.18",
+          "1.19"
         ],
         "pairs": [
-          {
-            "from": "1.13",
-            "to": "1.14",
-            "status": "G"
-          },
           {
             "from": "1.14",
             "to": "1.15",
@@ -5674,7 +5638,12 @@
           {
             "from": "1.16",
             "to": "1.17",
-            "status": "G",
+            "status": "G"
+          },
+          {
+            "from": "1.17",
+            "to": "1.18",
+            "status": "S",
             "cells": {
               "cli.flags": "open",
               "config.keys": "open",
@@ -5687,9 +5656,9 @@
             "weight": 1.5
           },
           {
-            "from": "1.17",
-            "to": "1.18",
-            "status": "S",
+            "from": "1.18",
+            "to": "1.19",
+            "status": "G",
             "cells": {
               "cli.flags": "open",
               "config.keys": "open",
@@ -5813,18 +5782,12 @@
           {
             "from": "1.13",
             "to": "1.14",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
+            "status": "G"
           },
           {
             "from": "1.14",
             "to": "1.15",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
+            "status": "G"
           },
           {
             "from": "1.15",
@@ -5832,12 +5795,12 @@
             "status": "G"
           }
         ],
-        "a": 4,
+        "a": 2,
         "b": 0,
         "s": 0,
-        "g": 1,
-        "vc": 0.8,
-        "vcA": 0.8,
+        "g": 3,
+        "vc": 0.4,
+        "vcA": 0.4,
         "covered": true,
         "validRules": 0,
         "rulesInWindow": 0,
@@ -5856,23 +5819,23 @@
       "projectsExcluded": [],
       "pairs": 60,
       "cells": 420,
-      "attested": 5,
+      "attested": 4,
       "bounded": 0,
-      "open": 415,
-      "reachable": 5,
+      "open": 416,
+      "reachable": 4,
       "declaredOnly": 0,
       "pairsFullyAttested": 0,
       "exemptCells": 0,
-      "dpcDeclared": 0.0111,
-      "dpcReachable": 0.0111,
+      "dpcDeclared": 0.0079,
+      "dpcReachable": 0.0079,
       "families": [
         {
           "family": "crd.versions",
           "producer": "manifest",
           "cells": 60,
-          "attested": 3,
+          "attested": 2,
           "bounded": 0,
-          "reachable": 3
+          "reachable": 2
         },
         {
           "family": "crd.schema",
@@ -6146,11 +6109,11 @@
         "project": "crossplane",
         "group": "fleet",
         "pairs": 5,
-        "ab": 1,
+        "ab": 0,
         "k8s": 0,
         "s": 0,
         "l": 0,
-        "g": 4,
+        "g": 5,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
       {
@@ -6168,11 +6131,12 @@
         "project": "dapr",
         "group": "fleet",
         "pairs": 5,
-        "ab": 5,
+        "ab": 2,
         "k8s": 0,
         "s": 0,
         "l": 0,
-        "g": 0
+        "g": 3,
+        "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
       {
         "project": "dex",
@@ -6371,11 +6335,12 @@
         "project": "harbor",
         "group": "fleet",
         "pairs": 5,
-        "ab": 4,
+        "ab": 3,
         "k8s": 0,
         "s": 1,
         "l": 0,
-        "g": 0
+        "g": 1,
+        "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
       {
         "project": "helm",
@@ -6478,11 +6443,12 @@
         "project": "keda",
         "group": "fleet",
         "pairs": 5,
-        "ab": 5,
+        "ab": 4,
         "k8s": 0,
         "s": 0,
         "l": 0,
-        "g": 0
+        "g": 1,
+        "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
       {
         "project": "keycloak",
@@ -6782,9 +6748,10 @@
         "pairs": 5,
         "ab": 0,
         "k8s": 0,
-        "s": 1,
+        "s": 0,
         "l": 4,
-        "g": 0
+        "g": 1,
+        "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
       {
         "project": "openkruise",
@@ -6837,8 +6804,9 @@
         "ab": 0,
         "k8s": 0,
         "s": 1,
-        "l": 4,
-        "g": 0
+        "l": 2,
+        "g": 2,
+        "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
       {
         "project": "prometheus-operator",
@@ -6879,9 +6847,9 @@
         "pairs": 5,
         "ab": 0,
         "k8s": 0,
-        "s": 2,
+        "s": 1,
         "l": 0,
-        "g": 3,
+        "g": 4,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
       {
@@ -6910,11 +6878,12 @@
         "project": "tekton",
         "group": "fleet",
         "pairs": 5,
-        "ab": 5,
+        "ab": 2,
         "k8s": 0,
         "s": 0,
         "l": 0,
-        "g": 0
+        "g": 3,
+        "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
       {
         "project": "thanos",
@@ -6975,23 +6944,23 @@
         "project": "volcano",
         "group": "fleet",
         "pairs": 5,
-        "ab": 4,
+        "ab": 2,
         "k8s": 0,
         "s": 0,
         "l": 0,
-        "g": 1,
+        "g": 3,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       }
     ],
     "fleet": {
       "projects": 79,
       "pairs": 395,
-      "projectsWithAnswer": 50,
-      "ab": 75,
+      "projectsWithAnswer": 49,
+      "ab": 64,
       "k8s": 5,
-      "s": 38,
-      "l": 18,
-      "g": 259
+      "s": 36,
+      "l": 16,
+      "g": 274
     },
     "community": {
       "projects": 18,
@@ -7004,5 +6973,5 @@
       "g": 44
     }
   },
-  "readmeBlockSha256": "4ce4b779012fcd5a257c8d1e297199eb4d3bce1ca0033d1fcead0acb13d1751b"
+  "readmeBlockSha256": "016ef1e97260d6b31b47a34c98f35730e5ef3ab113157e3de8b3ea0632915cf5"
 }
