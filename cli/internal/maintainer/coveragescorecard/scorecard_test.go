@@ -97,6 +97,10 @@ func TestC1(t *testing.T) {
 			if got.State != c.want || got.Reason != c.reason || got.Input == "" {
 				t.Fatalf("C1 = %+v, want %s %s", got, c.want, c.reason)
 			}
+			// Whenever an age was judged, the limit is labelled provisional.
+			if c.reason != ReasonSnapshotDateMissing && c.reason != ReasonSnapshotAfterAsOf && !strings.Contains(got.Input, "limit=14d(provisional)") {
+				t.Fatalf("C1 input lacks the provisional limit: %q", got.Input)
+			}
 		})
 	}
 	t.Run("one line names the minimum, not the window", func(t *testing.T) {
@@ -105,7 +109,7 @@ func TestC1(t *testing.T) {
 		if got.State != No || got.Reason != ReasonLinesBelowWindow {
 			t.Fatalf("C1 = %+v, want no %s", got, ReasonLinesBelowWindow)
 		}
-		if want := "capturedOn=2026-12-05,asOf=2026-12-12,lines=1,ageDays=7,maxAgeDays=14,minLines=2"; got.Input != want {
+		if want := "capturedOn=2026-12-05,asOf=2026-12-12,lines=1,ageDays=7,limit=14d(provisional),minLines=2"; got.Input != want {
 			t.Fatalf("C1 input = %q, want %q", got.Input, want)
 		}
 	})
@@ -115,7 +119,7 @@ func TestC1(t *testing.T) {
 		if got.State != Yes {
 			t.Fatalf("C1 = %+v, want yes", got)
 		}
-		if want := "capturedOn=2026-12-05,asOf=2026-12-12,lines=5,ageDays=7,maxAgeDays=14"; got.Input != want {
+		if want := "capturedOn=2026-12-05,asOf=2026-12-12,lines=5,ageDays=7,limit=14d(provisional)"; got.Input != want {
 			t.Fatalf("C1 input = %q, want %q", got.Input, want)
 		}
 	})
