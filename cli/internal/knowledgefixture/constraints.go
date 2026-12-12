@@ -191,7 +191,7 @@ func GenerateConstraintsSemantic(now time.Time) (SemanticArtifacts, error) {
 	// older/equal semantic revision under fresher TUF metadata.  They prove
 	// semantic rollback/conflict handling independently of TUF version checks.
 	conflict := bytes.Replace(active,
-		[]byte(`"nextAction":"For the declared official upstream bare reports-controller surface, remove reportsChunkSize from literal proposed arguments. Otherwise supply an explicit supported surface declaration or keep the result UNKNOWN; review reporting behavior separately."`),
+		[]byte(`"nextAction":"Enable the effective OPA build producer --v0-compatible mode for the declared v0-consumer scenario, or review and declare the rego.v1 import alternative; independently verify policy and bundle compatibility."`),
 		[]byte(`"nextAction":"Synthetic fixture alternative: remove reportsChunkSize from the proposed controller arguments."`), 1)
 	if bytes.Equal(conflict, active) {
 		return SemanticArtifacts{}, errors.New("semantic conflict rule mutation missed")
