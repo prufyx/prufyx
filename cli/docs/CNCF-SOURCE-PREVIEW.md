@@ -69,15 +69,15 @@ not verified. Unsupported but well-formed pairs produce `UNKNOWN` with an
 unresolved command arguments produce `UNKNOWN` with a `missing` or
 `unsupported` fact state. Invalid syntax returns exit `2`.
 
-The five `1.x` to `1.19.1` rules are target-only constraints. They do not claim
-that `reportsChunkSize` first became unsupported on any of those transitions.
-For the official upstream bare `reports-controller` surface, a conservatively
-parsed literal flag is scoped `BLOCKED`, definite literal absence is scoped
-`PASS`, and custom builds, wrappers, unsupported argument grammar, missing or
-conflicting facts, and wrong endpoints remain `UNKNOWN`. The retained target
-changelog text records the historical removal; the target registration and Go
-flag parser sources bind the actual `1.19.1` surface and admitted integer/token
-grammar.
+The five `1.x` to `1.19.1` rules and the retained `1.12.5` to `1.13.0` rule are
+withdrawn: the upstream upgrade guide does not support a direct upgrade from
+previous versions installed with the YAML manifests, and no input declares the
+install method. The adapter still derives the flag fact, but no active rule
+reads it, so every prepared pair reports `UNKNOWN` (`RULE_EVIDENCE_WITHDRAWN`),
+for a conservatively parsed literal flag and for definite literal absence
+alike. The retained target changelog text records the historical removal; the
+target registration and Go flag parser sources bind the actual `1.19.1`
+surface and admitted integer/token grammar.
 
 OPA has target-only rules for exact origins `1.15.2`, `1.16.2`, `1.17.1`,
 `1.18.2`, and `1.19.1` targeting `1.20.2`. When an operator declares that v0
@@ -188,7 +188,7 @@ prufyx catalog cncf --project helm --format json
 The generic check accepts one local JSON file containing minimized, operator-declared current and proposed component identities and facts. The file must be a regular private file with an owner-only mode (`0600` or stricter, for example `0400`); symlinks, permissive files, oversized files, malformed JSON, and untyped values are rejected. The CLI reads bytes locally and does not collect a cluster, inspect live state, invoke a model, download a database, or upload data.
 
 <!-- preview-counts-intro:begin -->
-The current embedded preview has 264 active exact rules across 54 rule projects (8 withdrawn, not used).
+The current embedded preview has 257 active exact rules across 53 rule projects (15 withdrawn, not used).
 <!-- preview-counts-intro:end -->
 The separate SPIFFE X.509-SVID and CloudEvents structured JSON
 standards-conformance profiles have no from/to pairs and do not alter these
@@ -679,7 +679,7 @@ has the documented preparation adapter. The current rules use registered
 facts, so this binary requires its own compatible CNCF database store. Preserve
 older stores and binaries for older reports.
 <!-- preview-counts-pack:begin -->
-The embedded CNCF rule pack has 264 active constraints across 54 rule projects; the separate
+The embedded CNCF rule pack has 257 active constraints across 53 rule projects; the separate
 community-project pack has 51 constraints across 10 projects.
 <!-- preview-counts-pack:end -->
 Runtime reproduction remains zero.

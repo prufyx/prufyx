@@ -32,7 +32,7 @@ type SemanticArtifacts struct {
 }
 
 // GenerateConstraints returns two synthetic revisions under ephemeral keys.
-// The first has complete empty coverage; the second contains one Kyverno rule.
+// The first has complete empty coverage; the second contains one OPA rule.
 // The source references come from the embedded example, but the fixture's
 // generated evidence dates are synthetic and do not renew maintainer review.
 // No private key is returned or persisted.
@@ -121,7 +121,7 @@ func generateConstraints(now, evidenceExpiry time.Time) (Artifacts, error) {
 		BootstrapRoot: ArtifactIdentity{Path: RootName, Digest: digest(rootRaw)},
 		Revisions: []Revision{
 			{Revision: "1", Coverage: "complete_empty", PackagePath: Revision1Name, PackageDigest: digest(first), BundleDigest: digest(empty)},
-			{Revision: "2", Coverage: "synthetic_kyverno_flag_presence", PackagePath: Revision2Name, PackageDigest: digest(second), BundleDigest: digest(active)},
+			{Revision: "2", Coverage: "synthetic_opa_producer_option", PackagePath: Revision2Name, PackageDigest: digest(second), BundleDigest: digest(active)},
 		},
 	}
 	manifestRaw, err := json.Marshal(manifest)
@@ -191,7 +191,7 @@ func GenerateConstraintsSemantic(now time.Time) (SemanticArtifacts, error) {
 	// older/equal semantic revision under fresher TUF metadata.  They prove
 	// semantic rollback/conflict handling independently of TUF version checks.
 	conflict := bytes.Replace(active,
-		[]byte(`"nextAction":"For the declared official upstream bare reports-controller surface, remove reportsChunkSize from literal proposed arguments. Otherwise supply an explicit supported surface declaration or keep the result UNKNOWN; review reporting behavior separately."`),
+		[]byte(`"nextAction":"Enable the effective OPA build producer --v0-compatible mode for the declared v0-consumer scenario, or review and declare the rego.v1 import alternative; independently verify policy and bundle compatibility."`),
 		[]byte(`"nextAction":"Synthetic fixture alternative: remove reportsChunkSize from the proposed controller arguments."`), 1)
 	if bytes.Equal(conflict, active) {
 		return SemanticArtifacts{}, errors.New("semantic conflict rule mutation missed")
@@ -222,28 +222,28 @@ func constraintsBundle(revision string, now time.Time, active bool, expiry ...ti
 	}
 	entries := []cncfcheck.Entry{}
 	if active {
-		catalogue, err := cncfcheck.Catalog(false, "kyverno")
+		catalogue, err := cncfcheck.Catalog(false, "opa")
 		if err != nil || len(catalogue.Projects) != 1 {
-			return nil, errors.New("synthetic Kyverno source is unavailable")
+			return nil, errors.New("synthetic OPA source is unavailable")
 		}
 		for _, entry := range catalogue.Projects[0].Checks {
 			var shape struct {
 				ID string `json:"id"`
 			}
-			if json.Unmarshal(entry.Rule, &shape) == nil && shape.ID == "kyverno.reports-chunk-size-removed.1-13" {
+			if json.Unmarshal(entry.Rule, &shape) == nil && shape.ID == "opa.v0-consumer-producer-option-at-1-20-2-from-1-15-2" {
 				entries = append(entries, entry)
 			}
 		}
 		if len(entries) != 1 {
-			return nil, errors.New("synthetic Kyverno source is unavailable")
+			return nil, errors.New("synthetic OPA source is unavailable")
 		}
 		var rule map[string]json.RawMessage
 		if json.Unmarshal(entries[0].Rule, &rule) != nil {
-			return nil, errors.New("synthetic Kyverno rule is invalid")
+			return nil, errors.New("synthetic OPA rule is invalid")
 		}
 		var evidence map[string]json.RawMessage
 		if json.Unmarshal(rule["evidence"], &evidence) != nil {
-			return nil, errors.New("synthetic Kyverno evidence is invalid")
+			return nil, errors.New("synthetic OPA evidence is invalid")
 		}
 		// These generated dates are test data, not a new maintainer review.
 		evidence["reviewedAt"], _ = json.Marshal(now.Add(-time.Hour).Format(time.RFC3339))

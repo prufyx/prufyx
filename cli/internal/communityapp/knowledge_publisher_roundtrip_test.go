@@ -79,18 +79,18 @@ func TestPublisherReleaseRoundTripMatchesEmbeddedVerdicts(t *testing.T) {
 	}
 	projectDigest := ""
 	for _, project := range verified.ProjectTargets {
-		if project.Project == "kyverno" {
+		if project.Project == "opa" {
 			projectDigest = project.Digest
 		}
 	}
 	if projectDigest == "" {
-		t.Fatal("publisher omitted the Kyverno project target")
+		t.Fatal("publisher omitted the OPA project target")
 	}
 
-	for name, input := range map[string]string{"pass": kyvernoInputFalse, "blocked": kyvernoInputTrue, "unknown": kyvernoInputUnknown} {
+	for name, input := range map[string]string{"pass": opaInputPass, "blocked": opaInputBlocked, "unknown": opaInputUnknown} {
 		raw := []byte(input)
 		inputPath := writeKnowledgeReleaseFile(t, dir, "in-"+name+".json", raw)
-		base := []string{"check", "cncf", "--project", "kyverno", "--input", inputPath, "--input-digest", releaseDigest(raw), "--format", "json"}
+		base := []string{"check", "cncf", "--project", "opa", "--input", inputPath, "--input-digest", releaseDigest(raw), "--format", "json"}
 		ec, eout, _ := runCommunity(t, append(base[:len(base):len(base)], "--now", time.Now().UTC().Truncate(time.Second).Format(time.RFC3339))...)
 		dc, dout, _ := runCommunity(t, append(base[:len(base):len(base)], "--knowledge-db", store, "--knowledge-revision", "81",
 			"--knowledge-bundle-digest", receipt.TrustReceipt.TargetDigest, "--knowledge-trust-receipt-digest", receipt.TrustReceiptDigest)...)
@@ -113,7 +113,7 @@ func TestPublisherReleaseRoundTripMatchesEmbeddedVerdicts(t *testing.T) {
 			}
 		}
 		binding := db.Knowledge.ProjectTarget
-		if db.Knowledge.Origin != "external_signed_local" || binding == nil || binding.Status != "present" || binding.Project != "kyverno" || binding.Digest != projectDigest || db.Check.KnowledgePackDigest != binding.Digest {
+		if db.Knowledge.Origin != "external_signed_local" || binding == nil || binding.Status != "present" || binding.Project != "opa" || binding.Digest != projectDigest || db.Check.KnowledgePackDigest != binding.Digest {
 			t.Fatalf("%s: db origin=%q project=%+v", name, db.Knowledge.Origin, binding)
 		}
 	}

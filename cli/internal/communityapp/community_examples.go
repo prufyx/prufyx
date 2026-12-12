@@ -221,7 +221,7 @@ func (r runtime) runKnowledgeCNCFExample() (communityExampleResult, error) {
 	if err := json.Unmarshal(artifacts.Manifest, &manifest); err != nil || len(manifest.Revisions) < 2 || manifest.PrivateKeysPersisted {
 		return communityExampleResult{}, fmt.Errorf("decode synthetic CNCF knowledge manifest")
 	}
-	input := []byte(`{"schema":"prufyx.io/operator-declared-constraint-input/v1alpha1","authority":"OPERATOR_DECLARED_MINIMIZED","current":{"components":[{"component":"pkg:github/kyverno/kyverno","version":"1.12.5","facts":[]}]},"proposed":{"components":[{"component":"pkg:github/kyverno/kyverno","version":"1.13.0","facts":[{"id":"component.kyverno.distribution","state":"declared","enumValue":"official_upstream"},{"id":"component.kyverno.execution_surface","state":"declared","enumValue":"reports_controller"},{"id":"component.kyverno.reports_chunk_size_flag_present","state":"declared","boolValue":true}]}]}}`)
+	input := []byte(`{"schema":"prufyx.io/operator-declared-constraint-input/v1alpha1","authority":"OPERATOR_DECLARED_MINIMIZED","current":{"components":[{"component":"pkg:github/open-policy-agent/opa","version":"1.15.2","facts":[]}]},"proposed":{"components":[{"component":"pkg:github/open-policy-agent/opa","version":"1.20.2","facts":[{"id":"component.opa.modules_use_rego_v1_import","state":"declared","boolValue":false},{"id":"component.opa.producer_v0_compatible","state":"declared","boolValue":false},{"id":"component.opa.v0_consumers_remain","state":"declared","boolValue":true}]}]}}`)
 	inputPath := filepath.Join(work, "input.json")
 	if err := os.WriteFile(inputPath, input, 0o600); err != nil {
 		return communityExampleResult{}, fmt.Errorf("write private CNCF input: %w", err)
@@ -231,7 +231,7 @@ func (r runtime) runKnowledgeCNCFExample() (communityExampleResult, error) {
 		return communityExampleResult{}, fmt.Errorf("import synthetic CNCF revision one: %w", err)
 	}
 	codeOne, reportOne, err := r.checkSyntheticCNCF(inputPath, store, manifest.Revisions[0], receiptOne, "")
-	if err != nil || codeOne != ExitUnknown || !strings.Contains(reportOne, `"UNKNOWN"`) || strings.Contains(reportOne, "kyverno") && strings.Contains(reportOne, "PRIVATE") {
+	if err != nil || codeOne != ExitUnknown || !strings.Contains(reportOne, `"UNKNOWN"`) || strings.Contains(reportOne, "open-policy-agent") && strings.Contains(reportOne, "PRIVATE") {
 		return communityExampleResult{}, fmt.Errorf("CNCF revision one did not remain UNKNOWN")
 	}
 	reportOnePath := filepath.Join(work, "report-one.json")
@@ -254,7 +254,7 @@ func (r runtime) runKnowledgeCNCFExample() (communityExampleResult, error) {
 }
 
 func (r runtime) checkSyntheticCNCF(input, store string, revision knowledgefixture.Revision, receipt, replay string) (int, string, error) {
-	args := []string{"--project", "kyverno", "--input", input, "--knowledge-db", store, "--knowledge-revision", revision.Revision, "--knowledge-bundle-digest", revision.BundleDigest, "--knowledge-trust-receipt-digest", receipt, "--format", "json"}
+	args := []string{"--project", "opa", "--input", input, "--knowledge-db", store, "--knowledge-revision", revision.Revision, "--knowledge-bundle-digest", revision.BundleDigest, "--knowledge-trust-receipt-digest", receipt, "--format", "json"}
 	if replay != "" {
 		args = append(args, "--input-digest", communityDigest(mustReadExample(input)), "--replay-report", replay)
 	}
@@ -409,60 +409,52 @@ func (r runtime) runKyvernoLatestExample() (communityExampleResult, error) {
 	defer os.RemoveAll(work)
 	blocked := []byte(`{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"synthetic-private"},"spec":{"template":{"spec":{"containers":[{"name":"selected","image":"private.example/opaque","command":["reports-controller"],"args":["--reportsChunkSize=16"]}]}}}}`)
 	clean := []byte(strings.Replace(string(blocked), `,"args":["--reportsChunkSize=16"]`, "", 1))
-	// From 1.14.5 and 1.15.3 the hop to 1.19.1 also crosses the boundary of
-	// a custom-resource version-removal rule when the embedded knowledge
-	// holds one (Kyverno UpdateRequest v1beta1, removed at 1.16). The native
-	// route supplies no custom-resource version set, so that rule's claim is
-	// UNKNOWN beside the reviewed rule's, and the clean witness honestly
-	// exits 11 there instead of 0.
+	// Every Kyverno rule these hops select is withdrawn: the upstream upgrade
+	// guide does not support a direct upgrade from previous versions
+	// installed with the YAML manifests, and no input declares the install
+	// method. The route still derives the flag fact, but each witness gets
+	// one UNKNOWN claim per selected rule, RULE_EVIDENCE_WITHDRAWN, and exits
+	// 11. From 1.14.5 and 1.15.3 the hop to 1.19.1 also crosses the boundary
+	// of the withdrawn UpdateRequest rule, whose claim is UNKNOWN alike.
+	witnesses := []struct {
+		name, distribution string
+		raw                []byte
+	}{
+		{"removed flag present", "official_upstream", blocked},
+		{"removed flag absent", "official_upstream", clean},
+		{"custom distribution", "custom_build", clean},
+	}
 	cleanExits := map[string]int{}
-	cleanExit := ExitOK
 	for _, from := range []string{"1.14.5", "1.15.3", "1.16.4", "1.17.2", "1.18.2"} {
-		blockedCode, blockedReport, err := r.prepareKyvernoThenCheck(work, from, "1.19.1", "official_upstream", blocked)
-		if _, ok := kyvernoLatestClaims(blockedReport, "BLOCKED"); err != nil || blockedCode != ExitBlocked || !ok {
-			return communityExampleResult{}, fmt.Errorf("Kyverno %s target-only witness did not produce scoped BLOCKED", from)
-		}
-		cleanCode, cleanReport, err := r.prepareKyvernoThenCheck(work, from, "1.19.1", "official_upstream", clean)
-		crossed, ok := kyvernoLatestClaims(cleanReport, "PASS")
-		want := ExitOK
-		if crossed > 0 {
-			want = ExitUnknown
-		}
-		if err != nil || !ok || cleanCode != want {
-			return communityExampleResult{}, fmt.Errorf("Kyverno %s corrected witness did not produce scoped PASS", from)
-		}
-		cleanExits[from] = cleanCode
-		if cleanCode != ExitOK {
-			cleanExit = cleanCode
-		}
-		unknownCode, unknownReport, err := r.prepareKyvernoThenCheck(work, from, "1.19.1", "custom_build", clean)
-		if _, ok := kyvernoLatestClaims(unknownReport, "UNKNOWN"); err != nil || unknownCode != ExitUnknown || !ok {
-			return communityExampleResult{}, fmt.Errorf("Kyverno %s custom distribution did not produce scoped UNKNOWN", from)
+		for _, witness := range witnesses {
+			code, report, err := r.prepareKyvernoThenCheck(work, from, "1.19.1", witness.distribution, witness.raw)
+			if _, ok := kyvernoLatestClaims(report); err != nil || code != ExitUnknown || !ok {
+				return communityExampleResult{}, fmt.Errorf("Kyverno %s witness (%s) did not produce scoped UNKNOWN", from, witness.name)
+			}
+			cleanExits[from] = code
 		}
 	}
-	return communityExampleResult{Example: "cncf-kyverno-latest", BlockedExit: ExitBlocked, CleanExit: cleanExit, UnknownExit: ExitUnknown, Aggregate: "UNKNOWN", NetworkUsed: false, ClusterUsed: false, PrivateRetained: false, RuntimeObserved: false, ProcessExecuted: false, ScopedClaimOnly: true, CleanExitsByOrigin: cleanExits}, nil
+	return communityExampleResult{Example: "cncf-kyverno-latest", BlockedExit: ExitUnknown, CleanExit: ExitUnknown, UnknownExit: ExitUnknown, Aggregate: "UNKNOWN", NetworkUsed: false, ClusterUsed: false, PrivateRetained: false, RuntimeObserved: false, ProcessExecuted: false, ScopedClaimOnly: true, CleanExitsByOrigin: cleanExits}, nil
 }
 
 // kyvernoLatestClaims reports whether a Kyverno latest-origin report holds
-// exactly one claim that reads no custom-resource version set, with status
-// want, and otherwise only claims that read one and are UNKNOWN; it returns
-// how many of the latter the report holds.
-func kyvernoLatestClaims(report map[string]any, want string) (int, bool) {
+// exactly one claim that reads no custom-resource version set and otherwise
+// only claims that read one, every claim UNKNOWN with RULE_EVIDENCE_WITHDRAWN;
+// it returns how many of the latter the report holds.
+func kyvernoLatestClaims(report map[string]any) (int, bool) {
 	check, _ := report["check"].(map[string]any)
 	claims, _ := check["claims"].([]any)
 	reviewed, crossed := 0, 0
 	for _, value := range claims {
 		claim, _ := value.(map[string]any)
 		status, _ := claim["status"].(string)
+		reason, _ := claim["reasonCode"].(string)
+		if status != "UNKNOWN" || reason != "RULE_EVIDENCE_WITHDRAWN" {
+			return 0, false
+		}
 		if readsCustomResourceSet(claim) {
-			if status != "UNKNOWN" {
-				return 0, false
-			}
 			crossed++
 			continue
-		}
-		if status != want {
-			return 0, false
 		}
 		reviewed++
 	}

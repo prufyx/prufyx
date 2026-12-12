@@ -76,13 +76,11 @@ func ruleEntry(t *testing.T, project, ruleID string) Entry {
 	return Entry{}
 }
 
-// kyvernoInput is the input of case want of the vector of kyvernoEntry's
-// rule.
-func kyvernoInput(t *testing.T, want string) []byte {
+// vectorInput is the input of case want of the reviewed vector of one rule.
+func vectorInput(t *testing.T, project, ruleID, want string) []byte {
 	t.Helper()
-	id := ruleID(t, kyvernoEntry(t))
 	for _, vector := range reviewedVectors(t) {
-		if vector.Project != "kyverno" || vector.RuleID != id {
+		if vector.Project != project || vector.RuleID != ruleID {
 			continue
 		}
 		for _, scenario := range vector.Cases {
@@ -91,8 +89,26 @@ func kyvernoInput(t *testing.T, want string) []byte {
 			}
 		}
 	}
-	t.Fatalf("kyverno vector %q missing", want)
+	t.Fatalf("%s vector %q missing", ruleID, want)
 	return nil
+}
+
+// kyvernoInput is the input of case want of the vector of kyvernoEntry's
+// rule.
+func kyvernoInput(t *testing.T, want string) []byte {
+	t.Helper()
+	return vectorInput(t, "kyverno", ruleID(t, kyvernoEntry(t)), want)
+}
+
+// externalFixtureRule has what the external-bundle tests need from a rule
+// that decides: an exact pair, fact guards, one flag fact, and a blocked case
+// in its reviewed vector. It is active. The withdrawn Kyverno rule these
+// tests used before keeps its own test below.
+const externalFixtureRule = "opa.v0-consumer-producer-option-at-1-20-2-from-1-15-2"
+
+func externalFixtureEntry(t *testing.T) Entry {
+	t.Helper()
+	return ruleEntry(t, "opa", externalFixtureRule)
 }
 
 func TestParseExternalBundleEmptyAndAdmissionBinding(t *testing.T) {
@@ -120,7 +136,7 @@ func TestParseExternalBundleEmptyAndAdmissionBinding(t *testing.T) {
 
 func TestParseExternalBundleRuleAdmissionAndExternalAuthority(t *testing.T) {
 	t.Parallel()
-	raw := externalFixture(t, []Entry{kyvernoEntry(t)})
+	raw := externalFixture(t, []Entry{externalFixtureEntry(t)})
 	bundle, err := ParseExternalBundle(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -129,7 +145,7 @@ func TestParseExternalBundleRuleAdmissionAndExternalAuthority(t *testing.T) {
 	if err != nil || !admission.HasRule || admission.RuleDigest == "" || admission.EvidenceExpiresAt == "" || admission.EngineCapabilityDigest == "" {
 		t.Fatalf("invalid rule admission=%+v err=%v", admission, err)
 	}
-	report, err := bundle.Evaluate("kyverno", kyvernoInput(t, "blocked"), packClock(t))
+	report, err := bundle.Evaluate("opa", vectorInput(t, "opa", externalFixtureRule, "blocked"), packClock(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,26 +177,42 @@ func TestExternalBundleDoesNotFallbackToEmbeddedRules(t *testing.T) {
 
 func TestExternalSelectedRuleDoesNotFallbackOrCrossProjects(t *testing.T) {
 	t.Parallel()
-	const kyvernoRuleID = "kyverno.reports-chunk-size-removed.1-13"
+	fixtureRule := externalFixtureRule
+	blocked := vectorInput(t, "opa", fixtureRule, "blocked")
 	bundle, err := ParseExternalBundle(externalFixture(t, []Entry{}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err := bundle.EvaluateRule("kyverno", kyvernoRuleID, kyvernoInput(t, "blocked"), packClock(t))
-	if err != nil || report.RequestedRuleID != kyvernoRuleID || report.SelectedRuleID != "" || len(report.Check.Claims) != 0 || ClaimExit(report) != 11 || !strings.Contains(report.NextAction, "no exact rule") {
+	report, err := bundle.EvaluateRule("opa", fixtureRule, blocked, packClock(t))
+	if err != nil || report.RequestedRuleID != fixtureRule || report.SelectedRuleID != "" || len(report.Check.Claims) != 0 || ClaimExit(report) != 11 || !strings.Contains(report.NextAction, "no exact rule") {
 		t.Fatalf("selected empty report=%+v err=%v", report, err)
 	}
-	if _, err := bundle.EvaluateRule("prometheus", kyvernoRuleID, kyvernoInput(t, "blocked"), packClock(t)); err == nil {
+	if _, err := bundle.EvaluateRule("prometheus", fixtureRule, blocked, packClock(t)); err == nil {
 		t.Fatal("cross-project external rule selection admitted")
 	}
 
-	bundle, err = ParseExternalBundle(externalFixture(t, []Entry{kyvernoEntry(t)}))
+	bundle, err = ParseExternalBundle(externalFixture(t, []Entry{externalFixtureEntry(t)}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err = bundle.EvaluateRule("kyverno", kyvernoRuleID, kyvernoInput(t, "blocked"), packClock(t))
-	if err != nil || report.RequestedRuleID != kyvernoRuleID || report.SelectedRuleID != kyvernoRuleID || len(report.Check.Claims) != 1 || report.Check.Claims[0].Status != "BLOCKED" || ClaimExit(report) != 10 {
+	report, err = bundle.EvaluateRule("opa", fixtureRule, blocked, packClock(t))
+	if err != nil || report.RequestedRuleID != fixtureRule || report.SelectedRuleID != fixtureRule || len(report.Check.Claims) != 1 || report.Check.Claims[0].Status != "BLOCKED" || ClaimExit(report) != 10 {
 		t.Fatalf("selected external report=%+v err=%v", report, err)
+	}
+}
+
+// A rule the embedded pack withdrew stays withdrawn in an external bundle:
+// supplying the pack entry does not reactivate it.
+func TestExternalBundleKeepsWithdrawnRuleWithdrawn(t *testing.T) {
+	t.Parallel()
+	const ruleID = "kyverno.reports-chunk-size-removed.1-13"
+	bundle, err := ParseExternalBundle(externalFixture(t, []Entry{kyvernoEntry(t)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := bundle.EvaluateRule("kyverno", ruleID, kyvernoInput(t, "blocked"), packClock(t))
+	if err != nil || report.SelectedRuleID != ruleID || len(report.Check.Claims) != 1 || report.Check.Claims[0].Status != "UNKNOWN" || report.Check.Claims[0].ReasonCode != "RULE_EVIDENCE_WITHDRAWN" || ClaimExit(report) != 11 {
+		t.Fatalf("withdrawn selected report=%+v err=%v", report, err)
 	}
 }
 
@@ -311,7 +343,7 @@ func TestExternalBundleEvidenceStatesRemainScoped(t *testing.T) {
 		{"expired", nil, nil, "RULE_EVIDENCE_STALE"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			entry := kyvernoEntry(t)
+			entry := externalFixtureEntry(t)
 			if test.name == "expired" {
 				// The lease end is set in memory to one second before the
 				// clock, so the premise does not depend on the real dates.
@@ -328,7 +360,7 @@ func TestExternalBundleEvidenceStatesRemainScoped(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			report, err := bundle.EvaluateRule("kyverno", "kyverno.reports-chunk-size-removed.1-13", kyvernoInput(t, "blocked"), packClock(t))
+			report, err := bundle.EvaluateRule("opa", externalFixtureRule, vectorInput(t, "opa", externalFixtureRule, "blocked"), packClock(t))
 			if err != nil || report.SelectedRuleID == "" || len(report.Check.Claims) != 1 || report.Check.Claims[0].Status != "UNKNOWN" || report.Check.Claims[0].ReasonCode != test.reason {
 				t.Fatalf("evidence state=%+v err=%v", report.Check.Claims, err)
 			}

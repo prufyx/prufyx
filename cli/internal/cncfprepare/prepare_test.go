@@ -72,11 +72,11 @@ func TestPrepareKyvernoScopedFeedsScopedRule(t *testing.T) {
 		wantStatus    string
 		wantValue     bool
 	}{
-		{"zero args absence", []string{"reports-controller"}, nil, "PASS", false},
-		{"one dash attached", []string{"reports-controller", "-reportsChunkSize=1"}, nil, "BLOCKED", true},
-		{"two dash attached", []string{"reports-controller", "--reportsChunkSize=0x10"}, nil, "BLOCKED", true},
-		{"one dash following", []string{"reports-controller", "-reportsChunkSize", "-1"}, nil, "BLOCKED", true},
-		{"two dash following repeated", []string{"reports-controller"}, []string{"--reportsChunkSize", "1", "-reportsChunkSize=2"}, "BLOCKED", true},
+		{"zero args absence", []string{"reports-controller"}, nil, "UNKNOWN", false},
+		{"one dash attached", []string{"reports-controller", "-reportsChunkSize=1"}, nil, "UNKNOWN", true},
+		{"two dash attached", []string{"reports-controller", "--reportsChunkSize=0x10"}, nil, "UNKNOWN", true},
+		{"one dash following", []string{"reports-controller", "-reportsChunkSize", "-1"}, nil, "UNKNOWN", true},
+		{"two dash following repeated", []string{"reports-controller"}, []string{"--reportsChunkSize", "1", "-reportsChunkSize=2"}, "UNKNOWN", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -73,7 +73,7 @@ func embeddedNote(t *testing.T, now string) string {
 // the exit code is the verdict's either way.
 func TestKnowledgeAgeCheckCNCFEmbedded(t *testing.T) {
 	t.Parallel()
-	input := writeCNCFFile(t, "input.json", []byte(kyvernoInputTrue), 0o600)
+	input := writeCNCFFile(t, "input.json", []byte(opaInputBlocked), 0o600)
 	end := embeddedEnd(t)
 	instants := []string{
 		"2026-10-04T00:00:00Z",
@@ -86,9 +86,9 @@ func TestKnowledgeAgeCheckCNCFEmbedded(t *testing.T) {
 	}
 	for _, now := range instants {
 		for _, format := range []string{"human", "json"} {
-			code, stdout, stderr := runCNCFCLIRaw(t, "check", "cncf", "--project", "kyverno", "--input", input, "--now", now, "--format", format)
-			// The command floors --now to the newest review of the kyverno rules (floorNowArgs), so the note is the one at that clock.
-			if want := embeddedNote(t, testclock.FloorTextFor("kyverno", now)); stderr != want {
+			code, stdout, stderr := runCNCFCLIRaw(t, "check", "cncf", "--project", "opa", "--input", input, "--now", now, "--format", format)
+			// The command floors --now to the newest review of the opa rules (floorNowArgs), so the note is the one at that clock.
+			if want := embeddedNote(t, testclock.FloorTextFor("opa", now)); stderr != want {
 				t.Errorf("%s %s: stderr %q, want %q", now, format, stderr, want)
 			}
 			if code != ExitOK && code != ExitBlocked && code != ExitUnknown {
@@ -100,8 +100,8 @@ func TestKnowledgeAgeCheckCNCFEmbedded(t *testing.T) {
 		}
 	}
 	// The note is the same wording on every run.
-	_, _, first := runCNCFCLIRaw(t, "check", "cncf", "--project", "kyverno", "--input", input, "--now", ageInside())
-	_, _, second := runCNCFCLIRaw(t, "check", "cncf", "--project", "kyverno", "--input", input, "--now", ageInside())
+	_, _, first := runCNCFCLIRaw(t, "check", "cncf", "--project", "opa", "--input", input, "--now", ageInside())
+	_, _, second := runCNCFCLIRaw(t, "check", "cncf", "--project", "opa", "--input", input, "--now", ageInside())
 	if first != second || !ageNoteLine.MatchString(first) || strings.Count(first, "\n") != 1 || len(first) > 256 {
 		t.Fatalf("%q %q", first, second)
 	}
@@ -115,13 +115,13 @@ func TestKnowledgeAgeCheckCNCFEmbedded(t *testing.T) {
 // the usual ones.
 func TestKnowledgeAgeCheckCNCFNoNoteWithoutEvaluation(t *testing.T) {
 	t.Parallel()
-	input := writeCNCFFile(t, "input.json", []byte(kyvernoInputTrue), 0o600)
+	input := writeCNCFFile(t, "input.json", []byte(opaInputBlocked), 0o600)
 	cases := [][]string{
-		{"check", "cncf", "--project", "kyverno", "--input", input, "--now", "2026-11-20T00:00:00"},
-		{"check", "cncf", "--project", "kyverno", "--input", input},
+		{"check", "cncf", "--project", "opa", "--input", input, "--now", "2026-11-20T00:00:00"},
+		{"check", "cncf", "--project", "opa", "--input", input},
 		{"check", "cncf", "--project", "no-such-project", "--input", input, "--now", ageInside()},
 		{"check", "cncf", "--help"},
-		{"check", "cncf", "--project", "kyverno", "--input", input, "--now", ageInside(), "--help"},
+		{"check", "cncf", "--project", "opa", "--input", input, "--now", ageInside(), "--help"},
 	}
 	for _, args := range cases {
 		_, _, stderr := runCNCFCLIRaw(t, args...)
@@ -142,7 +142,7 @@ func TestKnowledgeAgeCheckCNCFStore(t *testing.T) {
 	t.Parallel()
 	fixture := makeExternalCLIFixture(t)
 	importExternalCLIRevision2(t, &fixture)
-	input := writeCNCFFile(t, "active-input.json", []byte(kyvernoInputTrue), 0o600)
+	input := writeCNCFFile(t, "active-input.json", []byte(opaInputBlocked), 0o600)
 	args := externalCLIArgs(fixture, input, "2", fixture.manifest.Revisions[1].BundleDigest, fixture.receipt2.TrustReceiptDigest)
 	code, stdout, stderr := runCNCFCLIRaw(t, append(args, "--format", "json")...)
 	pattern := regexp.MustCompile(`^prufyx: note: 1 knowledge rule expires within 30 days, the earliest on \d{4}-\d\d-\d\d \(in (less than a day|1 day)\)\. Run ` + "`prufyx db update`" + ` to fetch newer knowledge, or build from newer source before they expire\.\n$`)
@@ -252,10 +252,10 @@ func TestKnowledgeAgeBatchStore(t *testing.T) {
 	fixture := makeExternalCLIFixture(t)
 	importExternalCLIRevision2(t, &fixture)
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "input.json"), []byte(kyvernoInputTrue), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "input.json"), []byte(opaInputBlocked), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	plan := `{"schema":"prufyx.io/batch-check-plan/v1alpha1","authority":"OPERATOR_DECLARED_LOCAL_CANONICAL_INPUTS","knowledge":{"mode":"external_cncf_embedded_community","cncf":"external_signed_local","communityProject":"embedded"},"items":[{"id":"a","kind":"cncf","project":"kyverno","from":"1.12.5","to":"1.13.0","inputPath":"input.json"}]}`
+	plan := `{"schema":"prufyx.io/batch-check-plan/v1alpha1","authority":"OPERATOR_DECLARED_LOCAL_CANONICAL_INPUTS","knowledge":{"mode":"external_cncf_embedded_community","cncf":"external_signed_local","communityProject":"embedded"},"items":[{"id":"a","kind":"cncf","project":"opa","from":"1.15.2","to":"1.20.2","inputPath":"input.json"}]}`
 	planPath := filepath.Join(root, "plan.json")
 	if err := os.WriteFile(planPath, []byte(plan), 0o600); err != nil {
 		t.Fatal(err)

@@ -200,6 +200,10 @@ func TestEmbeddedPackBaseline(t *testing.T) {
 			// in force at the evaluation time as well, move thirteen pairs from
 			// G to B; three of them count in C3.
 			want.B, want.G, want.C3 = want.B+13, want.G-13, want.C3+3
+			// The seven Kyverno rules are withdrawn (source floor): Kyverno has no
+			// active rule left, so one pair leaves B for G, one leaves S for G and
+			// Kyverno no longer counts in C1.
+			want.B, want.S, want.G, want.C1 = want.B-1, want.S-1, want.G+2, want.C1-1
 			if now.Before(newest) {
 				now = newest
 			}

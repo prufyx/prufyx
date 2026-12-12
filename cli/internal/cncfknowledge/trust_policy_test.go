@@ -14,7 +14,7 @@ import (
 func TestExternalKnowledgeAppliesTrustPolicy(t *testing.T) {
 	state := makeFixture(t)
 	importSecond(t, &state)
-	req := request(state, "2", state.manifest.Revisions[1].BundleDigest, state.receipt2.TrustReceiptDigest, []byte(kyvernoInputTrue))
+	req := request(state, "2", state.manifest.Revisions[1].BundleDigest, state.receipt2.TrustReceiptDigest, []byte(opaInputBlocked))
 	policy, err := cncfcheck.ParseTrustPolicy("mechanical")
 	if err != nil {
 		t.Fatal(err)

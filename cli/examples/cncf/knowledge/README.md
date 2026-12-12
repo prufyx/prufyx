@@ -17,7 +17,7 @@ scenario, package generation, parsing, and assertions are implemented in Go.
 It makes no network call and does not require Python, jq, awk, or a shell data
 processor.
 
-The input is a private `0600` minimized Kyverno declaration for the exact `1.12.5` to `1.13.0` transition. This synthetic scenario explicitly declares the official-upstream `reports_controller` surface and `component.kyverno.reports_chunk_size_flag_present=true`; these are fixture facts, not inferred facts for arbitrary Kyverno users. Revision 1 is an empty external pack and therefore returns `UNKNOWN` with exit `11`. Revision 2 contains the synthetic Kyverno rule and returns `BLOCKED` with exit `10`. Missing or unsupported applicability facts remain `UNKNOWN`.
+The input is a private `0600` minimized OPA declaration for the exact `1.15.2` to `1.20.2` transition. This synthetic scenario explicitly declares that v0 consumers remain, that no module imports `rego.v1`, and that the producer runs without `--v0-compatible` (`component.opa.producer_v0_compatible=false`); these are fixture facts, not inferred facts for arbitrary OPA users. Revision 1 is an empty external pack and therefore returns `UNKNOWN` with exit `11`. Revision 2 contains the synthetic OPA rule and returns `BLOCKED` with exit `10`. Missing or unsupported applicability facts remain `UNKNOWN`.
 
 The runner then replays the exact revision 1 JSON report after revision 2 is selected. Replay supplies the original input digest, revision, bundle digest, trust receipt digest, and report path; it must return a historical `MATCH` with exit `11`. Current external checks omit `--now` and use the verifier clock.
 
