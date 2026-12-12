@@ -1,0 +1,17 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "aerospike-kubernetes-operator",
+    "catalog": "community",
+    "name": "aerospike-kubernetes-operator",
+    "repo": "github.com/aerospike/aerospike-kubernetes-operator",
+    "component": "pkg:github/aerospike/aerospike-kubernetes-operator",
+    "factProject": "aerospike_kubernetes_operator",
+    "tagPrefixes": ["", "v"],
+    "minFrom": "4.2",
+    "paths": [
+      {"path": "config/crd/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
+    ],
+    "exclude": []
+  }
+}
