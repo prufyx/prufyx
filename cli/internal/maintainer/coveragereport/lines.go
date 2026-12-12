@@ -246,6 +246,10 @@ var tagSpecs = map[string]tagSpec{
 	// vX.Y.Z tag, and addon-resizer-, vertical-pod-autoscaler- and chart tags
 	// belong to other components.
 	"cluster-autoscaler": {prefixes: []string{"cluster-autoscaler-"}},
+	// kubeflow/manifests has vX.Y.Z release tags and also bare calendar tags
+	// (26.03.1, 26.10.0) that are not release lines of this project: only the
+	// v-prefixed tags count, other prefixes (gcp/v1.2.1) and bare ones do not.
+	"kubeflow": {prefixes: []string{"v"}},
 	// linkerd2 publishes stable-X.Y.Z (older lines), version-X.Y.Z and, for
 	// 2.15 and later, only the two-part version-X.Y.
 	"linkerd": {prefixes: []string{"stable-", "version-"}, twoPart: []string{"version-"}},

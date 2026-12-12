@@ -36,6 +36,15 @@ func TestLineOfTagPrefixGrammars(t *testing.T) {
 		{"autoscaler four part", "cluster-autoscaler", "cluster-autoscaler-1.31.0.1", ""},
 		{"autoscaler empty version", "cluster-autoscaler", "cluster-autoscaler-", ""},
 		{"autoscaler v after prefix", "cluster-autoscaler", "cluster-autoscaler-v1.31.0", ""},
+		// kubeflow: only v-prefixed X.Y.Z; bare calendar tags are no line.
+		{"kubeflow v final", "kubeflow", "v1.9.0", "1.9"},
+		{"kubeflow v patch", "kubeflow", "refs/tags/v1.10.1^{}", "1.10"},
+		{"kubeflow rc", "kubeflow", "v1.0-rc", ""},
+		{"kubeflow rc full", "kubeflow", "v1.9.0-rc.1", ""},
+		{"kubeflow sub-path", "kubeflow", "gcp/v1.2.1", ""},
+		{"kubeflow calver", "kubeflow", "26.03.1", ""},
+		{"kubeflow calver 26.10", "kubeflow", "26.10.0", ""},
+		{"kubeflow bare semver", "kubeflow", "1.9.0", ""},
 		// The same tags read for another project are not lines (unknown prefix
 		// is ignored, the plain reading does not know the prefix).
 		{"other project ignores prefix", "argo-cd", "cluster-autoscaler-1.31.2", ""},
@@ -162,6 +171,13 @@ func TestLinesFromTagsMonorepoListing(t *testing.T) {
 	if strings.Join(ca.Lines, ",") != "1.30,1.31" || strings.Join(ca.Releases["1.30"], ",") != "1.30.0,1.30.3" || strings.Join(ca.Releases["1.31"], ",") != "1.31.0" {
 		t.Errorf("cluster-autoscaler = %+v", ca)
 	}
+	kf, err := LinesFromTags(map[string][]byte{"kubeflow": []byte("a\trefs/tags/v1.9.0\na\trefs/tags/v1.0-rc\na\trefs/tags/gcp/v1.2.1\na\trefs/tags/26.03.1\na\trefs/tags/26.10.0\n")}, nil, "2026-12-11")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(kf.Projects["kubeflow"].Lines, ","); got != "1.9" {
+		t.Errorf("kubeflow lines = %q, want 1.9", got)
+	}
 	lk := f.Projects["linkerd"]
 	if strings.Join(lk.Lines, ",") != "2.14,2.15,2.16" || lk.Releases != nil {
 		t.Errorf("linkerd = %+v", lk)
@@ -240,6 +256,13 @@ func TestExistingProjectsUnchanged(t *testing.T) {
 				// The one deliberate change: the opted-in two-part line.
 				if !gok || got != strings.TrimPrefix(tag, "version-") {
 					t.Errorf("linkerd %q = %q %v", tag, got, gok)
+				}
+				continue
+			}
+			if slug == "kubeflow" && wok && !strings.HasPrefix(strings.TrimPrefix(tag, "refs/tags/"), "v") {
+				// The other deliberate change: a bare tag is no longer a line.
+				if gok {
+					t.Errorf("kubeflow read bare tag %q", tag)
 				}
 				continue
 			}
