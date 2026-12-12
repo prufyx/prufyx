@@ -4,6 +4,7 @@ package cncfcheck
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -128,5 +129,55 @@ func TestKubernetesWindowClaimCannotLiftAnExitToZero(t *testing.T) {
 	}
 	if ClaimExit(report) == 0 {
 		t.Fatal("exit 0")
+	}
+}
+
+// A window claim beside a decided claim never lifts the exit and never lowers
+// a blocker. The engine cannot put a window rule and another rule in one
+// document, so the mixed report is the sealed report of the other rule with the
+// window answer claim added: its integrity is then broken, which ClaimExit
+// reads as a failure (3), never as 0. The controls show the same two reports
+// alone exit 0 and 10, so the pins prove something.
+func TestKubernetesWindowClaimBesideADecidedClaimNeverExitsZero(t *testing.T) {
+	raw, err := os.ReadFile("../../examples/cncf/tekton-input.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	passed, err := Check("tekton", raw, reviewClock(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exit := ClaimExit(passed); exit != 0 {
+		t.Fatalf("control: the plain report must exit 0, got %d", exit)
+	}
+	var blocked Report
+	for _, vector := range reviewedVectors(t) {
+		if vector.RuleID != "tekton.metrics-protocol-prometheus.1-10" {
+			continue
+		}
+		for _, scenario := range vector.Cases {
+			if scenario.Name == "old-key-only-blocked" {
+				if blocked, err = Check("tekton", scenario.Input, reviewClock(t)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	if exit := ClaimExit(blocked); exit != 10 {
+		t.Fatalf("control: the blocked report must exit 10, got %d", exit)
+	}
+	window := windowTestReport(t, constraintengine.WindowKindSupported, "1.28.4", "1.30.0")
+	mix := func(base Report) Report {
+		out := base
+		out.Check.Claims = append(append([]constraintengine.Claim(nil), base.Check.Claims...), window.Check.Claims...)
+		return out
+	}
+	if exit := ClaimExit(mix(passed)); exit == 0 {
+		t.Fatalf("a decided PASS plus a window claim must not exit 0, got %d", exit)
+	}
+	if exit := ClaimExit(mix(blocked)); exit == 0 {
+		t.Fatalf("a blocker plus a window claim must not exit 0, got %d", exit)
+	} else {
+		t.Logf("blocker plus window claim exits %d (the blocker alone exits 10)", exit)
 	}
 }
