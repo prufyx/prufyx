@@ -611,6 +611,9 @@ func (v *CitationVerifier) reachable(ctx context.Context, owner, repo, sha strin
 
 type fileFacts struct {
 	digest string
+	// body is the file as fetched, kept for the byte comparison of a window
+	// quote.
+	body []byte
 	// lines is the strict line count; slots is lineSlots.
 	lines, slots int
 }
@@ -632,7 +635,7 @@ func (v *CitationVerifier) contentAt(ctx context.Context, rawURL string) (fileFa
 			f.err = err
 			return
 		}
-		f.facts = fileFacts{digest: digestOf(body), lines: countLines(body), slots: lineSlots(body)}
+		f.facts = fileFacts{digest: digestOf(body), body: body, lines: countLines(body), slots: lineSlots(body)}
 	})
 	return f.facts, f.err
 }
@@ -650,6 +653,8 @@ func lineSlots(content []byte) int {
 type citationTask struct {
 	ruleID string
 	source constraintengine.SourceEvidence
+	// window is set for a source of a Kubernetes window item.
+	window *WindowCitation
 }
 
 // CitationItem is one source-bearing record: a rule, a path policy, a line
@@ -659,6 +664,9 @@ type CitationItem struct {
 	Record  bool
 	ID      string
 	Sources []constraintengine.SourceEvidence
+	// Window is set on the item of a Kubernetes window rule (see
+	// citeverify_window.go): its quotes are then compared with the cited file.
+	Window *WindowCitation
 }
 
 // Verify checks every source of every rule. rules are the raw "rule"
@@ -712,7 +720,10 @@ func (v *CitationVerifier) VerifyItems(ctx context.Context, items []CitationItem
 			noSources = append(noSources, CitationFinding{RuleID: item.ID, Check: CheckCitationNoSources, Message: "the item cites no source; an item without a source is not a pass"})
 		}
 		for _, source := range item.Sources {
-			tasks = append(tasks, citationTask{ruleID: item.ID, source: source})
+			tasks = append(tasks, citationTask{ruleID: item.ID, source: source, window: item.Window})
+		}
+		if item.Window != nil {
+			noSources = append(noSources, item.Window.itemFindings(item.ID, item.Sources)...)
 		}
 	}
 	report.SourcesChecked = len(tasks)
@@ -831,6 +842,9 @@ func (v *CitationVerifier) verifySource(ctx context.Context, task citationTask) 
 		finding := fail(CheckCitationDigest, "contentDigest is %s but the whole-file sha256 of %s at commit %s is %s", source.ContentDigest, rawURL, revision, digest)
 		finding.ActualDigest = digest
 		findings = append(findings, finding)
+	}
+	if task.window != nil {
+		findings = append(findings, task.window.sourceFindings(task.ruleID, source, rawURL, facts.body)...)
 	}
 	if v.CheckSpans {
 		// Strict: endLine <= the line count, no tolerance.
