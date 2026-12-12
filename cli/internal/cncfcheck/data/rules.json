@@ -50958,12 +50958,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.volcano",
-          "version": "2.7.0",
-          "codeDigest": "sha256:bcbdc5d3a10f554096327d0229664080c2e4c85c5401ba79aeef7a573b6c795d"
+          "version": "2.18.0",
+          "codeDigest": "sha256:fb34397f67b96521acfbce18a0810d58396f5754cab1887be587ed482eff18ff"
         },
-        "derivedAt": "2026-10-30T23:59:17Z",
-        "reviewedAt": "2026-10-30T23:59:17Z",
-        "validUntil": "2027-01-28T23:59:17Z",
+        "derivedAt": "2026-12-12T17:40:00Z",
+        "reviewedAt": "2026-12-12T17:40:00Z",
+        "validUntil": "2027-03-12T17:40:00Z",
         "sources": [
           {
             "id": "crds-1-10-0",
@@ -51032,12 +51032,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.volcano",
-          "version": "2.7.0",
-          "codeDigest": "sha256:bcbdc5d3a10f554096327d0229664080c2e4c85c5401ba79aeef7a573b6c795d"
+          "version": "2.18.0",
+          "codeDigest": "sha256:fb34397f67b96521acfbce18a0810d58396f5754cab1887be587ed482eff18ff"
         },
-        "derivedAt": "2026-10-30T23:59:17Z",
-        "reviewedAt": "2026-10-30T23:59:17Z",
-        "validUntil": "2027-01-28T23:59:17Z",
+        "derivedAt": "2026-12-12T17:40:00Z",
+        "reviewedAt": "2026-12-12T17:40:00Z",
+        "validUntil": "2027-03-12T17:40:00Z",
         "sources": [
           {
             "id": "crds-1-11-0",
@@ -51118,12 +51118,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.volcano",
-          "version": "2.7.0",
-          "codeDigest": "sha256:bcbdc5d3a10f554096327d0229664080c2e4c85c5401ba79aeef7a573b6c795d"
+          "version": "2.18.0",
+          "codeDigest": "sha256:fb34397f67b96521acfbce18a0810d58396f5754cab1887be587ed482eff18ff"
         },
-        "derivedAt": "2026-10-30T23:59:17Z",
-        "reviewedAt": "2026-10-30T23:59:17Z",
-        "validUntil": "2027-01-28T23:59:17Z",
+        "derivedAt": "2026-12-12T17:40:00Z",
+        "reviewedAt": "2026-12-12T17:40:00Z",
+        "validUntil": "2027-03-12T17:40:00Z",
         "sources": [
           {
             "id": "crds-1-12-0",
@@ -51205,6 +51205,10 @@
           {
             "version": "1.14.6",
             "commit": "55da8dc0c54b1e4a01a74ee413f7fb4150e5e552"
+          },
+          {
+            "version": "1.14.7",
+            "commit": "0289adaabfc22b9e9f5dc0ba1890f02f6ad12f3d"
           }
         ]
       },
@@ -51212,12 +51216,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.volcano",
-          "version": "2.7.0",
-          "codeDigest": "sha256:bcbdc5d3a10f554096327d0229664080c2e4c85c5401ba79aeef7a573b6c795d"
+          "version": "2.18.0",
+          "codeDigest": "sha256:fb34397f67b96521acfbce18a0810d58396f5754cab1887be587ed482eff18ff"
         },
-        "derivedAt": "2026-10-30T23:59:17Z",
-        "reviewedAt": "2026-10-30T23:59:17Z",
-        "validUntil": "2027-01-28T23:59:17Z",
+        "derivedAt": "2026-12-12T17:40:00Z",
+        "reviewedAt": "2026-12-12T17:40:00Z",
+        "validUntil": "2027-03-12T17:40:00Z",
         "sources": [
           {
             "id": "crds-1-13-0",
@@ -51273,6 +51277,10 @@
           {
             "version": "1.14.6",
             "commit": "55da8dc0c54b1e4a01a74ee413f7fb4150e5e552"
+          },
+          {
+            "version": "1.14.7",
+            "commit": "0289adaabfc22b9e9f5dc0ba1890f02f6ad12f3d"
           }
         ],
         "to": [
@@ -51291,6 +51299,10 @@
           {
             "version": "1.15.3",
             "commit": "d2dd7024f4af3070f9d99d68a78973893908a743"
+          },
+          {
+            "version": "1.15.4",
+            "commit": "6d6b4b47dcf0f14650944a470d865cf479909c9f"
           }
         ]
       },
@@ -51298,12 +51310,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.volcano",
-          "version": "2.7.0",
-          "codeDigest": "sha256:bcbdc5d3a10f554096327d0229664080c2e4c85c5401ba79aeef7a573b6c795d"
+          "version": "2.18.0",
+          "codeDigest": "sha256:fb34397f67b96521acfbce18a0810d58396f5754cab1887be587ed482eff18ff"
         },
-        "derivedAt": "2026-10-30T23:59:17Z",
-        "reviewedAt": "2026-10-30T23:59:17Z",
-        "validUntil": "2027-01-28T23:59:17Z",
+        "derivedAt": "2026-12-12T17:40:00Z",
+        "reviewedAt": "2026-12-12T17:40:00Z",
+        "validUntil": "2027-03-12T17:40:00Z",
         "sources": [
           {
             "id": "crds-1-14-0",
