@@ -116,7 +116,7 @@ func TestClaimsPinsRefused(t *testing.T) {
 			return strings.Replace(s, `"sha256":"sha256:`, `"SHA256":"sha256:`, 1)
 		},
 		"pin tag not in exact case": func(s string) string {
-			return strings.Replace(s, `"tag":`, `"Tag":`, 1)
+			return strings.Replace(s, `"manifestPins":[{"tag":`, `"manifestPins":[{"Tag":`, 1)
 		},
 		"repeated evidence member": func(s string) string {
 			return strings.Replace(s, `"evidence":`, `"evidence":{"manifestPins":[]},"evidence":`, 1)
@@ -325,12 +325,11 @@ func TestPairWithPinMismatchTouchesNoCluster(t *testing.T) {
 	}
 	// The claims decided on it are errors with the reason, never confirmed.
 	runs := crdRuns(res)
-	out := Evaluate(claims, runs, Provenance{}, time.Unix(0, 0))
-	for _, c := range out.Claims {
-		if c.Kind == KindCRDRemoval || c.Kind == KindCRDVersion {
-			if c.Outcome != OutcomeError || c.Reason != ReasonManifestPinMismatch {
-				t.Errorf("%s: %s %s", c.ID, c.Outcome, c.Reason)
-			}
+	ev := newEvaluator(runs, Provenance{}, &Results{}, claims.Claims, time.Unix(0, 0))
+	for _, cl := range claims.Claims {
+		c := ev.evaluate(cl)
+		if c.Outcome != OutcomeError || c.Reason != ReasonManifestPinMismatch {
+			t.Errorf("%s: %s %s", c.ID, c.Outcome, c.Reason)
 		}
 	}
 }
