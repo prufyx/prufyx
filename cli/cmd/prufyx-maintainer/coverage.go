@@ -51,8 +51,10 @@ func runCoverage(args []string, stdout, stderr io.Writer) error {
 		return runCoveragePreview(args[1:], stdout)
 	case "lines-from-tags":
 		return runCoverageLinesFromTags(args[1:], stdout)
+	case "scorecard":
+		return runCoverageScorecard(args[1:], stdout)
 	}
-	return &commandError{code: 2, message: "usage: prufyx-maintainer coverage <report|readme|preview|lines-from-tags> [options]"}
+	return &commandError{code: 2, message: "usage: prufyx-maintainer coverage <report|readme|preview|lines-from-tags|scorecard> [options]"}
 }
 
 // runCoverageReadme regenerates the coverage block of README.md from the
