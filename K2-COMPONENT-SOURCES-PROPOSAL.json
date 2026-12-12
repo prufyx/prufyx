@@ -1,0 +1,15 @@
+{
+  "proposalFor": "cli/internal/kubernetesknowledge/data/component-sources.json",
+  "note": "Not a shipped file. The member document is the exact content proposed for the gate file (schema prufyx.io/component-sources/v1, which has no kind member); evidence records the kind and the pinned file that justify each entry. A change of the gate file needs the owner gatePaths approval.",
+  "document": {
+    "schema": "prufyx.io/component-sources/v1",
+    "entries": [
+      {"component": "pkg:github/cert-manager/cert-manager", "repositories": ["cert-manager/website"]},
+      {"component": "pkg:github/helm/helm", "repositories": ["helm/helm-www"]}
+    ]
+  },
+  "evidence": [
+    {"component": "pkg:github/cert-manager/cert-manager", "repository": "cert-manager/website", "kind": "docs", "commit": "e68d2915a7c609409ca95067c1009d653b200f1f", "path": "content/docs/releases/README.md", "sha256": "2d1aa5f5dd48b1baadc10dd7381d9ce6f2848567f21069109b37bda5f417bf9e"},
+    {"component": "pkg:github/helm/helm", "repository": "helm/helm-www", "kind": "docs", "commit": "77444a841fb7f4bb308789a276effb788bab1f60", "path": "docs/topics/version_skew.mdx", "sha256": "210e59a7acd5bfcb3490c4e75221f08815a9ee7d892c0506bb81876580565d52"}
+  ]
+}
