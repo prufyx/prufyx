@@ -30785,12 +30785,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.keda",
-          "version": "2.5.0",
-          "codeDigest": "sha256:c4260fe5bcfab5faa7ffc6003ba859197c0d75ab5aaa340ea635cff70ea9472e"
+          "version": "2.18.0",
+          "codeDigest": "sha256:40a1e8a2cab3feb26dd3bedd43f81eac10dd5945ca5b4014c9f653078ba2b90f"
         },
-        "derivedAt": "2026-10-17T13:08:58Z",
-        "reviewedAt": "2026-10-17T13:08:58Z",
-        "validUntil": "2027-01-15T13:08:58Z",
+        "derivedAt": "2026-12-12T17:40:00Z",
+        "reviewedAt": "2026-12-12T17:40:00Z",
+        "validUntil": "2027-03-12T17:40:00Z",
         "sources": [
           {
             "id": "crds-2-16-0",
@@ -30859,12 +30859,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.keda",
-          "version": "2.5.0",
-          "codeDigest": "sha256:c4260fe5bcfab5faa7ffc6003ba859197c0d75ab5aaa340ea635cff70ea9472e"
+          "version": "2.18.0",
+          "codeDigest": "sha256:40a1e8a2cab3feb26dd3bedd43f81eac10dd5945ca5b4014c9f653078ba2b90f"
         },
-        "derivedAt": "2026-10-17T13:08:58Z",
-        "reviewedAt": "2026-10-17T13:08:58Z",
-        "validUntil": "2027-01-15T13:08:58Z",
+        "derivedAt": "2026-12-12T17:40:00Z",
+        "reviewedAt": "2026-12-12T17:40:00Z",
+        "validUntil": "2027-03-12T17:40:00Z",
         "sources": [
           {
             "id": "crds-2-17-0",
@@ -30921,12 +30921,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.keda",
-          "version": "2.5.0",
-          "codeDigest": "sha256:c4260fe5bcfab5faa7ffc6003ba859197c0d75ab5aaa340ea635cff70ea9472e"
+          "version": "2.18.0",
+          "codeDigest": "sha256:40a1e8a2cab3feb26dd3bedd43f81eac10dd5945ca5b4014c9f653078ba2b90f"
         },
-        "derivedAt": "2026-10-17T13:08:58Z",
-        "reviewedAt": "2026-10-17T13:08:58Z",
-        "validUntil": "2027-01-15T13:08:58Z",
+        "derivedAt": "2026-12-12T17:40:00Z",
+        "reviewedAt": "2026-12-12T17:40:00Z",
+        "validUntil": "2027-03-12T17:40:00Z",
         "sources": [
           {
             "id": "crds-2-18-0",
@@ -30979,12 +30979,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.keda",
-          "version": "2.5.0",
-          "codeDigest": "sha256:c4260fe5bcfab5faa7ffc6003ba859197c0d75ab5aaa340ea635cff70ea9472e"
+          "version": "2.18.0",
+          "codeDigest": "sha256:40a1e8a2cab3feb26dd3bedd43f81eac10dd5945ca5b4014c9f653078ba2b90f"
         },
-        "derivedAt": "2026-10-17T13:08:58Z",
-        "reviewedAt": "2026-10-17T13:08:58Z",
-        "validUntil": "2027-01-15T13:08:58Z",
+        "derivedAt": "2026-12-12T17:40:00Z",
+        "reviewedAt": "2026-12-12T17:40:00Z",
+        "validUntil": "2027-03-12T17:40:00Z",
         "sources": [
           {
             "id": "crds-2-19-0",
@@ -31030,6 +31030,10 @@
           {
             "version": "2.21.0",
             "commit": "626ded5d783108bedf647e20bbc83f8e458e02e4"
+          },
+          {
+            "version": "2.21.1",
+            "commit": "43b5dfcd7a0a8a08e328b65667464986f60ee12c"
           }
         ]
       },
@@ -31037,12 +31041,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.keda",
-          "version": "2.5.0",
-          "codeDigest": "sha256:c4260fe5bcfab5faa7ffc6003ba859197c0d75ab5aaa340ea635cff70ea9472e"
+          "version": "2.18.0",
+          "codeDigest": "sha256:40a1e8a2cab3feb26dd3bedd43f81eac10dd5945ca5b4014c9f653078ba2b90f"
         },
-        "derivedAt": "2026-10-17T13:08:58Z",
-        "reviewedAt": "2026-10-17T13:08:58Z",
-        "validUntil": "2027-01-15T13:08:58Z",
+        "derivedAt": "2026-12-12T17:40:00Z",
+        "reviewedAt": "2026-12-12T17:40:00Z",
+        "validUntil": "2027-03-12T17:40:00Z",
         "sources": [
           {
             "id": "crds-2-20-0",
