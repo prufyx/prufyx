@@ -332,6 +332,31 @@ func mariaDBCanaryTarget(t *testing.T) []byte {
 	return raw
 }
 
+// mariaDBCanaryExpiry returns the canary rule own evidence validUntil, so the
+// expectations follow the renewed window instead of a frozen date.
+func mariaDBCanaryExpiry(t *testing.T) time.Time {
+	t.Helper()
+	var envelope struct {
+		Pack struct {
+			Entries []struct {
+				Rule struct {
+					Evidence struct {
+						ValidUntil string `json:"validUntil"`
+					} `json:"evidence"`
+				} `json:"rule"`
+			} `json:"entries"`
+		} `json:"pack"`
+	}
+	if err := json.Unmarshal(mariaDBCanaryTarget(t), &envelope); err != nil || len(envelope.Pack.Entries) != 1 {
+		t.Fatalf("canary envelope: %v", err)
+	}
+	expires, err := time.Parse(time.RFC3339, envelope.Pack.Entries[0].Rule.Evidence.ValidUntil)
+	if err != nil {
+		t.Fatalf("canary validUntil: %v", err)
+	}
+	return expires
+}
+
 func mariaDBTargets(t *testing.T, raw []byte, project string) map[string][]byte {
 	t.Helper()
 	b, err := cncfcheck.ParseExternalBundle(raw)
@@ -410,7 +435,7 @@ func TestMariaDBExternalSignedSelection(t *testing.T) {
 			code, out, stderr := runCNCFCLI(t, args...)
 			want := tc.want
 			// The semantic evidence window is frozen, not renewed by a test.
-			expires, _ := time.Parse(time.RFC3339, "2026-12-12T08:16:03Z")
+			expires := mariaDBCanaryExpiry(t)
 			if !now.Before(expires) {
 				want = ExitUnknown
 			}
@@ -614,7 +639,7 @@ func TestMariaDBExternalHumanBinding(t *testing.T) {
 	path := writeCNCFFile(t, "resource.json", []byte(mariadbOperatorTestResource), 0o600)
 	code, out, stderr := runCNCFCLI(t, "check", "project", "--project", "mariadb-operator", "--mariadb-resource", path, "--from", "26.3.0", "--to", "26.6.0", "--resource-complete", "--pre-operator-update", "--knowledge-db", store, "--verbose")
 	want := ExitOK
-	expires, _ := time.Parse(time.RFC3339, "2026-12-12T08:16:03Z")
+	expires := mariaDBCanaryExpiry(t)
 	if !time.Now().UTC().Before(expires) {
 		want = ExitUnknown
 	}
