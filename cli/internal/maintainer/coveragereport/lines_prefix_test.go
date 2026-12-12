@@ -4,6 +4,7 @@ package coveragereport
 
 import (
 	"fmt"
+	"os"
 	"reflect"
 	"regexp"
 	"strings"
@@ -150,6 +151,146 @@ func TestTargetPrefixHonoured(t *testing.T) {
 	}
 }
 
+// knative-v is a fixed target prefix: read strictly, v and bare tags are not
+// lines of such a target.
+func TestTargetKnativePrefixStrict(t *testing.T) {
+	saved := crdversions.Targets
+	t.Cleanup(func() { crdversions.Targets = saved })
+	crdversions.Targets = append(append([]crdversions.Target(nil), saved...),
+		crdversions.Target{Project: "demo-knative", TagPrefixes: []string{"knative-v"}})
+	for tag, want := range map[string]string{
+		"knative-v1.15.0":      "1.15",
+		"knative-v1.15.0-rc.1": "",
+		"knative-v1.15":        "",
+		"v1.15.0":              "",
+		"1.15.0":               "",
+		"knative-1.15.0":       "",
+	} {
+		got, ok := LineOfTag("demo-knative", tag)
+		if got != want || ok != (want != "") {
+			t.Errorf("%s = %q %v, want %q", tag, got, ok, want)
+		}
+	}
+	// Under the plain reading knative-v is not a prefix.
+	if _, ok := LineOfTag("argo-cd", "knative-v1.15.0"); ok {
+		t.Error("argo-cd read a knative-v tag")
+	}
+}
+
+// A target with a non-v prefix and a release scheme is malformed: the loader
+// refuses it and the line reading reads nothing for it, never a silent
+// fallback to either half.
+func TestPrefixWithReleaseSchemeRejected(t *testing.T) {
+	raw := mustReadFile(t, "../../extract/crdversions/target-kueue.json")
+	bad := strings.Replace(raw, `"tagPrefixes": ["v"],`, `"tagPrefixes": ["chart-"], "releaseScheme": "`+crdversions.SchemeCalverEdge+`",`, 1)
+	if bad == raw {
+		t.Fatal("mutation did not apply")
+	}
+	if _, err := crdversions.LoadTarget("target-kueue.json", []byte(bad)); err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
+		t.Fatalf("loader error = %v", err)
+	}
+	saved := crdversions.Targets
+	t.Cleanup(func() { crdversions.Targets = saved })
+	crdversions.Targets = append(append([]crdversions.Target(nil), saved...),
+		crdversions.Target{Project: "demo-both", TagPrefixes: []string{"chart-"}, ReleaseScheme: crdversions.SchemeCalverEdge})
+	for _, tag := range []string{"chart-1.2.3", "1.2.3", "v1.2.3", "26.1.1-edge"} {
+		if line, ok := LineOfTag("demo-both", tag); ok {
+			t.Errorf("malformed target read %s as %q", tag, line)
+		}
+	}
+}
+
+func mustReadFile(t *testing.T, path string) string {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+// cluster-autoscaler is read from prefixed tags now; the committed pin came
+// from bare tags and has gaps (0.5, 0.6, 1.0-1.3, then 1.12 on), so the next
+// re-pin from the real prefixed tags will list more lines. Rebuilding a
+// listing from the pin's own releases as cluster-autoscaler-<release> gives
+// the pin's lines and releases back.
+func TestClusterAutoscalerRebuiltFromPin(t *testing.T) {
+	canon, err := ParseLines(readCanonicalLines(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin, ok := canon.Projects["cluster-autoscaler"]
+	if !ok || len(pin.Lines) == 0 || len(pin.Releases) == 0 {
+		t.Fatalf("pin = %+v", pin)
+	}
+	var b strings.Builder
+	for _, list := range pin.Releases {
+		for _, v := range list {
+			fmt.Fprintf(&b, "aaaa\trefs/tags/cluster-autoscaler-%s\n", v)
+		}
+	}
+	fmt.Fprintf(&b, "aaaa\trefs/tags/addon-resizer-1.8.23\naaaa\trefs/tags/cluster-autoscaler-chart-9.46.6\n")
+	f, err := LinesFromTags(map[string][]byte{"cluster-autoscaler": []byte(b.String())}, nil, canon.CapturedOn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := f.Projects["cluster-autoscaler"]
+	if !reflect.DeepEqual(got.Lines, pin.Lines) || !reflect.DeepEqual(got.Releases, pin.Releases) {
+		t.Errorf("rebuilt lines %v releases %v differ from the pin", got.Lines, got.Releases)
+	}
+	// The pin's bare spellings are no longer read for this project.
+	var bare strings.Builder
+	for _, list := range pin.Releases {
+		for _, v := range list {
+			fmt.Fprintf(&bare, "aaaa\trefs/tags/%s\naaaa\trefs/tags/v%s\n", v, v)
+		}
+	}
+	f, err = LinesFromTags(map[string][]byte{"cluster-autoscaler": []byte(bare.String())}, nil, canon.CapturedOn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.Projects["cluster-autoscaler"].Lines); n != 0 {
+		t.Errorf("bare tags gave %d lines", n)
+	}
+}
+
+// DELIBERATE, one-time change: kubeflow follows kubeflow/manifests (the
+// platform release repository, v-prefixed tags). The committed kubeflow pin
+// has pipelines-era lines read from bare tags, so it is NOT reproduced from its
+// own bare spellings any more; the factory job rebaselines that pin once. This
+// test makes the exception explicit instead of exempting it silently.
+func TestKubeflowPinDeliberatelyNotReproducedFromBareTags(t *testing.T) {
+	canon, err := ParseLines(readCanonicalLines(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin, ok := canon.Projects["kubeflow"]
+	if !ok || len(pin.Lines) == 0 || len(pin.Releases) == 0 {
+		t.Fatalf("pin = %+v", pin)
+	}
+	var bare, vee strings.Builder
+	for _, list := range pin.Releases {
+		for _, v := range list {
+			fmt.Fprintf(&bare, "aaaa\trefs/tags/%s\n", v)
+			fmt.Fprintf(&vee, "aaaa\trefs/tags/v%s\n", v)
+		}
+	}
+	f, err := LinesFromTags(map[string][]byte{"kubeflow": []byte(bare.String())}, nil, canon.CapturedOn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.Projects["kubeflow"].Lines); n != 0 {
+		t.Errorf("the committed kubeflow pin is reproduced from bare tags (%d lines): the deliberate rebaseline no longer holds", n)
+	}
+	f, err = LinesFromTags(map[string][]byte{"kubeflow": []byte(vee.String())}, nil, canon.CapturedOn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(f.Projects["kubeflow"].Lines, pin.Lines) {
+		t.Errorf("v-prefixed spellings of the pin read %v, pin %v", f.Projects["kubeflow"].Lines, pin.Lines)
+	}
+}
+
 func TestLinesFromTagsMonorepoListing(t *testing.T) {
 	var b strings.Builder
 	for _, tag := range []string{
@@ -260,7 +401,9 @@ func TestExistingProjectsUnchanged(t *testing.T) {
 				continue
 			}
 			if slug == "kubeflow" && wok && !strings.HasPrefix(strings.TrimPrefix(tag, "refs/tags/"), "v") {
-				// The other deliberate change: a bare tag is no longer a line.
+				// Deliberate, asserted in
+				// TestKubeflowPinDeliberatelyNotReproducedFromBareTags:
+				// a bare tag is no longer a line of kubeflow.
 				if gok {
 					t.Errorf("kubeflow read bare tag %q", tag)
 				}

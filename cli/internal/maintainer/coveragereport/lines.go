@@ -272,6 +272,12 @@ func specOf(project string) (tagSpec, bool) {
 	if t, ok := crdversions.TargetFor(project); ok {
 		for _, p := range t.TagPrefixes {
 			if p != "" && p != "v" {
+				if t.ReleaseScheme != "" {
+					// A prefix and a release scheme together are a malformed
+					// target (the loader refuses it): read nothing rather
+					// than silently drop the scheme.
+					return tagSpec{}, true
+				}
 				return tagSpec{prefixes: append([]string(nil), t.TagPrefixes...)}, true
 			}
 		}
