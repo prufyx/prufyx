@@ -76,16 +76,16 @@ func TestShippedPackIsEmptyAndItsAttestationIsCurrent(t *testing.T) {
 		t.Fatal(err)
 	}
 	report, err := CheckPackFiles(raw)
-	if err != nil || report.Entries != 0 || len(report.Components) != 0 {
-		t.Fatalf("the shipped pack must be admitted and empty: %+v %v", report, err)
+	if err != nil || report.Entries == 0 || len(report.Components) == 0 {
+		t.Fatalf("the shipped pack must be admitted and hold its reviewed rows: %+v %v", report, err)
 	}
 	embedded, err := EmbeddedRulePack()
 	if err != nil || !bytes.Equal(embedded, raw) {
 		t.Fatalf("the embedded pack differs from the file: %v", err)
 	}
 	attestation, err := BuildAttestationFromFiles(raw)
-	if err != nil || attestation.RuleCount != 0 || len(attestation.Components) != 0 {
-		t.Fatalf("attestation of the empty pack: %+v %v", attestation, err)
+	if err != nil || attestation.RuleCount != report.Entries || len(attestation.Components) != len(report.Components) {
+		t.Fatalf("attestation of the shipped pack: %+v %v", attestation, err)
 	}
 	built, err := json.MarshalIndent(attestation, "", "  ")
 	if err != nil {

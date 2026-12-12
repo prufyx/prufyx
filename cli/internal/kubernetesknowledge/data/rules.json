@@ -3,5 +3,60 @@
   "revision": "kubernetes-window-rules-0.1",
   "policyId": "kubernetes-window-v1",
   "policyDigest": "sha256:1f014663475888e750ebd9c87461ea09905d1f893e15129b8f920faa4a93cb8a",
-  "entries": []
+  "entries": [
+    {
+      "project": "pkg:github/cert-manager/cert-manager",
+      "description": "cert-manager 1.20.x: upstream states support for Kubernetes 1.32 to 1.35 (supported releases table of the project docs)",
+      "rule": {
+        "id": "cert-manager-1-20-k8s-window",
+        "operator": "require_kubernetes_window",
+        "subject": {"component": "pkg:github/cert-manager/cert-manager", "line": "1.20", "patchFrom": "1.20.0"},
+        "window": {
+          "statementKind": "supported",
+          "kMin": "1.32",
+          "kMax": "1.35",
+          "quote": {"sourceId": "src-2-row", "lines": ["| [1.20][] | Mar 10, 2026 | Release of 1.22 | 1.32 → 1.35 / 4.19 → 4.21                      | 1.32 → 1.35                        |"]},
+          "headerQuote": {"sourceId": "src-1-header", "lines": ["| Release  | Release Date | End of Life     | [Supported Kubernetes / OpenShift Versions][s] | [Tested Kubernetes Versions][test] |"]}
+        },
+        "evidence": {
+          "state": "active",
+          "reviewedAt": "2026-12-12T20:04:00Z",
+          "validUntil": "2027-03-12T20:04:00Z",
+          "sources": [
+            {"id": "src-1-header", "url": "https://github.com/cert-manager/website/blob/e68d2915a7c609409ca95067c1009d653b200f1f/content/docs/releases/README.md", "revision": "e68d2915a7c609409ca95067c1009d653b200f1f", "contentDigest": "sha256:2d1aa5f5dd48b1baadc10dd7381d9ce6f2848567f21069109b37bda5f417bf9e", "startLine": 22, "endLine": 22},
+            {"id": "src-2-row", "url": "https://github.com/cert-manager/website/blob/e68d2915a7c609409ca95067c1009d653b200f1f/content/docs/releases/README.md", "revision": "e68d2915a7c609409ca95067c1009d653b200f1f", "contentDigest": "sha256:2d1aa5f5dd48b1baadc10dd7381d9ce6f2848567f21069109b37bda5f417bf9e", "startLine": 25, "endLine": 25}
+          ]
+        },
+        "reasonCode": "K_WINDOW_STATEMENT",
+        "nextAction": "see the upstream-stated Kubernetes window for this project line"
+      }
+    },
+    {
+      "project": "pkg:github/cert-manager/cert-manager",
+      "description": "cert-manager 1.21.x: upstream states support for Kubernetes 1.33 to 1.36 (supported releases table of the project docs)",
+      "rule": {
+        "id": "cert-manager-1-21-k8s-window",
+        "operator": "require_kubernetes_window",
+        "subject": {"component": "pkg:github/cert-manager/cert-manager", "line": "1.21", "patchFrom": "1.21.0"},
+        "window": {
+          "statementKind": "supported",
+          "kMin": "1.33",
+          "kMax": "1.36",
+          "quote": {"sourceId": "src-2-row", "lines": ["| [1.21][] | Jul 08, 2026 | Release of 1.23 | 1.33 → 1.36 / 4.20 → 4.22                      | 1.33 → 1.36                        |"]},
+          "headerQuote": {"sourceId": "src-1-header", "lines": ["| Release  | Release Date | End of Life     | [Supported Kubernetes / OpenShift Versions][s] | [Tested Kubernetes Versions][test] |"]}
+        },
+        "evidence": {
+          "state": "active",
+          "reviewedAt": "2026-12-12T20:04:00Z",
+          "validUntil": "2027-03-12T20:04:00Z",
+          "sources": [
+            {"id": "src-1-header", "url": "https://github.com/cert-manager/website/blob/e68d2915a7c609409ca95067c1009d653b200f1f/content/docs/releases/README.md", "revision": "e68d2915a7c609409ca95067c1009d653b200f1f", "contentDigest": "sha256:2d1aa5f5dd48b1baadc10dd7381d9ce6f2848567f21069109b37bda5f417bf9e", "startLine": 22, "endLine": 22},
+            {"id": "src-2-row", "url": "https://github.com/cert-manager/website/blob/e68d2915a7c609409ca95067c1009d653b200f1f/content/docs/releases/README.md", "revision": "e68d2915a7c609409ca95067c1009d653b200f1f", "contentDigest": "sha256:2d1aa5f5dd48b1baadc10dd7381d9ce6f2848567f21069109b37bda5f417bf9e", "startLine": 24, "endLine": 24}
+          ]
+        },
+        "reasonCode": "K_WINDOW_STATEMENT",
+        "nextAction": "see the upstream-stated Kubernetes window for this project line"
+      }
+    }
+  ]
 }
