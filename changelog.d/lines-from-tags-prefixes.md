@@ -1,0 +1,3 @@
+### Fixed
+
+- `prufyx-maintainer coverage lines-from-tags` now reads the release lines of projects whose tags are not bare `vX.Y.Z`. A monorepo component such as cluster-autoscaler (kubernetes/autoscaler) is read only from its own `cluster-autoscaler-X.Y.Z` tags, so tags of other components in the same repository (addon-resizer, vertical-pod-autoscaler, charts) add no line, and a reviewed target that names a chart or product prefix is read under that prefix. linkerd also opts in to the two-part `version-X.Y` tags it publishes since 2.15 (`version-2` and `version-2.x` stay rejected); no other project reads two-part tags. Pre-release tags are still ignored. Every committed pin and every existing target reads exactly as before; no pin or data file changes.
