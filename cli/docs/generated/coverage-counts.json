@@ -7,7 +7,7 @@
     "pack": {
       "revision": "cncf-2026-09-13.8",
       "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:8168528a0c878260f3dc538394a5ba955d3cac43da2e02ef2f20c73b95c2e3e7"
+      "digest": "sha256:ad0d3d72c7396ed3191d19e22c376a10d3e551bb9dae90f7fb23d9423c75f41c"
     },
     "lines": {
       "capturedOn": "2026-10-31",
@@ -21,22 +21,22 @@
     },
     "clockAttestedAt": "2026-12-11T15:02:49Z",
     "packProjectsCovered": 72,
-    "crdVersionProjects": 87,
+    "crdVersionProjects": 88,
     "crdPublishedProjects": 41,
     "fleet": {
-      "projects": 79,
-      "pairs": 395,
+      "projects": 78,
+      "pairs": 390,
       "a": 63,
       "b": 17,
       "s": 38,
-      "g": 277,
+      "g": 272,
       "listedChangelog": 18,
       "c1": 61,
       "c3": 16,
       "c5": 9,
-      "vcPairs": 0.2025,
-      "vcMean": 0.2025,
-      "sPairs": 0.0962,
+      "vcPairs": 0.2051,
+      "vcMean": 0.2051,
+      "sPairs": 0.0974,
       "rulesInWindow": 163
     },
     "priorityProjects": {
@@ -56,17 +56,17 @@
       "rulesInWindow": 118
     },
     "communityCatalog": {
-      "projects": 18,
-      "pairs": 88,
+      "projects": 19,
+      "pairs": 93,
       "a": 44,
       "b": 0,
       "s": 0,
-      "g": 44,
+      "g": 49,
       "c1": 10,
       "c3": 10,
       "c5": 7,
-      "vcPairs": 0.5,
-      "vcMean": 0.5111,
+      "vcPairs": 0.4731,
+      "vcMean": 0.4842,
       "sPairs": 0,
       "rulesInWindow": 0
     },
@@ -5597,6 +5597,7 @@
       },
       {
         "project": "traefik",
+        "catalog": "community",
         "priority": false,
         "window": [
           "3.2",
@@ -6940,7 +6941,7 @@
       },
       {
         "project": "traefik",
-        "group": "fleet",
+        "group": "community",
         "pairs": 5,
         "ab": 0,
         "k8s": 0,
@@ -6984,25 +6985,25 @@
       }
     ],
     "fleet": {
-      "projects": 79,
-      "pairs": 395,
+      "projects": 78,
+      "pairs": 390,
       "projectsWithAnswer": 50,
       "ab": 75,
       "k8s": 5,
       "s": 38,
       "l": 18,
-      "g": 259
+      "g": 254
     },
     "community": {
-      "projects": 18,
-      "pairs": 88,
+      "projects": 19,
+      "pairs": 93,
       "projectsWithAnswer": 10,
       "ab": 44,
       "k8s": 0,
       "s": 0,
       "l": 0,
-      "g": 44
+      "g": 49
     }
   },
-  "readmeBlockSha256": "4ce4b779012fcd5a257c8d1e297199eb4d3bce1ca0033d1fcead0acb13d1751b"
+  "readmeBlockSha256": "4f2cb04aa1c135a4c2b6717ff4a9ca3bf784fe4a89ae331e2bd112aa3325a44f"
 }
