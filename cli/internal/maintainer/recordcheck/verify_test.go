@@ -170,6 +170,29 @@ func TestVerifyNegatives(t *testing.T) {
 			}
 			f.rebuild2(t)
 		}, Refuse, ReasonFindings},
+		{"unknown severity word", func(t *testing.T, f *fixture) {
+			for _, d := range f.docs {
+				d["findings"] = []any{map[string]any{"severity": "CRITICAL", "id": "x", "message": "m"}}
+			}
+			f.rebuild2(t)
+		}, Refuse, ReasonBadResults},
+		{"lower-case severity word", func(t *testing.T, f *fixture) {
+			for _, d := range f.docs {
+				d["findings"] = []any{map[string]any{"severity": "info", "id": "x", "message": "m"}}
+			}
+			f.rebuild2(t)
+		}, Refuse, ReasonBadResults},
+		{"info finding is fine", func(t *testing.T, f *fixture) {
+			for _, d := range f.docs {
+				d["findings"] = []any{map[string]any{"severity": "INFO", "id": "x", "message": "m"}}
+			}
+			f.rebuild2(t)
+		}, Admit, ReasonNone},
+		{"refuting claim with a reason outside the closed list is a refusal, not a hold", func(t *testing.T, f *fixture) {
+			c := claimsOf(f.docs[0])[0].(map[string]any)
+			c["verdict"], c["reason"] = VerdictRefuted, "made-up-reason"
+			f.rebuild2(t)
+		}, Refuse, ReasonBadResults},
 		{"high finding with totals zero", func(t *testing.T, f *fixture) {
 			for _, d := range f.docs {
 				d["findings"] = []any{map[string]any{"severity": "HIGH", "id": "x", "message": "m"}}
@@ -401,6 +424,9 @@ func TestVerifyRecordNegatives(t *testing.T) {
 		{"server version", func(r *Record) { r.Lines[0].ServerVersion = "v1.31.9" }, ReasonMismatch},
 		{"line dropped", func(r *Record) { r.Lines = r.Lines[:1] }, ReasonMismatch},
 		{"lines out of order", func(r *Record) { r.Lines[0], r.Lines[1] = r.Lines[1], r.Lines[0] }, ReasonInvalidRecord},
+		{"control kind is a free word", func(r *Record) { r.Controls[0].Kind = "upgrade-is-safe" }, ReasonInvalidRecord},
+		{"control kind is not a claim kind", func(r *Record) { r.Controls[0].Kind = "addon-hop" }, ReasonInvalidRecord},
+		{"line with a leading zero", func(r *Record) { r.Lines[0].Line = "01.31" }, ReasonInvalidRecord},
 		{"control state failed", func(r *Record) { r.Controls[0].State = "failed" }, ReasonControls},
 		{"control group dropped", func(r *Record) { r.Controls = r.Controls[:1] }, ReasonMismatch},
 		{"control group added", func(r *Record) {

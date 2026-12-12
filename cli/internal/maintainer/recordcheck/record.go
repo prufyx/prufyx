@@ -112,7 +112,7 @@ var (
 	reExpect    = regexp.MustCompile(`^[a-z_]{1,32}$`)
 	reRepo      = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,62}(/[A-Za-z0-9._-]{1,100}){1,4}$`)
 	reKindVer   = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
-	reLine      = regexp.MustCompile(`^[0-9]+\.[0-9]+$`)
+	reLine      = regexp.MustCompile(`^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$`)
 	reServerVer = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 	reRunner    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 	reKindTag   = regexp.MustCompile(`^kindest/node:[A-Za-z0-9._-]{1,128}@(sha256:[0-9a-f]{64})$`)
@@ -164,6 +164,9 @@ func mentionsSafe(s string) bool { return strings.Contains(strings.ToLower(s), "
 
 // lineLess orders release lines numerically (1.9 < 1.10).
 func lineLess(a, b string) bool {
+	if a == "" || b == "" {
+		return a == "" && b != ""
+	}
 	am, an := splitLine(a)
 	bm, bn := splitLine(b)
 	if am != bm {
@@ -174,7 +177,9 @@ func lineLess(a, b string) bool {
 
 func splitLine(l string) (int, int) {
 	var maj, min int
-	fmt.Sscanf(l, "%d.%d", &maj, &min)
+	if n, err := fmt.Sscanf(l, "%d.%d", &maj, &min); err != nil || n != 2 || !reLine.MatchString(l) {
+		return -1, -1
+	}
 	return maj, min
 }
 
@@ -410,7 +415,7 @@ func validateRecord(r Record) error {
 		return refuse(ReasonControls)
 	}
 	for i, c := range r.Controls {
-		if !reProject.MatchString(c.Kind) || (c.Line != "" && !reLine.MatchString(c.Line)) {
+		if !claimKinds[c.Kind] || (c.Line != "" && !reLine.MatchString(c.Line)) {
 			return refuse(ReasonInvalidRecord)
 		}
 		if c.State != ControlOK {
@@ -466,7 +471,7 @@ func controlLess(a, b ControlState) bool {
 	if a.Kind != b.Kind {
 		return a.Kind < b.Kind
 	}
-	return a.Line < b.Line
+	return lineLess(a.Line, b.Line)
 }
 
 // Wording renders the one display sentence for a claim of a record from the

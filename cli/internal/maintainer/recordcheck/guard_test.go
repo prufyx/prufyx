@@ -112,6 +112,40 @@ func TestRecordHasNoDecisionField(t *testing.T) {
 	}
 }
 
+// Nothing outside this package imports it: wiring can only arrive together with
+// a visible change of this test.
+func TestNoOtherPackageImportsTheChecker(t *testing.T) {
+	const root = "../../.."
+	self, _ := filepath.Abs(".")
+	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if abs, _ := filepath.Abs(p); abs == self {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+			return nil
+		}
+		f, perr := parser.ParseFile(token.NewFileSet(), p, nil, parser.ImportsOnly)
+		if perr != nil {
+			return nil
+		}
+		for _, imp := range f.Imports {
+			if strings.HasSuffix(strings.Trim(imp.Path.Value, `"`), "/maintainer/recordcheck") {
+				t.Errorf("%s imports the checker", p)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // The package must not write files, run programs or open sockets.
 func TestPackageDoesNoIO(t *testing.T) {
 	for _, name := range goFiles(t) {

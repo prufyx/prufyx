@@ -60,7 +60,11 @@ caller from pinned public bytes. Nothing in a pin is read from a result file.
    identities. The record carries the sha256 of both files, sorted.
 5. **Refuted is a hold.** A refuted claim in either run is a Hold that names the
    claims by display id (and counts refuting claims that are not in the pinned
-   list). This is decided before any other statement about the runs.
+   list). Both runs must first parse as well-formed v2 results; a malformed run,
+   including a refuting claim with a reason outside the closed list, is a
+   Refuse, not a Hold. The Hold is taken before the independence, claim-list and
+   pin checks, so it is a stop signal for a human, not evidence that a claim is
+   refuted.
 6. **Pinned claim list.** The claims of each run are exactly the pinned list
    (id and kind). The claim list digest is recomputed from the pinned entries
    and compared with the record's `claimListSha256`.
@@ -79,7 +83,7 @@ caller from pinned public bytes. Nothing in a pin is read from a result file.
    report exactly those control ids and exactly those control groups with the
    same true and false counts; every control and every group is ok; every group
    has a true and a false control. A missing, added or failed control refuses.
-10. **No findings.** No finding of high or medium severity, and zero high and
+10. **No findings.** No finding of high or medium severity (severities are the closed set HIGH, MEDIUM, INFO; any other word refuses), and zero high and
     medium totals.
 11. **Every claim confirmed.** An undetermined or error verdict refuses.
 12. **Record equals what was derived.** Pair, repo, commits, manifest digest,
@@ -146,8 +150,8 @@ state `confirmed`.
 | `claimListSha256` | digest of the pinned claim list (below) |
 | `subjects` | `repo`, `fromCommit`, `toCommit`, `manifestSha256`, `nodeImageDigests` (sorted, unique) |
 | `tooling` | `prufyxSha256` (a signed release), `kindVersion`, `kindSha256`, `clusterConfigSha256`, `harnessSha256`, `projectionVersion` |
-| `lines` | per release line: `line`, `serverVersion`, in ascending numeric order |
-| `controls` | per control group: `kind`, `line`, `state` (always `ok`), sorted by kind then line |
+| `lines` | per release line: `line`, `serverVersion`, in ascending numeric order (major, then minor: 1.9 before 1.10); a line is `major.minor`, digits only, no leading zero, at most three digits each |
+| `controls` | per control group: `kind`, `line`, `state` (always `ok`), sorted by kind, then by line in numeric order (an empty line first); `kind` is one of the claim kinds |
 | `totals` | `confirmed`, `high` (0), `medium` (0) |
 | `resultsSha256` | digests of both result files, sorted, distinct |
 | `fidelityBudget` | the constant above |
@@ -165,6 +169,13 @@ and for each claim sorted by id the canonical JSON `{expect,id,kind,subject}`
 followed by a newline. Harness digest: the sha256 of `prufyx.io/harness/v1`, a
 newline, and for each path in sorted order the path, a zero byte, the sha256 of
 the file and a newline.
+
+## Golden vector
+
+`cli/internal/maintainer/recordcheck/testdata/golden-v3.json` holds a synthetic
+vector: the pins, the harness files, the claim list digest, two result files and
+the record bytes. Every producer of records must reproduce the record, the claim
+list digest and the harness digest from the same inputs.
 
 ## What the checker does not do
 

@@ -125,9 +125,12 @@ func parseRun(r Run) (parsedRun, error) {
 		if rd.bad {
 			break
 		}
-		switch strings.ToLower(rd.str(m, "severity", true)) {
-		case "high", "medium":
+		switch rd.str(m, "severity", true) {
+		case "HIGH", "MEDIUM":
 			p.findingsHM = true
+		case "INFO":
+		default:
+			return parsedRun{}, refuse(ReasonBadResults)
 		}
 	}
 	totals := rd.object(orNil(rd.field(doc, "totals", true)))
@@ -157,7 +160,7 @@ func parseRun(r Run) (parsedRun, error) {
 		if p.groups[i].Kind != p.groups[j].Kind {
 			return p.groups[i].Kind < p.groups[j].Kind
 		}
-		return p.groups[i].Line < p.groups[j].Line
+		return lineLess(p.groups[i].Line, p.groups[j].Line)
 	})
 	for i := range p.groups {
 		sort.Strings(p.groups[i].Failed)
@@ -168,8 +171,9 @@ func parseRun(r Run) (parsedRun, error) {
 func orNil(v any, _ bool) any { return v }
 
 // checkFormat refuses a run that is malformed on its own. It looks at formats
-// and vocabularies, not at verdict content, so a refuted run still reaches the
-// HOLD decision.
+// and vocabularies, not at verdict content. It runs before the refuted scan, so
+// a run that is malformed (for example a refuting claim with a reason outside
+// the closed list) ends as a refusal, not as a HOLD.
 func (p parsedRun) checkFormat() error {
 	if !reRunner.MatchString(p.runner) || !validTime(p.generatedAt) || !reHex64.MatchString(p.prufyxSHA) {
 		return refuse(ReasonBadResults)
