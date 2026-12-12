@@ -59,6 +59,12 @@ func citationItems(cls *Classification, sources componentSources) ([]rulecheck.C
 		// narrowed window, a withdrawal or an earlier validUntil changes no
 		// source, but the row that stays must still be what its source says.
 		if windowChange(c) {
+			if c.Class == ClassTightening {
+				// Checked apart, as an alarm and never a failure
+				// (windowTighteningItems): a row whose upstream file is
+				// gone must still be withdrawable.
+				continue
+			}
 			item, err := windowCitationItem(c, sources)
 			if err != nil {
 				return nil, err
@@ -118,6 +124,14 @@ func (r *Report) citationCheck(ctx context.Context, cls *Classification, opts Op
 			sources = loaded
 			break
 		}
+	}
+	// The window rows a tightening change leaves are quote-checked apart:
+	// a failure is an alarm, never a failure of the change.
+	tight, terr := windowTighteningItems(cls, sources)
+	if terr != nil {
+		r.alarm(AlarmWindowQuote, "the tightened window rows could not be listed: %s", logSafe(terr.Error()))
+	} else {
+		r.windowTighteningQuotes(ctx, tight, opts)
 	}
 	items, err := citationItems(cls, sources)
 	if err != nil {

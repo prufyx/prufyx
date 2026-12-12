@@ -162,3 +162,19 @@ func windowCitationItem(c *Change, sources componentSources) (rulecheck.Citation
 	items[0].Window = window
 	return items[0], nil
 }
+
+// windowTighteningItems are the citation items of the window rows a
+// tightening change (a withdrawal, an earlier validUntil) leaves in the head.
+func windowTighteningItems(cls *Classification, sources componentSources) ([]rulecheck.CitationItem, error) {
+	var items []rulecheck.CitationItem
+	for _, c := range cls.Changes {
+		if windowChange(c) && c.Class == ClassTightening {
+			item, err := windowCitationItem(c, sources)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, item)
+		}
+	}
+	return items, nil
+}

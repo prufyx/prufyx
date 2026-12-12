@@ -200,8 +200,11 @@ func TestKubernetesWindowTighteningIsStillQuoteChecked(t *testing.T) {
 	putWindowPack(t, head, kwRowSpec{component: component, line: line, edit: func(r map[string]any) { r["evidence"].(map[string]any)["state"] = "withdrawn" }})
 	failing := &windowCitations{pass: false}
 	r := runGate(t, Options{Base: base, Head: head, Author: DefaultBotLogin, Citations: failing})
-	if c, ok := check(r, CheckCitations); !ok || c.OK {
-		t.Fatalf("a failing citation check must fail a tightening change of a window row: %+v", c)
+	// A failing quote check on a tightening change is an alarm, not a failure
+	// (TestKubernetesWindowTighteningQuoteFailureIsAnAlarmNotAFailure); the row
+	// is still handed to the verifier.
+	if c, ok := check(r, CheckCitations); !ok || !c.OK {
+		t.Fatalf("a failing quote check on a tightening change must not fail the citations check: %+v", c)
 	}
 	if r.AutoMerge.Eligible {
 		t.Fatal("a window change is never eligible, tightening or not")

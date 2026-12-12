@@ -96,6 +96,16 @@ func defaultGatePaths() []string {
 		// repositories whose pinned files may support a window row of it. It
 		// is read from the base and every change to it is signed.
 		ComponentSourcesPath,
+		// The window pack's loader and its quote verifier: the class B
+		// boundary of the window pack is held by the gate, and these two files
+		// are what the gate relies on for the pack's shape and for the quote
+		// bytes. The pinned trust root and the oldest-client pin are the other
+		// half of what a window knowledge package is verified against; no
+		// workflow or tool writes that directory (the release and publish
+		// workflows and the pin guard only read it).
+		"cli/internal/kubernetesknowledge/pack.go",
+		"cli/internal/maintainer/rulecheck/citeverify_window.go",
+		"cli/internal/knowledgepin/",
 		"cli/cmd/prufyx-maintainer/gate.go",
 		"cli/cmd/prufyx-maintainer/release_docs.go",
 		// The CNCF sub-project overlay: its data, its loader, the network

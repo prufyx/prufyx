@@ -434,6 +434,11 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 	}
 	for _, name := range cls.ChainsChanged {
 		res := verifyStatement(opts.Layout, specs[name], opts.Base, opts.Head, cls.base[name], cls.head[name], opts)
+		if specs[name].Window {
+			// The window pack takes no reattestation statement: a signed
+			// role statement admits nothing there, whatever it verifies as.
+			res = statementResult{Detail: windowNoStatement}
+		}
 		statements[name] = res
 		detail := res.Detail
 		if res.OK {
@@ -579,6 +584,13 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 				continue
 			}
 			c.fail("a rule may not be removed (it can turn BLOCKED into a scope-complete PASS); withdraw it instead, or replace a reviewed rule through a supersede: an owner change that adds a re-derived mechanical rule with an equal constraint key covering its region")
+			continue
+		}
+		if windowSpecNamed(opts.Layout, c.Pack) {
+			// The window pack is decided here and nowhere else: reviewed
+			// rows only, a new row only, the owner's approval or a batch
+			// the only proof, no statement, no re-derivation.
+			admitWindow(c, loadKeys, batch, approvals, opts)
 			continue
 		}
 		// A change that touches a pinned lease is decided here and nowhere
