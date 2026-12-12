@@ -7,7 +7,7 @@
     "pack": {
       "revision": "cncf-2026-09-13.8",
       "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:8168528a0c878260f3dc538394a5ba955d3cac43da2e02ef2f20c73b95c2e3e7"
+      "digest": "sha256:cd2dcd7cb24cd8f8e41772f165cbe16ef690006e2c344ce251fbda0970480813"
     },
     "lines": {
       "capturedOn": "2026-10-31",
@@ -20,40 +20,40 @@
       "clockOn": "2026-11-10"
     },
     "clockAttestedAt": "2026-12-11T15:02:49Z",
-    "packProjectsCovered": 72,
+    "packProjectsCovered": 71,
     "crdVersionProjects": 87,
-    "crdPublishedProjects": 41,
+    "crdPublishedProjects": 40,
     "fleet": {
       "projects": 79,
       "pairs": 395,
       "a": 63,
-      "b": 17,
-      "s": 38,
-      "g": 277,
+      "b": 16,
+      "s": 37,
+      "g": 279,
       "listedChangelog": 18,
-      "c1": 61,
+      "c1": 60,
       "c3": 16,
       "c5": 9,
-      "vcPairs": 0.2025,
-      "vcMean": 0.2025,
-      "sPairs": 0.0962,
-      "rulesInWindow": 163
+      "vcPairs": 0.2,
+      "vcMean": 0.2,
+      "sPairs": 0.0937,
+      "rulesInWindow": 157
     },
     "priorityProjects": {
       "projects": 30,
       "pairs": 150,
       "a": 16,
-      "b": 14,
-      "s": 20,
-      "g": 100,
+      "b": 13,
+      "s": 19,
+      "g": 102,
       "listedChangelog": 9,
-      "c1": 28,
+      "c1": 27,
       "c3": 6,
       "c5": 2,
-      "vcPairs": 0.2,
-      "vcMean": 0.2,
-      "sPairs": 0.1333,
-      "rulesInWindow": 118
+      "vcPairs": 0.1933,
+      "vcMean": 0.1933,
+      "sPairs": 0.1267,
+      "rulesInWindow": 112
     },
     "communityCatalog": {
       "projects": 18,
@@ -74,7 +74,7 @@
       {
         "family": "crd.custom_resource_versions",
         "a": 58,
-        "b": 3
+        "b": 2
       },
       {
         "family": "kubernetes.removed_served_gvk",
@@ -3977,10 +3977,7 @@
           {
             "from": "1.15",
             "to": "1.16",
-            "status": "B",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
+            "status": "G"
           },
           {
             "from": "1.16",
@@ -4005,7 +4002,7 @@
           {
             "from": "1.18",
             "to": "1.19",
-            "status": "S",
+            "status": "G",
             "cells": {
               "cli.flags": "open",
               "config.keys": "open",
@@ -4019,14 +4016,14 @@
           }
         ],
         "a": 0,
-        "b": 1,
-        "s": 1,
-        "g": 3,
-        "vc": 0.2,
+        "b": 0,
+        "s": 0,
+        "g": 5,
+        "vc": 0,
         "vcA": 0,
-        "covered": true,
-        "validRules": 7,
-        "rulesInWindow": 6,
+        "covered": false,
+        "validRules": 0,
+        "rulesInWindow": 0,
         "expiring14d": 0
       },
       {
@@ -5926,13 +5923,13 @@
     }
   },
   "inventoryCounts": {
-    "cncfRuleProjects": 54,
-    "cncfSourceRules": 264,
-    "cncfSourceRulesWithdrawn": 8,
+    "cncfRuleProjects": 53,
+    "cncfSourceRules": 257,
+    "cncfSourceRulesWithdrawn": 15,
     "communityProjectRuleProjects": 10,
     "communityProjectSourceRules": 51,
-    "executableProjects": 68,
-    "selectedSourceOnlyProjects": 11,
+    "executableProjects": 67,
+    "selectedSourceOnlyProjects": 12,
     "selectedSourceProjects": 58
   },
   "forms": {
@@ -6639,12 +6636,12 @@
         "project": "kyverno",
         "group": "fleet",
         "pairs": 5,
-        "ab": 1,
+        "ab": 0,
         "k8s": 0,
-        "s": 1,
+        "s": 0,
         "l": 0,
-        "g": 3,
-        "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
+        "g": 5,
+        "gapReason": "NO_RULE_OR_ATTESTATION"
       },
       {
         "project": "linkerd",
@@ -6986,12 +6983,12 @@
     "fleet": {
       "projects": 79,
       "pairs": 395,
-      "projectsWithAnswer": 50,
-      "ab": 75,
+      "projectsWithAnswer": 49,
+      "ab": 74,
       "k8s": 5,
-      "s": 38,
+      "s": 37,
       "l": 18,
-      "g": 259
+      "g": 261
     },
     "community": {
       "projects": 18,
@@ -7004,5 +7001,5 @@
       "g": 44
     }
   },
-  "readmeBlockSha256": "4ce4b779012fcd5a257c8d1e297199eb4d3bce1ca0033d1fcead0acb13d1751b"
+  "readmeBlockSha256": "9e3bb7cebd8da144b1cd2af72ab06bfab696ff6ee5b3db679a64f53cd741b9bf"
 }
