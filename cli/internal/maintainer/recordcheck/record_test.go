@@ -364,7 +364,50 @@ func TestLineOrderIsNumeric(t *testing.T) {
 	if !lineLess("1.9", "1.10") || lineLess("1.10", "1.9") || !lineLess("1.31", "2.0") || lineLess("1.31", "1.31") {
 		t.Fatal("line order")
 	}
-	if previousLine("1.32") != "1.31" || previousLine("1.0") != "" || previousLine("2.10") != "2.9" {
+	if previousLine("1.32") != "1.31" || previousLine("1.0") != "" || previousLine("2.10") != "2.9" || previousLine("bad") != "" {
 		t.Fatal("previous line")
+	}
+}
+
+func TestLineFormatAndGroupOrderAreNumeric(t *testing.T) {
+	for _, bad := range []string{"", "1", "1.", ".1", "01.2", "1.05", "1.1000", "1000.1", "a.b", "1.2.3", "-1.2", "1.2 ", "1.+2"} {
+		if reLine.MatchString(bad) {
+			t.Fatalf("accepted line %q", bad)
+		}
+	}
+	for _, ok := range []string{"0.0", "1.9", "1.10", "1.999", "10.0"} {
+		if !reLine.MatchString(ok) {
+			t.Fatalf("refused line %q", ok)
+		}
+	}
+	if lineLess("1.05", "1.5") || lineLess("1.5", "1.05") {
+		t.Fatal("malformed lines must not compare as equal numbers")
+	}
+	if !lineLess("", "0.0") || lineLess("0.0", "") || lineLess("", "") {
+		t.Fatal("an empty line sorts first")
+	}
+	ctl := `{"schema":"prufyx.io/kind-val-controls/v1","controls":[
+	 {"id":"c.t","kind":"k8s-served-api","subject":{},"control":"true","lines":{}},
+	 {"id":"c.f","kind":"k8s-served-api","subject":{},"control":"false","lines":{}},
+	 {"id":"p.t","kind":"crd-pair","subject":{},"control":"true"}]}`
+	g, err := ExpectedGroups([]byte(ctl), []string{"1.10", "1.9", "1.2"}, setOf("k8s-served-api", "crd-pair"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var order []string
+	for _, e := range g {
+		order = append(order, e.Kind+"/"+e.Line)
+	}
+	if got, want := strings.Join(order, " "), "crd-pair/ k8s-served-api/1.2 k8s-served-api/1.9 k8s-served-api/1.10"; got != want {
+		t.Fatalf("got %v", got)
+	}
+	// A record whose control groups are in string order is refused.
+	rec, err := DecodeRecord(newFixture(t).bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.Controls = []ControlState{{"k8s-served-api", "1.10", ControlOK}, {"k8s-served-api", "1.9", ControlOK}}
+	if validateRecord(rec) == nil {
+		t.Fatal("string-ordered control groups accepted")
 	}
 }

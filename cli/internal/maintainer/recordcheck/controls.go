@@ -55,7 +55,7 @@ func (l controlLines) has(line string) bool {
 
 func previousLine(l string) string {
 	maj, min := splitLine(l)
-	if min == 0 {
+	if maj < 0 || min <= 0 {
 		return ""
 	}
 	return itoa(maj) + "." + itoa(min-1)
@@ -184,7 +184,7 @@ func ExpectedGroups(controlsJSON []byte, lines []string, kinds map[string]bool) 
 		if out[i].Kind != out[j].Kind {
 			return out[i].Kind < out[j].Kind
 		}
-		return out[i].Line < out[j].Line
+		return lineLess(out[i].Line, out[j].Line)
 	})
 	return out, nil
 }
