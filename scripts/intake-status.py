@@ -42,10 +42,11 @@ MAX_ID = 2 ** 53
 
 STATES = ("accepted", "held", "onboarded", "parked", "received", "refused")
 REASONS = {
-    "held": ("alias-unverified", "calver-component", "chart-tag-pattern", "crd-not-structural", "exclusion-needs-owner",
-             "group-absent-at-later-release", "helm-target-shape", "incomplete-tree", "invalid-target", "landscape-subject",
-             "licence", "no-crds", "no-final-tags", "no-path-set", "other", "reserved-group", "shared-group", "tag-prefix",
-             "templated-crds", "tree-too-large", "unreadable-crd"),
+    "held": ("alias-unverified", "calver-component", "chart-tag-pattern", "crd-copy-differs", "crd-not-structural",
+             "dropped-crd-file", "duplicate-of", "exclusion-needs-owner", "group-absent-at-later-release",
+             "group-owned-by-existing", "helm-target-shape", "incomplete-tree", "invalid-target", "landscape-subject",
+             "licence", "no-crds", "no-final-tags", "no-path-set", "other", "reserved-group", "shared-group",
+             "squat-known-project", "tag-prefix", "tag-row-stale", "templated-crds", "tree-too-large", "unreadable-crd"),
     "refused": ("account-too-young", "body-invalid", "body-malformed", "cap-login", "known-project", "other", "record-malformed",
                 "repo-archived", "repo-is-fork", "repo-moved", "repo-not-public", "slug-collision", "slug-invalid"),
     "parked": ("already-known", "author-changed", "changed", "issue-closed", "issue-gone", "issue-is-pr", "malformed", "other",
