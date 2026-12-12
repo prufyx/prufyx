@@ -35,6 +35,8 @@ var knowledgeFiles = []string{
 	defaultTablePath,
 	"cli/internal/projectcheck/data/rules.json",
 	"cli/internal/projectcheck/data/corpus-attestation.json",
+	kwRulesPath,
+	kwAttestPath,
 	"cli/internal/certmanagervalues/source-contract-v1.json",
 	"cli/internal/certmanagervalues/source-contract-v1-latest.json",
 	"cli/internal/prometheusmode/source-contract-v1.json",

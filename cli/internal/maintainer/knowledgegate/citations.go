@@ -51,9 +51,21 @@ const maxCitationFindingsListed = 20
 // refuses (see the pack-member rule in Verify). If a later gate version
 // admits distribution records as a record section, this switch must gain
 // that case, or its sources would go unchecked.
-func citationItems(cls *Classification) ([]rulecheck.CitationItem, error) {
+func citationItems(cls *Classification, sources componentSources) ([]rulecheck.CitationItem, error) {
 	var items []rulecheck.CitationItem
 	for _, c := range cls.Changes {
+		// A Kubernetes window row is quote-checked in whatever class its
+		// change is, as long as the change leaves the row in the head: a
+		// narrowed window, a withdrawal or an earlier validUntil changes no
+		// source, but the row that stays must still be what its source says.
+		if windowChange(c) {
+			item, err := windowCitationItem(c, sources)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, item)
+			continue
+		}
 		if c.Class != ClassLoosening {
 			continue
 		}
@@ -93,7 +105,21 @@ func citationItems(cls *Classification) ([]rulecheck.CitationItem, error) {
 // pack content never fail on a rotted citation (the scheduled
 // citations-nightly workflow covers the whole pack).
 func (r *Report) citationCheck(ctx context.Context, cls *Classification, opts Options) {
-	items, err := citationItems(cls)
+	// The mapping is read, from the base only, when a window row is among the
+	// changes: a change without one never depends on it.
+	sources := componentSources{}
+	for _, c := range cls.Changes {
+		if windowChange(c) {
+			loaded, err := loadComponentSources(opts.Base)
+			if err != nil {
+				r.add(CheckCitations, false, "the component-sources mapping of the base cannot be read: %v", logSafe(err.Error()))
+				return
+			}
+			sources = loaded
+			break
+		}
+	}
+	items, err := citationItems(cls, sources)
 	if err != nil {
 		r.add(CheckCitations, false, "could not list the changed sources: %v", err)
 		return

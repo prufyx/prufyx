@@ -83,6 +83,7 @@ func defaultGatePaths() []string {
 		"cli/internal/maintainer/coveragereport/declared.go",
 		"cli/internal/maintainer/coveragereport/families.go",
 		"cli/internal/maintainer/coveragereport/forms.go",
+		"cli/internal/maintainer/coveragereport/kubernetes_window.go",
 		"cli/internal/maintainer/coveragereport/lines.go",
 		"cli/internal/maintainer/coveragereport/preview.go",
 		"cli/internal/maintainer/coveragereport/readme.go",
@@ -91,6 +92,10 @@ func defaultGatePaths() []string {
 		"cli/internal/maintainer/coveragereport/v2.go",
 		"cli/internal/maintainer/verifyprworkflow/",
 		"cli/internal/maintainer/targetdraft/classify.go",
+		// The reviewed mapping from a component to the further upstream
+		// repositories whose pinned files may support a window row of it. It
+		// is read from the base and every change to it is signed.
+		ComponentSourcesPath,
 		"cli/cmd/prufyx-maintainer/gate.go",
 		"cli/cmd/prufyx-maintainer/release_docs.go",
 		// The CNCF sub-project overlay: its data, its loader, the network

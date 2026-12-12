@@ -935,6 +935,10 @@ func (r *Report) sizeCheck(spec PackSpec, stats PackStats, baseLen, headLen int,
 }
 
 func (r *Report) rulecheck(spec PackSpec, h *loadedPack) {
+	if spec.Window {
+		r.add("rulecheck/"+spec.Name, true, "%d window rows: judged by the engine admission and the quote checks, not by the rule-pack entry check", len(h.Order))
+		return
+	}
 	entries := make([]json.RawMessage, 0, len(h.Order))
 	for _, id := range h.Order {
 		entries = append(entries, h.Entries[id].Raw)
