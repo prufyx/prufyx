@@ -282,8 +282,17 @@ func RulesSchemaFor(rules []json.RawMessage) (string, error) {
 		return "", err
 	}
 	if window {
-		// A window document holds window rules and nothing else; ParseRuleSet
-		// refuses a mixed one.
+		// A window document holds window rules and nothing else. A mixed list
+		// has no schema at all: failing here keeps a caller from reading the
+		// schema of a mixed pack as the window one.
+		for _, raw := range rules {
+			var shape struct {
+				Operator string `json:"operator"`
+			}
+			if err := json.Unmarshal(raw, &shape); err != nil || shape.Operator != OperatorKubernetesWindow {
+				return "", fmt.Errorf("a window rule cannot share a document with any other rule: %w", ErrInvalid)
+			}
+		}
 		return RulesSchemaKubernetesWindow, nil
 	}
 	chartRanged, err := AnyChartRangedRule(rules)
