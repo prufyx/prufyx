@@ -492,35 +492,17 @@ func TestClaimsCommandRefusesUnpinnedAndAcceptsPinned(t *testing.T) {
 }
 
 func TestEvaluateWritesManifests(t *testing.T) {
-	dir := t.TempDir()
-	runs := filepath.Join(dir, "runs")
-	if err := os.Mkdir(runs, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	claims := filepath.Join(dir, "claims.json")
-	if err := writeJSON(claims, Claims{Schema: ClaimsSchema, Claims: []Claim{servedAPIClaim("1.32", "apps", "v1", "Deployment", ExpectServed, "t")}}); err != nil {
-		t.Fatal(err)
-	}
-	commit := strings.Repeat("a", 40)
-	ms := []ManifestRecord{{Tag: "v2", Commit: commit, Path: "b.yaml", SHA256: digestOf([]byte("b"))}, {Tag: "v1", Commit: commit, Path: "a.yaml", SHA256: digestOf([]byte("a"))}}
-	if err := writeJSON(filepath.Join(runs, "crd-1.37.json"), CRDRun{Schema: CRDRunSchema, Line: "1.37", Image: "img@sha256:crd", Pairs: []CRDPairResult{}, Manifests: ms}); err != nil {
-		t.Fatal(err)
-	}
-	out := filepath.Join(dir, "results.json")
-	if code := run([]string{"evaluate", "--claims", claims, "--runs", runs, "--out", out}, &strings.Builder{}, os.Stderr); code != 0 {
-		t.Fatalf("exit %d", code)
-	}
-	raw, _ := os.ReadFile(out)
-	var res Results
-	if err := json.Unmarshal(raw, &res); err != nil || res.Schema != ResultsSchema || len(res.Manifests) != 2 || res.Manifests[0].Tag != "v1" || res.Manifests[1].Tag != "v2" {
-		t.Fatalf("results %v: %s", err, raw)
+	data := pinnedGadgetBytes(t, true)
+	good := gadgetRun(t, data)
+	code, res, stderr := evaluateRun(t, data, good)
+	if code != 0 || res.Schema != ResultsSchema || len(res.Manifests) != 2 || res.Manifests[0].Tag != gadgetFrom.Tag || res.Manifests[1].Tag != gadgetTo.Tag || len(res.ControlManifests) != 0 {
+		t.Fatalf("results: exit %d %+v %s", code, res, stderr)
 	}
 	// A run whose list is malformed is refused whole.
-	ms[0].Commit = "x"
-	if err := writeJSON(filepath.Join(runs, "crd-1.37.json"), CRDRun{Schema: CRDRunSchema, Line: "1.37", Image: "img@sha256:crd", Pairs: []CRDPairResult{}, Manifests: ms}); err != nil {
-		t.Fatal(err)
-	}
-	if code := run([]string{"evaluate", "--claims", claims, "--runs", runs, "--out", filepath.Join(dir, "again.json")}, &strings.Builder{}, &strings.Builder{}); code != 1 {
+	bad := good
+	bad.Manifests = append([]ManifestRecord(nil), good.Manifests...)
+	bad.Manifests[0].Commit = "x"
+	if code, _, _ := evaluateRun(t, data, bad); code != 1 {
 		t.Fatalf("malformed manifests: exit %d", code)
 	}
 }

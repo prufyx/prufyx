@@ -187,10 +187,10 @@ func lineSubject(raw json.RawMessage) (string, error) {
 
 // releaseSubject reads a crd-removal or crd-pair from/to member.
 func releaseSubject(raw json.RawMessage) (CRDRelease, error) {
+	// CRDRelease.UnmarshalJSON holds the members to exact case and refuses a
+	// repeated or unknown one; Unmarshal refuses data after the object.
 	var r CRDRelease
-	dec := json.NewDecoder(strings.NewReader(string(raw)))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&r); err != nil {
+	if err := json.Unmarshal(raw, &r); err != nil {
 		return r, fmt.Errorf("not a release: %v", err)
 	}
 	return r, r.validate()

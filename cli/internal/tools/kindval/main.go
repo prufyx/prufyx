@@ -12,7 +12,7 @@
 //	kindval verdicts --kubeconfig FILE --line L --dir DIR --out FILE [--claims FILE] [--prufyx BIN --from-version X --to-version Y]
 //	kindval crd      --kubeconfig FILE --line L --image REF --claims FILE --out FILE [--pair ID]
 //	kindval hop      --kubeconfig FILE --line L --image REF --cluster-config FILE --claims FILE --out FILE [--id ID ...] [--observed-digests D] [--redact-box NAME ...]
-//	kindval evaluate --claims FILE --runs DIR --out FILE [--summary FILE] [--prufyx BIN] [--prufyx-commit SHA] [--log FILE] [--records DIR] [--redact-box NAME ...]
+//	kindval evaluate --claims FILE --runs DIR --out FILE [--summary FILE] [--prufyx BIN] [--prufyx-commit SHA] [--log FILE] [--records DIR] [--require-manifests] [--redact-box NAME ...]
 //
 // Files: claims (prufyx.io/kind-val-claims/v1, v2 or v4) is the input, one
 // claim per statement (see docs/kind-val.md for the contract); a v2 or v4
@@ -73,10 +73,27 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "kindval %s: %v\n", args[0], err)
+		var ee *exitError
+		if errors.As(err, &ee) {
+			return ee.code
+		}
 		return 1
 	}
 	return 0
 }
+
+// exitNoManifests is the exit code of evaluate --require-manifests when the
+// results were written but list no manifest file: no custom-resource run
+// fetched a pinned file. Any other failure exits 1.
+const exitNoManifests = 3
+
+// exitError is an error with its own exit code.
+type exitError struct {
+	code int
+	msg  string
+}
+
+func (e *exitError) Error() string { return e.msg }
 
 // fileDigest is the "sha256:..." digest of a file.
 func fileDigest(path string) (string, error) {
@@ -348,11 +365,11 @@ func cmdCRD(ctx context.Context, args []string) error {
 		return err
 	}
 	// Refuse before any cluster work: every file of every release needs its pin.
-	pins, err := runPins(data, claims)
+	set, err := runPinSet(data, claims)
 	if err != nil {
 		return fmt.Errorf("%s: %w", *claimsPath, err)
 	}
-	ledger := newManifestLedger(pins)
+	ledger := newManifestLedger(set.all).withSources(set.own, set.control)
 	k := kube{run: execRunner, kubeconfig: *kubeconfig}
 	cr := CRDRun{Schema: CRDRunSchema, Line: *line, Image: *image, ObservedImageDigests: splitDigests(*observed), Pairs: []CRDPairResult{}}
 	for _, pair := range claims.Pairs() {
@@ -372,7 +389,7 @@ func cmdCRD(ctx context.Context, args []string) error {
 			cr.Releases = append(cr.Releases, runSingle(ctx, k, httpFetcher, single))
 		}
 	}
-	cr.Manifests = ledger.records()
+	cr.Manifests, cr.ControlManifests = ledger.records(), ledger.controlRecords()
 	return writeJSON(*out, cr)
 }
 
@@ -455,6 +472,7 @@ func cmdEvaluate(args []string, stdout io.Writer) error {
 	prufyxBin := fs.String("prufyx", "", "the scanned prufyx binary, for its digest")
 	logPath := fs.String("log", "", "run log, for its digest")
 	records := fs.String("records", "", "directory for the test record of every decided addon-hop claim: a v4 claims file, --prufyx and --log, and an empty directory")
+	requireManifests := fs.Bool("require-manifests", false, "write the results, then exit 3 when the runs report no manifest file (a custom-resource run that fetched no pinned file)")
 	var boxes boxNames
 	fs.Var(&boxes, "redact-box", "name of a build or gate box, redacted from every free text and refused by the reader (repeatable)")
 	if err := fs.Parse(args); err != nil {
@@ -468,12 +486,21 @@ func cmdEvaluate(args []string, stdout io.Writer) error {
 	before := redactBoxes
 	redactBoxes = append(redactBoxes, boxes...)
 	defer func() { redactBoxes = before }()
-	claims, err := loadClaims(*claimsPath)
+	claims, claimsData, err := loadClaimsBytes(*claimsPath)
 	if err != nil {
 		return err
 	}
+	// The pins come from the claims bytes alone: the runs are bound to them
+	// below, so a run file of an older tool or of an earlier run decides nothing.
+	set, err := runPinSet(claimsData, claims)
+	if err != nil {
+		return fmt.Errorf("%s: %w", *claimsPath, err)
+	}
 	runs, err := loadRuns(*dir)
 	if err != nil {
+		return err
+	}
+	if err := bindRunsToPins(claims, set, &runs); err != nil {
 		return err
 	}
 	prov := Provenance{Prufyx: Binary{Commit: *prufyxCommit}}
@@ -509,9 +536,13 @@ func cmdEvaluate(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	controlManifests, err := controlManifestsOf(runs)
+	if err != nil {
+		return err
+	}
 	now := time.Now()
 	res := Evaluate(claims, runs, prov, now)
-	res.Manifests = manifests
+	res.Manifests, res.ControlManifests = manifests, controlManifests
 	if err := writeJSON(*out, res); err != nil {
 		return err
 	}
@@ -526,8 +557,13 @@ func cmdEvaluate(args []string, stdout io.Writer) error {
 			return err
 		}
 	}
-	_, err = io.WriteString(stdout, text)
-	return err
+	if _, err = io.WriteString(stdout, text); err != nil {
+		return err
+	}
+	if *requireManifests && len(manifests) == 0 {
+		return &exitError{exitNoManifests, "the runs report no manifest file: no custom-resource run fetched a pinned file"}
+	}
+	return nil
 }
 
 var imageDigestRef = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)

@@ -412,6 +412,37 @@ type CRDRelease struct {
 	Files  []string `json:"files"`
 }
 
+// UnmarshalJSON reads a release object strictly: the members are exactly tag,
+// commit and files in exact case (encoding/json would match any case and keep
+// the last of two spellings), none is written twice, and no other member is
+// allowed.
+func (r *CRDRelease) UnmarshalJSON(data []byte) error {
+	if string(bytes.TrimSpace(data)) == "null" {
+		return nil
+	}
+	if err := rejectRepeatedMembers(data); err != nil {
+		return fmt.Errorf("release: %v", err)
+	}
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(data, &members); err != nil {
+		return err
+	}
+	for name := range members {
+		if name != "tag" && name != "commit" && name != "files" {
+			return fmt.Errorf("release: member %q is not tag, commit or files (exact case)", name)
+		}
+	}
+	type plain CRDRelease
+	var p plain
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&p); err != nil {
+		return err
+	}
+	*r = CRDRelease(p)
+	return nil
+}
+
 // CRDDef is one definition as the cluster holds it: the versions with
 // their served and storage flags.
 type CRDDef struct {
@@ -509,9 +540,12 @@ type CRDRun struct {
 	// Fields: one entry per crd-field claim, decided within the run of its
 	// pair.
 	Fields []CRDFieldResult `json:"fields,omitempty"`
-	// Manifests lists every manifest file the run fetched and checked against
-	// its pin: tag, commit, path and digest, in tag then path order.
-	Manifests []ManifestRecord `json:"manifests,omitempty"`
+	// Manifests lists every manifest file the run fetched and found equal to
+	// its pin: tag, commit, path and digest, in tag then path order. Only the
+	// files pinned by the claims' own evidence are here; the files of the
+	// reviewed controls are in ControlManifests (a file both pin is in both).
+	Manifests        []ManifestRecord `json:"manifests,omitempty"`
+	ControlManifests []ManifestRecord `json:"controlManifests,omitempty"`
 }
 
 // CRDFieldResult is what the cluster said about one crd-field claim: the
@@ -652,10 +686,14 @@ type Results struct {
 	Diffs    []LineDiff      `json:"diffs"`
 	Findings []Finding       `json:"findings"`
 	Totals   Totals          `json:"totals"`
-	// Manifests lists every manifest file the custom-resource runs fetched and
-	// checked against its pin: tag, commit, path and digest, one entry per
-	// (tag, path), in tag then path order. Absent when no run fetched one.
-	Manifests []ManifestRecord `json:"manifests,omitempty"`
+	// Manifests lists every manifest file pinned by the claims' own evidence
+	// that the custom-resource runs fetched and found equal to its pin: tag,
+	// commit, path and digest, one entry per (tag, path), in tag then path
+	// order. Absent when no run fetched one. ControlManifests lists the same
+	// for the files pinned by the reviewed controls (a file both pin is in
+	// both lists); absent without controls.
+	Manifests        []ManifestRecord `json:"manifests,omitempty"`
+	ControlManifests []ManifestRecord `json:"controlManifests,omitempty"`
 }
 
 // ControlResult is one control claim with its outcome; OK when the outcome

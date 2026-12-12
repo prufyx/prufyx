@@ -39,8 +39,8 @@ var manifestDigestRE = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 // pinKey identifies one manifest file of a run: a release tag and a path.
 type pinKey struct{ Tag, Path string }
 
-// ManifestRecord is one manifest file the run fetched, checked against its
-// pin and used: the release tag, the commit it was fetched at, the path and
+// ManifestRecord is one manifest file the run fetched and found equal to its
+// pin: the release tag, the commit it was fetched at, the path and
 // the digest of the fetched bytes.
 type ManifestRecord struct {
 	Tag    string `json:"tag"`
@@ -86,6 +86,17 @@ func reasonOr(reason string) string {
 type manifestLedger struct {
 	pins map[pinKey]string
 	seen map[pinKey]ManifestRecord
+	// own and control, when set, are the files pinned by the claims' own
+	// evidence and by the reviewed controls; a file may be in both.
+	own, control map[pinKey]string
+	split        bool
+}
+
+// withSources tells the ledger which pins come from the claims' own evidence
+// and which from the reviewed controls, so the records are listed apart.
+func (l *manifestLedger) withSources(own, control map[pinKey]string) *manifestLedger {
+	l.own, l.control, l.split = own, control, true
+	return l
 }
 
 func newManifestLedger(pins map[pinKey]string) *manifestLedger {
@@ -120,14 +131,35 @@ func (l *manifestLedger) check(tag, commit, path string, data []byte) (string, e
 	return digest, nil
 }
 
-// records lists the files fetched, in tag then path order.
+// records lists the files fetched and pinned by the claims' own evidence, in
+// tag then path order. A ledger without sources lists every file.
 func (l *manifestLedger) records() []ManifestRecord {
 	if l == nil {
 		return nil
 	}
-	out := make([]ManifestRecord, 0, len(l.seen))
-	for _, r := range l.seen {
-		out = append(out, r)
+	return l.recordsOf(func(k pinKey) bool {
+		if !l.split {
+			return true
+		}
+		_, ok := l.own[k]
+		return ok
+	})
+}
+
+// controlRecords lists the files fetched and pinned by the reviewed controls.
+func (l *manifestLedger) controlRecords() []ManifestRecord {
+	if l == nil || !l.split {
+		return nil
+	}
+	return l.recordsOf(func(k pinKey) bool { _, ok := l.control[k]; return ok })
+}
+
+func (l *manifestLedger) recordsOf(keep func(pinKey) bool) []ManifestRecord {
+	var out []ManifestRecord
+	for k, r := range l.seen {
+		if keep(k) {
+			out = append(out, r)
+		}
 	}
 	sortManifests(out)
 	return out
@@ -146,9 +178,18 @@ func sortManifests(list []ManifestRecord) {
 // path), canonical order. An entry that is not well formed, or two runs that
 // disagree on a digest or commit of one (tag, path), is an error.
 func manifestsOf(runs Runs) ([]ManifestRecord, error) {
+	return mergeManifests(runs, func(r CRDRun) []ManifestRecord { return r.Manifests })
+}
+
+// controlManifestsOf is manifestsOf for the files of the reviewed controls.
+func controlManifestsOf(runs Runs) ([]ManifestRecord, error) {
+	return mergeManifests(runs, func(r CRDRun) []ManifestRecord { return r.ControlManifests })
+}
+
+func mergeManifests(runs Runs, of func(CRDRun) []ManifestRecord) ([]ManifestRecord, error) {
 	have := map[pinKey]ManifestRecord{}
 	for _, run := range runs.CRD {
-		for _, m := range run.Manifests {
+		for _, m := range of(run) {
 			if err := m.validate(); err != nil {
 				return nil, err
 			}
@@ -189,28 +230,152 @@ func carriesPins(cl Claim) bool { return isCRDKind(cl.Kind) && cl.Control == "" 
 // custom-resource claims plus those of the reviewed controls it carries. A
 // file or a control that two sources pin to different digests refuses the run.
 func runPins(data []byte, claims Claims) (map[pinKey]string, error) {
-	pins, err := claimsPins(data, claims)
+	set, err := runPinSet(data, claims)
 	if err != nil {
 		return nil, err
+	}
+	return set.all, nil
+}
+
+// pinSet are the pins of a run by source: the claims' own, the reviewed
+// controls', and both together.
+type pinSet struct {
+	all, own, control map[pinKey]string
+}
+
+// runPinSet is runPins with the sources apart.
+func runPinSet(data []byte, claims Claims) (pinSet, error) {
+	own, err := claimsPins(data, claims)
+	if err != nil {
+		return pinSet{}, err
+	}
+	set := pinSet{all: map[pinKey]string{}, own: own, control: map[pinKey]string{}}
+	for k, v := range own {
+		set.all[k] = v
 	}
 	hasControl := false
 	for _, cl := range claims.Claims {
 		hasControl = hasControl || (cl.Control != "" && isCRDKind(cl.Kind))
 	}
 	if !hasControl {
-		return pins, nil
+		return set, nil
 	}
 	reviewed, err := reviewedControlPins()
 	if err != nil {
-		return nil, err
+		return pinSet{}, err
 	}
 	for key, digest := range reviewed {
-		if prev, ok := pins[key]; ok && prev != digest {
-			return nil, fmt.Errorf("%s of %s is pinned to two different digests (claims and reviewed controls)", key.Path, key.Tag)
+		if prev, ok := own[key]; ok && prev != digest {
+			return pinSet{}, fmt.Errorf("%s of %s is pinned to two different digests (claims and reviewed controls)", key.Path, key.Tag)
 		}
-		pins[key] = digest
+		set.all[key] = digest
+		set.control[key] = digest
 	}
-	return pins, nil
+	return set, nil
+}
+
+// bindRunsToPins makes the crd runs self-consistent before they are read as
+// evidence. A manifest a run reports must equal the pin of its source (the
+// claims' own pins for manifests, the reviewed controls' pins for
+// controlManifests), or the evaluation is refused. A release state with
+// fetched files is kept only when every file it reports, and every file the
+// claims name for that release, is in the reported manifests with the digest
+// the state reports; otherwise its pair, release or fields become an error
+// with the reason manifest-pin-mismatch. A run file of an older tool, or of an
+// earlier run, that carries no manifests thus decides nothing.
+func bindRunsToPins(claims Claims, set pinSet, runs *Runs) error {
+	for _, run := range runs.CRD {
+		for _, m := range run.Manifests {
+			if want, ok := set.own[pinKey{m.Tag, m.Path}]; !ok || want != m.SHA256 {
+				return &pinError{fmt.Sprintf("manifests: %s of %s is not pinned by the claims, or differs from its pin", m.Path, m.Tag)}
+			}
+		}
+		for _, m := range run.ControlManifests {
+			if want, ok := set.control[pinKey{m.Tag, m.Path}]; !ok || want != m.SHA256 {
+				return &pinError{fmt.Sprintf("controlManifests: %s of %s is not pinned by the reviewed controls, or differs from its pin", m.Path, m.Tag)}
+			}
+		}
+	}
+	covered := map[pinKey]string{}
+	for _, of := range []func(Runs) ([]ManifestRecord, error){manifestsOf, controlManifestsOf} {
+		list, err := of(*runs)
+		if err != nil {
+			return err
+		}
+		for _, m := range list {
+			covered[pinKey{m.Tag, m.Path}] = m.SHA256
+		}
+	}
+	type relKey struct{ project, tag string }
+	named := map[relKey]map[string]bool{}
+	for _, cl := range claims.Claims {
+		if !isCRDKind(cl.Kind) {
+			continue
+		}
+		releases, err := claimReleases(cl)
+		if err != nil {
+			return fmt.Errorf("claim %s: %v", cl.ID, err)
+		}
+		for _, r := range releases {
+			k := relKey{cl.Subject.Project, r.Tag}
+			if named[k] == nil {
+				named[k] = map[string]bool{}
+			}
+			for _, f := range r.Files {
+				named[k][f] = true
+			}
+		}
+	}
+	problem := func(project, tag string, state CRDReleaseState) string {
+		if state.Error != "" || len(state.Files) == 0 {
+			return ""
+		}
+		got := map[string]bool{}
+		for _, f := range state.Files {
+			got[f.Path] = true
+			if d, ok := covered[pinKey{tag, f.Path}]; !ok || d != f.SHA256 {
+				return fmt.Sprintf("%s of %s is not in the run's manifests with the digest the run reports", f.Path, tag)
+			}
+		}
+		for path := range named[relKey{project, tag}] {
+			if !got[path] {
+				return fmt.Sprintf("%s of %s, a file of the claims, is not in the run", path, tag)
+			}
+		}
+		return ""
+	}
+	for ri := range runs.CRD {
+		run := &runs.CRD[ri]
+		failed := map[string]bool{}
+		for i := range run.Pairs {
+			p := &run.Pairs[i]
+			msg := problem(p.Project, p.FromTag, p.From)
+			if msg == "" {
+				msg = problem(p.Project, p.ToTag, p.To)
+			}
+			if msg != "" {
+				// The pair decides nothing: its states are dropped, so no claim
+				// is read from them, and its error carries the reason.
+				failed[p.ID] = true
+				p.From, p.To = CRDReleaseState{}, CRDReleaseState{}
+				p.Error, p.Reason = ReasonManifestPinMismatch+": "+msg, ReasonManifestPinMismatch
+			}
+		}
+		for i := range run.Releases {
+			r := &run.Releases[i]
+			if msg := problem(r.Project, r.Tag, r.State); msg != "" {
+				r.State = CRDReleaseState{}
+				r.Error, r.Reason = ReasonManifestPinMismatch+": "+msg, ReasonManifestPinMismatch
+			}
+		}
+		for i := range run.Fields {
+			f := &run.Fields[i]
+			if failed[f.Pair] {
+				*f = CRDFieldResult{ID: f.ID, Pair: f.Pair, Change: f.Change, Error: ReasonManifestPinMismatch + ": the pair of the field claim does not match the manifests", Reason: ReasonManifestPinMismatch}
+			}
+		}
+	}
+	return nil
 }
 
 // claimReleases lists the releases a custom-resource claim names.

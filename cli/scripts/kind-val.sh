@@ -73,7 +73,7 @@ fi
 # about a version a line serves is only checkable when the line serves it.
 [ -n "$kind_config" ] || kind_config="$script_dir/kind-val-cluster.yaml"
 
-mkdir -p "$out/runs" "$out/corpus"
+mkdir -p "$out"
 # prufyx never follows symbolic links in input paths: use the physical path.
 out=$(CDPATH= cd -- "$out" && pwd -P)
 log="$out/run.log"
@@ -95,6 +95,15 @@ on_exit() {
 trap on_exit EXIT
 # one run per --out: its claims, log, snapshots and kubeconfigs all live there
 if mkdir "$out/.kind-val.lock" 2>/dev/null; then out_locked=1; else echo "another run uses $out (remove $out/.kind-val.lock if none does)" >&2; exit 2; fi
+# The run and corpus directories are new: a run file of an earlier run or of
+# another tool left there would be read as evidence by the evaluation.
+for dir in runs corpus; do
+  if [ -e "$out/$dir" ] && { [ ! -d "$out/$dir" ] || [ -n "$(ls -A "$out/$dir")" ]; }; then
+    echo "$out/$dir is not empty: a run needs a fresh --out (or empty $dir directory)" >&2
+    exit 2
+  fi
+done
+mkdir -p "$out/runs" "$out/corpus"
 
 wait_for_memory() {
   local avail
@@ -183,14 +192,12 @@ while read -r line image; do
 done <"$images"
 
 say "evaluating"
+# A run with custom-resource claims must say which manifest bytes it used: the
+# results list every fetched file (tag, commit, path, sha256) in manifests.
+# The tool decides: with --require-manifests it writes the results and exits 3
+# when none is listed (no other failure exits 3), so a reader can tell that
+# from a failed evaluation (exit 1) and from a mismatch of the list with the pins.
 # shellcheck disable=SC2086
 $kindval evaluate --claims "$claims" --runs "$out/runs" --out "$out/results.json" --summary "$out/summary.md" \
-  --prufyx "$prufyx" ${prufyx_commit:+--prufyx-commit "$prufyx_commit"} --log "$log"
+  --prufyx "$prufyx" ${prufyx_commit:+--prufyx-commit "$prufyx_commit"} --log "$log" ${crd_claims:+--require-manifests}
 say "results: $out/results.json"
-# A run with custom-resource claims must say which manifest bytes it used: the
-# results list every fetched file (tag, commit, path, sha256). Without that
-# member the run is refused, whatever its claims say.
-if [ -n "$crd_claims" ] && ! grep -q '"manifests"' "$out/results.json"; then
-  echo "results carry no manifests: the custom-resource run fetched no pinned file" >&2
-  exit 1
-fi

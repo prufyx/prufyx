@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	pathpkg "path"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -21,6 +23,23 @@ type fetcher func(ctx context.Context, repo, commit, path string) ([]byte, error
 // maxManifestBytes bounds one fetched manifest file.
 const maxManifestBytes = 64 << 20
 
+var repoPathRE = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
+
+// plainRepoPath reports whether a fetch path is a clean relative repository
+// path of letters, digits and . _ / - only: no query, fragment or escape that
+// would fetch another file than its label says, no empty or dot segment.
+func plainRepoPath(p string) bool {
+	if !repoPathRE.MatchString(p) || strings.Contains(p, "..") || pathpkg.Clean(p) != p {
+		return false
+	}
+	for _, seg := range strings.Split(p, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return true
+}
+
 // httpFetcher reads raw files from GitHub for "github.com/owner/name"
 // repositories, pinned by commit.
 func httpFetcher(ctx context.Context, repo, commit, path string) ([]byte, error) {
@@ -31,7 +50,7 @@ func httpFetcher(ctx context.Context, repo, commit, path string) ([]byte, error)
 	if len(commit) != 40 || strings.Trim(commit, "0123456789abcdef") != "" {
 		return nil, fmt.Errorf("commit %q is not a full lowercase hex commit", commit)
 	}
-	if strings.HasPrefix(path, "/") || strings.Contains(path, "..") {
+	if !plainRepoPath(path) {
 		return nil, fmt.Errorf("path %q is not a plain repository path", path)
 	}
 	url := "https://raw.githubusercontent.com/" + strings.TrimPrefix(repo, prefix) + "/" + commit + "/" + path
