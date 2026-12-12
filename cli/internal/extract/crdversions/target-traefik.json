@@ -1,0 +1,24 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "traefik",
+    "catalog": "community",
+    "name": "traefik",
+    "repo": "github.com/traefik/traefik",
+    "component": "pkg:github/traefik/traefik",
+    "factProject": "traefik",
+    "tagPrefixes": [
+      "v"
+    ],
+    "minFrom": "3.2",
+    "paths": [
+      {
+        "path": "docs/content/reference/dynamic-configuration/kubernetes-crd-definition-v1.yml"
+      },
+      {
+        "path": "integration/fixtures/gateway-api-conformance/operator/01-operator.yml",
+        "optional": true
+      }
+    ]
+  }
+}
