@@ -89,6 +89,7 @@ var fromToEqualityAllowlist = map[string]int{
 	"internal/cncfprepare/velero.go":                           4,
 	"internal/communityapp/cncf_native_resource.go":            3,
 	"internal/communityapp/project.go":                         2,
+	"internal/maintainer/recordcheck/record.go":                1,
 	"internal/maintainer/rulecheck/rulecheck.go":               1,
 	"internal/maintainer/supportinventory/supportinventory.go": 1,
 	"internal/projectprepare/fluent_bit.go":                    4,
