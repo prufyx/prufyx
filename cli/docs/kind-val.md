@@ -1050,6 +1050,17 @@ created, also on error.
 
 ```sh
 cat > images.txt <<'EOF'
+1.25 kindest/node:v1.25.16@sha256:6110314339b3b44d10da7d27881849a87e092124afab5956f2e10ecdb463b025
+1.26 kindest/node:v1.26.15@sha256:c79602a44b4056d7e48dc20f7504350f1e87530fe953428b792def00bc1076dd
+1.27 kindest/node:v1.27.16@sha256:2d21a61643eafc439905e18705b8186f3296384750a835ad7a005dceb9546d20
+1.28 kindest/node:v1.28.15@sha256:a7c05c7ae043a0b8c818f5a06188bc2c4098f6cb59ca7d1856df00375d839251
+1.29 kindest/node:v1.29.14@sha256:8703bd94ee24e51b778d5556ae310c6c0fa67d761fae6379c8e0bb480e6fea29
+1.30 kindest/node:v1.30.13@sha256:397209b3d947d154f6641f2d0ce8d473732bd91c87d9575ade99049aa33cd648
+1.31 kindest/node:v1.31.14@sha256:6f86cf509dbb42767b6e79debc3f2c32e4ee01386f0489b3b2be24b0a55aac2b
+1.32 kindest/node:v1.32.11@sha256:5fc52d52a7b9574015299724bd68f183702956aa4a2116ae75a63cb574b35af8
+1.33 kindest/node:v1.33.12@sha256:3f5c8443c620245e4d355cfe09e96a91ead32ceaa569d3f1ca9edf0cb2fe2ff4
+1.34 kindest/node:v1.34.11@sha256:44e222ee2132dab25ff87301682f89eb82c7880ea3a1bf543bfe9708fd08d67d
+1.35 kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0
 1.36 kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
 1.37 kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
 EOF
@@ -1057,6 +1068,15 @@ cli/scripts/kind-val.sh --images images.txt --out /tmp/kind-val --prufyx "$HOME/
   --prufyx-commit "$(git rev-parse HEAD)" [--crd-claims pairs.json] [--crd-line 1.37] \
   [--kind-config FILE] [--post-check 'some health command'] [--name-prefix P] [--create-lock FILE] [--v2]
 ```
+
+Each pin for 1.25 to 1.35 is the newest pre-built patch of that Kubernetes
+minor found in the kind release notes of one named kind release: 1.35 and 1.34
+kind v0.33.0; 1.33 v0.32.0; 1.32 and 1.31 v0.31.0; 1.30 v0.29.0; 1.29 v0.27.0;
+1.28, 1.27 and 1.26 v0.25.0; 1.25 v0.24.0. The same tag can carry a different
+digest in an older kind release (kind v0.28.0 printed another digest for
+`v1.30.13` than v0.29.0, which is pinned), so always pin the digest, never the
+tag. The pins are inputs to the images file and are not a support statement for
+any project. A pin is replaced only by a documented change.
 
 Pin node images by digest from the kind release notes: the script and `kindval snapshot`/`crd` refuse an image without `@sha256:<64 hex>`. The script also records the repository digests of the image the node container really runs (`docker inspect`) as `observedImageDigests`; a claim decided on a node whose observed digests do not include the configured one is an `error`. The clusters are
 created from `cli/scripts/kind-val-cluster.yaml`, which serves every beta
