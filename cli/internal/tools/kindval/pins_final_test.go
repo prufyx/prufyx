@@ -119,7 +119,7 @@ func TestBindFieldsNeedTheirPair(t *testing.T) {
 		},
 		"another pair named": func(r *CRDRun) { r.Fields[0].Pair = "fixture.v1-to-v2" },
 		"no claim of the id": func(r *CRDRun) { r.Fields[0].ID = "field.none" },
-		"pair with an error": func(r *CRDRun) {
+		"pair with an error, entry with answers": func(r *CRDRun) {
 			r.Pairs = []CRDPairResult{{ID: pair, Project: "fixture", FromTag: gadgetFrom.Tag, ToTag: gadgetTo.Tag, Error: "x"}}
 		},
 		"entry of a claim kind": func(r *CRDRun) { r.Fields[0].ID = "from.v1" },
@@ -135,7 +135,8 @@ func TestBindFieldsNeedTheirPair(t *testing.T) {
 	}
 }
 
-// N5: a listed manifest is at the commit its claim names, in both lists alike.
+// N5: a listed manifest is at the commit its claim names, in both lists alike
+// (the control list against the control claims, see the delta tests).
 func TestBindManifestCommits(t *testing.T) {
 	claims, set, good := bindFixture(t)
 	bad := good
@@ -243,6 +244,8 @@ func scriptFixture(t *testing.T) (bash, script, fakes, out, images string) {
 // N7: without --kindval and without a binary beside the script, the tool is
 // built and run as a file: its exit code 3 is the exit code of the script, not
 // folded into 1. The go command here is a fake that writes a tool exiting 3.
+// The fake tool exits 3 on its first call (claims), so this proves the route
+// of the exit code, not the exit code of evaluate.
 func TestScriptDefaultToolKeepsExit3(t *testing.T) {
 	bash, script, fakes, out, images := scriptFixture(t)
 	fakeGo := "#!/bin/sh\n" +
@@ -259,8 +262,82 @@ func TestScriptDefaultToolKeepsExit3(t *testing.T) {
 	if !ok || ee.ExitCode() != 3 {
 		t.Fatalf("exit of the script: %v %s", err, outp)
 	}
-	if _, err := os.Stat(filepath.Join(out, ".kindval")); err != nil {
-		t.Errorf("the tool was not built into --out: %v", err)
+	if _, err := os.Stat(filepath.Join(out, ".kindval")); err == nil {
+		t.Error("the tool was built into --out")
+	}
+}
+
+// D3: the tool is built in a private temporary directory (mode 0700) that is
+// gone when the run ends; a pre-existing .kindval or link in --out is refused.
+func TestScriptBuildsInAPrivateDirectoryAndRefusesAPlantedTool(t *testing.T) {
+	bash, script, fakes, out, images := scriptFixture(t)
+	tmp := t.TempDir()
+	mark := filepath.Join(tmp, "mode")
+	fakeGo := "#!/bin/sh\n" +
+		"[ \"$1\" = build ] || exit 98\n" +
+		"stat -c %a \"$(dirname \"$3\")\" > '" + mark + "'\n" +
+		"printf '#!/bin/sh\\nexit 3\\n' > \"$3\" && chmod 700 \"$3\"\n"
+	if err := os.WriteFile(filepath.Join(fakes, "go"), []byte(fakeGo), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	env := append(os.Environ(), "PATH="+fakes+string(os.PathListSeparator)+os.Getenv("PATH"), "TMPDIR="+tmp)
+	cmd := exec.Command(bash, script, "--images", images, "--out", out, "--prufyx", "p")
+	cmd.Env = env
+	if outp, err := cmd.CombinedOutput(); err == nil {
+		t.Fatalf("exit 0: %s", outp)
+	}
+	if got, err := os.ReadFile(mark); err != nil || strings.TrimSpace(string(got)) != "700" {
+		t.Errorf("mode of the build directory: %q %v", got, err)
+	}
+	left, err := filepath.Glob(filepath.Join(tmp, "kind-val-tool.*"))
+	if err != nil || len(left) != 0 {
+		t.Errorf("the build directory was not removed: %v %v", left, err)
+	}
+	// Negative: a planted file, then a planted link, in --out stop the run
+	// with exit 2 before anything is built.
+	if err := os.Remove(mark); err != nil {
+		t.Fatal(err)
+	}
+	for name, plant := range map[string]func(string) error{
+		"file": func(p string) error { return os.WriteFile(p, []byte("#!/bin/sh\nexit 0\n"), 0o700) },
+		"link": func(p string) error { return os.Symlink(filepath.Join(tmp, "elsewhere"), p) },
+	} {
+		planted := filepath.Join(out, ".kindval")
+		_ = os.Remove(planted)
+		if err := plant(planted); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(bash, script, "--images", images, "--out", out, "--prufyx", "p")
+		cmd.Env = env
+		outp, err := cmd.CombinedOutput()
+		ee, ok := err.(*exec.ExitError)
+		if !ok || ee.ExitCode() != 2 || !strings.Contains(string(outp), ".kindval exists") {
+			t.Errorf("%s: %v %s", name, err, outp)
+		}
+		if _, err := os.Stat(mark); err == nil {
+			t.Errorf("%s: the tool was built", name)
+		}
+		_ = os.Remove(planted)
+	}
+}
+
+// D3: a --kindval path with a space is run as one word.
+func TestScriptKindvalPathWithASpace(t *testing.T) {
+	bash, script, fakes, out, images := scriptFixture(t)
+	dir := filepath.Join(t.TempDir(), "a dir")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	tool := filepath.Join(dir, "kindval")
+	if err := os.WriteFile(tool, []byte("#!/bin/sh\nexit 3\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(bash, script, "--images", images, "--out", out, "--prufyx", "p", "--kindval", tool)
+	cmd.Env = append(os.Environ(), "PATH="+fakes+string(os.PathListSeparator)+os.Getenv("PATH"))
+	outp, err := cmd.CombinedOutput()
+	ee, ok := err.(*exec.ExitError)
+	if !ok || ee.ExitCode() != 3 {
+		t.Fatalf("exit of the script: %v %s", err, outp)
 	}
 }
 

@@ -151,15 +151,21 @@ binding above all end in 3. A reader decides from the results (the reason of
 each claim), never from the exit code alone. A pin run that fails on a fetch
 lists no file of the project: its results differ from the pins and a reader
 treats them as a mismatch, not as absent. When the script has no `--kindval`
-and no `kindval` executable beside it, it compiles the tool once into `--out`
-and runs that file, so the exit code of the tool, 3 included, reaches the
-caller.
+and no `kindval` executable beside it, it compiles the tool once into a
+private temporary directory (mode 0700, removed when the run ends) and runs that
+file, so the exit code of the tool, 3 included, reaches the caller. It refuses
+an `--out` that already holds a `.kindval` or a link of that name.
 
 The binding follows the claims, not the run file. A pair or a release that has
 no error must report files; an entry whose id is not built from its project and
 releases is refused; a fields entry decides only through its pair, of the same
 run file, for the pair its claim names; and a listed manifest must be at the
-commit its claim names, in both lists alike.
+commit its claim names: a manifest at the commit of the claims' own claims, a
+control manifest at the commit of the reviewed control claims. A fields entry
+whose pair has an error of its own (a failed fetch or install) keeps its own
+error or skip; one that carries answers is refused. Entry ids are checked
+against the pairs and releases the claims build, and one file at two commits in
+the claims is refused before the cluster run.
 
 What this is not: it does not show that a pinned digest is the right file of the
 upstream project, only that the run used exactly the pinned bytes; and the

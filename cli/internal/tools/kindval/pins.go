@@ -249,6 +249,11 @@ func runPinSet(data []byte, claims Claims) (pinSet, error) {
 	if err != nil {
 		return pinSet{}, err
 	}
+	// One file at two commits in the claims is refused here, before any cluster
+	// work and at evaluate alike.
+	if _, _, err := claimCommits(claims); err != nil {
+		return pinSet{}, err
+	}
 	set := pinSet{all: map[pinKey]string{}, own: own, control: map[pinKey]string{}}
 	for k, v := range own {
 		set.all[k] = v
@@ -274,6 +279,39 @@ func runPinSet(data []byte, claims Claims) (pinSet, error) {
 	return set, nil
 }
 
+// claimCommits are the commits the claims give their files, apart for the
+// claims' own custom-resource claims and for the reviewed controls' claims. One
+// file (tag and path) with two different commits anywhere in the claims is
+// refused.
+func claimCommits(claims Claims) (own, control map[pinKey]string, err error) {
+	own, control = map[pinKey]string{}, map[pinKey]string{}
+	all := map[pinKey]string{}
+	for _, cl := range claims.Claims {
+		if !isCRDKind(cl.Kind) {
+			continue
+		}
+		releases, err := claimReleases(cl)
+		if err != nil {
+			return nil, nil, fmt.Errorf("claim %s: %v", cl.ID, err)
+		}
+		dest := own
+		if cl.Control != "" {
+			dest = control
+		}
+		for _, r := range releases {
+			for _, f := range r.Files {
+				key := pinKey{r.Tag, f}
+				if prev, ok := all[key]; ok && prev != r.Commit {
+					return nil, nil, &pinError{fmt.Sprintf("claims: %s of %s is named with two different commits", f, r.Tag)}
+				}
+				all[key] = r.Commit
+				dest[key] = r.Commit
+			}
+		}
+	}
+	return own, control, nil
+}
+
 // bindRunsToPins makes the crd runs self-consistent before they are read as
 // evidence. A manifest a run reports must equal the pin of its source (the
 // claims' own pins for manifests, the reviewed controls' pins for
@@ -284,26 +322,9 @@ func runPinSet(data []byte, claims Claims) (pinSet, error) {
 // with the reason manifest-pin-mismatch. A run file of an older tool, or of an
 // earlier run, that carries no manifests thus decides nothing.
 func bindRunsToPins(claims Claims, set pinSet, runs *Runs) error {
-	// ownCommit is the commit the claims give each of their own files; one
-	// file with two commits in the claims is refused.
-	ownCommit := map[pinKey]string{}
-	for _, cl := range claims.Claims {
-		if !carriesPins(cl) {
-			continue
-		}
-		releases, err := claimReleases(cl)
-		if err != nil {
-			return fmt.Errorf("claim %s: %v", cl.ID, err)
-		}
-		for _, r := range releases {
-			for _, f := range r.Files {
-				key := pinKey{r.Tag, f}
-				if prev, ok := ownCommit[key]; ok && prev != r.Commit {
-					return &pinError{fmt.Sprintf("claims: %s of %s is named with two different commits", f, r.Tag)}
-				}
-				ownCommit[key] = r.Commit
-			}
-		}
+	ownCommit, controlCommit, err := claimCommits(claims)
+	if err != nil {
+		return err
 	}
 	for _, run := range runs.CRD {
 		listed := map[pinKey]ManifestRecord{}
@@ -320,6 +341,9 @@ func bindRunsToPins(claims Claims, set pinSet, runs *Runs) error {
 		for _, m := range run.ControlManifests {
 			if prev, ok := listed[pinKey{m.Tag, m.Path}]; ok && prev.Commit != m.Commit {
 				return &pinError{fmt.Sprintf("controlManifests: %s of %s is listed with two different commits", m.Path, m.Tag)}
+			}
+			if c, ok := controlCommit[pinKey{m.Tag, m.Path}]; !ok || c != m.Commit {
+				return &pinError{fmt.Sprintf("controlManifests: %s of %s is not at the commit the control claims name", m.Path, m.Tag)}
 			}
 			if want, ok := set.control[pinKey{m.Tag, m.Path}]; !ok || want != m.SHA256 {
 				return &pinError{fmt.Sprintf("controlManifests: %s of %s is not pinned by the reviewed controls, or differs from its pin", m.Path, m.Tag)}
@@ -388,9 +412,25 @@ func bindRunsToPins(claims Claims, set pinSet, runs *Runs) error {
 			fieldClaims[cl.ID] = cl
 		}
 	}
+	// An entry is kept only when the claims build its id: a pair or a single of
+	// the claims, with the same project and releases.
+	type pairKey struct{ project, from, to string }
+	type singleKey struct{ project, tag string }
+	pairsOf := map[string]pairKey{}
+	for _, p := range claims.Pairs() {
+		pairsOf[p.ID] = pairKey{p.Project, p.From.Tag, p.To.Tag}
+	}
+	singlesOf := map[string]singleKey{}
+	for _, sg := range claims.Singles() {
+		singlesOf[sg.ID] = singleKey{sg.Project, sg.Release.Tag}
+	}
+	const (
+		pairGood  = 1 // bound, no error: decides
+		pairError = 2 // bound, with an error of its own: decides nothing
+	)
 	for ri := range runs.CRD {
 		run := &runs.CRD[ri]
-		good := map[string]bool{}
+		state := map[string]int{}
 		for i := range run.Pairs {
 			p := &run.Pairs[i]
 			need := p.Error == "" && p.From.Error == "" && p.To.Error == ""
@@ -411,13 +451,17 @@ func bindRunsToPins(claims Claims, set pinSet, runs *Runs) error {
 				p.Error, p.Reason = ReasonManifestPinMismatch+": "+msg, ReasonManifestPinMismatch
 				continue
 			}
-			good[p.ID] = need
+			if need {
+				state[p.ID] = pairGood
+			} else {
+				state[p.ID] = pairError
+			}
 		}
 		for i := range run.Releases {
 			r := &run.Releases[i]
 			msg := ""
-			if r.ID != singleID(r.Project, r.Tag) {
-				msg = "the id of the release is not built from its project and tag"
+			if want, ok := singlesOf[r.ID]; r.ID != singleID(r.Project, r.Tag) || !ok || want != (singleKey{r.Project, r.Tag}) {
+				msg = "the id of the release is not built from its project and tag, or is no release of the claims"
 			}
 			if msg == "" {
 				msg = problem(r.Project, r.Tag, r.State, r.Unavailable == "" && r.Error == "")
@@ -429,11 +473,22 @@ func bindRunsToPins(claims Claims, set pinSet, runs *Runs) error {
 		}
 		for i := range run.Fields {
 			f := &run.Fields[i]
-			// A fields entry decides only through its bound pair of the same
-			// file, and only for the pair its claim names.
+			// A fields entry decides only through the pair its claim names. With
+			// the pair missing, voided, or of another id, the entry is voided.
+			// With the pair bound but carrying an error of its own (a fetch or
+			// install failure), an entry that itself carries an error or a skip
+			// keeps its real reason: it decides nothing. One that carries
+			// answers is voided.
 			cl, ok := fieldClaims[f.ID]
-			if ok && f.Pair == pairID(cl.Subject.Project, tagOf(cl.Subject.From), tagOf(cl.Subject.To)) && good[f.Pair] {
-				continue
+			if ok && f.Pair == pairID(cl.Subject.Project, tagOf(cl.Subject.From), tagOf(cl.Subject.To)) {
+				switch state[f.Pair] {
+				case pairGood:
+					continue
+				case pairError:
+					if f.Error != "" || f.Skip != "" {
+						continue
+					}
+				}
 			}
 			*f = CRDFieldResult{ID: f.ID, Pair: f.Pair, Change: f.Change, Error: ReasonManifestPinMismatch + ": the field entry has no bound pair of its claim in the run", Reason: ReasonManifestPinMismatch}
 		}

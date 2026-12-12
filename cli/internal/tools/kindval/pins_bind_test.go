@@ -211,7 +211,11 @@ func TestV2ManifestsAreTheClaimsOwnPinsAndControlsAreApart(t *testing.T) {
 		break
 	}
 	r := gadgetRun(t, pinnedGadgetBytes(t, true))
-	rec := ManifestRecord{Tag: anyKey.Tag, Commit: strings.Repeat("a", 40), Path: anyKey.Path, SHA256: set.control[anyKey]}
+	_, controlCommit, err := claimCommits(claims)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := ManifestRecord{Tag: anyKey.Tag, Commit: controlCommit[anyKey], Path: anyKey.Path, SHA256: set.control[anyKey]}
 	good := &Runs{CRD: []CRDRun{r}}
 	good.CRD[0].ControlManifests = []ManifestRecord{rec}
 	if err := bindRunsToPins(claims, set, good); err != nil {
@@ -225,7 +229,7 @@ func TestV2ManifestsAreTheClaimsOwnPinsAndControlsAreApart(t *testing.T) {
 	}
 	// A control file listed among the claims' own manifests is not an own pin.
 	moved := &Runs{CRD: []CRDRun{r}}
-	moved.CRD[0].Manifests = append(append([]ManifestRecord(nil), r.Manifests...), ManifestRecord{Tag: anyKey.Tag, Commit: strings.Repeat("a", 40), Path: anyKey.Path, SHA256: set.control[anyKey]})
+	moved.CRD[0].Manifests = append(append([]ManifestRecord(nil), r.Manifests...), ManifestRecord{Tag: anyKey.Tag, Commit: controlCommit[anyKey], Path: anyKey.Path, SHA256: set.control[anyKey]})
 	if err := bindRunsToPins(claims, set, moved); err == nil {
 		t.Fatal("a control file in manifests was accepted")
 	}
@@ -269,8 +273,8 @@ func TestReleaseObjectsAreExactCase(t *testing.T) {
 		"files another case":     `{"tag":"v1","commit":"` + commit + `","Files":["a"]}`,
 		"repeated tag":           `{"tag":"v1","tag":"v2","commit":"` + commit + `","files":["a"]}`,
 		"repeated files":         `{"tag":"v1","commit":"` + commit + `","files":["a"],"files":["b"]}`,
-		"repeated by an escape":  `{"tag":"v1","tag":"v2","commit":"` + commit + `","files":["a"]}`,
-		"case variant by escape": `{"tag":"v1","Tag":"v2","commit":"` + commit + `","files":["a"]}`,
+		"repeated by an escape":  `{"tag":"v1","t\u0061g":"v2","commit":"` + commit + `","files":["a"]}`,
+		"case variant by escape": `{"tag":"v1","\u0054ag":"v2","commit":"` + commit + `","files":["a"]}`,
 		"unknown member":         `{"tag":"v1","commit":"` + commit + `","files":["a"],"extra":1}`,
 		"data after the release": good + ` {}`,
 	}

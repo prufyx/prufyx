@@ -19,8 +19,10 @@
 # The image list has one line per release line: "<line> <image@sha256:...>";
 # an image without a digest is refused, and the digest the node container
 # actually runs is recorded next to it.
-# Needs kind, kubectl and docker on PATH. KINDVAL defaults to
-# `go run ./internal/tools/kindval` from the cli directory. Clusters are
+# Needs kind, kubectl and docker on PATH. Without --kindval the tool is a
+# kindval executable next to this script, else it is compiled from the cli
+# directory (./internal/tools/kindval) into a private temporary directory that
+# is removed when the run ends. Clusters are
 # named <prefix>-<line> (prefix prufyx-kind unless --name-prefix) and always
 # deleted (also on error), unless --keep. Runs that use different prefixes and
 # different --out directories can share one Docker host at the same time: a run
@@ -60,8 +62,9 @@ for tool in kind kubectl docker; do
 done
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 # The tool: --kindval, else a kindval executable next to this script (a host
-# without Go), else the tool compiled from the cli directory into --out (the go
-# run command would turn every non-zero exit of the tool into 1 and lose exit 3).
+# without Go), else the tool compiled from the cli directory into a private
+# temporary directory (the go run command would turn every non-zero exit of the
+# tool into 1 and lose exit 3).
 kindval_compile=0
 if [ -z "$kindval" ]; then
   if [ -x "$script_dir/kindval" ] && [ ! -L "$script_dir/kindval" ]; then
@@ -81,7 +84,7 @@ out=$(CDPATH= cd -- "$out" && pwd -P)
 log="$out/run.log"
 say() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" | tee -a "$log" >&2; }
 
-current=""; out_locked=0
+current=""; out_locked=0; tool_dir=""
 cleanup() {
   if [ -n "$current" ] && [ "$keep" -eq 0 ]; then
     say "deleting cluster $current"
@@ -92,6 +95,7 @@ cleanup() {
 # the out lock lives until the run ends; cleanup also runs after every line
 on_exit() {
   cleanup
+  [ -n "$tool_dir" ] && rm -rf -- "$tool_dir"
   [ "$out_locked" -eq 1 ] && rmdir "$out/.kind-val.lock" 2>/dev/null || true
 }
 trap on_exit EXIT
@@ -107,8 +111,15 @@ for dir in runs corpus; do
 done
 mkdir -p "$out/runs" "$out/corpus"
 if [ "$kindval_compile" -eq 1 ]; then
-  ( cd "$script_dir/.." && go build -o "$out/.kindval" ./internal/tools/kindval ) || { echo "cannot compile the tool" >&2; exit 2; }
-  kindval="$out/.kindval"
+  # An earlier tool file or a link in --out is not used and not followed.
+  if [ -e "$out/.kindval" ] || [ -L "$out/.kindval" ]; then
+    echo "$out/.kindval exists: remove it, the tool is not built there" >&2
+    exit 2
+  fi
+  tool_dir=$(mktemp -d "${TMPDIR:-/tmp}/kind-val-tool.XXXXXX") || { echo "cannot create a temporary directory for the tool" >&2; exit 2; }
+  chmod 700 "$tool_dir" || { echo "cannot protect $tool_dir" >&2; exit 2; }
+  ( cd "$script_dir/.." && go build -o "$tool_dir/kindval" ./internal/tools/kindval ) || { echo "cannot compile the tool" >&2; exit 2; }
+  kindval="$tool_dir/kindval"
 fi
 
 wait_for_memory() {
@@ -139,10 +150,10 @@ say "lines: $lines (custom resources on $crd_line)"
 claims="$out/claims.json"
 if [ "$v2" -eq 1 ]; then
   # shellcheck disable=SC2086
-  $kindval claims --lines "$lines" ${crd_claims:+--crd "$crd_claims"} --schema v2 --out "$claims"
+  "$kindval" claims --lines "$lines" ${crd_claims:+--crd "$crd_claims"} --schema v2 --out "$claims"
 else
   # shellcheck disable=SC2086
-  $kindval claims --lines "$lines" ${crd_claims:+--crd "$crd_claims"} --out "$claims"
+  "$kindval" claims --lines "$lines" ${crd_claims:+--crd "$crd_claims"} --out "$claims"
 fi
 say "claims written to $claims"
 
@@ -173,20 +184,20 @@ while read -r line image; do
   say "observed node image $observed"
   say "snapshot $line"
   # shellcheck disable=SC2086
-  $kindval snapshot --kubeconfig "$kubeconfig" --line "$line" --image "$image" --observed-digests "$observed" --out "$out/runs/snapshot-$line.json"
+  "$kindval" snapshot --kubeconfig "$kubeconfig" --line "$line" --image "$image" --observed-digests "$observed" --out "$out/runs/snapshot-$line.json"
   say "verdicts $line"
   if [ -n "$prev_line" ]; then
     # shellcheck disable=SC2086
-    $kindval verdicts --kubeconfig "$kubeconfig" --line "$line" --dir "$out/corpus" --out "$out/runs/verdicts-$line.json" \
+    "$kindval" verdicts --kubeconfig "$kubeconfig" --line "$line" --dir "$out/corpus" --out "$out/runs/verdicts-$line.json" \
       --claims "$claims" --prufyx "$prufyx" --from-version "$prev_version" --to-version "$version"
   else
     # shellcheck disable=SC2086
-    $kindval verdicts --kubeconfig "$kubeconfig" --line "$line" --dir "$out/corpus" --out "$out/runs/verdicts-$line.json" --claims "$claims"
+    "$kindval" verdicts --kubeconfig "$kubeconfig" --line "$line" --dir "$out/corpus" --out "$out/runs/verdicts-$line.json" --claims "$claims"
   fi
   if [ -n "$crd_claims" ] && [ "$line" = "$crd_line" ]; then
     say "custom resources on $line"
     # shellcheck disable=SC2086
-    $kindval crd --kubeconfig "$kubeconfig" --line "$line" --image "$image" --observed-digests "$observed" --claims "$claims" --out "$out/runs/crd-$line.json" 2>>"$log"
+    "$kindval" crd--kubeconfig "$kubeconfig" --line "$line" --image "$image" --observed-digests "$observed" --claims "$claims" --out "$out/runs/crd-$line.json" 2>>"$log"
   fi
   cleanup
   rm -f "$kubeconfig"
@@ -207,6 +218,6 @@ say "evaluating"
 # file was fetched and differs from its pin, or every pair was voided by the
 # binding. Decide from results.json, not from the exit code alone.
 # shellcheck disable=SC2086
-$kindval evaluate --claims "$claims" --runs "$out/runs" --out "$out/results.json" --summary "$out/summary.md" \
+"$kindval" evaluate --claims "$claims" --runs "$out/runs" --out "$out/results.json" --summary "$out/summary.md" \
   --prufyx "$prufyx" ${prufyx_commit:+--prufyx-commit "$prufyx_commit"} --log "$log" ${crd_claims:+--require-manifests}
 say "results: $out/results.json"
