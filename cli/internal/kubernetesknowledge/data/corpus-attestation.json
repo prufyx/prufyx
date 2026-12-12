@@ -1,0 +1,14 @@
+{
+  "schema": "prufyx.io/kubernetes-window-corpus-attestation/v1alpha1",
+  "attestation": "COMPLETE_REVIEWED_RULES_FOR_LISTED_COMPONENTS",
+  "revision": "kubernetes-window-rules-0.1",
+  "packDigest": "sha256:7f2e81ef2c298e3f2012e93883bd6f7cc9424e17fcca5d5f2e277ea5c22416c5",
+  "ruleSetDigest": "sha256:a9cea651729b91f9427ae906c1049061fa3c53d20e9d0ceb59b9d3440d95b746",
+  "ruleCount": 0,
+  "components": [],
+  "limitations": [
+    "this attestation states only that every reviewed Kubernetes window row the maintainer holds for each listed component is present in this pack at this revision; it authors no compatibility claim and changes none",
+    "a window row is an upstream statement, not a verification by Prufyx, not production fidelity and never a pass of anything",
+    "components absent from this list are outside the attestation"
+  ]
+}

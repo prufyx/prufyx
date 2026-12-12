@@ -28,6 +28,7 @@ import (
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
+	"github.com/prufyx/prufyx/cli/internal/kubernetesknowledge"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/sourcecorpus"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/treefs"
 	"github.com/prufyx/prufyx/cli/internal/projectcheck"
@@ -43,6 +44,9 @@ const maxPackBytes = 4 << 20
 const (
 	PackCommunity = "community"
 	PackCNCF      = "cncf"
+	// PackKubernetesWindow is the pack of upstream-stated Kubernetes windows:
+	// its own corpus, never combined with the other two.
+	PackKubernetesWindow = "kubernetes-window"
 )
 
 // target binds one embedded pack to the paths and the parser that describe it.
@@ -82,6 +86,25 @@ func targets() map[string]target {
 			},
 			parse: func(raw []byte) (attested, error) {
 				attestation, err := projectcheck.ParseAttestation(raw)
+				if err != nil {
+					return attested{}, err
+				}
+				return attested{Revision: attestation.Revision, PackDigest: attestation.PackDigest, Components: len(attestation.Components), RuleCount: attestation.RuleCount}, nil
+			},
+		},
+		PackKubernetesWindow: {
+			packageDir: "internal/kubernetesknowledge",
+			rulesPath:  "internal/kubernetesknowledge/data/rules.json",
+			assetPath:  kubernetesknowledge.AttestationPath,
+			build: func() ([]byte, error) {
+				attestation, err := kubernetesknowledge.BuildAttestation()
+				if err != nil {
+					return nil, err
+				}
+				return json.MarshalIndent(attestation, "", "  ")
+			},
+			parse: func(raw []byte) (attested, error) {
+				attestation, err := kubernetesknowledge.ParseAttestation(raw)
 				if err != nil {
 					return attested{}, err
 				}
@@ -223,6 +246,18 @@ func documentFromFiles(pack string, readFile func(rel string) ([]byte, error), o
 		if raw, err = json.MarshalIndent(attestation, "", "  "); err != nil {
 			return nil, err
 		}
+	case PackKubernetesWindow:
+		rules, err := read(targets()[PackKubernetesWindow].rulesPath)
+		if err != nil {
+			return nil, err
+		}
+		attestation, err := kubernetesknowledge.BuildAttestationFromFiles(rules)
+		if err != nil {
+			return nil, err
+		}
+		if raw, err = json.MarshalIndent(attestation, "", "  "); err != nil {
+			return nil, err
+		}
 	default:
 		return nil, fmt.Errorf("unknown rule pack")
 	}
@@ -298,7 +333,7 @@ func Run(args []string, stdout, stderr io.Writer, cliRoot string) int {
 	}
 	flags := flag.NewFlagSet("corpus-attestation "+mode, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	packName := flags.String("pack", PackCommunity, "rule pack to attest: community or cncf")
+	packName := flags.String("pack", PackCommunity, "rule pack to attest: community, cncf or kubernetes-window")
 	output := flags.String("output", "", "attestation asset path")
 	pack := flags.String("rules", "", "rule pack file the attestation is bound to")
 	treeDir := flags.String("tree", "", "checked-out source tree (its root or its cli/ directory) whose pack bytes the attestation is computed over and bound to; default is the pack embedded in this binary")

@@ -1,0 +1,7 @@
+{
+  "schema": "prufyx.io/kubernetes-window-rule-pack/v1alpha1",
+  "revision": "kubernetes-window-rules-0.1",
+  "policyId": "kubernetes-window-v1",
+  "policyDigest": "sha256:1f014663475888e750ebd9c87461ea09905d1f893e15129b8f920faa4a93cb8a",
+  "entries": []
+}
