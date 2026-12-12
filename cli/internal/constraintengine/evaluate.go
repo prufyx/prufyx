@@ -30,9 +30,15 @@ func Evaluate(input Input, rules RuleSet, now time.Time) (Report, error) {
 	if input.document.declaresChart() && !rules.chart && !rules.chartNotice {
 		return Report{}, fmt.Errorf("an input declaring a chart needs a rule document under the chart contract: %w", ErrInvalid)
 	}
-	claims := make([]Claim, len(rules.document.Rules))
-	for index, rule := range rules.document.Rules {
-		claims[index] = evaluateRule(input.document, rule, now)
+	var claims []Claim
+	if rules.kubernetesWindow {
+		// A window document is decided only under its own contract.
+		claims = evaluateKubernetesWindowRules(input.document, rules.document.Rules, now)
+	} else {
+		claims = make([]Claim, len(rules.document.Rules))
+		for index, rule := range rules.document.Rules {
+			claims[index] = evaluateRule(input.document, rule, now)
+		}
 	}
 	if rules.boundaryCovered {
 		coverBoundaryClaims(input.document, rules.document.Rules, claims)
@@ -64,7 +70,10 @@ func evaluateRule(input inputDocument, rule rule, now time.Time) Claim {
 	return applyBasisSemantics(rule, evaluateRuleVerdict(input, rule, now))
 }
 
-func evaluateRuleVerdict(input inputDocument, rule rule, now time.Time) Claim {
+// freshClaim opens the claim of a rule and applies the evidence checks every
+// rule shares. usable is false when the claim already holds its final UNKNOWN:
+// withdrawn, not yet reviewed or stale evidence.
+func freshClaim(rule rule, now time.Time) (Claim, bool) {
 	claim := Claim{RuleID: rule.ID, RuleDigest: digestJSON(rule), Operator: rule.Operator, ReasonCode: rule.ReasonCode, NextAction: rule.NextAction, EvidenceReviewedAt: rule.Evidence.ReviewedAt, EvidenceValidUntil: rule.Evidence.ValidUntil, RequiredFacts: requiredFacts(rule), Sources: append([]SourceEvidence(nil), rule.Evidence.Sources...), EvidenceBasis: rule.Evidence.Basis, EvidenceDerivedAt: rule.Evidence.DerivedAt, Severity: rule.Severity}
 	if rule.Evidence.Extractor != nil {
 		extractor := *rule.Evidence.Extractor
@@ -73,14 +82,14 @@ func evaluateRuleVerdict(input inputDocument, rule rule, now time.Time) Claim {
 	if rule.Evidence.State == "withdrawn" {
 		claim.Status, claim.ReasonCode, claim.EvidenceFreshness = "UNKNOWN", "RULE_EVIDENCE_WITHDRAWN", "withdrawn"
 		claim.NextAction = withdrawnAction
-		return claim
+		return claim, false
 	}
 	reviewed, _ := parseUTC(rule.Evidence.ReviewedAt)
 	validUntil, _ := parseUTC(rule.Evidence.ValidUntil)
 	if now.Before(reviewed) {
 		claim.Status, claim.ReasonCode, claim.EvidenceFreshness = "UNKNOWN", "RULE_EVIDENCE_CLOCK_BEFORE_REVIEW", "clock_before_review"
 		claim.NextAction = "correct the explicit UTC evaluation time and reassess"
-		return claim
+		return claim, false
 	}
 	if rule.Evidence.Lease == LeasePinned {
 		// A pinned lease does not end on time (it was validated against the
@@ -89,9 +98,23 @@ func evaluateRuleVerdict(input inputDocument, rule rule, now time.Time) Claim {
 	} else if !now.Before(validUntil) {
 		claim.Status, claim.ReasonCode, claim.EvidenceFreshness = "UNKNOWN", "RULE_EVIDENCE_STALE", "stale"
 		claim.NextAction = staleAction(rule.Evidence.ValidUntil)
-		return claim
+		return claim, false
 	} else {
 		claim.EvidenceFreshness = "current"
+	}
+	return claim, true
+}
+
+func evaluateRuleVerdict(input inputDocument, rule rule, now time.Time) Claim {
+	claim, usable := freshClaim(rule, now)
+	if !usable {
+		return claim
+	}
+	if rule.Operator == OperatorKubernetesWindow {
+		// A window rule exists only in a window document (ParseRuleSet) and is
+		// decided only by evaluateKubernetesWindowRules; here it fails closed.
+		claim.Status, claim.ReasonCode = "UNKNOWN", "RULE_OPERATOR_UNSUPPORTED"
+		return claim
 	}
 	mode, reason := subjectAvailability(input, rule.transition())
 	if reason != "" {
@@ -410,7 +433,7 @@ func issueReport(report Report) Report {
 // independently re-derive that same assessment. No block, no verdict —
 // however many claims passed. See legalAssessment.
 func MarshalReport(report Report) ([]byte, error) {
-	if report.seal == nil || report.Schema != ReportSchema || !legalAssessment(report) || report.InputAuthority != InputAuthority || report.RulesAuthority != RulesAuthority || scopeDigestFor(report.EngineContractDigest) == "" || !validClaimMatches(report) || !validSetClaims(report) || !validNoticeClaims(report) || !validBasisClaims(report) || !validSeverityClaims(report) || !validCrossingClaims(report) || !validReleaseBoundaryClaims(report) || !validCoveredClaims(report) || !validChartClaims(report) || !validNoticeSetClaims(report) || !digestRE.MatchString(report.InputDigest) || !digestRE.MatchString(report.RuleSetDigest) || !digestRE.MatchString(report.PolicyDigest) || !digestRE.MatchString(report.RegistryDigest) || !validClaims(report.Claims) || !sameOmissions(report.Omissions, requiredOmissions(report.Assessment)) {
+	if report.seal == nil || report.Schema != ReportSchema || !legalAssessment(report) || report.InputAuthority != InputAuthority || report.RulesAuthority != RulesAuthority || scopeDigestFor(report.EngineContractDigest) == "" || !validClaimMatches(report) || !validSetClaims(report) || !validNoticeClaims(report) || !validBasisClaims(report) || !validSeverityClaims(report) || !validCrossingClaims(report) || !validReleaseBoundaryClaims(report) || !validCoveredClaims(report) || !validChartClaims(report) || !validNoticeSetClaims(report) || !validKubernetesWindowClaims(report) || !digestRE.MatchString(report.InputDigest) || !digestRE.MatchString(report.RuleSetDigest) || !digestRE.MatchString(report.PolicyDigest) || !digestRE.MatchString(report.RegistryDigest) || !validClaims(report.Claims) || !sameOmissions(report.Omissions, requiredOmissions(report.Assessment)) {
 		return nil, ErrIntegrity
 	}
 	raw, err := json.Marshal(report)
@@ -427,7 +450,7 @@ func validClaims(claims []Claim) bool {
 		if ValidateBasis(claim.EvidenceBasis, claim.EvidenceExtractor, claim.EvidenceDerivedAt) != nil {
 			return false
 		}
-		if (i > 0 && claims[i-1].RuleID >= claim.RuleID) || !idRE.MatchString(claim.RuleID) || !digestRE.MatchString(claim.RuleDigest) || (claim.Status != "PASS" && claim.Status != "BLOCKED" && claim.Status != "UNKNOWN" && claim.Status != StatusNotice && claim.Status != StatusNoKnownIssue && claim.Status != StatusUnsupported) || !reasonRE.MatchString(claim.ReasonCode) || !publicText(claim.NextAction) || !validRequiredFacts(claim.RequiredFacts) || reviewedErr != nil || validUntilErr != nil || !validUntil.After(reviewed) || (claim.EvidenceFreshness != "current" && claim.EvidenceFreshness != "stale" && claim.EvidenceFreshness != "withdrawn" && claim.EvidenceFreshness != "clock_before_review" && claim.EvidenceFreshness != FreshnessPinned) {
+		if (i > 0 && claims[i-1].RuleID >= claim.RuleID) || !idRE.MatchString(claim.RuleID) || !digestRE.MatchString(claim.RuleDigest) || (claim.Status != "PASS" && claim.Status != "BLOCKED" && claim.Status != "UNKNOWN" && claim.Status != StatusNotice && claim.Status != StatusNoKnownIssue && claim.Status != StatusUnsupported && claim.Status != StatusWithinStatedWindow) || !reasonRE.MatchString(claim.ReasonCode) || !publicText(claim.NextAction) || !validRequiredFacts(claim.RequiredFacts) || reviewedErr != nil || validUntilErr != nil || !validUntil.After(reviewed) || (claim.EvidenceFreshness != "current" && claim.EvidenceFreshness != "stale" && claim.EvidenceFreshness != "withdrawn" && claim.EvidenceFreshness != "clock_before_review" && claim.EvidenceFreshness != FreshnessPinned) {
 			return false
 		}
 		// A pinned claim's validUntil is exactly its reviewedAt plus the

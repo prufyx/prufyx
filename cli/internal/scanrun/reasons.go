@@ -125,6 +125,21 @@ var otherRouteReasons = map[string]bool{
 	cncfprepare.ReasonKubernetesComponentDistribution:        true,
 	cncfprepare.ReasonKubernetesComponentSettingSetsComplete: true,
 	cncfprepare.ReasonKubernetesComponentSkewOnly:            true,
+
+	// Reasons of a Kubernetes window document. Scan reads no window
+	// document; those claims are never a scan result.
+	constraintengine.ReasonKubernetesWindowRow:    true,
+	constraintengine.ReasonKWithinWindow:          true,
+	constraintengine.ReasonKBelowMin:              true,
+	constraintengine.ReasonKBelowTestedRange:      true,
+	constraintengine.ReasonKAboveMax:              true,
+	constraintengine.ReasonKLineNotStated:         true,
+	constraintengine.ReasonKPatchNotStated:        true,
+	constraintengine.ReasonKMaxNotStated:          true,
+	constraintengine.ReasonKMinNotStated:          true,
+	constraintengine.ReasonKNoCommonOrder:         true,
+	constraintengine.ReasonKOrderEvidenceUnusable: true,
+	constraintengine.ReasonKRowNotSelected:        true,
 }
 
 // noticeReasons are the reasons of verdict-neutral claims (one-way notices,
