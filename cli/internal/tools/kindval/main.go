@@ -203,23 +203,37 @@ func loadExtraClaims(path string) (Claims, error) {
 	if err != nil {
 		return claims, fmt.Errorf("%s: %w", path, err)
 	}
-	return claims, checkClaimEncoding(path, data, claims)
+	if err := checkClaimEncoding(path, data, claims); err != nil {
+		return claims, err
+	}
+	// A custom-resource claim without its manifest pins refuses the file
+	// here, before any cluster exists.
+	if _, err := claimsPins(data, claims); err != nil {
+		return claims, fmt.Errorf("%s: %w", path, err)
+	}
+	return claims, nil
 }
 
 // loadClaims reads and validates a claims file.
 func loadClaims(path string) (Claims, error) {
+	claims, _, err := loadClaimsBytes(path)
+	return claims, err
+}
+
+// loadClaimsBytes is loadClaims that also returns the bytes it decoded.
+func loadClaimsBytes(path string) (Claims, []byte, error) {
 	var claims Claims
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return claims, err
+		return claims, nil, err
 	}
 	if err := decodeJSON(data, &claims); err != nil {
-		return claims, fmt.Errorf("%s: %w", path, err)
+		return claims, nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if err := claims.Validate(); err != nil {
-		return claims, fmt.Errorf("%s: %w", path, err)
+		return claims, nil, fmt.Errorf("%s: %w", path, err)
 	}
-	return claims, checkClaimEncoding(path, data, claims)
+	return claims, data, checkClaimEncoding(path, data, claims)
 }
 
 // checkClaimEncoding refuses a claims file whose claim is not written as the
@@ -329,10 +343,16 @@ func cmdCRD(ctx context.Context, args []string) error {
 	if err := requireDigest(*image); err != nil {
 		return err
 	}
-	claims, err := loadClaims(*claimsPath)
+	claims, data, err := loadClaimsBytes(*claimsPath)
 	if err != nil {
 		return err
 	}
+	// Refuse before any cluster work: every file of every release needs its pin.
+	pins, err := runPins(data, claims)
+	if err != nil {
+		return fmt.Errorf("%s: %w", *claimsPath, err)
+	}
+	ledger := newManifestLedger(pins)
 	k := kube{run: execRunner, kubeconfig: *kubeconfig}
 	cr := CRDRun{Schema: CRDRunSchema, Line: *line, Image: *image, ObservedImageDigests: splitDigests(*observed), Pairs: []CRDPairResult{}}
 	for _, pair := range claims.Pairs() {
@@ -340,6 +360,7 @@ func cmdCRD(ctx context.Context, args []string) error {
 			continue
 		}
 		fmt.Fprintf(os.Stderr, "kindval crd: %s %s -> %s\n", pair.Project, pair.From.Tag, pair.To.Tag)
+		pair.Pins = ledger
 		res, fields := runPairFields(ctx, k, httpFetcher, pair)
 		cr.Pairs = append(cr.Pairs, res)
 		cr.Fields = append(cr.Fields, fields...)
@@ -347,9 +368,11 @@ func cmdCRD(ctx context.Context, args []string) error {
 	if *only == "" {
 		for _, single := range claims.Singles() {
 			fmt.Fprintf(os.Stderr, "kindval crd: %s %s on its own\n", single.Project, single.Release.Tag)
+			single.Pins = ledger
 			cr.Releases = append(cr.Releases, runSingle(ctx, k, httpFetcher, single))
 		}
 	}
+	cr.Manifests = ledger.records()
 	return writeJSON(*out, cr)
 }
 
@@ -480,8 +503,15 @@ func cmdEvaluate(args []string, stdout io.Writer) error {
 			return err
 		}
 	}
+	// The manifests the runs report join the results as they are: a run that
+	// recorded a malformed list, or two that disagree on a file, is refused.
+	manifests, err := manifestsOf(runs)
+	if err != nil {
+		return err
+	}
 	now := time.Now()
 	res := Evaluate(claims, runs, prov, now)
+	res.Manifests = manifests
 	if err := writeJSON(*out, res); err != nil {
 		return err
 	}

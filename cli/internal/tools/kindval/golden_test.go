@@ -50,7 +50,7 @@ func goldenRuns(t *testing.T, claims Claims) Runs {
 	cluster := &fakeCluster{crds: map[string]CRDDef{}}
 	var pairs []CRDPairResult
 	for _, p := range claims.Pairs() {
-		pairs = append(pairs, runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fixtureFetcher(false), p))
+		pairs = append(pairs, runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fixtureFetcher(false), selfPinned(fixtureFetcher(false), p)))
 	}
 	return Runs{Snapshots: snapshots, Verdicts: map[string]VerdictRun{"1.31": prev, "1.32": next}, CRD: []CRDRun{{Schema: CRDRunSchema, Line: "1.32", Image: "kindest/node:v1.32.11@sha256:next", Pairs: pairs}}}
 }

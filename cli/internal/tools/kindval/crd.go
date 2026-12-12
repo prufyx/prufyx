@@ -5,8 +5,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -129,8 +127,12 @@ func (e *fetchError) Error() string { return e.err.Error() }
 func (e *fetchError) Unwrap() error { return e.err }
 
 // releaseManifest fetches a release's files and returns the combined CRD
-// manifest, the definitions and the per-file record.
-func releaseManifest(ctx context.Context, fetch fetcher, repo string, rel CRDRelease) ([]byte, []CRDDef, []FetchedFile, error) {
+// manifest, the definitions and the per-file record. Every fetched file is
+// checked against its pin by the ledger before it is read: the digest is taken
+// over the very bytes the definitions are then read from (the applied manifest
+// is those definitions re-encoded). A file without a pin, or with another
+// digest, is a *pinError and nothing of the release is returned.
+func releaseManifest(ctx context.Context, fetch fetcher, ledger *manifestLedger, repo string, rel CRDRelease) ([]byte, []CRDDef, []FetchedFile, error) {
 	var combined bytes.Buffer
 	var defs []CRDDef
 	var files []FetchedFile
@@ -139,7 +141,10 @@ func releaseManifest(ctx context.Context, fetch fetcher, repo string, rel CRDRel
 		if err != nil {
 			return nil, nil, nil, &fetchError{fmt.Errorf("%s@%s: %w", path, rel.Commit, err)}
 		}
-		sum := sha256.Sum256(data)
+		digest, err := ledger.check(rel.Tag, rel.Commit, path, data)
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("%s@%s: %w", path, rel.Commit, err)
+		}
 		docs, fileDefs, err := crdDocuments(data)
 		if err != nil {
 			return nil, nil, nil, fmt.Errorf("%s@%s: %w", path, rel.Commit, err)
@@ -149,7 +154,7 @@ func releaseManifest(ctx context.Context, fetch fetcher, repo string, rel CRDRel
 			combined.Write(d)
 		}
 		defs = append(defs, fileDefs...)
-		files = append(files, FetchedFile{Path: path, SHA256: "sha256:" + hex.EncodeToString(sum[:]), CRDs: len(fileDefs)})
+		files = append(files, FetchedFile{Path: path, SHA256: digest, CRDs: len(fileDefs)})
 	}
 	sort.Slice(defs, func(i, j int) bool { return defs[i].Name < defs[j].Name })
 	return combined.Bytes(), defs, files, nil
@@ -266,18 +271,18 @@ func runPairFields(ctx context.Context, k kube, fetch fetcher, pair CRDPair) (re
 	runs := newFieldRuns(pair)
 	defer func() {
 		if res.Error != "" {
-			failFields(runs, res.Error, nil)
+			failFields(runs, res.Error, res.Reason, nil)
 		}
 		fields = fieldResults(runs)
 	}()
-	fromManifest, fromDefs, fromFiles, err := releaseManifest(ctx, fetch, pair.Repo, pair.From)
+	fromManifest, fromDefs, fromFiles, err := releaseManifest(ctx, fetch, pair.Pins, pair.Repo, pair.From)
 	if err != nil {
-		res.Error = "from: " + err.Error()
+		res.Error, res.Reason = "from: "+err.Error(), errorReason(err)
 		return res, nil
 	}
-	toManifest, toDefs, toFiles, err := releaseManifest(ctx, fetch, pair.Repo, pair.To)
+	toManifest, toDefs, toFiles, err := releaseManifest(ctx, fetch, pair.Pins, pair.Repo, pair.To)
 	if err != nil {
-		res.Error = "to: " + err.Error()
+		res.Error, res.Reason = "to: "+err.Error(), errorReason(err)
 		return res, nil
 	}
 	all := crdNames(append(append([]CRDDef(nil), fromDefs...), toDefs...))
@@ -288,7 +293,7 @@ func runPairFields(ctx context.Context, k kube, fetch fetcher, pair CRDPair) (re
 	}()
 	res.From = installRelease(ctx, k, fromManifest, fromDefs, fromFiles, nil)
 	if res.From.Error != "" {
-		failFields(runs, "from: "+res.From.Error, res.From.InstallError)
+		failFields(runs, "from: "+res.From.Error, "", res.From.InstallError)
 		return res, nil
 	}
 	fieldsAtFrom(ctx, k, runs, res.From.CRDs)
@@ -321,7 +326,7 @@ func runPairFields(ctx context.Context, k kube, fetch fetcher, pair CRDPair) (re
 	}
 	res.To = installRelease(ctx, k, toManifest, toDefs, toFiles, fromDefs)
 	if res.To.Error != "" {
-		failFields(runs, "to: "+res.To.Error, res.To.InstallError)
+		failFields(runs, "to: "+res.To.Error, "", res.To.InstallError)
 	} else {
 		fieldsAtTo(ctx, k, runs, true, res.To.CRDs)
 	}
@@ -334,10 +339,12 @@ func runPairFields(ctx context.Context, k kube, fetch fetcher, pair CRDPair) (re
 // (nothing was installed); a failed fetch, install or cleanup is an Error.
 func runSingle(ctx context.Context, k kube, fetch fetcher, single CRDSingle) CRDReleaseResult {
 	res := CRDReleaseResult{ID: single.ID, Project: single.Project, Tag: single.Release.Tag}
-	manifest, defs, files, err := releaseManifest(ctx, fetch, single.Repo, single.Release)
+	manifest, defs, files, err := releaseManifest(ctx, fetch, single.Pins, single.Repo, single.Release)
 	if err != nil {
 		var fe *fetchError
-		if errors.As(err, &fe) {
+		if reason := errorReason(err); reason != "" {
+			res.Error, res.Reason = "pin: "+err.Error(), reason
+		} else if errors.As(err, &fe) {
 			res.Error = "fetch: " + err.Error()
 		} else {
 			res.Unavailable = err.Error()

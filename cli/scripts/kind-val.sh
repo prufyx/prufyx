@@ -187,3 +187,10 @@ say "evaluating"
 $kindval evaluate --claims "$claims" --runs "$out/runs" --out "$out/results.json" --summary "$out/summary.md" \
   --prufyx "$prufyx" ${prufyx_commit:+--prufyx-commit "$prufyx_commit"} --log "$log"
 say "results: $out/results.json"
+# A run with custom-resource claims must say which manifest bytes it used: the
+# results list every fetched file (tag, commit, path, sha256). Without that
+# member the run is refused, whatever its claims say.
+if [ -n "$crd_claims" ] && ! grep -q '"manifests"' "$out/results.json"; then
+  echo "results carry no manifests: the custom-resource run fetched no pinned file" >&2
+  exit 1
+fi

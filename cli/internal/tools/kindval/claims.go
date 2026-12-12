@@ -212,6 +212,8 @@ type CRDPair struct {
 	Repo    string
 	From    CRDRelease
 	To      CRDRelease
+	// Pins is the run's manifest ledger; none refuses every fetched file.
+	Pins *manifestLedger
 	// Fields are the crd-field claims decided on this pair.
 	Fields []Claim
 }
@@ -433,6 +435,8 @@ type CRDSingle struct {
 	Project string
 	Repo    string
 	Release CRDRelease
+	// Pins: see CRDPair.
+	Pins *manifestLedger
 }
 
 func singleID(project, tag string) string { return project + "." + tag }

@@ -93,6 +93,9 @@ const (
 	ReasonServerNoAnswer      = "server-no-answer"
 	ReasonScanNoReport        = "scan-no-report"
 	ReasonInstallFailed       = "install-failed"
+	// ReasonManifestPinMismatch: a fetched manifest file has no pin, differs
+	// from its pin, or differs between two fetches of the run.
+	ReasonManifestPinMismatch = "manifest-pin-mismatch"
 	ReasonInstallRejected     = "install-rejected"
 	ReasonCRDMissing          = "crd-missing"
 	ReasonVersionNotDeclared  = "version-not-declared"
@@ -171,7 +174,7 @@ const (
 var Reasons = []string{
 	ReasonNotEvaluated, ReasonNoSnapshot, ReasonNoRun, ReasonNoCorpusCase, ReasonNotProbed,
 	ReasonReleaseUnavailable, ReasonReleaseNotInstalled, ReasonServerNoAnswer, ReasonScanNoReport,
-	ReasonInstallFailed, ReasonInstallRejected, ReasonCRDMissing, ReasonVersionNotDeclared, ReasonImageDigestMismatch,
+	ReasonInstallFailed, ReasonManifestPinMismatch, ReasonInstallRejected, ReasonCRDMissing, ReasonVersionNotDeclared, ReasonImageDigestMismatch,
 	ReasonDisagreement, ReasonCanaryFailed, ReasonControlsAbsent,
 	ReasonSchemaPermissive, ReasonPathNotInFrom, ReasonValueMissing, ReasonObjectNotBuildable,
 	ReasonFromRejected, ReasonOtherRejection,
@@ -506,6 +509,9 @@ type CRDRun struct {
 	// Fields: one entry per crd-field claim, decided within the run of its
 	// pair.
 	Fields []CRDFieldResult `json:"fields,omitempty"`
+	// Manifests lists every manifest file the run fetched and checked against
+	// its pin: tag, commit, path and digest, in tag then path order.
+	Manifests []ManifestRecord `json:"manifests,omitempty"`
 }
 
 // CRDFieldResult is what the cluster said about one crd-field claim: the
@@ -539,6 +545,9 @@ type CRDFieldResult struct {
 	ToSchema string `json:"toSchema,omitempty"`
 	Pattern  string `json:"pattern,omitempty"`
 	Error    string `json:"error,omitempty"`
+	// Reason is set next to Error when it is not install-failed
+	// (manifest-pin-mismatch).
+	Reason string `json:"reason,omitempty"`
 	// InstallError is set, next to Error, when the install was rejected.
 	InstallError *InstallError `json:"install_error,omitempty"`
 }
@@ -555,6 +564,8 @@ type CRDReleaseResult struct {
 	State       CRDReleaseState `json:"state"`
 	Unavailable string          `json:"unavailable,omitempty"`
 	Error       string          `json:"error,omitempty"`
+	// Reason: see CRDPairResult.
+	Reason string `json:"reason,omitempty"`
 }
 
 // CRDPairResult is what the cluster said about one pair of releases.
@@ -567,6 +578,9 @@ type CRDPairResult struct {
 	To      CRDReleaseState `json:"to"`
 	InPlace InPlaceUpgrade  `json:"inPlaceUpgrade"`
 	Error   string          `json:"error,omitempty"`
+	// Reason is set next to Error when the error has a reason other than
+	// install-failed (manifest-pin-mismatch).
+	Reason string `json:"reason,omitempty"`
 }
 
 // CRDReleaseState is the cluster's view after one release's CRDs were
@@ -638,6 +652,10 @@ type Results struct {
 	Diffs    []LineDiff      `json:"diffs"`
 	Findings []Finding       `json:"findings"`
 	Totals   Totals          `json:"totals"`
+	// Manifests lists every manifest file the custom-resource runs fetched and
+	// checked against its pin: tag, commit, path and digest, one entry per
+	// (tag, path), in tag then path order. Absent when no run fetched one.
+	Manifests []ManifestRecord `json:"manifests,omitempty"`
 }
 
 // ControlResult is one control claim with its outcome; OK when the outcome

@@ -531,7 +531,7 @@ func TestRunPairAndEvaluateCRDClaims(t *testing.T) {
 		t.Fatalf("pairs %+v", pairs)
 	}
 	cluster := &fakeCluster{crds: map[string]CRDDef{}}
-	result := runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fixtureFetcher(false), pairs[0])
+	result := runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fixtureFetcher(false), selfPinned(fixtureFetcher(false), pairs[0]))
 	if result.Error != "" || result.From.Error != "" || result.To.Error != "" || !result.InPlace.Succeeded {
 		t.Fatalf("result %+v", result)
 	}
@@ -549,7 +549,7 @@ func TestRunPairAndEvaluateCRDClaims(t *testing.T) {
 	// The To release still serves v1beta1: the removal claim and the To
 	// version claim are refuted, HIGH.
 	cluster = &fakeCluster{crds: map[string]CRDDef{}}
-	result = runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fixtureFetcher(true), pairs[0])
+	result = runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fixtureFetcher(true), selfPinned(fixtureFetcher(true), pairs[0]))
 	res = evalObserved(claims, crdRuns(result), Provenance{}, time.Unix(0, 0))
 	got := outcomes(res)
 	if got["removal"].Outcome != OutcomeRefuted || got["to.v1beta1"].Outcome != OutcomeRefuted || res.Totals.High != 1 || res.Totals.Medium != 1 {
@@ -560,7 +560,7 @@ func TestRunPairAndEvaluateCRDClaims(t *testing.T) {
 	// claim that keeps v1beta1 served is refuted too.
 	quiet := gadgetClaims(false)
 	cluster = &fakeCluster{crds: map[string]CRDDef{}}
-	result = runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fixtureFetcher(false), quiet.Pairs()[0])
+	result = runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fixtureFetcher(false), selfPinned(fixtureFetcher(false), quiet.Pairs()[0]))
 	res = evalObserved(quiet, crdRuns(result), Provenance{}, time.Unix(0, 0))
 	got = outcomes(res)
 	if got["quiet"].Outcome != OutcomeRefuted || got["to.v1beta1"].Outcome != OutcomeRefuted || res.Totals.High != 2 {
@@ -599,7 +599,7 @@ spec:
 	}
 	claims := gadgetClaims(true)
 	cluster := &fakeCluster{crds: map[string]CRDDef{}}
-	result := runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fetch, claims.Pairs()[0])
+	result := runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fetch, selfPinned(fetch, claims.Pairs()[0]))
 	if result.Error != "" || result.To.Error != "" {
 		t.Fatalf("result %+v", result)
 	}
@@ -651,7 +651,7 @@ func TestCorpusHasRemovalsAndControls(t *testing.T) {
 func TestCommandsRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	crd := filepath.Join(dir, "crd.json")
-	data, _ := json.Marshal(gadgetClaims(true))
+	data, _ := json.Marshal(pinnedGadgetClaims(true))
 	if err := os.WriteFile(crd, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -713,7 +713,7 @@ func TestRunPairRecordsDroppedDefinitions(t *testing.T) {
 		return []byte("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: nothing-here\n"), nil
 	}
 	cluster := &fakeCluster{crds: map[string]CRDDef{}}
-	result := runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fetch, claims.Pairs()[0])
+	result := runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fetch, selfPinned(fetch, claims.Pairs()[0]))
 	if result.Error != "" || !result.InPlace.Succeeded || strings.Join(result.InPlace.Leftover, ",") != "gadgets.fixture.example" {
 		t.Fatalf("result %+v", result)
 	}
@@ -776,7 +776,7 @@ func TestReleaseStateComesFromACompletedPair(t *testing.T) {
 func TestACompletePairRunReplacesAFailedOne(t *testing.T) {
 	claims := gadgetClaims(true)
 	cluster := &fakeCluster{crds: map[string]CRDDef{}}
-	good := runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fixtureFetcher(false), claims.Pairs()[0])
+	good := runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fixtureFetcher(false), selfPinned(fixtureFetcher(false), claims.Pairs()[0]))
 	failed := CRDPairResult{ID: good.ID, Project: "fixture", FromTag: "v9.0.0", ToTag: "v9.1.0", From: CRDReleaseState{Files: []FetchedFile{{Path: "x"}}, Error: "kubectl wait: exit 1: timed out"}}
 	for _, order := range [][]CRDPairResult{{good, failed}, {failed, good}} {
 		runs := Runs{Snapshots: map[string]Snapshot{}, CRD: []CRDRun{{Line: "1.37", Image: "img@sha256:crd", Pairs: order[:1]}, {Line: "1.37", Image: "img@sha256:crd", Pairs: order[1:]}}}
@@ -815,7 +815,7 @@ spec:
 		return gadget(false, false), nil // To drops the Widget definition
 	}
 	cluster := &fakeCluster{crds: map[string]CRDDef{}}
-	result := runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fetch, claims.Pairs()[0])
+	result := runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fetch, selfPinned(fetch, claims.Pairs()[0]))
 	if strings.Join(result.InPlace.Leftover, ",") != "widgets.fixture.example" {
 		t.Fatalf("leftover %v", result.InPlace.Leftover)
 	}
@@ -847,7 +847,7 @@ func TestQuietPairBesideRemovalClaims(t *testing.T) {
 	claims := gadgetClaims(true)
 	claims.Claims = append(claims.Claims, Claim{ID: "quiet-too", Kind: KindCRDPair, Subject: Subject{Project: "fixture", Repo: "github.com/fixture/fixture", From: rawObject(gadgetFrom), To: rawObject(gadgetTo)}})
 	cluster := &fakeCluster{crds: map[string]CRDDef{}}
-	result := runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fixtureFetcher(false), claims.Pairs()[0])
+	result := runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fixtureFetcher(false), selfPinned(fixtureFetcher(false), claims.Pairs()[0]))
 	res := evalObserved(claims, crdRuns(result), Provenance{}, time.Unix(0, 0))
 	got := outcomes(res)
 	if got["quiet-too"].Outcome != OutcomeRefuted || !strings.Contains(got["quiet-too"].Detail, "named by removal claims: fixture.example/v1beta1/Gadget") || got["removal"].Outcome != OutcomeConfirmed {
@@ -919,7 +919,7 @@ func TestServerErrorNeverConfirmsOrRefutes(t *testing.T) {
 	cluster := &fakeCluster{crds: map[string]CRDDef{}}
 	claims := gadgetClaims(true)
 	pairs := claims.Pairs()
-	result := runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fixtureFetcher(false), pairs[0])
+	result := runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fixtureFetcher(false), selfPinned(fixtureFetcher(false), pairs[0]))
 	for _, side := range []string{"from", "to"} {
 		broken := result
 		if side == "from" {
@@ -981,7 +981,7 @@ func TestVersionClaimsWithoutPairAreDecided(t *testing.T) {
 		t.Fatalf("covered release listed: %+v", got)
 	}
 	cluster := &fakeCluster{crds: map[string]CRDDef{}}
-	res := runSingle(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fixtureFetcher(true), singles[0])
+	res := runSingle(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fixtureFetcher(true), selfPinnedSingle(fixtureFetcher(true), singles[0]))
 	if res.Error != "" || res.Unavailable != "" || res.State.Error != "" || len(res.State.CRDs) != 1 {
 		t.Fatalf("result %+v", res)
 	}
@@ -993,7 +993,7 @@ func TestVersionClaimsWithoutPairAreDecided(t *testing.T) {
 		t.Fatalf("outcomes %+v", got)
 	}
 	// The same release served differently is refuted, not confirmed.
-	res = runSingle(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fixtureFetcher(false), singles[0])
+	res = runSingle(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fixtureFetcher(false), selfPinnedSingle(fixtureFetcher(false), singles[0]))
 	got = outcomes(evalObserved(claims, singleRuns(res), Provenance{}, time.Unix(0, 0)))
 	if got["v1beta1"].Outcome != OutcomeRefuted || got["v1"].Outcome != OutcomeConfirmed {
 		t.Fatalf("outcomes %+v", got)
@@ -1006,7 +1006,7 @@ func TestVersionClaimOfAnUninstallableReleaseStaysUndetermined(t *testing.T) {
 	fetch := func(ctx context.Context, repo, commit, path string) ([]byte, error) {
 		return []byte("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: x\n"), nil
 	}
-	res := runSingle(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fetch, claims.Singles()[0])
+	res := runSingle(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fetch, selfPinnedSingle(fetch, claims.Singles()[0]))
 	if res.Unavailable == "" || res.Error != "" {
 		t.Fatalf("result %+v", res)
 	}
@@ -1032,7 +1032,7 @@ func TestFailingSingleInstallIsAnError(t *testing.T) {
 		}
 		return cluster.runner(ctx, name, args, stdin)
 	}
-	res := runSingle(context.Background(), kube{run: run, kubeconfig: "kc"}, fixtureFetcher(true), claims.Singles()[0])
+	res := runSingle(context.Background(), kube{run: run, kubeconfig: "kc"}, fixtureFetcher(true), selfPinnedSingle(fixtureFetcher(true), claims.Singles()[0]))
 	if res.State.Error == "" {
 		t.Fatalf("result %+v", res)
 	}
@@ -1050,7 +1050,7 @@ func TestSingleFetchFailureIsAnError(t *testing.T) {
 	fetch := func(ctx context.Context, repo, commit, path string) ([]byte, error) {
 		return nil, errors.New("HTTP 503")
 	}
-	res := runSingle(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fetch, claims.Singles()[0])
+	res := runSingle(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fetch, selfPinnedSingle(fetch, claims.Singles()[0]))
 	if res.Error == "" || res.Unavailable != "" {
 		t.Fatalf("result %+v", res)
 	}

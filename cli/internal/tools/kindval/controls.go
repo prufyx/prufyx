@@ -20,8 +20,20 @@ var controlsJSON []byte
 
 // controlsFile is prufyx.io/kind-val-controls/v1.
 type controlsFile struct {
-	Schema   string         `json:"schema"`
-	Controls []controlEntry `json:"controls"`
+	Schema string `json:"schema"`
+	// ManifestPins pin every manifest file the custom-resource controls fetch:
+	// tag, path and sha256 of the file at the commit the control cites. They
+	// are the pins of the controls; a claims file's own claims carry theirs in
+	// their evidence.
+	ManifestPins []controlPin   `json:"manifestPins"`
+	Controls     []controlEntry `json:"controls"`
+}
+
+// controlPin is one pin of the controls file.
+type controlPin struct {
+	Tag    string `json:"tag"`
+	Path   string `json:"path"`
+	SHA256 string `json:"sha256"`
 }
 
 // controlEntry is one reviewed control: an ordinary claim plus its expected
@@ -48,13 +60,70 @@ func (r lineRange) has(line string) bool {
 // controlKinds are the claim kinds a control may have.
 var controlKinds = map[string]bool{KindServedAPI: true, KindK8sRemoval: true, KindCRDVersion: true, KindCRDRemoval: true, KindCRDPair: true, KindCRDField: true}
 
+// controlPins is the pins of the controls file: one per (tag, path), exactly
+// the files the custom-resource controls name (none missing, none extra).
+func controlPins(f controlsFile) (map[pinKey]string, error) {
+	pins := map[pinKey]string{}
+	for i, p := range f.ManifestPins {
+		key := pinKey{p.Tag, p.Path}
+		if p.Tag == "" || p.Path == "" || !pinDigest.MatchString(p.SHA256) {
+			return nil, fmt.Errorf("manifestPins %d is not a tag, a path and a sha256:<64 lowercase hex> digest", i)
+		}
+		if _, dup := pins[key]; dup {
+			return nil, fmt.Errorf("manifestPins %d: %s of %s is pinned twice", i, p.Path, p.Tag)
+		}
+		pins[key] = p.SHA256
+	}
+	want := map[pinKey]bool{}
+	for _, e := range f.Controls {
+		if !isCRDKind(e.Kind) {
+			continue
+		}
+		rels, err := claimReleases(e.Claim)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %v", e.ID, err)
+		}
+		for _, r := range rels {
+			for _, path := range r.Files {
+				want[pinKey{r.Tag, path}] = true
+			}
+		}
+	}
+	for key := range want {
+		if _, ok := pins[key]; !ok {
+			return nil, fmt.Errorf("file %s of %s has no pin", key.Path, key.Tag)
+		}
+	}
+	for key := range pins {
+		if !want[key] {
+			return nil, fmt.Errorf("pin for %s of %s: no control names the file", key.Path, key.Tag)
+		}
+	}
+	return pins, nil
+}
+
+// reviewedControlPins are the pins of the embedded controls file.
+func reviewedControlPins() (map[pinKey]string, error) {
+	var f controlsFile
+	if err := decodeJSON(controlsJSON, &f); err != nil {
+		return nil, fmt.Errorf("controls.json: %w", err)
+	}
+	return controlPins(f)
+}
+
 // loadControls decodes and checks the embedded controls file.
 func loadControls() ([]controlEntry, error) {
 	var f controlsFile
+	if err := rejectRepeatedMembers(controlsJSON); err != nil {
+		return nil, fmt.Errorf("controls.json: %v", err)
+	}
 	dec := json.NewDecoder(strings.NewReader(string(controlsJSON)))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&f); err != nil {
 		return nil, fmt.Errorf("controls.json: %w", err)
+	}
+	if _, err := controlPins(f); err != nil {
+		return nil, fmt.Errorf("controls.json: %v", err)
 	}
 	if f.Schema != ControlsSchema {
 		return nil, fmt.Errorf("controls.json: schema %q is not %s", f.Schema, ControlsSchema)

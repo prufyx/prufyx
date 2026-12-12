@@ -72,11 +72,58 @@ was never published.
 | `crd-field` | `project`, `repo`, `from`, `to` (releases), `crd`, `group`, `version`, `kind`, `path`, `change`, optional `value` | An object that sets only `path` is accepted by the `from` schema and refused by the `to` schema for the reason `change` names, as the API server's strict field validation reports it. See [crd-field](#crd-field). |
 | `addon-rule` | free (`project`, `ruleId`, `from`, `to`, ...) | Not evaluated here: outcome `undetermined`. Reserved so a ledger can carry every claim through one file. |
 
-`evidence` is free-form JSON, passed through to the output. Releases of one
+`evidence` is free-form JSON, passed through to the output, except on the
+custom-resource kinds (`crd-version`, `crd-removal`, `crd-pair`, `crd-field`),
+where it must be the manifest pins (below). Releases of one
 project with the same `tag` must have the same `commit` and `files` across
 claims. Files are repository paths, fetched from
 `https://raw.githubusercontent.com/<owner>/<name>/<commit>/<path>`; only
-`kind: CustomResourceDefinition` documents are installed.
+`kind: CustomResourceDefinition` documents are installed. The examples above
+leave the pins out for brevity; a custom-resource claim without them is
+refused.
+
+### Manifest pins
+
+Every custom-resource claim pins the manifest files of the releases it names:
+
+```json
+"evidence": {"manifestPins": [
+  {"tag": "v2.0.0", "path": "config/crd/gadgets.yaml", "sha256": "sha256:<64 lowercase hex>"}
+]}
+```
+
+The pins are read strictly, from the bytes of the file, before any cluster
+exists (`kindval claims --crd` and `kindval crd` both do it):
+
+- `evidence` has the one member `manifestPins`, an array of objects with exactly
+  `tag`, `path` and `sha256`, all non-empty strings, `sha256` as
+  `sha256:` and 64 lowercase hex digits;
+- a member written twice anywhere in the file, or a claim, evidence or pin member
+  whose name is not in exact case, refuses the file (names are compared as
+  decoded, so an escaped spelling counts);
+- a claim has one pin for every file of every release it names: none missing,
+  none extra, none twice; a claim without pins refuses the whole file;
+- one `(tag, path)` has one digest across claims; at most 400 distinct pins.
+
+The reviewed controls (`controls.json`) pin their own files in its top-level
+`manifestPins`, with the same rules; a claims file does not carry them.
+
+At run time (`kindval crd`) every fetched file is digested over the very bytes
+the definitions are then read from, in the same process (the manifest applied to
+the cluster is those definitions, re-encoded). A file with no pin, a digest that
+differs from its pin, or the same `(tag, path)` fetched twice with another
+digest or commit is an error with the reason `manifest-pin-mismatch`: the release
+is not installed, nothing of it is read, and the claims that depend on it are
+`error`. The run records each file it used in `manifests` of its crd run file,
+and `evaluate` writes them to the results (one entry per `(tag, path)`; a run
+file whose list is malformed, or two run files that disagree on a file, refuses
+the evaluation). `scripts/kind-val.sh` refuses a run with custom-resource claims
+whose results carry no `manifests`.
+
+What this is not: it does not show that a pinned digest is the right file of the
+upstream project, only that the run used exactly the pinned bytes; and the
+results are a statement of the tool that wrote them, not proof for a reader who
+does not trust it. A run limited with `--pair` lists only the files it fetched.
 
 `kindval claims --lines ...` derives the `k8s-served-api` and `k8s-removal`
 claims from the removal table built into the binary
@@ -223,9 +270,16 @@ Limits:
               "prufyxCommit": "<40 hex>", "nodeImageDigest": "sha256:...", "logDigest": "sha256:...", "evidence": {}}],
   "diffs": [{"from": "1.36", "to": "1.37", "removed": [], "added": [], "unknownRemovals": []}],
   "findings": [{"severity": "HIGH", "id": "...", "message": "..."}],
-  "totals": {"claims": 0, "confirmed": 0, "refuted": 0, "undetermined": 0, "error": 0, "high": 0, "medium": 0, "info": 0}
+  "totals": {"claims": 0, "confirmed": 0, "refuted": 0, "undetermined": 0, "error": 0, "high": 0, "medium": 0, "info": 0},
+  "manifests": [{"tag": "v2.0.0", "commit": "<40 hex>", "path": "config/crd/gadgets.yaml", "sha256": "sha256:<64 hex>"}]
 }
 ```
+
+`manifests` (present when a custom-resource run fetched a file, in every
+results schema) lists each manifest file the run fetched and checked against
+its pin: one entry per `(tag, path)`, ordered by `tag` then `path`, with the
+commit it was fetched at and the sha256 of the fetched bytes. See
+[Manifest pins](#manifest-pins).
 
 Outcomes: `confirmed` (the API server agrees), `refuted` (it disagrees),
 `undetermined` (no cluster or run covers the claim, or the kind is not
@@ -302,6 +356,7 @@ entry.
 | `server-no-answer` | error | A kubectl call got no answer from the API server. |
 | `scan-no-report` | error | `prufyx scan` gave no report. |
 | `install-failed` | error | A fetch, apply, wait or cleanup of a release failed (including an apply that did not reach a healthy API server). |
+| `manifest-pin-mismatch` | error | A fetched manifest file has no pin, its sha256 differs from its pin, or the same file (tag and path) came back with another digest or commit within the run. The release is not installed and nothing of it is read. See [Manifest pins](#manifest-pins). |
 | `install-rejected` | error | The API server refused the server-side apply of a release's definitions (a deterministic answer, not a transient failure). The result carries `install_error`: `{"phase":"apply","exit":1,"lines":[the first stderr lines, at most 50],"crds":[definitions the lines name]}`. For an unknown-field rejection (`field not declared in schema`, `unknown field`) it also carries `apply_ladder`: server dry runs (`kubectl create --dry-run=server`, since a client-side apply of a large definition fails on the annotation size) of the same manifests with `--validate=strict` then `--validate=warn`, each `{"method","exit","accepted","lines","dropped"}` (`dropped` are the unknown field paths; `accepted` ignores AlreadyExists). The ladder installs nothing and never changes the verdict. |
 | `crd-missing` | refuted | The cluster holds no such definition after the install. |
 | `version-not-declared` | refuted | The definition does not declare the version. |

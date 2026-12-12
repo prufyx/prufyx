@@ -389,10 +389,10 @@ func crdControlRuns(claims Claims) Runs {
 	k := kube{run: cluster.runner, kubeconfig: "kc"}
 	run := CRDRun{Schema: CRDRunSchema, Line: "1.32", Image: "img@sha256:crd"}
 	for _, p := range claims.Pairs() {
-		run.Pairs = append(run.Pairs, runPair(context.Background(), k, snapshotterFetcher, p))
+		run.Pairs = append(run.Pairs, runPair(context.Background(), k, snapshotterFetcher, selfPinned(snapshotterFetcher, p)))
 	}
 	for _, s := range claims.Singles() {
-		run.Releases = append(run.Releases, runSingle(context.Background(), k, snapshotterFetcher, s))
+		run.Releases = append(run.Releases, runSingle(context.Background(), k, snapshotterFetcher, selfPinnedSingle(snapshotterFetcher, s)))
 	}
 	return Runs{Snapshots: map[string]Snapshot{}, Verdicts: map[string]VerdictRun{}, CRD: []CRDRun{run}}
 }
@@ -515,7 +515,7 @@ func TestV2VoidDropsAllFindingsOfTheClaim(t *testing.T) {
 	cluster := &fakeCluster{crds: map[string]CRDDef{}}
 	for i, p := range runs.CRD[0].Pairs {
 		if p.Project == "fixture" {
-			runs.CRD[0].Pairs[i] = runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, dropping, quiet.Pairs()[0])
+			runs.CRD[0].Pairs[i] = runPair(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, dropping, selfPinned(dropping, quiet.Pairs()[0]))
 		}
 	}
 	res := evalObserved(claims, runs, Provenance{}, time.Unix(0, 0))

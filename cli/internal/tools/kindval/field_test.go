@@ -178,7 +178,7 @@ func (tc fieldCase) run(t *testing.T, cluster *fieldCluster) (CRDFieldResult, Cl
 	if len(pairs) != 1 || len(pairs[0].Fields) != 1 {
 		t.Fatalf("pairs %+v", pairs)
 	}
-	res, fields := runPairFields(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fetch, pairs[0])
+	res, fields := runPairFields(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fetch, selfPinned(fetch, pairs[0]))
 	if len(cluster.crds) != 0 {
 		t.Fatalf("definitions left in the cluster: %v", cluster.crds)
 	}
@@ -362,7 +362,7 @@ func TestFieldInstallFailureIsAnError(t *testing.T) {
 		return nil, fmt.Errorf("HTTP 503")
 	}
 	cluster := &fieldCluster{crds: map[string]map[string]any{}}
-	res, fields := runPairFields(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fetch, claims.Pairs()[0])
+	res, fields := runPairFields(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fetch, selfPinned(fetch, claims.Pairs()[0]))
 	runs := Runs{CRD: []CRDRun{{Schema: CRDRunSchema, Image: "img@sha256:crd", Pairs: []CRDPairResult{res}, Fields: fields}}}
 	got := reasonOf(runs, claims.Claims, "c")
 	if got.Outcome != OutcomeError || got.Reason != ReasonInstallFailed {
@@ -484,7 +484,7 @@ func TestFieldWiderOrInconsistentChanges(t *testing.T) {
 		return []byte(strings.ReplaceAll(string(widgetRelease(widgetTo.Tag, legacy, "")), "widgets.fixture.example", "gizmos.fixture.example")), nil
 	}
 	claims := Claims{Schema: ClaimsSchema, Claims: []Claim{claim}}
-	res, fields := runPairFields(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fetch, claims.Pairs()[0])
+	res, fields := runPairFields(context.Background(), kube{run: cluster.runner, kubeconfig: "kc"}, fetch, selfPinned(fetch, claims.Pairs()[0]))
 	runs := Runs{CRD: []CRDRun{{Schema: CRDRunSchema, Image: "img@sha256:crd", Pairs: []CRDPairResult{res}, Fields: fields}}}
 	if got := reasonOf(runs, claims.Claims, "c"); got.Outcome != OutcomeUndetermined || got.Reason != ReasonOtherRejection || !strings.Contains(got.Detail, "defines no widgets.fixture.example") {
 		t.Fatalf("dropped CRD: %+v", got)
@@ -529,7 +529,7 @@ func TestPairWithoutFieldsIsUnchanged(t *testing.T) {
 		calls = append(calls, strings.Join(args[2:], " "))
 		return cluster.runner(ctx, name, args, stdin)
 	}
-	res, fields := runPairFields(context.Background(), kube{run: record, kubeconfig: "kc"}, fixtureFetcher(false), gadgetClaims(true).Pairs()[0])
+	res, fields := runPairFields(context.Background(), kube{run: record, kubeconfig: "kc"}, fixtureFetcher(false), selfPinned(fixtureFetcher(false), gadgetClaims(true).Pairs()[0]))
 	if len(fields) != 0 || res.Error != "" {
 		t.Fatalf("fields %+v res %+v", fields, res)
 	}
