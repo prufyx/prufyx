@@ -60,12 +60,14 @@ for tool in kind kubectl docker; do
 done
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 # The tool: --kindval, else a kindval executable next to this script (a host
-# without Go), else `go run` from the cli directory.
+# without Go), else the tool compiled from the cli directory into --out (the go
+# run command would turn every non-zero exit of the tool into 1 and lose exit 3).
+kindval_compile=0
 if [ -z "$kindval" ]; then
   if [ -x "$script_dir/kindval" ] && [ ! -L "$script_dir/kindval" ]; then
     kindval="$script_dir/kindval"
   else
-    kindval="go run -C $script_dir/.. ./internal/tools/kindval"
+    kindval_compile=1
   fi
 fi
 # The default cluster configuration serves every beta API (api/beta=true):
@@ -104,6 +106,10 @@ for dir in runs corpus; do
   fi
 done
 mkdir -p "$out/runs" "$out/corpus"
+if [ "$kindval_compile" -eq 1 ]; then
+  ( cd "$script_dir/.." && go build -o "$out/.kindval" ./internal/tools/kindval ) || { echo "cannot compile the tool" >&2; exit 2; }
+  kindval="$out/.kindval"
+fi
 
 wait_for_memory() {
   local avail
@@ -196,7 +202,10 @@ say "evaluating"
 # results list every fetched file (tag, commit, path, sha256) in manifests.
 # The tool decides: with --require-manifests it writes the results and exits 3
 # when none is listed (no other failure exits 3), so a reader can tell that
-# from a failed evaluation (exit 1) and from a mismatch of the list with the pins.
+# from a failed evaluation (exit 1). Exit 3 means only "results written, the
+# list of the claims' own manifests is empty": it is also the exit when every own
+# file was fetched and differs from its pin, or every pair was voided by the
+# binding. Decide from results.json, not from the exit code alone.
 # shellcheck disable=SC2086
 $kindval evaluate --claims "$claims" --runs "$out/runs" --out "$out/results.json" --summary "$out/summary.md" \
   --prufyx "$prufyx" ${prufyx_commit:+--prufyx-commit "$prufyx_commit"} --log "$log" ${crd_claims:+--require-manifests}

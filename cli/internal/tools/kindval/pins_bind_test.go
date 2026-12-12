@@ -270,6 +270,7 @@ func TestReleaseObjectsAreExactCase(t *testing.T) {
 		"repeated tag":           `{"tag":"v1","tag":"v2","commit":"` + commit + `","files":["a"]}`,
 		"repeated files":         `{"tag":"v1","commit":"` + commit + `","files":["a"],"files":["b"]}`,
 		"repeated by an escape":  `{"tag":"v1","tag":"v2","commit":"` + commit + `","files":["a"]}`,
+		"case variant by escape": `{"tag":"v1","Tag":"v2","commit":"` + commit + `","files":["a"]}`,
 		"unknown member":         `{"tag":"v1","commit":"` + commit + `","files":["a"],"extra":1}`,
 		"data after the release": good + ` {}`,
 	}

@@ -40,11 +40,27 @@ func plainRepoPath(p string) bool {
 	return true
 }
 
+var repoNameRE = regexp.MustCompile(`^github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$`)
+
+// plainRepo reports whether a repository is github.com/<owner>/<name> with
+// letters, digits and . _ - only, so no ? or # cuts the commit out of the URL.
+func plainRepo(repo string) bool {
+	if !repoNameRE.MatchString(repo) {
+		return false
+	}
+	for _, seg := range strings.Split(repo, "/")[1:] {
+		if seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return true
+}
+
 // httpFetcher reads raw files from GitHub for "github.com/owner/name"
 // repositories, pinned by commit.
 func httpFetcher(ctx context.Context, repo, commit, path string) ([]byte, error) {
 	const prefix = "github.com/"
-	if !strings.HasPrefix(repo, prefix) || strings.Count(repo, "/") != 2 {
+	if !strings.HasPrefix(repo, prefix) || !plainRepo(repo) {
 		return nil, fmt.Errorf("repository %q is not github.com/owner/name", repo)
 	}
 	if len(commit) != 40 || strings.Trim(commit, "0123456789abcdef") != "" {

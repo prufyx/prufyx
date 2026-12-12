@@ -141,11 +141,25 @@ in the lists with the digest the state reports is an `error` with the reason
 which lists no manifests, therefore decides nothing. `scripts/kind-val.sh`
 needs a fresh `--out`: it refuses a non-empty `runs` or `corpus` directory.
 With custom-resource claims it passes `--require-manifests`, with which
-`evaluate` writes the results and exits 3 when no manifest is listed (a run
-whose fetches all failed, or whose `--crd-line` names no line of the image
-list); every other failure exits 1. A pin run that fails on a fetch lists no
-file of the project: its results differ from the pins and a reader treats them
-as a mismatch, not as absent.
+`evaluate` writes the results and exits 3 when no manifest is listed; every
+other failure exits 1. Exit 3 means only that the results were written and the
+list of the claims' own manifests is empty. It is not a signal of one cause:
+a run whose fetches all failed, a `--crd-line` that names no line of the image
+list, a run in which every own file was fetched and differs from its pin (a
+wrong pin or changed upstream), and a run in which every pair was voided by the
+binding above all end in 3. A reader decides from the results (the reason of
+each claim), never from the exit code alone. A pin run that fails on a fetch
+lists no file of the project: its results differ from the pins and a reader
+treats them as a mismatch, not as absent. When the script has no `--kindval`
+and no `kindval` executable beside it, it compiles the tool once into `--out`
+and runs that file, so the exit code of the tool, 3 included, reaches the
+caller.
+
+The binding follows the claims, not the run file. A pair or a release that has
+no error must report files; an entry whose id is not built from its project and
+releases is refused; a fields entry decides only through its pair, of the same
+run file, for the pair its claim names; and a listed manifest must be at the
+commit its claim names, in both lists alike.
 
 What this is not: it does not show that a pinned digest is the right file of the
 upstream project, only that the run used exactly the pinned bytes; and the

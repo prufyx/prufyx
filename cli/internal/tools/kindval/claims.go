@@ -200,6 +200,11 @@ func (r CRDRelease) validate() error {
 	if r.Tag == "" || len(r.Commit) != 40 || strings.Trim(r.Commit, "0123456789abcdef") != "" || len(r.Files) == 0 {
 		return fmt.Errorf("release %q needs a tag, a full lowercase hex commit and files", r.Tag)
 	}
+	for _, f := range r.Files {
+		if !plainRepoPath(f) {
+			return fmt.Errorf("release %q: file %q is not a plain repository path", r.Tag, f)
+		}
+	}
 	return nil
 }
 
@@ -321,6 +326,13 @@ func (c Claims) validate(withControls bool) error {
 		case KindAddonRule:
 		default:
 			err = fmt.Errorf("unknown kind %q", cl.Kind)
+		}
+		if err == nil && isCRDKind(cl.Kind) {
+			// The repository is a label of the fetch: hold it to a plain
+			// form at load, so a bad one is no fetch error later.
+			if !plainRepo(s.Repo) {
+				err = fmt.Errorf("repo %q is not github.com/<owner>/<name> of letters, digits and . _ -", s.Repo)
+			}
 		}
 		if err != nil {
 			return fmt.Errorf("claim %s (%s): %v", cl.ID, cl.Kind, err)
