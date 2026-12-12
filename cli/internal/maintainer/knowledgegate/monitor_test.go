@@ -794,7 +794,15 @@ func TestBreakersOnlyTighten(t *testing.T) {
 		if with.Passed() {
 			sawPass = true
 		}
-		if (len(with.Alarms) > 0) != (trippedAny || !with.Daily.OK) || len(with.Alarms) != len(with.alarmKinds) {
+		// The window pack's withdrawal alarm is the one alarm that is not a
+		// tripped breaker: its breaker never fails the pack (it only alarms).
+		failing := 0
+		for _, kind := range with.alarmKinds {
+			if kind != AlarmWithdrawWindow {
+				failing++
+			}
+		}
+		if (failing > 0) != (trippedAny || !with.Daily.OK) || len(with.Alarms) != len(with.alarmKinds) {
 			t.Fatalf("iteration %d: alarms %v vs tripped=%v daily=%+v", i, with.Alarms, trippedAny, with.Daily)
 		}
 

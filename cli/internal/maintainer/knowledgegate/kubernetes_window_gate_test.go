@@ -66,7 +66,7 @@ func kwPackBytes(t *testing.T, specs ...kwRowSpec) []byte {
 		entries = append(entries, map[string]any{"project": rule["subject"].(map[string]any)["component"], "description": "synthetic window row", "rule": rule})
 	}
 	raw, err := json.MarshalIndent(map[string]any{
-		"schema": kubernetesknowledge.PackSchema, "revision": "kubernetes-window-rules-test", "policyId": kubernetesknowledge.PolicyID,
+		"schema": kubernetesknowledge.PackSchema, "revision": "kubernetes-window-rules-0.1", "policyId": kubernetesknowledge.PolicyID,
 		"policyDigest": "sha256:" + hex.EncodeToString(sum[:]), "entries": entries,
 	}, "", "  ")
 	if err != nil {
