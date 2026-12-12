@@ -15,6 +15,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -281,6 +282,11 @@ func cmdRun(args []string, existing []string, now func() time.Time, stdout io.Wr
 		return 2, err
 	}
 	defer done()
+	twins, published, doneCovered, err := withoutCovered(ex, existing, published)
+	if err != nil {
+		return 2, err
+	}
+	defer doneCovered()
 	out, err := Derive(ctx, ex, src, reader, extract.Options{Repo: repo, DerivedAt: at, Lease: time.Duration(leaseDays) * 24 * time.Hour, ExistingRules: published})
 	if wants != nil && len(wants.missing) > 0 {
 		// Whatever the run did next, it read stand-in bytes for the
@@ -304,6 +310,10 @@ func cmdRun(args []string, existing []string, now func() time.Time, stdout io.Wr
 	if err != nil {
 		return 2, err
 	}
+	notes, err := applyCovered(out, twins)
+	if err != nil {
+		return 2, err
+	}
 	files, err := out.Files()
 	if err != nil {
 		return 2, err
@@ -317,6 +327,9 @@ func cmdRun(args []string, existing []string, now func() time.Time, stdout io.Wr
 		if p.Status == extract.PairWithheld {
 			fmt.Fprintf(stdout, "withheld %s -> %s: %s\n", p.FromTag, p.ToTag, p.Reason)
 		}
+	}
+	for _, n := range notes {
+		fmt.Fprintf(stdout, "skipped %s %s -> %s: %s: %s\n", n.RuleID, n.From, n.To, n.Code, n.Message)
 	}
 	return 0, nil
 }
@@ -338,7 +351,13 @@ func cmdVerify(args []string, existing []string, stdout io.Writer) (int, error) 
 		return 2, err
 	}
 	defer done()
-	problems, err := VerifyRun(ctx, ex, src, src, c.out, published)
+	var problems []string
+	if _, statErr := os.Stat(filepath.Join(c.out, FileCovered)); statErr == nil {
+		// The run skipped already-covered rules: re-derive with the same guard.
+		problems, err = verifyCovered(ctx, ex, src, src, c.out, existing, published)
+	} else {
+		problems, err = VerifyRun(ctx, ex, src, src, c.out, published)
+	}
 	if err != nil {
 		return 2, err
 	}

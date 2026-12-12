@@ -15,6 +15,22 @@ Exit codes of the `extract` subcommands:
 | 2 | rejected input, or a failed run, merge or refusal |
 | 3 | `supersede`: refused, nothing written (see below); `run --wants-out`: files or commits the mirror does not hold are needed; `inventory`: the commit cannot be established completely; `apply --withdraw`: the run does not supersede a rule it would withdraw |
 
+## `extract run`: candidates a published rule already covers
+
+When a candidate has the same rule id and the same constraint key as a rule
+already published once in a pack, `extract run` skips it instead of stopping:
+`ALREADY_COVERED_BY_REVIEWED` when the published rule is active and reviewed,
+`ALREADY_WITHDRAWN` when it is withdrawn (any basis; a withdrawn rule never
+comes back by re-derivation). The other candidates and pairs are unaffected.
+A skipped rule is not in `candidates.json`, `vectors.json`, the pair's rule
+list or the totals; it is written to `covered.json` (typed notes, with the
+pair's tags), whose digest is in the manifest's outputs, and named in the run
+report. `extract verify` of a run directory that holds `covered.json`
+re-derives with the same guard and reports any difference. The same id with a
+different constraint key, an active mechanical rule of another extractor, an id
+held more than once, a chart extractor, and an extractor that attests lines or
+holds drafts all keep the `rule-id-collision` refusal (exit 2, nothing written).
+
 ## `extract apply`
 
 ```
