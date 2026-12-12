@@ -116,7 +116,7 @@ func TestClaimsPinsRefused(t *testing.T) {
 			return strings.Replace(s, `"sha256":"sha256:`, `"SHA256":"sha256:`, 1)
 		},
 		"pin tag not in exact case": func(s string) string {
-			return strings.Replace(s, `"manifestPins":[{"tag":`, `"manifestPins":[{"Tag":`, 1)
+			return strings.Replace(s, `,"tag":`, `,"Tag":`, 1)
 		},
 		"repeated evidence member": func(s string) string {
 			return strings.Replace(s, `"evidence":`, `"evidence":{"manifestPins":[]},"evidence":`, 1)
@@ -125,10 +125,11 @@ func TestClaimsPinsRefused(t *testing.T) {
 			return strings.Replace(s, `{"manifestPins":`, `{"manifestPins":[],"manifestPins":`, 1)
 		},
 		"repeated pin member": func(s string) string {
-			return strings.Replace(s, `"tag":`, `"tag":"x","tag":`, 1)
+			return strings.Replace(s, `,"tag":`, `,"tag":"x","tag":`, 1)
 		},
 		"repeated member written with an escape": func(s string) string {
-			return strings.Replace(s, `"tag":`, `"tag":"x","tag":`, 1)
+			escaped := `"t` + string(rune(92)) + `u0061g":"x"`
+			return strings.Replace(s, `,"tag":`, `,`+escaped+`,"tag":`, 1)
 		},
 		"repeated member of the subject": func(s string) string {
 			return strings.Replace(s, `"subject":`, `"subject":{},"subject":`, 1)
@@ -137,7 +138,7 @@ func TestClaimsPinsRefused(t *testing.T) {
 			return strings.Replace(s, `{"manifestPins":`, `{"source":"x","manifestPins":`, 1)
 		},
 		"another member in a pin": func(s string) string {
-			return strings.Replace(s, `"tag":`, `"note":"x","tag":`, 1)
+			return strings.Replace(s, `,"tag":`, `,"note":"x","tag":`, 1)
 		},
 		"digest not sha256 hex": func(s string) string {
 			return strings.Replace(s, `"sha256":"sha256:`, `"sha256":"sha512:`, 1)
@@ -234,7 +235,7 @@ func TestRepeatedMembersWalk(t *testing.T) {
 			t.Errorf("%s: %v", ok, err)
 		}
 	}
-	for _, bad := range []string{`{"a":1,"a":2}`, `{"a":{"b":1,"b":2}}`, `{"a":[{"x":1,"x":1}]}`, `{"a":1,"a":2}`, `{"a":1} {}`, `{"a":`, strings.Repeat("[", 100) + strings.Repeat("]", 100)} {
+	for _, bad := range []string{`{"a":1,"a":2}`, `{"a":{"b":1,"b":2}}`, `{"a":[{"x":1,"x":1}]}`, `{"a":1,"` + string(rune(92)) + `u0061":2}`, `{"a":1} {}`, `{"a":`, strings.Repeat("[", 100) + strings.Repeat("]", 100)} {
 		if err := rejectRepeatedMembers([]byte(bad)); err == nil {
 			t.Errorf("%s: accepted", bad)
 		}
