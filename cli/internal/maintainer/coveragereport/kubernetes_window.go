@@ -27,7 +27,10 @@ type KubernetesWindowCounts struct {
 	// every project of the lines snapshot.
 	FollowWindowLines int `json:"followWindowLines"`
 	// Lines is Supported + UpstreamCI + MinOnly: lines with a current
-	// whole-line row, each counted once under its best statement.
+	// whole-line row, each counted once under its best statement. It
+	// includes the MinOnly lines and the UpstreamCI lines, so it is NOT the
+	// number of lines the upstream says it supports: a claim that a line
+	// "is supported on a Kubernetes window" must read Supported, never Lines.
 	Lines int `json:"lines"`
 	// Supported are lines whose row states a bounded window upstream calls
 	// supported; UpstreamCI those whose bounded window is the one upstream's
@@ -210,7 +213,12 @@ func RenderKubernetesWindowRow(c KubernetesWindowCounts) (string, error) {
 		return "", fmt.Errorf("%w: kubernetes window: the line counts are inconsistent", ErrInvalid)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "Upstream-stated Kubernetes window: %d of %d lines of the follow window carry a current statement of the Kubernetes versions the upstream says the line supports (%d supported, %d on which the upstream CI ran, %d with a minimum only). These are upstream statements, not reproduced by Prufyx and not production fidelity, and they are counted apart from every other figure.\n", c.Lines, c.FollowWindowLines, c.Supported, c.UpstreamCI, c.MinOnly)
+	// Each kind says what its own upstream statement says: a supported line
+	// is one the upstream says supports a window; an upstream CI line is one
+	// the upstream says its CI ran on a window, which is no support
+	// statement; a minimum-only line is one the upstream gives a minimum
+	// for, which states no upper bound.
+	fmt.Fprintf(&b, "Upstream-stated Kubernetes window: %d of %d lines of the follow window carry a current upstream statement about Kubernetes versions (%d where the upstream says the line supports a window, %d where the upstream says its CI ran on a window and states no support, %d where the upstream states a minimum only and no upper bound). These are upstream statements, not reproduced by Prufyx and not production fidelity, and they are counted apart from every other figure.\n", c.Lines, c.FollowWindowLines, c.Supported, c.UpstreamCI, c.MinOnly)
 	text := b.String()
 	if kubernetesWindowBannedWord.MatchString(text) {
 		return "", fmt.Errorf("%w: kubernetes window: the row carries a word it never carries", ErrInvalid)
