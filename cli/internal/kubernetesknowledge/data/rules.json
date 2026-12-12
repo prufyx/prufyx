@@ -74,7 +74,7 @@
         "evidence": {
           "state": "active",
           "reviewedAt": "2026-12-12T20:04:00Z",
-          "validUntil": "2027-03-12T20:04:00Z",
+          "validUntil": "2027-03-05T20:04:00Z",
           "sources": [
             {"id": "src-1-header", "url": "https://github.com/etcd-io/etcd/blob/175b34a94ac1af47ca00c2bdac1f81a7bc120b98/Documentation/contributor-guide/dependency_management.md", "revision": "175b34a94ac1af47ca00c2bdac1f81a7bc120b98", "contentDigest": "sha256:ebf33fcb40aab1fea2a44133b6b029b507424ead2477868c2aa13faa414ac553", "startLine": 214, "endLine": 214},
             {"id": "src-2-row", "url": "https://github.com/etcd-io/etcd/blob/175b34a94ac1af47ca00c2bdac1f81a7bc120b98/Documentation/contributor-guide/dependency_management.md", "revision": "175b34a94ac1af47ca00c2bdac1f81a7bc120b98", "contentDigest": "sha256:ebf33fcb40aab1fea2a44133b6b029b507424ead2477868c2aa13faa414ac553", "startLine": 216, "endLine": 216}
@@ -101,7 +101,7 @@
         "evidence": {
           "state": "active",
           "reviewedAt": "2026-12-12T20:04:00Z",
-          "validUntil": "2027-03-12T20:04:00Z",
+          "validUntil": "2027-03-05T20:04:00Z",
           "sources": [
             {"id": "src-1-header", "url": "https://github.com/etcd-io/etcd/blob/175b34a94ac1af47ca00c2bdac1f81a7bc120b98/Documentation/contributor-guide/dependency_management.md", "revision": "175b34a94ac1af47ca00c2bdac1f81a7bc120b98", "contentDigest": "sha256:ebf33fcb40aab1fea2a44133b6b029b507424ead2477868c2aa13faa414ac553", "startLine": 214, "endLine": 214},
             {"id": "src-2-row", "url": "https://github.com/etcd-io/etcd/blob/175b34a94ac1af47ca00c2bdac1f81a7bc120b98/Documentation/contributor-guide/dependency_management.md", "revision": "175b34a94ac1af47ca00c2bdac1f81a7bc120b98", "contentDigest": "sha256:ebf33fcb40aab1fea2a44133b6b029b507424ead2477868c2aa13faa414ac553", "startLine": 217, "endLine": 217}
@@ -128,7 +128,7 @@
         "evidence": {
           "state": "active",
           "reviewedAt": "2026-12-12T20:04:00Z",
-          "validUntil": "2027-03-12T20:04:00Z",
+          "validUntil": "2027-02-26T20:04:00Z",
           "sources": [
             {"id": "src-1-header", "url": "https://github.com/etcd-io/etcd/blob/175b34a94ac1af47ca00c2bdac1f81a7bc120b98/Documentation/contributor-guide/dependency_management.md", "revision": "175b34a94ac1af47ca00c2bdac1f81a7bc120b98", "contentDigest": "sha256:ebf33fcb40aab1fea2a44133b6b029b507424ead2477868c2aa13faa414ac553", "startLine": 214, "endLine": 214},
             {"id": "src-2-row", "url": "https://github.com/etcd-io/etcd/blob/175b34a94ac1af47ca00c2bdac1f81a7bc120b98/Documentation/contributor-guide/dependency_management.md", "revision": "175b34a94ac1af47ca00c2bdac1f81a7bc120b98", "contentDigest": "sha256:ebf33fcb40aab1fea2a44133b6b029b507424ead2477868c2aa13faa414ac553", "startLine": 218, "endLine": 218}
@@ -155,7 +155,7 @@
         "evidence": {
           "state": "active",
           "reviewedAt": "2026-12-12T20:04:00Z",
-          "validUntil": "2027-03-12T20:04:00Z",
+          "validUntil": "2027-02-26T20:04:00Z",
           "sources": [
             {"id": "src-1-header", "url": "https://github.com/helm/helm-www/blob/77444a841fb7f4bb308789a276effb788bab1f60/docs/topics/version_skew.mdx", "revision": "77444a841fb7f4bb308789a276effb788bab1f60", "contentDigest": "sha256:210e59a7acd5bfcb3490c4e75221f08815a9ee7d892c0506bb81876580565d52", "startLine": 43, "endLine": 43},
             {"id": "src-2-row", "url": "https://github.com/helm/helm-www/blob/77444a841fb7f4bb308789a276effb788bab1f60/docs/topics/version_skew.mdx", "revision": "77444a841fb7f4bb308789a276effb788bab1f60", "contentDigest": "sha256:210e59a7acd5bfcb3490c4e75221f08815a9ee7d892c0506bb81876580565d52", "startLine": 48, "endLine": 48}
@@ -182,7 +182,7 @@
         "evidence": {
           "state": "active",
           "reviewedAt": "2026-12-12T20:04:00Z",
-          "validUntil": "2027-03-12T20:04:00Z",
+          "validUntil": "2027-02-19T20:04:00Z",
           "sources": [
             {"id": "src-1-header", "url": "https://github.com/helm/helm-www/blob/77444a841fb7f4bb308789a276effb788bab1f60/docs/topics/version_skew.mdx", "revision": "77444a841fb7f4bb308789a276effb788bab1f60", "contentDigest": "sha256:210e59a7acd5bfcb3490c4e75221f08815a9ee7d892c0506bb81876580565d52", "startLine": 43, "endLine": 43},
             {"id": "src-2-row", "url": "https://github.com/helm/helm-www/blob/77444a841fb7f4bb308789a276effb788bab1f60/docs/topics/version_skew.mdx", "revision": "77444a841fb7f4bb308789a276effb788bab1f60", "contentDigest": "sha256:210e59a7acd5bfcb3490c4e75221f08815a9ee7d892c0506bb81876580565d52", "startLine": 47, "endLine": 47}
@@ -209,7 +209,7 @@
         "evidence": {
           "state": "active",
           "reviewedAt": "2026-12-12T20:04:00Z",
-          "validUntil": "2027-03-12T20:04:00Z",
+          "validUntil": "2027-02-19T20:04:00Z",
           "sources": [
             {"id": "src-1-header", "url": "https://github.com/helm/helm-www/blob/77444a841fb7f4bb308789a276effb788bab1f60/docs/topics/version_skew.mdx", "revision": "77444a841fb7f4bb308789a276effb788bab1f60", "contentDigest": "sha256:210e59a7acd5bfcb3490c4e75221f08815a9ee7d892c0506bb81876580565d52", "startLine": 43, "endLine": 43},
             {"id": "src-2-row", "url": "https://github.com/helm/helm-www/blob/77444a841fb7f4bb308789a276effb788bab1f60/docs/topics/version_skew.mdx", "revision": "77444a841fb7f4bb308789a276effb788bab1f60", "contentDigest": "sha256:210e59a7acd5bfcb3490c4e75221f08815a9ee7d892c0506bb81876580565d52", "startLine": 46, "endLine": 46}
@@ -236,7 +236,7 @@
         "evidence": {
           "state": "active",
           "reviewedAt": "2026-12-12T20:04:00Z",
-          "validUntil": "2027-03-12T20:04:00Z",
+          "validUntil": "2027-02-12T20:04:00Z",
           "sources": [
             {"id": "src-1-header", "url": "https://github.com/helm/helm-www/blob/77444a841fb7f4bb308789a276effb788bab1f60/docs/topics/version_skew.mdx", "revision": "77444a841fb7f4bb308789a276effb788bab1f60", "contentDigest": "sha256:210e59a7acd5bfcb3490c4e75221f08815a9ee7d892c0506bb81876580565d52", "startLine": 43, "endLine": 43},
             {"id": "src-2-row", "url": "https://github.com/helm/helm-www/blob/77444a841fb7f4bb308789a276effb788bab1f60/docs/topics/version_skew.mdx", "revision": "77444a841fb7f4bb308789a276effb788bab1f60", "contentDigest": "sha256:210e59a7acd5bfcb3490c4e75221f08815a9ee7d892c0506bb81876580565d52", "startLine": 45, "endLine": 45}
@@ -263,7 +263,7 @@
         "evidence": {
           "state": "active",
           "reviewedAt": "2026-12-12T20:04:00Z",
-          "validUntil": "2027-03-12T20:04:00Z",
+          "validUntil": "2027-02-12T20:04:00Z",
           "sources": [
             {"id": "src-1-header", "url": "https://github.com/kubernetes-sigs/metrics-server/blob/0dab6e951a8b9a694e3755cf319b59f12f58b745/README.md", "revision": "0dab6e951a8b9a694e3755cf319b59f12f58b745", "contentDigest": "sha256:51a3f66807c7e171cb811edfc9595226f60a87176b0206c7ef0b55bd77becc56", "startLine": 73, "endLine": 73},
             {"id": "src-2-row", "url": "https://github.com/kubernetes-sigs/metrics-server/blob/0dab6e951a8b9a694e3755cf319b59f12f58b745/README.md", "revision": "0dab6e951a8b9a694e3755cf319b59f12f58b745", "contentDigest": "sha256:51a3f66807c7e171cb811edfc9595226f60a87176b0206c7ef0b55bd77becc56", "startLine": 81, "endLine": 81}
@@ -289,7 +289,7 @@
         "evidence": {
           "state": "active",
           "reviewedAt": "2026-12-12T20:04:00Z",
-          "validUntil": "2027-03-12T20:04:00Z",
+          "validUntil": "2027-02-05T20:04:00Z",
           "sources": [
             {"id": "src-1-header", "url": "https://github.com/kubernetes-sigs/metrics-server/blob/0dab6e951a8b9a694e3755cf319b59f12f58b745/README.md", "revision": "0dab6e951a8b9a694e3755cf319b59f12f58b745", "contentDigest": "sha256:51a3f66807c7e171cb811edfc9595226f60a87176b0206c7ef0b55bd77becc56", "startLine": 73, "endLine": 73},
             {"id": "src-2-row", "url": "https://github.com/kubernetes-sigs/metrics-server/blob/0dab6e951a8b9a694e3755cf319b59f12f58b745/README.md", "revision": "0dab6e951a8b9a694e3755cf319b59f12f58b745", "contentDigest": "sha256:51a3f66807c7e171cb811edfc9595226f60a87176b0206c7ef0b55bd77becc56", "startLine": 78, "endLine": 78}
@@ -315,7 +315,7 @@
         "evidence": {
           "state": "active",
           "reviewedAt": "2026-12-12T20:04:00Z",
-          "validUntil": "2027-03-12T20:04:00Z",
+          "validUntil": "2027-02-05T20:04:00Z",
           "sources": [
             {"id": "src-1-header", "url": "https://github.com/kubernetes-sigs/metrics-server/blob/0dab6e951a8b9a694e3755cf319b59f12f58b745/README.md", "revision": "0dab6e951a8b9a694e3755cf319b59f12f58b745", "contentDigest": "sha256:51a3f66807c7e171cb811edfc9595226f60a87176b0206c7ef0b55bd77becc56", "startLine": 73, "endLine": 73},
             {"id": "src-2-row", "url": "https://github.com/kubernetes-sigs/metrics-server/blob/0dab6e951a8b9a694e3755cf319b59f12f58b745/README.md", "revision": "0dab6e951a8b9a694e3755cf319b59f12f58b745", "contentDigest": "sha256:51a3f66807c7e171cb811edfc9595226f60a87176b0206c7ef0b55bd77becc56", "startLine": 77, "endLine": 77}
@@ -341,7 +341,7 @@
         "evidence": {
           "state": "active",
           "reviewedAt": "2026-12-12T20:04:00Z",
-          "validUntil": "2027-03-12T20:04:00Z",
+          "validUntil": "2027-01-29T20:04:00Z",
           "sources": [
             {"id": "src-1-header", "url": "https://github.com/kubernetes-sigs/metrics-server/blob/0dab6e951a8b9a694e3755cf319b59f12f58b745/README.md", "revision": "0dab6e951a8b9a694e3755cf319b59f12f58b745", "contentDigest": "sha256:51a3f66807c7e171cb811edfc9595226f60a87176b0206c7ef0b55bd77becc56", "startLine": 73, "endLine": 73},
             {"id": "src-2-row", "url": "https://github.com/kubernetes-sigs/metrics-server/blob/0dab6e951a8b9a694e3755cf319b59f12f58b745/README.md", "revision": "0dab6e951a8b9a694e3755cf319b59f12f58b745", "contentDigest": "sha256:51a3f66807c7e171cb811edfc9595226f60a87176b0206c7ef0b55bd77becc56", "startLine": 76, "endLine": 76}
@@ -367,7 +367,7 @@
         "evidence": {
           "state": "active",
           "reviewedAt": "2026-12-12T20:04:00Z",
-          "validUntil": "2027-03-12T20:04:00Z",
+          "validUntil": "2027-01-29T20:04:00Z",
           "sources": [
             {"id": "src-1-header", "url": "https://github.com/kubernetes-sigs/metrics-server/blob/0dab6e951a8b9a694e3755cf319b59f12f58b745/README.md", "revision": "0dab6e951a8b9a694e3755cf319b59f12f58b745", "contentDigest": "sha256:51a3f66807c7e171cb811edfc9595226f60a87176b0206c7ef0b55bd77becc56", "startLine": 73, "endLine": 73},
             {"id": "src-2-row", "url": "https://github.com/kubernetes-sigs/metrics-server/blob/0dab6e951a8b9a694e3755cf319b59f12f58b745/README.md", "revision": "0dab6e951a8b9a694e3755cf319b59f12f58b745", "contentDigest": "sha256:51a3f66807c7e171cb811edfc9595226f60a87176b0206c7ef0b55bd77becc56", "startLine": 75, "endLine": 75}
