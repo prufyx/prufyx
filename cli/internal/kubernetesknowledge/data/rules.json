@@ -59,6 +59,86 @@
       }
     },
     {
+      "project": "pkg:github/etcd-io/etcd",
+      "description": "etcd 3.5.x: upstream states its CI ran on Kubernetes up to 1.33, no minimum stated (etcd and Kubernetes version matrix of the contributor guide)",
+      "rule": {
+        "id": "etcd-3-5-k8s-window",
+        "operator": "require_kubernetes_window",
+        "subject": {"component": "pkg:github/etcd-io/etcd", "line": "3.5", "patchFrom": "3.5.0"},
+        "window": {
+          "statementKind": "upstream-tested",
+          "kMax": "1.33",
+          "quote": {"sourceId": "src-2-row", "lines": ["| 3.5.x         | v1.33 and old versions |"]},
+          "headerQuote": {"sourceId": "src-1-header", "lines": ["| etcd versions | Kubernetes versions    |"]}
+        },
+        "evidence": {
+          "state": "active",
+          "reviewedAt": "2026-12-12T20:04:00Z",
+          "validUntil": "2027-03-12T20:04:00Z",
+          "sources": [
+            {"id": "src-1-header", "url": "https://github.com/etcd-io/etcd/blob/175b34a94ac1af47ca00c2bdac1f81a7bc120b98/Documentation/contributor-guide/dependency_management.md", "revision": "175b34a94ac1af47ca00c2bdac1f81a7bc120b98", "contentDigest": "sha256:ebf33fcb40aab1fea2a44133b6b029b507424ead2477868c2aa13faa414ac553", "startLine": 214, "endLine": 214},
+            {"id": "src-2-row", "url": "https://github.com/etcd-io/etcd/blob/175b34a94ac1af47ca00c2bdac1f81a7bc120b98/Documentation/contributor-guide/dependency_management.md", "revision": "175b34a94ac1af47ca00c2bdac1f81a7bc120b98", "contentDigest": "sha256:ebf33fcb40aab1fea2a44133b6b029b507424ead2477868c2aa13faa414ac553", "startLine": 216, "endLine": 216}
+          ]
+        },
+        "reasonCode": "K_WINDOW_STATEMENT",
+        "nextAction": "see the upstream-stated Kubernetes window for this project line"
+      }
+    },
+    {
+      "project": "pkg:github/etcd-io/etcd",
+      "description": "etcd 3.6.x: upstream states its CI ran on Kubernetes 1.34 to 1.36 (etcd and Kubernetes version matrix of the contributor guide)",
+      "rule": {
+        "id": "etcd-3-6-k8s-window",
+        "operator": "require_kubernetes_window",
+        "subject": {"component": "pkg:github/etcd-io/etcd", "line": "3.6", "patchFrom": "3.6.0"},
+        "window": {
+          "statementKind": "upstream-tested",
+          "kMin": "1.34",
+          "kMax": "1.36",
+          "quote": {"sourceId": "src-2-row", "lines": ["| 3.6.x         | v1.34 - v1.36          |"]},
+          "headerQuote": {"sourceId": "src-1-header", "lines": ["| etcd versions | Kubernetes versions    |"]}
+        },
+        "evidence": {
+          "state": "active",
+          "reviewedAt": "2026-12-12T20:04:00Z",
+          "validUntil": "2027-03-12T20:04:00Z",
+          "sources": [
+            {"id": "src-1-header", "url": "https://github.com/etcd-io/etcd/blob/175b34a94ac1af47ca00c2bdac1f81a7bc120b98/Documentation/contributor-guide/dependency_management.md", "revision": "175b34a94ac1af47ca00c2bdac1f81a7bc120b98", "contentDigest": "sha256:ebf33fcb40aab1fea2a44133b6b029b507424ead2477868c2aa13faa414ac553", "startLine": 214, "endLine": 214},
+            {"id": "src-2-row", "url": "https://github.com/etcd-io/etcd/blob/175b34a94ac1af47ca00c2bdac1f81a7bc120b98/Documentation/contributor-guide/dependency_management.md", "revision": "175b34a94ac1af47ca00c2bdac1f81a7bc120b98", "contentDigest": "sha256:ebf33fcb40aab1fea2a44133b6b029b507424ead2477868c2aa13faa414ac553", "startLine": 217, "endLine": 217}
+          ]
+        },
+        "reasonCode": "K_WINDOW_STATEMENT",
+        "nextAction": "see the upstream-stated Kubernetes window for this project line"
+      }
+    },
+    {
+      "project": "pkg:github/etcd-io/etcd",
+      "description": "etcd 3.7.x: upstream states its CI ran on Kubernetes 1.37 (etcd and Kubernetes version matrix of the contributor guide)",
+      "rule": {
+        "id": "etcd-3-7-k8s-window",
+        "operator": "require_kubernetes_window",
+        "subject": {"component": "pkg:github/etcd-io/etcd", "line": "3.7", "patchFrom": "3.7.0"},
+        "window": {
+          "statementKind": "upstream-tested",
+          "kMin": "1.37",
+          "kMax": "1.37",
+          "quote": {"sourceId": "src-2-row", "lines": ["| 3.7.x         | v1.37                  |"]},
+          "headerQuote": {"sourceId": "src-1-header", "lines": ["| etcd versions | Kubernetes versions    |"]}
+        },
+        "evidence": {
+          "state": "active",
+          "reviewedAt": "2026-12-12T20:04:00Z",
+          "validUntil": "2027-03-12T20:04:00Z",
+          "sources": [
+            {"id": "src-1-header", "url": "https://github.com/etcd-io/etcd/blob/175b34a94ac1af47ca00c2bdac1f81a7bc120b98/Documentation/contributor-guide/dependency_management.md", "revision": "175b34a94ac1af47ca00c2bdac1f81a7bc120b98", "contentDigest": "sha256:ebf33fcb40aab1fea2a44133b6b029b507424ead2477868c2aa13faa414ac553", "startLine": 214, "endLine": 214},
+            {"id": "src-2-row", "url": "https://github.com/etcd-io/etcd/blob/175b34a94ac1af47ca00c2bdac1f81a7bc120b98/Documentation/contributor-guide/dependency_management.md", "revision": "175b34a94ac1af47ca00c2bdac1f81a7bc120b98", "contentDigest": "sha256:ebf33fcb40aab1fea2a44133b6b029b507424ead2477868c2aa13faa414ac553", "startLine": 218, "endLine": 218}
+          ]
+        },
+        "reasonCode": "K_WINDOW_STATEMENT",
+        "nextAction": "see the upstream-stated Kubernetes window for this project line"
+      }
+    },
+    {
       "project": "pkg:github/helm/helm",
       "description": "Helm 4.0.x: upstream states support for Kubernetes 1.31 to 1.34 (version skew table of the project docs, range written highest to lowest)",
       "rule": {

@@ -2,11 +2,12 @@
   "schema": "prufyx.io/kubernetes-window-corpus-attestation/v1alpha1",
   "attestation": "COMPLETE_REVIEWED_RULES_FOR_LISTED_COMPONENTS",
   "revision": "kubernetes-window-rules-0.1",
-  "packDigest": "sha256:df44292433fff232eb7ce64b073646c251a4eefa6fbe162fc488be19d17a0727",
-  "ruleSetDigest": "sha256:a80a9980f547487ce24cfdb0bfe53078af2bd711467684b1e75e8504a3f09013",
-  "ruleCount": 11,
+  "packDigest": "sha256:21391ac96ff815b95ea1cc118ca5481f3bb6137e5ce7bf332c0cffa55df2d4e9",
+  "ruleSetDigest": "sha256:e5e74e10bd1084ddc095329f95729db3f49f7a7e1bc1cba3d2837192e3685ffb",
+  "ruleCount": 14,
   "components": [
     "pkg:github/cert-manager/cert-manager",
+    "pkg:github/etcd-io/etcd",
     "pkg:github/helm/helm",
     "pkg:github/kubernetes-sigs/metrics-server"
   ],
