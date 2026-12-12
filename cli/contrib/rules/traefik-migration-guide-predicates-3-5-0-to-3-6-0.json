@@ -1,0 +1,48 @@
+[
+  {
+    "project": "traefik",
+    "description": "The Traefik v3 migration guide, read at the tag v3.6.0, says under v3.6.0 that \"Starting with `v3.6.0`, the Kubernetes Gateway API provider only supports version v1.4.0 of the specification, which requires the Gateway API CRDs to be updated.\" (link markup omitted) The guide does not say what Traefik does when the provider is enabled against definitions of another Gateway API version. The fact is declared by the caller from the selected Traefik provider configuration and the selected Gateway API CustomResourceDefinitions of the proposed configuration; the engine does not read the cluster. PASS means only that the declared facts show no known issue; nothing is claimed beyond what the source says. BLOCKED is a reason to look, not proof: the rule reads only the selected configuration and definitions, so a provider or definitions applied outside the selection are not seen, and the guide states no failure for other versions. The other changes of Traefik v3.6.0, including the new leasttime load-balancer algorithm and its CRD update, and any Gateway API version other than v1.4.0 for another Traefik version are outside the claim, and an incomplete selection is not a negative reading.",
+    "requiredFacts": [
+      {
+        "side": "proposed",
+        "id": "component.traefik.gateway_api_crds_not_v1_4_0",
+        "component": "pkg:github/traefik/traefik",
+        "type": "bool",
+        "enumTokens": null,
+        "description": "Whether the caller declares that the Kubernetes Gateway API provider is enabled in the proposed Traefik configuration and that the Gateway API CustomResourceDefinitions of the proposed configuration are not at v1.4.0 (for example v1.3.0). True when both; false only when the selection is declared complete and the provider is not enabled or the definitions are at v1.4.0."
+      }
+    ],
+    "rule": {
+      "id": "traefik.gateway-api-crds-only-v1-4-0.3-5-0-to-3-6-0",
+      "operator": "forbid_predicate_value",
+      "subject": {
+        "component": "pkg:github/traefik/traefik",
+        "from": "3.5.0",
+        "to": "3.6.0"
+      },
+      "condition": {
+        "side": "proposed",
+        "component": "pkg:github/traefik/traefik",
+        "factId": "component.traefik.gateway_api_crds_not_v1_4_0",
+        "boolValue": true
+      },
+      "evidence": {
+        "state": "active",
+        "reviewedAt": "2026-12-11T12:00:00Z",
+        "validUntil": "2027-03-11T12:00:00Z",
+        "sources": [
+          {
+            "id": "traefik-migration-v3-3-6-0-gateway-api-v1-4-0",
+            "url": "https://github.com/traefik/traefik/blob/06db5168c0d936a0716cbede56bc2cd332be0d4f/docs/content/migrate/v3.md",
+            "revision": "06db5168c0d936a0716cbede56bc2cd332be0d4f",
+            "contentDigest": "sha256:50f2586b720c76775e55e3bcbf046ad1a3e895b753e940376769b277c65bbeea",
+            "startLine": 504,
+            "endLine": 505
+          }
+        ]
+      },
+      "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+      "nextAction": "Before upgrading to Traefik 3.6.0, update the Gateway API CRDs to v1.4.0 (standard or experimental channel as used); the Kubernetes Gateway API provider of 3.6.0 only supports that version."
+    }
+  }
+]
