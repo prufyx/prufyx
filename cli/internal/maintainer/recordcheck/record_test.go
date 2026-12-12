@@ -380,7 +380,8 @@ func TestLineFormatAndGroupOrderAreNumeric(t *testing.T) {
 			t.Fatalf("refused line %q", ok)
 		}
 	}
-	if lineLess("1.05", "1.5") || lineLess("1.5", "1.05") {
+	// A malformed line sorts before every valid one; it never equals "1.5".
+	if !lineLess("1.05", "1.5") || lineLess("1.5", "1.05") {
 		t.Fatal("malformed lines must not compare as equal numbers")
 	}
 	if !lineLess("", "0.0") || lineLess("0.0", "") || lineLess("", "") {
