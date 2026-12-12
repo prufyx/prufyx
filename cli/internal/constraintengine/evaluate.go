@@ -27,7 +27,7 @@ func Evaluate(input Input, rules RuleSet, now time.Time) (Report, error) {
 	}
 	// A chart hop is evaluated only under the chart contract, which knows
 	// that its versions are chart versions (chart.go).
-	if input.document.declaresChart() && !rules.chart && !rules.chartNotice && !rules.kubernetesWindow {
+	if input.document.declaresChart() && !rules.chart && !rules.chartNotice {
 		return Report{}, fmt.Errorf("an input declaring a chart needs a rule document under the chart contract: %w", ErrInvalid)
 	}
 	var claims []Claim

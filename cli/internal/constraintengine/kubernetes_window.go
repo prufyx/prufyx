@@ -69,6 +69,9 @@ const (
 	ReasonKOrderEvidenceUnusable = "K_ORDER_EVIDENCE_UNUSABLE"
 	ReasonKRowNotSelected        = "K_ROW_NOT_SELECTED"
 
+	// reservedKubernetesReasonPrefix is the reason-code prefix of the engine.
+	reservedKubernetesReasonPrefix = "K_"
+
 	// UnresolvedKubernetesWindowNotVerified is the unresolved scope reason of
 	// a window report that has nothing more specific: a vendor statement is
 	// not a verification.
@@ -122,7 +125,13 @@ var kubernetesWindowReasons = map[string]struct{}{
 	UnresolvedKubernetesWindowNotVerified: {},
 }
 
+// reservedKubernetesWindowReason reports a reason code the engine reserves:
+// the exact codes it issues, and the whole K_ prefix, so no code the engine
+// adds later can be carried by another rule or claim before it exists.
 func reservedKubernetesWindowReason(reason string) bool {
+	if strings.HasPrefix(reason, reservedKubernetesReasonPrefix) {
+		return true
+	}
 	_, reserved := kubernetesWindowReasons[reason]
 	return reserved
 }
@@ -621,6 +630,14 @@ func answerKubernetesWindow(input inputDocument, rules []rule, usable []bool, co
 	if !plainDistribution(current.Distribution) || !plainDistribution(proposed.Distribution) {
 		return unknown(ReasonDependencyVersionNotComparable, windowAction(ReasonDependencyVersionNotComparable, ""))
 	}
+	// A project version is compared as a plain X.Y.Z only: a pre-release or
+	// any other shape is not placed in a patch range.
+	if _, plain := parseVersion(current.Version); !plain {
+		return unknown(ReasonDependencyVersionNotComparable, windowAction(ReasonDependencyVersionNotComparable, ""))
+	}
+	if _, plain := parseVersion(proposed.Version); !plain {
+		return unknown(ReasonDependencyVersionNotComparable, windowAction(ReasonDependencyVersionNotComparable, ""))
+	}
 	kubernetesProposed, found := findComponent(input, "proposed", kubernetesComponent)
 	if !found {
 		return unknown("RULE_DEPENDENCY_COMPONENT_MISSING", kubernetesMissingAction("proposed"))
@@ -675,12 +692,21 @@ func answerKubernetesWindow(input inputDocument, rules []rule, usable []bool, co
 		return selected
 	}
 
-	// A change in which the project line and the Kubernetes minor both move
-	// needs an order in which each step stays inside a stated window.
-	if majorMinor(current.Version) != majorMinor(proposed.Version) {
+	// The proposed state is the answer. When it is not inside the window, that
+	// answer stands: no mixed state can improve it, and none may mask it.
+	if endpoint.status != StatusWithinStatedWindow {
+		return answer(endpoint, "")
+	}
+
+	// A change that moves to another row (another project line, or another
+	// patch range of the same line) and moves the Kubernetes minor too needs
+	// an order in which each step stays inside a stated window.
+	if currentRow != proposedRow {
 		switch {
 		case !kubernetesCurrentFound:
-			return answer(windowPoint{"UNKNOWN", "RULE_DEPENDENCY_COMPONENT_MISSING"}, "")
+			missing := answer(windowPoint{"UNKNOWN", "RULE_DEPENDENCY_COMPONENT_MISSING"}, "")
+			missing.action = kubernetesMissingAction("current")
+			return missing
 		case !strictKubernetes(kubernetesCurrent):
 			return answer(windowPoint{"UNKNOWN", ReasonDependencyVersionNotComparable}, "")
 		}
@@ -960,8 +986,14 @@ func validKubernetesWindowClaims(report Report) bool {
 			if claim.ReasonCode != ReasonKWithinWindow || claim.EvidenceFreshness != "current" || match.Role != WindowRoleAnswer || match.KMin == "" || match.KMax == "" || match.StatementKind == WindowKindRequired {
 				return false
 			}
+			if placement, ok := windowPlacement(match); !ok || placement != windowInside {
+				return false
+			}
 		case StatusUnsupported:
 			if claim.ReasonCode != ReasonKBelowMin || claim.EvidenceFreshness != "current" || match.Role != WindowRoleAnswer || match.StatementKind == WindowKindUpstreamTested || match.KMin == "" {
+				return false
+			}
+			if placement, ok := windowPlacement(match); !ok || placement != windowBelow {
 				return false
 			}
 		case "UNKNOWN":
@@ -979,6 +1011,39 @@ func validKubernetesWindowClaims(report Report) bool {
 		}
 	}
 	return true
+}
+
+const (
+	windowBelow  = -1
+	windowInside = 0
+	windowAbove  = 1
+)
+
+// windowPlacement re-derives from the claim's own stated bounds where the
+// proposed Kubernetes version lies. ok is false when it cannot be derived.
+func windowPlacement(match *KubernetesWindowMatch) (int, bool) {
+	if _, plain := parseVersion(match.ProposedKubernetes); !plain || match.KMin == "" {
+		return 0, false
+	}
+	line := majorMinor(match.ProposedKubernetes)
+	order, ok := compareWindowLines(line, match.KMin)
+	if !ok {
+		return 0, false
+	}
+	if order < 0 {
+		return windowBelow, true
+	}
+	if match.KMax == "" {
+		return windowInside, true
+	}
+	order, ok = compareWindowLines(line, match.KMax)
+	if !ok {
+		return 0, false
+	}
+	if order > 0 {
+		return windowAbove, true
+	}
+	return windowInside, true
 }
 
 func validWindowUnknownReason(reason string) bool {
