@@ -4,8 +4,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -14,11 +12,6 @@ import (
 	"testing"
 	"time"
 )
-
-func digestOf(data []byte) string {
-	sum := sha256.Sum256(data)
-	return "sha256:" + hex.EncodeToString(sum[:])
-}
 
 // pinsFrom pins every file of the releases to what fetch returns for it.
 func pinsFrom(fetch fetcher, repo string, rels ...CRDRelease) map[pinKey]string {
