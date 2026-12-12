@@ -2,11 +2,12 @@
   "schema": "prufyx.io/kubernetes-window-corpus-attestation/v1alpha1",
   "attestation": "COMPLETE_REVIEWED_RULES_FOR_LISTED_COMPONENTS",
   "revision": "kubernetes-window-rules-0.1",
-  "packDigest": "sha256:98c856df8a010ab3f24c1515dca27261d8ef358ea53d28f6f7b1736a4f5abda8",
-  "ruleSetDigest": "sha256:cc3ae090f3e71549400a287e31e0331948c94867c0baff2c0021399078dd8eeb",
-  "ruleCount": 2,
+  "packDigest": "sha256:78bc7f09b1993a3b927d5a04ec95150b6fae58f0697dc2ed2787e91e90757778",
+  "ruleSetDigest": "sha256:989570e5dd923eacc1e6eaf50e06c68d28b36363b39a9d336ff25c8aab8098ae",
+  "ruleCount": 6,
   "components": [
-    "pkg:github/cert-manager/cert-manager"
+    "pkg:github/cert-manager/cert-manager",
+    "pkg:github/helm/helm"
   ],
   "limitations": [
     "this attestation states only that every reviewed Kubernetes window row the maintainer holds for each listed component is present in this pack at this revision; it authors no compatibility claim and changes none",

@@ -57,6 +57,114 @@
         "reasonCode": "K_WINDOW_STATEMENT",
         "nextAction": "see the upstream-stated Kubernetes window for this project line"
       }
+    },
+    {
+      "project": "pkg:github/helm/helm",
+      "description": "Helm 4.0.x: upstream states support for Kubernetes 1.31 to 1.34 (version skew table of the project docs, range written highest to lowest)",
+      "rule": {
+        "id": "helm-4-0-k8s-window",
+        "operator": "require_kubernetes_window",
+        "subject": {"component": "pkg:github/helm/helm", "line": "4.0", "patchFrom": "4.0.0"},
+        "window": {
+          "statementKind": "supported",
+          "kMin": "1.31",
+          "kMax": "1.34",
+          "quote": {"sourceId": "src-2-row", "lines": ["| 4.0.x        | 1.34.x - 1.31.x               |"]},
+          "headerQuote": {"sourceId": "src-1-header", "lines": ["| Helm Version | Supported Kubernetes Versions |"]}
+        },
+        "evidence": {
+          "state": "active",
+          "reviewedAt": "2026-12-12T20:04:00Z",
+          "validUntil": "2027-03-12T20:04:00Z",
+          "sources": [
+            {"id": "src-1-header", "url": "https://github.com/helm/helm-www/blob/77444a841fb7f4bb308789a276effb788bab1f60/docs/topics/version_skew.mdx", "revision": "77444a841fb7f4bb308789a276effb788bab1f60", "contentDigest": "sha256:210e59a7acd5bfcb3490c4e75221f08815a9ee7d892c0506bb81876580565d52", "startLine": 43, "endLine": 43},
+            {"id": "src-2-row", "url": "https://github.com/helm/helm-www/blob/77444a841fb7f4bb308789a276effb788bab1f60/docs/topics/version_skew.mdx", "revision": "77444a841fb7f4bb308789a276effb788bab1f60", "contentDigest": "sha256:210e59a7acd5bfcb3490c4e75221f08815a9ee7d892c0506bb81876580565d52", "startLine": 48, "endLine": 48}
+          ]
+        },
+        "reasonCode": "K_WINDOW_STATEMENT",
+        "nextAction": "see the upstream-stated Kubernetes window for this project line"
+      }
+    },
+    {
+      "project": "pkg:github/helm/helm",
+      "description": "Helm 4.1.x: upstream states support for Kubernetes 1.32 to 1.35 (version skew table of the project docs, range written highest to lowest)",
+      "rule": {
+        "id": "helm-4-1-k8s-window",
+        "operator": "require_kubernetes_window",
+        "subject": {"component": "pkg:github/helm/helm", "line": "4.1", "patchFrom": "4.1.0"},
+        "window": {
+          "statementKind": "supported",
+          "kMin": "1.32",
+          "kMax": "1.35",
+          "quote": {"sourceId": "src-2-row", "lines": ["| 4.1.x        | 1.35.x - 1.32.x               |"]},
+          "headerQuote": {"sourceId": "src-1-header", "lines": ["| Helm Version | Supported Kubernetes Versions |"]}
+        },
+        "evidence": {
+          "state": "active",
+          "reviewedAt": "2026-12-12T20:04:00Z",
+          "validUntil": "2027-03-12T20:04:00Z",
+          "sources": [
+            {"id": "src-1-header", "url": "https://github.com/helm/helm-www/blob/77444a841fb7f4bb308789a276effb788bab1f60/docs/topics/version_skew.mdx", "revision": "77444a841fb7f4bb308789a276effb788bab1f60", "contentDigest": "sha256:210e59a7acd5bfcb3490c4e75221f08815a9ee7d892c0506bb81876580565d52", "startLine": 43, "endLine": 43},
+            {"id": "src-2-row", "url": "https://github.com/helm/helm-www/blob/77444a841fb7f4bb308789a276effb788bab1f60/docs/topics/version_skew.mdx", "revision": "77444a841fb7f4bb308789a276effb788bab1f60", "contentDigest": "sha256:210e59a7acd5bfcb3490c4e75221f08815a9ee7d892c0506bb81876580565d52", "startLine": 47, "endLine": 47}
+          ]
+        },
+        "reasonCode": "K_WINDOW_STATEMENT",
+        "nextAction": "see the upstream-stated Kubernetes window for this project line"
+      }
+    },
+    {
+      "project": "pkg:github/helm/helm",
+      "description": "Helm 4.2.x: upstream states support for Kubernetes 1.33 to 1.36 (version skew table of the project docs, range written highest to lowest)",
+      "rule": {
+        "id": "helm-4-2-k8s-window",
+        "operator": "require_kubernetes_window",
+        "subject": {"component": "pkg:github/helm/helm", "line": "4.2", "patchFrom": "4.2.0"},
+        "window": {
+          "statementKind": "supported",
+          "kMin": "1.33",
+          "kMax": "1.36",
+          "quote": {"sourceId": "src-2-row", "lines": ["| 4.2.x        | 1.36.x - 1.33.x               |"]},
+          "headerQuote": {"sourceId": "src-1-header", "lines": ["| Helm Version | Supported Kubernetes Versions |"]}
+        },
+        "evidence": {
+          "state": "active",
+          "reviewedAt": "2026-12-12T20:04:00Z",
+          "validUntil": "2027-03-12T20:04:00Z",
+          "sources": [
+            {"id": "src-1-header", "url": "https://github.com/helm/helm-www/blob/77444a841fb7f4bb308789a276effb788bab1f60/docs/topics/version_skew.mdx", "revision": "77444a841fb7f4bb308789a276effb788bab1f60", "contentDigest": "sha256:210e59a7acd5bfcb3490c4e75221f08815a9ee7d892c0506bb81876580565d52", "startLine": 43, "endLine": 43},
+            {"id": "src-2-row", "url": "https://github.com/helm/helm-www/blob/77444a841fb7f4bb308789a276effb788bab1f60/docs/topics/version_skew.mdx", "revision": "77444a841fb7f4bb308789a276effb788bab1f60", "contentDigest": "sha256:210e59a7acd5bfcb3490c4e75221f08815a9ee7d892c0506bb81876580565d52", "startLine": 46, "endLine": 46}
+          ]
+        },
+        "reasonCode": "K_WINDOW_STATEMENT",
+        "nextAction": "see the upstream-stated Kubernetes window for this project line"
+      }
+    },
+    {
+      "project": "pkg:github/helm/helm",
+      "description": "Helm 4.3.x: upstream states support for Kubernetes 1.34 to 1.37 (version skew table of the project docs, range written highest to lowest)",
+      "rule": {
+        "id": "helm-4-3-k8s-window",
+        "operator": "require_kubernetes_window",
+        "subject": {"component": "pkg:github/helm/helm", "line": "4.3", "patchFrom": "4.3.0"},
+        "window": {
+          "statementKind": "supported",
+          "kMin": "1.34",
+          "kMax": "1.37",
+          "quote": {"sourceId": "src-2-row", "lines": ["| 4.3.x        | 1.37.x - 1.34.x               |"]},
+          "headerQuote": {"sourceId": "src-1-header", "lines": ["| Helm Version | Supported Kubernetes Versions |"]}
+        },
+        "evidence": {
+          "state": "active",
+          "reviewedAt": "2026-12-12T20:04:00Z",
+          "validUntil": "2027-03-12T20:04:00Z",
+          "sources": [
+            {"id": "src-1-header", "url": "https://github.com/helm/helm-www/blob/77444a841fb7f4bb308789a276effb788bab1f60/docs/topics/version_skew.mdx", "revision": "77444a841fb7f4bb308789a276effb788bab1f60", "contentDigest": "sha256:210e59a7acd5bfcb3490c4e75221f08815a9ee7d892c0506bb81876580565d52", "startLine": 43, "endLine": 43},
+            {"id": "src-2-row", "url": "https://github.com/helm/helm-www/blob/77444a841fb7f4bb308789a276effb788bab1f60/docs/topics/version_skew.mdx", "revision": "77444a841fb7f4bb308789a276effb788bab1f60", "contentDigest": "sha256:210e59a7acd5bfcb3490c4e75221f08815a9ee7d892c0506bb81876580565d52", "startLine": 45, "endLine": 45}
+          ]
+        },
+        "reasonCode": "K_WINDOW_STATEMENT",
+        "nextAction": "see the upstream-stated Kubernetes window for this project line"
+      }
     }
   ]
 }
