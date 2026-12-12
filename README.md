@@ -7,7 +7,7 @@ Prufyx checks a planned upgrade against upstream evidence and returns
 file, and line range it relies on, and says how it was established.
 
 <!-- basis-counts:begin -->
-Of the 315 active rules shipped today, 268 with basis `reviewed`, 47 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 368 release-line attestations and served-API lists are separate records: 368 with basis `mechanical`.
+Of the 315 active rules shipped today, 268 with basis `reviewed`, 47 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 369 release-line attestations and served-API lists are separate records: 369 with basis `mechanical`.
 <!-- basis-counts:end -->
 
 Each rule states which way it was established, and
@@ -329,7 +329,7 @@ generated sentence above counts the community projects that hold CRD knowledge.
 ## Coverage
 
 <!-- coverage:begin -->
-Generated on 2026-12-12 by `scripts/readme-coverage.sh` (do not edit this block by hand). Release lines captured 2026-10-31, evaluated on 2026-11-07. 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-11-10 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-12T16:20:13Z, the time of the newest line attestation or rule review, which is later than the date clock above.
+Generated on 2026-12-12 by `scripts/readme-coverage.sh` (do not edit this block by hand). Release lines captured 2026-10-31, evaluated on 2026-11-07. 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-11-10 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-12T17:40:00Z, the time of the newest line attestation or rule review, which is later than the date clock above.
 
 | Executable rules | Count |
 | --- | --- |
@@ -368,7 +368,7 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 50 of 79 in t
 | cri-o | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | crossplane | release-line fleet | 5 | 1 | 0 | 0 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
 | cubefs | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
-| dapr | release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
+| dapr | release-line fleet | 5 | 2 | 0 | 0 | 0 | 3 | NOT_DECIDED_FOR_THIS_PAIR |
 | dex | release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
 | distribution | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
 | dragonfly | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NOT_DECIDED_FOR_THIS_PAIR |
@@ -392,7 +392,7 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 50 of 79 in t
 | k8gb | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | k8up | release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
 | karmada | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
-| keda | release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
+| keda | release-line fleet | 5 | 4 | 0 | 0 | 0 | 1 | NOT_DECIDED_FOR_THIS_PAIR |
 | keycloak | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NOT_DECIDED_FOR_THIS_PAIR |
 | kibana | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | kmesh | release-line fleet | 5 | 2 | 0 | 0 | 0 | 3 | NOT_DECIDED_FOR_THIS_PAIR |
@@ -422,13 +422,13 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 50 of 79 in t
 | spire | release-line fleet | 5 | 0 | 0 | 2 | 0 | 3 | NOT_DECIDED_FOR_THIS_PAIR |
 | strimzi | release-line fleet | 5 | 1 | 0 | 0 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
 | submariner | release-line fleet | 5 | 3 | 0 | 0 | 0 | 2 | NOT_DECIDED_FOR_THIS_PAIR |
-| tekton | release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
+| tekton | release-line fleet | 5 | 3 | 0 | 0 | 0 | 2 | NOT_DECIDED_FOR_THIS_PAIR |
 | thanos | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
 | the-update-framework-tuf | release-line fleet | 5 | 0 | 0 | 1 | 1 | 3 | NOT_DECIDED_FOR_THIS_PAIR |
 | traefik | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | velero | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
 | vitess | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
-| volcano | release-line fleet | 5 | 4 | 0 | 0 | 0 | 1 | NOT_DECIDED_FOR_THIS_PAIR |
+| volcano | release-line fleet | 5 | 2 | 0 | 0 | 0 | 3 | NOT_DECIDED_FOR_THIS_PAIR |
 | burrito (community) | community, outside the release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
 | chaosblade-operator (community) | community, outside the release-line fleet | 5 | 4 | 0 | 0 | 0 | 1 | NOT_DECIDED_FOR_THIS_PAIR |
 | cluster-api (community) | community, outside the release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
