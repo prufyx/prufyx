@@ -34,7 +34,7 @@ const maxManifestPins = 400
 // maxJSONDepth bounds the nesting the member walk accepts.
 const maxJSONDepth = 64
 
-var pinDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+var manifestDigestRE = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 // pinKey identifies one manifest file of a run: a release tag and a path.
 type pinKey struct{ Tag, Path string }
@@ -50,7 +50,7 @@ type ManifestRecord struct {
 }
 
 func (m ManifestRecord) validate() error {
-	if m.Tag == "" || m.Path == "" || len(m.Commit) != 40 || strings.Trim(m.Commit, "0123456789abcdef") != "" || !pinDigest.MatchString(m.SHA256) {
+	if m.Tag == "" || m.Path == "" || len(m.Commit) != 40 || strings.Trim(m.Commit, "0123456789abcdef") != "" || !manifestDigestRE.MatchString(m.SHA256) {
 		return fmt.Errorf("manifest %q %q is not a tag, a full lowercase hex commit, a path and a sha256 digest", m.Tag, m.Path)
 	}
 	return nil
@@ -424,7 +424,7 @@ func evidencePins(raw json.RawMessage) (map[pinKey]string, error) {
 		if len(e) != 3 {
 			return nil, fmt.Errorf("pin %d has a member other than tag, path and sha256 (exact case)", i)
 		}
-		if !pinDigest.MatchString(fields[2]) {
+		if !manifestDigestRE.MatchString(fields[2]) {
 			return nil, fmt.Errorf("pin %d: sha256 %q is not sha256:<64 lowercase hex>", i, fields[2])
 		}
 		key := pinKey{fields[0], fields[1]}

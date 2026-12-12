@@ -66,7 +66,7 @@ func controlPins(f controlsFile) (map[pinKey]string, error) {
 	pins := map[pinKey]string{}
 	for i, p := range f.ManifestPins {
 		key := pinKey{p.Tag, p.Path}
-		if p.Tag == "" || p.Path == "" || !pinDigest.MatchString(p.SHA256) {
+		if p.Tag == "" || p.Path == "" || !manifestDigestRE.MatchString(p.SHA256) {
 			return nil, fmt.Errorf("manifestPins %d is not a tag, a path and a sha256:<64 lowercase hex> digest", i)
 		}
 		if _, dup := pins[key]; dup {

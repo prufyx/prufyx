@@ -426,7 +426,7 @@ func TestResultsManifestsShape(t *testing.T) {
 		t.Fatalf("results: %v %s", err, raw)
 	}
 	for _, e := range back.Manifests {
-		if len(e) != 4 || e["tag"] == "" || e["commit"] != commit || e["path"] == "" || !pinDigest.MatchString(e["sha256"]) {
+		if len(e) != 4 || e["tag"] == "" || e["commit"] != commit || e["path"] == "" || !manifestDigestRE.MatchString(e["sha256"]) {
 			t.Fatalf("entry %v: members are exactly tag, commit, path, sha256", e)
 		}
 	}
