@@ -44,6 +44,15 @@ func TestZZPairs(t *testing.T) {
 	if err := json.Unmarshal(rulesRaw, &pack); err != nil {
 		t.Fatal(err)
 	}
+	var ents struct {
+		Entries []struct {
+			Project string         `json:"project"`
+			Rule    map[string]any `json:"rule"`
+		} `json:"entries"`
+	}
+	if err := json.Unmarshal(rulesRaw, &ents); err != nil {
+		t.Fatal(err)
+	}
 	crdExempt := map[string]bool{}
 	for _, e := range in.Applicability.Exemptions {
 		if e.Family == CRDFamily {
@@ -68,6 +77,15 @@ func TestZZPairs(t *testing.T) {
 		if proj == nil {
 			t.Logf("PROJ %s: no report entry (no window)", slug)
 			continue
+		}
+		for _, e := range ents.Entries {
+			if e.Project != slug {
+				continue
+			}
+			sj, _ := json.Marshal(e.Rule["subject"])
+			rg, _ := json.Marshal(e.Rule["range"])
+			cr, _ := json.Marshal(e.Rule["crossing"])
+			t.Logf("RULE %s id=%v subject=%s range=%s crossing=%s", slug, e.Rule["id"], sj, rg, cr)
 		}
 		pl := lines.Projects[slug]
 		t.Logf("PROJ %s component=%q capturedOn=%q crdExempt=%v window=%v", slug, pl.Component, pl.CapturedOn, crdExempt[slug], proj.Window)
@@ -98,7 +116,7 @@ func TestZZPairs(t *testing.T) {
 				if a.Line != pr.To || !a.HopFrom(pr.From) {
 					continue
 				}
-				if a.Component != pl.Component {
+				if !strings.HasSuffix(a.Component, "/"+slug) && !strings.HasSuffix(a.Component, "/"+map[string]string{"keda": "keda", "envoy": "envoy", "harbor": "harbor", "gateway-api": "gateway-api", "kubernetes": "kubernetes"}[slug]) {
 					continue
 				}
 				ex := ""
