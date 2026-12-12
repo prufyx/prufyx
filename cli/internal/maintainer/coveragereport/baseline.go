@@ -23,6 +23,17 @@ type Baseline struct {
 	// projects that have any.
 	ProjectPairs map[string]int `json:"projectPairs"`
 	Withdrawals  []Withdrawal   `json:"withdrawals"`
+	// KubernetesWindow is the optional floor of the upstream-stated Kubernetes
+	// window row, in lines. It is its own member: it is never added to the
+	// decided pairs, the CRD projects or a project floor, and a baseline
+	// without it holds no floor for the row (it is written only with the first
+	// window data change, by its author).
+	KubernetesWindow *KubernetesWindowFloor `json:"kubernetesWindow,omitempty"`
+}
+
+// KubernetesWindowFloor is the floor of the window row.
+type KubernetesWindowFloor struct {
+	Lines int `json:"lines"`
 }
 
 // Withdrawal names one deliberate removal of coverage and what it costs.
@@ -49,6 +60,9 @@ func ParseBaseline(raw []byte) (Baseline, error) {
 		if p == "" || n <= 0 {
 			return Baseline{}, fmt.Errorf("%w: baseline: a project floor needs a project and a positive count", ErrInvalid)
 		}
+	}
+	if b.KubernetesWindow != nil && b.KubernetesWindow.Lines <= 0 {
+		return Baseline{}, fmt.Errorf("%w: baseline: the window floor needs a positive line count", ErrInvalid)
 	}
 	seen := map[string]bool{}
 	for _, w := range b.Withdrawals {
@@ -88,6 +102,19 @@ func CheckBaseline(b Baseline, decidedPairs, crdProjects int, projectPairs map[s
 	return nil
 }
 
+// CheckKubernetesWindowBaseline holds the window row at or above its own
+// floor. A baseline without a window floor holds none: the figure passes and
+// never adds to any other floor.
+func CheckKubernetesWindowBaseline(b Baseline, c KubernetesWindowCounts) error {
+	if b.KubernetesWindow == nil {
+		return nil
+	}
+	if c.Lines < b.KubernetesWindow.Lines {
+		return fmt.Errorf("the upstream-stated Kubernetes window fell to %d lines, below the committed floor %d", c.Lines, b.KubernetesWindow.Lines)
+	}
+	return nil
+}
+
 func baselineKeys(m map[string]int) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
@@ -114,6 +141,9 @@ func CheckBaselineMove(main, pr Baseline) error {
 		if pr.ProjectPairs[p] < main.ProjectPairs[p] {
 			return fmt.Errorf("project floor for %s lowered from %d to %d or removed", p, main.ProjectPairs[p], pr.ProjectPairs[p])
 		}
+	}
+	if main.KubernetesWindow != nil && (pr.KubernetesWindow == nil || pr.KubernetesWindow.Lines < main.KubernetesWindow.Lines) {
+		return fmt.Errorf("the Kubernetes window floor was lowered or removed")
 	}
 	old := map[string]Withdrawal{}
 	for _, w := range main.Withdrawals {
