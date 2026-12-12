@@ -169,6 +169,20 @@ class ValidateFeed(unittest.TestCase):
         self.bad(feed([], generatedAt="2026-11-20T10:00:00Z"), S.FeedStale)
         self.bad(feed([], generatedAt="2026-11-20T13:00:00Z"), S.FeedStale)
 
+    def test_held_park_reasons(self):
+        generic = S.comment_body(item(4, 40, 400, "held", "no-crds", "sample"))
+        for word in ("crd-copy-differs", "dropped-crd-file", "tag-row-stale", "duplicate-of", "group-owned-by-existing",
+                     "squat-known-project"):
+            with self.subTest(word=word):
+                held = item(4, 40, 400, "held", word, "sample")
+                self.assertEqual(self.ok(feed([held]))[0]["reason"], word)
+                self.assertEqual(S.comment_body(held), generic.replace("Reason code: no-crds", "Reason code: " + word))
+                self.bad(feed([item(4, 40, 400, "held", word + "s", "sample")]))
+                self.bad(feed([item(4, 40, 400, "held", word.replace("-", "_"), "sample")]))
+                self.bad(feed([item(4, 40, 400, "held", word.upper(), "sample")]))
+                self.bad(feed([item(4, 40, 400, "refused", word, "sample")]))
+                self.bad(feed([held, item(5, 50, 500, "held", "unknown-reason", "sample")]))
+
     def test_comment_text_is_closed(self):
         for state in S.STATES:
             reason = S.REASONS[state][0] if state in S.REASONS else ""
