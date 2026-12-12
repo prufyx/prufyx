@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -18,6 +20,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/extract"
 	"github.com/prufyx/prufyx/cli/internal/extract/chartrun"
+	"github.com/prufyx/prufyx/cli/internal/supersedepred"
 )
 
 // Reason codes of a candidate the run skipped because a published rule already
@@ -54,8 +57,35 @@ type coveredDoc struct {
 
 // publishedTwin is one published rule an already-covered candidate may match.
 type publishedTwin struct {
-	key  string
-	code string
+	facts supersedepred.Facts
+	code  string
+}
+
+// sortedCopy returns a sorted copy of a member list.
+func sortedCopy(in []string) []string {
+	out := append([]string(nil), in...)
+	sort.Strings(out)
+	return out
+}
+
+// covers reports whether the published rule covers the candidate: the
+// published rule supersedes it by the one predicate the knowledge gate uses
+// (same project and component, identical rest of the rule, published members
+// and region include the candidate's). A withdrawn rule also covers a
+// candidate with the identical subject, region and members. Anything else is
+// not covered and keeps the rule-id-collision refusal.
+func (t publishedTwin) covers(cand supersedepred.Facts) bool {
+	if t.facts.Supersedes(cand) {
+		return true
+	}
+	if t.code != AlreadyWithdrawn {
+		return false
+	}
+	a, b := t.facts, cand
+	return a.Project == b.Project && a.Component == b.Component && a.Key == b.Key &&
+		bytes.Equal(a.Rest, b.Rest) && a.From == b.From && a.To == b.To &&
+		reflect.DeepEqual(a.Range, b.Range) && a.IsSet == b.IsSet &&
+		slices.Equal(sortedCopy(a.Members), sortedCopy(b.Members))
 }
 
 // twinsIn returns rule id -> (engine constraint key, reason code) for the ids
@@ -75,39 +105,51 @@ func twinsIn(paths []string) (map[string]publishedTwin, error) {
 			return nil, fmt.Errorf("read existing rule pack: %w", err)
 		}
 		var doc struct {
-			Entries []struct {
-				Rule json.RawMessage `json:"rule"`
-			} `json:"entries"`
+			Entries []json.RawMessage `json:"entries"`
 		}
 		if err := json.Unmarshal(raw, &doc); err != nil {
 			return nil, fmt.Errorf("parse existing rule pack: %w", err)
 		}
 		for _, e := range doc.Entries {
-			var r struct {
-				ID       string `json:"id"`
-				Evidence struct {
-					Basis string `json:"basis"`
-					State string `json:"state"`
-				} `json:"evidence"`
+			// The id is read on its own, so a rule that fails to decode
+			// still marks its id as not skippable.
+			var head struct {
+				Rule struct {
+					ID string `json:"id"`
+				} `json:"rule"`
 			}
-			if err := json.Unmarshal(e.Rule, &r); err != nil || r.ID == "" {
+			if err := json.Unmarshal(e, &head); err != nil || head.Rule.ID == "" {
 				continue
 			}
-			key, kerr := constraintengine.ConstraintKey(e.Rule)
-			_, seen := ok[r.ID]
+			id := head.Rule.ID
+			var r struct {
+				Rule struct {
+					Evidence struct {
+						Basis string `json:"basis"`
+						State string `json:"state"`
+					} `json:"evidence"`
+				} `json:"rule"`
+			}
+			derr := json.Unmarshal(e, &r)
+			var facts supersedepred.Facts
+			var ferr error
+			if derr == nil {
+				facts, ferr = supersedepred.FactsOf(e, id)
+			}
+			_, seen := ok[id]
 			code := ""
 			switch {
-			case r.Evidence.State == "withdrawn":
+			case r.Rule.Evidence.State == "withdrawn":
 				code = AlreadyWithdrawn
-			case r.Evidence.State == "active" && constraintengine.EffectiveBasis(r.Evidence.Basis) == constraintengine.BasisReviewed:
+			case r.Rule.Evidence.State == "active" && constraintengine.EffectiveBasis(r.Rule.Evidence.Basis) == constraintengine.BasisReviewed:
 				code = CoveredByReviewed
 			}
-			if kerr != nil || code == "" || seen || bad[r.ID] {
-				bad[r.ID] = true
-				delete(ok, r.ID)
+			if derr != nil || ferr != nil || code == "" || seen || bad[id] {
+				bad[id] = true
+				delete(ok, id)
 				continue
 			}
-			ok[r.ID] = publishedTwin{key: key, code: code}
+			ok[id] = publishedTwin{facts: facts, code: code}
 		}
 	}
 	return ok, nil
@@ -126,7 +168,12 @@ func twinsIn(paths []string) (map[string]publishedTwin, error) {
 // file of the framework feeds every extractor's code digest.
 func withoutCovered(ex extract.Extractor, original, published []string) (map[string]publishedTwin, []string, func(), error) {
 	noop := func() {}
+	// A chart extractor and an extractor that attests lines are refused by
+	// capability: their collision stays the plain rule-id-collision stop.
 	if _, chart := chartrun.Unwrap(ex); chart || len(original) == 0 {
+		return nil, published, noop, nil
+	}
+	if _, attests := ex.(extract.LineAttester); attests {
 		return nil, published, noop, nil
 	}
 	twins, err := twinsIn(original)
@@ -208,13 +255,13 @@ func applyCovered(d *Derivation, twins map[string]publishedTwin) ([]CoveredNote,
 		if !held {
 			continue
 		}
-		raw, err := json.Marshal(e.Rule)
+		raw, err := json.Marshal(e)
 		if err != nil {
 			return nil, err
 		}
-		key, err := constraintengine.ConstraintKey(raw)
-		if err != nil || key != want.key {
-			refused = append(refused, fmt.Sprintf("%s: rule-id-collision: rule id %q already exists in a published pack with a different constraint key; choose a new, unique rule id", e.Rule.ID, e.Rule.ID))
+		cand, err := supersedepred.FactsOf(raw, e.Rule.ID)
+		if err != nil || !want.covers(cand) {
+			refused = append(refused, fmt.Sprintf("%s: rule-id-collision: rule id %q already exists in a published pack whose rule does not cover this candidate (constraint key, transition, members or condition differ); choose a new, unique rule id", e.Rule.ID, e.Rule.ID))
 			continue
 		}
 		covered[e.Rule.ID] = want
@@ -227,7 +274,7 @@ func applyCovered(d *Derivation, twins map[string]publishedTwin) ([]CoveredNote,
 		return nil, nil
 	}
 	if len(out.Attestations) > 0 || len(out.Drafts) > 0 {
-		return nil, fmt.Errorf("rulecheck rejected candidates: the run attests lines or holds drafts that may list rules already covered by a published rule; nothing is skipped for such an extractor")
+		return nil, fmt.Errorf("rulecheck rejected candidates: rule-id-collision: the run attests lines or holds drafts that may list rules already covered by a published rule; nothing is skipped for such an extractor")
 	}
 	var notes []CoveredNote
 	for _, p := range out.Manifest.Pairs {

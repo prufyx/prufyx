@@ -13,6 +13,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/prufyx/prufyx/cli/internal/extract"
+	"github.com/prufyx/prufyx/cli/internal/extract/chartrun"
 )
 
 const coveredExtractor = "k8s.feature-gate-removal"
@@ -36,7 +39,8 @@ func baseRules(t *testing.T) (map[string]map[string]any, []string) {
 		t.Fatal(err)
 	}
 	var entries []struct {
-		Rule map[string]any `json:"rule"`
+		Project string         `json:"project"`
+		Rule    map[string]any `json:"rule"`
 	}
 	if err := json.Unmarshal(raw, &entries); err != nil {
 		t.Fatal(err)
@@ -45,6 +49,9 @@ func baseRules(t *testing.T) (map[string]map[string]any, []string) {
 	var ids []string
 	for _, e := range entries {
 		id, _ := e.Rule["id"].(string)
+		// The entry's project travels with the rule under a test-only key that
+		// writePack turns back into the entry field.
+		e.Rule["_project"] = e.Project
 		rules[id] = e.Rule
 		ids = append(ids, id)
 	}
@@ -80,7 +87,13 @@ func writePack(t *testing.T, name string, rules ...map[string]any) string {
 	t.Helper()
 	var entries []map[string]any
 	for _, r := range rules {
-		entries = append(entries, map[string]any{"rule": r})
+		cp := map[string]any{}
+		for k, v := range r {
+			cp[k] = v
+		}
+		project, _ := cp["_project"].(string)
+		delete(cp, "_project")
+		entries = append(entries, map[string]any{"project": project, "rule": cp})
 	}
 	raw, err := json.Marshal(map[string]any{"entries": entries})
 	if err != nil {
@@ -260,6 +273,195 @@ func TestCoveredEveryCandidateSkipped(t *testing.T) {
 	}
 	if code, out, errs := verifyDir(packs, dir); code != 0 || !strings.Contains(out, "byte-identical") {
 		t.Fatalf("verify: %d %s %s", code, out, errs)
+	}
+}
+
+// mutated deep-copies a rule and lets fn change the copy.
+func mutated(t *testing.T, rule map[string]any, fn func(r map[string]any)) map[string]any {
+	t.Helper()
+	raw, err := json.Marshal(rule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	fn(out)
+	return out
+}
+
+// setRuleID returns the id of a rule whose set condition has at least two members.
+func setRuleID(t *testing.T, rules map[string]map[string]any, ids []string) string {
+	t.Helper()
+	for _, id := range ids {
+		sc, _ := rules[id]["setCondition"].(map[string]any)
+		if m, _ := sc["members"].([]any); len(m) >= 2 {
+			return id
+		}
+	}
+	t.Fatal("no rule with a set of two or more members")
+	return ""
+}
+
+// A published rule that holds the same id and constraint key but does not
+// cover the candidate (another transition, fewer members, another condition
+// value) is not a twin: the run is refused as an id collision.
+func TestCoveredRequiresThePublishedRuleToCover(t *testing.T) {
+	rules, ids := baseRules(t)
+	id := setRuleID(t, rules, ids)
+	for _, state := range []struct{ state, basis, extractor string }{
+		{"active", "reviewed", ""},
+		{"withdrawn", "mechanical", "other.ext"},
+	} {
+		for _, tc := range []struct {
+			name string
+			fn   func(r map[string]any)
+		}{
+			{"different transition", func(r map[string]any) { r["subject"].(map[string]any)["to"] = "9.99.0" }},
+			{"candidate has wider members", func(r map[string]any) {
+				sc := r["setCondition"].(map[string]any)
+				sc["members"] = sc["members"].([]any)[:1]
+			}},
+			{"different condition value", func(r map[string]any) { r["setCondition"].(map[string]any)["value"] = "other" }},
+		} {
+			t.Run(state.state+" "+tc.name, func(t *testing.T) {
+				twin := twinOf(mutated(t, rules[id], tc.fn), state.state, state.basis, state.extractor, false)
+				dir := filepath.Join(t.TempDir(), "out")
+				code, out, errs := runDerive([]string{writePack(t, "p.json", twin)}, dir)
+				if code != 2 || !strings.Contains(errs, "rule-id-collision") {
+					t.Fatalf("run: %d %s %s", code, out, errs)
+				}
+				if items, err := os.ReadDir(dir); err == nil && len(items) > 0 {
+					t.Fatalf("a refused run wrote %d files", len(items))
+				}
+			})
+		}
+	}
+}
+
+// A published rule with more members than the candidate covers it.
+func TestCoveredSkipsWhenPublishedMembersIncludeCandidate(t *testing.T) {
+	rules, ids := baseRules(t)
+	id := setRuleID(t, rules, ids)
+	wide := twinOf(mutated(t, rules[id], func(r map[string]any) {
+		sc := r["setCondition"].(map[string]any)
+		sc["members"] = append(sc["members"].([]any), "ExtraPublishedGate")
+	}), "active", "reviewed", "", false)
+	dir := filepath.Join(t.TempDir(), "out")
+	code, out, errs := runDerive([]string{writePack(t, "p.json", wide)}, dir)
+	if code != 0 || !strings.Contains(out, "skipped "+id) {
+		t.Fatalf("run: %d %s %s", code, out, errs)
+	}
+}
+
+// A published rule that cannot be decoded still marks its id: a malformed
+// duplicate of a valid twin id stays a hard stop.
+func TestCoveredMalformedDuplicateStaysAHardStop(t *testing.T) {
+	rules, ids := baseRules(t)
+	id := ids[0]
+	bad := map[string]any{"id": id, "evidence": "not an object"}
+	packs := []string{
+		writePack(t, "p.json", twinOf(rules[id], "active", "reviewed", "", false)),
+		writePack(t, "q.json", bad),
+	}
+	dir := filepath.Join(t.TempDir(), "out")
+	// The run framework's own pack parse refuses a rule of the wrong shape
+	// before the guard sees it; either way it is exit 2 and nothing is written.
+	code, out, errs := runDerive(packs, dir)
+	if code != 2 {
+		t.Fatalf("run: %d %s %s", code, out, errs)
+	}
+	if items, err := os.ReadDir(dir); err == nil && len(items) > 0 {
+		t.Fatalf("a refused run wrote %d files", len(items))
+	}
+	// The guard itself leaves that id out of the twins.
+	twins, err := twinsIn(packs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, held := twins[id]; held {
+		t.Fatalf("a malformed duplicate left %s a twin", id)
+	}
+}
+
+// A chart extractor and an extractor that attests lines get no covered twin:
+// the guard leaves their packs alone, so the id collision stays a hard stop.
+func TestCoveredLeavesChartAndAttestingExtractorsAlone(t *testing.T) {
+	rules, ids := baseRules(t)
+	pack := writePack(t, "p.json", twinOf(rules[ids[0]], "active", "reviewed", "", false))
+	var chart, attest int
+	for id, spec := range Catalog() {
+		ex := spec.New(1)
+		_, isChart := chartrun.Unwrap(ex)
+		_, isAttester := ex.(extract.LineAttester)
+		if !isChart && !isAttester {
+			continue
+		}
+		if isChart {
+			chart++
+		}
+		if isAttester {
+			attest++
+		}
+		twins, published, done, err := withoutCovered(ex, []string{pack}, []string{pack})
+		done()
+		if err != nil || twins != nil || len(published) != 1 || published[0] != pack {
+			t.Errorf("%s: twins %v published %v err %v", id, twins, published, err)
+		}
+	}
+	if chart == 0 || attest == 0 {
+		t.Fatalf("catalog has %d chart and %d attesting extractors; both must be covered by this test", chart, attest)
+	}
+}
+
+// A run directory that holds covered.json is still applied: the extra
+// manifest output is ignored by apply.
+func TestApplyAcceptsRunDirWithCoveredJSON(t *testing.T) {
+	rules, ids := baseRules(t)
+	packs := []string{writePack(t, "p.json", twinOf(rules[ids[0]], "active", "reviewed", "", false))}
+	dir := filepath.Join(t.TempDir(), "out")
+	if code, out, errs := runDerive(packs, dir); code != 0 {
+		t.Fatalf("run: %d %s %s", code, out, errs)
+	}
+	if _, err := os.Stat(filepath.Join(dir, FileCovered)); err != nil {
+		t.Fatalf("covered.json missing: %v", err)
+	}
+	packDir := t.TempDir()
+	for _, f := range []string{"rules.json", "landscape-projects.json", "priority-portfolio.json"} {
+		if err := os.WriteFile(filepath.Join(packDir, f), shippedFile(t, f), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pack := filepath.Join(packDir, "rules.json")
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(readFile(t, pack), &doc); err != nil {
+		t.Fatal(err)
+	}
+	var entries []json.RawMessage
+	if err := json.Unmarshal(doc["entries"], &entries); err != nil {
+		t.Fatal(err)
+	}
+	var kept []json.RawMessage
+	for _, e := range entries {
+		var v struct {
+			Project string `json:"project"`
+		}
+		if err := json.Unmarshal(e, &v); err != nil {
+			t.Fatal(err)
+		}
+		if v.Project != "kubernetes" {
+			kept = append(kept, e)
+		}
+	}
+	doc["entries"], _ = json.Marshal(kept)
+	raw, _ := json.MarshalIndent(doc, "", "  ")
+	if err := os.WriteFile(pack, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errs := run("apply", "--out", dir, "--pack", pack)
+	if code != 0 || !strings.Contains(out, "added 14 rule(s)") {
+		t.Fatalf("apply: %d\n%s\n%s", code, out, errs)
 	}
 }
 
