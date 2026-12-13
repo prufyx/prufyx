@@ -1,0 +1,39 @@
+Argo CD CustomResourceDefinition manifests (manifests/crds/*.yaml),
+manifests/crds/kustomization.yaml, the external-dependency Chart.yaml and
+remote-resource kustomization.yaml files under default-excluded directories,
+and the install-named symbolic link under test/, fetched from
+https://github.com/argoproj/argo-cd at v3.5.0
+(e95e1be88a2da6c06bff5c2fe1791e4d233ed810) and v3.6.0
+(f55566445ee3a2a4f3339bf10df0f6bc1ecf7f23).
+
+Paths at both commits:
+- manifests/crds/application-crd.yaml
+- manifests/crds/applicationset-crd.yaml
+- manifests/crds/appproject-crd.yaml
+- manifests/crds/kustomization.yaml
+- examples/known-hosts/kustomization.yaml
+- reposerver/repository/testdata/helm-with-dependencies/Chart.yaml
+- reposerver/repository/testdata/oci-dependencies/Chart.yaml
+- test/e2e/testdata/helm-oci-authed-with-dependencies/Chart.yaml
+- test/e2e/testdata/helm-oci-with-dependencies/Chart.yaml
+- test/e2e/testdata/helm-with-dependencies/Chart.yaml
+- test/e2e/testdata/helm-with-multiple-dependencies-permission-denied/Chart.yaml
+- test/e2e/testdata/helm-with-multiple-dependencies/Chart.yaml
+- util/helm/testdata/dependency/Chart.yaml
+
+Symbolic link recorded in commits/<commit>.links.json at both commits:
+- test/e2e/testdata2/guestbook-symlink-files/kustomization.yaml -> ../guestbook/kustomization.yaml
+
+To keep the fixture small, the body of every version's "schema:" key in the
+three manifests/crds/*-crd.yaml files was replaced by a minimal object schema
+(openAPIV3Schema: {type: object}); every other line (metadata, group, names,
+scope, additionalPrinterColumns, version name, served, storage, subresources)
+is unchanged. Line numbers and file digests of those three CRD files therefore
+differ from upstream; served and storage flags, version order, names and groups
+do not.
+
+manifests/crds/kustomization.yaml and all nine external files under
+default-excluded directories are kept verbatim from upstream at both commits.
+
+Licence: Apache-2.0, Copyright The Argo Authors; see
+LICENSES/Source-Argo-CD-Apache-2.0.txt and THIRD-PARTY.md.

@@ -361,6 +361,248 @@ func TestNamesTree(t *testing.T) {
 	}
 }
 
+// treeFileClasses decodes the JSON form of a verdict's files and maps each
+// path to its recorded finding class.
+func treeFileClasses(t *testing.T, v *TreeVerdict) map[string]string {
+	t.Helper()
+	raw, err := json.Marshal(v.Files)
+	must(t, err)
+	var items []struct {
+		Path  string `json:"path"`
+		Class string `json:"class"`
+	}
+	must(t, json.Unmarshal(raw, &items))
+	out := make(map[string]string, len(items))
+	for _, it := range items {
+		out[it.Path] = it.Class
+	}
+	return out
+}
+
+// External findings and install-named symbolic links under default-excluded
+// directories clear by location; the same files and links in the open tree,
+// under vendor, or on a listed path stay blocking.
+func TestTreeProofClearsByLocation(t *testing.T) {
+	extChart := "apiVersion: v2\nname: dep\nversion: 1.0.0\ndependencies:\n  - name: sub\n    version: 1.0.0\n    repository: https://charts.example.invalid/repo\n"
+	extKust := "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n  - https://example.invalid/repo//config?ref=v1\n"
+
+	t.Run("external chart under default-excluded directory clears", func(t *testing.T) {
+		p := "test/data/Chart.yaml"
+		from, to := both(map[string]string{p: extChart})
+		_, proof, _ := treeRun{tg: treeTarget(true), derive: true}.run(t, from, to)
+		if !attestable(proof) || !proof.To.Scan.Clean() || !proof.From.Scan.Clean() {
+			t.Fatalf("external chart under test/ must clear: %+v verdicts=%+v", proof.Completeness, proof.To.Scan.TreeVerdicts)
+		}
+		v := verdictOf(proof, "test")
+		if v == nil || v.Verdict != TreeCleared || v.Class != TreeClassTest || v.Reason != TreeReasonProven || len(v.Files) != 1 || v.Files[0].Path != p || v.Files[0].OID == "" || v.Files[0].SHA256 == "" {
+			t.Fatalf("verdict %+v", v)
+		}
+		if got := treeFileClasses(t, v)[p]; got != ClassExternal {
+			t.Fatalf("verdict file class = %q, want %q", got, ClassExternal)
+		}
+		fd := findingOf(proof.To.Scan, p)
+		if fd == nil || fd.Class != ClassExcluded || fd.Reason != ReasonExternalSource || fd.Location != derivedPrefix+TreeClassTest+" test/" {
+			t.Fatalf("finding %+v", fd)
+		}
+	})
+
+	t.Run("external kustomization under example directory clears", func(t *testing.T) {
+		p := "examples/demo/kustomization.yaml"
+		from, to := both(map[string]string{p: extKust})
+		_, proof, _ := treeRun{tg: treeTarget(true), derive: true}.run(t, from, to)
+		if !attestable(proof) || !proof.To.Scan.Clean() {
+			t.Fatalf("external kustomization under examples/ must clear: %+v verdicts=%+v", proof.Completeness, proof.To.Scan.TreeVerdicts)
+		}
+		v := verdictOf(proof, "examples")
+		if v == nil || v.Verdict != TreeCleared || v.Class != TreeClassExample || v.Reason != TreeReasonProven || len(v.Files) != 1 || v.Files[0].Path != p {
+			t.Fatalf("verdict %+v", v)
+		}
+		if got := treeFileClasses(t, v)[p]; got != ClassExternal {
+			t.Fatalf("verdict file class = %q, want %q", got, ClassExternal)
+		}
+		fd := findingOf(proof.To.Scan, p)
+		if fd == nil || fd.Class != ClassExcluded || fd.Reason != ReasonExternalSource || fd.Location != derivedPrefix+TreeClassExample+" examples/" {
+			t.Fatalf("finding %+v", fd)
+		}
+	})
+
+	t.Run("external chart in open tree still blocks", func(t *testing.T) {
+		p := "other/Chart.yaml"
+		from, to := both(map[string]string{p: extChart})
+		_, proof, _ := treeRun{tg: treeTarget(true), derive: true}.run(t, from, to)
+		if attestable(proof) || proof.To.Scan.Clean() {
+			t.Fatal("external chart in open tree must block")
+		}
+		fd := findingOf(proof.To.Scan, p)
+		if fd == nil || fd.Class != ClassExternal || fd.Location != "" || !fd.blocks() {
+			t.Fatalf("finding %+v", fd)
+		}
+	})
+
+	t.Run("external kustomization in open tree still blocks", func(t *testing.T) {
+		p := "other/kustomization.yaml"
+		from, to := both(map[string]string{p: extKust})
+		_, proof, _ := treeRun{tg: treeTarget(true), derive: true}.run(t, from, to)
+		if attestable(proof) || proof.To.Scan.Clean() {
+			t.Fatal("external kustomization in open tree must block")
+		}
+		fd := findingOf(proof.To.Scan, p)
+		if fd == nil || fd.Class != ClassExternal || fd.Location != "" || !fd.blocks() {
+			t.Fatalf("finding %+v", fd)
+		}
+	})
+
+	t.Run("external chart under vendor still blocks", func(t *testing.T) {
+		from, to := both(map[string]string{"vendor/dep/Chart.yaml": extChart})
+		_, proof, _ := treeRun{tg: treeTarget(true), derive: true}.run(t, from, to)
+		if attestable(proof) || proof.To.Scan.Clean() {
+			t.Fatal("external chart under vendor/ must block")
+		}
+		v := verdictOf(proof, "vendor")
+		if v == nil || v.Verdict != TreeUnknown || v.Reason != TreeReasonOtherComponent {
+			t.Fatalf("verdict %+v", v)
+		}
+	})
+
+	t.Run("external chart under default-excluded directory referenced by install surface still blocks", func(t *testing.T) {
+		from, to := both(map[string]string{
+			"test/data/Chart.yaml": extChart,
+			"Makefile":             "install:\n\tkubectl apply -f test/data\n",
+		})
+		_, proof, _ := treeRun{tg: treeTarget(true), derive: true}.run(t, from, to)
+		if attestable(proof) || proof.To.Scan.Clean() {
+			t.Fatal("referenced tree with external chart must block")
+		}
+		v := verdictOf(proof, "test")
+		if v == nil || v.Verdict != TreeUnknown || v.Reason != TreeReasonSurfaceReference {
+			t.Fatalf("verdict %+v", v)
+		}
+	})
+
+	t.Run("kustomization link under another default-excluded directory does not block", func(t *testing.T) {
+		from, to := both(map[string]string{
+			"test/data/" + fixtureCRD:           crd("Gamma", "v1"),
+			"other/testdata/kustomization.yaml": "../base/kustomization.yaml",
+		})
+		_, proof, _ := treeRun{
+			tg:     treeTarget(true),
+			derive: true,
+			links:  map[string]bool{"other/testdata/kustomization.yaml": true},
+		}.run(t, from, to)
+		if !attestable(proof) || !proof.To.Scan.Clean() {
+			t.Fatalf("kustomization link under other/testdata/ must not block: %+v", proof.To.Scan.TreeVerdicts)
+		}
+		v := verdictOf(proof, "test")
+		if v == nil || v.Verdict != TreeCleared || v.Reason != TreeReasonProven {
+			t.Fatalf("verdict %+v", v)
+		}
+	})
+
+	t.Run("kustomization link under nominated default-excluded root does not block", func(t *testing.T) {
+		p := "test/data/Chart.yaml"
+		from, to := both(map[string]string{
+			p:                             extChart,
+			"test/sub/kustomization.yaml": "../base/kustomization.yaml",
+		})
+		_, proof, _ := treeRun{
+			tg:     treeTarget(true),
+			derive: true,
+			links:  map[string]bool{"test/sub/kustomization.yaml": true},
+		}.run(t, from, to)
+		if !attestable(proof) || !proof.To.Scan.Clean() {
+			t.Fatalf("kustomization link under test/ must not block: %+v", proof.To.Scan.TreeVerdicts)
+		}
+		v := verdictOf(proof, "test")
+		if v == nil || v.Verdict != TreeCleared || v.Reason != TreeReasonProven || treeFileClasses(t, v)[p] != ClassExternal {
+			t.Fatalf("verdict %+v", v)
+		}
+	})
+
+	t.Run("kustomization link in open tree blocks", func(t *testing.T) {
+		from, to := both(map[string]string{
+			"test/data/" + fixtureCRD:  crd("Gamma", "v1"),
+			"other/kustomization.yaml": "../base/kustomization.yaml",
+		})
+		_, proof, _ := treeRun{
+			tg:     treeTarget(true),
+			derive: true,
+			links:  map[string]bool{"other/kustomization.yaml": true},
+		}.run(t, from, to)
+		if attestable(proof) || proof.To.Scan.Clean() {
+			t.Fatal("kustomization link in open tree must block")
+		}
+		v := verdictOf(proof, "test")
+		if v == nil || v.Verdict != TreeUnknown || v.Reason != TreeReasonSymlink || v.By != "other/kustomization.yaml" {
+			t.Fatalf("verdict %+v", v)
+		}
+	})
+
+	t.Run("kustomization link at repository root blocks", func(t *testing.T) {
+		from, to := both(map[string]string{
+			"test/data/" + fixtureCRD: crd("Gamma", "v1"),
+			"kustomization.yaml":      "other/kustomization.yaml",
+		})
+		_, proof, _ := treeRun{
+			tg:     treeTarget(true),
+			derive: true,
+			links:  map[string]bool{"kustomization.yaml": true},
+		}.run(t, from, to)
+		if attestable(proof) || proof.To.Scan.Clean() {
+			t.Fatal("kustomization link at repo root must block")
+		}
+		v := verdictOf(proof, "test")
+		if v == nil || v.Verdict != TreeUnknown || v.Reason != TreeReasonSymlink || v.By != "kustomization.yaml" {
+			t.Fatalf("verdict %+v", v)
+		}
+	})
+
+	t.Run("link on listed path blocks", func(t *testing.T) {
+		from, to := both(map[string]string{
+			"test/data/" + fixtureCRD: crd("Gamma", "v1"),
+			"deploy/crds/note.txt":    "../other.txt",
+		})
+		_, proof, _ := treeRun{
+			tg:     treeTarget(true),
+			derive: true,
+			links:  map[string]bool{"deploy/crds/note.txt": true},
+		}.run(t, from, to)
+		if attestable(proof) || proof.To.Scan.Clean() {
+			t.Fatal("link on listed path must block")
+		}
+		v := verdictOf(proof, "test")
+		if v == nil || v.Verdict != TreeUnknown || v.Reason != TreeReasonSymlink || v.By != "deploy/crds/note.txt" {
+			t.Fatalf("verdict %+v", v)
+		}
+	})
+
+	t.Run("link on listed path under default-excluded directory still blocks", func(t *testing.T) {
+		tg := treeTarget(true)
+		tg.Paths = append(tg.Paths, PathSpec{
+			Path:  "deploy/examples",
+			Dir:   true,
+			Match: regexp.MustCompile(`^[^.][^/]*\.ya?ml$`),
+			Guard: regexp.MustCompile(`(?i)crd`),
+		})
+		from, to := both(map[string]string{
+			"deploy/examples/beta.yaml": crd("Beta", "v1"),
+			"deploy/examples/note.txt":  "../other.txt",
+			"test/data/" + fixtureCRD:   crd("Gamma", "v1"),
+		})
+		_, proof, _ := treeRun{
+			tg:     tg,
+			derive: true,
+			links:  map[string]bool{"deploy/examples/note.txt": true},
+		}.run(t, from, to)
+		if attestable(proof) || proof.To.Scan.Clean() {
+			t.Fatal("link on listed path under default-excluded dir must block")
+		}
+		v := verdictOf(proof, "test")
+		if v == nil || v.Verdict != TreeUnknown || v.Reason != TreeReasonSymlink || v.By != "deploy/examples/note.txt" {
+			t.Fatalf("verdict %+v", v)
+		}
+	})
+}
+
 // No project name in the code or tests of this capability.
 func TestTreeProofNamesNoProject(t *testing.T) {
 	for _, f := range []string{"treeproof.go", "treeproof_test.go"} {

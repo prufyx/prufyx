@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -137,6 +138,131 @@ func TestFixtureReaderComputesGitObjectIDs(t *testing.T) {
 	}
 	if _, err := fr.Read(repo, "HEAD", "a.txt"); err == nil {
 		t.Fatal("non-SHA commit accepted")
+	}
+}
+
+func writeLinksFile(t *testing.T, root, commit string, raw []byte) {
+	t.Helper()
+	p := filepath.Join(root, filepath.FromSlash(testRepo), "commits", commit+".links.json")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFixtureReaderLinks(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+	root := t.TempDir()
+	files := map[string]string{"a.txt": "alpha\n", "dir/b.go": "package b\n"}
+	links := map[string]string{
+		"dir/link.yaml":                  "../a.txt",
+		"virtual/sub/kustomization.yaml": "../base/kustomization.yaml",
+	}
+	writeTree(t, root, map[string]string{}, map[string]map[string]string{testCommit: files})
+	rawLinks, err := json.Marshal(links)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeLinksFile(t, root, testCommit, rawLinks)
+	fr := FixtureReader{Root: root}
+	repo := repoRef(t)
+
+	// The same files and symbolic links committed by git yield the same ids.
+	work := t.TempDir()
+	for p, c := range files {
+		full := filepath.Join(work, filepath.FromSlash(p))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for p, target := range links {
+		full := filepath.Join(work, filepath.FromSlash(p))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, full); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitRun := func(args ...string) string {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = work
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	gitRun("init", "-q")
+	gitRun("add", "-A")
+	tree := gitRun("write-tree")
+
+	for _, tc := range []struct {
+		dir  string
+		args []string
+	}{
+		{"", []string{"ls-tree", tree}},
+		{"dir", []string{"ls-tree", tree + ":dir"}},
+		{"virtual/sub", []string{"ls-tree", tree + ":virtual/sub"}},
+	} {
+		entries, err := fr.List(repo, testCommit, tc.dir)
+		if err != nil {
+			t.Fatalf("List(%q): %v", tc.dir, err)
+		}
+		var got []string
+		for _, e := range entries {
+			name := e.Path
+			if tc.dir != "" {
+				name = strings.TrimPrefix(name, tc.dir+"/")
+			}
+			got = append(got, e.Mode+" "+e.Type+" "+e.SHA+"\t"+name)
+		}
+		want := gitRun(tc.args...)
+		if strings.Join(got, "\n") != want {
+			t.Fatalf("List(%q) differs from git:\n%s\nwant\n%s", tc.dir, strings.Join(got, "\n"), want)
+		}
+	}
+
+	for _, p := range []string{"dir/link.yaml", "virtual/sub/kustomization.yaml"} {
+		if _, err := fr.Read(repo, testCommit, p); err == nil || errors.Is(err, ErrNotFound) {
+			t.Fatalf("Read(%q) = %v, want non-NotFound error", p, err)
+		}
+		if _, err := fr.List(repo, testCommit, p); err == nil {
+			t.Fatalf("List(%q) on link accepted", p)
+		}
+	}
+
+	// Malformed or colliding link manifests fail closed.
+	for _, tc := range []struct {
+		name string
+		raw  string
+	}{
+		{"collides with file", `{"a.txt":"x"}`},
+		{"collides with dir", `{"dir":"x"}`},
+		{"lies under file", `{"a.txt/sub":"x"}`},
+		{"nested under link", `{"x":"a","x/y":"b"}`},
+		{"parent traversal", `{"../escape":"a"}`},
+		{"absolute path", `{"/abs":"a"}`},
+		{"empty target", `{"bad":""}`},
+		{"null document", `null`},
+		{"trailing data", `{"ok":"target"} {}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			badRoot := t.TempDir()
+			writeTree(t, badRoot, map[string]string{}, map[string]map[string]string{testCommit: files})
+			writeLinksFile(t, badRoot, testCommit, []byte(tc.raw))
+			if _, err := (FixtureReader{Root: badRoot}).List(repo, testCommit, ""); err == nil {
+				t.Fatalf("%s: List accepted bad links file", tc.name)
+			}
+		})
 	}
 }
 
