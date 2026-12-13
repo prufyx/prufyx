@@ -14,6 +14,36 @@ import (
 
 var testNow = time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
 
+// The approval-keys fixtures are written at test time: a committed file with
+// that name would be trust material for the knowledge gate.
+var keyFixtures = map[string]string{
+	"ok": `{"schema": "synthetic", "keys": [
+  {"keyId": "sha256:aaaa", "notAfter": "2027-01-23T18:48:29Z"},
+  {"keyId": "sha256:bbbb", "notAfter": "2027-10-16T00:00:00Z"},
+  {"keyId": "sha256:cccc"}
+]}
+`,
+	"bad": `{"keys": [{"keyId": "k1", "notAfter": "tomorrow"}, 7`,
+}
+
+// fixtureRoot copies testdata/<name> into a temporary directory, adds the
+// approval-keys file and returns the new root.
+func fixtureRoot(t *testing.T, name string) string {
+	t.Helper()
+	root := t.TempDir()
+	if err := copyTree(filepath.Join("testdata", name), root); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "cli", "knowledge", "trust")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "web-approval-keys.json"), []byte(keyFixtures[name]), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
 func find(t *testing.T, led Ledger, kind, id string) Item {
 	t.Helper()
 	for _, it := range led.Items {
@@ -33,7 +63,7 @@ func days(it Item) int {
 }
 
 func TestRowsFromSyntheticCheckout(t *testing.T) {
-	led := Build(Options{Root: "testdata/ok", Now: testNow, HorizonDays: 21})
+	led := Build(Options{Root: fixtureRoot(t, "ok"), Now: testNow, HorizonDays: 21})
 
 	w2 := find(t, led, KindRuleEvidence, "2027-W02")
 	if w2.Count != 2 || w2.EarliestID != "alpha.rule-a" || w2.Ends != "2027-01-13" {
@@ -103,7 +133,7 @@ func TestRowsFromSyntheticCheckout(t *testing.T) {
 }
 
 func TestBeyondHorizonIsNotDue(t *testing.T) {
-	led := Build(Options{Root: "testdata/ok", Now: testNow, HorizonDays: 21})
+	led := Build(Options{Root: fixtureRoot(t, "ok"), Now: testNow, HorizonDays: 21})
 	for _, it := range led.Items {
 		if it.DaysLeft != nil && *it.DaysLeft > 21 && it.State != StateOK {
 			t.Fatalf("past horizon but %s: %+v", it.State, it)
@@ -155,7 +185,7 @@ func TestBoundaryDays(t *testing.T) {
 }
 
 func TestMalformedRecordsAreUnreadableNotOmitted(t *testing.T) {
-	led := Build(Options{Root: "testdata/bad", Now: testNow, HorizonDays: 21,
+	led := Build(Options{Root: fixtureRoot(t, "bad"), Now: testNow, HorizonDays: 21,
 		Tokens: []Token{{Name: "broken", End: "soon"}}})
 	if got := find(t, led, KindRuleEvidence, "bad.time"); got.State != StateUnreadable {
 		t.Fatalf("bad.time: %+v", got)
@@ -194,7 +224,7 @@ func TestMalformedRecordsAreUnreadableNotOmitted(t *testing.T) {
 }
 
 func TestSummaryCountsEveryItem(t *testing.T) {
-	led := Build(Options{Root: "testdata/bad", Now: testNow, HorizonDays: 21})
+	led := Build(Options{Root: fixtureRoot(t, "bad"), Now: testNow, HorizonDays: 21})
 	byKind, byState, recs := 0, 0, 0
 	for _, n := range led.Summary.ByKind {
 		byKind += n
@@ -227,7 +257,7 @@ func runOnce(t *testing.T, args ...string) (string, string) {
 func TestStableBytesAndOrder(t *testing.T) {
 	dir := t.TempDir()
 	a, b := filepath.Join(dir, "a.json"), filepath.Join(dir, "b.json")
-	args := []string{"--root", "testdata/ok", "--now", "2026-12-13T10:00:00Z", "--token", "z=2027-01-02T00:00:00Z", "--token", "y=2027-01-02T00:00:00Z"}
+	args := []string{"--root", fixtureRoot(t, "ok"), "--now", "2026-12-13T10:00:00Z", "--token", "z=2027-01-02T00:00:00Z", "--token", "y=2027-01-02T00:00:00Z"}
 	outA, _ := runOnce(t, append(args, "--out", a)...)
 	outB, _ := runOnce(t, append(args, "--out", b)...)
 	if outA != outB {
@@ -279,7 +309,7 @@ func TestDefaultClockReadsOnce(t *testing.T) {
 	reads := 0
 	var stdout, stderr bytes.Buffer
 	out := filepath.Join(t.TempDir(), "l.json")
-	code := run([]string{"--root", "testdata/ok", "--out", out}, &stdout, &stderr, func() time.Time { reads++; return testNow })
+	code := run([]string{"--root", fixtureRoot(t, "ok"), "--out", out}, &stdout, &stderr, func() time.Time { reads++; return testNow })
 	if code != 0 || reads != 1 {
 		t.Fatalf("code %d reads %d: %s", code, reads, stderr.String())
 	}
@@ -289,14 +319,14 @@ func TestBadFlagsFailClosed(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "l.json")
 	for _, args := range [][]string{
 		{},
-		{"--root", "testdata/ok"},
+		{"--root", fixtureRoot(t, "ok")},
 		{"--out", out},
-		{"--root", "testdata/ok", "--out", out, "--now", "yesterday"},
-		{"--root", "testdata/ok", "--out", out, "--horizon-days", "-1"},
-		{"--root", "testdata/ok", "--out", out, "--token", "novalue"},
-		{"--root", "testdata/ok", "--out", out, "--token", "=2027-01-01T00:00:00Z"},
-		{"--root", "testdata/ok", "--out", out, "--token", "t=garbage"},
-		{"--root", "testdata/ok", "--out", out, "extra"},
+		{"--root", fixtureRoot(t, "ok"), "--out", out, "--now", "yesterday"},
+		{"--root", fixtureRoot(t, "ok"), "--out", out, "--horizon-days", "-1"},
+		{"--root", fixtureRoot(t, "ok"), "--out", out, "--token", "novalue"},
+		{"--root", fixtureRoot(t, "ok"), "--out", out, "--token", "=2027-01-01T00:00:00Z"},
+		{"--root", fixtureRoot(t, "ok"), "--out", out, "--token", "t=garbage"},
+		{"--root", fixtureRoot(t, "ok"), "--out", out, "extra"},
 		{"--nope"},
 	} {
 		var stdout, stderr bytes.Buffer
@@ -314,7 +344,7 @@ func TestReadOnlyTree(t *testing.T) {
 		t.Skip("root ignores file modes")
 	}
 	root := t.TempDir()
-	if err := copyTree("testdata/ok", root); err != nil {
+	if err := copyTree(fixtureRoot(t, "ok"), root); err != nil {
 		t.Fatal(err)
 	}
 	before := snapshot(t, root)
@@ -360,7 +390,7 @@ func TestReadOnlyTree(t *testing.T) {
 func TestUnwritableOutputFails(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	out := filepath.Join(t.TempDir(), "missing-dir", "l.json")
-	if code := run([]string{"--root", "testdata/ok", "--out", out}, &stdout, &stderr, func() time.Time { return testNow }); code != 1 {
+	if code := run([]string{"--root", fixtureRoot(t, "ok"), "--out", out}, &stdout, &stderr, func() time.Time { return testNow }); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
 }
