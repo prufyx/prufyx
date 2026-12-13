@@ -515,15 +515,21 @@ func TestPlaceholderTemplateEdgeCases(t *testing.T) {
 
 func TestChartMetadataLoadRefusals(t *testing.T) {
 	src := `{"repo":"github.com/istio/istio","commit":"` + istio132Commit + `","path":"manifests/charts/gateway/Chart.yaml","startLine":6,"endLine":9,"note":"comment states placeholder"}`
+	otherSrc := `{"repo":"github.com/istio/release-builder","commit":"` + istio132Commit + `","path":"pkg/build/helm.go","startLine":1,"endLine":10,"note":"other repo citation"}`
 	wrap := func(meta string) string {
 		return `{"schema":"` + TargetsSchema + `","targets":[{"project":"istio","name":"Istio","repo":"github.com/istio/istio","component":"pkg:github/istio/istio","factProject":"istio","chart":{"source":"https://istio-release.storage.googleapis.com/charts","name":"gateway","path":"manifests/charts/gateway"},"tagPrefix":"","minFrom":"1.26","chartMetadata":` + meta + `}]}`
 	}
 	if _, err := LoadTargets([]byte(wrap(`{"placeholderVersion":"1.0.0","sources":[` + src + `]}`))); err != nil {
 		t.Fatalf("baseline refused: %v", err)
 	}
+	if _, err := LoadTargets([]byte(wrap(`{"placeholderVersion":"1.0.0","sources":[` + otherSrc + `,` + src + `]}`))); err != nil {
+		t.Fatalf("target repo plus external citation refused: %v", err)
+	}
 	for name, doc := range map[string]string{
 		"empty chartMetadata":            wrap(`{"sources":[` + src + `]}`),
 		"no sources":                     wrap(`{"placeholderVersion":"1.0.0","sources":[]}`),
+		"no citation in target repo":     wrap(`{"placeholderVersion":"1.0.0","sources":[` + otherSrc + `]}`),
+		"only other repos cited":         wrap(`{"placeholderVersion":"1.0.0","sources":[` + otherSrc + `,{"repo":"github.com/cert-manager/cert-manager","commit":"` + cmV121Commit + `","path":"Makefile","startLine":87,"endLine":88,"note":"unrelated repo"}]}`),
 		"unpinned short commit":          wrap(`{"placeholderVersion":"1.0.0","sources":[{"repo":"github.com/istio/istio","commit":"bb2b5b93fe0e","path":"manifests/charts/gateway/Chart.yaml","startLine":6,"endLine":9,"note":"x"}]}`),
 		"zero startLine":                 wrap(`{"placeholderVersion":"1.0.0","sources":[{"repo":"github.com/istio/istio","commit":"` + istio132Commit + `","path":"manifests/charts/gateway/Chart.yaml","startLine":0,"endLine":9,"note":"x"}]}`),
 		"endLine before startLine":       wrap(`{"placeholderVersion":"1.0.0","sources":[{"repo":"github.com/istio/istio","commit":"` + istio132Commit + `","path":"manifests/charts/gateway/Chart.yaml","startLine":9,"endLine":6,"note":"x"}]}`),
@@ -543,4 +549,111 @@ func TestChartMetadataLoadRefusals(t *testing.T) {
 			t.Errorf("%s accepted", name)
 		}
 	}
+}
+
+// Both shipped chartMetadata targets (cert-manager and istio) load cleanly
+// through LoadTargets and cite their own repository.
+func TestShippedChartMetadataTargets(t *testing.T) {
+	ts, err := LoadTargets(targetsJSON)
+	must(t, err)
+	byProject := map[string]Target{}
+	for _, tg := range ts {
+		byProject[tg.Project] = tg
+	}
+	cm, ok := byProject["cert-manager"]
+	if !ok || cm.ChartMetadata == nil || cm.ChartMetadata.TemplateFile != "Chart.template.yaml" || cm.ChartMetadata.PlaceholderVersion != "" || len(cm.ChartMetadata.Sources) == 0 {
+		t.Fatalf("cert-manager chartMetadata %+v", cm.ChartMetadata)
+	}
+	istio, ok := byProject["istio"]
+	if !ok || istio.ChartMetadata == nil || istio.ChartMetadata.TemplateFile != "" || istio.ChartMetadata.PlaceholderVersion != "1.0.0" || len(istio.ChartMetadata.Sources) == 0 {
+		t.Fatalf("istio chartMetadata %+v", istio.ChartMetadata)
+	}
+	for _, tg := range []Target{cm, istio} {
+		cited := false
+		for _, s := range tg.ChartMetadata.Sources {
+			if s.Repo == tg.Repo {
+				cited = true
+			}
+		}
+		if !cited {
+			t.Fatalf("%s: no citation in target repo %s", tg.Project, tg.Repo)
+		}
+	}
+}
+
+// A side that binds a placeholder and then fails a later check still keeps the
+// binding in the withheld pair's proof so reviewers can see which file and rule
+// bound the chart.
+func TestPlaceholderPreservedOnWithheldSide(t *testing.T) {
+	t.Run("cert-manager template sentinel then bad values.yaml", func(t *testing.T) {
+		tg := target(t, "cert-manager")
+		repo, err := extract.ParseRepo(tg.Repo)
+		must(t, err)
+		r := memchart.New()
+		r.Put(cmV120Commit, tg.ChartPath+"/Chart.template.yaml", "apiVersion: v2\nname: cert-manager\nversion: v0.0.0\n")
+		r.Put(cmV120Commit, tg.ChartPath+"/values.yaml", "a: &x 1\nb: *x\n")
+		r.Put(cmV121Commit, tg.ChartPath+"/Chart.yaml", "apiVersion: v2\nname: cert-manager\nversion: v0.0.0\n")
+		r.Put(cmV121Commit, tg.ChartPath+"/values.yaml", "a: 1\n")
+		pair := extract.VersionPair{
+			Repo: repo,
+			From: "1.20.0", FromTag: "v1.20.0", FromCommit: cmV120Commit,
+			To: "1.21.0", ToTag: "v1.21.0", ToCommit: cmV121Commit,
+		}
+		_, err = New(tg).Extract(context.Background(), r, pair)
+		w, ok := extract.IsWithheld(err)
+		if !ok || !strings.Contains(w.Reason, "values.yaml") {
+			t.Fatalf("got %v, want values.yaml withhold", err)
+		}
+		proof, ok := w.Proof.(*PairProof)
+		if !ok || proof.From == nil || proof.From.Problem == "" {
+			t.Fatalf("proof %+v", w.Proof)
+		}
+		want := PlaceholderBinding{
+			File:            "deploy/charts/cert-manager/Chart.template.yaml",
+			DeclaredVersion: "v0.0.0",
+			TagVersion:      "1.20.0",
+			Rule:            PlaceholderRuleSentinel,
+		}
+		if proof.From.MetadataFile != want.File {
+			t.Fatalf("metadataFile %q, want %q", proof.From.MetadataFile, want.File)
+		}
+		if proof.From.Placeholder == nil || *proof.From.Placeholder != want {
+			t.Fatalf("from placeholder %+v, want %+v", proof.From.Placeholder, want)
+		}
+	})
+
+	t.Run("istio target-claim then bad values.schema.json", func(t *testing.T) {
+		tg := target(t, "istio")
+		repo, err := extract.ParseRepo(tg.Repo)
+		must(t, err)
+		r := memchart.New()
+		r.Put(istio131Commit, tg.ChartPath+"/Chart.yaml", "apiVersion: v2\nname: gateway\nversion: 1.0.0\n")
+		r.Put(istio131Commit, tg.ChartPath+"/values.yaml", "a: 1\n")
+		r.Put(istio132Commit, tg.ChartPath+"/Chart.yaml", "apiVersion: v2\nname: gateway\nversion: 1.0.0\n")
+		r.Put(istio132Commit, tg.ChartPath+"/values.yaml", "a: 1\n")
+		r.Put(istio132Commit, tg.ChartPath+"/values.schema.json", "{")
+		pair := extract.VersionPair{
+			Repo: repo,
+			From: "1.31.5", FromTag: "1.31.5", FromCommit: istio131Commit,
+			To: "1.32.1", ToTag: "1.32.1", ToCommit: istio132Commit,
+		}
+		_, err = New(tg).Extract(context.Background(), r, pair)
+		w, ok := extract.IsWithheld(err)
+		if !ok || !strings.Contains(w.Reason, "values.schema.json") {
+			t.Fatalf("got %v, want values.schema.json withhold", err)
+		}
+		proof, ok := w.Proof.(*PairProof)
+		if !ok || proof.To == nil || proof.To.Problem == "" {
+			t.Fatalf("proof %+v", w.Proof)
+		}
+		want := PlaceholderBinding{
+			File:            "manifests/charts/gateway/Chart.yaml",
+			DeclaredVersion: "1.0.0",
+			TagVersion:      "1.32.1",
+			Rule:            PlaceholderRuleTargetClaim,
+		}
+		if proof.To.Placeholder == nil || *proof.To.Placeholder != want {
+			t.Fatalf("to placeholder %+v, want %+v", proof.To.Placeholder, want)
+		}
+	})
 }

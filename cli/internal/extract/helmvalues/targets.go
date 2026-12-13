@@ -271,7 +271,7 @@ func (tj targetJSON) target() (Target, error) {
 		return Target{}, fmt.Errorf("chartMetadata cannot be set on a mapped target")
 	}
 	if tj.ChartMetadata != nil {
-		cm, err := tj.ChartMetadata.metadata()
+		cm, err := tj.ChartMetadata.metadata(t.Repo)
 		if err != nil {
 			return Target{}, fmt.Errorf("chartMetadata: %w", err)
 		}
@@ -294,7 +294,7 @@ const (
 	maxCitationNoteBytes = 240
 )
 
-func (cj *chartMetadataJSON) metadata() (*ChartMetadata, error) {
+func (cj *chartMetadataJSON) metadata(targetRepo string) (*ChartMetadata, error) {
 	if cj.TemplateFile == "" && cj.PlaceholderVersion == "" {
 		return nil, fmt.Errorf("must set templateFile or placeholderVersion")
 	}
@@ -318,6 +318,7 @@ func (cj *chartMetadataJSON) metadata() (*ChartMetadata, error) {
 		PlaceholderVersion: cj.PlaceholderVersion,
 		Sources:            make([]MetadataCitation, 0, len(cj.Sources)),
 	}
+	citesTargetRepo := false
 	for i, s := range cj.Sources {
 		if _, err := extract.ParseRepo(s.Repo); err != nil || s.Repo != strings.ToLower(s.Repo) {
 			return nil, fmt.Errorf("source %d: repo %q", i, s.Repo)
@@ -334,7 +335,13 @@ func (cj *chartMetadataJSON) metadata() (*ChartMetadata, error) {
 		if strings.TrimSpace(s.Note) == "" || len(s.Note) > maxCitationNoteBytes {
 			return nil, fmt.Errorf("source %d: note", i)
 		}
+		if s.Repo == targetRepo {
+			citesTargetRepo = true
+		}
 		cm.Sources = append(cm.Sources, MetadataCitation(s))
+	}
+	if !citesTargetRepo {
+		return nil, fmt.Errorf("sources must include at least one citation in target repo %s", targetRepo)
 	}
 	return cm, nil
 }

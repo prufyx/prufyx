@@ -62,15 +62,15 @@ type SideRecord struct {
 
 func sideRecord(s *side) *SideRecord {
 	r := &SideRecord{Tag: s.tag, Commit: s.commit, Problem: s.problem, Templates: s.templates}
+	if s.chartYAML != "" && path.Base(s.chartYAML) != "Chart.yaml" {
+		r.MetadataFile = s.chartYAML
+	}
+	r.Placeholder = s.placeholder
 	if s.problem != "" {
 		r.Templates = TemplateRefs{Paths: []string{}, Refused: []string{}}
 		return r
 	}
 	r.Version, r.KubeVersion, r.Subcharts, r.PackagedSubchart = s.meta.Version, s.meta.KubeVersion, s.subcharts, s.opaqueSubcharts
-	if s.chartYAML != "" && path.Base(s.chartYAML) != "Chart.yaml" {
-		r.MetadataFile = s.chartYAML
-	}
-	r.Placeholder = s.placeholder
 	r.Schema = s.schema != nil
 	r.ValuesPaths = []string{}
 	for _, p := range helmvaluespath.ValuePaths(s.values) {
