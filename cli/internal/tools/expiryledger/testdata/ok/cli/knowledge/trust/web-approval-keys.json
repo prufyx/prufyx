@@ -1,0 +1,5 @@
+{"schema": "synthetic", "keys": [
+  {"keyId": "sha256:aaaa", "notAfter": "2027-01-23T18:48:29Z"},
+  {"keyId": "sha256:bbbb", "notAfter": "2027-10-16T00:00:00Z"},
+  {"keyId": "sha256:cccc"}
+]}

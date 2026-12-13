@@ -1,0 +1,6 @@
+{
+  "schema": "synthetic",
+  "entries": [
+    {"rule": {"id": "beta.rule-a", "evidence": {"reviewedAt": "2026-10-01T00:00:00Z", "validUntil": "2027-01-28T12:00:00Z"}}}
+  ]
+}
