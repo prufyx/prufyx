@@ -435,8 +435,8 @@ func bindRunsToPins(claims Claims, set pinSet, runs *Runs) error {
 			p := &run.Pairs[i]
 			need := p.Error == "" && p.From.Error == "" && p.To.Error == ""
 			msg := ""
-			if p.ID != pairID(p.Project, p.FromTag, p.ToTag) {
-				msg = "the id of the pair is not built from its project and releases"
+			if want, ok := pairsOf[p.ID]; p.ID != pairID(p.Project, p.FromTag, p.ToTag) || !ok || want != (pairKey{p.Project, p.FromTag, p.ToTag}) {
+				msg = "the id of the pair is not built from its project and releases, or is no pair of the claims"
 			}
 			if msg == "" {
 				msg = problem(p.Project, p.FromTag, p.From, need)
