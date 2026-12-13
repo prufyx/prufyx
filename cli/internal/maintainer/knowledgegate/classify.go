@@ -159,7 +159,10 @@ func diffPacks(base, head *loadedPack) []*Change {
 		switch {
 		case b == nil:
 			c.Project, c.Basis = h.Project, h.effectiveBasis()
-			if h.Evidence.State == "withdrawn" {
+			// A new row of the window pack is loosening whatever its state:
+			// a row added already withdrawn would otherwise bring a new
+			// unreviewed row into the pack with no proof.
+			if h.Evidence.State == "withdrawn" && !head.Spec.Window {
 				c.Class, c.Kinds = ClassTightening, []string{KindAddWithdrawn}
 			} else {
 				c.Class, c.Kinds = ClassLoosening, []string{KindNew}

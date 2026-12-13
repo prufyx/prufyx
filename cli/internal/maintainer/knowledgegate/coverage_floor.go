@@ -4,6 +4,7 @@ package knowledgegate
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
@@ -53,6 +54,10 @@ func (r *Report) coverageFloorCheck(opts Options) {
 		return
 	}
 	if err := ruleReviewsNotFuture(opts.Base, opts.Head, opts.Now); err != nil {
+		r.add(CheckCoverageFloor, false, "%s", logSafe(err.Error()))
+		return
+	}
+	if err := windowReviewsNotFuture(opts.Head, opts.Now); err != nil {
 		r.add(CheckCoverageFloor, false, "%s", logSafe(err.Error()))
 		return
 	}
@@ -120,5 +125,34 @@ func coverageFloor(base, head Tree, tablePath string) error {
 	if err := coveragereport.CheckBaseline(floor, report.Fleet.A+report.Fleet.B, report.CRDPublishedProjects, pp); err != nil {
 		return err
 	}
-	return nil
+	return kubernetesWindowFloor(head, floor, headClock)
+}
+
+// kubernetesWindowFloor counts the upstream-stated Kubernetes window row of
+// the head, refuses a row whose component or line is not in the lines
+// snapshot, and holds the count at its own floor of the base. The count is
+// its own figure: nothing above adds it to the decided pairs, the covered
+// projects or a project floor, and it reads no clock but the tree's own. A
+// pack with no row, or a baseline with no window floor, changes nothing.
+func kubernetesWindowFloor(head Tree, floor coveragereport.Baseline, now time.Time) error {
+	pack, err := head.ReadOptional(kwRulesPath, MaxFileBytes)
+	if err != nil {
+		return fmt.Errorf("the Kubernetes window pack cannot be read: %w", err)
+	}
+	linesRaw, err := head.Read(coveragereport.PinnedLinesPath, MaxFileBytes)
+	if err != nil {
+		return err
+	}
+	_, additionsRaw, _, err := treeAdditions(head)
+	if err != nil {
+		return fmt.Errorf("the additions file: %w", err)
+	}
+	counts, err := coveragereport.CountKubernetesWindow(coveragereport.Input{Lines: linesRaw, Additions: additionsRaw, Now: now}, pack)
+	if err != nil {
+		return fmt.Errorf("cannot count the Kubernetes window row: %w", err)
+	}
+	if len(counts.Unmatched) > 0 {
+		return fmt.Errorf("Kubernetes window rows for a component or line that is not in the lines snapshot: %s", strings.Join(counts.Unmatched, ", "))
+	}
+	return coveragereport.CheckKubernetesWindowBaseline(floor, counts)
 }

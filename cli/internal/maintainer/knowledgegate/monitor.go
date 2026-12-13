@@ -98,7 +98,11 @@ func (r *Report) breakerChecks(cls *Classification, opts Options) {
 			perProject[c.Project]++
 		case c.Section == "" && containsKind(c.Kinds, KindWithdraw):
 			perPack[c.Pack]++
-			perProject[c.Project]++
+			if !windowSpecNamed(opts.Layout, c.Pack) {
+				// A withdrawn window row is counted by its pack's alarm only:
+				// the project breaker would stop the safe direction.
+				perProject[c.Project]++
+			}
 		}
 	}
 	packs := make([]string, 0, len(opts.Layout.Packs))
@@ -118,6 +122,15 @@ func (r *Report) breakerChecks(cls *Classification, opts Options) {
 		n := perPack[name]
 		b := Breaker{Kind: BreakerWithdrawPack, Subject: name, Observed: n, Of: active, Limit: opts.MaxWithdrawPercent}
 		b.Tripped = withdrawalTripped(n, active, opts.MaxWithdrawPercent)
+		if windowSpecNamed(opts.Layout, name) {
+			// The window pack is small and withdrawing a row is the safe
+			// direction (a gone upstream file must be answerable at once):
+			// the breaker never fails it, it raises its own named alarm.
+			if b.Tripped {
+				r.alarm(AlarmWithdrawWindow, "withdrawal of window rows: %d of %d active rules of pack %s withdrawn, above %d percent; admitted, a person should look", n, active, name, opts.MaxWithdrawPercent)
+			}
+			b.Tripped = false
+		}
 		r.Breakers = append(r.Breakers, b)
 		r.add("breaker/withdrawals/"+name, !b.Tripped, "%d of %d active rules withdrawn, breaker above %d percent", n, active, opts.MaxWithdrawPercent)
 		if b.Tripped {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
+	"github.com/prufyx/prufyx/cli/internal/kubernetesknowledge"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/corpusattest"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/evidencereattest"
@@ -60,6 +61,11 @@ type PackSpec struct {
 	// For any other pack a change to those members is a pack-member
 	// change.
 	Records bool
+	// Window is true for the Kubernetes window pack: its entries are not
+	// the shape of a rule pack entry (no requiredFacts), so the rule-pack
+	// entry check does not apply to them. The engine admission and the quote
+	// checks of the citations step judge its rows instead.
+	Window bool
 	// RequiredSchema returns the lowest schema the pack file's content
 	// requires and SchemaLevel the ascending level of a schema (false for
 	// an unknown one). Both set admit the first change of the pack's
@@ -186,6 +192,8 @@ const (
 	cncfAttestPath = "cli/internal/cncfcheck/data/corpus-attestation.json"
 	commRulesPath  = "cli/internal/projectcheck/data/rules.json"
 	commAttestPath = "cli/internal/projectcheck/data/corpus-attestation.json"
+	kwRulesPath    = "cli/internal/kubernetesknowledge/data/rules.json"
+	kwAttestPath   = "cli/internal/kubernetesknowledge/data/corpus-attestation.json"
 	inventoryJSON  = "cli/docs/generated/community-support-inventory.json"
 	inventoryMD    = "cli/docs/generated/community-support-inventory.md"
 	trustDir       = "cli/knowledge/trust/"
@@ -195,6 +203,9 @@ const (
 	approvalKeys   = "cli/knowledge/trust/web-approval-keys.json"
 	consensusDir   = "cli/knowledge/consensus-claims"
 )
+
+// kwRulesPath and kwAttestPath are the Kubernetes window pack and its own
+// corpus attestation.
 
 // cncfRegistrySource holds the CNCF pack's packagedDefinitions literal.
 const cncfRegistrySource = "cli/internal/cncfcheck/registry.go"
@@ -281,6 +292,29 @@ func DefaultLayout() Layout {
 					return corpusattest.DocumentFromFiles(corpusattest.PackCommunity, t.readUnder(cliDir))
 				},
 				CapabilityDigest: func() (string, error) { return constraintengine.EngineContractDigest(), nil },
+			},
+			{
+				// The upstream-stated Kubernetes window pack. It has no
+				// AutoMergePaths entry, no records, no schema level and no
+				// registry: every change to it is a person's, signed.
+				Name: corpusattest.PackKubernetesWindow, Path: kwRulesPath, Window: true,
+				Admit: func(t Tree) (PackStats, error) {
+					raw, err := t.Read(kwRulesPath, MaxFileBytes)
+					if err != nil {
+						return PackStats{}, err
+					}
+					r, err := kubernetesknowledge.CheckPackFiles(raw)
+					if err != nil {
+						return PackStats{}, err
+					}
+					return PackStats{Entries: r.Entries, TargetBytes: r.TargetBytes, MaxTargetBytes: r.MaxTargetBytes, MaxRegistryFacts: constraintengine.MaxRegistryFacts}, nil
+				},
+				View: kubernetesknowledge.AdmittedPackView, Entry: kubernetesknowledge.AdmittedEntry,
+				AttestationPath: kwAttestPath,
+				Attest: func(t Tree) ([]byte, error) {
+					return corpusattest.DocumentFromFiles(corpusattest.PackKubernetesWindow, t.readUnder(cliDir))
+				},
+				CapabilityDigest: kubernetesknowledge.ExternalCapabilityDigest,
 			},
 		},
 		PausePath:          "factory/PAUSE",

@@ -448,6 +448,12 @@ func claimNotes(claims []constraintengine.Claim) []string {
 	}
 	established := false
 	for _, claim := range claims {
+		// An upstream-stated Kubernetes window prints its own labelled lines;
+		// it is never a verdict line of the outcome.
+		if lines, window := claim.KubernetesWindowLines(); window {
+			notes = append(notes, lines...)
+			continue
+		}
 		if lines, notice := claim.NoticeLines(); notice && claim.IsNotice() {
 			notes = append(notes, lines...)
 			// The scope line is about rolling back: only an established
