@@ -11,8 +11,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -61,31 +59,21 @@ type publishedTwin struct {
 	code  string
 }
 
-// sortedCopy returns a sorted copy of a member list.
-func sortedCopy(in []string) []string {
-	out := append([]string(nil), in...)
-	sort.Strings(out)
-	return out
-}
-
-// covers reports whether the published rule covers the candidate: the
-// published rule supersedes it by the one predicate the knowledge gate uses
-// (same project and component, identical rest of the rule, published members
-// and region include the candidate's). A withdrawn rule also covers a
-// candidate with the identical subject, region and members. Anything else is
-// not covered and keeps the rule-id-collision refusal.
+// covers reports whether the published rule covers the candidate by the one
+// predicate the knowledge gate uses (same project and component, identical
+// rest of the rule, published members and region include the candidate's). An
+// active reviewed rule covers one way. A withdrawn rule stays withdrawn only
+// for an equivalent candidate, so it must cover it both ways: a withdrawn rule
+// with a wider region or member set must not silence a narrower candidate.
+// Anything else is not covered and keeps the rule-id-collision refusal.
 func (t publishedTwin) covers(cand supersedepred.Facts) bool {
-	if t.facts.Supersedes(cand) {
-		return true
-	}
-	if t.code != AlreadyWithdrawn {
+	if !t.facts.Supersedes(cand) {
 		return false
 	}
-	a, b := t.facts, cand
-	return a.Project == b.Project && a.Component == b.Component && a.Key == b.Key &&
-		bytes.Equal(a.Rest, b.Rest) && a.From == b.From && a.To == b.To &&
-		reflect.DeepEqual(a.Range, b.Range) && a.IsSet == b.IsSet &&
-		slices.Equal(sortedCopy(a.Members), sortedCopy(b.Members))
+	if t.code == AlreadyWithdrawn {
+		return cand.Supersedes(t.facts)
+	}
+	return true
 }
 
 // twinsIn returns rule id -> (engine constraint key, reason code) for the ids
@@ -330,9 +318,9 @@ func applyCovered(d *Derivation, twins map[string]publishedTwin) ([]CoveredNote,
 
 func coveredMessage(code, id string) string {
 	if code == AlreadyWithdrawn {
-		return fmt.Sprintf("rule %s is already published as a withdrawn rule with the same constraint key; it is skipped and stays withdrawn", id)
+		return fmt.Sprintf("rule %s is already published as a withdrawn rule whose constraint key and facts match this candidate; it is skipped and stays withdrawn", id)
 	}
-	return fmt.Sprintf("rule %s is already published as a reviewed rule with the same constraint key; it is skipped and the reviewed rule stays authoritative", id)
+	return fmt.Sprintf("rule %s is already published as a reviewed rule whose constraint key and facts cover this candidate; it is skipped and the reviewed rule stays authoritative", id)
 }
 
 // addCovered adds covered.json to rendered run files and lists its digest in

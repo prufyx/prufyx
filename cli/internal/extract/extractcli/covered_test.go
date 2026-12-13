@@ -340,6 +340,41 @@ func TestCoveredRequiresThePublishedRuleToCover(t *testing.T) {
 	}
 }
 
+// A withdrawn rule with a wider member set or a wider region than the
+// candidate is not equivalent to it, so it does not silence the narrower
+// candidate: the run is refused as an id collision and writes nothing.
+func TestCoveredWithdrawnTwinMustBeEquivalent(t *testing.T) {
+	rules, ids := baseRules(t)
+	id := setRuleID(t, rules, ids)
+	for _, tc := range []struct {
+		name string
+		fn   func(r map[string]any)
+	}{
+		{"wider members", func(r map[string]any) {
+			sc := r["setCondition"].(map[string]any)
+			sc["members"] = append(sc["members"].([]any), "ExtraPublishedGate")
+		}},
+		{"wider range", func(r map[string]any) {
+			r["range"] = map[string]any{
+				"from": map[string]any{"gte": "0.1.0", "lt": "99.0.0"},
+				"to":   map[string]any{"gte": "0.1.0", "lt": "99.0.0"},
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			twin := twinOf(mutated(t, rules[id], tc.fn), "withdrawn", "mechanical", "other.ext", false)
+			dir := filepath.Join(t.TempDir(), "out")
+			code, out, errs := runDerive([]string{writePack(t, "p.json", twin)}, dir)
+			if code != 2 || !strings.Contains(errs, "rule-id-collision") {
+				t.Fatalf("run: %d %s %s", code, out, errs)
+			}
+			if items, err := os.ReadDir(dir); err == nil && len(items) > 0 {
+				t.Fatalf("a refused run wrote %d files", len(items))
+			}
+		})
+	}
+}
+
 // A published rule with more members than the candidate covers it.
 func TestCoveredSkipsWhenPublishedMembersIncludeCandidate(t *testing.T) {
 	rules, ids := baseRules(t)
