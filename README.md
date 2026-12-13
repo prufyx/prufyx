@@ -329,7 +329,7 @@ generated sentence above counts the community projects that hold CRD knowledge.
 ## Coverage
 
 <!-- coverage:begin -->
-Generated on 2026-12-12 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the block is evaluated on 2026-12-12 (the later of the snapshot's evaluation date and every capture date).
+Generated on 2026-12-13 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-12 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-13T02:11:42Z, the time of the newest line attestation or rule review, which is later than the date clock above.
 
 | Executable rules | Count |
 | --- | --- |
@@ -493,7 +493,7 @@ Velero and others.
 Every rule in the CNCF and community-project packs is time-limited.
 
 <!-- validity-window:begin -->
-The 316 active rules shipped today stop being valid, rule by rule, between 2027-01-13 and 2027-03-10 unless their review is renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. 44 of the 316 stop being valid on or before 2027-01-18, in the 6 days starting on the earliest.
+The 316 active rules shipped today stop being valid, rule by rule, between 2027-01-13 and 2027-03-12 unless their review is renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. 44 of the 316 stop being valid on or before 2027-01-18, in the 6 days starting on the earliest.
 <!-- validity-window:end -->
 
 The named cert-manager and Prometheus checks are pinned to

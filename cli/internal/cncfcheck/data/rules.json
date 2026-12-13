@@ -8357,8 +8357,8 @@
         "appliesWhen": [],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-12-11T15:02:49Z",
-          "validUntil": "2027-03-10T12:00:00Z",
+          "reviewedAt": "2026-12-13T02:11:42Z",
+          "validUntil": "2027-03-12T12:00:00Z",
           "sources": [
             {
               "id": "harbor-v2-15-5-installer-parser",
