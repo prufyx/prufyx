@@ -463,7 +463,8 @@ func TestMixedStateGroup(t *testing.T) {
 	if got := led.Summary.ByState[StateExpired]; got != 1 {
 		t.Fatalf("expired records %d in %+v", got, led.Summary)
 	}
-	if led.Summary.ByKind[KindRuleEvidence] != 4 || led.Summary.Records < 4 {
+	// Four rules plus the one unreadable row of the absent project rules file.
+	if led.Summary.ByKind[KindRuleEvidence] != 5 {
 		t.Fatalf("summary %+v", led.Summary)
 	}
 }
