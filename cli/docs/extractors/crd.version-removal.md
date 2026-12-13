@@ -1,6 +1,6 @@
 # Extractor `crd.version-removal`
 
-Version 2.19.0. Derives `forbid_set_member` rules for custom-resource
+Version 2.20.0. Derives `forbid_set_member` rules for custom-resource
 versions that a project's release line no longer serves, from the
 CustomResourceDefinition manifests the project ships in its repository. It is
 deterministic, reads only upstream source pinned by full commit SHA, and
@@ -1102,6 +1102,22 @@ version must come from a full run of that project's id with this build (which
 then carries the id's own digest), not from an edit of a record that carries
 the old shared digest. From then on, a change to one target only requires
 re-deriving the records of that target's id.
+
+## Changes from version 2.19.0
+
+Version 2.20.0 clears a tree by location. An `external` finding (a `Chart.yaml`
+with a remote dependency, or a kustomization with a remote resource) under a
+default-excluded test or example directory no longer refuses its tree with
+`holds-finding-of-other-class`: the tree clears under the same proof as the
+other six clearable classes, every file of the verdict records its original
+finding class, and the cleared finding stays in the scan record as `excluded`
+with the reason `external-source`, sealed for the checks across releases. A
+symbolic link named like an install file now blocks the clearing of a tree only
+when it lies outside every default-excluded directory. A link on a listed path
+still blocks wherever it lies, a link under a candidate root that is not
+default-excluded still blocks, and the count of links still counts every link
+of the tree. An `external` finding in the open tree or under `vendor` and
+`third_party` keeps blocking.
 
 ## Changes from version 2.18.0
 

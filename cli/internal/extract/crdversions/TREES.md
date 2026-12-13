@@ -12,10 +12,10 @@ at a release only when all of these hold, computed from the pinned bytes:
 |---|---|
 | segment is a test or example name (vendored code is another component) | `other-component` |
 | no overlap with a listed path, an inventory file, a generation, literal-kustomization or remote path, or a reviewed exclusion | `overlaps-install-path` |
-| every blocking finding under it is an extra, conflict, reference, unread, unsupported or go-defined file | `holds-finding-of-other-class` |
+| every blocking finding under it is an extra, conflict, reference, unread, unsupported, go-defined or external file | `holds-finding-of-other-class` |
 | the install-surface guard finds no referrer (kustomization, chart, Makefile, script, document, container build, nix, kodata, `//go:embed` in a non-test package) | `install-surface-reference` |
 | no file the guard does not read (CI configuration, other scripts and build systems, Go code outside test directories, Makefiles, shell scripts, container builds) holds a path word that overlaps it, a path built from variables only, or a context-wide COPY | `unread-surface-overlap`, `container-build-copies-context` |
-| no symbolic link in the tree, none named like an install file, none on a listed path (links are never followed) | `symbolic-link` |
+| no symbolic link on a listed path, and none outside default-excluded directories in the tree or named like an install file (links are never followed) | `symbolic-link` |
 | bounds (files, links, roots) | `bounds` |
 
 A pair is attestable only when every release of both lines scans clean, so a
@@ -26,7 +26,7 @@ every verdict with the files, the object ids and a digest of the files that
 were checked. A fixture CRD is never added to the inventory: clearing only
 subtracts a blocker.
 
-Not covered here: external chart dependencies (`external` findings), embedded
+Not covered here: external findings in the open tree or in vendored code, embedded
 components, and files that are install copies outside the listed paths.
 Residual: a path assembled only at run time from non-literal parts cannot be
 excluded by reading source.
