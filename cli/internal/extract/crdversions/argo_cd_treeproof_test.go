@@ -109,8 +109,8 @@ func TestArgoCDTreeProofFixture(t *testing.T) {
 			classes := treeFileClasses(t, &v)
 			for _, f := range v.Files {
 				gotPaths = append(gotPaths, f.Path)
-				if f.OID == "" || f.SHA256 == "" {
-					t.Fatalf("%s verdict %s missing digests on %+v", rel.name, v.Root, f)
+				if f.OID == "" || f.SHA256 == "" || f.Class != ClassExternal {
+					t.Fatalf("%s verdict %s file %+v, want class %q with digests", rel.name, v.Root, f, ClassExternal)
 				}
 				if classes[f.Path] != ClassExternal {
 					t.Fatalf("%s verdict %s file %s class = %q, want %q", rel.name, v.Root, f.Path, classes[f.Path], ClassExternal)

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"regexp"
 	"strings"
@@ -133,7 +134,7 @@ func TestTreeProofClears(t *testing.T) {
 				t.Fatalf("not cleared: %+v", on.Completeness)
 			}
 			v := verdictOf(on, tc.root)
-			if v == nil || v.Verdict != TreeCleared || v.Class != tc.class || v.Reason != TreeReasonProven || v.Count != 1 || len(v.Files) != 1 || v.Files[0].OID == "" || v.CheckedDigest == "" {
+			if v == nil || v.Verdict != TreeCleared || v.Class != tc.class || v.Reason != TreeReasonProven || v.Count != 1 || len(v.Files) != 1 || v.Files[0].Class != ClassExtra || v.Files[0].OID == "" || v.CheckedDigest == "" {
 				t.Fatalf("verdict %+v", v)
 			}
 			found := false
@@ -193,10 +194,8 @@ func TestTreeProofRefuses(t *testing.T) {
 		{name: "go joins the path", extra: map[string]string{"cmd/main.go": "package main\n\nfunc f() { _ = filepath.Join(\"test\", \"data\") }\n"}, reason: TreeReasonUnreadSurface},
 		{name: "go opens a segment", extra: map[string]string{"cmd/main.go": "package main\n\nfunc f() { _, _ = os.ReadDir(\"test\") }\n"}, reason: TreeReasonUnreadSurface},
 		{name: "build copies the context", extra: map[string]string{"Dockerfile": "FROM scratch\nCOPY . /src\n"}, reason: TreeReasonContextCopy},
-		{name: "symbolic link in the tree", extra: map[string]string{"test/data/link.yaml": "x"}, links: map[string]bool{"test/data/link.yaml": true}, reason: TreeReasonSymlink},
 		{name: "symbolic link named like an install file", extra: map[string]string{"other/kustomization.yaml": "x"}, links: map[string]bool{"other/kustomization.yaml": true}, reason: TreeReasonSymlink},
 		{name: "symbolic link on a listed path", extra: map[string]string{"deploy/crds/b.yaml": "x"}, links: map[string]bool{"deploy/crds/b.yaml": true}, reason: ""},
-		{name: "external source inside the tree", extra: map[string]string{"test/data/kustomization.yaml": "resources:\n- https://example.com/r/x?ref=v1\n"}, reason: TreeReasonOtherFinding},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -394,7 +393,7 @@ func TestTreeProofClearsByLocation(t *testing.T) {
 			t.Fatalf("external chart under test/ must clear: %+v verdicts=%+v", proof.Completeness, proof.To.Scan.TreeVerdicts)
 		}
 		v := verdictOf(proof, "test")
-		if v == nil || v.Verdict != TreeCleared || v.Class != TreeClassTest || v.Reason != TreeReasonProven || len(v.Files) != 1 || v.Files[0].Path != p || v.Files[0].OID == "" || v.Files[0].SHA256 == "" {
+		if v == nil || v.Verdict != TreeCleared || v.Class != TreeClassTest || v.Reason != TreeReasonProven || len(v.Files) != 1 || v.Files[0].Path != p || v.Files[0].Class != ClassExternal || v.Files[0].OID == "" || v.Files[0].SHA256 == "" {
 			t.Fatalf("verdict %+v", v)
 		}
 		if got := treeFileClasses(t, v)[p]; got != ClassExternal {
@@ -414,7 +413,7 @@ func TestTreeProofClearsByLocation(t *testing.T) {
 			t.Fatalf("external kustomization under examples/ must clear: %+v verdicts=%+v", proof.Completeness, proof.To.Scan.TreeVerdicts)
 		}
 		v := verdictOf(proof, "examples")
-		if v == nil || v.Verdict != TreeCleared || v.Class != TreeClassExample || v.Reason != TreeReasonProven || len(v.Files) != 1 || v.Files[0].Path != p {
+		if v == nil || v.Verdict != TreeCleared || v.Class != TreeClassExample || v.Reason != TreeReasonProven || len(v.Files) != 1 || v.Files[0].Path != p || v.Files[0].Class != ClassExternal {
 			t.Fatalf("verdict %+v", v)
 		}
 		if got := treeFileClasses(t, v)[p]; got != ClassExternal {
@@ -601,6 +600,50 @@ func TestTreeProofClearsByLocation(t *testing.T) {
 			t.Fatalf("verdict %+v", v)
 		}
 	})
+
+	t.Run("symlink bound still counts links under default-excluded directories", func(t *testing.T) {
+		extra := map[string]string{"test/data/" + fixtureCRD: crd("Gamma", "v1")}
+		links := map[string]bool{}
+		for i := 0; i <= maxTreeSymlinks; i++ {
+			lp := fmt.Sprintf("test/links/l%04d", i)
+			extra[lp] = "x"
+			links[lp] = true
+		}
+		from, to := both(extra)
+		_, proof, _ := treeRun{tg: treeTarget(true), derive: true, links: links}.run(t, from, to)
+		if attestable(proof) || proof.To.Scan.Clean() {
+			t.Fatal("over-bound symlinks must block")
+		}
+		v := verdictOf(proof, "test")
+		if v == nil || v.Verdict != TreeUnknown || v.Reason != TreeReasonBounds {
+			t.Fatalf("verdict %+v", v)
+		}
+	})
+}
+
+func TestTreeSymlinkBlocker(t *testing.T) {
+	listed := []PathSpec{{Path: "deploy/crds"}, {Path: "deploy/examples"}}
+	for _, tc := range []struct {
+		name string
+		root string
+		link string
+		want string
+	}{
+		{"link under non-default candidate root blocks", "hack", "hack/link.yaml", "hack/link.yaml"},
+		{"install-named link in open tree blocks", "test", "other/kustomization.yaml", "other/kustomization.yaml"},
+		{"install-named link at repo root blocks", "test", "Chart.yaml", "Chart.yaml"},
+		{"link on listed path blocks", "test", "deploy/crds/note.txt", "deploy/crds/note.txt"},
+		{"link on default-excluded listed path blocks", "test", "deploy/examples/kustomization.yaml", "deploy/examples/kustomization.yaml"},
+		{"install-named link under default-excluded dir does not block", "test", "other/testdata/kustomization.yaml", ""},
+		{"install-named link under nominated default root does not block", "test", "test/sub/kustomization.yaml", ""},
+		{"non-install link in open tree outside root does not block", "test", "ui/tsconfig.json", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := treeSymlinkBlocker(tc.root, []string{tc.link}, listed); got != tc.want {
+				t.Fatalf("treeSymlinkBlocker(%q, [%q]) = %q, want %q", tc.root, tc.link, got, tc.want)
+			}
+		})
+	}
 }
 
 // No project name in the code or tests of this capability.

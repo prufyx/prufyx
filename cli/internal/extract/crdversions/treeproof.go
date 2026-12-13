@@ -31,8 +31,8 @@ import (
 //     a generation, literal-kustomization or remote path, or a reviewed
 //     exclusion of the target;
 //  3. every finding under it is of a class a non-install tree may hold
-//     (an external source, an exclusion-void or anything else keeps it
-//     blocking);
+//     (extra, conflict, reference, unread, unsupported, go-defined or
+//     external; an exclusion-void or anything else keeps it blocking);
 //  4. the install-surface guard finds no referrer (kustomization, chart,
 //     Makefile, shell script, document, container build, nix file, kodata,
 //     //go:embed in a non-test package);
@@ -42,9 +42,9 @@ import (
 //     word that overlaps it, a path built from variables only, a
 //     context-wide COPY. Only a file proven unrelated by that test is
 //     recorded as such (count and digest);
-//  6. no symbolic link lies in the tree (links are never followed: the
-//     mirror refuses them), and none outside it that overlaps a listed
-//     path or is named like an install file.
+//  6. no symbolic link overlaps a listed path, and none outside every
+//     default-excluded directory lies in the tree or is named like an
+//     install file (links are never followed: the mirror refuses them).
 //
 // The proof runs at every tag the scan reads; a pair is attestable only if
 // every tag of both lines scans clean, so the tree is proven at every tag
@@ -94,10 +94,11 @@ const (
 	maxTreeFiles        = 64
 )
 
-// TreeFile is one file under a cleared tree: its path and what identifies
-// its bytes.
+// TreeFile is one file under a nominated tree: its path, original finding
+// class, and what identifies its bytes.
 type TreeFile struct {
 	Path   string `json:"path"`
+	Class  string `json:"class,omitempty"`
 	OID    string `json:"oid"`
 	SHA256 string `json:"sha256,omitempty"`
 }
@@ -145,6 +146,7 @@ var (
 var treeClearable = map[string]bool{
 	ClassExtra: true, ClassConflict: true, ClassReference: true,
 	ClassUnread: true, ClassUnsupported: true, ClassGoDefined: true,
+	ClassExternal: true,
 }
 
 // treeRoot returns the directory of p up to and including its first default
@@ -557,28 +559,9 @@ func (x *Extractor) clearTrees(ctx context.Context, r extract.PinnedReader, repo
 			cand = nil
 		}
 		var rest []string
+		listed := x.target.allListedPaths()
 		for _, root := range cand {
-			hit := ""
-			for _, l := range links {
-				if under(l, root) {
-					hit = l
-					break
-				}
-				if base := path.Base(l); ciInstallName(base) {
-					hit = l
-					break
-				}
-				for _, p := range x.target.allListedPaths() {
-					if pathsOverlap(p.Path, l) {
-						hit = l
-						break
-					}
-				}
-				if hit != "" {
-					break
-				}
-			}
-			if hit != "" {
+			if hit := treeSymlinkBlocker(root, links, listed); hit != "" {
 				unknown(root, TreeReasonSymlink, hit, "", "")
 				continue
 			}
@@ -689,7 +672,7 @@ func (x *Extractor) clearTrees(ctx context.Context, r extract.PinnedReader, repo
 			continue
 		}
 		if len(files[root]) < maxTreeFiles {
-			files[root] = append(files[root], TreeFile{Path: f.Path, OID: blobOID[f.Path], SHA256: sha[f.Path]})
+			files[root] = append(files[root], TreeFile{Path: f.Path, Class: f.Class, OID: blobOID[f.Path], SHA256: sha[f.Path]})
 		}
 		if v.Verdict != TreeCleared {
 			continue
@@ -707,11 +690,33 @@ func (x *Extractor) clearTrees(ctx context.Context, r extract.PinnedReader, repo
 		if v == nil {
 			continue
 		}
+		sort.Slice(files[root], func(i, j int) bool { return files[root][i].Path < files[root][j].Path })
 		v.Files, v.Count = files[root], counts[root]
 		rec.TreeVerdicts = append(rec.TreeVerdicts, *v)
 	}
 	sort.Slice(rec.TreeVerdicts, func(i, j int) bool { return rec.TreeVerdicts[i].Root < rec.TreeVerdicts[j].Root })
 	return nil
+}
+
+// treeSymlinkBlocker returns the first symbolic link in links that blocks
+// clearing root ("" when none does): any link overlapping a listed path
+// (anywhere), and any link outside every default-excluded directory that lies
+// under root or is named like an install file.
+func treeSymlinkBlocker(root string, links []string, listed []PathSpec) string {
+	for _, l := range links {
+		for _, p := range listed {
+			if pathsOverlap(p.Path, l) {
+				return l
+			}
+		}
+		if defaultSegment(l) != "" {
+			continue
+		}
+		if under(l, root) || ciInstallName(path.Base(l)) {
+			return l
+		}
+	}
+	return ""
 }
 
 // ciInstallName reports a link name an install tool reads.
