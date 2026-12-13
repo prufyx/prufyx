@@ -21,14 +21,14 @@ const Schema = "prufyx.io/expiry-ledger/v1"
 
 // Item states.
 const (
-	StateOK              = "ok"
-	StateDueSoon         = "due-soon"
-	StateExpired         = "expired"
-	StateNoEndDate       = "no-end-date-found"
-	StateUnreadable      = "unreadable"
-	StateNotReadable     = "not-readable-from-checkout"
-	StateNotYetBuilt     = "not-yet-built"
-	maxSourceBytes int64 = 256 << 20
+	StateOK                = "ok"
+	StateDueSoon           = "due-soon"
+	StateExpired           = "expired"
+	StateNoEndDate         = "no-end-date-found"
+	StateUnreadable        = "unreadable"
+	StateNotReadable       = "not-readable-from-checkout"
+	StateNotYetBuilt       = "not-yet-built"
+	maxSourceBytes   int64 = 256 << 20
 )
 
 // Item kinds.
