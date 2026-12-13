@@ -1,4 +1,11 @@
 {
   "schema": "prufyx.io/coverage-family-applicability/v1",
-  "exemptions": []
+  "exemptions": [
+    {
+      "project": "envoy",
+      "family": "crd.versions",
+      "reason": "The Envoy proxy project defines no Kubernetes custom resource definitions; its API is the xDS and bootstrap proto configuration, covered by other families.",
+      "basis": "No CustomResourceDefinition manifest (yaml, yml or json) in a tree read of github.com/envoyproxy/envoy at commit bcc6af461cd552aa93fbdbdfa61dfce731a1aadd (default branch tip, 2026-12-12). Tip only, not read per release line. Envoy Gateway is a separate project and is not covered by this entry."
+    }
+  ]
 }
