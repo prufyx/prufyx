@@ -1,0 +1,3 @@
+### Changed
+
+- The Helm values extractor (1.5.0) no longer withholds every pair of a chart whose metadata declares a placeholder version at the release tag. An exact non-release sentinel (`0.0.0` or `v0.0.0`) is accepted on a target without an anchor mapping; any other placeholder needs a reviewed `chartMetadata.placeholderVersion` claim for the target, with pinned upstream citations. A target may also name a metadata template file (`chartMetadata.templateFile`), read when `Chart.yaml` is absent. Each binding is recorded in the pair proof, in derived candidate descriptions and as an informational ledger entry. A mismatch outside these rules, a wrong chart name and a mapped target keep their refusals. The pairs of cert-manager and Istio derive instead of being withheld.
