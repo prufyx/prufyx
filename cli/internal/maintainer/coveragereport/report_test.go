@@ -204,6 +204,9 @@ func TestEmbeddedPackBaseline(t *testing.T) {
 			// active rule left, so one pair leaves B for G, one leaves S for G and
 			// Kyverno no longer counts in C1.
 			want.B, want.S, want.G, want.C1 = want.B-1, want.S-1, want.G+2, want.C1-1
+			// The envoy 1.38 to 1.39 rule is widened in place to the whole line,
+			// so one more pair moves from S to B.
+			want.B, want.S = want.B+1, want.S-1
 			if now.Before(newest) {
 				now = newest
 			}

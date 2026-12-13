@@ -267,7 +267,7 @@ func TestSupportInventory_CoreDNSAndEnvoyNativeRouteScope(t *testing.T) {
 				t.Fatalf("CoreDNS metadata state = %#v", preparer)
 			}
 		case "envoy":
-			for _, value := range []string{"--envoy-bootstrap", "--envoy-bootstrap-selected", "1.38.4", "1.39.1"} {
+			for _, value := range []string{"--envoy-bootstrap", "--envoy-bootstrap-selected", "1.38.9", "1.39.6"} {
 				if !slices.Contains(preparer.Command, value) {
 					t.Fatalf("Envoy route command missing %q: %#v", value, preparer)
 				}
