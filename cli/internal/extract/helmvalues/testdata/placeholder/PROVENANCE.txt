@@ -1,0 +1,29 @@
+Verbatim upstream Helm chart metadata, values and schema files for two real
+charts whose source at release tags declares a placeholder chart version.
+Templates and tests directories are omitted; every copied file is unmodified.
+
+1. cert-manager
+   Repository: https://github.com/cert-manager/cert-manager (Apache-2.0)
+   Tag v1.20.0 -> commit 0d2f215fe26ca2674758b5dfd780f04ac1dfde92
+     - deploy/charts/cert-manager/Chart.template.yaml (no Chart.yaml; declares version: v0.0.0)
+     - deploy/charts/cert-manager/values.yaml
+     - deploy/charts/cert-manager/values.schema.json
+   Tag v1.21.0 -> commit b8f325e36f49626ba72d7efbe138c01a5e661d96
+     - deploy/charts/cert-manager/Chart.yaml (declares version: v0.0.0)
+     - deploy/charts/cert-manager/values.yaml
+     - deploy/charts/cert-manager/values.schema.json
+   Release build sets .version and .appVersion from $(VERSION) (git describe on
+   v* tags): make/manifests.mk lines 113-120 at both commits; Makefile lines 87-88.
+
+2. Istio gateway
+   Repository: https://github.com/istio/istio (Apache-2.0)
+   Tag 1.31.5 -> commit 410a6f8663ca5b037432b1bde1046247c7cb1b2b
+     - manifests/charts/gateway/Chart.yaml (declares version: 1.0.0)
+     - manifests/charts/gateway/values.yaml
+     - manifests/charts/gateway/values.schema.json
+   Tag 1.32.1 -> commit bb2b5b93fe0eb525c307b4f62fa98a01bc4dfd39
+     - manifests/charts/gateway/Chart.yaml (declares version: 1.0.0)
+     - manifests/charts/gateway/values.yaml
+     - manifests/charts/gateway/values.schema.json
+   Chart.yaml lines 6-9 at both commits state version 1.0.0 is never shipped and
+   istio/release-builder replaces it at build time.
