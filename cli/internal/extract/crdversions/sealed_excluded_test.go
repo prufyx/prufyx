@@ -152,6 +152,15 @@ func TestChangedSealedExcludedFile(t *testing.T) {
 				Class:      ClassExcluded,
 				Reason:     ReasonExternalSource,
 			},
+			{
+				Path:       sealedKustPath,
+				FromTag:    "v1.0.0",
+				FromSHA256: "sha256:" + sha256Hex([]byte(kA)),
+				ToTag:      "v1.1.1",
+				ToSHA256:   "sha256:" + sha256Hex([]byte(kC)),
+				Class:      ClassExcluded,
+				Reason:     ReasonExternalSource,
+			},
 		}
 		if !slices.Equal(proof.Completeness.ExcludedChanges, want) {
 			t.Fatalf("excludedChanges %+v, want %+v", proof.Completeness.ExcludedChanges, want)
@@ -184,6 +193,12 @@ func TestChangedSealedExcludedFile(t *testing.T) {
 			to:   kyvernoKustomization("kgateway-system", "https://github.com/example/other/crds"),
 		},
 		{
+			name: "removes a remote reference",
+			path: sealedKustPath,
+			from: kyvernoKustomization("projectcontour", "https://github.com/example/other/crds"),
+			to:   sameHiddenKust,
+		},
+		{
 			name: "changes a remote reference",
 			path: sealedKustPath,
 			from: baseKust,
@@ -214,10 +229,28 @@ func TestChangedSealedExcludedFile(t *testing.T) {
 			to:   sameHiddenKust + "  - target:\n      kind: CustomResourceDefinition\n    patch: |-\n      - op: replace\n        path: /spec/versions/0/served\n        value: false\n",
 		},
 		{
+			name: "gains a lower-case kind in a patch target",
+			path: sealedKustPath,
+			from: baseKust,
+			to:   sameHiddenKust + "  - target:\n      kind: customresourcedefinition\n    patch: |-\n      - op: replace\n        path: /spec/versions/0/served\n        value: false\n",
+		},
+		{
+			name: "gains a mixed-case kind in a patch target",
+			path: sealedKustPath,
+			from: baseKust,
+			to:   sameHiddenKust + "  - target:\n      kind: CustomResourcedefinition\n    patch: |-\n      - op: replace\n        path: /spec/versions/0/served\n        value: false\n",
+		},
+		{
 			name: "gains an open patch selector",
 			path: sealedKustPath,
 			from: baseKust,
 			to:   sameHiddenKust + "  - target:\n      name: any-object\n    patch: |-\n      - op: add\n        path: /metadata/labels/x\n        value: y\n",
+		},
+		{
+			name: "gains a patch entry with a path key",
+			path: sealedKustPath,
+			from: baseKust,
+			to:   sameHiddenKust + "  - target:\n      kind: ClusterPolicy\n    path: patch.yaml\n",
 		},
 		{
 			name: "gains an untargeted strategic merge patch",
@@ -238,16 +271,46 @@ func TestChangedSealedExcludedFile(t *testing.T) {
 			to:   sameHiddenKust + "  - target:\n      kind: ConfigMap\n    patch: |-\n      kind: CustomResourceDefinition\n",
 		},
 		{
+			name: "gains a lower-case kind in an inline patch body",
+			path: sealedKustPath,
+			from: baseKust,
+			to:   sameHiddenKust + "  - target:\n      kind: ConfigMap\n    patch: |-\n      kind: customresourcedefinition\n",
+		},
+		{
+			name: "gains a mixed-case kind in an inline patch body",
+			path: sealedKustPath,
+			from: baseKust,
+			to:   sameHiddenKust + "  - target:\n      kind: ConfigMap\n    patch: |-\n      kind: CustomResourcedefinition\n",
+		},
+		{
 			name: "gains a nested CRD mapping",
 			path: sealedKustPath,
 			from: baseKust,
 			to:   sameHiddenKust + "metadata:\n  nested:\n    kind: CustomResourceDefinition\n",
 		},
 		{
+			name: "gains a lower-case kind in a nested mapping",
+			path: sealedKustPath,
+			from: baseKust,
+			to:   sameHiddenKust + "metadata:\n  nested:\n    kind: customresourcedefinition\n",
+		},
+		{
+			name: "gains a mixed-case kind in a nested mapping",
+			path: sealedKustPath,
+			from: baseKust,
+			to:   sameHiddenKust + "metadata:\n  nested:\n    kind: CustomResourcedefinition\n",
+		},
+		{
 			name: "gains a disallowed helmCharts key",
 			path: sealedKustPath,
 			from: baseKust,
 			to:   sameHiddenKust + "helmCharts:\n  - name: extra\n    repo: https://charts.example.io\n",
+		},
+		{
+			name: "gains a disallowed vars key",
+			path: sealedKustPath,
+			from: baseKust,
+			to:   sameHiddenKust + "vars:\n  - name: MY_VAR\n    objref:\n      kind: ConfigMap\n      name: my-cm\n      apiVersion: v1\n",
 		},
 		{
 			name: "gains template syntax",
@@ -341,6 +404,33 @@ func TestChangedSealedExcludedFile(t *testing.T) {
 		wantReason := "v1.1.1: " + sealedKustPath + ", excluded with content that is not read as definitions, is not as it was at v1.0.0"
 		if proof.Completeness.Attestable || len(out.Attestations) != 0 || !hasReason(proof.Completeness, wantReason) || len(proof.Completeness.ExcludedChanges) != 0 {
 			t.Fatalf("later patch release gaining a reference must refuse with no excludedChanges: pair=%+v completeness=%+v atts=%d", p, proof.Completeness, len(out.Attestations))
+		}
+	})
+
+	t.Run("file voided at later release refuses the pair", func(t *testing.T) {
+		p, proof, out := sealedExcludedRun(t,
+			release{"v1.0.0", map[string]string{"deploy/crds/a.yaml": listed, sealedKustPath: baseKust}},
+			release{"v1.1.0", map[string]string{
+				"deploy/crds/a.yaml": listed,
+				sealedKustPath:       sameHiddenKust,
+				"Makefile":           "install:\n\tkubectl apply -f " + sealedKustPath + "\n",
+			}},
+		)
+		wantReason := "v1.1.0: " + sealedKustPath + ", excluded with content that is not read as definitions, is not as it was at v1.0.0"
+		if proof.Completeness.Attestable || len(out.Attestations) != 0 || len(voidFindings(proof)) != 1 || !hasReason(proof.Completeness, wantReason) || len(proof.Completeness.ExcludedChanges) != 0 {
+			t.Fatalf("file voided at later release must refuse with void finding and no excludedChanges: pair=%+v completeness=%+v voids=%+v atts=%d", p, proof.Completeness, voidFindings(proof), len(out.Attestations))
+		}
+	})
+
+	t.Run("file vanished at earlier patch release and returned at next refuses the pair", func(t *testing.T) {
+		p, proof, out := sealedExcludedRun(t,
+			release{"v1.0.0", map[string]string{"deploy/crds/a.yaml": listed, sealedKustPath: baseKust}},
+			release{"v1.0.1", map[string]string{"deploy/crds/a.yaml": listed}},
+			release{"v1.1.0", map[string]string{"deploy/crds/a.yaml": listed, sealedKustPath: baseKust}},
+		)
+		wantReason := "v1.1.0: " + sealedKustPath + ", excluded with content that is not read as definitions, is not as it was at v1.0.0"
+		if proof.Completeness.Attestable || len(out.Attestations) != 0 || !hasReason(proof.Completeness, wantReason) || len(proof.Completeness.ExcludedChanges) != 0 {
+			t.Fatalf("file vanished at earlier patch release and returned must refuse with no excludedChanges: pair=%+v completeness=%+v atts=%d", p, proof.Completeness, len(out.Attestations))
 		}
 	})
 }

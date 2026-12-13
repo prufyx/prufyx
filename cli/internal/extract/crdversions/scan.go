@@ -160,6 +160,12 @@ var (
 	looseKindRE = regexp.MustCompile(`kind\\*["']?(?:\s|\\[nrt])*:` +
 		`(?:\s|\\[nrt]|\\*["']|[\\-]|!<[^>\s]*>|![^\s,{}\[\]"'<\\]*|&[^\s,{}\[\]"'\\]+|[|>][0-9+-]*|#[^\r\n]*)*` +
 		`CustomResourceDefinition\b`)
+	// looseKindFoldRE is looseKindRE without letter-case sensitivity, used
+	// only on the comparable sealed-excluded path so a lower-case or
+	// mixed-case CustomResourceDefinition value inside a string cannot pass.
+	looseKindFoldRE = regexp.MustCompile(`(?i)kind\\*["']?(?:\s|\\[nrt])*:` +
+		`(?:\s|\\[nrt]|\\*["']|[\\-]|!<[^>\s]*>|![^\s,{}\[\]"'<\\]*|&[^\s,{}\[\]"'\\]+|[|>][0-9+-]*|#[^\r\n]*)*` +
+		`CustomResourceDefinition\b`)
 	// goConstructRE is Go code that builds a definition, its spec or a
 	// version as a composite literal with fields.
 	goConstructRE = regexp.MustCompile(`CustomResourceDefinition(Spec|Version|Names)?\{\s*[A-Z][A-Za-z0-9]*\s*:`)
@@ -1148,7 +1154,7 @@ func summarize(kind int, data []byte) *blobInfo {
 		if obj, ok := values[0].(map[string]any); ok {
 			info.kust = readKustomization(obj)
 			info.chartDeps = externalChartDeps(obj)
-			if len(crds) == 0 && info.kinds == 0 && !info.embedded && !info.quoted && !bytes.Contains(data, []byte(templateMarker)) && definitionInside(values[0]) == "" {
+			if len(crds) == 0 && info.kinds == 0 && !info.embedded && !info.quoted && !bytes.Contains(data, []byte(templateMarker)) && definitionInside(values[0]) == "" && !hasDefinitionKindFold(values[0]) {
 				info.sealedKustRefs = comparableKustomizationRefs(obj, info.kust)
 				info.sealedChartRefs = comparableChartRefs(obj)
 			}
@@ -2104,6 +2110,48 @@ func externalChartDeps(obj map[string]any) []string {
 	return out
 }
 
+// hasDefinitionKindFold reports whether a decoded YAML/JSON value holds the
+// CustomResourceDefinition kind in any letter case: as the value of any key
+// ending in "kind" (case-insensitively), as any value in a mapping that has a
+// "spec" key, as an apiextensions.k8s.io apiVersion, or inside a string
+// matching looseKindFoldRE. Used only on the comparable sealed-excluded path.
+func hasDefinitionKindFold(v any) bool {
+	switch t := v.(type) {
+	case map[string]any:
+		hasSpec := false
+		for k := range t {
+			if strings.EqualFold(k, "spec") {
+				hasSpec = true
+				break
+			}
+		}
+		for k, c := range t {
+			if s, ok := c.(string); ok {
+				if strings.EqualFold(s, crdKind) && (hasSpec || strings.HasSuffix(strings.ToLower(k), "kind")) {
+					return true
+				}
+				if strings.EqualFold(k, "apiVersion") && strings.HasPrefix(strings.ToLower(s), strings.ToLower(crdAPIGroupPrefix)) {
+					return true
+				}
+			}
+			if hasDefinitionKindFold(c) {
+				return true
+			}
+		}
+	case []any:
+		for _, c := range t {
+			if hasDefinitionKindFold(c) {
+				return true
+			}
+		}
+	case string:
+		if looseKindFoldRE.MatchString(t) {
+			return true
+		}
+	}
+	return false
+}
+
 // comparableKustomizationKeys are the top-level keys a kustomization sealed
 // for external sources may hold when its hidden surface is compared across
 // releases. Any key that can inject local or generated manifests, CRD files,
@@ -2200,7 +2248,7 @@ func comparableKustomizationRefs(obj map[string]any, k *kustomization) []string 
 				return nil
 			}
 			kind, _ := target["kind"].(string)
-			if !literalOtherKind(kind) {
+			if !literalOtherKind(kind) || strings.EqualFold(kind, crdKind) {
 				return nil
 			}
 		}

@@ -74,7 +74,7 @@ func hiddenLosses(from, to []*tagState) ([]string, []ExcludedChange) {
 	var accepted []ExcludedChange
 	seenAccepted := map[string]bool{}
 	recordAccepted := func(path, fromTag, fromSHA, toTag, toSHA, class, reason string) {
-		key := path + "\x00" + fromSHA + "\x00" + toSHA
+		key := path + "\x00" + fromTag + "\x00" + fromSHA + "\x00" + toTag + "\x00" + toSHA
 		if seenAccepted[key] {
 			return
 		}
