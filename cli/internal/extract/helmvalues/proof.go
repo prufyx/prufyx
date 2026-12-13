@@ -3,6 +3,8 @@
 package helmvalues
 
 import (
+	"path"
+
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/helmvaluespath"
 )
@@ -25,20 +27,37 @@ type PairProof struct {
 	Mapping      *MappingRecord            `json:"mapping,omitempty"`
 }
 
+// PlaceholderBinding records that a release's chart metadata declared a
+// placeholder version and was bound to the release tag's version.
+type PlaceholderBinding struct {
+	// File is the repository path of the metadata file read (Chart.yaml or
+	// the target's declared metadata template).
+	File string `json:"file"`
+	// DeclaredVersion is the version string as written in File.
+	DeclaredVersion string `json:"declaredVersion"`
+	// TagVersion is the chart version the release tag names.
+	TagVersion string `json:"tagVersion"`
+	// Rule names why the placeholder was accepted: "sentinel" (0.0.0 or
+	// v0.0.0) or "target-claim" (reviewed entry in targets.json).
+	Rule string `json:"rule"`
+}
+
 // SideRecord is one chart release as read.
 type SideRecord struct {
 	Tag     string `json:"tag"`
 	Commit  string `json:"commit"`
 	Problem string `json:"problem,omitempty"`
 	// The rest is set when the release reads completely.
-	Version          string       `json:"version,omitempty"`
-	KubeVersion      string       `json:"kubeVersion,omitempty"`
-	Subcharts        []string     `json:"subcharts,omitempty"`
-	PackagedSubchart bool         `json:"packagedSubchart,omitempty"`
-	Schema           bool         `json:"schema"`
-	ValuesPaths      []string     `json:"valuesPaths,omitempty"`
-	RequiredKeys     []string     `json:"requiredKeys,omitempty"`
-	Templates        TemplateRefs `json:"templates"`
+	Version          string              `json:"version,omitempty"`
+	MetadataFile     string              `json:"metadataFile,omitempty"`
+	Placeholder      *PlaceholderBinding `json:"placeholder,omitempty"`
+	KubeVersion      string              `json:"kubeVersion,omitempty"`
+	Subcharts        []string            `json:"subcharts,omitempty"`
+	PackagedSubchart bool                `json:"packagedSubchart,omitempty"`
+	Schema           bool                `json:"schema"`
+	ValuesPaths      []string            `json:"valuesPaths,omitempty"`
+	RequiredKeys     []string            `json:"requiredKeys,omitempty"`
+	Templates        TemplateRefs        `json:"templates"`
 }
 
 func sideRecord(s *side) *SideRecord {
@@ -48,6 +67,10 @@ func sideRecord(s *side) *SideRecord {
 		return r
 	}
 	r.Version, r.KubeVersion, r.Subcharts, r.PackagedSubchart = s.meta.Version, s.meta.KubeVersion, s.subcharts, s.opaqueSubcharts
+	if s.chartYAML != "" && path.Base(s.chartYAML) != "Chart.yaml" {
+		r.MetadataFile = s.chartYAML
+	}
+	r.Placeholder = s.placeholder
 	r.Schema = s.schema != nil
 	r.ValuesPaths = []string{}
 	for _, p := range helmvaluespath.ValuePaths(s.values) {
@@ -105,11 +128,12 @@ type LineRecord struct {
 // is read for the range proof: a rule is ranged only when every release of
 // both lines reads and derives the same rule.
 type LineTag struct {
-	Tag     string `json:"tag"`
-	Commit  string `json:"commit"`
-	Version string `json:"version"`
-	Anchor  bool   `json:"anchor,omitempty"`
-	Problem string `json:"problem,omitempty"`
+	Tag         string              `json:"tag"`
+	Commit      string              `json:"commit"`
+	Version     string              `json:"version"`
+	Anchor      bool                `json:"anchor,omitempty"`
+	Problem     string              `json:"problem,omitempty"`
+	Placeholder *PlaceholderBinding `json:"placeholder,omitempty"`
 }
 
 // KubeRecord is the kubeVersion of both anchors and the outcome.

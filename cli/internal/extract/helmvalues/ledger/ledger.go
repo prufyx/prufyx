@@ -35,6 +35,9 @@ const (
 	ScopeUnread Scope = "notice-unread"
 	// ScopeChanged: a key the "default changed" notice considered.
 	ScopeChanged Scope = "notice-changed"
+	// ScopeMetadata: chart metadata bound to a release tag through a
+	// placeholder version (informational, not a refusal).
+	ScopeMetadata Scope = "chart-metadata"
 )
 
 // Reason is the typed cause of a refusal.
@@ -58,6 +61,13 @@ const (
 	// UnclassifiedProblem is a read problem this package has no name for;
 	// it is listed rather than dropped.
 	UnclassifiedProblem Reason = "unclassified-problem"
+)
+
+// Informational chart-metadata entries (not refusals).
+const (
+	// ChartVersionPlaceholder: chart metadata declared a placeholder version
+	// accepted by the sentinel or reviewed target claim and bound to the tag.
+	ChartVersionPlaceholder Reason = "chart-version-placeholder"
 )
 
 const (
@@ -128,6 +138,15 @@ func Collect(pair string, p *helmvalues.PairProof) []Entry {
 			// Only the tag is kept: a read error can quote file content.
 			out = append(out, Entry{Pair: pair, Scope: ScopePair, Reason: pairReason(side.Problem), Detail: bound(side.Tag)})
 			continue
+		}
+		if ph := side.Placeholder; ph != nil {
+			out = append(out, Entry{
+				Pair:   pair,
+				Scope:  ScopeMetadata,
+				Key:    ph.File,
+				Reason: ChartVersionPlaceholder,
+				Detail: bound(fmt.Sprintf("declared %s, tag %s (%s)", ph.DeclaredVersion, ph.TagVersion, ph.Rule)),
+			})
 		}
 		for _, name := range side.Templates.Refused {
 			out = append(out, Entry{Pair: pair, Scope: ScopeTemplates, Key: name, Reason: TemplateNotScanned, Detail: bound(side.Tag)})
@@ -302,21 +321,24 @@ func bound(s string) string {
 // The extractor's read-problem wordings, anchored: an optional chart
 // directory prefix (no space or colon), then the exact text. The tests pin
 // each against a real run and refuse look-alikes.
-const dir = `(?:[^ :]+/)*`
+const (
+	dir       = `(?:[^ :]+/)*`
+	chartFile = `Chart(?:\.[A-Za-z0-9_-]{1,32})?\.yaml`
+)
 
 var pairReasons = []struct {
 	re     *regexp.Regexp
 	reason Reason
 }{
 	{regexp.MustCompile(`^the chart directory [^ ]+ does not exist$`), ChartDirMissing},
-	{regexp.MustCompile(`^` + dir + `Chart\.yaml is not a file$`), ChartYAMLNotFile},
+	{regexp.MustCompile(`^` + dir + chartFile + ` is not a file$`), ChartYAMLNotFile},
 	{regexp.MustCompile(`^` + dir + `values\.yaml is not a file$`), ValuesNotFile},
 	{regexp.MustCompile(`^` + dir + `values\.schema\.json is not a file$`), SchemaNotFile},
 	{regexp.MustCompile(`^requirements\.yaml is not a file$`), RequirementsNotFile},
 	{regexp.MustCompile(`^` + dir + `values\.yaml is not a mapping$`), ValuesNotMapping},
-	{regexp.MustCompile(`^` + dir + `Chart\.yaml names chart ".*", not ".*"$`), ChartNameMismatch},
-	{regexp.MustCompile(`^` + dir + `Chart\.yaml declares version [^ ]+, the tag names [^ ]+$`), ChartVersionMismatch},
-	{regexp.MustCompile(`^` + dir + `Chart\.yaml: `), ChartYAMLInvalid},
+	{regexp.MustCompile(`^` + dir + chartFile + ` names chart ".*", not ".*"$`), ChartNameMismatch},
+	{regexp.MustCompile(`^` + dir + chartFile + ` declares version [^ ]+, the tag names [^ ]+$`), ChartVersionMismatch},
+	{regexp.MustCompile(`^` + dir + chartFile + `: `), ChartYAMLInvalid},
 	{regexp.MustCompile(`^` + dir + `values\.yaml: `), ValuesOutsideSubset},
 	{regexp.MustCompile(`^` + dir + `values\.schema\.json: `), SchemaInvalid},
 	{regexp.MustCompile(`^requirements\.yaml: `), RequirementsInvalid},
@@ -340,6 +362,7 @@ func All() []Reason {
 		ChartDirMissing, ChartYAMLNotFile, ChartYAMLInvalid, ChartNameMismatch, ChartVersionMismatch,
 		ValuesNotFile, ValuesOutsideSubset, ValuesNotMapping, SchemaNotFile, SchemaInvalid,
 		RequirementsInvalid, RequirementsNotFile, TemplatesOverBound, UnclassifiedProblem,
+		ChartVersionPlaceholder,
 		SchemaOpaque, SubchartKey, PackagedSubchart, MemberUnexpressible, MemberOverBound, TemplateNotScanned,
 		NoticeUnproven, NoticeAmbiguousScalar, NoticeSchemaNamed, UnclassifiedKey,
 		KubeVersionAbsent, KubeVersionUnsupported, KubeVersionVendorSuffix, KubeVersionUnclassified,

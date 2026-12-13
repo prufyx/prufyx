@@ -14,8 +14,9 @@ import (
 
 // chartMeta is what the extractor reads from Chart.yaml.
 type chartMeta struct {
-	Name    string
-	Version string // strict X.Y.Z after removing one leading "v"
+	Name       string
+	Version    string // strict X.Y.Z after removing one leading "v"
+	RawVersion string // version as written in the metadata file
 	// AppVersion is the appVersion as written, "" when absent or not a
 	// string. Only the anchor mapping reads it.
 	AppVersion string
@@ -64,6 +65,7 @@ func parseChartYAML(data []byte) (chartMeta, error) {
 	if c.Version, ok = normalVersion(raw); !ok {
 		return chartMeta{}, fmt.Errorf("Chart.yaml version %q is not X.Y.Z", raw)
 	}
+	c.RawVersion = raw
 	if av, ok := m["appVersion"].(string); ok {
 		c.AppVersion = av
 	}

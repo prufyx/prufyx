@@ -4,12 +4,15 @@ package helmvalues
 
 import (
 	"context"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/prufyx/prufyx/cli/internal/extract"
 	"github.com/prufyx/prufyx/cli/internal/extract/chartrun"
 	"github.com/prufyx/prufyx/cli/internal/extract/helmvalues/internal/memchart"
+	"github.com/prufyx/prufyx/cli/internal/extract/safefs"
 )
 
 const (
@@ -66,6 +69,28 @@ func TestPlaceholderRealChartsDerive(t *testing.T) {
 		if !slices.Equal(proof.Soft.DefaultsRemoved, wantRemoved) {
 			t.Fatalf("defaultsRemoved %v, want %v", proof.Soft.DefaultsRemoved, wantRemoved)
 		}
+		wantFromPH := PlaceholderBinding{
+			File:            "deploy/charts/cert-manager/Chart.template.yaml",
+			DeclaredVersion: "v0.0.0",
+			TagVersion:      "1.20.0",
+			Rule:            PlaceholderRuleSentinel,
+		}
+		wantToPH := PlaceholderBinding{
+			File:            "deploy/charts/cert-manager/Chart.yaml",
+			DeclaredVersion: "v0.0.0",
+			TagVersion:      "1.21.0",
+			Rule:            PlaceholderRuleSentinel,
+		}
+		if proof.From.MetadataFile != wantFromPH.File || proof.To.MetadataFile != "" {
+			t.Fatalf("metadataFile from=%q to=%q", proof.From.MetadataFile, proof.To.MetadataFile)
+		}
+		if proof.From.Placeholder == nil || *proof.From.Placeholder != wantFromPH {
+			t.Fatalf("from placeholder %+v, want %+v", proof.From.Placeholder, wantFromPH)
+		}
+		if proof.To.Placeholder == nil || *proof.To.Placeholder != wantToPH {
+			t.Fatalf("to placeholder %+v, want %+v", proof.To.Placeholder, wantToPH)
+		}
+		verifyPlaceholderRun(t, "cert-manager", out)
 	})
 
 	t.Run("istio 1.31.5 -> 1.32.1", func(t *testing.T) {
@@ -91,7 +116,43 @@ func TestPlaceholderRealChartsDerive(t *testing.T) {
 		if len(proof.Soft.DefaultsRemoved) != 0 {
 			t.Fatalf("defaultsRemoved %v, want empty", proof.Soft.DefaultsRemoved)
 		}
+		wantFromPH := PlaceholderBinding{
+			File:            "manifests/charts/gateway/Chart.yaml",
+			DeclaredVersion: "1.0.0",
+			TagVersion:      "1.31.5",
+			Rule:            PlaceholderRuleTargetClaim,
+		}
+		wantToPH := PlaceholderBinding{
+			File:            "manifests/charts/gateway/Chart.yaml",
+			DeclaredVersion: "1.0.0",
+			TagVersion:      "1.32.1",
+			Rule:            PlaceholderRuleTargetClaim,
+		}
+		if proof.From.MetadataFile != "" || proof.To.MetadataFile != "" {
+			t.Fatalf("metadataFile from=%q to=%q", proof.From.MetadataFile, proof.To.MetadataFile)
+		}
+		if proof.From.Placeholder == nil || *proof.From.Placeholder != wantFromPH {
+			t.Fatalf("from placeholder %+v, want %+v", proof.From.Placeholder, wantFromPH)
+		}
+		if proof.To.Placeholder == nil || *proof.To.Placeholder != wantToPH {
+			t.Fatalf("to placeholder %+v, want %+v", proof.To.Placeholder, wantToPH)
+		}
+		verifyPlaceholderRun(t, "istio", out)
 	})
+}
+
+func verifyPlaceholderRun(t *testing.T, project string, out *chartrun.Output) {
+	t.Helper()
+	files, err := out.Files()
+	must(t, err)
+	dir := filepath.Join(t.TempDir(), "out")
+	must(t, safefs.WriteTree(dir, files))
+	fr := extract.FixtureReader{Root: placeholderRoot}
+	problems, err := chartrun.Verify(context.Background(), New(target(t, project)), fr, fr, dir, nil)
+	must(t, err)
+	if len(problems) != 0 {
+		t.Fatalf("%s verify: %v", project, problems)
+	}
 }
 
 // The exact non-release sentinel 0.0.0 / v0.0.0 is accepted automatically on an
@@ -110,6 +171,22 @@ func TestPlaceholderSentinelAutoAcceptsZeroOnly(t *testing.T) {
 	must(t, err)
 	if len(res.Candidates) != 1 || res.Candidates[0].Rule.Dependency == nil || res.Candidates[0].Rule.Dependency.Version != "1.25.0" {
 		t.Fatalf("candidates %+v", res.Candidates)
+	}
+	desc := res.Candidates[0].Description
+	for _, want := range []string{
+		"keda/Chart.yaml declared 0.0.0 at tag 90.0.0 (sentinel)",
+		"keda/Chart.yaml declared v0.0.0 at tag 90.1.0 (sentinel)",
+	} {
+		if !strings.Contains(desc, want) {
+			t.Fatalf("description %q missing %q", desc, want)
+		}
+	}
+	proof := res.Proof.(*PairProof)
+	if proof.From.Placeholder == nil || proof.From.Placeholder.DeclaredVersion != "0.0.0" || proof.From.Placeholder.Rule != PlaceholderRuleSentinel {
+		t.Fatalf("from placeholder %+v", proof.From.Placeholder)
+	}
+	if proof.To.Placeholder == nil || proof.To.Placeholder.DeclaredVersion != "v0.0.0" || proof.To.Placeholder.Rule != PlaceholderRuleSentinel {
+		t.Fatalf("to placeholder %+v", proof.To.Placeholder)
 	}
 }
 
@@ -332,5 +409,138 @@ func TestPlaceholderWrongChartNameStillFails(t *testing.T) {
 				t.Fatalf("reason %q, want %q", w.Reason, tc.wantReason)
 			}
 		})
+	}
+}
+
+// Template metadata edge cases: both Chart.yaml and Chart.template.yaml
+// present, template as directory, template with uncovered version mismatch,
+// template with non-YAML placeholders, and kubeVersion rule citing the template
+// path.
+func TestPlaceholderTemplateEdgeCases(t *testing.T) {
+	tg := target(t, "cert-manager")
+	repo, err := extract.ParseRepo(tg.Repo)
+	must(t, err)
+	pair := extract.VersionPair{
+		Repo: repo,
+		From: "1.20.0", FromTag: "v1.20.0", FromCommit: cmV120Commit,
+		To: "1.21.0", ToTag: "v1.21.0", ToCommit: cmV121Commit,
+	}
+	validFrom := map[string]string{
+		"Chart.template.yaml": "apiVersion: v2\nname: cert-manager\nversion: v0.0.0\nkubeVersion: \">= 1.22.0-0\"\n",
+		"values.yaml":         "a: 1\n",
+	}
+	validTo := map[string]string{
+		"Chart.yaml":  "apiVersion: v2\nname: cert-manager\nversion: v0.0.0\nkubeVersion: \">= 1.25.0-0\"\n",
+		"values.yaml": "a: 1\n",
+	}
+	putFiles := func(fromFiles, toFiles map[string]string) *memchart.Repo {
+		r := memchart.New()
+		for p, c := range fromFiles {
+			r.Put(cmV120Commit, tg.ChartPath+"/"+p, c)
+		}
+		for p, c := range toFiles {
+			r.Put(cmV121Commit, tg.ChartPath+"/"+p, c)
+		}
+		return r
+	}
+
+	t.Run("both Chart.yaml and Chart.template.yaml fail closed", func(t *testing.T) {
+		toFiles := map[string]string{
+			"Chart.yaml":          validTo["Chart.yaml"],
+			"Chart.template.yaml": validFrom["Chart.template.yaml"],
+			"values.yaml":         "a: 1\n",
+		}
+		_, err := New(tg).Extract(context.Background(), putFiles(validFrom, toFiles), pair)
+		w, ok := extract.IsWithheld(err)
+		want := "cert-manager at v1.21.0: deploy/charts/cert-manager/Chart.yaml: both Chart.yaml and Chart.template.yaml exist"
+		if !ok || w.Reason != want {
+			t.Fatalf("got %v, want %q", err, want)
+		}
+	})
+
+	t.Run("Chart.template.yaml directory fails closed", func(t *testing.T) {
+		fromFiles := map[string]string{
+			"Chart.template.yaml/nested": "x\n",
+			"values.yaml":                "a: 1\n",
+		}
+		_, err := New(tg).Extract(context.Background(), putFiles(fromFiles, validTo), pair)
+		w, ok := extract.IsWithheld(err)
+		want := "cert-manager at v1.20.0: deploy/charts/cert-manager/Chart.template.yaml is not a file"
+		if !ok || w.Reason != want {
+			t.Fatalf("got %v, want %q", err, want)
+		}
+	})
+
+	t.Run("Chart.template.yaml uncovered mismatch still withholds", func(t *testing.T) {
+		fromFiles := map[string]string{
+			"Chart.template.yaml": "apiVersion: v2\nname: cert-manager\nversion: 1.99.0\n",
+			"values.yaml":         "a: 1\n",
+		}
+		_, err := New(tg).Extract(context.Background(), putFiles(fromFiles, validTo), pair)
+		w, ok := extract.IsWithheld(err)
+		want := "cert-manager at v1.20.0: deploy/charts/cert-manager/Chart.template.yaml declares version 1.99.0, the tag names 1.20.0"
+		if !ok || w.Reason != want {
+			t.Fatalf("got %v, want %q", err, want)
+		}
+	})
+
+	t.Run("Chart.template.yaml with unquoted template version fails closed", func(t *testing.T) {
+		fromFiles := map[string]string{
+			"Chart.template.yaml": "apiVersion: v2\nname: cert-manager\nversion: {{VERSION}}\n",
+			"values.yaml":         "a: 1\n",
+		}
+		_, err := New(tg).Extract(context.Background(), putFiles(fromFiles, validTo), pair)
+		w, ok := extract.IsWithheld(err)
+		wantPrefix := "cert-manager at v1.20.0: deploy/charts/cert-manager/Chart.template.yaml: "
+		if !ok || !strings.HasPrefix(w.Reason, wantPrefix) {
+			t.Fatalf("got %v, want prefix %q", err, wantPrefix)
+		}
+	})
+
+	t.Run("kubeVersion rule cites Chart.template.yaml on earlier side", func(t *testing.T) {
+		res, err := New(tg).Extract(context.Background(), putFiles(validFrom, validTo), pair)
+		must(t, err)
+		if len(res.Candidates) != 1 {
+			t.Fatalf("candidates %+v", res.Candidates)
+		}
+		c := res.Candidates[0]
+		if len(c.Sources) != 2 || c.Sources[0].Path != "deploy/charts/cert-manager/Chart.template.yaml" || c.Sources[1].Path != "deploy/charts/cert-manager/Chart.yaml" {
+			t.Fatalf("sources %+v", c.Sources)
+		}
+		if !strings.Contains(c.Description, "deploy/charts/cert-manager/Chart.template.yaml declared v0.0.0 at tag 1.20.0 (sentinel)") {
+			t.Fatalf("description %q", c.Description)
+		}
+	})
+}
+
+func TestChartMetadataLoadRefusals(t *testing.T) {
+	src := `{"repo":"github.com/istio/istio","commit":"` + istio132Commit + `","path":"manifests/charts/gateway/Chart.yaml","startLine":6,"endLine":9,"note":"comment states placeholder"}`
+	wrap := func(meta string) string {
+		return `{"schema":"` + TargetsSchema + `","targets":[{"project":"istio","name":"Istio","repo":"github.com/istio/istio","component":"pkg:github/istio/istio","factProject":"istio","chart":{"source":"https://istio-release.storage.googleapis.com/charts","name":"gateway","path":"manifests/charts/gateway"},"tagPrefix":"","minFrom":"1.26","chartMetadata":` + meta + `}]}`
+	}
+	if _, err := LoadTargets([]byte(wrap(`{"placeholderVersion":"1.0.0","sources":[` + src + `]}`))); err != nil {
+		t.Fatalf("baseline refused: %v", err)
+	}
+	for name, doc := range map[string]string{
+		"empty chartMetadata":            wrap(`{"sources":[` + src + `]}`),
+		"no sources":                     wrap(`{"placeholderVersion":"1.0.0","sources":[]}`),
+		"unpinned short commit":          wrap(`{"placeholderVersion":"1.0.0","sources":[{"repo":"github.com/istio/istio","commit":"bb2b5b93fe0e","path":"manifests/charts/gateway/Chart.yaml","startLine":6,"endLine":9,"note":"x"}]}`),
+		"zero startLine":                 wrap(`{"placeholderVersion":"1.0.0","sources":[{"repo":"github.com/istio/istio","commit":"` + istio132Commit + `","path":"manifests/charts/gateway/Chart.yaml","startLine":0,"endLine":9,"note":"x"}]}`),
+		"endLine before startLine":       wrap(`{"placeholderVersion":"1.0.0","sources":[{"repo":"github.com/istio/istio","commit":"` + istio132Commit + `","path":"manifests/charts/gateway/Chart.yaml","startLine":9,"endLine":6,"note":"x"}]}`),
+		"empty note":                     wrap(`{"placeholderVersion":"1.0.0","sources":[{"repo":"github.com/istio/istio","commit":"` + istio132Commit + `","path":"manifests/charts/gateway/Chart.yaml","startLine":6,"endLine":9,"note":"   "}]}`),
+		"dirty path":                     wrap(`{"placeholderVersion":"1.0.0","sources":[{"repo":"github.com/istio/istio","commit":"` + istio132Commit + `","path":"../Chart.yaml","startLine":6,"endLine":9,"note":"x"}]}`),
+		"sentinel 0.0.0 repeated":        wrap(`{"placeholderVersion":"0.0.0","sources":[` + src + `]}`),
+		"sentinel v0.0.0 repeated":       wrap(`{"placeholderVersion":"v0.0.0","sources":[` + src + `]}`),
+		"non-semver placeholder":         wrap(`{"placeholderVersion":"1.0","sources":[` + src + `]}`),
+		"templateFile Chart.yaml":        wrap(`{"templateFile":"Chart.yaml","sources":[` + src + `]}`),
+		"templateFile traversal":         wrap(`{"templateFile":"../Chart.template.yaml","sources":[` + src + `]}`),
+		"templateFile nested":            wrap(`{"templateFile":"sub/Chart.template.yaml","sources":[` + src + `]}`),
+		"templateFile double dot":        wrap(`{"templateFile":"Chart..yaml","sources":[` + src + `]}`),
+		"unknown field in chartMetadata": wrap(`{"placeholderVersion":"1.0.0","skip":true,"sources":[` + src + `]}`),
+		"combined with anchorMapping":    `{"schema":"` + TargetsSchema + `","targets":[{"project":"openfga","name":"OpenFGA","repo":"github.com/openfga/helm-charts","component":"pkg:github/openfga/openfga","factProject":"openfga","chart":{"source":"https://openfga.github.io/helm-charts","name":"openfga","path":"charts/openfga"},"tagPrefix":"openfga-","minFrom":"0.3","chartMetadata":{"placeholderVersion":"1.0.0","sources":[` + src + `]},"anchorMapping":{"lines":["1.19","1.20"],"rows":[{"line":"1.19","chart":"0.3.13","chartCommit":"` + sha13 + `","appVersion":"v1.19.0"}]}}]}`,
+	} {
+		if _, err := LoadTargets([]byte(doc)); err == nil {
+			t.Errorf("%s accepted", name)
+		}
 	}
 }

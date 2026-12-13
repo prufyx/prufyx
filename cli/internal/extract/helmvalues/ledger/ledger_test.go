@@ -118,6 +118,11 @@ func TestEveryReasonIsReachable(t *testing.T) {
 		{"requirements.yaml invalid", func() chart { c := good(); c["requirements.yaml"] = "dependencies: 5\n"; return c }, from, ledger.ScopePair, ledger.RequirementsInvalid, ""},
 		{"requirements.yaml is a directory", func() chart { c := good(); c["requirements.yaml/x"] = "x"; return c }, from, ledger.ScopePair, ledger.RequirementsNotFile, ""},
 		{"templates nest too deep", func() chart { c := good(); c[deepTemplate()] = "x: 1\n"; return c }, from, ledger.ScopePair, ledger.TemplatesOverBound, ""},
+		{"chart version placeholder", func() chart {
+			c := good()
+			c["Chart.yaml"] = "apiVersion: v2\nname: keda\nversion: v0.0.0\n"
+			return c
+		}, from, ledger.ScopeMetadata, ledger.ChartVersionPlaceholder, "keda/Chart.yaml"},
 		{"template is a symbolic link", func() chart { return good() }, from, ledger.ScopeTemplates, ledger.TemplateNotScanned, "templates/link.yaml"},
 		{"removed key under an opaque schema", func() chart {
 			c := good()
@@ -305,6 +310,11 @@ func TestProblemWordingsAreAnchored(t *testing.T) {
 		{"keda/values.yaml is not a mapping", ledger.ValuesNotMapping},
 		{`keda/Chart.yaml names chart "x", not "keda"`, ledger.ChartNameMismatch},
 		{"keda/Chart.yaml declares version 1.0.0, the tag names 1.1.0", ledger.ChartVersionMismatch},
+		{"keda/Chart.template.yaml is not a file", ledger.ChartYAMLNotFile},
+		{`keda/Chart.template.yaml names chart "x", not "keda"`, ledger.ChartNameMismatch},
+		{"keda/Chart.template.yaml declares version 1.0.0, the tag names 1.1.0", ledger.ChartVersionMismatch},
+		{"keda/Chart.template.yaml: anything", ledger.ChartYAMLInvalid},
+		{"keda/Chart.yaml: both Chart.yaml and Chart.template.yaml exist", ledger.ChartYAMLInvalid},
 		{"keda/Chart.yaml: anything", ledger.ChartYAMLInvalid},
 		{"keda/values.yaml: anything", ledger.ValuesOutsideSubset},
 		{"keda/values.schema.json: anything", ledger.SchemaInvalid},
@@ -400,5 +410,66 @@ func TestEveryKeyClassIsPlaced(t *testing.T) {
 	}
 	if n < 20 {
 		t.Fatalf("found %d Class constants; the walk is wrong", n)
+	}
+}
+
+// Accepted placeholder bindings are recorded as informational chart-metadata
+// entries naming the metadata file, declared placeholder, tag version and rule.
+func TestPlaceholderLedgerEntries(t *testing.T) {
+	proof := &helmvalues.PairProof{
+		From: &helmvalues.SideRecord{
+			Tag: "v1.20.0", Commit: c0, Version: "0.0.0",
+			MetadataFile: "deploy/charts/cert-manager/Chart.template.yaml",
+			Placeholder: &helmvalues.PlaceholderBinding{
+				File:            "deploy/charts/cert-manager/Chart.template.yaml",
+				DeclaredVersion: "v0.0.0",
+				TagVersion:      "1.20.0",
+				Rule:            helmvalues.PlaceholderRuleSentinel,
+			},
+			KubeVersion: ">= 1.22.0-0",
+		},
+		To: &helmvalues.SideRecord{
+			Tag: "v1.21.0", Commit: c1, Version: "0.0.0",
+			Placeholder: &helmvalues.PlaceholderBinding{
+				File:            "deploy/charts/cert-manager/Chart.yaml",
+				DeclaredVersion: "v0.0.0",
+				TagVersion:      "1.21.0",
+				Rule:            helmvalues.PlaceholderRuleSentinel,
+			},
+			KubeVersion: ">= 1.22.0-0",
+		},
+		KubeVersion: &helmvalues.KubeRecord{
+			From:    helmvalues.KubeMinimum{Constraint: ">= 1.22.0-0", Minimum: "1.22.0", PreRelease: true, Shape: "minimum"},
+			To:      helmvalues.KubeMinimum{Constraint: ">= 1.22.0-0", Minimum: "1.22.0", PreRelease: true, Shape: "minimum"},
+			Outcome: "no rule: the later lower bound is not above the earlier one",
+		},
+	}
+	got := ledger.New(ledger.Collect("1.20.0->1.21.0", proof)).Entries
+	want := []ledger.Entry{
+		{
+			Pair:   "1.20.0->1.21.0",
+			Scope:  ledger.ScopeMetadata,
+			Key:    "deploy/charts/cert-manager/Chart.template.yaml",
+			Reason: ledger.ChartVersionPlaceholder,
+			Detail: "declared v0.0.0, tag 1.20.0 (sentinel)",
+		},
+		{
+			Pair:   "1.20.0->1.21.0",
+			Scope:  ledger.ScopeMetadata,
+			Key:    "deploy/charts/cert-manager/Chart.yaml",
+			Reason: ledger.ChartVersionPlaceholder,
+			Detail: "declared v0.0.0, tag 1.21.0 (sentinel)",
+		},
+	}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	roundTrip, err := ledger.FromAny("1.20.0->1.21.0", proof)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := ledger.New(roundTrip).Entries
+	if len(rt) != len(want) || rt[0] != want[0] || rt[1] != want[1] {
+		t.Fatalf("roundTrip %+v, want %+v", rt, want)
 	}
 }
