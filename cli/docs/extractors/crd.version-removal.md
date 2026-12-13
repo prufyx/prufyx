@@ -925,8 +925,9 @@ release of the later one, and a pair is not attestable when:
   it, except when both releases prove the file is a strictly decoded
   single-document kustomization or `Chart.yaml` under a reviewed exclusion
   (class `excluded`, reason `external-source`, no template syntax, no
-  CustomResourceDefinition content, no local resource and no unchecked patch or
-  dependency) that names the exact same external references; every such
+  CustomResourceDefinition content in any letter case, no local resource, no
+  dependency that is not a remote chart, and no patch that targets or contains
+  the definition kind) that names the exact same external references; every such
   accepted change is recorded under `completeness.excludedChanges` with its
   path, both tags and both SHA-256 digests.
 
@@ -1107,7 +1108,9 @@ re-deriving the records of that target's id.
 Version 2.19.0 accepts a changed sealed excluded file (class `excluded`,
 reason `external-source`) when both releases prove that the decoded
 single-document kustomization or `Chart.yaml` holds no CustomResourceDefinition
-content, no template syntax and no local or unchecked manifest references, and
+content in any letter case, no template syntax and no local manifest reference,
+no dependency that is not a remote chart, no patch that targets or contains the
+definition kind, and
 names the exact same external references. The attestation of the line goes on,
 and every accepted change is recorded in `completeness.excludedChanges` (its
 path, both tags, both SHA-256 digests, the class and the reason); the member is
