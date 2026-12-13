@@ -45,7 +45,7 @@ func TestIncompleteTagLinesAreRefused(t *testing.T) {
 
 func TestAnUnrecognisedTagNamingALineIsRefused(t *testing.T) {
 	f := newFixture(t, standard())
-	for _, name := range []string{"v1.5.2-1", "v1.5.2-ce.1", "v1.5.2+build", "v1.5.2.post1", "1.5.2", "api/v1.5.2", "v1_5_2",
+	for _, name := range []string{"v1.5.2-1", "v1.5.2-ce.1", "v1.5.2+build", "v1.5.2.post1", "1.5.2", "api/v1.5.2.rc", "v1_5_2",
 		"v1.5.2rc1", "v1.05.2", "v1-5-2", "release-1.5", "v1.5.2-rc.1-hotfix", "app-2-1.5.2", "api-v2-1.5.2", "k8s_1.28_1.5.2"} {
 		t.Run(strings.ReplaceAll(name, "/", " "), func(t *testing.T) {
 			clone := f.bare()
@@ -114,8 +114,15 @@ func TestExpectedTagListMustEqualTheClone(t *testing.T) {
 
 func TestTagCommitRules(t *testing.T) {
 	f := newFixture(t, standard())
+	// A tag of a third line on the commit is an alias, not a double claim.
+	alias := f.bare()
+	git(t, alias, "tag", "v1.6.0", f.commits["v1.5.1"])
+	if p := wantProposal(t, run(t, options(t, alias, standardRule(f)))); p.TagSets[1].AliasCount != 1 {
+		t.Fatalf("tag sets: %+v", p.TagSets)
+	}
+	// A tag of the other compared line on the commit is one.
 	shared := f.bare()
-	git(t, shared, "tag", "v1.6.0", f.commits["v1.5.1"])
+	git(t, shared, "tag", "v1.4.3", f.commits["v1.5.1"])
 	wantRefused(t, run(t, options(t, shared, standardRule(f))), CodeCommitOnTwoLines)
 	blob := f.bare()
 	git(t, blob, "tag", "v9.0.0", git(t, blob, "rev-parse", f.commits["v1.4.0"]+":flags.go"))

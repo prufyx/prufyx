@@ -104,7 +104,58 @@ type repository struct {
 	// other holds every tag that is neither a final release nor a closed
 	// pre-release, sorted.
 	other []string
-	files map[string]*treeFile
+	// component holds the component tags, sorted: tags of a sub-module or
+	// component of the project, a directory path before PREFIX X.Y.Z. They
+	// are not releases of the root and are only listed.
+	component []string
+	files     map[string]*treeFile
+}
+
+// tagExtras is what lineTags read besides the release tags of the line: the
+// component tags that name the line and the tags of other lines that sit on
+// the same commits (aliases).
+type tagExtras struct {
+	componentCount  int
+	componentDigest string
+	aliasCount      int
+	aliasDigest     string
+}
+
+var pathSegmentRE = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+// isComponentTag reports whether name is one or more path segments, then the
+// project's tag prefix, then X.Y.Z or a closed pre-release. Every segment is
+// non-empty, made of [A-Za-z0-9._-] and is not "." or "..".
+func isComponentTag(name, prefix string) bool {
+	for i := 0; i < len(name); i++ {
+		if name[i] != '/' {
+			continue
+		}
+		rest, ok := strings.CutPrefix(name[i+1:], prefix)
+		if !ok {
+			continue
+		}
+		if _, ok := parseVersion(rest); !ok {
+			core, suffix, found := strings.Cut(rest, "-")
+			if !found || !preReleaseRE.MatchString("-"+suffix) {
+				continue
+			}
+			if _, ok := parseVersion(core); !ok {
+				continue
+			}
+		}
+		valid := true
+		for _, segment := range strings.Split(name[:i], "/") {
+			if !pathSegmentRE.MatchString(segment) || segment == "." || segment == ".." {
+				valid = false
+				break
+			}
+		}
+		if valid {
+			return true
+		}
+	}
+	return false
 }
 
 // openRepository checks that the project path is a complete, self-contained
@@ -183,10 +234,15 @@ func openRepository(ctx context.Context, project Project) (*repository, error) {
 				}
 			}
 		}
+		if isComponentTag(name, project.TagPrefix) {
+			r.component = append(r.component, name)
+			continue
+		}
 		r.other = append(r.other, name)
 	}
 	sort.Slice(r.tags, func(i, j int) bool { return r.tags[i].version.less(r.tags[j].version) })
 	sort.Strings(r.other)
+	sort.Strings(r.component)
 	return r, nil
 }
 
@@ -208,12 +264,24 @@ func (r *repository) git(ctx context.Context, args ...string) ([]byte, error) {
 // The line must be complete as far as the clone can show it: no tag naming
 // the line in another spelling, X.Y.0 and the anchor present, no gap in the
 // patch numbers, equal to the caller's expected list when there is one, and
-// no commit shared with another line.
-func (r *repository) lineTags(project Project, l line, anchor version) ([]releaseTag, error) {
+// no commit shared with the other compared line. A tag of a third line on one
+// of its commits is an alias: it is counted and listed, not refused.
+func (r *repository) lineTags(project Project, l, otherLine line, anchor version) ([]releaseTag, tagExtras, error) {
+	var extras tagExtras
 	for _, name := range r.other {
 		if namesLine(name, l) {
-			return nil, refuse(CodeTagUnrecognised, "tag "+clean(name)+" names line "+l.String()+" and is neither a final release nor a known pre-release")
+			return nil, extras, refuse(CodeTagUnrecognised, "tag "+clean(name)+" names line "+l.String()+" and is neither a final release nor a known pre-release")
 		}
+	}
+	var components strings.Builder
+	for _, name := range r.component {
+		if namesLine(name, l) {
+			extras.componentCount++
+			components.WriteString(name + "\n")
+		}
+	}
+	if extras.componentCount != 0 {
+		extras.componentDigest = digest([]byte(components.String()))
 	}
 	var tags []releaseTag
 	for _, t := range r.tags {
@@ -232,10 +300,10 @@ func (r *repository) lineTags(project Project, l line, anchor version) ([]releas
 		for _, t := range tags {
 			commit, listed := expected[t.name]
 			if !listed {
-				return nil, refuse(CodeTagUnlisted, "tag "+t.name+" is not in the expected list")
+				return nil, extras, refuse(CodeTagUnlisted, "tag "+t.name+" is not in the expected list")
 			}
 			if commit != t.commit {
-				return nil, refuse(CodeTagMoved, "tag "+t.name+" is not at the expected commit")
+				return nil, extras, refuse(CodeTagMoved, "tag "+t.name+" is not at the expected commit")
 			}
 			delete(expected, t.name)
 		}
@@ -245,29 +313,43 @@ func (r *repository) lineTags(project Project, l line, anchor version) ([]releas
 				names = append(names, name)
 			}
 			sort.Strings(names)
-			return nil, refuse(CodeTagMissing, "expected tag "+clean(names[0])+" is not in the clone")
+			return nil, extras, refuse(CodeTagMissing, "expected tag "+clean(names[0])+" is not in the clone")
 		}
 	}
 	if len(tags) == 0 {
-		return nil, refuse(CodeNoReleaseTags, "no final release tag on line "+l.String())
+		return nil, extras, refuse(CodeNoReleaseTags, "no final release tag on line "+l.String())
 	}
 	// Sorted by patch, so this also requires X.Y.0.
 	for i, t := range tags {
 		if t.version.patch != uint64(i) {
-			return nil, refuse(CodeTagGap, fmt.Sprintf("line %s has no tag for patch %d", l, i))
+			return nil, extras, refuse(CodeTagGap, fmt.Sprintf("line %s has no tag for patch %d", l, i))
 		}
 	}
 	if anchor.line() == l && anchor.patch >= uint64(len(tags)) {
-		return nil, refuse(CodeAnchorTagMissing, fmt.Sprintf("the anchor release %s.%d has no tag", l, anchor.patch))
+		return nil, extras, refuse(CodeAnchorTagMissing, fmt.Sprintf("the anchor release %s.%d has no tag", l, anchor.patch))
 	}
+	aliases := map[string]string{} // alias tag name to its line "name commit"
 	for _, t := range tags {
 		for _, other := range r.tags {
-			if other.commit == t.commit && other.version.line() != l {
-				return nil, refuse(CodeCommitOnTwoLines, "tags "+t.name+" and "+other.name+" share one commit")
+			if other.commit != t.commit || other.version.line() == l {
+				continue
 			}
+			if other.version.line() == otherLine {
+				return nil, extras, refuse(CodeCommitOnTwoLines, "tags "+t.name+" and "+other.name+" share one commit")
+			}
+			aliases[other.name] = other.name + " " + other.commit
 		}
 	}
-	return tags, nil
+	if len(aliases) != 0 {
+		lines := make([]string, 0, len(aliases))
+		for _, entry := range aliases {
+			lines = append(lines, entry)
+		}
+		sort.Strings(lines)
+		extras.aliasCount = len(lines)
+		extras.aliasDigest = digest([]byte(strings.Join(lines, "\n") + "\n"))
+	}
+	return tags, extras, nil
 }
 
 // requireCommit refuses a revision that is not a commit present in the clone.

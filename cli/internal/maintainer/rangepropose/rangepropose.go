@@ -3,7 +3,9 @@
 // Package rangepropose lists candidate version ranges for exact-pair rules
 // from local bare clones, for a person to review. It compares cited source
 // spans at release tags and nothing else: it does not check behaviour, a
-// later reintroduction or the effect on decisions. It writes no pack, signs
+// later reintroduction or the effect on decisions. Component tags (a directory
+// path before the version) and alias tags (another line's tag on a commit of
+// a compared line) are read and listed; neither counts as a release. It writes no pack, signs
 // nothing, publishes nothing and uses no network.
 package rangepropose
 
@@ -187,6 +189,13 @@ type TagSet struct {
 	HighestTag        string `json:"highestTag"`
 	TagListDigest     string `json:"tagListDigest"`
 	ExpectedListGiven bool   `json:"expectedListGiven"`
+	// Component tags (a path before the version) that name the line, and tags
+	// of a third line on a commit of this line. Both are listed, never
+	// counted as releases. Left out when there are none.
+	ComponentCount  int    `json:"componentCount,omitempty"`
+	ComponentDigest string `json:"componentDigest,omitempty"`
+	AliasCount      int    `json:"aliasCount,omitempty"`
+	AliasDigest     string `json:"aliasDigest,omitempty"`
 }
 
 // Evaluated is what a rule that could be read shows.
@@ -383,7 +392,7 @@ func evaluate(ctx context.Context, config Config, repos map[string]openedRepo, r
 	anchors := []version{from, to}
 	evaluated := Evaluated{TagSets: []TagSet{}, Sources: []CheckedSource{}, Listed: []ListedSource{}}
 	for i := range sides {
-		tags, err := repo.lineTags(project, sides[i].line, anchors[i])
+		tags, extras, err := repo.lineTags(project, sides[i].line, sides[1-i].line, anchors[i])
 		if err != nil {
 			return nil, nil, err
 		}
@@ -393,7 +402,9 @@ func evaluate(ctx context.Context, config Config, repos map[string]openedRepo, r
 			list.WriteString(t.name + " " + t.commit + "\n")
 		}
 		evaluated.TagSets = append(evaluated.TagSets, TagSet{Side: sides[i].name, Line: sides[i].line.String(), TagCount: len(tags),
-			HighestTag: tags[len(tags)-1].name, TagListDigest: digest([]byte(list.String())), ExpectedListGiven: project.Tags != nil})
+			HighestTag: tags[len(tags)-1].name, TagListDigest: digest([]byte(list.String())), ExpectedListGiven: project.Tags != nil,
+			ComponentCount: extras.componentCount, ComponentDigest: extras.componentDigest,
+			AliasCount: extras.aliasCount, AliasDigest: extras.aliasDigest})
 	}
 
 	reasons := ineligible(r.shape)
