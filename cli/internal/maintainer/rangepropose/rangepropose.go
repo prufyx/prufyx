@@ -380,36 +380,36 @@ type side struct {
 func evaluate(ctx context.Context, config Config, repos map[string]openedRepo, r packRule) (*Proposal, *Review, *TargetSeries, error) {
 	subject := r.shape.Subject
 	if len(r.shape.Crossing) != 0 || len(subject.Chart) != 0 {
-		return nil, nil, nil,refuse(CodeUnsupportedShape, "chart and crossing rules are not supported")
+		return nil, nil, nil, refuse(CodeUnsupportedShape, "chart and crossing rules are not supported")
 	}
 	from, fromOK := parseVersion(subject.From)
 	to, toOK := parseVersion(subject.To)
 	if !fromOK || !toOK {
-		return nil, nil, nil,refuse(CodeAnchorNotRelease, "both anchor versions must be final X.Y.Z releases")
+		return nil, nil, nil, refuse(CodeAnchorNotRelease, "both anchor versions must be final X.Y.Z releases")
 	}
 	if from.line() == to.line() || !from.less(to) {
-		return nil, nil, nil,refuse(CodeNotLineUpgrade, "the anchor pair is not an upgrade from one release line to a later one")
+		return nil, nil, nil, refuse(CodeNotLineUpgrade, "the anchor pair is not an upgrade from one release line to a later one")
 	}
 	sources := r.shape.Evidence.Sources
 	if len(sources) == 0 {
-		return nil, nil, nil,refuse(CodeNoSources, "the rule cites no source")
+		return nil, nil, nil, refuse(CodeNoSources, "the rule cites no source")
 	}
 	ids := map[string]bool{}
 	locations := make([]location, len(sources))
 	for i, s := range sources {
 		if !nameRE.MatchString(s.ID) || ids[s.ID] {
-			return nil, nil, nil,refuse(CodeSourceInvalid, "a source id is empty, malformed or repeated")
+			return nil, nil, nil, refuse(CodeSourceInvalid, "a source id is empty, malformed or repeated")
 		}
 		ids[s.ID] = true
 		loc, ok := parseSourceURL(s.URL)
 		if !ok || loc.commit != s.Revision {
-			return nil, nil, nil,refuse(CodeSourceURL, "source "+s.ID+" does not pin a github.com file at its revision")
+			return nil, nil, nil, refuse(CodeSourceURL, "source "+s.ID+" does not pin a github.com file at its revision")
 		}
 		locations[i] = loc
 	}
 	project, ok := config.Projects[r.project]
 	if !ok {
-		return nil, nil, nil,refuse(CodeRepoNotProvided, "the projects file has no entry for this project")
+		return nil, nil, nil, refuse(CodeRepoNotProvided, "the projects file has no entry for this project")
 	}
 	opened, ok := repos[r.project]
 	if !ok {
@@ -417,7 +417,7 @@ func evaluate(ctx context.Context, config Config, repos map[string]openedRepo, r
 		repos[r.project] = opened
 	}
 	if opened.err != nil {
-		return nil, nil, nil,opened.err
+		return nil, nil, nil, opened.err
 	}
 	repo := opened.repo
 
@@ -427,7 +427,7 @@ func evaluate(ctx context.Context, config Config, repos map[string]openedRepo, r
 	for i := range sides {
 		tags, extras, err := repo.lineTags(project, sides[i].line, sides[1-i].line, anchors[i])
 		if err != nil {
-			return nil, nil, nil,err
+			return nil, nil, nil, err
 		}
 		sides[i].tags = tags
 		var list strings.Builder
@@ -465,7 +465,7 @@ func evaluate(ctx context.Context, config Config, repos map[string]openedRepo, r
 		}
 		span, problem, err := citedSpan(ctx, repo, s, loc)
 		if err != nil {
-			return nil, nil, nil,err
+			return nil, nil, nil, err
 		}
 		if notes {
 			list("release-notes")
@@ -498,7 +498,7 @@ func evaluate(ctx context.Context, config Config, repos map[string]openedRepo, r
 		for _, t := range own.tags {
 			seen, err := observe(ctx, repo, t, s, loc.path, span)
 			if err != nil {
-				return nil, nil, nil,err
+				return nil, nil, nil, err
 			}
 			checked.Observations = append(checked.Observations, seen)
 			if seen.Result != resultSameFile && stable {
