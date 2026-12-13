@@ -4,6 +4,7 @@ package extractcli
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -550,6 +551,156 @@ func TestCoveredHardStops(t *testing.T) {
 				t.Fatalf("a refused run wrote %d files", len(items))
 			}
 		})
+	}
+}
+
+const attesterExtractor = "crd.version-removal.argo-cd"
+
+// attesterFixture is the owned argo-cd fixture of the running test; the tests
+// of this file do not run in parallel.
+var attesterFixture string
+
+// attesterRules runs the attesting extractor without packs and returns its
+// rule objects (with the entry's project under the test-only key) by id.
+func attesterRules(t *testing.T) (map[string]map[string]any, []string) {
+	t.Helper()
+	attesterFixture, _ = ownedArgoFixture(t)
+	dir := filepath.Join(t.TempDir(), "base")
+	if code, out, errs := run("run", "--extractor", attesterExtractor, "--fixture", attesterFixture, "--out", dir, "--derived-at", "2026-10-04T00:00:00Z"); code != 0 {
+		t.Fatalf("base run: %d %s %s", code, out, errs)
+	}
+	var entries []struct {
+		Project string         `json:"project"`
+		Rule    map[string]any `json:"rule"`
+	}
+	readJSON(t, filepath.Join(dir, "candidates.json"), &entries)
+	rules := map[string]map[string]any{}
+	var ids []string
+	for _, e := range entries {
+		id, _ := e.Rule["id"].(string)
+		e.Rule["_project"] = e.Project
+		rules[id] = e.Rule
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	if len(ids) != 2 {
+		t.Fatalf("attester base run has %d rules, want 2", len(ids))
+	}
+	return rules, ids
+}
+
+func runAttester(pack []string, dir string) (int, string, string) {
+	return runWithPacks(pack, "run", "--extractor", attesterExtractor, "--fixture", attesterFixture, "--out", dir, "--derived-at", "2026-10-04T00:00:00Z")
+}
+
+// For an extractor that attests lines, only a withdrawn twin opens the guard.
+// In this fixture the line attestation lists both rules, so a skipped rule
+// would be attested: every case below is a hard stop at the CLI.
+func TestCoveredAttesterHardStops(t *testing.T) {
+	rules, ids := attesterRules(t)
+	id := ids[0]
+	for _, tc := range []struct {
+		name string
+		twin map[string]any
+		want string
+	}{
+		{"equivalent withdrawn twin named by an attestation",
+			twinOf(rules[id], "withdrawn", "mechanical", "other.ext", false), "never attested"},
+		{"non-equivalent withdrawn twin",
+			twinOf(rules[id], "withdrawn", "mechanical", "other.ext", true), "does not cover"},
+		{"withdrawn twin with another condition value",
+			twinOf(mutated(t, rules[id], func(r map[string]any) { r["extraCondition"] = "other" }), "withdrawn", "mechanical", "other.ext", false), "does not cover"},
+		{"reviewed twin",
+			twinOf(rules[id], "active", "reviewed", "", false), "rule-id-collision"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "out")
+			code, out, errs := runAttester([]string{writePack(t, "p.json", tc.twin)}, dir)
+			if code != 2 || !strings.Contains(errs, "rule-id-collision") || !strings.Contains(errs, tc.want) {
+				t.Fatalf("run: %d %s %s", code, out, errs)
+			}
+			if items, err := os.ReadDir(dir); err == nil && len(items) > 0 {
+				t.Fatalf("a refused run wrote %d files", len(items))
+			}
+		})
+	}
+}
+
+// An attester run in which no attestation names the skipped rule skips an
+// equivalent withdrawn twin: the note is ALREADY_WITHDRAWN, the rule leaves the
+// candidates, vectors and its pair, and the other attestations stay. (No
+// shipped fixture has such a rule, so the attestation list is edited after the
+// derivation, which is the only thing that differs from a real run.)
+func TestCoveredAttesterSkipsWhenNoAttestationNamesTheRule(t *testing.T) {
+	rules, ids := attesterRules(t)
+	id := ids[0]
+	spec := Catalog()[attesterExtractor]
+	repo, err := extract.ParseRepo(spec.Repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := extract.FixtureReader{Root: attesterFixture}
+	derive := func() *Derivation {
+		d, err := Derive(context.Background(), spec.New(1), src, src, extract.Options{Repo: repo, DerivedAt: time.Date(2026, 10, 4, 0, 0, 0, 0, time.UTC), Lease: 90 * 24 * time.Hour})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	twinPack := writePack(t, "p.json", twinOf(rules[id], "withdrawn", "mechanical", "other.ext", false))
+	twins, err := twinsIn([]string{twinPack})
+	if err != nil || twins[id].code != AlreadyWithdrawn {
+		t.Fatalf("twins %v err %v", twins, err)
+	}
+	// As derived, the attestation names the rule: refused, nothing changed.
+	d := derive()
+	if _, err := applyCovered(d, twins); err == nil || !strings.Contains(err.Error(), "rule-id-collision") || !strings.Contains(err.Error(), "never attested") {
+		t.Fatalf("attested rule was not refused: %v", err)
+	}
+	// With the rule not named by any attestation it is skipped.
+	d = derive()
+	for i := range d.Output.Attestations {
+		var keep []string
+		for _, r := range d.Output.Attestations[i].RuleIDs {
+			if r != id {
+				keep = append(keep, r)
+			}
+		}
+		d.Output.Attestations[i].RuleIDs = keep
+	}
+	notes, err := applyCovered(d, twins)
+	if err != nil || len(notes) != 1 || notes[0].RuleID != id || notes[0].Code != AlreadyWithdrawn {
+		t.Fatalf("notes %v err %v", notes, err)
+	}
+	files, err := d.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := files[FileCovered]; !ok {
+		t.Fatal("covered.json missing")
+	}
+	if bytes.Contains(files["candidates.json"], []byte(`"`+id+`"`)) || bytes.Contains(files["vectors.json"], []byte(id)) || bytes.Contains(files["attestations.json"], []byte(id)) {
+		t.Fatal("the skipped rule is still in the run files")
+	}
+}
+
+// withoutCovered opens an attesting extractor to withdrawn twins only.
+func TestCoveredAttesterOpensOnlyWithdrawnTwins(t *testing.T) {
+	rules, ids := attesterRules(t)
+	spec := Catalog()[attesterExtractor]
+	for _, tc := range []struct {
+		state, basis string
+		wantTwin     bool
+	}{
+		{"withdrawn", "mechanical", true},
+		{"active", "reviewed", false},
+	} {
+		pack := writePack(t, "p.json", twinOf(rules[ids[0]], tc.state, tc.basis, "", false))
+		twins, published, done, err := withoutCovered(spec.New(1), []string{pack}, []string{pack})
+		done()
+		if err != nil || (len(twins) == 1) != tc.wantTwin || (!tc.wantTwin && (twins != nil || published[0] != pack)) {
+			t.Errorf("%s: twins %v published %v err %v", tc.state, twins, published, err)
+		}
 	}
 }
 

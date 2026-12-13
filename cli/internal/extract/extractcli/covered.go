@@ -156,17 +156,24 @@ func twinsIn(paths []string) (map[string]publishedTwin, error) {
 // file of the framework feeds every extractor's code digest.
 func withoutCovered(ex extract.Extractor, original, published []string) (map[string]publishedTwin, []string, func(), error) {
 	noop := func() {}
-	// A chart extractor and an extractor that attests lines are refused by
-	// capability: their collision stays the plain rule-id-collision stop.
+	// A chart extractor is refused by capability: its collision stays the
+	// plain rule-id-collision stop.
 	if _, chart := chartrun.Unwrap(ex); chart || len(original) == 0 {
-		return nil, published, noop, nil
-	}
-	if _, attests := ex.(extract.LineAttester); attests {
 		return nil, published, noop, nil
 	}
 	twins, err := twinsIn(original)
 	if err != nil {
 		return nil, nil, noop, err
+	}
+	// An extractor that attests lines opens only the withdrawn case: a
+	// reviewed twin keeps its id in the published list, so it stays the plain
+	// rule-id-collision stop.
+	if _, attests := ex.(extract.LineAttester); attests {
+		for id, t := range twins {
+			if t.code != AlreadyWithdrawn {
+				delete(twins, id)
+			}
+		}
 	}
 	if len(twins) == 0 {
 		return nil, published, noop, nil
@@ -227,9 +234,9 @@ func withoutCovered(ex extract.Extractor, original, published []string) (map[str
 // constraint key equals the twin's, and refuses the whole run (as the id
 // collision does) when it differs. A skipped rule leaves the entries, the
 // vectors, its pair's rule list and the totals, so the pair is not reported as
-// derived for it, and is returned as a typed note. A run that attests lines or
-// holds drafts is refused when it would skip a rule, because its attestations
-// and drafts may list that rule. Nothing is changed when it returns an error.
+// derived for it, and is returned as a typed note. A run that holds drafts is
+// refused when it would skip a rule, and so is a run with an attestation that
+// lists a rule it would skip (a skipped rule is never attested). Nothing is changed when it returns an error.
 // On success the derivation's files include covered.json.
 func applyCovered(d *Derivation, twins map[string]publishedTwin) ([]CoveredNote, error) {
 	if d == nil || d.Output == nil || len(twins) == 0 {
@@ -261,8 +268,24 @@ func applyCovered(d *Derivation, twins map[string]publishedTwin) ([]CoveredNote,
 	if len(covered) == 0 {
 		return nil, nil
 	}
-	if len(out.Attestations) > 0 || len(out.Drafts) > 0 {
-		return nil, fmt.Errorf("rulecheck rejected candidates: rule-id-collision: the run attests lines or holds drafts that may list rules already covered by a published rule; nothing is skipped for such an extractor")
+	if len(out.Drafts) > 0 {
+		return nil, fmt.Errorf("rulecheck rejected candidates: rule-id-collision: the run holds drafts that may list rules already covered by a published rule; nothing is skipped for such an extractor")
+	}
+	// An attestation is built from the full candidate list before the guard
+	// runs. A skipped rule must never be attested, so an attestation that
+	// names one refuses the run; the other attestations are not affected by a
+	// skip and stay as derived.
+	var named []string
+	for _, a := range out.Attestations {
+		for _, id := range a.RuleIDs {
+			if _, skip := covered[id]; skip {
+				named = append(named, fmt.Sprintf("%s: rule-id-collision: rule id %q is already published and would be skipped, but the attestation %s lists it; a skipped rule is never attested", id, id, a.Key()))
+			}
+		}
+	}
+	if len(named) > 0 {
+		sort.Strings(named)
+		return nil, fmt.Errorf("rulecheck rejected candidates:\n%s", strings.Join(named, "\n"))
 	}
 	var notes []CoveredNote
 	for _, p := range out.Manifest.Pairs {

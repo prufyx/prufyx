@@ -36,8 +36,18 @@ report. `extract verify` of a run directory that holds `covered.json`
 re-derives with the same guard and reports any difference. The same id with a
 published rule that does not cover the candidate (a different constraint key,
 transition, member set or condition value), an active mechanical rule of
-another extractor, an id held more than once, a chart extractor, and an extractor that attests lines or
-holds drafts all keep the `rule-id-collision` refusal (exit 2, nothing written).
+another extractor, an id held more than once, a chart extractor, and an
+extractor that holds drafts all keep the `rule-id-collision` refusal (exit 2,
+nothing written).
+
+An extractor that attests lines is opened only for a withdrawn twin that is
+equivalent to the candidate (it covers it both ways, as above); a reviewed twin
+and every other case stay refused for it. The line attestations are built from
+the full candidate list before the guard runs, so a skipped rule must not
+appear in any attestation's `ruleIds`: when one does, the run is refused with
+`rule-id-collision` (a skipped rule is never attested) and nothing is written.
+Attestations that do not name a skipped rule are unchanged, and `extract verify`
+re-derives with the same guard.
 
 ## `extract apply`
 
