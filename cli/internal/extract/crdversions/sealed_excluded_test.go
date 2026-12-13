@@ -4,6 +4,7 @@ package crdversions
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -73,27 +74,87 @@ func TestChangedSealedExcludedFile(t *testing.T) {
 		if p.Status != extract.PairDerived || !proof.Completeness.Attestable || p.Attestation == nil || p.Attestation.Status != extract.PairAttested || len(out.Attestations) != 1 {
 			t.Fatalf("changed sealed kustomization with same hidden references must attest: pair=%+v completeness=%+v atts=%d", p, proof.Completeness, len(out.Attestations))
 		}
+		want := []ExcludedChange{{
+			Path:       sealedKustPath,
+			FromTag:    "v1.0.0",
+			FromSHA256: "sha256:" + sha256Hex([]byte(baseKust)),
+			ToTag:      "v1.1.0",
+			ToSHA256:   "sha256:" + sha256Hex([]byte(sameHiddenKust)),
+			Class:      ClassExcluded,
+			Reason:     ReasonExternalSource,
+		}}
+		if !slices.Equal(proof.Completeness.ExcludedChanges, want) {
+			t.Fatalf("excludedChanges %+v, want %+v", proof.Completeness.ExcludedChanges, want)
+		}
+	})
+
+	t.Run("unchanged sealed kustomization records no excludedChanges", func(t *testing.T) {
+		p, proof, out := sealedExcludedRun(t,
+			release{"v1.0.0", map[string]string{"deploy/crds/a.yaml": listed, sealedKustPath: baseKust}},
+			release{"v1.1.0", map[string]string{"deploy/crds/a.yaml": listed, sealedKustPath: baseKust}},
+		)
+		if p.Status != extract.PairDerived || !proof.Completeness.Attestable || len(out.Attestations) != 1 || len(proof.Completeness.ExcludedChanges) != 0 {
+			t.Fatalf("unchanged sealed kustomization must attest with no excludedChanges: completeness=%+v atts=%d", proof.Completeness, len(out.Attestations))
+		}
 	})
 
 	t.Run("same hidden chart external dependencies attests", func(t *testing.T) {
+		fromChart := excludedChart("0.1.0", "1.0.0")
+		toChart := excludedChart("0.2.0", "1.0.0")
 		p, proof, out := sealedExcludedRun(t,
-			release{"v1.0.0", map[string]string{"deploy/crds/a.yaml": listed, sealedChartPath: excludedChart("0.1.0", "1.0.0")}},
-			release{"v1.1.0", map[string]string{"deploy/crds/a.yaml": listed, sealedChartPath: excludedChart("0.2.0", "1.0.0")}},
+			release{"v1.0.0", map[string]string{"deploy/crds/a.yaml": listed, sealedChartPath: fromChart}},
+			release{"v1.1.0", map[string]string{"deploy/crds/a.yaml": listed, sealedChartPath: toChart}},
 		)
 		if p.Status != extract.PairDerived || !proof.Completeness.Attestable || p.Attestation == nil || p.Attestation.Status != extract.PairAttested || len(out.Attestations) != 1 {
 			t.Fatalf("changed sealed Chart.yaml with same external dependencies must attest: pair=%+v completeness=%+v atts=%d", p, proof.Completeness, len(out.Attestations))
 		}
+		want := []ExcludedChange{{
+			Path:       sealedChartPath,
+			FromTag:    "v1.0.0",
+			FromSHA256: "sha256:" + sha256Hex([]byte(fromChart)),
+			ToTag:      "v1.1.0",
+			ToSHA256:   "sha256:" + sha256Hex([]byte(toChart)),
+			Class:      ClassExcluded,
+			Reason:     ReasonExternalSource,
+		}}
+		if !slices.Equal(proof.Completeness.ExcludedChanges, want) {
+			t.Fatalf("excludedChanges %+v, want %+v", proof.Completeness.ExcludedChanges, want)
+		}
 	})
 
 	t.Run("multi-tag lines with same hidden references attests", func(t *testing.T) {
+		kA, kB, kC := kyvernoKustomization("ns-a"), kyvernoKustomization("ns-b"), kyvernoKustomization("ns-c")
 		p, proof, out := sealedExcludedRun(t,
-			release{"v1.0.0", map[string]string{"deploy/crds/a.yaml": listed, sealedKustPath: kyvernoKustomization("ns-a")}},
-			release{"v1.0.1", map[string]string{"deploy/crds/a.yaml": listed, sealedKustPath: kyvernoKustomization("ns-b")}},
-			release{"v1.1.0", map[string]string{"deploy/crds/a.yaml": listed, sealedKustPath: kyvernoKustomization("ns-c")}},
-			release{"v1.1.1", map[string]string{"deploy/crds/a.yaml": listed, sealedKustPath: kyvernoKustomization("ns-c")}},
+			release{"v1.0.0", map[string]string{"deploy/crds/a.yaml": listed, sealedKustPath: kA}},
+			release{"v1.0.1", map[string]string{"deploy/crds/a.yaml": listed, sealedKustPath: kB}},
+			release{"v1.1.0", map[string]string{"deploy/crds/a.yaml": listed, sealedKustPath: kC}},
+			release{"v1.1.1", map[string]string{"deploy/crds/a.yaml": listed, sealedKustPath: kC}},
 		)
 		if p.Status != extract.PairDerived || !proof.Completeness.Attestable || p.Attestation == nil || p.Attestation.Status != extract.PairAttested || len(out.Attestations) != 1 {
 			t.Fatalf("multi-tag lines with same hidden references must attest: pair=%+v completeness=%+v atts=%d", p, proof.Completeness, len(out.Attestations))
+		}
+		want := []ExcludedChange{
+			{
+				Path:       sealedKustPath,
+				FromTag:    "v1.0.0",
+				FromSHA256: "sha256:" + sha256Hex([]byte(kA)),
+				ToTag:      "v1.0.1",
+				ToSHA256:   "sha256:" + sha256Hex([]byte(kB)),
+				Class:      ClassExcluded,
+				Reason:     ReasonExternalSource,
+			},
+			{
+				Path:       sealedKustPath,
+				FromTag:    "v1.0.0",
+				FromSHA256: "sha256:" + sha256Hex([]byte(kA)),
+				ToTag:      "v1.1.0",
+				ToSHA256:   "sha256:" + sha256Hex([]byte(kC)),
+				Class:      ClassExcluded,
+				Reason:     ReasonExternalSource,
+			},
+		}
+		if !slices.Equal(proof.Completeness.ExcludedChanges, want) {
+			t.Fatalf("excludedChanges %+v, want %+v", proof.Completeness.ExcludedChanges, want)
 		}
 	})
 
@@ -265,8 +326,8 @@ func TestChangedSealedExcludedFile(t *testing.T) {
 			}
 			p, proof, out := sealedExcludedRun(t, release{"v1.0.0", fromFiles}, release{"v1.1.0", toFiles})
 			wantReason := "v1.1.0: " + tc.path + ", excluded with content that is not read as definitions, is not as it was at v1.0.0"
-			if proof.Completeness.Attestable || len(out.Attestations) != 0 || !hasReason(proof.Completeness, wantReason) {
-				t.Fatalf("%s must refuse with %q: pair=%+v completeness=%+v atts=%d", tc.name, wantReason, p, proof.Completeness, len(out.Attestations))
+			if proof.Completeness.Attestable || len(out.Attestations) != 0 || !hasReason(proof.Completeness, wantReason) || len(proof.Completeness.ExcludedChanges) != 0 {
+				t.Fatalf("%s must refuse with %q and no excludedChanges: pair=%+v completeness=%+v atts=%d", tc.name, wantReason, p, proof.Completeness, len(out.Attestations))
 			}
 		})
 	}
@@ -278,8 +339,8 @@ func TestChangedSealedExcludedFile(t *testing.T) {
 			release{"v1.1.1", map[string]string{"deploy/crds/a.yaml": listed, sealedKustPath: kyvernoKustomization("kgateway-system", "https://github.com/example/other/crds")}},
 		)
 		wantReason := "v1.1.1: " + sealedKustPath + ", excluded with content that is not read as definitions, is not as it was at v1.0.0"
-		if proof.Completeness.Attestable || len(out.Attestations) != 0 || !hasReason(proof.Completeness, wantReason) {
-			t.Fatalf("later patch release gaining a reference must refuse: pair=%+v completeness=%+v atts=%d", p, proof.Completeness, len(out.Attestations))
+		if proof.Completeness.Attestable || len(out.Attestations) != 0 || !hasReason(proof.Completeness, wantReason) || len(proof.Completeness.ExcludedChanges) != 0 {
+			t.Fatalf("later patch release gaining a reference must refuse with no excludedChanges: pair=%+v completeness=%+v atts=%d", p, proof.Completeness, len(out.Attestations))
 		}
 	})
 }
@@ -310,6 +371,18 @@ func TestCertManagerChangedExcludedKustomizationFixture(t *testing.T) {
 	}
 	if !proof.Completeness.Attestable || len(proof.Completeness.Reasons) != 0 {
 		t.Fatalf("cert-manager 1.19 -> 1.20 must be attestable: %+v", proof.Completeness)
+	}
+	wantChanges := []ExcludedChange{{
+		Path:       sealedKustPath,
+		FromTag:    "v1.19.0",
+		FromSHA256: v119SHA,
+		ToTag:      "v1.20.0",
+		ToSHA256:   v120SHA,
+		Class:      ClassExcluded,
+		Reason:     ReasonExternalSource,
+	}}
+	if !slices.Equal(proof.Completeness.ExcludedChanges, wantChanges) {
+		t.Fatalf("excludedChanges %+v, want %+v", proof.Completeness.ExcludedChanges, wantChanges)
 	}
 	if p.Attestation == nil || p.Attestation.Status != extract.PairAttested {
 		t.Fatalf("cert-manager 1.20 attestation %+v", p.Attestation)
