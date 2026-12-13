@@ -9,7 +9,7 @@
   ],
   "lineAttestations": [
     {"component": "pkg:github/example/widgets", "line": "1.2", "factFamily": "crd.custom_resource_versions", "evidence": {"basis": "reviewed", "reviewedAt": "2026-12-01T00:00:00Z", "validUntil": "2026-12-20T00:00:00Z"}},
-    {"component": "pkg:github/example/gadgets", "line": "2.0", "factFamily": "crd.custom_resource_versions", "evidence": {"basis": "reviewed", "reviewedAt": "2026-09-01T00:00:00Z", "validUntil": "2026-12-10T00:00:00Z"}}
+    {"component": "pkg:github/example/gadgets", "line": "2.0", "factFamily": "crd.custom_resource_versions", "evidence": {"basis": "reviewed", "reviewedAt": "2026-09-15T00:00:00Z", "validUntil": "2026-12-10T00:00:00Z"}}
   ],
   "servedAPIs": [
     {"component": "pkg:github/example/kube", "line": "1.30", "evidence": {"reviewedAt": "2026-10-01T00:00:00Z", "validUntil": "2027-01-19T17:07:30Z"}}

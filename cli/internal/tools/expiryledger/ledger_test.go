@@ -195,15 +195,22 @@ func TestMalformedRecordsAreUnreadableNotOmitted(t *testing.T) {
 
 func TestSummaryCountsEveryItem(t *testing.T) {
 	led := Build(Options{Root: "testdata/bad", Now: testNow, HorizonDays: 21})
-	byKind, byState := 0, 0
+	byKind, byState, recs := 0, 0, 0
 	for _, n := range led.Summary.ByKind {
 		byKind += n
 	}
 	for _, n := range led.Summary.ByState {
 		byState += n
 	}
-	if byKind != len(led.Items) || byState != len(led.Items) || led.Summary.Items != len(led.Items) {
-		t.Fatalf("summary %+v for %d items", led.Summary, len(led.Items))
+	for _, it := range led.Items {
+		if it.Count > 0 {
+			recs += it.Count
+		} else {
+			recs++
+		}
+	}
+	if byKind != recs || byState != recs || led.Summary.Records != recs || led.Summary.Rows != len(led.Items) {
+		t.Fatalf("summary %+v for %d rows, %d records", led.Summary, len(led.Items), recs)
 	}
 }
 
@@ -263,7 +270,7 @@ func TestStableBytesAndOrder(t *testing.T) {
 	if strings.Join(order, ",") != "y,z" {
 		t.Fatalf("tie order %v", order)
 	}
-	if !strings.Contains(outA, "KIND") || !strings.Contains(outA, "run 2026-12-13T10:00:00Z horizon 21d") {
+	if !strings.Contains(outA, "KIND") || !strings.Contains(outA, "run 2026-12-13T10:00:00Z horizon 21d rows") {
 		t.Fatalf("table:\n%s", outA)
 	}
 }
@@ -392,4 +399,91 @@ func copyTree(src, dst string) error {
 		}
 		return os.WriteFile(target, data, 0o644)
 	})
+}
+
+// rulesRoot writes a synthetic rules file with one rule per end time and
+// returns the checkout root.
+func rulesRoot(t *testing.T, ends ...string) string {
+	t.Helper()
+	root := t.TempDir()
+	dir := filepath.Join(root, "cli", "internal", "cncfcheck", "data")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var entries []string
+	for i, e := range ends {
+		entries = append(entries, `{"rule":{"id":"r`+string(rune('a'+i))+`","evidence":{"validUntil":"`+e+`"}}}`)
+	}
+	doc := `{"entries":[` + strings.Join(entries, ",") + `]}`
+	if err := os.WriteFile(filepath.Join(dir, "rules.json"), []byte(doc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func TestGroupedISOYearEdge(t *testing.T) {
+	root := rulesRoot(t,
+		"2026-12-31T00:00:00Z", // Thursday, 2026-W53
+		"2027-01-01T12:00:00Z", // Friday, still 2026-W53
+		"2027-01-03T23:00:00Z", // Sunday, 2026-W53
+		"2027-01-04T00:00:00Z", // Monday, 2027-W01
+	)
+	led := Build(Options{Root: root, Now: testNow, HorizonDays: 21})
+	w53 := find(t, led, KindRuleEvidence, "2026-W53")
+	if w53.Count != 3 || w53.EarliestID != "ra" || w53.Ends != "2026-12-31" {
+		t.Fatalf("2026-W53: %+v", w53)
+	}
+	w1 := find(t, led, KindRuleEvidence, "2027-W01")
+	if w1.Count != 1 || w1.EarliestID != "rd" {
+		t.Fatalf("2027-W01: %+v", w1)
+	}
+}
+
+func TestMixedStateGroup(t *testing.T) {
+	root := rulesRoot(t,
+		"2026-12-30T00:00:00Z", // 2026-W53, due-soon at horizon 18
+		"2027-01-02T00:00:00Z", // 2026-W53, ok at horizon 18
+		"2026-12-11T00:00:00Z", // 2026-W50, expired
+		"2026-12-13T23:00:00Z", // 2026-W50, due-soon
+	)
+	led := Build(Options{Root: root, Now: testNow, HorizonDays: 18})
+	if g := find(t, led, KindRuleEvidence, "2026-W53"); g.State != StateDueSoon || g.Count != 2 {
+		t.Fatalf("W53: %+v", g)
+	}
+	if g := find(t, led, KindRuleEvidence, "2026-W50"); g.State != StateExpired || g.Count != 2 || g.EarliestID != "rc" {
+		t.Fatalf("W50: %+v", g)
+	}
+	// Records keep their own state in the summary even inside a group.
+	if got := led.Summary.ByState[StateOK]; got != 1 {
+		t.Fatalf("ok records %d in %+v", got, led.Summary)
+	}
+	if got := led.Summary.ByState[StateDueSoon]; got != 2 {
+		t.Fatalf("due-soon records %d in %+v", got, led.Summary)
+	}
+	if got := led.Summary.ByState[StateExpired]; got != 1 {
+		t.Fatalf("expired records %d in %+v", got, led.Summary)
+	}
+	if led.Summary.ByKind[KindRuleEvidence] != 4 || led.Summary.Records < 4 {
+		t.Fatalf("summary %+v", led.Summary)
+	}
+}
+
+func TestAttestationWindowLongerThanMaxIsUnreadable(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "cli", "internal", "cncfcheck", "data")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	doc := `{"entries":[],"lineAttestations":[
+	 {"component":"pkg:github/example/long","line":"1.0","factFamily":"f","evidence":{"reviewedAt":"2026-12-01T00:00:00Z","validUntil":"2027-06-01T00:00:00Z"}},
+	 {"component":"pkg:github/example/backwards","line":"1.0","factFamily":"f","evidence":{"reviewedAt":"2026-12-01T00:00:00Z","validUntil":"2026-11-30T00:00:00Z"}}]}`
+	if err := os.WriteFile(filepath.Join(dir, "rules.json"), []byte(doc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	led := Build(Options{Root: root, Now: testNow, HorizonDays: 21})
+	for _, id := range []string{"pkg:github/example/long 1.0 f", "pkg:github/example/backwards 1.0 f"} {
+		if got := find(t, led, KindLineAttestation, id); got.State != StateUnreadable {
+			t.Fatalf("%s: %+v", id, got)
+		}
+	}
 }

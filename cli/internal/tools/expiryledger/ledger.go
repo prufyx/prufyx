@@ -67,10 +67,13 @@ type Item struct {
 	EarliestID string `json:"earliestId,omitempty"`
 }
 
-// Summary counts items per kind and per state (map keys are sorted by the
-// JSON encoder, so the bytes are stable).
+// Summary counts rows (table lines) and records (rules, attestations, keys,
+// tokens; a week group of 40 rules is 1 row and 40 records). ByKind and
+// ByState count records, each by its own state. Map keys are sorted by the
+// JSON encoder, so the bytes are stable.
 type Summary struct {
-	Items   int            `json:"items"`
+	Rows    int            `json:"rows"`
+	Records int            `json:"records"`
 	ByKind  map[string]int `json:"byKind"`
 	ByState map[string]int `json:"byState"`
 }
@@ -111,12 +114,14 @@ func Build(opts Options) Ledger {
 	b.approvalKeys(root)
 	b.tufRoot(root)
 	for _, role := range []string{"timestamp", "snapshot", "targets"} {
+		b.count(KindTUFRole, StateNotReadable)
 		b.items = append(b.items, Item{
 			Kind: KindTUFRole, ID: role,
 			Source: "published feed metadata (" + role + " expires), generated at publish time",
 			State:  StateNotReadable,
 		})
 	}
+	b.count(KindPolicyBundle, StateNotYetBuilt)
 	b.items = append(b.items, Item{
 		Kind: KindPolicyBundle, ID: "policy-bundle",
 		Source: "signed policy bundle (not built yet)", State: StateNotYetBuilt,
@@ -131,11 +136,7 @@ func Build(opts Options) Ledger {
 		RunAt:       now.Format(time.RFC3339),
 		HorizonDays: opts.HorizonDays,
 		Items:       items,
-		Summary:     Summary{Items: len(items), ByKind: map[string]int{}, ByState: map[string]int{}},
-	}
-	for _, it := range items {
-		led.Summary.ByKind[it.Kind]++
-		led.Summary.ByState[it.State]++
+		Summary:     Summary{Rows: len(items), Records: b.records, ByKind: b.recKind, ByState: b.recState},
 	}
 	return led
 }
@@ -154,13 +155,29 @@ type builder struct {
 	horizon int
 	items   []Item
 	groups  map[string]*group
+
+	records  int
+	recKind  map[string]int
+	recState map[string]int
+}
+
+// count records one record of a kind in a state.
+func (b *builder) count(kind, state string) {
+	if b.recKind == nil {
+		b.recKind, b.recState = map[string]int{}, map[string]int{}
+	}
+	b.records++
+	b.recKind[kind]++
+	b.recState[state]++
 }
 
 func (b *builder) unreadable(kind, id, source string) {
+	b.count(kind, StateUnreadable)
 	b.items = append(b.items, Item{Kind: kind, ID: id, Source: source, State: StateUnreadable})
 }
 
 func (b *builder) noEnd(kind, id, source string) {
+	b.count(kind, StateNoEndDate)
 	b.items = append(b.items, Item{Kind: kind, ID: id, Source: source, State: StateNoEndDate})
 }
 
@@ -187,6 +204,7 @@ func dayStart(t time.Time) time.Time {
 func (b *builder) single(kind, id, source string, end time.Time) {
 	days, state := b.classify(end)
 	d := days
+	b.count(kind, state)
 	b.items = append(b.items, Item{
 		Kind: kind, ID: id, Ends: end.UTC().Format("2006-01-02"), DaysLeft: &d,
 		Source: source, State: state, Count: 1,
@@ -210,6 +228,11 @@ func (b *builder) grouped(kind, source, id string, end time.Time, forcedExpired 
 		b.groups[key] = g
 	}
 	g.count++
+	_, own := b.classify(end)
+	if forcedExpired {
+		own = StateExpired
+	}
+	b.count(kind, own)
 	if g.count == 1 || end.Before(g.earliest) || (end.Equal(g.earliest) && id < g.earliestID) {
 		g.earliest = end
 		g.earliestID = id
@@ -386,7 +409,17 @@ func (b *builder) lineAttestations(raw json.RawMessage, rel string) {
 			b.unreadable(KindLineAttestation, id, src)
 			continue
 		}
-		if _, err := constraintengine.ParseUTC(att.Evidence.ReviewedAt); err != nil {
+		reviewed, err := constraintengine.ParseUTC(att.Evidence.ReviewedAt)
+		if err != nil {
+			b.unreadable(KindLineAttestation, id, src)
+			continue
+		}
+		// A window the line attestation rules refuse (end not after the
+		// review, or longer than MaxWindow) is a record the engine would not
+		// accept: list it as unreadable. A review dated after the run clock
+		// (clock_before_review) is not flagged in v1; its end date is listed
+		// as read.
+		if !end.After(reviewed) || end.Sub(reviewed) > lineattest.MaxWindow {
 			b.unreadable(KindLineAttestation, id, src)
 			continue
 		}
@@ -432,6 +465,8 @@ func (b *builder) evidenceList(raw json.RawMessage, rel, field, kind string) {
 	}
 }
 
+// parseRFC3339 reads the caller-given times (--now, --token), which may carry
+// an offset. Times read from files use the strict UTC parser of the engine.
 func parseRFC3339(s string) (time.Time, error) {
 	t, err := time.Parse(time.RFC3339, s)
 	if err != nil {
@@ -478,7 +513,7 @@ func (b *builder) approvalKeys(root string) {
 			b.unreadable(KindApprovalKey, key.KeyID, src)
 			continue
 		}
-		end, err := parseRFC3339(s)
+		end, err := constraintengine.ParseUTC(s)
 		if err != nil {
 			b.unreadable(KindApprovalKey, key.KeyID, src)
 			continue
@@ -512,7 +547,7 @@ func (b *builder) tufRoot(root string) {
 		b.unreadable(KindTUFRoot, "root", src)
 		return
 	}
-	end, err := parseRFC3339(s)
+	end, err := constraintengine.ParseUTC(s)
 	if err != nil {
 		b.unreadable(KindTUFRoot, "root", src)
 		return

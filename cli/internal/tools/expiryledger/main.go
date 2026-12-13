@@ -121,7 +121,7 @@ func writeAtomic(path string, data []byte) error {
 }
 
 func writeTable(w io.Writer, led Ledger) {
-	fmt.Fprintf(w, "%-20s %-48s %-10s %8s %-26s %5s  %s\n", "KIND", "ID", "ENDS", "DAYSLEFT", "STATE", "COUNT", "SOURCE")
+	fmt.Fprintf(w, "%-20s %-56s %-10s %8s %-26s %5s  %s\n", "KIND", "ID", "ENDS", "DAYSLEFT", "STATE", "COUNT", "SOURCE")
 	for _, it := range led.Items {
 		days := "-"
 		if it.DaysLeft != nil {
@@ -135,13 +135,13 @@ func writeTable(w io.Writer, led Ledger) {
 		if it.Count > 0 {
 			count = fmt.Sprint(it.Count)
 		}
-		id := it.ID
+		id := fmt.Sprintf("%q", it.ID)
 		if it.EarliestID != "" {
-			id += " first=" + it.EarliestID
+			id += fmt.Sprintf(" first=%q", it.EarliestID)
 		}
-		fmt.Fprintf(w, "%-20s %-48s %-10s %8s %-26s %5s  %s\n", it.Kind, id, ends, days, it.State, count, it.Source)
+		fmt.Fprintf(w, "%-20s %-56s %-10s %8s %-26s %5s  %s\n", it.Kind, id, ends, days, it.State, count, it.Source)
 	}
-	fmt.Fprintf(w, "run %s horizon %dd items %d | %s | %s\n", led.RunAt, led.HorizonDays, led.Summary.Items,
+	fmt.Fprintf(w, "run %s horizon %dd rows %d records %d | %s | %s\n", led.RunAt, led.HorizonDays, led.Summary.Rows, led.Summary.Records,
 		counts(led.Summary.ByKind), counts(led.Summary.ByState))
 }
 
