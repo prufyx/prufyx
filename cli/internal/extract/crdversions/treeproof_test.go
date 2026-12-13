@@ -478,7 +478,7 @@ func TestTreeProofClearsByLocation(t *testing.T) {
 		}
 	})
 
-	t.Run("kustomization link under another default-excluded directory does not block", func(t *testing.T) {
+	t.Run("kustomization link under another default-excluded directory still blocked by guard", func(t *testing.T) {
 		from, to := both(map[string]string{
 			"test/data/" + fixtureCRD:           crd("Gamma", "v1"),
 			"other/testdata/kustomization.yaml": "../base/kustomization.yaml",
@@ -488,11 +488,11 @@ func TestTreeProofClearsByLocation(t *testing.T) {
 			derive: true,
 			links:  map[string]bool{"other/testdata/kustomization.yaml": true},
 		}.run(t, from, to)
-		if !attestable(proof) || !proof.To.Scan.Clean() {
-			t.Fatalf("kustomization link under other/testdata/ must not block: %+v", proof.To.Scan.TreeVerdicts)
+		if attestable(proof) || proof.To.Scan.Clean() {
+			t.Fatal("kustomization link under another default-excluded dir must still be refused by the install-surface guard")
 		}
 		v := verdictOf(proof, "test")
-		if v == nil || v.Verdict != TreeCleared || v.Reason != TreeReasonProven {
+		if v == nil || v.Verdict != TreeUnknown || v.Reason != TreeReasonSurfaceReference || v.By != "other/testdata/kustomization.yaml" {
 			t.Fatalf("verdict %+v", v)
 		}
 	})
