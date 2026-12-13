@@ -38,7 +38,7 @@ const (
 	// IDPrefix is followed by the project slug: one extractor id per
 	// project, since a run reads one repository.
 	IDPrefix = "crd.version-removal."
-	Version  = "2.18.0"
+	Version  = "2.19.0"
 	// SourceDir is this package's directory under the module's internal/.
 	SourceDir = "extract/crdversions"
 )
@@ -1008,6 +1008,24 @@ type Completeness struct {
 	Hop        string   `json:"hop"`
 	Attestable bool     `json:"attestable"`
 	Reasons    []string `json:"reasons"`
+	// ExcludedChanges records sealed excluded files whose bytes differed
+	// between releases of the pair and that were accepted because what each
+	// file hides (its class, reason and external references) did not change;
+	// absent when none changed or when the file was refused.
+	ExcludedChanges []ExcludedChange `json:"excludedChanges,omitempty"`
+}
+
+// ExcludedChange records one accepted byte change of a sealed excluded file
+// between two releases of a pair, with both digests so a reader can inspect
+// both versions of the file.
+type ExcludedChange struct {
+	Path       string `json:"path"`
+	FromTag    string `json:"fromTag"`
+	FromSHA256 string `json:"fromSha256"`
+	ToTag      string `json:"toTag"`
+	ToSHA256   string `json:"toSha256"`
+	Class      string `json:"class"`
+	Reason     string `json:"reason"`
 }
 
 // tagState is everything read at one release.
@@ -1248,7 +1266,11 @@ func (x *Extractor) Extract(ctx context.Context, r extract.PinnedReader, pair ex
 	proof.Completeness = completeness(x.target.Component, fromLine, toLine, fromTags, toTags, lines, proof.DefinitionsRemoved, proof.UnlistedRemovals)
 	proof.Completeness.refuseLosses(listedLosses(fromTags, toTags, proof.DefinitionsRemoved, removals))
 	proof.Completeness.refuseLosses(unlistedLosses(fromTags, toTags, removals))
-	proof.Completeness.refuseLosses(hiddenLosses(fromTags, toTags))
+	losses, excludedChanges := hiddenLosses(fromTags, toTags)
+	proof.Completeness.refuseLosses(losses)
+	if len(excludedChanges) > 0 {
+		proof.Completeness.ExcludedChanges = excludedChanges
+	}
 	res := extract.Extraction{Candidates: out, Proof: proof}
 	att, why := x.attestation(pair, fromLine, toLine, fa, ta, out, proof.Completeness, states)
 	if len(suppressed) > 0 {

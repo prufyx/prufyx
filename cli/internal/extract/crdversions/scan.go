@@ -252,9 +252,23 @@ type ScanRecord struct {
 	// nested are the files, outside reviewed exclusions and cleared trees,
 	// that hold a definition beside the ones read from them; sealed maps each
 	// excluded path with content that is not read as definitions to the
-	// identity of its bytes. Both are for unlisted.go and not serialised.
+	// identity of its bytes and, when its hidden surface is bounded, to what
+	// made the scan seal it. Both are for unlisted.go and not serialised.
 	nested []string
-	sealed map[string]string
+	sealed map[string]sealedFile
+}
+
+// sealedFile is what ScanRecord.sealed records for one excluded path with
+// content that is not read as definitions (not serialised). comparable is true
+// only when the decoded file proves it holds no CustomResourceDefinition and
+// no other manifest reference besides refs, so hiddenLosses may compare
+// (class, reason, refs) across releases instead of bytes.
+type sealedFile struct {
+	id         string
+	comparable bool
+	class      string
+	reason     string
+	refs       []string
 }
 
 // CopyRecord is one file of class copy: why the scan took it for a copy.
@@ -395,10 +409,12 @@ type Finding struct {
 	defined []CRD
 	// nested: the file holds a definition beside the ones read from it.
 	// tracked: every definition of the file is in ScanRecord.carried. oid
-	// identifies content the scan has no digest of. All for ScanRecord.sealed
-	// and not serialised.
+	// identifies content the scan has no digest of. externalRefs holds the
+	// complete, sorted external references when the decoded bytes prove the
+	// file hides nothing else. All for ScanRecord.sealed and not serialised.
 	nested, tracked bool
 	oid             string
+	externalRefs    []string
 }
 
 // blocks reports whether a finding keeps the scan from being clean.
@@ -544,6 +560,11 @@ type blobInfo struct {
 	// chartDeps are the dependencies of the bytes read as a Helm
 	// Chart.yaml that come from another repository.
 	chartDeps []string
+	// sealedKustRefs and sealedChartRefs hold the complete, sorted external
+	// references when the decoded single-document bytes prove the file hides
+	// nothing besides those external references (nil when not comparable).
+	sealedKustRefs  []string
+	sealedChartRefs []string
 	// template is the result of reading the bytes with their template
 	// directives removed (nil when the bytes hold no template syntax or no
 	// kind name).
@@ -936,12 +957,17 @@ func (s *ScanRecord) hide(f scanFile, id string) {
 	s.nested = append(s.nested, f.path)
 }
 
-// seal records the identity of excluded content that is not read.
+// seal records the byte identity of excluded content that is not read (not
+// comparable across byte changes).
 func (s *ScanRecord) seal(p, id string) {
+	s.sealFile(p, sealedFile{id: id})
+}
+
+func (s *ScanRecord) sealFile(p string, sf sealedFile) {
 	if s.sealed == nil {
-		s.sealed = map[string]string{}
+		s.sealed = map[string]sealedFile{}
 	}
-	s.sealed[p] = id
+	s.sealed[p] = sf
 }
 
 // sealExcluded seals every finding that exclusion or a cleared tree keeps
@@ -961,7 +987,14 @@ func (s *ScanRecord) sealExcluded() {
 		if id == "" {
 			id = f.oid
 		}
-		s.seal(f.Path, id)
+		sf := sealedFile{id: id}
+		if f.Class == ClassExcluded && f.Reason == ReasonExternalSource && !f.nested && f.SHA256 != "" && len(f.externalRefs) > 0 {
+			sf.comparable = true
+			sf.class = f.Class
+			sf.reason = f.Reason
+			sf.refs = f.externalRefs
+		}
+		s.sealFile(f.Path, sf)
 	}
 	s.nested = slices.DeleteFunc(s.nested, func(p string) bool { return excluded[p] })
 }
@@ -1115,6 +1148,10 @@ func summarize(kind int, data []byte) *blobInfo {
 		if obj, ok := values[0].(map[string]any); ok {
 			info.kust = readKustomization(obj)
 			info.chartDeps = externalChartDeps(obj)
+			if len(crds) == 0 && info.kinds == 0 && !info.embedded && !info.quoted && !bytes.Contains(data, []byte(templateMarker)) && definitionInside(values[0]) == "" {
+				info.sealedKustRefs = comparableKustomizationRefs(obj, info.kust)
+				info.sealedChartRefs = comparableChartRefs(obj)
+			}
 		}
 		if len(crds) == 0 && info.kinds > 0 {
 			info.configProblem = transformerConfig(values[0])
@@ -2067,6 +2104,207 @@ func externalChartDeps(obj map[string]any) []string {
 	return out
 }
 
+// comparableKustomizationKeys are the top-level keys a kustomization sealed
+// for external sources may hold when its hidden surface is compared across
+// releases. Any key that can inject local or generated manifests, CRD files,
+// Helm charts or plugins fails closed.
+var comparableKustomizationKeys = map[string]bool{
+	"apiVersion":        true,
+	"kind":              true,
+	"metadata":          true,
+	"resources":         true,
+	"bases":             true,
+	"components":        true,
+	"patches":           true,
+	"patchesJson6902":   true,
+	"replacements":      true,
+	"namespace":         true,
+	"namePrefix":        true,
+	"nameSuffix":        true,
+	"commonLabels":      true,
+	"commonAnnotations": true,
+	"labels":            true,
+	"images":            true,
+	"replicas":          true,
+	"sortOptions":       true,
+}
+
+// comparableKustomizationRefs returns the complete, sorted external references
+// of a decoded single-document kustomization when it holds no local resource,
+// component or base, no CRD patch, no open selector or untargeted patch, and
+// no key outside comparableKustomizationKeys; nil otherwise.
+func comparableKustomizationRefs(obj map[string]any, k *kustomization) []string {
+	if k == nil || len(k.remote) == 0 || len(k.local) > 0 || len(k.configs) > 0 || k.configBad != "" ||
+		k.crdTargets > 0 || len(k.patchPaths) > 0 || k.inline > 0 || k.inlineBad != "" || k.problem != "" || k.open != "" {
+		return nil
+	}
+	for key := range obj {
+		if !comparableKustomizationKeys[key] {
+			return nil
+		}
+	}
+	if raw, ok := obj["apiVersion"]; ok {
+		av, ok := raw.(string)
+		if !ok || strings.HasPrefix(av, crdAPIGroupPrefix) {
+			return nil
+		}
+	}
+	if raw, ok := obj["kind"]; ok {
+		kind, ok := raw.(string)
+		if !ok || (kind != "" && kind != "Kustomization") {
+			return nil
+		}
+	}
+	var refs []string
+	for _, field := range []string{"resources", "bases", "components"} {
+		raw, present := obj[field]
+		if !present {
+			continue
+		}
+		items, ok := raw.([]any)
+		if !ok {
+			return nil
+		}
+		for _, it := range items {
+			s, ok := it.(string)
+			if !ok || !remoteSource(s) {
+				return nil
+			}
+			refs = append(refs, "kustomize:"+field+":"+s)
+		}
+	}
+	if len(refs) == 0 {
+		return nil
+	}
+	for _, field := range []string{"patches", "patchesJson6902"} {
+		raw, present := obj[field]
+		if !present {
+			continue
+		}
+		items, ok := raw.([]any)
+		if !ok {
+			return nil
+		}
+		for _, it := range items {
+			entry, ok := it.(map[string]any)
+			if !ok {
+				return nil
+			}
+			for pk := range entry {
+				if pk != "target" && pk != "patch" && pk != "options" {
+					return nil
+				}
+			}
+			target, ok := entry["target"].(map[string]any)
+			if !ok {
+				return nil
+			}
+			kind, _ := target["kind"].(string)
+			if !literalOtherKind(kind) {
+				return nil
+			}
+		}
+	}
+	sort.Strings(refs)
+	return refs
+}
+
+var comparableChartDepKeys = map[string]bool{
+	"name":       true,
+	"version":    true,
+	"repository": true,
+	"condition":  true,
+	"tags":       true,
+	"enabled":    true,
+	"alias":      true,
+}
+
+// comparableChartRefs returns the complete, sorted external dependency
+// references of a decoded single-document Chart.yaml when every dependency
+// names a remote repository and uses only known dependency fields; nil
+// otherwise.
+func comparableChartRefs(obj map[string]any) []string {
+	av, ok := obj["apiVersion"].(string)
+	if !ok || av == "" || strings.HasPrefix(av, crdAPIGroupPrefix) {
+		return nil
+	}
+	if raw, present := obj["kind"]; present {
+		kind, ok := raw.(string)
+		if !ok || (kind != "" && kind != "application" && kind != "library") {
+			return nil
+		}
+	}
+	deps, ok := obj["dependencies"].([]any)
+	if !ok || len(deps) == 0 {
+		return nil
+	}
+	refs := make([]string, 0, len(deps))
+	for _, d := range deps {
+		m, ok := d.(map[string]any)
+		if !ok {
+			return nil
+		}
+		for key := range m {
+			if !comparableChartDepKeys[key] {
+				return nil
+			}
+		}
+		repo, ok := m["repository"].(string)
+		if !ok || !remoteSource(repo) {
+			return nil
+		}
+		name, ok := m["name"].(string)
+		if !ok || name == "" {
+			return nil
+		}
+		ver, ok := m["version"].(string)
+		if !ok {
+			return nil
+		}
+		parts := []string{"name=" + name, "version=" + ver, "repository=" + repo}
+		if raw, has := m["alias"]; has {
+			s, ok := raw.(string)
+			if !ok {
+				return nil
+			}
+			parts = append(parts, "alias="+s)
+		}
+		if raw, has := m["condition"]; has {
+			s, ok := raw.(string)
+			if !ok {
+				return nil
+			}
+			parts = append(parts, "condition="+s)
+		}
+		if raw, has := m["enabled"]; has {
+			b, ok := raw.(bool)
+			if !ok {
+				return nil
+			}
+			parts = append(parts, fmt.Sprintf("enabled=%t", b))
+		}
+		if raw, has := m["tags"]; has {
+			items, ok := raw.([]any)
+			if !ok {
+				return nil
+			}
+			tags := make([]string, 0, len(items))
+			for _, it := range items {
+				s, ok := it.(string)
+				if !ok {
+					return nil
+				}
+				tags = append(tags, s)
+			}
+			sort.Strings(tags)
+			parts = append(parts, "tags="+strings.Join(tags, ","))
+		}
+		refs = append(refs, "chart:"+strings.Join(parts, "\x00"))
+	}
+	sort.Strings(refs)
+	return refs
+}
+
 func isKustomizationName(base string) bool {
 	return base == "kustomization.yaml" || base == "kustomization.yml" || base == "Kustomization"
 }
@@ -2291,6 +2529,11 @@ func (x *Extractor) classifyFile(r extract.PinnedReader, repo extract.RepoRef, c
 	case info.unread != "":
 		return fd, false, nil
 	case len(external) > 0:
+		if isChart {
+			fd.externalRefs = info.sealedChartRefs
+		} else {
+			fd.externalRefs = info.sealedKustRefs
+		}
 		if len(external) > maxExternalSources {
 			external = append(external[:maxExternalSources:maxExternalSources], fmt.Sprintf("and %d more", len(external)-maxExternalSources))
 		}
