@@ -391,7 +391,7 @@ func descriptorSet() []descriptor {
 // descriptorsWith is the descriptor set of every project but Kubernetes plus
 // the given Kubernetes descriptors.
 func descriptorsWith(kubernetes []descriptor) []descriptor {
-	result := make([]descriptor, 0, 215)
+	result := make([]descriptor, 0, 214)
 	alertPairs := []struct{ from, id string }{
 		{"2.55.1", "prometheus.alertmanager-api-v1-removed.3-1"},
 		{"3.9.1", "prometheus.alertmanager-api-v1.target-config.3-9-1-to-3-14-0"},
@@ -490,7 +490,6 @@ func descriptorsWith(kubernetes []descriptor) []descriptor {
 		{"2.11.2", "harbor.installer-with-chartmuseum-flag-removed.2-11-to-2-15"},
 		{"2.12.4", "harbor.installer-with-chartmuseum-flag-removed.2-12-to-2-15"},
 		{"2.13.5", "harbor.installer-with-chartmuseum-flag-removed.2-13-to-2-15"},
-		{"2.14.4", "harbor.installer-with-chartmuseum-flag-removed.2-14-to-2-15"},
 	}
 	for _, pair := range harborChartMuseumPairs {
 		result = append(result, descriptor{family: FamilyCNCF, project: "harbor", component: "pkg:github/goharbor/harbor", ruleID: pair.id, from: pair.from, to: "2.15.2", command: exactPair(harborNativeBase, pair.from, "2.15.2"), limit: "One caller-declared complete literal make/install.sh argv only; the installer is never executed, and wrapper, environment, response-file, chart, and database state are unassessed."})
@@ -915,7 +914,7 @@ func discover(cncf []cncfcheck.RuleIdentity, community []projectcheck.RuleIdenti
 		knownProjects[item.Project] = true
 		known[identityKey(FamilyCommunity, item.Project, item.Component, item.RuleID, item.From, item.To)] = true
 	}
-	if want := 186 + len(kubernetes); len(descriptors) != want {
+	if want := 185 + len(kubernetes); len(descriptors) != want {
 		return Result{}, fmt.Errorf("%w: descriptor count=%d", ErrIntegrity, len(descriptors))
 	}
 	for key := range descriptors {

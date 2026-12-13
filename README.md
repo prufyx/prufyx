@@ -329,7 +329,7 @@ generated sentence above counts the community projects that hold CRD knowledge.
 ## Coverage
 
 <!-- coverage:begin -->
-Generated on 2026-12-13 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-12 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-13T02:11:42Z, the time of the newest line attestation or rule review, which is later than the date clock above.
+Generated on 2026-12-13 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-12 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-13T03:10:39Z, the time of the newest line attestation or rule review, which is later than the date clock above.
 
 | Executable rules | Count |
 | --- | --- |
@@ -383,7 +383,7 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 49 of 79 in t
 | fluentd | release-line fleet | 5 | 0 | 0 | 3 | 1 | 1 | NOT_DECIDED_FOR_THIS_PAIR |
 | flux | release-line fleet | 5 | 0 | 0 | 2 | 0 | 3 | NOT_DECIDED_FOR_THIS_PAIR |
 | grafana | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
-| harbor | release-line fleet | 5 | 4 | 0 | 1 | 0 | 0 | - |
+| harbor | release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
 | helm | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NOT_DECIDED_FOR_THIS_PAIR |
 | in-toto | release-line fleet | 5 | 0 | 0 | 0 | 4 | 1 | NOT_DECIDED_FOR_THIS_PAIR |
 | ingress-nginx | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |

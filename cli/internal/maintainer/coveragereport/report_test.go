@@ -200,6 +200,9 @@ func TestEmbeddedPackBaseline(t *testing.T) {
 			// in force at the evaluation time as well, move thirteen pairs from
 			// G to B; three of them count in C3.
 			want.B, want.G, want.C3 = want.B+13, want.G-13, want.C3+3
+			// The Harbor 2.14 to 2.15 installer rule, widened to the whole lines
+			// and in force at that time, moves one pair from S to B.
+			want.B, want.S = want.B+1, want.S-1
 			if now.Before(newest) {
 				now = newest
 			}

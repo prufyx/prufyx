@@ -8274,7 +8274,7 @@
     },
     {
       "project": "harbor",
-      "description": "Harbor 2.15.2 target installer rejects docker-compose installer --with-chartmuseum. This checks only one complete caller-selected literal installer argv.",
+      "description": "Harbor 2.15 target installer rejects docker-compose installer --with-chartmuseum. This checks only one complete caller-selected literal installer argv. Whole-line: make/install.sh is byte-identical (sha256 e9cb425aa63b) at every 2.14 release (v2.14.0 to v2.14.6) and every 2.15 release (v2.15.0 to v2.15.5), and does not parse the option. This is a target check that does not say when the option was removed, so the range carries no release boundary.",
       "requiredFacts": [
         {
           "side": "proposed",
@@ -8290,8 +8290,8 @@
         "operator": "forbid_predicate_value",
         "subject": {
           "component": "pkg:github/goharbor/harbor",
-          "from": "2.14.4",
-          "to": "2.15.2"
+          "from": "2.14.6",
+          "to": "2.15.5"
         },
         "condition": {
           "side": "proposed",
@@ -8302,21 +8302,29 @@
         "appliesWhen": [],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-02-10T12:00:00Z",
+          "reviewedAt": "2026-12-13T03:10:39Z",
+          "validUntil": "2027-03-12T12:00:00Z",
           "sources": [
             {
-              "id": "harbor-v2-15-installer-guidance",
-              "url": "https://github.com/goharbor/harbor/blob/080b0220574cc853ae1e2946ce7a5610ba855757/make/install.sh",
-              "revision": "080b0220574cc853ae1e2946ce7a5610ba855757",
+              "id": "harbor-v2-14-6-installer-parser",
+              "url": "https://github.com/goharbor/harbor/blob/f435c95078d017ec48cd185e393a47d1ba4c6e65/make/install.sh",
+              "revision": "f435c95078d017ec48cd185e393a47d1ba4c6e65",
+              "contentDigest": "sha256:e9cb425aa63b9c3d8e60ac2398222d8b055d4984b6f249cf3420bd00e50e8110",
+              "startLine": 24,
+              "endLine": 35
+            },
+            {
+              "id": "harbor-v2-15-5-installer-guidance",
+              "url": "https://github.com/goharbor/harbor/blob/8c17ef6ede52bf95c8b98c530d5d50cb315a134d/make/install.sh",
+              "revision": "8c17ef6ede52bf95c8b98c530d5d50cb315a134d",
               "contentDigest": "sha256:e9cb425aa63b9c3d8e60ac2398222d8b055d4984b6f249cf3420bd00e50e8110",
               "startLine": 10,
               "endLine": 13
             },
             {
-              "id": "harbor-v2-15-installer-parser",
-              "url": "https://github.com/goharbor/harbor/blob/080b0220574cc853ae1e2946ce7a5610ba855757/make/install.sh",
-              "revision": "080b0220574cc853ae1e2946ce7a5610ba855757",
+              "id": "harbor-v2-15-5-installer-parser",
+              "url": "https://github.com/goharbor/harbor/blob/8c17ef6ede52bf95c8b98c530d5d50cb315a134d/make/install.sh",
+              "revision": "8c17ef6ede52bf95c8b98c530d5d50cb315a134d",
               "contentDigest": "sha256:e9cb425aa63b9c3d8e60ac2398222d8b055d4984b6f249cf3420bd00e50e8110",
               "startLine": 24,
               "endLine": 35
@@ -8324,7 +8332,39 @@
           ]
         },
         "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
-        "nextAction": "Remove --with-chartmuseum from the selected Harbor installer argv for this exact target pair. This does not execute the installer or assess chart, database, or runtime migration."
+        "nextAction": "Remove --with-chartmuseum from the selected Harbor installer argv for the 2.15 line. This does not execute the installer or assess chart, database, or runtime migration.",
+        "range": {
+          "bounds": [
+            {
+              "basis": "UPGRADE_FROM_SERIES",
+              "bound": "from.gte",
+              "sourceId": "harbor-v2-14-6-installer-parser"
+            },
+            {
+              "basis": "UPGRADE_FROM_SERIES",
+              "bound": "from.lt",
+              "sourceId": "harbor-v2-14-6-installer-parser"
+            },
+            {
+              "basis": "TARGET_SERIES",
+              "bound": "to.gte",
+              "sourceId": "harbor-v2-15-5-installer-parser"
+            },
+            {
+              "basis": "TARGET_SERIES",
+              "bound": "to.lt",
+              "sourceId": "harbor-v2-15-5-installer-parser"
+            }
+          ],
+          "from": {
+            "gte": "2.14.0",
+            "lt": "2.15.0"
+          },
+          "to": {
+            "gte": "2.15.0",
+            "lt": "2.16.0"
+          }
+        }
       }
     },
     {
