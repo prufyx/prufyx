@@ -4,7 +4,6 @@ package extractcli
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/prufyx/prufyx/cli/internal/extract"
 	"github.com/prufyx/prufyx/cli/internal/extract/chartrun"
+	"github.com/prufyx/prufyx/cli/internal/lineattest"
 )
 
 const coveredExtractor = "k8s.feature-gate-removal"
@@ -421,8 +421,8 @@ func TestCoveredMalformedDuplicateStaysAHardStop(t *testing.T) {
 	}
 }
 
-// A chart extractor and an extractor that attests lines get no covered twin:
-// the guard leaves their packs alone, so the id collision stays a hard stop.
+// A chart extractor gets no covered twin: the guard leaves its packs alone, so
+// the id collision stays a hard stop. An attesting extractor gets the guard.
 func TestCoveredLeavesChartAndAttestingExtractorsAlone(t *testing.T) {
 	rules, ids := baseRules(t)
 	pack := writePack(t, "p.json", twinOf(rules[ids[0]], "active", "reviewed", "", false))
@@ -442,8 +442,15 @@ func TestCoveredLeavesChartAndAttestingExtractorsAlone(t *testing.T) {
 		}
 		twins, published, done, err := withoutCovered(ex, []string{pack}, []string{pack})
 		done()
-		if err != nil || twins != nil || len(published) != 1 || published[0] != pack {
-			t.Errorf("%s: twins %v published %v err %v", id, twins, published, err)
+		if isChart {
+			if err != nil || twins != nil || len(published) != 1 || published[0] != pack {
+				t.Errorf("%s: twins %v published %v err %v", id, twins, published, err)
+			}
+			continue
+		}
+		// An extractor that only attests lines gets the guard like any other.
+		if err != nil || len(twins) != 1 {
+			t.Errorf("%s: twins %v err %v", id, twins, err)
 		}
 	}
 	if chart == 0 || attest == 0 {
@@ -593,9 +600,8 @@ func runAttester(pack []string, dir string) (int, string, string) {
 	return runWithPacks(pack, "run", "--extractor", attesterExtractor, "--fixture", attesterFixture, "--out", dir, "--derived-at", "2026-10-04T00:00:00Z")
 }
 
-// For an extractor that attests lines, only a withdrawn twin opens the guard.
-// In this fixture the line attestation lists both rules, so a skipped rule
-// would be attested: every case below is a hard stop at the CLI.
+// For an extractor that attests lines a twin that does not cover the candidate
+// is still a hard stop at the CLI, as for any other extractor.
 func TestCoveredAttesterHardStops(t *testing.T) {
 	rules, ids := attesterRules(t)
 	id := ids[0]
@@ -604,14 +610,14 @@ func TestCoveredAttesterHardStops(t *testing.T) {
 		twin map[string]any
 		want string
 	}{
-		{"equivalent withdrawn twin named by an attestation",
-			twinOf(rules[id], "withdrawn", "mechanical", "other.ext", false), "never attested"},
 		{"non-equivalent withdrawn twin",
 			twinOf(rules[id], "withdrawn", "mechanical", "other.ext", true), "does not cover"},
 		{"withdrawn twin with another condition value",
 			twinOf(mutated(t, rules[id], func(r map[string]any) { r["extraCondition"] = "other" }), "withdrawn", "mechanical", "other.ext", false), "does not cover"},
-		{"reviewed twin",
-			twinOf(rules[id], "active", "reviewed", "", false), "rule-id-collision"},
+		{"reviewed twin with a different key",
+			twinOf(rules[id], "active", "reviewed", "", true), "does not cover"},
+		{"active mechanical twin of another extractor",
+			twinOf(rules[id], "active", "mechanical", "other.ext", false), "rule-id-collision"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "out")
@@ -626,81 +632,167 @@ func TestCoveredAttesterHardStops(t *testing.T) {
 	}
 }
 
-// An attester run in which no attestation names the skipped rule skips an
-// equivalent withdrawn twin: the note is ALREADY_WITHDRAWN, the rule leaves the
-// candidates, vectors and its pair, and the other attestations stay. (No
-// shipped fixture has such a rule, so the attestation list is edited after the
-// derivation, which is the only thing that differs from a real run.)
-func TestCoveredAttesterSkipsWhenNoAttestationNamesTheRule(t *testing.T) {
+func verifyAttester(pack []string, dir string) (int, string, string) {
+	return runWithPacks(pack, "verify", "--extractor", attesterExtractor, "--fixture", attesterFixture, "--out", dir)
+}
+
+// attestedIDs reads the rule ids the run's attestations list.
+func attestedIDs(t *testing.T, dir string) (lists [][]string, raw []byte) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(dir, "attestations.json"))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		t.Fatal(err)
+	}
+	var atts []struct {
+		RuleIDs []string `json:"ruleIds"`
+	}
+	if err := json.Unmarshal(raw, &atts); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range atts {
+		lists = append(lists, a.RuleIDs)
+	}
+	return lists, raw
+}
+
+// A line with one skipped and one live rule attests only the live one, the run
+// skips the withdrawn or reviewed twin, and verify re-derives it identically.
+func TestCoveredAttesterSkipsOneRuleAndAttestsTheLiveOne(t *testing.T) {
 	rules, ids := attesterRules(t)
-	id := ids[0]
-	spec := Catalog()[attesterExtractor]
-	repo, err := extract.ParseRepo(spec.Repo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	src := extract.FixtureReader{Root: attesterFixture}
-	derive := func() *Derivation {
-		d, err := Derive(context.Background(), spec.New(1), src, src, extract.Options{Repo: repo, DerivedAt: time.Date(2026, 10, 4, 0, 0, 0, 0, time.UTC), Lease: 90 * 24 * time.Hour})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return d
-	}
-	twinPack := writePack(t, "p.json", twinOf(rules[id], "withdrawn", "mechanical", "other.ext", false))
-	twins, err := twinsIn([]string{twinPack})
-	if err != nil || twins[id].code != AlreadyWithdrawn {
-		t.Fatalf("twins %v err %v", twins, err)
-	}
-	// As derived, the attestation names the rule: refused, nothing changed.
-	d := derive()
-	if _, err := applyCovered(d, twins); err == nil || !strings.Contains(err.Error(), "rule-id-collision") || !strings.Contains(err.Error(), "never attested") {
-		t.Fatalf("attested rule was not refused: %v", err)
-	}
-	// With the rule not named by any attestation it is skipped.
-	d = derive()
-	for i := range d.Output.Attestations {
-		var keep []string
-		for _, r := range d.Output.Attestations[i].RuleIDs {
-			if r != id {
-				keep = append(keep, r)
+	for _, tc := range []struct {
+		name, state, basis, ext, code string
+	}{
+		{"withdrawn", "withdrawn", "mechanical", "other.ext", AlreadyWithdrawn},
+		{"reviewed", "active", "reviewed", "", CoveredByReviewed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			skipped, live := ids[0], ids[1]
+			packs := []string{writePack(t, "p.json", twinOf(rules[skipped], tc.state, tc.basis, tc.ext, false))}
+			dir := filepath.Join(t.TempDir(), "out")
+			code, out, errs := runAttester(packs, dir)
+			if code != 0 || !strings.Contains(out, "skipped "+skipped) || !strings.Contains(out, tc.code) {
+				t.Fatalf("run: %d %s %s", code, out, errs)
 			}
-		}
-		d.Output.Attestations[i].RuleIDs = keep
-	}
-	notes, err := applyCovered(d, twins)
-	if err != nil || len(notes) != 1 || notes[0].RuleID != id || notes[0].Code != AlreadyWithdrawn {
-		t.Fatalf("notes %v err %v", notes, err)
-	}
-	files, err := d.Files()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := files[FileCovered]; !ok {
-		t.Fatal("covered.json missing")
-	}
-	if bytes.Contains(files["candidates.json"], []byte(`"`+id+`"`)) || bytes.Contains(files["vectors.json"], []byte(id)) || bytes.Contains(files["attestations.json"], []byte(id)) {
-		t.Fatal("the skipped rule is still in the run files")
+			lists, raw := attestedIDs(t, dir)
+			if len(lists) == 0 || bytes.Contains(raw, []byte(skipped)) {
+				t.Fatalf("attestations name the skipped rule or are gone: %s", raw)
+			}
+			named := false
+			for _, l := range lists {
+				for _, id := range l {
+					named = named || id == live
+				}
+			}
+			if !named {
+				t.Fatalf("the live rule is not attested: %s", raw)
+			}
+			var notes struct {
+				Notes []CoveredNote `json:"notes"`
+			}
+			readJSON(t, filepath.Join(dir, FileCovered), &notes)
+			if len(notes.Notes) != 1 || notes.Notes[0].RuleID != skipped || notes.Notes[0].Code != tc.code {
+				t.Fatalf("notes %+v", notes.Notes)
+			}
+			if code, out, errs := verifyAttester(packs, dir); code != 0 || !strings.Contains(out, "byte-identical") {
+				t.Fatalf("verify: %d %s %s", code, out, errs)
+			}
+			// A tampered attestation and a tampered covered note are reported.
+			att := filepath.Join(dir, "attestations.json")
+			if err := os.WriteFile(att, bytes.Replace(raw, []byte(live), []byte(skipped), 1), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if code, out, _ := verifyAttester(packs, dir); code != 1 || !strings.Contains(out, "DIFFERS attestations.json") {
+				t.Fatalf("tampered attestation: %d %s", code, out)
+			}
+			if err := os.WriteFile(att, raw, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			cov := filepath.Join(dir, FileCovered)
+			covRaw, _ := os.ReadFile(cov)
+			other := CoveredByReviewed
+			if tc.code == CoveredByReviewed {
+				other = AlreadyWithdrawn
+			}
+			if err := os.WriteFile(cov, bytes.Replace(covRaw, []byte(tc.code), []byte(other), 1), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if code, out, _ := verifyAttester(packs, dir); code != 1 || !strings.Contains(out, "DIFFERS covered.json") {
+				t.Fatalf("tampered note: %d %s", code, out)
+			}
+		})
 	}
 }
 
-// withoutCovered opens an attesting extractor to withdrawn twins only.
-func TestCoveredAttesterOpensOnlyWithdrawnTwins(t *testing.T) {
+// A line whose every rule is skipped emits no attestation for it and the run
+// does not stop; its pair is recorded as not attested.
+func TestCoveredAttesterLineWithOnlySkippedRulesIsNotAttested(t *testing.T) {
 	rules, ids := attesterRules(t)
-	spec := Catalog()[attesterExtractor]
-	for _, tc := range []struct {
-		state, basis string
-		wantTwin     bool
-	}{
-		{"withdrawn", "mechanical", true},
-		{"active", "reviewed", false},
-	} {
-		pack := writePack(t, "p.json", twinOf(rules[ids[0]], tc.state, tc.basis, "", false))
-		twins, published, done, err := withoutCovered(spec.New(1), []string{pack}, []string{pack})
-		done()
-		if err != nil || (len(twins) == 1) != tc.wantTwin || (!tc.wantTwin && (twins != nil || published[0] != pack)) {
-			t.Errorf("%s: twins %v published %v err %v", tc.state, twins, published, err)
+	packs := []string{writePack(t, "p.json",
+		twinOf(rules[ids[0]], "withdrawn", "mechanical", "other.ext", false),
+		twinOf(rules[ids[1]], "active", "reviewed", "", false))}
+	dir := filepath.Join(t.TempDir(), "out")
+	code, out, errs := runAttester(packs, dir)
+	if code != 0 || !strings.Contains(out, "0 rules") {
+		t.Fatalf("run: %d %s %s", code, out, errs)
+	}
+	lists, raw := attestedIDs(t, dir)
+	for _, l := range lists {
+		if len(l) > 0 {
+			t.Fatalf("an attestation still lists rules: %s", raw)
 		}
+	}
+	var man struct {
+		Totals struct {
+			Attestations int `json:"attestations"`
+		} `json:"totals"`
+		Pairs []struct {
+			Attestation *struct {
+				Status   string   `json:"status"`
+				Families []string `json:"families"`
+			} `json:"attestation"`
+		} `json:"pairs"`
+	}
+	readJSON(t, filepath.Join(dir, "manifest.json"), &man)
+	if man.Totals.Attestations != len(lists) {
+		t.Fatalf("totals %d attestations, file holds %d", man.Totals.Attestations, len(lists))
+	}
+	notAttested := 0
+	for _, p := range man.Pairs {
+		if p.Attestation != nil && p.Attestation.Status == "not-attested" && len(p.Attestation.Families) == 0 {
+			notAttested++
+		}
+	}
+	if notAttested == 0 {
+		t.Fatalf("no pair is recorded as not attested: %+v", man.Pairs)
+	}
+	if code, out, errs := verifyAttester(packs, dir); code != 0 || !strings.Contains(out, "byte-identical") {
+		t.Fatalf("verify: %d %s %s", code, out, errs)
+	}
+}
+
+// The invariant: an attestation that names a skipped id is a hard error.
+func TestCoveredRefusesAnAttestationThatNamesASkippedRule(t *testing.T) {
+	covered := map[string]publishedTwin{"r.skipped": {code: AlreadyWithdrawn}}
+	bad := []lineattest.LineAttestation{{Component: "c", Line: "1.0", FactFamily: "f", RuleIDs: []string{"r.live", "r.skipped"}}}
+	if err := refuseAttestedSkips(bad, covered); err == nil || !strings.Contains(err.Error(), "rule-id-collision") {
+		t.Fatalf("not refused: %v", err)
+	}
+	kept, dropped := dropCoveredFromAttestations(bad, covered)
+	if err := refuseAttestedSkips(kept, covered); err != nil || len(kept) != 1 || len(kept[0].RuleIDs) != 1 || kept[0].RuleIDs[0] != "r.live" || len(dropped) != 0 {
+		t.Fatalf("kept %+v dropped %v err %v", kept, dropped, err)
+	}
+	only := []lineattest.LineAttestation{{Component: "c", Line: "1.0", FactFamily: "f", RuleIDs: []string{"r.skipped"}}}
+	kept, dropped = dropCoveredFromAttestations(only, covered)
+	if len(kept) != 0 || !dropped[[2]string{"1.0", "f"}] {
+		t.Fatalf("kept %+v dropped %v", kept, dropped)
+	}
+	// An attestation that was already empty (a quiet line) stays.
+	quiet := []lineattest.LineAttestation{{Component: "c", Line: "1.1", FactFamily: "f", RuleIDs: []string{}}}
+	if kept, _ := dropCoveredFromAttestations(quiet, covered); len(kept) != 1 {
+		t.Fatalf("a quiet line attestation was dropped: %+v", kept)
 	}
 }
 

@@ -40,14 +40,18 @@ another extractor, an id held more than once, a chart extractor, and an
 extractor that holds drafts all keep the `rule-id-collision` refusal (exit 2,
 nothing written).
 
-An extractor that attests lines is opened only for a withdrawn twin that is
-equivalent to the candidate (it covers it both ways, as above); a reviewed twin
-and every other case stay refused for it. The line attestations are built from
-the full candidate list before the guard runs, so a skipped rule must not
-appear in any attestation's `ruleIds`: when one does, the run is refused with
-`rule-id-collision` (a skipped rule is never attested) and nothing is written.
-Attestations that do not name a skipped rule are unchanged, and `extract verify`
-re-derives with the same guard.
+An extractor that attests lines gets the same guard (same coverage tests, same
+refusals). A line attestation never names a skipped rule: the line
+attestations are built from the full candidate list, and the pass that skips a
+rule also drops its id from every attestation's `ruleIds`, so a line attests
+only the rules it still answers for. An attestation whose rules were all
+skipped is not emitted (an empty list would claim a quiet line while a
+published rule exists); its pair is recorded as `not-attested` for that
+family, and the manifest's attestation total follows. An attestation that was
+already empty is left as it is. As a final check, an attestation that still
+names a skipped id refuses the run with `rule-id-collision`, nothing written.
+`extract verify` re-derives with the same pass and reports a changed
+attestation or covered note.
 
 ## `extract apply`
 
