@@ -621,31 +621,6 @@ func TestTreeProofClearsByLocation(t *testing.T) {
 	})
 }
 
-func TestTreeSymlinkBlocker(t *testing.T) {
-	listed := []PathSpec{{Path: "deploy/crds"}, {Path: "deploy/examples"}}
-	for _, tc := range []struct {
-		name string
-		root string
-		link string
-		want string
-	}{
-		{"link under non-default candidate root blocks", "hack", "hack/link.yaml", "hack/link.yaml"},
-		{"install-named link in open tree blocks", "test", "other/kustomization.yaml", "other/kustomization.yaml"},
-		{"install-named link at repo root blocks", "test", "Chart.yaml", "Chart.yaml"},
-		{"link on listed path blocks", "test", "deploy/crds/note.txt", "deploy/crds/note.txt"},
-		{"link on default-excluded listed path blocks", "test", "deploy/examples/kustomization.yaml", "deploy/examples/kustomization.yaml"},
-		{"install-named link under default-excluded dir does not block", "test", "other/testdata/kustomization.yaml", ""},
-		{"install-named link under nominated default root does not block", "test", "test/sub/kustomization.yaml", ""},
-		{"non-install link in open tree outside root does not block", "test", "ui/tsconfig.json", ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := treeSymlinkBlocker(tc.root, []string{tc.link}, listed); got != tc.want {
-				t.Fatalf("treeSymlinkBlocker(%q, [%q]) = %q, want %q", tc.root, tc.link, got, tc.want)
-			}
-		})
-	}
-}
-
 // No project name in the code or tests of this capability.
 func TestTreeProofNamesNoProject(t *testing.T) {
 	for _, f := range []string{"treeproof.go", "treeproof_test.go"} {

@@ -10,10 +10,13 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/extract"
 )
 
-// TestArgoCDTreeProofFixture runs the real argo-cd target with derived trees
-// over pinned v3.5.0 and v3.6.0 manifests, the verbatim external Chart.yaml
-// and kustomization.yaml files under default-excluded directories, and the
-// install-named symbolic link under test/.
+// TestArgoCDTreeProofFixture runs the argo-cd target with derived trees over a
+// subset fixture of v3.5.0 and v3.6.0 carrying only the listed CRD files,
+// manifests/crds/kustomization.yaml, the nine external files under
+// default-excluded directories and the install-named symbolic link under
+// test/ (no Makefile, script, document or build file). It proves the tree
+// proof on that subset; attestation of the real project is shown by a run on
+// its mirror.
 func TestArgoCDTreeProofFixture(t *testing.T) {
 	const (
 		argoCDFixtureRoot = "testdata/argo-cd"
@@ -45,10 +48,10 @@ func TestArgoCDTreeProofFixture(t *testing.T) {
 		t.Fatalf("pair status %+v", p)
 	}
 	if !proof.Completeness.Attestable || len(proof.Completeness.Reasons) != 0 {
-		t.Fatalf("argo-cd 3.5 -> 3.6 must be attestable: %+v", proof.Completeness)
+		t.Fatalf("argo-cd fixture subset 3.5 -> 3.6 must be attestable: %+v", proof.Completeness)
 	}
 	if p.Attestation == nil || p.Attestation.Status != extract.PairAttested {
-		t.Fatalf("argo-cd 3.6 attestation %+v", p.Attestation)
+		t.Fatalf("argo-cd fixture subset 3.6 attestation %+v", p.Attestation)
 	}
 	if len(out.Attestations) != 1 || out.Attestations[0].Line != "3.6" || out.Attestations[0].Component != "pkg:github/argoproj/argo-cd" {
 		t.Fatalf("attestations %+v", out.Attestations)

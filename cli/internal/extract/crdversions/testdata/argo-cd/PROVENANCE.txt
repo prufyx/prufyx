@@ -34,6 +34,8 @@ do not.
 
 manifests/crds/kustomization.yaml and all nine external files under
 default-excluded directories are kept verbatim from upstream at both commits.
+The ninth external file, reposerver/repository/testdata/oci-dependencies/Chart.yaml,
+has no apiVersion and so yields no finding (eight findings are recorded).
 
 Licence: Apache-2.0, Copyright The Argo Authors; see
 LICENSES/Source-Argo-CD-Apache-2.0.txt and THIRD-PARTY.md.

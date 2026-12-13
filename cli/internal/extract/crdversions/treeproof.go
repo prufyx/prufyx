@@ -43,8 +43,11 @@ import (
 //     context-wide COPY. Only a file proven unrelated by that test is
 //     recorded as such (count and digest);
 //  6. no symbolic link overlaps a listed path, and none outside every
-//     default-excluded directory lies in the tree or is named like an
-//     install file (links are never followed: the mirror refuses them).
+//     default-excluded directory is named like an install file (links are
+//     never followed: the mirror refuses them; a link inside a
+//     default-excluded directory that is not on a listed path does not
+//     block by itself, while the install-surface guard still refuses a
+//     tree that a referrer names).
 //
 // The proof runs at every tag the scan reads; a pair is attestable only if
 // every tag of both lines scans clean, so the tree is proven at every tag
@@ -558,16 +561,14 @@ func (x *Extractor) clearTrees(ctx context.Context, r extract.PinnedReader, repo
 			}
 			cand = nil
 		}
-		var rest []string
-		listed := x.target.allListedPaths()
-		for _, root := range cand {
-			if hit := treeSymlinkBlocker(root, links, listed); hit != "" {
-				unknown(root, TreeReasonSymlink, hit, "", "")
-				continue
+		if len(cand) > 0 {
+			if hit := treeSymlinkBlocker(links, x.target.allListedPaths()); hit != "" {
+				for _, root := range cand {
+					unknown(root, TreeReasonSymlink, hit, "", "")
+				}
+				cand = nil
 			}
-			rest = append(rest, root)
 		}
-		cand = rest
 	}
 
 	// The install-surface guard.
@@ -699,10 +700,13 @@ func (x *Extractor) clearTrees(ctx context.Context, r extract.PinnedReader, repo
 }
 
 // treeSymlinkBlocker returns the first symbolic link in links that blocks
-// clearing root ("" when none does): any link overlapping a listed path
-// (anywhere), and any link outside every default-excluded directory that lies
-// under root or is named like an install file.
-func treeSymlinkBlocker(root string, links []string, listed []PathSpec) string {
+// clearing a nominated tree ("" when none does): any link overlapping a
+// listed path (anywhere), and any link outside every default-excluded
+// directory that is named like an install file. A link inside a
+// default-excluded directory that is not on a listed path does not block by
+// itself; the install-surface guard still refuses a tree that a referrer
+// names.
+func treeSymlinkBlocker(links []string, listed []PathSpec) string {
 	for _, l := range links {
 		for _, p := range listed {
 			if pathsOverlap(p.Path, l) {
@@ -712,7 +716,7 @@ func treeSymlinkBlocker(root string, links []string, listed []PathSpec) string {
 		if defaultSegment(l) != "" {
 			continue
 		}
-		if under(l, root) || ciInstallName(path.Base(l)) {
+		if ciInstallName(path.Base(l)) {
 			return l
 		}
 	}

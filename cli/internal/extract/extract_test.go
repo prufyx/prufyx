@@ -251,7 +251,10 @@ func TestFixtureReaderLinks(t *testing.T) {
 		{"nested under link", `{"x":"a","x/y":"b"}`},
 		{"parent traversal", `{"../escape":"a"}`},
 		{"absolute path", `{"/abs":"a"}`},
+		{"backslash in path", `{"a\\b":"target"}`},
+		{"trailing slash in path", `{"sub/":"target"}`},
 		{"empty target", `{"bad":""}`},
+		{"nul byte in target", `{"bad":"a\u0000b"}`},
 		{"null document", `null`},
 		{"trailing data", `{"ok":"target"} {}`},
 	} {
@@ -264,6 +267,22 @@ func TestFixtureReaderLinks(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("links file is not a regular file", func(t *testing.T) {
+		badRoot := t.TempDir()
+		writeTree(t, badRoot, map[string]string{}, map[string]map[string]string{testCommit: files})
+		target := filepath.Join(badRoot, "real-links.json")
+		if err := os.WriteFile(target, []byte(`{"ok":"target"}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		lp := filepath.Join(badRoot, filepath.FromSlash(testRepo), "commits", testCommit+".links.json")
+		if err := os.Symlink(target, lp); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := (FixtureReader{Root: badRoot}).List(repo, testCommit, ""); err == nil {
+			t.Fatal("List accepted non-regular links file")
+		}
+	})
 }
 
 func TestRecorderLogsAndReusesByObjectID(t *testing.T) {
