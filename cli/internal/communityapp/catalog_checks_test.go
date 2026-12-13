@@ -102,7 +102,6 @@ func TestCatalogChecksPublicRouteReportsExactNativeBindings(t *testing.T) {
 		{"envoy", "1.35.13", "1.39.1", "envoy.xds-v2-unsupported-at-1-39-1-from-1-35-13"},
 		{"envoy", "1.36.10", "1.39.1", "envoy.xds-v2-unsupported-at-1-39-1-from-1-36-10"},
 		{"envoy", "1.37.6", "1.39.1", "envoy.xds-v2-unsupported-at-1-39-1-from-1-37-6"},
-		{"envoy", "1.38.4", "1.39.1", "envoy.xds-v2-unsupported-at-1-39-1-from-1-38-4"},
 		{"mariadb-operator", "26.3.0", "26.6.0", "mariadb-operator.upgrade-26-6.requires-dataplane-prerequisite"},
 	}
 	for _, tc := range tests {
@@ -202,7 +201,6 @@ func TestCatalogNativeBindingsPopulatePublicRun(t *testing.T) {
 		{"envoy", "1.35.13", "1.39.1", "envoy.xds-v2-unsupported-at-1-39-1-from-1-35-13", "envoy", ExitBlocked},
 		{"envoy", "1.36.10", "1.39.1", "envoy.xds-v2-unsupported-at-1-39-1-from-1-36-10", "envoy", ExitBlocked},
 		{"envoy", "1.37.6", "1.39.1", "envoy.xds-v2-unsupported-at-1-39-1-from-1-37-6", "envoy", ExitBlocked},
-		{"envoy", "1.38.4", "1.39.1", "envoy.xds-v2-unsupported-at-1-39-1-from-1-38-4", "envoy", ExitBlocked},
 		{"mariadb-operator", "26.3.0", "26.6.0", "mariadb-operator.upgrade-26-6.requires-dataplane-prerequisite", "mariadb", ExitOK},
 	}
 	for _, tc := range tests {
@@ -333,7 +331,7 @@ func TestCatalogNativeBindingsRejectWrongPairAndCrossMode(t *testing.T) {
 		t.Fatalf("wrong alert pair=(%d,%q,%q)", code, stdout, stderr)
 	}
 	bootstrap := writeCNCFFile(t, "envoy-cross-mode.json", []byte(`{"dynamic_resources":{"ads_config":{"api_type":"GRPC","transport_api_version":"V2"}}}`), 0o600)
-	code, stdout, stderr = runCNCFCLI(t, "check", "cncf", "--project", "envoy", "--envoy-bootstrap", bootstrap, "--input", bootstrap, "--envoy-bootstrap-selected", "--from", "1.38.4", "--to", "1.39.1", "--now", "2026-09-13T12:00:00Z", "--format", "json")
+	code, stdout, stderr = runCNCFCLI(t, "check", "cncf", "--project", "envoy", "--envoy-bootstrap", bootstrap, "--input", bootstrap, "--envoy-bootstrap-selected", "--from", "1.37.6", "--to", "1.39.1", "--now", "2026-09-13T12:00:00Z", "--format", "json")
 	if code != ExitUsage || stdout != "" || !strings.Contains(stderr, "invalid native CNCF resource check arguments") {
 		t.Fatalf("cross mode=(%d,%q,%q)", code, stdout, stderr)
 	}
@@ -341,9 +339,9 @@ func TestCatalogNativeBindingsRejectWrongPairAndCrossMode(t *testing.T) {
 
 func TestCatalogGenericCommandUsesCanonicalInputPair(t *testing.T) {
 	t.Parallel()
-	raw := []byte(`{"schema":"prufyx.io/operator-declared-constraint-input/v1alpha1","authority":"OPERATOR_DECLARED_MINIMIZED","current":{"components":[{"component":"pkg:github/envoyproxy/envoy","version":"1.38.4","facts":[]}]},"proposed":{"components":[{"component":"pkg:github/envoyproxy/envoy","version":"1.39.1","facts":[{"id":"component.envoy.xds_api_major","state":"declared","enumValue":"v2"}]}]}}`)
+	raw := []byte(`{"schema":"prufyx.io/operator-declared-constraint-input/v1alpha1","authority":"OPERATOR_DECLARED_MINIMIZED","current":{"components":[{"component":"pkg:github/envoyproxy/envoy","version":"1.38.9","facts":[]}]},"proposed":{"components":[{"component":"pkg:github/envoyproxy/envoy","version":"1.39.6","facts":[{"id":"component.envoy.xds_api_major","state":"declared","enumValue":"v2"}]}]}}`)
 	path := writeCNCFFile(t, "generic-envoy.json", raw, 0o600)
-	tc := catalogRouteCase{"envoy", "1.38.4", "1.39.1", "envoy.xds-v2-unsupported-at-1-39-1-from-1-38-4", "", ExitBlocked}
+	tc := catalogRouteCase{"envoy", "1.38.9", "1.39.6", "envoy.xds-v2-unsupported-at-1-39-1-from-1-38-4", "", ExitBlocked}
 	item := catalogCheck(t, tc)
 	command := substituteCatalogRoute(t, item.GenericDeclarationRoute.Command, path)
 	code, stdout, stderr := runCNCFCLI(t, append(command, "--format", "json")...)

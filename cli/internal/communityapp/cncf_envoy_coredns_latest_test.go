@@ -39,7 +39,7 @@ func TestEnvoyLatestGenericInputAllExactOrigins(t *testing.T) {
 			})
 		}
 	}
-	for _, pair := range [][2]string{{"1.38.3", "1.39.1"}, {"1.38.4", "1.39.0"}} {
+	for _, pair := range [][2]string{{"1.37.99", "1.39.1"}, {"1.38.4", "1.38.9"}} {
 		raw := input(pair[0], pair[1], "v2")
 		path := writeCNCFFile(t, "envoy-wrong-pair.json", raw, 0o600)
 		code, output, stderr := runCNCFCLI(t, "check", "cncf", "--project", "envoy", "--input", path, "--input-digest", cncfDigest(raw), "--now", "2026-09-12T09:01:00Z", "--format", "json")

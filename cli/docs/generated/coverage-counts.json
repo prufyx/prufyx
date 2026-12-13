@@ -2,12 +2,12 @@
   "schema": "prufyx.io/coverage-readme-counts/v2",
   "report": {
     "schema": "prufyx.io/coverage-report/v1",
-    "now": "2026-12-11T15:02:49Z",
+    "now": "2026-12-13T05:00:00Z",
     "window": 6,
     "pack": {
       "revision": "cncf-2026-09-13.8",
       "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:cd2dcd7cb24cd8f8e41772f165cbe16ef690006e2c344ce251fbda0970480813"
+      "digest": "sha256:c415702015aa34a1cf4ca7e490729c3d0c6ecf97926c824c2390418974be8a7f"
     },
     "lines": {
       "capturedOn": "2026-10-31",
@@ -19,7 +19,7 @@
       "entries": 9,
       "clockOn": "2026-11-10"
     },
-    "clockAttestedAt": "2026-12-11T15:02:49Z",
+    "clockAttestedAt": "2026-12-13T05:00:00Z",
     "packProjectsCovered": 71,
     "crdVersionProjects": 87,
     "crdPublishedProjects": 40,
@@ -27,32 +27,32 @@
       "projects": 79,
       "pairs": 395,
       "a": 63,
-      "b": 16,
-      "s": 37,
+      "b": 17,
+      "s": 36,
       "g": 279,
       "listedChangelog": 18,
       "c1": 60,
       "c3": 16,
       "c5": 9,
-      "vcPairs": 0.2,
-      "vcMean": 0.2,
-      "sPairs": 0.0937,
+      "vcPairs": 0.2025,
+      "vcMean": 0.2025,
+      "sPairs": 0.0911,
       "rulesInWindow": 157
     },
     "priorityProjects": {
       "projects": 30,
       "pairs": 150,
       "a": 16,
-      "b": 13,
-      "s": 19,
+      "b": 14,
+      "s": 18,
       "g": 102,
       "listedChangelog": 9,
       "c1": 27,
       "c3": 6,
       "c5": 2,
-      "vcPairs": 0.1933,
-      "vcMean": 0.1933,
-      "sPairs": 0.1267,
+      "vcPairs": 0.2,
+      "vcMean": 0.2,
+      "sPairs": 0.12,
       "rulesInWindow": 112
     },
     "communityCatalog": {
@@ -84,7 +84,7 @@
       {
         "family": "other",
         "a": 0,
-        "b": 14
+        "b": 15
       }
     ],
     "projects": [
@@ -1764,7 +1764,10 @@
           {
             "from": "1.38",
             "to": "1.39",
-            "status": "S",
+            "status": "B",
+            "families": [
+              "other"
+            ],
             "cells": {
               "cli.flags": "open",
               "config.keys": "open",
@@ -1796,10 +1799,10 @@
           }
         ],
         "a": 0,
-        "b": 4,
-        "s": 1,
+        "b": 5,
+        "s": 0,
         "g": 0,
-        "vc": 0.8,
+        "vc": 1,
         "vcA": 0,
         "covered": true,
         "validRules": 10,
@@ -6240,9 +6243,9 @@
         "project": "envoy",
         "group": "fleet",
         "pairs": 5,
-        "ab": 4,
+        "ab": 5,
         "k8s": 0,
-        "s": 1,
+        "s": 0,
         "l": 0,
         "g": 0
       },
@@ -6984,9 +6987,9 @@
       "projects": 79,
       "pairs": 395,
       "projectsWithAnswer": 49,
-      "ab": 74,
+      "ab": 75,
       "k8s": 5,
-      "s": 37,
+      "s": 36,
       "l": 18,
       "g": 261
     },
@@ -7001,5 +7004,5 @@
       "g": 44
     }
   },
-  "readmeBlockSha256": "9e3bb7cebd8da144b1cd2af72ab06bfab696ff6ee5b3db679a64f53cd741b9bf"
+  "readmeBlockSha256": "f67cb39ce4f24146e43d8cbd24c786c48d4f4c6e43c44320ea77f86a81d1cfcf"
 }
