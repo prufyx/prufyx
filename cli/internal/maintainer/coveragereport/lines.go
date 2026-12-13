@@ -206,8 +206,7 @@ func digestOf(raw []byte) string {
 
 // versionTag is a tag spelling a final release version.
 var (
-	finalTagRE   = regexp.MustCompile(`^v?(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
-	linkerdTagRE = regexp.MustCompile(`^(?:stable|version)-(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
+	finalTagRE = regexp.MustCompile(`^v?(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
 	// cloud-custodian releases are 0.9.N or 0.9.N.M; the line is 9.N.
 	custodianTagRE = regexp.MustCompile(`^v?0\.9\.([1-9][0-9]{0,8}|0)(?:\.(?:0|[1-9][0-9]{0,8}))?$`)
 )
@@ -228,14 +227,91 @@ func LineOfTag(project, tag string) (string, bool) {
 	return lineOfTag(project, schemeOf(project), tag)
 }
 
+// tagSpec is the reviewed tag grammar of a project whose release tags carry a
+// prefix. A tag is read only when it is one of the prefixes followed by an
+// exact X.Y.Z; any other tag of the same repository (another component of a
+// monorepo, a chart, an edge build) adds no line. twoPart lists the prefixes
+// (a subset of prefixes) under which a bare X.Y is also a line: a project
+// opts in by naming the prefix here, and no other project reads X.Y.
+type tagSpec struct {
+	prefixes []string
+	twoPart  []string
+}
+
+// tagSpecs is the reviewed table of such projects, kept beside the other
+// per-project tag spellings of this file.
+var tagSpecs = map[string]tagSpec{
+	// kubernetes/autoscaler is a monorepo: this project is the component
+	// whose tags are cluster-autoscaler-X.Y.Z. The repository has no bare
+	// vX.Y.Z tag, and addon-resizer-, vertical-pod-autoscaler- and chart tags
+	// belong to other components.
+	"cluster-autoscaler": {prefixes: []string{"cluster-autoscaler-"}},
+	// kubeflow/manifests has vX.Y.Z release tags and also bare calendar tags
+	// (26.03.1, 26.10.0) that are not release lines of this project: only the
+	// v-prefixed tags count, other prefixes (gcp/v1.2.1) and bare ones do not.
+	"kubeflow": {prefixes: []string{"v"}},
+	// linkerd2 publishes stable-X.Y.Z (older lines), version-X.Y.Z and, for
+	// 2.15 and later, only the two-part version-X.Y.
+	"linkerd": {prefixes: []string{"stable-", "version-"}, twoPart: []string{"version-"}},
+}
+
+var (
+	dottedFinalRE = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
+	dottedLineRE  = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
+)
+
+// specOf is the prefix grammar that applies to a project: the reviewed table
+// first, then the reviewed crd.version-removal target when it names a prefix
+// other than "" or "v" (a chart or product prefix). A target that names only
+// "" and/or "v" keeps the plain final-tag reading (an optional v), which is
+// what every committed pin was captured with.
+func specOf(project string) (tagSpec, bool) {
+	if s, ok := tagSpecs[project]; ok {
+		return s, true
+	}
+	if t, ok := crdversions.TargetFor(project); ok {
+		for _, p := range t.TagPrefixes {
+			if p != "" && p != "v" {
+				if t.ReleaseScheme != "" {
+					// A prefix and a release scheme together are a malformed
+					// target (the loader refuses it): read nothing rather
+					// than silently drop the scheme.
+					return tagSpec{}, true
+				}
+				return tagSpec{prefixes: append([]string(nil), t.TagPrefixes...)}, true
+			}
+		}
+	}
+	return tagSpec{}, false
+}
+
+// specLine reads a tag under a prefix grammar. version is the full X.Y.Z when
+// the tag has three parts and "" for a two-part line tag.
+func specLine(s tagSpec, tag string) (line, version string, ok bool) {
+	for _, p := range s.prefixes {
+		rest, found := strings.CutPrefix(tag, p)
+		if !found {
+			continue
+		}
+		if m := dottedFinalRE.FindStringSubmatch(rest); m != nil {
+			return m[1] + "." + m[2], rest, true
+		}
+		if slices.Contains(s.twoPart, p) {
+			if m := dottedLineRE.FindStringSubmatch(rest); m != nil {
+				return m[1] + "." + m[2], "", true
+			}
+		}
+	}
+	return "", "", false
+}
+
 func lineOfTag(project, scheme, tag string) (string, bool) {
 	tag = strings.TrimSuffix(strings.TrimPrefix(tag, "refs/tags/"), "^{}")
+	if s, ok := specOf(project); ok {
+		line, _, ok := specLine(s, tag)
+		return line, ok
+	}
 	switch project {
-	case "linkerd":
-		if m := linkerdTagRE.FindStringSubmatch(tag); m != nil {
-			return m[1] + "." + m[2], true
-		}
-		return "", false
 	case "cloud-custodian":
 		if m := custodianTagRE.FindStringSubmatch(tag); m != nil {
 			return "9." + m[1], true
@@ -263,6 +339,10 @@ func releaseOfTag(project, scheme, tag string) (string, bool) {
 		return "", false
 	}
 	tag = strings.TrimSuffix(strings.TrimPrefix(tag, "refs/tags/"), "^{}")
+	if s, ok := specOf(project); ok {
+		_, v, ok := specLine(s, tag)
+		return v, ok && v != ""
+	}
 	if scheme == crdversions.SchemeCalverEdge {
 		v, _, ok := crdversions.CalverEdgeRelease(tag)
 		return v, ok

@@ -94,6 +94,34 @@ func TestMaintainerCLI_CoverageLinesFromTags(t *testing.T) {
 	}
 }
 
+func TestMaintainerCLI_CoverageLinesFromPrefixedTags(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"cluster-autoscaler.tags": "a\trefs/tags/cluster-autoscaler-1.31.1\na\trefs/tags/cluster-autoscaler-1.32.0\na\trefs/tags/addon-resizer-1.8.23\na\trefs/tags/vertical-pod-autoscaler-1.4.1\na\trefs/tags/cluster-autoscaler-chart-9.46.6\n",
+		"linkerd.tags":            "a\trefs/tags/stable-2.14.1\na\trefs/tags/version-2.15\na\trefs/tags/version-2.20\na\trefs/tags/version-2\na\trefs/tags/version-2.x\n",
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := filepath.Join(dir, "lines.json")
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"coverage", "lines-from-tags", "--tags-dir", dir, "--out", out, "--captured-on", "2026-12-11"}, &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := coveragereport.ParseLines(mustRead(t, out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(parsed.Projects["cluster-autoscaler"].Lines, ","); got != "1.31,1.32" {
+		t.Errorf("cluster-autoscaler lines = %q", got)
+	}
+	if got := strings.Join(parsed.Projects["linkerd"].Lines, ","); got != "2.14,2.15,2.20" {
+		t.Errorf("linkerd lines = %q", got)
+	}
+}
+
 func TestMaintainerCLI_CoverageWindow(t *testing.T) {
 	var def, six, all, errOut bytes.Buffer
 	if err := run(coverageArgs(), &def, &errOut); err != nil {
