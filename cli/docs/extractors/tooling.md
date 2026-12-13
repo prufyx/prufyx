@@ -41,17 +41,19 @@ extractor that holds drafts all keep the `rule-id-collision` refusal (exit 2,
 nothing written).
 
 An extractor that attests lines gets the same guard (same coverage tests, same
-refusals). A line attestation never names a skipped rule: the line
-attestations are built from the full candidate list, and the pass that skips a
-rule also drops its id from every attestation's `ruleIds`, so a line attests
-only the rules it still answers for. An attestation whose rules were all
-skipped is not emitted (an empty list would claim a quiet line while a
-published rule exists); its pair is recorded as `not-attested` for that
-family, and the manifest's attestation total follows. An attestation that was
-already empty is left as it is. As a final check, an attestation that still
-names a skipped id refuses the run with `rule-id-collision`, nothing written.
-`extract verify` re-derives with the same pass and reports a changed
-attestation or covered note.
+refusals). A line attestation lists every rule the pack holds for its scope,
+whatever the rule's state, so a skipped twin (a withdrawn rule included) stays
+listed in the `ruleIds` of its line's attestation: only the candidate, its
+vectors and its pair entry are left out, and the attestations and the pair
+attestation records stay as the extractor built them. When every rule of a
+line is skipped the attestation still lists them. As a final check, a pair that
+is attested without an attestation of its line that lists a skipped rule of the
+pair refuses the run with `rule-id-collision`, nothing written. Because such an
+attestation names rules that only the pack holds, `extract apply` of the run
+needs a pack that holds those rules and is refused (exit 2, the pack
+untouched) into a pack that does not: the pack's attestation check requires
+the exact rule set of the scope. `extract verify` re-derives with the same
+pass and reports a changed attestation or covered note.
 
 ## `extract apply`
 
