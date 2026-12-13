@@ -259,12 +259,22 @@ func TestControlPinConflictIsRefusedByCrdAndEvaluate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_, controlCommit, err := claimCommits(claims)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var key pinKey
 	for k := range set.control {
-		key = k
-		break
+		if controlCommit[k] != "" {
+			key = k
+			break
+		}
 	}
-	rel := CRDRelease{Tag: key.Tag, Commit: strings.Repeat("d", 40), Files: []string{key.Path}}
+	if key.Path == "" {
+		t.Fatal("no reviewed control file is named by a control claim")
+	}
+	// at the commit of the control claims, so that only the digest clashes
+	rel := CRDRelease{Tag: key.Tag, Commit: controlCommit[key], Files: []string{key.Path}}
 	extra := extraClaim(t, "conflict.v1", "conflict", rel, gadgetFrom)
 	extra.Evidence = rawObject(map[string]any{"manifestPins": []map[string]string{{"tag": key.Tag, "path": key.Path, "sha256": digestOf([]byte("not the reviewed file"))}}})
 	claims.Claims = append(claims.Claims, extra)
