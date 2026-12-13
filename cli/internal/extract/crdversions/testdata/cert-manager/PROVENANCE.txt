@@ -1,0 +1,29 @@
+cert-manager CustomResourceDefinition manifests (deploy/crds/*.yaml) and the
+excluded kyverno test kustomization (make/config/kyverno/kustomization.yaml),
+fetched from https://github.com/cert-manager/cert-manager at v1.19.0
+(12a3ef97916bf5c1bea55740caab49e93e2b6d54) and v1.20.0
+(0d2f215fe26ca2674758b5dfd780f04ac1dfde92).
+
+Paths at both commits:
+- deploy/crds/acme.cert-manager.io_challenges.yaml
+- deploy/crds/acme.cert-manager.io_orders.yaml
+- deploy/crds/cert-manager.io_certificaterequests.yaml
+- deploy/crds/cert-manager.io_certificates.yaml
+- deploy/crds/cert-manager.io_clusterissuers.yaml
+- deploy/crds/cert-manager.io_issuers.yaml
+- make/config/kyverno/kustomization.yaml
+
+To keep the fixture small, the body of every version's "schema:" key in the
+six deploy/crds/*.yaml files was replaced by a minimal object schema
+(openAPIV3Schema: {type: object}); every other line is unchanged. Line numbers
+and file digests of those six files therefore differ from upstream; served and
+storage flags, version order, names and groups do not.
+
+make/config/kyverno/kustomization.yaml is kept verbatim at both commits, with
+its real difference (the excluded namespace entry "projectcontour" at v1.19.0
+replaced by "kgateway-system" at v1.20.0):
+- v1.19.0 sha256: 8f9e26f843d6e9311f87ffbe1ababf920f7f29b722528cfd3beb39e1f7bfbc74
+- v1.20.0 sha256: 4b3008850c1b4c0da1787dd652d73ba871162858f86f8423e3412d6300b9dc5e
+
+Licence: Apache-2.0, Copyright The cert-manager Authors; see
+LICENSES/Source-cert-manager-Apache-2.0.txt and THIRD-PARTY.md.
