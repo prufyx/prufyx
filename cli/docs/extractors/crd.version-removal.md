@@ -1114,10 +1114,10 @@ finding class, and the cleared finding stays in the scan record as `excluded`
 with the reason `external-source`, sealed for the checks across releases. A
 symbolic link named like an install file now blocks the clearing of a tree only
 when it lies outside every default-excluded directory. A link on a listed path
-still blocks wherever it lies, a link under a candidate root that is not
-default-excluded still blocks, and the count of links still counts every link
-of the tree. An `external` finding in the open tree or under `vendor` and
-`third_party` keeps blocking.
+still blocks wherever it lies, a link that the install-surface guard reads as a
+referrer of a tree still blocks with `install-surface-reference`, and the count
+of links still counts every link of the repository. An `external` finding in the
+open tree or under `vendor` and `third_party` keeps blocking.
 
 ## Changes from version 2.18.0
 
