@@ -64,7 +64,7 @@ file under `templates/`. The other final releases of both lines are read too
 read never withholds the pair, it keeps the pair's rules anchor-only.
 
 The pair is **withheld** (no rule; the manifest says why) when, at either
-anchor, the chart directory or `Chart.yaml` or `values.yaml` is missing;
+anchor, the chart directory, the metadata file or `values.yaml` is missing;
 the metadata file names another chart or declares a chart version other than
 the tag's (after removing one leading `v`; only `X.Y.Z`) that is neither the
 exact non-release sentinel (`0.0.0` or `v0.0.0`, on unmapped targets) nor the
