@@ -6,6 +6,12 @@
       "family": "crd.versions",
       "reason": "The Envoy proxy project defines no Kubernetes custom resource definitions; its API is the xDS and bootstrap proto configuration, covered by other families.",
       "basis": "No CustomResourceDefinition manifest (yaml, yml or json) in a tree read of github.com/envoyproxy/envoy at commit bcc6af461cd552aa93fbdbdfa61dfce731a1aadd (default branch tip, 2026-12-12). Tip only, not read per release line. Envoy Gateway is a separate project and is not covered by this entry."
+    },
+    {
+      "project": "harbor",
+      "family": "crd.versions",
+      "reason": "The Harbor core project defines no Kubernetes custom resource definitions; the operator that does is a separate project.",
+      "basis": "No CustomResourceDefinition manifest (yaml, yml, json or tpl) in a tree read of github.com/goharbor/harbor at tag v2.16.0, commit e69b1bfab9c945cdbddf74d04d19200011108af0. Read at that tag only, not per release line of the window (2.11 to 2.16)."
     }
   ]
 }

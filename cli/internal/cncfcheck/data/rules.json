@@ -8329,6 +8329,101 @@
     },
     {
       "project": "harbor",
+      "description": "Harbor 2.16 target installer rejects docker-compose installer --with-chartmuseum. This checks only one complete caller-selected literal installer argv. Whole-line: make/install.sh is byte-identical (sha256 e9cb425aa63b) at every 2.15 release (v2.15.0 to v2.15.5) and every 2.16 release (v2.16.0), and does not parse the option. This is a target check that does not say when the option was removed, so the range carries no release boundary.",
+      "requiredFacts": [
+        {
+          "side": "proposed",
+          "id": "component.harbor.installer_with_chartmuseum_present",
+          "component": "pkg:github/goharbor/harbor",
+          "type": "bool",
+          "enumTokens": null,
+          "description": "Whether the selected complete Harbor installer argv contains the target-rejected --with-chartmuseum option."
+        }
+      ],
+      "rule": {
+        "id": "harbor.installer-with-chartmuseum-flag-removed.2-15-5-to-2-16-0",
+        "operator": "forbid_predicate_value",
+        "subject": {
+          "component": "pkg:github/goharbor/harbor",
+          "from": "2.15.5",
+          "to": "2.16.0"
+        },
+        "condition": {
+          "side": "proposed",
+          "component": "pkg:github/goharbor/harbor",
+          "factId": "component.harbor.installer_with_chartmuseum_present",
+          "boolValue": true
+        },
+        "appliesWhen": [],
+        "evidence": {
+          "state": "active",
+          "reviewedAt": "2026-12-11T15:02:49Z",
+          "validUntil": "2027-03-10T12:00:00Z",
+          "sources": [
+            {
+              "id": "harbor-v2-15-5-installer-parser",
+              "url": "https://github.com/goharbor/harbor/blob/8c17ef6ede52bf95c8b98c530d5d50cb315a134d/make/install.sh",
+              "revision": "8c17ef6ede52bf95c8b98c530d5d50cb315a134d",
+              "contentDigest": "sha256:e9cb425aa63b9c3d8e60ac2398222d8b055d4984b6f249cf3420bd00e50e8110",
+              "startLine": 24,
+              "endLine": 35
+            },
+            {
+              "id": "harbor-v2-16-0-installer-guidance",
+              "url": "https://github.com/goharbor/harbor/blob/e69b1bfab9c945cdbddf74d04d19200011108af0/make/install.sh",
+              "revision": "e69b1bfab9c945cdbddf74d04d19200011108af0",
+              "contentDigest": "sha256:e9cb425aa63b9c3d8e60ac2398222d8b055d4984b6f249cf3420bd00e50e8110",
+              "startLine": 10,
+              "endLine": 13
+            },
+            {
+              "id": "harbor-v2-16-0-installer-parser",
+              "url": "https://github.com/goharbor/harbor/blob/e69b1bfab9c945cdbddf74d04d19200011108af0/make/install.sh",
+              "revision": "e69b1bfab9c945cdbddf74d04d19200011108af0",
+              "contentDigest": "sha256:e9cb425aa63b9c3d8e60ac2398222d8b055d4984b6f249cf3420bd00e50e8110",
+              "startLine": 24,
+              "endLine": 35
+            }
+          ]
+        },
+        "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+        "nextAction": "Remove --with-chartmuseum from the selected Harbor installer argv for the 2.16 line. This does not execute the installer or assess chart, database, or runtime migration.",
+        "range": {
+          "bounds": [
+            {
+              "basis": "UPGRADE_FROM_SERIES",
+              "bound": "from.gte",
+              "sourceId": "harbor-v2-15-5-installer-parser"
+            },
+            {
+              "basis": "UPGRADE_FROM_SERIES",
+              "bound": "from.lt",
+              "sourceId": "harbor-v2-15-5-installer-parser"
+            },
+            {
+              "basis": "TARGET_SERIES",
+              "bound": "to.gte",
+              "sourceId": "harbor-v2-16-0-installer-parser"
+            },
+            {
+              "basis": "TARGET_SERIES",
+              "bound": "to.lt",
+              "sourceId": "harbor-v2-16-0-installer-parser"
+            }
+          ],
+          "from": {
+            "gte": "2.15.0",
+            "lt": "2.16.0"
+          },
+          "to": {
+            "gte": "2.16.0",
+            "lt": "2.17.0"
+          }
+        }
+      }
+    },
+    {
+      "project": "harbor",
       "description": "Harbor 2.8 removes the docker-compose installer --with-chartmuseum flag; this checks only one complete caller-selected literal installer argv.",
       "requiredFacts": [
         {

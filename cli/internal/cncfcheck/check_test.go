@@ -68,8 +68,8 @@ func TestReviewedTransitionCorpus(t *testing.T) {
 	// other rules.
 	all := reviewedVectors(t)
 	batch := len(crdbatchids.IDs())
-	if len(all) != 271+batch {
-		t.Fatalf("the vector file holds %d vectors, want %d (242 + the 29 mechanical + the %d of the custom-resource batch)", len(all), 271+batch, batch)
+	if len(all) != 272+batch {
+		t.Fatalf("the vector file holds %d vectors, want %d (243 + the 29 mechanical + the %d of the custom-resource batch)", len(all), 272+batch, batch)
 	}
 	extra := 0
 	otherGeneration := map[string]bool{}
@@ -173,10 +173,10 @@ func TestReviewedTransitionCorpus(t *testing.T) {
 			}
 		}
 	}
-	if len(b.pack.Entries) != 242+extra+shippedBatch+len(crdbatchids.Foreign())+crossingRules || len(vectors) != 242+extra+shippedBatch {
+	if len(b.pack.Entries) != 243+extra+shippedBatch+len(crdbatchids.Foreign())+crossingRules || len(vectors) != 243+extra+shippedBatch {
 		t.Fatal("unexpected reviewed rule or vector count")
 	}
-	if caseCount != 1330+4*extra+4*shippedBatch {
+	if caseCount != 1343+4*extra+4*shippedBatch {
 		t.Fatal("unexpected reviewed case count")
 	}
 	for _, vector := range vectors {
