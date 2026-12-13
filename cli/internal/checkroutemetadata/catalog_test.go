@@ -107,7 +107,7 @@ func TestDiscoverCompleteEmbeddedIdentityCatalog(t *testing.T) {
 			relnotes++
 		}
 	}
-	if result.Schema != Schema || len(result.Checks) != 291+kubernetesExtra()+len(crdbatchIDs())+len(crdbatchids.Foreign())+relnotes {
+	if result.Schema != Schema || len(result.Checks) != 294+kubernetesExtra()+len(crdbatchIDs())+len(crdbatchids.Foreign())+relnotes {
 		t.Fatalf("catalog schema/count = %q/%d", result.Schema, len(result.Checks))
 	}
 	if result.Scope.SourceEvidenceFreshness != "NOT_EVALUATED" {
@@ -122,7 +122,7 @@ func TestDiscoverCompleteEmbeddedIdentityCatalog(t *testing.T) {
 			t.Fatalf("community generic route exposed: %#v", item)
 		}
 	}
-	if bound != 211+kubernetesExtra() {
+	if bound != 210+kubernetesExtra() {
 		t.Fatalf("bound native routes = %d", bound)
 	}
 }
