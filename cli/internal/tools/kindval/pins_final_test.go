@@ -73,13 +73,21 @@ func TestBindVoidsEmptyStatesWithoutError(t *testing.T) {
 		}
 	}
 	// A release on its own without files, without an error.
+	// The release is one the claims name on its own (not covered by a pair).
+	solo := CRDRelease{Tag: "v7.0.0", Commit: strings.Repeat("d", 40), Files: []string{"crds/gadgets.yaml"}}
+	soloData, soloClaims := claimsWith(t, extraClaim(t, "solo.v1", "solo", solo, gadgetFrom))
+	soloSet, err := runPinSet(soloData, soloClaims)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims, set = soloClaims, soloSet
 	single := good
-	single.Releases = []CRDReleaseResult{{ID: singleID("fixture", gadgetFrom.Tag), Project: "fixture", Tag: gadgetFrom.Tag}}
+	single.Releases = []CRDReleaseResult{{ID: singleID("solo", solo.Tag), Project: "solo", Tag: solo.Tag}}
 	if r := bound(t, claims, set, single).Releases[0]; !voided(r.Error, r.Reason) {
 		t.Errorf("a release without files was kept: %+v", r)
 	}
 	// An unavailable release is left as it is: it decides nothing by itself.
-	single.Releases = []CRDReleaseResult{{ID: singleID("fixture", gadgetFrom.Tag), Project: "fixture", Tag: gadgetFrom.Tag, Unavailable: "no files"}}
+	single.Releases = []CRDReleaseResult{{ID: singleID("solo", solo.Tag), Project: "solo", Tag: solo.Tag, Unavailable: "no files"}}
 	if r := bound(t, claims, set, single).Releases[0]; r.Error != "" {
 		t.Errorf("an unavailable release was changed: %+v", r)
 	}

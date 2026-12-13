@@ -205,16 +205,22 @@ func TestV2ManifestsAreTheClaimsOwnPinsAndControlsAreApart(t *testing.T) {
 	}
 	// evaluate accepts the reviewed controls' files, listed apart, only with
 	// their reviewed digests.
-	var anyKey pinKey
-	for k := range set.control {
-		anyKey = k
-		break
-	}
-	r := gadgetRun(t, pinnedGadgetBytes(t, true))
 	_, controlCommit, err := claimCommits(claims)
 	if err != nil {
 		t.Fatal(err)
 	}
+	// a reviewed control file that a control claim of the file names
+	var anyKey pinKey
+	for k := range set.control {
+		if controlCommit[k] != "" {
+			anyKey = k
+			break
+		}
+	}
+	if anyKey.Path == "" {
+		t.Fatal("no reviewed control file is named by a control claim")
+	}
+	r := gadgetRun(t, pinnedGadgetBytes(t, true))
 	rec := ManifestRecord{Tag: anyKey.Tag, Commit: controlCommit[anyKey], Path: anyKey.Path, SHA256: set.control[anyKey]}
 	good := &Runs{CRD: []CRDRun{r}}
 	good.CRD[0].ControlManifests = []ManifestRecord{rec}

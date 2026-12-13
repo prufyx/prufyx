@@ -560,6 +560,12 @@ func TestRunPinsAddTheReviewedControls(t *testing.T) {
 	// A claim of the file that pins a control's file to another digest refuses the run.
 	own := pinnedGadgetClaims(true)
 	rel := CRDRelease{Tag: "v6.0.1", Commit: strings.Repeat("e", 40), Files: []string{"client/config/crd/snapshot.storage.k8s.io_volumesnapshotclasses.yaml"}}
+	// at the commit the control claims give the file, so only the digest clashes
+	_, controlCommit, err := claimCommits(Claims{Claims: controls})
+	if err != nil || controlCommit[pinKey{rel.Tag, rel.Files[0]}] == "" {
+		t.Fatalf("control commit: %v", err)
+	}
+	rel.Commit = controlCommit[pinKey{rel.Tag, rel.Files[0]}]
 	clash := Claim{ID: "clash", Kind: KindCRDVersion, Subject: Subject{Project: "fixture", Repo: "github.com/fixture/fixture", Release: &rel, CRD: "gadgets.fixture.example", Group: "fixture.example", Version: "v1", Kind: "Gadget", Served: boolPtr(true), Storage: boolPtr(true)},
 		Evidence: rawObject(map[string]any{"manifestPins": []map[string]string{{"tag": rel.Tag, "path": rel.Files[0], "sha256": digestOf([]byte("not the reviewed file"))}}})}
 	own.Claims = append(own.Claims, clash)

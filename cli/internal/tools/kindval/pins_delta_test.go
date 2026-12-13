@@ -14,7 +14,9 @@ import (
 func extraClaim(t *testing.T, id, project string, rel CRDRelease, digestRel CRDRelease) Claim {
 	t.Helper()
 	r := rel
-	return Claim{ID: id, Kind: KindCRDVersion, Evidence: pinEvidence(fixtureFetcher(false), "github.com/fixture/fixture", digestRel),
+	// the pin of the release's own tag and files, with the bytes served at digestRel's commit
+	pinned := CRDRelease{Tag: rel.Tag, Commit: digestRel.Commit, Files: rel.Files}
+	return Claim{ID: id, Kind: KindCRDVersion, Evidence: pinEvidence(fixtureFetcher(false), "github.com/fixture/fixture", pinned),
 		Subject: Subject{Project: project, Repo: "github.com/fixture/fixture", Release: &r, CRD: "gadgets.fixture.example", Group: "fixture.example", Version: "v1", Kind: "Gadget", Served: boolPtr(true), Storage: boolPtr(true)}}
 }
 
@@ -124,6 +126,17 @@ func TestBindControlManifestsAreAtTheCommitOfTheControlClaims(t *testing.T) {
 	}
 	r := gadgetRun(t, pinnedGadgetBytes(t, true))
 	for key, commit := range controlCommit {
+		if set.control[key] == "" {
+			continue
+		}
+		// Negative: an own claim that names the control's file at another
+		// commit is refused when the pins are read.
+		other := CRDRelease{Tag: key.Tag, Commit: strings.Repeat("9", 40), Files: []string{key.Path}}
+		clash := claims
+		clash.Claims = append(append([]Claim(nil), claims.Claims...), extraClaim(t, "clash.v1", "clash", other, gadgetFrom))
+		if _, _, err := claimCommits(clash); err == nil || !strings.Contains(err.Error(), "two different commits") {
+			t.Fatalf("own and control claims at two commits: %v", err)
+		}
 		rec := ManifestRecord{Tag: key.Tag, Commit: commit, Path: key.Path, SHA256: set.control[key]}
 		ok := r
 		ok.ControlManifests = []ManifestRecord{rec}
