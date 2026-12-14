@@ -14,7 +14,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/maintainer/rangepropose"
 )
 
-const rangeProposeUsage = "range propose: usage: prufyx-maintainer range-propose --rules-repo DIR --rules-commit SHA --repos FILE --out DIR [--gaps FILE]"
+const rangeProposeUsage = "range propose: usage: prufyx-maintainer range-propose --rules-repo DIR --rules-commit SHA --repos FILE|--clone-dir DIR --out DIR [--gaps FILE]"
 
 // runRangePropose writes unreviewed version range proposals for exact-pair
 // rules from local bare clones. It uses no network, takes no key or token and
@@ -26,9 +26,10 @@ func runRangePropose(args []string, stdout io.Writer) error {
 	rulesRepo := flags.String("rules-repo", "", "local repository holding the rule pack")
 	rulesCommit := flags.String("rules-commit", "", "full commit id the rule pack is read from")
 	repos := flags.String("repos", "", "projects file: subject repository, local bare clone and tags per project (JSON)")
+	cloneDir := flags.String("clone-dir", "", "directory of bare clones <owner>/<repo>.git; fills in projects the projects file does not name")
 	out := flags.String("out", "", "new or empty output directory outside any git work tree")
 	gaps := flags.String("gaps", "", "optional file of rule ids that orders the output")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *rulesRepo == "" || *rulesCommit == "" || *repos == "" || *out == "" {
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *rulesRepo == "" || *rulesCommit == "" || (*repos == "" && *cloneDir == "") || *out == "" {
 		return &commandError{code: 2, message: rangeProposeUsage, err: err}
 	}
 	fail := func(err error) error {
@@ -38,13 +39,15 @@ func runRangePropose(args []string, stdout io.Writer) error {
 	if _, err := rangepropose.OutputDir(*out); err != nil {
 		return fail(err)
 	}
-	raw, err := os.ReadFile(*repos)
-	if err != nil {
-		return fail(errors.New("projects file unreadable"))
-	}
-	options := rangepropose.Options{RulesRepo: *rulesRepo, RulesCommit: *rulesCommit, ToolRevision: toolRevision()}
-	if options.Config, err = rangepropose.DecodeConfig(raw); err != nil {
-		return fail(err)
+	options := rangepropose.Options{RulesRepo: *rulesRepo, RulesCommit: *rulesCommit, ToolRevision: toolRevision(), CloneDir: *cloneDir}
+	if *repos != "" {
+		raw, err := os.ReadFile(*repos)
+		if err != nil {
+			return fail(errors.New("projects file unreadable"))
+		}
+		if options.Config, err = rangepropose.DecodeConfig(raw); err != nil {
+			return fail(err)
+		}
 	}
 	if *gaps != "" {
 		raw, err := os.ReadFile(*gaps)

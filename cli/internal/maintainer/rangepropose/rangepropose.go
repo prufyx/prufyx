@@ -122,6 +122,10 @@ type Options struct {
 	// declared line-neutral by a reviewed declaration. Empty: no fact is, so
 	// every conditional rule stays in review.
 	LineNeutralFacts map[string]bool
+	// CloneDir, when set, lets the tool fill in the entry of a project the
+	// projects file does not name (see deriveProjects). Offline: it only reads
+	// clones that are already there.
+	CloneDir string
 }
 
 // Binding ties an output to its inputs.
@@ -141,6 +145,7 @@ type Report struct {
 	// TargetSeries lists rules with counted sources on the to side only and no
 	// other reason for review.
 	TargetSeries []TargetSeries
+	Derived      []DerivedProject
 
 	// AlreadyRanged and NotActive count rules that are not candidates.
 	AlreadyRanged, NotActive int
@@ -287,6 +292,11 @@ func Run(ctx context.Context, o Options) (Report, error) {
 		Proposals: []Proposal{}, NeedsReview: []Review{}, Refused: []Refused{}, TargetSeries: []TargetSeries{},
 	}
 	repos := map[string]openedRepo{}
+	if o.CloneDir != "" {
+		var why map[string]string
+		o.Config, report.Derived, why = deriveProjects(ctx, rules, o.CloneDir, o.Config)
+		o.Config.notDerived = why
+	}
 	// candidates, ranges, proposals and series run in step: series[i] is set
 	// for a target-series candidate, proposals[i] holds the proposal otherwise.
 	var candidates []packRule
@@ -413,7 +423,11 @@ func evaluate(ctx context.Context, config Config, neutral map[string]bool, repos
 	}
 	project, ok := config.Projects[r.project]
 	if !ok {
-		return nil, nil, nil, refuse(CodeRepoNotProvided, "the projects file has no entry for this project")
+		detail := "the projects file has no entry for this project"
+		if why := config.notDerived[r.project]; why != "" {
+			detail = why
+		}
+		return nil, nil, nil, refuse(CodeRepoNotProvided, detail)
 	}
 	opened, ok := repos[r.project]
 	if !ok {

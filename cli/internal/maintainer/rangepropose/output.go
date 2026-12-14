@@ -33,7 +33,9 @@ func Files(r Report) (map[string][]byte, error) {
 		// Left out when empty, so an output without target-series candidates is
 		// byte-identical to one written before the class existed.
 		TargetSeries []TargetSeries `json:"targetSeriesCandidates,omitempty"`
-	}{CandidatesSchema, StatusUnreviewed, Disclaimer, coverageNote, r.Binding, r.Proposals, r.TargetSeries}
+		// Projects whose entry the tool derived, left out when none.
+		Derived []DerivedProject `json:"derivedProjects,omitempty"`
+	}{CandidatesSchema, StatusUnreviewed, Disclaimer, coverageNote, r.Binding, r.Proposals, r.TargetSeries, r.Derived}
 	review := struct {
 		Schema      string    `json:"schema"`
 		Status      string    `json:"status"`
@@ -66,6 +68,9 @@ func Summary(r Report) string {
 		len(r.Proposals), len(r.NeedsReview), len(r.Refused), r.AlreadyRanged, r.NotActive)
 	if len(r.TargetSeries) != 0 {
 		fmt.Fprintf(&b, "target-series candidates %d\n", len(r.TargetSeries))
+	}
+	for _, d := range r.Derived {
+		fmt.Fprintf(&b, "derived-project %s repo %s tag-prefix %q\n", clean(d.Project), clean(d.Repo), clean(d.TagPrefix))
 	}
 	for _, p := range r.Proposals {
 		c := p.Candidate

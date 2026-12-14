@@ -91,6 +91,9 @@ func checkKeys(d *json.Decoder, depth int) error {
 // Config names, per rule project, the local clone and its tag convention.
 type Config struct {
 	Projects map[string]Project `json:"projects"`
+
+	// notDerived says, per project, why a derivation found no entry.
+	notDerived map[string]string
 }
 
 // Project is the subject repository of one rule project.
