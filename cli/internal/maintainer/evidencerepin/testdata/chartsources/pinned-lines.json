@@ -1,0 +1,24 @@
+{
+  "schema": "prufyx.io/coverage-lines/v1",
+  "capturedOn": "2026-12-12",
+  "projects": {
+    "cert-manager": {
+      "lines": ["1.18", "1.19"]
+    },
+    "external-secrets": {
+      "lines": ["2.6"]
+    },
+    "istio": {
+      "lines": ["1.28"]
+    },
+    "keda": {
+      "lines": ["2.17"]
+    },
+    "metallb": {
+      "lines": ["0.15"]
+    },
+    "opentelemetry": {
+      "lines": ["0.130"]
+    }
+  }
+}

@@ -1,0 +1,8 @@
+Synthetic and copied test fixtures for chart-source renewal in evidencerepin.
+
+- chart-sources.json: verbatim copy of cli/internal/chartidentity/data/chart-sources.json
+  (six reviewed rows with their pinned revisions, line spans and validity dates).
+- pinned-lines.json: non-authoritative synthetic prufyx.io/coverage-lines/v1 snapshot
+  for unit tests only.
+- identical/, differs/, no_newer/: non-authoritative synthetic text files serving as
+  mock upstream blobs at old and newer commits for offline unit tests.
