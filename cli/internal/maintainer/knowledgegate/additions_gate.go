@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/prufyx/prufyx/cli/internal/extract"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
 )
 
@@ -62,7 +63,7 @@ func additionsAllowedPaths(head Tree) map[string]bool {
 //
 // Fail closed: an unreadable base or head file, an unparsable base file or any
 // mismatch is an error.
-func linesIntegrity(base, head Tree) error {
+func linesIntegrity(base, head Tree, src extract.TagSource, now time.Time) error {
 	baseLines, err := base.Read(coveragereport.PinnedLinesPath, MaxFileBytes)
 	if err != nil {
 		return fmt.Errorf("the base branch has no readable pinned lines snapshot: %w", err)

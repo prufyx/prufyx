@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/customresources"
 	"github.com/prufyx/prufyx/cli/internal/extract/crdversions"
@@ -641,7 +642,7 @@ func TestCoverageFloorReadsTheConfiguredTablePath(t *testing.T) {
 	t.Parallel()
 	const custom = "data/other-table.json"
 	base, head, _ := floorTrees(t)
-	if err := coverageFloor(base, head, defaultTablePath); err != nil {
+	if err := coverageFloor(base, head, defaultTablePath, nil, time.Time{}); err != nil {
 		t.Fatalf("the control fixture does not satisfy the floor at the default path: %v", err)
 	}
 	raw, err := head.Read(defaultTablePath, MaxFileBytes)
@@ -653,11 +654,11 @@ func TestCoverageFloorReadsTheConfiguredTablePath(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The only table the head holds is at the custom path.
-	if err := coverageFloor(base, head, custom); err != nil {
+	if err := coverageFloor(base, head, custom, nil, time.Time{}); err != nil {
 		t.Fatalf("the floor did not compute through the configured table path: %v", err)
 	}
 	for _, missing := range []string{defaultTablePath, "data/no-such-table.json"} {
-		err := coverageFloor(base, head, missing)
+		err := coverageFloor(base, head, missing, nil, time.Time{})
 		if err == nil {
 			t.Fatalf("the coverage floor computed numbers without the table %s", missing)
 		}

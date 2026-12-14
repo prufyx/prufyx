@@ -301,7 +301,7 @@ func TestCoverageFloorShippedData(t *testing.T) {
 	if len(DefaultLayout().GeneratedBlocks) == 0 {
 		t.Fatal("the shipped layout has no generated blocks, so the floor would be skipped")
 	}
-	if err := coverageFloor(tree, tree, defaultTablePath); err != nil {
+	if err := coverageFloor(tree, tree, defaultTablePath, nil, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	report, _, _, err := coverageReportOf(tree, defaultTablePath)

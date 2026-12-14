@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/prufyx/prufyx/cli/internal/extract"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
 )
 
@@ -56,18 +57,18 @@ func (r *Report) coverageFloorCheck(opts Options) {
 		r.add(CheckCoverageFloor, false, "%s", logSafe(err.Error()))
 		return
 	}
-	if err := coverageFloor(opts.Base, opts.Head, opts.Layout.Onboarding.TablePath); err != nil {
+	if err := coverageFloor(opts.Base, opts.Head, opts.Layout.Onboarding.TablePath, opts.Source, opts.Now); err != nil {
 		r.add(CheckCoverageFloor, false, "%s", logSafe(err.Error()))
 		return
 	}
 	r.add(CheckCoverageFloor, true, "the published coverage numbers of the change are not below the baseline of the base branch")
 }
 
-func coverageFloor(base, head Tree, tablePath string) error {
+func coverageFloor(base, head Tree, tablePath string, src extract.TagSource, now time.Time) error {
 	// What the numbers are measured against is held first: the pinned
 	// snapshot byte-identical, the additions file append-only and
 	// regenerated from its tag files.
-	if err := linesIntegrity(base, head); err != nil {
+	if err := linesIntegrity(base, head, src, now); err != nil {
 		return err
 	}
 	// The evaluation clock follows the newest attestation, so removing or
