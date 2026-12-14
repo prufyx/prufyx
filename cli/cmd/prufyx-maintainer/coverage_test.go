@@ -94,6 +94,59 @@ func TestMaintainerCLI_CoverageLinesFromTags(t *testing.T) {
 	}
 }
 
+func TestMaintainerCLI_CoverageRepin(t *testing.T) {
+	root, tags := t.TempDir(), t.TempDir()
+	put := func(dir, rel, content string) {
+		t.Helper()
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pin, err := coveragereport.MarshalLines(coveragereport.LinesFile{CapturedOn: "2026-12-10", Projects: map[string]coveragereport.ProjectLines{
+		"alpha": {Lines: []string{"1.0"}, Releases: map[string][]string{"1.0": {"1.0.0"}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(root, coveragereport.PinnedLinesPath, string(pin))
+	put(root, "cli/internal/cncfcheck/data/landscape-projects.json", `{"projects":[{"slug":"delta","repositoryURL":"https://github.com/o/delta"}]}`)
+	put(tags, "delta.tags", "v0.1.0\nv0.2.0\n")
+	out, canon := filepath.Join(tags, "pin.json"), filepath.Join(tags, "canon.json")
+	args := []string{"coverage", "repin", "--root", root, "--tags-dir", tags, "--captured-on", "2026-12-14", "--out", out, "--canonical-out", canon}
+	var stdout, stderr bytes.Buffer
+	if err := run(args, &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stdout.String(), "added 1") {
+		t.Fatalf("summary: %s", stdout.String())
+	}
+	for _, p := range []string{out, canon} {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := coveragereport.ParseLines(raw)
+		if err != nil || len(f.Projects) != 2 {
+			t.Fatalf("%s: %v %s", p, err, raw)
+		}
+	}
+	for _, bad := range [][]string{
+		{"coverage", "repin"},
+		{"coverage", "repin", "--root", root, "--tags-dir", tags, "--out", out},
+		{"coverage", "repin", "--root", root, "--tags-dir", tags, "--captured-on", "2026-12-09", "--out", out},
+		{"coverage", "repin", "--root", t.TempDir(), "--tags-dir", tags, "--captured-on", "2026-12-14", "--out", out},
+		{"coverage", "repin", "--root", root, "--tags-dir", t.TempDir(), "--captured-on", "2026-12-14", "--out", out},
+	} {
+		if err := run(bad, &stdout, &stderr); err == nil {
+			t.Errorf("%v accepted", bad)
+		}
+	}
+}
+
 func TestMaintainerCLI_CoverageWindow(t *testing.T) {
 	var def, six, all, errOut bytes.Buffer
 	if err := run(coverageArgs(), &def, &errOut); err != nil {
