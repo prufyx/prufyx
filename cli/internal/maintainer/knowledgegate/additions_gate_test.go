@@ -70,7 +70,8 @@ func TestAdditionsAbsentOnBothSidesChangeNothing(t *testing.T) {
 	}
 }
 
-// The pinned snapshot is held byte-identical between base and head.
+// A change of the pinned snapshot that is no reproduced re-pin is refused,
+// down to one byte.
 func TestPinnedLinesByteIdentity(t *testing.T) {
 	t.Parallel()
 	base, head := shippedSlice(t), shippedSlice(t)

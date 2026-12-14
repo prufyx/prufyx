@@ -52,7 +52,9 @@ func additionsAllowedPaths(head Tree) map[string]bool {
 }
 
 // linesIntegrity holds what the published measure is measured against:
-//  1. the pinned snapshot is byte-identical in base and head;
+//  1. the pinned snapshot is byte-identical in base and head, or the head is a
+//     re-pin the gate reproduces from the base and the upstream tags it reads
+//     with src at the clock now (linesRepin);
 //  2. the additions file only grows: the head file exists when the base file
 //     does, every base entry is in the head with a byte-identical value, no key
 //     is removed or renamed; a base that has no file is the empty set (the
@@ -73,7 +75,9 @@ func linesIntegrity(base, head Tree, src extract.TagSource, now time.Time) error
 		return fmt.Errorf("the change has no readable pinned lines snapshot: %w", err)
 	}
 	if !bytes.Equal(baseLines, headLines) {
-		return fmt.Errorf("the pinned lines snapshot %s differs from the base branch; moving what is measured is a code change (a new pin), never a data change", coveragereport.PinnedLinesPath)
+		if err := linesRepin(base, baseLines, headLines, src, now); err != nil {
+			return fmt.Errorf("the pinned lines snapshot %s differs from the base branch and is not a re-pin the gate reproduces: %w", coveragereport.PinnedLinesPath, err)
+		}
 	}
 	pinned, err := coveragereport.ParseLines(headLines)
 	if err != nil {

@@ -541,8 +541,8 @@ func decidedPairs(t *testing.T, tr Tree) int {
 //
 // The bound that keeps this honest is the gate's clock: an attestation dated
 // after it is refused, so no attestation makes itself current. The pinned
-// snapshot stays byte-identical between base and head, so a data change
-// cannot move the pin either.
+// snapshot changes only as a re-pin the gate reproduces, so a data change
+// cannot move the pin by hand either.
 func TestCoverageFloorAcceptsRederiveWithNewerDatesAtTheTreeClock(t *testing.T) {
 	t.Parallel()
 	base, head := shippedSlice(t), shippedSlice(t)
@@ -605,8 +605,8 @@ func TestCoverageFloorAcceptsRederiveWithNewerDatesAtTheTreeClock(t *testing.T) 
 		t.Fatal("a tree without a rule pack passed the attestation time bound")
 	}
 
-	// A data change that advances the pinned clock to restore the pairs is not
-	// a fix route any more: the pinned snapshot must stay byte-identical.
+	// A hand edit of the pinned snapshot to move the clock is refused: only a
+	// re-pin the gate reproduces, in canonical form, changes it.
 	linesPath := filepath.Join(head.Root, filepath.FromSlash(coveragereport.PinnedLinesPath))
 	raw, err = os.ReadFile(linesPath)
 	if err != nil {

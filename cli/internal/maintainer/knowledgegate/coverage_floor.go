@@ -66,8 +66,9 @@ func (r *Report) coverageFloorCheck(opts Options) {
 
 func coverageFloor(base, head Tree, tablePath string, src extract.TagSource, now time.Time) error {
 	// What the numbers are measured against is held first: the pinned
-	// snapshot byte-identical, the additions file append-only and
-	// regenerated from its tag files.
+	// snapshot unchanged or a re-pin the gate reproduces, the additions file
+	// append-only and regenerated from its tag files. Everything after it
+	// reads the head's snapshot.
 	if err := linesIntegrity(base, head, src, now); err != nil {
 		return err
 	}

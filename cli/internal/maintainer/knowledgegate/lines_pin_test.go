@@ -94,7 +94,7 @@ func headPin() coveragereport.LinesFile {
 func pinSource() *pinTags {
 	return &pinTags{tags: map[string][]string{
 		// 1.0.0 is gone upstream: it stays in the pin.
-		"github.com/o/alpha": {"v1.1.0", "v1.1.1", "v1.1.2", "v1.2.0", "v1.3.0-rc.1", "junk"},
+		"github.com/o/alpha": {"v1.1.0", "v1.1.1", "v1.1.2", "v1.2.0", "v1.3.0-rc.1", "junk", "odd v1.9.0"},
 		"github.com/o/beta":  {"v2.0.0"},
 	}}
 }
@@ -184,11 +184,9 @@ func TestLinesPinAcceptsWholeMove(t *testing.T) {
 	t.Parallel()
 	head := headPin()
 	head.PinnedOn = "2026-12-20"
-	for _, s := range []string{"beta"} {
-		p := head.Projects[s]
-		p.CapturedOn = ""
-		head.Projects[s] = p
-	}
+	beta := head.Projects["beta"]
+	beta.CapturedOn = ""
+	head.Projects["beta"] = beta
 	b, h := pinTrees(t, basePin(), head, baseLandscape())
 	src := pinSource()
 	if err := linesIntegrity(b, h, src, pinNow); err != nil {
@@ -295,9 +293,7 @@ func TestLinesPinRefusals(t *testing.T) {
 		{name: "oversize listing", src: func(p *pinTags) { p.err = errors.New("git ls-remote: output too large") }, want: "output too large"},
 		{name: "empty listing", src: func(p *pinTags) { p.tags["github.com/o/alpha"] = nil }, head: set("alpha", "1.0.0", "1.1.0", "1.1.1"), want: "hold none of the entry's release lines"},
 		{name: "another project's repository", src: func(p *pinTags) { p.tags["github.com/o/alpha"] = []string{"v9.0.0"} }, head: set("alpha", "1.0.0", "1.1.0", "1.1.1", "9.0.0"), want: "hold none of the entry's release lines"},
-		{name: "tag name with a space", src: func(p *pinTags) {
-			p.tags["github.com/o/alpha"] = append(p.tags["github.com/o/alpha"], "x v1.9.0")
-		}, head: set("alpha", "1.0.0", "1.1.0", "1.1.1", "1.1.2", "1.2.0", "1.9.0"), want: "tag name"},
+		{name: "release read from part of a tag name", head: set("alpha", "1.0.0", "1.1.0", "1.1.1", "1.1.2", "1.2.0", "1.9.0"), want: "alpha: its entry is not"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -431,7 +427,7 @@ func shippedRenewal(t *testing.T) (base, head Tree, got renewal, src *pinTags) {
 		}
 		return out
 	}
-	for i, a := range atts {
+	for _, a := range atts {
 		if a.Releases == nil || len(a.Releases.To) == 0 {
 			continue
 		}
@@ -452,8 +448,20 @@ func shippedRenewal(t *testing.T) (base, head Tree, got renewal, src *pinTags) {
 			if err := json.Unmarshal(pack.fields["lineAttestations"], &headAtts); err != nil {
 				t.Fatal(err)
 			}
-			releases := headAtts[i]["releases"].(map[string]any)
-			releases["to"] = append(releases["to"].([]any), map[string]any{"version": next, "commit": strings.Repeat("b", 40)})
+			// Every attestation of the component that reads this line gains
+			// the release: the one of the line and the one of the line after
+			// it, which names it on its "from" side.
+			for j, other := range atts {
+				if other.Component != a.Component || other.Releases == nil {
+					continue
+				}
+				releases := headAtts[j]["releases"].(map[string]any)
+				for side, list := range map[string][]lineattest.Release{"from": other.Releases.From, "to": other.Releases.To} {
+					if l, ok := lineattest.LineOf(list[0].Version); ok && l == a.Line {
+						releases[side] = append(releases[side].([]any), map[string]any{"version": next, "commit": strings.Repeat("b", 40)})
+					}
+				}
+			}
 			raw, err := json.Marshal(headAtts)
 			if err != nil {
 				t.Fatal(err)

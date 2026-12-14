@@ -17,13 +17,25 @@ def selection_line():
     raise AssertionError("no lines selection in run.sh")
 
 
-def pick(names):
+def pinned_line():
+    for line in open(os.path.join(HERE, "run.sh"), encoding="utf-8").read().splitlines():
+        if "coveragereport/data/lines-pinned.json" in line and not line.startswith("#"):
+            return line
+    raise AssertionError("no pinned lines selection in run.sh")
+
+
+def pick(names, pinned=False):
     with tempfile.TemporaryDirectory() as run:
-        d = os.path.join(run, "src/cli/internal/maintainer/coveragereport/testdata")
+        base = os.path.join(run, "src/cli/internal/maintainer/coveragereport")
+        d = os.path.join(base, "testdata")
         os.makedirs(d)
         for n in names:
             open(os.path.join(d, n), "w").close()
-        out = subprocess.run(["bash", "-c", selection_line() + '\nprintf "%s" "${L##*/}"'], env={"RUN": run, "PATH": os.environ["PATH"]},
+        if pinned:
+            os.makedirs(os.path.join(base, "data"))
+            open(os.path.join(base, "data", "lines-pinned.json"), "w").close()
+        script = selection_line() + "\n" + pinned_line() + '\nprintf "%s" "${L##*/}"'
+        out = subprocess.run(["bash", "-c", script], env={"RUN": run, "PATH": os.environ["PATH"]},
                              capture_output=True, text=True, check=True)
         return out.stdout
 
@@ -37,6 +49,10 @@ class LinesSnapshot(unittest.TestCase):
 
     def test_no_dated_snapshot_is_empty_not_additions(self):
         self.assertEqual(pick(["lines-additions.json", "baseline-crd-lines.json"]), "")
+
+    def test_fixed_path_wins_over_dated_files(self):
+        self.assertEqual(pick(["lines-2026-11-07.json"], pinned=True), "lines-pinned.json")
+        self.assertEqual(pick([], pinned=True), "lines-pinned.json")
 
     def test_pattern_is_dated_only(self):
         self.assertIsNotNone(re.search(r"lines-\[0-9\]\[0-9\]\[0-9\]\[0-9\]-\[0-9\]\[0-9\]-\[0-9\]\[0-9\]\.json", selection_line()))
