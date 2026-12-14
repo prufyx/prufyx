@@ -81,7 +81,7 @@ func (l *botLab) rec(pack, id string, at time.Time, identity string) ApprovalRec
 func (l *botLab) approve(tr Tree, signer testApprovalKey, rec ApprovalRecord) ApprovalEnvelope {
 	l.t.Helper()
 	raw := signer.sign(l.t, rec)
-	writeFile(l.t, filepath.Join(tr.Root, filepath.FromSlash(l.approvalDirOfLab), rec.Pack, rec.RuleID+".json"), raw)
+	l.put(tr, l.approvalDirOfLab+"/"+rec.Pack+"/"+rec.RuleID+".json", raw)
 	var env ApprovalEnvelope
 	if err := json.Unmarshal(raw, &env); err != nil {
 		l.t.Fatal(err)
@@ -105,8 +105,19 @@ func (l *botLab) writeEntry(tr Tree, e BotLedgerEntry) string {
 	if err != nil {
 		l.t.Fatal(err)
 	}
-	writeFile(l.t, filepath.Join(tr.Root, filepath.FromSlash(l.ledgerDirOfLab), name), raw)
+	l.put(tr, l.ledgerDirOfLab+"/"+name, raw)
 	return name
+}
+
+// put writes a file into a tree; a file written to the base is in the head too,
+// as in any change made on top of the base (a test that removes or replaces it
+// does so in the head afterwards).
+func (l *botLab) put(tr Tree, rel string, raw []byte) {
+	l.t.Helper()
+	writeFile(l.t, filepath.Join(tr.Root, filepath.FromSlash(rel)), raw)
+	if tr.Root == l.base.Root {
+		writeFile(l.t, filepath.Join(l.head.Root, filepath.FromSlash(rel)), raw)
+	}
 }
 
 // both writes an approval and its ledger entry.
@@ -838,7 +849,7 @@ func TestBotCapLedger(t *testing.T) {
 	t.Run("an unreadable entry or time is counted", func(t *testing.T) {
 		l := newBotLab(t)
 		for i := 0; i < 40; i++ {
-			writeFile(t, filepath.Join(l.base.Root, filepath.FromSlash(l.ledgerDirOfLab), fmt.Sprintf("%064x.json", i)), []byte("garbage"))
+			l.put(l.base, l.ledgerDirOfLab+"/"+fmt.Sprintf("%064x.json", i), []byte("garbage"))
 		}
 		newApproval(l, "r-1", gateNow.Add(-time.Hour))
 		l.mustFail(l.check(nil), "weekly window")
@@ -847,7 +858,7 @@ func TestBotCapLedger(t *testing.T) {
 		for i := 0; i < 40; i++ {
 			e := BotLedgerEntry{Schema: BotLedgerSchema, KeyID: ApprovalKeyID(l2.bot.public), Kind: BotKindRule, Subject: "", Pack: "cncf", RuleID: fmt.Sprintf("t-%d", i), DecidedAt: "not-a-time", CandidateDigest: l2.candidateDigest}
 			raw, _ := json.Marshal(e)
-			writeFile(t, filepath.Join(l2.base.Root, filepath.FromSlash(l2.ledgerDirOfLab), fmt.Sprintf("%064x.json", i)), append(raw, '\n'))
+			l2.put(l2.base, l2.ledgerDirOfLab+"/"+fmt.Sprintf("%064x.json", i), append(raw, '\n'))
 		}
 		newApproval(l2, "r-1", gateNow.Add(-time.Hour))
 		l2.mustFail(l2.check(nil), "weekly window")
