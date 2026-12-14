@@ -1,0 +1,13 @@
+{
+  "entries": [
+    {"rule": {"id": "ok.rule", "evidence": {"validUntil": "2027-01-13T12:00:00Z"}}},
+    {"rule": {"id": "bad.time", "evidence": {"validUntil": "next tuesday"}}},
+    {"rule": {"id": "bad.type", "evidence": {"validUntil": 5}}},
+    "not an object",
+    {"rule": {"evidence": {"validUntil": "2027-01-13T12:00:00Z"}}}
+  ],
+  "lineAttestations": [
+    {"component": "pkg:github/example/widgets", "line": "1.2", "factFamily": "f", "evidence": {"reviewedAt": "2026-12-01T00:00:00Z", "validUntil": "2026/12/20"}},
+    {"component": "pkg:github/example/gadgets", "line": 3, "factFamily": "f", "evidence": {}}
+  ]
+}
