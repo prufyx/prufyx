@@ -1,0 +1,14 @@
+schema: prufyx.io/factory-registry/v1
+repos:
+  - github.com/cert-manager/cert-manager
+  - github.com/chaosblade-io/chaosblade-operator
+  - github.com/cloudnative-pg/cloudnative-pg
+  - github.com/crossplane/crossplane
+  - github.com/istio/istio
+  - github.com/kubernetes-sigs/gateway-api
+  - github.com/longhorn/longhorn
+  - github.com/openkruise/kruise
+  - github.com/ricoberger/vault-secrets-operator
+  - github.com/rook/rook
+  - github.com/strimzi/strimzi-kafka-operator
+  - github.com/velero-io/velero
