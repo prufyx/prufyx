@@ -10,10 +10,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -58,10 +62,12 @@ func newFx(t *testing.T) *fx {
 			}
 			return 0, true
 		},
+		AncestorTop: root,
 	}
 	f.writeKey("approval", "approver", idAp, approvalKeyKinds, "2027-02-01T00:00:00Z")
 	f.writeKey("gatepaths", "gater", idGP, gatePathsKeyKinds, "2027-02-01T00:00:00Z")
 	f.write("pause", "", 0o600)
+	t.Cleanup(func() { os.Chmod(root, 0o700) })
 	return f
 }
 
@@ -153,26 +159,30 @@ func (f *fx) auditLines() []string {
 	return strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
 }
 
-// noLeak fails when an error text holds any key material.
-func (f *fx) noLeak(err error) {
+// noLeak fails when a text holds any key material.
+func (f *fx) noLeak(s string) {
 	f.t.Helper()
-	if err == nil {
-		return
-	}
-	for _, s := range f.secrets {
-		if s != "" && strings.Contains(err.Error(), s) {
-			f.t.Fatalf("error text holds key material")
+	for _, secret := range f.secrets {
+		if secret != "" && strings.Contains(s, secret) {
+			f.t.Fatalf("text holds key material")
 		}
 	}
 }
 
-// refused asserts a refusal: no output, no audit line, no leak.
-func (f *fx) refused(name string, out []byte, err error) {
+// refused asserts a refusal with the expected reason: no output, an error that
+// holds want, no key material in it, and no audit line.
+func (f *fx) refused(name, want string, out []byte, err error) {
 	f.t.Helper()
-	if err == nil || out != nil {
-		f.t.Fatalf("%s: signed, want refusal", name)
+	if want == "" {
+		f.t.Fatalf("%s: no expected refusal text given", name)
 	}
-	f.noLeak(err)
+	if err == nil || len(out) != 0 {
+		f.t.Fatalf("%s: signed, want refusal %q", name, want)
+	}
+	if !strings.Contains(err.Error(), want) {
+		f.t.Fatalf("%s: refused with %q, want text %q", name, err.Error(), want)
+	}
+	f.noLeak(err.Error())
 	if n := len(f.auditLines()); n != 0 {
 		f.t.Fatalf("%s: refusal wrote %d audit lines", name, n)
 	}
@@ -243,16 +253,17 @@ func TestSignatureVerifiesWithGateVerify(t *testing.T) {
 	}
 }
 
+func (f *fx) mainArgs(request string) []string {
+	return []string{"--approval-key-dir", f.cfg.ApprovalKeyDir, "--gatepaths-key-dir", f.cfg.GatePathsKeyDir, "--pause-kinds-file", f.cfg.PauseKindsFile, "--audit-log", f.cfg.AuditLog, "--request", request}
+}
+
 // The approval file is committed byte for byte; stdout of the command is that
 // file and nothing else.
 func TestMainPrintsOnlyTheApprovalFile(t *testing.T) {
 	f := newFx(t)
-	req := kindCases()[0].req
-	raw, _ := json.Marshal(req)
-	reqPath := f.write("req.json", string(raw), 0o600)
-	args := []string{"--approval-key-dir", f.cfg.ApprovalKeyDir, "--gatepaths-key-dir", f.cfg.GatePathsKeyDir, "--pause-kinds-file", f.cfg.PauseKindsFile, "--audit-log", f.cfg.AuditLog, "--request", reqPath}
+	raw, _ := json.Marshal(kindCases()[0].req)
 	var out, errb bytes.Buffer
-	if code := Main(args, nil, &out, &errb, f.env); code != 0 {
+	if code := Main(f.mainArgs("-"), bytes.NewReader(raw), &out, &errb, f.env); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
 	if errb.Len() != 0 {
@@ -264,20 +275,7 @@ func TestMainPrintsOnlyTheApprovalFile(t *testing.T) {
 	if err := dec.Decode(&env); err != nil || env.Schema != knowledgegate.ApprovalSchema || !bytes.HasSuffix(out.Bytes(), []byte("}\n")) {
 		t.Fatalf("stdout is not the approval file: %v", err)
 	}
-	for _, s := range f.secrets {
-		if strings.Contains(out.String(), s) {
-			t.Fatal("stdout holds key material")
-		}
-	}
-	// stdin form gives the same bytes at the same time.
-	var out2 bytes.Buffer
-	args2 := append(append([]string{}, args[:8]...), "--request", "-")
-	if code := Main(args2, bytes.NewReader(raw), &out2, &errb, f.env); code != 0 {
-		t.Fatalf("stdin run exit %d", code)
-	}
-	if !bytes.Equal(out.Bytes(), out2.Bytes()) {
-		t.Error("file and stdin requests gave different approvals")
-	}
+	f.noLeak(out.String())
 }
 
 func TestSignatureIsBoundToTheHead(t *testing.T) {
@@ -333,11 +331,15 @@ func TestSignatureIsBoundToTheHead(t *testing.T) {
 
 func TestKindRules(t *testing.T) {
 	f := newFx(t)
-	for _, kind := range []string{"pathPolicy", "batch", "onboarding", "automation", "", "Rule", "everything"} {
+	const notAllowed = "kind is not allowed"
+	for _, kind := range []string{
+		"pathPolicy", "batch", "onboarding", "automation", "", "Rule", "RULE", "everything",
+		"rule\x00", "rule\x00x", "\x00", "rulé", "ru​le", " rule", "rule ", "rule\n", "gatepaths", "GatePaths", "ﬁle",
+	} {
 		r := ruleReq(head1)
 		r.Kind = kind
 		out, err := f.sign(r)
-		f.refused("kind "+kind, out, err)
+		f.refused(fmt.Sprintf("kind %q", kind), notAllowed, out, err)
 	}
 
 	// A gatePaths request needs the gatePaths key: the approval key does not
@@ -345,63 +347,66 @@ func TestKindRules(t *testing.T) {
 	gp := kindCases()[4].req
 	f.rewritePub("gatepaths", "gater", func(p *pubEntry) { p.Kinds = []string{"rule"} })
 	out, err := f.sign(gp)
-	f.refused("gatePaths key registered for rule", out, err)
+	f.refused("gatePaths key registered for rule", "kind not registered", out, err)
 	f.rewritePub("gatepaths", "gater", func(p *pubEntry) { p.Kinds = []string{"gatePaths", "rule"} })
 	out, err = f.sign(gp)
-	f.refused("gatePaths key sharing a kind", out, err)
+	f.refused("gatePaths key sharing a kind", "names a kind this helper does not sign", out, err)
 
 	f = newFx(t)
 	f.rewritePub("approval", "approver", func(p *pubEntry) { p.Kinds = []string{"gatePaths"} })
 	out, err = f.sign(ruleReq(head1))
-	f.refused("approval key registered for gatePaths only", out, err)
+	f.refused("approval key registered for gatePaths only", "kind not registered", out, err)
 	f.rewritePub("approval", "approver", func(p *pubEntry) { p.Kinds = append(append([]string{}, approvalKeyKinds...), "gatePaths") })
 	out, err = f.sign(ruleReq(head1))
-	f.refused("approval key also naming gatePaths", out, err)
+	f.refused("approval key also naming gatePaths", "names a kind this helper does not sign", out, err)
 	f.rewritePub("approval", "approver", func(p *pubEntry) { p.Kinds = append(append([]string{}, approvalKeyKinds...), "pathPolicy") })
 	out, err = f.sign(ruleReq(head1))
-	f.refused("approval key also naming pathPolicy", out, err)
+	f.refused("approval key also naming pathPolicy", "names a kind this helper does not sign", out, err)
 	f.rewritePub("approval", "approver", func(p *pubEntry) { p.Kinds = []string{"lineAttestation"} })
 	out, err = f.sign(ruleReq(head1))
-	f.refused("kind not among the key's kinds", out, err)
+	f.refused("kind not among the key's kinds", "kind not registered", out, err)
 
 	// Subjects and packs.
 	f = newFx(t)
-	for name, mod := range map[string]func(*Request){
-		"rule with a subject":         func(r *Request) { r.Subject = "lineAttestation" },
-		"rule in the gate-paths pack": func(r *Request) { r.Pack = "gate-paths" },
-		"member without subject":      func(r *Request) { r.Kind = "member"; r.Scope = "servedAPIs" },
-		"member of another subject":   func(r *Request) { r.Kind = "member"; r.Subject = "gatePaths" },
-		"rule with a scope":           func(r *Request) { r.Scope = "x" },
-		"bad base digest":             func(r *Request) { r.BaseDigest = "sha256:zz" },
-		"bad candidate digest":        func(r *Request) { r.CandidateDigest = "sha256:" + strings.Repeat("A", 64) },
-		"bad rule id":                 func(r *Request) { r.RuleID = "../x" },
+	for _, c := range []struct {
+		name, want string
+		mod        func(*Request)
+	}{
+		{"rule with a subject", "subject does not belong", func(r *Request) { r.Subject = "lineAttestation" }},
+		{"rule in the gate-paths pack", "pack is reserved", func(r *Request) { r.Pack = "gate-paths" }},
+		{"member without subject", "subject does not belong", func(r *Request) { r.Kind = "member"; r.Scope = "servedAPIs" }},
+		{"member of another subject", "subject does not belong", func(r *Request) { r.Kind = "member"; r.Subject = "gatePaths" }},
+		{"rule with a scope", "out of range for the approval record", func(r *Request) { r.Scope = "x" }},
+		{"bad base digest", "out of range for the approval record", func(r *Request) { r.BaseDigest = "sha256:zz" }},
+		{"bad candidate digest", "out of range for the approval record", func(r *Request) { r.CandidateDigest = "sha256:" + strings.Repeat("A", 64) }},
+		{"bad rule id", "out of range for the approval record", func(r *Request) { r.RuleID = "../x" }},
 	} {
 		r := ruleReq(head1)
-		mod(&r)
+		c.mod(&r)
 		out, err := f.sign(r)
-		f.refused(name, out, err)
+		f.refused(c.name, c.want, out, err)
 	}
 	g := kindCases()[4].req
 	g.RuleID = "pr-8"
 	out, err = f.sign(g)
-	f.refused("gatePaths rule id of another pull request", out, err)
+	f.refused("gatePaths rule id of another pull request", "gatePaths rule id", out, err)
 	g = kindCases()[4].req
 	g.BaseDigest = digestOf(candidate)
 	out, err = f.sign(g)
-	f.refused("gatePaths with a base digest", out, err)
+	f.refused("gatePaths with a base digest", "out of range for the approval record", out, err)
 }
 
 func TestBadHeadAndPR(t *testing.T) {
 	f := newFx(t)
 	for _, h := range []string{"", "ABCDEF0123456789abcdef0123456789abcdef01", head1[:39], head1 + "0", strings.Repeat("g", 40), " " + head1[1:], head1[:39] + "\n"} {
 		out, err := f.sign(ruleReq(h))
-		f.refused("head "+h, out, err)
+		f.refused("head "+h, "head is not 40", out, err)
 	}
 	for _, pr := range []int{0, -1, 1000000000} {
 		r := ruleReq(head1)
 		r.PR = pr
 		out, err := f.sign(r)
-		f.refused("pr", out, err)
+		f.refused("pr", "pull request number", out, err)
 	}
 }
 
@@ -412,19 +417,20 @@ func TestPause(t *testing.T) {
 		badOwner   bool
 		mode       os.FileMode
 		wantSigned bool
+		want       string
 	}{
-		{"empty list", "", false, false, 0o600, true},
-		{"empty list with newline", "\n", false, false, 0o600, true},
-		{"other kind paused", "member,gatePaths", false, false, 0o600, true},
-		{"kind paused", "rule", false, false, 0o600, false},
-		{"kind paused among others", "member,rule,batch", false, false, 0o600, false},
-		{"unknown token pauses all", "member,everything", false, false, 0o600, false},
-		{"empty token pauses all", "member,,batch", false, false, 0o600, false},
-		{"spaces pause all", "member, batch", false, false, 0o600, false},
-		{"case differs pauses all", "Member", false, false, 0o600, false},
-		{"unreadable (missing)", "", true, false, 0o600, false},
-		{"group writable", "", false, false, 0o660, false},
-		{"not owned by root", "", false, true, 0o600, false},
+		{"empty list", "", false, false, 0o600, true, ""},
+		{"empty list with newline", "\n", false, false, 0o600, true, ""},
+		{"other kind paused", "member,gatePaths", false, false, 0o600, true, ""},
+		{"kind paused", "rule", false, false, 0o600, false, "signing is paused"},
+		{"kind paused among others", "member,rule,batch", false, false, 0o600, false, "signing is paused"},
+		{"unknown token pauses all", "member,everything", false, false, 0o600, false, "signing is paused"},
+		{"empty token pauses all", "member,,batch", false, false, 0o600, false, "signing is paused"},
+		{"spaces pause all", "member, batch", false, false, 0o600, false, "signing is paused"},
+		{"case differs pauses all", "Member", false, false, 0o600, false, "signing is paused"},
+		{"unreadable (missing)", "", true, false, 0o600, false, "pause list: cannot be opened"},
+		{"group writable", "", false, false, 0o660, false, "pause list: wrong mode"},
+		{"not owned by root", "", false, true, 0o600, false, "pause list: not owned by root"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -444,7 +450,7 @@ func TestPause(t *testing.T) {
 				}
 				return
 			}
-			f.refused(c.name, out, err)
+			f.refused(c.name, c.want, out, err)
 		})
 	}
 	t.Run("pause list is a directory", func(t *testing.T) {
@@ -454,7 +460,7 @@ func TestPause(t *testing.T) {
 			t.Fatal(err)
 		}
 		out, err := f.sign(ruleReq(head1))
-		f.refused("dir", out, err)
+		f.refused("dir", "pause list: not a plain file", out, err)
 	})
 	t.Run("pause list is a link", func(t *testing.T) {
 		f := newFx(t)
@@ -464,13 +470,13 @@ func TestPause(t *testing.T) {
 			t.Fatal(err)
 		}
 		out, err := f.sign(ruleReq(head1))
-		f.refused("link", out, err)
+		f.refused("link", "pause list: cannot be opened", out, err)
 	})
 	t.Run("oversized list", func(t *testing.T) {
 		f := newFx(t)
 		f.write("pause", strings.Repeat("rule,", 400), 0o600)
 		out, err := f.sign(ruleReq(head1))
-		f.refused("big", out, err)
+		f.refused("big", "pause list: unreadable or too large", out, err)
 	})
 	t.Run("gatePaths paused, rule not", func(t *testing.T) {
 		f := newFx(t)
@@ -478,78 +484,79 @@ func TestPause(t *testing.T) {
 		if out, err := f.sign(ruleReq(head1)); err != nil || out == nil {
 			t.Fatalf("rule refused: %v", err)
 		}
+		os.Remove(f.cfg.AuditLog)
 		out, err := f.sign(kindCases()[4].req)
-		if err == nil || out != nil {
-			t.Fatal("gatePaths signed while paused")
-		}
+		f.refused("gatePaths paused", "signing is paused", out, err)
 	})
 }
 
 func TestKeyDirectoryAndFileChecks(t *testing.T) {
-	mutate := map[string]func(f *fx){
-		"dir mode 0755":         func(f *fx) { os.Chmod(f.cfg.ApprovalKeyDir, 0o755) },
-		"dir mode 0750":         func(f *fx) { os.Chmod(f.cfg.ApprovalKeyDir, 0o750) },
-		"dir mode 0500":         func(f *fx) { os.Chmod(f.cfg.ApprovalKeyDir, 0o500) },
-		"dir not root":          func(f *fx) { f.badOwner["approval"] = true },
-		"key mode 0640":         func(f *fx) { os.Chmod(filepath.Join(f.cfg.ApprovalKeyDir, "approver"), 0o640) },
-		"key mode 0644":         func(f *fx) { os.Chmod(filepath.Join(f.cfg.ApprovalKeyDir, "approver"), 0o644) },
-		"key mode 0400":         func(f *fx) { os.Chmod(filepath.Join(f.cfg.ApprovalKeyDir, "approver"), 0o400) },
-		"key mode 0660":         func(f *fx) { os.Chmod(filepath.Join(f.cfg.ApprovalKeyDir, "approver"), 0o660) },
-		"key not root":          func(f *fx) { f.badOwner["approver"] = true },
-		"public entry not root": func(f *fx) { f.badOwner["approver.pub.json"] = true },
-		"public entry group writable": func(f *fx) {
-			os.Chmod(filepath.Join(f.cfg.ApprovalKeyDir, "approver.pub.json"), 0o660)
-		},
-		"key is a link": func(f *fx) {
-			p := filepath.Join(f.cfg.ApprovalKeyDir, "approver")
+	type tc struct {
+		want string
+		mut  func(f *fx)
+	}
+	appr := func(f *fx, n string) string { return filepath.Join(f.cfg.ApprovalKeyDir, n) }
+	mutate := map[string]tc{
+		"dir mode 0755":               {"key directory: wrong mode", func(f *fx) { os.Chmod(f.cfg.ApprovalKeyDir, 0o755) }},
+		"dir mode 0750":               {"key directory: wrong mode", func(f *fx) { os.Chmod(f.cfg.ApprovalKeyDir, 0o750) }},
+		"dir mode 0500":               {"key directory: wrong mode", func(f *fx) { os.Chmod(f.cfg.ApprovalKeyDir, 0o500) }},
+		"dir not root":                {"key directory: not owned by root", func(f *fx) { f.badOwner["approval"] = true }},
+		"key mode 0640":               {"key file: wrong mode", func(f *fx) { os.Chmod(appr(f, "approver"), 0o640) }},
+		"key mode 0644":               {"key file: wrong mode", func(f *fx) { os.Chmod(appr(f, "approver"), 0o644) }},
+		"key mode 0400":               {"key file: wrong mode", func(f *fx) { os.Chmod(appr(f, "approver"), 0o400) }},
+		"key mode 0660":               {"key file: wrong mode", func(f *fx) { os.Chmod(appr(f, "approver"), 0o660) }},
+		"key not root":                {"key file: not owned by root", func(f *fx) { f.badOwner["approver"] = true }},
+		"public entry not root":       {"public entry: not owned by root", func(f *fx) { f.badOwner["approver.pub.json"] = true }},
+		"public entry group writable": {"public entry: wrong mode", func(f *fx) { os.Chmod(appr(f, "approver.pub.json"), 0o660) }},
+		"key is a link": {"key file: cannot be opened", func(f *fx) {
+			p := appr(f, "approver")
 			os.Rename(p, filepath.Join(f.root, "moved"))
 			os.Symlink(filepath.Join(f.root, "moved"), p)
-		},
-		"dir is a link": func(f *fx) {
+		}},
+		"dir is a link": {"key directory: not a plain directory", func(f *fx) {
 			os.Rename(f.cfg.ApprovalKeyDir, filepath.Join(f.root, "moved-dir"))
 			os.Symlink(filepath.Join(f.root, "moved-dir"), f.cfg.ApprovalKeyDir)
-		},
-		"key missing":     func(f *fx) { os.Remove(filepath.Join(f.cfg.ApprovalKeyDir, "approver")) },
-		"no public entry": func(f *fx) { os.Remove(filepath.Join(f.cfg.ApprovalKeyDir, "approver.pub.json")) },
-		"two public entries": func(f *fx) {
-			os.WriteFile(filepath.Join(f.cfg.ApprovalKeyDir, "second.pub.json"), []byte("{}"), 0o600)
-		},
-		"key file is not a key": func(f *fx) {
-			os.WriteFile(filepath.Join(f.cfg.ApprovalKeyDir, "approver"), []byte("not a key\n"), 0o600)
-		},
-		"key file has trailing data": func(f *fx) {
-			p := filepath.Join(f.cfg.ApprovalKeyDir, "approver")
-			raw, _ := os.ReadFile(p)
-			os.WriteFile(p, append(raw, []byte("extra\n")...), 0o600)
-		},
-		"another key's entry": func(f *fx) {
+		}},
+		"key missing":     {"key file: cannot be opened", func(f *fx) { os.Remove(appr(f, "approver")) }},
+		"no public entry": {"no valid public entry", func(f *fx) { os.Remove(appr(f, "approver.pub.json")) }},
+		"two public entries": {"more than one public entry", func(f *fx) {
+			os.WriteFile(appr(f, "second.pub.json"), []byte("{}"), 0o600)
+		}},
+		"key file is not a key": {"key file: not one Ed25519", func(f *fx) {
+			os.WriteFile(appr(f, "approver"), []byte("not a key\n"), 0o600)
+		}},
+		"key file has trailing data": {"key file: not one Ed25519", func(f *fx) {
+			raw, _ := os.ReadFile(appr(f, "approver"))
+			os.WriteFile(appr(f, "approver"), append(raw, []byte("extra\n")...), 0o600)
+		}},
+		"another key's entry": {"does not belong to the key", func(f *fx) {
 			other := f.keys["gatepaths"].Public().(ed25519.PublicKey)
 			f.rewritePub("approval", "approver", func(p *pubEntry) {
 				p.KeyID, p.PublicKey = knowledgegate.ApprovalKeyID(other), hex.EncodeToString(other)
 			})
-		},
-		"entry key id differs": func(f *fx) {
+		}},
+		"entry key id differs": {"does not belong to the key", func(f *fx) {
 			f.rewritePub("approval", "approver", func(p *pubEntry) { p.KeyID = "sha256:" + strings.Repeat("0", 64) })
-		},
-		"entry of another tier":  func(f *fx) { f.rewritePub("approval", "approver", func(p *pubEntry) { p.Tier = "onboarding-bot" }) },
-		"entry without tier":     func(f *fx) { f.rewritePub("approval", "approver", func(p *pubEntry) { p.Tier = "" }) },
-		"entry bad identity":     func(f *fx) { f.rewritePub("approval", "approver", func(p *pubEntry) { p.Identity = "bad name" }) },
-		"entry without identity": func(f *fx) { f.rewritePub("approval", "approver", func(p *pubEntry) { p.Identity = "" }) },
-		"key expired": func(f *fx) {
+		}},
+		"entry of another tier": {"not an approval-bot entry", func(f *fx) { f.rewritePub("approval", "approver", func(p *pubEntry) { p.Tier = "onboarding-bot" }) }},
+		"entry without tier":    {"not an approval-bot entry", func(f *fx) { f.rewritePub("approval", "approver", func(p *pubEntry) { p.Tier = "" }) }},
+		"entry bad identity":    {"bad identity", func(f *fx) { f.rewritePub("approval", "approver", func(p *pubEntry) { p.Identity = "bad name" }) }},
+		"entry without identity": {"bad identity", func(f *fx) { f.rewritePub("approval", "approver", func(p *pubEntry) { p.Identity = "" }) }},
+		"key expired": {"key expired", func(f *fx) {
 			f.rewritePub("approval", "approver", func(p *pubEntry) { p.NotAfter = "2026-12-20T10:00:00Z" })
-		},
-		"expiry unreadable": func(f *fx) { f.rewritePub("approval", "approver", func(p *pubEntry) { p.NotAfter = "soon" }) },
-		"entry has unknown field": func(f *fx) {
-			os.WriteFile(filepath.Join(f.cfg.ApprovalKeyDir, "approver.pub.json"), []byte(`{"extra":1}`), 0o600)
-		},
+		}},
+		"expiry unreadable": {"key expired", func(f *fx) { f.rewritePub("approval", "approver", func(p *pubEntry) { p.NotAfter = "soon" }) }},
+		"entry has unknown field": {"public entry: not valid", func(f *fx) {
+			os.WriteFile(appr(f, "approver.pub.json"), []byte(`{"extra":1}`), 0o600)
+		}},
 	}
-	for name, m := range mutate {
+	for name, c := range mutate {
 		t.Run(name, func(t *testing.T) {
 			f := newFx(t)
 			t.Cleanup(func() { os.Chmod(f.cfg.ApprovalKeyDir, 0o700) })
-			m(f)
+			c.mut(f)
 			out, err := f.sign(ruleReq(head1))
-			f.refused(name, out, err)
+			f.refused(name, c.want, out, err)
 		})
 	}
 	// The gatePaths directory is checked the same way for its kind.
@@ -557,19 +564,104 @@ func TestKeyDirectoryAndFileChecks(t *testing.T) {
 		f := newFx(t)
 		os.Chmod(f.cfg.GatePathsKeyDir, 0o755)
 		out, err := f.sign(kindCases()[4].req)
-		f.refused("gp dir", out, err)
+		f.refused("gp dir", "key directory: wrong mode", out, err)
 	})
 	t.Run("gatePaths key mode", func(t *testing.T) {
 		f := newFx(t)
 		os.Chmod(filepath.Join(f.cfg.GatePathsKeyDir, "gater"), 0o644)
 		out, err := f.sign(kindCases()[4].req)
-		f.refused("gp key", out, err)
+		f.refused("gp key", "key file: wrong mode", out, err)
 	})
 	// A broken gatePaths directory does not stop the approval key, and the
 	// reverse: only the directory a request needs is read.
 	t.Run("other directory unused", func(t *testing.T) {
 		f := newFx(t)
 		os.Chmod(f.cfg.GatePathsKeyDir, 0o755)
+		if _, err := f.sign(ruleReq(head1)); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// Every directory above a key directory, the pause file and the audit log must
+// be root-owned, a real directory and not writable by group or others.
+func TestAncestorChecks(t *testing.T) {
+	type place struct {
+		name string
+		set  func(f *fx, outer string)
+		want string
+	}
+	places := []place{
+		{"audit log", func(f *fx, outer string) { f.cfg.AuditLog = filepath.Join(outer, "audit.log") }, "audit log: a parent"},
+		{"pause file", func(f *fx, outer string) {
+			os.Rename(f.cfg.PauseKindsFile, filepath.Join(outer, "pause"))
+			f.cfg.PauseKindsFile = filepath.Join(outer, "pause")
+		}, "pause list: a parent"},
+		{"key directory", func(f *fx, outer string) {
+			os.Rename(f.cfg.ApprovalKeyDir, filepath.Join(outer, "approval"))
+			f.cfg.ApprovalKeyDir = filepath.Join(outer, "approval")
+		}, "key directory: a parent"},
+	}
+	breaks := []struct {
+		name, want string
+		do         func(f *fx, outer string)
+	}{
+		{"group writable", "writable by group or others", func(f *fx, outer string) { os.Chmod(outer, 0o770) }},
+		{"other writable", "writable by group or others", func(f *fx, outer string) { os.Chmod(outer, 0o707) }},
+		{"world writable sticky", "writable by group or others", func(f *fx, outer string) { os.Chmod(outer, 0o1777) }},
+		{"not owned by root", "not owned by root", func(f *fx, outer string) { f.badOwner["outer"] = true }},
+	}
+	for _, p := range places {
+		for _, b := range breaks {
+			t.Run(p.name+" "+b.name, func(t *testing.T) {
+				f := newFx(t)
+				outer := filepath.Join(f.root, "outer")
+				if err := os.Mkdir(outer, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { os.Chmod(outer, 0o700) })
+				p.set(f, outer)
+				b.do(f, outer)
+				out, err := f.sign(ruleReq(head1))
+				f.refused(p.name+" "+b.name, p.want, out, err)
+				if !strings.Contains(err.Error(), b.want) {
+					t.Fatalf("refused with %q, want %q", err, b.want)
+				}
+			})
+		}
+	}
+	t.Run("a link among the parents", func(t *testing.T) {
+		f := newFx(t)
+		real := filepath.Join(f.root, "real")
+		if err := os.Mkdir(real, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(real, filepath.Join(f.root, "link")); err != nil {
+			t.Fatal(err)
+		}
+		f.cfg.AuditLog = filepath.Join(f.root, "link", "audit.log")
+		out, err := f.sign(ruleReq(head1))
+		f.refused("link", "audit log: a parent is not a plain directory", out, err)
+	})
+	t.Run("the checked root itself is checked", func(t *testing.T) {
+		f := newFx(t)
+		os.Chmod(f.root, 0o770)
+		out, err := f.sign(ruleReq(head1))
+		f.refused("root", "a parent is writable", out, err)
+	})
+	t.Run("a path outside the checked root", func(t *testing.T) {
+		f := newFx(t)
+		f.cfg.AuditLog = filepath.Join(t.TempDir(), "audit.log")
+		out, err := f.sign(ruleReq(head1))
+		f.refused("outside", "audit log: path is not under the checked root", out, err)
+	})
+	t.Run("root-owned parents pass", func(t *testing.T) {
+		f := newFx(t)
+		outer := filepath.Join(f.root, "outer", "inner")
+		if err := os.MkdirAll(outer, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		f.cfg.AuditLog = filepath.Join(outer, "audit.log")
 		if _, err := f.sign(ruleReq(head1)); err != nil {
 			t.Fatal(err)
 		}
@@ -585,25 +677,34 @@ func TestProductionOwnerCheckRefusesNonRoot(t *testing.T) {
 	f.env = ProductionEnv()
 	f.env.Now = func() time.Time { return testNow }
 	out, err := f.sign(ruleReq(head1))
-	f.refused("non-root owner", out, err)
+	f.refused("non-root owner", "pause list:", out, err)
 }
 
 func TestRequestRules(t *testing.T) {
 	f := newFx(t)
 	good, _ := json.Marshal(ruleReq(head1))
-	cases := map[string][]byte{
-		"oversized":      append(append([]byte(`{"kind":"rule","pad":"`), bytes.Repeat([]byte("a"), MaxRequestBytes)...), []byte(`"}`)...),
-		"unknown field":  []byte(strings.Replace(string(good), `"kind"`, `"extra":1,"kind"`, 1)),
-		"duplicate key":  []byte(strings.Replace(string(good), `"kind":"rule"`, `"kind":"rule","kind":"rule"`, 1)),
-		"trailing data":  append(append([]byte{}, good...), []byte(` {}`)...),
-		"not json":       []byte("-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"),
-		"empty":          nil,
-		"array":          []byte(`[]`),
-		"decidedAt sent": []byte(strings.Replace(string(good), `"kind"`, `"decidedAt":"2020-01-01T00:00:00Z","kind"`, 1)),
+	const bad = "request is not a valid request"
+	cases := []struct {
+		name, want string
+		raw        []byte
+	}{
+		{"oversized", "larger than the size cap", append(append([]byte(`{"kind":"rule","pad":"`), bytes.Repeat([]byte("a"), MaxRequestBytes)...), []byte(`"}`)...)},
+		{"unknown field", bad, []byte(strings.Replace(string(good), `"kind"`, `"extra":1,"kind"`, 1))},
+		{"duplicate key", bad, []byte(strings.Replace(string(good), `"kind":"rule"`, `"kind":"rule","kind":"rule"`, 1))},
+		{"member name casing KIND", bad, []byte(strings.Replace(string(good), `"kind"`, `"KIND"`, 1))},
+		{"member name casing Head", bad, []byte(strings.Replace(string(good), `"head"`, `"Head"`, 1))},
+		{"member name casing ruleID", bad, []byte(strings.Replace(string(good), `"ruleId"`, `"ruleID"`, 1))},
+		{"trailing data", bad, append(append([]byte{}, good...), []byte(` {}`)...)},
+		{"not json", bad, []byte("-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n")},
+		{"empty", bad, nil},
+		{"array", bad, []byte(`[]`)},
+		{"null", bad, []byte(`null`)},
+		{"decidedAt sent", bad, []byte(strings.Replace(string(good), `"kind"`, `"decidedAt":"2020-01-01T00:00:00Z","kind"`, 1))},
+		{"invalid utf-8", bad, []byte(strings.Replace(string(good), `"rule.one"`, "\"rule\xff\"", 1))},
 	}
-	for name, raw := range cases {
-		out, err := f.env.Sign(f.cfg, raw)
-		f.refused(name, out, err)
+	for _, c := range cases {
+		out, err := f.env.Sign(f.cfg, c.raw)
+		f.refused(c.name, c.want, out, err)
 	}
 	// Exactly the cap is accepted as a size (it still has to be a request).
 	pad := bytes.Repeat([]byte(" "), MaxRequestBytes-len(good))
@@ -611,75 +712,71 @@ func TestRequestRules(t *testing.T) {
 		t.Fatalf("a request at the size cap was refused: %v", err)
 	}
 	over := append(append([]byte{}, good...), bytes.Repeat([]byte(" "), MaxRequestBytes-len(good)+1)...)
-	if _, err := f.env.Sign(f.cfg, over); err == nil {
-		t.Fatal("a request over the size cap was signed")
+	if _, err := f.env.Sign(f.cfg, over); err == nil || !strings.Contains(err.Error(), "larger than the size cap") {
+		t.Fatalf("a request over the size cap: %v", err)
 	}
 }
 
 func TestMainRefusals(t *testing.T) {
 	f := newFx(t)
-	raw, _ := json.Marshal(ruleReq(head1))
-	reqPath := f.write("req.json", string(raw), 0o600)
-	big := f.write("big.json", strings.Repeat("x", MaxRequestBytes+1), 0o600)
-	link := filepath.Join(f.root, "req-link.json")
-	os.Symlink(reqPath, link)
-	full := func(extra ...string) []string {
-		return append([]string{"--approval-key-dir", f.cfg.ApprovalKeyDir, "--gatepaths-key-dir", f.cfg.GatePathsKeyDir, "--pause-kinds-file", f.cfg.PauseKindsFile, "--audit-log", f.cfg.AuditLog}, extra...)
-	}
-	run := func(args []string, stdin string) (int, string, string) {
-		var out, errb bytes.Buffer
-		code := Main(args, strings.NewReader(stdin), &out, &errb, f.env)
-		return code, out.String(), errb.String()
+	good, _ := json.Marshal(ruleReq(head1))
+	reqFile := f.write("req.json", string(good), 0o600)
+	full := f.mainArgs("-")
+	without := func(flag string) []string {
+		var out []string
+		for i := 0; i < len(full); i += 2 {
+			if full[i] != flag {
+				out = append(out, full[i], full[i+1])
+			}
+		}
+		return out
 	}
 	cases := []struct {
 		name string
 		args []string
 		in   string
 		want int
+		text string
 	}{
-		{"no flags", nil, "", 2},
-		{"no request", full(), "", 2},
-		{"no approval dir", []string{"--gatepaths-key-dir", f.cfg.GatePathsKeyDir, "--pause-kinds-file", f.cfg.PauseKindsFile, "--audit-log", f.cfg.AuditLog, "--request", reqPath}, "", 2},
-		{"no gatepaths dir", []string{"--approval-key-dir", f.cfg.ApprovalKeyDir, "--pause-kinds-file", f.cfg.PauseKindsFile, "--audit-log", f.cfg.AuditLog, "--request", reqPath}, "", 2},
-		{"no pause file", []string{"--approval-key-dir", f.cfg.ApprovalKeyDir, "--gatepaths-key-dir", f.cfg.GatePathsKeyDir, "--audit-log", f.cfg.AuditLog, "--request", reqPath}, "", 2},
-		{"no audit log", []string{"--approval-key-dir", f.cfg.ApprovalKeyDir, "--gatepaths-key-dir", f.cfg.GatePathsKeyDir, "--pause-kinds-file", f.cfg.PauseKindsFile, "--request", reqPath}, "", 2},
-		{"relative dir", append([]string{"--approval-key-dir", "approval", "--gatepaths-key-dir", f.cfg.GatePathsKeyDir, "--pause-kinds-file", f.cfg.PauseKindsFile, "--audit-log", f.cfg.AuditLog}, "--request", reqPath), "", 2},
-		{"relative request", full("--request", "req.json"), "", 2},
-		{"unclean path", append([]string{"--approval-key-dir", f.cfg.ApprovalKeyDir + "/../approval", "--gatepaths-key-dir", f.cfg.GatePathsKeyDir, "--pause-kinds-file", f.cfg.PauseKindsFile, "--audit-log", f.cfg.AuditLog}, "--request", reqPath), "", 2},
-		{"unknown flag", full("--request", reqPath, "--key", "x"), "", 2},
-		{"extra argument", full("--request", reqPath, "extra"), "", 2},
-		{"same directory", []string{"--approval-key-dir", f.cfg.ApprovalKeyDir, "--gatepaths-key-dir", f.cfg.ApprovalKeyDir, "--pause-kinds-file", f.cfg.PauseKindsFile, "--audit-log", f.cfg.AuditLog, "--request", reqPath}, "", 1},
-		{"oversized request file", full("--request", big), "", 1},
-		{"oversized stdin", full("--request", "-"), strings.Repeat("x", MaxRequestBytes+1), 1},
-		{"request is a link", full("--request", link), "", 1},
-		{"request is a directory", full("--request", f.root), "", 1},
-		{"request missing", full("--request", filepath.Join(f.root, "nope")), "", 1},
+		{"no flags", nil, "", 2, "usage"},
+		{"no request flag", without("--request"), "", 2, "usage"},
+		{"no approval dir", without("--approval-key-dir"), "", 2, "usage"},
+		{"no gatepaths dir", without("--gatepaths-key-dir"), "", 2, "usage"},
+		{"no pause file", without("--pause-kinds-file"), "", 2, "usage"},
+		{"no audit log", without("--audit-log"), "", 2, "usage"},
+		{"request is a file, not stdin", f.mainArgs(reqFile), string(good), 2, "usage"},
+		{"request is relative", f.mainArgs("req.json"), string(good), 2, "usage"},
+		{"request empty value", f.mainArgs(""), string(good), 2, "usage"},
+		{"relative dir", append([]string{"--approval-key-dir", "approval"}, full[2:]...), "", 2, "usage"},
+		{"unclean path", append([]string{"--approval-key-dir", f.cfg.ApprovalKeyDir + "/../approval"}, full[2:]...), "", 2, "usage"},
+		{"unknown flag", append(append([]string{}, full...), "--key", "x"), "", 2, "usage"},
+		{"extra argument", append(append([]string{}, full...), "extra"), "", 2, "usage"},
+		{"same directory", append(append([]string{}, full[:2]...), append([]string{"--gatepaths-key-dir", f.cfg.ApprovalKeyDir}, full[4:]...)...), string(good), 1, "the two key directories are the same"},
+		{"oversized stdin", full, strings.Repeat("x", MaxRequestBytes+1), 1, "larger than the size cap"},
+		{"stdin not a request", full, "not json", 1, "request is not a valid request"},
+		{"stdin empty", full, "", 1, "request is not a valid request"},
 	}
 	for _, c := range cases {
-		code, out, errText := run(c.args, c.in)
-		if code != c.want || out != "" {
-			t.Errorf("%s: exit %d (want %d), stdout %q", c.name, code, c.want, out)
+		var out, errb bytes.Buffer
+		code := Main(c.args, strings.NewReader(c.in), &out, &errb, f.env)
+		if code != c.want || out.Len() != 0 || !strings.Contains(errb.String(), c.text) {
+			t.Errorf("%s: exit %d (want %d), stdout %q, stderr %q", c.name, code, c.want, out.String(), errb.String())
 		}
-		for _, s := range f.secrets {
-			if strings.Contains(errText, s) {
-				t.Errorf("%s: stderr holds key material", c.name)
-			}
-		}
+		f.noLeak(errb.String())
 	}
 	if n := len(f.auditLines()); n != 0 {
 		t.Fatalf("refusals wrote %d audit lines", n)
 	}
-	// A request that names the key file as its input leaks nothing.
-	keyPath := filepath.Join(f.cfg.ApprovalKeyDir, "approver")
-	code, out, errText := run(full("--request", keyPath), "")
-	if code != 1 || out != "" {
+	// A key file piped in as the request leaks nothing.
+	keyRaw, err := os.ReadFile(filepath.Join(f.cfg.ApprovalKeyDir, "approver"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	if code := Main(full, bytes.NewReader(keyRaw), &out, &errb, f.env); code != 1 || out.Len() != 0 {
 		t.Fatalf("key file as request: exit %d", code)
 	}
-	for _, s := range f.secrets {
-		if strings.Contains(errText, s) {
-			t.Fatal("stderr holds key material")
-		}
-	}
+	f.noLeak(errb.String())
 }
 
 func TestAuditLog(t *testing.T) {
@@ -705,15 +802,16 @@ func TestAuditLog(t *testing.T) {
 		}
 		sum := sha256.Sum256(raw)
 		pub := f.keys["approval"].Public().(ed25519.PublicKey)
-		if l.Kind != "rule" || l.Head != head1 || l.RequestDigest != "sha256:"+hex.EncodeToString(sum[:]) || l.KeyID != knowledgegate.ApprovalKeyID(pub) || l.Time != "2026-12-20T10:00:00Z" {
-			t.Fatalf("audit line: %+v", l)
+		want := auditLine{
+			Time: "2026-12-20T10:00:00Z", Kind: "rule", Head: head1, PR: 7, Pack: "pack-x", RuleID: "rule.one", Subject: "",
+			BaseDigest: knowledgegate.ApprovalBaseAbsent, CandidateDigest: digestOf(candidate),
+			RequestDigest: "sha256:" + hex.EncodeToString(sum[:]), KeyID: knowledgegate.ApprovalKeyID(pub),
+		}
+		if l != want {
+			t.Fatalf("audit line: %+v\nwant %+v", l, want)
 		}
 		all, _ := os.ReadFile(f.cfg.AuditLog)
-		for _, s := range f.secrets {
-			if strings.Contains(string(all), s) {
-				t.Fatal("audit log holds key material")
-			}
-		}
+		f.noLeak(string(all))
 		fi, err := os.Stat(f.cfg.AuditLog)
 		if err != nil || fi.Mode().Perm() != 0o600 {
 			t.Fatalf("audit log mode: %v %v", fi, err)
@@ -729,23 +827,99 @@ func TestAuditLog(t *testing.T) {
 			t.Fatalf("audit log mode: %v %v", fi, err)
 		}
 	})
-	for name, mut := range map[string]func(f *fx){
-		"mode 0644":      func(f *fx) { f.write("audit.log", "", 0o644) },
-		"mode 0660":      func(f *fx) { f.write("audit.log", "", 0o660) },
-		"mode 0400":      func(f *fx) { f.write("audit.log", "", 0o400) },
-		"not root":       func(f *fx) { f.write("audit.log", "", 0o600); f.badOwner["audit.log"] = true },
-		"is a link":      func(f *fx) { real := f.write("real.log", "", 0o600); os.Symlink(real, f.cfg.AuditLog) },
-		"is a directory": func(f *fx) { os.Mkdir(f.cfg.AuditLog, 0o700) },
-		"parent missing": func(f *fx) { f.cfg.AuditLog = filepath.Join(f.root, "no-such-dir", "audit.log") },
+	t.Run("a member line names its subject", func(t *testing.T) {
+		f := newFx(t)
+		if _, err := f.sign(kindCases()[2].req); err != nil {
+			t.Fatal(err)
+		}
+		var l auditLine
+		if err := json.Unmarshal([]byte(f.auditLines()[0]), &l); err != nil || l.Subject != knowledgegate.ApprovalSubjectServed {
+			t.Fatalf("audit line: %+v %v", l, err)
+		}
+	})
+	for name, c := range map[string]struct {
+		want string
+		mut  func(f *fx)
+	}{
+		"mode 0644":      {"audit log: not a plain root-owned 0600", func(f *fx) { f.write("audit.log", "", 0o644) }},
+		"mode 0660":      {"audit log: not a plain root-owned 0600", func(f *fx) { f.write("audit.log", "", 0o660) }},
+		"mode 0400":      {"audit log:", func(f *fx) { f.write("audit.log", "", 0o400) }},
+		"not root":       {"audit log: not a plain root-owned 0600", func(f *fx) { f.write("audit.log", "", 0o600); f.badOwner["audit.log"] = true }},
+		"is a link":      {"audit log: cannot be opened", func(f *fx) { real := f.write("real.log", "", 0o600); os.Symlink(real, f.cfg.AuditLog) }},
+		"is a directory": {"audit log: cannot be opened", func(f *fx) { os.Mkdir(f.cfg.AuditLog, 0o700) }},
+		"parent missing": {"audit log: a parent is not a plain directory", func(f *fx) { f.cfg.AuditLog = filepath.Join(f.root, "no-such-dir", "audit.log") }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFx(t)
-			mut(f)
+			c.mut(f)
 			out, err := f.sign(ruleReq(head1))
-			if err == nil || out != nil {
-				t.Fatal("signed although the audit log is not usable")
+			if err == nil || len(out) != 0 || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("got %v, want refusal %q, no output", err, c.want)
 			}
-			f.noLeak(err)
+			f.noLeak(err.Error())
 		})
+	}
+}
+
+// An audit line that cannot be written releases no signature.
+func TestAuditWriteFailureReleasesNoSignature(t *testing.T) {
+	for name, w := range map[string]func(io.Writer, []byte) (int, error){
+		"write error": func(io.Writer, []byte) (int, error) { return 0, errors.New("disk full") },
+		"short write": func(w io.Writer, b []byte) (int, error) { return w.Write(b[:len(b)/2]) },
+		"no bytes":    func(io.Writer, []byte) (int, error) { return 0, nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFx(t)
+			f.env.WriteAudit = w
+			raw, _ := json.Marshal(kindCases()[0].req)
+			var out, errb bytes.Buffer
+			code := Main(f.mainArgs("-"), bytes.NewReader(raw), &out, &errb, f.env)
+			if code != 1 || out.Len() != 0 || !strings.Contains(errb.String(), "audit log: cannot be written") {
+				t.Fatalf("exit %d, stdout %q, stderr %q", code, out.String(), errb.String())
+			}
+			f.noLeak(errb.String())
+			signed, err := f.sign(ruleReq(head1))
+			if err == nil || len(signed) != 0 {
+				t.Fatal("a signature was released although the audit line failed")
+			}
+		})
+	}
+}
+
+// Concurrent signers append whole lines: none lost, none torn.
+func TestConcurrentAppends(t *testing.T) {
+	f := newFx(t)
+	const n = 24
+	var wg sync.WaitGroup
+	errs := make(chan error, n)
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			r := ruleReq(fmt.Sprintf("%038x%02x", 0, i))
+			r.PR = i + 1
+			raw, _ := json.Marshal(r)
+			if _, err := f.env.Sign(f.cfg, raw); err != nil {
+				errs <- err
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, line := range f.auditLines() {
+		var l auditLine
+		dec := json.NewDecoder(strings.NewReader(line))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&l); err != nil || l.Kind != "rule" || seen[l.Head] {
+			t.Fatalf("torn or repeated audit line %q: %v", line, err)
+		}
+		seen[l.Head] = true
+	}
+	if len(seen) != n {
+		t.Fatalf("%d audit lines, want %d", len(seen), n)
 	}
 }
