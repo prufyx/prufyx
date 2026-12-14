@@ -47,11 +47,12 @@ REASONS = {
              "group-owned-by-existing", "helm-target-shape", "incomplete-tree", "invalid-target", "landscape-subject",
              "licence", "no-crds", "no-final-tags", "no-path-set", "other", "reserved-group", "shared-group",
              "squat-known-project", "tag-prefix", "tag-row-stale", "templated-crds", "tree-too-large", "unreadable-crd"),
-    "refused": ("account-too-young", "body-invalid", "body-malformed", "cap-login", "known-project", "other", "record-malformed",
-                "repo-archived", "repo-is-fork", "repo-moved", "repo-not-public", "slug-collision", "slug-invalid"),
+    "refused": ("account-too-young", "body-invalid", "body-malformed", "cap-login", "known-project", "no-invite", "other",
+                "proof-ambiguous", "record-malformed", "repo-archived", "repo-is-fork", "repo-moved", "repo-not-public",
+                "slug-collision", "slug-invalid"),
     "parked": ("already-known", "author-changed", "changed", "issue-closed", "issue-gone", "issue-is-pr", "issue-locked",
-               "malformed", "operator-not-listed", "other", "repo-archived", "repo-fork", "repo-mismatch", "repo-moved",
-               "repo-not-public", "slug-collision", "slug-invalid", "stale"),
+               "maintainer-changed", "malformed", "operator-not-listed", "other", "proof-expired", "repo-archived", "repo-fork",
+               "repo-mismatch", "repo-moved", "repo-not-public", "slug-collision", "slug-invalid", "stale"),
 }
 ITEM_KEYS = frozenset(("issueNumber", "issueId", "authorId", "project", "state", "reason", "updatedAt"))
 TOP_KEYS = frozenset(("schema", "version", "generatedAt", "items"))

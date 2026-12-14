@@ -108,10 +108,14 @@ class ValidateFeed(unittest.TestCase):
         self.assertEqual(self.ok(feed([])), [])
 
     def test_parked_words_of_the_stop_answers(self):
-        words = ("issue-locked", "repo-mismatch", "repo-fork", "slug-collision", "operator-not-listed")
+        words = ("issue-locked", "repo-mismatch", "repo-fork", "slug-collision", "operator-not-listed",
+                 "maintainer-changed", "proof-expired")
         got = self.ok(feed([item(10 + n, 100 + n, 1000 + n, "parked", w) for n, w in enumerate(words)]))
         self.assertEqual([i["reason"] for i in got], list(words))
-        self.assertEqual(list(S.REASONS["parked"]), sorted(S.REASONS["parked"]))
+        for w in ("no-invite", "proof-ambiguous"):
+            self.assertEqual(self.ok(feed([item(30, 300, 3000, "refused", w)]))[0]["reason"], w)
+        for state in ("parked", "refused"):
+            self.assertEqual(list(S.REASONS[state]), sorted(S.REASONS[state]))
 
     def test_bad_schema(self):
         base = [item(3, 30, 300)]
