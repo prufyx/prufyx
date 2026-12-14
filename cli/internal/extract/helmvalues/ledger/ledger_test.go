@@ -120,9 +120,9 @@ func TestEveryReasonIsReachable(t *testing.T) {
 		{"templates nest too deep", func() chart { c := good(); c[deepTemplate()] = "x: 1\n"; return c }, from, ledger.ScopePair, ledger.TemplatesOverBound, ""},
 		{"chart version placeholder", func() chart {
 			c := good()
-			c["Chart.yaml"] = "apiVersion: v2\nname: keda\nversion: v0.0.0\n"
+			c["Chart.yaml"] = "apiVersion: v2\nname: keda\n# The version is set automatically by the release tool\nversion: v0.0.0\n"
 			return c
-		}, from, ledger.ScopeMetadata, ledger.ChartVersionPlaceholder, "keda/Chart.yaml"},
+		}, from, ledger.ScopeMetadata, ledger.ChartVersionPlaceholder, "keda/Chart.yaml:3"},
 		{"template is a symbolic link", func() chart { return good() }, from, ledger.ScopeTemplates, ledger.TemplateNotScanned, "templates/link.yaml"},
 		{"removed key under an opaque schema", func() chart {
 			c := good()
@@ -315,6 +315,7 @@ func TestProblemWordingsAreAnchored(t *testing.T) {
 		{"keda/Chart.template.yaml declares version 1.0.0, the tag names 1.1.0", ledger.ChartVersionMismatch},
 		{"keda/Chart.template.yaml: anything", ledger.ChartYAMLInvalid},
 		{"keda/Chart.yaml: both Chart.yaml and Chart.template.yaml exist", ledger.ChartYAMLInvalid},
+		{"keda/Chart.yaml: multiple chart metadata templates exist (Chart.a.yaml, Chart.b.yaml)", ledger.ChartYAMLInvalid},
 		{"keda/Chart.yaml: anything", ledger.ChartYAMLInvalid},
 		{"keda/values.yaml: anything", ledger.ValuesOutsideSubset},
 		{"keda/values.schema.json: anything", ledger.SchemaInvalid},

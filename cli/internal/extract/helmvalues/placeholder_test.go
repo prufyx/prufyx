@@ -21,6 +21,8 @@ const (
 	cmV121Commit    = "b8f325e36f49626ba72d7efbe138c01a5e661d96"
 	istio131Commit  = "410a6f8663ca5b037432b1bde1046247c7cb1b2b"
 	istio132Commit  = "bb2b5b93fe0eb525c307b4f62fa98a01bc4dfd39"
+	cmComment       = "# The version and appVersion fields are set automatically by the release tool"
+	istioComment    = "# This version is never actually shipped. istio/release-builder will replace it at build-time"
 )
 
 func runPlaceholderFixture(t *testing.T, project string) *chartrun.Output {
@@ -34,15 +36,16 @@ func runPlaceholderFixture(t *testing.T, project string) *chartrun.Output {
 	return out
 }
 
-// The real cert-manager (1.20.0 -> 1.21.0, Chart.template.yaml + v0.0.0) and
-// Istio gateway (1.31.5 -> 1.32.1, Chart.yaml + 1.0.0) pairs derive instead of
-// being withheld by the version check.
+// The real cert-manager (1.20.0 -> 1.21.0, Chart.template.yaml + v0.0.0 with
+// release-tool statement) and Istio gateway (1.31.5 -> 1.32.1, Chart.yaml +
+// 1.0.0 equal to appVersion with build-time statement) pairs derive without
+// any per-project claim in targets.json.
 func TestPlaceholderRealChartsDerive(t *testing.T) {
 	t.Run("cert-manager 1.20.0 -> 1.21.0", func(t *testing.T) {
 		out := runPlaceholderFixture(t, "cert-manager")
 		m := out.Manifest
-		if len(m.Pairs) != 1 || m.Totals.Derived != 1 || m.Totals.Withheld != 0 {
-			t.Fatalf("totals %+v pairs %+v", m.Totals, m.Pairs)
+		if len(m.Pairs) != 1 || m.Totals.Derived != 1 || m.Totals.Withheld != 0 || m.Totals.Rules != 0 || m.Totals.Vectors != 0 || len(out.Entries) != 0 {
+			t.Fatalf("totals %+v pairs %+v entries %d", m.Totals, m.Pairs, len(out.Entries))
 		}
 		p := m.Pairs[0]
 		if p.From != "1.20.0" || p.To != "1.21.0" || p.FromTag != "v1.20.0" || p.ToTag != "v1.21.0" {
@@ -69,26 +72,18 @@ func TestPlaceholderRealChartsDerive(t *testing.T) {
 		if !slices.Equal(proof.Soft.DefaultsRemoved, wantRemoved) {
 			t.Fatalf("defaultsRemoved %v, want %v", proof.Soft.DefaultsRemoved, wantRemoved)
 		}
-		wantFromPH := PlaceholderBinding{
-			File:            "deploy/charts/cert-manager/Chart.template.yaml",
-			DeclaredVersion: "v0.0.0",
-			TagVersion:      "1.20.0",
-			Rule:            PlaceholderRuleSentinel,
-		}
-		wantToPH := PlaceholderBinding{
-			File:            "deploy/charts/cert-manager/Chart.yaml",
-			DeclaredVersion: "v0.0.0",
-			TagVersion:      "1.21.0",
-			Rule:            PlaceholderRuleSentinel,
-		}
-		if proof.From.MetadataFile != wantFromPH.File || proof.To.MetadataFile != "" {
+		if proof.From.MetadataFile != "deploy/charts/cert-manager/Chart.template.yaml" || proof.To.MetadataFile != "" {
 			t.Fatalf("metadataFile from=%q to=%q", proof.From.MetadataFile, proof.To.MetadataFile)
 		}
-		if proof.From.Placeholder == nil || *proof.From.Placeholder != wantFromPH {
-			t.Fatalf("from placeholder %+v, want %+v", proof.From.Placeholder, wantFromPH)
+		if proof.From.Placeholder == nil || proof.From.Placeholder.File != "deploy/charts/cert-manager/Chart.template.yaml" ||
+			proof.From.Placeholder.DeclaredVersion != "v0.0.0" || proof.From.Placeholder.TagVersion != "1.20.0" ||
+			proof.From.Placeholder.Rule != "statement+sentinel" {
+			t.Fatalf("from placeholder %+v", proof.From.Placeholder)
 		}
-		if proof.To.Placeholder == nil || *proof.To.Placeholder != wantToPH {
-			t.Fatalf("to placeholder %+v, want %+v", proof.To.Placeholder, wantToPH)
+		if proof.To.Placeholder == nil || proof.To.Placeholder.File != "deploy/charts/cert-manager/Chart.yaml" ||
+			proof.To.Placeholder.DeclaredVersion != "v0.0.0" || proof.To.Placeholder.TagVersion != "1.21.0" ||
+			proof.To.Placeholder.Rule != "statement+sentinel" {
+			t.Fatalf("to placeholder %+v", proof.To.Placeholder)
 		}
 		verifyPlaceholderRun(t, "cert-manager", out)
 	})
@@ -96,8 +91,8 @@ func TestPlaceholderRealChartsDerive(t *testing.T) {
 	t.Run("istio 1.31.5 -> 1.32.1", func(t *testing.T) {
 		out := runPlaceholderFixture(t, "istio")
 		m := out.Manifest
-		if len(m.Pairs) != 1 || m.Totals.Derived != 1 || m.Totals.Withheld != 0 {
-			t.Fatalf("totals %+v pairs %+v", m.Totals, m.Pairs)
+		if len(m.Pairs) != 1 || m.Totals.Derived != 1 || m.Totals.Withheld != 0 || m.Totals.Rules != 0 || m.Totals.Vectors != 0 || len(out.Entries) != 0 {
+			t.Fatalf("totals %+v pairs %+v entries %d", m.Totals, m.Pairs, len(out.Entries))
 		}
 		p := m.Pairs[0]
 		if p.From != "1.31.5" || p.To != "1.32.1" || p.FromTag != "1.31.5" || p.ToTag != "1.32.1" {
@@ -116,26 +111,18 @@ func TestPlaceholderRealChartsDerive(t *testing.T) {
 		if len(proof.Soft.DefaultsRemoved) != 0 {
 			t.Fatalf("defaultsRemoved %v, want empty", proof.Soft.DefaultsRemoved)
 		}
-		wantFromPH := PlaceholderBinding{
-			File:            "manifests/charts/gateway/Chart.yaml",
-			DeclaredVersion: "1.0.0",
-			TagVersion:      "1.31.5",
-			Rule:            PlaceholderRuleTargetClaim,
-		}
-		wantToPH := PlaceholderBinding{
-			File:            "manifests/charts/gateway/Chart.yaml",
-			DeclaredVersion: "1.0.0",
-			TagVersion:      "1.32.1",
-			Rule:            PlaceholderRuleTargetClaim,
-		}
 		if proof.From.MetadataFile != "" || proof.To.MetadataFile != "" {
 			t.Fatalf("metadataFile from=%q to=%q", proof.From.MetadataFile, proof.To.MetadataFile)
 		}
-		if proof.From.Placeholder == nil || *proof.From.Placeholder != wantFromPH {
-			t.Fatalf("from placeholder %+v, want %+v", proof.From.Placeholder, wantFromPH)
+		if proof.From.Placeholder == nil || proof.From.Placeholder.File != "manifests/charts/gateway/Chart.yaml" ||
+			proof.From.Placeholder.DeclaredVersion != "1.0.0" || proof.From.Placeholder.TagVersion != "1.31.5" ||
+			proof.From.Placeholder.Rule != "statement+appVersion" {
+			t.Fatalf("from placeholder %+v", proof.From.Placeholder)
 		}
-		if proof.To.Placeholder == nil || *proof.To.Placeholder != wantToPH {
-			t.Fatalf("to placeholder %+v, want %+v", proof.To.Placeholder, wantToPH)
+		if proof.To.Placeholder == nil || proof.To.Placeholder.File != "manifests/charts/gateway/Chart.yaml" ||
+			proof.To.Placeholder.DeclaredVersion != "1.0.0" || proof.To.Placeholder.TagVersion != "1.32.1" ||
+			proof.To.Placeholder.Rule != "statement+appVersion" {
+			t.Fatalf("to placeholder %+v", proof.To.Placeholder)
 		}
 		verifyPlaceholderRun(t, "istio", out)
 	})
@@ -155,16 +142,40 @@ func verifyPlaceholderRun(t *testing.T, project string, out *chartrun.Output) {
 	}
 }
 
-// The exact non-release sentinel 0.0.0 / v0.0.0 is accepted automatically on an
-// unmapped target without a target claim, and rules still derive from it.
-func TestPlaceholderSentinelAutoAcceptsZeroOnly(t *testing.T) {
+// H1: the exact 0.0.0 / v0.0.0 sentinel WITHOUT a placeholder statement in the
+// same file is withheld with today's exact wording.
+func TestPlaceholderZeroWithoutStatementWithholds(t *testing.T) {
+	tg := target(t, "keda")
+	repo, err := extract.ParseRepo(tg.Repo)
+	must(t, err)
+	pair := extract.VersionPair{Repo: repo, From: "90.0.0", FromTag: "v90.0.0", FromCommit: c0, To: "90.1.0", ToTag: "v90.1.0", ToCommit: c1}
+	for _, raw := range []string{"0.0.0", "v0.0.0"} {
+		t.Run(raw, func(t *testing.T) {
+			r := memchart.New()
+			r.Put(c0, "keda/Chart.yaml", "apiVersion: v2\nname: keda\nversion: 90.0.0\n")
+			r.Put(c0, "keda/values.yaml", "a: 1\n")
+			r.Put(c1, "keda/Chart.yaml", "apiVersion: v2\nname: keda\nversion: "+raw+"\nappVersion: "+raw+"\n")
+			r.Put(c1, "keda/values.yaml", "a: 1\n")
+			_, err := New(tg).Extract(context.Background(), r, pair)
+			w, ok := extract.IsWithheld(err)
+			want := "keda at v90.1.0: keda/Chart.yaml declares version 0.0.0, the tag names 90.1.0"
+			if !ok || w.Reason != want {
+				t.Fatalf("got %v, want %q", err, want)
+			}
+		})
+	}
+}
+
+// A chart declaring 0.0.0 / v0.0.0 WITH a placeholder statement directly above
+// version is bound, and derived rules cite the matched file, line and text.
+func TestPlaceholderStatementWithSentinelDerives(t *testing.T) {
 	tg := target(t, "keda")
 	repo, err := extract.ParseRepo(tg.Repo)
 	must(t, err)
 	r := memchart.New()
-	r.Put(c0, "keda/Chart.yaml", "apiVersion: v2\nname: keda\nversion: 0.0.0\nkubeVersion: \">=1.20.0-0\"\n")
+	r.Put(c0, "keda/Chart.yaml", "apiVersion: v2\nname: keda\n"+cmComment+"\nversion: 0.0.0\nkubeVersion: \">=1.20.0-0\"\n")
 	r.Put(c0, "keda/values.yaml", "a: 1\n")
-	r.Put(c1, "keda/Chart.yaml", "apiVersion: v2\nname: keda\nversion: v0.0.0\nkubeVersion: \">=1.25.0-0\"\n")
+	r.Put(c1, "keda/Chart.yaml", "apiVersion: v2\nname: keda\n"+cmComment+"\nversion: v0.0.0\nkubeVersion: \">=1.25.0-0\"\n")
 	r.Put(c1, "keda/values.yaml", "a: 1\n")
 	pair := extract.VersionPair{Repo: repo, From: "90.0.0", FromTag: "v90.0.0", FromCommit: c0, To: "90.1.0", ToTag: "v90.1.0", ToCommit: c1}
 	res, err := New(tg).Extract(context.Background(), r, pair)
@@ -174,24 +185,149 @@ func TestPlaceholderSentinelAutoAcceptsZeroOnly(t *testing.T) {
 	}
 	desc := res.Candidates[0].Description
 	for _, want := range []string{
-		"keda/Chart.yaml declared 0.0.0 at tag 90.0.0 (sentinel)",
-		"keda/Chart.yaml declared v0.0.0 at tag 90.1.0 (sentinel)",
+		`keda/Chart.yaml:3 declared 0.0.0 at tag 90.0.0 (statement+sentinel; "` + cmComment + `")`,
+		`keda/Chart.yaml:3 declared v0.0.0 at tag 90.1.0 (statement+sentinel; "` + cmComment + `")`,
 	} {
 		if !strings.Contains(desc, want) {
 			t.Fatalf("description %q missing %q", desc, want)
 		}
 	}
 	proof := res.Proof.(*PairProof)
-	if proof.From.Placeholder == nil || proof.From.Placeholder.DeclaredVersion != "0.0.0" || proof.From.Placeholder.Rule != PlaceholderRuleSentinel {
+	if proof.From.Placeholder == nil || proof.From.Placeholder.DeclaredVersion != "0.0.0" || proof.From.Placeholder.Rule != "statement+sentinel" {
 		t.Fatalf("from placeholder %+v", proof.From.Placeholder)
 	}
-	if proof.To.Placeholder == nil || proof.To.Placeholder.DeclaredVersion != "v0.0.0" || proof.To.Placeholder.Rule != PlaceholderRuleSentinel {
+	if proof.To.Placeholder == nil || proof.To.Placeholder.DeclaredVersion != "v0.0.0" || proof.To.Placeholder.Rule != "statement+sentinel" {
 		t.Fatalf("to placeholder %+v", proof.To.Placeholder)
 	}
 }
 
-// A declared version mismatch that neither the exact zero sentinel nor the
-// target's reviewed claim covers still withholds with today's exact wording.
+// A non-sentinel placeholder (Istio shape: statement + version equal to
+// appVersion, both other than the tag) is bound by code without any claim in
+// targets.json; dropping appVersion, disagreeing appVersion, separating the
+// comment from version, or negating the comment all withhold.
+func TestPlaceholderStatementWithAppVersionDerives(t *testing.T) {
+	tg := target(t, "keda")
+	repo, err := extract.ParseRepo(tg.Repo)
+	must(t, err)
+	pair := extract.VersionPair{Repo: repo, From: "90.0.0", FromTag: "v90.0.0", FromCommit: c0, To: "90.1.0", ToTag: "v90.1.0", ToCommit: c1}
+
+	t.Run("statement and matching appVersion binds", func(t *testing.T) {
+		r := memchart.New()
+		r.Put(c0, "keda/Chart.yaml", "apiVersion: v2\nname: keda\n"+istioComment+"\n# with the appropriate version\nversion: 1.0.0\nappVersion: 1.0.0\n")
+		r.Put(c0, "keda/values.yaml", "a: 1\n")
+		r.Put(c1, "keda/Chart.yaml", "apiVersion: v2\nname: keda\n"+istioComment+"\n# with the appropriate version\nversion: 1.0.0\nappVersion: v1.0.0\n")
+		r.Put(c1, "keda/values.yaml", "a: 1\n")
+		res, err := New(tg).Extract(context.Background(), r, pair)
+		must(t, err)
+		proof := res.Proof.(*PairProof)
+		if proof.From.Placeholder == nil || proof.From.Placeholder.Rule != "statement+appVersion" || proof.To.Placeholder == nil || proof.To.Placeholder.Rule != "statement+appVersion" {
+			t.Fatalf("placeholders from=%+v to=%+v", proof.From.Placeholder, proof.To.Placeholder)
+		}
+	})
+
+	for _, tc := range []struct {
+		name      string
+		chartYAML string
+		wantVer   string
+	}{
+		{
+			name:      "statement with different appVersion withholds",
+			chartYAML: "apiVersion: v2\nname: keda\n" + istioComment + "\nversion: 1.0.0\nappVersion: 90.1.0\n",
+			wantVer:   "1.0.0",
+		},
+		{
+			name:      "statement without appVersion withholds for non-sentinel",
+			chartYAML: "apiVersion: v2\nname: keda\n" + istioComment + "\nversion: 1.0.0\n",
+			wantVer:   "1.0.0",
+		},
+		{
+			name:      "comment separated from version by another key withholds",
+			chartYAML: "apiVersion: v2\n" + cmComment + "\nname: keda\nversion: v0.0.0\nappVersion: v0.0.0\n",
+			wantVer:   "0.0.0",
+		},
+		{
+			name:      "comment separated from version by blank line withholds",
+			chartYAML: "apiVersion: v2\nname: keda\n" + cmComment + "\n\nversion: v0.0.0\nappVersion: v0.0.0\n",
+			wantVer:   "0.0.0",
+		},
+		{
+			name:      "negated comment withholds",
+			chartYAML: "apiVersion: v2\nname: keda\n# This version is not replaced at build-time\nversion: v0.0.0\nappVersion: v0.0.0\n",
+			wantVer:   "0.0.0",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := memchart.New()
+			r.Put(c0, "keda/Chart.yaml", "apiVersion: v2\nname: keda\nversion: 90.0.0\n")
+			r.Put(c0, "keda/values.yaml", "a: 1\n")
+			r.Put(c1, "keda/Chart.yaml", tc.chartYAML)
+			r.Put(c1, "keda/values.yaml", "a: 1\n")
+			_, err := New(tg).Extract(context.Background(), r, pair)
+			w, ok := extract.IsWithheld(err)
+			want := "keda at v90.1.0: keda/Chart.yaml declares version " + tc.wantVer + ", the tag names 90.1.0"
+			if !ok || w.Reason != want {
+				t.Fatalf("got %v, want %q", err, want)
+			}
+		})
+	}
+}
+
+// A single Chart.<word>.yaml file is read automatically when Chart.yaml is
+// absent (no target claim); two template files or Chart.yaml alongside a
+// template fail closed.
+func TestPlaceholderAutomaticTemplateFile(t *testing.T) {
+	tg := target(t, "keda")
+	repo, err := extract.ParseRepo(tg.Repo)
+	must(t, err)
+	pair := extract.VersionPair{Repo: repo, From: "90.0.0", FromTag: "v90.0.0", FromCommit: c0, To: "90.1.0", ToTag: "v90.1.0", ToCommit: c1}
+
+	t.Run("single Chart.template.yaml read automatically without target claim", func(t *testing.T) {
+		r := memchart.New()
+		r.Put(c0, "keda/Chart.yaml", "apiVersion: v2\nname: keda\nversion: 90.0.0\n")
+		r.Put(c0, "keda/values.yaml", "a: 1\n")
+		r.Put(c1, "keda/Chart.template.yaml", "apiVersion: v2\nname: keda\nversion: 90.1.0\n")
+		r.Put(c1, "keda/values.yaml", "a: 1\n")
+		res, err := New(tg).Extract(context.Background(), r, pair)
+		must(t, err)
+		proof := res.Proof.(*PairProof)
+		if proof.To.MetadataFile != "keda/Chart.template.yaml" || proof.To.Placeholder != nil {
+			t.Fatalf("to metadataFile=%q placeholder=%+v", proof.To.MetadataFile, proof.To.Placeholder)
+		}
+	})
+
+	t.Run("two Chart.<word>.yaml files fail closed", func(t *testing.T) {
+		r := memchart.New()
+		r.Put(c0, "keda/Chart.yaml", "apiVersion: v2\nname: keda\nversion: 90.0.0\n")
+		r.Put(c0, "keda/values.yaml", "a: 1\n")
+		r.Put(c1, "keda/Chart.a.yaml", "apiVersion: v2\nname: keda\nversion: 90.1.0\n")
+		r.Put(c1, "keda/Chart.b.yaml", "apiVersion: v2\nname: keda\nversion: 90.1.0\n")
+		r.Put(c1, "keda/values.yaml", "a: 1\n")
+		_, err := New(tg).Extract(context.Background(), r, pair)
+		w, ok := extract.IsWithheld(err)
+		want := "keda at v90.1.0: keda/Chart.yaml: multiple chart metadata templates exist (Chart.a.yaml, Chart.b.yaml)"
+		if !ok || w.Reason != want {
+			t.Fatalf("got %v, want %q", err, want)
+		}
+	})
+
+	t.Run("both Chart.yaml and Chart.template.yaml fail closed", func(t *testing.T) {
+		r := memchart.New()
+		r.Put(c0, "keda/Chart.yaml", "apiVersion: v2\nname: keda\nversion: 90.0.0\n")
+		r.Put(c0, "keda/values.yaml", "a: 1\n")
+		r.Put(c1, "keda/Chart.yaml", "apiVersion: v2\nname: keda\nversion: 90.1.0\n")
+		r.Put(c1, "keda/Chart.template.yaml", "apiVersion: v2\nname: keda\nversion: 90.1.0\n")
+		r.Put(c1, "keda/values.yaml", "a: 1\n")
+		_, err := New(tg).Extract(context.Background(), r, pair)
+		w, ok := extract.IsWithheld(err)
+		want := "keda at v90.1.0: keda/Chart.yaml: both Chart.yaml and Chart.template.yaml exist"
+		if !ok || w.Reason != want {
+			t.Fatalf("got %v, want %q", err, want)
+		}
+	})
+}
+
+// A declared version mismatch that the statement-plus-corroboration rule does
+// not cover still withholds with today's exact wording.
 func TestPlaceholderUncoveredMismatchStillWithholds(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -207,7 +343,7 @@ func TestPlaceholderUncoveredMismatchStillWithholds(t *testing.T) {
 		wantReason string
 	}{
 		{
-			name:       "keda non-sentinel 1.0.0 without claim",
+			name:       "keda non-sentinel 1.0.0 without statement",
 			project:    "keda",
 			fromVer:    "90.0.0",
 			fromTag:    "v90.0.0",
@@ -216,11 +352,11 @@ func TestPlaceholderUncoveredMismatchStillWithholds(t *testing.T) {
 			toTag:      "v90.1.0",
 			toCommit:   c1,
 			fromFiles:  map[string]string{"Chart.yaml": "name: keda\nversion: 90.0.0\n", "values.yaml": "a: 1\n"},
-			toFiles:    map[string]string{"Chart.yaml": "name: keda\nversion: 1.0.0\n", "values.yaml": "a: 1\n"},
+			toFiles:    map[string]string{"Chart.yaml": "name: keda\nversion: 1.0.0\nappVersion: 1.0.0\n", "values.yaml": "a: 1\n"},
 			wantReason: "keda at v90.1.0: keda/Chart.yaml declares version 1.0.0, the tag names 90.1.0",
 		},
 		{
-			name:       "keda near-sentinel 0.0.1",
+			name:       "keda near-sentinel 0.0.1 without statement",
 			project:    "keda",
 			fromVer:    "90.0.0",
 			fromTag:    "v90.0.0",
@@ -246,19 +382,6 @@ func TestPlaceholderUncoveredMismatchStillWithholds(t *testing.T) {
 			wantReason: "gateway at 1.32.1: manifests/charts/gateway/Chart.yaml declares version 1.31.5, the tag names 1.32.1",
 		},
 		{
-			name:       "istio wrong prefix v1.0.0 vs claimed 1.0.0",
-			project:    "istio",
-			fromVer:    "1.31.5",
-			fromTag:    "1.31.5",
-			fromCommit: istio131Commit,
-			toVer:      "1.32.1",
-			toTag:      "1.32.1",
-			toCommit:   istio132Commit,
-			fromFiles:  map[string]string{"Chart.yaml": "name: gateway\nversion: 1.31.5\n", "values.yaml": "a: 1\n"},
-			toFiles:    map[string]string{"Chart.yaml": "name: gateway\nversion: v1.0.0\n", "values.yaml": "a: 1\n"},
-			wantReason: "gateway at 1.32.1: manifests/charts/gateway/Chart.yaml declares version 1.0.0, the tag names 1.32.1",
-		},
-		{
 			name:       "cert-manager stale version 1.19.0 at v1.21.0",
 			project:    "cert-manager",
 			fromVer:    "1.20.0",
@@ -272,7 +395,7 @@ func TestPlaceholderUncoveredMismatchStillWithholds(t *testing.T) {
 			wantReason: "cert-manager at v1.21.0: deploy/charts/cert-manager/Chart.yaml declares version 1.19.0, the tag names 1.21.0",
 		},
 		{
-			name:       "keda template file is not read without target claim",
+			name:       "template file declaring v0.0.0 without statement withholds",
 			project:    "keda",
 			fromVer:    "90.0.0",
 			fromTag:    "v90.0.0",
@@ -282,10 +405,10 @@ func TestPlaceholderUncoveredMismatchStillWithholds(t *testing.T) {
 			toCommit:   c1,
 			fromFiles:  map[string]string{"Chart.yaml": "name: keda\nversion: 90.0.0\n", "values.yaml": "a: 1\n"},
 			toFiles:    map[string]string{"Chart.template.yaml": "name: keda\nversion: v0.0.0\n", "values.yaml": "a: 1\n"},
-			wantReason: "keda at v90.1.0: keda/Chart.yaml is not a file",
+			wantReason: "keda at v90.1.0: keda/Chart.template.yaml declares version 0.0.0, the tag names 90.1.0",
 		},
 		{
-			name:       "mapped target never accepts zero sentinel",
+			name:       "mapped target never accepts placeholder even with statement",
 			project:    "openfga",
 			fromVer:    "0.3.13",
 			fromTag:    "openfga-0.3.13",
@@ -294,7 +417,7 @@ func TestPlaceholderUncoveredMismatchStillWithholds(t *testing.T) {
 			toTag:      "openfga-0.3.14",
 			toCommit:   sha14,
 			fromFiles:  map[string]string{"Chart.yaml": "name: openfga\nversion: 0.3.13\nappVersion: v1.19.0\n", "values.yaml": "a: 1\n"},
-			toFiles:    map[string]string{"Chart.yaml": "name: openfga\nversion: v0.0.0\nappVersion: v1.20.0\n", "values.yaml": "a: 1\n"},
+			toFiles:    map[string]string{"Chart.yaml": "name: openfga\n" + cmComment + "\nversion: v0.0.0\nappVersion: v1.20.0\n", "values.yaml": "a: 1\n"},
 			wantReason: "openfga at openfga-0.3.14: charts/openfga/Chart.yaml declares version 0.0.0, the tag names 0.3.14",
 		},
 	}
@@ -328,7 +451,7 @@ func TestPlaceholderUncoveredMismatchStillWithholds(t *testing.T) {
 }
 
 // A chart declaring another name still fails even when its version matches a
-// placeholder rule or sits in a declared metadata template.
+// placeholder rule or sits in a metadata template.
 func TestPlaceholderWrongChartNameStillFails(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -353,7 +476,7 @@ func TestPlaceholderWrongChartNameStillFails(t *testing.T) {
 			toTag:      "v1.21.0",
 			toCommit:   cmV121Commit,
 			fromFiles:  map[string]string{"Chart.yaml": "name: cert-manager\nversion: 1.20.0\n", "values.yaml": "a: 1\n"},
-			toFiles:    map[string]string{"Chart.yaml": "name: other-chart\nversion: v0.0.0\n", "values.yaml": "a: 1\n"},
+			toFiles:    map[string]string{"Chart.yaml": "name: other-chart\n" + cmComment + "\nversion: v0.0.0\n", "values.yaml": "a: 1\n"},
 			wantReason: `cert-manager at v1.21.0: deploy/charts/cert-manager/Chart.yaml names chart "other-chart", not "cert-manager"`,
 		},
 		{
@@ -365,7 +488,7 @@ func TestPlaceholderWrongChartNameStillFails(t *testing.T) {
 			toVer:      "1.21.0",
 			toTag:      "v1.21.0",
 			toCommit:   cmV121Commit,
-			fromFiles:  map[string]string{"Chart.template.yaml": "name: other-chart\nversion: v0.0.0\n", "values.yaml": "a: 1\n"},
+			fromFiles:  map[string]string{"Chart.template.yaml": "name: other-chart\n" + cmComment + "\nversion: v0.0.0\n", "values.yaml": "a: 1\n"},
 			toFiles:    map[string]string{"Chart.yaml": "name: cert-manager\nversion: 1.21.0\n", "values.yaml": "a: 1\n"},
 			wantReason: `cert-manager at v1.20.0: deploy/charts/cert-manager/Chart.template.yaml names chart "other-chart", not "cert-manager"`,
 		},
@@ -379,7 +502,7 @@ func TestPlaceholderWrongChartNameStillFails(t *testing.T) {
 			toTag:      "1.32.1",
 			toCommit:   istio132Commit,
 			fromFiles:  map[string]string{"Chart.yaml": "name: gateway\nversion: 1.31.5\n", "values.yaml": "a: 1\n"},
-			toFiles:    map[string]string{"Chart.yaml": "name: istiod\nversion: 1.0.0\n", "values.yaml": "a: 1\n"},
+			toFiles:    map[string]string{"Chart.yaml": "name: istiod\n" + istioComment + "\nversion: 1.0.0\nappVersion: 1.0.0\n", "values.yaml": "a: 1\n"},
 			wantReason: `gateway at 1.32.1: manifests/charts/gateway/Chart.yaml names chart "istiod", not "gateway"`,
 		},
 	}
@@ -412,10 +535,9 @@ func TestPlaceholderWrongChartNameStillFails(t *testing.T) {
 	}
 }
 
-// Template metadata edge cases: both Chart.yaml and Chart.template.yaml
-// present, template as directory, template with uncovered version mismatch,
-// template with non-YAML placeholders, and kubeVersion rule citing the template
-// path.
+// Template metadata edge cases: template as directory, template with uncovered
+// version mismatch, template with non-YAML placeholders, and kubeVersion rule
+// citing the template path and matched placeholder line.
 func TestPlaceholderTemplateEdgeCases(t *testing.T) {
 	tg := target(t, "cert-manager")
 	repo, err := extract.ParseRepo(tg.Repo)
@@ -426,11 +548,11 @@ func TestPlaceholderTemplateEdgeCases(t *testing.T) {
 		To: "1.21.0", ToTag: "v1.21.0", ToCommit: cmV121Commit,
 	}
 	validFrom := map[string]string{
-		"Chart.template.yaml": "apiVersion: v2\nname: cert-manager\nversion: v0.0.0\nkubeVersion: \">= 1.22.0-0\"\n",
+		"Chart.template.yaml": "apiVersion: v2\nname: cert-manager\n" + cmComment + "\nversion: v0.0.0\nkubeVersion: \">= 1.22.0-0\"\n",
 		"values.yaml":         "a: 1\n",
 	}
 	validTo := map[string]string{
-		"Chart.yaml":  "apiVersion: v2\nname: cert-manager\nversion: v0.0.0\nkubeVersion: \">= 1.25.0-0\"\n",
+		"Chart.yaml":  "apiVersion: v2\nname: cert-manager\n" + cmComment + "\nversion: v0.0.0\nkubeVersion: \">= 1.25.0-0\"\n",
 		"values.yaml": "a: 1\n",
 	}
 	putFiles := func(fromFiles, toFiles map[string]string) *memchart.Repo {
@@ -443,20 +565,6 @@ func TestPlaceholderTemplateEdgeCases(t *testing.T) {
 		}
 		return r
 	}
-
-	t.Run("both Chart.yaml and Chart.template.yaml fail closed", func(t *testing.T) {
-		toFiles := map[string]string{
-			"Chart.yaml":          validTo["Chart.yaml"],
-			"Chart.template.yaml": validFrom["Chart.template.yaml"],
-			"values.yaml":         "a: 1\n",
-		}
-		_, err := New(tg).Extract(context.Background(), putFiles(validFrom, toFiles), pair)
-		w, ok := extract.IsWithheld(err)
-		want := "cert-manager at v1.21.0: deploy/charts/cert-manager/Chart.yaml: both Chart.yaml and Chart.template.yaml exist"
-		if !ok || w.Reason != want {
-			t.Fatalf("got %v, want %q", err, want)
-		}
-	})
 
 	t.Run("Chart.template.yaml directory fails closed", func(t *testing.T) {
 		fromFiles := map[string]string{
@@ -507,92 +615,40 @@ func TestPlaceholderTemplateEdgeCases(t *testing.T) {
 		if len(c.Sources) != 2 || c.Sources[0].Path != "deploy/charts/cert-manager/Chart.template.yaml" || c.Sources[1].Path != "deploy/charts/cert-manager/Chart.yaml" {
 			t.Fatalf("sources %+v", c.Sources)
 		}
-		if !strings.Contains(c.Description, "deploy/charts/cert-manager/Chart.template.yaml declared v0.0.0 at tag 1.20.0 (sentinel)") {
-			t.Fatalf("description %q", c.Description)
+		want := `deploy/charts/cert-manager/Chart.template.yaml:3 declared v0.0.0 at tag 1.20.0 (statement+sentinel; "` + cmComment + `")`
+		if !strings.Contains(c.Description, want) {
+			t.Fatalf("description %q missing %q", c.Description, want)
 		}
 	})
 }
 
-func TestChartMetadataLoadRefusals(t *testing.T) {
-	src := `{"repo":"github.com/istio/istio","commit":"` + istio132Commit + `","path":"manifests/charts/gateway/Chart.yaml","startLine":6,"endLine":9,"note":"comment states placeholder"}`
-	otherSrc := `{"repo":"github.com/istio/release-builder","commit":"` + istio132Commit + `","path":"pkg/build/helm.go","startLine":1,"endLine":10,"note":"other repo citation"}`
-	wrap := func(meta string) string {
-		return `{"schema":"` + TargetsSchema + `","targets":[{"project":"istio","name":"Istio","repo":"github.com/istio/istio","component":"pkg:github/istio/istio","factProject":"istio","chart":{"source":"https://istio-release.storage.googleapis.com/charts","name":"gateway","path":"manifests/charts/gateway"},"tagPrefix":"","minFrom":"1.26","chartMetadata":` + meta + `}]}`
+// H2: targets.json holds no hand-written chartMetadata claims, and LoadTargets
+// refuses chartMetadata as an unknown field.
+func TestChartMetadataFieldRefusedByLoader(t *testing.T) {
+	if strings.Contains(string(targetsJSON), "chartMetadata") {
+		t.Fatal("shipped targets.json must not contain chartMetadata")
 	}
-	if _, err := LoadTargets([]byte(wrap(`{"placeholderVersion":"1.0.0","sources":[` + src + `]}`))); err != nil {
-		t.Fatalf("baseline refused: %v", err)
+	if _, err := LoadTargets(targetsJSON); err != nil {
+		t.Fatalf("shipped targets.json refused: %v", err)
 	}
-	if _, err := LoadTargets([]byte(wrap(`{"placeholderVersion":"1.0.0","sources":[` + otherSrc + `,` + src + `]}`))); err != nil {
-		t.Fatalf("target repo plus external citation refused: %v", err)
-	}
-	for name, doc := range map[string]string{
-		"empty chartMetadata":            wrap(`{"sources":[` + src + `]}`),
-		"no sources":                     wrap(`{"placeholderVersion":"1.0.0","sources":[]}`),
-		"no citation in target repo":     wrap(`{"placeholderVersion":"1.0.0","sources":[` + otherSrc + `]}`),
-		"only other repos cited":         wrap(`{"placeholderVersion":"1.0.0","sources":[` + otherSrc + `,{"repo":"github.com/cert-manager/cert-manager","commit":"` + cmV121Commit + `","path":"Makefile","startLine":87,"endLine":88,"note":"unrelated repo"}]}`),
-		"unpinned short commit":          wrap(`{"placeholderVersion":"1.0.0","sources":[{"repo":"github.com/istio/istio","commit":"bb2b5b93fe0e","path":"manifests/charts/gateway/Chart.yaml","startLine":6,"endLine":9,"note":"x"}]}`),
-		"zero startLine":                 wrap(`{"placeholderVersion":"1.0.0","sources":[{"repo":"github.com/istio/istio","commit":"` + istio132Commit + `","path":"manifests/charts/gateway/Chart.yaml","startLine":0,"endLine":9,"note":"x"}]}`),
-		"endLine before startLine":       wrap(`{"placeholderVersion":"1.0.0","sources":[{"repo":"github.com/istio/istio","commit":"` + istio132Commit + `","path":"manifests/charts/gateway/Chart.yaml","startLine":9,"endLine":6,"note":"x"}]}`),
-		"empty note":                     wrap(`{"placeholderVersion":"1.0.0","sources":[{"repo":"github.com/istio/istio","commit":"` + istio132Commit + `","path":"manifests/charts/gateway/Chart.yaml","startLine":6,"endLine":9,"note":"   "}]}`),
-		"dirty path":                     wrap(`{"placeholderVersion":"1.0.0","sources":[{"repo":"github.com/istio/istio","commit":"` + istio132Commit + `","path":"../Chart.yaml","startLine":6,"endLine":9,"note":"x"}]}`),
-		"sentinel 0.0.0 repeated":        wrap(`{"placeholderVersion":"0.0.0","sources":[` + src + `]}`),
-		"sentinel v0.0.0 repeated":       wrap(`{"placeholderVersion":"v0.0.0","sources":[` + src + `]}`),
-		"non-semver placeholder":         wrap(`{"placeholderVersion":"1.0","sources":[` + src + `]}`),
-		"templateFile Chart.yaml":        wrap(`{"templateFile":"Chart.yaml","sources":[` + src + `]}`),
-		"templateFile traversal":         wrap(`{"templateFile":"../Chart.template.yaml","sources":[` + src + `]}`),
-		"templateFile nested":            wrap(`{"templateFile":"sub/Chart.template.yaml","sources":[` + src + `]}`),
-		"templateFile double dot":        wrap(`{"templateFile":"Chart..yaml","sources":[` + src + `]}`),
-		"unknown field in chartMetadata": wrap(`{"placeholderVersion":"1.0.0","skip":true,"sources":[` + src + `]}`),
-		"combined with anchorMapping":    `{"schema":"` + TargetsSchema + `","targets":[{"project":"openfga","name":"OpenFGA","repo":"github.com/openfga/helm-charts","component":"pkg:github/openfga/openfga","factProject":"openfga","chart":{"source":"https://openfga.github.io/helm-charts","name":"openfga","path":"charts/openfga"},"tagPrefix":"openfga-","minFrom":"0.3","chartMetadata":{"placeholderVersion":"1.0.0","sources":[` + src + `]},"anchorMapping":{"lines":["1.19","1.20"],"rows":[{"line":"1.19","chart":"0.3.13","chartCommit":"` + sha13 + `","appVersion":"v1.19.0"}]}}]}`,
-	} {
-		if _, err := LoadTargets([]byte(doc)); err == nil {
-			t.Errorf("%s accepted", name)
-		}
-	}
-}
-
-// Both shipped chartMetadata targets (cert-manager and istio) load cleanly
-// through LoadTargets and cite their own repository.
-func TestShippedChartMetadataTargets(t *testing.T) {
-	ts, err := LoadTargets(targetsJSON)
-	must(t, err)
-	byProject := map[string]Target{}
-	for _, tg := range ts {
-		byProject[tg.Project] = tg
-	}
-	cm, ok := byProject["cert-manager"]
-	if !ok || cm.ChartMetadata == nil || cm.ChartMetadata.TemplateFile != "Chart.template.yaml" || cm.ChartMetadata.PlaceholderVersion != "" || len(cm.ChartMetadata.Sources) == 0 {
-		t.Fatalf("cert-manager chartMetadata %+v", cm.ChartMetadata)
-	}
-	istio, ok := byProject["istio"]
-	if !ok || istio.ChartMetadata == nil || istio.ChartMetadata.TemplateFile != "" || istio.ChartMetadata.PlaceholderVersion != "1.0.0" || len(istio.ChartMetadata.Sources) == 0 {
-		t.Fatalf("istio chartMetadata %+v", istio.ChartMetadata)
-	}
-	for _, tg := range []Target{cm, istio} {
-		cited := false
-		for _, s := range tg.ChartMetadata.Sources {
-			if s.Repo == tg.Repo {
-				cited = true
-			}
-		}
-		if !cited {
-			t.Fatalf("%s: no citation in target repo %s", tg.Project, tg.Repo)
-		}
+	doc := `{"schema":"` + TargetsSchema + `","targets":[{"project":"istio","name":"Istio","repo":"github.com/istio/istio","component":"pkg:github/istio/istio","factProject":"istio","chart":{"source":"https://istio-release.storage.googleapis.com/charts","name":"gateway","path":"manifests/charts/gateway"},"tagPrefix":"","minFrom":"1.26","chartMetadata":{"placeholderVersion":"1.0.0","sources":[{"repo":"github.com/istio/istio","commit":"` + istio132Commit + `","path":"manifests/charts/gateway/Chart.yaml","startLine":6,"endLine":9,"note":"x"}]}}]}`
+	if _, err := LoadTargets([]byte(doc)); err == nil {
+		t.Fatal("chartMetadata field accepted by LoadTargets")
 	}
 }
 
 // A side that binds a placeholder and then fails a later check still keeps the
-// binding in the withheld pair's proof so reviewers can see which file and rule
-// bound the chart.
+// binding in the withheld pair's proof so reviewers can see which file, line
+// and rule bound the chart.
 func TestPlaceholderPreservedOnWithheldSide(t *testing.T) {
 	t.Run("cert-manager template sentinel then bad values.yaml", func(t *testing.T) {
 		tg := target(t, "cert-manager")
 		repo, err := extract.ParseRepo(tg.Repo)
 		must(t, err)
 		r := memchart.New()
-		r.Put(cmV120Commit, tg.ChartPath+"/Chart.template.yaml", "apiVersion: v2\nname: cert-manager\nversion: v0.0.0\n")
+		r.Put(cmV120Commit, tg.ChartPath+"/Chart.template.yaml", "apiVersion: v2\nname: cert-manager\n"+cmComment+"\nversion: v0.0.0\n")
 		r.Put(cmV120Commit, tg.ChartPath+"/values.yaml", "a: &x 1\nb: *x\n")
-		r.Put(cmV121Commit, tg.ChartPath+"/Chart.yaml", "apiVersion: v2\nname: cert-manager\nversion: v0.0.0\n")
+		r.Put(cmV121Commit, tg.ChartPath+"/Chart.yaml", "apiVersion: v2\nname: cert-manager\n"+cmComment+"\nversion: v0.0.0\n")
 		r.Put(cmV121Commit, tg.ChartPath+"/values.yaml", "a: 1\n")
 		pair := extract.VersionPair{
 			Repo: repo,
@@ -608,28 +664,24 @@ func TestPlaceholderPreservedOnWithheldSide(t *testing.T) {
 		if !ok || proof.From == nil || proof.From.Problem == "" {
 			t.Fatalf("proof %+v", w.Proof)
 		}
-		want := PlaceholderBinding{
-			File:            "deploy/charts/cert-manager/Chart.template.yaml",
-			DeclaredVersion: "v0.0.0",
-			TagVersion:      "1.20.0",
-			Rule:            PlaceholderRuleSentinel,
+		if proof.From.MetadataFile != "deploy/charts/cert-manager/Chart.template.yaml" {
+			t.Fatalf("metadataFile %q", proof.From.MetadataFile)
 		}
-		if proof.From.MetadataFile != want.File {
-			t.Fatalf("metadataFile %q, want %q", proof.From.MetadataFile, want.File)
-		}
-		if proof.From.Placeholder == nil || *proof.From.Placeholder != want {
-			t.Fatalf("from placeholder %+v, want %+v", proof.From.Placeholder, want)
+		if proof.From.Placeholder == nil || proof.From.Placeholder.File != "deploy/charts/cert-manager/Chart.template.yaml" ||
+			proof.From.Placeholder.DeclaredVersion != "v0.0.0" || proof.From.Placeholder.TagVersion != "1.20.0" ||
+			proof.From.Placeholder.Rule != "statement+sentinel" {
+			t.Fatalf("from placeholder %+v", proof.From.Placeholder)
 		}
 	})
 
-	t.Run("istio target-claim then bad values.schema.json", func(t *testing.T) {
+	t.Run("istio statement+appVersion then bad values.schema.json", func(t *testing.T) {
 		tg := target(t, "istio")
 		repo, err := extract.ParseRepo(tg.Repo)
 		must(t, err)
 		r := memchart.New()
-		r.Put(istio131Commit, tg.ChartPath+"/Chart.yaml", "apiVersion: v2\nname: gateway\nversion: 1.0.0\n")
+		r.Put(istio131Commit, tg.ChartPath+"/Chart.yaml", "apiVersion: v2\nname: gateway\n"+istioComment+"\nversion: 1.0.0\nappVersion: 1.0.0\n")
 		r.Put(istio131Commit, tg.ChartPath+"/values.yaml", "a: 1\n")
-		r.Put(istio132Commit, tg.ChartPath+"/Chart.yaml", "apiVersion: v2\nname: gateway\nversion: 1.0.0\n")
+		r.Put(istio132Commit, tg.ChartPath+"/Chart.yaml", "apiVersion: v2\nname: gateway\n"+istioComment+"\nversion: 1.0.0\nappVersion: 1.0.0\n")
 		r.Put(istio132Commit, tg.ChartPath+"/values.yaml", "a: 1\n")
 		r.Put(istio132Commit, tg.ChartPath+"/values.schema.json", "{")
 		pair := extract.VersionPair{
@@ -646,14 +698,10 @@ func TestPlaceholderPreservedOnWithheldSide(t *testing.T) {
 		if !ok || proof.To == nil || proof.To.Problem == "" {
 			t.Fatalf("proof %+v", w.Proof)
 		}
-		want := PlaceholderBinding{
-			File:            "manifests/charts/gateway/Chart.yaml",
-			DeclaredVersion: "1.0.0",
-			TagVersion:      "1.32.1",
-			Rule:            PlaceholderRuleTargetClaim,
-		}
-		if proof.To.Placeholder == nil || *proof.To.Placeholder != want {
-			t.Fatalf("to placeholder %+v, want %+v", proof.To.Placeholder, want)
+		if proof.To.Placeholder == nil || proof.To.Placeholder.File != "manifests/charts/gateway/Chart.yaml" ||
+			proof.To.Placeholder.DeclaredVersion != "1.0.0" || proof.To.Placeholder.TagVersion != "1.32.1" ||
+			proof.To.Placeholder.Rule != "statement+appVersion" {
+			t.Fatalf("to placeholder %+v", proof.To.Placeholder)
 		}
 	})
 }
