@@ -219,6 +219,11 @@ func TestGenKeyRefusalsMatchTheGate(t *testing.T) {
 		t.Fatal("the gate accepted an approval-bot key whose identity is not in bots")
 	}
 
+	// --dir is required: no default dir exists.
+	if _, err := runScript(t, "--name", "k", "--kinds", "rule", "--identity", "prufyx-signer", "--current-keys", current); err == nil {
+		t.Error("the script accepted a run without --dir")
+	}
+
 	for name, args := range map[string][]string{
 		"days over 90":     {"--kinds", "rule", "--identity", "prufyx-signer", "--days", "91"},
 		"owner identity":   {"--kinds", "rule", "--identity", "airstand"},

@@ -4,27 +4,34 @@
 # gen-key.sh: generate one Ed25519 approval-bot signing key and the public
 # entry that registers it in the owner-signed approval key file.
 #
-# usage: gen-key.sh --name <keyname> --kinds <k1,k2,...> --identity <login>
-#                   --current-keys <path to web-approval-keys.json>
-#                   [--days N] [--dir DIR] [--test-no-root]
+# usage: gen-key.sh --dir DIR --name <keyname> --kinds <k1,k2,...>
+#                   --identity <login> --current-keys <web-approval-keys.json>
+#                   [--days N] [--test-no-root]
 #
+#   --dir DIR        output directory (required, no default; created 0700)
 #   --days N         key lifetime in days, 1..90 (default 90)
-#   --dir DIR        output directory (default /opt/prufyx/secrets/bot-signer)
 #   --test-no-root   test only: run without euid 0; --dir must then be a
 #                    directory below the system temp dir whose name starts with
 #                    "gen-key-test."
 #
+# Files written to DIR (never overwritten):
+#   <keyname>                          private key, mode 0600
+#   <keyname>.pub.json                 the public key entry
+#   <keyname>.web-approval-keys.json   copy of --current-keys with the entry
+#                                      added (and the identity added to "bots"
+#                                      if absent); public content, the exact
+#                                      bytes the printed digest covers
+#
 # Run once, as root, on the host that keeps the key. The script never edits the
 # repository: it prints the new key entry, the private key (once), and the file
 # digest the key file will have after the entry is added; the merged key file is
-# written next to the key for the owner to commit and pin.
+# for the owner to commit and pin.
 #
 # Assumptions: OpenSSL >= 1.1.1 (genpkey -algorithm ED25519, DER public key),
 # jq >= 1.6, GNU coreutils (date -d, stat -c, realpath). No network is used.
 set -euo pipefail
 umask 077
 
-DEFAULT_DIR=/opt/prufyx/secrets/bot-signer
 MAX_DAYS=90
 # The gate reads the key file with a 64 KiB limit.
 MAX_KEYS_FILE_BYTES=65536
@@ -38,7 +45,7 @@ die() {
 }
 
 usage() {
-  sed -n '8,17p' "$0" >&2
+  sed -n '7,25p' "$0" >&2
   exit 2
 }
 
@@ -46,7 +53,7 @@ name=""
 kinds=""
 identity=""
 days=90
-dir="$DEFAULT_DIR"
+dir=""
 current=""
 test_no_root=0
 
@@ -73,7 +80,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-[ -n "$name" ] && [ -n "$kinds" ] && [ -n "$identity" ] && [ -n "$current" ] || usage
+[ -n "$dir" ] && [ -n "$name" ] && [ -n "$kinds" ] && [ -n "$identity" ] && [ -n "$current" ] || usage
 
 # Root, or the explicit test mode confined to a temp dir.
 if [ "$(id -u)" -ne 0 ]; then
@@ -86,7 +93,6 @@ if [ "$test_no_root" -eq 1 ]; then
     "$tmp_real"/gen-key-test.*) ;;
     *) die "--test-no-root needs --dir below ${tmp_real}/gen-key-test.*" ;;
   esac
-  [ "$dir_real" != "$DEFAULT_DIR" ] || die "--test-no-root refuses the default dir"
 fi
 
 # Input checks (fail closed, before anything is created).

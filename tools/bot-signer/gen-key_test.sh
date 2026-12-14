@@ -83,7 +83,7 @@ run "$D/a" --name k --kinds rule --identity airstand
 check "owner identity refused" test "$rc" -ne 0
 run "$D/a" --name ../k --kinds rule --identity prufyx-signer
 check "path in name refused" test "$rc" -ne 0
-run "/opt/prufyx/secrets/bot-signer" --name k --kinds rule --identity prufyx-signer
+run "/var/lib/gen-key-outside"--name k --kinds rule --identity prufyx-signer
 check "test mode refuses a dir outside the temp dir" test "$rc" -ne 0
 check "no dir created by refusals" test ! -e "$D/a"
 
@@ -164,6 +164,13 @@ rc=0
 "$script" --test-no-root --dir "$D/nokeys" --name k --kinds rule --identity prufyx-signer --current-keys "$T/missing.json" >"$out" 2>"$err" || rc=$?
 check "missing --current-keys refused" test "$rc" -ne 0
 check "missing --current-keys created nothing" test ! -e "$D/nokeys"
+
+# --dir is required: there is no default.
+rc=0
+"$script" --test-no-root --name k --kinds rule --identity prufyx-signer --current-keys "$T/current.json" >"$out" 2>"$err" || rc=$?
+check "missing --dir refused" test "$rc" -ne 0
+check "usage names --dir as required" grep -q -- '--dir DIR .*required' "$err"
+check "no host path in the script" test "$(grep -c '/opt/' "$script")" -eq 0
 
 if [ "$fails" -ne 0 ]; then
   printf '%d check(s) failed\n' "$fails" >&2
