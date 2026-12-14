@@ -224,7 +224,7 @@ func TestLinesPinRefusals(t *testing.T) {
 		{name: "invented line", head: set("alpha", "1.0.0", "1.1.0", "1.1.1", "1.1.2", "1.2.0", "1.3.0"), want: "alpha: its entry is not"},
 		{name: "removed release", head: set("alpha", "1.1.0", "1.1.1", "1.1.2", "1.2.0"), want: "alpha: its entry is not"},
 		{name: "removed line", head: set("alpha", "1.1.0", "1.2.0"), want: "alpha: its entry is not"},
-		{name: "stale listing stamped fresh", head: set("alpha", "1.0.0", "1.1.0", "1.1.1"), want: "alpha: its entry is not"},
+		{name: "stale listing stamped fresh", head: set("alpha", "1.0.0", "1.1.0", "1.1.1"), want: "does not): alpha (github.com/o/alpha)"},
 		{name: "releases dropped", head: edit("alpha", func(p *coveragereport.ProjectLines) { p.Releases = nil }), want: "alpha: its entry is not"},
 		{name: "removed project", head: func(f *coveragereport.LinesFile) { delete(f.Projects, "gamma") }, want: "gamma was removed"},
 		{name: "added project", head: func(f *coveragereport.LinesFile) {
