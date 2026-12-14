@@ -551,9 +551,22 @@ func runEvidenceRepin(args []string, stdout, stderr io.Writer) int {
 		Now:                time.Now,
 		DefaultRulePacks:   defaultRulePacks,
 		DefaultPinnedLines: defaultPinnedLines,
+		ParsePinnedLines:   parsePinnedLinesFile,
 		OpenMirror:         factorymirror.OpenRepinSource,
 		Refs:               evidencerepin.GitHubRefFetcher{},
 	})
+}
+
+func parsePinnedLinesFile(raw []byte) (evidencerepin.PinnedLines, error) {
+	file, err := coveragereport.ParseLines(raw)
+	if err != nil {
+		return nil, err
+	}
+	out := make(evidencerepin.PinnedLines, len(file.Projects))
+	for slug, proj := range file.Projects {
+		out[slug] = append([]string(nil), proj.Lines...)
+	}
+	return out, nil
 }
 
 // runCorpusAttestation wires the corpus-attestation maintainer subcommand. It

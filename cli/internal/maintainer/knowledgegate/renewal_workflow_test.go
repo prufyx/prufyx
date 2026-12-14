@@ -238,6 +238,23 @@ func renewalProblems(raw string) []string {
 	need("pr", pr.Steps, "artifact digest", `"${digest}" != "${PREPARED_SHA256}"`)
 	need("pr", pr.Steps, "base check", `[ "${base}" = "${GITHUB_SHA}" ]`, `"${tip}" != "${base}"`)
 	need("pr", pr.Steps, "refusals", `startswith("factory/renewal/automated-")`, `[ "${pack}" = "${PACK}" ]`, `grep -Eq '^(cncf|community)$'`)
+	// The chart-source table: handed to the tool, carried into the bundle only
+	// when it differs from the checked-out table, and added to the pull
+	// request only from a prepared file.
+	need("prepare", prepare.Steps, "chart-source renewal", "--chart-sources cli/internal/chartidentity/data/chart-sources.json", `--chart-sources-out "${RUNNER_TEMP}/chart-sources.next.json"`)
+	need("prepare", prepare.Steps, "chart-source diff guard",
+		`if cmp -s "${root}/cli/internal/chartidentity/data/chart-sources.json" "${RUNNER_TEMP}/chart-sources.next.json"; then`,
+		"else\n  cp \"${RUNNER_TEMP}/chart-sources.next.json\" \"${bundle}/files/chart-sources.next.json\"\nfi",
+	)
+	if strings.Count(runs(prepare.Steps), `${bundle}/files/chart-sources.next.json`) != 1 {
+		bad("prepare: chart-sources.next.json may be copied only in the diff guard's else branch")
+	}
+	need("pr", pr.Steps, "chart-source prepared file guard",
+		"if [ -f \"${prepared}/chart-sources.next.json\" ]; then\n  add \"cli/internal/chartidentity/data/chart-sources.json\" \"${prepared}/chart-sources.next.json\"\nfi",
+	)
+	if strings.Count(runs(pr.Steps), `add "cli/internal/chartidentity/data/chart-sources.json"`) != 1 {
+		bad("pr: chart-sources.json may be added only inside the prepared-file guard")
+	}
 
 	for _, job := range []string{"prepare", "sign", "pr"} {
 		for _, s := range wf.Jobs[job].Steps {
@@ -399,6 +416,18 @@ func TestRenewalWorkflowRefusesWeakening(t *testing.T) {
 		},
 		"auto merge": func(s string) string {
 			return s + "# gh pr merge\n"
+		},
+		"chart-source table not handed to the tool": func(s string) string {
+			return strings.Replace(s, "--chart-sources cli/internal/chartidentity/data/chart-sources.json", "--unused cli/internal/chartidentity/data/chart-sources.json", 1)
+		},
+		"chart-source diff comparison dropped": func(s string) string {
+			return strings.Replace(s, `if cmp -s "${root}/cli/internal/chartidentity/data/chart-sources.json" "${RUNNER_TEMP}/chart-sources.next.json"; then`, `if false; then`, 1)
+		},
+		"unchanged chart-source table carried": func(s string) string {
+			return strings.Replace(s, `echo "chart-sources: no row renewed; the table is not carried."`, `cp "${RUNNER_TEMP}/chart-sources.next.json" "${bundle}/files/chart-sources.next.json"`, 1)
+		},
+		"chart-source table added without prepared file": func(s string) string {
+			return strings.Replace(s, `if [ -f "${prepared}/chart-sources.next.json" ]; then`, `if true; then`, 1)
 		},
 	}
 	for name, mutate := range mutations {
