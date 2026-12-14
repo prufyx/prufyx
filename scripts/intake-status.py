@@ -49,8 +49,9 @@ REASONS = {
              "squat-known-project", "tag-prefix", "tag-row-stale", "templated-crds", "tree-too-large", "unreadable-crd"),
     "refused": ("account-too-young", "body-invalid", "body-malformed", "cap-login", "known-project", "other", "record-malformed",
                 "repo-archived", "repo-is-fork", "repo-moved", "repo-not-public", "slug-collision", "slug-invalid"),
-    "parked": ("already-known", "author-changed", "changed", "issue-closed", "issue-gone", "issue-is-pr", "malformed", "other",
-               "repo-archived", "repo-moved", "repo-not-public", "slug-invalid", "stale"),
+    "parked": ("already-known", "author-changed", "changed", "issue-closed", "issue-gone", "issue-is-pr", "issue-locked",
+               "malformed", "operator-not-listed", "other", "repo-archived", "repo-fork", "repo-mismatch", "repo-moved",
+               "repo-not-public", "slug-collision", "slug-invalid", "stale"),
 }
 ITEM_KEYS = frozenset(("issueNumber", "issueId", "authorId", "project", "state", "reason", "updatedAt"))
 TOP_KEYS = frozenset(("schema", "version", "generatedAt", "items"))
