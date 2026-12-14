@@ -231,7 +231,7 @@ func TestLinesPinRefusals(t *testing.T) {
 			p := entryOf("1.0.0")
 			p.CapturedOn = pinOld
 			f.Projects["delta"] = p
-		}, want: "delta was added"},
+		}, want: "delta: added, but the base branch names no one GitHub repository"},
 		{name: "renamed project", head: func(f *coveragereport.LinesFile) {
 			f.Projects["delta"] = f.Projects["gamma"]
 			delete(f.Projects, "gamma")
