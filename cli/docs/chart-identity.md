@@ -29,6 +29,13 @@ record's `component`; charts of software that is not in the catalog cannot have 
 Lookups use a normalised repository URL (`chartidentity.NormalizeRepoURL`): scheme `https` or `oci`,
 lower-case host, no trailing `/`, no `.git`, no query, fragment or user information.
 
+Active rows are renewed mechanically by `prufyx-maintainer evidence repin
+--chart-sources cli/internal/chartidentity/data/chart-sources.json --chart-sources-out FILE --baseline release-line`,
+and only when every cited line span is byte-identical at a strictly newer patch release on the
+pinned release line of the cited commit (see [evidence-repin.md](evidence-repin.md)). A withdrawn
+row, a span that moved or changed, a line with no newer release and a project absent from the
+pinned release lines stay unchanged and are listed in `worklist.chartSources`.
+
 ## App-version table (mechanical)
 
 `cli/internal/chartidentity/data/chart-app-versions.json` maps `(component, chart, chartVersion)` to
