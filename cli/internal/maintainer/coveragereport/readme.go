@@ -14,14 +14,15 @@ import (
 )
 
 // The README coverage block: markers, and the pinned snapshot of release
-// lines the block is measured against. The snapshot is pinned here, in code,
-// so that a change of the data cannot also move what it is measured against;
-// moving the pin is a code change.
+// lines the block is measured against. Its path is pinned here, in code. Its
+// content may change in a data change only as a re-pin the merge gate
+// reproduces from the base and the upstream tags, so that a change of the data
+// cannot choose what it is measured against.
 const (
 	READMEBegin = "<!-- coverage:begin -->"
 	READMEEnd   = "<!-- coverage:end -->"
 	// PinnedLinesPath is the repository path of the pinned lines snapshot.
-	PinnedLinesPath = "cli/internal/maintainer/coveragereport/testdata/lines-2026-12-12.json"
+	PinnedLinesPath = "cli/internal/maintainer/coveragereport/data/lines-pinned.json"
 	// PinnedAdditionsPath is the repository path of the append-only additions
 	// file (AdditionsSchema). The path is pinned here; the file may grow, only
 	// additively, and its entries are held by the knowledge gate. An absent or

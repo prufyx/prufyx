@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package knowledgegate
+
+import (
+	"bytes"
+	"cmp"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/prufyx/prufyx/cli/internal/constraintengine"
+	"github.com/prufyx/prufyx/cli/internal/extract"
+	"github.com/prufyx/prufyx/cli/internal/lineattest"
+	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
+)
+
+// pinLandscapeProjectsPath names each catalogued project's repository. The pin
+// check reads the BASE copy only.
+const pinLandscapeProjectsPath = "cli/internal/cncfcheck/data/landscape-projects.json"
+
+// pinRepoURLRE is the one repository URL form a project is resolved from.
+var pinRepoURLRE = regexp.MustCompile(`^https://github\.com/([A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*)$`)
+
+// linesRepin judges a head whose pinned lines snapshot differs from the base's.
+// It passes only when the gate can reproduce the whole head from the base
+// snapshot and the upstream tags it reads itself:
+//
+//   - the head is in canonical form and holds the same projects, each with the
+//     same component, priority and scheme;
+//   - no date (the file's capture and evaluation dates, each project's
+//     effective capture date) moves back or passes the gate's date;
+//   - a project whose capture date stays keeps its lines and releases;
+//   - a project whose capture date moves later is exactly the base entry united
+//     with what its repository's tags hold now: nothing invented, nothing
+//     removed, nothing live left out. The repository is the base's; a project
+//     the base does not resolve to one repository cannot move.
+//
+// Every missing input and every read error refuses.
+func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now time.Time) error {
+	if now.IsZero() {
+		return errors.New("the gate has no clock to bound its capture dates with")
+	}
+	was, err := coveragereport.ParseLines(baseRaw)
+	if err != nil {
+		return fmt.Errorf("the base branch's snapshot is invalid: %w", err)
+	}
+	is, err := coveragereport.ParseLines(headRaw)
+	if err != nil {
+		return fmt.Errorf("the change's snapshot is invalid: %w", err)
+	}
+	// One reading only: a repeated member, which the decoder would merge or
+	// overwrite, is not canonical.
+	again, err := coveragereport.ParseLines(headRaw)
+	if err != nil {
+		return fmt.Errorf("the change's snapshot is invalid: %w", err)
+	}
+	canonical, err := coveragereport.MarshalLines(again)
+	if err != nil {
+		return fmt.Errorf("the change's snapshot is invalid: %w", err)
+	}
+	if !bytes.Equal(canonical, headRaw) {
+		return errors.New("the change's snapshot is not in canonical form")
+	}
+
+	today := now.UTC().Format("2006-01-02")
+	if err := pinDate("the capturedOn of the snapshot", was.CapturedOn, is.CapturedOn, today); err != nil {
+		return err
+	}
+	if err := pinDate("the evaluation date of the snapshot", cmp.Or(was.PinnedOn, was.CapturedOn), cmp.Or(is.PinnedOn, is.CapturedOn), today); err != nil {
+		return err
+	}
+
+	for _, slug := range slices.Sorted(maps.Keys(was.Projects)) {
+		if _, ok := is.Projects[slug]; !ok {
+			return fmt.Errorf("the project %s was removed", logSafe(slug))
+		}
+	}
+	var moved []string
+	for _, slug := range slices.Sorted(maps.Keys(is.Projects)) {
+		bp, ok := was.Projects[slug]
+		if !ok {
+			return fmt.Errorf("the project %s was added", logSafe(slug))
+		}
+		hp := is.Projects[slug]
+		if bp.Component != hp.Component || bp.Priority != hp.Priority || bp.Scheme != hp.Scheme {
+			return fmt.Errorf("%s: its component, priority or scheme changed", logSafe(slug))
+		}
+		before, after := cmp.Or(bp.CapturedOn, was.CapturedOn), cmp.Or(hp.CapturedOn, is.CapturedOn)
+		if err := pinDate(logSafe(slug)+": its capture date", before, after, today); err != nil {
+			return err
+		}
+		if before != after {
+			moved = append(moved, slug)
+			continue
+		}
+		if !sameReleaseLines(bp, hp) {
+			return fmt.Errorf("%s: its lines or releases changed without a later capture date", logSafe(slug))
+		}
+	}
+	if len(moved) == 0 {
+		return nil
+	}
+	if src == nil {
+		return errors.New("the gate has no source to read tags with")
+	}
+	repos, err := pinRepositories(base)
+	if err != nil {
+		return fmt.Errorf("the base branch's landscape projects are unreadable: %w", err)
+	}
+	// Every repository is resolved before the first read.
+	for _, slug := range moved {
+		if _, ok := repos[slug]; !ok {
+			return fmt.Errorf("%s: the base branch names no one GitHub repository for it, so its entry and capture date must stay", logSafe(slug))
+		}
+	}
+	for _, slug := range moved {
+		bp, hp, repo := was.Projects[slug], is.Projects[slug], repos[slug]
+		live, err := liveReleaseLines(src, repo, slug, bp.Priority, cmp.Or(hp.CapturedOn, is.CapturedOn))
+		if err != nil {
+			return fmt.Errorf("%s: cannot read the tags of %s: %w", logSafe(slug), repo.Key, err)
+		}
+		if live.Scheme != bp.Scheme {
+			return fmt.Errorf("%s: the base entry's scheme %q is not the scheme %q its tags are read with", logSafe(slug), bp.Scheme, live.Scheme)
+		}
+		// A listing that shares no release line with the entry (empty, another
+		// repository, another tag spelling) says nothing about it, and must not
+		// give it a later date.
+		if len(bp.Lines) > 0 && !slices.ContainsFunc(bp.Lines, func(l string) bool { return slices.Contains(live.Lines, l) }) {
+			return fmt.Errorf("%s: the tags of %s hold none of the entry's release lines", logSafe(slug), repo.Key)
+		}
+		if !sameReleaseLines(unionReleaseLines(bp, live), hp) {
+			return fmt.Errorf("%s: its entry is not the base entry united with the tags of %s", logSafe(slug), repo.Key)
+		}
+	}
+	return nil
+}
+
+// pinDate requires a real date that does not move back from the base's and is
+// not after the gate's date.
+func pinDate(what, was, is, today string) error {
+	for _, d := range []string{was, is} {
+		if _, err := time.Parse("2006-01-02", d); err != nil {
+			return fmt.Errorf("%s: %q is not a date", what, logSafe(d))
+		}
+	}
+	if is < was {
+		return fmt.Errorf("%s moves back from %s to %s", what, was, is)
+	}
+	if is > today {
+		return fmt.Errorf("%s %s is after the gate's date %s", what, is, today)
+	}
+	return nil
+}
+
+// pinRepositories maps a project slug to its repository, from the tree's
+// landscape projects. A slug listed more than once, or with anything but a
+// plain GitHub repository URL, is left out.
+func pinRepositories(t Tree) (map[string]extract.RepoRef, error) {
+	raw, err := t.Read(pinLandscapeProjectsPath, MaxFileBytes)
+	if err != nil {
+		return nil, err
+	}
+	var doc struct {
+		Projects []struct {
+			Slug          string `json:"slug"`
+			RepositoryURL string `json:"repositoryURL"`
+		} `json:"projects"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	listed := map[string]int{}
+	for _, p := range doc.Projects {
+		listed[p.Slug]++
+	}
+	out := map[string]extract.RepoRef{}
+	for _, p := range doc.Projects {
+		m := pinRepoURLRE.FindStringSubmatch(p.RepositoryURL)
+		if listed[p.Slug] != 1 || m == nil || strings.HasSuffix(m[1], ".git") {
+			continue
+		}
+		repo, err := extract.ParseRepo("github.com/" + m[1])
+		if err != nil {
+			continue
+		}
+		out[p.Slug] = repo
+	}
+	return out, nil
+}
+
+// liveReleaseLines reads a repository's tags and turns them into one project's
+// entry with the reader the snapshot is built with. A tag name holding white
+// space is no release and is skipped, so no part of it is read as one.
+func liveReleaseLines(src extract.TagSource, repo extract.RepoRef, slug string, priority bool, capturedOn string) (coveragereport.ProjectLines, error) {
+	tags, err := src.Tags(repo)
+	if err != nil {
+		return coveragereport.ProjectLines{}, err
+	}
+	var listing strings.Builder
+	for _, tag := range tags {
+		if strings.ContainsFunc(tag.Name, unicode.IsSpace) {
+			continue
+		}
+		listing.WriteString("refs/tags/" + tag.Name + "\n")
+	}
+	f, err := coveragereport.LinesFromTags(map[string][]byte{slug: []byte(listing.String())}, map[string]bool{slug: priority}, capturedOn)
+	if err != nil {
+		return coveragereport.ProjectLines{}, err
+	}
+	return f.Projects[slug], nil
+}
+
+// sameReleaseLines compares the lines and releases of two entries.
+func sameReleaseLines(a, b coveragereport.ProjectLines) bool {
+	return slices.Equal(a.Lines, b.Lines) && maps.EqualFunc(a.Releases, b.Releases, slices.Equal[[]string])
+}
+
+// unionReleaseLines is every line and release either entry holds, in the
+// snapshot's order.
+func unionReleaseLines(a, b coveragereport.ProjectLines) coveragereport.ProjectLines {
+	order := func(less func(x, y string) bool) func(x, y string) int {
+		return func(x, y string) int {
+			switch {
+			case less(x, y):
+				return -1
+			case less(y, x):
+				return 1
+			}
+			return strings.Compare(x, y)
+		}
+	}
+	union := func(x, y []string, less func(x, y string) bool) []string {
+		all := slices.Concat(x, y)
+		slices.SortFunc(all, order(less))
+		return slices.Compact(all)
+	}
+	out := coveragereport.ProjectLines{Lines: union(a.Lines, b.Lines, lineattest.LineLess), Releases: map[string][]string{}}
+	for _, line := range out.Lines {
+		if list := union(a.Releases[line], b.Releases[line], constraintengine.VersionLess); len(list) > 0 {
+			out.Releases[line] = list
+		}
+	}
+	return out
+}

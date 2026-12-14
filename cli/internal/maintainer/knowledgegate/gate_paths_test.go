@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
 )
 
 // gatePathFixture is a change that edits a workflow file, with an owner key
@@ -113,6 +115,8 @@ func TestGatePathsRendererCodeOnly(t *testing.T) {
 		"cli/internal/maintainer/coveragereport/report_test.go", "cli/internal/maintainer/coveragereport/testdata/x/readme.md",
 		"cli/internal/maintainer/coveragereport/data/tiers.json", "cli/internal/maintainer/coveragereport/testdata/render.go",
 		"cli/internal/maintainer/coveragereport/sub/render.go",
+		// A re-pin is data: the gate judges its content itself (linesRepin).
+		coveragereport.PinnedLinesPath,
 	} {
 		if l.gatePath(p) {
 			t.Errorf("%s is a gate path", p)
