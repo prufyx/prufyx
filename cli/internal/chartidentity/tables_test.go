@@ -3,6 +3,7 @@
 package chartidentity
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -296,6 +297,76 @@ func TestEmbeddedTables(t *testing.T) {
 	}
 	if _, ok, err := AppVersionFor("pkg:github/a/b", "x", "1.0.0", time.Now()); ok || err != nil {
 		t.Fatalf("empty table lookup: %v %v", ok, err)
+	}
+}
+
+// TestRenewedRowsKeepTheTableInStep applies, in place, exactly the edits the
+// evidence renewal makes to a reviewed row (a new revision, url and content
+// digest per source, new reviewedAt and validUntil) and checks the loader
+// still accepts the table with the same rows in the same order.
+func TestRenewedRowsKeepTheTableInStep(t *testing.T) {
+	raw, err := embedded.ReadFile("data/chart-sources.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, err := ParseSources(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(table.Records) == 0 {
+		t.Fatal("the embedded chart-source table has no row")
+	}
+	newCommit := "0123456789abcdef0123456789abcdef01234567"
+	var keys []string
+	for i := range table.Records {
+		r := &table.Records[i]
+		keys = append(keys, r.RepoURL+" "+r.Chart)
+		r.Evidence.ReviewedAt, r.Evidence.ValidUntil = "2026-12-14T12:00:00Z", "2027-03-14T12:00:00Z"
+		for j := range r.Evidence.Sources {
+			s := &r.Evidence.Sources[j]
+			oldRev := s.Revision
+			s.Revision, s.ContentDigest = newCommit, digest
+			s.URL = strings.Replace(s.URL, "/blob/"+oldRev+"/", "/blob/"+newCommit+"/", 1)
+		}
+	}
+	out, err := table.Marshal()
+	if err != nil {
+		t.Fatalf("a renewed table must marshal: %v", err)
+	}
+	again, err := ParseSources(out)
+	if err != nil {
+		t.Fatalf("a renewed table must load: %v", err)
+	}
+	for i := range again.Records {
+		if got := again.Records[i].RepoURL + " " + again.Records[i].Chart; got != keys[i] {
+			t.Fatalf("row %d: got %s, want %s", i, got, keys[i])
+		}
+		for _, s := range again.Records[i].Evidence.Sources {
+			if s.Revision != newCommit || !strings.Contains(s.URL, "/blob/"+newCommit+"/") {
+				t.Fatalf("row %d: source not repinned: %+v", i, s)
+			}
+		}
+	}
+}
+
+// TestEmbeddedSourceTableIsCanonical pins that the embedded chart-source table
+// is byte-identical to its canonical rendering, so a renewal that changes no
+// row writes the same bytes back.
+func TestEmbeddedSourceTableIsCanonical(t *testing.T) {
+	raw, err := embedded.ReadFile("data/chart-sources.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, err := ParseSources(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canonical, err := table.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(raw, canonical) {
+		t.Fatal("the embedded chart-source table is not in canonical form")
 	}
 }
 
