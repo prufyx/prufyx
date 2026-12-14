@@ -115,13 +115,34 @@ func TestMaintainerCLI_CoverageRepin(t *testing.T) {
 	put(root, coveragereport.PinnedLinesPath, string(pin))
 	put(root, "cli/internal/cncfcheck/data/landscape-projects.json", `{"projects":[{"slug":"delta","repositoryURL":"https://github.com/o/delta"}]}`)
 	put(tags, "delta.tags", "v0.1.0\nv0.2.0\n")
+	// What the coverage numbers are computed from, and an empty floor.
+	repo := filepath.Join("..", "..", "..")
+	targets, err := filepath.Glob(filepath.Join(repo, "cli", "internal", "extract", "crdversions", "target-*.json"))
+	if err != nil || len(targets) == 0 {
+		t.Fatalf("targets: %v", err)
+	}
+	rels := []string{
+		"cli/internal/cncfcheck/data/rules.json", "cli/internal/projectcheck/data/rules.json",
+		"cli/docs/generated/community-support-inventory.json", "cli/internal/customresources/table.json",
+	}
+	for _, p := range targets {
+		rels = append(rels, "cli/internal/extract/crdversions/"+filepath.Base(p))
+	}
+	for _, rel := range rels {
+		raw, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(root, rel, string(raw))
+	}
+	put(root, coveragereport.BaselinePath, `{"decidedPairs":0,"crdPublishedProjects":0,"withdrawals":[]}`)
 	out, canon := filepath.Join(tags, "pin.json"), filepath.Join(tags, "canon.json")
 	args := []string{"coverage", "repin", "--root", root, "--tags-dir", tags, "--captured-on", "2026-12-14", "--out", out, "--canonical-out", canon}
 	var stdout, stderr bytes.Buffer
 	if err := run(args, &stdout, &stderr); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(stdout.String(), "added 1") {
+	if !strings.Contains(stdout.String(), "added 1") || !strings.Contains(stdout.String(), "held 0") {
 		t.Fatalf("summary: %s", stdout.String())
 	}
 	for _, p := range []string{out, canon} {
@@ -144,6 +165,16 @@ func TestMaintainerCLI_CoverageRepin(t *testing.T) {
 		if err := run(bad, &stdout, &stderr); err == nil {
 			t.Errorf("%v accepted", bad)
 		}
+	}
+	// A floor the tree does not meet gives no output file.
+	put(root, coveragereport.BaselinePath, `{"decidedPairs":100000,"crdPublishedProjects":0,"withdrawals":[]}`)
+	refused := filepath.Join(tags, "refused.json")
+	err = run([]string{"coverage", "repin", "--root", root, "--tags-dir", tags, "--captured-on", "2026-12-14", "--out", refused}, &stdout, &stderr)
+	if err == nil || !strings.Contains(err.Error(), "coverage floor") {
+		t.Fatalf("floor: %v", err)
+	}
+	if _, err := os.Stat(refused); !os.IsNotExist(err) {
+		t.Fatalf("a refused run wrote a pin: %v", err)
 	}
 }
 
