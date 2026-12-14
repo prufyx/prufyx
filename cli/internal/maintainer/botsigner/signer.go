@@ -10,10 +10,12 @@
 // What a signature covers is what the gate's own SignedApprovalBytes returns:
 // the approval domain string followed by the record's compact JSON (base and
 // candidate digests, candidate id, decision time, identity, pack, rule id,
-// scope and subject). The gate record has no field for a commit id. The head
-// is bound through the candidate digest (the bytes at that head) and, for the
-// kinds whose candidate id the gate leaves free, through the candidate id,
-// which then names the pull request and the exact head.
+// scope and subject). The gate record has no field for a commit id. The
+// signature binds the candidate digest (the bytes at the head the caller read)
+// and the candidate id. For rule, lineAttestation and member the helper puts
+// the pull request and the head into the candidate id, but the gate does not
+// compare that id with the head of its run, so there the head is an audit
+// fact, not a gate check. A gate-side comparison is a separate change.
 package botsigner
 
 import (
@@ -26,6 +28,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -84,10 +87,45 @@ var (
 type Env struct {
 	Now     func() time.Time
 	OwnerOf func(fs.FileInfo) (uint32, bool)
+	// AncestorTop is the topmost directory whose ownership and mode are
+	// checked above a key directory, the pause file and the audit log ("/" when
+	// empty; tests set a temporary root).
+	AncestorTop string
+	// WriteAudit writes the audit line (nil: a plain write). Tests inject a
+	// failing writer.
+	WriteAudit func(w io.Writer, line []byte) (int, error)
 }
 
 // ProductionEnv is the real clock and the kernel's owner of a file.
 func ProductionEnv() Env { return Env{Now: time.Now, OwnerOf: fileOwner} }
+
+// checkAncestors requires every directory above path, up to AncestorTop, to
+// be a real directory (no link) owned by root and not writable by group or
+// others. A path outside AncestorTop is refused.
+func (e Env) checkAncestors(path, label string) error {
+	top := e.AncestorTop
+	if top == "" {
+		top = "/"
+	}
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path || (top != "/" && !strings.HasPrefix(path, top+"/")) {
+		return refuse(label + ": path is not under the checked root")
+	}
+	for d := filepath.Dir(path); ; d = filepath.Dir(d) {
+		fi, err := os.Lstat(d)
+		if err != nil || !fi.IsDir() {
+			return refuse(label + ": a parent is not a plain directory")
+		}
+		if uid, ok := e.OwnerOf(fi); !ok || uid != rootUID {
+			return refuse(label + ": a parent is not owned by root")
+		}
+		if fi.Mode().Perm()&0o022 != 0 {
+			return refuse(label + ": a parent is writable by group or others")
+		}
+		if d == top || d == filepath.Dir(d) {
+			return nil
+		}
+	}
+}
 
 // Config is what the flags carry. Every field is required and absolute.
 type Config struct {
@@ -140,6 +178,17 @@ func parseRequest(raw []byte) (Request, error) {
 	if err := strictjson.Check(raw); err != nil {
 		return r, bad
 	}
+	// Member names must be spelled exactly: the struct decoder would also
+	// accept "KIND" for "kind".
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &members); err != nil {
+		return Request{}, bad
+	}
+	for name := range members {
+		if !contains(requestMembers, name) {
+			return Request{}, bad
+		}
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&r); err != nil || dec.More() {
@@ -147,6 +196,8 @@ func parseRequest(raw []byte) (Request, error) {
 	}
 	return r, nil
 }
+
+var requestMembers = []string{"kind", "subject", "head", "pr", "pack", "ruleId", "scope", "baseDigest", "candidateDigest"}
 
 // rootFile opens path without following a link, checks the open file (a plain
 // file owned by root, mode exactly 0600 when exact is set, else not writable
@@ -170,9 +221,20 @@ func (e Env) rootFile(path, label string, max int64, exact bool) ([]byte, error)
 	if special != 0 || (exact && perm != 0o600) || (!exact && perm&0o022 != 0) {
 		return nil, refuse(label + ": wrong mode")
 	}
-	raw, err := io.ReadAll(io.LimitReader(f, max+1))
-	if err != nil || int64(len(raw)) > max {
+	// The buffer is sized from the file, so no read grows and copies it and the
+	// caller's wipe covers every copy; one more byte must not exist.
+	if fi.Size() < 0 || fi.Size() > max {
+		return nil, refuse(label + ": unreadable or too large")
+	}
+	raw := make([]byte, fi.Size())
+	if _, err := io.ReadFull(f, raw); err != nil {
 		wipe(raw)
+		return nil, refuse(label + ": unreadable or too large")
+	}
+	var extra [1]byte
+	if n, _ := f.Read(extra[:]); n != 0 {
+		wipe(raw)
+		extra[0] = 0
 		return nil, refuse(label + ": unreadable or too large")
 	}
 	return raw, nil
@@ -204,6 +266,9 @@ func wipe(b []byte) {
 // list that is not exactly comma-separated known tokens pauses every kind; an
 // empty list pauses nothing.
 func (e Env) paused(path, kind string) (bool, error) {
+	if err := e.checkAncestors(path, "pause list"); err != nil {
+		return true, err
+	}
 	raw, err := e.rootFile(path, "pause list", maxPauseBytes, false)
 	if err != nil {
 		return true, err
@@ -240,6 +305,9 @@ type pubEntry struct {
 // allowed and include kind.
 func (e Env) loadKey(dir string, allowed []string, kind string) (ed25519.PrivateKey, pubEntry, error) {
 	var none pubEntry
+	if err := e.checkAncestors(dir, "key directory"); err != nil {
+		return nil, none, err
+	}
 	if err := e.checkDir(dir, "key directory"); err != nil {
 		return nil, none, err
 	}
@@ -306,16 +374,25 @@ func (e Env) loadKey(dir string, allowed []string, kind string) (ed25519.Private
 
 // auditLine is the one line appended per signature. It holds no key bytes.
 type auditLine struct {
-	Time          string `json:"time"`
-	Kind          string `json:"kind"`
-	Head          string `json:"head"`
-	RequestDigest string `json:"requestDigest"`
-	KeyID         string `json:"keyId"`
+	Time            string `json:"time"`
+	Kind            string `json:"kind"`
+	Head            string `json:"head"`
+	PR              int    `json:"pr"`
+	Pack            string `json:"pack"`
+	RuleID          string `json:"ruleId"`
+	Subject         string `json:"subject"`
+	BaseDigest      string `json:"baseDigest"`
+	CandidateDigest string `json:"candidateDigest"`
+	RequestDigest   string `json:"requestDigest"`
+	KeyID           string `json:"keyId"`
 }
 
 // openAudit opens the log append-only (created 0600 when missing), never
 // through a link, and checks the open file: plain, root, mode exactly 0600.
 func (e Env) openAudit(path string) (*os.File, error) {
+	if err := e.checkAncestors(path, "audit log"); err != nil {
+		return nil, err
+	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE|noFollow, 0o600)
 	if err != nil {
 		return nil, refuse("audit log: cannot be opened")
@@ -333,7 +410,7 @@ func (e Env) openAudit(path string) (*os.File, error) {
 }
 
 // Sign checks the request against the rules and returns the approval file.
-// raw is the exact request file. The audit line is written before anything is
+// raw is the exact request. The audit line is written before anything is
 // returned; when it cannot be written nothing is returned.
 func (e Env) Sign(cfg Config, raw []byte) ([]byte, error) {
 	req, err := parseRequest(raw)
@@ -431,17 +508,27 @@ func (e Env) Sign(cfg Config, raw []byte) ([]byte, error) {
 
 	sum := sha256.Sum256(raw)
 	line, err := json.Marshal(auditLine{
-		Time:          now.Format("2006-01-02T15:04:05Z"),
-		Kind:          req.Kind,
-		Head:          req.Head,
-		RequestDigest: "sha256:" + hex.EncodeToString(sum[:]),
-		KeyID:         pe.KeyID,
+		Time:            now.Format("2006-01-02T15:04:05Z"),
+		Kind:            req.Kind,
+		Head:            req.Head,
+		PR:              req.PR,
+		Pack:            req.Pack,
+		RuleID:          req.RuleID,
+		Subject:         subject,
+		BaseDigest:      req.BaseDigest,
+		CandidateDigest: req.CandidateDigest,
+		RequestDigest:   "sha256:" + hex.EncodeToString(sum[:]),
+		KeyID:           pe.KeyID,
 	})
 	if err != nil {
 		return nil, refuse("cannot encode the audit line")
 	}
 	line = append(line, '\n')
-	if n, err := audit.Write(line); err != nil || n != len(line) || audit.Sync() != nil {
+	write := e.WriteAudit
+	if write == nil {
+		write = func(w io.Writer, b []byte) (int, error) { return w.Write(b) }
+	}
+	if n, err := write(audit, line); err != nil || n != len(line) || audit.Sync() != nil {
 		return nil, refuse("audit log: cannot be written")
 	}
 	return out, nil
