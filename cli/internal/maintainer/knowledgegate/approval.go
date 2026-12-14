@@ -96,6 +96,11 @@ type ApprovalKeys struct {
 	// key; the two lists never overlap. Absent in a key file without a bot.
 	Bots []string      `json:"bots,omitempty"`
 	Keys []ApprovalKey `json:"keys"`
+
+	// bot is the gate run's context for approval-bot keys (pause, clock, the
+	// tip rule). It is set only by the gate's own key loader; without it an
+	// approval-bot key verifies nothing (fail closed).
+	bot *botGateContext
 }
 
 const (
@@ -113,9 +118,16 @@ type ApprovalKey struct {
 	KeyID     string `json:"keyId"`
 	PublicKey string `json:"publicKey"` // hex, 32 bytes
 	NotAfter  string `json:"notAfter"`
-	// Tier is "owner" (or absent) or "onboarding-bot". Any other value
-	// matches neither tier below, so every path refuses such a key.
+	// Tier is "owner" (or absent), "onboarding-bot" or "approval-bot". Any
+	// other value matches no tier, so every path refuses such a key.
 	Tier string `json:"tier,omitempty"`
+	// Kinds are the approval kinds an approval-bot key may sign (bot_approval.go).
+	// Forbidden on every other tier.
+	Kinds []string `json:"kinds,omitempty"`
+	// Identity is the one bot login an approval-bot key signs as; it is
+	// required on an approval-bot key, optional on an onboarding-bot key (absent:
+	// any login in the file's bots), and forbidden on an owner key.
+	Identity string `json:"identity,omitempty"`
 }
 
 // ownerTier reports whether the key is an owner key (no tier counts as one).
@@ -127,10 +139,14 @@ func (k ApprovalKey) ownerTier() bool {
 func (k ApprovalKey) botTier() bool { return k.Tier == ApprovalTierOnboardingBot }
 
 // errBotTierKey is the refusal of every path that only an owner key may
-// sign: approvals, knowledge batches, signing commands.
+// sign: approvals (outside the gate's bot path), knowledge batches, signing
+// commands.
 func errBotTierKey(prefix string, k ApprovalKey) error {
-	if k.botTier() {
+	switch {
+	case k.botTier():
 		return fmt.Errorf("%s: signed by a bot-tier key, which signs only a kind-new onboarding batch", prefix)
+	case k.approvalBotTier():
+		return fmt.Errorf("%s: signed by an approval-bot key, which signs only through the gate's bot approval path", prefix)
 	}
 	return fmt.Errorf("%s: the key has no owner tier", prefix)
 }
@@ -267,8 +283,24 @@ func strictDecode(raw []byte, v any) error {
 	return nil
 }
 
-// ParseApprovalKeys parses and checks the pinned key file.
+// ParseApprovalKeys parses and checks the pinned key file without a clock: the
+// lifetime limit of bot keys (MaxBotKeyLifetime) needs the gate's clock and is
+// checked only by ParseApprovalKeysAt, which every gate path uses.
 func ParseApprovalKeys(raw []byte) (ApprovalKeys, error) {
+	return parseApprovalKeys(raw, time.Time{})
+}
+
+// ParseApprovalKeysAt is ParseApprovalKeys plus the lifetime limit: a bot key
+// (either tier) whose notAfter lies more than MaxBotKeyLifetime after now is
+// refused, and with it the whole file.
+func ParseApprovalKeysAt(raw []byte, now time.Time) (ApprovalKeys, error) {
+	if now.IsZero() {
+		return ApprovalKeys{}, errors.New("approval keys: no clock")
+	}
+	return parseApprovalKeys(raw, now.UTC())
+}
+
+func parseApprovalKeys(raw []byte, now time.Time) (ApprovalKeys, error) {
 	var k ApprovalKeys
 	if err := strictDecode(raw, &k); err != nil {
 		return ApprovalKeys{}, fmt.Errorf("approval keys: %w", err)
@@ -293,12 +325,18 @@ func ParseApprovalKeys(raw []byte) (ApprovalKeys, error) {
 	}
 	seen := map[string]bool{}
 	for _, key := range k.Keys {
-		if !key.ownerTier() && !key.botTier() {
-			return ApprovalKeys{}, fmt.Errorf("approval keys: key %q has an unknown tier", key.KeyID)
+		if err := checkKeyTier(k, key); err != nil {
+			return ApprovalKeys{}, err
 		}
 		pub, err := hex.DecodeString(key.PublicKey)
 		if err != nil || len(pub) != ed25519.PublicKeySize || key.KeyID != ApprovalKeyID(pub) || seen[key.KeyID] || !approvalTimeRE.MatchString(key.NotAfter) {
 			return ApprovalKeys{}, fmt.Errorf("approval keys: key %q", key.KeyID)
+		}
+		if !now.IsZero() && !key.ownerTier() {
+			until, err := time.Parse(time.RFC3339, key.NotAfter)
+			if err != nil || until.After(now.Add(MaxBotKeyLifetime)) {
+				return ApprovalKeys{}, fmt.Errorf("approval keys: bot key %q is valid for more than %d days", key.KeyID, int(MaxBotKeyLifetime/(24*time.Hour)))
+			}
 		}
 		seen[key.KeyID] = true
 	}
@@ -360,7 +398,7 @@ func verifyApproval(raw []byte, keys ApprovalKeys, pack, subject, ruleID, scope 
 	if key == nil {
 		return errors.New("approval: signed by a key that is not pinned")
 	}
-	if !key.ownerTier() {
+	if !key.ownerTier() && !key.approvalBotTier() {
 		return errBotTierKey("approval", *key)
 	}
 	now = now.UTC()
@@ -380,8 +418,14 @@ func verifyApproval(raw []byte, keys ApprovalKeys, pack, subject, ruleID, scope 
 			owner = true
 		}
 	}
+	isBot := key.approvalBotTier()
+	if isBot {
+		if err := keys.checkBotSigner(*key, r); err != nil {
+			return err
+		}
+	}
 	switch {
-	case !owner:
+	case !isBot && !owner:
 		return fmt.Errorf("approval: %s is not an owner", r.Identity)
 	case r.Decision != ApprovalDecisionApprove:
 		return fmt.Errorf("approval: decision is %q", r.Decision)
@@ -396,6 +440,9 @@ func verifyApproval(raw []byte, keys ApprovalKeys, pack, subject, ruleID, scope 
 	}
 	if decided.After(now.Add(approvalClockSkew)) {
 		return errors.New("approval: decided in the future")
+	}
+	if isBot && now.Sub(decided) > BotApprovalMaxAge {
+		return errors.New("approval: a bot approval is older than 3 days")
 	}
 	if now.Sub(decided) > MaxApprovalAge {
 		return errors.New("approval: older than 14 days")

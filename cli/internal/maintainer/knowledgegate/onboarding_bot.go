@@ -43,6 +43,11 @@ func checkOnboardingTier(key ApprovalKey, keys ApprovalKeys, r OnboardingRecord)
 		if !keys.isBot(r.Identity) {
 			return fmt.Errorf("onboarding batch: %s is not a pinned bot", r.Identity)
 		}
+		// An onboarding-bot key without an identity keeps the present rule (any
+		// pinned bot); one that names its identity signs as that bot only.
+		if key.Identity != "" && r.Identity != key.Identity {
+			return fmt.Errorf("onboarding batch: %s is not the identity of this key", r.Identity)
+		}
 		if len(r.Projects) > MaxBotOnboardingProjects {
 			return fmt.Errorf("onboarding batch: a bot-tier batch holds at most %d projects, this one %d", MaxBotOnboardingProjects, len(r.Projects))
 		}

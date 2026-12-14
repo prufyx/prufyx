@@ -268,6 +268,16 @@ func (r *Report) gatePathCheck(opts Options, loadKeys func() (*ApprovalKeys, err
 		fail(logSafe(err.Error()))
 		return
 	}
+	// A bot gatePaths approval covers allow-listed data files only; every other
+	// gate file (core) needs an owner-tier signature.
+	if env, derr := decodeApproval(raw); derr == nil && approvalSignedByBot(keys, env.KeyID) {
+		for _, p := range touched {
+			if !botGatePathAllowed(p) {
+				fail("a bot-tier approval may cover allow-listed data files only, not " + logSafe(p))
+				return
+			}
+		}
+	}
 	if err := VerifyRecordApproval(raw, *keys, GatePathsPack, ApprovalSubjectGatePaths, opts.CandidateID, GatePathsScope, nil, statement, opts.Now); err != nil {
 		fail(logSafe(err.Error()))
 		return

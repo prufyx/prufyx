@@ -423,7 +423,7 @@ func checkBotAdmission(ctx context.Context, e OnboardingEnvelope, keys ApprovalK
 		return err
 	}
 	opts.Base, opts.Head = baseSnapshot, headSnapshot
-	if g.Paused == nil || *g.Paused || opts.BotSignerPaused || g.ObservedAt.IsZero() || g.ObservedAt.After(opts.Now.Add(approvalClockSkew)) || opts.Now.Sub(g.ObservedAt) > 5*time.Minute {
+	if g.Paused == nil || *g.Paused || opts.botPause().paused("onboarding") || g.ObservedAt.IsZero() || g.ObservedAt.After(opts.Now.Add(approvalClockSkew)) || opts.Now.Sub(g.ObservedAt) > 5*time.Minute {
 		return errors.New("pause/clock observation missing, stale or paused")
 	}
 	if opts.Shadow || opts.MaxLoosening != 200 || opts.MaxWithdrawPercent != 5 || opts.MaxWithdrawProject != 20 || opts.MaxDailyLoosening != 50 || opts.BotLogin != DefaultBotLogin || opts.AdmissionRESTBudget != 900 || opts.DailyLoosening == nil {

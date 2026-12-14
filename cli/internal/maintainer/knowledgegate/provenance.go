@@ -178,7 +178,7 @@ func (r *Report) trustCheck(opts Options) {
 			} else if p == opts.Layout.ApprovalKeysPath {
 				// A key file the gate cannot parse would turn every later
 				// change red once merged: refuse it here.
-				if _, err := ParseApprovalKeys(raw); err != nil {
+				if _, err := ParseApprovalKeysAt(raw, opts.Now); err != nil {
 					bad = append(bad, p+" (does not parse: "+logSafe(err.Error())+")")
 				}
 			}
@@ -252,6 +252,8 @@ func (r *Report) recordCheck(cls *Classification, statements map[string]statemen
 		case opts.Layout.BatchDir != "" && strings.HasPrefix(p, opts.Layout.BatchDir+"/"):
 			n++
 			why = batchPathReason(opts, p, r.batch)
+		case strings.HasPrefix(p, opts.Layout.ApprovalDir+"/"+BotLedgerDir+"/"):
+			continue // botApprovalCheck: an entry only with its approval, append-only
 		case strings.HasPrefix(p, opts.Layout.ApprovalDir+"/"+GatePathsPack+"/"):
 			n++
 			why = gatePathsApprovalReason(strings.TrimPrefix(p, opts.Layout.ApprovalDir+"/"+GatePathsPack+"/"), opts, r.ChangedPaths)
