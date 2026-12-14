@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -156,12 +157,9 @@ func twinsIn(paths []string) (map[string]publishedTwin, error) {
 // file of the framework feeds every extractor's code digest.
 func withoutCovered(ex extract.Extractor, original, published []string) (map[string]publishedTwin, []string, func(), error) {
 	noop := func() {}
-	// A chart extractor and an extractor that attests lines are refused by
-	// capability: their collision stays the plain rule-id-collision stop.
+	// A chart extractor is refused by capability: its collision stays the
+	// plain rule-id-collision stop.
 	if _, chart := chartrun.Unwrap(ex); chart || len(original) == 0 {
-		return nil, published, noop, nil
-	}
-	if _, attests := ex.(extract.LineAttester); attests {
 		return nil, published, noop, nil
 	}
 	twins, err := twinsIn(original)
@@ -227,9 +225,11 @@ func withoutCovered(ex extract.Extractor, original, published []string) (map[str
 // constraint key equals the twin's, and refuses the whole run (as the id
 // collision does) when it differs. A skipped rule leaves the entries, the
 // vectors, its pair's rule list and the totals, so the pair is not reported as
-// derived for it, and is returned as a typed note. A run that attests lines or
-// holds drafts is refused when it would skip a rule, because its attestations
-// and drafts may list that rule. Nothing is changed when it returns an error.
+// derived for it, and is returned as a typed note. A run that holds drafts is
+// refused when it would skip a rule. The attestations stay as built: a skipped
+// twin is still a rule of the pack, so the attestation of its scope keeps
+// listing it (see requireSkippedStayAttested). Nothing is changed when it
+// returns an error.
 // On success the derivation's files include covered.json.
 func applyCovered(d *Derivation, twins map[string]publishedTwin) ([]CoveredNote, error) {
 	if d == nil || d.Output == nil || len(twins) == 0 {
@@ -261,8 +261,16 @@ func applyCovered(d *Derivation, twins map[string]publishedTwin) ([]CoveredNote,
 	if len(covered) == 0 {
 		return nil, nil
 	}
-	if len(out.Attestations) > 0 || len(out.Drafts) > 0 {
-		return nil, fmt.Errorf("rulecheck rejected candidates: rule-id-collision: the run attests lines or holds drafts that may list rules already covered by a published rule; nothing is skipped for such an extractor")
+	if len(out.Drafts) > 0 {
+		return nil, fmt.Errorf("rulecheck rejected candidates: rule-id-collision: the run holds drafts that may list rules already covered by a published rule; nothing is skipped for such an extractor")
+	}
+	// The attestations were built from the full candidate list and are left as
+	// built: a line attests every rule the pack holds for its scope, and the
+	// skipped twin is still a rule of the pack (a withdrawn rule counts), so
+	// its id stays listed. The invariant is the opposite of a drop: the
+	// attestation of a skipped rule's scope must list it.
+	if err := requireSkippedStayAttested(out, covered); err != nil {
+		return nil, err
 	}
 	var notes []CoveredNote
 	for _, p := range out.Manifest.Pairs {
@@ -314,6 +322,45 @@ func applyCovered(d *Derivation, twins map[string]publishedTwin) ([]CoveredNote,
 		return addCovered(files, notes)
 	}
 	return notes, nil
+}
+
+// requireSkippedStayAttested is the invariant for a run that attests lines. A
+// line attestation lists every rule the pack holds for its scope, whatever the
+// rule's state, so the id of a skipped twin must still be listed by the
+// attestation of its scope (its pair's target line and attested families). A
+// pair that is attested without an attestation that lists a skipped rule of
+// that pair refuses the run as an id collision; a pair that is not attested
+// has nothing to check.
+func requireSkippedStayAttested(out *extract.Output, covered map[string]publishedTwin) error {
+	var missing []string
+	for _, p := range out.Manifest.Pairs {
+		at := p.Attestation
+		if at == nil || at.Status != extract.PairAttested {
+			continue
+		}
+		for _, id := range p.Rules {
+			if _, skip := covered[id]; !skip {
+				continue
+			}
+			listed := false
+			for _, a := range out.Attestations {
+				if a.Line != at.Line || !slices.Contains(at.Families, a.FactFamily) {
+					continue
+				}
+				if slices.Contains(a.RuleIDs, id) {
+					listed = true
+				}
+			}
+			if !listed {
+				missing = append(missing, fmt.Sprintf("%s: rule-id-collision: rule id %q is skipped as already published, but no attestation of line %s lists it; a line attests every rule the pack holds for its scope", id, id, at.Line))
+			}
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	sort.Strings(missing)
+	return fmt.Errorf("rulecheck rejected candidates:\n%s", strings.Join(missing, "\n"))
 }
 
 func coveredMessage(code, id string) string {

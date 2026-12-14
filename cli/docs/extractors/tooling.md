@@ -36,8 +36,24 @@ report. `extract verify` of a run directory that holds `covered.json`
 re-derives with the same guard and reports any difference. The same id with a
 published rule that does not cover the candidate (a different constraint key,
 transition, member set or condition value), an active mechanical rule of
-another extractor, an id held more than once, a chart extractor, and an extractor that attests lines or
-holds drafts all keep the `rule-id-collision` refusal (exit 2, nothing written).
+another extractor, an id held more than once, a chart extractor, and an
+extractor that holds drafts all keep the `rule-id-collision` refusal (exit 2,
+nothing written).
+
+An extractor that attests lines gets the same guard (same coverage tests, same
+refusals). A line attestation lists every rule the pack holds for its scope,
+whatever the rule's state, so a skipped twin (a withdrawn rule included) stays
+listed in the `ruleIds` of its line's attestation: only the candidate, its
+vectors and its pair entry are left out, and the attestations and the pair
+attestation records stay as the extractor built them. When every rule of a
+line is skipped the attestation still lists them. As a final check, a pair that
+is attested without an attestation of its line that lists a skipped rule of the
+pair refuses the run with `rule-id-collision`, nothing written. Because such an
+attestation names rules that only the pack holds, `extract apply` of the run
+needs a pack that holds those rules and is refused (exit 2, the pack
+untouched) into a pack that does not: the pack's attestation check requires
+the exact rule set of the scope. `extract verify` re-derives with the same
+pass and reports a changed attestation or covered note.
 
 ## `extract apply`
 
