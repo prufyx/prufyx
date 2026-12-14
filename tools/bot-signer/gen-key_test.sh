@@ -20,7 +20,7 @@ pass() { printf 'ok: %s\n' "$*"; }
 check() { # check <description> <command...>
   local d="$1"
   shift
-  if "$@"; then pass "$d"; else fail "$d"; fi
+  if "$@" >/dev/null 2>&1; then pass "$d"; else fail "$d"; fi
 }
 
 # A current key file in the shape the gate pins (one owner key, one
@@ -108,12 +108,12 @@ check "private key only in the key file" test "$(grep -l 'PRIVATE KEY' -r "$D/ok
 check "private key printed once" test "$(grep -c 'BEGIN PRIVATE KEY' "$out")" -eq 1
 
 pub="$key.pub.json"
-check "entry has exactly the gate's fields" jq -e 'keys == ["identity","keyId","kinds","notAfter","publicKey","tier"]' "$pub" >/dev/null
-check "tier is approval-bot" jq -e '.tier == "approval-bot"' "$pub" >/dev/null
-check "kinds as given" jq -e '.kinds == ["rule","lineAttestation"]' "$pub" >/dev/null
-check "identity as given" jq -e '.identity == "prufyx-signer"' "$pub" >/dev/null
-check "publicKey is 64 lowercase hex" jq -e '.publicKey | test("^[0-9a-f]{64}$")' "$pub" >/dev/null
-check "notAfter format" jq -e '.notAfter | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")' "$pub" >/dev/null
+check "entry has exactly the gate's fields" jq -e 'keys == ["identity","keyId","kinds","notAfter","publicKey","tier"]' "$pub"
+check "tier is approval-bot" jq -e '.tier == "approval-bot"' "$pub"
+check "kinds as given" jq -e '.kinds == ["rule","lineAttestation"]' "$pub"
+check "identity as given" jq -e '.identity == "prufyx-signer"' "$pub"
+check "publicKey is 64 lowercase hex" jq -e '.publicKey | test("^[0-9a-f]{64}$")' "$pub"
+check "notAfter format" jq -e '.notAfter | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")' "$pub"
 na="$(jq -r .notAfter "$pub")"
 na_epoch="$(date -u -d "$na" +%s)"
 now_epoch="$(date -u +%s)"
@@ -133,9 +133,9 @@ check "publicKey = raw public key hex" test "$pubhex" = "$raw_hex"
 check "stdout carries the entry" grep -q "\"keyId\": \"$(jq -r .keyId "$pub")\"" "$out"
 merged="$key.web-approval-keys.json"
 check "merged file mode 0600" test "$(stat -c %a "$merged")" = 600
-check "merged file holds old and new keys" jq -e '(.keys | length) == 3 and .keys[2].tier == "approval-bot"' "$merged" >/dev/null
-check "merged file keeps the old keys unchanged" jq -e --slurpfile c "$T/current.json" '.keys[0:2] == $c[0].keys and .owners == $c[0].owners' "$merged" >/dev/null
-check "identity added to bots" jq -e '.bots == ["prufyx-bot","prufyx-signer"]' "$merged" >/dev/null
+check "merged file holds old and new keys" jq -e '(.keys | length) == 3 and .keys[2].tier == "approval-bot"' "$merged"
+check "merged file keeps the old keys unchanged" jq -e --slurpfile c "$T/current.json" '.keys[0:2] == $c[0].keys and .owners == $c[0].owners' "$merged"
+check "identity added to bots" jq -e '.bots == ["prufyx-bot","prufyx-signer"]' "$merged"
 want="sha256:$(head -c -1 "$merged" | sha256sum | cut -d' ' -f1)"
 check "printed digest is the gate's digest of the merged file" grep -qx "WEB_APPROVAL_KEYS_DIGEST: ${want}" "$out"
 check "current key file untouched" test "$(jq -c '.keys | length' "$T/current.json")" = 2
