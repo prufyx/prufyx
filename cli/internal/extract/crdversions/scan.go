@@ -146,6 +146,9 @@ var (
 	crdPathRE    = regexp.MustCompile(`(?i)crd`)
 	// wordRE is the bare kind name, anywhere.
 	wordRE = regexp.MustCompile(`CustomResourceDefinition`)
+	// wordFoldRE is wordRE without letter-case sensitivity, used only on the
+	// comparable sealed-excluded path.
+	wordFoldRE = regexp.MustCompile(`(?i)CustomResourceDefinition`)
 	// kindValueRE is the kind as the value of a kind key, on the same line
 	// or the next one: what makes undecodable bytes CRD-like (a mention in
 	// a comment or a description is not).
@@ -1154,7 +1157,7 @@ func summarize(kind int, data []byte) *blobInfo {
 		if obj, ok := values[0].(map[string]any); ok {
 			info.kust = readKustomization(obj)
 			info.chartDeps = externalChartDeps(obj)
-			if len(crds) == 0 && info.kinds == 0 && !info.embedded && !info.quoted && !bytes.Contains(data, []byte(templateMarker)) && definitionInside(values[0]) == "" && !hasDefinitionKindFold(values[0]) {
+			if len(crds) == 0 && info.kinds == 0 && !info.embedded && !info.quoted && !bytes.Contains(data, []byte(templateMarker)) && !wordFoldRE.Match(data) && definitionInside(values[0]) == "" && !hasDefinitionKindFold(values[0]) {
 				info.sealedKustRefs = comparableKustomizationRefs(obj, info.kust)
 				info.sealedChartRefs = comparableChartRefs(obj)
 			}
@@ -2111,25 +2114,18 @@ func externalChartDeps(obj map[string]any) []string {
 }
 
 // hasDefinitionKindFold reports whether a decoded YAML/JSON value holds the
-// CustomResourceDefinition kind in any letter case: as the value of any key
-// ending in "kind" (case-insensitively), as any value in a mapping that has a
-// "spec" key, as an apiextensions.k8s.io apiVersion, or inside a string
-// matching looseKindFoldRE. Used only on the comparable sealed-excluded path.
+// CustomResourceDefinition word in any letter case (in any map key or string
+// value, including after YAML escape decoding), or an apiextensions.k8s.io
+// apiVersion, or a string matching looseKindFoldRE. Used only on the
+// comparable sealed-excluded path.
 func hasDefinitionKindFold(v any) bool {
 	switch t := v.(type) {
 	case map[string]any:
-		hasSpec := false
-		for k := range t {
-			if strings.EqualFold(k, "spec") {
-				hasSpec = true
-				break
-			}
-		}
 		for k, c := range t {
+			if wordFoldRE.MatchString(k) {
+				return true
+			}
 			if s, ok := c.(string); ok {
-				if strings.EqualFold(s, crdKind) && (hasSpec || strings.HasSuffix(strings.ToLower(k), "kind")) {
-					return true
-				}
 				if strings.EqualFold(k, "apiVersion") && strings.HasPrefix(strings.ToLower(s), strings.ToLower(crdAPIGroupPrefix)) {
 					return true
 				}
@@ -2145,7 +2141,7 @@ func hasDefinitionKindFold(v any) bool {
 			}
 		}
 	case string:
-		if looseKindFoldRE.MatchString(t) {
+		if wordFoldRE.MatchString(t) || looseKindFoldRE.MatchString(t) {
 			return true
 		}
 	}

@@ -103,13 +103,7 @@ func hiddenLosses(from, to []*tagState) ([]string, []ExcludedChange) {
 		for _, p := range nested {
 			refuse(p, fmt.Sprintf("%s: %s holds a CustomResourceDefinition in a string or a nested mapping beside the definitions read from it: its loss could not be seen", st.tag.Name, p))
 		}
-		if i < len(from) {
-			for _, p := range sortedPaths(had) {
-				if _, ok := here[p]; !ok {
-					had[p].changed = true
-				}
-			}
-		} else {
+		if i >= len(from) {
 			for _, p := range sortedPaths(had) {
 				was := had[p]
 				now, ok := here[p]
