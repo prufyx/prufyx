@@ -6,8 +6,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -40,9 +42,11 @@ func readBounded(path string) ([]byte, error) {
 // pack and a snapshot of release lines and never evaluate a rule.
 func runCoverage(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return &commandError{code: 2, message: "usage: prufyx-maintainer coverage <report|readme|preview|lines-from-tags> [options]"}
+		return &commandError{code: 2, message: "usage: prufyx-maintainer coverage <report|readme|preview|lines-from-tags|repin|scorecard> [options]"}
 	}
 	switch args[0] {
+	case "repin":
+		return runCoverageRepin(args[1:], stdout)
 	case "report":
 		return runCoverageReport(args[1:], stdout)
 	case "readme":
@@ -54,7 +58,66 @@ func runCoverage(args []string, stdout, stderr io.Writer) error {
 	case "scorecard":
 		return runCoverageScorecard(args[1:], stdout)
 	}
-	return &commandError{code: 2, message: "usage: prufyx-maintainer coverage <report|readme|preview|lines-from-tags|scorecard> [options]"}
+	return &commandError{code: 2, message: "usage: prufyx-maintainer coverage <report|readme|preview|lines-from-tags|repin|scorecard> [options]"}
+}
+
+// maxRepinListings bounds the tag files of one re-pin.
+const maxRepinListings = 4096
+
+// runCoverageRepin writes the re-pin of a tree's release lines that the merge
+// gate reproduces, from tag listings captured separately. It performs no
+// network access.
+func runCoverageRepin(args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("coverage repin", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	root := flags.String("root", ".", "repository root holding the current pin")
+	dir := flags.String("tags-dir", "", "directory of <project>.tags files (required)")
+	captured := flags.String("captured-on", "", "capture date of the listings, YYYY-MM-DD (required)")
+	out := flags.String("out", "", "pinned snapshot to write (required)")
+	canonicalOut := flags.String("canonical-out", "", "also write the union with the additions file")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *dir == "" || *captured == "" || *out == "" {
+		return &commandError{code: 2, message: "coverage repin: usage: [--root DIR] --tags-dir DIR --captured-on YYYY-MM-DD --out FILE [--canonical-out FILE]"}
+	}
+	abs, err := filepath.Abs(*root)
+	if err != nil {
+		return &commandError{code: 2, message: "coverage repin: root is unusable", err: err}
+	}
+	entries, err := os.ReadDir(*dir)
+	if err != nil {
+		return &commandError{code: 2, message: "coverage repin: directory is unreadable", err: err}
+	}
+	listings := map[string][]byte{}
+	for _, e := range entries {
+		slug, ok := strings.CutSuffix(e.Name(), ".tags")
+		if !ok {
+			continue
+		}
+		if !e.Type().IsRegular() || len(listings) >= maxRepinListings {
+			return &commandError{code: 2, message: "coverage repin: a tag file is no regular file, or there are too many"}
+		}
+		raw, err := readBounded(filepath.Join(*dir, e.Name()))
+		if err != nil {
+			return &commandError{code: 2, message: "coverage repin: a tag file is unreadable", err: err}
+		}
+		listings[slug] = raw
+	}
+	got, err := knowledgegate.RepinLines(knowledgegate.Tree{Root: abs}, listings, *captured)
+	if err != nil {
+		return &commandError{code: 2, message: "coverage repin: " + err.Error(), err: err}
+	}
+	if err := os.WriteFile(filepath.Clean(*out), got.Pin, 0o644); err != nil {
+		return &commandError{code: 2, message: "coverage repin: cannot write output", err: err}
+	}
+	if *canonicalOut != "" {
+		if err := os.WriteFile(filepath.Clean(*canonicalOut), got.Canonical, 0o644); err != nil {
+			return &commandError{code: 2, message: "coverage repin: cannot write the canonical file", err: err}
+		}
+	}
+	for _, slug := range slices.Sorted(maps.Keys(got.Kept)) {
+		fmt.Fprintf(stdout, "kept %s: %s\n", slug, got.Kept[slug])
+	}
+	fmt.Fprintf(stdout, "refreshed %d, added %d, kept %d\n", len(got.Refreshed), len(got.Added), len(got.Kept))
+	return nil
 }
 
 // runCoverageReadme regenerates the coverage block of README.md from the

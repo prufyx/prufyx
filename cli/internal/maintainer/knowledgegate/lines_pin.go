@@ -32,8 +32,8 @@ var pinRepoURLRE = regexp.MustCompile(`^https://github\.com/([A-Za-z0-9][A-Za-z0
 // It passes only when the gate can reproduce the whole head from the base
 // snapshot and the upstream tags it reads itself:
 //
-//   - the head is in canonical form and holds the same projects, each with the
-//     same component, priority and scheme;
+//   - the head is in canonical form and holds every project of the base, each
+//     with the same component, priority and scheme;
 //   - no date (the file's capture and evaluation dates, each project's
 //     effective capture date) moves back or passes the gate's date;
 //   - the file's capture date changes only to the capture date of a project that
@@ -41,9 +41,14 @@ var pinRepoURLRE = regexp.MustCompile(`^https://github\.com/([A-Za-z0-9][A-Za-z0
 //   - a project whose capture date stays keeps its lines and releases;
 //   - a project whose capture date moves later is exactly the base entry united
 //     with what its repository's tags hold now: nothing invented, nothing
-//     removed, nothing live left out. The repository is the base's; a project
-//     the base does not resolve to one repository cannot move.
+//     removed, nothing live left out;
+//   - a project the base does not hold is exactly what its repository's tags
+//     hold now, with at least one line, no priority and no component. Its
+//     capture date is not before the base snapshot's.
 //
+// The repository is the one the BASE landscape names; a project the base does
+// not resolve to one repository can neither move nor be added. That an added
+// project is not also an addition is held by CheckDisjoint in linesIntegrity.
 // Every missing input and every read error refuses.
 func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now time.Time) error {
 	if now.IsZero() {
@@ -84,13 +89,25 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now t
 			return fmt.Errorf("the project %s was removed", logSafe(slug))
 		}
 	}
-	var moved []string
+	// read holds the projects whose entry the tags must reproduce: the moved
+	// and the added ones.
+	var read []string
 	for _, slug := range slices.Sorted(maps.Keys(is.Projects)) {
 		bp, ok := was.Projects[slug]
-		if !ok {
-			return fmt.Errorf("the project %s was added", logSafe(slug))
-		}
 		hp := is.Projects[slug]
+		if !ok {
+			if hp.Priority || hp.Component != "" {
+				return fmt.Errorf("%s: an added project claims no priority and no component", logSafe(slug))
+			}
+			if len(hp.Lines) == 0 {
+				return fmt.Errorf("%s: an added project needs at least one release line", logSafe(slug))
+			}
+			if err := pinDate(logSafe(slug)+": its capture date", was.CapturedOn, cmp.Or(hp.CapturedOn, is.CapturedOn), today); err != nil {
+				return err
+			}
+			read = append(read, slug)
+			continue
+		}
 		if bp.Component != hp.Component || bp.Priority != hp.Priority || bp.Scheme != hp.Scheme {
 			return fmt.Errorf("%s: its component, priority or scheme changed", logSafe(slug))
 		}
@@ -99,7 +116,7 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now t
 			return err
 		}
 		if before != after {
-			moved = append(moved, slug)
+			read = append(read, slug)
 			continue
 		}
 		if !sameReleaseLines(bp, hp) {
@@ -108,12 +125,12 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now t
 	}
 	// The file's dates are published and set the evaluation clock, so they move
 	// only with a tag listing the gate reads.
-	if is.CapturedOn != was.CapturedOn && !slices.ContainsFunc(moved, func(slug string) bool {
+	if is.CapturedOn != was.CapturedOn && !slices.ContainsFunc(read, func(slug string) bool {
 		return cmp.Or(is.Projects[slug].CapturedOn, is.CapturedOn) == is.CapturedOn
 	}) {
 		return errors.New("the snapshot's capturedOn moves to a date no project was read on")
 	}
-	if len(moved) == 0 {
+	if len(read) == 0 {
 		if cmp.Or(was.PinnedOn, was.CapturedOn) != cmp.Or(is.PinnedOn, is.CapturedOn) {
 			return errors.New("the evaluation date of the snapshot moves with no project read")
 		}
@@ -127,16 +144,33 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now t
 		return fmt.Errorf("the base branch's landscape projects are unreadable: %w", err)
 	}
 	// Every repository is resolved before the first read.
-	for _, slug := range moved {
-		if _, ok := repos[slug]; !ok {
-			return fmt.Errorf("%s: the base branch names no one GitHub repository for it, so its entry and capture date must stay", logSafe(slug))
+	for _, slug := range read {
+		if _, ok := repos[slug]; ok {
+			continue
 		}
+		if _, ok := was.Projects[slug]; !ok {
+			return fmt.Errorf("%s: added, but the base branch names no one GitHub repository for it", logSafe(slug))
+		}
+		return fmt.Errorf("%s: the base branch names no one GitHub repository for it, so its entry and capture date must stay", logSafe(slug))
 	}
-	for _, slug := range moved {
-		bp, hp, repo := was.Projects[slug], is.Projects[slug], repos[slug]
+	for _, slug := range read {
+		bp, pinned := was.Projects[slug]
+		hp, repo := is.Projects[slug], repos[slug]
 		live, err := liveReleaseLines(src, repo, slug, bp.Priority, cmp.Or(hp.CapturedOn, is.CapturedOn))
 		if err != nil {
 			return fmt.Errorf("%s: cannot read the tags of %s: %w", logSafe(slug), repo.Key, err)
+		}
+		if !pinned {
+			// The whole entry is the reading: every member, not the lines and
+			// releases alone.
+			same, err := sameEntry(live, hp)
+			if err != nil {
+				return fmt.Errorf("%s: cannot compare its entry: %w", logSafe(slug), err)
+			}
+			if !same {
+				return fmt.Errorf("%s: its entry is not what the tags of %s give", logSafe(slug), repo.Key)
+			}
+			continue
 		}
 		if live.Scheme != bp.Scheme {
 			return fmt.Errorf("%s: the base entry's scheme %q is not the scheme %q its tags are read with", logSafe(slug), bp.Scheme, live.Scheme)
@@ -227,6 +261,21 @@ func liveReleaseLines(src extract.TagSource, repo extract.RepoRef, slug string, 
 		return coveragereport.ProjectLines{}, err
 	}
 	return f.Projects[slug], nil
+}
+
+// sameEntry compares two entries member by member, apart from the capture
+// date, in their canonical encoding.
+func sameEntry(a, b coveragereport.ProjectLines) (bool, error) {
+	a.CapturedOn, b.CapturedOn = "", ""
+	x, err := json.Marshal(a)
+	if err != nil {
+		return false, err
+	}
+	y, err := json.Marshal(b)
+	if err != nil {
+		return false, err
+	}
+	return bytes.Equal(x, y), nil
 }
 
 // sameReleaseLines compares the lines and releases of two entries.
