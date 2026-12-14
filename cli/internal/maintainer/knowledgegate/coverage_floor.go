@@ -3,6 +3,7 @@
 package knowledgegate
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -58,6 +59,11 @@ func (r *Report) coverageFloorCheck(opts Options) {
 		return
 	}
 	if err := coverageFloor(opts.Base, opts.Head, opts.Layout.Onboarding.TablePath, opts.Source, opts.Now); err != nil {
+		var refused *linesRefusal
+		if errors.As(err, &refused) {
+			refused.report(r)
+			return
+		}
 		r.add(CheckCoverageFloor, false, "%s", logSafe(err.Error()))
 		return
 	}

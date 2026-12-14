@@ -28,6 +28,103 @@ const pinLandscapeProjectsPath = "cli/internal/cncfcheck/data/landscape-projects
 // pinRepoURLRE is the one repository URL form a project is resolved from.
 var pinRepoURLRE = regexp.MustCompile(`^https://github\.com/([A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*)$`)
 
+// CheckLinesLate is the name of the check lines that name the late projects of
+// a refused re-pin.
+const CheckLinesLate = "lines-late"
+
+// linesRefusedPrefix opens every statement of a refused change of the pinned
+// snapshot.
+const linesRefusedPrefix = "the pinned lines snapshot %s differs from the base branch and is not a re-pin the gate reproduces: "
+
+const (
+	lateHeading = "late, next run (the tags hold releases the change does not): "
+	lateStopped = "reading stopped, so the late list may be incomplete"
+)
+
+// linesRefusal is a re-pin refused project by project. A late project is one
+// whose entry holds everything the base entry holds and nothing its tags do
+// not, and only lags them: a release published after the capture. It is refused
+// like any other and named apart, so one run lists every project to list again.
+type linesRefusal struct {
+	other, late []string
+	// stopped is the read error that ended the run, when there is one.
+	stopped error
+}
+
+func (e *linesRefusal) Error() string {
+	parts := slices.Clone(e.other)
+	if e.stopped != nil {
+		parts = append(parts, e.stopped.Error(), lateStopped)
+	}
+	if len(e.late) > 0 {
+		parts = append(parts, lateHeading+strings.Join(e.late, ", "))
+	}
+	return strings.Join(parts, "; ")
+}
+
+func (e *linesRefusal) Unwrap() error { return e.stopped }
+
+// report adds the refusal to the gate's checks. The printed output caps every
+// field, so each refusal has its own line and the late names are spread over as
+// many lines as they need.
+func (e *linesRefusal) report(r *Report) {
+	stated := func(what string) {
+		r.add(CheckCoverageFloor, false, "%s", logSafe(fmt.Sprintf(linesRefusedPrefix+"%s", coveragereport.PinnedLinesPath, what)))
+	}
+	for _, o := range e.other {
+		stated(o)
+	}
+	if e.stopped != nil {
+		stated(lateStopped)
+		r.add(CheckCoverageFloor, false, "%s", logSafe(e.stopped.Error()))
+	}
+	if len(e.late) == 0 {
+		return
+	}
+	stated(fmt.Sprintf("%d project(s) late, next run, named in the %s lines", len(e.late), CheckLinesLate))
+	line := ""
+	for _, name := range e.late {
+		if line != "" && len(lateHeading)+len(line)+len(", ")+len(name) > maxLogField {
+			r.add(CheckLinesLate, false, "%s", logSafe(lateHeading+line))
+			line = ""
+		}
+		if line != "" {
+			line += ", "
+		}
+		line += name
+	}
+	r.add(CheckLinesLate, false, "%s", logSafe(lateHeading+line))
+}
+
+// holdsAll reports whether entry holds every line and release of part.
+func holdsAll(entry, part coveragereport.ProjectLines) bool {
+	for _, line := range part.Lines {
+		if !slices.Contains(entry.Lines, line) {
+			return false
+		}
+	}
+	for line, releases := range part.Releases {
+		for _, v := range releases {
+			if !slices.Contains(entry.Releases[line], v) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// onlyLags reports whether entry differs from want only by what want adds to
+// it: it holds everything base holds, nothing want does not, and a line base
+// does not hold comes with releases.
+func onlyLags(base, want, entry coveragereport.ProjectLines) bool {
+	if sameReleaseLines(want, entry) || !holdsAll(entry, base) || !holdsAll(want, entry) {
+		return false
+	}
+	return !slices.ContainsFunc(entry.Lines, func(l string) bool {
+		return len(entry.Releases[l]) == 0 && !slices.Contains(base.Lines, l)
+	})
+}
+
 // linesRepin judges a head whose pinned lines snapshot differs from the base's.
 // It passes only when the gate can reproduce the whole head from the base
 // snapshot and the upstream tags it reads itself:
@@ -49,7 +146,9 @@ var pinRepoURLRE = regexp.MustCompile(`^https://github\.com/([A-Za-z0-9][A-Za-z0
 // The repository is the one the BASE landscape names; a project the base does
 // not resolve to one repository can neither move nor be added. That an added
 // project is not also an addition is held by CheckDisjoint in linesIntegrity.
-// Every missing input and every read error refuses.
+// Every missing input and every read error refuses. Every project is read
+// before the run is refused, so a linesRefusal names all late projects at
+// once; a read error ends the run.
 func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now time.Time) error {
 	if now.IsZero() {
 		return errors.New("the gate has no clock to bound its capture dates with")
@@ -153,12 +252,19 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now t
 		}
 		return fmt.Errorf("%s: the base branch names no one GitHub repository for it, so its entry and capture date must stay", logSafe(slug))
 	}
+	var refused linesRefusal
 	for _, slug := range read {
 		bp, pinned := was.Projects[slug]
 		hp, repo := is.Projects[slug], repos[slug]
+		named := fmt.Sprintf("%s (%s)", logSafe(slug), repo.Key)
 		live, err := liveReleaseLines(src, repo, slug, bp.Priority, cmp.Or(hp.CapturedOn, is.CapturedOn))
 		if err != nil {
-			return fmt.Errorf("%s: cannot read the tags of %s: %w", logSafe(slug), repo.Key, err)
+			err = fmt.Errorf("%s: cannot read the tags of %s: %w", logSafe(slug), repo.Key, err)
+			if len(refused.other)+len(refused.late) == 0 {
+				return err
+			}
+			refused.stopped = err
+			return &refused
 		}
 		if !pinned {
 			// The whole entry is the reading: every member, not the lines and
@@ -167,23 +273,45 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now t
 			if err != nil {
 				return fmt.Errorf("%s: cannot compare its entry: %w", logSafe(slug), err)
 			}
-			if !same {
-				return fmt.Errorf("%s: its entry is not what the tags of %s give", logSafe(slug), repo.Key)
+			if same {
+				continue
+			}
+			// Late only when the lines and releases are all that differ.
+			shape := hp
+			shape.Lines, shape.Releases = live.Lines, live.Releases
+			sameShape, err := sameEntry(live, shape)
+			if err != nil {
+				return fmt.Errorf("%s: cannot compare its entry: %w", logSafe(slug), err)
+			}
+			if sameShape && onlyLags(coveragereport.ProjectLines{}, live, hp) {
+				refused.late = append(refused.late, named)
+			} else {
+				refused.other = append(refused.other, fmt.Sprintf("%s: its entry is not what the tags of %s give", logSafe(slug), repo.Key))
 			}
 			continue
 		}
 		if live.Scheme != bp.Scheme {
-			return fmt.Errorf("%s: the base entry's scheme %q is not the scheme %q its tags are read with", logSafe(slug), bp.Scheme, live.Scheme)
+			refused.other = append(refused.other, fmt.Sprintf("%s: the base entry's scheme %q is not the scheme %q its tags are read with", logSafe(slug), bp.Scheme, live.Scheme))
+			continue
 		}
 		// A listing that shares no release line with the entry (empty, another
 		// repository, another tag spelling) says nothing about it, and must not
 		// give it a later date.
 		if len(bp.Lines) > 0 && !slices.ContainsFunc(bp.Lines, func(l string) bool { return slices.Contains(live.Lines, l) }) {
-			return fmt.Errorf("%s: the tags of %s hold none of the entry's release lines", logSafe(slug), repo.Key)
+			refused.other = append(refused.other, fmt.Sprintf("%s: the tags of %s hold none of the entry's release lines", logSafe(slug), repo.Key))
+			continue
 		}
-		if !sameReleaseLines(unionReleaseLines(bp, live), hp) {
-			return fmt.Errorf("%s: its entry is not the base entry united with the tags of %s", logSafe(slug), repo.Key)
+		want := unionReleaseLines(bp, live)
+		switch {
+		case sameReleaseLines(want, hp):
+		case onlyLags(bp, want, hp):
+			refused.late = append(refused.late, named)
+		default:
+			refused.other = append(refused.other, fmt.Sprintf("%s: its entry is not the base entry united with the tags of %s", logSafe(slug), repo.Key))
 		}
+	}
+	if len(refused.other)+len(refused.late) > 0 {
+		return &refused
 	}
 	return nil
 }

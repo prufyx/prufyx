@@ -29,6 +29,64 @@ type LinesRepin struct {
 	// Held maps a project that would decide fewer pairs with its listing to
 	// the reason. Its entry and capture date stay (a new project is left out).
 	Held map[string]string
+	// Late maps a project the newer listings do not confirm to the reason. Its
+	// entry and capture date stay (a new project is left out); it is for the
+	// next run.
+	Late map[string]string
+}
+
+// newerListings are the listings taken after the capture, by repository: every
+// listing of a repository counts for every project of it, as the gate reads the
+// repository and not one project's file.
+type newerListings struct {
+	listed map[string]bool
+	tags   capturedTags
+}
+
+func readNewerListings(newer map[string][]byte, repos map[string]extract.RepoRef) (*newerListings, error) {
+	if len(newer) == 0 {
+		return nil, errors.New("there are no newer tag listings")
+	}
+	out := &newerListings{listed: map[string]bool{}, tags: capturedTags{}}
+	for _, slug := range slices.Sorted(maps.Keys(newer)) {
+		if !coveragereport.ValidSlug(slug) {
+			return nil, fmt.Errorf("newer listings: bad project slug %q", logSafe(slug))
+		}
+		tags, err := parseListing(newer[slug])
+		if err != nil {
+			return nil, fmt.Errorf("newer listings: %s: its file is not a tag listing: %w", slug, err)
+		}
+		repo, ok := repos[slug]
+		if !ok {
+			continue
+		}
+		out.listed[slug] = true
+		for _, tag := range tags {
+			if !slices.Contains(out.tags[repo.Key], tag) {
+				out.tags[repo.Key] = append(out.tags[repo.Key], tag)
+			}
+		}
+	}
+	return out, nil
+}
+
+// lateReason says why the newer listings do not confirm live, the reading of
+// the first listing; empty means they give the same lines and releases.
+func (n *newerListings) lateReason(repo extract.RepoRef, slug string, priority bool, capturedOn string, live coveragereport.ProjectLines) (string, error) {
+	if !n.listed[slug] {
+		return "there is no newer listing of it", nil
+	}
+	now, err := liveReleaseLines(n.tags, repo, slug, priority, capturedOn)
+	if err != nil {
+		return "", fmt.Errorf("%s: cannot read its newer listing: %w", slug, err)
+	}
+	switch {
+	case !holdsAll(live, now):
+		return "its newer listing holds releases the first one does not", nil
+	case !holdsAll(now, live):
+		return "its newer listing lacks releases the first one holds", nil
+	}
+	return "", nil
 }
 
 // capturedTags is a tag source over captured listings, by repository key.
@@ -160,6 +218,24 @@ func floorOfPin(tree Tree, pin []byte) error {
 // (linesRepin) against the listings, and with the coverage floor of the tree's
 // baseline, before it is returned.
 func RepinLines(tree Tree, listings map[string][]byte, capturedOn string) (LinesRepin, error) {
+	return repinLines(tree, listings, nil, capturedOn)
+}
+
+// RepinLinesRechecked is RepinLines with a second set of listings, taken after
+// the first, right before the change is submitted. A project whose newer
+// listing does not give what its first one gives, above all one released in
+// between, stays at its base entry (a new project is left out) and is reported
+// in Late. An empty second set refuses. A release published after the second
+// listing is not seen here: the gate refuses it and it needs one more run.
+func RepinLinesRechecked(tree Tree, listings, newer map[string][]byte, capturedOn string) (LinesRepin, error) {
+	if newer == nil {
+		newer = map[string][]byte{}
+	}
+	return repinLines(tree, listings, newer, capturedOn)
+}
+
+// repinLines is RepinLines; a nil newer means there is no second listing.
+func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string) (LinesRepin, error) {
 	var none LinesRepin
 	if len(listings) == 0 {
 		return none, errors.New("there are no tag listings")
@@ -194,7 +270,13 @@ func RepinLines(tree Tree, listings map[string][]byte, capturedOn string) (Lines
 		p.CapturedOn = cmp.Or(p.CapturedOn, was.CapturedOn)
 		next.Projects[slug] = p
 	}
-	out := LinesRepin{Kept: map[string]string{}, Held: map[string]string{}}
+	out := LinesRepin{Kept: map[string]string{}, Held: map[string]string{}, Late: map[string]string{}}
+	var recheck *newerListings
+	if newer != nil {
+		if recheck, err = readNewerListings(newer, repos); err != nil {
+			return none, err
+		}
+	}
 	source := capturedTags{}
 	for _, slug := range slices.Sorted(maps.Keys(listings)) {
 		if !coveragereport.ValidSlug(slug) {
@@ -219,10 +301,31 @@ func RepinLines(tree Tree, listings map[string][]byte, capturedOn string) (Lines
 			return none, fmt.Errorf("%s: cannot read its listing: %w", slug, err)
 		}
 		entry := live
+		// late holds back a project the newer listings do not confirm.
+		late := func() (bool, error) {
+			if recheck == nil {
+				return false, nil
+			}
+			why, err := recheck.lateReason(repo, slug, bp.Priority, capturedOn, live)
+			if err != nil || why == "" {
+				return false, err
+			}
+			out.Late[slug] = why
+			return true, nil
+		}
 		switch {
 		case !pinned:
 			if len(live.Lines) == 0 {
-				out.Kept[slug] = "its tags hold no release"
+				// Its first release may be what the newer listing holds.
+				held := false
+				if recheck != nil && recheck.listed[slug] {
+					if held, err = late(); err != nil {
+						return none, err
+					}
+				}
+				if !held {
+					out.Kept[slug] = "its tags hold no release"
+				}
 				continue
 			}
 		case live.Scheme != bp.Scheme:
@@ -240,6 +343,13 @@ func RepinLines(tree Tree, listings map[string][]byte, capturedOn string) (Lines
 				}
 				continue
 			}
+		}
+		held, err := late()
+		if err != nil {
+			return none, err
+		}
+		if held {
+			continue
 		}
 		// Two projects of one repository must hold the same listing: the gate
 		// reads the repository once per project and gets one answer.
