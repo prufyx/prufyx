@@ -255,6 +255,17 @@ project keeps its entry and date (listings that change nothing are printed with
 the reason). `--canonical-out` writes `data/coverage-lines.json`, the union with
 the additions file.
 
+Newer releases can push decided pairs out of a project's window. A project that
+would decide fewer pairs with its listing than with its current entry, both
+computed from the tree at the new pin's clock, is **held**: its entry and capture
+date stay (a project the snapshot does not hold decides nothing before, so it is
+never held this way). Held projects are printed as `held <project>: <reason>`.
+The result is then checked against the tree's own coverage baseline; if it is
+below the floor for any reason holding does not repair (an attestation that
+expires at the new clock, for example) the command fails and writes nothing.
+The command therefore needs the tree's rule packs, targets, custom-resource
+table, inventory and baseline.
+
 ### Additions: projects appended to the snapshot
 
 A project can also be appended with its committed tag file, in

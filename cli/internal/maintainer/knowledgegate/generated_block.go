@@ -195,15 +195,20 @@ func crdBlock(t Tree, ol OnboardingLayout) (string, error) {
 // it: EvaluationClockFromPack over the tree's pinned snapshot, additions and
 // both rule packs.
 func treeEvalClock(t Tree) (time.Time, error) {
+	linesRaw, err := t.Read(coveragereport.PinnedLinesPath, MaxFileBytes)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return evalClockWith(t, linesRaw)
+}
+
+// evalClockWith is treeEvalClock with linesRaw as the pinned snapshot.
+func evalClockWith(t Tree, linesRaw []byte) (time.Time, error) {
 	pack, err := t.Read(cncfRulesPath, MaxFileBytes)
 	if err != nil {
 		return time.Time{}, err
 	}
 	community, err := t.Read(commRulesPath, MaxFileBytes)
-	if err != nil {
-		return time.Time{}, err
-	}
-	linesRaw, err := t.Read(coveragereport.PinnedLinesPath, MaxFileBytes)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -228,11 +233,18 @@ func treeEvalClock(t Tree) (time.Time, error) {
 // which is the base's and cannot know a row the change adds. A table that
 // cannot be read is an error; there is no fallback.
 func coverageReportOf(t Tree, tablePath string) (coveragereport.Report, []byte, time.Time, error) {
-	pack, err := t.Read(cncfRulesPath, MaxFileBytes)
+	linesRaw, err := t.Read(coveragereport.PinnedLinesPath, MaxFileBytes)
 	if err != nil {
 		return coveragereport.Report{}, nil, time.Time{}, err
 	}
-	linesRaw, err := t.Read(coveragereport.PinnedLinesPath, MaxFileBytes)
+	return coverageReportWith(t, tablePath, linesRaw)
+}
+
+// coverageReportWith is coverageReportOf with linesRaw as the pinned snapshot:
+// the producer of a re-pin computes with it what the gate would compute for a
+// tree that carries that snapshot.
+func coverageReportWith(t Tree, tablePath string, linesRaw []byte) (coveragereport.Report, []byte, time.Time, error) {
+	pack, err := t.Read(cncfRulesPath, MaxFileBytes)
 	if err != nil {
 		return coveragereport.Report{}, nil, time.Time{}, err
 	}
@@ -250,7 +262,7 @@ func coverageReportOf(t Tree, tablePath string) (coveragereport.Report, []byte, 
 	if err != nil {
 		return coveragereport.Report{}, nil, time.Time{}, fmt.Errorf("the additions file: %w", err)
 	}
-	now, err := treeEvalClock(t)
+	now, err := evalClockWith(t, linesRaw)
 	if err != nil {
 		return coveragereport.Report{}, nil, time.Time{}, err
 	}

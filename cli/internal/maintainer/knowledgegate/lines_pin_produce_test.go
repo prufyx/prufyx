@@ -22,11 +22,12 @@ func lsRemoteOf(tags ...string) []byte {
 	return []byte(b.String())
 }
 
-// produceTree is a base tree: the pin of basePin, a catalogue without gamma and
-// one addition, zed.
+// produceTree is a base tree: the shipped packs and targets with the pin of
+// basePin, a catalogue without gamma, one addition, zed, and an empty floor.
 func produceTree(t *testing.T) Tree {
 	t.Helper()
-	tr := Tree{Root: t.TempDir()}
+	tr := shippedSlice(t)
+	writeFloor(t, tr, coveragereport.Baseline{})
 	writePin(t, tr, basePin())
 	writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(pinLandscapePath)), admitLandscape(deltaRow,
 		[2]string{"epsilon", "https://github.com/o/epsilon"}, [2]string{"zed", "https://github.com/o/zed"}))

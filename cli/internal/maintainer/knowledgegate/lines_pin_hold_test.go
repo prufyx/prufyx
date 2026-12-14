@@ -3,8 +3,10 @@
 package knowledgegate
 
 import (
+	"bytes"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -194,5 +196,64 @@ func TestRepinLinesHoldsWhatTheFloorWouldRefuse(t *testing.T) {
 	}
 	if err := c.floorOn(t, got.Pin); err != nil {
 		t.Errorf("the gate's floor refuses the produced pin: %v", err)
+	}
+	if held := slices.Collect(maps.Keys(got.Held)); !slices.Equal(held, []string{c.drops}) || !strings.Contains(got.Held[c.drops], "decided pairs") {
+		t.Errorf("held %v", got.Held)
+	}
+	again, err := RepinLines(c.base, c.listings, on)
+	if err != nil || !bytes.Equal(again.Pin, got.Pin) || !maps.Equal(again.Held, got.Held) {
+		t.Errorf("not deterministic: %v", err)
+	}
+}
+
+// Holding cannot repair a floor the tree does not meet, and a tree whose floor
+// or numbers cannot be read gives no pin.
+func TestRepinLinesRefusesWhatHoldingCannotRepair(t *testing.T) {
+	t.Parallel()
+	on := gateDate(t).UTC().Format("2006-01-02")
+	cases := []struct {
+		name, want string
+		breakTree  func(t *testing.T, tr Tree)
+	}{
+		{"total floor above the numbers", "decided pairs fell", func(t *testing.T, tr Tree) {
+			b := readFloor(t, tr)
+			b.DecidedPairs += 1000
+			writeFloor(t, tr, b)
+		}},
+		{"floor of a new project", "zz-hold-new: decided pairs fell", func(t *testing.T, tr Tree) {
+			b := readFloor(t, tr)
+			b.ProjectPairs["zz-hold-new"] = 1
+			writeFloor(t, tr, b)
+		}},
+		{"no floor", "no readable coverage baseline", func(t *testing.T, tr Tree) {
+			removeFile(t, floorPath(tr))
+		}},
+		{"invalid floor", "baseline is invalid", func(t *testing.T, tr Tree) {
+			writeFile(t, floorPath(tr), []byte(`{"x":1}`))
+		}},
+		{"no rule pack", "cannot compute the decided pairs", func(t *testing.T, tr Tree) {
+			removeFile(t, filepath.Join(tr.Root, filepath.FromSlash(cncfRulesPath)))
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			c := newHoldCase(t)
+			tc.breakTree(t, c.base)
+			got, err := RepinLines(c.base, c.listings, on)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %q, got %v", tc.want, err)
+			}
+			if got.Pin != nil || got.Canonical != nil {
+				t.Fatal("a refused run returned a pin")
+			}
+		})
+	}
+}
+
+func removeFile(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
 	}
 }

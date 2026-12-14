@@ -26,6 +26,9 @@ type LinesRepin struct {
 	Refreshed, Added []string
 	// Kept maps a slug with a listing that changed nothing to the reason.
 	Kept map[string]string
+	// Held maps a project that would decide fewer pairs with its listing to
+	// the reason. Its entry and capture date stay (a new project is left out).
+	Held map[string]string
 }
 
 // capturedTags is a tag source over captured listings, by repository key.
@@ -62,14 +65,100 @@ func parseListing(raw []byte) ([]extract.Tag, error) {
 	return out, nil
 }
 
+// pinDecidedPairs is the decided pairs of every project of pin, computed as the
+// gate computes them for the tree carrying it.
+func pinDecidedPairs(tree Tree, pin coveragereport.LinesFile) (map[string]int, error) {
+	raw, err := coveragereport.MarshalLines(pin)
+	if err != nil {
+		return nil, fmt.Errorf("the snapshot is invalid: %w", err)
+	}
+	report, _, _, err := coverageReportWith(tree, DefaultLayout().Onboarding.TablePath, raw)
+	if err != nil {
+		return nil, fmt.Errorf("cannot compute the decided pairs: %w", err)
+	}
+	out := map[string]int{}
+	for _, p := range report.Projects {
+		out[p.Project] = p.A + p.B
+	}
+	return out, nil
+}
+
+// holdUndecided puts back the base entry of every moved project that decides
+// fewer pairs in next than with its base entry, and leaves out such an added
+// one (it decided none before). Both sides are computed at next's clock, which
+// does not depend on which projects are held, and a project's pairs depend on
+// no other project's entry; the floor check of the result does not rely on it.
+func holdUndecided(tree Tree, was, next coveragereport.LinesFile, out *LinesRepin) error {
+	stay := next
+	stay.Projects = maps.Clone(next.Projects)
+	moved := slices.Concat(out.Refreshed, out.Added)
+	for _, slug := range moved {
+		if p, ok := was.Projects[slug]; ok {
+			p.CapturedOn = cmp.Or(p.CapturedOn, was.CapturedOn)
+			stay.Projects[slug] = p
+		} else {
+			delete(stay.Projects, slug)
+		}
+	}
+	before, err := pinDecidedPairs(tree, stay)
+	if err != nil {
+		return err
+	}
+	after, err := pinDecidedPairs(tree, next)
+	if err != nil {
+		return err
+	}
+	for _, slug := range moved {
+		if after[slug] >= before[slug] {
+			continue
+		}
+		if p, ok := stay.Projects[slug]; ok {
+			next.Projects[slug] = p
+		} else {
+			delete(next.Projects, slug)
+		}
+		out.Held[slug] = fmt.Sprintf("its tags would leave it %d decided pairs where its entry has %d", after[slug], before[slug])
+	}
+	held := func(slug string) bool { _, ok := out.Held[slug]; return ok }
+	out.Refreshed = slices.DeleteFunc(out.Refreshed, held)
+	out.Added = slices.DeleteFunc(out.Added, held)
+	return nil
+}
+
+// floorOfPin holds the numbers of the tree with pin as its snapshot to the
+// tree's own committed floor, the check the gate runs against its base.
+func floorOfPin(tree Tree, pin []byte) error {
+	raw, err := tree.Read(coveragereport.BaselinePath, MaxFileBytes)
+	if err != nil {
+		return fmt.Errorf("the tree has no readable coverage baseline: %w", err)
+	}
+	floor, err := coveragereport.ParseBaseline(raw)
+	if err != nil {
+		return fmt.Errorf("the coverage baseline is invalid: %w", err)
+	}
+	report, _, _, err := coverageReportWith(tree, DefaultLayout().Onboarding.TablePath, pin)
+	if err != nil {
+		return fmt.Errorf("cannot compute the published coverage numbers: %w", err)
+	}
+	pp := map[string]int{}
+	for _, p := range report.Projects {
+		if p.A+p.B > 0 {
+			pp[p.Project] = p.A + p.B
+		}
+	}
+	return coveragereport.CheckBaseline(floor, report.Fleet.A+report.Fleet.B, report.CRDPublishedProjects, pp)
+}
+
 // RepinLines builds a re-pin of the tree's pinned snapshot from tag listings
 // (slug to listing) captured on capturedOn. It reads only the tree and the
 // listings. A pinned project moves to the capture date with the union of its
 // entry and its listing; a project the landscape resolves to one repository is
 // added when its listing gives at least one line. Every other project keeps its
 // entry and capture date, and a listing the gate would refuse is reported in
-// Kept. The result is checked with the gate's own rule (linesRepin) against the
-// listings before it is returned.
+// Kept. A project that would decide fewer pairs with its listing than with its
+// entry is held (Held). The result is checked with the gate's own rule
+// (linesRepin) against the listings, and with the coverage floor of the tree's
+// baseline, before it is returned.
 func RepinLines(tree Tree, listings map[string][]byte, capturedOn string) (LinesRepin, error) {
 	var none LinesRepin
 	if len(listings) == 0 {
@@ -105,7 +194,7 @@ func RepinLines(tree Tree, listings map[string][]byte, capturedOn string) (Lines
 		p.CapturedOn = cmp.Or(p.CapturedOn, was.CapturedOn)
 		next.Projects[slug] = p
 	}
-	out := LinesRepin{Kept: map[string]string{}}
+	out := LinesRepin{Kept: map[string]string{}, Held: map[string]string{}}
 	source := capturedTags{}
 	for _, slug := range slices.Sorted(maps.Keys(listings)) {
 		if !coveragereport.ValidSlug(slug) {
@@ -167,6 +256,10 @@ func RepinLines(tree Tree, listings map[string][]byte, capturedOn string) (Lines
 		}
 	}
 
+	if err := holdUndecided(tree, was, next, &out); err != nil {
+		return none, err
+	}
+
 	canonical := coveragereport.LinesFile{CapturedOn: capturedOn, Projects: map[string]coveragereport.ProjectLines{}}
 	for slug, p := range next.Projects {
 		// The file's date is not repeated on the entry.
@@ -188,6 +281,9 @@ func RepinLines(tree Tree, listings map[string][]byte, capturedOn string) (Lines
 	}
 	if err := coveragereport.CheckDisjoint(next, adds); err != nil {
 		return none, err
+	}
+	if err := floorOfPin(tree, out.Pin); err != nil {
+		return none, fmt.Errorf("the new snapshot would be refused by the coverage floor: %w", err)
 	}
 	for slug, e := range adds.Additions {
 		p := e.ProjectLines

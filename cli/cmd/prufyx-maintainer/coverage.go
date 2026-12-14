@@ -116,7 +116,10 @@ func runCoverageRepin(args []string, stdout io.Writer) error {
 	for _, slug := range slices.Sorted(maps.Keys(got.Kept)) {
 		fmt.Fprintf(stdout, "kept %s: %s\n", slug, got.Kept[slug])
 	}
-	fmt.Fprintf(stdout, "refreshed %d, added %d, kept %d\n", len(got.Refreshed), len(got.Added), len(got.Kept))
+	for _, slug := range slices.Sorted(maps.Keys(got.Held)) {
+		fmt.Fprintf(stdout, "held %s: %s\n", slug, got.Held[slug])
+	}
+	fmt.Fprintf(stdout, "refreshed %d, added %d, kept %d, held %d\n", len(got.Refreshed), len(got.Added), len(got.Kept), len(got.Held))
 	return nil
 }
 
