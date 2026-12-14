@@ -1821,6 +1821,9 @@ type Deps struct {
 	// DefaultPinnedLines is the pinned release-lines snapshot used when
 	// --chart-sources is given without --pinned-lines.
 	DefaultPinnedLines string
+	// ParsePinnedLines parses the pinned release-lines snapshot for
+	// --chart-sources. Nil refuses --chart-sources.
+	ParsePinnedLines func([]byte) (PinnedLines, error)
 	// OpenMirror opens the local mirror in a state directory for
 	// --source mirror. Nil rejects that source.
 	OpenMirror func(stateDir string) (MirrorSource, error)
@@ -1897,11 +1900,16 @@ func RunWith(ctx context.Context, args []string, stdout, stderr io.Writer, deps 
 		fmt.Fprintln(stderr, "evidence repin: --chart-sources requires --pinned-lines")
 		return 2
 	}
+	if *chartSourcesPath != "" && deps.ParsePinnedLines == nil {
+		fmt.Fprintln(stderr, "evidence repin: --chart-sources is not available in this build")
+		return 2
+	}
 	if len(rulePacks) == 0 {
 		rulePacks = append(stringList(nil), defaultRulePacks...)
 	}
 
-	var chartTableRaw, pinnedLinesRaw []byte
+	var chartTableRaw []byte
+	var pinnedLines PinnedLines
 	if *chartSourcesPath != "" {
 		var err error
 		chartTableRaw, err = os.ReadFile(*chartSourcesPath)
@@ -1913,13 +1921,18 @@ func RunWith(ctx context.Context, args []string, stdout, stderr io.Writer, deps 
 			fmt.Fprintf(stderr, "evidence repin: chart-source table %s too large\n", *chartSourcesPath)
 			return 2
 		}
-		pinnedLinesRaw, err = os.ReadFile(resolvedPinnedLines)
+		pinnedLinesRaw, err := os.ReadFile(resolvedPinnedLines)
 		if err != nil {
 			fmt.Fprintf(stderr, "evidence repin: cannot read pinned release lines %s: %v\n", resolvedPinnedLines, err)
 			return 2
 		}
 		if int64(len(pinnedLinesRaw)) > maxStateBytes {
 			fmt.Fprintf(stderr, "evidence repin: pinned release lines %s too large\n", resolvedPinnedLines)
+			return 2
+		}
+		pinnedLines, err = deps.ParsePinnedLines(pinnedLinesRaw)
+		if err != nil {
+			fmt.Fprintf(stderr, "evidence repin: pinned release lines: %v\n", err)
 			return 2
 		}
 	}
@@ -1969,35 +1982,27 @@ func RunWith(ctx context.Context, args []string, stdout, stderr io.Writer, deps 
 
 	var worklist Worklist
 	var missing int
-	var chartAPI APIFetcher
-	var chartBlobs sourcecapture.Fetcher
-	var chartRepoFresh func(owner, repo string) (bool, string)
+	var chartNextRaw []byte
 	if *source == SourceMirror {
 		src, err := deps.OpenMirror(*mirrorState)
 		if err != nil {
 			fmt.Fprintf(stderr, "evidence repin: cannot open the mirror: %v\n", err)
 			return 2
 		}
-		var wants MirrorWants
-		worklist, wants, err = BuildMirrorWorklistWithOptions(ctx, citations, projects, *limit, src, now, *maxAge, stderr, *baseline, buildOpts)
+		notes := mirrorNotes{}
+		wantsCollector := newMirrorWantsCollector(filterCitations(citations, projects, *limit))
+		if *chartSourcesPath != "" {
+			addChartSourcePinnedWants(wantsCollector, chartTableRaw)
+		}
+		worklist, err = buildMirrorWorklistWithCollector(ctx, citations, projects, *limit, src, now, *maxAge, stderr, *baseline, buildOpts, notes, wantsCollector)
 		if err != nil {
 			fmt.Fprintf(stderr, "evidence repin: %v\n", err)
 			return 2
 		}
-		for _, want := range wants.Wants {
-			missing += len(want.Paths)
-		}
-		if *wantsOut != "" {
-			if err := writeWants(*wantsOut, wants); err != nil {
-				fmt.Fprintf(stderr, "evidence repin: cannot write wants: %v\n", err)
-				return 2
-			}
-		}
 		if *chartSourcesPath != "" {
-			chartNotes := mirrorNotes{}
-			chartAPI = newMirrorAPIFetcher(src, chartNotes)
-			chartBlobs = &mirrorBlobFetcher{src: src, notes: chartNotes, wants: newMirrorWantsCollector(nil)}
-			chartRepoFresh = func(owner, repo string) (bool, string) {
+			chartAPI := newMirrorAPIFetcher(src, notes)
+			chartBlobs := &mirrorBlobFetcher{src: src, notes: notes, wants: wantsCollector}
+			chartRepoFresh := func(owner, repo string) (bool, string) {
 				// The mirror's own last look at the repository bounds the
 				// evidence age, exactly as annotateMirrorWorklist reads it.
 				st, err := src.RepoStatus(owner, repo)
@@ -2013,6 +2018,31 @@ func RunWith(ctx context.Context, args []string, stdout, stderr io.Writer, deps 
 					return false, "mirror repository evidence is stale"
 				}
 				return true, ""
+			}
+			chartNextRaw, worklist.ChartSources, err = renewChartSourcesWithFreshness(ctx, *chartSourcesPath, chartTableRaw, pinnedLines, chartAPI, chartBlobs, now, *maxAge, *baseline, chartRepoFresh)
+			if err != nil {
+				fmt.Fprintf(stderr, "evidence repin: %v\n", err)
+				return 2
+			}
+			// A pending chart source says what the mirror lacks, as a pending
+			// rule citation does (annotateMirrorWorklist).
+			for i := range worklist.ChartSources.Rows {
+				for j := range worklist.ChartSources.Rows[i].Sources {
+					s := &worklist.ChartSources.Rows[i].Sources[j]
+					if s.Class == ClassPending {
+						s.Detail = mirrorPendingDetail(ClassResult{Owner: s.Owner, Repo: s.Repo, Path: s.Path, OldCommit: s.OldCommit, NewCommit: s.NewCommit, Detail: s.Detail}, notes)
+					}
+				}
+			}
+		}
+		wants := wantsCollector.render()
+		for _, want := range wants.Wants {
+			missing += len(want.Paths)
+		}
+		if *wantsOut != "" {
+			if err := writeWants(*wantsOut, wants); err != nil {
+				fmt.Fprintf(stderr, "evidence repin: cannot write wants: %v\n", err)
+				return 2
 			}
 		}
 	} else {
@@ -2033,17 +2063,12 @@ func RunWith(ctx context.Context, args []string, stdout, stderr io.Writer, deps 
 			fmt.Fprintf(stderr, "evidence repin: %v\n", err)
 			return 2
 		}
-		chartAPI = apiFetcher
-		chartBlobs = blobFetcher
-	}
-
-	var chartNextRaw []byte
-	if *chartSourcesPath != "" {
-		var err error
-		chartNextRaw, worklist.ChartSources, err = renewChartSourcesWithFreshness(ctx, *chartSourcesPath, chartTableRaw, pinnedLinesRaw, chartAPI, chartBlobs, now, *maxAge, *baseline, chartRepoFresh)
-		if err != nil {
-			fmt.Fprintf(stderr, "evidence repin: %v\n", err)
-			return 2
+		if *chartSourcesPath != "" {
+			chartNextRaw, worklist.ChartSources, err = renewChartSourcesWithFreshness(ctx, *chartSourcesPath, chartTableRaw, pinnedLines, apiFetcher, blobFetcher, now, *maxAge, *baseline, nil)
+			if err != nil {
+				fmt.Fprintf(stderr, "evidence repin: %v\n", err)
+				return 2
+			}
 		}
 	}
 

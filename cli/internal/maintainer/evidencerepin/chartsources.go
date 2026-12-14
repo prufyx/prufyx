@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/chartidentity"
-	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/sourcecapture"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/sourcecorpus"
 )
@@ -33,10 +32,18 @@ const (
 	ChartReasonNoReleases            = "NO_RELEASES"
 	ChartReasonPending               = "CITATION_PENDING"
 	ChartReasonSpanChanged           = "SPAN_CHANGED"
+	ChartReasonSpanOutOfBounds       = "SPAN_OUT_OF_BOUNDS"
 	ChartReasonNotLaterThanCurrent   = "NOT_LATER_THAN_CURRENT"
 	ChartReasonCorpusDigestMismatch  = "CORPUS_DIGEST_MISMATCH_IN_REPOSITORY"
 	ChartReasonSourceNotRenewable    = "SOURCE_NOT_RENEWABLE"
 )
+
+// PinnedLines holds, per catalog project slug, the release lines ("1.19") a
+// chart-source row of that project may be renewed on. The caller parses the
+// pinned release-lines snapshot with its own strict parser and passes the
+// result: this package deliberately does not read that file format, whose
+// owner imports this package through the extractors.
+type PinnedLines map[string][]string
 
 // ChartSourceWorklist records the renewal evaluation of a chart-source table
 // (cli/internal/chartidentity/data/chart-sources.json).
@@ -87,14 +94,14 @@ type ChartSourceCitationInfo struct {
 }
 
 // RenewChartSources evaluates every row of tableRaw against upstream releases
-// bounded by pinnedLinesRaw, renews eligible rows, and returns the canonical
+// bounded by pinnedLines, renews eligible rows, and returns the canonical
 // next table bytes (equal to tableRaw when no row is renewed) together with
 // the worklist report.
 //
 // A row is renewed only when:
 //   - baselineMode is BaselineModeReleaseLine;
 //   - its evidence state is active (withdrawn rows are never renewed);
-//   - its project has at least one line in pinnedLinesRaw;
+//   - its project has at least one line in pinnedLines;
 //   - every cited source's pinned commit resolves unambiguously to a published
 //     non-draft, non-pre-release strict GitHub Release tag on one of that
 //     project's pinned release lines, that line resolves unambiguously to a
@@ -103,7 +110,8 @@ type ChartSourceCitationInfo struct {
 //     (FILE_IDENTICAL or SPAN_IDENTICAL, with the old file digest verified and
 //     the span in bounds);
 //   - no source in the table for the same repository or project has
-//     CORPUS_DIGEST_MISMATCH;
+//     CORPUS_DIGEST_MISMATCH (a span that is out of bounds is a defect of its
+//     own row only, reported as SPAN_OUT_OF_BOUNDS, and taints nothing else);
 //   - the new validUntil (now + 90 days) is strictly later than the row's
 //     current validUntil, and new reviewedAt is not before the row's current
 //     reviewedAt.
@@ -113,14 +121,14 @@ func RenewChartSources(
 	ctx context.Context,
 	tablePath string,
 	tableRaw []byte,
-	pinnedLinesRaw []byte,
+	pinnedLines PinnedLines,
 	apiFetcher APIFetcher,
 	blobFetcher sourcecapture.Fetcher,
 	now func() time.Time,
 	maxAge time.Duration,
 	baselineMode string,
 ) ([]byte, *ChartSourceWorklist, error) {
-	return renewChartSourcesWithFreshness(ctx, tablePath, tableRaw, pinnedLinesRaw, apiFetcher, blobFetcher, now, maxAge, baselineMode, nil)
+	return renewChartSourcesWithFreshness(ctx, tablePath, tableRaw, pinnedLines, apiFetcher, blobFetcher, now, maxAge, baselineMode, nil)
 }
 
 type chartSourceEval struct {
@@ -140,7 +148,7 @@ func renewChartSourcesWithFreshness(
 	ctx context.Context,
 	tablePath string,
 	tableRaw []byte,
-	pinnedLinesRaw []byte,
+	pinnedLines PinnedLines,
 	apiFetcher APIFetcher,
 	blobFetcher sourcecapture.Fetcher,
 	now func() time.Time,
@@ -154,13 +162,12 @@ func renewChartSourcesWithFreshness(
 	if now == nil {
 		return nil, nil, fmt.Errorf("%w: clock is required", errRejected)
 	}
+	if pinnedLines == nil {
+		return nil, nil, fmt.Errorf("%w: pinned release lines are required", errRejected)
+	}
 	table, err := chartidentity.ParseSources(tableRaw)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: chart-source table: %v", errRejected, err)
-	}
-	linesFile, err := coveragereport.ParseLines(pinnedLinesRaw)
-	if err != nil {
-		return nil, nil, fmt.Errorf("%w: pinned release lines: %v", errRejected, err)
 	}
 
 	nowTime := now().UTC().Truncate(time.Second)
@@ -196,16 +203,16 @@ func renewChartSourcesWithFreshness(
 				evals = append(evals, skippedChartSource(src, ChartReasonLatestBaseline, rowSkipDetail[i]))
 			}
 		default:
-			projLines, ok := linesFile.Projects[record.Project]
-			if !ok || len(projLines.Lines) == 0 {
+			lines, ok := pinnedLines[record.Project]
+			if !ok || len(lines) == 0 {
 				rowSkipReason[i] = ChartReasonNoPinnedLines
 				rowSkipDetail[i] = "no pinned release lines recorded for project " + record.Project
 				for _, src := range record.Evidence.Sources {
 					evals = append(evals, skippedChartSource(src, ChartReasonNoPinnedLines, rowSkipDetail[i]))
 				}
 			} else {
-				pinnedSet := make(map[string]bool, len(projLines.Lines))
-				for _, line := range projLines.Lines {
+				pinnedSet := make(map[string]bool, len(lines))
+				for _, line := range lines {
 					pinnedSet[line] = true
 				}
 				recordKey := record.RepoURL + " " + record.Chart
@@ -467,10 +474,9 @@ func evaluateChartSource(
 			return chartSourceEval{info: info}
 		}
 		if _, inBounds := spanBytesAt(bytes.Split(newFetch.Body, []byte{'\n'}), src.StartLine, src.EndLine); !inBounds {
-			info.Class = ClassCorpusDigestMismatch
-			info.Reason = ChartReasonCorpusDigestMismatch
+			info.Reason = ChartReasonSpanOutOfBounds
 			info.Detail = "cited line span is out of bounds for the file"
-			return chartSourceEval{info: info, tainted: true}
+			return chartSourceEval{info: info}
 		}
 		info.NewDigest = src.ContentDigest
 		return chartSourceEval{info: info, renewable: true, newCommit: line.Commit, newDigest: src.ContentDigest}
@@ -491,8 +497,13 @@ func evaluateChartSource(
 			return chartSourceEval{info: info, tainted: true}
 		}
 		oldSpan, okOld := spanBytesAt(bytes.Split(oldFetch.Body, []byte{'\n'}), src.StartLine, src.EndLine)
+		if !okOld {
+			info.Reason = ChartReasonSpanOutOfBounds
+			info.Detail = "span out of bounds at the pinned commit"
+			return chartSourceEval{info: info}
+		}
 		newSpan, okNew := spanBytesAt(bytes.Split(newFetch.Body, []byte{'\n'}), src.StartLine, src.EndLine)
-		if !okOld || !okNew || !bytes.Equal(oldSpan, newSpan) {
+		if !okNew || !bytes.Equal(oldSpan, newSpan) {
 			info.Class = ClassContentChanged
 			info.Reason = ChartReasonSpanChanged
 			info.Detail = "cited line span differs at newer release commit"
@@ -508,6 +519,13 @@ func evaluateChartSource(
 		return chartSourceEval{info: info}
 
 	case ClassContentChanged:
+		if oldFetch := blobs.Fetch(ctx, oldPath); oldFetch.Kind == "HTTP_200" && sourcecorpus.SHA(oldFetch.Body) == src.ContentDigest {
+			if _, okOld := spanBytesAt(bytes.Split(oldFetch.Body, []byte{'\n'}), src.StartLine, src.EndLine); !okOld {
+				info.Reason = ChartReasonSpanOutOfBounds
+				info.Detail = "span out of bounds at the pinned commit"
+				return chartSourceEval{info: info}
+			}
+		}
 		info.Reason = ChartReasonSpanChanged
 		info.Detail = "cited line span differs at newer release commit"
 		return chartSourceEval{info: info}
@@ -665,6 +683,23 @@ func pinChartSource(r *lineResolver, owner, repo, oldCommit string, pinnedLines 
 	}
 	result.Status, result.Tag, result.Prefix, result.Line, result.ResolvedAt = pinFound, matched[0], first.Prefix, first.line(), r.stamp()
 	return result
+}
+
+func addChartSourcePinnedWants(wants *mirrorWantsCollector, tableRaw []byte) {
+	table, err := chartidentity.ParseSources(tableRaw)
+	if err != nil {
+		return
+	}
+	for _, record := range table.Records {
+		if record.Evidence.State != chartidentity.StateActive {
+			continue
+		}
+		for _, src := range record.Evidence.Sources {
+			if owner, repo, commit, path, ok := parseCitationURL(src.URL); ok && commit == src.Revision {
+				wants.addPinned(owner, repo, commit, path)
+			}
+		}
+	}
 }
 
 func rewriteCitationURL(oldURL, owner, repo, newCommit, path string) (string, bool) {
