@@ -118,6 +118,10 @@ type Options struct {
 	Config       Config
 	Gaps         []string
 	ToolRevision string
+	// LineNeutralFacts names the bundle facts (component + "/" + fact id)
+	// declared line-neutral by a reviewed declaration. Empty: no fact is, so
+	// every conditional rule stays in review.
+	LineNeutralFacts map[string]bool
 }
 
 // Binding ties an output to its inputs.
@@ -298,7 +302,7 @@ func Run(ctx context.Context, o Options) (Report, error) {
 			report.AlreadyRanged++
 			continue
 		}
-		proposal, review, target, err := evaluate(ctx, o.Config, repos, r)
+		proposal, review, target, err := evaluate(ctx, o.Config, o.LineNeutralFacts, repos, r)
 		if ctx.Err() != nil {
 			return Report{}, ctx.Err()
 		}
@@ -377,7 +381,7 @@ type side struct {
 
 // evaluate returns exactly one of a proposal, a review, a target-series
 // candidate or an error.
-func evaluate(ctx context.Context, config Config, repos map[string]openedRepo, r packRule) (*Proposal, *Review, *TargetSeries, error) {
+func evaluate(ctx context.Context, config Config, neutral map[string]bool, repos map[string]openedRepo, r packRule) (*Proposal, *Review, *TargetSeries, error) {
 	subject := r.shape.Subject
 	if len(r.shape.Crossing) != 0 || len(subject.Chart) != 0 {
 		return nil, nil, nil, refuse(CodeUnsupportedShape, "chart and crossing rules are not supported")
@@ -440,7 +444,7 @@ func evaluate(ctx context.Context, config Config, repos map[string]openedRepo, r
 			AliasCount: extras.aliasCount, AliasDigest: extras.aliasDigest})
 	}
 
-	reasons := ineligible(r.shape)
+	reasons := ineligible(r.shape, neutral)
 	counted := map[string][]string{} // side name to counted source ids
 	unstable := map[string]bool{}
 	for i, s := range sources {
@@ -591,7 +595,7 @@ func evaluate(ctx context.Context, config Config, repos map[string]openedRepo, r
 // ineligible is the closed eligibility check. Only the two operators below can
 // be proposed, and only without applicability conditions: the tool evaluates
 // neither another operator nor appliesWhen, so such a rule goes to review.
-func ineligible(shape ruleShape) []Reason {
+func ineligible(shape ruleShape, neutral map[string]bool) []Reason {
 	var reasons []Reason
 	switch shape.Operator {
 	case "forbid_predicate_value", constraintengine.OperatorForbidSetMember:
@@ -603,7 +607,7 @@ func ineligible(shape ruleShape) []Reason {
 		// Only an absent member or an empty array is unconditional; null or
 		// any other value is not.
 		var list []json.RawMessage
-		if err := json.Unmarshal(raw, &list); err != nil || list == nil || len(list) != 0 {
+		if err := json.Unmarshal(raw, &list); err != nil || list == nil || (len(list) != 0 && !allLineNeutral(list, neutral)) {
 			var compact bytes.Buffer
 			text := "unreadable"
 			if json.Compact(&compact, raw) == nil {
@@ -614,6 +618,29 @@ func ineligible(shape ruleShape) []Reason {
 		}
 	}
 	return reasons
+}
+
+// allLineNeutral is true only when every condition is an object whose
+// component and factId are both non-empty strings and whose fact is declared
+// line-neutral. Anything else (a missing member, another type, an undeclared
+// fact) is false, so the rule stays in review. The conditions are never edited.
+func allLineNeutral(list []json.RawMessage, neutral map[string]bool) bool {
+	if len(neutral) == 0 {
+		return false
+	}
+	for _, item := range list {
+		var c struct {
+			Component *string `json:"component"`
+			FactID    *string `json:"factId"`
+		}
+		if err := json.Unmarshal(item, &c); err != nil || c.Component == nil || c.FactID == nil || *c.Component == "" || *c.FactID == "" {
+			return false
+		}
+		if !neutral[*c.Component+"/"+*c.FactID] {
+			return false
+		}
+	}
+	return true
 }
 
 // citedSpan verifies a source reference against the clone and returns the
