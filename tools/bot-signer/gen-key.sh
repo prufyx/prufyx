@@ -8,8 +8,12 @@
 #                   --identity <login> --current-keys <web-approval-keys.json>
 #                   [--days N] [--test-no-root]
 #
-#   --dir DIR        output directory (required, no default; created 0700)
-#   --days N         key lifetime in days, 1..90 (default 90)
+#   --dir DIR        output directory (required, no default). It must not exist:
+#                    it is created 0700 with a plain mkdir, so its parent must
+#                    exist, be owned by the running user (root) and not be
+#                    writable by group or others (checked; do not run with a
+#                    parent an unprivileged user can write to)
+#   --days N         key lifetime in days, 1..90 (default 89)
 #   --test-no-root   test only: run without euid 0; --dir must then be a
 #                    directory below the system temp dir whose name starts with
 #                    "gen-key-test."
@@ -45,14 +49,14 @@ die() {
 }
 
 usage() {
-  sed -n '7,25p' "$0" >&2
+  sed -n '7,29p' "$0" >&2
   exit 2
 }
 
 name=""
 kinds=""
 identity=""
-days=90
+days=89
 dir=""
 current=""
 test_no_root=0
@@ -81,6 +85,10 @@ while [ $# -gt 0 ]; do
 done
 
 [ -n "$dir" ] && [ -n "$name" ] && [ -n "$kinds" ] && [ -n "$identity" ] && [ -n "$current" ] || usage
+
+# A path that starts with "-" is never read as an option by jq, stat or mkdir.
+case "$dir" in -*) dir="./${dir}" ;; esac
+case "$current" in -*) current="./${current}" ;; esac
 
 # Root, or the explicit test mode confined to a temp dir.
 if [ "$(id -u)" -ne 0 ]; then
@@ -135,17 +143,21 @@ for f in "$keyfile" "$pubfile" "$mergedfile"; do
   fi
 done
 
-# Output directory: 0700, ours, a real directory.
+# Output directory: it must not exist; its parent must be ours and closed to
+# group and others; it is created 0700 by a plain mkdir (which fails if the
+# path exists, also as a symlink) and re-checked.
 if [ -e "$dir" ] || [ -L "$dir" ]; then
-  [ -d "$dir" ] && [ ! -L "$dir" ] || die "${dir} is not a plain directory"
-  [ "$(stat -c %u "$dir")" = "$(id -u)" ] || die "${dir} is not owned by the running user"
-  case "$(stat -c %a "$dir")" in
-    700) ;;
-    *) die "${dir} is not mode 0700" ;;
-  esac
-else
-  mkdir -p -m 0700 -- "$dir"
+  die "output directory ${dir} already exists"
 fi
+parent="$(dirname -- "$dir")"
+[ -d "$parent" ] && [ ! -L "$parent" ] || die "parent ${parent} is not a plain directory"
+[ "$(stat -c %u -- "$parent")" = "$(id -u)" ] || die "parent ${parent} is not owned by the running user"
+parent_mode="$(stat -c %a -- "$parent")"
+[ $((8#${parent_mode} & 8#022)) -eq 0 ] || die "parent ${parent} is writable by group or others"
+mkdir -m 0700 -- "$dir" || die "cannot create ${dir}"
+[ -d "$dir" ] && [ ! -L "$dir" ] || die "${dir} is not a plain directory"
+[ "$(stat -c %u -- "$dir")" = "$(id -u)" ] || die "${dir} is not owned by the running user"
+[ "$(stat -c %a -- "$dir")" = "700" ] || die "${dir} is not mode 0700"
 
 # Everything that can fail without side effects runs before the key exists.
 not_after="$(date -u -d "+${days} days" +%Y-%m-%dT%H:%M:%SZ)"
@@ -182,9 +194,18 @@ openssl genpkey -algorithm ED25519 -out "$keyfile" 2>/dev/null
 der_hex="$(openssl pkey -in "$keyfile" -pubout -outform DER 2>/dev/null | od -An -tx1 -v | tr -d ' \n')"
 [ "${#der_hex}" -eq 88 ] && [ "${der_hex:0:24}" = "302a300506032b6570032100" ] || die "unexpected public key encoding"
 pub_hex="${der_hex:24}"
-key_id="sha256:$(openssl pkey -in "$keyfile" -pubout -outform DER 2>/dev/null | tail -c 32 | sha256sum | cut -d' ' -f1)"
 [[ $pub_hex =~ ^[0-9a-f]{64}$ ]] || die "bad public key"
+# keyId: sha256 of the raw public key, taken from the same hex as publicKey.
+hex2bin() {
+  local i
+  for ((i = 0; i < ${#1}; i += 2)); do
+    printf '%b' "\\x${1:i:2}"
+  done
+}
+[ "$(hex2bin "$pub_hex" | wc -c)" -eq 32 ] || die "bad public key length"
+key_id="sha256:$(hex2bin "$pub_hex" | sha256sum | cut -d' ' -f1)"
 [[ $key_id =~ ^sha256:[0-9a-f]{64}$ ]] || die "bad key id"
+[ "$key_id" != "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" ] || die "key id is the hash of empty input"
 
 entry="$(jq -n \
   --arg keyId "$key_id" \
