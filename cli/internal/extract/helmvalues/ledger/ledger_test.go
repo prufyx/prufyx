@@ -415,8 +415,11 @@ func TestEveryKeyClassIsPlaced(t *testing.T) {
 }
 
 // Accepted placeholder bindings are recorded as informational chart-metadata
-// entries naming the metadata file, declared placeholder, tag version and rule.
+// entries naming the metadata file, statement line, declared placeholder, tag
+// version, rule and matched statement (bounded to 96 runes).
 func TestPlaceholderLedgerEntries(t *testing.T) {
+	const longStmt = "# The version and appVersion fields are set automatically by the release tool"
+	const shortStmt = "# version is set at release"
 	proof := &helmvalues.PairProof{
 		From: &helmvalues.SideRecord{
 			Tag: "v1.20.0", Commit: c0, Version: "0.0.0",
@@ -426,6 +429,8 @@ func TestPlaceholderLedgerEntries(t *testing.T) {
 				DeclaredVersion: "v0.0.0",
 				TagVersion:      "1.20.0",
 				Rule:            helmvalues.PlaceholderRuleSentinel,
+				StatementLine:   25,
+				Statement:       longStmt,
 			},
 			KubeVersion: ">= 1.22.0-0",
 		},
@@ -436,6 +441,8 @@ func TestPlaceholderLedgerEntries(t *testing.T) {
 				DeclaredVersion: "v0.0.0",
 				TagVersion:      "1.21.0",
 				Rule:            helmvalues.PlaceholderRuleSentinel,
+				StatementLine:   24,
+				Statement:       shortStmt,
 			},
 			KubeVersion: ">= 1.22.0-0",
 		},
@@ -446,31 +453,31 @@ func TestPlaceholderLedgerEntries(t *testing.T) {
 		},
 	}
 	got := ledger.New(ledger.Collect("1.20.0->1.21.0", proof)).Entries
-	want := []ledger.Entry{
-		{
-			Pair:   "1.20.0->1.21.0",
-			Scope:  ledger.ScopeMetadata,
-			Key:    "deploy/charts/cert-manager/Chart.template.yaml",
-			Reason: ledger.ChartVersionPlaceholder,
-			Detail: "declared v0.0.0, tag 1.20.0 (sentinel)",
-		},
-		{
-			Pair:   "1.20.0->1.21.0",
-			Scope:  ledger.ScopeMetadata,
-			Key:    "deploy/charts/cert-manager/Chart.yaml",
-			Reason: ledger.ChartVersionPlaceholder,
-			Detail: "declared v0.0.0, tag 1.21.0 (sentinel)",
-		},
+	if len(got) != 2 {
+		t.Fatalf("got %+v", got)
 	}
-	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
-		t.Fatalf("got %+v, want %+v", got, want)
+	if got[0].Scope != ledger.ScopeMetadata || got[0].Reason != ledger.ChartVersionPlaceholder ||
+		got[0].Key != "deploy/charts/cert-manager/Chart.template.yaml:25" ||
+		!strings.HasPrefix(got[0].Detail, "v0.0.0->1.20.0 (statement+sentinel) # The version and appVersion") ||
+		len([]rune(got[0].Detail)) != 96 {
+		t.Fatalf("got[0] %+v", got[0])
+	}
+	wantTo := ledger.Entry{
+		Pair:   "1.20.0->1.21.0",
+		Scope:  ledger.ScopeMetadata,
+		Key:    "deploy/charts/cert-manager/Chart.yaml:24",
+		Reason: ledger.ChartVersionPlaceholder,
+		Detail: "v0.0.0->1.21.0 (statement+sentinel) # version is set at release",
+	}
+	if got[1] != wantTo {
+		t.Fatalf("got[1] %+v, want %+v", got[1], wantTo)
 	}
 	roundTrip, err := ledger.FromAny("1.20.0->1.21.0", proof)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rt := ledger.New(roundTrip).Entries
-	if len(rt) != len(want) || rt[0] != want[0] || rt[1] != want[1] {
-		t.Fatalf("roundTrip %+v, want %+v", rt, want)
+	if len(rt) != 2 || rt[0] != got[0] || rt[1] != got[1] {
+		t.Fatalf("roundTrip %+v, want %+v", rt, got)
 	}
 }

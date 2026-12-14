@@ -9,52 +9,7 @@
       "factProject": "cert_manager",
       "chart": {"source": "oci://quay.io/jetstack/charts", "name": "cert-manager", "path": "deploy/charts/cert-manager"},
       "tagPrefix": "v",
-      "minFrom": "1.15",
-      "chartMetadata": {
-        "templateFile": "Chart.template.yaml",
-        "sources": [
-          {
-            "repo": "github.com/cert-manager/cert-manager",
-            "commit": "0d2f215fe26ca2674758b5dfd780f04ac1dfde92",
-            "path": "deploy/charts/cert-manager/Chart.template.yaml",
-            "startLine": 25,
-            "endLine": 27,
-            "note": "v1.20.0 keeps Chart.template.yaml with placeholder version and appVersion v0.0.0 set by the release tool"
-          },
-          {
-            "repo": "github.com/cert-manager/cert-manager",
-            "commit": "0d2f215fe26ca2674758b5dfd780f04ac1dfde92",
-            "path": "make/manifests.mk",
-            "startLine": 113,
-            "endLine": 120,
-            "note": "v1.20.0 release rule builds Chart.yaml from Chart.template.yaml and sets .version and .appVersion to $(VERSION)"
-          },
-          {
-            "repo": "github.com/cert-manager/cert-manager",
-            "commit": "b8f325e36f49626ba72d7efbe138c01a5e661d96",
-            "path": "deploy/charts/cert-manager/Chart.yaml",
-            "startLine": 24,
-            "endLine": 26,
-            "note": "v1.21.0 keeps Chart.yaml with placeholder version and appVersion v0.0.0 set by the release tool"
-          },
-          {
-            "repo": "github.com/cert-manager/cert-manager",
-            "commit": "b8f325e36f49626ba72d7efbe138c01a5e661d96",
-            "path": "make/manifests.mk",
-            "startLine": 113,
-            "endLine": 120,
-            "note": "v1.21.0 release rule sets .version and .appVersion in Chart.yaml to $(VERSION)"
-          },
-          {
-            "repo": "github.com/cert-manager/cert-manager",
-            "commit": "b8f325e36f49626ba72d7efbe138c01a5e661d96",
-            "path": "Makefile",
-            "startLine": 87,
-            "endLine": 88,
-            "note": "VERSION defaults to git describe from the v* release tag"
-          }
-        ]
-      }
+      "minFrom": "1.15"
     },
     {
       "project": "external-secrets",
@@ -74,36 +29,7 @@
       "factProject": "istio",
       "chart": {"source": "https://istio-release.storage.googleapis.com/charts", "name": "gateway", "path": "manifests/charts/gateway"},
       "tagPrefix": "",
-      "minFrom": "1.26",
-      "chartMetadata": {
-        "placeholderVersion": "1.0.0",
-        "sources": [
-          {
-            "repo": "github.com/istio/istio",
-            "commit": "410a6f8663ca5b037432b1bde1046247c7cb1b2b",
-            "path": "manifests/charts/gateway/Chart.yaml",
-            "startLine": 6,
-            "endLine": 9,
-            "note": "1.31.5 comment states version 1.0.0 is never shipped and istio/release-builder replaces it at build time"
-          },
-          {
-            "repo": "github.com/istio/istio",
-            "commit": "bb2b5b93fe0eb525c307b4f62fa98a01bc4dfd39",
-            "path": "manifests/charts/gateway/Chart.yaml",
-            "startLine": 6,
-            "endLine": 9,
-            "note": "1.32.1 comment states version 1.0.0 is never shipped and istio/release-builder replaces it at build time"
-          },
-          {
-            "repo": "github.com/istio/istio",
-            "commit": "bb2b5b93fe0eb525c307b4f62fa98a01bc4dfd39",
-            "path": "manifests/charts/README.md",
-            "startLine": 5,
-            "endLine": 15,
-            "note": "states charts in manifests/charts are versioned, built and published by istio/release-builder"
-          }
-        ]
-      }
+      "minFrom": "1.26"
     },
     {
       "project": "keda",

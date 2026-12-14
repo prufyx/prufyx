@@ -28,18 +28,25 @@ type PairProof struct {
 }
 
 // PlaceholderBinding records that a release's chart metadata declared a
-// placeholder version and was bound to the release tag's version.
+// placeholder version corroborated by a placeholder statement in the metadata
+// file and was bound to the release tag's version.
 type PlaceholderBinding struct {
 	// File is the repository path of the metadata file read (Chart.yaml or
-	// the target's declared metadata template).
+	// the single Chart.<word>.yaml template).
 	File string `json:"file"`
 	// DeclaredVersion is the version string as written in File.
 	DeclaredVersion string `json:"declaredVersion"`
 	// TagVersion is the chart version the release tag names.
 	TagVersion string `json:"tagVersion"`
-	// Rule names why the placeholder was accepted: "sentinel" (0.0.0 or
-	// v0.0.0) or "target-claim" (reviewed entry in targets.json).
+	// Rule names why the placeholder was accepted: "statement+sentinel"
+	// (0.0.0 or v0.0.0) or "statement+appVersion" (non-sentinel matching
+	// appVersion).
 	Rule string `json:"rule"`
+	// StatementLine is the 1-based line number of the matched placeholder
+	// statement comment in File.
+	StatementLine int `json:"statementLine"`
+	// Statement is the trimmed comment line text in File that matched.
+	Statement string `json:"statement"`
 }
 
 // SideRecord is one chart release as read.

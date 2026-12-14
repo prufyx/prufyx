@@ -52,42 +52,10 @@ type Target struct {
 	// MinFrom is the first earlier line (major, minor) a pair may start
 	// from.
 	MinFrom [2]int
-	// ChartMetadata, when set, records reviewed extractor configuration for a
-	// chart whose metadata at release tags is a template file or declares a
-	// non-sentinel placeholder version. Nil leaves every behaviour unchanged.
-	ChartMetadata *ChartMetadata
 	// AnchorMapping, when set, names the anchors by a reviewed mapping from a
 	// product line to one pinned chart release, instead of by the chart's own
 	// minor lines. Nil leaves every behaviour of the target unchanged.
 	AnchorMapping *AnchorMapping
-}
-
-// ChartMetadata is reviewed extractor configuration for a chart whose
-// metadata at a release tag is a template or declares a non-sentinel
-// placeholder version, backed by pinned upstream source lines.
-type ChartMetadata struct {
-	// TemplateFile is the chart-directory filename read when Chart.yaml is
-	// absent at a tag (for example "Chart.template.yaml"). When both
-	// Chart.yaml and TemplateFile exist at a commit, the release fails.
-	TemplateFile string
-	// PlaceholderVersion is the exact non-sentinel version string declared in
-	// the metadata file at release tags (for example "1.0.0"). The exact zero
-	// sentinel ("0.0.0" or "v0.0.0") is accepted automatically and may not be
-	// listed here.
-	PlaceholderVersion string
-	// Sources cites the pinned upstream lines that establish this claim.
-	Sources []MetadataCitation
-}
-
-// MetadataCitation pins one upstream source span supporting a ChartMetadata
-// claim.
-type MetadataCitation struct {
-	Repo      string
-	Commit    string
-	Path      string
-	StartLine int
-	EndLine   int
-	Note      string
 }
 
 // AnchorMapping is the reviewed mapping of a target whose chart versions do
@@ -139,26 +107,8 @@ type targetJSON struct {
 	Chart       chartJSON `json:"chart"`
 	TagPrefix   string    `json:"tagPrefix"`
 	MinFrom     string    `json:"minFrom"`
-	// ChartMetadata is optional; without it the target uses Chart.yaml and
-	// only the automatic zero sentinel.
-	ChartMetadata *chartMetadataJSON `json:"chartMetadata,omitempty"`
 	// AnchorMapping is optional; without it the target is unchanged.
 	AnchorMapping *anchorMappingJSON `json:"anchorMapping,omitempty"`
-}
-
-type chartMetadataJSON struct {
-	TemplateFile       string                 `json:"templateFile,omitempty"`
-	PlaceholderVersion string                 `json:"placeholderVersion,omitempty"`
-	Sources            []metadataCitationJSON `json:"sources"`
-}
-
-type metadataCitationJSON struct {
-	Repo      string `json:"repo"`
-	Commit    string `json:"commit"`
-	Path      string `json:"path"`
-	StartLine int    `json:"startLine"`
-	EndLine   int    `json:"endLine"`
-	Note      string `json:"note"`
 }
 
 type anchorMappingJSON struct {
@@ -267,16 +217,6 @@ func (tj targetJSON) target() (Target, error) {
 	}
 	t.MinFrom[0], _ = strconv.Atoi(m[1])
 	t.MinFrom[1], _ = strconv.Atoi(m[2])
-	if tj.AnchorMapping != nil && tj.ChartMetadata != nil {
-		return Target{}, fmt.Errorf("chartMetadata cannot be set on a mapped target")
-	}
-	if tj.ChartMetadata != nil {
-		cm, err := tj.ChartMetadata.metadata(t.Repo)
-		if err != nil {
-			return Target{}, fmt.Errorf("chartMetadata: %w", err)
-		}
-		t.ChartMetadata = cm
-	}
 	if tj.AnchorMapping != nil {
 		am, err := tj.AnchorMapping.mapping()
 		if err != nil {
@@ -285,65 +225,6 @@ func (tj targetJSON) target() (Target, error) {
 		t.AnchorMapping = am
 	}
 	return t, nil
-}
-
-var templateFileRE = regexp.MustCompile(`^Chart\.[A-Za-z0-9_-]{1,32}\.yaml$`)
-
-const (
-	maxMetadataCitations = 8
-	maxCitationNoteBytes = 240
-)
-
-func (cj *chartMetadataJSON) metadata(targetRepo string) (*ChartMetadata, error) {
-	if cj.TemplateFile == "" && cj.PlaceholderVersion == "" {
-		return nil, fmt.Errorf("must set templateFile or placeholderVersion")
-	}
-	if cj.TemplateFile != "" && !templateFileRE.MatchString(cj.TemplateFile) {
-		return nil, fmt.Errorf("templateFile %q", cj.TemplateFile)
-	}
-	if cj.PlaceholderVersion != "" {
-		norm, ok := normalVersion(cj.PlaceholderVersion)
-		if !ok {
-			return nil, fmt.Errorf("placeholderVersion %q is not X.Y.Z", cj.PlaceholderVersion)
-		}
-		if norm == "0.0.0" {
-			return nil, fmt.Errorf("placeholderVersion %q is already accepted as the non-release sentinel", cj.PlaceholderVersion)
-		}
-	}
-	if len(cj.Sources) == 0 || len(cj.Sources) > maxMetadataCitations {
-		return nil, fmt.Errorf("%d sources, want 1 to %d", len(cj.Sources), maxMetadataCitations)
-	}
-	cm := &ChartMetadata{
-		TemplateFile:       cj.TemplateFile,
-		PlaceholderVersion: cj.PlaceholderVersion,
-		Sources:            make([]MetadataCitation, 0, len(cj.Sources)),
-	}
-	citesTargetRepo := false
-	for i, s := range cj.Sources {
-		if _, err := extract.ParseRepo(s.Repo); err != nil || s.Repo != strings.ToLower(s.Repo) {
-			return nil, fmt.Errorf("source %d: repo %q", i, s.Repo)
-		}
-		if !extract.IsCommitSHA(s.Commit) {
-			return nil, fmt.Errorf("source %d: commit %q is not a full commit", i, s.Commit)
-		}
-		if !cleanRepoPath(s.Path) {
-			return nil, fmt.Errorf("source %d: path %q", i, s.Path)
-		}
-		if s.StartLine < 1 || s.EndLine < s.StartLine {
-			return nil, fmt.Errorf("source %d: invalid line range %d-%d", i, s.StartLine, s.EndLine)
-		}
-		if strings.TrimSpace(s.Note) == "" || len(s.Note) > maxCitationNoteBytes {
-			return nil, fmt.Errorf("source %d: note", i)
-		}
-		if s.Repo == targetRepo {
-			citesTargetRepo = true
-		}
-		cm.Sources = append(cm.Sources, MetadataCitation(s))
-	}
-	if !citesTargetRepo {
-		return nil, fmt.Errorf("sources must include at least one citation in target repo %s", targetRepo)
-	}
-	return cm, nil
 }
 
 var (

@@ -12,13 +12,21 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/helmvaluespath"
 )
 
-// chartMeta is what the extractor reads from Chart.yaml.
+// chartMeta is what the extractor reads from Chart.yaml (or a single
+// Chart.<word>.yaml template).
 type chartMeta struct {
 	Name       string
 	Version    string // strict X.Y.Z after removing one leading "v"
 	RawVersion string // version as written in the metadata file
+	// VersionLine is the 1-based line of the top-level version key.
+	VersionLine int
+	// PlaceholderLine and PlaceholderStatement record the 1-based line and
+	// trimmed comment text of a recognized placeholder statement in the
+	// contiguous comment block immediately above VersionLine, if any.
+	PlaceholderLine      int
+	PlaceholderStatement string
 	// AppVersion is the appVersion as written, "" when absent or not a
-	// string. Only the anchor mapping reads it.
+	// string.
 	AppVersion string
 	// KubeVersion is the kubeVersion constraint as written, "" when
 	// absent; KubeVersionLine is its line.
@@ -37,6 +45,59 @@ var strictVersionRE = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,
 func normalVersion(v string) (string, bool) {
 	v = strings.TrimPrefix(v, "v")
 	return v, strictVersionRE.MatchString(v)
+}
+
+const maxPlaceholderStatementBytes = 200
+
+// placeholderStatementPatterns is the closed set of deterministic comment
+// patterns recognized in the contiguous comment block immediately above the
+// top-level version field. Every pattern requires the comment to name the
+// version field and state that it is set or replaced at build or release time
+// or by a build or release tool.
+var placeholderStatementPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)\bversion\b.{0,80}\b(?:is|are)\s+(?:set|replaced|updated|overwritten|injected|populated)\b.{0,80}\b(?:release|build)\b`),
+	regexp.MustCompile(`(?i)\bversion\b.{0,120}\b(?:replace|set|overwrite|update)\s+(?:it|this|them|the\s+version)\b.{0,40}\b(?:at\s+(?:build|release)[-\s]?time|during\s+(?:build|release)|by\s+(?:the\s+)?(?:release|build))\b`),
+}
+
+// placeholderNegationRE refuses a comment that negates the replacement action.
+var placeholderNegationRE = regexp.MustCompile(`(?i)\b(?:not|never|do\s+not|don't|won't)\s+(?:be\s+)?(?:set|replaced|replace|updated|update|overwritten|overwrite|injected|populated)\b`)
+
+// findPlaceholderStatement scans the contiguous comment block immediately
+// preceding versionLine (1-based) and returns the first line (in file order)
+// that matches placeholderStatementPatterns without matching
+// placeholderNegationRE. Comments separated from versionLine by a blank line
+// or another YAML key are ignored.
+func findPlaceholderStatement(data []byte, versionLine int) (int, string) {
+	if versionLine <= 1 {
+		return 0, ""
+	}
+	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+	if versionLine > len(lines) {
+		return 0, ""
+	}
+	start := versionLine - 1
+	for start > 0 {
+		trimmed := strings.TrimSpace(lines[start-1])
+		if !strings.HasPrefix(trimmed, "#") {
+			break
+		}
+		start--
+	}
+	for i := start; i < versionLine-1; i++ {
+		trimmed := strings.TrimSpace(lines[i])
+		if len(trimmed) > maxPlaceholderStatementBytes {
+			continue
+		}
+		if placeholderNegationRE.MatchString(trimmed) {
+			continue
+		}
+		for _, re := range placeholderStatementPatterns {
+			if re.MatchString(trimmed) {
+				return i + 1, trimmed
+			}
+		}
+	}
+	return 0, ""
 }
 
 // parseChartYAML reads Chart.yaml in the strict subset. name and version
@@ -66,6 +127,8 @@ func parseChartYAML(data []byte) (chartMeta, error) {
 		return chartMeta{}, fmt.Errorf("Chart.yaml version %q is not X.Y.Z", raw)
 	}
 	c.RawVersion = raw
+	c.VersionLine = helmvaluespath.MappingLine(root, "version")
+	c.PlaceholderLine, c.PlaceholderStatement = findPlaceholderStatement(data, c.VersionLine)
 	if av, ok := m["appVersion"].(string); ok {
 		c.AppVersion = av
 	}

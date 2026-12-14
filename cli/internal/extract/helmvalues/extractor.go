@@ -53,13 +53,20 @@ const (
 
 // Placeholder acceptance rules.
 const (
-	// PlaceholderRuleSentinel accepts only the exact non-release sentinel
-	// version 0.0.0 or v0.0.0.
-	PlaceholderRuleSentinel = "sentinel"
-	// PlaceholderRuleTargetClaim accepts a non-sentinel placeholder version
-	// declared in targets.json with pinned upstream citations.
-	PlaceholderRuleTargetClaim = "target-claim"
+	// PlaceholderRuleSentinel accepts the exact zero sentinel (0.0.0 or
+	// v0.0.0) only when corroborated by a placeholder statement comment
+	// directly above the version field in the same metadata file.
+	PlaceholderRuleSentinel = "statement+sentinel"
+	// PlaceholderRuleAppVersion accepts a non-sentinel placeholder version
+	// only when corroborated by a placeholder statement comment directly above
+	// the version field and an equal appVersion in the same metadata file.
+	PlaceholderRuleAppVersion = "statement+appVersion"
 )
+
+// chartTemplateRE matches a single chart metadata template filename in the
+// chart directory (for example Chart.template.yaml), read automatically when
+// Chart.yaml is absent.
+var chartTemplateRE = regexp.MustCompile(`^Chart\.[A-Za-z0-9_-]{1,32}\.yaml$`)
 
 // source is the package's code and its reviewed target table; both are
 // covered by the code digest.
@@ -303,16 +310,22 @@ func isNotFound(err error) bool { return errors.Is(err, extract.ErrNotFound) }
 
 // placeholderRule reports why a declared chart version that differs from the
 // release tag is accepted as a placeholder, or "" when it is not covered and
-// must withhold. Mapped targets never accept placeholders.
-func (x *Extractor) placeholderRule(declaredRaw string) string {
+// must withhold. Mapped targets never accept placeholders. Every acceptance
+// requires a recognized placeholder statement directly above the version field
+// in the same file, corroborated by either the exact zero sentinel (0.0.0 or
+// v0.0.0) or an appVersion equal to the declared version.
+func (x *Extractor) placeholderRule(meta chartMeta) string {
 	if x.target.AnchorMapping != nil {
 		return ""
 	}
-	if declaredRaw == "0.0.0" || declaredRaw == "v0.0.0" {
+	if meta.PlaceholderLine == 0 || meta.PlaceholderStatement == "" {
+		return ""
+	}
+	if meta.RawVersion == "0.0.0" || meta.RawVersion == "v0.0.0" {
 		return PlaceholderRuleSentinel
 	}
-	if cm := x.target.ChartMetadata; cm != nil && cm.PlaceholderVersion != "" && declaredRaw == cm.PlaceholderVersion {
-		return PlaceholderRuleTargetClaim
+	if appNorm, ok := normalVersion(meta.AppVersion); ok && appNorm == meta.Version {
+		return PlaceholderRuleAppVersion
 	}
 	return ""
 }
@@ -326,7 +339,7 @@ func placeholderNote(from, to *side) string {
 			continue
 		}
 		p := s.placeholder
-		parts = append(parts, fmt.Sprintf("%s declared %s at tag %s (%s)", p.File, p.DeclaredVersion, p.TagVersion, p.Rule))
+		parts = append(parts, fmt.Sprintf("%s:%d declared %s at tag %s (%s; %q)", p.File, p.StatementLine, p.DeclaredVersion, p.TagVersion, p.Rule, p.Statement))
 	}
 	if len(parts) == 0 {
 		return ""
@@ -349,24 +362,28 @@ func (x *Extractor) readSide(r extract.PinnedReader, repo extract.RepoRef, tag, 
 		return nil, err
 	}
 	present := map[string]string{}
+	var tmplFiles []string
 	for _, e := range entries {
-		present[path.Base(e.Path)] = e.Type
+		name := path.Base(e.Path)
+		present[name] = e.Type
+		if chartTemplateRE.MatchString(name) {
+			tmplFiles = append(tmplFiles, name)
+		}
 	}
-	tmpl := ""
-	if t.ChartMetadata != nil {
-		tmpl = t.ChartMetadata.TemplateFile
-	}
+	sort.Strings(tmplFiles)
 	switch {
 	case present["Chart.yaml"] == "blob":
-		if tmpl != "" && present[tmpl] != "" {
-			return s.fail("%s: both Chart.yaml and %s exist", s.chartYAML, tmpl), nil
+		if len(tmplFiles) > 0 {
+			return s.fail("%s: both Chart.yaml and %s exist", s.chartYAML, tmplFiles[0]), nil
 		}
 	case present["Chart.yaml"] != "":
 		return s.fail("%s is not a file", s.chartYAML), nil
-	case tmpl != "" && present[tmpl] == "blob":
-		s.chartYAML = t.ChartPath + "/" + tmpl
-	case tmpl != "" && present[tmpl] != "":
-		s.chartYAML = t.ChartPath + "/" + tmpl
+	case len(tmplFiles) > 1:
+		return s.fail("%s: multiple chart metadata templates exist (%s)", s.chartYAML, strings.Join(tmplFiles, ", ")), nil
+	case len(tmplFiles) == 1 && present[tmplFiles[0]] == "blob":
+		s.chartYAML = t.ChartPath + "/" + tmplFiles[0]
+	case len(tmplFiles) == 1:
+		s.chartYAML = t.ChartPath + "/" + tmplFiles[0]
 		return s.fail("%s is not a file", s.chartYAML), nil
 	default:
 		return s.fail("%s is not a file", s.chartYAML), nil
@@ -383,12 +400,14 @@ func (x *Extractor) readSide(r extract.PinnedReader, repo extract.RepoRef, tag, 
 		return s.fail("%s names chart %q, not %q", s.chartYAML, s.meta.Name, t.Chart.Name), nil
 	}
 	if version != "" && s.meta.Version != version {
-		if rule := x.placeholderRule(s.meta.RawVersion); rule != "" {
+		if rule := x.placeholderRule(s.meta); rule != "" {
 			s.placeholder = &PlaceholderBinding{
 				File:            s.chartYAML,
 				DeclaredVersion: s.meta.RawVersion,
 				TagVersion:      version,
 				Rule:            rule,
+				StatementLine:   s.meta.PlaceholderLine,
+				Statement:       s.meta.PlaceholderStatement,
 			}
 		} else {
 			return s.fail("%s declares version %s, the tag names %s", s.chartYAML, s.meta.Version, version), nil

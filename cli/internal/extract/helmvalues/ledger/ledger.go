@@ -63,10 +63,11 @@ const (
 	UnclassifiedProblem Reason = "unclassified-problem"
 )
 
-// Informational chart-metadata entries (not refusals).
+// Informational chart-metadata entries (not refusals; separable from
+// refusals by ScopeMetadata).
 const (
 	// ChartVersionPlaceholder: chart metadata declared a placeholder version
-	// accepted by the sentinel or reviewed target claim and bound to the tag.
+	// corroborated by a statement in the same file and bound to the tag.
 	ChartVersionPlaceholder Reason = "chart-version-placeholder"
 )
 
@@ -140,12 +141,20 @@ func Collect(pair string, p *helmvalues.PairProof) []Entry {
 			continue
 		}
 		if ph := side.Placeholder; ph != nil {
+			key := ph.File
+			if ph.StatementLine > 0 {
+				key = fmt.Sprintf("%s:%d", ph.File, ph.StatementLine)
+			}
+			detail := fmt.Sprintf("%s->%s (%s)", ph.DeclaredVersion, ph.TagVersion, ph.Rule)
+			if ph.Statement != "" {
+				detail += " " + ph.Statement
+			}
 			out = append(out, Entry{
 				Pair:   pair,
 				Scope:  ScopeMetadata,
-				Key:    ph.File,
+				Key:    key,
 				Reason: ChartVersionPlaceholder,
-				Detail: bound(fmt.Sprintf("declared %s, tag %s (%s)", ph.DeclaredVersion, ph.TagVersion, ph.Rule)),
+				Detail: bound(detail),
 			})
 		}
 		for _, name := range side.Templates.Refused {

@@ -75,15 +75,27 @@ func TestPlaceholderRealChartsDerive(t *testing.T) {
 		if proof.From.MetadataFile != "deploy/charts/cert-manager/Chart.template.yaml" || proof.To.MetadataFile != "" {
 			t.Fatalf("metadataFile from=%q to=%q", proof.From.MetadataFile, proof.To.MetadataFile)
 		}
-		if proof.From.Placeholder == nil || proof.From.Placeholder.File != "deploy/charts/cert-manager/Chart.template.yaml" ||
-			proof.From.Placeholder.DeclaredVersion != "v0.0.0" || proof.From.Placeholder.TagVersion != "1.20.0" ||
-			proof.From.Placeholder.Rule != "statement+sentinel" {
-			t.Fatalf("from placeholder %+v", proof.From.Placeholder)
+		wantFromPH := PlaceholderBinding{
+			File:            "deploy/charts/cert-manager/Chart.template.yaml",
+			DeclaredVersion: "v0.0.0",
+			TagVersion:      "1.20.0",
+			Rule:            PlaceholderRuleSentinel,
+			StatementLine:   25,
+			Statement:       cmComment,
 		}
-		if proof.To.Placeholder == nil || proof.To.Placeholder.File != "deploy/charts/cert-manager/Chart.yaml" ||
-			proof.To.Placeholder.DeclaredVersion != "v0.0.0" || proof.To.Placeholder.TagVersion != "1.21.0" ||
-			proof.To.Placeholder.Rule != "statement+sentinel" {
-			t.Fatalf("to placeholder %+v", proof.To.Placeholder)
+		wantToPH := PlaceholderBinding{
+			File:            "deploy/charts/cert-manager/Chart.yaml",
+			DeclaredVersion: "v0.0.0",
+			TagVersion:      "1.21.0",
+			Rule:            PlaceholderRuleSentinel,
+			StatementLine:   24,
+			Statement:       cmComment,
+		}
+		if proof.From.Placeholder == nil || *proof.From.Placeholder != wantFromPH {
+			t.Fatalf("from placeholder %+v, want %+v", proof.From.Placeholder, wantFromPH)
+		}
+		if proof.To.Placeholder == nil || *proof.To.Placeholder != wantToPH {
+			t.Fatalf("to placeholder %+v, want %+v", proof.To.Placeholder, wantToPH)
 		}
 		verifyPlaceholderRun(t, "cert-manager", out)
 	})
@@ -114,15 +126,27 @@ func TestPlaceholderRealChartsDerive(t *testing.T) {
 		if proof.From.MetadataFile != "" || proof.To.MetadataFile != "" {
 			t.Fatalf("metadataFile from=%q to=%q", proof.From.MetadataFile, proof.To.MetadataFile)
 		}
-		if proof.From.Placeholder == nil || proof.From.Placeholder.File != "manifests/charts/gateway/Chart.yaml" ||
-			proof.From.Placeholder.DeclaredVersion != "1.0.0" || proof.From.Placeholder.TagVersion != "1.31.5" ||
-			proof.From.Placeholder.Rule != "statement+appVersion" {
-			t.Fatalf("from placeholder %+v", proof.From.Placeholder)
+		wantFromPH := PlaceholderBinding{
+			File:            "manifests/charts/gateway/Chart.yaml",
+			DeclaredVersion: "1.0.0",
+			TagVersion:      "1.31.5",
+			Rule:            PlaceholderRuleAppVersion,
+			StatementLine:   6,
+			Statement:       istioComment,
 		}
-		if proof.To.Placeholder == nil || proof.To.Placeholder.File != "manifests/charts/gateway/Chart.yaml" ||
-			proof.To.Placeholder.DeclaredVersion != "1.0.0" || proof.To.Placeholder.TagVersion != "1.32.1" ||
-			proof.To.Placeholder.Rule != "statement+appVersion" {
-			t.Fatalf("to placeholder %+v", proof.To.Placeholder)
+		wantToPH := PlaceholderBinding{
+			File:            "manifests/charts/gateway/Chart.yaml",
+			DeclaredVersion: "1.0.0",
+			TagVersion:      "1.32.1",
+			Rule:            PlaceholderRuleAppVersion,
+			StatementLine:   6,
+			Statement:       istioComment,
+		}
+		if proof.From.Placeholder == nil || *proof.From.Placeholder != wantFromPH {
+			t.Fatalf("from placeholder %+v, want %+v", proof.From.Placeholder, wantFromPH)
+		}
+		if proof.To.Placeholder == nil || *proof.To.Placeholder != wantToPH {
+			t.Fatalf("to placeholder %+v, want %+v", proof.To.Placeholder, wantToPH)
 		}
 		verifyPlaceholderRun(t, "istio", out)
 	})
@@ -193,11 +217,13 @@ func TestPlaceholderStatementWithSentinelDerives(t *testing.T) {
 		}
 	}
 	proof := res.Proof.(*PairProof)
-	if proof.From.Placeholder == nil || proof.From.Placeholder.DeclaredVersion != "0.0.0" || proof.From.Placeholder.Rule != "statement+sentinel" {
-		t.Fatalf("from placeholder %+v", proof.From.Placeholder)
+	wantFrom := PlaceholderBinding{File: "keda/Chart.yaml", DeclaredVersion: "0.0.0", TagVersion: "90.0.0", Rule: PlaceholderRuleSentinel, StatementLine: 3, Statement: cmComment}
+	wantTo := PlaceholderBinding{File: "keda/Chart.yaml", DeclaredVersion: "v0.0.0", TagVersion: "90.1.0", Rule: PlaceholderRuleSentinel, StatementLine: 3, Statement: cmComment}
+	if proof.From.Placeholder == nil || *proof.From.Placeholder != wantFrom {
+		t.Fatalf("from placeholder %+v, want %+v", proof.From.Placeholder, wantFrom)
 	}
-	if proof.To.Placeholder == nil || proof.To.Placeholder.DeclaredVersion != "v0.0.0" || proof.To.Placeholder.Rule != "statement+sentinel" {
-		t.Fatalf("to placeholder %+v", proof.To.Placeholder)
+	if proof.To.Placeholder == nil || *proof.To.Placeholder != wantTo {
+		t.Fatalf("to placeholder %+v, want %+v", proof.To.Placeholder, wantTo)
 	}
 }
 
@@ -667,10 +693,16 @@ func TestPlaceholderPreservedOnWithheldSide(t *testing.T) {
 		if proof.From.MetadataFile != "deploy/charts/cert-manager/Chart.template.yaml" {
 			t.Fatalf("metadataFile %q", proof.From.MetadataFile)
 		}
-		if proof.From.Placeholder == nil || proof.From.Placeholder.File != "deploy/charts/cert-manager/Chart.template.yaml" ||
-			proof.From.Placeholder.DeclaredVersion != "v0.0.0" || proof.From.Placeholder.TagVersion != "1.20.0" ||
-			proof.From.Placeholder.Rule != "statement+sentinel" {
-			t.Fatalf("from placeholder %+v", proof.From.Placeholder)
+		want := PlaceholderBinding{
+			File:            "deploy/charts/cert-manager/Chart.template.yaml",
+			DeclaredVersion: "v0.0.0",
+			TagVersion:      "1.20.0",
+			Rule:            PlaceholderRuleSentinel,
+			StatementLine:   3,
+			Statement:       cmComment,
+		}
+		if proof.From.Placeholder == nil || *proof.From.Placeholder != want {
+			t.Fatalf("from placeholder %+v, want %+v", proof.From.Placeholder, want)
 		}
 	})
 
@@ -698,10 +730,16 @@ func TestPlaceholderPreservedOnWithheldSide(t *testing.T) {
 		if !ok || proof.To == nil || proof.To.Problem == "" {
 			t.Fatalf("proof %+v", w.Proof)
 		}
-		if proof.To.Placeholder == nil || proof.To.Placeholder.File != "manifests/charts/gateway/Chart.yaml" ||
-			proof.To.Placeholder.DeclaredVersion != "1.0.0" || proof.To.Placeholder.TagVersion != "1.32.1" ||
-			proof.To.Placeholder.Rule != "statement+appVersion" {
-			t.Fatalf("to placeholder %+v", proof.To.Placeholder)
+		want := PlaceholderBinding{
+			File:            "manifests/charts/gateway/Chart.yaml",
+			DeclaredVersion: "1.0.0",
+			TagVersion:      "1.32.1",
+			Rule:            PlaceholderRuleAppVersion,
+			StatementLine:   3,
+			Statement:       istioComment,
+		}
+		if proof.To.Placeholder == nil || *proof.To.Placeholder != want {
+			t.Fatalf("to placeholder %+v, want %+v", proof.To.Placeholder, want)
 		}
 	})
 }
