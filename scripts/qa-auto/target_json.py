@@ -18,7 +18,7 @@ PATH = {"path": str, "match": str, "guard": str, "directory": bool, "recursive":
 TARGET = dict.fromkeys(("project", "catalog", "name", "repo", "component", "factProject", "releaseScheme", "minFrom",
                         "declaredChannel", "constructorProfile"), str)
 TARGET.update(attest=bool, profileAttestation=bool, tagPrefixes=[str], paths=[PATH], exclude=list, generation=list,
-              channels=list, sourceGrants=list, literalKustomization=dict, remote=REMOTE)
+              channels=list, sourceGrants=list, literalKustomization=dict, remote=REMOTE, maxBefore=str)
 TOP = {"schema": str, "target": TARGET}
 
 
