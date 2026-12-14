@@ -55,6 +55,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -1295,6 +1296,10 @@ type Worklist struct {
 	// read (sha256 of its bytes); empty when none was given.
 	BaselinesDigest string `json:"baselinesDigest,omitempty"`
 
+	// ChartSources records the renewal evaluation of a chart-source table
+	// when --chart-sources is supplied; nil otherwise.
+	ChartSources *ChartSourceWorklist `json:"chartSources,omitempty"`
+
 	// MovedBlobs holds, by whole-file digest, the bytes of the old and the new
 	// file of every recorded move. It is never part of the worklist JSON; the
 	// command writes it to --moved-blobs-dir for the verifier.
@@ -1813,6 +1818,9 @@ type Deps struct {
 	Now   func() time.Time
 	// DefaultRulePacks are used when --rules is not given.
 	DefaultRulePacks []string
+	// DefaultPinnedLines is the pinned release-lines snapshot used when
+	// --chart-sources is given without --pinned-lines.
+	DefaultPinnedLines string
 	// OpenMirror opens the local mirror in a state directory for
 	// --source mirror. Nil rejects that source.
 	OpenMirror func(stateDir string) (MirrorSource, error)
@@ -1844,6 +1852,9 @@ func RunWith(ctx context.Context, args []string, stdout, stderr io.Writer, deps 
 	baselinesPath := flags.String("baselines", "", "owner baseline file (cli/knowledge/repin-baselines.json): a repository whose latest release is ambiguous uses the tag the owner chose, only while that tag resolves to the recorded commit")
 	movedBlobsDir := flags.String("moved-blobs-dir", "", "write the old and the new file of every recorded span move, one file per whole-file digest, into this new directory, for \"evidence reattest prepare|verify --moved-blobs-dir\"")
 	pinnedOnly := flags.Bool("pinned-only", false, "check only the citations of rules that hold a pinned lease, on their release line (the release-line baseline, needs no --limit or --project); exit 4 when any of them drifted or could not be checked, 0 when none did")
+	chartSourcesPath := flags.String("chart-sources", "", "reviewed chart-source table (cli/internal/chartidentity/data/chart-sources.json) to evaluate and renew under --baseline release-line")
+	chartSourcesOut := flags.String("chart-sources-out", "", "write the renewed chart-source table to this separate file (requires --chart-sources, no --project and no --limit)")
+	pinnedLinesPath := flags.String("pinned-lines", "", "pinned release-lines snapshot (prufyx.io/coverage-lines/v1) bounding which release lines chart-source rows may pin to")
 	flags.Var(&rulePacks, "rules", "rule pack path (repeatable; default: the shipped CNCF and community packs)")
 	flags.Var(&projects, "project", "restrict to this project slug (repeatable; default: all)")
 	if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 || *outputPath == "" {
@@ -1862,8 +1873,55 @@ func RunWith(ctx context.Context, args []string, stdout, stderr io.Writer, deps 
 		fmt.Fprintln(stderr, "evidence repin: "+msg)
 		return 2
 	}
+	if *chartSourcesOut != "" && *chartSourcesPath == "" {
+		fmt.Fprintln(stderr, "evidence repin: --chart-sources-out requires --chart-sources")
+		return 2
+	}
+	if *chartSourcesPath != "" && *pinnedOnly {
+		fmt.Fprintln(stderr, "evidence repin: --chart-sources cannot be combined with --pinned-only")
+		return 2
+	}
+	if *chartSourcesOut != "" && (len(projects) != 0 || *limit != 0) {
+		fmt.Fprintln(stderr, "evidence repin: --chart-sources-out takes no --project and no --limit")
+		return 2
+	}
+	if *chartSourcesOut != "" && filepath.Clean(*chartSourcesOut) == filepath.Clean(*chartSourcesPath) {
+		fmt.Fprintln(stderr, "evidence repin: --chart-sources-out must be a separate path from --chart-sources")
+		return 2
+	}
+	resolvedPinnedLines := *pinnedLinesPath
+	if *chartSourcesPath != "" && resolvedPinnedLines == "" {
+		resolvedPinnedLines = deps.DefaultPinnedLines
+	}
+	if *chartSourcesPath != "" && resolvedPinnedLines == "" {
+		fmt.Fprintln(stderr, "evidence repin: --chart-sources requires --pinned-lines")
+		return 2
+	}
 	if len(rulePacks) == 0 {
 		rulePacks = append(stringList(nil), defaultRulePacks...)
+	}
+
+	var chartTableRaw, pinnedLinesRaw []byte
+	if *chartSourcesPath != "" {
+		var err error
+		chartTableRaw, err = os.ReadFile(*chartSourcesPath)
+		if err != nil {
+			fmt.Fprintf(stderr, "evidence repin: cannot read chart-source table %s: %v\n", *chartSourcesPath, err)
+			return 2
+		}
+		if int64(len(chartTableRaw)) > maxRulesBytes {
+			fmt.Fprintf(stderr, "evidence repin: chart-source table %s too large\n", *chartSourcesPath)
+			return 2
+		}
+		pinnedLinesRaw, err = os.ReadFile(resolvedPinnedLines)
+		if err != nil {
+			fmt.Fprintf(stderr, "evidence repin: cannot read pinned release lines %s: %v\n", resolvedPinnedLines, err)
+			return 2
+		}
+		if int64(len(pinnedLinesRaw)) > maxStateBytes {
+			fmt.Fprintf(stderr, "evidence repin: pinned release lines %s too large\n", resolvedPinnedLines)
+			return 2
+		}
 	}
 
 	var citations []Citation
@@ -1911,6 +1969,9 @@ func RunWith(ctx context.Context, args []string, stdout, stderr io.Writer, deps 
 
 	var worklist Worklist
 	var missing int
+	var chartAPI APIFetcher
+	var chartBlobs sourcecapture.Fetcher
+	var chartRepoFresh func(owner, repo string) (bool, string)
 	if *source == SourceMirror {
 		src, err := deps.OpenMirror(*mirrorState)
 		if err != nil {
@@ -1932,6 +1993,28 @@ func RunWith(ctx context.Context, args []string, stdout, stderr io.Writer, deps 
 				return 2
 			}
 		}
+		if *chartSourcesPath != "" {
+			chartNotes := mirrorNotes{}
+			chartAPI = newMirrorAPIFetcher(src, chartNotes)
+			chartBlobs = &mirrorBlobFetcher{src: src, notes: chartNotes, wants: newMirrorWantsCollector(nil)}
+			chartRepoFresh = func(owner, repo string) (bool, string) {
+				// The mirror's own last look at the repository bounds the
+				// evidence age, exactly as annotateMirrorWorklist reads it.
+				st, err := src.RepoStatus(owner, repo)
+				if err != nil {
+					return false, "mirror repository status is unavailable"
+				}
+				checkedAt := st.LastCheckedAt
+				if st.Status != "ok" {
+					checkedAt = st.LastFetchedAt
+				}
+				at, ok := evidenceAt(SourceMirror, now().UTC().Format(time.RFC3339), checkedAt, st.ReleasesFetchedAt)
+				if !ok || now().Sub(at) > *maxAge {
+					return false, "mirror repository evidence is stale"
+				}
+				return true, ""
+			}
+		}
 	} else {
 		state, err := LoadState(*statePath)
 		if err != nil {
@@ -1950,6 +2033,18 @@ func RunWith(ctx context.Context, args []string, stdout, stderr io.Writer, deps 
 			fmt.Fprintf(stderr, "evidence repin: %v\n", err)
 			return 2
 		}
+		chartAPI = apiFetcher
+		chartBlobs = blobFetcher
+	}
+
+	var chartNextRaw []byte
+	if *chartSourcesPath != "" {
+		var err error
+		chartNextRaw, worklist.ChartSources, err = renewChartSourcesWithFreshness(ctx, *chartSourcesPath, chartTableRaw, pinnedLinesRaw, chartAPI, chartBlobs, now, *maxAge, *baseline, chartRepoFresh)
+		if err != nil {
+			fmt.Fprintf(stderr, "evidence repin: %v\n", err)
+			return 2
+		}
 	}
 
 	raw, err := json.MarshalIndent(worklist, "", "  ")
@@ -1961,6 +2056,12 @@ func RunWith(ctx context.Context, args []string, stdout, stderr io.Writer, deps 
 		fmt.Fprintf(stderr, "evidence repin: cannot write worklist: %v\n", err)
 		return 2
 	}
+	if *chartSourcesOut != "" {
+		if err := os.WriteFile(*chartSourcesOut, chartNextRaw, 0o644); err != nil {
+			fmt.Fprintf(stderr, "evidence repin: cannot write chart-source table: %v\n", err)
+			return 2
+		}
+	}
 	if *movedBlobsDir != "" {
 		if err := WriteMovedBlobs(*movedBlobsDir, worklist.MovedBlobs); err != nil {
 			fmt.Fprintf(stderr, "evidence repin: cannot write moved blobs: %v\n", err)
@@ -1969,6 +2070,10 @@ func RunWith(ctx context.Context, args []string, stdout, stderr io.Writer, deps 
 	}
 	fmt.Fprintf(stdout, "evidence repin: %d citations, %d classified, %d pending, %d rules, batch-attestable fraction %.2f\n",
 		worklist.Summary.TotalCitations, worklist.Summary.Classified, worklist.Summary.Pending, len(worklist.Rules), worklist.Summary.BatchAttestableFraction)
+	if worklist.ChartSources != nil {
+		fmt.Fprintf(stdout, "evidence repin: chart-sources: %d rows, %d renewed, %d not renewed\n",
+			worklist.ChartSources.TotalRows, worklist.ChartSources.RenewedRows, worklist.ChartSources.NotRenewedRows)
+	}
 	for _, pending := range worklist.Summary.PendingRepositories {
 		fmt.Fprintf(stdout, "evidence repin: pending repository %s (%s): %d rules, %d citations\n", pending.Repo, pending.Status, pending.Rules, pending.Citations)
 	}
