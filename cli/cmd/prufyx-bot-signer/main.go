@@ -5,11 +5,16 @@
 package main
 
 import (
+	"fmt"
 	"os"
 
 	"github.com/prufyx/prufyx/cli/internal/maintainer/botsigner"
 )
 
 func main() {
+	if err := botsigner.Harden(); err != nil {
+		fmt.Fprintln(os.Stderr, "prufyx-bot-signer: refused:", err)
+		os.Exit(1)
+	}
 	os.Exit(botsigner.Main(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, botsigner.ProductionEnv()))
 }
