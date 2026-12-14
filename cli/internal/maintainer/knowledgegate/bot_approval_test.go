@@ -52,7 +52,7 @@ func newBotLab(t *testing.T) *botLab {
 	l.keys = ApprovalKeys{
 		Schema: ApprovalKeysSchema, Role: ApprovalKeyRole, Owners: []string{obOwner}, Bots: []string{botA, botG},
 		Keys: []ApprovalKey{
-			botKeyEntry(l.owner, "2027-10-01T00:00:00Z", ""),
+			botKeyEntry(l.owner, "2027-10-01T00:00:00Z", "", ""),
 			botKeyEntry(l.bot, until, ApprovalTierApprovalBot, botA, l.allBotKindsForKey...),
 			botKeyEntry(l.gate, until, ApprovalTierApprovalBot, botG, BotKindGatePaths),
 		},
@@ -1083,7 +1083,7 @@ func TestBotTierCrossing(t *testing.T) {
 		apbot := newApprovalKey(t)
 		k := ApprovalKeys{Schema: ApprovalKeysSchema, Role: ApprovalKeyRole, Owners: []string{obOwner}, Bots: []string{botLogin},
 			Keys: []ApprovalKey{
-				botKeyEntry(f.key, "2027-10-01T00:00:00Z", ""),
+				botKeyEntry(f.key, "2027-10-01T00:00:00Z", "", ""),
 				botKeyEntry(apbot, rfc(gateNow.Add(60*day)), ApprovalTierApprovalBot, botLogin, BotKindRule),
 			}}
 		rec := f.record(t)
