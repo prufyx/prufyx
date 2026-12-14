@@ -181,7 +181,7 @@ func parseRequest(raw []byte) (Request, error) {
 	// Member names must be spelled exactly: the struct decoder would also
 	// accept "KIND" for "kind".
 	var members map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &members); err != nil {
+	if err := json.Unmarshal(raw, &members); err != nil || members == nil {
 		return Request{}, bad
 	}
 	for name := range members {
