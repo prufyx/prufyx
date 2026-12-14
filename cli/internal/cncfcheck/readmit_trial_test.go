@@ -169,8 +169,11 @@ func TestReadmitTrial42(t *testing.T) {
 			t.Fatalf("manifest of %s: %v", id, err)
 		}
 		var cands []json.RawMessage
+		// A run that attests nothing writes no attestations file.
 		araw, err := os.ReadFile(filepath.Join(run, "attestations.json"))
-		if err == nil {
+		if errors.Is(err, os.ErrNotExist) {
+			err = nil
+		} else if err == nil {
 			err = json.Unmarshal(araw, &cands)
 		}
 		if err != nil {
