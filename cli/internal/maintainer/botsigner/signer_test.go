@@ -543,9 +543,9 @@ func TestKeyDirectoryAndFileChecks(t *testing.T) {
 		"entry key id differs": {"does not belong to the key", func(f *fx) {
 			f.rewritePub("approval", "approver", func(p *pubEntry) { p.KeyID = "sha256:" + strings.Repeat("0", 64) })
 		}},
-		"entry of another tier": {"not an approval-bot entry", func(f *fx) { f.rewritePub("approval", "approver", func(p *pubEntry) { p.Tier = "onboarding-bot" }) }},
-		"entry without tier":    {"not an approval-bot entry", func(f *fx) { f.rewritePub("approval", "approver", func(p *pubEntry) { p.Tier = "" }) }},
-		"entry bad identity":    {"bad identity", func(f *fx) { f.rewritePub("approval", "approver", func(p *pubEntry) { p.Identity = "bad name" }) }},
+		"entry of another tier":  {"not an approval-bot entry", func(f *fx) { f.rewritePub("approval", "approver", func(p *pubEntry) { p.Tier = "onboarding-bot" }) }},
+		"entry without tier":     {"not an approval-bot entry", func(f *fx) { f.rewritePub("approval", "approver", func(p *pubEntry) { p.Tier = "" }) }},
+		"entry bad identity":     {"bad identity", func(f *fx) { f.rewritePub("approval", "approver", func(p *pubEntry) { p.Identity = "bad name" }) }},
 		"entry without identity": {"bad identity", func(f *fx) { f.rewritePub("approval", "approver", func(p *pubEntry) { p.Identity = "" }) }},
 		"key expired": {"key expired", func(f *fx) {
 			f.rewritePub("approval", "approver", func(p *pubEntry) { p.NotAfter = "2026-12-20T10:00:00Z" })
