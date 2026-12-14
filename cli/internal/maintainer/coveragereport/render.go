@@ -56,6 +56,7 @@ func (r Report) Markdown() []byte {
 		b.WriteString(totalsRow("community catalog (not in the fleet; no CNCF status asserted)", *r.CommunityCatalog))
 	}
 	b.WriteString("\nA: attested. B: bounded. S: exact-pair rule only (shown, not counted in VC). G: nothing. VC is (A+B)/pairs.\n\n")
+	fmt.Fprintf(&b, "%s\n\n", decidedSentence(r))
 
 	b.WriteString("## By family\n\n")
 	if len(r.Families) == 0 {

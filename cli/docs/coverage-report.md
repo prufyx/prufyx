@@ -113,7 +113,9 @@ the lines file.
 
 `prufyx-maintainer coverage readme [--check] [--root DIR] [--json-out FILE]`
 regenerates the README coverage block. With `--json-out` it also writes the
-exact report the block is rendered from, the support-inventory counts the block
+exact report the block is rendered from (the block states the decided upgrades
+as counts, and how many of the upgrades belong to projects with a known release
+list and no decided upgrade), the support-inventory counts the block
 prints and the SHA-256 of the block (`prufyx.io/coverage-readme-counts/v2`, which also carries the by-form table; v1 files stay readable).
 Release notes and the site can render from that file; the same tree gives the
 same bytes. It works with and without `--check`; the file is written before
@@ -247,13 +249,29 @@ deadline for them: only the timeout of the CI job bounds the whole run.
 The coverage floor and the README block are then computed from the new
 snapshot.
 
-`prufyx-maintainer coverage repin --root DIR --tags-dir DIR --captured-on
+A project whose entry holds everything the base entry holds and nothing its
+tags do not, and only lags them, is **late**: a release was published after the
+capture. It is refused like any other mismatch; the gate never accepts a lagging
+list with a new date. The gate reads every project before it refuses, so one run
+names all late projects, apart from the other refusals (check `lines-late`). A
+read error ends the run, and the list is then marked as possibly incomplete.
+
+`prufyx-maintainer coverage repin --root DIR --tags-dir DIR
+[--recheck-tags-dir DIR] --captured-on
 YYYY-MM-DD --out FILE [--canonical-out FILE]` builds such a re-pin offline from
 `<project>.tags` listings: a pinned project with a listing takes the union and
 the new date, a landscape project with a release is added, and every other
 project keeps its entry and date (listings that change nothing are printed with
 the reason). `--canonical-out` writes `data/coverage-lines.json`, the union with
 the additions file.
+
+`--recheck-tags-dir` takes a second, newer set of listings, made right before
+the change is submitted. A project whose newer listing does not give the same
+lines and releases as its first one (above all, a release published in between),
+or that has no newer listing, stays at its current entry (a new project is left
+out) and is printed as `late, next run: <project>: <reason>`; the others move.
+A release published after this second listing is still refused by the gate and
+needs one more run.
 
 Newer releases can push decided pairs out of a project's window. A project that
 would decide fewer pairs with its listing than with its current entry, both
@@ -348,6 +366,14 @@ claim; its upgrade pairs stay unknown until decided. A decided pair
 is rule or attestation coverage and is the only kind of pair counted as decided.
 The community catalogue stays a separate line and is not merged into the table
 projects' numbers.
+
+**Scorecard level L1 is not tested coverage.** For a project that a re-pin
+added or refreshed, L1 means that the release list is reproduced from the tags
+of the catalogue repository, and it is NOT tested coverage. The level asks only
+that the list is at most 14 days old at the as-of date and holds at least six
+release lines. No rule, attestation, test or decided upgrade stands behind it.
+It is also not the report's `C1` or `Covered` column, which says that the pack
+holds at least one valid rule or attestation for the project.
 
 **What the gate holds.** On every change the knowledge gate (a) requires the
 pinned snapshot to be byte-identical to the base branch's or a re-pin it
