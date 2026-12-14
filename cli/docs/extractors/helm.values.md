@@ -38,9 +38,12 @@ no such row yet and no fact definition, so a scan never resolves it and a rule
 it could emit would be refused.
 
 cert-manager (`Chart.template.yaml` at v1.20.0 and `Chart.yaml` at v1.21.0, both
-declaring `v0.0.0`) and Istio (`Chart.yaml` declaring `1.0.0`) keep a placeholder
-version at their release tags and set the real version at release time; both are
-bound to the tag's version under the placeholder metadata rule below.
+declaring `v0.0.0` below a release-tool comment) and the Istio gateway chart
+(`Chart.yaml` at 1.31.5 and 1.32.1 declaring `version` and `appVersion` `1.0.0`
+below a build-time comment) carry placeholder versions at those release tags.
+One fixture pair per project (`1.20.0 -> 1.21.0` and `1.31.5 -> 1.32.1`, without
+templates) is verified to pass the version check under the code-derived
+placeholder rule below; full runs may still withhold for other reasons.
 
 ## Release lines and pairs
 
@@ -54,9 +57,10 @@ only when the extractor checked that each of them gives the same rule (see
 [Ranges](#ranges)); otherwise it is anchor-only and nothing but the anchor pair
 matches it.
 
-At each anchor the extractor reads the chart directory: `Chart.yaml` (or the
-target's reviewed `chartMetadata.templateFile`, such as `Chart.template.yaml`,
-when `Chart.yaml` is absent; having both fails closed),
+At each anchor the extractor reads the chart directory: `Chart.yaml` (or, when
+`Chart.yaml` is absent, the single `Chart.<word>.yaml` file in the chart
+directory, such as `Chart.template.yaml`; having two or more such files, or
+`Chart.yaml` alongside one, fails closed),
 `values.yaml`, `values.schema.json` when present, `requirements.yaml` when
 present, the `Chart.yaml` of each vendored subchart under `charts/`, and every
 file under `templates/`. The other final releases of both lines are read too
@@ -66,13 +70,16 @@ read never withholds the pair, it keeps the pair's rules anchor-only.
 The pair is **withheld** (no rule; the manifest says why) when, at either
 anchor, the chart directory, the metadata file or `values.yaml` is missing;
 the metadata file names another chart or declares a chart version other than
-the tag's (after removing one leading `v`; only `X.Y.Z`) that is neither the
-exact non-release sentinel (`0.0.0` or `v0.0.0`, on unmapped targets) nor the
-exact `chartMetadata.placeholderVersion` declared for the target in
-`targets.json` with pinned upstream citations. Every accepted placeholder
-binding is recorded in the pair proof (`placeholder`, `metadataFile`), in
-derived candidate descriptions, and as an informational `chart-metadata` /
-`chart-version-placeholder` ledger entry; a YAML file is outside
+the tag's (after removing one leading `v`; only `X.Y.Z`) without a recognized
+placeholder comment line immediately above the `version` key, corroborated on
+an unmapped target by either the exact zero sentinel (`0.0.0` or `v0.0.0`, rule
+`statement+sentinel`) or an equal `appVersion` in the same file (rule
+`statement+appVersion`). Every accepted binding is recorded in the pair proof
+(`placeholder` with `file`, `declaredVersion`, `tagVersion`, `rule`,
+`statementLine`, `statement`, while `side.version` stays the declared version;
+`metadataFile` names any template file), in derived candidate descriptions, and
+as an informational `chart-metadata` / `chart-version-placeholder` ledger entry
+(not a refusal); a YAML file is outside
 the strict subset (anchors, aliases, merge keys, custom tags, duplicate or
 non-string or empty keys, a key holding a NUL byte, more than one document, or
 a key YAML 1.1 reads as a boolean or null such as `on:`); or
