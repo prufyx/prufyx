@@ -47,6 +47,11 @@ type fx struct {
 func newFx(t *testing.T) *fx {
 	t.Helper()
 	root := t.TempDir()
+	// The directory is made with the process umask; the ancestor check wants it
+	// closed to group and others.
+	if err := os.Chmod(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	f := &fx{t: t, root: root, keys: map[string]ed25519.PrivateKey{}, badOwner: map[string]bool{}}
 	f.cfg = Config{
 		ApprovalKeyDir:  filepath.Join(root, "approval"),
