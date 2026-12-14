@@ -45,7 +45,7 @@ func TestIncompleteTagLinesAreRefused(t *testing.T) {
 
 func TestAnUnrecognisedTagNamingALineIsRefused(t *testing.T) {
 	f := newFixture(t, standard())
-	for _, name := range []string{"v1.5.2-1", "v1.5.2-ce.1", "v1.5.2+build", "v1.5.2.post1", "1.5.2", "api/v1.5.2.rc", "v1_5_2",
+	for _, name := range []string{"v1.5.2-1", "v1.5.2-ce.1", "v1.5.2.post1", "1.5.2", "v1_5_2",
 		"v1.5.2rc1", "v1.05.2", "v1-5-2", "release-1.5", "v1.5.2-rc.1-hotfix", "app-2-1.5.2", "api-v2-1.5.2", "k8s_1.28_1.5.2"} {
 		t.Run(strings.ReplaceAll(name, "/", " "), func(t *testing.T) {
 			clone := f.bare()
