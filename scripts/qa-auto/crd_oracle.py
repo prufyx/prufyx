@@ -1136,7 +1136,7 @@ def classify_owned(code, report, removed, whole_crd, component, later_groups=Non
     stray = vanished_unowned(served, removed, whole_set, later_groups, listed) if whole_set and not gone else set()
     gone += len(stray)
     must_unowned = foreign > 0 or bool(stray)
-    version =[x for x in removed if x not in whole_set]
+    version = [x for x in removed if x not in whole_set]
     wp, mm, missing, statuses = scoped_result(code, report, version, component, FAMILY)
     if not whole_set:
         if (mm and not wp and versions and code == 11 and report.get("verdict") == "UNKNOWN" and not is_pass(code, report)
