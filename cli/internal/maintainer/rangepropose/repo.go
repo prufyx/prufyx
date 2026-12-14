@@ -60,8 +60,38 @@ func (l line) start() string  { return fmt.Sprintf("%d.%d.0", l.major, l.minor) 
 func (l line) next() string   { return fmt.Sprintf("%d.%d.0", l.major, l.minor+1) }
 
 // preReleaseRE is the closed set of pre-release suffixes that may follow
-// PREFIX X.Y.Z. Any other spelling that names a line refuses the rule.
-var preReleaseRE = regexp.MustCompile(`^-(alpha|beta|rc)(\.?[0-9]{1,4})?$`)
+// PREFIX X.Y.Z, with "-" or "." before the label. Any other spelling that
+// names a line refuses the rule.
+var preReleaseRE = regexp.MustCompile(`^[-.](alpha|beta|rc|pre|preview)([.-]?[0-9]{1,4})?$`)
+
+// buildMarkerRE is a SemVer build-metadata suffix, "+label" or "_plus_label".
+// A tag so spelled marks a commit after a release; it is not a release.
+var buildMarkerRE = regexp.MustCompile(`^(\+|_plus_)[A-Za-z0-9._-]{1,40}$`)
+
+var finalCoreRE = regexp.MustCompile(`^([0-9]+\.[0-9]+\.[0-9]+)(.+)$`)
+
+// nonFinalKind classifies the text after a tag prefix when it is not a final
+// X.Y.Z: "pre" for a closed pre-release, "build" for a build marker, else "".
+func nonFinalKind(rest string) string {
+	m := finalCoreRE.FindStringSubmatch(rest)
+	if m == nil {
+		return ""
+	}
+	if _, ok := parseVersion(m[1]); !ok {
+		return ""
+	}
+	switch {
+	case preReleaseRE.MatchString(m[2]):
+		return "pre"
+	case buildMarkerRE.MatchString(m[2]):
+		return "build"
+	}
+	return ""
+}
+
+// labelledRE is the last segment of a namespaced tag that carries a label
+// before the version: "ghcr-3.10.0".
+var labelledRE = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._]*-([0-9]+\.[0-9]+\.[0-9]+.*)$`)
 
 var versionTokenRE = regexp.MustCompile(`[0-9]+(?:[._-][0-9]+)+`)
 
@@ -108,7 +138,10 @@ type repository struct {
 	// component of the project, a directory path before PREFIX X.Y.Z. They
 	// are not releases of the root and are only listed.
 	component []string
-	files     map[string]*treeFile
+	// marker holds the build-marker tags, sorted: "vX.Y.Z+label" tags that
+	// follow a release. They are not releases and are only listed.
+	marker []string
+	files  map[string]*treeFile
 }
 
 // tagExtras is what lineTags read besides the release tags of the line: the
@@ -116,6 +149,8 @@ type repository struct {
 // the same commits (aliases).
 type tagExtras struct {
 	componentCount  int
+	markerCount     int
+	markerDigest    string
 	componentDigest string
 	aliasCount      int
 	aliasDigest     string
@@ -133,16 +168,15 @@ func isComponentTag(name, prefix string) bool {
 		}
 		rest, ok := strings.CutPrefix(name[i+1:], prefix)
 		if !ok {
-			continue
+			// A namespaced tag whose last segment is "label-X.Y.Z".
+			m := labelledRE.FindStringSubmatch(name[i+1:])
+			if m == nil {
+				continue
+			}
+			rest = m[1]
 		}
-		if _, ok := parseVersion(rest); !ok {
-			core, suffix, found := strings.Cut(rest, "-")
-			if !found || !preReleaseRE.MatchString("-"+suffix) {
-				continue
-			}
-			if _, ok := parseVersion(core); !ok {
-				continue
-			}
+		if _, ok := parseVersion(rest); !ok && nonFinalKind(rest) != "pre" {
+			continue
 		}
 		valid := true
 		for _, segment := range strings.Split(name[:i], "/") {
@@ -228,10 +262,12 @@ func openRepository(ctx context.Context, project Project) (*repository, error) {
 				r.tags = append(r.tags, releaseTag{name: name, version: v, commit: id})
 				continue
 			}
-			if core, suffix, found := strings.Cut(rest, "-"); found {
-				if _, ok := parseVersion(core); ok && preReleaseRE.MatchString("-"+suffix) {
-					continue
-				}
+			switch nonFinalKind(rest) {
+			case "pre":
+				continue
+			case "build":
+				r.marker = append(r.marker, name)
+				continue
 			}
 		}
 		if isComponentTag(name, project.TagPrefix) {
@@ -243,6 +279,7 @@ func openRepository(ctx context.Context, project Project) (*repository, error) {
 	sort.Slice(r.tags, func(i, j int) bool { return r.tags[i].version.less(r.tags[j].version) })
 	sort.Strings(r.other)
 	sort.Strings(r.component)
+	sort.Strings(r.marker)
 	return r, nil
 }
 
@@ -279,6 +316,16 @@ func (r *repository) lineTags(project Project, l, otherLine line, anchor version
 			extras.componentCount++
 			components.WriteString(name + "\n")
 		}
+	}
+	var markers strings.Builder
+	for _, name := range r.marker {
+		if namesLine(name, l) {
+			extras.markerCount++
+			markers.WriteString(name + "\n")
+		}
+	}
+	if extras.markerCount != 0 {
+		extras.markerDigest = digest([]byte(markers.String()))
 	}
 	if extras.componentCount != 0 {
 		extras.componentDigest = digest([]byte(components.String()))

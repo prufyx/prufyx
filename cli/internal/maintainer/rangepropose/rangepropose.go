@@ -214,6 +214,8 @@ type TagSet struct {
 	// Component tags (a path before the version) that name the line, and tags
 	// of a third line on a commit of this line. Both are listed, never
 	// counted as releases. Left out when there are none.
+	MarkerCount     int    `json:"markerCount,omitempty"`
+	MarkerDigest    string `json:"markerDigest,omitempty"`
 	ComponentCount  int    `json:"componentCount,omitempty"`
 	ComponentDigest string `json:"componentDigest,omitempty"`
 	AliasCount      int    `json:"aliasCount,omitempty"`
@@ -454,6 +456,7 @@ func evaluate(ctx context.Context, config Config, neutral map[string]bool, repos
 		}
 		evaluated.TagSets = append(evaluated.TagSets, TagSet{Side: sides[i].name, Line: sides[i].line.String(), TagCount: len(tags),
 			HighestTag: tags[len(tags)-1].name, TagListDigest: digest([]byte(list.String())), ExpectedListGiven: project.Tags != nil,
+			MarkerCount: extras.markerCount, MarkerDigest: extras.markerDigest,
 			ComponentCount: extras.componentCount, ComponentDigest: extras.componentDigest,
 			AliasCount: extras.aliasCount, AliasDigest: extras.aliasDigest})
 	}

@@ -121,7 +121,7 @@ func TestATagOfTheOtherComparedLineOnOneCommitIsStillRefused(t *testing.T) {
 
 func TestOtherSpellingsOfAComponentTagStillRefuse(t *testing.T) {
 	f := newFixture(t, standard())
-	for _, name := range []string{"v1.5.2.rc", "api/v1.5.2.rc", "api/v1.5.2-1", "api/1.5.2", "api/v1.5.2+build", "api/v1.5.2-rc.1-hotfix",
+	for _, name := range []string{"api/v1.5.2-1", "api/1.5.2", "api/v1.5.2-rc.1-hotfix",
 		"ap+i/v1.5.2", "api/ü/v1.5.2", "api/v1.05.2", "api/v1.5"} {
 		t.Run(strings.ReplaceAll(name, "/", " "), func(t *testing.T) {
 			clone := f.bare()
@@ -147,7 +147,7 @@ func TestComponentTagNameShape(t *testing.T) {
 		"api/./v3.6.0":           false,
 		"api/v3.6.0/":            false,
 		"api/v3.6":               false,
-		"api/v3.6.0.rc":          false,
+		"api/v3.6.0.rc":          true,
 		"api/v3.6.0-final":       false,
 		"api/3.6.0":              false,
 		"v3.6.0":                 false,
