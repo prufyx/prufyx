@@ -457,9 +457,10 @@ final release that is proven to point at the cited commit, bounded to the lines
 the pinned release lines hold for the project. A row is renewed only when it is
 active, no source of its project or repository carries a digest mismatch, and
 every cited line span is byte-identical at a strictly newer patch release of that
-line. The renewal rewrites only the revision, the url, the content digest,
-`reviewedAt` and `validUntil` of the renewed sources; the lease is 90 days. No
-row is added, removed or reordered, and no line span changes.
+line. The renewal rewrites only the revision, the url and the content digest
+of the renewed sources and the `reviewedAt` and `validUntil` of the renewed
+rows; the lease is 90 days. No row is added, removed or reordered, and no line
+span changes.
 
 Every other row stays byte-identical: a withdrawn row, a project with no line in
 the pinned release lines, a span that moved, changed or is gone, a line whose
