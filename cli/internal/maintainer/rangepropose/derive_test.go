@@ -60,7 +60,7 @@ func TestDerivedProjectEntry(t *testing.T) {
 	t.Run("no clone of the cited repository", func(t *testing.T) {
 		o := derivedOptions(t, f, clone, nil)
 		r := wantRefused(t, run(t, o), CodeRepoNotProvided)
-		if !strings.Contains(r.Detail, "no clone of a cited repository") {
+		if !strings.Contains(r.Detail, "no clone of a cited repository in the clone directory: acme/demo") {
 			t.Fatalf("detail: %s", r.Detail)
 		}
 	})

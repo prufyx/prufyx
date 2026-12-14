@@ -94,7 +94,7 @@ func deriveProjects(ctx context.Context, rules []packRule, cloneDir string, conf
 		case len(repos) == 0:
 			why[p] = "no entry in the projects file; no source cites a github.com repository"
 		case missing == len(repos):
-			why[p] = "no entry in the projects file; no clone of a cited repository in the clone directory"
+			why[p] = "no entry in the projects file; no clone of a cited repository in the clone directory: " + strings.Join(repos, " ")
 		default:
 			why[p] = "no entry in the projects file; no cited repository clone holds a final release tag for every anchor version under one prefix"
 		}
