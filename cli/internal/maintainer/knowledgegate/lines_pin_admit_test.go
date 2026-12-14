@@ -87,8 +87,9 @@ func TestLinesPinAdmitRefusals(t *testing.T) {
 		{name: "slug listed twice", landscape: admitLandscape(deltaRow, [2]string{"delta", "https://github.com/o/alpha"}), want: unresolved},
 		{name: "invented release", head: set("0.1.0", "0.2.0", "0.2.1", "0.2.2"), want: "delta: its entry is not what the tags"},
 		{name: "invented line", head: set("0.1.0", "0.2.0", "0.2.1", "0.3.0"), want: "delta: its entry is not what the tags"},
-		{name: "stale listing", head: set("0.1.0", "0.2.0"), want: "delta: its entry is not what the tags"},
-		{name: "line left out", head: set("0.2.0", "0.2.1"), want: "delta: its entry is not what the tags"},
+		{name: "stale listing", head: set("0.1.0", "0.2.0"), want: "does not): delta (github.com/o/delta)"},
+		// From the tags alone a line left out cannot be told from a late one.
+		{name: "line left out", head: set("0.2.0", "0.2.1"), want: "does not): delta (github.com/o/delta)"},
 		{name: "releases left out", head: edit(func(p *coveragereport.ProjectLines) { p.Releases = nil }), want: "delta: its entry is not what the tags"},
 		{name: "no lines", head: edit(func(p *coveragereport.ProjectLines) { p.Lines, p.Releases = []string{}, nil }), src: func(p *pinTags) { p.tags["github.com/o/delta"] = []string{"junk"} }, want: "delta: an added project needs at least one release line"},
 		{name: "claims priority", head: edit(func(p *coveragereport.ProjectLines) { p.Priority = true }), want: "delta: an added project claims no priority and no component"},

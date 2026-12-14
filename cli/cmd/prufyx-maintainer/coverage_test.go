@@ -155,6 +155,26 @@ func TestMaintainerCLI_CoverageRepin(t *testing.T) {
 			t.Fatalf("%s: %v %s", p, err, raw)
 		}
 	}
+	// A second, newer listing holds what was released since the first.
+	newer := t.TempDir()
+	put(newer, "delta.tags", "v0.1.0\nv0.2.0\nv0.3.0\n")
+	lateOut := filepath.Join(tags, "late.json")
+	stdout.Reset()
+	if err := run([]string{"coverage", "repin", "--root", root, "--tags-dir", tags, "--recheck-tags-dir", newer, "--captured-on", "2026-12-14", "--out", lateOut}, &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stdout.String(), "late, next run: delta: ") || !strings.Contains(stdout.String(), "added 0") || !strings.Contains(stdout.String(), "late 1") {
+		t.Fatalf("summary: %s", stdout.String())
+	}
+	for _, dir := range []string{t.TempDir(), filepath.Join(newer, "missing"), ""} {
+		unwritten := filepath.Join(tags, "unwritten.json")
+		if err := run([]string{"coverage", "repin", "--root", root, "--tags-dir", tags, "--recheck-tags-dir", dir, "--captured-on", "2026-12-14", "--out", unwritten}, &stdout, &stderr); err == nil {
+			t.Errorf("recheck directory %q accepted", dir)
+		}
+		if _, err := os.Stat(unwritten); !os.IsNotExist(err) {
+			t.Errorf("a refused run wrote a pin: %v", err)
+		}
+	}
 	for _, bad := range [][]string{
 		{"coverage", "repin"},
 		{"coverage", "repin", "--root", root, "--tags-dir", tags, "--out", out},
