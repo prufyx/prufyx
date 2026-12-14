@@ -4,7 +4,7 @@
 source cited by the shipped rule packs, whether the cited upstream content has
 changed since the commit the rule pinned. It is deterministic, uses no model,
 reads the rule packs and public GitHub data (or a local mirror of it, see
-below), and writes only a worklist (and an optional resumable state file). It never edits a rule pack or a review record,
+below), and writes a worklist (and an optional resumable state file), plus a separate renewed chart-source table when `--chart-sources` and `--chart-sources-out` are supplied. It never edits a rule pack, a review record, or the input chart-source table in place,
 and it never makes or alters a compatibility claim.
 
 ```sh
@@ -450,3 +450,26 @@ repository resolutions and recomputes citation results.
   numeric line is treated as ambiguous and falls back.
 * The unit of comparison is still the cited file at a whole-repository commit;
   a change released only under a different tag prefix is not seen.
+
+## Chart-source table (`--chart-sources`, `--chart-sources-out`, `--pinned-lines`)
+
+With `--chart-sources` the command also evaluates the reviewed chart-source
+table, `cli/internal/chartidentity/data/chart-sources.json`, and writes the
+renewed table to `--chart-sources-out`, a separate path: the input file is never
+edited in place. The baseline must be `release-line`. The pinned release lines
+come from `--pinned-lines` (default: the pinned coverage lines).
+
+A row names no release line of its own. Its line is the line of the published
+final release that is proven to point at the cited commit, bounded to the lines
+the pinned release lines hold for the project. A row is renewed only when it is
+active, no source of its project or repository carries a digest mismatch, and
+every cited line span is byte-identical at a strictly newer patch release of that
+line. The renewal rewrites only the revision, the url, the content digest,
+`reviewedAt` and `validUntil` of the renewed sources; the lease is 90 days. No
+row is added, removed or reordered, and no line span changes.
+
+Every other row stays byte-identical: a withdrawn row, a project with no line in
+the pinned release lines, a span that moved, changed or is gone, a line whose
+newest release is the pinned one, a rate limit or a missing page. Each is
+recorded in `worklist.chartSources` with its reason. The fields of the rule-pack
+worklist are unchanged by this option.
