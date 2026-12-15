@@ -356,5 +356,154 @@ class Transport(unittest.TestCase):
             self.assertNotIn(banned, src)
 
 
+class FakeResp:
+    def __init__(self, data, status=200):
+        self.data, self.status = data, status
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self, n=-1):
+        return self.data if n < 0 else self.data[:n]
+
+
+class FakeOpener:
+    def __init__(self, result):
+        self.result, self.requests = result, []
+
+    def open(self, req, timeout=None):
+        self.requests.append(req)
+        if isinstance(self.result, Exception):
+            raise self.result
+        return self.result
+
+
+class FeedLocation(unittest.TestCase):
+    """The feed is read from one fixed raw URL of the public data branch (design: intake-status-feed)."""
+    WANT = "https://raw.githubusercontent.com/prufyx/prufyx/refs/heads/intake-status-feed/intake-status/v1.json"
+
+    def setUp(self):
+        self.saved = (S.FEED_URL, S._opener)
+
+    def tearDown(self):
+        S.FEED_URL, S._opener = self.saved
+
+    def fetch_with(self, result):
+        op = FakeOpener(result)
+        S._opener = lambda: op
+        return S.fetch_feed(), op
+
+    def test_feed_url_is_the_data_branch_file(self):
+        self.assertEqual(S.FEED_URL, self.WANT)
+
+    def test_feed_url_host_scheme_and_shape(self):
+        import urllib.parse
+        u = urllib.parse.urlsplit(S.FEED_URL)
+        self.assertEqual(u.scheme, "https")
+        self.assertEqual(u.hostname, "raw.githubusercontent.com")
+        self.assertIsNone(u.port)
+        self.assertEqual(u.username, None)
+        self.assertNotIn("@", S.FEED_URL)
+        self.assertEqual(u.query, "")
+        self.assertEqual(u.fragment, "")
+        self.assertEqual(u.path, "/prufyx/prufyx/refs/heads/intake-status-feed/intake-status/v1.json")
+        self.assertIn("/refs/heads/", u.path)
+
+    def test_feed_host_is_the_one_fixed_host(self):
+        import urllib.parse
+        self.assertEqual(urllib.parse.urlsplit(S.FEED_URL).hostname, "raw.githubusercontent.com")
+        self.assertEqual(urllib.parse.urlsplit(self.WANT).hostname, "raw.githubusercontent.com")
+        self.assertEqual(S.FEED_URL.count("://"), 1)
+
+    def test_schema_v1_key_sets_are_frozen(self):
+        self.assertEqual(S.SCHEMA, "prufyx.io/intake-status")
+        self.assertEqual(S.VERSION, 1)
+        self.assertEqual(S.TOP_KEYS, frozenset(("schema", "version", "generatedAt", "items")))
+        self.assertEqual(S.ITEM_KEYS, frozenset(("issueNumber", "issueId", "authorId", "project", "state", "reason", "updatedAt")))
+        extra = item(3, 30, 300)
+        extra["login"] = "someone"
+        with self.assertRaises(S.FeedError):
+            S.validate_feed(raw(feed([extra])), NOW)
+        short = item(3, 30, 300)
+        del short["updatedAt"]
+        with self.assertRaises(S.FeedError):
+            S.validate_feed(raw(feed([short])), NOW)
+
+    def test_fetch_timeout_is_twenty_seconds(self):
+        seen = []
+        class Op:
+            def open(self, req, timeout=None):
+                seen.append(timeout)
+                return FakeResp(b"{}")
+        S._opener = lambda: Op()
+        S.fetch_feed()
+        self.assertEqual(seen, [20])
+
+    def test_fetch_requests_exactly_the_fixed_url(self):
+        data, op = self.fetch_with(FakeResp(b"{}"))
+        self.assertEqual(data, b"{}")
+        self.assertEqual([r.full_url for r in op.requests], [self.WANT])
+
+    def test_fetch_refuses_plain_http(self):
+        S.FEED_URL = self.WANT.replace("https://", "http://", 1)
+        S._opener = lambda: FakeOpener(FakeResp(b"{}"))
+        with self.assertRaises(AssertionError):
+            S.fetch_feed()
+
+    def test_staleness_bound_is_one_hour(self):
+        self.assertEqual(S.MAX_AGE_SECONDS, 3600)
+        base = NOW - datetime.timedelta(seconds=3601)
+        stale = base.strftime("%Y-%m-%dT%H:%M:%SZ")
+        with self.assertRaises(S.FeedStale):
+            S.validate_feed(raw(feed([], generatedAt=stale)), NOW)
+        edge = (NOW - datetime.timedelta(seconds=3599)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.assertEqual(S.validate_feed(raw(feed([], generatedAt=edge)), NOW), [])
+
+    def test_future_dated_feed_is_refused(self):
+        future = (NOW + datetime.timedelta(seconds=301)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with self.assertRaises(S.FeedStale):
+            S.validate_feed(raw(feed([], generatedAt=future)), NOW)
+        near = (NOW + datetime.timedelta(seconds=299)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.assertEqual(S.validate_feed(raw(feed([], generatedAt=near)), NOW), [])
+
+    def test_feed_ids_must_match_the_live_issue(self):
+        api = FakeApi()
+        api.add_issue(3, 30, 300)
+        for it in (item(3, 31, 300), item(3, 30, 301)):
+            api.calls.clear()
+            self.assertEqual(run_main(raw(feed([it])), api), 0)
+            self.assertEqual(api.writes(), [])
+
+    def test_a_404_means_no_feed_yet(self):
+        err = S.urllib.error.HTTPError(S.FEED_URL, 404, "Not Found", {}, None)
+        data, _ = self.fetch_with(err)
+        self.assertIsNone(data)
+        self.assertEqual(run_main(None, FakeApi()), 0)
+
+    def test_other_http_errors_and_redirect_statuses_fail(self):
+        for code in (301, 302, 403, 500):
+            err = S.urllib.error.HTTPError(S.FEED_URL, code, "x", {}, None)
+            with self.subTest(code=code):
+                with self.assertRaises(OSError):
+                    self.fetch_with(err)
+
+    def test_redirect_handler_is_installed(self):
+        handlers = [h for h in S._opener().handlers if isinstance(h, S.NoRedirect)]
+        self.assertEqual(len(handlers), 1)
+
+    def test_response_bound(self):
+        self.assertEqual(S.MAX_FEED_BYTES, 256 * 1024)
+        self.assertEqual(S.MAX_ITEMS, 500)
+        with self.assertRaises(OSError):
+            self.fetch_with(FakeResp(b"x" * (S.MAX_FEED_BYTES + 1)))
+        data, _ = self.fetch_with(FakeResp(b"x" * S.MAX_FEED_BYTES))
+        self.assertEqual(len(data), S.MAX_FEED_BYTES)
+        with self.assertRaises(S.FeedError):
+            S.validate_feed(raw(feed([item(n, 100 + n, 5) for n in range(1, S.MAX_ITEMS + 2)])), NOW)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
