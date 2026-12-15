@@ -1093,6 +1093,14 @@ def floor_withdrawn_anchor(code, report, removed, component, versions):
         return False
 
 
+RULE_WITHDRAWN_STATUS = "RULE_WITHDRAWN_UNKNOWN"
+
+
+def rule_withdrawn_pair(code, report, removed, component, versions):
+    """Stub: nothing is accepted yet."""
+    return False
+
+
 def whole_signal_clause(report, component, whole_docs=0, allow_findings=False, must_have_unowned=False, major_change=False):
     """None when the scan output has the documented whole-CRD shape, else a short code naming the first failing clause.
     Whole-only shape: no findings, no unsupported combination, nothing omitted, at least one gap for the component, every gap
@@ -1245,6 +1253,9 @@ def classify_owned(code, report, removed, whole_crd, component, later_groups=Non
             # the anchor itself, withdrawn for the recorded source floor: UNKNOWN naming the withdrawn rule is the only
             # accepted answer, never a pass
             return False, False, [], statuses, False, WITHDRAWN_STATUS
+        if mm and not wp and versions and rule_withdrawn_pair(code, report, removed, component, versions):
+            # the pair's own removal rule is recorded withdrawn in the rule table: UNKNOWN naming it, never a pass
+            return False, False, [], statuses, False, RULE_WITHDRAWN_STATUS
         return wp, mm, missing, statuses, False, "NO_WHOLE"
     if is_pass(code, report) or "PASS" in statuses:
         return True, False, missing, statuses, False, "PASS"
