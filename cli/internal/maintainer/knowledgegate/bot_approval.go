@@ -263,6 +263,13 @@ var botGatePathsAllowList = []string{
 	"cli/internal/cncfcheck/data/cncf-subprojects.json",
 }
 
+// botAuthorityRowsCap is the most rows one bot-signed change may append to the
+// repository authority file. 20 holds the 17 stale projects the file was built
+// for in one change and stays near the cap of 15 of the other row-bearing
+// kinds; with the gatePaths cap of 10 changes a week a bot adds at most 200
+// rows a week, every one a new slug that no bound pin entry or base row names.
+const botAuthorityRowsCap = 20
+
 // botGatePathAllowed reports whether a bot gatePaths approval may cover rel.
 func botGatePathAllowed(rel string) bool {
 	if path.Clean(rel) != rel || strings.HasSuffix(rel, "/") || !strings.HasSuffix(rel, ".json") {
