@@ -15,6 +15,29 @@
       "publicKey": "1cdb12becfce116d0db39ab1970fc5c6fcc73448b8633a4b0d53642884ceabd9",
       "notAfter": "2027-01-23T18:48:29Z",
       "tier": "onboarding-bot"
+    },
+    {
+      "keyId": "sha256:c72a41e38a3084a70f24e94f03f335d85ea04be7cabd2fb5ecc4b68fc78eac18",
+      "publicKey": "a7fbcf491675ca932045eb6d35b8732c678a8c61eb890bf90b4fabce1fcbd4ab",
+      "notAfter": "2027-03-13T16:08:31Z",
+      "tier": "approval-bot",
+      "kinds": [
+        "rule",
+        "lineAttestation",
+        "member",
+        "repinBaseline"
+      ],
+      "identity": "prufyx-bot"
+    },
+    {
+      "keyId": "sha256:350586511864c28a2f50eb8ef86ee260a8e24d6cebad6bec19ac346ea1e9d6b2",
+      "publicKey": "b403507d871318908e4fe20c847035b6cb098b2a1f4678466d7ae51bbb6ecef0",
+      "notAfter": "2027-03-13T16:09:12Z",
+      "tier": "approval-bot",
+      "kinds": [
+        "gatePaths"
+      ],
+      "identity": "prufyx-bot"
     }
   ],
   "bots": [
