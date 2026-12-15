@@ -4,7 +4,9 @@ previous = tag `v0.1.0-beta.0`, commit 0123456789ab, counts sha256 `f2f2d879d006
 
 The counts carry the number of valid rules per project, not rule ids, so rules added are the per-project change of that number.
 
-Projects added (2): `newone`, `zcomm (community)`
+Projects added with at least one decided upgrade (1): `newone`
+
+Projects added to the release-line snapshot: release list known, no decided upgrade, not tested coverage (1): `zcomm (community)`
 
 Projects removed (1): `gone`
 

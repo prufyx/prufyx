@@ -113,7 +113,9 @@ the lines file.
 
 `prufyx-maintainer coverage readme [--check] [--root DIR] [--json-out FILE]`
 regenerates the README coverage block. With `--json-out` it also writes the
-exact report the block is rendered from, the support-inventory counts the block
+exact report the block is rendered from (the block states the decided upgrades
+as counts, and how many of the upgrades belong to projects with a known release
+list and no decided upgrade), the support-inventory counts the block
 prints and the SHA-256 of the block (`prufyx.io/coverage-readme-counts/v2`, which also carries the by-form table; v1 files stay readable).
 Release notes and the site can render from that file; the same tree gives the
 same bytes. It works with and without `--check`; the file is written before
@@ -175,12 +177,11 @@ one lines file in canonical form (`MarshalLines`). It is refreshed only by a
 reviewed pull request; automated capture is a later step. Nothing reads it yet:
 the README block is still measured against the pinned paths in `readme.go`.
 
-`capturedOn` is the pinned snapshot's date (2026-10-31), the oldest date in the
-union, deliberately conservative; it must not be switched to the newest. The
-nine additions carry their own capture date (2026-11-10) as a per-project
-`capturedOn`, which replaces the file-level date for that project's snapshot
-age exactly as an addition's date does, so a report computed from this file
-alone equals the README block's numbers. `tagFileSha256` and `entryDigest` are
+`capturedOn` is the pinned snapshot's date. A project captured on another date,
+including every addition, carries it as a per-project `capturedOn`, which
+replaces the file-level date for that project's snapshot age exactly as an
+addition's date does, so a report computed from this file alone equals the
+README block's numbers. `tagFileSha256` and `entryDigest` are
 not carried by the lines schema; they stay in the additions file. Binaries
 built before the per-project field reject it as an unknown field.
 
@@ -217,12 +218,13 @@ The pinned snapshot is
 overwrites it and git holds the history. A change of it needs no approval. The
 merge gate, built from the base branch, passes it only when it can reproduce it:
 
-- the file is in canonical form and holds the same projects, each with the same
-  `component`, `priority` and `scheme`;
+- the file is in canonical form and holds every project of the base snapshot,
+  each with the same `component`, `priority` and `scheme`; no project is
+  removed;
 - `capturedOn`, the evaluation date and every project's effective capture date
   never move back and are never after the gate's date;
-- `capturedOn` changes only to the capture date of a project that moved, and the
-  evaluation date changes only when a project moved;
+- `capturedOn` changes only to the capture date of a project that moved or was
+  added, and the evaluation date changes only when a project did;
 - a project whose capture date stays keeps its `lines` and `releases`;
 - a project whose capture date moves later equals the base entry united with
   what the gate reads from its repository's tags at that moment. A release
@@ -231,19 +233,68 @@ merge gate, built from the base branch, passes it only when it can reproduce it:
 - the repository is the `repositoryURL` of the base branch's landscape
   projects. A project that does not resolve to one GitHub repository there
   keeps its entry and capture date;
-- a listing that shares no release line with the entry, a read error or a
-  missing source refuses the change.
+- a project the base snapshot does not hold may be added only when the base
+  branch's landscape projects list its slug once, with one GitHub repository,
+  and it is not in the additions file. Its entry must be exactly what the gate
+  reads from that repository's tags: at least one line, no `priority`, no
+  `component`, the reader's own `scheme`, and a capture date not before the
+  base snapshot's;
+- a listing that shares no release line with an existing entry, a read error or
+  a missing source refuses the change.
 
-The gate reads one tag listing for each project that moved. Each listing has
+The gate reads one tag listing for each project that moved or was added. Each listing has
 its own time limit, but there is no cap on the number of listings and no overall
 deadline for them: only the timeout of the CI job bounds the whole run.
 
 The coverage floor and the README block are then computed from the new
-snapshot. Adding a project still goes through the additions file.
+snapshot.
+
+A project whose entry holds everything the base entry holds and nothing its
+tags do not, and only lags them, is **late or incomplete**: a release was
+published after the capture, or one was left out, which the tags alone cannot
+tell apart. It is refused like any other mismatch; the gate never accepts a
+lagging list with a new date. The gate reads every project before it refuses, so
+one run names all late or incomplete projects, apart from the other refusals
+(check `lines-late`). A read error ends the run, and the list is then marked as
+possibly incomplete.
+
+A re-pin the gate admits is stated on the pass line (`re-pin reproduced: R
+refreshed, A added`), and the added projects are named in the `lines-added`
+check lines.
+
+`prufyx-maintainer coverage repin --root DIR --tags-dir DIR
+[--recheck-tags-dir DIR] --captured-on
+YYYY-MM-DD --out FILE [--canonical-out FILE]` builds such a re-pin offline from
+`<project>.tags` listings: a pinned project with a listing takes the union and
+the new date, a landscape project with a release is added, and every other
+project keeps its entry and date (listings that change nothing are printed with
+the reason). When no project moves or is added, the pin written is the current
+one, unchanged, so no date moves. `--canonical-out` writes
+`data/coverage-lines.json`, the union with the additions file.
+
+`--recheck-tags-dir` takes a second, newer set of listings, made right before
+the change is submitted. A project whose newer listing does not give the same
+lines and releases as its first one (above all, a release published in between),
+or that has no newer listing, stays at its current entry (a new project is left
+out) and is printed as `late or incomplete, next run: <project>: <reason>`; the
+others move. Every added project is printed as `added <project>`.
+A release published after this second listing is still refused by the gate and
+needs one more run.
+
+Newer releases can push decided pairs out of a project's window. A project that
+would decide fewer pairs with its listing than with its current entry, both
+computed from the tree at the new pin's clock, is **held**: its entry and capture
+date stay (a project the snapshot does not hold decides nothing before, so it is
+never held this way). Held projects are printed as `held <project>: <reason>`.
+The result is then checked against the tree's own coverage baseline; if it is
+below the floor for any reason holding does not repair (an attestation that
+expires at the new clock, for example) the command fails and writes nothing.
+The command therefore needs the tree's rule packs, targets, custom-resource
+table, inventory and baseline.
 
 ### Additions: projects appended to the snapshot
 
-A re-pin never adds a project. Projects that are not in the snapshot are appended in
+A project can also be appended with its committed tag file, in
 a second, append-only file, `--additions FILE` (schema
 `prufyx.io/coverage-lines-additions/v1`, in the repository
 `cli/internal/maintainer/coveragereport/testdata/lines-additions.json`, a path
@@ -311,16 +362,26 @@ projects with a rule or attestation but no release lines in the snapshot, and
 the projects with an attestation reviewed after the evaluation date, so a
 project is never silently left out.
 
-**Entry rule for catalogue table projects.** This is a policy, not a check
-the gate enforces on its own: a project from the CNCF catalogue table is added
-to the pinned lines snapshot or the additions file only when its `attest`
-member in the project's target file is enabled (the onboarding step for
-attestation projects is the path that reads that member). A project whose
-flag is off is not added, whatever its catalogue status. Being listed in the
-catalogue is catalogue coverage, not a tested or safety claim. A decided pair
+**Entry rule for catalogue table projects.** A re-pin may add any project of
+the CNCF landscape list whose release lines the gate reads itself (see
+*Re-pinning the snapshot*); it does not depend on the project's `attest` member.
+An entry in the snapshot says only that the project's release list is known and
+dated. For the additions file this remains a policy, not a check the gate
+enforces on its own: a catalogue table project is appended there only when its
+`attest` member in the project's target file is enabled. Being listed in the
+catalogue or in the snapshot says that the project is known, not that it is
+tested or safe to upgrade; its upgrade pairs stay unknown until decided. A decided pair
 is rule or attestation coverage and is the only kind of pair counted as decided.
 The community catalogue stays a separate line and is not merged into the table
 projects' numbers.
+
+**Scorecard level L1 is not tested coverage.** For a project that a re-pin
+added or refreshed, L1 means that the release list is reproduced from the tags
+of the catalogue repository, and it is NOT tested coverage. The level asks only
+that the list is at most 14 days old at the as-of date and holds at least six
+release lines. No rule, attestation, test or decided upgrade stands behind it.
+It is also not the report's `C1` or `Covered` column, which says that the pack
+holds at least one valid rule or attestation for the project.
 
 **What the gate holds.** On every change the knowledge gate (a) requires the
 pinned snapshot to be byte-identical to the base branch's or a re-pin it

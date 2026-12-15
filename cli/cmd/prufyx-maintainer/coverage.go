@@ -6,8 +6,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -40,9 +42,11 @@ func readBounded(path string) ([]byte, error) {
 // pack and a snapshot of release lines and never evaluate a rule.
 func runCoverage(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return &commandError{code: 2, message: "usage: prufyx-maintainer coverage <report|readme|preview|lines-from-tags> [options]"}
+		return &commandError{code: 2, message: "usage: prufyx-maintainer coverage <report|readme|preview|lines-from-tags|repin|scorecard> [options]"}
 	}
 	switch args[0] {
+	case "repin":
+		return runCoverageRepin(args[1:], stdout)
 	case "report":
 		return runCoverageReport(args[1:], stdout)
 	case "readme":
@@ -54,7 +58,103 @@ func runCoverage(args []string, stdout, stderr io.Writer) error {
 	case "scorecard":
 		return runCoverageScorecard(args[1:], stdout)
 	}
-	return &commandError{code: 2, message: "usage: prufyx-maintainer coverage <report|readme|preview|lines-from-tags|scorecard> [options]"}
+	return &commandError{code: 2, message: "usage: prufyx-maintainer coverage <report|readme|preview|lines-from-tags|repin|scorecard> [options]"}
+}
+
+// maxRepinListings bounds the tag files of one re-pin.
+const maxRepinListings = 4096
+
+// readRepinListings reads the <project>.tags files of a directory.
+func readRepinListings(dir string) (map[string][]byte, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, &commandError{code: 2, message: "coverage repin: directory is unreadable", err: err}
+	}
+	listings := map[string][]byte{}
+	for _, e := range entries {
+		slug, ok := strings.CutSuffix(e.Name(), ".tags")
+		if !ok {
+			continue
+		}
+		if !e.Type().IsRegular() || len(listings) >= maxRepinListings {
+			return nil, &commandError{code: 2, message: "coverage repin: a tag file is no regular file, or there are too many"}
+		}
+		raw, err := readBounded(filepath.Join(dir, e.Name()))
+		if err != nil {
+			return nil, &commandError{code: 2, message: "coverage repin: a tag file is unreadable", err: err}
+		}
+		listings[slug] = raw
+	}
+	return listings, nil
+}
+
+// runCoverageRepin writes the re-pin of a tree's release lines that the merge
+// gate reproduces, from tag listings captured separately. It performs no
+// network access.
+func runCoverageRepin(args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("coverage repin", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	root := flags.String("root", ".", "repository root holding the current pin")
+	dir := flags.String("tags-dir", "", "directory of <project>.tags files (required)")
+	recheckDir := flags.String("recheck-tags-dir", "", "a second, newer directory of <project>.tags files, listed right before submit")
+	captured := flags.String("captured-on", "", "capture date of the listings, YYYY-MM-DD (required)")
+	out := flags.String("out", "", "pinned snapshot to write (required)")
+	canonicalOut := flags.String("canonical-out", "", "also write the union with the additions file")
+	const usage = "coverage repin: usage: [--root DIR] --tags-dir DIR [--recheck-tags-dir DIR] --captured-on YYYY-MM-DD --out FILE [--canonical-out FILE]"
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *dir == "" || *captured == "" || *out == "" {
+		return &commandError{code: 2, message: usage}
+	}
+	rechecked := false
+	flags.Visit(func(f *flag.Flag) { rechecked = rechecked || f.Name == "recheck-tags-dir" })
+	// An empty value must not quietly mean "no recheck".
+	if rechecked && *recheckDir == "" {
+		return &commandError{code: 2, message: usage}
+	}
+	abs, err := filepath.Abs(*root)
+	if err != nil {
+		return &commandError{code: 2, message: "coverage repin: root is unusable", err: err}
+	}
+	listings, err := readRepinListings(*dir)
+	if err != nil {
+		return err
+	}
+	tree := knowledgegate.Tree{Root: abs}
+	var got knowledgegate.LinesRepin
+	if rechecked {
+		newer, rerr := readRepinListings(*recheckDir)
+		if rerr != nil {
+			return rerr
+		}
+		got, err = knowledgegate.RepinLinesRechecked(tree, listings, newer, *captured)
+	} else {
+		got, err = knowledgegate.RepinLines(tree, listings, *captured)
+	}
+	if err != nil {
+		return &commandError{code: 2, message: "coverage repin: " + err.Error(), err: err}
+	}
+	if err := os.WriteFile(filepath.Clean(*out), got.Pin, 0o644); err != nil {
+		return &commandError{code: 2, message: "coverage repin: cannot write output", err: err}
+	}
+	if *canonicalOut != "" {
+		if err := os.WriteFile(filepath.Clean(*canonicalOut), got.Canonical, 0o644); err != nil {
+			return &commandError{code: 2, message: "coverage repin: cannot write the canonical file", err: err}
+		}
+	}
+	for _, slug := range slices.Sorted(maps.Keys(got.Kept)) {
+		fmt.Fprintf(stdout, "kept %s: %s\n", slug, got.Kept[slug])
+	}
+	for _, slug := range slices.Sorted(maps.Keys(got.Held)) {
+		fmt.Fprintf(stdout, "held %s: %s\n", slug, got.Held[slug])
+	}
+	for _, slug := range slices.Sorted(maps.Keys(got.Late)) {
+		fmt.Fprintf(stdout, "late or incomplete, next run: %s: %s\n", slug, got.Late[slug])
+	}
+	// Added is sorted; every new project is named, not only counted.
+	for _, slug := range got.Added {
+		fmt.Fprintf(stdout, "added %s\n", slug)
+	}
+	fmt.Fprintf(stdout, "refreshed %d, added %d, kept %d, held %d, late or incomplete %d\n", len(got.Refreshed), len(got.Added), len(got.Kept), len(got.Held), len(got.Late))
+	return nil
 }
 
 // runCoverageReadme regenerates the coverage block of README.md from the

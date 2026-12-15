@@ -139,6 +139,7 @@ func RenderREADMEBlock(r Report, inventoryJSON []byte, now time.Time) (string, e
 		return "", fmt.Errorf("report: the forms table has %d fleet pairs, the fleet totals %d", forms.Fleet.Pairs, f.Pairs)
 	}
 	w("Version-coverage by form, over the last five minor upgrades of each of the %d CNCF-catalog projects of the snapshot (%d upgrades between consecutive release lines). Each upgrade is counted once, under its strongest form, in this order: A/B decided, then k8s served-API, then S, then L, then G. Only A/B is called decided: a valid rule or attestation covers every version of both release lines. k8s served-API is an answer from the Kubernetes served-API family alone. S is a rule for one exact version pair only. L is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. G is a gap, with its reason. There is no total over the forms.\n\n", f.Projects, f.Pairs)
+	w("%s\n\n", decidedSentence(r))
 	w("Projects with an answer of any form (A/B, k8s served-API, S or L): %d of %d in the fleet", forms.Fleet.ProjectsWithAnswer, forms.Fleet.Projects)
 	if cc := r.CommunityCatalog; cc != nil {
 		w("; %d of %d in the community group, which is marked in the table and outside the release-line fleet", forms.Community.ProjectsWithAnswer, forms.Community.Projects)
@@ -161,6 +162,25 @@ func RenderREADMEBlock(r Report, inventoryJSON []byte, now time.Time) (string, e
 		}
 	}
 	return b.String(), nil
+}
+
+// decidedSentence states the decided upgrades of the fleet as counts and, when
+// there are projects with upgrades and none of them decided, how many of the
+// upgrades are theirs: a release list holds upgrades and decides none. It says
+// nothing about change over time.
+func decidedSentence(r Report) string {
+	var projects, upgrades int
+	for _, p := range r.Projects {
+		if p.Catalog != CatalogCommunity && len(p.Pairs) > 0 && p.A+p.B == 0 {
+			projects++
+			upgrades += len(p.Pairs)
+		}
+	}
+	s := fmt.Sprintf("Decided (A or B): %d of %d upgrades.", r.Fleet.A+r.Fleet.B, r.Fleet.Pairs)
+	if projects > 0 {
+		s += fmt.Sprintf(" Of those upgrades, %d belong to %d projects whose release list is known but that have no decided upgrade.", upgrades, projects)
+	}
+	return s
 }
 
 // noBlockSentence says, without a count, that some decided upgrades are

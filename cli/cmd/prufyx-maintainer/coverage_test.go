@@ -94,6 +94,111 @@ func TestMaintainerCLI_CoverageLinesFromTags(t *testing.T) {
 	}
 }
 
+func TestMaintainerCLI_CoverageRepin(t *testing.T) {
+	root, tags := t.TempDir(), t.TempDir()
+	put := func(dir, rel, content string) {
+		t.Helper()
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pin, err := coveragereport.MarshalLines(coveragereport.LinesFile{CapturedOn: "2026-12-10", Projects: map[string]coveragereport.ProjectLines{
+		"alpha": {Lines: []string{"1.0"}, Releases: map[string][]string{"1.0": {"1.0.0"}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(root, coveragereport.PinnedLinesPath, string(pin))
+	put(root, "cli/internal/cncfcheck/data/landscape-projects.json", `{"projects":[{"slug":"delta","repositoryURL":"https://github.com/o/delta"}]}`)
+	put(tags, "delta.tags", "v0.1.0\nv0.2.0\n")
+	// What the coverage numbers are computed from, and an empty floor.
+	repo := filepath.Join("..", "..", "..")
+	targets, err := filepath.Glob(filepath.Join(repo, "cli", "internal", "extract", "crdversions", "target-*.json"))
+	if err != nil || len(targets) == 0 {
+		t.Fatalf("targets: %v", err)
+	}
+	rels := []string{
+		"cli/internal/cncfcheck/data/rules.json", "cli/internal/projectcheck/data/rules.json",
+		"cli/docs/generated/community-support-inventory.json", "cli/internal/customresources/table.json",
+	}
+	for _, p := range targets {
+		rels = append(rels, "cli/internal/extract/crdversions/"+filepath.Base(p))
+	}
+	for _, rel := range rels {
+		raw, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(root, rel, string(raw))
+	}
+	put(root, coveragereport.BaselinePath, `{"decidedPairs":0,"crdPublishedProjects":0,"withdrawals":[]}`)
+	out, canon := filepath.Join(tags, "pin.json"), filepath.Join(tags, "canon.json")
+	args := []string{"coverage", "repin", "--root", root, "--tags-dir", tags, "--captured-on", "2026-12-14", "--out", out, "--canonical-out", canon}
+	var stdout, stderr bytes.Buffer
+	if err := run(args, &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stdout.String(), "added 1") || !strings.Contains(stdout.String(), "held 0") || !strings.Contains(stdout.String(), "added delta\n") {
+		t.Fatalf("summary: %s", stdout.String())
+	}
+	for _, p := range []string{out, canon} {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := coveragereport.ParseLines(raw)
+		if err != nil || len(f.Projects) != 2 {
+			t.Fatalf("%s: %v %s", p, err, raw)
+		}
+	}
+	// A second, newer listing holds what was released since the first.
+	newer := t.TempDir()
+	put(newer, "delta.tags", "v0.1.0\nv0.2.0\nv0.3.0\n")
+	lateOut := filepath.Join(tags, "late.json")
+	stdout.Reset()
+	if err := run([]string{"coverage", "repin", "--root", root, "--tags-dir", tags, "--recheck-tags-dir", newer, "--captured-on", "2026-12-14", "--out", lateOut}, &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	// A project left out is counted, never named as added.
+	if !strings.Contains(stdout.String(), "late or incomplete, next run: delta: ") || !strings.Contains(stdout.String(), "added 0") || !strings.Contains(stdout.String(), "late or incomplete 1") || strings.Contains(stdout.String(), "added delta") {
+		t.Fatalf("summary: %s", stdout.String())
+	}
+	for _, dir := range []string{t.TempDir(), filepath.Join(newer, "missing"), ""} {
+		unwritten := filepath.Join(tags, "unwritten.json")
+		if err := run([]string{"coverage", "repin", "--root", root, "--tags-dir", tags, "--recheck-tags-dir", dir, "--captured-on", "2026-12-14", "--out", unwritten}, &stdout, &stderr); err == nil {
+			t.Errorf("recheck directory %q accepted", dir)
+		}
+		if _, err := os.Stat(unwritten); !os.IsNotExist(err) {
+			t.Errorf("a refused run wrote a pin: %v", err)
+		}
+	}
+	for _, bad := range [][]string{
+		{"coverage", "repin"},
+		{"coverage", "repin", "--root", root, "--tags-dir", tags, "--out", out},
+		{"coverage", "repin", "--root", root, "--tags-dir", tags, "--captured-on", "2026-12-09", "--out", out},
+		{"coverage", "repin", "--root", t.TempDir(), "--tags-dir", tags, "--captured-on", "2026-12-14", "--out", out},
+		{"coverage", "repin", "--root", root, "--tags-dir", t.TempDir(), "--captured-on", "2026-12-14", "--out", out},
+	} {
+		if err := run(bad, &stdout, &stderr); err == nil {
+			t.Errorf("%v accepted", bad)
+		}
+	}
+	// A floor the tree does not meet gives no output file.
+	put(root, coveragereport.BaselinePath, `{"decidedPairs":100000,"crdPublishedProjects":0,"withdrawals":[]}`)
+	refused := filepath.Join(tags, "refused.json")
+	err = run([]string{"coverage", "repin", "--root", root, "--tags-dir", tags, "--captured-on", "2026-12-14", "--out", refused}, &stdout, &stderr)
+	if err == nil || !strings.Contains(err.Error(), "coverage floor") {
+		t.Fatalf("floor: %v", err)
+	}
+	if _, err := os.Stat(refused); !os.IsNotExist(err) {
+		t.Fatalf("a refused run wrote a pin: %v", err)
+	}
+}
+
 func TestMaintainerCLI_CoverageWindow(t *testing.T) {
 	var def, six, all, errOut bytes.Buffer
 	if err := run(coverageArgs(), &def, &errOut); err != nil {

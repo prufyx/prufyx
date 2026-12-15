@@ -76,7 +76,7 @@ func linesIntegrity(base, head Tree, src extract.TagSource, now time.Time) error
 	}
 	if !bytes.Equal(baseLines, headLines) {
 		if err := linesRepin(base, baseLines, headLines, src, now); err != nil {
-			return fmt.Errorf("the pinned lines snapshot %s differs from the base branch and is not a re-pin the gate reproduces: %w", coveragereport.PinnedLinesPath, err)
+			return fmt.Errorf(linesRefusedPrefix+"%w", coveragereport.PinnedLinesPath, err)
 		}
 	}
 	pinned, err := coveragereport.ParseLines(headLines)

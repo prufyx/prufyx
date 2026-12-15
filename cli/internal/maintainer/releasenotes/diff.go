@@ -4,6 +4,7 @@ package releasenotes
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -29,12 +30,20 @@ type projectDiff struct {
 
 // CountsDiff is the difference of two counts files. All lists are sorted.
 type CountsDiff struct {
-	Added    []string
-	Removed  []string
-	Projects []projectDiff // only projects with a change
+	// Added holds the new projects with at least one decided pair.
+	// AddedUndecided holds the others: they are only in the release-line
+	// snapshot and must not be read as tested coverage.
+	Added          []string
+	AddedUndecided []string
+	Removed        []string
+	Projects       []projectDiff // only projects with a change
 }
 
 func decided(s string) bool { return s == coveragereport.StatusA || s == coveragereport.StatusB }
+
+func hasDecidedPair(p coveragereport.Project) bool {
+	return slices.ContainsFunc(p.Pairs, func(q coveragereport.Pair) bool { return decided(q.Status) })
+}
 
 func projectName(p coveragereport.Project) string {
 	if p.Catalog != "" {
@@ -80,7 +89,11 @@ func DiffCounts(prev, cur *Counts) CountsDiff {
 		pp, ok := pm[k]
 		cp := cm[k]
 		if !ok {
-			d.Added = append(d.Added, projectName(cp))
+			if hasDecidedPair(cp) {
+				d.Added = append(d.Added, projectName(cp))
+			} else {
+				d.AddedUndecided = append(d.AddedUndecided, projectName(cp))
+			}
 			continue
 		}
 		pd := projectDiff{Name: projectName(cp), RulesFrom: pp.ValidRules, RulesTo: cp.ValidRules}
@@ -135,7 +148,12 @@ func renderCountsDiff(b *strings.Builder, prev, cur *Counts, pin PreviousPin) {
 	fmt.Fprintf(b, "### Coverage since the previous release\n\n")
 	fmt.Fprintf(b, "previous = tag `%s`, commit %s, counts sha256 `%s`; current counts sha256 `%s`.\n\n", pin.Tag, pin.Commit, pin.CountsSha256, cur.Sha256)
 	b.WriteString("The counts carry the number of valid rules per project, not rule ids, so rules added are the per-project change of that number.\n\n")
-	b.WriteString(fmt.Sprintf("Projects added (%d): %s\n\n", len(d.Added), joinOrNone(d.Added)))
+	if len(d.AddedUndecided) == 0 {
+		fmt.Fprintf(b, "Projects added (%d): %s\n\n", len(d.Added), joinOrNone(d.Added))
+	} else {
+		fmt.Fprintf(b, "Projects added with at least one decided upgrade (%d): %s\n\n", len(d.Added), joinOrNone(d.Added))
+		fmt.Fprintf(b, "Projects added to the release-line snapshot: release list known, no decided upgrade, not tested coverage (%d): %s\n\n", len(d.AddedUndecided), joinOrNone(d.AddedUndecided))
+	}
 	b.WriteString(fmt.Sprintf("Projects removed (%d): %s\n\n", len(d.Removed), joinOrNone(d.Removed)))
 	var pairsAdded, pairsRemoved, gained, lost int
 	for _, p := range d.Projects {
