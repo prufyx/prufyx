@@ -185,7 +185,8 @@ func onlyLags(base, want, entry coveragereport.ProjectLines) bool {
 //   - no date (the file's capture and evaluation dates, each project's
 //     effective capture date) moves back or passes the gate's date;
 //   - the file's capture date changes only to the capture date of a project that
-//     moved, and the evaluation date changes only when a project moved;
+//     moved or was added, and the evaluation date changes only when a project
+//     did;
 //   - a project whose capture date stays keeps its lines and releases;
 //   - a project whose capture date moves later is exactly the base entry united
 //     with what its repository's tags hold now: nothing invented, nothing

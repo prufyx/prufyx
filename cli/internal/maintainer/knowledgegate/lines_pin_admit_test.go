@@ -139,6 +139,39 @@ func TestLinesPinAdmitRefusals(t *testing.T) {
 	}
 }
 
+// An added project counts as read for the file's dates, but only for its own
+// capture date: the file's capturedOn cannot pass every date that was read.
+func TestLinesPinAddedProjectAndTheFileDates(t *testing.T) {
+	t.Parallel()
+	// stay is the base snapshot with its projects on their old capture date and
+	// delta added, captured on the given date.
+	stay := func(fileDate, deltaDate string) coveragereport.LinesFile {
+		f := basePin()
+		for s, p := range f.Projects {
+			p.CapturedOn = pinOld
+			f.Projects[s] = p
+		}
+		delta := entryOf("0.1.0", "0.2.0", "0.2.1")
+		delta.CapturedOn = deltaDate
+		f.Projects["delta"] = delta
+		f.CapturedOn = fileDate
+		return f
+	}
+	b, h := pinTrees(t, basePin(), stay(pinNew, ""), admitLandscape(deltaRow))
+	if err := linesIntegrity(b, h, admitSource(), pinNow); err != nil {
+		t.Fatalf("a date an added project was read on is refused: %v", err)
+	}
+	b, h = pinTrees(t, basePin(), stay(pinNew, pinOld), admitLandscape(deltaRow))
+	src := admitSource()
+	err := linesIntegrity(b, h, src, pinNow)
+	if err == nil || !strings.Contains(err.Error(), "the snapshot's capturedOn moves to a date no project was read on") {
+		t.Fatalf("got %v", err)
+	}
+	if len(src.calls) != 0 {
+		t.Fatalf("read %v", src.calls)
+	}
+}
+
 // An added project may not also be an addition: the two stay disjoint.
 func TestLinesPinAdmitRefusesAnAddedProject(t *testing.T) {
 	t.Parallel()

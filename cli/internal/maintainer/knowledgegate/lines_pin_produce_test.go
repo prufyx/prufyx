@@ -109,14 +109,74 @@ func TestRepinLinesKeepsWhatTheGateWouldRefuse(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		pin, err := coveragereport.ParseLines(got.Pin)
+		was, err := base.Read(coveragereport.PinnedLinesPath, MaxFileBytes)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(got.Refreshed) != 0 || got.Kept["alpha"] == "" || pin.Projects["alpha"].CapturedOn != pinOld || !sameReleaseLines(pin.Projects["alpha"], basePin().Projects["alpha"]) {
-			t.Fatalf("%s: %+v %v", name, pin.Projects["alpha"], got.Kept)
+		// Nothing was read into the snapshot, so not even its dates move.
+		if len(got.Refreshed) != 0 || got.Kept["alpha"] == "" || !bytes.Equal(got.Pin, was) {
+			t.Fatalf("%s: %v\n%s", name, got.Kept, got.Pin)
 		}
 	}
+}
+
+// When no project moves or is added (held, late or kept), the pin is the current
+// one byte for byte and no file date moves: the gate refuses a date that no
+// listing was read on.
+func TestRepinLinesWithNothingReadMovesNoDate(t *testing.T) {
+	t.Parallel()
+	check := func(t *testing.T, base Tree, got LinesRepin, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		was, err := base.Read(coveragereport.PinnedLinesPath, MaxFileBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Refreshed) != 0 || len(got.Added) != 0 || !bytes.Equal(got.Pin, was) {
+			t.Fatalf("refreshed %v added %v\n%s", got.Refreshed, got.Added, got.Pin)
+		}
+		canon, err := coveragereport.ParseLines(got.Canonical)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pin, err := coveragereport.ParseLines(was)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if canon.CapturedOn != pin.CapturedOn {
+			t.Fatalf("the canonical file claims a capture on %s", canon.CapturedOn)
+		}
+	}
+	t.Run("late", func(t *testing.T) {
+		t.Parallel()
+		base := produceTree(t)
+		first := map[string][]byte{"delta": lsRemoteOf("v0.1.0")}
+		got, err := RepinLinesRechecked(base, first, map[string][]byte{"delta": lsRemoteOf("v0.1.0", "v0.1.1")}, pinNew)
+		check(t, base, got, err)
+		if got.Late["delta"] == "" {
+			t.Fatalf("late %v", got.Late)
+		}
+	})
+	t.Run("kept", func(t *testing.T) {
+		t.Parallel()
+		base := produceTree(t)
+		got, err := RepinLines(base, map[string][]byte{"omega": lsRemoteOf("v1.0.0")}, pinNew)
+		check(t, base, got, err)
+		if got.Kept["omega"] == "" {
+			t.Fatalf("kept %v", got.Kept)
+		}
+	})
+	t.Run("held", func(t *testing.T) {
+		t.Parallel()
+		c := newHoldCase(t)
+		got, err := RepinLines(c.base, map[string][]byte{c.drops: c.listings[c.drops]}, gateDate(t).UTC().Format("2006-01-02"))
+		check(t, c.base, got, err)
+		if got.Held[c.drops] == "" {
+			t.Fatalf("held %v", got.Held)
+		}
+	})
 }
 
 func TestRepinLinesRefusals(t *testing.T) {
