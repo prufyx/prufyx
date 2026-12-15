@@ -465,9 +465,10 @@ Through the offline factory mirror (or a fixture tree), never the network.
     `legacy-copy`, `pre-patch-copy` and `pre-patch`: none, anywhere. A
     `legacy-copy` with the reason `v1beta1-superseded` decides nothing either:
     the pair is derived and its rules are those of the listed v1 definitions,
-    and the pair is not attested (below). The file is carried like a copy, so
-    a later release that no longer holds it, or that holds it with other
-    served versions, is a loss.
+    and the pair is not attested (below). The file is compared between
+    releases like any file outside the listed paths that is not a copy, so a
+    later release that no longer holds it, or that holds it with other served
+    versions, is a loss.
   - `conflict` in the open tree: the pair is withheld when the release is a
     pair's first release; otherwise the pair's rules hold for the anchor pair
     only.
@@ -899,9 +900,12 @@ release of the later one, and a pair is not attestable when:
   whatever versions it served (a definition with the same group, kind and
   versions under another name does not stand in for it). No rule covers such a
   name;
-- a file outside the listed paths no longer carries a definition it carried at
-  an earlier release, or no longer serves a version of it that no rule of the
-  pair removes. The comparison is by path, so a renamed or moved file counts;
+- a definition that files outside the listed paths carried at an earlier
+  release is carried by none of them at a release of the later line, or a
+  served version of it that no file serves there and no rule of the pair
+  removes. The comparison is by definition, not by path, so a renamed or
+  moved file does not count, and the reason names the definition and the
+  first file in sorted order that carried it at the first release that did;
 - a served version that the listed paths, or an install channel, served at an
   earlier release is not served there at a release of the later line, and no
   rule of the pair removes it (a version added and dropped again within the
@@ -945,6 +949,13 @@ blocking: the finding is rewritten to `excluded` at the derived location like
 the tree's other files and, like them, its bytes are not compared between
 releases. A file with other bytes under a reviewed exclusion is still a loss
 of excluded content.
+
+A copy is left out of the definition comparison at every release, wherever it
+lies: at that release the listed paths serve the same versions and `served`
+flags, so a copy is never the only place of a served version, and what it
+holds at a later release, or its absence there, is no loss. A file that serves
+other versions than the listed definition is a `conflict`, not a copy, and is
+compared.
 
 These refusals only withhold an attestation; they change no rule. At most 16
 are named for each of these accounts, then a count of the rest.
