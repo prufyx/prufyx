@@ -218,7 +218,8 @@ func floorOfPin(tree Tree, pin []byte) error {
 // added when its listing gives at least one line. Every other project keeps its
 // entry and capture date, and a listing the gate would refuse is reported in
 // Kept. A project that would decide fewer pairs with its listing than with its
-// entry is held (Held). The result is checked with the gate's own rule
+// entry is held (Held). When no project moves or is added, the pin returned is
+// the tree's own, unchanged. The result is checked with the gate's own rule
 // (linesRepin) against the listings, and with the coverage floor of the tree's
 // baseline, before it is returned.
 func RepinLines(tree Tree, listings map[string][]byte, capturedOn string) (LinesRepin, error) {
@@ -373,6 +374,12 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 	if err := holdUndecided(tree, was, next, &out); err != nil {
 		return none, err
 	}
+	// With nothing read into the snapshot it stays byte for byte: the gate
+	// refuses a file date that moves without a listing.
+	unread := len(out.Refreshed)+len(out.Added) == 0
+	if unread {
+		next, capturedOn = was, was.CapturedOn
+	}
 
 	canonical := coveragereport.LinesFile{CapturedOn: capturedOn, Projects: map[string]coveragereport.ProjectLines{}}
 	for slug, p := range next.Projects {
@@ -383,7 +390,9 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 		}
 		canonical.Projects[slug] = p
 	}
-	if out.Pin, err = coveragereport.MarshalLines(next); err != nil {
+	if unread {
+		out.Pin = baseRaw
+	} else if out.Pin, err = coveragereport.MarshalLines(next); err != nil {
 		return none, fmt.Errorf("the new snapshot is invalid: %w", err)
 	}
 	if len(out.Pin) > MaxFileBytes {
