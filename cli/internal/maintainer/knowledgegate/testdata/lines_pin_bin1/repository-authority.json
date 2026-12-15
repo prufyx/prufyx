@@ -1,0 +1,107 @@
+{
+  "schema": "prufyx.io/repository-authority/v1",
+  "rows": [
+    {
+      "slug": "burrito",
+      "repositoryURL": "https://github.com/padok-team/burrito",
+      "source": "factory-import-catalogue",
+      "sourceDigest": "sha256:8f1c05eeadf9e1d88e5b99985457b51ab799ef24db72dc595a5267e1bf1bcf12"
+    },
+    {
+      "slug": "calico",
+      "repositoryURL": "https://github.com/projectcalico/calico",
+      "source": "factory-import-catalogue",
+      "sourceDigest": "sha256:842e3d462fd55253259e894e53926a9b6779c07800cfc6454ec11141bebb1dcd"
+    },
+    {
+      "slug": "chaosblade-operator",
+      "repositoryURL": "https://github.com/chaosblade-io/chaosblade-operator",
+      "source": "factory-import-catalogue",
+      "sourceDigest": "sha256:aae27278f27caef691b327fe7639dc70290c3155a9653ac8238f2100c3852d80"
+    },
+    {
+      "slug": "eck-operator",
+      "repositoryURL": "https://github.com/elastic/cloud-on-k8s",
+      "source": "factory-import-catalogue",
+      "sourceDigest": "sha256:86ba93fc421369a212b0a5cd51371f7ca939770bcff2961041e5043668c4cda1"
+    },
+    {
+      "slug": "external-dns",
+      "repositoryURL": "https://github.com/kubernetes-sigs/external-dns",
+      "source": "factory-import-catalogue",
+      "sourceDigest": "sha256:6da8a83b5b8e5f5019e9907a9d2d472df991b23f181776345858e1c330207793"
+    },
+    {
+      "slug": "fluent-bit",
+      "repositoryURL": "https://github.com/fluent/fluent-bit",
+      "source": "factory-import-catalogue",
+      "sourceDigest": "sha256:50904007060bf52eb6ad5c94dc4ef9927981d35fc74ef1fffea2b4f4333f6a8d"
+    },
+    {
+      "slug": "furiko",
+      "repositoryURL": "https://github.com/furiko-io/furiko",
+      "source": "factory-import-catalogue",
+      "sourceDigest": "sha256:a6587eea521f5a724b8392fe085e443f2a59cc4407aee3544df4102e8386f33f"
+    },
+    {
+      "slug": "github-actions-runner-operator",
+      "repositoryURL": "https://github.com/evryfs/github-actions-runner-operator",
+      "source": "factory-import-catalogue",
+      "sourceDigest": "sha256:face6bcbb2e6113aa10b8c793d0a0f9e92be2a6a2e13961e8172bf14de6218b0"
+    },
+    {
+      "slug": "grafana",
+      "repositoryURL": "https://github.com/grafana/grafana",
+      "source": "factory-import-catalogue",
+      "sourceDigest": "sha256:af27465d4a818bbb6005b56e3a621a5edc2116b8df3482d5094c9f57859218e9"
+    },
+    {
+      "slug": "k8s-cleaner",
+      "repositoryURL": "https://github.com/gianlucam76/k8s-cleaner",
+      "source": "factory-import-catalogue",
+      "sourceDigest": "sha256:b6b5bbccd9153e8d0807bb581fde796c5190cf819c847e1fac65e1448c0f4249"
+    },
+    {
+      "slug": "kube-state-metrics",
+      "repositoryURL": "https://github.com/kubernetes/kube-state-metrics",
+      "source": "factory-import-catalogue",
+      "sourceDigest": "sha256:2f6f866742e78e4fbd0aff5173e66d44a6c3eda9b2be035d44839d6093861baa"
+    },
+    {
+      "slug": "kubemod",
+      "repositoryURL": "https://github.com/kubemod/kubemod",
+      "source": "factory-import-catalogue",
+      "sourceDigest": "sha256:5c496b5fec3fe172957134d7956af0be20300240efb89f26b9c8f6ceb9bbb460"
+    },
+    {
+      "slug": "loki",
+      "repositoryURL": "https://github.com/grafana/loki",
+      "source": "factory-import-catalogue",
+      "sourceDigest": "sha256:9f72226b2ff2db33e748f24845859fe1fe0efe7d20ed66df0f00df79ee5d1177"
+    },
+    {
+      "slug": "metrics-server",
+      "repositoryURL": "https://github.com/kubernetes-sigs/metrics-server",
+      "source": "factory-import-catalogue",
+      "sourceDigest": "sha256:0754499efbb39bb0200bd9bcbeca4f21057a1ad86f6ab4cf992610dc81e7565e"
+    },
+    {
+      "slug": "movetokube-postgres-operator",
+      "repositoryURL": "https://github.com/movetokube/postgres-operator",
+      "source": "factory-import-catalogue",
+      "sourceDigest": "sha256:41fc6a00ec973d8fe186bb7412ba390d9636e2d26cdff660a211bacee48fe35c"
+    },
+    {
+      "slug": "ollama-operator",
+      "repositoryURL": "https://github.com/nekomeowww/ollama-operator",
+      "source": "factory-import-catalogue",
+      "sourceDigest": "sha256:f2648209981c15c9ea02ce3be4ab6e3f7aa7c78bf95aaafe1b567eec6621c1ba"
+    },
+    {
+      "slug": "rancher",
+      "repositoryURL": "https://github.com/rancher/rancher",
+      "source": "factory-import-catalogue",
+      "sourceDigest": "sha256:157320516d3312927b2366556df25517300fdcd695f7857cbb199c63de6779a4"
+    }
+  ]
+}

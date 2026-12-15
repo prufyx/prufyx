@@ -1,0 +1,17 @@
+# git ls-remote --tags https://github.com/projectcalico/calico, captured 2026-12-15, strict X.Y.Z tags of the newest 8 release lines, first and last patch of each
+refs/tags/v3.26.0
+refs/tags/v3.26.5
+refs/tags/v3.27.0
+refs/tags/v3.27.5
+refs/tags/v3.28.0
+refs/tags/v3.28.5
+refs/tags/v3.29.0
+refs/tags/v3.29.7
+refs/tags/v3.30.0
+refs/tags/v3.30.7
+refs/tags/v3.31.0
+refs/tags/v3.31.7
+refs/tags/v3.32.0
+refs/tags/v3.32.4
+refs/tags/v3.33.0
+refs/tags/v3.33.1

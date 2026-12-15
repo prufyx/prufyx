@@ -1,0 +1,13 @@
+# git ls-remote --tags https://github.com/kubemod/kubemod, captured 2026-12-15, strict X.Y.Z tags of the newest 8 release lines, first and last patch of each
+refs/tags/v0.14.0
+refs/tags/v0.15.0
+refs/tags/v0.15.3
+refs/tags/v0.16.0
+refs/tags/v0.17.0
+refs/tags/v0.17.1
+refs/tags/v0.18.0
+refs/tags/v0.18.1
+refs/tags/v0.19.0
+refs/tags/v0.19.1
+refs/tags/v0.20.0
+refs/tags/v0.21.0

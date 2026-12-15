@@ -1,0 +1,17 @@
+# git ls-remote --tags https://github.com/grafana/loki, captured 2026-12-15, strict X.Y.Z tags of the newest 8 release lines, first and last patch of each
+refs/tags/v3.0.0
+refs/tags/v3.0.1
+refs/tags/v3.1.0
+refs/tags/v3.1.2
+refs/tags/v3.2.0
+refs/tags/v3.2.2
+refs/tags/v3.3.0
+refs/tags/v3.3.4
+refs/tags/v3.4.0
+refs/tags/v3.4.6
+refs/tags/v3.5.0
+refs/tags/v3.5.12
+refs/tags/v3.6.0
+refs/tags/v3.6.23
+refs/tags/v3.7.0
+refs/tags/v3.7.11
