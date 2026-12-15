@@ -63,7 +63,9 @@ const (
 
 // The closed list of kinds an approval-bot key may name. batch is parsed and
 // counted, but the gate admits no bot-signed knowledge batch yet (batch.go
-// refuses every key without the owner tier): it is a stage 2 kind.
+// refuses every key without the owner tier): it is a stage 2 kind. pathPolicy
+// is parsed and counted too, but no key file may name it or batch (see
+// botKindKeyAdmissible) until a review-bot tier exists.
 const (
 	BotKindRule            = "rule"
 	BotKindLineAttestation = "lineAttestation"
@@ -118,6 +120,15 @@ func (k ApprovalKey) hasKind(kind string) bool {
 	return false
 }
 
+// botKindKeyAdmissible reports whether an approval-bot key may name the kind.
+// pathPolicy and batch need a second, independent reviewer signature that no
+// code provides yet: a key that names either does not parse. The kinds stay
+// known (pause tokens, ledger kinds, caps); only the key file refuses them. The
+// owner tier signs them as before.
+func botKindKeyAdmissible(kind string) bool {
+	return kind != BotKindPathPolicy && kind != BotKindBatch
+}
+
 // checkKeyTier is the key file's tier rules: kinds and identity belong to the
 // approval-bot tier (identity is optional on the onboarding-bot tier, so the
 // key file that exists today parses unchanged), an unknown tier refuses the
@@ -143,6 +154,9 @@ func checkKeyTier(file ApprovalKeys, key ApprovalKey) error {
 		for _, kind := range key.Kinds {
 			if !knownBotKind(kind) || seen[kind] {
 				return fmt.Errorf("approval keys: approval-bot key %q has an unknown or repeated kind", key.KeyID)
+			}
+			if !botKindKeyAdmissible(kind) {
+				return fmt.Errorf("approval keys: approval-bot key %q names kind %s, which no approval-bot key may sign until a review-bot tier exists", key.KeyID, kind)
 			}
 			seen[kind] = true
 		}
@@ -285,6 +299,25 @@ func botGatePathAllowed(rel string) bool {
 		}
 	}
 	return false
+}
+
+// botRuleKindRefusal says why a verified rule approval may not admit a change
+// when a bot-tier key signed it: an empty-subject approval names the rule and
+// its digests, not what kind of loosening the change is, so the gate reads the
+// change's kinds itself. A bot key may admit a new rule or a renewal; widening,
+// a range change, a basis change or a reactivation are owner decisions. An
+// approval that cannot be decoded counts as a bot's. Empty means no objection.
+func botRuleKindRefusal(raw []byte, keys *ApprovalKeys, kinds []string) string {
+	if env, err := decodeApproval(raw); err == nil && !approvalSignedByBot(keys, env.KeyID) {
+		return ""
+	}
+	for _, k := range kinds {
+		switch k {
+		case KindWiden, KindRangeChange, KindBasis, KindReactivate:
+			return "a bot-tier approval may not admit a " + k + " change: only an owner approval decides it"
+		}
+	}
+	return ""
 }
 
 // approvalSignedByBot reports whether an approval file is signed by anything

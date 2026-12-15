@@ -63,8 +63,26 @@ func newBotLab(t *testing.T) *botLab {
 	return l
 }
 
-// pin writes the key file into both trees.
-func (l *botLab) pin() { pinKeys(l.t, l.keys, l.base, l.head) }
+// pin writes the key file into both trees. The lab's rule/record key names
+// pathPolicy so the counting and subject tests can exercise that kind in
+// isolation (they hand the key to the bot check unparsed); the gate refuses
+// to parse such a key, so the pinned copy drops it. Only the kinds list of the
+// copy differs: the lab's own keys (used by l.check and l.ctxKeys) are
+// untouched, and a test that needs the real refusal pins l.keys with pinKeys.
+func (l *botLab) pin() {
+	k := l.keys
+	k.Keys = append([]ApprovalKey(nil), l.keys.Keys...)
+	for i := range k.Keys {
+		var kept []string
+		for _, kind := range k.Keys[i].Kinds {
+			if botKindKeyAdmissible(kind) {
+				kept = append(kept, kind)
+			}
+		}
+		k.Keys[i].Kinds = kept
+	}
+	pinKeys(l.t, k, l.base, l.head)
+}
 
 // ctxKeys is the key set as the gate's loader hands it out.
 func (l *botLab) ctxKeys(opts Options) ApprovalKeys {
@@ -318,6 +336,17 @@ func TestBotKindOutsideKinds(t *testing.T) {
 		f.both(f.head, f.bot, f.record(botA))
 		requireFail(t, f.run(t, nil), "does not sign kind rule")
 	})
+	// A pinned key that names pathPolicy or batch does not parse, so the whole
+	// key file is refused and no bot approval is admitted with it.
+	for _, kind := range []string{BotKindPathPolicy, BotKindBatch} {
+		t.Run("a pinned key naming "+kind+" is refused by the gate", func(t *testing.T) {
+			f := newBotRuleRun(t)
+			f.keys.Keys[1].Kinds = []string{BotKindRule, kind}
+			pinKeys(t, f.keys, f.base, f.head) // not f.pin(): that drops the kind
+			f.both(f.head, f.bot, f.record(botA))
+			requireFail(t, f.run(t, nil), "which no approval-bot key may sign until a review-bot tier exists")
+		})
+	}
 }
 
 // --- T2
@@ -347,7 +376,7 @@ func TestBotGatePathsAllowList(t *testing.T) {
 	})
 	t.Run("one core file touched", func(t *testing.T) {
 		for _, file := range []string{".github/workflows/ci.yml", "scripts/merge-policy-queue.sh", "cli/internal/maintainer/knowledgegate/gate.go", "cli/go.mod", ".github/CODEOWNERS", "cli/internal/cncfcheck/subprojects.go", "cli/internal/maintainer/coveragereport/render.go", "cli/internal/maintainer/knowledgepacket/classify.go"} {
-			requireGatePathFail(t, gateRun(t, file, nil))
+			requireFail(t, gateRun(t, file, nil), "a bot-tier approval may cover allow-listed data files only, not "+file)
 		}
 	})
 	t.Run("all allow-listed at signing, a core file added after", func(t *testing.T) {
@@ -356,7 +385,7 @@ func TestBotGatePathsAllowList(t *testing.T) {
 			other.file = ".github/workflows/ci.yml"
 			other.write(t, l.head, "name: added after signing\n")
 		})
-		requireGatePathFail(t, r)
+		requireFail(t, r, "a bot-tier approval may cover allow-listed data files only, not .github/workflows/ci.yml")
 	})
 	t.Run("gatePaths key signing another kind", func(t *testing.T) {
 		f := newBotRuleRun(t)
@@ -378,7 +407,7 @@ func TestBotGatePathsAllowList(t *testing.T) {
 		rec := ApprovalRecord{BaseDigest: ApprovalBaseAbsent, CandidateDigest: CandidateDigest(subject.Candidate), CandidateID: "pr-42", DecidedAt: rfc(gateNow.Add(-time.Hour)),
 			Decision: "approve", Identity: botA, Pack: GatePathsPack, RuleID: "pr-42", Scope: GatePathsScope, Subject: ApprovalSubjectGatePaths}
 		l.both(l.head, l.bot, rec)
-		requireGatePathFail(t, runGate(t, Options{Base: l.base, Head: l.head, CandidateID: "pr-42", BotBaseIsTip: true}))
+		requireFail(t, runGate(t, Options{Base: l.base, Head: l.head, CandidateID: "pr-42", BotBaseIsTip: true}), "does not sign kind gatePaths")
 	})
 	t.Run("an owner approval still covers every gate file", func(t *testing.T) {
 		f := newGatePathFixture(t, ".github/workflows/ci.yml")
@@ -537,16 +566,84 @@ func TestKeyFileKindsRules(t *testing.T) {
 			k[1]["notAfter"] = rfc(gateNow.Add(91 * day))
 		},
 		"unknown tier": func(k []map[string]any) { k[1]["tier"] = "approval-botx" },
+		// A key that names a kind no code can admit yet must not parse at all.
+		"approval-bot naming pathPolicy": func(k []map[string]any) { k[1]["kinds"] = []string{"pathPolicy"} },
+		"approval-bot naming batch":      func(k []map[string]any) { k[1]["kinds"] = []string{"batch"} },
+		"approval-bot naming both and others": func(k []map[string]any) {
+			k[1]["kinds"] = []string{"rule", "lineAttestation", "member", "repinBaseline", "pathPolicy", "batch"}
+		},
+		"gatePaths key naming pathPolicy": func(k []map[string]any) { k[2]["kinds"] = []string{"gatePaths", "pathPolicy"} },
+	}
+	// The refusal reason of every case: a refusal for another reason would hide
+	// a rule that no longer fires.
+	const (
+		ownerNoKinds   = "may not name kinds or an identity"
+		botNoKinds     = "may not name kinds"
+		noKinds        = "names no kinds"
+		badKind        = "unknown or repeated kind"
+		sharesGate     = "shares kind gatePaths with another kind"
+		noIdentity     = "has no identity in bots"
+		ghostIdentity  = "names an identity that is not in bots"
+		tooLong        = "is valid for more than 90 days"
+		unknownTier    = "has an unknown tier"
+		needsReviewBot = "until a review-bot tier exists"
+	)
+	reasons := map[string]string{
+		"kinds on an owner key":                 ownerNoKinds,
+		"empty kinds on an owner key":           ownerNoKinds,
+		"identity on an owner key":              ownerNoKinds,
+		"kinds on an onboarding-bot key":        botNoKinds,
+		"approval-bot without kinds":            noKinds,
+		"approval-bot with empty kinds":         noKinds,
+		"approval-bot with an unknown kind":     badKind,
+		"approval-bot with a repeated kind":     badKind,
+		"gatePaths sharing a key":               sharesGate,
+		"gatePaths sharing a key (other order)": sharesGate,
+		"approval-bot without an identity":      noIdentity,
+		"identity not in bots":                  noIdentity,
+		"identity is an owner":                  noIdentity,
+		"onboarding-bot identity not in bots":   ghostIdentity,
+		"notAfter 91 days out (approval-bot)":   tooLong,
+		"notAfter 91 days out (onboarding-bot)": tooLong,
+		"unknown tier":                          unknownTier,
+		"approval-bot naming pathPolicy":        needsReviewBot,
+		"approval-bot naming batch":             needsReviewBot,
+		"approval-bot naming both and others":   needsReviewBot,
+		"gatePaths key naming pathPolicy":       needsReviewBot,
+	}
+	if len(reasons) != len(cases) {
+		t.Fatalf("%d cases, %d reasons", len(cases), len(reasons))
 	}
 	for name, mut := range cases {
 		t.Run(name, func(t *testing.T) {
 			k := good()
 			mut(k)
-			if err := parse(k); err == nil {
+			err := parse(k)
+			if err == nil {
 				t.Fatal("accepted")
+			}
+			if want := reasons[name]; want == "" || !strings.Contains(err.Error(), want) {
+				t.Fatalf("refused with %q, want a refusal mentioning %q", err, want)
 			}
 		})
 	}
+	t.Run("an owner key still signs a pathPolicy approval and passes the batch signer check", func(t *testing.T) {
+		// No loosening and no tightening of the owner tier: an owner key has no
+		// kinds, parses as before and verifies a pathPolicy approval.
+		l := newBotLab(t)
+		if _, err := ParseApprovalKeysAt(file(good()...), gateNow); err != nil {
+			t.Fatal(err)
+		}
+		keys := l.ctxKeys(Options{BotBaseIsTip: true})
+		rec := ApprovalRecord{BaseDigest: ApprovalBaseAbsent, CandidateDigest: CandidateDigest([]byte("x")), CandidateID: "cand-1", DecidedAt: rfc(gateNow.Add(-time.Hour)), Decision: "approve",
+			Identity: obOwner, Pack: "cncf", RuleID: "pp.one", Scope: "pkg:golang/example.test/x", Subject: ApprovalSubjectPathPolicy}
+		if err := verifyApproval(l.owner.sign(t, rec), keys, "cncf", ApprovalSubjectPathPolicy, "pp.one", rec.Scope, nil, []byte("x"), gateNow); err != nil {
+			t.Fatalf("owner pathPolicy approval: %v", err)
+		}
+		if _, err := checkBatchSigner(l.keys, l.owner.private, obOwner, gateNow); err != nil {
+			t.Fatalf("owner batch signer: %v", err)
+		}
+	})
 	t.Run("notAfter exactly 90 days out is accepted", func(t *testing.T) {
 		k := good()
 		k[1]["notAfter"] = rfc(gateNow.Add(90 * day))
@@ -1044,6 +1141,135 @@ func TestBotPauseLevels(t *testing.T) {
 	})
 }
 
+// A line attestation signed by an approval-bot key is refused before the
+// extractor floor (the approval alone decides there, and a bot signature is
+// not that decision) and admitted at and after it. The shipped fixture's
+// floor is line 1.20.
+func TestBotLineAttestationFloor(t *testing.T) {
+	t.Parallel()
+	run := func(t *testing.T, line string, bot bool) *Report {
+		t.Helper()
+		base, head := attestedTrees(t, []string{"1.22"}, []string{"1.22", line}, nil)
+		l := newBotLab(t)
+		l.base, l.head = base, head
+		l.pin()
+		id := attestationID(line)
+		rec := recordApproval(id, line, ApprovalBaseAbsent, recordDigest(t, head, id))
+		if bot {
+			rec.Identity = botA
+			l.both(head, l.bot, rec)
+		} else {
+			rec.Identity = obOwner
+			l.approve(head, l.owner, rec)
+		}
+		return runGate(t, Options{Base: base, Head: head, Source: fixtureSource, Author: DefaultBotLogin, BotBaseIsTip: true})
+	}
+	t.Run("bot signature before the floor is refused with the reason", func(t *testing.T) {
+		t.Parallel()
+		r := run(t, "1.19", true)
+		requireFail(t, r, "cross-check with the extractor: line 1.19 is before the extractor floor 1.20: only an owner approval decides it")
+		if c := change(t, r, attestationID("1.19")); c.OK {
+			t.Fatalf("admitted: %+v", c)
+		}
+	})
+	t.Run("owner signature before the floor is admitted (control)", func(t *testing.T) {
+		t.Parallel()
+		r := run(t, "1.19", false)
+		requireAdmittedButUnsplit(t, r)
+		if c := change(t, r, attestationID("1.19")); c.Proof != ProofApproval {
+			t.Fatalf("proof %q", c.Proof)
+		}
+	})
+	t.Run("bot signature after the floor is admitted (control)", func(t *testing.T) {
+		t.Parallel()
+		r := run(t, "1.25", true)
+		requireAdmittedButUnsplit(t, r)
+		if c := change(t, r, attestationID("1.25")); c.Proof != ProofApproval {
+			t.Fatalf("proof %q", c.Proof)
+		}
+	})
+	t.Run("bot signature at the floor is not refused for the floor", func(t *testing.T) {
+		t.Parallel()
+		// Line 1.20 is the floor itself: the extractor derives nothing into it,
+		// which is a different refusal, not the pre-floor one.
+		r := run(t, "1.20", true)
+		requireFail(t, r, "derives no pair into line 1.20")
+		for _, f := range failedChecks(r) {
+			if strings.Contains(f, "before the extractor floor") {
+				t.Fatalf("the floor line was treated as before the floor: %s", f)
+			}
+		}
+	})
+}
+
+// A bot-tier approval is an empty-subject rule approval; the gate reads the
+// change's kinds itself and refuses the four that widen what is claimed.
+func TestBotRuleKindRefusal(t *testing.T) {
+	t.Parallel()
+	l := newBotLab(t)
+	keys := l.ctxKeys(Options{BotBaseIsTip: true})
+	botRaw := l.bot.sign(t, l.rec("cncf", "r-1", gateNow.Add(-time.Hour), botA))
+	ownerRaw := l.owner.sign(t, l.rec("cncf", "r-1", gateNow.Add(-time.Hour), obOwner))
+	for _, k := range []string{KindWiden, KindRangeChange, KindBasis, KindReactivate} {
+		t.Run(k, func(t *testing.T) {
+			want := "a bot-tier approval may not admit a " + k + " change: only an owner approval decides it"
+			for name, raw := range map[string][]byte{"bot key": botRaw, "undecodable": []byte("{")} {
+				if got := botRuleKindRefusal(raw, &keys, []string{KindNew, k}); got != want {
+					t.Fatalf("%s: got %q, want %q", name, got, want)
+				}
+			}
+			if got := botRuleKindRefusal(botRaw, nil, []string{k}); got != want {
+				t.Fatalf("no key set: got %q", got)
+			}
+			if got := botRuleKindRefusal(ownerRaw, &keys, []string{k}); got != "" {
+				t.Fatalf("owner key refused: %q", got)
+			}
+		})
+	}
+	t.Run("the kinds a bot key may admit", func(t *testing.T) {
+		for _, k := range []string{KindNew, KindRenew, KindModify, KindNarrow} {
+			if got := botRuleKindRefusal(botRaw, &keys, []string{k}); got != "" {
+				t.Fatalf("%s refused: %q", k, got)
+			}
+		}
+	})
+	t.Run("through the gate: a reactivation", func(t *testing.T) {
+		build := func(t *testing.T) (botRuleRun, string, ApprovalRecord) {
+			base, head := trees(t)
+			id := readPack(t, base, cncfRulesPath).activeReviewed()[0]
+			editPack(t, base, cncfRulesPath, func(p *packDoc) { evidenceOf(p.find(t, id))["state"] = "withdrawn" })
+			cls, err := Classify(DefaultLayout(), base, head)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lab := newBotLab(t)
+			lab.base, lab.head = base, head
+			lab.pin()
+			rec := ApprovalRecord{BaseDigest: CandidateDigest(cls.base["cncf"].Entries[id].Canonical), CandidateDigest: CandidateDigest(cls.head["cncf"].Entries[id].Canonical),
+				CandidateID: "cand-1", DecidedAt: rfc(gateNow.Add(-time.Hour)), Decision: "approve", Pack: "cncf", RuleID: id}
+			return botRuleRun{botLab: lab, id: id}, id, rec
+		}
+		t.Run("bot key", func(t *testing.T) {
+			f, id, rec := build(t)
+			rec.Identity = botA
+			f.both(f.head, f.bot, rec)
+			r := f.run(t, nil)
+			requireFail(t, r, "a bot-tier approval may not admit a reactivate change: only an owner approval decides it")
+			if c := change(t, r, id); c.OK {
+				t.Fatalf("admitted: %+v", c)
+			}
+		})
+		t.Run("owner key (control)", func(t *testing.T) {
+			f, id, rec := build(t)
+			rec.Identity = obOwner
+			f.approve(f.head, f.owner, rec)
+			if c := change(t, f.run(t, nil), id); !c.OK || c.Proof != ProofApproval {
+				t.Fatalf("owner approval of a reactivation: %+v", c)
+			}
+		})
+	})
+}
+
 // --- T6
 
 func TestBotTierCrossing(t *testing.T) {
@@ -1196,12 +1422,6 @@ func TestBotTrustMaterialRefused(t *testing.T) {
 			t.Fatalf("a bot key valid for 91 days passed the trust check: %+v", c)
 		}
 	})
-}
-
-// entryOnly writes a ledger entry with no approval behind it.
-func (l *botLab) entryOnly(tr Tree, kind, id string) {
-	l.t.Helper()
-	l.writeEntry(tr, BotLedgerEntry{Schema: BotLedgerSchema, KeyID: ApprovalKeyID(l.bot.public), Kind: kind, Subject: subjectOfKind[kind], Pack: "cncf", RuleID: id, DecidedAt: rfc(gateNow.Add(-time.Hour)), CandidateDigest: l.candidateDigest})
 }
 
 // copyTree copies every file of src into dst.
