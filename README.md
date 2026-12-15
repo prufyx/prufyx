@@ -7,7 +7,7 @@ Prufyx checks a planned upgrade against upstream evidence and returns
 file, and line range it relies on, and says how it was established.
 
 <!-- basis-counts:begin -->
-Of the 308 active rules shipped today, 262 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 366 release-line attestations and served-API lists are separate records: 366 with basis `mechanical`.
+Of the 308 active rules shipped today, 262 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 371 release-line attestations and served-API lists are separate records: 371 with basis `mechanical`.
 <!-- basis-counts:end -->
 
 Each rule states which way it was established, and
@@ -329,7 +329,7 @@ generated sentence above counts the community projects that hold CRD knowledge.
 ## Coverage
 
 <!-- coverage:begin -->
-Generated on 2026-12-12 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the block is evaluated on 2026-12-12 (the later of the snapshot's evaluation date and every capture date).
+Generated on 2026-12-15 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-12 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-15T05:12:00Z, the time of the newest line attestation or rule review, which is later than the date clock above.
 
 | Executable rules | Count |
 | --- | --- |
@@ -420,7 +420,7 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 49 of 79 in t
 | prometheus | release-line fleet | 5 | 0 | 0 | 1 | 2 | 2 | NOT_DECIDED_FOR_THIS_PAIR |
 | rook | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
 | spire | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
-| strimzi | release-line fleet | 5 | 1 | 0 | 0 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
+| strimzi | release-line fleet | 5 | 4 | 0 | 0 | 0 | 1 | NOT_DECIDED_FOR_THIS_PAIR |
 | submariner | release-line fleet | 5 | 3 | 0 | 0 | 0 | 2 | NOT_DECIDED_FOR_THIS_PAIR |
 | tekton | release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
 | thanos | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
@@ -493,7 +493,7 @@ Velero and others.
 Every rule in the CNCF and community-project packs is time-limited.
 
 <!-- validity-window:begin -->
-The 308 active rules shipped today stop being valid, rule by rule, between 2027-01-13 and 2027-03-08 unless their review is renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. 44 of the 308 stop being valid on or before 2027-01-18, in the 6 days starting on the earliest.
+The 308 active rules shipped today stop being valid, rule by rule, between 2027-01-13 and 2027-03-15 unless their review is renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. 34 of the 308 stop being valid on or before 2027-01-18, in the 6 days starting on the earliest.
 <!-- validity-window:end -->
 
 The named cert-manager and Prometheus checks are pinned to
