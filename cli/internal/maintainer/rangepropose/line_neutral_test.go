@@ -10,7 +10,7 @@ import (
 )
 
 var (
-	ownFact   = FactKey{testComponent, testFact}
+	ownKey   = FactKey{testComponent, testFact}
 	modeFact  = FactKey{testComponent, "component.demo.mode"}
 	otherFact = FactKey{testComponent, "component.demo.other"}
 	setFact   = FactKey{testComponent, "component.demo.set"}
@@ -48,26 +48,26 @@ func TestLineNeutralConditions(t *testing.T) {
 		neutral map[FactKey]bool
 		relied  []FactKey // nil: the rule must stay in review
 	}{
-		"declared fact":                      {[]any{cond("proposed", modeFact)}, neutral(modeFact, ownFact), []FactKey{ownFact, modeFact}},
-		"two declared facts":                 {[]any{cond("proposed", modeFact), cond("proposed", otherFact)}, neutral(modeFact, otherFact, ownFact), []FactKey{ownFact, modeFact, otherFact}},
-		"the same fact twice":                {[]any{cond("proposed", modeFact), cond("proposed", modeFact)}, neutral(modeFact, ownFact), []FactKey{ownFact, modeFact}},
-		"declared fact on the current side":  {[]any{cond("current", modeFact)}, neutral(modeFact, ownFact), []FactKey{ownFact, modeFact}},
+		"declared fact":                      {[]any{cond("proposed", modeFact)}, neutral(modeFact, ownKey), []FactKey{ownKey, modeFact}},
+		"two declared facts":                 {[]any{cond("proposed", modeFact), cond("proposed", otherFact)}, neutral(modeFact, otherFact, ownKey), []FactKey{ownKey, modeFact, otherFact}},
+		"the same fact twice":                {[]any{cond("proposed", modeFact), cond("proposed", modeFact)}, neutral(modeFact, ownKey), []FactKey{ownKey, modeFact}},
+		"declared fact on the current side":  {[]any{cond("current", modeFact)}, neutral(modeFact, ownKey), []FactKey{ownKey, modeFact}},
 		"no declaration":                     {[]any{cond("proposed", modeFact)}, nil, nil},
 		"empty declaration":                  {[]any{cond("proposed", modeFact)}, map[FactKey]bool{}, nil},
-		"undeclared fact":                    {[]any{cond("proposed", otherFact)}, neutral(modeFact, ownFact), nil},
-		"declared first, undeclared second":  {[]any{cond("proposed", modeFact), cond("proposed", otherFact)}, neutral(modeFact, ownFact), nil},
-		"undeclared first, declared second":  {[]any{cond("proposed", otherFact), cond("proposed", modeFact)}, neutral(modeFact, ownFact), nil},
-		"same fact other component":          {[]any{cond("proposed", FactKey{"pkg:github/acme/other", modeFact.FactID})}, neutral(modeFact, ownFact), nil},
-		"empty fact id":                      {[]any{cond("proposed", FactKey{testComponent, ""})}, neutral(FactKey{testComponent, ""}, ownFact), nil},
-		"empty component":                    {[]any{cond("proposed", FactKey{"", modeFact.FactID})}, neutral(FactKey{"", modeFact.FactID}, ownFact), nil},
-		"element without a fact":             {[]any{map[string]any{"side": "proposed"}}, neutral(modeFact, ownFact), nil},
-		"null element":                       {[]any{nil}, neutral(modeFact, ownFact), nil},
-		"declared but a false value":         {[]any{cond("proposed", modeFact)}, map[FactKey]bool{modeFact: false, ownFact: true}, nil},
+		"undeclared fact":                    {[]any{cond("proposed", otherFact)}, neutral(modeFact, ownKey), nil},
+		"declared first, undeclared second":  {[]any{cond("proposed", modeFact), cond("proposed", otherFact)}, neutral(modeFact, ownKey), nil},
+		"undeclared first, declared second":  {[]any{cond("proposed", otherFact), cond("proposed", modeFact)}, neutral(modeFact, ownKey), nil},
+		"same fact other component":          {[]any{cond("proposed", FactKey{"pkg:github/acme/other", modeFact.FactID})}, neutral(modeFact, ownKey), nil},
+		"empty fact id":                      {[]any{cond("proposed", FactKey{testComponent, ""})}, neutral(FactKey{testComponent, ""}, ownKey), nil},
+		"empty component":                    {[]any{cond("proposed", FactKey{"", modeFact.FactID})}, neutral(FactKey{"", modeFact.FactID}, ownKey), nil},
+		"element without a fact":             {[]any{map[string]any{"side": "proposed"}}, neutral(modeFact, ownKey), nil},
+		"null element":                       {[]any{nil}, neutral(modeFact, ownKey), nil},
+		"declared but a false value":         {[]any{cond("proposed", modeFact)}, map[FactKey]bool{modeFact: false, ownKey: true}, nil},
 		"own condition fact not declared":    {[]any{cond("proposed", modeFact)}, neutral(modeFact), nil},
-		"own fact declared, element is not":  {[]any{cond("proposed", modeFact)}, neutral(ownFact), nil},
-		"own fact declared false":            {[]any{cond("proposed", modeFact)}, map[FactKey]bool{modeFact: true, ownFact: false}, nil},
-		"joined key shape does not collide":  {[]any{cond("proposed", modeFact)}, neutral(FactKey{"pkg:github/acme", "demo/" + modeFact.FactID}, ownFact), nil},
-		"joined key shape, the other way":    {[]any{cond("proposed", FactKey{"pkg:github/acme", "demo/" + modeFact.FactID})}, neutral(modeFact, ownFact), nil},
+		"own fact declared, element is not":  {[]any{cond("proposed", modeFact)}, neutral(ownKey), nil},
+		"own fact declared false":            {[]any{cond("proposed", modeFact)}, map[FactKey]bool{modeFact: true, ownKey: false}, nil},
+		"joined key shape does not collide":  {[]any{cond("proposed", modeFact)}, neutral(FactKey{"pkg:github/acme", "demo/" + modeFact.FactID}, ownKey), nil},
+		"joined key shape, the other way":    {[]any{cond("proposed", FactKey{"pkg:github/acme", "demo/" + modeFact.FactID})}, neutral(modeFact, ownKey), nil},
 		"declared fact, own fact of another": {[]any{cond("proposed", modeFact)}, neutral(modeFact, FactKey{"pkg:github/acme/other", testFact}), nil},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -100,7 +100,7 @@ func TestLineNeutralNonArrayAppliesWhenStaysInReview(t *testing.T) {
 			r := standardRule(f)
 			r["appliesWhen"] = when
 			o := options(t, clone, r)
-			o.LineNeutralFacts = neutral(modeFact, ownFact, otherFact)
+			o.LineNeutralFacts = neutral(modeFact, ownKey, otherFact)
 			wantReview(t, run(t, o), ReasonAppliesWhen)
 		})
 	}
@@ -135,7 +135,7 @@ func TestLineNeutralChecksTheRulesOwnFact(t *testing.T) {
 		delete(r, "setCondition")
 		r["appliesWhen"] = when
 		o := options(t, clone, r)
-		o.LineNeutralFacts = neutral(modeFact, setFact, ownFact)
+		o.LineNeutralFacts = neutral(modeFact, setFact, ownKey)
 		wantReview(t, run(t, o), ReasonAppliesWhen)
 	})
 	t.Run("predicate rule without a condition", func(t *testing.T) {
@@ -143,7 +143,7 @@ func TestLineNeutralChecksTheRulesOwnFact(t *testing.T) {
 		delete(r, "condition")
 		r["appliesWhen"] = when
 		o := options(t, clone, r)
-		o.LineNeutralFacts = neutral(modeFact, ownFact)
+		o.LineNeutralFacts = neutral(modeFact, ownKey)
 		wantReview(t, run(t, o), ReasonAppliesWhen)
 	})
 	t.Run("predicate fact not declared", func(t *testing.T) {
@@ -173,10 +173,10 @@ func TestLineNeutralConditionalAndTargetOnly(t *testing.T) {
 		r := targetOnly(f)
 		r["appliesWhen"] = when
 		o := options(t, clone, r)
-		o.LineNeutralFacts = neutral(modeFact, otherFact, ownFact)
+		o.LineNeutralFacts = neutral(modeFact, otherFact, ownKey)
 		ts := wantTargetSeries(t, run(t, o))
 		want := []string{"span-stable-only", "from-side-unverified", "target-series", FlagConditionalLineNeutral}
-		if !slices.Equal(ts.Flags, want) || !slices.Equal(ts.LineNeutralRelied, []FactKey{ownFact, modeFact, otherFact}) {
+		if !slices.Equal(ts.Flags, want) || !slices.Equal(ts.LineNeutralRelied, []FactKey{ownKey, modeFact, otherFact}) {
 			t.Fatalf("flags and facts relied on: %s", marshal(t, ts))
 		}
 		// Still list-only: the from bounds hold the basis the engine refuses.
@@ -185,11 +185,11 @@ func TestLineNeutralConditionalAndTargetOnly(t *testing.T) {
 		}
 	})
 	for name, declared := range map[string]map[FactKey]bool{
-		"one fact undeclared":       neutral(modeFact, ownFact),
-		"the other one undeclared":  neutral(otherFact, ownFact),
+		"one fact undeclared":       neutral(modeFact, ownKey),
+		"the other one undeclared":  neutral(otherFact, ownKey),
 		"own fact undeclared":       neutral(modeFact, otherFact),
 		"no declaration":            nil,
-		"declared but a false flag": {modeFact: true, otherFact: false, ownFact: true},
+		"declared but a false flag": {modeFact: true, otherFact: false, ownKey: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := targetOnly(f)
@@ -249,21 +249,21 @@ func TestTargetSeriesNeedsOnlyProposedSideFacts(t *testing.T) {
 		r := targetOnly(f)
 		r["appliesWhen"] = []any{cond("current", modeFact)}
 		o := options(t, clone, r)
-		o.LineNeutralFacts = neutral(modeFact, ownFact)
+		o.LineNeutralFacts = neutral(modeFact, ownKey)
 		onlyTargetOnly(t, run(t, o))
 	})
 	t.Run("one applicability element on the current side among proposed ones", func(t *testing.T) {
 		r := targetOnly(f)
 		r["appliesWhen"] = []any{cond("proposed", modeFact), cond("current", otherFact)}
 		o := options(t, clone, r)
-		o.LineNeutralFacts = neutral(modeFact, otherFact, ownFact)
+		o.LineNeutralFacts = neutral(modeFact, otherFact, ownKey)
 		onlyTargetOnly(t, run(t, o))
 	})
 	t.Run("applicability element without a side", func(t *testing.T) {
 		r := targetOnly(f)
 		r["appliesWhen"] = []any{map[string]any{"component": testComponent, "factId": modeFact.FactID, "boolValue": true}}
 		o := options(t, clone, r)
-		o.LineNeutralFacts = neutral(modeFact, ownFact)
+		o.LineNeutralFacts = neutral(modeFact, ownKey)
 		onlyTargetOnly(t, run(t, o))
 	})
 	// The side rule is for the target-series class only: an ordinary proposal
@@ -285,10 +285,10 @@ func TestLineNeutralDigestIsBound(t *testing.T) {
 	digests := map[string]string{}
 	for name, table := range map[string]map[FactKey]bool{
 		"nil": nil, "empty": {}, "only false": {modeFact: false},
-		"two": neutral(modeFact, ownFact), "two again": neutral(ownFact, modeFact), "three": neutral(modeFact, ownFact, otherFact),
+		"two": neutral(modeFact, ownKey), "two again": neutral(ownKey, modeFact), "three": neutral(modeFact, ownKey, otherFact),
 		"joined shape a": neutral(FactKey{"pkg:github/acme", "demo/component.x"}),
 		"joined shape b": neutral(FactKey{"pkg:github/acme/demo", "component.x"}),
-		"false extra":    {modeFact: true, ownFact: true, otherFact: false},
+		"false extra":    {modeFact: true, ownKey: true, otherFact: false},
 	} {
 		o.LineNeutralFacts = table
 		digests[name] = run(t, o).Binding.LineNeutralDigest
@@ -308,9 +308,9 @@ func TestLineNeutralDigestIsBound(t *testing.T) {
 		t.Errorf("distinct declarations share a digest: %v", digests)
 	}
 	// A false entry declares nothing, so it is not part of the declaration.
-	o.LineNeutralFacts = neutral(modeFact, ownFact, otherFact)
+	o.LineNeutralFacts = neutral(modeFact, ownKey, otherFact)
 	three := run(t, o).Binding.LineNeutralDigest
-	o.LineNeutralFacts = map[FactKey]bool{modeFact: true, ownFact: true, otherFact: true, setFact: false}
+	o.LineNeutralFacts = map[FactKey]bool{modeFact: true, ownKey: true, otherFact: true, setFact: false}
 	if run(t, o).Binding.LineNeutralDigest != three {
 		t.Error("a false entry changed the digest")
 	}
@@ -373,7 +373,7 @@ func TestLineNeutralReliedFactsAreWritten(t *testing.T) {
 	r := standardRule(f)
 	r["appliesWhen"] = []any{cond("proposed", modeFact)}
 	o := options(t, f.bare(), r)
-	o.LineNeutralFacts = neutral(modeFact, ownFact)
+	o.LineNeutralFacts = neutral(modeFact, ownKey)
 	rep := run(t, o)
 	out, err := Files(rep)
 	if err != nil {
