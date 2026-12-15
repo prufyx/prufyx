@@ -15,7 +15,7 @@
 
 A: attested. B: bounded. S: exact-pair rule only (shown, not counted in VC). G: nothing. VC is (A+B)/pairs.
 
-Decided (A or B): 0 of 275 upgrades. The denominator grew by projects whose release list is known but that have no decided upgrade: 55 projects, holding 275 of those 275 upgrades.
+Decided (A or B): 0 of 275 upgrades. Of those upgrades, 275 belong to 55 projects whose release list is known but that have no decided upgrade.
 
 ## By family
 
