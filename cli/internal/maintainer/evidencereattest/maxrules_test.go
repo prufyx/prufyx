@@ -81,8 +81,8 @@ func TestAutomatedMaxRulesCapsAndDefersTheRest(t *testing.T) {
 					t.Fatalf("rule %s beyond the cap is %q, want %s", id, worstClassOf(c, id), reasonStaggerDeferred)
 				}
 			}
-			if c.res.EligibleRuleCount+c.res.NotExtendedRuleCount != 92 {
-				t.Fatalf("rules not accounted for: %d renewed + %d not extended", c.res.EligibleRuleCount, c.res.NotExtendedRuleCount)
+			if c.res.EligibleRuleCount+c.res.NotExtendedRuleCount != len(doc.Entries) {
+				t.Fatalf("rules not accounted for: %d renewed + %d not extended, pack has %d", c.res.EligibleRuleCount, c.res.NotExtendedRuleCount, len(doc.Entries))
 			}
 			again, err := prepareCapped(t, f, pack, n)
 			if err != nil || string(again.res.StatementCanonical) != string(c.res.StatementCanonical) || string(again.res.NextPack) != string(c.res.NextPack) {
