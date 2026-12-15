@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//go:build approvalbot
-
-// These checks use the gate's approval-bot tier, which is part of the gate only
-// once that change is on the base branch. They compile only with
-// -tags approvalbot; run them with that tag then.
+// These checks use the gate's approval-bot tier and ledger entry.
 
 package botsigner
 
