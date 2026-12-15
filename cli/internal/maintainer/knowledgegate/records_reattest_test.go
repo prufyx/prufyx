@@ -385,7 +385,7 @@ func TestAdmitRecordChecksTheStatement(t *testing.T) {
 	}
 	good := statementResult{OK: true, Role: evidencereattest.RoleAutomation, Stem: "0001", Renewed: map[string]bool{reviewedAttestationID: true}, Statement: f.stmt}
 	noKeys := func() (*ApprovalKeys, error) { return nil, os.ErrNotExist }
-	noCheck := func(string, *record) error { return nil }
+	noCheck := func(string, *record, bool) error { return nil }
 	run := func(stmt statementResult, edit func(c *Change)) *Change {
 		c := *att
 		if edit != nil {

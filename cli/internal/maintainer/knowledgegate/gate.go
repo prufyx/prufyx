@@ -14,6 +14,7 @@ import (
 
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/extract/extractcli"
+	"github.com/prufyx/prufyx/cli/internal/lineattest"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/evidencereattest"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/knowledgetargets"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/rulecheck"
@@ -108,6 +109,16 @@ type Options struct {
 	// BotSignerPaused refuses every onboarding batch signed with an
 	// onboarding-bot key (owner batches are unaffected).
 	BotSignerPaused bool
+	// BotSignerPausedKinds is the raw value of the per-kind pause list
+	// (KNOWLEDGE_BOT_SIGNER_PAUSED_KINDS). Empty pauses nothing; a value that
+	// is not exactly comma-separated known tokens pauses every bot kind
+	// (bot_approval.go).
+	BotSignerPausedKinds string
+	// BotBaseIsTip states that Base is the tip of the branch the change merges
+	// into, so the caps counted from it are the caps of the merge. It is set
+	// only by "gate verify --base-is-tip"; without it the gate admits no
+	// approval-bot signature and no bot ledger entry.
+	BotBaseIsTip bool
 	// OnboardingGit is mandatory for new bot-v2 admission; its refs and API
 	// observations come from the trusted fetch boundary, never the candidate.
 	OnboardingGit       *OnboardingGitContext
@@ -455,9 +466,10 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 				approvalKeysErr = errors.New("no owner approval key digest is configured")
 			} else if pinnedDigest(raw) != opts.ApprovalKeysDigest {
 				approvalKeysErr = errors.New("the owner approval key file in the base does not match the pinned digest")
-			} else if k, err := ParseApprovalKeys(raw); err != nil {
+			} else if k, err := ParseApprovalKeysAt(raw, opts.Now); err != nil {
 				approvalKeysErr = err
 			} else {
+				k.bot = &botGateContext{pause: opts.botPause(), onTip: opts.BotBaseIsTip}
 				approvalKeys = &k
 			}
 		}
@@ -468,7 +480,7 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 	// against, made once per fact family and component at the gate's
 	// clock.
 	attesterRuns := map[[2]string]*attesterRun{}
-	crossCheck := func(pack string, rec *record) error {
+	crossCheck := func(pack string, rec *record, botSigned bool) error {
 		a := rec.attestation
 		if a == nil {
 			return errors.New("not a line attestation")
@@ -482,6 +494,11 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 		}
 		if run.err != nil {
 			return run.err
+		}
+		if botSigned && run.floor != "" && lineattest.LineLess(a.Line, run.floor) {
+			// Before the extractor floor the approval alone decides, and a bot
+			// signature is not that decision: the owner key signs those.
+			return fmt.Errorf("line %s is before the extractor floor %s: only an owner approval decides it", logSafe(a.Line), logSafe(run.floor))
 		}
 		return crossCheckAttestation(run.out, run.floor, *a, cls.head[pack])
 	}
@@ -646,6 +663,7 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 	r.modeCheck(opts)
 	r.baselineApprovalsUsed = r.baselinesCheck(opts, loadKeys, approvals)
 	r.recordCheck(cls, statements, opts)
+	r.botApprovalCheck(opts, loadKeys)
 	r.onboardingRecordsCheck(opts, onboarding)
 	r.citationCheck(ctx, cls, opts)
 	r.emptyListCitations(cls)

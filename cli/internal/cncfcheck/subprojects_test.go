@@ -309,6 +309,10 @@ func TestSubprojectsNoWriterPath(t *testing.T) {
 		"cli/cmd/prufyx-maintainer/subprojects_test.go":                    true,
 		"cli/internal/maintainer/knowledgegate/gate_paths.go":              true,
 		"cli/internal/maintainer/knowledgegate/gate_paths_test.go":         true,
+		// bot gatePaths allow-list entry: only compares the path string, never writes it
+		// (bot_approval.go still gets the write-API scan below).
+		"cli/internal/maintainer/knowledgegate/bot_approval.go":            true,
+		"cli/internal/maintainer/knowledgegate/bot_approval_test.go":       true,
 		"cli/internal/maintainer/knowledgepacket/classify.go":              true,
 		"cli/internal/maintainer/knowledgepacket/classify_overlay_test.go": true,
 	}

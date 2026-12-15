@@ -269,7 +269,8 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 	var t treeFlags
 	var admission admissionFlags
 	var candidateID, source, author, sender, owner, bot, headSHA, commits, digest, keysDigest, rerun, now, report, summary string
-	var onboardingAdmission, admissionEvent string
+	var onboardingAdmission, admissionEvent, botPausedKinds string
+	var baseIsTip bool
 	var max, concurrency int
 	var citeTimeout time.Duration
 	var all, shadow, botPaused bool
@@ -283,7 +284,9 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 	f.StringVar(&onboardingAdmission, "onboarding-admission", "", "run-time lock of the onboarding admission: only the value inprocess turns it on (the compiled layout flag is the other lock); it carries no data and needs the complete authenticated admission context")
 	f.StringVar(&admissionEvent, "admission-event", "", "the workflow event name, passed by the base-controlled workflow (never from the change): the in-process onboarding admission accepts only pull_request_target and refuses every other value, including none")
 	f.BoolVar(&shadow, "shadow", false, "shadow mode: compute everything, never be eligible for automatic merging")
-	f.BoolVar(&botPaused, "bot-signer-paused", false, "refuse every onboarding batch signed with an onboarding-bot key")
+	f.BoolVar(&botPaused, "bot-signer-paused", false, "refuse every approval and onboarding batch signed with a bot-tier key")
+	f.StringVar(&botPausedKinds, "bot-signer-paused-kinds", "", "comma-separated bot kinds to pause (rule, lineAttestation, member, repinBaseline, pathPolicy, batch, gatePaths, onboarding, automation); empty pauses none, anything unreadable pauses all")
+	f.BoolVar(&baseIsTip, "base-is-tip", false, "state that the base is the tip of the branch the change merges into; without it no approval-bot signature is admitted")
 	f.StringVar(&metricsFile, "metrics", "", "write the metrics JSON to this file")
 	f.StringVar(&alarmsFile, "alarms", "", "write the alarms JSON to this file")
 	f.StringVar(&alarmsMD, "alarms-markdown", "", "write the alarms as a Markdown list to this file")
@@ -331,7 +334,7 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 	if now == "" {
 		return 2, errors.New("--now is required: the gate does not default to the host clock")
 	}
-	opts := Options{Layout: layout, Base: base, Head: head, CandidateID: candidateID, Author: author, Sender: sender, Owner: owner, BotLogin: bot, HeadSHA: headSHA, MaxLoosening: max, TrustRootDigest: digest, ApprovalKeysDigest: keysDigest, RederiveAll: all, Concurrency: concurrency, Shadow: shadow, BotSignerPaused: botPaused}
+	opts := Options{Layout: layout, Base: base, Head: head, CandidateID: candidateID, Author: author, Sender: sender, Owner: owner, BotLogin: bot, HeadSHA: headSHA, MaxLoosening: max, TrustRootDigest: digest, ApprovalKeysDigest: keysDigest, RederiveAll: all, Concurrency: concurrency, Shadow: shadow, BotSignerPaused: botPaused, BotSignerPausedKinds: botPausedKinds, BotBaseIsTip: baseIsTip}
 	opts.AdmissionRESTBudget = restBudget
 	opts.AdmissionEvent = admissionEvent
 	if opts.OnboardingAdmissionInProcess, err = parseOnboardingAdmissionFlag(onboardingAdmission, admission.gitDir); err != nil {

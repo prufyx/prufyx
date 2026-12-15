@@ -164,7 +164,7 @@ func (r *Report) admissionInput(opts Options) OnboardingAdmissionInput {
 		Config: opts.Layout.OnboardingAdmission, Now: opts.Now,
 		GatePassed: r.Passed(), Shadow: opts.Shadow || r.Mode == "shadow",
 		OnboardingPresent: true, OnboardingOK: r.onboarding.ok, BatchCount: 1,
-		Paused: opts.BotSignerPaused, PauseKnown: opts.OnboardingGit != nil && opts.OnboardingGit.Paused != nil,
+		Paused: opts.botPause().paused("onboarding"), PauseKnown: opts.OnboardingGit != nil && opts.OnboardingGit.Paused != nil,
 		HeadSHA: opts.HeadSHA, Author: opts.Author, Sender: opts.Sender, BotLogin: opts.BotLogin, Owner: opts.Owner,
 		Batch: a.batch, SignatureVerified: a.signatureVerified, KeyInBaseKeyset: a.keyInBase,
 		KeysetDigest: opts.ApprovalKeysDigest, TrustRootDigest: opts.TrustRootDigest,

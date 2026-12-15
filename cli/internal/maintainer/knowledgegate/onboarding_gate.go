@@ -120,7 +120,7 @@ func runOnboarding(ctx context.Context, opts Options, cls *Classification, chang
 		return fail("O1: %s", logSafe(err.Error()))
 	}
 	res.adm.signature(env, *keys)
-	if why := botOnboardingLimits(env, *keys, baseFiles, opts.Now, opts.BotSignerPaused); why != "" {
+	if why := botOnboardingLimits(env, *keys, baseFiles, opts.Now, opts.botPause().paused("onboarding")); why != "" {
 		return fail("%s", why)
 	}
 	if err := refuseNewBotV1(env, *keys); err != nil {

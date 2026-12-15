@@ -128,7 +128,7 @@ func TestBotTierTrustCheckParsesKeyFile(t *testing.T) {
 		layout := DefaultLayout()
 		raw, _ := os.ReadFile(filepath.Join(head.Root, filepath.FromSlash(layout.ApprovalKeysPath)))
 		r := &Report{ChangedPaths: []string{layout.ApprovalKeysPath}}
-		r.trustCheck(Options{Layout: layout, Head: head, Author: obOwner, Sender: obOwner, BotLogin: "some-bot", ApprovalKeysDigest: pinnedDigest(raw)})
+		r.trustCheck(Options{Layout: layout, Head: head, Now: gateNow, Author: obOwner, Sender: obOwner, BotLogin: "some-bot", ApprovalKeysDigest: pinnedDigest(raw)})
 		c, ok := check(r, "trust-material")
 		if !ok || c.OK != (name == "good") {
 			t.Fatalf("%s: %+v", name, c)
