@@ -259,8 +259,12 @@ var botCaps = map[string]botCap{
 // binary, every workflow, script, module file and this package are core and
 // owner-signed only: a bot-signed Go file would be part of the next gate.
 // TestBotGatePathsAllowListIsDataOnly pins this list.
+//
+// The authority file is on the list under a row rule: a bot approval covers it
+// only as an append of rows (botAuthorityRowsRule), and only alone.
 var botGatePathsAllowList = []string{
 	"cli/internal/cncfcheck/data/cncf-subprojects.json",
+	RepositoryAuthorityPath,
 }
 
 // botAuthorityRowsCap is the most rows one bot-signed change may append to the

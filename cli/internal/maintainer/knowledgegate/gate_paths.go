@@ -91,8 +91,8 @@ func defaultGatePaths() []string {
 		"cli/internal/maintainer/coveragereport/v2.go",
 		// The repository authority names the repository a project's release list
 		// is read from: a data file, but the trust anchor of the pinned lines.
-		// Every change of a row is owner-signed; no bot kind covers it
-		// (botGatePathsAllowList does not list it).
+		// Every replacement or removal of a row is owner-signed; a bot approval
+		// covers only an append of rows (botAuthorityRowsRule).
 		RepositoryAuthorityPath,
 		"cli/internal/maintainer/verifyprworkflow/",
 		"cli/internal/maintainer/targetdraft/classify.go",
@@ -279,6 +279,17 @@ func (r *Report) gatePathCheck(opts Options, loadKeys func() (*ApprovalKeys, err
 		for _, p := range touched {
 			if !botGatePathAllowed(p) {
 				fail("a bot-tier approval may cover allow-listed data files only, not " + logSafe(p))
+				return
+			}
+			if p != RepositoryAuthorityPath {
+				continue
+			}
+			if len(touched) != 1 {
+				fail("a bot-tier approval covers the repository authority file alone, not together with another gate file")
+				return
+			}
+			if err := botAuthorityRowsRule(opts.Base, opts.Head); err != nil {
+				fail("a bot-tier approval of the repository authority file may only append rows: " + logSafe(err.Error()))
 				return
 			}
 		}
