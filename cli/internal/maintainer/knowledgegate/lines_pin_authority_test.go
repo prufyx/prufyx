@@ -474,13 +474,14 @@ func TestRepoAuthorityReplacementIsFreshOrLate(t *testing.T) {
 	}
 }
 
-func TestRepoAuthorityIsAGatePathNoBotMayCover(t *testing.T) {
+func TestRepoAuthorityIsAGatePathBotMayOnlyAppendTo(t *testing.T) {
 	t.Parallel()
 	if !DefaultLayout().gatePath(authPath) {
 		t.Fatal("the authority file is not a gate path")
 	}
-	if botGatePathAllowed(authPath) {
-		t.Fatal("a bot gatePaths approval covers the authority file")
+	// A bot gatePaths approval covers it, under the row rule (bot_authority_rows_test.go).
+	if !botGatePathAllowed(authPath) {
+		t.Fatal("the authority file is not on the bot allow-list")
 	}
 }
 
