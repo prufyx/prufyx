@@ -38529,6 +38529,446 @@
       }
     },
     {
+      "component": "pkg:github/kubeswift-io/kubeswift",
+      "line": "0.27",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "0.26.0",
+            "commit": "9c1e6c80d455eb97e4c91bd205b58232dab03089"
+          }
+        ],
+        "to": [
+          {
+            "version": "0.27.0",
+            "commit": "73c73eea2598c080ac16497d52f4b16ec9b64f45"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.kubeswift",
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
+        },
+        "derivedAt": "2026-12-14T07:13:44Z",
+        "reviewedAt": "2026-12-14T07:13:44Z",
+        "validUntil": "2027-03-07T07:13:44Z",
+        "sources": [
+          {
+            "id": "crds-0-26-0",
+            "url": "https://github.com/kubeswift-io/kubeswift/blob/9c1e6c80d455eb97e4c91bd205b58232dab03089/config/crd/bases/fleet.kubeswift.io_clusters.yaml",
+            "revision": "9c1e6c80d455eb97e4c91bd205b58232dab03089",
+            "contentDigest": "sha256:43c2cd53c5456d604fe92b5b96f277b3649f61f10131d1697b9ff01923aecf71",
+            "startLine": 1,
+            "endLine": 239
+          },
+          {
+            "id": "crds-0-27-0",
+            "url": "https://github.com/kubeswift-io/kubeswift/blob/73c73eea2598c080ac16497d52f4b16ec9b64f45/config/crd/bases/fleet.kubeswift.io_clusters.yaml",
+            "revision": "73c73eea2598c080ac16497d52f4b16ec9b64f45",
+            "contentDigest": "sha256:43c2cd53c5456d604fe92b5b96f277b3649f61f10131d1697b9ff01923aecf71",
+            "startLine": 1,
+            "endLine": 239
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/kubeswift-io/kubeswift",
+      "line": "0.28",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "0.27.0",
+            "commit": "73c73eea2598c080ac16497d52f4b16ec9b64f45"
+          }
+        ],
+        "to": [
+          {
+            "version": "0.28.0",
+            "commit": "f0d2ba6d7436795b8b259fa684d1cc2f1c5c6f65"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.kubeswift",
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
+        },
+        "derivedAt": "2026-12-14T07:13:44Z",
+        "reviewedAt": "2026-12-14T07:13:44Z",
+        "validUntil": "2027-03-07T07:13:44Z",
+        "sources": [
+          {
+            "id": "crds-0-27-0",
+            "url": "https://github.com/kubeswift-io/kubeswift/blob/73c73eea2598c080ac16497d52f4b16ec9b64f45/config/crd/bases/fleet.kubeswift.io_clusters.yaml",
+            "revision": "73c73eea2598c080ac16497d52f4b16ec9b64f45",
+            "contentDigest": "sha256:43c2cd53c5456d604fe92b5b96f277b3649f61f10131d1697b9ff01923aecf71",
+            "startLine": 1,
+            "endLine": 239
+          },
+          {
+            "id": "crds-0-28-0",
+            "url": "https://github.com/kubeswift-io/kubeswift/blob/f0d2ba6d7436795b8b259fa684d1cc2f1c5c6f65/config/crd/bases/fleet.kubeswift.io_clusters.yaml",
+            "revision": "f0d2ba6d7436795b8b259fa684d1cc2f1c5c6f65",
+            "contentDigest": "sha256:43c2cd53c5456d604fe92b5b96f277b3649f61f10131d1697b9ff01923aecf71",
+            "startLine": 1,
+            "endLine": 239
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/kubeswift-io/kubeswift",
+      "line": "0.29",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "0.28.0",
+            "commit": "f0d2ba6d7436795b8b259fa684d1cc2f1c5c6f65"
+          }
+        ],
+        "to": [
+          {
+            "version": "0.29.0",
+            "commit": "75c6d00d01727bf046f747e33650e2031c60edd1"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.kubeswift",
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
+        },
+        "derivedAt": "2026-12-14T07:13:44Z",
+        "reviewedAt": "2026-12-14T07:13:44Z",
+        "validUntil": "2027-03-07T07:13:44Z",
+        "sources": [
+          {
+            "id": "crds-0-28-0",
+            "url": "https://github.com/kubeswift-io/kubeswift/blob/f0d2ba6d7436795b8b259fa684d1cc2f1c5c6f65/config/crd/bases/fleet.kubeswift.io_clusters.yaml",
+            "revision": "f0d2ba6d7436795b8b259fa684d1cc2f1c5c6f65",
+            "contentDigest": "sha256:43c2cd53c5456d604fe92b5b96f277b3649f61f10131d1697b9ff01923aecf71",
+            "startLine": 1,
+            "endLine": 239
+          },
+          {
+            "id": "crds-0-29-0",
+            "url": "https://github.com/kubeswift-io/kubeswift/blob/75c6d00d01727bf046f747e33650e2031c60edd1/config/crd/bases/fleet.kubeswift.io_clusters.yaml",
+            "revision": "75c6d00d01727bf046f747e33650e2031c60edd1",
+            "contentDigest": "sha256:43c2cd53c5456d604fe92b5b96f277b3649f61f10131d1697b9ff01923aecf71",
+            "startLine": 1,
+            "endLine": 239
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/kubeswift-io/kubeswift",
+      "line": "0.30",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "0.29.0",
+            "commit": "75c6d00d01727bf046f747e33650e2031c60edd1"
+          }
+        ],
+        "to": [
+          {
+            "version": "0.30.0",
+            "commit": "f16e94e9580932031d48f4b2270abc0c822a7747"
+          },
+          {
+            "version": "0.30.1",
+            "commit": "e099ee5d0ec50208c5d25b12bb875dd58cc603fd"
+          },
+          {
+            "version": "0.30.2",
+            "commit": "199a3677a8bea49d17e1f0f1343e17b8a845591b"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.kubeswift",
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
+        },
+        "derivedAt": "2026-12-14T07:13:44Z",
+        "reviewedAt": "2026-12-14T07:13:44Z",
+        "validUntil": "2027-03-07T07:13:44Z",
+        "sources": [
+          {
+            "id": "crds-0-29-0",
+            "url": "https://github.com/kubeswift-io/kubeswift/blob/75c6d00d01727bf046f747e33650e2031c60edd1/config/crd/bases/fleet.kubeswift.io_clusters.yaml",
+            "revision": "75c6d00d01727bf046f747e33650e2031c60edd1",
+            "contentDigest": "sha256:43c2cd53c5456d604fe92b5b96f277b3649f61f10131d1697b9ff01923aecf71",
+            "startLine": 1,
+            "endLine": 239
+          },
+          {
+            "id": "crds-0-30-0",
+            "url": "https://github.com/kubeswift-io/kubeswift/blob/f16e94e9580932031d48f4b2270abc0c822a7747/config/crd/bases/fleet.kubeswift.io_clusters.yaml",
+            "revision": "f16e94e9580932031d48f4b2270abc0c822a7747",
+            "contentDigest": "sha256:43c2cd53c5456d604fe92b5b96f277b3649f61f10131d1697b9ff01923aecf71",
+            "startLine": 1,
+            "endLine": 239
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/kubeswift-io/kubeswift",
+      "line": "0.31",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "0.30.0",
+            "commit": "f16e94e9580932031d48f4b2270abc0c822a7747"
+          },
+          {
+            "version": "0.30.1",
+            "commit": "e099ee5d0ec50208c5d25b12bb875dd58cc603fd"
+          },
+          {
+            "version": "0.30.2",
+            "commit": "199a3677a8bea49d17e1f0f1343e17b8a845591b"
+          }
+        ],
+        "to": [
+          {
+            "version": "0.31.0",
+            "commit": "90d3bff328feec0021502328d24654c5d7a0585b"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.kubeswift",
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
+        },
+        "derivedAt": "2026-12-14T07:13:44Z",
+        "reviewedAt": "2026-12-14T07:13:44Z",
+        "validUntil": "2027-03-07T07:13:44Z",
+        "sources": [
+          {
+            "id": "crds-0-30-0",
+            "url": "https://github.com/kubeswift-io/kubeswift/blob/f16e94e9580932031d48f4b2270abc0c822a7747/config/crd/bases/fleet.kubeswift.io_clusters.yaml",
+            "revision": "f16e94e9580932031d48f4b2270abc0c822a7747",
+            "contentDigest": "sha256:43c2cd53c5456d604fe92b5b96f277b3649f61f10131d1697b9ff01923aecf71",
+            "startLine": 1,
+            "endLine": 239
+          },
+          {
+            "id": "crds-0-31-0",
+            "url": "https://github.com/kubeswift-io/kubeswift/blob/90d3bff328feec0021502328d24654c5d7a0585b/config/crd/bases/fleet.kubeswift.io_clusters.yaml",
+            "revision": "90d3bff328feec0021502328d24654c5d7a0585b",
+            "contentDigest": "sha256:43c2cd53c5456d604fe92b5b96f277b3649f61f10131d1697b9ff01923aecf71",
+            "startLine": 1,
+            "endLine": 239
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/kubeswift-io/kubeswift",
+      "line": "0.32",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "0.31.0",
+            "commit": "90d3bff328feec0021502328d24654c5d7a0585b"
+          }
+        ],
+        "to": [
+          {
+            "version": "0.32.0",
+            "commit": "d491128c8c3e4f7fdf7915e9da8f408f5121a696"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.kubeswift",
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
+        },
+        "derivedAt": "2026-12-14T07:13:44Z",
+        "reviewedAt": "2026-12-14T07:13:44Z",
+        "validUntil": "2027-03-07T07:13:44Z",
+        "sources": [
+          {
+            "id": "crds-0-31-0",
+            "url": "https://github.com/kubeswift-io/kubeswift/blob/90d3bff328feec0021502328d24654c5d7a0585b/config/crd/bases/fleet.kubeswift.io_clusters.yaml",
+            "revision": "90d3bff328feec0021502328d24654c5d7a0585b",
+            "contentDigest": "sha256:43c2cd53c5456d604fe92b5b96f277b3649f61f10131d1697b9ff01923aecf71",
+            "startLine": 1,
+            "endLine": 239
+          },
+          {
+            "id": "crds-0-32-0",
+            "url": "https://github.com/kubeswift-io/kubeswift/blob/d491128c8c3e4f7fdf7915e9da8f408f5121a696/config/crd/bases/fleet.kubeswift.io_clusters.yaml",
+            "revision": "d491128c8c3e4f7fdf7915e9da8f408f5121a696",
+            "contentDigest": "sha256:43c2cd53c5456d604fe92b5b96f277b3649f61f10131d1697b9ff01923aecf71",
+            "startLine": 1,
+            "endLine": 239
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/kubeswift-io/kubeswift",
+      "line": "0.33",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "0.32.0",
+            "commit": "d491128c8c3e4f7fdf7915e9da8f408f5121a696"
+          }
+        ],
+        "to": [
+          {
+            "version": "0.33.0",
+            "commit": "a48b4c0f1bf03a4bffc628c114010f1ecfe1781a"
+          },
+          {
+            "version": "0.33.1",
+            "commit": "985ea780e0bad49f9918997f06bd57887671235c"
+          },
+          {
+            "version": "0.33.2",
+            "commit": "8658195d3212e9695663c93f32fc92f7f2ad5fed"
+          },
+          {
+            "version": "0.33.3",
+            "commit": "fefc64d0dc1e3f749eeacc8c76b6719699f7ff04"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.kubeswift",
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
+        },
+        "derivedAt": "2026-12-14T07:13:44Z",
+        "reviewedAt": "2026-12-14T07:13:44Z",
+        "validUntil": "2027-03-07T07:13:44Z",
+        "sources": [
+          {
+            "id": "crds-0-32-0",
+            "url": "https://github.com/kubeswift-io/kubeswift/blob/d491128c8c3e4f7fdf7915e9da8f408f5121a696/config/crd/bases/fleet.kubeswift.io_clusters.yaml",
+            "revision": "d491128c8c3e4f7fdf7915e9da8f408f5121a696",
+            "contentDigest": "sha256:43c2cd53c5456d604fe92b5b96f277b3649f61f10131d1697b9ff01923aecf71",
+            "startLine": 1,
+            "endLine": 239
+          },
+          {
+            "id": "crds-0-33-0",
+            "url": "https://github.com/kubeswift-io/kubeswift/blob/a48b4c0f1bf03a4bffc628c114010f1ecfe1781a/config/crd/bases/fleet.kubeswift.io_clusters.yaml",
+            "revision": "a48b4c0f1bf03a4bffc628c114010f1ecfe1781a",
+            "contentDigest": "sha256:43c2cd53c5456d604fe92b5b96f277b3649f61f10131d1697b9ff01923aecf71",
+            "startLine": 1,
+            "endLine": 239
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/kubeswift-io/kubeswift",
+      "line": "0.34",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "0.33.0",
+            "commit": "a48b4c0f1bf03a4bffc628c114010f1ecfe1781a"
+          },
+          {
+            "version": "0.33.1",
+            "commit": "985ea780e0bad49f9918997f06bd57887671235c"
+          },
+          {
+            "version": "0.33.2",
+            "commit": "8658195d3212e9695663c93f32fc92f7f2ad5fed"
+          },
+          {
+            "version": "0.33.3",
+            "commit": "fefc64d0dc1e3f749eeacc8c76b6719699f7ff04"
+          }
+        ],
+        "to": [
+          {
+            "version": "0.34.0",
+            "commit": "3d01be8f187aca5d563a9dce4f03b2c59eac412b"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.kubeswift",
+          "version": "2.18.0",
+          "codeDigest": "sha256:dbd28dd19b5baa5919aac123761741cd0982aafe7121b869d3b31b0f50c6d55c"
+        },
+        "derivedAt": "2026-12-14T07:13:44Z",
+        "reviewedAt": "2026-12-14T07:13:44Z",
+        "validUntil": "2027-03-07T07:13:44Z",
+        "sources": [
+          {
+            "id": "crds-0-33-0",
+            "url": "https://github.com/kubeswift-io/kubeswift/blob/a48b4c0f1bf03a4bffc628c114010f1ecfe1781a/config/crd/bases/fleet.kubeswift.io_clusters.yaml",
+            "revision": "a48b4c0f1bf03a4bffc628c114010f1ecfe1781a",
+            "contentDigest": "sha256:43c2cd53c5456d604fe92b5b96f277b3649f61f10131d1697b9ff01923aecf71",
+            "startLine": 1,
+            "endLine": 239
+          },
+          {
+            "id": "crds-0-34-0",
+            "url": "https://github.com/kubeswift-io/kubeswift/blob/3d01be8f187aca5d563a9dce4f03b2c59eac412b/config/crd/bases/fleet.kubeswift.io_clusters.yaml",
+            "revision": "3d01be8f187aca5d563a9dce4f03b2c59eac412b",
+            "contentDigest": "sha256:43c2cd53c5456d604fe92b5b96f277b3649f61f10131d1697b9ff01923aecf71",
+            "startLine": 1,
+            "endLine": 239
+          }
+        ]
+      }
+    },
+    {
       "component": "pkg:github/kumahq/kuma",
       "line": "2.10",
       "factFamily": "crd.custom_resource_versions",
@@ -39346,6 +39786,212 @@
             "contentDigest": "sha256:fe2458949077aedec30ac1f4ec2f43bca99814858b420464689927ae97845849",
             "startLine": 1,
             "endLine": 50
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/longhorn/longhorn",
+      "line": "1.11",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.10.0",
+            "commit": "92b8338c08f62342bfc1fff1452f3f6806b87283"
+          },
+          {
+            "version": "1.10.1",
+            "commit": "452bc55d68632da752f3bb262127b4019a6584d4"
+          },
+          {
+            "version": "1.10.2",
+            "commit": "c8648f5e335b01c3ea27a7f654600ec8aece84ca"
+          },
+          {
+            "version": "1.10.5",
+            "commit": "142989f021c7efd416845712c33e60fc347dff96"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.11.0",
+            "commit": "b8a3ced5a56da93e8d9d5ea6b2cede8dbddad50f"
+          },
+          {
+            "version": "1.11.1",
+            "commit": "eb3790253449e3577b4acb88b5620258cde6d747"
+          },
+          {
+            "version": "1.11.2",
+            "commit": "666fcb2f9b7d50b60936ba517f71c44df4e4d482"
+          },
+          {
+            "version": "1.11.3",
+            "commit": "79c39728c70dee0326cf2f647c874d01b798286b"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.longhorn",
+          "version": "2.18.0",
+          "codeDigest": "sha256:564e52494440f19381c6a08bb5c38daca7149094d8cb8aba31fe8cd0f6860469"
+        },
+        "derivedAt": "2026-12-15T02:08:22Z",
+        "reviewedAt": "2026-12-15T02:08:22Z",
+        "validUntil": "2027-02-22T02:08:22Z",
+        "sources": [
+          {
+            "id": "crds-1-10-0",
+            "url": "https://github.com/longhorn/longhorn/blob/92b8338c08f62342bfc1fff1452f3f6806b87283/deploy/longhorn.yaml",
+            "revision": "92b8338c08f62342bfc1fff1452f3f6806b87283",
+            "contentDigest": "sha256:07cdd083137acd61c340fc54f1eb4afc8a1af5f193e1c24c388152004ccf475b",
+            "startLine": 1,
+            "endLine": 4473
+          },
+          {
+            "id": "crds-1-11-0",
+            "url": "https://github.com/longhorn/longhorn/blob/b8a3ced5a56da93e8d9d5ea6b2cede8dbddad50f/deploy/longhorn.yaml",
+            "revision": "b8a3ced5a56da93e8d9d5ea6b2cede8dbddad50f",
+            "contentDigest": "sha256:40b24cf0b9bc118f16f40941e080baefac233365b551dfac4f09b2984cf4c6c1",
+            "startLine": 1,
+            "endLine": 4561
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/longhorn/longhorn",
+      "line": "1.12",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.11.0",
+            "commit": "b8a3ced5a56da93e8d9d5ea6b2cede8dbddad50f"
+          },
+          {
+            "version": "1.11.1",
+            "commit": "eb3790253449e3577b4acb88b5620258cde6d747"
+          },
+          {
+            "version": "1.11.2",
+            "commit": "666fcb2f9b7d50b60936ba517f71c44df4e4d482"
+          },
+          {
+            "version": "1.11.3",
+            "commit": "79c39728c70dee0326cf2f647c874d01b798286b"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.12.0",
+            "commit": "9990b6db0c5971d5b3bc58dd14095fcdc3c761b3"
+          },
+          {
+            "version": "1.12.1",
+            "commit": "f349c091c50700cb6cb8a4df8aaa29ea214bdd48"
+          },
+          {
+            "version": "1.12.2",
+            "commit": "6099725ee4067daec2f88ca8043b53308720c7b2"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.longhorn",
+          "version": "2.18.0",
+          "codeDigest": "sha256:564e52494440f19381c6a08bb5c38daca7149094d8cb8aba31fe8cd0f6860469"
+        },
+        "derivedAt": "2026-12-15T02:08:22Z",
+        "reviewedAt": "2026-12-15T02:08:22Z",
+        "validUntil": "2027-02-22T02:08:22Z",
+        "sources": [
+          {
+            "id": "crds-1-11-0",
+            "url": "https://github.com/longhorn/longhorn/blob/b8a3ced5a56da93e8d9d5ea6b2cede8dbddad50f/deploy/longhorn.yaml",
+            "revision": "b8a3ced5a56da93e8d9d5ea6b2cede8dbddad50f",
+            "contentDigest": "sha256:40b24cf0b9bc118f16f40941e080baefac233365b551dfac4f09b2984cf4c6c1",
+            "startLine": 1,
+            "endLine": 4561
+          },
+          {
+            "id": "crds-1-12-0",
+            "url": "https://github.com/longhorn/longhorn/blob/9990b6db0c5971d5b3bc58dd14095fcdc3c761b3/deploy/longhorn.yaml",
+            "revision": "9990b6db0c5971d5b3bc58dd14095fcdc3c761b3",
+            "contentDigest": "sha256:7923a570a6b59f8f4e3933ddac2352969d4ddb32fe180192cd2a49b02c81fa86",
+            "startLine": 1,
+            "endLine": 4977
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/longhorn/longhorn",
+      "line": "1.13",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.12.0",
+            "commit": "9990b6db0c5971d5b3bc58dd14095fcdc3c761b3"
+          },
+          {
+            "version": "1.12.1",
+            "commit": "f349c091c50700cb6cb8a4df8aaa29ea214bdd48"
+          },
+          {
+            "version": "1.12.2",
+            "commit": "6099725ee4067daec2f88ca8043b53308720c7b2"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.13.0",
+            "commit": "c3d88832bd8cec4f38dec65e79436984871dc313"
+          },
+          {
+            "version": "1.13.1",
+            "commit": "2a05e2f118607896feb8fa917e60a741b03cb650"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.longhorn",
+          "version": "2.18.0",
+          "codeDigest": "sha256:564e52494440f19381c6a08bb5c38daca7149094d8cb8aba31fe8cd0f6860469"
+        },
+        "derivedAt": "2026-12-15T02:08:22Z",
+        "reviewedAt": "2026-12-15T02:08:22Z",
+        "validUntil": "2027-02-22T02:08:22Z",
+        "sources": [
+          {
+            "id": "crds-1-12-0",
+            "url": "https://github.com/longhorn/longhorn/blob/9990b6db0c5971d5b3bc58dd14095fcdc3c761b3/deploy/longhorn.yaml",
+            "revision": "9990b6db0c5971d5b3bc58dd14095fcdc3c761b3",
+            "contentDigest": "sha256:7923a570a6b59f8f4e3933ddac2352969d4ddb32fe180192cd2a49b02c81fa86",
+            "startLine": 1,
+            "endLine": 4977
+          },
+          {
+            "id": "crds-1-13-0",
+            "url": "https://github.com/longhorn/longhorn/blob/c3d88832bd8cec4f38dec65e79436984871dc313/deploy/longhorn.yaml",
+            "revision": "c3d88832bd8cec4f38dec65e79436984871dc313",
+            "contentDigest": "sha256:d0f99488e7b2789312d45b0127ce7388df71a971e6fca2085e88635303cc0a1f",
+            "startLine": 1,
+            "endLine": 6705
           }
         ]
       }
