@@ -151,6 +151,7 @@ func TestBaselineFiguresIgnoreAddedData(t *testing.T) {
 		if figures(mustFilter(t, moved, full)) == figures(earlier) {
 			t.Fatalf("the current list does not see rule %s", id)
 		}
+		t.Logf("rule %s: unfiltered %+v -> %+v; filtered %+v both ways", id, figures(earlier), figures(moved), figures(again))
 		return
 	}
 	t.Fatal("no shipped rule moves the unfiltered figures; the model of added data proves nothing")
