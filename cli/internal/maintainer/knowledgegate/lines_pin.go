@@ -36,6 +36,8 @@ var pinRepoURLRE = regexp.MustCompile(`^https://github\.com/([A-Za-z0-9][A-Za-z0
 //     same component, priority and scheme;
 //   - no date (the file's capture and evaluation dates, each project's
 //     effective capture date) moves back or passes the gate's date;
+//   - the file's capture date changes only to the capture date of a project that
+//     moved, and the evaluation date changes only when a project moved;
 //   - a project whose capture date stays keeps its lines and releases;
 //   - a project whose capture date moves later is exactly the base entry united
 //     with what its repository's tags hold now: nothing invented, nothing
@@ -104,7 +106,17 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now t
 			return fmt.Errorf("%s: its lines or releases changed without a later capture date", logSafe(slug))
 		}
 	}
+	// The file's dates are published and set the evaluation clock, so they move
+	// only with a tag listing the gate reads.
+	if is.CapturedOn != was.CapturedOn && !slices.ContainsFunc(moved, func(slug string) bool {
+		return cmp.Or(is.Projects[slug].CapturedOn, is.CapturedOn) == is.CapturedOn
+	}) {
+		return errors.New("the snapshot's capturedOn moves to a date no project was read on")
+	}
 	if len(moved) == 0 {
+		if cmp.Or(was.PinnedOn, was.CapturedOn) != cmp.Or(is.PinnedOn, is.CapturedOn) {
+			return errors.New("the evaluation date of the snapshot moves with no project read")
+		}
 		return nil
 	}
 	if src == nil {
