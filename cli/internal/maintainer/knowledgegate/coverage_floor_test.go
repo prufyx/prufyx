@@ -3,6 +3,7 @@
 package knowledgegate
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -301,7 +302,7 @@ func TestCoverageFloorShippedData(t *testing.T) {
 	if len(DefaultLayout().GeneratedBlocks) == 0 {
 		t.Fatal("the shipped layout has no generated blocks, so the floor would be skipped")
 	}
-	if err := coverageFloor(tree, tree, defaultTablePath); err != nil {
+	if err := coverageFloor(tree, tree, defaultTablePath, nil, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	report, _, _, err := coverageReportOf(tree, defaultTablePath)
@@ -541,8 +542,8 @@ func decidedPairs(t *testing.T, tr Tree) int {
 //
 // The bound that keeps this honest is the gate's clock: an attestation dated
 // after it is refused, so no attestation makes itself current. The pinned
-// snapshot stays byte-identical between base and head, so a data change
-// cannot move the pin either.
+// snapshot changes only as a re-pin the gate reproduces, so a data change
+// cannot move the pin by hand either.
 func TestCoverageFloorAcceptsRederiveWithNewerDatesAtTheTreeClock(t *testing.T) {
 	t.Parallel()
 	base, head := shippedSlice(t), shippedSlice(t)
@@ -605,24 +606,17 @@ func TestCoverageFloorAcceptsRederiveWithNewerDatesAtTheTreeClock(t *testing.T) 
 		t.Fatal("a tree without a rule pack passed the attestation time bound")
 	}
 
-	// A data change that advances the pinned clock to restore the pairs is not
-	// a fix route any more: the pinned snapshot must stay byte-identical.
-	linesPath := filepath.Join(head.Root, filepath.FromSlash(coveragereport.PinnedLinesPath))
-	raw, err = os.ReadFile(linesPath)
-	if err != nil {
-		t.Fatal(err)
+	// A hand edit of the pinned snapshot to move the clock is refused, even in
+	// canonical form and with a date the gate's clock allows: no project is
+	// read, so the evaluation date stays.
+	pin := readPin(t, head)
+	moved := clock.Add(48 * time.Hour).Format("2006-01-02")
+	if moved <= cmp.Or(pin.PinnedOn, pin.CapturedOn) || moved > mustGateDate().Format("2006-01-02") {
+		t.Fatalf("the fixture date %s is not between the snapshot's evaluation date and the gate's date", moved)
 	}
-	var lines map[string]any
-	if err := json.Unmarshal(raw, &lines); err != nil {
-		t.Fatal(err)
-	}
-	lines["pinnedOn"] = clock.Add(48 * time.Hour).Format("2006-01-02")
-	raw, err = json.Marshal(lines)
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeFile(t, linesPath, raw)
-	if c := shippedFloorCheck(base, head); c.OK || !strings.Contains(c.Detail, "differs from the base branch") {
+	pin.PinnedOn = moved
+	writePin(t, head, pin)
+	if c := shippedFloorCheck(base, head); c.OK || !strings.Contains(c.Detail, "the evaluation date of the snapshot moves with no project read") {
 		t.Fatalf("a data change of the pinned snapshot is not refused: %+v", c)
 	}
 }

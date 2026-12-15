@@ -210,9 +210,40 @@ scheme `calver-edge` is read with that scheme and gets `"scheme": "calver-edge"`
 (`stable-2.X.Y`, `version-2.X.Y`) and `cloud-custodian` (`0.9.N[.M]` to line
 `9.N`).
 
+### Re-pinning the snapshot
+
+The pinned snapshot is
+`cli/internal/maintainer/coveragereport/data/lines-pinned.json`; a re-pin
+overwrites it and git holds the history. A change of it needs no approval. The
+merge gate, built from the base branch, passes it only when it can reproduce it:
+
+- the file is in canonical form and holds the same projects, each with the same
+  `component`, `priority` and `scheme`;
+- `capturedOn`, the evaluation date and every project's effective capture date
+  never move back and are never after the gate's date;
+- `capturedOn` changes only to the capture date of a project that moved, and the
+  evaluation date changes only when a project moved;
+- a project whose capture date stays keeps its `lines` and `releases`;
+- a project whose capture date moves later equals the base entry united with
+  what the gate reads from its repository's tags at that moment. A release
+  deleted upstream therefore stays, and a release published after the capture
+  fails that run until the tags are captured again;
+- the repository is the `repositoryURL` of the base branch's landscape
+  projects. A project that does not resolve to one GitHub repository there
+  keeps its entry and capture date;
+- a listing that shares no release line with the entry, a read error or a
+  missing source refuses the change.
+
+The gate reads one tag listing for each project that moved. Each listing has
+its own time limit, but there is no cap on the number of listings and no overall
+deadline for them: only the timeout of the CI job bounds the whole run.
+
+The coverage floor and the README block are then computed from the new
+snapshot. Adding a project still goes through the additions file.
+
 ### Additions: projects appended to the snapshot
 
-The pinned snapshot is not edited. Projects that are not in it are appended in
+A re-pin never adds a project. Projects that are not in the snapshot are appended in
 a second, append-only file, `--additions FILE` (schema
 `prufyx.io/coverage-lines-additions/v1`, in the repository
 `cli/internal/maintainer/coveragereport/testdata/lines-additions.json`, a path
@@ -292,7 +323,8 @@ The community catalogue stays a separate line and is not merged into the table
 projects' numbers.
 
 **What the gate holds.** On every change the knowledge gate (a) requires the
-pinned snapshot to be byte-identical to the base branch's, (b) regenerates
+pinned snapshot to be byte-identical to the base branch's or a re-pin it
+reproduces (see *Re-pinning the snapshot*), (b) regenerates
 and validates every entry of the additions file against its committed tag file
 with the repository's own offline tag reader, and (c) refuses a change that
 removes or renames the additions file or an added project, or changes an
