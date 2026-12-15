@@ -62,7 +62,7 @@ func TestToSideOnlyStableSpanIsATargetSeriesCandidate(t *testing.T) {
 func TestTargetOnlyWithAnotherReasonStaysInReview(t *testing.T) {
 	f := newFixture(t, standard())
 	clone := f.bare()
-	when := []any{map[string]any{"side": "current", "component": testComponent, "factId": "component.demo.mode", "boolValue": true}}
+	when := []any{map[string]any{"side": "proposed", "component": testComponent, "factId": "component.demo.mode", "boolValue": true}}
 	t.Run("appliesWhen", func(t *testing.T) {
 		r := targetOnly(f)
 		r["appliesWhen"] = when

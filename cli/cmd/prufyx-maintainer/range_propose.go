@@ -11,6 +11,7 @@ import (
 	"os"
 	"runtime/debug"
 
+	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/rangepropose"
 )
 
@@ -67,6 +68,14 @@ func runRangePropose(args []string, stdout io.Writer) error {
 	}
 	_, err = fmt.Fprint(stdout, rangepropose.Summary(report))
 	return err
+}
+
+// loadLineNeutral reads the reviewed line-neutral table (stub).
+var loadLineNeutral = cncfcheck.LineNeutralFacts
+
+// lineNeutralOptions is the declaration handed to the proposer (stub).
+func lineNeutralOptions() (map[rangepropose.FactKey]bool, error) {
+	return nil, nil
 }
 
 // toolRevision is the commit this binary was built from, when the build

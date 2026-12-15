@@ -81,6 +81,7 @@ func TestGatePathsDefaultList(t *testing.T) {
 		"cli/internal/cncfcheck/data/cncf-subprojects.json", "cli/internal/cncfcheck/subprojects.go",
 		"cli/internal/cncfcheck/subprojects_test.go", "cli/cmd/prufyx-maintainer/subprojects_test.go",
 		"cli/cmd/prufyx-maintainer/subprojects.go", "cli/internal/maintainer/knowledgepacket/classify.go",
+		"cli/internal/cncfcheck/line_neutral.go",
 		"scripts/readme-coverage.sh", "scripts/publish-verify.sh", "scripts/action/run.sh", "scripts/brand-new.sh",
 	} {
 		if !l.gatePath(p) {
@@ -88,10 +89,34 @@ func TestGatePathsDefaultList(t *testing.T) {
 		}
 	}
 	for _, p := range []string{"README.md", "cli/knowledge/approvals/cncf/x.json", ".github/ISSUE_TEMPLATE/a.md", ".github/workflowsx", "scriptsx/a.sh", "cli/gomod", "docs/action.md", "cli/internal/maintainer/releasenotesx/a.go", "cli/internal/maintainer/coveragereport.go",
-		"cli/internal/cncfcheck/data/landscape-projects.json", "cli/internal/cncfcheck/data/cncf-subprojects.json.bak"} {
+		"cli/internal/cncfcheck/data/landscape-projects.json", "cli/internal/cncfcheck/data/cncf-subprojects.json.bak",
+		"cli/internal/cncfcheck/line_neutral.go.bak", "cli/internal/cncfcheck/line_neutral.json", "cli/internal/cncfcheck/data/line_neutral.go"} {
 		if l.gatePath(p) {
 			t.Errorf("%s is a gate path", p)
 		}
+	}
+}
+
+// The line-neutral table is Go code under an owner gate path. It is never
+// data-only JSON, the one kind of file a bot approval may cover, so a change
+// to it needs the owner approval of the exact bytes.
+func TestLineNeutralTableIsAnOwnerGatePathNotBotData(t *testing.T) {
+	t.Parallel()
+	const table = "cli/internal/cncfcheck/line_neutral.go"
+	if !DefaultLayout().gatePath(table) {
+		t.Fatalf("%s is not a gate path", table)
+	}
+	if filepath.Ext(table) != ".go" || strings.HasSuffix(table, ".json") {
+		t.Fatalf("%s is not Go code", table)
+	}
+	n := 0
+	for _, p := range defaultGatePaths() {
+		if p == table {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%s is listed %d times", table, n)
 	}
 }
 
@@ -172,6 +197,7 @@ func TestGatePathsNeedOwnerApproval(t *testing.T) {
 		"action.yml", "scripts/readme-coverage.sh", "scripts/not-listed-before.sh", "cli/vendor/modules.txt",
 		"cli/internal/cncfcheck/data/cncf-subprojects.json", "cli/cmd/prufyx-maintainer/subprojects.go",
 		"cli/internal/cncfcheck/subprojects.go", "cli/internal/cncfcheck/subprojects_test.go",
+		"cli/internal/cncfcheck/line_neutral.go",
 	} {
 		t.Run(file, func(t *testing.T) {
 			f := newGatePathFixture(t, file)

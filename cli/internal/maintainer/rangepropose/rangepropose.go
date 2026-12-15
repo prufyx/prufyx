@@ -111,6 +111,17 @@ type refusal struct{ code, detail string }
 func (r *refusal) Error() string       { return r.code + ": " + r.detail }
 func refuse(code, detail string) error { return &refusal{code, detail} }
 
+// FactKey names one bundle fact. It is a struct, never a joined string, so a
+// component that holds a slash cannot collide with a fact id.
+type FactKey struct {
+	Component string `json:"component"`
+	FactID    string `json:"factId"`
+}
+
+// FlagConditionalLineNeutral marks a proposal that relied on the line-neutral
+// declaration to pass a conditional rule.
+const FlagConditionalLineNeutral = "conditional-line-neutral"
+
 // Options are the inputs of one run.
 type Options struct {
 	RulesRepo    string
@@ -118,10 +129,11 @@ type Options struct {
 	Config       Config
 	Gaps         []string
 	ToolRevision string
-	// LineNeutralFacts names the bundle facts (component + "/" + fact id)
-	// declared line-neutral by a reviewed declaration. Empty: no fact is, so
-	// every conditional rule stays in review.
-	LineNeutralFacts map[string]bool
+	// LineNeutralFacts names the bundle facts declared line-neutral by the
+	// reviewed table. It is the library input for tests: the command fills it
+	// from the reviewed table only. Empty: no fact is, so every conditional
+	// rule stays in review.
+	LineNeutralFacts map[FactKey]bool
 	// CloneDir, when set, lets the tool fill in the entry of a project the
 	// projects file does not name (see deriveProjects). Offline: it only reads
 	// clones that are already there.
@@ -133,6 +145,10 @@ type Binding struct {
 	RulesCommit     string `json:"rulesCommit"`
 	RulesFileDigest string `json:"rulesFileDigest"`
 	ToolRevision    string `json:"toolRevision"`
+	// LineNeutralDigest binds the declaration the run was given. Left out when
+	// the declaration is empty, so such a run is byte-identical to one made
+	// before the declaration existed.
+	LineNeutralDigest string `json:"lineNeutralDigest,omitempty"`
 }
 
 // Report is the result of one run.
@@ -238,6 +254,9 @@ type Proposal struct {
 	Flags           []string       `json:"flags"`
 	Candidate       CandidateRange `json:"candidateRange"`
 	BasisNote       string         `json:"basisNote,omitempty"`
+	// LineNeutralRelied lists the facts the proposal relied on, when it passed a
+	// conditional rule through the declaration.
+	LineNeutralRelied []FactKey `json:"lineNeutralFactsRelied,omitempty"`
 	Evaluated
 }
 
@@ -393,7 +412,7 @@ type side struct {
 
 // evaluate returns exactly one of a proposal, a review, a target-series
 // candidate or an error.
-func evaluate(ctx context.Context, config Config, neutral map[string]bool, repos map[string]openedRepo, r packRule) (*Proposal, *Review, *TargetSeries, error) {
+func evaluate(ctx context.Context, config Config, neutral map[FactKey]bool, repos map[string]openedRepo, r packRule) (*Proposal, *Review, *TargetSeries, error) {
 	subject := r.shape.Subject
 	if len(r.shape.Crossing) != 0 || len(subject.Chart) != 0 {
 		return nil, nil, nil, refuse(CodeUnsupportedShape, "chart and crossing rules are not supported")
@@ -612,7 +631,7 @@ func evaluate(ctx context.Context, config Config, neutral map[string]bool, repos
 // ineligible is the closed eligibility check. Only the two operators below can
 // be proposed, and only without applicability conditions: the tool evaluates
 // neither another operator nor appliesWhen, so such a rule goes to review.
-func ineligible(shape ruleShape, neutral map[string]bool) []Reason {
+func ineligible(shape ruleShape, neutral map[FactKey]bool) []Reason {
 	var reasons []Reason
 	switch shape.Operator {
 	case "forbid_predicate_value", constraintengine.OperatorForbidSetMember:
@@ -641,7 +660,7 @@ func ineligible(shape ruleShape, neutral map[string]bool) []Reason {
 // component and factId are both non-empty strings and whose fact is declared
 // line-neutral. Anything else (a missing member, another type, an undeclared
 // fact) is false, so the rule stays in review. The conditions are never edited.
-func allLineNeutral(list []json.RawMessage, neutral map[string]bool) bool {
+func allLineNeutral(list []json.RawMessage, neutral map[FactKey]bool) bool {
 	if len(neutral) == 0 {
 		return false
 	}
@@ -653,7 +672,7 @@ func allLineNeutral(list []json.RawMessage, neutral map[string]bool) bool {
 		if err := json.Unmarshal(item, &c); err != nil || c.Component == nil || c.FactID == nil || *c.Component == "" || *c.FactID == "" {
 			return false
 		}
-		if !neutral[*c.Component+"/"+*c.FactID] {
+		if !neutral[FactKey{*c.Component, *c.FactID}] {
 			return false
 		}
 	}
@@ -720,3 +739,6 @@ func observe(ctx context.Context, repo *repository, t releaseTag, s source, path
 	}
 	return seen, nil
 }
+
+// neutralDigest binds the declaration into the output (stub).
+func neutralDigest(neutral map[FactKey]bool) string { return "" }
