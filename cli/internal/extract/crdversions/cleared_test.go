@@ -93,3 +93,41 @@ func TestClearedTreeIsNotAnUnlistedLoss(t *testing.T) {
 		refused(t, run(t, from, to), open)
 	})
 }
+
+// A file of a cleared tree that is not read as definitions is not compared
+// byte for byte either: the tree is proven not installed at every tag, so
+// its bytes say nothing about the upgrade. The same change under a reviewed
+// exclusion outside every tree is still refused.
+func TestClearedTreeIsNotComparedByteForByte(t *testing.T) {
+	const (
+		root    = "pkg/x/testdata"
+		earlier = "resources:\n- https://example.com/r/x?ref=v1\n"
+		later   = "resources:\n- https://example.com/r/y?ref=v2\n"
+	)
+	// changed runs a pair whose only difference is the kustomization at path:
+	// a remote source of another repository, different at the two releases.
+	changed := func(t *testing.T, tg Target, path string) PairProof {
+		t.Helper()
+		from := map[string]string{"deploy/crds/a.yaml": crd("Alpha", "v1"), path: earlier}
+		to := map[string]string{"deploy/crds/a.yaml": crd("Alpha", "v1"), path: later}
+		_, proof, _ := treeRun{tg: tg, derive: true}.run(t, from, to)
+		return proof
+	}
+	t.Run("cleared tree", func(t *testing.T) {
+		proof := changed(t, treeTarget(true), root+"/kustomization.yaml")
+		if !attestable(proof) || !proof.From.Scan.Clean() || !proof.To.Scan.Clean() {
+			t.Fatalf("not attested: %+v", proof.Completeness)
+		}
+		if v := verdictOf(proof, root); v == nil || v.Verdict != TreeCleared {
+			t.Fatalf("verdict %+v", v)
+		}
+	})
+	t.Run("reviewed exclusion outside every tree", func(t *testing.T) {
+		tg := treeTarget(true)
+		tg.Exclude = []Exclusion{{Path: "pkg/fixtures/", Reason: "r", Evidence: "e"}}
+		proof := changed(t, tg, "pkg/fixtures/kustomization.yaml")
+		if attestable(proof) || proof.Completeness == nil || !strings.Contains(strings.Join(proof.Completeness.Reasons, "\n"), "v1.1.0: pkg/fixtures/kustomization.yaml, excluded with content that is not read as definitions, is not as it was at v1.0.0") {
+			t.Fatalf("attested, or without the sealed loss: %+v", proof.Completeness)
+		}
+	})
+}
