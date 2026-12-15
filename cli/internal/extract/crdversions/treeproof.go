@@ -52,13 +52,13 @@ import (
 // every tag of both lines scans clean, so the tree is proven at every tag
 // of both lines. A file whose tree is cleared is recorded as excluded or
 // excluded-unread with the location "derived: <class> <root>/" and its
-// digest, in the same way as a file under a reviewed exclusion, and the
-// proof (verdict, referrers, digest of what was checked) is in
-// ScanRecord.TreeVerdicts. What a file of a cleared tree carried is left
-// out of the comparison of the files outside the listed paths at that
-// release (unlisted.go). Nothing is written to a target file: the claim
-// is derived from the pinned bytes by the extractor and is re-derived,
-// byte for byte, wherever the extractor runs again.
+// digest, and the proof (verdict, referrers, digest of what was checked)
+// is in ScanRecord.TreeVerdicts. Unlike a file under a reviewed exclusion,
+// it is not compared between releases: neither the definitions it carried
+// nor its bytes is asked of a later release (unlisted.go). Nothing is
+// written to a target file: the claim is derived from the pinned bytes by
+// the extractor and is re-derived, byte for byte, wherever the extractor
+// runs again.
 //
 // It runs only when the pipeline asks for it (WithDerivedTrees) and the
 // target attests (never in an onboarding batch dry run), and never on an

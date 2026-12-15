@@ -53,7 +53,8 @@ func sameHidden(a, b sealedFile) bool {
 // same path as every earlier release read that had it, unless both releases
 // prove the file hides the same class, reason and external references (and no
 // definition), in which case the change is accepted and returned with both
-// digests.
+// digests; a file of a cleared tree is not sealed (sealExcluded), so it is
+// not asked.
 func hiddenLosses(from, to []*tagState) ([]string, []ExcludedChange) {
 	var out []string
 	named := map[string]bool{}

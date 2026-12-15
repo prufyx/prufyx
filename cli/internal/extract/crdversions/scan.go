@@ -262,9 +262,11 @@ type ScanRecord struct {
 	carried map[string][]CRD
 	// nested are the files, outside reviewed exclusions and cleared trees,
 	// that hold a definition beside the ones read from them; sealed maps each
-	// excluded path with content that is not read as definitions to the
-	// identity of its bytes and, when its hidden surface is bounded, to what
-	// made the scan seal it. Both are for unlisted.go and not serialised.
+	// excluded path outside a cleared tree with content that is not read as
+	// definitions to the identity of its bytes and, when its hidden surface
+	// is bounded, to what made the scan seal it (a file of a cleared tree is
+	// not compared between releases). Both are for unlisted.go and not
+	// serialised.
 	nested []string
 	sealed map[string]sealedFile
 }
@@ -981,9 +983,12 @@ func (s *ScanRecord) sealFile(p string, sf sealedFile) {
 	s.sealed[p] = sf
 }
 
-// sealExcluded seals every finding that exclusion or a cleared tree keeps
-// from blocking and whose definitions are not all carried, and moves the
-// nested files among the excluded ones from nested to sealed.
+// sealExcluded seals every finding that a reviewed exclusion keeps from
+// blocking and whose definitions are not all carried, and takes the nested
+// files among the excluded ones out of nested (sealed under a reviewed
+// exclusion). A file of a cleared tree, a finding at the derived location,
+// is neither: the tree is proven not installed at every tag, so the bytes
+// of its files say nothing about an upgrade (unlisted.go).
 func (s *ScanRecord) sealExcluded() {
 	excluded := map[string]bool{}
 	for _, f := range s.Findings {
@@ -991,7 +996,7 @@ func (s *ScanRecord) sealExcluded() {
 			continue
 		}
 		excluded[f.Path] = true
-		if f.Class == ClassExcluded && f.tracked {
+		if (f.Class == ClassExcluded && f.tracked) || strings.HasPrefix(f.Location, derivedPrefix) {
 			continue
 		}
 		id := f.SHA256
