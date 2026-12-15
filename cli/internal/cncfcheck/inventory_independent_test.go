@@ -132,7 +132,7 @@ func movedInventory(t *testing.T) (Catalogue, rawInventory, Catalogue) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.landscape.Projects = append(append([]projectIdentity(nil), b.landscape.Projects...),projectIdentity{Slug: "zz-synthetic-moved", Name: "Moved", CNCFStage: "sandbox"})
+	b.landscape.Projects = append(append([]projectIdentity(nil), b.landscape.Projects...), projectIdentity{Slug: "zz-synthetic-moved", Name: "Moved", CNCFStage: "sandbox"})
 	var extra Entry
 	for _, e := range b.pack.Entries {
 		if e.Project == "dragonfly" && !EntryWithdrawn(e) {
