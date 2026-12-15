@@ -155,8 +155,11 @@ func TestRenderNeedsCounts(t *testing.T) {
 
 func TestDiffCounts(t *testing.T) {
 	d := DiffCounts(fixtureCounts(t, "counts-prev.json"), fixtureCounts(t, "counts-cur.json"))
-	if got := strings.Join(d.Added, ","); got != "newone,zcomm (community)" {
+	if got := strings.Join(d.Added, ","); got != "newone" {
 		t.Errorf("added = %s", got)
+	}
+	if got := strings.Join(d.AddedUndecided, ","); got != "zcomm (community)" {
+		t.Errorf("added without a decided pair = %s", got)
 	}
 	if got := strings.Join(d.Removed, ","); got != "gone" {
 		t.Errorf("removed = %s", got)
@@ -216,6 +219,55 @@ func TestCountsDiffGolden(t *testing.T) {
 	}
 	if strings.Contains(b.String(), "n/a") || strings.Contains(b.String(), "4"+"35") {
 		t.Error("forbidden text in the block")
+	}
+}
+
+// An added project with no decided pair is named only as a release list, never
+// among the decided ones.
+func TestCountsDiffSplitsAddedByDecidedPairs(t *testing.T) {
+	const (
+		plain     = "Projects added ("
+		withDec   = "Projects added with at least one decided upgrade ("
+		undecided = "Projects added to the release-line snapshot: release list known, no decided upgrade, not tested coverage ("
+	)
+	row := func(name string, statuses ...string) coveragereport.Project {
+		p := coveragereport.Project{Project: name, Pairs: []coveragereport.Pair{}}
+		for _, s := range statuses {
+			p.Pairs = append(p.Pairs, coveragereport.Pair{From: "1.0", To: "1.1", Status: s})
+		}
+		return p
+	}
+	render := func(added ...coveragereport.Project) string {
+		cur := &Counts{}
+		cur.Report.Projects = added
+		var b strings.Builder
+		renderCountsDiff(&b, &Counts{}, cur, PreviousPin{Tag: "v1"})
+		return b.String()
+	}
+	for _, tc := range []struct {
+		name  string
+		added []coveragereport.Project
+		want  []string
+		not   []string
+	}{
+		{"one of each", []coveragereport.Project{row("dec", coveragereport.StatusB), row("listed", coveragereport.StatusG)},
+			[]string{withDec + "1): `dec`\n", undecided + "1): `listed`\n"}, []string{plain}},
+		{"spot rules and no pair are not decided", []coveragereport.Project{row("spot", coveragereport.StatusS), row("oneline")},
+			[]string{withDec + "0): none\n", undecided + "2): `oneline`, `spot`\n"}, []string{plain}},
+		{"all decided", []coveragereport.Project{row("dec", coveragereport.StatusA)},
+			[]string{plain + "1): `dec`\n"}, []string{withDec, undecided}},
+	} {
+		got := render(tc.added...)
+		for _, want := range tc.want {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s: lacks %q:\n%s", tc.name, want, got)
+			}
+		}
+		for _, not := range tc.not {
+			if strings.Contains(got, not) {
+				t.Errorf("%s: has %q:\n%s", tc.name, not, got)
+			}
+		}
 	}
 }
 
