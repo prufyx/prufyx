@@ -117,6 +117,14 @@ class ValidateFeed(unittest.TestCase):
         for state in ("parked", "refused"):
             self.assertEqual(list(S.REASONS[state]), sorted(S.REASONS[state]))
 
+    def test_invite_repo_mismatch_and_needs_reserved_record(self):
+        self.assertIn("invite-repo-mismatch", S.REASONS["parked"])
+        self.assertIn("needs-reserved-record", S.REASONS["held"])
+        self.assertEqual(list(S.REASONS["held"]), sorted(S.REASONS["held"]))
+        got = self.ok(feed([item(40, 400, 4000, "parked", "invite-repo-mismatch"),
+                            item(41, 410, 4100, "held", "needs-reserved-record")]))
+        self.assertEqual([i["reason"] for i in got], ["invite-repo-mismatch", "needs-reserved-record"])
+
     def test_bad_schema(self):
         base = [item(3, 30, 300)]
         self.bad(feed(base, schema="prufyx.io/other"))
