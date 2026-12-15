@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/prufyx/prufyx/cli/internal/extract"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
 )
 
@@ -128,6 +129,20 @@ func TestLinesPinWhatIsNotLate(t *testing.T) {
 			}
 		})
 	}
+}
+
+// failingTags fails the read of one repository and reads the others.
+type failingTags struct {
+	*pinTags
+	at  string
+	err error
+}
+
+func (f *failingTags) Tags(repo extract.RepoRef) ([]extract.Tag, error) {
+	if repo.Key == f.at {
+		return nil, f.err
+	}
+	return f.pinTags.Tags(repo)
 }
 
 // A read error after a late project keeps both, and stays recognisable.
