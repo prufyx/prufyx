@@ -931,6 +931,20 @@ release of the later one, and a pair is not attestable when:
   accepted change is recorded under `completeness.excludedChanges` with its
   path, both tags and both SHA-256 digests.
 
+A file under a tree that the proof cleared at a release is left out of the two
+comparisons above at that release, whatever it carried and whatever its bytes:
+nothing installs the tree, so a definition that only a test or example tree held
+was never an install surface, and its later absence, like a later change of a
+file of the tree that is not read as definitions, says nothing about the
+upgrade. Each release decides by its own verdict: a tree that is `unknown`, or
+that nothing nominated, is compared as before, and the listed paths are compared
+as before in every case. An external source (a Helm chart dependency or a
+remote kustomize resource) named by a file inside a proven tree is a class the
+proof accepts, so it no longer keeps the tree blocking: the finding is rewritten
+to `excluded` at the derived location like the tree's other files and, like
+them, its bytes are not compared between releases. A file with other bytes under
+a reviewed exclusion outside every tree is still a loss of excluded content.
+
 These refusals only withhold an attestation; they change no rule. At most 16
 are named for each of these accounts, then a count of the rest.
 
