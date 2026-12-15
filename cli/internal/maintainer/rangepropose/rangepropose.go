@@ -309,7 +309,7 @@ func Run(ctx context.Context, o Options) (Report, error) {
 		return Report{}, err
 	}
 	report := Report{
-		Binding:   Binding{RulesCommit: o.RulesCommit, RulesFileDigest: digest(raw), ToolRevision: o.ToolRevision,
+		Binding: Binding{RulesCommit: o.RulesCommit, RulesFileDigest: digest(raw), ToolRevision: o.ToolRevision,
 			LineNeutralDigest: neutralDigest(o.LineNeutralFacts)},
 		Proposals: []Proposal{}, NeedsReview: []Review{}, Refused: []Refused{}, TargetSeries: []TargetSeries{},
 	}

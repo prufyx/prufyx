@@ -4,13 +4,14 @@ package rangepropose
 
 import (
 	"bytes"
+	"context"
 	"slices"
 	"strings"
 	"testing"
 )
 
 var (
-	ownKey   = FactKey{testComponent, testFact}
+	ownKey    = FactKey{testComponent, testFact}
 	modeFact  = FactKey{testComponent, "component.demo.mode"}
 	otherFact = FactKey{testComponent, "component.demo.other"}
 	setFact   = FactKey{testComponent, "component.demo.set"}
@@ -88,20 +89,28 @@ func TestLineNeutralConditions(t *testing.T) {
 	}
 }
 
-// Null, an object, a string or a number is never an empty list of conditions,
-// whatever the declaration holds.
+// Null is never an empty list of conditions, whatever the declaration holds.
+// Any other non-array value is refused earlier still: the pack reader rejects
+// the rule, so the run fails and nothing is proposed.
 func TestLineNeutralNonArrayAppliesWhenStaysInReview(t *testing.T) {
 	f := newFixture(t, standard())
 	clone := f.bare()
+	r := standardRule(f)
+	r["appliesWhen"] = nil
+	o := options(t, clone, r)
+	o.LineNeutralFacts = neutral(modeFact, ownKey, otherFact)
+	wantReview(t, run(t, o), ReasonAppliesWhen)
 	for name, when := range map[string]any{
-		"null": nil, "object": map[string]any{"component": testComponent}, "string": "x", "number": 5, "true": true,
+		"object": map[string]any{"component": testComponent}, "string": "x", "number": 5, "true": true,
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := standardRule(f)
 			r["appliesWhen"] = when
 			o := options(t, clone, r)
 			o.LineNeutralFacts = neutral(modeFact, ownKey, otherFact)
-			wantReview(t, run(t, o), ReasonAppliesWhen)
+			if rep, err := Run(context.Background(), o); err == nil {
+				t.Fatalf("the run went on: %s", marshal(t, rep))
+			}
 		})
 	}
 }

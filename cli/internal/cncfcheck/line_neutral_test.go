@@ -18,9 +18,9 @@ const (
 // among them: its meaning is not shown to hold on every tag of a line.
 func TestLineNeutralFirstEntries(t *testing.T) {
 	want := map[LineNeutralKey]LineNeutralClass{
-		{falcoComponent, "component.falco.distribution"}:                  ClassDeclaredIdentity,
-		{falcoComponent, "component.falco.execution_surface"}:             ClassDeclaredIdentity,
-		{jaegerComponent, "component.jaeger.non_memory_storage_required"}: ClassDeclaredIntent,
+		{falcoComponent, "component.falco.distribution"}:                   ClassDeclaredIdentity,
+		{falcoComponent, "component.falco.execution_surface"}:              ClassDeclaredIdentity,
+		{jaegerComponent, "component.jaeger.non_memory_storage_required"}:  ClassDeclaredIntent,
 		{jaegerComponent, "component.jaeger.official_jaeger_distribution"}: ClassDeclaredIdentity,
 	}
 	facts, err := LineNeutralFacts()
