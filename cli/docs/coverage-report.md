@@ -230,11 +230,23 @@ merge gate, built from the base branch, passes it only when it can reproduce it:
   what the gate reads from its repository's tags at that moment. A release
   deleted upstream therefore stays, and a release published after the capture
   fails that run until the tags are captured again;
-- the repository is the `repositoryURL` of the base branch's landscape
-  projects. A project that does not resolve to one GitHub repository there
-  keeps its entry and capture date;
+- the repository is the row of the base branch's repository authority file
+  (see *Repository authority*), else the `repositoryURL` of the base branch's
+  landscape projects; the head's copies of both are never used. A project that
+  does not resolve to one GitHub repository keeps its entry and capture date;
+- an entry may carry `repository` (`owner/repo`, lower case): the repository its
+  release list was read from. A read binds it. A bound entry is read from that
+  repository only: if the base branch now names another one the change is
+  refused (`repository changed`) and nothing is re-read silently, and the
+  binding may not be dropped. An entry that is not bound (every entry before
+  the member existed) is bound at its first read, which the producer always
+  does; when the base names its repository by an authority row the entry must
+  carry it. A project whose capture date stays keeps its entry, `repository`
+  included;
 - a project the base snapshot does not hold may be added only when the base
-  branch's landscape projects list its slug once, with one GitHub repository,
+  branch's landscape projects list its slug once, with one GitHub repository
+  (an authority row alone admits no project; it only decides which repository
+  is read),
   and it is not in the additions file. Its entry must be exactly what the gate
   reads from that repository's tags: at least one line, no `priority`, no
   `component`, the reader's own `scheme`, and a capture date not before the
@@ -291,6 +303,51 @@ below the floor for any reason holding does not repair (an attestation that
 expires at the new clock, for example) the command fails and writes nothing.
 The command therefore needs the tree's rule packs, targets, custom-resource
 table, inventory and baseline.
+
+The command writes `repository` on every project it reads (refreshed or added).
+A pinned project whose bound repository differs from the one the tree names now
+is kept and printed (`repository changed`); a project that only an authority
+row names, and the landscape does not, is not added.
+
+### Repository authority
+
+`cli/internal/maintainer/coveragereport/data/repository-authority.json` names,
+for a project, the one GitHub repository its release list is read from, ahead of
+the landscape row. The gate reads it from the base branch only. It is optional
+(absent: the landscape alone, as before); a present file that is not valid
+refuses every re-pin that reads tags, and a change that brings an invalid file
+is refused.
+
+```json
+{
+  "schema": "prufyx.io/repository-authority/v1",
+  "rows": [
+    {
+      "slug": "example",
+      "repositoryURL": "https://github.com/owner/repo",
+      "source": "factory-import-catalogue",
+      "sourceDigest": "sha256:<64 hex>"
+    }
+  ]
+}
+```
+
+The bytes are canonical (two-space indent, trailing newline, no other member).
+Rows are in ascending slug order, so a slug has one row. `repositoryURL` is one
+plain GitHub repository (no organisation URL, no other host, no `.git`, no path).
+`source` is a lower-case token and `sourceDigest` the digest of the record the
+row was taken from; both are provenance only, the gate does not fetch them.
+
+The file is a gate file: a change of any row needs the owner's `gatePaths`
+approval, and no approval-bot kind covers it. A bound repository is replaced in
+two changes. First the authority row (owner-approved); the base then names
+another repository than the entry is bound to, and nothing refreshes that
+project. Then a re-pin whose entry for the project carries the new `repository`
+(the one the base row names; a landscape row or a row only in the head
+authorises nothing), a later capture date and exactly what the gate reads from
+the new repository's tags: no union with the old entry, so lines that only the
+old repository had are gone. The coverage floor still refuses a replacement that
+lowers decided pairs. Removing a whole project stays refused.
 
 ### Additions: projects appended to the snapshot
 

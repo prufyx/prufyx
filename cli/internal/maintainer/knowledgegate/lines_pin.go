@@ -195,8 +195,14 @@ func onlyLags(base, want, entry coveragereport.ProjectLines) bool {
 //     hold now, with at least one line, no priority and no component. Its
 //     capture date is not before the base snapshot's.
 //
-// The repository is the one the BASE landscape names; a project the base does
-// not resolve to one repository can neither move nor be added. That an added
+// The repository is the one the BASE names: its repository authority row, else
+// its landscape row (pinRepositories); a project the base does not resolve to
+// one repository can neither move nor be added. A project whose entry carries a
+// repository (the member the first read binds) is read from that repository
+// only: the base must still name it ("repository changed" otherwise), and the
+// one way to another is a replacement from a base authority row, whose entry is
+// the fresh reading of the new repository with nothing united (judgeBinding).
+// The head's own landscape and authority files are never used. That an added
 // project is not also an addition is held by CheckDisjoint in linesIntegrity.
 // Every missing input and every read error refuses. Every project is read
 // before the run is refused, so a linesRefusal names all late projects at
@@ -273,6 +279,10 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now t
 		if !sameReleaseLines(bp, hp) {
 			return fmt.Errorf("%s: its lines or releases changed without a later capture date", logSafe(slug))
 		}
+		// A binding is made, and a bound repository replaced, only with a read.
+		if bp.Repository != hp.Repository {
+			return fmt.Errorf("%s: its repository binding changed without a later capture date", logSafe(slug))
+		}
 	}
 	// The file's dates are published and set the evaluation clock, so they move
 	// only with a tag listing the gate reads.
@@ -292,24 +302,24 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now t
 	}
 	repos, err := pinRepositories(base)
 	if err != nil {
-		return fmt.Errorf("the base branch's landscape projects are unreadable: %w", err)
+		return fmt.Errorf("the base branch's landscape projects or repository authority are unreadable: %w", err)
 	}
-	// Every repository is resolved before the first read.
+	// Every repository is resolved, and every binding judged, before the first
+	// read.
+	replaced := map[string]bool{}
 	for _, slug := range read {
-		if _, ok := repos[slug]; ok {
-			continue
+		replace, err := judgeBinding(slug, was.Projects, is.Projects[slug], repos)
+		if err != nil {
+			return err
 		}
-		if _, ok := was.Projects[slug]; !ok {
-			return fmt.Errorf("%s: added, but the base branch names no one GitHub repository for it", logSafe(slug))
-		}
-		return fmt.Errorf("%s: the base branch names no one GitHub repository for it, so its entry and capture date must stay", logSafe(slug))
+		replaced[slug] = replace
 	}
 	var refused linesRefusal
 	for _, slug := range read {
 		bp, pinned := was.Projects[slug]
 		hp, repo := is.Projects[slug], repos[slug]
 		named := fmt.Sprintf("%s (%s)", logSafe(slug), repo.Key)
-		live, err := liveReleaseLines(src, repo, slug, bp.Priority, cmp.Or(hp.CapturedOn, is.CapturedOn))
+		live, err := liveReleaseLines(src, repo.RepoRef, slug, bp.Priority, cmp.Or(hp.CapturedOn, is.CapturedOn))
 		if err != nil {
 			err = fmt.Errorf("%s: cannot read the tags of %s: %w", logSafe(slug), repo.Key, err)
 			if len(refused.other)+len(refused.late) == 0 {
@@ -318,9 +328,23 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now t
 			refused.stopped = err
 			return &refused
 		}
-		if !pinned {
+		if !pinned || replaced[slug] {
 			// The whole entry is the reading: every member, not the lines and
-			// releases alone.
+			// releases alone. A replacement is the same: the fresh reading of the
+			// new repository, with nothing of the old entry united to it.
+			if pinned {
+				if live.Scheme != bp.Scheme {
+					refused.other = append(refused.other, fmt.Sprintf("%s: the base entry's scheme %q is not the scheme %q its tags are read with", logSafe(slug), bp.Scheme, live.Scheme))
+					continue
+				}
+				if len(live.Lines) == 0 {
+					refused.other = append(refused.other, fmt.Sprintf("%s: the tags of %s hold no release line, so they replace nothing", logSafe(slug), repo.Key))
+					continue
+				}
+				live.Component = bp.Component
+			}
+			// Every member the binding rules left as they are is not the reading's.
+			live.Repository = hp.Repository
 			same, err := sameEntry(live, hp)
 			if err != nil {
 				return fmt.Errorf("%s: cannot compare its entry: %w", logSafe(slug), err)
@@ -338,7 +362,11 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now t
 			if sameShape && onlyLags(coveragereport.ProjectLines{}, live, hp) {
 				refused.late = append(refused.late, named)
 			} else {
-				refused.other = append(refused.other, fmt.Sprintf("%s: its entry is not what the tags of %s give", logSafe(slug), repo.Key))
+				what := "its entry is not what the tags of %s give"
+				if pinned {
+					what = "a replacement is the reading of %s and nothing else: its entry is not what its tags give"
+				}
+				refused.other = append(refused.other, fmt.Sprintf("%s: "+what, logSafe(slug), repo.Key))
 			}
 			continue
 		}
@@ -383,42 +411,6 @@ func pinDate(what, was, is, today string) error {
 		return fmt.Errorf("%s %s is after the gate's date %s", what, is, today)
 	}
 	return nil
-}
-
-// pinRepositories maps a project slug to its repository, from the tree's
-// landscape projects. A slug listed more than once, or with anything but a
-// plain GitHub repository URL, is left out.
-func pinRepositories(t Tree) (map[string]extract.RepoRef, error) {
-	raw, err := t.Read(pinLandscapeProjectsPath, MaxFileBytes)
-	if err != nil {
-		return nil, err
-	}
-	var doc struct {
-		Projects []struct {
-			Slug          string `json:"slug"`
-			RepositoryURL string `json:"repositoryURL"`
-		} `json:"projects"`
-	}
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, err
-	}
-	listed := map[string]int{}
-	for _, p := range doc.Projects {
-		listed[p.Slug]++
-	}
-	out := map[string]extract.RepoRef{}
-	for _, p := range doc.Projects {
-		m := pinRepoURLRE.FindStringSubmatch(p.RepositoryURL)
-		if listed[p.Slug] != 1 || m == nil || strings.HasSuffix(m[1], ".git") {
-			continue
-		}
-		repo, err := extract.ParseRepo("github.com/" + m[1])
-		if err != nil {
-			continue
-		}
-		out[p.Slug] = repo
-	}
-	return out, nil
 }
 
 // liveReleaseLines reads a repository's tags and turns them into one project's

@@ -89,6 +89,11 @@ func defaultGatePaths() []string {
 		"cli/internal/maintainer/coveragereport/render.go",
 		"cli/internal/maintainer/coveragereport/report.go",
 		"cli/internal/maintainer/coveragereport/v2.go",
+		// The repository authority names the repository a project's release list
+		// is read from: a data file, but the trust anchor of the pinned lines.
+		// Every change of a row is owner-signed; no bot kind covers it
+		// (botGatePathsAllowList does not list it).
+		RepositoryAuthorityPath,
 		"cli/internal/maintainer/verifyprworkflow/",
 		"cli/internal/maintainer/targetdraft/classify.go",
 		"cli/cmd/prufyx-maintainer/gate.go",

@@ -43,7 +43,7 @@ type recheckListings struct {
 	tags   capturedTags
 }
 
-func readRecheckListings(newer map[string][]byte, repos map[string]extract.RepoRef) (*recheckListings, error) {
+func readRecheckListings(newer map[string][]byte, repos map[string]pinRepo) (*recheckListings, error) {
 	if len(newer) == 0 {
 		return nil, errors.New("there are no newer tag listings")
 	}
@@ -215,7 +215,11 @@ func floorOfPin(tree Tree, pin []byte) error {
 // (slug to listing) captured on capturedOn. It reads only the tree and the
 // listings. A pinned project moves to the capture date with the union of its
 // entry and its listing; a project the landscape resolves to one repository is
-// added when its listing gives at least one line. Every other project keeps its
+// added when its listing gives at least one line. The repository of a project
+// is its authority row, else its landscape row, and every project it reads is
+// bound to it (the entry's repository member); a pinned project bound to another
+// repository than the tree names now is kept, and a project only an authority
+// row names is not added. Every other project keeps its
 // entry and capture date, and a listing the gate would refuse is reported in
 // Kept. A project that would decide fewer pairs with its listing than with its
 // entry is held (Held). When no project moves or is added, the pin returned is
@@ -301,7 +305,15 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 			continue
 		}
 		bp, pinned := was.Projects[slug]
-		live, err := liveReleaseLines(capturedTags{repo.Key: tags}, repo, slug, bp.Priority, capturedOn)
+		if !pinned && !repo.landscape {
+			out.Kept[slug] = "the landscape names no one GitHub repository for it; a repository authority row alone admits no project"
+			continue
+		}
+		if pinned && bp.Repository != "" && bp.Repository != repo.short() {
+			out.Kept[slug] = fmt.Sprintf("repository changed: its entry is bound to %s, the base names %s now; a replacement is an owner-approved change of the repository authority file", bp.Repository, repo.short())
+			continue
+		}
+		live, err := liveReleaseLines(capturedTags{repo.Key: tags}, repo.RepoRef, slug, bp.Priority, capturedOn)
 		if err != nil {
 			return none, fmt.Errorf("%s: cannot read its listing: %w", slug, err)
 		}
@@ -311,7 +323,7 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 			if recheck == nil {
 				return false, nil
 			}
-			why, err := recheck.lateReason(repo, slug, bp.Priority, capturedOn, live)
+			why, err := recheck.lateReason(repo.RepoRef, slug, bp.Priority, capturedOn, live)
 			if err != nil || why == "" {
 				return false, err
 			}
@@ -362,6 +374,8 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 			return none, fmt.Errorf("%s: its listing differs from another project's listing of %s", slug, repo.Key)
 		}
 		source[repo.Key] = tags
+		// The read binds the entry to the repository it was read from.
+		entry.Repository = repo.short()
 		entry.CapturedOn = capturedOn
 		next.Projects[slug] = entry
 		if pinned {
