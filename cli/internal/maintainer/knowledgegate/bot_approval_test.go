@@ -1203,14 +1203,14 @@ func TestBotLineAttestationFloor(t *testing.T) {
 }
 
 // A bot-tier approval is an empty-subject rule approval; the gate reads the
-// change's kinds itself and refuses the four that widen what is claimed.
+// change's kinds itself and admits only the allow-listed ones for a bot key.
 func TestBotRuleKindRefusal(t *testing.T) {
 	t.Parallel()
 	l := newBotLab(t)
 	keys := l.ctxKeys(Options{BotBaseIsTip: true})
 	botRaw := l.bot.sign(t, l.rec("cncf", "r-1", gateNow.Add(-time.Hour), botA))
 	ownerRaw := l.owner.sign(t, l.rec("cncf", "r-1", gateNow.Add(-time.Hour), obOwner))
-	for _, k := range []string{KindWiden, KindRangeChange, KindBasis, KindReactivate} {
+	for _, k := range []string{KindWiden, KindRangeChange, KindBasis, KindReactivate, KindModify, KindNarrow, KindPin, KindRemediationText, "kind-added-later"} {
 		t.Run(k, func(t *testing.T) {
 			want := "a bot-tier approval may not admit a " + k + " change: only an owner approval decides it"
 			for name, raw := range map[string][]byte{"bot key": botRaw, "undecodable": []byte("{")} {
@@ -1227,7 +1227,7 @@ func TestBotRuleKindRefusal(t *testing.T) {
 		})
 	}
 	t.Run("the kinds a bot key may admit", func(t *testing.T) {
-		for _, k := range []string{KindNew, KindRenew, KindModify, KindNarrow} {
+		for _, k := range []string{KindNew, KindRenew, KindRepin, KindWithdraw, KindExpire, KindUnpin} {
 			if got := botRuleKindRefusal(botRaw, &keys, []string{k}); got != "" {
 				t.Fatalf("%s refused: %q", k, got)
 			}
@@ -1238,16 +1238,7 @@ func TestBotRuleKindRefusal(t *testing.T) {
 			base, head := trees(t)
 			id := readPack(t, base, cncfRulesPath).activeReviewed()[0]
 			editPack(t, base, cncfRulesPath, func(p *packDoc) { evidenceOf(p.find(t, id))["state"] = "withdrawn" })
-			cls, err := Classify(DefaultLayout(), base, head)
-			if err != nil {
-				t.Fatal(err)
-			}
-			lab := newBotLab(t)
-			lab.base, lab.head = base, head
-			lab.pin()
-			rec := ApprovalRecord{BaseDigest: CandidateDigest(cls.base["cncf"].Entries[id].Canonical), CandidateDigest: CandidateDigest(cls.head["cncf"].Entries[id].Canonical),
-				CandidateID: "cand-1", DecidedAt: rfc(gateNow.Add(-time.Hour)), Decision: "approve", Pack: "cncf", RuleID: id}
-			return botRuleRun{botLab: lab, id: id}, id, rec
+			return finishKindEdit(t, base, head, id)
 		}
 		t.Run("bot key", func(t *testing.T) {
 			f, id, rec := build(t)
@@ -1268,6 +1259,54 @@ func TestBotRuleKindRefusal(t *testing.T) {
 			}
 		})
 	})
+	t.Run("through the gate: an edit of rule.condition", func(t *testing.T) {
+		build := func(t *testing.T) (botRuleRun, string, ApprovalRecord) {
+			base, head := trees(t)
+			id := readPack(t, base, cncfRulesPath).activeReviewed()[0]
+			// The head is written without regenerating the derived files, so it
+			// differs from the base in rule.condition alone (any difference outside
+			// the named fields is a modify).
+			p := readPack(t, head, cncfRulesPath)
+			cond := ruleOf(p.find(t, id))["condition"].(map[string]any)
+			cond["boolValue"] = cond["boolValue"] != true
+			p.write(t, head, cncfRulesPath)
+			return finishKindEdit(t, base, head, id)
+		}
+		t.Run("bot key", func(t *testing.T) {
+			f, id, rec := build(t)
+			rec.Identity = botA
+			f.both(f.head, f.bot, rec)
+			r := f.run(t, nil)
+			requireFail(t, r, "a bot-tier approval may not admit a modify change: only an owner approval decides it")
+			if c := change(t, r, id); c.OK {
+				t.Fatalf("admitted: %+v", c)
+			}
+		})
+		t.Run("owner key (control)", func(t *testing.T) {
+			f, id, rec := build(t)
+			rec.Identity = obOwner
+			f.approve(f.head, f.owner, rec)
+			if c := change(t, f.run(t, nil), id); !c.OK || c.Proof != ProofApproval {
+				t.Fatalf("owner approval of a condition edit: %+v", c)
+			}
+		})
+	})
+}
+
+// finishKindEdit classifies base against head and prepares the approval record
+// of one rule's change.
+func finishKindEdit(t *testing.T, base, head Tree, id string) (botRuleRun, string, ApprovalRecord) {
+	t.Helper()
+	cls, err := Classify(DefaultLayout(), base, head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lab := newBotLab(t)
+	lab.base, lab.head = base, head
+	lab.pin()
+	rec := ApprovalRecord{BaseDigest: CandidateDigest(cls.base["cncf"].Entries[id].Canonical), CandidateDigest: CandidateDigest(cls.head["cncf"].Entries[id].Canonical),
+		CandidateID: "cand-1", DecidedAt: rfc(gateNow.Add(-time.Hour)), Decision: "approve", Pack: "cncf", RuleID: id}
+	return botRuleRun{botLab: lab, id: id}, id, rec
 }
 
 // --- T6

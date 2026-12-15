@@ -143,7 +143,9 @@ func guardRun(t *testing.T, event, baseSHA, mode, tip string) []string {
 	if mode == "norepo" {
 		repo = "" // the stub answers, but there is no repository to name
 	}
-	stub := "#!/bin/sh\ncase \"$STUB_MODE\" in\n  fail) exit 1 ;;\n  two) printf '%s\\trefs/heads/main\\n%s\\trefs/heads/main\\n' \"$STUB_TIP\" \"$STUB_TIP\" ;;\n  *) printf '%s\\trefs/heads/main\\n' \"$STUB_TIP\" ;;\nesac\n"
+	// The stub answers only the exact question the block must ask: the main
+	// branch of the repository named by GITHUB_REPOSITORY.
+	stub := "#!/bin/sh\n[ \"$#\" = 3 ] && [ \"$1\" = ls-remote ] && [ \"$2\" = https://github.com/example/repo.git ] && [ \"$3\" = refs/heads/main ] || exit 1\ncase \"$STUB_MODE\" in\n  fail) exit 1 ;;\n  two) printf '%s\\trefs/heads/main\\n%s\\trefs/heads/main\\n' \"$STUB_TIP\" \"$STUB_TIP\" ;;\n  *) printf '%s\\trefs/heads/main\\n' \"$STUB_TIP\" ;;\nesac\n"
 	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(stub), 0o755); err != nil {
 		t.Fatal(err)
 	}

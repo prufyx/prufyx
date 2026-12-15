@@ -304,18 +304,20 @@ func botGatePathAllowed(rel string) bool {
 // botRuleKindRefusal says why a verified rule approval may not admit a change
 // when a bot-tier key signed it: an empty-subject approval names the rule and
 // its digests, not what kind of loosening the change is, so the gate reads the
-// change's kinds itself. A bot key may admit a new rule or a renewal; widening,
-// a range change, a basis change or a reactivation are owner decisions. An
-// approval that cannot be decoded counts as a bot's. Empty means no objection.
+// change's kinds itself. A bot key may admit a new rule, a renewal, a repin, a
+// withdrawal, an expiry or an unpin; every other kind (and any kind added to
+// the classifier later) is an owner decision. An approval that cannot be
+// decoded counts as a bot's. Empty means no objection.
 func botRuleKindRefusal(raw []byte, keys *ApprovalKeys, kinds []string) string {
 	if env, err := decodeApproval(raw); err == nil && !approvalSignedByBot(keys, env.KeyID) {
 		return ""
 	}
 	for _, k := range kinds {
 		switch k {
-		case KindWiden, KindRangeChange, KindBasis, KindReactivate:
-			return "a bot-tier approval may not admit a " + k + " change: only an owner approval decides it"
+		case KindNew, KindRenew, KindRepin, KindWithdraw, KindExpire, KindUnpin:
+			continue
 		}
+		return "a bot-tier approval may not admit a " + k + " change: only an owner approval decides it"
 	}
 	return ""
 }
