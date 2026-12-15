@@ -361,8 +361,8 @@ An entry in the snapshot says only that the project's release list is known and
 dated. For the additions file this remains a policy, not a check the gate
 enforces on its own: a catalogue table project is appended there only when its
 `attest` member in the project's target file is enabled. Being listed in the
-catalogue or in the snapshot is catalogue coverage, not a tested or safety
-claim; its upgrade pairs stay unknown until decided. A decided pair
+catalogue or in the snapshot says that the project is known, not that it is
+tested or safe to upgrade; its upgrade pairs stay unknown until decided. A decided pair
 is rule or attestation coverage and is the only kind of pair counted as decided.
 The community catalogue stays a separate line and is not merged into the table
 projects' numbers.
