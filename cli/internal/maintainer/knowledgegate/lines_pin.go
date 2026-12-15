@@ -36,15 +36,21 @@ const CheckLinesLate = "lines-late"
 // snapshot.
 const linesRefusedPrefix = "the pinned lines snapshot %s differs from the base branch and is not a re-pin the gate reproduces: "
 
+// CheckLinesAdded is the name of the check lines that name the projects an
+// admitted re-pin adds.
+const CheckLinesAdded = "lines-added"
+
 const (
-	lateHeading = "late, next run (the tags hold releases the change does not): "
-	lateStopped = "reading stopped, so the late list may be incomplete"
+	lateHeading  = "late or incomplete, next run (the tags hold releases the change does not): "
+	lateStopped  = "reading stopped, so the list of late or incomplete projects may be incomplete"
+	addedHeading = "added to the release-line snapshot: "
 )
 
 // linesRefusal is a re-pin refused project by project. A late project is one
 // whose entry holds everything the base entry holds and nothing its tags do
-// not, and only lags them: a release published after the capture. It is refused
-// like any other and named apart, so one run lists every project to list again.
+// not, and only lags them: a release published after the capture, or one left
+// out, which the tags alone cannot tell apart. It is refused like any other and
+// named apart, so one run lists every project to list again.
 type linesRefusal struct {
 	other, late []string
 	// stopped is the read error that ended the run, when there is one.
@@ -81,11 +87,17 @@ func (e *linesRefusal) report(r *Report) {
 	if len(e.late) == 0 {
 		return
 	}
-	stated(fmt.Sprintf("%d project(s) late, next run, named in the %s lines", len(e.late), CheckLinesLate))
+	stated(fmt.Sprintf("%d project(s) late or incomplete, next run, named in the %s lines", len(e.late), CheckLinesLate))
+	addNames(r, CheckLinesLate, false, lateHeading, e.late)
+}
+
+// addNames states names under heading in as many check lines as they need, so
+// that the output cap on a field cuts none of them off.
+func addNames(r *Report, check string, ok bool, heading string, names []string) {
 	line := ""
-	for _, name := range e.late {
-		if line != "" && len(lateHeading)+len(line)+len(", ")+len(name) > maxLogField {
-			r.add(CheckLinesLate, false, "%s", logSafe(lateHeading+line))
+	for _, name := range names {
+		if line != "" && len(heading)+len(line)+len(", ")+len(name) > maxLogField {
+			r.add(check, ok, "%s", logSafe(heading+line))
 			line = ""
 		}
 		if line != "" {
@@ -93,7 +105,46 @@ func (e *linesRefusal) report(r *Report) {
 		}
 		line += name
 	}
-	r.add(CheckLinesLate, false, "%s", logSafe(lateHeading+line))
+	if line != "" {
+		r.add(check, ok, "%s", logSafe(heading+line))
+	}
+}
+
+// linesRepinned says what a re-pin changes, for the statement of an admitted
+// one: whether the pinned snapshot differs from the base's, how many pinned
+// projects moved to a later capture date and which projects are new, sorted. It
+// judges nothing: linesRepin does.
+func linesRepinned(base, head Tree) (differs bool, refreshed int, added []string, err error) {
+	baseRaw, err := base.Read(coveragereport.PinnedLinesPath, MaxFileBytes)
+	if err != nil {
+		return false, 0, nil, fmt.Errorf("the base branch has no readable pinned lines snapshot: %w", err)
+	}
+	headRaw, err := head.Read(coveragereport.PinnedLinesPath, MaxFileBytes)
+	if err != nil {
+		return false, 0, nil, fmt.Errorf("the change has no readable pinned lines snapshot: %w", err)
+	}
+	if bytes.Equal(baseRaw, headRaw) {
+		return false, 0, nil, nil
+	}
+	was, err := coveragereport.ParseLines(baseRaw)
+	if err != nil {
+		return false, 0, nil, fmt.Errorf("the base branch's snapshot is invalid: %w", err)
+	}
+	is, err := coveragereport.ParseLines(headRaw)
+	if err != nil {
+		return false, 0, nil, fmt.Errorf("the change's snapshot is invalid: %w", err)
+	}
+	for _, slug := range slices.Sorted(maps.Keys(is.Projects)) {
+		bp, ok := was.Projects[slug]
+		if !ok {
+			added = append(added, slug)
+			continue
+		}
+		if cmp.Or(bp.CapturedOn, was.CapturedOn) != cmp.Or(is.Projects[slug].CapturedOn, is.CapturedOn) {
+			refreshed++
+		}
+	}
+	return true, refreshed, added, nil
 }
 
 // holdsAll reports whether entry holds every line and release of part.

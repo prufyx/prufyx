@@ -250,11 +250,17 @@ The coverage floor and the README block are then computed from the new
 snapshot.
 
 A project whose entry holds everything the base entry holds and nothing its
-tags do not, and only lags them, is **late**: a release was published after the
-capture. It is refused like any other mismatch; the gate never accepts a lagging
-list with a new date. The gate reads every project before it refuses, so one run
-names all late projects, apart from the other refusals (check `lines-late`). A
-read error ends the run, and the list is then marked as possibly incomplete.
+tags do not, and only lags them, is **late or incomplete**: a release was
+published after the capture, or one was left out, which the tags alone cannot
+tell apart. It is refused like any other mismatch; the gate never accepts a
+lagging list with a new date. The gate reads every project before it refuses, so
+one run names all late or incomplete projects, apart from the other refusals
+(check `lines-late`). A read error ends the run, and the list is then marked as
+possibly incomplete.
+
+A re-pin the gate admits is stated on the pass line (`re-pin reproduced: R
+refreshed, A added`), and the added projects are named in the `lines-added`
+check lines.
 
 `prufyx-maintainer coverage repin --root DIR --tags-dir DIR
 [--recheck-tags-dir DIR] --captured-on
@@ -269,7 +275,8 @@ the additions file.
 the change is submitted. A project whose newer listing does not give the same
 lines and releases as its first one (above all, a release published in between),
 or that has no newer listing, stays at its current entry (a new project is left
-out) and is printed as `late, next run: <project>: <reason>`; the others move.
+out) and is printed as `late or incomplete, next run: <project>: <reason>`; the
+others move. Every added project is printed as `added <project>`.
 A release published after this second listing is still refused by the gate and
 needs one more run.
 

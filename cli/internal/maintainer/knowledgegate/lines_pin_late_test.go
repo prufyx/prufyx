@@ -14,7 +14,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
 )
 
-const lateMark = "late, next run"
+const lateMark = "late or incomplete, next run"
 
 // lateSource holds tags that have moved on from what admitHead was captured
 // from: every project of it has one release more.
@@ -198,7 +198,59 @@ func TestLinesPinCheckNamesEveryLateProjectInItsOutput(t *testing.T) {
 	if len(r.Checks) < 2 || slices.ContainsFunc(r.Checks, func(c Check) bool { return c.OK }) {
 		t.Fatalf("checks: %+v", r.Checks)
 	}
-	if !strings.Contains(out.String(), "90 project(s) late") {
+	if !strings.Contains(out.String(), "90 project(s) late or incomplete") {
 		t.Errorf("no count:\n%s", out.String())
+	}
+	// A refused re-pin claims nothing as reproduced or added.
+	if strings.Contains(out.String(), "re-pin reproduced") || strings.Contains(out.String(), CheckLinesAdded) {
+		t.Errorf("a refusal states an admission:\n%s", out.String())
+	}
+}
+
+// An admitted re-pin states what it changed and names every added project; the
+// output cap cuts none of them off.
+func TestLinesPinCheckStatesAnAdmittedRepin(t *testing.T) {
+	t.Parallel()
+	base, head := shippedSlice(t), shippedSlice(t)
+	writeFloor(t, base, coveragereport.Baseline{})
+	writeFloor(t, head, coveragereport.Baseline{})
+	source := &pinTags{tags: map[string][]string{"github.com/o/alpha": {"v1.0.0", "v1.1.0", "v1.1.1", "v1.1.2", "v1.2.0"}}}
+	rows := [][2]string{{"alpha", "https://github.com/o/alpha"}}
+	var slugs []string
+	moved := headPin()
+	for i := range 90 {
+		slug := fmt.Sprintf("zz-added-project-%02d", i)
+		slugs = append(slugs, slug)
+		rows = append(rows, [2]string{slug, "https://github.com/zz-added/" + slug})
+		source.tags["github.com/zz-added/"+slug] = []string{"v1.0.0"}
+		moved.Projects[slug] = entryOf("1.0.0")
+	}
+	writePin(t, base, basePin())
+	writePin(t, head, moved)
+	writeFile(t, base.Root+"/"+pinLandscapePath, landscapeOf(rows...))
+	run := func(h Tree) (*Report, string) {
+		r := &Report{}
+		r.coverageFloorCheck(Options{Layout: DefaultLayout(), Base: base, Head: h, Now: pinNow, Source: pinReader{TagSource: source}})
+		var out bytes.Buffer
+		printChecks(&out, r)
+		return r, out.String()
+	}
+	r, out := run(head)
+	if len(r.Checks) < 3 || slices.ContainsFunc(r.Checks, func(c Check) bool { return !c.OK }) {
+		t.Fatalf("checks: %+v", r.Checks)
+	}
+	if !strings.Contains(out, "re-pin reproduced: 1 refreshed, 90 added") {
+		t.Errorf("no statement:\n%s", out)
+	}
+	for _, slug := range slugs {
+		if !strings.Contains(out, slug) {
+			t.Errorf("the output does not name %s", slug)
+		}
+	}
+	// An unchanged pin states no re-pin and names nothing.
+	writePin(t, head, basePin())
+	r, out = run(head)
+	if len(r.Checks) != 1 || !r.Checks[0].OK || strings.Contains(out, "re-pin reproduced") || strings.Contains(out, CheckLinesAdded) {
+		t.Fatalf("unchanged pin: %+v", r.Checks)
 	}
 }

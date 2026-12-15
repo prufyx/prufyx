@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const grewMark = "The denominator grew by"
+const undecidedMark = "Of those upgrades, "
 
 func TestDecidedSentence(t *testing.T) {
 	pairs := func(n int) []Pair { return make([]Pair, n) }
@@ -18,9 +18,14 @@ func TestDecidedSentence(t *testing.T) {
 		{Project: "one-line"},
 		{Project: "other", Catalog: CatalogCommunity, Pairs: pairs(5)},
 	}}
-	want := "Decided (A or B): 4 of 15 upgrades. The denominator grew by projects whose release list is known but that have no decided upgrade: 2 projects, holding 10 of those 15 upgrades."
-	if got := decidedSentence(r); got != want {
+	want := "Decided (A or B): 4 of 15 upgrades. Of those upgrades, 10 belong to 2 projects whose release list is known but that have no decided upgrade."
+	got := decidedSentence(r)
+	if got != want {
 		t.Fatalf("got %q", got)
+	}
+	// Two snapshots are not compared, so no change over time is claimed.
+	if strings.Contains(got, "grew") {
+		t.Fatalf("claims a change: %q", got)
 	}
 	// With every project decided there is nothing to say beside the counts.
 	all := Report{Fleet: Totals{Pairs: 5, A: 5}, Projects: []Project{{Project: "decided", A: 5, Pairs: pairs(5)}, {Project: "one-line"}}}
@@ -36,7 +41,7 @@ func TestDecidedSentenceIsPublished(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := decidedSentence(r)
-	if !strings.Contains(want, grewMark) {
+	if !strings.Contains(want, undecidedMark) {
 		t.Fatalf("the data has no undecided project: %q", want)
 	}
 	if block := goldenReadmeBlock(t); !strings.Contains(block, "\n"+want+"\n") {

@@ -147,9 +147,13 @@ func runCoverageRepin(args []string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "held %s: %s\n", slug, got.Held[slug])
 	}
 	for _, slug := range slices.Sorted(maps.Keys(got.Late)) {
-		fmt.Fprintf(stdout, "late, next run: %s: %s\n", slug, got.Late[slug])
+		fmt.Fprintf(stdout, "late or incomplete, next run: %s: %s\n", slug, got.Late[slug])
 	}
-	fmt.Fprintf(stdout, "refreshed %d, added %d, kept %d, held %d, late %d\n", len(got.Refreshed), len(got.Added), len(got.Kept), len(got.Held), len(got.Late))
+	// Added is sorted; every new project is named, not only counted.
+	for _, slug := range got.Added {
+		fmt.Fprintf(stdout, "added %s\n", slug)
+	}
+	fmt.Fprintf(stdout, "refreshed %d, added %d, kept %d, held %d, late or incomplete %d\n",len(got.Refreshed), len(got.Added), len(got.Kept), len(got.Held), len(got.Late))
 	return nil
 }
 

@@ -142,7 +142,7 @@ func TestMaintainerCLI_CoverageRepin(t *testing.T) {
 	if err := run(args, &stdout, &stderr); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(stdout.String(), "added 1") || !strings.Contains(stdout.String(), "held 0") {
+	if !strings.Contains(stdout.String(), "added 1") || !strings.Contains(stdout.String(), "held 0") || !strings.Contains(stdout.String(), "added delta\n") {
 		t.Fatalf("summary: %s", stdout.String())
 	}
 	for _, p := range []string{out, canon} {
@@ -163,7 +163,8 @@ func TestMaintainerCLI_CoverageRepin(t *testing.T) {
 	if err := run([]string{"coverage", "repin", "--root", root, "--tags-dir", tags, "--recheck-tags-dir", newer, "--captured-on", "2026-12-14", "--out", lateOut}, &stdout, &stderr); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(stdout.String(), "late, next run: delta: ") || !strings.Contains(stdout.String(), "added 0") || !strings.Contains(stdout.String(), "late 1") {
+	// A project left out is counted, never named as added.
+	if !strings.Contains(stdout.String(), "late or incomplete, next run: delta: ") || !strings.Contains(stdout.String(), "added 0") || !strings.Contains(stdout.String(), "late or incomplete 1") || strings.Contains(stdout.String(), "added delta") {
 		t.Fatalf("summary: %s", stdout.String())
 	}
 	for _, dir := range []string{t.TempDir(), filepath.Join(newer, "missing"), ""} {

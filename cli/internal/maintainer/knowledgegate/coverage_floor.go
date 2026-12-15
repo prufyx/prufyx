@@ -67,7 +67,19 @@ func (r *Report) coverageFloorCheck(opts Options) {
 		r.add(CheckCoverageFloor, false, "%s", logSafe(err.Error()))
 		return
 	}
-	r.add(CheckCoverageFloor, true, "the published coverage numbers of the change are not below the baseline of the base branch")
+	const held = "the published coverage numbers of the change are not below the baseline of the base branch"
+	differs, refreshed, added, err := linesRepinned(opts.Base, opts.Head)
+	if err != nil {
+		r.add(CheckCoverageFloor, false, "%s", logSafe(err.Error()))
+		return
+	}
+	if !differs {
+		r.add(CheckCoverageFloor, true, held)
+		return
+	}
+	// An admitted re-pin leaves its trace in the output.
+	r.add(CheckCoverageFloor, true, "%s; re-pin reproduced: %d refreshed, %d added", held, refreshed, len(added))
+	addNames(r, CheckLinesAdded, true, addedHeading, added)
 }
 
 func coverageFloor(base, head Tree, tablePath string, src extract.TagSource, now time.Time) error {

@@ -165,8 +165,9 @@ func RenderREADMEBlock(r Report, inventoryJSON []byte, now time.Time) (string, e
 }
 
 // decidedSentence states the decided upgrades of the fleet as counts and, when
-// there are projects with upgrades and none of them decided, how much of the
-// denominator they are: a release list adds upgrades to it and decides none.
+// there are projects with upgrades and none of them decided, how many of the
+// upgrades are theirs: a release list holds upgrades and decides none. It says
+// nothing about change over time.
 func decidedSentence(r Report) string {
 	var projects, upgrades int
 	for _, p := range r.Projects {
@@ -177,7 +178,7 @@ func decidedSentence(r Report) string {
 	}
 	s := fmt.Sprintf("Decided (A or B): %d of %d upgrades.", r.Fleet.A+r.Fleet.B, r.Fleet.Pairs)
 	if projects > 0 {
-		s += fmt.Sprintf(" The denominator grew by projects whose release list is known but that have no decided upgrade: %d projects, holding %d of those %d upgrades.", projects, upgrades, r.Fleet.Pairs)
+		s += fmt.Sprintf(" Of those upgrades, %d belong to %d projects whose release list is known but that have no decided upgrade.", upgrades, projects)
 	}
 	return s
 }
