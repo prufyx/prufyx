@@ -17,7 +17,9 @@ import (
 // of the later line), or no longer serves a version of it that no rule of the
 // pair removes. The comparison is by path: a file that was deleted, renamed,
 // moved or can no longer be read has lost what it carried. A definition the
-// file never carried is not asked of it.
+// file never carried is not asked of it. A file under a tree that the proof
+// cleared at a release (treeproof.go) is left out at that release: nothing
+// installs the tree, so what it carried was never an install surface.
 
 // refuseLosses records the losses as reasons and makes the pair not
 // attestable. A loss can leave every scan clean, so it is a reason of its own.
@@ -319,7 +321,8 @@ func listedLosses(from, to []*tagState, defs []DefinitionRemoval, removals []Rem
 // unlistedLosses says what files outside the listed paths lost between the
 // releases, in the order of the releases ([] when nothing). from and to are
 // the releases of the two lines in version order; removals are the pair's
-// rules.
+// rules. A file under a tree the proof cleared at a release is left out of
+// that release (ScanRecord.inClearedTree).
 func unlistedLosses(from, to []*tagState, removals []Removal) []string {
 	ruled := map[string]bool{}
 	for _, rm := range removals {
@@ -331,6 +334,9 @@ func unlistedLosses(from, to []*tagState, removals []Removal) []string {
 			return
 		}
 		for p, crds := range st.scan.carried {
+			if st.scan.inClearedTree(p) {
+				continue
+			}
 			for i := range crds {
 				carry(outside, p, st.tag.Name, &crds[i])
 			}
@@ -359,6 +365,9 @@ func unlistedLosses(from, to []*tagState, removals []Removal) []string {
 		here := map[carriedKey]*carriedAt{}
 		if st.scan != nil {
 			for p, crds := range st.scan.carried {
+				if st.scan.inClearedTree(p) {
+					continue
+				}
 				for i := range crds {
 					carry(here, p, st.tag.Name, &crds[i])
 				}

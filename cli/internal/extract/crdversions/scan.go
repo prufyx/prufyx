@@ -255,8 +255,10 @@ type ScanRecord struct {
 	// source inventory, independently of the CRD-word candidate filter.
 	AntreaModes *AntreaModeRecord `json:"antreaModes,omitempty"`
 	// carried holds, for each file the scan read definitions from, the
-	// project's definitions in it, whatever the file's class or location. It
-	// is compared across releases (unlisted.go) and is not serialised.
+	// project's definitions in it, whatever the file's class or location, a
+	// file under a cleared tree included (TreeVerdicts). It is compared
+	// across releases (unlisted.go), which leaves such a file out at the
+	// releases where its tree is cleared, and is not serialised.
 	carried map[string][]CRD
 	// nested are the files, outside reviewed exclusions and cleared trees,
 	// that hold a definition beside the ones read from them; sealed maps each
