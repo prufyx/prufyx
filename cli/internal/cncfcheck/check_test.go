@@ -680,6 +680,9 @@ func TestCatalogueDoesNotInventCoverage(t *testing.T) {
 			t.Fatalf("%s missing from the catalogue: %v", slug, err)
 		}
 		p := one.Projects[0]
+		if slug != "cert-manager" && inv.activeRules[slug] < 1 {
+			t.Fatalf("%s has no active rule in the raw pack; a floor of one guards against a drop", slug)
+		}
 		if p.SourceRuleCount != inv.activeRules[slug] || p.RuntimeReproduced != 0 {
 			t.Fatalf("%s source rule coverage missing or overstated: %d, raw pack has %d", slug, p.SourceRuleCount, inv.activeRules[slug])
 		}

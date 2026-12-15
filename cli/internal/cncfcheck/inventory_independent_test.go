@@ -82,7 +82,17 @@ func embeddedRawInventory(t *testing.T) rawInventory {
 // inventoryError holds a catalogue to the raw counts: the totals and, for
 // every listed project, the active rule count and the coverage word that
 // follows from it.
+// Floors guard against a drop or an emptied file; a data-only addition cannot
+// break them.
+const (
+	landscapeProjectsFloor = 255
+	priorityProjectsFloor  = 30
+)
+
 func inventoryError(c Catalogue, inv rawInventory) error {
+	if inv.landscapeProjects < landscapeProjectsFloor || inv.priorityProjects < priorityProjectsFloor {
+		return fmt.Errorf("raw landscape %d (floor %d) or priority %d (floor %d) shrank", inv.landscapeProjects, landscapeProjectsFloor, inv.priorityProjects, priorityProjectsFloor)
+	}
 	if c.Catalogued != inv.landscapeProjects || len(c.Projects) != inv.landscapeProjects {
 		return fmt.Errorf("catalogued %d with %d listed, raw landscape has %d", c.Catalogued, len(c.Projects), inv.landscapeProjects)
 	}
@@ -122,7 +132,7 @@ func movedInventory(t *testing.T) (Catalogue, rawInventory, Catalogue) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.landscape.Projects = append(b.landscape.Projects, projectIdentity{Slug: "zz-synthetic-moved", Name: "Moved", CNCFStage: "sandbox"})
+	b.landscape.Projects = append(append([]projectIdentity(nil), b.landscape.Projects...),projectIdentity{Slug: "zz-synthetic-moved", Name: "Moved", CNCFStage: "sandbox"})
 	var extra Entry
 	for _, e := range b.pack.Entries {
 		if e.Project == "dragonfly" && !EntryWithdrawn(e) {

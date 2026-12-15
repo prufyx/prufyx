@@ -102,16 +102,61 @@ func without(list []string, drop string) []string {
 	return out
 }
 
+// withoutRule is the pack with one rule's entry removed: the pack as it was
+// before a data-only knowledge PR added that rule.
+func withoutRule(t *testing.T, pack []byte, drop string) []byte {
+	t.Helper()
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(pack, &members); err != nil {
+		t.Fatal(err)
+	}
+	var entries []json.RawMessage
+	if err := json.Unmarshal(members["entries"], &entries); err != nil {
+		t.Fatal(err)
+	}
+	kept := []json.RawMessage{}
+	for _, raw := range entries {
+		var e struct {
+			Rule struct {
+				ID string `json:"id"`
+			} `json:"rule"`
+		}
+		if err := json.Unmarshal(raw, &e); err != nil {
+			t.Fatal(err)
+		}
+		if e.Rule.ID != drop {
+			kept = append(kept, raw)
+		}
+	}
+	var err error
+	if members["entries"], err = json.Marshal(kept); err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.Marshal(members)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func mustFilter(t *testing.T, pack []byte, m baselineMembers) []byte {
+	t.Helper()
+	out, err := onlyBaselineMembers(t, pack, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
 // A data-only knowledge PR adds rules and records, which moves the fleet
 // figures of an unfiltered pack. The baseline figures are stated over the
 // frozen member lists, so the same addition leaves them where they are. The
-// addition is modelled by the shipped pack (the moved pack) against the same
-// pack without one rule (the earlier pack), whose list predates that rule.
-// The test finds a rule that decides a pair, shows the old form (the pack as
-// it is) moving between the two, and shows the filtered form not moving. It
-// fails closed when no rule moves the unfiltered figures.
+// addition is modelled by two raw packs, the shipped one (with the rule) and
+// the same one without the rule. Through the list that predates the rule the
+// two give equal figures; through the list that includes it they differ. The
+// test fails closed when no rule makes that difference.
 func TestBaselineFiguresIgnoreAddedData(t *testing.T) {
-	moved, err := cncfcheck.EmbeddedRulePack()
+	shipped, err := cncfcheck.EmbeddedRulePack()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,38 +175,25 @@ func TestBaselineFiguresIgnoreAddedData(t *testing.T) {
 	full := loadBaselineMembers(t)
 	for _, id := range full.Rules {
 		earlierList := baselineMembers{Rules: without(full.Rules, id), Records: full.Records}
-		earlier, err := onlyBaselineMembers(t, moved, earlierList)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if figures(earlier) == figures(moved) {
+		// Pick a rule the full list sees and the earlier list does not.
+		if figures(mustFilter(t, shipped, earlierList)) == figures(mustFilter(t, shipped, full)) {
 			continue // this rule decides no pair at the clock
 		}
-		// Old form: the pack read as it is moves when the rule arrives.
-		// New form: the moved pack read through the earlier list is the
-		// earlier pack, byte for byte, and so are its figures.
-		again, err := onlyBaselineMembers(t, moved, earlierList)
-		if err != nil {
-			t.Fatal(err)
+		moved, earlier := shipped, withoutRule(t, shipped, id)
+		if figures(earlier) == figures(moved) {
+			t.Fatalf("rule %s: the two raw packs give the same unfiltered figures; the model is void", id)
 		}
-		if string(again) != string(earlier) || figures(again) != figures(earlier) {
-			t.Fatalf("rule %s moved the filtered figures", id)
+		// Old form: the pack read as it is moves when the rule arrives
+		// (checked above). New form: through the earlier list both packs
+		// give the same figures, through the full list they differ.
+		if a, b := figures(mustFilter(t, earlier, earlierList)), figures(mustFilter(t, moved, earlierList)); a != b {
+			t.Fatalf("rule %s moved the figures through the earlier list: %+v -> %+v", id, a, b)
 		}
-		// The current list does see the rule: the filter is not a no-op.
-		if figures(mustFilter(t, moved, full)) == figures(earlier) {
+		if a, b := figures(mustFilter(t, earlier, full)), figures(mustFilter(t, moved, full)); a == b {
 			t.Fatalf("the current list does not see rule %s", id)
 		}
-		t.Logf("rule %s: unfiltered %+v -> %+v; filtered %+v both ways", id, figures(earlier), figures(moved), figures(again))
+		t.Logf("rule %s: unfiltered %+v -> %+v; through the earlier list unchanged", id, figures(earlier), figures(moved))
 		return
 	}
-	t.Fatal("no shipped rule moves the unfiltered figures; the model of added data proves nothing")
-}
-
-func mustFilter(t *testing.T, pack []byte, m baselineMembers) []byte {
-	t.Helper()
-	out, err := onlyBaselineMembers(t, pack, m)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out
+	t.Fatal("no shipped rule moves the figures; the model of added data proves nothing")
 }

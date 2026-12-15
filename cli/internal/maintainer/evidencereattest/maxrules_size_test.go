@@ -10,6 +10,7 @@ import "testing"
 func TestAutomatedMaxRulesAccountingFollowsPackSize(t *testing.T) {
 	f := newRoleFixture(t)
 	_, base := buildWorklistAndPack(t, chainPackPath, baseNow, cycleSpecs(12, baseNow))
+	last := 0
 	for _, pad := range []int{60, 80, 85} {
 		pack := padPackWithPastRules(t, base, pad)
 		doc, err := loadPack(pack)
@@ -23,8 +24,9 @@ func TestAutomatedMaxRulesAccountingFollowsPackSize(t *testing.T) {
 		if got := c.res.EligibleRuleCount + c.res.NotExtendedRuleCount; got != len(doc.Entries) {
 			t.Fatalf("pad %d: %d accounted, pack has %d", pad, got, len(doc.Entries))
 		}
-		if pad == 85 && len(doc.Entries) == 92 {
-			t.Fatal("the pack did not grow; the demonstration is void")
+		if len(doc.Entries) <= last {
+			t.Fatalf("pad %d: the pack did not grow (%d after %d)", pad, len(doc.Entries), last)
 		}
+		last = len(doc.Entries)
 	}
 }
