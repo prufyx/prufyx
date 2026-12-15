@@ -223,8 +223,8 @@ merge gate, built from the base branch, passes it only when it can reproduce it:
   removed;
 - `capturedOn`, the evaluation date and every project's effective capture date
   never move back and are never after the gate's date;
-- `capturedOn` changes only to the capture date of a project that moved, and the
-  evaluation date changes only when a project moved;
+- `capturedOn` changes only to the capture date of a project that moved or was
+  added, and the evaluation date changes only when a project did;
 - a project whose capture date stays keeps its `lines` and `releases`;
 - a project whose capture date moves later equals the base entry united with
   what the gate reads from its repository's tags at that moment. A release
@@ -242,7 +242,7 @@ merge gate, built from the base branch, passes it only when it can reproduce it:
 - a listing that shares no release line with an existing entry, a read error or
   a missing source refuses the change.
 
-The gate reads one tag listing for each project that moved. Each listing has
+The gate reads one tag listing for each project that moved or was added. Each listing has
 its own time limit, but there is no cap on the number of listings and no overall
 deadline for them: only the timeout of the CI job bounds the whole run.
 
@@ -268,8 +268,9 @@ YYYY-MM-DD --out FILE [--canonical-out FILE]` builds such a re-pin offline from
 `<project>.tags` listings: a pinned project with a listing takes the union and
 the new date, a landscape project with a release is added, and every other
 project keeps its entry and date (listings that change nothing are printed with
-the reason). `--canonical-out` writes `data/coverage-lines.json`, the union with
-the additions file.
+the reason). When no project moves or is added, the pin written is the current
+one, unchanged, so no date moves. `--canonical-out` writes
+`data/coverage-lines.json`, the union with the additions file.
 
 `--recheck-tags-dir` takes a second, newer set of listings, made right before
 the change is submitted. A project whose newer listing does not give the same
