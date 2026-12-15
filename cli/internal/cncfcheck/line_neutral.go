@@ -59,6 +59,8 @@ var lineNeutralTable = map[LineNeutralKey]LineNeutralEntry{
 		ClassDeclaredIdentity, "the operator states whether the build is the official upstream one"},
 	{"pkg:github/falcosecurity/falco", "component.falco.execution_surface"}: {
 		ClassDeclaredIdentity, "the operator states which program runs the rules"},
+	{"pkg:github/jaegertracing/jaeger", "component.jaeger.explicit_config_provided"}: {
+		ClassDeclaredInputPresence, "the caller states that an explicit storage configuration was supplied; it reads the same on every tag of the line"},
 	{"pkg:github/jaegertracing/jaeger", "component.jaeger.non_memory_storage_required"}: {
 		ClassDeclaredIntent, "the operator states that storage other than memory is required"},
 	{"pkg:github/jaegertracing/jaeger", "component.jaeger.official_jaeger_distribution"}: {

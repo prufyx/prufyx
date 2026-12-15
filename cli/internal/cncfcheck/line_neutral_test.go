@@ -14,12 +14,13 @@ const (
 	jaegerComponent = "pkg:github/jaegertracing/jaeger"
 )
 
-// The first entries are exactly the four reviewed ones. A fluentd entry is not
+// The first entries are exactly the five reviewed ones. A fluentd entry is not
 // among them: its meaning is not shown to hold on every tag of a line.
 func TestLineNeutralFirstEntries(t *testing.T) {
 	want := map[LineNeutralKey]LineNeutralClass{
 		{falcoComponent, "component.falco.distribution"}:                   ClassDeclaredIdentity,
 		{falcoComponent, "component.falco.execution_surface"}:              ClassDeclaredIdentity,
+		{jaegerComponent, "component.jaeger.explicit_config_provided"}:     ClassDeclaredInputPresence,
 		{jaegerComponent, "component.jaeger.non_memory_storage_required"}:  ClassDeclaredIntent,
 		{jaegerComponent, "component.jaeger.official_jaeger_distribution"}: ClassDeclaredIdentity,
 	}
