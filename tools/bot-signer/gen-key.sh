@@ -41,7 +41,7 @@ MAX_DAYS=90
 MAX_KEYS_FILE_BYTES=65536
 MAX_BOTS=8
 # The approval-bot kinds the gate knows (closed list).
-KNOWN_KINDS=(rule lineAttestation member repinBaseline pathPolicy batch gatePaths)
+KNOWN_KINDS=(rule lineAttestation member repinBaseline gatePaths)
 
 die() {
   printf 'gen-key: %s\n' "$*" >&2
@@ -154,18 +154,10 @@ parent="$(dirname -- "$dir")"
 [ "$(stat -c %u -- "$parent")" = "$(id -u)" ] || die "parent ${parent} is not owned by the running user"
 parent_mode="$(stat -c %a -- "$parent")"
 [ $((8#${parent_mode} & 8#022)) -eq 0 ] || die "parent ${parent} is writable by group or others"
-mkdir -m 0700 -- "$dir" || die "cannot create ${dir}"
-[ -d "$dir" ] && [ ! -L "$dir" ] || die "${dir} is not a plain directory"
-[ "$(stat -c %u -- "$dir")" = "$(id -u)" ] || die "${dir} is not owned by the running user"
-[ "$(stat -c %a -- "$dir")" = "700" ] || die "${dir} is not mode 0700"
-
-# Everything that can fail without side effects runs before the key exists.
-not_after="$(date -u -d "+${days} days" +%Y-%m-%dT%H:%M:%SZ)"
-kinds_json="$(printf '%s\n' "${kind_list[@]}" | jq -R . | jq -sc .)"
-
-# A failed run leaves no partial key behind; only files this run created are
-# ever removed (the flags are set right after each exclusive create).
+# A failed run leaves no partial key behind; only files and the directory this
+# run created are ever removed (the flags are set right after each create).
 done_ok=0
+made_dir=0
 made_key=0
 made_pub=0
 made_merged=0
@@ -174,10 +166,20 @@ cleanup() {
     [ "$made_key" -eq 1 ] && rm -f -- "$keyfile"
     [ "$made_pub" -eq 1 ] && rm -f -- "$pubfile"
     [ "$made_merged" -eq 1 ] && rm -f -- "$mergedfile"
+    [ "$made_dir" -eq 1 ] && rmdir -- "$dir" 2>/dev/null
   fi
   return 0
 }
 trap cleanup EXIT
+mkdir -m 0700 -- "$dir" || die "cannot create ${dir}"
+made_dir=1
+[ -d "$dir" ] && [ ! -L "$dir" ] || die "${dir} is not a plain directory"
+[ "$(stat -c %u -- "$dir")" = "$(id -u)" ] || die "${dir} is not owned by the running user"
+[ "$(stat -c %a -- "$dir")" = "700" ] || die "${dir} is not mode 0700"
+
+# Everything that can fail without side effects runs before the key exists.
+not_after="$(date -u -d "+${days} days" +%Y-%m-%dT%H:%M:%SZ)"
+kinds_json="$(printf '%s\n' "${kind_list[@]}" | jq -R . | jq -sc .)"
 
 # Exclusive create (never overwrites), then fill.
 (

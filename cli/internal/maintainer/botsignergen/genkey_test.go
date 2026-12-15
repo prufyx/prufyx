@@ -1,13 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//go:build approvalbot
-
 // Package botsignergen holds the Go-side check of tools/bot-signer/gen-key.sh:
 // what the script prints must be accepted by the gate's own key file parser,
-// and the digest it prints must be the digest the gate computes. It compiles
-// only with -tags approvalbot, because the approval-bot tier it checks against
-// is part of the gate only once that change is on the base branch; run it with
-// that tag then.
+// and the digest it prints must be the digest the gate computes.
 package botsignergen
 
 import (
@@ -229,6 +224,8 @@ func TestGenKeyRefusalsMatchTheGate(t *testing.T) {
 		"owner identity":   {"--kinds", "rule", "--identity", "airstand"},
 		"gatePaths shared": {"--kinds", "gatePaths,rule", "--identity", "prufyx-signer"},
 		"unknown kind":     {"--kinds", "everything", "--identity", "prufyx-signer"},
+		"pathPolicy kind":  {"--kinds", "pathPolicy", "--identity", "prufyx-signer"},
+		"batch kind":       {"--kinds", "batch", "--identity", "prufyx-signer"},
 	} {
 		dir := filepath.Join(root, "refused-"+strings.ReplaceAll(name, " ", "-"))
 		full := append([]string{"--dir", dir, "--name", "k", "--current-keys", current}, args...)

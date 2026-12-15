@@ -80,6 +80,10 @@ run "$D/a" --name k --kinds rule --identity prufyx-signer --days abc
 refused "days not a number" "bad --days"
 run "$D/a" --name k --kinds nope --identity prufyx-signer
 refused "unknown kind" "unknown kind: nope"
+run "$D/a" --name k --kinds pathPolicy --identity prufyx-signer
+refused "pathPolicy kind" "unknown kind: pathPolicy"
+run "$D/a" --name k --kinds rule,batch --identity prufyx-signer
+refused "batch kind" "unknown kind: batch"
 run "$D/a" --name k --kinds rule,rule --identity prufyx-signer
 refused "repeated kind" "repeated kind: rule"
 run "$D/a" --name k --kinds gatePaths,rule --identity prufyx-signer
@@ -145,6 +149,7 @@ PATH="$T/shim:$PATH" "$script" --test-no-root --dir "$D/trap" --name k --kinds r
 check "late failure exits non-zero" test "$rc" -ne 0
 check "late failure ran past the key and the merge" test "$(cat "$T/shim/count")" -ge 2
 check "late failure left no file behind" test "$(find "$D/trap" -type f | wc -l)" -eq 0
+check "late failure left no directory behind" test ! -e "$D/trap"
 check "late failure printed no private key" test "$(grep -c 'PRIVATE KEY' "$out")" -eq 0
 
 # A path argument starting with "-" is a path, not an option.
