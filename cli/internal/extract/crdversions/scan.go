@@ -256,8 +256,10 @@ type ScanRecord struct {
 	AntreaModes *AntreaModeRecord `json:"antreaModes,omitempty"`
 	// carried holds, for each file the scan read definitions from, the
 	// project's definitions in it, whatever the file's class or location, a
-	// file under a cleared tree included (TreeVerdicts). It is compared
-	// across releases (unlisted.go), which leaves such a file out at the
+	// file under a cleared tree included (TreeVerdicts), but never a copy
+	// (Copies): at that release the listed paths serve the same, so a copy
+	// is never the only place of a served version. It is compared across
+	// releases by definition (unlisted.go), which leaves a file out at the
 	// releases where its tree is cleared, and is not serialised.
 	carried map[string][]CRD
 	// nested are the files, outside reviewed exclusions and cleared trees,
@@ -418,7 +420,8 @@ type Finding struct {
 	// completeness counts (not serialised).
 	superseded []string
 	// defined are the project's definitions read from the file, copy or not
-	// (for ScanRecord.carried; not serialised).
+	// (ScanRecord.carried keeps them unless the file is a copy; not
+	// serialised).
 	defined []CRD
 	// nested: the file holds a definition beside the ones read from it.
 	// tracked: every definition of the file is in ScanRecord.carried. oid
@@ -909,7 +912,12 @@ func (x *Extractor) scan(ctx context.Context, r extract.PinnedReader, repo extra
 		if fd.nested {
 			rec.hide(f, fd.SHA256)
 		}
-		if len(fd.defined) > 0 {
+		// A copy is not an unlisted carry (unlisted.go): at this release the
+		// listed paths serve the same versions and flags, so a copy is never
+		// the only place of a served version and what it holds later says
+		// nothing. A file that serves other versions than the listed
+		// definition is a conflict, not a copy, and is carried.
+		if len(fd.defined) > 0 && fd.Class != ClassCopy {
 			if rec.carried == nil {
 				rec.carried = map[string][]CRD{}
 			}
