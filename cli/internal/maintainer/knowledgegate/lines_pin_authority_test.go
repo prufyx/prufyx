@@ -252,22 +252,22 @@ func TestRepoAuthorityInvalidFileRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, raw := range map[string][]byte{
-		"a slug twice":             authFile(rowOf("alpha", "o/alpha"), rowOf("alpha", "p/alpha")),
-		"rows not ascending":       authFile(rowOf("beta", "o/beta"), rowOf("alpha", "o/alpha")),
-		"an organisation url":      authFile(authRowOf("alpha", "https://github.com/o")),
-		"another host":             authFile(authRowOf("alpha", "https://gitlab.com/o/alpha")),
-		"a .git suffix":            authFile(authRowOf("alpha", "https://github.com/o/alpha.git")),
-		"a path below the repo":    authFile(authRowOf("alpha", "https://github.com/o/alpha/tree/main")),
-		"a bad slug":               authFile(rowOf("Alpha", "o/alpha")),
+		"a slug twice":              authFile(rowOf("alpha", "o/alpha"), rowOf("alpha", "p/alpha")),
+		"rows not ascending":        authFile(rowOf("beta", "o/beta"), rowOf("alpha", "o/alpha")),
+		"an organisation url":       authFile(authRowOf("alpha", "https://github.com/o")),
+		"another host":              authFile(authRowOf("alpha", "https://gitlab.com/o/alpha")),
+		"a .git suffix":             authFile(authRowOf("alpha", "https://github.com/o/alpha.git")),
+		"a path below the repo":     authFile(authRowOf("alpha", "https://github.com/o/alpha/tree/main")),
+		"a bad slug":                authFile(rowOf("Alpha", "o/alpha")),
 		"a source that is no token": authFile(authRow{"alpha", "https://github.com/o/alpha", "Factory Import", "sha256:" + strings.Repeat("a", 64)}),
-		"a bad digest":             bytes.Replace(good, []byte(strings.Repeat("a", 64)), []byte(strings.Repeat("A", 64)), 1),
-		"a short digest":           bytes.Replace(good, []byte(strings.Repeat("a", 64)), []byte(strings.Repeat("a", 63)), 1),
-		"an unknown member":        bytes.Replace(good, []byte(`"source":`), []byte("\"extra\": 1,\n      \"source\":"), 1),
-		"another schema":           bytes.Replace(good, []byte("/v1"), []byte("/v2"), 1),
-		"not canonical":            compact.Bytes(),
-		"trailing data":            append(slices.Clone(good), []byte("{}\n")...),
-		"no rows member":           []byte("{\"schema\": \"" + authSchema + "\"}\n"),
-		"not json":                 []byte("{"),
+		"a bad digest":              bytes.Replace(good, []byte(strings.Repeat("a", 64)), []byte(strings.Repeat("A", 64)), 1),
+		"a short digest":            bytes.Replace(good, []byte(strings.Repeat("a", 64)), []byte(strings.Repeat("a", 63)), 1),
+		"an unknown member":         bytes.Replace(good, []byte(`"source":`), []byte("\"extra\": 1,\n      \"source\":"), 1),
+		"another schema":            bytes.Replace(good, []byte("/v1"), []byte("/v2"), 1),
+		"not canonical":             compact.Bytes(),
+		"trailing data":             append(slices.Clone(good), []byte("{}\n")...),
+		"no rows member":            []byte("{\"schema\": \"" + authSchema + "\"}\n"),
+		"not json":                  []byte("{"),
 	} {
 		// The base's file is unusable: no tag is read from it.
 		src := authTags()
