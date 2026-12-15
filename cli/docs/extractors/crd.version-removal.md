@@ -932,11 +932,11 @@ release of the later one, and a pair is not attestable when:
   path, both tags and both SHA-256 digests.
 
 A file under a tree that the proof cleared at a release is left out of the two
-comparisons above at that release, whatever it carried and whatever its bytes:
-nothing installs the tree, so a definition that only a test or example tree held
-was never an install surface, and its later absence, like a later change of a
-file of the tree that is not read as definitions, says nothing about the
-upgrade. Each release decides by its own verdict: a tree that is `unknown`, or
+comparisons above at that release: the definitions it carried are not compared
+and its bytes are not compared, whatever it holds. Nothing installs the tree,
+so a definition that only a test or example tree held was never an install
+surface, and its later absence, like a later change of any file of the tree,
+says nothing about the upgrade. Each release decides by its own verdict: a tree that is `unknown`, or
 that nothing nominated, is compared as before, and the listed paths are compared
 as before in every case. An external source (a Helm chart dependency or a
 remote kustomize resource) named by a file inside a proven tree is a class the

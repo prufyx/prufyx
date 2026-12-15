@@ -55,7 +55,7 @@ import (
 // digest, and the proof (verdict, referrers, digest of what was checked)
 // is in ScanRecord.TreeVerdicts. Unlike a file under a reviewed exclusion,
 // it is not compared between releases: neither the definitions it carried
-// nor its bytes is asked of a later release (unlisted.go). Nothing is
+// nor its bytes are asked of a later release (unlisted.go). Nothing is
 // written to a target file: the claim is derived from the pinned bytes by
 // the extractor and is re-derived, byte for byte, wherever the extractor
 // runs again.
@@ -174,8 +174,9 @@ func treeRoot(p string) (string, string) {
 }
 
 // inClearedTree reports whether the file at p lies in a nominated tree whose
-// verdict at the release of the record is cleared. It is the lookup the
-// proof makes when it rewrites a finding. A tree that is unknown, or that
+// verdict at the release of the record is cleared. It is the lookup the loss
+// comparison makes (unlisted.go): the rewrite of the findings in clearTrees
+// reads the verdict map directly. A tree that is unknown, or that
 // nothing nominated (no verdict), does not count: its files are compared as
 // any other file outside the listed paths.
 func (s *ScanRecord) inClearedTree(p string) bool {
