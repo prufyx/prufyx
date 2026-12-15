@@ -35,19 +35,19 @@ type LinesRepin struct {
 	Late map[string]string
 }
 
-// newerListings are the listings taken after the capture, by repository: every
-// listing of a repository counts for every project of it, as the gate reads the
-// repository and not one project's file.
-type newerListings struct {
+// recheckListings are the listings taken after the capture, by repository:
+// every listing of a repository counts for every project of it, as the gate
+// reads the repository and not one project's file.
+type recheckListings struct {
 	listed map[string]bool
 	tags   capturedTags
 }
 
-func readNewerListings(newer map[string][]byte, repos map[string]extract.RepoRef) (*newerListings, error) {
+func readRecheckListings(newer map[string][]byte, repos map[string]extract.RepoRef) (*recheckListings, error) {
 	if len(newer) == 0 {
 		return nil, errors.New("there are no newer tag listings")
 	}
-	out := &newerListings{listed: map[string]bool{}, tags: capturedTags{}}
+	out := &recheckListings{listed: map[string]bool{}, tags: capturedTags{}}
 	for _, slug := range slices.Sorted(maps.Keys(newer)) {
 		if !coveragereport.ValidSlug(slug) {
 			return nil, fmt.Errorf("newer listings: bad project slug %q", logSafe(slug))
@@ -72,7 +72,7 @@ func readNewerListings(newer map[string][]byte, repos map[string]extract.RepoRef
 
 // lateReason says why the newer listings do not confirm live, the reading of
 // the first listing; empty means they give the same lines and releases.
-func (n *newerListings) lateReason(repo extract.RepoRef, slug string, priority bool, capturedOn string, live coveragereport.ProjectLines) (string, error) {
+func (n *recheckListings) lateReason(repo extract.RepoRef, slug string, priority bool, capturedOn string, live coveragereport.ProjectLines) (string, error) {
 	if !n.listed[slug] {
 		return "there is no newer listing of it", nil
 	}
@@ -271,9 +271,9 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 		next.Projects[slug] = p
 	}
 	out := LinesRepin{Kept: map[string]string{}, Held: map[string]string{}, Late: map[string]string{}}
-	var recheck *newerListings
+	var recheck *recheckListings
 	if newer != nil {
-		if recheck, err = readNewerListings(newer, repos); err != nil {
+		if recheck, err = readRecheckListings(newer, repos); err != nil {
 			return none, err
 		}
 	}
