@@ -235,7 +235,7 @@ func TestLinesPinRefusals(t *testing.T) {
 		{name: "renamed project", head: func(f *coveragereport.LinesFile) {
 			f.Projects["delta"] = f.Projects["gamma"]
 			delete(f.Projects, "gamma")
-		}, want: "was "},
+		}, want: "gamma was removed"},
 		{name: "changed component", head: edit("beta", func(p *coveragereport.ProjectLines) { p.Component = "pkg:github/o/x" }), want: "beta: its component, priority or scheme changed"},
 		{name: "changed priority", head: edit("alpha", func(p *coveragereport.ProjectLines) { p.Priority = true }), want: "alpha: its component, priority or scheme changed"},
 		{name: "changed scheme", base: func(f *coveragereport.LinesFile) { f.Projects["beta"] = entryOf("24.1.1") },
@@ -324,6 +324,62 @@ func TestLinesPinRefusals(t *testing.T) {
 			err := linesIntegrity(b, h, src, pinNow)
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("want a refusal containing %q, got %v", c.want, err)
+			}
+		})
+	}
+}
+
+// The file's dates move only with a read: capturedOn only to the capture date
+// of a project that moved, the evaluation date only when a project moved.
+func TestLinesPinDatesMoveOnlyWithARead(t *testing.T) {
+	t.Parallel()
+	// stay is the base snapshot with every project pinned to its old capture
+	// date, so no project moves whatever the file's dates say.
+	stay := func() coveragereport.LinesFile {
+		f := basePin()
+		for s, p := range f.Projects {
+			p.CapturedOn = pinOld
+			f.Projects[s] = p
+		}
+		return f
+	}
+	const fileDate = "the snapshot's capturedOn moves to a date no project was read on"
+	const evalDate = "the evaluation date of the snapshot moves with no project read"
+	cases := []struct {
+		name  string
+		head  func() coveragereport.LinesFile
+		want  string
+		reads []string
+	}{
+		{name: "file date later, no project moved", head: func() coveragereport.LinesFile {
+			f := stay()
+			f.CapturedOn = pinNew
+			return f
+		}, want: fileDate},
+		{name: "file date later than every project read", head: func() coveragereport.LinesFile {
+			f := headPin()
+			alpha := f.Projects["alpha"]
+			alpha.CapturedOn = "2026-12-18"
+			f.Projects["alpha"] = alpha
+			return f
+		}, want: fileDate},
+		{name: "pinnedOn later, no project moved", head: func() coveragereport.LinesFile {
+			f := stay()
+			f.PinnedOn = pinNew
+			return f
+		}, want: evalDate},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			b, h := pinTrees(t, basePin(), c.head(), baseLandscape())
+			src := pinSource()
+			err := linesIntegrity(b, h, src, pinNow)
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("want a refusal containing %q, got %v", c.want, err)
+			}
+			if len(src.calls) != 0 {
+				t.Fatalf("read %v", src.calls)
 			}
 		})
 	}
@@ -515,7 +571,7 @@ func TestLinesPinMoveAndRenewedAttestationPassTheFloor(t *testing.T) {
 		r.coverageFloorCheck(opts)
 		return r.Checks[0]
 	}
-	if c := check(src); c.OK {
+	if c := check(src); c.OK || !strings.Contains(c.Detail, "decided pairs fell to") {
 		t.Fatalf("a renewed attestation passes without the pin move: %+v", c)
 	}
 
@@ -541,6 +597,39 @@ func TestLinesPinMoveAndRenewedAttestationPassTheFloor(t *testing.T) {
 	// Without a source the same change is refused.
 	if c := check(nil); c.OK || !strings.Contains(c.Detail, "no source") {
 		t.Fatalf("the floor check passed a moved pin without a source: %+v", c)
+	}
+}
+
+// A re-pin the gate reproduces is still held to the base floor: a new release
+// that no attestation names leaves its pairs undecided.
+func TestLinesPinReproducedRepinBelowTheFloorIsRefused(t *testing.T) {
+	t.Parallel()
+	base, _, got, src := shippedRenewal(t)
+	head := shippedSlice(t)
+	gate := gateDate(t)
+	pin := readPin(t, head)
+	old := pin.CapturedOn
+	pin.CapturedOn = gate.UTC().Format("2006-01-02")
+	for slug, p := range pin.Projects {
+		if slug == got.slug {
+			p.CapturedOn = ""
+			p.Releases[got.line] = append(p.Releases[got.line], got.version)
+		} else if p.CapturedOn == "" {
+			p.CapturedOn = old
+		}
+		pin.Projects[slug] = p
+	}
+	writePin(t, head, pin)
+	if err := linesIntegrity(base, head, src, gate); err != nil {
+		t.Fatalf("the re-pin is not reproduced: %v", err)
+	}
+	if before, after := decidedPairs(t, base), decidedPairs(t, head); after >= before {
+		t.Fatalf("the re-pin does not lower the decided pairs (%d -> %d)", before, after)
+	}
+	r := &Report{}
+	r.coverageFloorCheck(Options{Layout: DefaultLayout(), Base: base, Head: head, Now: gate, Source: pinReader{TagSource: src}})
+	if c := r.Checks[0]; c.OK || !strings.Contains(c.Detail, "decided pairs fell to") {
+		t.Fatalf("the floor passed a reproduced re-pin that lowers the decided pairs: %+v", c)
 	}
 }
 
