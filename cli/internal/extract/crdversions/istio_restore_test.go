@@ -197,14 +197,15 @@ func TestIstioPilotTestdataReservedGroups(t *testing.T) {
 	}
 
 	// An agreeing copy of a definition Istio owns (networking.istio.io) in
-	// the directory is carried: when it disappears at the next release the
-	// pair is refused, though the listed file still holds the definition.
+	// the directory is a copy, not an unlisted carry: when it disappears at
+	// the next release nothing is lost, since the listed file still serves
+	// the same, and the pair is attested.
 	vs := crdDoc("networking.istio.io", "VirtualService", "virtualservices", "v1 true true")
 	listed := crd("Alpha", "v1") + "---\n" + vs
 	copyPath := istioPilotDir + "virtualservice-crd.yaml"
 	proof = istioPair(t, tg, map[string]string{istioListed: listed, copyPath: vs}, map[string]string{istioListed: listed})
-	if proof.Completeness.Attestable || !hasReason(proof.Completeness, "1.31.0: "+copyPath+", outside the listed paths, no longer carries virtualservices.networking.istio.io, which it carried at 1.30.0") {
-		t.Fatalf("a lost copy of an Istio definition in %s must refuse the pair: %+v", istioPilotDir, proof.Completeness)
+	if !proof.Completeness.Attestable || hasReason(proof.Completeness, copyPath+", outside the listed paths") {
+		t.Fatalf("a same-serving copy that disappears in %s must not refuse the pair: %+v", istioPilotDir, proof.Completeness)
 	}
 	// The same copy present at both releases is an agreeing copy: no refusal.
 	proof = istioPair(t, tg, map[string]string{istioListed: listed, copyPath: vs}, map[string]string{istioListed: listed, copyPath: vs})
