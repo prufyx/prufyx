@@ -61,6 +61,10 @@ func readRecheckListings(newer map[string][]byte, repos map[string]extract.RepoR
 			continue
 		}
 		out.listed[slug] = true
+		// An empty listing is a reading with no release, not a missing one.
+		if _, ok := out.tags[repo.Key]; !ok {
+			out.tags[repo.Key] = []extract.Tag{}
+		}
 		for _, tag := range tags {
 			if !slices.Contains(out.tags[repo.Key], tag) {
 				out.tags[repo.Key] = append(out.tags[repo.Key], tag)
