@@ -45,6 +45,24 @@ func TestLineNeutralFirstEntries(t *testing.T) {
 	}
 }
 
+// Version-relative facts are not declared: their meaning is not shown to read
+// the same on every tag of a line.
+func TestLineNeutralTableLacksVersionRelativeFacts(t *testing.T) {
+	for _, k := range []LineNeutralKey{
+		{falcoComponent, "component.falco.removed_040_cli_flags_present"},
+		{"pkg:github/fluent/fluentd", "component.fluentd.current_default_used"},
+	} {
+		if _, ok := lineNeutralTable[k]; ok {
+			t.Errorf("declared: %+v", k)
+		}
+	}
+	for k := range lineNeutralTable {
+		if k.FactID == "component.falco.removed_040_cli_flags_present" || k.FactID == "component.fluentd.current_default_used" {
+			t.Errorf("declared under another component: %+v", k)
+		}
+	}
+}
+
 // Every entry names a fact the compiled registry holds, with an equal
 // component.
 func TestLineNeutralTableMatchesCompiledRegistry(t *testing.T) {
