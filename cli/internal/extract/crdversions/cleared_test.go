@@ -7,6 +7,11 @@ import (
 	"testing"
 )
 
+// carries is the tail of the reason a beta is lost on a path that is not
+// listed: what the path no longer carries at the later release, and what it
+// carried at the earlier one.
+const carries = ", outside the listed paths, no longer carries betas." + synthGroup + ", which it carried at v1.0.0"
+
 // A definition that only a file under a tree the proof cleared at a release
 // carried was never an install surface: what the file carried is not asked of
 // the later releases, and the pair is attested. The same loss in a file
@@ -55,7 +60,6 @@ func TestClearedTreeIsNotAnUnlistedLoss(t *testing.T) {
 		})
 	}
 
-	const carries = ", outside the listed paths, no longer carries betas." + synthGroup + ", which it carried at v1.0.0"
 	// loss is the first case above, with more files at both releases.
 	loss := func(extra map[string]string) (map[string]string, map[string]string) {
 		from, to := both(map[string]string{kept: crd("Gamma", "v1")})
@@ -177,7 +181,6 @@ func TestClearedTreeDoesNotMaskAnOpenPathLoss(t *testing.T) {
 		kept     = root + "/keep.yaml"
 		treeLost = root + "/gone.yaml"
 		open     = "pkg/x/other/gone.yaml"
-		carries  = ", outside the listed paths, no longer carries betas." + synthGroup + ", which it carried at v1.0.0"
 	)
 	from, to := both(map[string]string{kept: crd("Gamma", "v1")})
 	from[treeLost] = crd("Beta", "v1")
@@ -193,12 +196,14 @@ func TestClearedTreeDoesNotMaskAnOpenPathLoss(t *testing.T) {
 	}
 }
 
-// A reviewed exclusion whose directory lies under the root of a tree the
-// proof would otherwise clear keeps its seal: the rewrite of the findings in
-// clearTrees touches only the blocking findings of a default directory, and
-// sealExcluded seals every excluded finding whose location is not derived,
-// so other bytes at the later release still refuse the pair.
-func TestReviewedExclusionInsideAClearedTreeStaysSealed(t *testing.T) {
+// A reviewed exclusion whose directory lies under the root of a nominated
+// tree is an owned path, so the proof refuses the tree (the verdict unknown,
+// the reason install-path) and the file of the exclusion keeps its seal: the
+// rewrite of the findings in clearTrees touches only the blocking findings
+// of a default directory, and sealExcluded seals every excluded finding
+// whose location is not derived, so other bytes at the later release still
+// refuse the pair.
+func TestReviewedExclusionUnderATreeRootKeepsTheTreeRefusedAndItsFileSealed(t *testing.T) {
 	const (
 		root    = "pkg/x/testdata"
 		kept    = root + "/keep.yaml"
@@ -213,5 +218,10 @@ func TestReviewedExclusionInsideAClearedTreeStaysSealed(t *testing.T) {
 	_, proof, _ := treeRun{tg: tg, derive: true}.run(t, from, to)
 	if attestable(proof) || proof.Completeness == nil || !strings.Contains(strings.Join(proof.Completeness.Reasons, "\n"), "v1.1.0: "+vault+", excluded with content that is not read as definitions, is not as it was at v1.0.0") {
 		t.Fatalf("attested, or without the sealed loss: %+v", proof.Completeness)
+	}
+	for _, inv := range []*Inventory{proof.To, proof.From} {
+		if v := verdictOf(PairProof{To: inv}, root); v == nil || v.Verdict != TreeUnknown || v.Reason != TreeReasonInstallPath {
+			t.Fatalf("verdict at %s: %+v", inv.Tag, v)
+		}
 	}
 }

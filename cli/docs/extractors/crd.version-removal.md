@@ -917,7 +917,7 @@ release of the later one, and a pair is not attestable when:
   its template directives removed, the places that name the kind that way are
   counted instead, and more of them than definitions counts; bytes that cannot
   be decoded and name it that way count;
-- content under a reviewed exclusion or a cleared tree that the scan
+- content under a reviewed exclusion that the scan
   recognises but does not read as definitions (an unreadable file, a `List`, a refused template, a packaged
   chart, a submodule, a reference, a pinned source, or a file that holds a
   definition that is not compared, as above) is missing at a release of the later line, or does not have
@@ -936,14 +936,15 @@ comparisons above at that release: the definitions it carried are not compared
 and its bytes are not compared, whatever it holds. Nothing installs the tree,
 so a definition that only a test or example tree held was never an install
 surface, and its later absence, like a later change of any file of the tree,
-says nothing about the upgrade. Each release decides by its own verdict: a tree that is `unknown`, or
-that nothing nominated, is compared as before, and the listed paths are compared
-as before in every case. An external source (a Helm chart dependency or a
-remote kustomize resource) named by a file inside a proven tree is a class the
-proof accepts, so it no longer keeps the tree blocking: the finding is rewritten
-to `excluded` at the derived location like the tree's other files and, like
-them, its bytes are not compared between releases. A file with other bytes under
-a reviewed exclusion outside every tree is still a loss of excluded content.
+says nothing about the upgrade. Each release decides by its own verdict: a
+tree that is `unknown`, or that nothing nominated, is compared as before, and
+the listed paths are compared as before in every case. An external source (a
+Helm chart dependency or a remote kustomize resource) named by a file inside
+a proven tree is a class the proof accepts, so it no longer keeps the tree
+blocking: the finding is rewritten to `excluded` at the derived location like
+the tree's other files and, like them, its bytes are not compared between
+releases. A file with other bytes under a reviewed exclusion is still a loss
+of excluded content.
 
 These refusals only withhold an attestation; they change no rule. At most 16
 are named for each of these accounts, then a count of the rest.
