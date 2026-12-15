@@ -131,3 +131,87 @@ func TestClearedTreeIsNotComparedByteForByte(t *testing.T) {
 		}
 	})
 }
+
+// A file of a cleared tree that holds, beside the definition read from it, a
+// definition in a string (the shape hidden_forms_test.go builds) is neither
+// nested nor sealed: the rewrite of its finding makes it a derived
+// exclusion, which sealExcluded takes out of nested without sealing, so the
+// pair stays attested. The same file outside every tree refuses the pair.
+func TestClearedTreeNestedFileIsNeitherNestedNorSealed(t *testing.T) {
+	const (
+		root  = "pkg/x/testdata"
+		mixed = root + "/mixed.yaml"
+	)
+	file := crd("Beta", "v1") + "---\n" + configMapWith(hiddenForms[0].text)
+	from, to := both(map[string]string{mixed: file})
+	_, proof, _ := treeRun{tg: treeTarget(true), derive: true}.run(t, from, to)
+	if !attestable(proof) || !proof.From.Scan.Clean() || !proof.To.Scan.Clean() {
+		t.Fatalf("not attested: %+v", proof.Completeness)
+	}
+	for _, inv := range []*Inventory{proof.To, proof.From} {
+		if v := verdictOf(PairProof{To: inv}, root); v == nil || v.Verdict != TreeCleared || v.Reason != TreeReasonProven {
+			t.Fatalf("verdict at %s: %+v", inv.Tag, v)
+		}
+		if sc := inv.Scan; sc != nil {
+			for _, p := range sc.nested {
+				if p == mixed {
+					t.Fatalf("%s is nested at %s", mixed, inv.Tag)
+				}
+			}
+			if _, sealed := sc.sealed[mixed]; sealed {
+				t.Fatalf("%s is sealed at %s", mixed, inv.Tag)
+			}
+		}
+	}
+}
+
+// A cleared tree does not silence the comparison: when the same definition
+// is carried at the earlier release by an open file (outside every
+// default-excluded directory and every reviewed exclusion) and by a file of
+// the cleared tree, and the open file no longer carries it at the later one
+// while the file of the tree is gone, the loss named is the one on the open
+// path.
+func TestClearedTreeDoesNotMaskAnOpenPathLoss(t *testing.T) {
+	const (
+		root     = "pkg/x/testdata"
+		kept     = root + "/keep.yaml"
+		treeLost = root + "/gone.yaml"
+		open     = "pkg/x/other/gone.yaml"
+		carries  = ", outside the listed paths, no longer carries betas." + synthGroup + ", which it carried at v1.0.0"
+	)
+	from, to := both(map[string]string{kept: crd("Gamma", "v1")})
+	from[treeLost] = crd("Beta", "v1")
+	from[open] = crd("Beta", "v1")
+	_, proof, _ := treeRun{tg: treeTarget(true), derive: true}.run(t, from, to)
+	if attestable(proof) || proof.Completeness == nil || !strings.Contains(strings.Join(proof.Completeness.Reasons, "\n"), "v1.1.0: "+open+carries) {
+		t.Fatalf("attested, or without the loss of %s: %+v", open, proof.Completeness)
+	}
+	for _, inv := range []*Inventory{proof.To, proof.From} {
+		if v := verdictOf(PairProof{To: inv}, root); v == nil || v.Verdict != TreeCleared || v.Reason != TreeReasonProven {
+			t.Fatalf("verdict at %s: %+v", inv.Tag, v)
+		}
+	}
+}
+
+// A reviewed exclusion whose directory lies under the root of a tree the
+// proof would otherwise clear keeps its seal: the rewrite of the findings in
+// clearTrees touches only the blocking findings of a default directory, and
+// sealExcluded seals every excluded finding whose location is not derived,
+// so other bytes at the later release still refuse the pair.
+func TestReviewedExclusionInsideAClearedTreeStaysSealed(t *testing.T) {
+	const (
+		root    = "pkg/x/testdata"
+		kept    = root + "/keep.yaml"
+		vault   = root + "/vault/kustomization.yaml"
+		earlier = "resources:\n- https://example.com/r/x?ref=v1\n"
+		later   = "resources:\n- https://example.com/r/y?ref=v2\n"
+	)
+	tg := treeTarget(true)
+	tg.Exclude = []Exclusion{{Path: root + "/vault/", Reason: "r", Evidence: "e"}}
+	from, to := both(map[string]string{kept: crd("Gamma", "v1"), vault: earlier})
+	to[vault] = later
+	_, proof, _ := treeRun{tg: tg, derive: true}.run(t, from, to)
+	if attestable(proof) || proof.Completeness == nil || !strings.Contains(strings.Join(proof.Completeness.Reasons, "\n"), "v1.1.0: "+vault+", excluded with content that is not read as definitions, is not as it was at v1.0.0") {
+		t.Fatalf("attested, or without the sealed loss: %+v", proof.Completeness)
+	}
+}
