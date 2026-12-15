@@ -309,7 +309,8 @@ func Run(ctx context.Context, o Options) (Report, error) {
 		return Report{}, err
 	}
 	report := Report{
-		Binding:   Binding{RulesCommit: o.RulesCommit, RulesFileDigest: digest(raw), ToolRevision: o.ToolRevision},
+		Binding:   Binding{RulesCommit: o.RulesCommit, RulesFileDigest: digest(raw), ToolRevision: o.ToolRevision,
+			LineNeutralDigest: neutralDigest(o.LineNeutralFacts)},
 		Proposals: []Proposal{}, NeedsReview: []Review{}, Refused: []Refused{}, TargetSeries: []TargetSeries{},
 	}
 	repos := map[string]openedRepo{}
@@ -480,7 +481,7 @@ func evaluate(ctx context.Context, config Config, neutral map[FactKey]bool, repo
 			AliasCount: extras.aliasCount, AliasDigest: extras.aliasDigest})
 	}
 
-	reasons := ineligible(r.shape, neutral)
+	reasons, relied := ineligible(r.shape, neutral)
 	counted := map[string][]string{} // side name to counted source ids
 	unstable := map[string]bool{}
 	for i, s := range sources {
@@ -573,11 +574,25 @@ func evaluate(ctx context.Context, config Config, neutral map[FactKey]bool, repo
 	}
 	// A rule whose only reason for review is TARGET_ONLY is listed as a
 	// separate target-series candidate. Any further reason keeps it in review.
-	if len(reasons) == 1 && reasons[0].Code == ReasonTargetOnly {
+	// The class is named for a rule with no from-side claim by shape: a
+	// condition or applicability element read on the current side keeps the
+	// rule in review.
+	targetOnlyShape := len(reasons) == 1 && reasons[0].Code == ReasonTargetOnly
+	if targetOnlyShape {
+		if why := fromSideClaim(r.shape); why != "" {
+			reasons[0].Detail += "; the rule is not shaped as a target-series rule: " + why
+			targetOnlyShape = false
+		}
+	}
+	if targetOnlyShape {
 		fromLine, toLine := from.line(), to.line()
 		toID := counted[sideTo][0]
 		ts := TargetSeries{RuleID: r.id, Project: clean(r.project), Status: StatusTargetSeries, BaseEntryDigest: r.entryDigest,
 			Flags: []string{"span-stable-only", "from-side-unverified", "target-series"}, BasisNote: targetSeriesNote, Evaluated: evaluated}
+		if len(relied) != 0 {
+			ts.Flags = append(ts.Flags, FlagConditionalLineNeutral)
+			ts.LineNeutralRelied = relied
+		}
 		ts.Candidate = CandidateRange{
 			ReviewStatus: StatusTargetSeries,
 			From:         constraintengine.VersionBound{Gte: fromLine.start(), Lt: fromLine.next()},
@@ -625,16 +640,28 @@ func evaluate(ctx context.Context, config Config, neutral map[FactKey]bool, repo
 			{Bound: "to.lt", Basis: constraintengine.BasisTargetSeries, SourceID: toID},
 		}
 	}
+	if len(relied) != 0 {
+		p.Flags = append(p.Flags, FlagConditionalLineNeutral)
+		p.LineNeutralRelied = relied
+	}
 	return p, nil, nil, nil
 }
 
 // ineligible is the closed eligibility check. Only the two operators below can
 // be proposed, and only without applicability conditions: the tool evaluates
 // neither another operator nor appliesWhen, so such a rule goes to review.
-func ineligible(shape ruleShape, neutral map[FactKey]bool) []Reason {
+//
+// A conditional rule passes only through the declaration: every appliesWhen
+// fact and the rule's own fact (its condition, or the set fact of
+// forbid_set_member) must be declared line-neutral. The facts it relied on are
+// returned for the proposal to carry.
+func ineligible(shape ruleShape, neutral map[FactKey]bool) ([]Reason, []FactKey) {
 	var reasons []Reason
+	var relied []FactKey
+	supported := false
 	switch shape.Operator {
 	case "forbid_predicate_value", constraintengine.OperatorForbidSetMember:
+		supported = true
 	default:
 		reasons = append(reasons, Reason{Code: ReasonOperator,
 			Detail: clean(fmt.Sprintf("the tool proposes no range for operator %q", shape.Operator))})
@@ -643,40 +670,128 @@ func ineligible(shape ruleShape, neutral map[FactKey]bool) []Reason {
 		// Only an absent member or an empty array is unconditional; null or
 		// any other value is not.
 		var list []json.RawMessage
-		if err := json.Unmarshal(raw, &list); err != nil || list == nil || (len(list) != 0 && !allLineNeutral(list, neutral)) {
+		err := json.Unmarshal(raw, &list)
+		why := ""
+		switch {
+		case err != nil || list == nil:
+			why = "appliesWhen"
+		case len(list) != 0:
+			facts, ok := lineNeutralFacts(list, neutral)
+			switch own, ownOK := ownFact(shape); {
+			case !ok:
+				why = "appliesWhen"
+			case !supported:
+				// Already in review for its operator.
+			case !(ownOK && neutral[own]):
+				why = "the rule's own fact is not declared line-neutral"
+			default:
+				relied = sortedFacts(append(facts, own))
+			}
+		}
+		if why != "" {
 			var compact bytes.Buffer
 			text := "unreadable"
 			if json.Compact(&compact, raw) == nil {
 				text = compact.String()
 			}
-			reasons = append(reasons, Reason{Code: ReasonAppliesWhen,
-				Detail: clean("the tool does not evaluate appliesWhen: " + text)})
+			detail := "the tool does not evaluate appliesWhen: " + text
+			if why != "appliesWhen" {
+				detail += " (" + why + ")"
+			}
+			reasons = append(reasons, Reason{Code: ReasonAppliesWhen, Detail: clean(detail)})
 		}
 	}
-	return reasons
+	return reasons, relied
 }
 
-// allLineNeutral is true only when every condition is an object whose
-// component and factId are both non-empty strings and whose fact is declared
-// line-neutral. Anything else (a missing member, another type, an undeclared
-// fact) is false, so the rule stays in review. The conditions are never edited.
-func allLineNeutral(list []json.RawMessage, neutral map[FactKey]bool) bool {
+// lineNeutralFacts returns the facts of the conditions, sorted, and true only
+// when every condition is an object whose component and factId are both
+// non-empty strings and whose fact is declared line-neutral. Anything else (a
+// missing member, another type, an undeclared fact) gives false, so the rule
+// stays in review. The conditions are never edited.
+func lineNeutralFacts(list []json.RawMessage, neutral map[FactKey]bool) ([]FactKey, bool) {
 	if len(neutral) == 0 {
-		return false
+		return nil, false
 	}
+	var facts []FactKey
 	for _, item := range list {
 		var c struct {
 			Component *string `json:"component"`
 			FactID    *string `json:"factId"`
 		}
 		if err := json.Unmarshal(item, &c); err != nil || c.Component == nil || c.FactID == nil || *c.Component == "" || *c.FactID == "" {
-			return false
+			return nil, false
 		}
-		if !neutral[FactKey{*c.Component, *c.FactID}] {
-			return false
+		key := FactKey{*c.Component, *c.FactID}
+		if !neutral[key] {
+			return nil, false
+		}
+		facts = append(facts, key)
+	}
+	return facts, true
+}
+
+// ownFact is the fact the rule's verdict reads: the condition of a predicate
+// rule, the set fact of a set rule. false when the rule has none, or one with
+// an empty part.
+func ownFact(shape ruleShape) (FactKey, bool) {
+	var key FactKey
+	switch {
+	case shape.Operator == constraintengine.OperatorForbidSetMember && shape.SetCondition != nil:
+		key = FactKey{shape.SetCondition.Component, shape.SetCondition.FactID}
+	case shape.Operator == "forbid_predicate_value" && shape.Condition != nil:
+		key = FactKey{shape.Condition.Component, shape.Condition.FactID}
+	}
+	return key, key.Component != "" && key.FactID != ""
+}
+
+// sortedFacts orders the facts and drops repeats.
+func sortedFacts(facts []FactKey) []FactKey {
+	sort.Slice(facts, func(i, j int) bool {
+		if facts[i].Component != facts[j].Component {
+			return facts[i].Component < facts[j].Component
+		}
+		return facts[i].FactID < facts[j].FactID
+	})
+	out := facts[:0]
+	for i, f := range facts {
+		if i == 0 || f != facts[i-1] {
+			out = append(out, f)
 		}
 	}
-	return true
+	return out
+}
+
+// fromSideClaim says why a rule does not have the shape of a target-series
+// rule, or "" when it has: the rule's own fact and every appliesWhen element
+// are read on the proposed side, so the rule makes no claim about the current
+// bundle.
+func fromSideClaim(shape ruleShape) string {
+	side := ""
+	switch {
+	case shape.Operator == constraintengine.OperatorForbidSetMember && shape.SetCondition != nil:
+		side = shape.SetCondition.Side
+	case shape.Operator == "forbid_predicate_value" && shape.Condition != nil:
+		side = shape.Condition.Side
+	default:
+		return "the rule has no condition fact to read the side of"
+	}
+	if side != "proposed" {
+		return fmt.Sprintf("its condition is read on side %q, not on the proposed side", side)
+	}
+	var list []json.RawMessage
+	if len(shape.AppliesWhen) != 0 && json.Unmarshal(shape.AppliesWhen, &list) != nil {
+		return "appliesWhen is unreadable"
+	}
+	for _, item := range list {
+		var c struct {
+			Side string `json:"side"`
+		}
+		if err := json.Unmarshal(item, &c); err != nil || c.Side != "proposed" {
+			return fmt.Sprintf("an appliesWhen element is read on side %q, not on the proposed side", c.Side)
+		}
+	}
+	return ""
 }
 
 // citedSpan verifies a source reference against the clone and returns the
@@ -740,5 +855,23 @@ func observe(ctx context.Context, repo *repository, t releaseTag, s source, path
 	return seen, nil
 }
 
-// neutralDigest binds the declaration into the output (stub).
-func neutralDigest(neutral map[FactKey]bool) string { return "" }
+// neutralDigest binds the declaration into the output: the digest of the
+// sorted declared facts, each part length-prefixed so no two declarations share
+// an encoding. An entry that is not true declares nothing and is left out. It
+// is empty when nothing is declared.
+func neutralDigest(neutral map[FactKey]bool) string {
+	var facts []FactKey
+	for k, declared := range neutral {
+		if declared {
+			facts = append(facts, k)
+		}
+	}
+	if len(facts) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for _, k := range sortedFacts(facts) {
+		fmt.Fprintf(&b, "%d:%s%d:%s\n", len(k.Component), k.Component, len(k.FactID), k.FactID)
+	}
+	return digest([]byte(b.String()))
+}

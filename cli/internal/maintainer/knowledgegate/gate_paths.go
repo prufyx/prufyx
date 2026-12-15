@@ -103,6 +103,9 @@ func defaultGatePaths() []string {
 		"cli/cmd/prufyx-maintainer/subprojects.go",
 		"cli/internal/maintainer/knowledgepacket/classify.go",
 		"cli/internal/maintainer/knowledgepacket/classify_overlay_test.go",
+		// The line-neutral fact table the range proposer reads: Go code, so it
+		// can never be covered by a data-only approval. Every entry is signed.
+		"cli/internal/cncfcheck/line_neutral.go",
 	}
 }
 

@@ -155,6 +155,13 @@ type packRule struct {
 	key         string
 }
 
+// factRef is the fact a rule's condition reads and the side it reads it on.
+type factRef struct {
+	Side      string `json:"side"`
+	Component string `json:"component"`
+	FactID    string `json:"factId"`
+}
+
 type ruleShape struct {
 	ID          string          `json:"id"`
 	Operator    string          `json:"operator"`
@@ -165,10 +172,15 @@ type ruleShape struct {
 		From      string          `json:"from"`
 		To        string          `json:"to"`
 	} `json:"subject"`
-	Range        *constraintengine.VersionRange `json:"range"`
-	Crossing     json.RawMessage                `json:"crossing"`
+	Range     *constraintengine.VersionRange `json:"range"`
+	Crossing  json.RawMessage                `json:"crossing"`
+	Condition *factRef                       `json:"condition"`
+	// SetCondition is the set fact of a forbid_set_member rule.
 	SetCondition *struct {
-		Members []string `json:"members"`
+		Side      string   `json:"side"`
+		Component string   `json:"component"`
+		FactID    string   `json:"factId"`
+		Members   []string `json:"members"`
 	} `json:"setCondition"`
 	Evidence struct {
 		State   string   `json:"state"`

@@ -40,7 +40,12 @@ func runRangePropose(args []string, stdout io.Writer) error {
 	if _, err := rangepropose.OutputDir(*out); err != nil {
 		return fail(err)
 	}
-	options := rangepropose.Options{RulesRepo: *rulesRepo, RulesCommit: *rulesCommit, ToolRevision: toolRevision(), CloneDir: *cloneDir}
+	// A stale or unknown entry of the reviewed table fails the run before any work.
+	declared, err := lineNeutralOptions()
+	if err != nil {
+		return fail(fmt.Errorf("line-neutral table: %w", err))
+	}
+	options := rangepropose.Options{RulesRepo: *rulesRepo, RulesCommit: *rulesCommit, ToolRevision: toolRevision(), CloneDir: *cloneDir, LineNeutralFacts: declared}
 	if *repos != "" {
 		raw, err := os.ReadFile(*repos)
 		if err != nil {
@@ -70,12 +75,22 @@ func runRangePropose(args []string, stdout io.Writer) error {
 	return err
 }
 
-// loadLineNeutral reads the reviewed line-neutral table (stub).
+// loadLineNeutral reads the reviewed line-neutral table, checked against the
+// compiled registry. It is a variable for tests only.
 var loadLineNeutral = cncfcheck.LineNeutralFacts
 
-// lineNeutralOptions is the declaration handed to the proposer (stub).
+// lineNeutralOptions is the declaration handed to the proposer: the reviewed
+// table and nothing else. The command has no flag or file that passes a list.
 func lineNeutralOptions() (map[rangepropose.FactKey]bool, error) {
-	return nil, nil
+	facts, err := loadLineNeutral()
+	if err != nil {
+		return nil, err
+	}
+	declared := make(map[rangepropose.FactKey]bool, len(facts))
+	for _, f := range facts {
+		declared[rangepropose.FactKey{Component: f.Key.Component, FactID: f.Key.FactID}] = true
+	}
+	return declared, nil
 }
 
 // toolRevision is the commit this binary was built from, when the build
