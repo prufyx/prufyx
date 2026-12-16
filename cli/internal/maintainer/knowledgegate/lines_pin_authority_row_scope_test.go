@@ -13,7 +13,7 @@ import (
 // base row and no bound base entry names. Every other row is the owner's. Each
 // refusal below has its own text; each acceptance path has its negative.
 
-func TestBotRowsC1AcceptsAnUnboundEntryTheLandscapeDoesNotResolve(t *testing.T) {
+func TestBotRowsScopeAcceptsAnUnboundEntryTheLandscapeDoesNotResolve(t *testing.T) {
 	t.Parallel()
 	f := botFreeSlugs(t)
 	// The positive control of the cases below: only what each case changes differs.
@@ -25,7 +25,7 @@ func TestBotRowsC1AcceptsAnUnboundEntryTheLandscapeDoesNotResolve(t *testing.T) 
 	}.run(t))
 }
 
-func TestBotRowsC1RefusesASlugTheBaseLandscapeResolves(t *testing.T) {
+func TestBotRowsScopeRefusesASlugTheBaseLandscapeResolves(t *testing.T) {
 	t.Parallel()
 	f := botFreeSlugs(t)
 	botRowsCase{
@@ -41,7 +41,7 @@ func TestBotRowsC1RefusesASlugTheBaseLandscapeResolves(t *testing.T) {
 	}.mustFail(t, "is resolved by the base landscape")
 }
 
-func TestBotRowsC1RefusesASlugTheBaseLandscapeListsWithoutOneRepository(t *testing.T) {
+func TestBotRowsScopeRefusesASlugTheBaseLandscapeListsWithoutOneRepository(t *testing.T) {
 	t.Parallel()
 	f := botFreeSlugs(t)
 	// Listed twice: the landscape names no one repository for it, but it speaks
@@ -52,7 +52,7 @@ func TestBotRowsC1RefusesASlugTheBaseLandscapeListsWithoutOneRepository(t *testi
 	}.mustFail(t, "is listed in the base landscape without one GitHub repository")
 }
 
-func TestBotRowsC1RefusesASlugTheBasePinDoesNotHold(t *testing.T) {
+func TestBotRowsScopeRefusesASlugTheBasePinDoesNotHold(t *testing.T) {
 	t.Parallel()
 	// Nothing in the pin of the trees is called like this: a row placed in advance.
 	botRowsCase{headAuth: authFile(rowOf("not-in-the-pin", "o/not-in-the-pin"))}.mustFail(t, "is not an entry of the base pin")
@@ -61,7 +61,7 @@ func TestBotRowsC1RefusesASlugTheBasePinDoesNotHold(t *testing.T) {
 	botRowsCase{headAuth: authFile(rowOf("cloud-on-k8s", "elastic/cloud-on-k8s"))}.mustFail(t, "is not an entry of the base pin")
 }
 
-func TestBotRowsC1RefusesAnEntryOnlyTheHeadPinHolds(t *testing.T) {
+func TestBotRowsScopeRefusesAnEntryOnlyTheHeadPinHolds(t *testing.T) {
 	t.Parallel()
 	// The head pin holds an entry the base pin does not: head-only data admits nothing.
 	f := botFreeSlugs(t)
@@ -75,7 +75,7 @@ func TestBotRowsC1RefusesAnEntryOnlyTheHeadPinHolds(t *testing.T) {
 	}.mustFail(t, "is not an entry of the base pin")
 }
 
-func TestBotRowsC1RefusesASourceNotOnTheCodePinnedList(t *testing.T) {
+func TestBotRowsScopeRefusesASourceNotOnTheCodePinnedList(t *testing.T) {
 	t.Parallel()
 	f := botFreeSlugs(t)
 	for _, source := range []string{"intake-request", "owner", "factory-import-catalogue-2", "x"} {
@@ -87,7 +87,7 @@ func TestBotRowsC1RefusesASourceNotOnTheCodePinnedList(t *testing.T) {
 	requirePass(t, botRowsCase{headAuth: authFile(rowOf(f[1], "o/"+f[1]))}.run(t))
 }
 
-func TestBotRowsC2RefusesARepositoryABaseRowNames(t *testing.T) {
+func TestBotRowsRepositoryRefusesARepositoryABaseRowNames(t *testing.T) {
 	t.Parallel()
 	f := botFreeSlugs(t)
 	// The other spelling of the same repository (case): the code compares keys.
@@ -97,7 +97,7 @@ func TestBotRowsC2RefusesARepositoryABaseRowNames(t *testing.T) {
 	}.mustFail(t, "is already named by the base row of")
 }
 
-func TestBotRowsC2RefusesARepositoryABoundBasePinEntryNames(t *testing.T) {
+func TestBotRowsRepositoryRefusesARepositoryABoundBasePinEntryNames(t *testing.T) {
 	t.Parallel()
 	f := botFreeSlugs(t)
 	// The base pin binds f[0] to o/<f[0]>; a new row for another slug names it.
@@ -108,7 +108,7 @@ func TestBotRowsC2RefusesARepositoryABoundBasePinEntryNames(t *testing.T) {
 	}.mustFail(t, "is already named by the bound base pin entry of")
 }
 
-func TestBotRowsC2RefusesTwoNewRowsOnOneRepository(t *testing.T) {
+func TestBotRowsRepositoryRefusesTwoNewRowsOnOneRepository(t *testing.T) {
 	t.Parallel()
 	f := botFreeSlugs(t)
 	botRowsCase{
@@ -116,7 +116,7 @@ func TestBotRowsC2RefusesTwoNewRowsOnOneRepository(t *testing.T) {
 	}.mustFail(t, "is named by more than one new row")
 }
 
-func TestBotRowsC2TwoNewRowsOnTwoRepositoriesPass(t *testing.T) {
+func TestBotRowsRepositoryTwoNewRowsOnTwoRepositoriesPass(t *testing.T) {
 	t.Parallel()
 	f := botFreeSlugs(t)
 	requirePass(t, botRowsCase{

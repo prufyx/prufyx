@@ -14,8 +14,8 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
 )
 
-// The pin projects of testdata/lines_pin_bin1 on their SHIPPED entries and the
-// release history of their repositories. testdata/lines_pin_bin1/full/<slug>.tags
+// The pin projects of testdata/lines_pin_authority on their SHIPPED entries and the
+// release history of their repositories. testdata/lines_pin_authority/full/<slug>.tags
 // holds every tag that names a final release, as git ls-remote --tags listed
 // the repository of the project's authority row on 2026-12-16: the whole
 // history, where the <slug>.tags files of the directory above hold the newest
@@ -27,27 +27,27 @@ import (
 // derived from the fixtures and never typed: a project of that kind that is not
 // refreshed fails the test. A missing listing is an error, never a skip.
 
-const bin1FullDir = "testdata/lines_pin_bin1/full"
+const pinAuthorityFullDir = "testdata/lines_pin_authority/full"
 
-// bin1FullListing is one project's full listing: its tags and the lines they give.
-type bin1FullListing struct {
+// pinAuthorityFullListing is one project's full listing: its tags and the lines they give.
+type pinAuthorityFullListing struct {
 	repo    string
 	listing []byte
 	tags    []string
 	lines   []string
 }
 
-// bin1FullListings reads the full listing of every pin project, from the
+// pinAuthorityFullListings reads the full listing of every pin project, from the
 // repository its authority row names.
-func bin1FullListings(t *testing.T) map[string]*bin1FullListing {
+func pinAuthorityFullListings(t *testing.T) map[string]*pinAuthorityFullListing {
 	t.Helper()
-	rows := bin1Rows(t, bin1Pinned)
-	if len(rows) != len(bin1Pinned) {
-		t.Fatalf("%d fixture rows for %d pin projects", len(rows), len(bin1Pinned))
+	rows := pinAuthorityRows(t, pinAuthorityPinned)
+	if len(rows) != len(pinAuthorityPinned) {
+		t.Fatalf("%d fixture rows for %d pin projects", len(rows), len(pinAuthorityPinned))
 	}
-	out := map[string]*bin1FullListing{}
+	out := map[string]*pinAuthorityFullListing{}
 	for _, row := range rows {
-		raw, err := os.ReadFile(filepath.Join(bin1FullDir, row.Slug+".tags"))
+		raw, err := os.ReadFile(filepath.Join(pinAuthorityFullDir, row.Slug+".tags"))
 		if err != nil {
 			t.Fatalf("%s: its full listing is missing: %v", row.Slug, err)
 		}
@@ -55,7 +55,7 @@ func bin1FullListings(t *testing.T) map[string]*bin1FullListing {
 		if err != nil {
 			t.Fatalf("%s: %v", row.Slug, err)
 		}
-		p := &bin1FullListing{repo: strings.TrimPrefix(row.RepositoryURL, "https://github.com/"), listing: raw}
+		p := &pinAuthorityFullListing{repo: strings.TrimPrefix(row.RepositoryURL, "https://github.com/"), listing: raw}
 		for _, tag := range tags {
 			p.tags = append(p.tags, tag.Name)
 		}
@@ -69,12 +69,12 @@ func bin1FullListings(t *testing.T) map[string]*bin1FullListing {
 	return out
 }
 
-// bin1ShippedTree is a base tree whose snapshot is the shipped one, unchanged:
+// pinAuthorityShippedTree is a base tree whose snapshot is the shipped one, unchanged:
 // the shipped packs, targets and table, the shipped landscape, the fixture's
 // authority file, no additions, and an EMPTY floor. So the coverage floor
 // refuses no refresh in these tests; the shipped floor, which describes the
 // shipped tree with its additions, is what a real change meets.
-func bin1ShippedTree(t *testing.T) Tree {
+func pinAuthorityShippedTree(t *testing.T) Tree {
 	t.Helper()
 	tr := shippedSlice(t)
 	writeFloor(t, tr, coveragereport.Baseline{})
@@ -83,7 +83,7 @@ func bin1ShippedTree(t *testing.T) Tree {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(pinLandscapePath)), landscape)
-	writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(authPath)), bin1Authority(t))
+	writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(authPath)), pinAuthorityAuthority(t))
 	return tr
 }
 
@@ -91,10 +91,10 @@ func bin1ShippedTree(t *testing.T) Tree {
 // is refreshed through its row and bound to it; any other is kept and named with
 // the reason. The refreshed projects are exactly the former, and their count is
 // their number: both are derived from the fixtures, never typed.
-func TestBin1ShippedEntriesWithFullListings(t *testing.T) {
+func TestPinAuthorityShippedEntriesWithFullListings(t *testing.T) {
 	t.Parallel()
-	fx := bin1FullListings(t)
-	base := bin1ShippedTree(t)
+	fx := pinAuthorityFullListings(t)
+	base := pinAuthorityShippedTree(t)
 	was := readPin(t, base)
 	listings := map[string][]byte{}
 	// lacking is, per project, the release lines of its shipped entry that its
@@ -151,8 +151,8 @@ func TestBin1ShippedEntriesWithFullListings(t *testing.T) {
 					t.Errorf("the newest line %s of its listing is not in the entry", newest)
 				}
 				day := cmpOrDate(is.CapturedOn, pin.CapturedOn)
-				if age := int(pinNow.Sub(day).Hours() / 24); age > bin1MaxAgeDays {
-					t.Errorf("its snapshot is %d days old at the gate's date, more than %d", age, bin1MaxAgeDays)
+				if age := int(pinNow.Sub(day).Hours() / 24); age > pinAuthorityMaxAgeDays {
+					t.Errorf("its snapshot is %d days old at the gate's date, more than %d", age, pinAuthorityMaxAgeDays)
 				}
 				return
 			}
@@ -203,7 +203,7 @@ func TestBin1ShippedEntriesWithFullListings(t *testing.T) {
 
 	// The gate reproduces the result from the same tags and reads only the
 	// refreshed projects, each once, from the repository of its row.
-	head := bin1ShippedTree(t)
+	head := pinAuthorityShippedTree(t)
 	writeFile(t, pinPath(head), got.Pin)
 	src := &pinTags{tags: map[string][]string{}}
 	for _, p := range fx {
@@ -239,7 +239,7 @@ func TestBin1ShippedEntriesWithFullListings(t *testing.T) {
 		entry.Component, entry.Priority, entry.Scheme = bp.Component, bp.Priority, bp.Scheme
 		entry.Repository = fx[slug].repo
 		forged.Projects[slug] = entry
-		head := bin1ShippedTree(t)
+		head := pinAuthorityShippedTree(t)
 		writePin(t, head, forged)
 		err = linesIntegrity(base, head, src, pinNow)
 		wantRefused(t, err, slug+": "+lackingBaseLineText)
