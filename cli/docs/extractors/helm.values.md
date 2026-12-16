@@ -74,10 +74,17 @@ the tag's (after removing one leading `v`; only `X.Y.Z`) without a recognized
 placeholder comment line immediately above the `version` key, corroborated on
 an unmapped target by either the exact zero sentinel (`0.0.0` or `v0.0.0`, rule
 `statement+sentinel`) or an equal `appVersion` in the same file (rule
-`statement+appVersion`). Every accepted binding is recorded in the pair proof
+`statement+appVersion`). Two readings of a matched comment withhold
+regardless: a declared version that is the version of a release of the
+pair's two lines is a stale real version, and a sentinel beside an
+`appVersion` that is neither the sentinel nor the release version names a
+chart published under its own version. A comment is not a statement when a
+negation word (`not`, `never`, `no`, `nothing`, `nobody`) precedes the verb.
+Every accepted binding is recorded in the pair proof
 (`placeholder` with `file`, `declaredVersion`, `tagVersion`, `rule`,
 `statementLine`, `statement`, while `side.version` stays the declared version;
-`metadataFile` names any template file), in derived candidate descriptions, and
+`metadataFile` names any template file), in derived candidate descriptions
+(the file and the line of the statement only, never the comment text), and
 as an informational `chart-metadata` / `chart-version-placeholder` ledger entry
 (not a refusal); a YAML file is outside
 the strict subset (anchors, aliases, merge keys, custom tags, duplicate or
