@@ -241,10 +241,11 @@ merge gate, built from the base branch, passes it only when it can reproduce it:
   binding may not be dropped. An entry that is not bound (every entry before
   the member existed) is bound at its first read, which the producer always
   does; when the base names its repository by an authority row the entry must
-  carry it. That first read through an authority row is refused unless the tags
-  hold every release line of the entry: one shared line is not enough. A
-  refused project is named, keeps its entry and its capture date, and is not
-  bound. A project whose capture date stays keeps its entry, `repository`
+  carry it. That first read through an authority row is refused when the entry
+  has no release line (nothing holds the repository to the project) or unless
+  the tags hold every release line of the entry: one shared line is not
+  enough. A refused project is named, keeps its entry and its capture date,
+  and is not bound. A project whose capture date stays keeps its entry, `repository`
   included;
 - a project the base snapshot does not hold may be added only when the base
   branch's landscape projects list its slug once, with one GitHub repository
@@ -311,10 +312,10 @@ table, inventory and baseline.
 The command writes `repository` on every project it reads (refreshed or added).
 A pinned project whose bound repository differs from the one the tree names now
 is kept and printed (`repository changed`); a project whose entry an authority
-row binds for the first time is kept and printed when the tags of that
-repository do not hold every release line of its entry (it stays unbound, with
-its entry and capture date); a project that only an authority row names, and
-the landscape does not, is not added.
+row binds for the first time is kept and printed when its entry has no
+release line or the tags of that repository do not hold every release line
+of its entry (it stays unbound, with its entry and capture date); a project
+that only an authority row names, and the landscape does not, is not added.
 
 ### Repository authority
 
@@ -357,8 +358,9 @@ approval, with one exception. The approval bot (kind `gatePaths`) may only
   that the base landscape projects do not list (a project the landscape names,
   a bound project and a project the snapshot does not hold are the owner's);
 - each new row's `source` is on the list pinned in code (one token today), and
-  its repository is named by no base row, no bound base entry and no other new
-  row (one row per repository);
+  its repository is named by no base row, no bound base entry, no project the
+  base landscape resolves to it and no other new row (one row per
+  repository);
 - at most 20 new rows in one change.
 
 The gate output for a bot-signed approval says `bot approval verified` (not the
