@@ -8,6 +8,12 @@
       "sourceDigest": "sha256:0ddcf93250c27e51c3ea87a383829c8c57d262a69bdd63e59919ea36d998e005"
     },
     {
+      "slug": "chaosblade-operator",
+      "repositoryURL": "https://github.com/chaosblade-io/chaosblade-operator",
+      "source": "import-catalogue",
+      "sourceDigest": "sha256:8426e29d93e2251f9e58d51cb4237ebcc776d17ed344083911209999513b2e3b"
+    },
+    {
       "slug": "furiko",
       "repositoryURL": "https://github.com/furiko-io/furiko",
       "source": "import-catalogue",
