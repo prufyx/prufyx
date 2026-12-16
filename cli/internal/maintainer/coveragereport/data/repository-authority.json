@@ -1,0 +1,41 @@
+{
+  "schema": "prufyx.io/repository-authority/v1",
+  "rows": [
+    {
+      "slug": "burrito",
+      "repositoryURL": "https://github.com/padok-team/burrito",
+      "source": "import-catalogue",
+      "sourceDigest": "sha256:0ddcf93250c27e51c3ea87a383829c8c57d262a69bdd63e59919ea36d998e005"
+    },
+    {
+      "slug": "furiko",
+      "repositoryURL": "https://github.com/furiko-io/furiko",
+      "source": "import-catalogue",
+      "sourceDigest": "sha256:4d41eb2672d6f41d8ecb993320fdfe820de7aee8e5db2f18a7f858e11ec598b9"
+    },
+    {
+      "slug": "github-actions-runner-operator",
+      "repositoryURL": "https://github.com/evryfs/github-actions-runner-operator",
+      "source": "import-catalogue",
+      "sourceDigest": "sha256:9d12b832ddc39184b4874a4df3a0c2b1fb04c8697084e4cc1a270f26e8488bd7"
+    },
+    {
+      "slug": "k8s-cleaner",
+      "repositoryURL": "https://github.com/gianlucam76/k8s-cleaner",
+      "source": "import-catalogue",
+      "sourceDigest": "sha256:32bf29cc0462d2eeeb87fd9dd97e19b96dc39e5eb57f23cd0cfe4d2cb01b05b4"
+    },
+    {
+      "slug": "kubemod",
+      "repositoryURL": "https://github.com/kubemod/kubemod",
+      "source": "import-catalogue",
+      "sourceDigest": "sha256:c1ee6a5c2069311198ba6e844bd95247a804f1d111024b6d11ee0fd1dfa1ebe5"
+    },
+    {
+      "slug": "ollama-operator",
+      "repositoryURL": "https://github.com/nekomeowww/ollama-operator",
+      "source": "import-catalogue",
+      "sourceDigest": "sha256:fb924b3732796d27299148fb41eea165453ffbba04d7f83caa08b27a7b2bf54a"
+    }
+  ]
+}
