@@ -19,12 +19,12 @@ import (
 //   - the base file is strictly valid (an absent file is the empty set) and so
 //     is the head's, in canonical bytes, rows ascending, one plain GitHub URL a row;
 //   - every base row is in the head byte for byte (nothing replaced or removed);
-//   - every new row names a slug that is an UNBOUND entry of the BASE pin and that
-//     the BASE landscape does not list, so a row can never repoint a bound
-//     repository nor take over the repository of a project the landscape names
-//     (both stay the owner's: a bound repository changes only by the owner's
-//     two-step replacement, and a landscape repository only by an owner-signed
-//     row);
+//   - every new row names a slug that is an UNBOUND entry of the BASE pin or an
+//     entry of the BASE additions file, and that the BASE landscape does not
+//     list, so a row can never repoint a bound repository nor take over the
+//     repository of a project the landscape names (both stay the owner's: a
+//     bound repository changes only by the owner's two-step replacement, and a
+//     landscape repository only by an owner-signed row);
 //   - every new row's source is on the list pinned in code (botAuthorityRowSource);
 //   - no new row names a repository that a base row, a bound entry of the base
 //     pin or a project of the base landscape names, nor one that another new
@@ -120,6 +120,12 @@ func botAuthorityRowsRule(base, head Tree) ([]authorityRow, error) {
 	if err != nil {
 		return nil, err
 	}
+	// An entry of the base additions file is a known project too: a row for it
+	// lets a re-pin read it again (its graduation), under the same conditions.
+	adds, _, _, err := treeAdditions(base)
+	if err != nil {
+		return nil, fmt.Errorf("the base additions file is unreadable or invalid, so no row may be appended: %s", logSafe(err.Error()))
+	}
 	resolved, listed, err := landscapeRepositories(base)
 	if err != nil {
 		return nil, fmt.Errorf("the base landscape is not readable, so no row may be appended: %s", logSafe(err.Error()))
@@ -153,11 +159,12 @@ func botAuthorityRowsRule(base, head Tree) ([]authorityRow, error) {
 	for _, r := range added {
 		slug := logSafe(r.Slug)
 		p, held := pin[r.Slug]
+		_, entry := adds.Additions[r.Slug]
 		switch {
 		case held && p.Repository != "":
 			return nil, fmt.Errorf("slug %s is bound in the base pin, so its row is the owner's to replace", slug)
-		case !held:
-			return nil, fmt.Errorf("slug %s is not an entry of the base pin, so only the owner may name its repository", slug)
+		case !held && !entry:
+			return nil, fmt.Errorf("slug %s is not an entry of the base pin nor of the base additions file, so only the owner may name its repository", slug)
 		case resolved[r.Slug].Key != "":
 			return nil, fmt.Errorf("slug %s is resolved by the base landscape, so only the owner may name another repository", slug)
 		case listed[r.Slug]:

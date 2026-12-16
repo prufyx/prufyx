@@ -251,81 +251,123 @@ func onlyLags(base, want, entry coveragereport.ProjectLines) bool {
 // Every missing input and every read error refuses. Every project is read
 // before the run is refused, so a linesRefusal names all late projects at
 // once; a read error ends the run.
-func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now time.Time) error {
+//
+// A graduation is an entry of the BASE additions file that the change removes
+// from that file and reads into the snapshot. Its repository is the one the
+// base names for it (a row alone is enough: the project is known already); the
+// entry carries that repository and the component and the priority of the
+// addition, with a capture date later than the addition's; the committed tag
+// file of the entry still reads as the entry and every tag it names is in the
+// live listing (additionIsLive); and the entry is exactly the addition united
+// with what the repository's tags hold now. removing names the entries of the
+// base additions file the change removes from it; the graduated slugs are
+// returned with no error, and only those may be missing from the head's
+// additions file. A slug of the base additions file that stays in the head's
+// additions file is no graduation: the snapshot holds it as an added project,
+// and the two files stay disjoint.
+func linesRepin(base Tree, baseRaw, headRaw []byte, removing []string, src extract.TagSource, now time.Time) (graduated []string, err error) {
 	if now.IsZero() {
-		return errors.New("the gate has no clock to bound its capture dates with")
+		return nil, errors.New("the gate has no clock to bound its capture dates with")
 	}
 	was, err := coveragereport.ParseLines(baseRaw)
 	if err != nil {
-		return fmt.Errorf("the base branch's snapshot is invalid: %w", err)
+		return nil, fmt.Errorf("the base branch's snapshot is invalid: %w", err)
 	}
 	is, err := coveragereport.ParseLines(headRaw)
 	if err != nil {
-		return fmt.Errorf("the change's snapshot is invalid: %w", err)
+		return nil, fmt.Errorf("the change's snapshot is invalid: %w", err)
 	}
 	// One reading only: a repeated member, which the decoder would merge or
 	// overwrite, is not canonical.
 	again, err := coveragereport.ParseLines(headRaw)
 	if err != nil {
-		return fmt.Errorf("the change's snapshot is invalid: %w", err)
+		return nil, fmt.Errorf("the change's snapshot is invalid: %w", err)
 	}
 	canonical, err := coveragereport.MarshalLines(again)
 	if err != nil {
-		return fmt.Errorf("the change's snapshot is invalid: %w", err)
+		return nil, fmt.Errorf("the change's snapshot is invalid: %w", err)
 	}
 	if !bytes.Equal(canonical, headRaw) {
-		return errors.New("the change's snapshot is not in canonical form")
+		return nil, errors.New("the change's snapshot is not in canonical form")
+	}
+	baseAdds, _, _, err := treeAdditions(base)
+	if err != nil {
+		return nil, fmt.Errorf("the base additions file is unreadable or invalid: %w", err)
+	}
+	// A slug graduates when the base additions file holds it, the base snapshot
+	// does not, and the change removes it from the additions file.
+	graduate := func(slug string) bool {
+		if _, pinned := was.Projects[slug]; pinned {
+			return false
+		}
+		_, ok := baseAdds.Additions[slug]
+		return ok && slices.Contains(removing, slug)
 	}
 
 	today := now.UTC().Format("2006-01-02")
 	if err := pinDate("the capturedOn of the snapshot", was.CapturedOn, is.CapturedOn, today); err != nil {
-		return err
+		return nil, err
 	}
 	if err := pinDate("the evaluation date of the snapshot", cmp.Or(was.PinnedOn, was.CapturedOn), cmp.Or(is.PinnedOn, is.CapturedOn), today); err != nil {
-		return err
+		return nil, err
 	}
 
 	for _, slug := range slices.Sorted(maps.Keys(was.Projects)) {
 		if _, ok := is.Projects[slug]; !ok {
-			return fmt.Errorf("the project %s was removed", logSafe(slug))
+			return nil, fmt.Errorf("the project %s was removed", logSafe(slug))
 		}
 	}
-	// read holds the projects whose entry the tags must reproduce: the moved
-	// and the added ones.
+	// read holds the projects whose entry the tags must reproduce: the moved,
+	// the added and the graduated ones.
 	var read []string
 	for _, slug := range slices.Sorted(maps.Keys(is.Projects)) {
 		bp, ok := was.Projects[slug]
 		hp := is.Projects[slug]
 		if !ok {
+			if graduate(slug) {
+				addition := baseAdds.Additions[slug]
+				if hp.Component != addition.Component || hp.Priority != addition.Priority || hp.Scheme != addition.Scheme {
+					return nil, fmt.Errorf("%s: its component, priority or scheme is not the addition's", logSafe(slug))
+				}
+				day := cmp.Or(hp.CapturedOn, is.CapturedOn)
+				if err := pinDate(logSafe(slug)+": its capture date", addition.CapturedOn, day, today); err != nil {
+					return nil, err
+				}
+				if day == addition.CapturedOn {
+					return nil, fmt.Errorf("%s: its capture date %s is not later than the addition's %s", logSafe(slug), day, addition.CapturedOn)
+				}
+				read = append(read, slug)
+				continue
+			}
 			if hp.Priority || hp.Component != "" {
-				return fmt.Errorf("%s: an added project claims no priority and no component", logSafe(slug))
+				return nil, fmt.Errorf("%s: an added project claims no priority and no component", logSafe(slug))
 			}
 			if len(hp.Lines) == 0 {
-				return fmt.Errorf("%s: an added project needs at least one release line", logSafe(slug))
+				return nil, fmt.Errorf("%s: an added project needs at least one release line", logSafe(slug))
 			}
 			if err := pinDate(logSafe(slug)+": its capture date", was.CapturedOn, cmp.Or(hp.CapturedOn, is.CapturedOn), today); err != nil {
-				return err
+				return nil, err
 			}
 			read = append(read, slug)
 			continue
 		}
 		if bp.Component != hp.Component || bp.Priority != hp.Priority || bp.Scheme != hp.Scheme {
-			return fmt.Errorf("%s: its component, priority or scheme changed", logSafe(slug))
+			return nil, fmt.Errorf("%s: its component, priority or scheme changed", logSafe(slug))
 		}
 		before, after := cmp.Or(bp.CapturedOn, was.CapturedOn), cmp.Or(hp.CapturedOn, is.CapturedOn)
 		if err := pinDate(logSafe(slug)+": its capture date", before, after, today); err != nil {
-			return err
+			return nil, err
 		}
 		if before != after {
 			read = append(read, slug)
 			continue
 		}
 		if !sameReleaseLines(bp, hp) {
-			return fmt.Errorf("%s: its lines or releases changed without a later capture date", logSafe(slug))
+			return nil, fmt.Errorf("%s: its lines or releases changed without a later capture date", logSafe(slug))
 		}
 		// A binding is made, and a bound repository replaced, only with a read.
 		if bp.Repository != hp.Repository {
-			return fmt.Errorf("%s: its repository binding changed without a later capture date", logSafe(slug))
+			return nil, fmt.Errorf("%s: its repository binding changed without a later capture date", logSafe(slug))
 		}
 	}
 	// The file's dates are published and set the evaluation clock, so they move
@@ -333,44 +375,77 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now t
 	if is.CapturedOn != was.CapturedOn && !slices.ContainsFunc(read, func(slug string) bool {
 		return cmp.Or(is.Projects[slug].CapturedOn, is.CapturedOn) == is.CapturedOn
 	}) {
-		return errors.New("the snapshot's capturedOn moves to a date no project was read on")
+		return nil, errors.New("the snapshot's capturedOn moves to a date no project was read on")
 	}
 	if len(read) == 0 {
 		if cmp.Or(was.PinnedOn, was.CapturedOn) != cmp.Or(is.PinnedOn, is.CapturedOn) {
-			return errors.New("the evaluation date of the snapshot moves with no project read")
+			return nil, errors.New("the evaluation date of the snapshot moves with no project read")
 		}
-		return nil
+		return nil, nil
 	}
 	if src == nil {
-		return errors.New("the gate has no source to read tags with")
+		return nil, errors.New("the gate has no source to read tags with")
 	}
 	repos, err := pinRepositories(base)
 	if err != nil {
-		return fmt.Errorf("the base branch's landscape projects or repository authority are unreadable: %w", err)
+		return nil, fmt.Errorf("the base branch's landscape projects or repository authority are unreadable: %w", err)
 	}
-	// Every repository is resolved, and every binding judged, before the first
-	// read.
+	// Every repository is resolved, every binding judged and every committed tag
+	// file read before the first read of a repository.
 	replaced := map[string]bool{}
+	committed := map[string][]byte{}
 	for _, slug := range read {
-		replace, err := judgeBinding(slug, was.Projects, is.Projects[slug], repos)
+		replace, err := judgeBinding(slug, was.Projects, is.Projects[slug], repos, graduate(slug))
 		if err != nil {
-			return err
+			return nil, err
 		}
 		replaced[slug] = replace
+		if graduate(slug) {
+			raw, err := base.Read(coveragereport.PinnedTagsDir+"/"+coveragereport.TagFileName(slug), MaxFileBytes)
+			if err != nil {
+				return nil, fmt.Errorf("%s: its committed tag file is unreadable: %w", logSafe(slug), err)
+			}
+			committed[slug] = raw
+		}
 	}
 	var refused linesRefusal
 	for _, slug := range read {
 		bp, pinned := was.Projects[slug]
 		hp, repo := is.Projects[slug], repos[slug]
 		named := fmt.Sprintf("%s (%s)", logSafe(slug), repo.Key)
-		live, err := liveReleaseLines(src, repo.RepoRef, slug, bp.Priority, cmp.Or(hp.CapturedOn, is.CapturedOn))
+		priority := bp.Priority
+		if graduate(slug) {
+			priority = hp.Priority
+		}
+		live, names, err := liveReading(src, repo.RepoRef, slug, priority, cmp.Or(hp.CapturedOn, is.CapturedOn))
 		if err != nil {
 			err = fmt.Errorf("%s: cannot read the tags of %s: %w", logSafe(slug), repo.Key, err)
 			if len(refused.other)+len(refused.late) == 0 {
-				return err
+				return nil, err
 			}
 			refused.stopped = err
-			return &refused
+			return nil, &refused
+		}
+		if graduate(slug) {
+			addition := baseAdds.Additions[slug]
+			if err := additionIsLive(slug, addition, committed[slug], names); err != nil {
+				refused.other = append(refused.other, logSafe(slug)+": "+err.Error())
+				continue
+			}
+			if live.Scheme != addition.Scheme {
+				refused.other = append(refused.other, fmt.Sprintf("%s: the addition's scheme %q is not the scheme %q its tags are read with", logSafe(slug), addition.Scheme, live.Scheme))
+				continue
+			}
+			want := unionReleaseLines(addition.ProjectLines, live)
+			switch {
+			case sameReleaseLines(want, hp):
+				graduated = append(graduated, slug)
+			case onlyLags(addition.ProjectLines, want, hp):
+				refused.late = append(refused.late, named)
+			default:
+				refused.other = append(refused.other, fmt.Sprintf("%s: its entry is not the addition united with the tags of %s", logSafe(slug), repo.Key))
+			}
+			continue
 		}
 		if !pinned || replaced[slug] {
 			// The whole entry is the reading: every member, not the lines and
@@ -391,7 +466,7 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now t
 			live.Repository = hp.Repository
 			same, err := sameEntry(live, hp)
 			if err != nil {
-				return fmt.Errorf("%s: cannot compare its entry: %w", logSafe(slug), err)
+				return nil, fmt.Errorf("%s: cannot compare its entry: %w", logSafe(slug), err)
 			}
 			if same {
 				continue
@@ -401,7 +476,7 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now t
 			shape.Lines, shape.Releases = live.Lines, live.Releases
 			sameShape, err := sameEntry(live, shape)
 			if err != nil {
-				return fmt.Errorf("%s: cannot compare its entry: %w", logSafe(slug), err)
+				return nil, fmt.Errorf("%s: cannot compare its entry: %w", logSafe(slug), err)
 			}
 			if sameShape && onlyLags(coveragereport.ProjectLines{}, live, hp) {
 				refused.late = append(refused.late, named)
@@ -451,7 +526,31 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now t
 		}
 	}
 	if len(refused.other)+len(refused.late) > 0 {
-		return &refused
+		return nil, &refused
+	}
+	return graduated, nil
+}
+
+// additionIsLive holds an entry of the additions file to the live listing of
+// its repository: its committed tag file still reads as the entry (the digest
+// the entry was sealed with) and every tag the file names is in the listing.
+// The error names the digest, or the first committed tag the listing lacks.
+func additionIsLive(slug string, e coveragereport.AdditionEntry, committed []byte, live []string) error {
+	if err := coveragereport.VerifyAdditionFromTags(slug, e, committed); err != nil {
+		return fmt.Errorf("its committed tag file is not the one the entry was sealed from: %w", err)
+	}
+	tags, err := parseListing(committed)
+	if err != nil {
+		return fmt.Errorf("its committed tag file is not a tag listing: %w", err)
+	}
+	names := map[string]bool{}
+	for _, name := range live {
+		names[name] = true
+	}
+	for _, tag := range tags {
+		if !names[tag.Name] {
+			return fmt.Errorf("the live listing lacks %s, a tag of its committed tag file", logSafe(tag.Name))
+		}
 	}
 	return nil
 }
@@ -477,22 +576,31 @@ func pinDate(what, was, is, today string) error {
 // entry with the reader the snapshot is built with. A tag name holding white
 // space is no release and is skipped, so no part of it is read as one.
 func liveReleaseLines(src extract.TagSource, repo extract.RepoRef, slug string, priority bool, capturedOn string) (coveragereport.ProjectLines, error) {
+	entry, _, err := liveReading(src, repo, slug, priority, capturedOn)
+	return entry, err
+}
+
+// liveReading is liveReleaseLines, and the tag names the reading was built
+// from: the live listing of the repository, as the gate read it.
+func liveReading(src extract.TagSource, repo extract.RepoRef, slug string, priority bool, capturedOn string) (coveragereport.ProjectLines, []string, error) {
 	tags, err := src.Tags(repo)
 	if err != nil {
-		return coveragereport.ProjectLines{}, err
+		return coveragereport.ProjectLines{}, nil, err
 	}
 	var listing strings.Builder
+	names := []string{}
 	for _, tag := range tags {
 		if strings.ContainsFunc(tag.Name, unicode.IsSpace) {
 			continue
 		}
 		listing.WriteString("refs/tags/" + tag.Name + "\n")
+		names = append(names, tag.Name)
 	}
 	f, err := coveragereport.LinesFromTags(map[string][]byte{slug: []byte(listing.String())}, map[string]bool{slug: priority}, capturedOn)
 	if err != nil {
-		return coveragereport.ProjectLines{}, err
+		return coveragereport.ProjectLines{}, nil, err
 	}
-	return f.Projects[slug], nil
+	return f.Projects[slug], names, nil
 }
 
 // sameEntry compares two entries member by member, apart from the capture

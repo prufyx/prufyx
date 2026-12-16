@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -58,13 +59,17 @@ func additionsAllowedPaths(head Tree) map[string]bool {
 //  2. the additions file only grows: the head file exists when the base file
 //     does, every base entry is in the head with a byte-identical value, no key
 //     is removed or renamed; a base that has no file is the empty set (the
-//     introducing change is a code change that a human reviews);
+//     introducing change is a code change that a human reviews). The one
+//     exception is a graduation: an entry the reproduced re-pin moved into the
+//     snapshot may be missing from the head file, with its tag file, and only
+//     such an entry;
 //  3. every head entry is valid, disjoint from the pinned snapshot and equals
 //     the offline reading of its committed tag file, which is regenerated on
 //     every run; a tag file that belongs to no entry is refused.
 //
 // Fail closed: an unreadable base or head file, an unparsable base file or any
-// mismatch is an error.
+// mismatch is an error. A removal is judged only here, inside the reproduction
+// of a re-pin: a change that does not move the snapshot removes nothing.
 func linesIntegrity(base, head Tree, src extract.TagSource, now time.Time) error {
 	// A changed repository authority file must be one the next run can read.
 	if err := authorityFileValid(base, head); err != nil {
@@ -78,16 +83,6 @@ func linesIntegrity(base, head Tree, src extract.TagSource, now time.Time) error
 	if err != nil {
 		return fmt.Errorf("the change has no readable pinned lines snapshot: %w", err)
 	}
-	if !bytes.Equal(baseLines, headLines) {
-		if err := linesRepin(base, baseLines, headLines, src, now); err != nil {
-			return fmt.Errorf(linesRefusedPrefix+"%w", coveragereport.PinnedLinesPath, err)
-		}
-	}
-	pinned, err := coveragereport.ParseLines(headLines)
-	if err != nil {
-		return fmt.Errorf("the pinned lines snapshot is invalid: %w", err)
-	}
-
 	baseAdds, _, basePresent, err := treeAdditions(base)
 	if err != nil {
 		return fmt.Errorf("the base additions file is unreadable or invalid: %w", err)
@@ -96,12 +91,37 @@ func linesIntegrity(base, head Tree, src extract.TagSource, now time.Time) error
 	if err != nil {
 		return fmt.Errorf("the change's additions file is unreadable or invalid: %w", err)
 	}
+	var graduated []string
+	if !bytes.Equal(baseLines, headLines) {
+		// The entries of the base file the change removes from it: the judge of
+		// the re-pin tells which of them moved into the snapshot.
+		var removing []string
+		for slug := range baseAdds.Additions {
+			if _, ok := headAdds.Additions[slug]; !ok {
+				removing = append(removing, slug)
+			}
+		}
+		sort.Strings(removing)
+		graduated, err = linesRepin(base, baseLines, headLines, removing, src, now)
+		if err != nil {
+			return fmt.Errorf(linesRefusedPrefix+"%w", coveragereport.PinnedLinesPath, err)
+		}
+	}
+	pinned, err := coveragereport.ParseLines(headLines)
+	if err != nil {
+		return fmt.Errorf("the pinned lines snapshot is invalid: %w", err)
+	}
+
 	if basePresent && !headPresent {
 		return fmt.Errorf("the change removes or renames the additions file %s of the base branch", coveragereport.PinnedAdditionsPath)
 	}
 	for slug, be := range baseAdds.Additions {
 		he, ok := headAdds.Additions[slug]
 		if !ok {
+			if slices.Contains(graduated, slug) {
+				// The entry moved into the snapshot: a re-pin the gate reproduced.
+				continue
+			}
 			return fmt.Errorf("the change removes or renames the added project %s", logSafe(slug))
 		}
 		// Semantic identity: both entries are validated and bound by their
