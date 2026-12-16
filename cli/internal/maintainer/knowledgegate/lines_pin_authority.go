@@ -170,7 +170,12 @@ func authorityFileValid(base, head Tree) error {
 //     authority row must carry it (new data is bound from the start); one named by
 //     the landscape row alone may leave it out, as every entry did before the
 //     member existed.
-func judgeBinding(slug string, was map[string]coveragereport.ProjectLines, hp coveragereport.ProjectLines, repos map[string]pinRepo) (replace bool, err error) {
+//   - A graduation (graduate: an entry of the base additions file the change
+//     moves into the snapshot): the base names one repository for it, a row of
+//     its authority file or its landscape row (the project is known already, so
+//     a row alone is enough), and the head carries it. It may leave it out to
+//     no more than a bound entry can.
+func judgeBinding(slug string, was map[string]coveragereport.ProjectLines, hp coveragereport.ProjectLines, repos map[string]pinRepo, graduate bool) (replace bool, err error) {
 	name := logSafe(slug)
 	bp, pinned := was[slug]
 	r, resolved := repos[slug]
@@ -195,10 +200,23 @@ func judgeBinding(slug string, was map[string]coveragereport.ProjectLines, hp co
 		return true, nil
 	}
 	if !resolved {
+		if graduate {
+			return false, fmt.Errorf("%s: it is an entry of the base additions file that the base branch names no one GitHub repository for, so it cannot move into the snapshot", name)
+		}
 		if !pinned {
 			return false, fmt.Errorf("%s: added, but the base branch names no one GitHub repository for it", name)
 		}
 		return false, fmt.Errorf("%s: the base branch names no one GitHub repository for it, so its entry and capture date must stay", name)
+	}
+	if graduate {
+		switch {
+		case hp.Repository == short:
+			return false, nil
+		case hp.Repository == "":
+			return false, fmt.Errorf("%s: its entry must carry the repository %s the base names for it", name, short)
+		default:
+			return false, fmt.Errorf("%s: its repository %s is not the one the base branch names (%s)", name, logSafe(hp.Repository), short)
+		}
 	}
 	if !pinned && !r.landscape {
 		return false, fmt.Errorf("%s: added, but the base branch names no one GitHub repository for it in the landscape; an authority row alone admits no project", name)

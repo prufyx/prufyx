@@ -90,7 +90,9 @@ func readRepinListings(dir string) (map[string][]byte, error) {
 
 // runCoverageRepin writes the re-pin of a tree's release lines that the merge
 // gate reproduces, from tag listings captured separately. It performs no
-// network access.
+// network access. --additions-out writes the additions file without the entries
+// the re-pin moved into the snapshot; the change carries it together with the
+// snapshot, and each graduated project is named on a line of its own.
 func runCoverageRepin(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("coverage repin", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -100,7 +102,8 @@ func runCoverageRepin(args []string, stdout io.Writer) error {
 	captured := flags.String("captured-on", "", "capture date of the listings, YYYY-MM-DD (required)")
 	out := flags.String("out", "", "pinned snapshot to write (required)")
 	canonicalOut := flags.String("canonical-out", "", "also write the union with the additions file")
-	const usage = "coverage repin: usage: [--root DIR] --tags-dir DIR [--recheck-tags-dir DIR] --captured-on YYYY-MM-DD --out FILE [--canonical-out FILE]"
+	additionsOut := flags.String("additions-out", "", "also write the additions file without the graduated entries")
+	const usage = "coverage repin: usage: [--root DIR] --tags-dir DIR [--recheck-tags-dir DIR] --captured-on YYYY-MM-DD --out FILE [--canonical-out FILE] [--additions-out FILE]"
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *dir == "" || *captured == "" || *out == "" {
 		return &commandError{code: 2, message: usage}
 	}
@@ -140,6 +143,12 @@ func runCoverageRepin(args []string, stdout io.Writer) error {
 			return &commandError{code: 2, message: "coverage repin: cannot write the canonical file", err: err}
 		}
 	}
+	// Only a tree with an additions file has one to write back.
+	if *additionsOut != "" && got.Additions != nil {
+		if err := os.WriteFile(filepath.Clean(*additionsOut), got.Additions, 0o644); err != nil {
+			return &commandError{code: 2, message: "coverage repin: cannot write the additions file", err: err}
+		}
+	}
 	for _, slug := range slices.Sorted(maps.Keys(got.Kept)) {
 		fmt.Fprintf(stdout, "kept %s: %s\n", slug, got.Kept[slug])
 	}
@@ -149,11 +158,14 @@ func runCoverageRepin(args []string, stdout io.Writer) error {
 	for _, slug := range slices.Sorted(maps.Keys(got.Late)) {
 		fmt.Fprintf(stdout, "late or incomplete, next run: %s: %s\n", slug, got.Late[slug])
 	}
-	// Added is sorted; every new project is named, not only counted.
+	// Added and Graduated are sorted; every project is named, not only counted.
 	for _, slug := range got.Added {
 		fmt.Fprintf(stdout, "added %s\n", slug)
 	}
-	fmt.Fprintf(stdout, "refreshed %d, added %d, kept %d, held %d, late or incomplete %d\n", len(got.Refreshed), len(got.Added), len(got.Kept), len(got.Held), len(got.Late))
+	for _, slug := range got.Graduated {
+		fmt.Fprintf(stdout, "graduated %s\n", slug)
+	}
+	fmt.Fprintf(stdout, "refreshed %d, added %d, kept %d, held %d, late or incomplete %d, graduated %d\n", len(got.Refreshed), len(got.Added), len(got.Kept), len(got.Held), len(got.Late), len(got.Graduated))
 	return nil
 }
 

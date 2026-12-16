@@ -204,11 +204,38 @@ func pinAuthoritySource(fx map[string]*pinAuthorityProject) *pinTags {
 	return src
 }
 
-// pinAuthorityHead is a tree like base that holds pin as its snapshot.
+// pinAuthorityHead is a tree like base that holds pin as its snapshot, and the
+// additions file without the entries the snapshot holds, with their tag files:
+// a project is in one file only, as in every change the gate admits.
 func pinAuthorityHead(t *testing.T, fx map[string]*pinAuthorityProject, authority, pin []byte, moved ...string) Tree {
 	t.Helper()
 	h := pinAuthorityTree(t, fx, authority, moved...)
 	writeFile(t, pinPath(h), pin)
+	f, err := coveragereport.ParseLines(pin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adds, _, _, err := treeAdditions(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dropped bool
+	for slug := range f.Projects {
+		if _, ok := adds.Additions[slug]; ok {
+			delete(adds.Additions, slug)
+			dropped = true
+			if err := os.Remove(tagPath(h, slug)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if dropped {
+		raw, err := coveragereport.MarshalAdditions(adds)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, addPath(h), raw)
+	}
 	return h
 }
 
@@ -524,20 +551,5 @@ func TestPinAuthorityRowNeedsTheProjectsOwnName(t *testing.T) {
 	}
 	other := append(slices.Clone(pinned), rowOf("cloud-on-k8s", "elastic/cloud-on-k8s"))
 	_, err = botAuthorityRowsRule(noAuth, pinAuthorityTree(t, fx, sortedAuthFile(other...)))
-	wantRefused(t, err, "is not an entry of the base pin")
-}
-
-// An entry of the additions file is not an entry of the base pin: a bot row for
-// such a project is refused as a row for a slug the base pin does not hold. Only
-// the owner may name the repository of an additions entry.
-func TestPinAuthorityBotRowForAnAdditionsEntryIsRefused(t *testing.T) {
-	t.Parallel()
-	fx := pinAuthorityFixtures(t)
-	noAuth := pinAuthorityTree(t, fx, nil)
-	rows := pinAuthorityRows(t, pinAuthorityAdded)
-	if len(rows) != len(pinAuthorityAdded) {
-		t.Fatalf("%d fixture rows for %d added projects", len(rows), len(pinAuthorityAdded))
-	}
-	_, err := botAuthorityRowsRule(noAuth, pinAuthorityTree(t, fx, authFile(rows...)))
 	wantRefused(t, err, "is not an entry of the base pin")
 }

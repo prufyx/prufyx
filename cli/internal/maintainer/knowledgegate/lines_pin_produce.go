@@ -24,6 +24,13 @@ type LinesRepin struct {
 	// Refreshed and Added are the pinned projects that moved to the capture
 	// date and the catalogue projects that were added, sorted.
 	Refreshed, Added []string
+	// Graduated are the entries of the additions file that moved into the
+	// snapshot, sorted: each is an entry of Pin and none of Additions.
+	Graduated []string
+	// Additions is the additions file to write in place of the tree's: the
+	// tree's own bytes when nothing graduated, else the file without the
+	// graduated entries. Nil when the tree has no additions file.
+	Additions []byte
 	// Kept maps a slug with a listing that changed nothing to the reason.
 	Kept map[string]string
 	// Held maps a project that would decide fewer pairs with its listing to
@@ -128,13 +135,14 @@ func parseListing(raw []byte) ([]extract.Tag, error) {
 }
 
 // pinDecidedPairs is the decided pairs of every project of pin, computed as the
-// gate computes them for the tree carrying it.
-func pinDecidedPairs(tree Tree, pin coveragereport.LinesFile) (map[string]int, error) {
+// gate computes them for the tree carrying it, with additions as its additions
+// file (nil: the tree's own).
+func pinDecidedPairs(tree Tree, pin coveragereport.LinesFile, additions []byte) (map[string]int, error) {
 	raw, err := coveragereport.MarshalLines(pin)
 	if err != nil {
 		return nil, fmt.Errorf("the snapshot is invalid: %w", err)
 	}
-	report, _, _, err := coverageReportWith(tree, DefaultLayout().Onboarding.TablePath, raw)
+	report, _, _, err := coverageReportWithAdditions(tree, DefaultLayout().Onboarding.TablePath, raw, additions)
 	if err != nil {
 		return nil, fmt.Errorf("cannot compute the decided pairs: %w", err)
 	}
@@ -147,13 +155,18 @@ func pinDecidedPairs(tree Tree, pin coveragereport.LinesFile) (map[string]int, e
 
 // holdUndecided puts back the base entry of every moved project that decides
 // fewer pairs in next than with its base entry, and leaves out such an added
-// one (it decided none before). Both sides are computed at next's clock, which
-// does not depend on which projects are held, and a project's pairs depend on
-// no other project's entry; the floor check of the result does not rely on it.
-func holdUndecided(tree Tree, was, next coveragereport.LinesFile, out *LinesRepin) error {
+// one (it decided none before). A graduated entry is held the same way: its
+// entry stays in the additions file. Both sides are computed at next's clock,
+// which does not depend on which projects are held, and a project's pairs
+// depend on no other project's entry; the floor check of the result does not
+// rely on it. The "before" side is measured with the tree's own additions file
+// (a graduated entry is an addition there) and the "after" side with the file
+// without the graduated entries (additions, nil: the tree's own), so every
+// project is counted once on each side.
+func holdUndecided(tree Tree, was, next coveragereport.LinesFile, out *LinesRepin, additions []byte) error {
 	stay := next
 	stay.Projects = maps.Clone(next.Projects)
-	moved := slices.Concat(out.Refreshed, out.Added)
+	moved := slices.Concat(out.Refreshed, out.Added, out.Graduated)
 	for _, slug := range moved {
 		if p, ok := was.Projects[slug]; ok {
 			p.CapturedOn = cmp.Or(p.CapturedOn, was.CapturedOn)
@@ -162,11 +175,11 @@ func holdUndecided(tree Tree, was, next coveragereport.LinesFile, out *LinesRepi
 			delete(stay.Projects, slug)
 		}
 	}
-	before, err := pinDecidedPairs(tree, stay)
+	before, err := pinDecidedPairs(tree, stay, nil)
 	if err != nil {
 		return err
 	}
-	after, err := pinDecidedPairs(tree, next)
+	after, err := pinDecidedPairs(tree, next, additions)
 	if err != nil {
 		return err
 	}
@@ -184,12 +197,14 @@ func holdUndecided(tree Tree, was, next coveragereport.LinesFile, out *LinesRepi
 	held := func(slug string) bool { _, ok := out.Held[slug]; return ok }
 	out.Refreshed = slices.DeleteFunc(out.Refreshed, held)
 	out.Added = slices.DeleteFunc(out.Added, held)
+	out.Graduated = slices.DeleteFunc(out.Graduated, held)
 	return nil
 }
 
 // floorOfPin holds the numbers of the tree with pin as its snapshot to the
-// tree's own committed floor, the check the gate runs against its base.
-func floorOfPin(tree Tree, pin []byte) error {
+// tree's own committed floor, the check the gate runs against its base, with
+// additions as the tree's additions file (nil: its own).
+func floorOfPin(tree Tree, pin, additions []byte) error {
 	raw, err := tree.Read(coveragereport.BaselinePath, MaxFileBytes)
 	if err != nil {
 		return fmt.Errorf("the tree has no readable coverage baseline: %w", err)
@@ -198,7 +213,7 @@ func floorOfPin(tree Tree, pin []byte) error {
 	if err != nil {
 		return fmt.Errorf("the coverage baseline is invalid: %w", err)
 	}
-	report, _, _, err := coverageReportWith(tree, DefaultLayout().Onboarding.TablePath, pin)
+	report, _, _, err := coverageReportWithAdditions(tree, DefaultLayout().Onboarding.TablePath, pin, additions)
 	if err != nil {
 		return fmt.Errorf("cannot compute the published coverage numbers: %w", err)
 	}
@@ -215,7 +230,12 @@ func floorOfPin(tree Tree, pin []byte) error {
 // (slug to listing) captured on capturedOn. It reads only the tree and the
 // listings. A pinned project moves to the capture date with the union of its
 // entry and its listing; a project the landscape resolves to one repository is
-// added when its listing gives at least one line. The repository of a project
+// added when its listing gives at least one line; an entry of the additions
+// file graduates into the snapshot when the tree names one repository for it,
+// its committed tag file still reads as the entry and the listing holds every
+// tag of that file: its entry is the addition united with its listing, bound to
+// that repository and captured on capturedOn (Graduated; Additions holds the
+// additions file without it). The repository of a project
 // is its authority row, else its landscape row, and every project it reads is
 // bound to it (the entry's repository member); a pinned project bound to another
 // repository than the tree names now is kept, a first binding through an
@@ -224,10 +244,11 @@ func floorOfPin(tree Tree, pin []byte) error {
 // added. Every other project keeps
 // its entry and capture date, and a listing the gate would refuse is reported in
 // Kept. A project that would decide fewer pairs with its listing than with its
-// entry is held (Held). When no project moves or is added, the pin returned is
-// the tree's own, unchanged. The result is checked with the gate's own rule
-// (linesRepin) against the listings, and with the coverage floor of the tree's
-// baseline, before it is returned.
+// entry is held (Held). When no project moves, is added or graduates, the pin
+// returned is the tree's own, unchanged. The result is checked with the gate's
+// own rule (linesRepin) against the listings, and with the coverage floor of
+// the tree's baseline, both against the additions file it writes, before it is
+// returned.
 func RepinLines(tree Tree, listings map[string][]byte, capturedOn string) (LinesRepin, error) {
 	return repinLines(tree, listings, nil, capturedOn)
 }
@@ -270,9 +291,15 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 	if err != nil {
 		return none, fmt.Errorf("the repository authority or the landscape projects are unreadable or invalid: %w", err)
 	}
-	adds, _, _, err := treeAdditions(tree)
+	adds, addsRaw, addsPresent, err := treeAdditions(tree)
 	if err != nil {
 		return none, fmt.Errorf("the additions file is unreadable or invalid: %w", err)
+	}
+	for slug := range adds.Additions {
+		// Two files never hold one project: a tree that does is not one a re-pin starts from.
+		if _, pinned := was.Projects[slug]; pinned {
+			return none, fmt.Errorf("%s is an entry of the snapshot and of the additions file", slug)
+		}
 	}
 
 	next := coveragereport.LinesFile{CapturedOn: capturedOn, Projects: map[string]coveragereport.ProjectLines{}}
@@ -282,6 +309,9 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 		next.Projects[slug] = p
 	}
 	out := LinesRepin{Kept: map[string]string{}, Held: map[string]string{}, Late: map[string]string{}}
+	if addsPresent {
+		out.Additions = slices.Clone(addsRaw)
+	}
 	var recheck *recheckListings
 	if newer != nil {
 		if recheck, err = readRecheckListings(newer, repos); err != nil {
@@ -297,19 +327,53 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 		if err != nil {
 			return none, fmt.Errorf("%s: its file is not a tag listing: %w", slug, err)
 		}
-		if _, ok := adds.Additions[slug]; ok {
-			out.Kept[slug] = "it is in the additions file"
-			continue
-		}
-		repo, ok := repos[slug]
-		if !ok {
-			out.Kept[slug] = "the landscape names no one GitHub repository for it"
-			continue
-		}
-		bp, pinned := was.Projects[slug]
-		if !pinned && !repo.landscape {
-			out.Kept[slug] = "the landscape names no one GitHub repository for it; a repository authority row alone admits no project"
-			continue
+		var repo pinRepo
+		var bp coveragereport.ProjectLines
+		pinned, graduate := false, false
+		addition, isAddition := adds.Additions[slug]
+		if isAddition {
+			// An entry of the additions file moves into the snapshot when the
+			// tree names one repository for it, its committed tag file still reads
+			// as the entry, the listing holds every tag of that file and the run
+			// is captured later than the addition. Without a repository it stays.
+			var resolved bool
+			repo, resolved = repos[slug]
+			if !resolved {
+				out.Kept[slug] = "it is in the additions file"
+				continue
+			}
+			var committed []byte
+			if committed, err = tree.Read(coveragereport.PinnedTagsDir+"/"+coveragereport.TagFileName(slug), MaxFileBytes); err != nil {
+				out.Kept[slug] = "its committed tag file is unreadable"
+				continue
+			}
+			names := make([]string, 0, len(tags))
+			for _, tag := range tags {
+				names = append(names, tag.Name)
+			}
+			if err := additionIsLive(slug, addition, committed, names); err != nil {
+				out.Kept[slug] = err.Error()
+				continue
+			}
+			if capturedOn <= addition.CapturedOn {
+				out.Kept[slug] = fmt.Sprintf("the run is captured on %s, not later than its addition's %s", capturedOn, addition.CapturedOn)
+				continue
+			}
+			// The addition is the entry the listing refreshes, as a pinned entry is.
+			bp, pinned, graduate = addition.ProjectLines, true, true
+			bp.CapturedOn = addition.CapturedOn
+		} else {
+			var resolved bool
+			repo, resolved = repos[slug]
+			if !resolved {
+				out.Kept[slug] = "the landscape names no one GitHub repository for it"
+				continue
+			}
+			bp, pinned = was.Projects[slug]
+			if !pinned && !repo.landscape {
+				out.Kept[slug] = "the landscape names no one GitHub repository for it; a repository authority row alone admits no project"
+				continue
+			}
 		}
 		if pinned && bp.Repository != "" && bp.Repository != repo.short() {
 			out.Kept[slug] = fmt.Sprintf("repository changed: its entry is bound to %s, the base names %s now; a replacement is an owner-approved change of the repository authority file", bp.Repository, repo.short())
@@ -361,7 +425,11 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 			// would let any repository pass. A bound entry is past it (the
 			// union rule stays), and a project the landscape alone names is no
 			// row's doing. The project keeps its entry, its capture date and
-			// its unbound state.
+			// its unbound state. A graduation passes it as soon as its committed
+			// tag file is live: the digest binds the committed file and every
+			// tag name of it is in the listing, so the reading holds every line
+			// of the entry. The rule of a row adds nothing to that file, the
+			// continuity proof of the graduation.
 			if bp.Repository == "" && repo.authority {
 				if len(bp.Lines) == 0 {
 					out.Kept[slug] = fmt.Sprintf(firstBindingNoLine, repo.Key)
@@ -398,19 +466,56 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 		entry.Repository = repo.short()
 		entry.CapturedOn = capturedOn
 		next.Projects[slug] = entry
-		if pinned {
+		switch {
+		case graduate:
+			out.Graduated = append(out.Graduated, slug)
+		case pinned:
 			out.Refreshed = append(out.Refreshed, slug)
-		} else {
+		default:
 			out.Added = append(out.Added, slug)
 		}
 	}
 
-	if err := holdUndecided(tree, was, next, &out); err != nil {
+	// The additions file without the graduated entries: every project is in one
+	// file only. A held entry is no graduated one, so the file is built again
+	// after the hold.
+	reduced := coveragereport.AdditionsFile{Schema: adds.Schema, Additions: map[string]coveragereport.AdditionEntry{}}
+	var reducedRaw []byte // nil: the tree's own additions file
+	without := func() error {
+		clear(reduced.Additions)
+		for slug, e := range adds.Additions {
+			reduced.Additions[slug] = e
+		}
+		for _, slug := range out.Graduated {
+			delete(reduced.Additions, slug)
+		}
+		reducedRaw = nil
+		out.Additions = nil
+		if addsPresent {
+			out.Additions = slices.Clone(addsRaw)
+		}
+		if len(out.Graduated) == 0 {
+			return nil
+		}
+		var err error
+		if reducedRaw, err = coveragereport.MarshalAdditions(reduced); err != nil {
+			return err
+		}
+		out.Additions = reducedRaw
+		return nil
+	}
+	if err := without(); err != nil {
+		return none, fmt.Errorf("the additions file without the graduated entries is invalid: %w", err)
+	}
+	if err := holdUndecided(tree, was, next, &out, reducedRaw); err != nil {
 		return none, err
+	}
+	if err := without(); err != nil {
+		return none, fmt.Errorf("the additions file without the graduated entries is invalid: %w", err)
 	}
 	// With nothing read into the snapshot it stays byte for byte: the gate
 	// refuses a file date that moves without a listing.
-	unread := len(out.Refreshed)+len(out.Added) == 0
+	unread := len(out.Refreshed)+len(out.Added)+len(out.Graduated) == 0
 	if unread {
 		next, capturedOn = was, was.CapturedOn
 	}
@@ -432,22 +537,25 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 	if len(out.Pin) > MaxFileBytes {
 		return none, fmt.Errorf("the new snapshot exceeds %d bytes", MaxFileBytes)
 	}
-	// The gate's own rule, on the bytes that are returned.
-	if err := linesRepin(tree, baseRaw, out.Pin, source, day); err != nil {
+	// The gate's own rule, on the bytes that are returned: it judges the
+	// graduated entries as the gate does, against the tree's own files.
+	if _, err = linesRepin(tree, baseRaw, out.Pin, out.Graduated, source, day); err != nil {
 		return none, fmt.Errorf("the new snapshot would be refused: %w", err)
 	}
-	if err := coveragereport.CheckDisjoint(next, adds); err != nil {
+	// From here the project is in one file only: the snapshot and the additions
+	// file it writes are held to each other and to the floor.
+	if err := coveragereport.CheckDisjoint(next, reduced); err != nil {
 		return none, err
 	}
-	if err := floorOfPin(tree, out.Pin); err != nil {
+	if err := floorOfPin(tree, out.Pin, reducedRaw); err != nil {
 		return none, fmt.Errorf("the new snapshot would be refused by the coverage floor: %w", err)
 	}
-	for slug, e := range adds.Additions {
+	for slug, e := range reduced.Additions {
 		p := e.ProjectLines
 		p.CapturedOn = e.CapturedOn
 		canonical.Projects[slug] = p
 	}
-	if canonical.PinnedOn, err = coveragereport.EvaluationClockDate(next, adds); err != nil {
+	if canonical.PinnedOn, err = coveragereport.EvaluationClockDate(next, reduced); err != nil {
 		return none, err
 	}
 	if out.Canonical, err = coveragereport.MarshalLines(canonical); err != nil {

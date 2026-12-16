@@ -204,6 +204,13 @@ func treeEvalClock(t Tree) (time.Time, error) {
 
 // evalClockWith is treeEvalClock with linesRaw as the pinned snapshot.
 func evalClockWith(t Tree, linesRaw []byte) (time.Time, error) {
+	return evalClockWithAdditions(t, linesRaw, nil)
+}
+
+// evalClockWithAdditions is evalClockWith additionsRaw in place of the tree's
+// additions file (nil: the tree's own). A re-pin that moves entries of the
+// additions file into the snapshot evaluates against the file it writes.
+func evalClockWithAdditions(t Tree, linesRaw, additionsRaw []byte) (time.Time, error) {
 	pack, err := t.Read(cncfRulesPath, MaxFileBytes)
 	if err != nil {
 		return time.Time{}, err
@@ -216,7 +223,12 @@ func evalClockWith(t Tree, linesRaw []byte) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, err
 	}
-	additions, _, _, err := treeAdditions(t)
+	var additions coveragereport.AdditionsFile
+	if additionsRaw == nil {
+		additions, _, _, err = treeAdditions(t)
+	} else {
+		additions, err = coveragereport.ParseAdditions(additionsRaw)
+	}
 	if err != nil {
 		return time.Time{}, fmt.Errorf("the additions file: %w", err)
 	}
@@ -244,6 +256,14 @@ func coverageReportOf(t Tree, tablePath string) (coveragereport.Report, []byte, 
 // the producer of a re-pin computes with it what the gate would compute for a
 // tree that carries that snapshot.
 func coverageReportWith(t Tree, tablePath string, linesRaw []byte) (coveragereport.Report, []byte, time.Time, error) {
+	return coverageReportWithAdditions(t, tablePath, linesRaw, nil)
+}
+
+// coverageReportWithAdditions is coverageReportWith additionsRaw in place of
+// the tree's additions file (nil: the tree's own). A re-pin that moves entries
+// of the additions file into the snapshot computes the numbers against the file
+// it writes, so every project is counted once.
+func coverageReportWithAdditions(t Tree, tablePath string, linesRaw, additionsRaw []byte) (coveragereport.Report, []byte, time.Time, error) {
 	pack, err := t.Read(cncfRulesPath, MaxFileBytes)
 	if err != nil {
 		return coveragereport.Report{}, nil, time.Time{}, err
@@ -258,11 +278,12 @@ func coverageReportWith(t Tree, tablePath string, linesRaw []byte) (coveragerepo
 	}
 	// The additions file is optional: absent or empty is the empty set and the
 	// clock is the pinned one. Present but unreadable or invalid fails.
-	_, additionsRaw, _, err := treeAdditions(t)
-	if err != nil {
-		return coveragereport.Report{}, nil, time.Time{}, fmt.Errorf("the additions file: %w", err)
+	if additionsRaw == nil {
+		if _, additionsRaw, _, err = treeAdditions(t); err != nil {
+			return coveragereport.Report{}, nil, time.Time{}, fmt.Errorf("the additions file: %w", err)
+		}
 	}
-	now, err := evalClockWith(t, linesRaw)
+	now, err := evalClockWithAdditions(t, linesRaw, additionsRaw)
 	if err != nil {
 		return coveragereport.Report{}, nil, time.Time{}, err
 	}
