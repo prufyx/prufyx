@@ -83,7 +83,7 @@ func pinAuthorityShippedTree(t *testing.T) Tree {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(pinLandscapePath)), landscape)
-	writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(authPath)), pinAuthorityAuthority(t))
+	writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(authPath)), pinAuthorityRow(t))
 	return tr
 }
 

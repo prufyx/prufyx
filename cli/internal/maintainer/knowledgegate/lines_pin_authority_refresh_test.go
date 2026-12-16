@@ -67,7 +67,7 @@ func pinAuthorityFixtures(t *testing.T) map[string]*pinAuthorityProject {
 	var doc struct {
 		Rows []authRow `json:"rows"`
 	}
-	if err := json.Unmarshal(pinAuthorityAuthority(t), &doc); err != nil {
+	if err := json.Unmarshal(pinAuthorityRow(t), &doc); err != nil {
 		t.Fatal(err)
 	}
 	out := map[string]*pinAuthorityProject{}
@@ -92,7 +92,7 @@ func pinAuthorityFixtures(t *testing.T) map[string]*pinAuthorityProject {
 	return out
 }
 
-func pinAuthorityAuthority(t *testing.T) []byte {
+func pinAuthorityRow(t *testing.T) []byte {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(pinAuthorityDir, "repository-authority.json"))
 	if err != nil {
@@ -217,7 +217,7 @@ func pinAuthorityHead(t *testing.T, fx map[string]*pinAuthorityProject, authorit
 // the same tags; the entry is fresh and holds a full window. The number of
 // projects that go from L0 to L1 is the count of the pinned fixtures with a
 // full window, derived from the tags and never typed.
-func TestPinAuthorityAuthorityRowRefreshesStalePinProjects(t *testing.T) {
+func TestPinAuthorityRowRefreshesStalePinProjects(t *testing.T) {
 	t.Parallel()
 	pinAuthorityRefreshCheck(t, pinAuthorityPinned)
 }
@@ -228,7 +228,7 @@ func TestPinAuthorityAuthorityRowRefreshesStalePinProjects(t *testing.T) {
 func pinAuthorityRefreshCheck(t *testing.T, group []string) {
 	t.Helper()
 	fx := pinAuthorityFixtures(t)
-	authority := pinAuthorityAuthority(t)
+	authority := pinAuthorityRow(t)
 	base := pinAuthorityTree(t, fx, authority)
 	var want []string
 	for _, slug := range pinAuthorityExpected(t, fx) {
@@ -313,7 +313,7 @@ func pinAuthorityRead(t *testing.T, tr Tree, rel string) []byte {
 func TestPinAuthorityFewLinesStayBelowTheWindow(t *testing.T) {
 	t.Parallel()
 	fx := pinAuthorityFixtures(t)
-	authority := pinAuthorityAuthority(t)
+	authority := pinAuthorityRow(t)
 	few := ""
 	for slug, p := range fx {
 		if len(p.lines(t)) < coveragereport.DefaultWindow {
@@ -347,7 +347,7 @@ func TestPinAuthorityFewLinesStayBelowTheWindow(t *testing.T) {
 func TestPinAuthorityProjectsWithoutARowStayUnresolved(t *testing.T) {
 	t.Parallel()
 	fx := pinAuthorityFixtures(t)
-	base := pinAuthorityTree(t, fx, pinAuthorityAuthority(t))
+	base := pinAuthorityTree(t, fx, pinAuthorityRow(t))
 	listings := map[string][]byte{}
 	for _, slug := range pinAuthorityNoRow {
 		listings[slug] = lsRemoteOf("v1.0.0", "v1.1.0", "v2.0.0")
@@ -387,7 +387,7 @@ func TestPinAuthorityProjectsWithoutARowStayUnresolved(t *testing.T) {
 func TestPinAuthorityHeadOnlyAuthorityRowAdmitsNothing(t *testing.T) {
 	t.Parallel()
 	fx := pinAuthorityFixtures(t)
-	authority := pinAuthorityAuthority(t)
+	authority := pinAuthorityRow(t)
 	honest := pinAuthorityTree(t, fx, authority)
 	got, err := RepinLines(honest, pinAuthorityListings(fx), pinNew)
 	if err != nil {
@@ -415,7 +415,7 @@ func TestPinAuthorityHeadOnlyAuthorityRowAdmitsNothing(t *testing.T) {
 func TestPinAuthorityFirstBindingThenChangedRowIsRefused(t *testing.T) {
 	t.Parallel()
 	fx := pinAuthorityFixtures(t)
-	authority := pinAuthorityAuthority(t)
+	authority := pinAuthorityRow(t)
 	first, err := RepinLines(pinAuthorityTree(t, fx, authority), pinAuthorityListings(fx), pinNew)
 	if err != nil {
 		t.Fatal(err)
@@ -470,7 +470,7 @@ func pinAuthorityRows(t *testing.T, group []string) []authRow {
 	var doc struct {
 		Rows []authRow `json:"rows"`
 	}
-	if err := json.Unmarshal(pinAuthorityAuthority(t), &doc); err != nil {
+	if err := json.Unmarshal(pinAuthorityRow(t), &doc); err != nil {
 		t.Fatal(err)
 	}
 	var out []authRow
@@ -490,7 +490,7 @@ func pinAuthorityRows(t *testing.T, group []string) []authRow {
 func TestPinAuthorityRowNeedsTheProjectsOwnName(t *testing.T) {
 	t.Parallel()
 	fx := pinAuthorityFixtures(t)
-	authority := pinAuthorityAuthority(t)
+	authority := pinAuthorityRow(t)
 	for _, slug := range pinAuthorityOtherSlug {
 		if _, ok := fx[slug]; ok {
 			t.Errorf("%s has a fixture row", slug)
