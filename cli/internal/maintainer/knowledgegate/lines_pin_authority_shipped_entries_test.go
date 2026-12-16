@@ -121,6 +121,9 @@ func TestPinAuthorityShippedEntriesWithFullListings(t *testing.T) {
 			eligible = append(eligible, slug)
 		}
 	}
+	if len(eligible) == 0 {
+		t.Fatalf("no project has a complete listing")
+	}
 	slices.Sort(eligible)
 	for _, slug := range slices.Sorted(maps.Keys(lacking)) {
 		t.Logf("%s: its listing lacks %v of its %d shipped lines", slug, lacking[slug], len(was.Projects[slug].Lines))
