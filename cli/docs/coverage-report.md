@@ -378,8 +378,10 @@ projects' numbers.
 **Scorecard level L1 is not tested coverage.** For a project that a re-pin
 added or refreshed, L1 means that the release list is reproduced from the tags
 of the catalogue repository, and it is NOT tested coverage. The level asks only
-that the list is at most 14 days old at the as-of date and holds at least six
-release lines. No rule, attestation, test or decided upgrade stands behind it.
+that the list is at most 14 days old at the as-of date and holds at least two
+release lines. A project with fewer than six release lines is read on all of
+its lines, so its level covers every upgrade it has, not five. No rule,
+attestation, test or decided upgrade stands behind it.
 It is also not the report's `C1` or `Covered` column, which says that the pack
 holds at least one valid rule or attestation for the project.
 
