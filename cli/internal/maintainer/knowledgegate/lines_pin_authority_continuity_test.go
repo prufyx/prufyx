@@ -42,7 +42,7 @@ func TestRepoAuthorityFirstBindingLackingABaseLineIsRefused(t *testing.T) {
 	err := authCase{
 		base: basePin(), head: alphaHead(alphaUnionP...),
 		headBound: map[string]string{"alpha": "p/alpha"},
-		baseAuth: row, headAuth: row,
+		baseAuth:  row, headAuth: row,
 	}.run(t, src)
 	wantRefused(t, err, lackingBaseLineText)
 	var refused *linesRefusal
@@ -61,7 +61,7 @@ func TestRepoAuthorityFirstBindingLackingABaseLineIsRefused(t *testing.T) {
 	err = authCase{
 		base: basePin(), head: alphaHead(alphaFreshP...),
 		headBound: map[string]string{"alpha": "p/alpha"},
-		baseAuth: row, headAuth: row,
+		baseAuth:  row, headAuth: row,
 	}.run(t, authTags())
 	wantRefused(t, err, lackingBaseLineText)
 }
@@ -107,7 +107,7 @@ func TestRepoAuthorityFirstBindingHoldingEveryBaseLineBinds(t *testing.T) {
 	err := authCase{
 		base: basePin(), head: alphaHead(alphaUnionP...),
 		headBound: map[string]string{"alpha": "q/alpha"},
-		baseAuth: row, headAuth: row,
+		baseAuth:  row, headAuth: row,
 	}.run(t, src)
 	if err != nil {
 		t.Fatal(err)

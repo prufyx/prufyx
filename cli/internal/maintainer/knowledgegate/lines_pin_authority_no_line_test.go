@@ -51,7 +51,7 @@ func TestRepoAuthorityFirstBindingOfAnEntryWithoutALineIsRefused(t *testing.T) {
 	err := authCase{
 		base: noLinePin(), head: alphaHead(qAlphaReading()...),
 		headBound: map[string]string{"alpha": "q/alpha"},
-		baseAuth: row, headAuth: row,
+		baseAuth:  row, headAuth: row,
 	}.run(t, src)
 	wantRefused(t, err, noLineText)
 	var refused *linesRefusal

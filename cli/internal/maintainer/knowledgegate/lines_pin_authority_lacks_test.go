@@ -53,7 +53,7 @@ func TestRepoAuthorityFirstBindingLackingNamesFiveLinesAndTheirNumber(t *testing
 	err := authCase{
 		base: nineLinePin(), head: nineLineHead(),
 		headBound: map[string]string{"alpha": "p/alpha"},
-		baseAuth: row, headAuth: row,
+		baseAuth:  row, headAuth: row,
 	}.run(t, src)
 	wantRefused(t, err, lackingBaseLineText)
 	var refused *linesRefusal
