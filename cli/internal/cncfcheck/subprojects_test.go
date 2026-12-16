@@ -303,12 +303,12 @@ func TestCheckCitedLines(t *testing.T) {
 func TestSubprojectsNoWriterPath(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	allowed := map[string]bool{
-		"cli/internal/cncfcheck/subprojects.go":                            true,
-		"cli/internal/cncfcheck/subprojects_test.go":                       true,
-		"cli/cmd/prufyx-maintainer/subprojects.go":                         true,
-		"cli/cmd/prufyx-maintainer/subprojects_test.go":                    true,
-		"cli/internal/maintainer/knowledgegate/gate_paths.go":              true,
-		"cli/internal/maintainer/knowledgegate/gate_paths_test.go":         true,
+		"cli/internal/cncfcheck/subprojects.go":                    true,
+		"cli/internal/cncfcheck/subprojects_test.go":               true,
+		"cli/cmd/prufyx-maintainer/subprojects.go":                 true,
+		"cli/cmd/prufyx-maintainer/subprojects_test.go":            true,
+		"cli/internal/maintainer/knowledgegate/gate_paths.go":      true,
+		"cli/internal/maintainer/knowledgegate/gate_paths_test.go": true,
 		// bot gatePaths allow-list entry: only compares the path string, never writes it
 		// (bot_approval.go still gets the write-API scan below).
 		"cli/internal/maintainer/knowledgegate/bot_approval.go":            true,
