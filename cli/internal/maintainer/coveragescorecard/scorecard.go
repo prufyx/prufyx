@@ -11,9 +11,11 @@
 //
 //	L0 catalogued; L1 C1; L2 C1, C2, C3, C4 and C10.
 //
-// A computed level says which of those checks hold on the published data. It
-// is not a compatibility verdict, not a statement about any upgrade, and not
-// a claim of test-covered or configuration-covered support.
+// C1 asks for a fresh release list of at least two lines, not the whole
+// window: a project with fewer lines is read on all of its lines. A computed
+// level says which of those checks hold on the published data. It is not a
+// compatibility verdict, not a statement about any upgrade, and not a claim
+// of test-covered or configuration-covered support.
 package coveragescorecard
 
 import (
@@ -76,7 +78,14 @@ const (
 	ReasonApplicabilityEntry = "REVIEWED_APPLICABILITY_ENTRY"
 	ReasonNoUndecidedPair    = "NO_UNDECIDED_PAIR"
 	ReasonAllTyped           = "ALL_UNDECIDED_PAIRS_TYPED"
-	ReasonSomeUntyped        = "UNDECIDED_PAIR_WITHOUT_TYPED_REASON"
+
+	// MinLines is the least number of release lines a project needs for C1: two
+	// lines make one pair. A project with fewer lines than the window is read on
+	// all of its lines, so its level covers its whole history; one line makes no
+	// pair and stays below.
+	MinLines = 2
+
+	ReasonSomeUntyped = "UNDECIDED_PAIR_WITHOUT_TYPED_REASON"
 )
 
 // Names are the fourteen checks in order.
@@ -226,8 +235,8 @@ func c1(in Input, slug string, p coveragereport.Project, inReport bool, asOf tim
 	if age > MaxSnapshotAgeDays {
 		return Check{No, ReasonSnapshotStale, used}
 	}
-	if len(p.Window) < coveragereport.DefaultWindow {
-		return Check{No, ReasonLinesBelowWindow, used + fmt.Sprintf(",window=%d", coveragereport.DefaultWindow)}
+	if len(p.Window) < MinLines {
+		return Check{No, ReasonLinesBelowWindow, used + fmt.Sprintf(",minLines=%d", MinLines)}
 	}
 	return Check{Yes, ReasonSnapshotFreshComplete, used}
 }
