@@ -46,6 +46,11 @@ const (
 	addedHeading = "added to the release-line snapshot: "
 )
 
+// firstBindingLacks words the refusal of a first binding through an authority
+// row whose reading lacks a release line of the entry: the repository, how many
+// of the entry's lines the tags lack, and which. The gate prefixes the project.
+const firstBindingLacks = "a first binding through an authority row needs the tags of %s to hold every release line of the entry; they lack %d of its %d: %s"
+
 // linesRefusal is a re-pin refused project by project. A late project is one
 // whose entry holds everything the base entry holds and nothing its tags do
 // not, and only lags them: a release published after the capture, or one left
@@ -164,6 +169,18 @@ func holdsAll(entry, part coveragereport.ProjectLines) bool {
 	return true
 }
 
+// lackingLines is every release line of entry that live does not hold, in the
+// entry's order.
+func lackingLines(entry, live coveragereport.ProjectLines) []string {
+	var lack []string
+	for _, line := range entry.Lines {
+		if !slices.Contains(live.Lines, line) {
+			lack = append(lack, line)
+		}
+	}
+	return lack
+}
+
 // onlyLags reports whether entry differs from want only by what want adds to
 // it: it holds everything base holds, nothing want does not, and a line base
 // does not hold comes with releases.
@@ -191,6 +208,9 @@ func onlyLags(base, want, entry coveragereport.ProjectLines) bool {
 //   - a project whose capture date moves later is exactly the base entry united
 //     with what its repository's tags hold now: nothing invented, nothing
 //     removed, nothing live left out;
+//   - the first binding of an entry through an authority row needs the reading
+//     to hold every release line of the entry: a reading that lacks one refuses
+//     the project, which is named and keeps its entry;
 //   - a project the base does not hold is exactly what its repository's tags
 //     hold now, with at least one line, no priority and no component. Its
 //     capture date is not before the base snapshot's.
@@ -380,6 +400,17 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now t
 		if len(bp.Lines) > 0 && !slices.ContainsFunc(bp.Lines, func(l string) bool { return slices.Contains(live.Lines, l) }) {
 			refused.other = append(refused.other, fmt.Sprintf("%s: the tags of %s hold none of the entry's release lines", logSafe(slug), repo.Key))
 			continue
+		}
+		// The first binding through an authority row is the one read that ties
+		// the repository to the project for good: the reading must hold every
+		// release line of the entry, where one shared line would let any
+		// repository pass. A bound entry is past it (the union rule stays), and
+		// a project the landscape alone names is no row's doing.
+		if bp.Repository == "" && repo.authority {
+			if lack := lackingLines(bp, live); len(lack) > 0 {
+				refused.other = append(refused.other, fmt.Sprintf("%s: "+firstBindingLacks, logSafe(slug), repo.Key, len(lack), len(bp.Lines), strings.Join(lack, ", ")))
+				continue
+			}
 		}
 		want := unionReleaseLines(bp, live)
 		switch {

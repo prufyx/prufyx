@@ -218,9 +218,10 @@ func floorOfPin(tree Tree, pin []byte) error {
 // added when its listing gives at least one line. The repository of a project
 // is its authority row, else its landscape row, and every project it reads is
 // bound to it (the entry's repository member); a pinned project bound to another
-// repository than the tree names now is kept, and a project only an authority
-// row names is not added. Every other project keeps its
-// entry and capture date, and a listing the gate would refuse is reported in
+// repository than the tree names now is kept, a first binding through an
+// authority row whose listing lacks a release line of the entry is kept, and a
+// project only an authority row names is not added. Every other project keeps
+// its entry and capture date, and a listing the gate would refuse is reported in
 // Kept. A project that would decide fewer pairs with its listing than with its
 // entry is held (Held). When no project moves or is added, the pin returned is
 // the tree's own, unchanged. The result is checked with the gate's own rule
@@ -352,6 +353,18 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 			out.Kept[slug] = "its tags hold none of the entry's release lines"
 			continue
 		default:
+			// The first binding through an authority row is the one read that
+			// ties the repository to the project for good: the reading must hold
+			// every release line of the entry, where one shared line would let
+			// any repository pass. A bound entry is past it (the union rule
+			// stays), and a project the landscape alone names is no row's doing.
+			// The project keeps its entry, its capture date and its unbound state.
+			if bp.Repository == "" && repo.authority {
+				if lack := lackingLines(bp, live); len(lack) > 0 {
+					out.Kept[slug] = fmt.Sprintf(firstBindingLacks, repo.Key, len(lack), len(bp.Lines), strings.Join(lack, ", "))
+					continue
+				}
+			}
 			entry = unionReleaseLines(bp, live)
 			entry.Component, entry.Priority, entry.Scheme = bp.Component, bp.Priority, bp.Scheme
 			if cmp.Or(bp.CapturedOn, was.CapturedOn) == capturedOn {
