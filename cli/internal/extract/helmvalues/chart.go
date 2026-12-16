@@ -25,8 +25,9 @@ type chartMeta struct {
 	// contiguous comment block immediately above VersionLine, if any.
 	PlaceholderLine      int
 	PlaceholderStatement string
-	// AppVersion is the appVersion as written, "" when absent or not a
-	// string.
+	// AppVersion is the appVersion as written, "" when absent or null. A
+	// value that is not a string is kept as read (rendered), so it is never
+	// taken for an absent one; being no strict X.Y.Z, it corroborates nothing.
 	AppVersion string
 	// KubeVersion is the kubeVersion constraint as written, "" when
 	// absent; KubeVersionLine is its line.
@@ -59,8 +60,11 @@ var placeholderStatementPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)\bversion\b.{0,120}\b(?:replace|set|overwrite|update)\s+(?:it|this|them|the\s+version)\b.{0,40}\b(?:at\s+(?:build|release)[-\s]?time|during\s+(?:build|release)|by\s+(?:the\s+)?(?:release|build))\b`),
 }
 
-// placeholderNegationRE refuses a comment that negates the replacement action.
-var placeholderNegationRE = regexp.MustCompile(`(?i)\b(?:not|never|do\s+not|don't|won't)\s+(?:be\s+)?(?:set|replaced|replace|updated|update|overwritten|overwrite|injected|populated)\b`)
+// placeholderNegationRE refuses a comment that negates the replacement action:
+// a negation word directly before the verb, or "no", "nothing" or "nobody"
+// earlier in the same sentence, at most 40 bytes before the verb and never
+// across a full stop or a semicolon ("no tool will replace it").
+var placeholderNegationRE = regexp.MustCompile(`(?i)\b(?:(?:not|never|do\s+not|don't|won't)\s+(?:be\s+)?|(?:nothing|nobody|no)\b[^.;]{0,40}\b)(?:set|replaced|replace|updated|update|overwritten|overwrite|injected|populated)\b`)
 
 // findPlaceholderStatement scans the contiguous comment block immediately
 // preceding versionLine (1-based) and returns the first line (in file order)
@@ -129,8 +133,14 @@ func parseChartYAML(data []byte) (chartMeta, error) {
 	c.RawVersion = raw
 	c.VersionLine = helmvaluespath.MappingLine(root, "version")
 	c.PlaceholderLine, c.PlaceholderStatement = findPlaceholderStatement(data, c.VersionLine)
-	if av, ok := m["appVersion"].(string); ok {
+	switch av := m["appVersion"].(type) {
+	case string:
 		c.AppVersion = av
+	case nil:
+	default:
+		// Not a string: kept as read, so a sentinel beside it is refused
+		// rather than read as beside no appVersion.
+		c.AppVersion = fmt.Sprint(av)
 	}
 	if kv, present := m["kubeVersion"]; present && kv != nil {
 		s, ok := kv.(string)

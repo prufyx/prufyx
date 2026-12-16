@@ -346,6 +346,9 @@ var pairReasons = []struct {
 	{regexp.MustCompile(`^requirements\.yaml is not a file$`), RequirementsNotFile},
 	{regexp.MustCompile(`^` + dir + `values\.yaml is not a mapping$`), ValuesNotMapping},
 	{regexp.MustCompile(`^` + dir + chartFile + ` names chart ".*", not ".*"$`), ChartNameMismatch},
+	// A matched placeholder statement that another reading overrides: a
+	// stale release version, or a sentinel beside a foreign appVersion.
+	{regexp.MustCompile(`^` + dir + chartFile + ` declares version [^ ]+ with a placeholder statement, but .+; the tag names [^ ]+$`), ChartVersionMismatch},
 	{regexp.MustCompile(`^` + dir + chartFile + ` declares version [^ ]+, the tag names [^ ]+$`), ChartVersionMismatch},
 	{regexp.MustCompile(`^` + dir + chartFile + `: `), ChartYAMLInvalid},
 	{regexp.MustCompile(`^` + dir + `values\.yaml: `), ValuesOutsideSubset},
