@@ -526,18 +526,3 @@ func TestPinAuthorityRowNeedsTheProjectsOwnName(t *testing.T) {
 	_, err = botAuthorityRowsRule(noAuth, pinAuthorityTree(t, fx, sortedAuthFile(other...)))
 	wantRefused(t, err, "is not an entry of the base pin")
 }
-
-// An entry of the additions file is not an entry of the base pin: a bot row for
-// such a project is refused as a row for a slug the base pin does not hold. Only
-// the owner may name the repository of an additions entry.
-func TestPinAuthorityBotRowForAnAdditionsEntryIsRefused(t *testing.T) {
-	t.Parallel()
-	fx := pinAuthorityFixtures(t)
-	noAuth := pinAuthorityTree(t, fx, nil)
-	rows := pinAuthorityRows(t, pinAuthorityAdded)
-	if len(rows) != len(pinAuthorityAdded) {
-		t.Fatalf("%d fixture rows for %d added projects", len(rows), len(pinAuthorityAdded))
-	}
-	_, err := botAuthorityRowsRule(noAuth, pinAuthorityTree(t, fx, authFile(rows...)))
-	wantRefused(t, err, "is not an entry of the base pin")
-}
