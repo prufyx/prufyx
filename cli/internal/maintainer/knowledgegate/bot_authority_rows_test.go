@@ -3,7 +3,9 @@
 package knowledgegate
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -12,17 +14,22 @@ import (
 )
 
 // The bot gatePaths approval of the repository authority file: valid only when
-// the head APPENDS rows (every base row byte-identical, each new slug without a
-// base row and without a bound base pin entry, at most botAuthorityRowsCap new
-// rows). Every other change of the file needs the owner key.
+// the head APPENDS rows (every base row byte-identical, each new slug an unbound
+// entry of the base pin that the base landscape does not list, a source from the
+// code-pinned list, a repository no base row and no bound base entry names, at
+// most botAuthorityRowsCap new rows). Every other change of the file needs the
+// owner key.
 
 // botRowsCase is one change of the authority file, signed by a bot key.
 type botRowsCase struct {
 	// baseAuth and headAuth are the files of the trees (nil: no file).
 	baseAuth, headAuth []byte
-	// basePinBound and headPinBound bind the first entry of the pin the trees
-	// hold (see pinSlugs) to a repository in the base or the head tree.
+	// basePinBound and headPinBound bind the first free entry of the pin the
+	// trees hold (see botFreeSlugs) to a repository in the base or the head tree.
 	basePinBound, headPinBound bool
+	// baseLandscape and headLandscape are slugs given a row in the landscape of
+	// the base or the head tree (a slug twice: listed twice).
+	baseLandscape, headLandscape []string
 	// wrongKind signs with the key of the rule kinds instead of the gatePaths key.
 	wrongKind bool
 	// alsoChanged is another file changed in the head before the approval is
@@ -46,6 +53,8 @@ func (c botRowsCase) run(t *testing.T) *Report {
 		writeFile(t, filepath.Join(l.base.Root, filepath.FromSlash(c.alsoChanged)), []byte("old\n"))
 		writeFile(t, filepath.Join(l.head.Root, filepath.FromSlash(c.alsoChanged)), []byte("new\n"))
 	}
+	addLandscapeRows(t, l.base, c.baseLandscape...)
+	addLandscapeRows(t, l.head, c.headLandscape...)
 	if c.basePinBound {
 		bindFirstPinEntry(t, l.base)
 	}
@@ -92,11 +101,83 @@ func pinSlugs(t *testing.T) []string {
 	return slugs
 }
 
-// bindFirstPinEntry binds the first entry of the tree's pin to a repository.
+// botFreeSlugs are the slugs of the pin the test trees start from that carry no
+// repository and that the trees' landscape does not list at all: the entries a
+// bot row may name. Derived from the shipped data, never typed.
+func botFreeSlugs(t *testing.T) []string {
+	t.Helper()
+	tr := copyKnowledge(t)
+	raw, err := os.ReadFile(filepath.Join(tr.Root, filepath.FromSlash(pinLandscapePath)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Projects []struct {
+			Slug string `json:"slug"`
+		} `json:"projects"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]bool{}
+	for _, p := range doc.Projects {
+		listed[p.Slug] = true
+	}
+	pin := readPin(t, tr)
+	var free []string
+	for _, s := range pinSlugs(t) {
+		if !listed[s] && pin.Projects[s].Repository == "" {
+			free = append(free, s)
+		}
+	}
+	if len(free) < botAuthorityRowsCap+1 {
+		t.Fatalf("the pin of the test trees holds %d free entries, the cap tests need %d", len(free), botAuthorityRowsCap+1)
+	}
+	return free
+}
+
+// addLandscapeRows gives each slug a row in the tree's landscape (a slug twice
+// gives two rows).
+func addLandscapeRows(t *testing.T, tr Tree, slugs ...string) {
+	t.Helper()
+	if len(slugs) == 0 {
+		return
+	}
+	path := filepath.Join(tr.Root, filepath.FromSlash(pinLandscapePath))
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var rows []json.RawMessage
+	if err := json.Unmarshal(doc["projects"], &rows); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range slugs {
+		row, err := json.Marshal(map[string]string{"slug": s, "name": s, "repositoryURL": "https://github.com/land/" + s, "cncfStage": "sandbox"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows = append(rows, row)
+	}
+	if doc["projects"], err = json.Marshal(rows); err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, path, append(out, '\n'))
+}
+
+// bindFirstPinEntry binds the first free entry of the tree's pin to a repository.
 func bindFirstPinEntry(t *testing.T, tr Tree) {
 	t.Helper()
 	f := readPin(t, tr)
-	first := pinSlugs(t)[0]
+	first := botFreeSlugs(t)[0]
 	p := f.Projects[first]
 	p.Repository = "o/" + first
 	f.Projects[first] = p
@@ -109,7 +190,18 @@ func sortedAuthFile(rows ...authRow) []byte {
 	return authFile(rows...)
 }
 
-func manyRows(n int) []authRow {
+// manyRows are n rows for the first n free pin entries, each its own repository.
+func manyRows(t *testing.T, n int) []authRow {
+	t.Helper()
+	rows := make([]authRow, 0, n)
+	for _, s := range botFreeSlugs(t)[:n] {
+		rows = append(rows, rowOf(s, "o/"+s))
+	}
+	return rows
+}
+
+// fillerRows are n base rows for slugs the pin does not hold.
+func fillerRows(n int) []authRow {
 	rows := make([]authRow, 0, n)
 	for i := 0; i < n; i++ {
 		rows = append(rows, rowOf(fmt.Sprintf("p%03d", i), fmt.Sprintf("o/p%03d", i)))
@@ -135,36 +227,43 @@ func TestBotMayAppendAuthorityRows(t *testing.T) {
 		}
 	})
 	t.Run("rows appended to an existing file", func(t *testing.T) {
+		f := botFreeSlugs(t)
 		requirePass(t, botRowsCase{
 			baseAuth: authFile(rowOf("beta", "o/beta")),
-			headAuth: authFile(rowOf("beta", "o/beta"), rowOf("delta", "o/delta"), rowOf("zeta", "o/zeta")),
+			headAuth: sortedAuthFile(rowOf("beta", "o/beta"), rowOf(f[0], "o/"+f[0]), rowOf(f[1], "o/"+f[1])),
 		}.run(t))
 	})
 	t.Run("a row sorted between two base rows", func(t *testing.T) {
+		f := botFreeSlugs(t)
+		if f[0] <= "a-base" || f[0] >= "zzz-base" {
+			t.Fatalf("the free slug %s does not sort between the base rows", f[0])
+		}
 		requirePass(t, botRowsCase{
-			baseAuth: authFile(rowOf("beta", "o/beta"), rowOf("zeta", "o/zeta")),
-			headAuth: authFile(rowOf("beta", "o/beta"), rowOf("delta", "o/delta"), rowOf("zeta", "o/zeta")),
+			baseAuth: authFile(rowOf("a-base", "o/a-base"), rowOf("zzz-base", "o/zzz-base")),
+			headAuth: authFile(rowOf("a-base", "o/a-base"), rowOf(f[0], "o/"+f[0]), rowOf("zzz-base", "o/zzz-base")),
 		}.run(t))
 	})
 	t.Run("a first file from no base file", func(t *testing.T) {
-		requirePass(t, botRowsCase{headAuth: authFile(rowOf("delta", "o/delta"))}.run(t))
+		f := botFreeSlugs(t)
+		requirePass(t, botRowsCase{headAuth: authFile(rowOf(f[0], "o/"+f[0]))}.run(t))
 	})
 	t.Run("a row for an unbound pin entry", func(t *testing.T) {
-		s := pinSlugs(t)
+		f := botFreeSlugs(t)
 		requirePass(t, botRowsCase{
 			basePinBound: true,
 			headPinBound: true,
 			baseAuth:     authFile(rowOf("a-base", "o/a-base")),
-			headAuth:     sortedAuthFile(rowOf("a-base", "o/a-base"), rowOf(s[1], "p/"+s[1])),
+			headAuth:     sortedAuthFile(rowOf("a-base", "o/a-base"), rowOf(f[1], "p/"+f[1])),
 		}.run(t))
 	})
 	t.Run("exactly the cap", func(t *testing.T) {
-		requirePass(t, botRowsCase{headAuth: authFile(manyRows(botAuthorityRowsCap)...)}.run(t))
+		requirePass(t, botRowsCase{headAuth: authFile(manyRows(t, botAuthorityRowsCap)...)}.run(t))
 	})
 	t.Run("the cap counts new rows, not base rows", func(t *testing.T) {
-		base := manyRows(botAuthorityRowsCap + 5)
-		head := append(append([]authRow{}, base...), rowOf("q-extra", "o/q-extra"))
-		requirePass(t, botRowsCase{baseAuth: authFile(base...), headAuth: authFile(head...)}.run(t))
+		f := botFreeSlugs(t)
+		base := fillerRows(botAuthorityRowsCap + 5)
+		head := append(append([]authRow{}, base...), rowOf(f[0], "o/"+f[0]))
+		requirePass(t, botRowsCase{baseAuth: sortedAuthFile(base...), headAuth: sortedAuthFile(head...)}.run(t))
 	})
 }
 
@@ -211,7 +310,7 @@ func TestBotRowsRefusesRowForSlugWithBaseRow(t *testing.T) {
 
 func TestBotRowsRefusesRowForSlugWithBoundPinEntry(t *testing.T) {
 	t.Parallel()
-	s := pinSlugs(t)
+	s := botFreeSlugs(t)
 	botRowsCase{
 		basePinBound: true,
 		headPinBound: true,
@@ -223,7 +322,7 @@ func TestBotRowsRefusesRowForSlugWithBoundPinEntry(t *testing.T) {
 func TestBotRowsHeadOnlyForgedBaseIsIgnored(t *testing.T) {
 	t.Parallel()
 	// The head pin drops the binding in the same change: the base pin decides.
-	s := pinSlugs(t)
+	s := botFreeSlugs(t)
 	botRowsCase{
 		basePinBound: true,
 		headAuth:     authFile(rowOf(s[0], "evil/"+s[0])),
@@ -239,7 +338,7 @@ func TestBotRowsHeadOnlyForgedBaseIsIgnored(t *testing.T) {
 
 func TestBotRowsRefusesOverTheCap(t *testing.T) {
 	t.Parallel()
-	botRowsCase{headAuth: authFile(manyRows(botAuthorityRowsCap + 1)...)}.mustFail(t, "more than")
+	botRowsCase{headAuth: authFile(manyRows(t, botAuthorityRowsCap+1)...)}.mustFail(t, "more than")
 }
 
 func TestBotRowsRefusesNonCanonicalFile(t *testing.T) {
@@ -294,13 +393,15 @@ func TestBotRowsRefusesChangeThatAppendsNoRow(t *testing.T) {
 func TestBotRowsApprovalOfTheWrongKind(t *testing.T) {
 	t.Parallel()
 	// A clean append, signed by the key of the rule kinds.
-	botRowsCase{headAuth: authFile(rowOf("delta", "o/delta")), wrongKind: true}.mustFail(t, checkGatePaths)
+	f := botFreeSlugs(t)
+	botRowsCase{headAuth: authFile(rowOf(f[0], "o/"+f[0])), wrongKind: true}.mustFail(t, checkGatePaths)
 }
 
 func TestBotRowsFileChangedWithACoreGateFileAfterSigning(t *testing.T) {
 	t.Parallel()
+	f := botFreeSlugs(t)
 	botRowsCase{
-		headAuth: authFile(rowOf("delta", "o/delta")),
+		headAuth: authFile(rowOf(f[0], "o/"+f[0])),
 		afterSign: func(t *testing.T, l *botLab) {
 			writeFile(t, filepath.Join(l.head.Root, ".github/workflows/ci.yml"), []byte("name: added after signing\n"))
 		},
@@ -309,8 +410,9 @@ func TestBotRowsFileChangedWithACoreGateFileAfterSigning(t *testing.T) {
 
 func TestBotRowsFileSignedTogetherWithACoreGateFile(t *testing.T) {
 	t.Parallel()
+	f := botFreeSlugs(t)
 	botRowsCase{
-		headAuth:    authFile(rowOf("delta", "o/delta")),
+		headAuth:    authFile(rowOf(f[0], "o/"+f[0])),
 		alsoChanged: ".github/workflows/ci.yml",
 	}.mustFail(t, "allow-listed data files only")
 }
@@ -318,8 +420,9 @@ func TestBotRowsFileSignedTogetherWithACoreGateFile(t *testing.T) {
 func TestBotRowsFileSignedTogetherWithTheOtherAllowListedFile(t *testing.T) {
 	t.Parallel()
 	// Both files are bot-signable alone; one bot approval does not cover both.
+	f := botFreeSlugs(t)
 	botRowsCase{
-		headAuth:    authFile(rowOf("delta", "o/delta")),
+		headAuth:    authFile(rowOf(f[0], "o/"+f[0])),
 		alsoChanged: "cli/internal/cncfcheck/data/cncf-subprojects.json",
 	}.mustFail(t, "authority file alone")
 }
@@ -349,5 +452,9 @@ func TestBotSubprojectsRouteIsUnchanged(t *testing.T) {
 	rec := ApprovalRecord{BaseDigest: ApprovalBaseAbsent, CandidateDigest: CandidateDigest(subject.Candidate), CandidateID: "pr-42", DecidedAt: rfc(gateNow.Add(-time.Hour)),
 		Decision: "approve", Identity: botG, Pack: GatePathsPack, RuleID: "pr-42", Scope: GatePathsScope, Subject: ApprovalSubjectGatePaths}
 	l.both(l.head, l.gate, rec)
-	requirePass(t, runGate(t, Options{Base: l.base, Head: l.head, CandidateID: "pr-42", BotBaseIsTip: true}))
+	r := runGate(t, Options{Base: l.base, Head: l.head, CandidateID: "pr-42", BotBaseIsTip: true})
+	requirePass(t, r)
+	if d := gatePathsDetail(t, r); !strings.Contains(d, "bot approval verified") || strings.Contains(d, "owner approval verified") {
+		t.Fatalf("a bot approval of the sub-projects file is not worded as the bot's: %s", d)
+	}
 }

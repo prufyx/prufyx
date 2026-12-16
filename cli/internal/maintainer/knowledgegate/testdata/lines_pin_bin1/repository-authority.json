@@ -20,12 +20,6 @@
       "sourceDigest": "sha256:aae27278f27caef691b327fe7639dc70290c3155a9653ac8238f2100c3852d80"
     },
     {
-      "slug": "eck-operator",
-      "repositoryURL": "https://github.com/elastic/cloud-on-k8s",
-      "source": "factory-import-catalogue",
-      "sourceDigest": "sha256:86ba93fc421369a212b0a5cd51371f7ca939770bcff2961041e5043668c4cda1"
-    },
-    {
       "slug": "external-dns",
       "repositoryURL": "https://github.com/kubernetes-sigs/external-dns",
       "source": "factory-import-catalogue",
