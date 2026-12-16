@@ -275,7 +275,10 @@ func (r *Report) gatePathCheck(opts Options, loadKeys func() (*ApprovalKeys, err
 	}
 	// A bot gatePaths approval covers allow-listed data files only; every other
 	// gate file (core) needs an owner-tier signature.
+	bot := false
+	var appended []authorityRow
 	if env, derr := decodeApproval(raw); derr == nil && approvalSignedByBot(keys, env.KeyID) {
+		bot = true
 		for _, p := range touched {
 			if !botGatePathAllowed(p) {
 				fail("a bot-tier approval may cover allow-listed data files only, not " + logSafe(p))
@@ -288,14 +291,26 @@ func (r *Report) gatePathCheck(opts Options, loadKeys func() (*ApprovalKeys, err
 				fail("a bot-tier approval covers the repository authority file alone, not together with another gate file")
 				return
 			}
-			if err := botAuthorityRowsRule(opts.Base, opts.Head); err != nil {
+			rows, err := botAuthorityRowsRule(opts.Base, opts.Head)
+			if err != nil {
 				fail("a bot-tier approval of the repository authority file may only append rows: " + logSafe(err.Error()))
 				return
 			}
+			appended = rows
 		}
 	}
 	if err := VerifyRecordApproval(raw, *keys, GatePathsPack, ApprovalSubjectGatePaths, opts.CandidateID, GatePathsScope, nil, statement, opts.Now); err != nil {
 		fail(logSafe(err.Error()))
+		return
+	}
+	if bot {
+		// A bot approval is not the owner's: the line says so and names every
+		// row it appended with its repository, so an admission leaves a trace.
+		extra := ""
+		if len(appended) > 0 {
+			extra = botAuthorityAppendedDetail(appended)
+		}
+		r.add(checkGatePaths, true, "%d gate files changed%s; bot approval verified%s", len(touched), listDetail(touched), extra)
 		return
 	}
 	r.add(checkGatePaths, true, "%d gate files changed%s; owner approval verified", len(touched), listDetail(touched))

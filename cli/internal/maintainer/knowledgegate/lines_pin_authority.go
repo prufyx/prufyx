@@ -223,9 +223,29 @@ func pinRepositories(t Tree) (map[string]pinRepo, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw, err := t.Read(pinLandscapeProjectsPath, MaxFileBytes)
+	landscape, _, err := landscapeRepositories(t)
 	if err != nil {
 		return nil, err
+	}
+	out := map[string]pinRepo{}
+	for slug, repo := range landscape {
+		out[slug] = pinRepo{RepoRef: repo, landscape: true}
+	}
+	// An authority row wins over the landscape row.
+	for slug, repo := range authority {
+		out[slug] = pinRepo{RepoRef: repo, authority: true, landscape: out[slug].landscape}
+	}
+	return out, nil
+}
+
+// landscapeRepositories reads the tree's landscape projects: the repository of
+// each slug it lists exactly once with one plain GitHub repository URL (resolved),
+// and every slug it lists at all (listed). It is the one place a project is
+// resolved through the landscape, for the re-pin and for the row rule of a bot.
+func landscapeRepositories(t Tree) (resolved map[string]extract.RepoRef, listed map[string]bool, err error) {
+	raw, err := t.Read(pinLandscapeProjectsPath, MaxFileBytes)
+	if err != nil {
+		return nil, nil, err
 	}
 	var doc struct {
 		Projects []struct {
@@ -234,27 +254,25 @@ func pinRepositories(t Tree) (map[string]pinRepo, error) {
 		} `json:"projects"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	listed := map[string]int{}
+	count := map[string]int{}
+	listed = map[string]bool{}
 	for _, p := range doc.Projects {
-		listed[p.Slug]++
+		count[p.Slug]++
+		listed[p.Slug] = true
 	}
-	out := map[string]pinRepo{}
+	resolved = map[string]extract.RepoRef{}
 	for _, p := range doc.Projects {
 		m := pinRepoURLRE.FindStringSubmatch(p.RepositoryURL)
-		if listed[p.Slug] != 1 || m == nil || strings.HasSuffix(m[1], ".git") {
+		if count[p.Slug] != 1 || m == nil || strings.HasSuffix(m[1], ".git") {
 			continue
 		}
 		repo, err := extract.ParseRepo("github.com/" + m[1])
 		if err != nil {
 			continue
 		}
-		out[p.Slug] = pinRepo{RepoRef: repo, landscape: true}
+		resolved[p.Slug] = repo
 	}
-	// An authority row wins over the landscape row.
-	for slug, repo := range authority {
-		out[slug] = pinRepo{RepoRef: repo, authority: true, landscape: out[slug].landscape}
-	}
-	return out, nil
+	return resolved, listed, nil
 }

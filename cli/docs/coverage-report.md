@@ -337,9 +337,25 @@ Rows are in ascending slug order, so a slug has one row. `repositoryURL` is one
 plain GitHub repository (no organisation URL, no other host, no `.git`, no path).
 `source` is a lower-case token and `sourceDigest` the digest of the record the
 row was taken from; both are provenance only, the gate does not fetch them.
+`sourceDigest` is never "verified": nobody outside can check the record it is
+the digest of, and no text may word a row as verified because it carries one.
 
 The file is a gate file: a change of any row needs the owner's `gatePaths`
-approval, and no approval-bot kind covers it. A bound repository is replaced in
+approval, with one exception. The approval bot (kind `gatePaths`) may only
+**append** rows, and only when all of these hold, read from the base branch:
+
+- the change touches this file and no other gate file, and every base row is in
+  the head byte for byte (a row is never replaced or removed by a bot);
+- each new row names a slug that is an unbound entry of the base snapshot and
+  that the base landscape projects do not list (a project the landscape names,
+  a bound project and a project the snapshot does not hold are the owner's);
+- each new row's `source` is on the list pinned in code (one token today), and
+  its repository is named by no base row, no bound base entry and no other new
+  row (one row per repository);
+- at most 20 new rows in one change.
+
+The gate output for a bot-signed approval says `bot approval verified` (not the
+owner's) and names every appended row with its repository. A bound repository is replaced in
 two changes. First the authority row (owner-approved); the base then names
 another repository than the entry is bound to, and nothing refreshes that
 project. Then a re-pin whose entry for the project carries the new `repository`

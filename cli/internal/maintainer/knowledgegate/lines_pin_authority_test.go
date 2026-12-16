@@ -30,7 +30,7 @@ type authRow struct {
 }
 
 func authRowOf(slug, url string) authRow {
-	return authRow{slug, url, "factory-import-catalogue", "sha256:" + strings.Repeat("a", 64)}
+	return authRow{slug, url, botAuthorityRowSource, "sha256:" + strings.Repeat("a", 64)}
 }
 
 func rowOf(slug, repo string) authRow { return authRowOf(slug, "https://github.com/"+repo) }
