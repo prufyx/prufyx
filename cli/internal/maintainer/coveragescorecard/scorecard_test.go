@@ -28,7 +28,8 @@ func pairs(status string, families ...string) []coveragereport.Pair {
 }
 
 // linePairs returns the pairs a window of n lines carries: the first n-1 of
-// pairs(status, families...). A window of one line carries none.
+// pairs(status, families...). A window of one line carries none, and so does
+// a window of zero lines; a window of more than five lines gives five.
 func linePairs(n int, status string, families ...string) []coveragereport.Pair {
 	all := pairs(status, families...)
 	k := n - 1
@@ -82,9 +83,9 @@ func TestC1(t *testing.T) {
 		{"date missing", "", sixLines, nil, No, ReasonSnapshotDateMissing},
 		{"date not a date", "yesterday", sixLines, nil, No, ReasonSnapshotDateMissing},
 		{"after as-of", "2026-12-13", sixLines, nil, No, ReasonSnapshotAfterAsOf},
-		{"four lines are a complete list", "2026-12-05", sixLines[:4], nil, Yes, ReasonSnapshotFreshComplete},
+		{"four lines pass", "2026-12-05", sixLines[:4], nil, Yes, ReasonSnapshotFreshComplete},
 		{"five lines", "2026-12-05", sixLines[:5], nil, Yes, ReasonSnapshotFreshComplete},
-		{"two lines make one pair", "2026-12-05", sixLines[:2], nil, Yes, ReasonSnapshotFreshComplete},
+		{"two lines pass", "2026-12-05", sixLines[:2], nil, Yes, ReasonSnapshotFreshComplete},
 		{"one line", "2026-12-05", sixLines[:1], nil, No, ReasonLinesBelowWindow},
 		{"a stale list of five lines", "2026-11-27", sixLines[:5], nil, No, ReasonSnapshotStale},
 		{"project date wins", "2026-10-31", sixLines, map[string]string{"toy": "2026-12-10"}, Yes, ReasonSnapshotFreshComplete},
@@ -104,18 +105,18 @@ func TestC1(t *testing.T) {
 		if got.State != No || got.Reason != ReasonLinesBelowWindow {
 			t.Fatalf("C1 = %+v, want no %s", got, ReasonLinesBelowWindow)
 		}
-		if !strings.Contains(got.Input, ",minLines=2") || strings.Contains(got.Input, "window=") {
-			t.Fatalf("C1 input = %q, want the minimum and not the window", got.Input)
+		if want := "capturedOn=2026-12-05,asOf=2026-12-12,lines=1,ageDays=7,maxAgeDays=14,minLines=2"; got.Input != want {
+			t.Fatalf("C1 input = %q, want %q", got.Input, want)
 		}
 	})
 	t.Run("a short list that passes names its lines", func(t *testing.T) {
-		in := Input{Report: report("2026-12-05", project("toy", sixLines[:5], pairs("G")[:4])), AsOf: asOf}
+		in := Input{Report: report("2026-12-05", project("toy", sixLines[:5], linePairs(5, "G"))), AsOf: asOf}
 		got := one(t, in, "toy").Checks[0]
 		if got.State != Yes {
 			t.Fatalf("C1 = %+v, want yes", got)
 		}
-		if !strings.Contains(got.Input, "lines=5") || strings.Contains(got.Input, "window=") {
-			t.Fatalf("C1 input = %q, want five lines and no window", got.Input)
+		if want := "capturedOn=2026-12-05,asOf=2026-12-12,lines=5,ageDays=7,maxAgeDays=14"; got.Input != want {
+			t.Fatalf("C1 input = %q, want %q", got.Input, want)
 		}
 	})
 	t.Run("malformed date never reaches the TSV", func(t *testing.T) {
@@ -332,9 +333,9 @@ func TestShortListLevels(t *testing.T) {
 		policy bool
 		want   int
 	}{
-		{"five decided lines", sixLines[:5], pairs("A", crd)[:4], true, 2},
-		{"five undecided lines", sixLines[:5], pairs("G")[:4], false, 1},
-		{"two decided lines", sixLines[:2], pairs("A", crd)[:1], true, 2},
+		{"five decided lines", sixLines[:5], linePairs(5, "A", crd), true, 2},
+		{"five undecided lines", sixLines[:5], linePairs(5, "G"), true, 1},
+		{"two decided lines", sixLines[:2], linePairs(2, "A", crd), true, 2},
 		{"one line", sixLines[:1], nil, false, 0},
 	}
 	for _, c := range cases {
