@@ -67,7 +67,7 @@ func TestMaintainerCLI_CoverageRepinGraduatesAnAdditionsEntry(t *testing.T) {
 	doc := struct {
 		Schema string `json:"schema"`
 		Rows   []rowT `json:"rows"`
-	}{knowledgegate.RepositoryAuthoritySchema, []rowT{{slug, "https://github.com/padok-team/burrito", "factory-import-catalogue", "sha256:" + strings.Repeat("a", 64)}}}
+	}{knowledgegate.RepositoryAuthoritySchema, []rowT{{slug, "https://github.com/padok-team/burrito", "import-catalogue", "sha256:" + strings.Repeat("a", 64)}}}
 	authority, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		t.Fatal(err)
