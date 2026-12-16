@@ -119,12 +119,16 @@ func wantReads(t *testing.T, src *pinTags, want ...string) {
 }
 
 // authTags holds an upstream repository for the landscape row, one for the
-// authority row and one a head would forge.
+// authority row and one a head would forge. q/alpha is a row's repository as a
+// first binding needs it: it holds every release line of the base entry (1.0
+// and 1.1). p/alpha shares 1.1 only: a replacement reads it (nothing is united
+// with the old entry), and the cases of the continuity check read it.
 func authTags() *pinTags {
 	return &pinTags{tags: map[string][]string{
 		"github.com/o/alpha":    {"v1.1.0", "v1.1.1", "v1.1.2", "v1.2.0", "v1.9.0"},
 		"github.com/o/beta":     {"v2.0.0"},
 		"github.com/p/alpha":    {"v1.1.0", "v1.1.1", "v1.1.2", "v1.2.0", "v1.4.0"},
+		"github.com/q/alpha":    {"v1.0.0", "v1.1.0", "v1.1.1", "v1.1.2", "v1.2.0", "v1.4.0"},
 		"github.com/evil/alpha": {"v1.1.0", "v1.1.1", "v1.1.2", "v1.2.0"},
 	}}
 }
@@ -143,20 +147,26 @@ func alphaHead(versions ...string) coveragereport.LinesFile {
 	return f
 }
 
+// authorityOverLandscape is a row for alpha beside the landscape row: the
+// repository a replacement binds to.
 func authorityOverLandscape() []byte { return authFile(rowOf("alpha", "p/alpha")) }
+
+// firstBindingRow is a row for alpha whose repository holds every release line
+// of the base entry, as a first binding through a row needs.
+func firstBindingRow() []byte { return authFile(rowOf("alpha", "q/alpha")) }
 
 func TestRepoAuthorityRowWinsOverLandscape(t *testing.T) {
 	t.Parallel()
 	src := authTags()
 	err := authCase{
 		base: basePin(), head: alphaHead(alphaUnionP...),
-		headBound: map[string]string{"alpha": "p/alpha"},
-		baseAuth:  authorityOverLandscape(), headAuth: authorityOverLandscape(),
+		headBound: map[string]string{"alpha": "q/alpha"},
+		baseAuth:  firstBindingRow(), headAuth: firstBindingRow(),
 	}.run(t, src)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantReads(t, src, "github.com/p/alpha")
+	wantReads(t, src, "github.com/q/alpha")
 
 	// The landscape's repository is not the one that is read.
 	src = authTags()
@@ -327,12 +337,13 @@ func TestRepoAuthorityFirstReadBinds(t *testing.T) {
 		t.Fatalf("legacy, landscape row, no binding: %v", err)
 	}
 
-	// An authority row names it: the head must carry it.
-	row := authFile(rowOf("alpha", "p/alpha"))
+	// An authority row names it: the head must carry it, and the repository
+	// holds every release line of the entry.
+	row := firstBindingRow()
 	err = authCase{base: basePin(), head: alphaHead(alphaUnionP...), baseAuth: row, headAuth: row}.run(t, authTags())
 	wantRefused(t, err, "must carry the repository")
 	err = authCase{
-		base: basePin(), head: alphaHead(alphaUnionP...), headBound: map[string]string{"alpha": "p/alpha"},
+		base: basePin(), head: alphaHead(alphaUnionP...), headBound: map[string]string{"alpha": "q/alpha"},
 		baseAuth: row, headAuth: row,
 	}.run(t, authTags())
 	if err != nil {
@@ -367,10 +378,10 @@ func TestRepoAuthorityBindingMovesOnlyWithARead(t *testing.T) {
 func TestRepoAuthorityLateProjectStaysLate(t *testing.T) {
 	t.Parallel()
 	src := authTags()
-	src.tags["github.com/p/alpha"] = append(src.tags["github.com/p/alpha"], "v1.4.1")
+	src.tags["github.com/q/alpha"] = append(src.tags["github.com/q/alpha"], "v1.4.1")
 	err := authCase{
-		base: basePin(), head: alphaHead(alphaUnionP...), headBound: map[string]string{"alpha": "p/alpha"},
-		baseAuth: authorityOverLandscape(), headAuth: authorityOverLandscape(),
+		base: basePin(), head: alphaHead(alphaUnionP...), headBound: map[string]string{"alpha": "q/alpha"},
+		baseAuth: firstBindingRow(), headAuth: firstBindingRow(),
 	}.run(t, src)
 	var refused *linesRefusal
 	if !errors.As(err, &refused) || len(refused.late) != 1 || len(refused.other) != 0 || !strings.Contains(refused.late[0], "alpha") {
@@ -598,7 +609,12 @@ func TestRepoAuthorityProducerReadsTheAuthorityRow(t *testing.T) {
 	base := produceTree(t)
 	row := authFile(rowOf("alpha", "p/alpha"))
 	writeFile(t, filepath.Join(base.Root, filepath.FromSlash(authPath)), row)
-	got, err := RepinLines(base, produceListings(), pinNew)
+	// A first binding through the row needs the reading to hold every release
+	// line of the entry, 1.0 included, where the landscape's listing lacks it.
+	tags := []string{"v1.0.0", "v1.1.0", "v1.1.1", "v1.1.2", "v1.2.0"}
+	listings := produceListings()
+	listings["alpha"] = lsRemoteOf(tags...)
+	got, err := RepinLines(base, listings, pinNew)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -609,7 +625,7 @@ func TestRepoAuthorityProducerReadsTheAuthorityRow(t *testing.T) {
 	writeFile(t, filepath.Join(head.Root, filepath.FromSlash(authPath)), row)
 	writeFile(t, pinPath(head), got.Pin)
 	src := admitSource()
-	src.tags["github.com/p/alpha"] = src.tags["github.com/o/alpha"]
+	src.tags["github.com/p/alpha"] = tags
 	if err := linesIntegrity(base, head, src, pinNow); err != nil {
 		t.Fatal(err)
 	}
