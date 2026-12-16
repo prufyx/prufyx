@@ -204,11 +204,38 @@ func pinAuthoritySource(fx map[string]*pinAuthorityProject) *pinTags {
 	return src
 }
 
-// pinAuthorityHead is a tree like base that holds pin as its snapshot.
+// pinAuthorityHead is a tree like base that holds pin as its snapshot, and the
+// additions file without the entries the snapshot holds, with their tag files:
+// a project is in one file only, as in every change the gate admits.
 func pinAuthorityHead(t *testing.T, fx map[string]*pinAuthorityProject, authority, pin []byte, moved ...string) Tree {
 	t.Helper()
 	h := pinAuthorityTree(t, fx, authority, moved...)
 	writeFile(t, pinPath(h), pin)
+	f, err := coveragereport.ParseLines(pin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adds, _, _, err := treeAdditions(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dropped bool
+	for slug := range f.Projects {
+		if _, ok := adds.Additions[slug]; ok {
+			delete(adds.Additions, slug)
+			dropped = true
+			if err := os.Remove(tagPath(h, slug)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if dropped {
+		raw, err := coveragereport.MarshalAdditions(adds)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, addPath(h), raw)
+	}
 	return h
 }
 
