@@ -1,0 +1,27 @@
+Provenance of the fixture khcheck-v2.3.0.yaml
+
+The file is one definition of a public project, read once and copied byte for byte.
+
+- Project: kuberhealthy (https://github.com/kuberhealthy/kuberhealthy), Apache-2.0.
+- Release tag: v2.3.0. Commit of the tag: 687c3d5574117bfd77425918a9a324eefd5af8e5.
+- Path in the repository at that commit: the chart of the project, under its directory of
+  custom resource definitions: the file khcheck.yaml.
+- Address: https://github.com/kuberhealthy/kuberhealthy/blob/v2.3.0/deploy/helm/kuberhealthy/crds/khcheck.yaml
+- SHA-256 of the file: 02bdf9190d9d4913b81ad868859a770f04efe2ffc29e2e12e1861038539b7973
+- Read on 2026-12-16 with a shallow clone of the tag.
+
+The rule the fixture stands for (the API of the definition, recalled here from its own
+source and to be read there by the review):
+
+- Repository kubernetes/apiextensions-apiserver, tag v0.21.14, commit
+  37f9fa539c9de45f4fd4c5ee0b7499840b3c054c.
+- pkg/apis/apiextensions/v1beta1/defaults.go, lines 52-59: "If there is no list of versions,
+  create one using deprecated Version field": when the list of versions is empty and the
+  version member is not, the definition gets one version, named by that member, with
+  storage and served both true.
+- pkg/apis/apiextensions/validation/validation.go, lines 307-313: when the version member is
+  not empty and the first entry of the list has another name, the definition is invalid
+  ("must match the first version in spec.versions").
+- pkg/apis/apiextensions/v1beta1/types.go, lines 46-52: the version member is optional and
+  deprecated in favour of the list; lines 198-201: served enables the version over REST and
+  storage marks the version used to persist; there must be exactly one version with storage.
