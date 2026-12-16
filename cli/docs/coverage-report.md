@@ -255,6 +255,14 @@ merge gate, built from the base branch, passes it only when it can reproduce it:
   reads from that repository's tags: at least one line, no `priority`, no
   `component`, the reader's own `scheme`, and a capture date not before the
   base snapshot's;
+- an entry of the base additions file may graduate into the snapshot, in the
+  same change that removes it from the additions file (see *Additions*): the
+  base names one GitHub repository for its slug (a repository authority row,
+  else its landscape row), the entry carries that repository and the
+  `component` and `priority` of the addition, its capture date is later than
+  the addition's, its committed tag file still reads as the entry and every tag
+  that file names is in the listing the gate reads, and its entry is exactly
+  the addition united with what the repository's tags hold now;
 - a listing that shares no release line with an existing entry, a listing that
   lacks a release line of an entry at its first binding through an authority
   row, a read error or a missing source refuses the change.
@@ -281,13 +289,19 @@ check lines.
 
 `prufyx-maintainer coverage repin --root DIR --tags-dir DIR
 [--recheck-tags-dir DIR] --captured-on
-YYYY-MM-DD --out FILE [--canonical-out FILE]` builds such a re-pin offline from
+YYYY-MM-DD --out FILE [--canonical-out FILE] [--additions-out FILE]` builds
+such a re-pin offline from
 `<project>.tags` listings: a pinned project with a listing takes the union and
-the new date, a landscape project with a release is added, and every other
+the new date, a landscape project with a release is added, an entry of the
+additions file that a repository row, else the landscape, resolves graduates,
+and every other
 project keeps its entry and date (listings that change nothing are printed with
-the reason). When no project moves or is added, the pin written is the current
+the reason). When no project moves, is added or graduates, the pin written is the current
 one, unchanged, so no date moves. `--canonical-out` writes
 `data/coverage-lines.json`, the union with the additions file.
+`--additions-out` writes the additions file without the graduated entries; the
+change carries it together with the snapshot, and each graduated project is
+printed on a line of its own (`graduated <project>`).
 
 `--recheck-tags-dir` takes a second, newer set of listings, made right before
 the change is submitted. A project whose newer listing does not give the same
@@ -401,6 +415,20 @@ unknown member refuses the whole file. Keys must be disjoint from the
 snapshot's: a project in both is an error, an addition never overrides a
 pinned entry.
 
+An entry is immutable. The one way it leaves the file is its **graduation**
+into the snapshot, and only a re-pin that the gate reproduces makes it: the
+base names one GitHub repository for the project (a row of the repository
+authority file, else its landscape row); the committed tag file still reads as
+the entry and every tag it names is in the live listing; the snapshot entry is
+the addition united with what the repository's tags hold now, bound to that
+repository, with the component and the priority of the addition and a capture
+date later than the addition's. The same change removes the entry from the
+additions file and its tag file, and changes no other entry; the report counts
+the project once, before and after. A bot approval may append a repository
+authority row for such a slug, under the conditions of a row for a pinned
+project, but no bot may remove an entry: the removal is judged only inside the
+reproduced re-pin.
+
 The report measures the union of the snapshot and the additions and reports
 two digests, one for each file (`lines.digest`, `additions.digest`), never a
 merged buffer. `additions` is present in the report only when the file holds
@@ -471,7 +499,10 @@ reproduces (see *Re-pinning the snapshot*), (b) regenerates
 and validates every entry of the additions file against its committed tag file
 with the repository's own offline tag reader, and (c) refuses a change that
 removes or renames the additions file or an added project, or changes an
-existing entry (compared as the canonical, digest-bound entry: file formatting around an entry may differ, no member of it may). A base without the file is the empty set (the
+existing entry (compared as the canonical, digest-bound entry: file formatting
+around an entry may differ, no member of it may), except an entry that the
+reproduced re-pin moved into the snapshot, with its tag file, and no other.
+A base without the file is the empty set (the
 introducing change is a code change). The file and the `tags/<slug>.tags` files
 are allowed in a batch or onboarding change, never in the automatic-merge
 paths, and the baseline file is not writable by a bot.
