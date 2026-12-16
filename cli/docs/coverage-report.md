@@ -241,7 +241,10 @@ merge gate, built from the base branch, passes it only when it can reproduce it:
   binding may not be dropped. An entry that is not bound (every entry before
   the member existed) is bound at its first read, which the producer always
   does; when the base names its repository by an authority row the entry must
-  carry it. A project whose capture date stays keeps its entry, `repository`
+  carry it. That first read through an authority row is refused unless the tags
+  hold every release line of the entry: one shared line is not enough. A
+  refused project is named, keeps its entry and its capture date, and is not
+  bound. A project whose capture date stays keeps its entry, `repository`
   included;
 - a project the base snapshot does not hold may be added only when the base
   branch's landscape projects list its slug once, with one GitHub repository
@@ -251,8 +254,9 @@ merge gate, built from the base branch, passes it only when it can reproduce it:
   reads from that repository's tags: at least one line, no `priority`, no
   `component`, the reader's own `scheme`, and a capture date not before the
   base snapshot's;
-- a listing that shares no release line with an existing entry, a read error or
-  a missing source refuses the change.
+- a listing that shares no release line with an existing entry, a listing that
+  lacks a release line of an entry at its first binding through an authority
+  row, a read error or a missing source refuses the change.
 
 The gate reads one tag listing for each project that moved or was added. Each listing has
 its own time limit, but there is no cap on the number of listings and no overall
@@ -306,8 +310,11 @@ table, inventory and baseline.
 
 The command writes `repository` on every project it reads (refreshed or added).
 A pinned project whose bound repository differs from the one the tree names now
-is kept and printed (`repository changed`); a project that only an authority
-row names, and the landscape does not, is not added.
+is kept and printed (`repository changed`); a project whose entry an authority
+row binds for the first time is kept and printed when the tags of that
+repository do not hold every release line of its entry (it stays unbound, with
+its entry and capture date); a project that only an authority row names, and
+the landscape does not, is not added.
 
 ### Repository authority
 
