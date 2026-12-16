@@ -290,18 +290,19 @@ check lines.
 `prufyx-maintainer coverage repin --root DIR --tags-dir DIR
 [--recheck-tags-dir DIR] --captured-on
 YYYY-MM-DD --out FILE [--canonical-out FILE] [--additions-out FILE]` builds
-such a re-pin offline from
-`<project>.tags` listings: a pinned project with a listing takes the union and
-the new date, a landscape project with a release is added, an entry of the
-additions file that a repository row, else the landscape, resolves graduates,
-and every other
-project keeps its entry and date (listings that change nothing are printed with
-the reason). When no project moves, is added or graduates, the pin written is the current
-one, unchanged, so no date moves. `--canonical-out` writes
-`data/coverage-lines.json`, the union with the additions file.
-`--additions-out` writes the additions file without the graduated entries; the
-change carries it together with the snapshot, and each graduated project is
-printed on a line of its own (`graduated <project>`).
+such a re-pin offline from `<project>.tags` listings: a pinned project with a
+listing takes the union and the new date, a landscape project with a release is
+added, an entry of the additions file that a repository row, else the landscape,
+resolves graduates, and every other project keeps its entry and date (listings
+that change nothing are printed with the reason). When no project moves, is
+added or graduates, the pin written is the current one, unchanged, so no date
+moves. `--canonical-out` writes `data/coverage-lines.json`, the union with the
+additions file. `--additions-out` writes the additions file without the
+graduated entries; the change carries it together with the snapshot, and each
+graduated project is printed on a line of its own (`graduated <project>`). The
+change must also remove the tag file of each graduated project from the tags
+directory of the additions (`tags/<project>.tags`); one that stays belongs to
+no added project and is refused.
 
 `--recheck-tags-dir` takes a second, newer set of listings, made right before
 the change is submitted. A project whose newer listing does not give the same
@@ -422,12 +423,15 @@ authority file, else its landscape row); the committed tag file still reads as
 the entry and every tag it names is in the live listing; the snapshot entry is
 the addition united with what the repository's tags hold now, bound to that
 repository, with the component and the priority of the addition and a capture
-date later than the addition's. The same change removes the entry from the
-additions file and its tag file, and changes no other entry; the report counts
-the project once, before and after. A bot approval may append a repository
-authority row for such a slug, under the conditions of a row for a pinned
-project, but no bot may remove an entry: the removal is judged only inside the
-reproduced re-pin.
+date later than the addition's. The committed tag file is the continuity proof
+of a graduation: its digest binds the committed file and every tag name of it
+must be in the live listing, so the first-binding rule of an authority row
+(see *Re-pinning the snapshot*) adds nothing to it. The same change removes
+the entry from the additions file and its tag file, and changes no other
+entry; the report counts the project once, before and after. A bot approval
+may append a repository authority row for such a slug, under the conditions
+of a row for a pinned project, but no bot may remove an entry: the removal is
+judged only inside the reproduced re-pin.
 
 The report measures the union of the snapshot and the additions and reports
 two digests, one for each file (`lines.digest`, `additions.digest`), never a

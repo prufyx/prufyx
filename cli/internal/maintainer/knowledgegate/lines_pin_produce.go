@@ -425,7 +425,11 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 			// would let any repository pass. A bound entry is past it (the
 			// union rule stays), and a project the landscape alone names is no
 			// row's doing. The project keeps its entry, its capture date and
-			// its unbound state.
+			// its unbound state. A graduation passes it as soon as its committed
+			// tag file is live: the digest binds the committed file and every
+			// tag name of it is in the listing, so the reading holds every line
+			// of the entry. The rule of a row adds nothing to that file, the
+			// continuity proof of the graduation.
 			if bp.Repository == "" && repo.authority {
 				if len(bp.Lines) == 0 {
 					out.Kept[slug] = fmt.Sprintf(firstBindingNoLine, repo.Key)

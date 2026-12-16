@@ -505,7 +505,10 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, removing []string, src extra
 		// line, or there is nothing to check, and the reading must hold every
 		// release line of the entry, where one shared line would let any
 		// repository pass. A bound entry is past it (the union rule stays), and
-		// a project the landscape alone names is no row's doing.
+		// a project the landscape alone names is no row's doing. A graduation
+		// never reaches it: its committed tag file is the continuity proof (the
+		// digest binds the committed file and every tag name of it is live), so
+		// the rule of a row adds nothing to it.
 		if bp.Repository == "" && repo.authority {
 			if len(bp.Lines) == 0 {
 				refused.other = append(refused.other, fmt.Sprintf("%s: "+firstBindingNoLine, logSafe(slug), repo.Key))
