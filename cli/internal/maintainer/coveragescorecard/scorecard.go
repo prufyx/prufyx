@@ -12,10 +12,11 @@
 //	L0 catalogued; L1 C1; L2 C1, C2, C3, C4 and C10.
 //
 // C1 asks for a fresh release list of at least two lines, not the whole
-// window: a project with fewer lines is read on all of its lines. A computed
-// level says which of those checks hold on the published data. It is not a
-// compatibility verdict, not a statement about any upgrade, and not a claim
-// of test-covered or configuration-covered support.
+// window: the checks of a project with fewer lines read every pair of its
+// list, not five of them. A computed level says which of those checks hold on
+// the published data. It is not a compatibility verdict, not a statement
+// about any upgrade, and not a claim of test-covered or configuration-covered
+// support.
 package coveragescorecard
 
 import (
@@ -37,6 +38,12 @@ var ErrInvalid = errors.New("coveragescorecard: invalid input")
 // explicit as-of date, for C1 to hold. The value is a named choice of this
 // package, not a measured figure.
 const MaxSnapshotAgeDays = 14
+
+// MinLines is the least number of release lines a project needs for C1: two
+// lines make one pair. A project with fewer lines than the window has a short
+// list, so its checks read every pair of its list, not five of them;
+// one line makes no pair and stays below.
+const MinLines = 2
 
 // CRDFamily is the applicability family of check C4.
 const CRDFamily = "crd.versions"
@@ -63,7 +70,8 @@ const (
 	ReasonSnapshotDateMissing   = "SNAPSHOT_DATE_MISSING"
 	ReasonSnapshotAfterAsOf     = "SNAPSHOT_AFTER_AS_OF"
 	ReasonSnapshotStale         = "SNAPSHOT_STALE"
-	ReasonLinesBelowWindow      = "LINES_BELOW_WINDOW"
+	// The code keeps its name and means below the least number of lines a level needs, not below the window.
+	ReasonLinesBelowWindow = "LINES_BELOW_WINDOW"
 
 	// C2, C3, C4, C10
 	ReasonNoPairs            = "NO_PAIRS"
@@ -78,12 +86,6 @@ const (
 	ReasonApplicabilityEntry = "REVIEWED_APPLICABILITY_ENTRY"
 	ReasonNoUndecidedPair    = "NO_UNDECIDED_PAIR"
 	ReasonAllTyped           = "ALL_UNDECIDED_PAIRS_TYPED"
-
-	// MinLines is the least number of release lines a project needs for C1: two
-	// lines make one pair. A project with fewer lines than the window is read on
-	// all of its lines, so its level covers its whole history; one line makes no
-	// pair and stays below.
-	MinLines = 2
 
 	ReasonSomeUntyped = "UNDECIDED_PAIR_WITHOUT_TYPED_REASON"
 )
