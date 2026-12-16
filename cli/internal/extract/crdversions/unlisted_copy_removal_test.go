@@ -123,7 +123,7 @@ func TestUnlistedCopyDisappearingInAnyShapeIsNotALoss(t *testing.T) {
 		{"unreadable", []release{{"v1.0.0", with(open, both)}, {"v1.1.0", with(open, "{{ include \"x\" . }}\n")}}},
 		{"unreadable in a default directory", []release{{"v1.0.0", with(dflt, both)}, {"v1.1.0", with(dflt, "a: [\n")}}},
 		{"deleted under a reviewed exclusion", []release{{"v1.0.0", with(rev, both)}, {"v1.1.0", with("", "")}}},
-		{"version dropped under a reviewed exclusion", []release{{"v1.0.0", with(rev, both)}, {"v1.1.0", with(rev, crd("Alpha", "v1") + "---\n" + beta)}}},
+		{"version dropped under a reviewed exclusion", []release{{"v1.0.0", with(rev, both)}, {"v1.1.0", with(rev, crd("Alpha", "v1")+"---\n"+beta)}}},
 		{"added and removed within the earlier line", []release{{"v1.0.0", with("", "")}, {"v1.0.1", with(open, both)}, {"v1.0.2", with("", "")}, {"v1.1.0", with("", "")}}},
 		{"added and removed within the later line", []release{{"v1.0.0", with("", "")}, {"v1.1.0", with("", "")}, {"v1.1.1", with(open, both)}, {"v1.1.2", with("", "")}}},
 		{"removed in a later patch", []release{{"v1.0.0", with(dflt, both)}, {"v1.1.0", with(dflt, both)}, {"v1.1.1", with(dflt, alpha)}}},
