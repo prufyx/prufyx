@@ -110,6 +110,16 @@ func TestEveryReasonIsReachable(t *testing.T) {
 		{"Chart.yaml invalid", func() chart { c := good(); c["Chart.yaml"] = "name: [\n"; return c }, from, ledger.ScopePair, ledger.ChartYAMLInvalid, ""},
 		{"chart name differs", func() chart { c := good(); c["Chart.yaml"] = "name: other\nversion: 90.1.0\n"; return c }, from, ledger.ScopePair, ledger.ChartNameMismatch, ""},
 		{"chart version differs", func() chart { c := good(); c["Chart.yaml"] = "name: keda\nversion: 90.9.9\n"; return c }, from, ledger.ScopePair, ledger.ChartVersionMismatch, ""},
+		{"sentinel beside an appVersion that is neither the sentinel nor the release version", func() chart {
+			c := good()
+			c["Chart.yaml"] = "apiVersion: v2\nname: keda\n# The version is set automatically by the release tool\nversion: v0.0.0\nappVersion: 2.3.4\n"
+			return c
+		}, from, ledger.ScopePair, ledger.ChartVersionMismatch, ""},
+		{"stale version equal to a release of the pair's lines", func() chart {
+			c := good()
+			c["Chart.yaml"] = "apiVersion: v2\nname: keda\n# The chart version. It is updated on every release\nversion: 90.0.0\nappVersion: 90.0.0\n"
+			return c
+		}, from, ledger.ScopePair, ledger.ChartVersionMismatch, ""},
 		{"values.yaml missing", func() chart { c := good(); delete(c, "values.yaml"); return c }, from, ledger.ScopePair, ledger.ValuesNotFile, ""},
 		{"values.yaml with an anchor", func() chart { c := good(); c["values.yaml"] = "a: &x {b: 1}\nc: *x\n"; return c }, from, ledger.ScopePair, ledger.ValuesOutsideSubset, ""},
 		{"values.yaml is a list", func() chart { c := good(); c["values.yaml"] = "- 1\n"; return c }, from, ledger.ScopePair, ledger.ValuesNotMapping, ""},
@@ -313,6 +323,8 @@ func TestProblemWordingsAreAnchored(t *testing.T) {
 		{"keda/Chart.template.yaml is not a file", ledger.ChartYAMLNotFile},
 		{`keda/Chart.template.yaml names chart "x", not "keda"`, ledger.ChartNameMismatch},
 		{"keda/Chart.template.yaml declares version 1.0.0, the tag names 1.1.0", ledger.ChartVersionMismatch},
+		{"keda/Chart.yaml declares version 0.0.0 with a placeholder statement, but appVersion 2.3.4 is neither the sentinel nor the release version; the tag names 9.1.0", ledger.ChartVersionMismatch},
+		{"keda/Chart.template.yaml declares version 1.2.4 with a placeholder statement, but 1.2.4 is the version of release tag v1.2.4 of this pair's lines; the tag names 1.3.0", ledger.ChartVersionMismatch},
 		{"keda/Chart.template.yaml: anything", ledger.ChartYAMLInvalid},
 		{"keda/Chart.yaml: both Chart.yaml and Chart.template.yaml exist", ledger.ChartYAMLInvalid},
 		{"keda/Chart.yaml: multiple chart metadata templates exist (Chart.a.yaml, Chart.b.yaml)", ledger.ChartYAMLInvalid},
@@ -326,6 +338,8 @@ func TestProblemWordingsAreAnchored(t *testing.T) {
 		{"keda/Chart.yaml: keda/values.yaml is not a file", ledger.ChartYAMLInvalid},
 		{"note: Chart.yaml is not a file", ledger.UnclassifiedProblem},
 		{"keda/values.yaml is not a file at all", ledger.UnclassifiedProblem},
+		{"see keda/Chart.yaml declares version 0.0.0 with a placeholder statement, but appVersion 2.3.4 is neither the sentinel nor the release version; the tag names 9.1.0", ledger.UnclassifiedProblem},
+		{"keda/Chart.yaml declares version 0.0.0 with a placeholder statement, but appVersion 2.3.4 is neither the sentinel nor the release version; the tag names 9.1.0 at all", ledger.UnclassifiedProblem},
 		{"x names chart", ledger.UnclassifiedProblem},
 		{"the templates: dir", ledger.UnclassifiedProblem},
 	} {

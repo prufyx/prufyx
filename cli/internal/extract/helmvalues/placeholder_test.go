@@ -207,14 +207,19 @@ func TestPlaceholderStatementWithSentinelDerives(t *testing.T) {
 	if len(res.Candidates) != 1 || res.Candidates[0].Rule.Dependency == nil || res.Candidates[0].Rule.Dependency.Version != "1.25.0" {
 		t.Fatalf("candidates %+v", res.Candidates)
 	}
+	// The description names the file and the line of the statement only: the
+	// upstream comment text stays in the proof.
 	desc := res.Candidates[0].Description
 	for _, want := range []string{
-		`keda/Chart.yaml:3 declared 0.0.0 at tag 90.0.0 (statement+sentinel; "` + cmComment + `")`,
-		`keda/Chart.yaml:3 declared v0.0.0 at tag 90.1.0 (statement+sentinel; "` + cmComment + `")`,
+		`keda/Chart.yaml:3 declared 0.0.0 at tag 90.0.0 (statement+sentinel)`,
+		`keda/Chart.yaml:3 declared v0.0.0 at tag 90.1.0 (statement+sentinel)`,
 	} {
 		if !strings.Contains(desc, want) {
 			t.Fatalf("description %q missing %q", desc, want)
 		}
+	}
+	if strings.Contains(desc, cmComment) || strings.Contains(desc, "release tool") {
+		t.Fatalf("description %q carries the statement text", desc)
 	}
 	proof := res.Proof.(*PairProof)
 	wantFrom := PlaceholderBinding{File: "keda/Chart.yaml", DeclaredVersion: "0.0.0", TagVersion: "90.0.0", Rule: PlaceholderRuleSentinel, StatementLine: 3, Statement: cmComment}
@@ -291,6 +296,124 @@ func TestPlaceholderStatementWithAppVersionDerives(t *testing.T) {
 			_, err := New(tg).Extract(context.Background(), r, pair)
 			w, ok := extract.IsWithheld(err)
 			want := "keda at v90.1.0: keda/Chart.yaml declares version " + tc.wantVer + ", the tag names 90.1.0"
+			if !ok || w.Reason != want {
+				t.Fatalf("got %v, want %q", err, want)
+			}
+		})
+	}
+}
+
+// A statement proves that the version is replaced, not by what. In the
+// sentinel branch an appVersion that is neither the sentinel nor the release
+// version withholds; an appVersion equal to either still binds.
+func TestPlaceholderSentinelBesideAppVersion(t *testing.T) {
+	tg := target(t, "keda")
+	repo, err := extract.ParseRepo(tg.Repo)
+	must(t, err)
+	pair := extract.VersionPair{Repo: repo, From: "9.0.0", FromTag: "v9.0.0", FromCommit: c0, To: "9.1.0", ToTag: "v9.1.0", ToCommit: c1}
+
+	t.Run("appVersion neither the sentinel nor the release version withholds", func(t *testing.T) {
+		r := memchart.New()
+		r.Put(c0, "keda/Chart.yaml", "apiVersion: v2\nname: keda\nversion: 9.0.0\n")
+		r.Put(c0, "keda/values.yaml", "a: 1\n")
+		r.Put(c1, "keda/Chart.yaml", "apiVersion: v2\nname: keda\n"+cmComment+"\nversion: 0.0.0\nappVersion: 2.3.4\n")
+		r.Put(c1, "keda/values.yaml", "a: 1\n")
+		_, err := New(tg).Extract(context.Background(), r, pair)
+		w, ok := extract.IsWithheld(err)
+		want := "keda at v9.1.0: keda/Chart.yaml declares version 0.0.0 with a placeholder statement, but appVersion 2.3.4 is neither the sentinel nor the release version; the tag names 9.1.0"
+		if !ok || w.Reason != want {
+			t.Fatalf("got %v, want %q", err, want)
+		}
+	})
+
+	t.Run("appVersion that is not a string withholds", func(t *testing.T) {
+		r := memchart.New()
+		r.Put(c0, "keda/Chart.yaml", "apiVersion: v2\nname: keda\nversion: 9.0.0\n")
+		r.Put(c0, "keda/values.yaml", "a: 1\n")
+		r.Put(c1, "keda/Chart.yaml", "apiVersion: v2\nname: keda\n"+cmComment+"\nversion: 0.0.0\nappVersion: 2\n")
+		r.Put(c1, "keda/values.yaml", "a: 1\n")
+		_, err := New(tg).Extract(context.Background(), r, pair)
+		w, ok := extract.IsWithheld(err)
+		want := "keda at v9.1.0: keda/Chart.yaml declares version 0.0.0 with a placeholder statement, but appVersion 2 is neither the sentinel nor the release version; the tag names 9.1.0"
+		if !ok || w.Reason != want {
+			t.Fatalf("got %v, want %q", err, want)
+		}
+	})
+
+	t.Run("appVersion equal to the release version binds", func(t *testing.T) {
+		r := memchart.New()
+		r.Put(c0, "keda/Chart.yaml", "apiVersion: v2\nname: keda\nversion: 9.0.0\n")
+		r.Put(c0, "keda/values.yaml", "a: 1\n")
+		r.Put(c1, "keda/Chart.yaml", "apiVersion: v2\nname: keda\n"+cmComment+"\nversion: 0.0.0\nappVersion: v9.1.0\n")
+		r.Put(c1, "keda/values.yaml", "a: 1\n")
+		res, err := New(tg).Extract(context.Background(), r, pair)
+		must(t, err)
+		proof := res.Proof.(*PairProof)
+		if proof.To.Placeholder == nil || proof.To.Placeholder.Rule != PlaceholderRuleSentinel {
+			t.Fatalf("to placeholder %+v, want the sentinel rule", proof.To.Placeholder)
+		}
+	})
+}
+
+// A statement says that the version is replaced, not by what: a declared
+// version that is the version of a release of the pair's two lines is a stale
+// real version. At an anchor it withholds the pair; at a later release of a
+// line it keeps that release from reading, so the rules stay anchor-only.
+func TestPlaceholderStaleReleaseVersionWithholds(t *testing.T) {
+	const staleComment = "# The chart version. It is updated on every release."
+	tg := target(t, "metallb")
+	repo, err := extract.ParseRepo(tg.Repo)
+	must(t, err)
+	x := New(tg)
+	pairs := x.Pairs(extract.ReleaseIndex{Repo: repo, Tags: []extract.Tag{
+		{Name: "v1.2.3", Commit: c0}, {Name: "v1.2.4", Commit: c2}, {Name: "v1.3.0", Commit: c1},
+	}})
+	if len(pairs) != 1 || pairs[0].FromTag != "v1.2.3" || pairs[0].ToTag != "v1.3.0" {
+		t.Fatalf("pairs %+v", pairs)
+	}
+	r := memchart.New()
+	r.Put(c0, tg.ChartPath+"/Chart.yaml", "apiVersion: v2\nname: metallb\nversion: 1.2.3\n")
+	r.Put(c0, tg.ChartPath+"/values.yaml", "a: 1\n")
+	r.Put(c2, tg.ChartPath+"/Chart.yaml", "apiVersion: v2\nname: metallb\n"+staleComment+"\nversion: 1.2.3\nappVersion: 1.2.3\n")
+	r.Put(c2, tg.ChartPath+"/values.yaml", "a: 1\n")
+	r.Put(c1, tg.ChartPath+"/Chart.yaml", "apiVersion: v2\nname: metallb\n"+staleComment+"\nversion: 1.2.4\nappVersion: 1.2.4\n")
+	r.Put(c1, tg.ChartPath+"/values.yaml", "a: 1\n")
+	_, err = x.Extract(context.Background(), r, pairs[0])
+	w, ok := extract.IsWithheld(err)
+	want := "metallb at v1.3.0: charts/metallb/Chart.yaml declares version 1.2.4 with a placeholder statement, but 1.2.4 is the version of release tag v1.2.4 of this pair's lines; the tag names 1.3.0"
+	if !ok || w.Reason != want {
+		t.Fatalf("got %v, want %q", err, want)
+	}
+	proof := w.Proof.(*PairProof)
+	rel := proof.Lines.From.Releases
+	if len(rel) != 2 || rel[1].Tag != "v1.2.4" || rel[1].Placeholder != nil ||
+		rel[1].Problem != "charts/metallb/Chart.yaml declares version 1.2.3 with a placeholder statement, but 1.2.3 is the version of release tag v1.2.3 of this pair's lines; the tag names 1.2.4" {
+		t.Fatalf("releases of line 1.2 %+v", rel)
+	}
+}
+
+// A comment that names the version and the replacement but says that no
+// tool, nothing or nobody performs it matches a statement pattern; the
+// negation words before the verb refuse it.
+func TestPlaceholderNegationBeforeVerbWithholds(t *testing.T) {
+	tg := target(t, "keda")
+	repo, err := extract.ParseRepo(tg.Repo)
+	must(t, err)
+	pair := extract.VersionPair{Repo: repo, From: "90.0.0", FromTag: "v90.0.0", FromCommit: c0, To: "90.1.0", ToTag: "v90.1.0", ToCommit: c1}
+	for _, statement := range []string{
+		"# The version is a placeholder: no tool will replace it at build-time",
+		"# This version is never shipped: nothing will set it at release time",
+		"# The version is left alone: nobody will update it at build time",
+	} {
+		t.Run(statement, func(t *testing.T) {
+			r := memchart.New()
+			r.Put(c0, "keda/Chart.yaml", "apiVersion: v2\nname: keda\nversion: 90.0.0\n")
+			r.Put(c0, "keda/values.yaml", "a: 1\n")
+			r.Put(c1, "keda/Chart.yaml", "apiVersion: v2\nname: keda\n"+statement+"\nversion: v0.0.0\nappVersion: v0.0.0\n")
+			r.Put(c1, "keda/values.yaml", "a: 1\n")
+			_, err := New(tg).Extract(context.Background(), r, pair)
+			w, ok := extract.IsWithheld(err)
+			want := "keda at v90.1.0: keda/Chart.yaml declares version 0.0.0, the tag names 90.1.0"
 			if !ok || w.Reason != want {
 				t.Fatalf("got %v, want %q", err, want)
 			}
@@ -641,9 +764,9 @@ func TestPlaceholderTemplateEdgeCases(t *testing.T) {
 		if len(c.Sources) != 2 || c.Sources[0].Path != "deploy/charts/cert-manager/Chart.template.yaml" || c.Sources[1].Path != "deploy/charts/cert-manager/Chart.yaml" {
 			t.Fatalf("sources %+v", c.Sources)
 		}
-		want := `deploy/charts/cert-manager/Chart.template.yaml:3 declared v0.0.0 at tag 1.20.0 (statement+sentinel; "` + cmComment + `")`
-		if !strings.Contains(c.Description, want) {
-			t.Fatalf("description %q missing %q", c.Description, want)
+		want := `deploy/charts/cert-manager/Chart.template.yaml:3 declared v0.0.0 at tag 1.20.0 (statement+sentinel)`
+		if !strings.Contains(c.Description, want) || strings.Contains(c.Description, cmComment) {
+			t.Fatalf("description %q missing %q or carrying the statement text", c.Description, want)
 		}
 	})
 }
