@@ -33,13 +33,26 @@ func (c *Completeness) refuseLosses(losses []string) {
 // maxUnlistedLosses bounds the losses named in the reasons.
 const maxUnlistedLosses = 16
 
+// sameHidden reports whether two sealed excluded files are both bounded to an
+// exact set of external references (no CustomResourceDefinition and no other
+// manifest source) and hide the same class, reason and references.
+func sameHidden(a, b sealedFile) bool {
+	return a.comparable && b.comparable &&
+		a.class != "" && a.class == b.class &&
+		a.reason != "" && a.reason == b.reason &&
+		len(a.refs) > 0 && slices.Equal(a.refs, b.refs)
+}
+
 // hiddenLosses says where a loss could not be seen. A file that holds a
 // definition in a string or a nested mapping beside the definitions read
 // from it refuses the pair at any release, since that definition is not
 // compared. Excluded content that is not read as definitions refuses the
 // pair when a release of the later line does not have the same bytes at the
-// same path as every earlier release read that had it.
-func hiddenLosses(from, to []*tagState) []string {
+// same path as every earlier release read that had it, unless both releases
+// prove the file hides the same class, reason and external references (and no
+// definition), in which case the change is accepted and returned with both
+// digests.
+func hiddenLosses(from, to []*tagState) ([]string, []ExcludedChange) {
 	var out []string
 	named := map[string]bool{}
 	total := 0
@@ -53,16 +66,35 @@ func hiddenLosses(from, to []*tagState) []string {
 		}
 	}
 	type sealed struct {
-		tag, id string
+		tag     string
+		file    sealedFile
 		changed bool
 	}
 	had := map[string]*sealed{}
+	var accepted []ExcludedChange
+	seenAccepted := map[string]bool{}
+	recordAccepted := func(path, fromTag, fromSHA, toTag, toSHA, class, reason string) {
+		key := path + "\x00" + fromTag + "\x00" + fromSHA + "\x00" + toTag + "\x00" + toSHA
+		if seenAccepted[key] {
+			return
+		}
+		seenAccepted[key] = true
+		accepted = append(accepted, ExcludedChange{
+			Path:       path,
+			FromTag:    fromTag,
+			FromSHA256: fromSHA,
+			ToTag:      toTag,
+			ToSHA256:   toSHA,
+			Class:      class,
+			Reason:     reason,
+		})
+	}
 	for i, st := range append(append([]*tagState{}, from...), to...) {
 		// An incomplete release is unattestable by itself.
 		if !st.complete() {
 			continue
 		}
-		var here map[string]string
+		var here map[string]sealedFile
 		nested := st.inv.nested
 		if st.scan != nil {
 			here = st.scan.sealed
@@ -74,23 +106,55 @@ func hiddenLosses(from, to []*tagState) []string {
 		if i >= len(from) {
 			for _, p := range sortedPaths(had) {
 				was := had[p]
-				if now, ok := here[p]; !ok || now == "" || was.changed || now != was.id {
+				now, ok := here[p]
+				if !ok || now.id == "" || was.changed {
 					refuse(p, fmt.Sprintf("%s: %s, excluded with content that is not read as definitions, is not as it was at %s", st.tag.Name, p, was.tag))
+					continue
+				}
+				if now.id != was.file.id {
+					if sameHidden(was.file, now) {
+						recordAccepted(p, was.tag, was.file.id, st.tag.Name, now.id, now.class, now.reason)
+					} else {
+						refuse(p, fmt.Sprintf("%s: %s, excluded with content that is not read as definitions, is not as it was at %s", st.tag.Name, p, was.tag))
+					}
 				}
 			}
 		}
-		for p, id := range here {
+		for _, p := range sortedPaths(here) {
+			now := here[p]
 			if was := had[p]; was == nil {
-				had[p] = &sealed{tag: st.tag.Name, id: id}
-			} else if was.id != id {
-				was.changed = true
+				had[p] = &sealed{tag: st.tag.Name, file: now}
+			} else if was.file.id != now.id {
+				if sameHidden(was.file, now) {
+					if i < len(from) {
+						recordAccepted(p, was.tag, was.file.id, st.tag.Name, now.id, now.class, now.reason)
+					}
+				} else {
+					was.changed = true
+				}
 			}
 		}
 	}
 	if total > maxUnlistedLosses {
 		out = append(out, fmt.Sprintf("and %d more files whose losses could not be seen", total-maxUnlistedLosses))
 	}
-	return out
+	accepted = slices.DeleteFunc(accepted, func(c ExcludedChange) bool { return named[c.Path] })
+	sort.Slice(accepted, func(i, j int) bool {
+		if accepted[i].Path != accepted[j].Path {
+			return accepted[i].Path < accepted[j].Path
+		}
+		if accepted[i].FromTag != accepted[j].FromTag {
+			return accepted[i].FromTag < accepted[j].FromTag
+		}
+		if accepted[i].ToTag != accepted[j].ToTag {
+			return accepted[i].ToTag < accepted[j].ToTag
+		}
+		if accepted[i].FromSHA256 != accepted[j].FromSHA256 {
+			return accepted[i].FromSHA256 < accepted[j].FromSHA256
+		}
+		return accepted[i].ToSHA256 < accepted[j].ToSHA256
+	})
+	return out, accepted
 }
 
 func sortedPaths[V any](m map[string]V) []string {

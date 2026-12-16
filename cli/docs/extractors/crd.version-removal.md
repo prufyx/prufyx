@@ -1,6 +1,6 @@
 # Extractor `crd.version-removal`
 
-Version 2.18.0. Derives `forbid_set_member` rules for custom-resource
+Version 2.19.0. Derives `forbid_set_member` rules for custom-resource
 versions that a project's release line no longer serves, from the
 CustomResourceDefinition manifests the project ships in its repository. It is
 deterministic, reads only upstream source pinned by full commit SHA, and
@@ -922,7 +922,14 @@ release of the later one, and a pair is not attestable when:
   chart, a submodule, a reference, a pinned source, or a file that holds a
   definition that is not compared, as above) is missing at a release of the later line, or does not have
   there the same bytes at the same path as at every earlier release that had
-  it.
+  it, except when both releases prove the file is a strictly decoded
+  single-document kustomization or `Chart.yaml` under a reviewed exclusion
+  (class `excluded`, reason `external-source`, no template syntax, no
+  CustomResourceDefinition content in any letter case, no local resource, no
+  dependency that is not a remote chart, and no patch that targets or contains
+  the definition kind) that names the exact same external references; every such
+  accepted change is recorded under `completeness.excludedChanges` with its
+  path, both tags and both SHA-256 digests.
 
 These refusals only withhold an attestation; they change no rule. At most 16
 are named for each of these accounts, then a count of the rest.
@@ -1095,6 +1102,23 @@ version must come from a full run of that project's id with this build (which
 then carries the id's own digest), not from an edit of a record that carries
 the old shared digest. From then on, a change to one target only requires
 re-deriving the records of that target's id.
+
+## Changes from version 2.18.0
+
+Version 2.19.0 accepts a changed sealed excluded file (class `excluded`,
+reason `external-source`) when both releases prove that the decoded
+single-document kustomization or `Chart.yaml` holds no CustomResourceDefinition
+content in any letter case, no template syntax and no local manifest reference,
+no dependency that is not a remote chart, no patch that targets or contains the
+definition kind, and
+names the exact same external references. The attestation of the line goes on,
+and every accepted change is recorded in `completeness.excludedChanges` (its
+path, both tags, both SHA-256 digests, the class and the reason); the member is
+omitted when there is none. Every other sealed excluded file still refuses the
+attestation with the same reason text: an unreadable file, a template, a
+`List`, a reference without top-level definitions, a nested or embedded
+definition, a file that is missing at a release of the later line, and a file
+whose external references changed.
 
 ## Changes from version 2.17.0
 
