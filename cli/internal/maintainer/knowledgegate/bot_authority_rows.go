@@ -35,11 +35,11 @@ import (
 // pin and landscape are never consulted. Any other change of the file needs the
 // owner key, as before.
 
-// botAuthorityRowSource is the one source token a bot row may carry. The list of
-// sources a bot row may carry is this one value, pinned here in code: a second
-// source is a core change signed by the owner. The token is provenance only;
-// the gate does not fetch the record.
-const botAuthorityRowSource = "factory-import-catalogue"
+// botAuthorityRowSource is the one source token a bot row may carry: the import
+// catalogue of the intake. The list of sources a bot row may carry is this one
+// value, pinned here in code: a second source is a core change signed by the
+// owner. The token is provenance only; the gate does not fetch the record.
+const botAuthorityRowSource = "import-catalogue"
 
 // botAuthoritySourceAllowed reports whether a bot row may carry the source.
 func botAuthoritySourceAllowed(source string) bool { return source == botAuthorityRowSource }

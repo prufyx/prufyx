@@ -333,7 +333,7 @@ is refused.
     {
       "slug": "example",
       "repositoryURL": "https://github.com/owner/repo",
-      "source": "factory-import-catalogue",
+      "source": "import-catalogue",
       "sourceDigest": "sha256:<64 hex>"
     }
   ]
