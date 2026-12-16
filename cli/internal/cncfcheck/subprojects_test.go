@@ -315,6 +315,9 @@ func TestSubprojectsNoWriterPath(t *testing.T) {
 		"cli/internal/maintainer/knowledgegate/bot_approval_test.go":       true,
 		"cli/internal/maintainer/knowledgepacket/classify.go":              true,
 		"cli/internal/maintainer/knowledgepacket/classify_overlay_test.go": true,
+		// bot authority row tests: the name is compared with the bot allow-list and
+		// written only in the base and head trees of the test lab, never in the overlay.
+		"cli/internal/maintainer/knowledgegate/bot_authority_rows_test.go": true,
 	}
 	writeAPIs := []string{"os.WriteFile", "ioutil.WriteFile", "os.Create", "os.OpenFile", "os.Rename", "os.Truncate", "os.Remove"}
 	found := 0
