@@ -25,8 +25,11 @@ import (
 // check reads the BASE copy only.
 const pinLandscapeProjectsPath = "cli/internal/cncfcheck/data/landscape-projects.json"
 
-// pinRepoURLRE is the one repository URL form a project is resolved from.
-var pinRepoURLRE = regexp.MustCompile(`^https://github\.com/([A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*)$`)
+// pinRepoURLRE is the one repository URL form a project is resolved from: one
+// plain GitHub repository, whose owner and name each begin with a letter or a
+// digit and end with a letter, a digit, an underscore or a hyphen. A part that
+// is a dot or two, or that ends in dots, is no GitHub name.
+var pinRepoURLRE = regexp.MustCompile(`^https://github\.com/([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?/[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?)$`)
 
 // CheckLinesLate is the name of the check lines that name the late projects of
 // a refused re-pin.
@@ -48,8 +51,19 @@ const (
 
 // firstBindingLacks words the refusal of a first binding through an authority
 // row whose reading lacks a release line of the entry: the repository, how many
-// of the entry's lines the tags lack, and which. The gate prefixes the project.
+// of the entry's lines the tags lack, and which (at most maxLackingLines by
+// name, the rest as a count). The gate prefixes the project.
 const firstBindingLacks = "a first binding through an authority row needs the tags of %s to hold every release line of the entry; they lack %d of its %d: %s"
+
+// firstBindingNoLine words the refusal of a first binding through an authority
+// row of an entry without a release line: nothing holds the repository to the
+// project. The gate prefixes the project.
+const firstBindingNoLine = "a first binding through an authority row needs the entry to hold a release line; this entry holds none, so the repository %s cannot be proved to be the project's"
+
+// maxLackingLines is how many lacking release lines a refusal names by name;
+// the rest is a count, so an entry with a long history does not print every
+// other line it holds.
+const maxLackingLines = 5
 
 // linesRefusal is a re-pin refused project by project. A late project is one
 // whose entry holds everything the base entry holds and nothing its tags do
@@ -181,6 +195,15 @@ func lackingLines(entry, live coveragereport.ProjectLines) []string {
 	return lack
 }
 
+// lackingLinesText words the lines a first binding lacks: the first
+// maxLackingLines by name, then how many more there are.
+func lackingLinesText(lack []string) string {
+	if len(lack) <= maxLackingLines {
+		return strings.Join(lack, ", ")
+	}
+	return fmt.Sprintf("%s, and %d more", strings.Join(lack[:maxLackingLines], ", "), len(lack)-maxLackingLines)
+}
+
 // onlyLags reports whether entry differs from want only by what want adds to
 // it: it holds everything base holds, nothing want does not, and a line base
 // does not hold comes with releases.
@@ -208,9 +231,10 @@ func onlyLags(base, want, entry coveragereport.ProjectLines) bool {
 //   - a project whose capture date moves later is exactly the base entry united
 //     with what its repository's tags hold now: nothing invented, nothing
 //     removed, nothing live left out;
-//   - the first binding of an entry through an authority row needs the reading
-//     to hold every release line of the entry: a reading that lacks one refuses
-//     the project, which is named and keeps its entry;
+//   - the first binding of an entry through an authority row needs the entry to
+//     hold a release line and the reading to hold every release line of the
+//     entry: an entry without a line, or a reading that lacks one, refuses the
+//     project, which is named and keeps its entry;
 //   - a project the base does not hold is exactly what its repository's tags
 //     hold now, with at least one line, no priority and no component. Its
 //     capture date is not before the base snapshot's.
@@ -402,13 +426,18 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now t
 			continue
 		}
 		// The first binding through an authority row is the one read that ties
-		// the repository to the project for good: the reading must hold every
+		// the repository to the project for good. The entry must hold a release
+		// line, or there is nothing to check, and the reading must hold every
 		// release line of the entry, where one shared line would let any
 		// repository pass. A bound entry is past it (the union rule stays), and
 		// a project the landscape alone names is no row's doing.
 		if bp.Repository == "" && repo.authority {
+			if len(bp.Lines) == 0 {
+				refused.other = append(refused.other, fmt.Sprintf("%s: "+firstBindingNoLine, logSafe(slug), repo.Key))
+				continue
+			}
 			if lack := lackingLines(bp, live); len(lack) > 0 {
-				refused.other = append(refused.other, fmt.Sprintf("%s: "+firstBindingLacks, logSafe(slug), repo.Key, len(lack), len(bp.Lines), strings.Join(lack, ", ")))
+				refused.other = append(refused.other, fmt.Sprintf("%s: "+firstBindingLacks, logSafe(slug), repo.Key, len(lack), len(bp.Lines), lackingLinesText(lack)))
 				continue
 			}
 		}

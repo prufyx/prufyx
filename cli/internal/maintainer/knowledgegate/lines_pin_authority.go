@@ -16,8 +16,9 @@ import (
 
 // The repository authority: a base file that names, per project, the one GitHub
 // repository its release list is read from. It is read from the BASE tree
-// only, ahead of the landscape row, and is a gate file: a change of a row needs
-// an owner approval of subject gatePaths (a bot approval does not cover it).
+// only, ahead of the landscape row, and it is a gate file: an approval of
+// subject gatePaths covers its change, the owner's for every change and a
+// bot's for an append of rows only (botAuthorityRowsRule).
 const (
 	// RepositoryAuthorityPath is the authority file.
 	RepositoryAuthorityPath = "cli/internal/maintainer/coveragereport/data/repository-authority.json"

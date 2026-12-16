@@ -16,9 +16,9 @@ import (
 // The bot gatePaths approval of the repository authority file: valid only when
 // the head APPENDS rows (every base row byte-identical, each new slug an unbound
 // entry of the base pin that the base landscape does not list, a source from the
-// code-pinned list, a repository no base row and no bound base entry names, at
-// most botAuthorityRowsCap new rows). Every other change of the file needs the
-// owner key.
+// code-pinned list, a repository that no base row, no bound base entry and no
+// project of the base landscape names, at most botAuthorityRowsCap new rows).
+// Every other change of the file needs the owner key.
 
 // botRowsCase is one change of the authority file, signed by a bot key.
 type botRowsCase struct {

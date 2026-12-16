@@ -219,8 +219,9 @@ func floorOfPin(tree Tree, pin []byte) error {
 // is its authority row, else its landscape row, and every project it reads is
 // bound to it (the entry's repository member); a pinned project bound to another
 // repository than the tree names now is kept, a first binding through an
-// authority row whose listing lacks a release line of the entry is kept, and a
-// project only an authority row names is not added. Every other project keeps
+// authority row is kept when the entry has no release line or the listing lacks
+// a release line of the entry, and a project only an authority row names is not
+// added. Every other project keeps
 // its entry and capture date, and a listing the gate would refuse is reported in
 // Kept. A project that would decide fewer pairs with its listing than with its
 // entry is held (Held). When no project moves or is added, the pin returned is
@@ -267,7 +268,7 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 	}
 	repos, err := pinRepositories(tree)
 	if err != nil {
-		return none, fmt.Errorf("the landscape projects are unreadable: %w", err)
+		return none, fmt.Errorf("the repository authority or the landscape projects are unreadable or invalid: %w", err)
 	}
 	adds, _, _, err := treeAdditions(tree)
 	if err != nil {
@@ -354,14 +355,20 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 			continue
 		default:
 			// The first binding through an authority row is the one read that
-			// ties the repository to the project for good: the reading must hold
-			// every release line of the entry, where one shared line would let
-			// any repository pass. A bound entry is past it (the union rule
-			// stays), and a project the landscape alone names is no row's doing.
-			// The project keeps its entry, its capture date and its unbound state.
+			// ties the repository to the project for good. The entry must hold
+			// a release line, or there is nothing to check, and the reading
+			// must hold every release line of the entry, where one shared line
+			// would let any repository pass. A bound entry is past it (the
+			// union rule stays), and a project the landscape alone names is no
+			// row's doing. The project keeps its entry, its capture date and
+			// its unbound state.
 			if bp.Repository == "" && repo.authority {
+				if len(bp.Lines) == 0 {
+					out.Kept[slug] = fmt.Sprintf(firstBindingNoLine, repo.Key)
+					continue
+				}
 				if lack := lackingLines(bp, live); len(lack) > 0 {
-					out.Kept[slug] = fmt.Sprintf(firstBindingLacks, repo.Key, len(lack), len(bp.Lines), strings.Join(lack, ", "))
+					out.Kept[slug] = fmt.Sprintf(firstBindingLacks, repo.Key, len(lack), len(bp.Lines), lackingLinesText(lack))
 					continue
 				}
 			}

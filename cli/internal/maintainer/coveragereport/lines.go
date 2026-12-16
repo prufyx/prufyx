@@ -79,14 +79,20 @@ type LinesFile struct {
 	Projects map[string]ProjectLines `json:"projects"`
 }
 
+// The repository of a lines entry is "owner/name": each part a letter or a
+// digit, then letters, digits, dots, underscores and hyphens, and it ends with
+// a letter, a digit, an underscore or a hyphen. A part that is a dot or two,
+// or that ends in dots, is no GitHub name.
+
 var (
-	repositoryRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*$`)
+	repositoryRE = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9._-]*[a-z0-9_-])?/[a-z0-9](?:[a-z0-9._-]*[a-z0-9_-])?$`)
 	slugRE       = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 	dateRE       = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
 )
 
 // ValidRepository reports whether s is the repository form of a lines entry:
-// "owner/repo" in lower case, no .git suffix.
+// "owner/repo" in lower case, no part that is a dot or two or ends in a dot,
+// and no .git suffix.
 func ValidRepository(s string) bool {
 	return len(s) <= 140 && repositoryRE.MatchString(s) && !strings.HasSuffix(s, ".git")
 }

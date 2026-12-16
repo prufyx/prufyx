@@ -22,10 +22,13 @@ import (
 //   - every new row names a slug that is an UNBOUND entry of the BASE pin and that
 //     the BASE landscape does not list, so a row can never repoint a bound
 //     repository nor take over the repository of a project the landscape names
-//     (both stay the owner's, by replacement of R3 or by an owner-signed row);
+//     (both stay the owner's: a bound repository changes only by the owner's
+//     two-step replacement, and a landscape repository only by an owner-signed
+//     row);
 //   - every new row's source is on the list pinned in code (botAuthorityRowSource);
-//   - no new row names a repository that a base row or a bound entry of the base
-//     pin already names, nor one that another new row names;
+//   - no new row names a repository that a base row, a bound entry of the base
+//     pin or a project of the base landscape names, nor one that another new
+//     row names;
 //   - at least one and at most botAuthorityRowsCap new rows.
 //
 // Everything is read from the base tree and the head's file only; the head's
@@ -33,8 +36,9 @@ import (
 // owner key, as before.
 
 // botAuthorityRowSource is the one source token a bot row may carry. The list of
-// sources is pinned here, in code: a second source is a core change signed by
-// the owner. The token is provenance only; the gate does not fetch the record.
+// sources a bot row may carry is this one value, pinned here in code: a second
+// source is a core change signed by the owner. The token is provenance only;
+// the gate does not fetch the record.
 const botAuthorityRowSource = "factory-import-catalogue"
 
 // botAuthoritySourceAllowed reports whether a bot row may carry the source.
@@ -120,8 +124,10 @@ func botAuthorityRowsRule(base, head Tree) ([]authorityRow, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the base landscape is not readable, so no row may be appended: %s", logSafe(err.Error()))
 	}
-	// Who names a repository already, by its normalised key: a base row or a
-	// bound entry of the base pin.
+	// Who names a repository already, by its normalised key: a base row, a
+	// bound entry of the base pin, or a slug the base landscape resolves to it.
+	// A repository the landscape names for one project is that project's: a
+	// bot row may not point a second one at it.
 	named := map[string]string{}
 	for slug, repo := range baseRepos {
 		named[repo.Key] = "the base row of " + slug
@@ -136,6 +142,11 @@ func botAuthorityRowsRule(base, head Tree) ([]authorityRow, error) {
 		}
 		if _, ok := named[repo.Key]; !ok {
 			named[repo.Key] = "the bound base pin entry of " + slug
+		}
+	}
+	for slug, repo := range resolved {
+		if _, ok := named[repo.Key]; !ok {
+			named[repo.Key] = "the base landscape row of " + slug
 		}
 	}
 	newRows := map[string]string{}
