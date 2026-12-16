@@ -1,6 +1,6 @@
 # Extractor `crd.version-removal`
 
-Version 2.19.0. Derives `forbid_set_member` rules for custom-resource
+Version 2.21.0. Derives `forbid_set_member` rules for custom-resource
 versions that a project's release line no longer serves, from the
 CustomResourceDefinition manifests the project ships in its repository. It is
 deterministic, reads only upstream source pinned by full commit SHA, and
@@ -947,8 +947,9 @@ Helm chart dependency or a remote kustomize resource) named by a file inside
 a proven tree is a class the proof accepts, so it no longer keeps the tree
 blocking: the finding is rewritten to `excluded` at the derived location like
 the tree's other files and, like them, its bytes are not compared between
-releases. A file with other bytes under a reviewed exclusion is still a loss
-of excluded content.
+releases. A file with other bytes under a reviewed exclusion is compared as
+before: it is a loss of excluded content unless the accepted change of
+version 2.19.0 applies.
 
 A copy is left out of the definition comparison at every release, wherever it
 lies: at that release the listed paths serve the same versions and `served`
@@ -1128,6 +1129,37 @@ version must come from a full run of that project's id with this build (which
 then carries the id's own digest), not from an edit of a record that carries
 the old shared digest. From then on, a change to one target only requires
 re-deriving the records of that target's id.
+
+## Changes from version 2.19.0
+
+Version 2.21.0 keeps three kinds of file out of the comparisons between
+releases that refused a line attestation before, each with a proof from the
+pinned bytes of the tag:
+
+- a file of a tree that the tree proof cleared: its definitions are not
+  carried into the comparison of the files outside the listed paths, and its
+  bytes are not compared between releases (above). An external source (a Helm
+  chart dependency or a remote kustomize resource) named by a file inside a
+  proven tree is a class the proof accepts, so it no longer keeps the tree
+  blocking;
+- a copy of the listed definitions: a file whose every definition is in the
+  inventory with the same versions and served flags is left out of the
+  definition comparison wherever it lies (above);
+- the comparison itself: a definition that files outside the listed paths
+  carried at an earlier release is lost at a release of the later line only
+  when no file carries it there, and a served version only when no file
+  serves it and no rule of the pair removes it. A file that moves or is
+  renamed is no loss; the reason names the definition and the first file in
+  sorted order that carried it at the first release that did.
+
+Everything else is compared as in 2.19.0: a tree the proof cannot clear, a
+file that serves a version the listed definition does not serve, and a
+changed file under a reviewed exclusion.
+
+Measured read-only on 2026-12-16, the tool of this version against the tool
+of 2.19.0 on the same mirrors: the lines 1.26 to 1.31 of CloudNativePG and
+the line 1.19 of Velero are attested that 2.19.0 refused, and no attested
+line was lost.
 
 ## Changes from version 2.18.0
 
