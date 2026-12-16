@@ -14,16 +14,18 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
 )
 
-// The pin projects of bin 1 on their SHIPPED entries and the release history of
-// their repositories. testdata/lines_pin_bin1/full/<slug>.tags holds every tag
-// that names a final release, as git ls-remote --tags listed the repository of
-// the project's authority row on 2026-12-16: the whole history, where the
-// <slug>.tags files of the directory above hold the newest eight lines only. The base is the
-// shipped snapshot itself (lines and releases as the repository holds them,
-// dated as it dates them), where the eight are unbound entries. Each one is
-// refreshed through its row when the tags hold every release line of its entry,
-// and kept with the reason otherwise; the number refreshed is derived from the
-// outcomes, never typed. A missing listing is an error, never a skip.
+// The pin projects of testdata/lines_pin_bin1 on their SHIPPED entries and the
+// release history of their repositories. testdata/lines_pin_bin1/full/<slug>.tags
+// holds every tag that names a final release, as git ls-remote --tags listed
+// the repository of the project's authority row on 2026-12-16: the whole
+// history, where the <slug>.tags files of the directory above hold the newest
+// eight lines only. The base is the shipped snapshot itself (lines and releases
+// as the repository holds them, dated as it dates them), where the eight are
+// unbound entries. Each one is refreshed through its row when its listing holds
+// every release line of its entry, and kept with the reason otherwise; the
+// number refreshed is the number of the projects whose listing lacks no line,
+// derived from the fixtures and never typed: a project of that kind that is not
+// refreshed fails the test. A missing listing is an error, never a skip.
 
 const bin1FullDir = "testdata/lines_pin_bin1/full"
 
@@ -69,8 +71,9 @@ func bin1FullListings(t *testing.T) map[string]*bin1FullListing {
 
 // bin1ShippedTree is a base tree whose snapshot is the shipped one, unchanged:
 // the shipped packs, targets and table, the shipped landscape, the fixture's
-// authority file, no additions, and an empty floor (the shipped floor describes
-// the shipped tree with its additions, which this tree does not carry).
+// authority file, no additions, and an EMPTY floor. So the coverage floor
+// refuses no refresh in these tests; the shipped floor, which describes the
+// shipped tree with its additions, is what a real change meets.
 func bin1ShippedTree(t *testing.T) Tree {
 	t.Helper()
 	tr := shippedSlice(t)
@@ -84,9 +87,10 @@ func bin1ShippedTree(t *testing.T) Tree {
 	return tr
 }
 
-// Every pin project goes through its authority row from its shipped entry, or
-// is kept and named with the reason; the number refreshed is derived from what
-// happened.
+// Every pin project whose listing holds every release line of its shipped entry
+// is refreshed through its row and bound to it; any other is kept and named with
+// the reason. The refreshed projects are exactly the former, and their count is
+// their number: both are derived from the fixtures, never typed.
 func TestBin1ShippedEntriesWithFullListings(t *testing.T) {
 	t.Parallel()
 	fx := bin1FullListings(t)
@@ -94,8 +98,11 @@ func TestBin1ShippedEntriesWithFullListings(t *testing.T) {
 	was := readPin(t, base)
 	listings := map[string][]byte{}
 	// lacking is, per project, the release lines of its shipped entry that its
-	// listing does not hold: derived from the two, never typed.
+	// listing does not hold; eligible are the projects whose listing lacks none,
+	// the ones a refresh through the row must bind. Both are derived from the
+	// shipped entry and the listing, never typed.
 	lacking := map[string][]string{}
+	var eligible []string
 	for slug, p := range fx {
 		bp, ok := was.Projects[slug]
 		if !ok {
@@ -110,7 +117,11 @@ func TestBin1ShippedEntriesWithFullListings(t *testing.T) {
 				lacking[slug] = append(lacking[slug], line)
 			}
 		}
+		if len(lacking[slug]) == 0 {
+			eligible = append(eligible, slug)
+		}
 	}
+	slices.Sort(eligible)
 	for _, slug := range slices.Sorted(maps.Keys(lacking)) {
 		t.Logf("%s: its listing lacks %v of its %d shipped lines", slug, lacking[slug], len(was.Projects[slug].Lines))
 	}
@@ -124,12 +135,10 @@ func TestBin1ShippedEntriesWithFullListings(t *testing.T) {
 		t.Fatal(err)
 	}
 	members := pinMembers(t, got.Pin)
-	refreshed := 0
 	for _, slug := range slices.Sorted(maps.Keys(fx)) {
 		t.Run(slug, func(t *testing.T) {
 			p, bp, is := fx[slug], was.Projects[slug], pin.Projects[slug]
 			if slices.Contains(got.Refreshed, slug) {
-				refreshed++
 				// Bound to the repository of its row; its entry is the shipped
 				// one united with the reading; its snapshot is fresh.
 				if members[slug]["repository"] != p.repo {
@@ -155,9 +164,11 @@ func TestBin1ShippedEntriesWithFullListings(t *testing.T) {
 			}
 			// A listing that shares lines with the entry and lacks others is
 			// refused by the continuity check, which names the repository and
-			// the lines; one that shares none keeps the older reason.
+			// the lines it lacks (at most lackingNamed of them); one that shares
+			// none keeps the older reason.
 			if len(lacking[slug]) > 0 && slices.ContainsFunc(bp.Lines, func(l string) bool { return slices.Contains(p.lines, l) }) {
-				for _, want := range append([]string{c3Text, "github.com/" + p.repo}, lacking[slug]...) {
+				named := lacking[slug][:min(len(lacking[slug]), lackingNamed)]
+				for _, want := range append([]string{lackingBaseLineText, "github.com/" + p.repo}, named...) {
 					if !strings.Contains(why, want) {
 						t.Errorf("kept %q, want the reason to say %q", why, want)
 					}
@@ -169,19 +180,33 @@ func TestBin1ShippedEntriesWithFullListings(t *testing.T) {
 			t.Logf("kept: %s", why)
 		})
 	}
-	// The number refreshed is what happened, and nothing else was listed, so
-	// nothing else moved or was added.
-	if len(got.Refreshed) != refreshed || len(got.Added) != 0 {
-		t.Fatalf("refreshed %v, %d of them counted; added %v", got.Refreshed, refreshed, got.Added)
+	// What must be refreshed is refreshed: a project whose listing holds every
+	// release line of its entry and is not refreshed fails here, whatever kept
+	// it (kept, held or late). Nothing else moved or was added.
+	for _, slug := range eligible {
+		if !slices.Contains(got.Refreshed, slug) {
+			t.Errorf("%s: its listing holds every release line of its entry and it is not refreshed (kept %q, held %q, late %q)", slug, got.Kept[slug], got.Held[slug], got.Late[slug])
+		}
 	}
-	t.Logf("pin projects with a full listing: %d; refreshed through their row: %d", len(fx), refreshed)
+	if len(got.Refreshed) != len(eligible) {
+		t.Errorf("%d projects refreshed, want the %d whose listing holds every release line of their entry", len(got.Refreshed), len(eligible))
+	}
+	refreshed := slices.Clone(got.Refreshed)
+	slices.Sort(refreshed)
+	if !slices.Equal(refreshed, eligible) {
+		t.Errorf("refreshed %v, want exactly %v", got.Refreshed, eligible)
+	}
+	if len(got.Added) != 0 {
+		t.Fatalf("added %v", got.Added)
+	}
+	t.Logf("pin projects with a full listing: %d; refreshed through their row: %d", len(fx), len(got.Refreshed))
 
 	// The gate reproduces the result from the same tags and reads only the
 	// refreshed projects, each once, from the repository of its row.
 	head := bin1ShippedTree(t)
 	writeFile(t, pinPath(head), got.Pin)
 	src := &pinTags{tags: map[string][]string{}}
-	for slug, p := range fx {
+	for _, p := range fx {
 		src.tags["github.com/"+p.repo] = p.tags
 	}
 	if err := linesIntegrity(base, head, src, pinNow); err != nil {
@@ -196,20 +221,29 @@ func TestBin1ShippedEntriesWithFullListings(t *testing.T) {
 	}
 
 	// A project whose listing lacks a line of its entry is bound by no head:
-	// the gate refuses what the producer kept.
+	// the gate refuses the entry the producer would have written without the
+	// continuity check. Every head is built from the base tree and the
+	// producer's own pin, so each forged binding is judged alone and its
+	// refusal names the project and the lines it lacks (at most lackingNamed).
 	for slug, lines := range lacking {
 		live, err := coveragereport.LinesFromTags(map[string][]byte{slug: fx[slug].listing}, nil, pinNew)
 		if err != nil {
 			t.Fatal(err)
 		}
-		forged := readPin(t, head)
-		entry := unionReleaseLines(was.Projects[slug], live.Projects[slug])
+		forged, err := coveragereport.ParseLines(got.Pin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bp := was.Projects[slug]
+		entry := unionReleaseLines(bp, live.Projects[slug])
+		entry.Component, entry.Priority, entry.Scheme = bp.Component, bp.Priority, bp.Scheme
 		entry.Repository = fx[slug].repo
 		forged.Projects[slug] = entry
+		head := bin1ShippedTree(t)
 		writePin(t, head, forged)
 		err = linesIntegrity(base, head, src, pinNow)
-		wantRefused(t, err, c3Text)
-		for _, line := range lines {
+		wantRefused(t, err, slug+": "+lackingBaseLineText)
+		for _, line := range lines[:min(len(lines), lackingNamed)] {
 			wantRefused(t, err, line)
 		}
 	}

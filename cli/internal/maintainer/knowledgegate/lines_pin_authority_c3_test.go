@@ -29,8 +29,8 @@ import (
 // through the landscape row alone keeps the shared-line rule: the landscape is
 // pinned third-party data, not a row a change appends.
 
-// c3Text opens the refusal of the check, in the gate and in the producer.
-const c3Text = "a first binding through an authority row needs the tags of"
+// lackingBaseLineText opens the refusal of the check, in the gate and in the producer.
+const lackingBaseLineText = "a first binding through an authority row needs the tags of"
 
 func TestRepoAuthorityFirstBindingLackingABaseLineIsRefused(t *testing.T) {
 	t.Parallel()
@@ -44,12 +44,12 @@ func TestRepoAuthorityFirstBindingLackingABaseLineIsRefused(t *testing.T) {
 		headBound: map[string]string{"alpha": "p/alpha"},
 		baseAuth: row, headAuth: row,
 	}.run(t, src)
-	wantRefused(t, err, c3Text)
+	wantRefused(t, err, lackingBaseLineText)
 	var refused *linesRefusal
 	if !errors.As(err, &refused) || len(refused.other) != 1 || len(refused.late) != 0 {
 		t.Fatalf("want one refusal that names the project and no late project, got %v", err)
 	}
-	for _, want := range []string{"alpha: " + c3Text, "tags of github.com/p/alpha", "they lack 1 of its 2: 1.0"} {
+	for _, want := range []string{"alpha: " + lackingBaseLineText, "tags of github.com/p/alpha", "they lack 1 of its 2: 1.0"} {
 		if !strings.Contains(refused.other[0], want) {
 			t.Errorf("the refusal %q does not say %q", refused.other[0], want)
 		}
@@ -63,7 +63,7 @@ func TestRepoAuthorityFirstBindingLackingABaseLineIsRefused(t *testing.T) {
 		headBound: map[string]string{"alpha": "p/alpha"},
 		baseAuth: row, headAuth: row,
 	}.run(t, authTags())
-	wantRefused(t, err, c3Text)
+	wantRefused(t, err, lackingBaseLineText)
 }
 
 func TestRepoAuthorityProducerKeepsAFirstBindingLackingABaseLine(t *testing.T) {
@@ -84,7 +84,7 @@ func TestRepoAuthorityProducerKeepsAFirstBindingLackingABaseLine(t *testing.T) {
 		t.Fatalf("refreshed %v through a row whose tags lack line 1.0 of the entry; kept %q", got.Refreshed, got.Kept["alpha"])
 	}
 	why := got.Kept["alpha"]
-	for _, want := range []string{c3Text, "tags of github.com/p/alpha", "they lack 1 of its 2: 1.0"} {
+	for _, want := range []string{lackingBaseLineText, "tags of github.com/p/alpha", "they lack 1 of its 2: 1.0"} {
 		if !strings.Contains(why, want) {
 			t.Errorf("kept %q, want the reason to say %q", why, want)
 		}

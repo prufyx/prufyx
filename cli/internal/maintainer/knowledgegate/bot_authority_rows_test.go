@@ -212,7 +212,7 @@ func fillerRows(n int) []authRow {
 func TestBotRowsCapIsNamed(t *testing.T) {
 	t.Parallel()
 	if botAuthorityRowsCap != 20 {
-		t.Fatalf("the per-change row cap is %d, the design states 20", botAuthorityRowsCap)
+		t.Fatalf("the per-change row cap is %d, the documentation states 20", botAuthorityRowsCap)
 	}
 }
 
@@ -336,6 +336,36 @@ func TestBotRowsHeadOnlyForgedBaseIsIgnored(t *testing.T) {
 	}.mustFail(t, "replaced by the change")
 }
 
+// A new row names no repository that the base landscape resolves for another
+// slug: that repository is a project's already, and only the owner may point a
+// second project at it. The base landscape alone decides; the head's is never
+// read.
+func TestBotRowsRefusesARepositoryTheBaseLandscapeResolvesForAnotherSlug(t *testing.T) {
+	t.Parallel()
+	f := botFreeSlugs(t)
+	// addLandscapeRows gives beta the repository land/beta.
+	botRowsCase{
+		baseLandscape: []string{"beta"},
+		headLandscape: []string{"beta"},
+		headAuth:      authFile(rowOf(f[1], "land/beta")),
+	}.mustFail(t, "is already named by the base landscape row of beta")
+	// The landscape row exists in the base alone and the head drops it.
+	botRowsCase{
+		baseLandscape: []string{"beta"},
+		headAuth:      authFile(rowOf(f[1], "land/beta")),
+	}.mustFail(t, "is already named by the base landscape row of beta")
+	// The other spelling of the same repository (case): the code compares keys.
+	botRowsCase{
+		baseLandscape: []string{"beta"},
+		headAuth:      authFile(rowOf(f[1], "Land/Beta")),
+	}.mustFail(t, "is already named by the base landscape row of beta")
+	// A repository no slug of the base landscape resolves to is free to name.
+	requirePass(t, botRowsCase{
+		baseLandscape: []string{"beta"},
+		headAuth:      authFile(rowOf(f[1], "land/gamma")),
+	}.run(t))
+}
+
 func TestBotRowsRefusesOverTheCap(t *testing.T) {
 	t.Parallel()
 	botRowsCase{headAuth: authFile(manyRows(t, botAuthorityRowsCap+1)...)}.mustFail(t, "more than")
@@ -372,6 +402,8 @@ func TestBotRowsRefusesNotOnePlainGitHubURL(t *testing.T) {
 		"https://gitlab.com/o/delta",
 		"https://github.com/o/delta.git",
 		"https://github.com/o/delta/tree/main",
+		"https://github.com/o/delta.",
+		"https://github.com/o./delta",
 	} {
 		botRowsCase{headAuth: authFile(authRowOf("delta", url))}.mustFail(t, "plain GitHub repository URL")
 	}

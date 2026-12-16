@@ -56,8 +56,8 @@ func TestBotRowsC1RefusesASlugTheBasePinDoesNotHold(t *testing.T) {
 	t.Parallel()
 	// Nothing in the pin of the trees is called like this: a row placed in advance.
 	botRowsCase{headAuth: authFile(rowOf("not-in-the-pin", "o/not-in-the-pin"))}.mustFail(t, "is not an entry of the base pin")
-	// A catalogue entry under another slug yields no row; had a row been written
-	// under the catalogue's own name it would name no pin entry either.
+	// A row written under a repository's own name, where the project goes by
+	// another slug, names no entry of the pin either.
 	botRowsCase{headAuth: authFile(rowOf("cloud-on-k8s", "elastic/cloud-on-k8s"))}.mustFail(t, "is not an entry of the base pin")
 }
 
@@ -124,7 +124,7 @@ func TestBotRowsC2TwoNewRowsOnTwoRepositoriesPass(t *testing.T) {
 	}.run(t))
 }
 
-// D6: the pass line of a gate-paths approval says who approved. A bot-signed
+// The pass line of a gate-paths approval says who approved. A bot-signed
 // approval of the authority file is no "owner approval", and names each appended
 // slug with its repository, so an admission leaves a trace in the gate output.
 func TestBotRowsPassLineSaysBotAndNamesTheAppendedRows(t *testing.T) {

@@ -268,6 +268,8 @@ func TestRepoAuthorityInvalidFileRefuses(t *testing.T) {
 		"another host":              authFile(authRowOf("alpha", "https://gitlab.com/o/alpha")),
 		"a .git suffix":             authFile(authRowOf("alpha", "https://github.com/o/alpha.git")),
 		"a path below the repo":     authFile(authRowOf("alpha", "https://github.com/o/alpha/tree/main")),
+		"a name ending in a dot":    authFile(authRowOf("alpha", "https://github.com/o/alpha.")),
+		"an owner ending in a dot":  authFile(authRowOf("alpha", "https://github.com/o./alpha")),
 		"a bad slug":                authFile(rowOf("Alpha", "o/alpha")),
 		"a source that is no token": authFile(authRow{"alpha", "https://github.com/o/alpha", "Factory Import", "sha256:" + strings.Repeat("a", 64)}),
 		"a bad digest":              bytes.Replace(good, []byte(strings.Repeat("a", 64)), []byte(strings.Repeat("A", 64)), 1),
@@ -485,7 +487,10 @@ func TestRepoAuthorityReplacementIsFreshOrLate(t *testing.T) {
 	}
 }
 
-func TestRepoAuthorityIsAGatePathBotMayOnlyAppendTo(t *testing.T) {
+// The authority file is a gate path and is on the list of data files a bot
+// gatePaths approval may cover; what such an approval may change of it is the
+// row rule (bot_authority_rows_test.go).
+func TestRepoAuthorityIsAGatePathOnTheBotAllowList(t *testing.T) {
 	t.Parallel()
 	if !DefaultLayout().gatePath(authPath) {
 		t.Fatal("the authority file is not a gate path")
@@ -528,7 +533,10 @@ func TestRepoAuthorityRepositoryMemberIsValidated(t *testing.T) {
 	if _, err := coveragereport.ParseLines(file("o/alpha")); err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range []string{"O/alpha", "o/Alpha", "o", "o/alpha/x", "o/alpha.git", "github.com/o/alpha", "https://github.com/o/alpha", "o/ alpha", "/alpha", "o/"} {
+	// A part of the repository that is a dot or two, or that ends in dots, is
+	// no GitHub name.
+	for _, bad := range []string{"O/alpha", "o/Alpha", "o", "o/alpha/x", "o/alpha.git", "github.com/o/alpha", "https://github.com/o/alpha", "o/ alpha", "/alpha", "o/",
+		".", "..", "o/.", "o/..", "./o", "../o", "o/alpha.", "o/alpha..", "alpha../o"} {
 		if _, err := coveragereport.ParseLines(file(bad)); err == nil || !strings.Contains(err.Error(), "repository") {
 			t.Fatalf("%q: %v", bad, err)
 		}

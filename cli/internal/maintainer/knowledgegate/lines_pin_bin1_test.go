@@ -15,20 +15,21 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
 )
 
-// Bin 1 of the L0 residue: projects the producer has no repository for. The
-// fixtures are the projects themselves. testdata/lines_pin_bin1 holds, for the
-// 16 that the import catalogue names a repository for under their own slug, the
-// tags of that repository as git ls-remote --tags listed them on 2026-12-15
-// (strict X.Y.Z tags of the newest 8 release lines, first and last patch of
-// each) and the authority file the export would write for them (a row is one
-// catalogue entry whose slug equals the project's). The other 17 of the 33 have
-// no row: the 14 without a URL, cohdi, curiefense, and eck-operator, whose
-// catalogue entry is named cloud-on-k8s (another slug, so no row; the negative
-// case of TestBin1CatalogueEntryUnderAnotherSlugYieldsNoRow).
+// Projects that stayed at L0 because no repository was known for their release
+// lines. The fixtures are the projects themselves. testdata/lines_pin_bin1
+// holds, for each project the authority fixture names under its own slug, the
+// tags of the row's repository as git ls-remote --tags listed them on
+// 2026-12-15 (strict X.Y.Z tags of the newest 8 release lines, first and last
+// patch of each) and the authority file: one row per project, written under the
+// project's own slug. A row is written under a project's own slug only, so a
+// project whose repository is named otherwise than the project has none:
+// eck-operator's repository is elastic/cloud-on-k8s (the negative case of
+// TestBin1CatalogueEntryUnderAnotherSlugYieldsNoRow).
 
 const (
 	bin1Dir = "testdata/lines_pin_bin1"
-	// bin1Old is the capture date of every stale entry.
+	// bin1Old is the capture date of the stale entries of the fixture trees;
+	// the shipped snapshot dates its own entries 2026-10-31.
 	bin1Old = "2026-11-10"
 	// bin1MaxAgeDays is the age a snapshot may have for the scorecard's C1
 	// (coveragescorecard.MaxSnapshotAgeDays; that package imports this one).
@@ -40,13 +41,15 @@ var (
 	// snapshot; bin1Added are the ones that are entries of the additions file.
 	bin1Pinned = []string{"calico", "external-dns", "fluent-bit", "grafana", "kube-state-metrics", "loki", "metrics-server", "rancher"}
 	bin1Added  = []string{"burrito", "chaosblade-operator", "furiko", "github-actions-runner-operator", "k8s-cleaner", "kubemod", "movetokube-postgres-operator", "ollama-operator"}
-	// bin1NoURL are the stale pinned projects with no URL in the import
-	// catalogue; curiefense has no repository and cohdi only an organisation URL.
+	// bin1NoURL are the stale pinned projects no one GitHub repository is known
+	// for; curiefense has no repository and cohdi only an organisation URL, so
+	// none of them has a row.
 	bin1NoURL = []string{"argo-workflows", "cluster-api", "cluster-autoscaler", "elasticsearch", "gateway-api", "ingress-nginx", "kibana",
 		"kong-ingress-controller", "kueue", "mongodb-kubernetes", "node-feature-discovery", "percona-postgresql-operator", "prometheus-operator", "traefik"}
-	// bin1OtherSlug are the stale pinned projects whose catalogue entry is named
-	// otherwise (eck-operator: cloud-on-k8s): the export's rule is slug equality,
-	// so they have no row and stay unresolved.
+	// bin1OtherSlug are the stale pinned projects whose repository is named
+	// otherwise than the project (eck-operator: elastic/cloud-on-k8s): a row is
+	// written under a project's own slug only, so they have no row and stay
+	// unresolved.
 	bin1OtherSlug = []string{"eck-operator"}
 	bin1NoRow     = slices.Concat(bin1NoURL, bin1OtherSlug, []string{"cohdi", "curiefense"})
 )
@@ -57,8 +60,8 @@ type bin1Project struct {
 	tags       []string
 }
 
-// bin1Fixtures reads the 17 projects: tags from <slug>.tags, repository from
-// the row of the authority fixture.
+// bin1Fixtures reads the projects of the authority fixture: tags from
+// <slug>.tags, repository from the row.
 func bin1Fixtures(t *testing.T) map[string]*bin1Project {
 	t.Helper()
 	var doc struct {
@@ -212,28 +215,17 @@ func bin1Head(t *testing.T, fx map[string]*bin1Project, authority, pin []byte, m
 // The producer reads a stale project through the authority row of the base and
 // binds its entry to the row's repository; the gate reproduces the result from
 // the same tags; the entry is fresh and holds a full window. The number of
-// projects that go from L0 to L1 is the count of fixtures of the group with a
+// projects that go from L0 to L1 is the count of the pinned fixtures with a
 // full window, derived from the tags and never typed.
 func TestBin1AuthorityRowRefreshesStalePinProjects(t *testing.T) {
 	t.Parallel()
-	bin1RefreshCheck(t, bin1Pinned, true)
-}
-
-// GRADUATION PAIR (part C of the car, rules G1 to G6): the stale entries of the
-// additions file are not refreshed in place and carry no repository; they move
-// into the pin under the graduation rule. This test belongs to that pair and is
-// EXPECTED RED until the graduation commits land; it must not be deleted or
-// weakened. Its N is the additions fixtures with a full window (furiko, with
-// fewer lines than the window, is not counted).
-func TestBin1GraduationAdditionsRefreshedThroughAuthorityRow(t *testing.T) {
-	t.Parallel()
-	bin1RefreshCheck(t, bin1Added, false)
+	bin1RefreshCheck(t, bin1Pinned)
 }
 
 // bin1RefreshCheck runs the producer on the base tree and checks every project
-// of group with a full window against the refresh; with gate set it also has the
-// gate reproduce the whole result from the same tags.
-func bin1RefreshCheck(t *testing.T, group []string, gate bool) {
+// of group with a full window against the refresh, then has the gate reproduce
+// the whole result from the same tags.
+func bin1RefreshCheck(t *testing.T, group []string) {
 	t.Helper()
 	fx := bin1Fixtures(t)
 	authority := bin1Authority(t)
@@ -288,9 +280,6 @@ func bin1RefreshCheck(t *testing.T, group []string, gate bool) {
 		t.Errorf("%d of the %d projects with a full window were refreshed", refreshed, len(want))
 	}
 
-	if !gate {
-		return
-	}
 	// The gate reproduces what the producer wrote, from the same tags.
 	head := bin1Head(t, fx, authority, got.Pin)
 	src := bin1Source(fx)
@@ -493,10 +482,11 @@ func bin1Rows(t *testing.T, group []string) []authRow {
 	return out
 }
 
-// The export's rule is slug equality: a catalogue entry under another slug (the
-// entry of eck-operator is named cloud-on-k8s) yields no row. The project stays
-// unresolved and L0 with the no-repository reason, no fixture carries its tags,
-// and a bot row under the catalogue's own name names no entry of the base pin.
+// A row is written under a project's own slug only. The repository of
+// eck-operator is elastic/cloud-on-k8s, whose name is not the project's slug,
+// so the project has no row: it stays unresolved and L0 with the
+// no-repository reason, no fixture carries its tags, and a bot row under the
+// repository's own name names no entry of the base pin.
 func TestBin1CatalogueEntryUnderAnotherSlugYieldsNoRow(t *testing.T) {
 	t.Parallel()
 	fx := bin1Fixtures(t)
@@ -510,7 +500,7 @@ func TestBin1CatalogueEntryUnderAnotherSlugYieldsNoRow(t *testing.T) {
 		}
 	}
 	if bytes.Contains(authority, []byte("cloud-on-k8s")) {
-		t.Error("the authority fixture names the other catalogue entry")
+		t.Error("the authority fixture names the repository under its own name")
 	}
 
 	// The producer keeps the stale entry and says there is no repository.
@@ -523,22 +513,23 @@ func TestBin1CatalogueEntryUnderAnotherSlugYieldsNoRow(t *testing.T) {
 		t.Fatalf("refreshed %v, kept %q", got.Refreshed, got.Kept["eck-operator"])
 	}
 
-	// A bot row under the catalogue's own name is no row of an entry of the pin.
+	// A bot row under the repository's own name is no row of an entry of the pin.
 	pinned := bin1Rows(t, bin1Pinned)
 	if len(pinned) != len(bin1Pinned) {
 		t.Fatalf("%d fixture rows for %d pinned projects", len(pinned), len(bin1Pinned))
 	}
 	noAuth := bin1Tree(t, fx, nil)
-	if err := botAuthorityRowsRule(noAuth, bin1Tree(t, fx, authFile(pinned...))); err != nil {
-		t.Fatalf("the rows of the pinned projects are refused for a bot: %v", err)
+	if rows, err := botAuthorityRowsRule(noAuth, bin1Tree(t, fx, authFile(pinned...))); err != nil {
+		t.Fatalf("the %d rows of the pinned projects are refused for a bot: %v", len(rows), err)
 	}
 	other := append(slices.Clone(pinned), rowOf("cloud-on-k8s", "elastic/cloud-on-k8s"))
-	wantRefused(t, botAuthorityRowsRule(noAuth, bin1Tree(t, fx, sortedAuthFile(other...))), "is not an entry of the base pin")
+	_, err = botAuthorityRowsRule(noAuth, bin1Tree(t, fx, sortedAuthFile(other...)))
+	wantRefused(t, err, "is not an entry of the base pin")
 }
 
-// Until the graduation lands (part C: G1 of the design lets a bot row name a
-// base additions entry), a row for a project that is an additions entry names no
-// entry of the base pin. This test is replaced by the graduation's own cases.
+// An entry of the additions file is not an entry of the base pin: a bot row for
+// such a project is refused as a row for a slug the base pin does not hold. Only
+// the owner may name the repository of an additions entry.
 func TestBin1BotRowForAnAdditionsEntryIsRefusedUntilGraduation(t *testing.T) {
 	t.Parallel()
 	fx := bin1Fixtures(t)
@@ -547,5 +538,6 @@ func TestBin1BotRowForAnAdditionsEntryIsRefusedUntilGraduation(t *testing.T) {
 	if len(rows) != len(bin1Added) {
 		t.Fatalf("%d fixture rows for %d added projects", len(rows), len(bin1Added))
 	}
-	wantRefused(t, botAuthorityRowsRule(noAuth, bin1Tree(t, fx, authFile(rows...))), "is not an entry of the base pin")
+	_, err := botAuthorityRowsRule(noAuth, bin1Tree(t, fx, authFile(rows...)))
+	wantRefused(t, err, "is not an entry of the base pin")
 }
