@@ -85,15 +85,18 @@ func TestBotRowsScopeRefusesAnEntryOnlyTheHeadPinHolds(t *testing.T) {
 	}.mustFail(t, "is not an entry of the base pin")
 }
 
+// The list of source tokens a bot row may carry is pinned in code: a token
+// outside it is refused, whatever it spells, and the one token of the list is
+// accepted.
 func TestBotRowsScopeRefusesASourceNotOnTheCodePinnedList(t *testing.T) {
 	t.Parallel()
 	f := botFreeSlugs(t)
-	for _, source := range []string{"intake-request", "owner", "factory-import-catalogue-2", "x"} {
+	for _, source := range []string{"unknown-source", "intake-request", "owner", "x"} {
 		row := rowOf(f[1], "o/"+f[1])
 		row.Source = source
 		botRowsCase{headAuth: authFile(row)}.mustFail(t, "is not on the list of sources a bot row may carry")
 	}
-	// The token the other cases carry (the one the list holds) is accepted.
+	// The one token of the list (testRowSource) is accepted.
 	requirePass(t, botRowsCase{headAuth: authFile(rowOf(f[1], "o/"+f[1]))}.run(t))
 }
 

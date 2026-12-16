@@ -29,8 +29,13 @@ type authRow struct {
 	SourceDigest  string `json:"sourceDigest"`
 }
 
+// testRowSource is the one source token a bot row may carry, typed here as a
+// literal and not read from the code: a row of the tests carries it, so the
+// tests fail when the code pins another token.
+const testRowSource = "import-catalogue"
+
 func authRowOf(slug, url string) authRow {
-	return authRow{slug, url, botAuthorityRowSource, "sha256:" + strings.Repeat("a", 64)}
+	return authRow{slug, url, testRowSource, "sha256:" + strings.Repeat("a", 64)}
 }
 
 func rowOf(slug, repo string) authRow { return authRowOf(slug, "https://github.com/"+repo) }
@@ -271,7 +276,7 @@ func TestRepoAuthorityInvalidFileRefuses(t *testing.T) {
 		"a name ending in a dot":    authFile(authRowOf("alpha", "https://github.com/o/alpha.")),
 		"an owner ending in a dot":  authFile(authRowOf("alpha", "https://github.com/o./alpha")),
 		"a bad slug":                authFile(rowOf("Alpha", "o/alpha")),
-		"a source that is no token": authFile(authRow{"alpha", "https://github.com/o/alpha", "Factory Import", "sha256:" + strings.Repeat("a", 64)}),
+		"a source that is no token": authFile(authRow{"alpha", "https://github.com/o/alpha", "Unknown Source", "sha256:" + strings.Repeat("a", 64)}),
 		"a bad digest":              bytes.Replace(good, []byte(strings.Repeat("a", 64)), []byte(strings.Repeat("A", 64)), 1),
 		"a short digest":            bytes.Replace(good, []byte(strings.Repeat("a", 64)), []byte(strings.Repeat("a", 63)), 1),
 		"an unknown member":         bytes.Replace(good, []byte(`"source":`), []byte("\"extra\": 1,\n      \"source\":"), 1),
