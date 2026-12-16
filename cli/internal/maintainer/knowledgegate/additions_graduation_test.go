@@ -12,7 +12,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/prufyx/prufyx/cli/internal/extract/crdversions"
+	"github.com/prufyx/prufyx/cli/internal/lineattest"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
 )
 
@@ -63,6 +66,9 @@ type graduation struct {
 	names  []string
 	others map[string]coveragereport.AdditionEntry
 	files  map[string][]byte
+	// snapshotOn is the capture date of the shipped snapshot, which is the
+	// base's: a test that needs a date of its own counts from it.
+	snapshotOn string
 }
 
 // newGraduation reads the fixture from the shipped files.
@@ -80,7 +86,18 @@ func newGraduation(t *testing.T) *graduation {
 	if !ok || len(file.Additions) < 2 {
 		t.Fatalf("%s is not one of several entries of the shipped additions file", graduationSlug)
 	}
-	g := &graduation{entry: e, others: map[string]coveragereport.AdditionEntry{}, files: map[string][]byte{}}
+	pinRaw, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(coveragereport.PinnedLinesPath)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin, err := coveragereport.ParseLines(pinRaw)
+	if err != nil {
+		t.Fatalf("the shipped snapshot is invalid: %v", err)
+	}
+	if pin.CapturedOn == "" {
+		t.Fatal("the shipped snapshot has no capture date to count a later one from")
+	}
+	g := &graduation{entry: e, others: map[string]coveragereport.AdditionEntry{}, files: map[string][]byte{}, snapshotOn: pin.CapturedOn}
 	for slug := range file.Additions {
 		tags, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(coveragereport.PinnedTagsDir), coveragereport.TagFileName(slug)))
 		if err != nil {
@@ -118,6 +135,18 @@ func (g *graduation) listing(tags ...string) []byte {
 	raw := slices.Clone(g.tags)
 	for _, tag := range tags {
 		raw = append(raw, []byte(strings.Repeat("b", 40)+"\trefs/tags/"+tag+"\n")...)
+	}
+	return raw
+}
+
+// lacking is a listing of every committed tag but the given one, in the form
+// of the file's lines.
+func (g *graduation) lacking(tag string) []byte {
+	var raw []byte
+	for _, name := range g.names {
+		if name != tag {
+			raw = append(raw, []byte(strings.Repeat("b", 40)+"\trefs/tags/"+name+"\n")...)
+		}
 	}
 	return raw
 }
@@ -255,6 +284,15 @@ func decidedPairsOf(t *testing.T, tr Tree, slug string) int {
 	return 0
 }
 
+// dayAfter is the day after a date of the files.
+func dayAfter(on string) string {
+	day, err := time.Parse("2006-01-02", on)
+	if err != nil {
+		panic(on)
+	}
+	return day.AddDate(0, 0, 1).Format("2006-01-02")
+}
+
 // A row of the base authority file names the repository: the graduation passes
 // the gate, which reads that repository once and nothing else.
 func TestAdditionsEntryGraduatesThroughARow(t *testing.T) {
@@ -348,6 +386,73 @@ func TestAdditionsEntryGraduationNeedsTheUnion(t *testing.T) {
 	wantRefused(t, linesIntegrity(base, head, src, pinNow), graduationSlug)
 }
 
+// The snapshot entry carries the component, the priority and the scheme of the
+// addition. A head with one of them changed is refused with the text that says
+// so, and nothing is read. The calendar scheme is the only other scheme a
+// snapshot holds, and its lines are months: the lines past the twelfth month
+// go with it, but the scheme is refused before any line is looked at.
+func TestAdditionsEntryGraduationKeepsTheAdditionMembers(t *testing.T) {
+	t.Parallel()
+	g := newGraduation(t)
+	row := authFile(rowOf(graduationSlug, graduationRepo))
+	calendar := func(e *coveragereport.ProjectLines) {
+		e.Scheme = crdversions.SchemeCalverEdge
+		e.Lines = slices.DeleteFunc(e.Lines, func(line string) bool { return !lineattest.ValidCalverLine(line) })
+		for line := range e.Releases {
+			if !slices.Contains(e.Lines, line) {
+				delete(e.Releases, line)
+			}
+		}
+	}
+	cases := []struct {
+		name   string
+		change func(*coveragereport.ProjectLines)
+	}{
+		{name: "priority", change: func(e *coveragereport.ProjectLines) { e.Priority = !e.Priority }},
+		{name: "component", change: func(e *coveragereport.ProjectLines) { e.Component = "pkg:github/o/x" }},
+		{name: "scheme", change: calendar},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			base := g.base(t, row, nil)
+			entry := g.union(g.live(t, graduationNewTag))
+			c.change(&entry)
+			head := g.head(t, row, nil, entry, pinNew)
+			src := g.source(graduationNewTag)
+			wantRefused(t, linesIntegrity(base, head, src, pinNow), graduationSlug+": its component, priority or scheme is not the addition's")
+			wantReads(t, src)
+		})
+	}
+}
+
+// The snapshot entry carries the repository the base names for the project. A
+// head that leaves it out, or carries another one, is refused with a text that
+// names the base's repository, and nothing is read.
+func TestAdditionsEntryGraduationCarriesTheRepositoryOfTheBase(t *testing.T) {
+	t.Parallel()
+	g := newGraduation(t)
+	row := authFile(rowOf(graduationSlug, graduationRepo))
+	cases := []struct {
+		name, repository, want string
+	}{
+		{name: "empty", repository: "", want: graduationSlug + ": its entry must carry the repository " + graduationRepo + " the base names for it"},
+		{name: "another", repository: "o/other", want: graduationSlug + ": its repository o/other is not the one the base branch names (" + graduationRepo + ")"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			base := g.base(t, row, nil)
+			entry := g.union(g.live(t, graduationNewTag))
+			entry.Repository = c.repository
+			head := g.head(t, row, nil, entry, pinNew)
+			src := g.source(graduationNewTag)
+			wantRefused(t, linesIntegrity(base, head, src, pinNow), c.want)
+			wantReads(t, src)
+		})
+	}
+}
+
 // The capture date of the entry is later than the addition's. An addition
 // captured after the snapshot's own date makes that the only date the entry
 // misses: captured on it, the entry is refused although every other rule holds;
@@ -355,9 +460,15 @@ func TestAdditionsEntryGraduationNeedsTheUnion(t *testing.T) {
 func TestAdditionsEntryGraduationNeedsALaterCaptureDate(t *testing.T) {
 	t.Parallel()
 	g := newGraduation(t)
+	// Sealed again on the day after the snapshot's own capture date, counted
+	// from the shipped one: the run date of the fixture must stay later than it.
+	on := dayAfter(g.snapshotOn)
+	if on >= pinNew {
+		t.Fatalf("the snapshot is captured on %s, so the day after it, %s, leaves no run date before %s", g.snapshotOn, on, pinNew)
+	}
 	later := *g
 	var err error
-	if later.entry, err = coveragereport.SealAddition(graduationSlug, g.tags, "2026-12-17", g.entry.Priority, g.entry.Component); err != nil {
+	if later.entry, err = coveragereport.SealAddition(graduationSlug, g.tags, on, g.entry.Priority, g.entry.Component); err != nil {
 		t.Fatal(err)
 	}
 	row := authFile(rowOf(graduationSlug, graduationRepo))
@@ -513,6 +624,41 @@ func TestRepinLinesGraduatesAnAdditionsEntry(t *testing.T) {
 	if day := cmpOrDate(entry.CapturedOn, pin.CapturedOn).Format("2006-01-02"); day != pinNew {
 		t.Errorf("captured on %s, want the date of the run %s", day, pinNew)
 	}
+	// The canonical file is the union of the two files: the project is the key
+	// of one entry of it, the pin's, and nothing is doubled or left out.
+	if n := strings.Count(string(got.Canonical), "\n    \""+graduationSlug+"\": {"); n != 1 {
+		t.Errorf("%s is the key of %d entries of the canonical file", graduationSlug, n)
+	}
+	canonical, err := coveragereport.ParseLines(got.Canonical)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same, err := sameEntry(canonical.Projects[graduationSlug], entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !same {
+		t.Errorf("its entry of the canonical file is not the pin's: %+v", canonical.Projects[graduationSlug])
+	}
+	if len(canonical.Projects) != len(pin.Projects)+len(g.others) {
+		t.Errorf("the canonical file holds %d projects, want the %d of the pin and the %d other additions", len(canonical.Projects), len(pin.Projects), len(g.others))
+	}
+	// The additions file is the tree's without the project: byte for byte the
+	// canonical form of every other entry, as the tree's file is marshalled.
+	want, err := coveragereport.MarshalAdditions(coveragereport.AdditionsFile{Additions: g.others})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got.Additions, want) {
+		t.Errorf("the additions file is not the tree's without %s:\n%s", graduationSlug, got.Additions)
+	}
+	adds, err := coveragereport.ParseAdditions(got.Additions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := adds.Additions[graduationSlug]; ok || len(adds.Additions) != len(g.others) {
+		t.Errorf("the additions file holds %d entries, want the %d others without %s", len(adds.Additions), len(g.others), graduationSlug)
+	}
 	// The gate reproduces the pin from the same tags, with the entry and its
 	// tag file gone from the additions.
 	head := g.base(t, row, nil)
@@ -575,6 +721,95 @@ func TestRepinLinesHoldsAnAdditionsEntryThatWouldDecideFewerPairs(t *testing.T) 
 	if was := pinAuthorityRead(t, base, coveragereport.PinnedLinesPath); !bytes.Equal(got.Pin, was) {
 		t.Error("a held project moved the pin")
 	}
+	// A held entry is no graduated one: the additions file is the tree's own,
+	// byte for byte, so the entry is back in it.
+	if was := pinAuthorityRead(t, base, coveragereport.PinnedAdditionsPath); !bytes.Equal(got.Additions, was) {
+		t.Errorf("a held project changed the additions file:\n%s", got.Additions)
+	}
+}
+
+// wantKeptChangesNothing holds a kept entry of the additions file to change
+// nothing: the project is neither in the pin nor graduated, and the pin and
+// the additions file are the tree's own, byte for byte.
+func wantKeptChangesNothing(t *testing.T, tr Tree, got LinesRepin) {
+	t.Helper()
+	if _, ok := pinMembers(t, got.Pin)[graduationSlug]; ok {
+		t.Error("a kept project is in the pin")
+	}
+	if len(got.Graduated) != 0 {
+		t.Errorf("a kept entry graduated: %q", got.Graduated)
+	}
+	if was := pinAuthorityRead(t, tr, coveragereport.PinnedLinesPath); !bytes.Equal(got.Pin, was) {
+		t.Error("a kept project moved the pin")
+	}
+	if was := pinAuthorityRead(t, tr, coveragereport.PinnedAdditionsPath); !bytes.Equal(got.Additions, was) {
+		t.Errorf("a kept project changed the additions file:\n%s", got.Additions)
+	}
+}
+
+// The producer keeps an entry whose live listing lacks a tag of its committed
+// tag file: the addition holds what the listing lacks, so the union alone
+// would let it pass. The reason names the tag.
+func TestRepinLinesKeepsAnAdditionsEntryWhoseListingLacksACommittedTag(t *testing.T) {
+	t.Parallel()
+	g := newGraduation(t)
+	base := g.base(t, authFile(rowOf(graduationSlug, graduationRepo)), nil)
+	// The first tag of the committed file: the one the reason names first.
+	lacking := g.names[0]
+	got, err := RepinLines(base, map[string][]byte{graduationSlug: g.lacking(lacking)}, pinNew)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if why := got.Kept[graduationSlug]; why != "the live listing lacks "+lacking+", a tag of its committed tag file" {
+		t.Errorf("kept %q", why)
+	}
+	wantKeptChangesNothing(t, base, got)
+}
+
+// The producer keeps an entry whose committed tag file is no longer at its
+// digest: a file edited after the entry was sealed reads the same, so only
+// the digest refuses it, and the reason names it.
+func TestRepinLinesKeepsAnAdditionsEntryWhoseTagFileLeftItsDigest(t *testing.T) {
+	t.Parallel()
+	g := newGraduation(t)
+	base := g.base(t, authFile(rowOf(graduationSlug, graduationRepo)), nil)
+	// A comment line changes the bytes and no tag.
+	writeFile(t, tagPath(base, graduationSlug), append(slices.Clone(g.tags), []byte("# a later edit of the file\n")...))
+	got, err := RepinLines(base, map[string][]byte{graduationSlug: g.listing(graduationPreTag)}, pinNew)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "its committed tag file is not the one the entry was sealed from: " + coveragereport.ErrInvalid.Error() + ": additions: " + graduationSlug + ": the tag file does not match tagFileSha256"
+	if why := got.Kept[graduationSlug]; why != want {
+		t.Errorf("kept %q, want %q", why, want)
+	}
+	wantKeptChangesNothing(t, base, got)
+}
+
+// The producer keeps an entry when the run is captured on its addition's own
+// date: the reason names both dates.
+func TestRepinLinesKeepsAnAdditionsEntryWhenTheRunIsNotLaterThanItsAddition(t *testing.T) {
+	t.Parallel()
+	g := newGraduation(t)
+	// An addition sealed again on the day after the snapshot's own capture
+	// date, and a run on that date: the snapshot admits the date, the addition
+	// does not.
+	on := dayAfter(g.snapshotOn)
+	later := *g
+	var err error
+	if later.entry, err = coveragereport.SealAddition(graduationSlug, g.tags, on, g.entry.Priority, g.entry.Component); err != nil {
+		t.Fatal(err)
+	}
+	base := later.base(t, authFile(rowOf(graduationSlug, graduationRepo)), nil)
+	got, err := RepinLines(base, map[string][]byte{graduationSlug: later.listing(graduationPreTag)}, on)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("the run is captured on %s, not later than its addition's %s", on, on)
+	if why := got.Kept[graduationSlug]; why != want {
+		t.Errorf("kept %q, want %q", why, want)
+	}
+	wantKeptChangesNothing(t, base, got)
 }
 
 // A bot approval of the repository authority file may append a row for a slug of

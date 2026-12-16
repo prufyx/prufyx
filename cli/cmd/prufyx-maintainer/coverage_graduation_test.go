@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/knowledgegate"
@@ -93,6 +94,22 @@ func TestMaintainerCLI_CoverageRepinGraduatesAnAdditionsEntry(t *testing.T) {
 	// The listing: the committed tag file plus one line in the form of its lines.
 	committed := read(coveragereport.PinnedTagsDir + "/" + coveragereport.TagFileName(slug))
 	put(tags, coveragereport.TagFileName(slug), append(bytes.Clone(committed), []byte(strings.Repeat("b", 40)+"\trefs/tags/v0.16.0-rc.1\n")...))
+	// The run is captured the day after the date the shipped tree is evaluated
+	// on: later than the snapshot's date and than every entry's, whichever they
+	// are, so the test does not die when the shipped date moves.
+	shipped, err := coveragereport.ParseLines(read(coveragereport.PinnedLinesPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	evalOn, err := coveragereport.EvaluationClockDate(shipped, adds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	day, err := time.Parse("2006-01-02", evalOn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runOn := day.AddDate(0, 0, 1).Format("2006-01-02")
 	// What the written additions file must be: the shipped one without the entry.
 	delete(adds.Additions, slug)
 	want, err := coveragereport.MarshalAdditions(adds)
@@ -102,7 +119,7 @@ func TestMaintainerCLI_CoverageRepinGraduatesAnAdditionsEntry(t *testing.T) {
 
 	pin, addsOut := filepath.Join(written, "pin.json"), filepath.Join(written, "additions.json")
 	var stdout, stderr bytes.Buffer
-	args := []string{"coverage", "repin", "--root", root, "--tags-dir", tags, "--captured-on", "2026-12-19", "--out", pin, "--additions-out", addsOut}
+	args := []string{"coverage", "repin", "--root", root, "--tags-dir", tags, "--captured-on", runOn, "--out", pin, "--additions-out", addsOut}
 	if err := run(args, &stdout, &stderr); err != nil {
 		t.Fatalf("the re-pin: %v", err)
 	}
