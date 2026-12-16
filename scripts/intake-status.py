@@ -21,7 +21,7 @@ import sys
 import urllib.error
 import urllib.request
 
-FEED_URL = "https://prufyx.com/intake-status/v1.json"
+FEED_URL = "https://raw.githubusercontent.com/prufyx/prufyx/refs/heads/intake-status-feed/intake-status/v1.json"
 REPO = "prufyx/prufyx"
 API = "https://api.github.com"
 DOCS_URL = "https://github.com/prufyx/prufyx/blob/main/docs/maintainers.md"
