@@ -25,6 +25,8 @@ func botHistoryError(t *testing.T, history func(*onboardingFixture)) error {
 	gitIn(t, repo, "init", "--bare", "-q")
 	base := admissionCommit(t, repo, f.base, "")
 	head := admissionCommit(t, repo, f.head, base)
+	gitIn(t, repo, "update-ref", admissionBaseRef, base)
+	gitIn(t, repo, "update-ref", admissionHeadRef, head)
 	paused := false
 	zero := 0
 	keyRaw := mustRead(t, filepath.Join(f.base.Root, filepath.FromSlash(DefaultLayout().ApprovalKeysPath)))
