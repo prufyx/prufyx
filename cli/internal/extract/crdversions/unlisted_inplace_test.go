@@ -95,3 +95,37 @@ func TestADropInPlaceIsNotMaskedByAnotherCarrier(t *testing.T) {
 		}
 	})
 }
+
+// The drop in place that turns the file into a same-serving copy of the listed
+// definition is a loss too: the path still carries the definition, and the
+// other carrier serving the version does not make up for it. A version that a
+// rule of the pair removes is no loss, however the file ends up.
+func TestADropInPlaceThatBecomesACopyIsRefused(t *testing.T) {
+	const (
+		listed = "artifacts/crds.yaml"
+		a      = "reviewed/a/crds.yaml"
+		z      = "reviewed/z/crds.yaml"
+	)
+	t.Run("narrowed to the listed serving beside a carrier that keeps it", func(t *testing.T) {
+		alpha := crd("Alpha", "v1")
+		wide := crd("Alpha", "v1", "v2")
+		want := []string{"v1.1.0: " + a + ", outside the listed paths, no longer serves " + synthGroup + "/v2/Alpha of alphas." + synthGroup + ", which no rule of the pair removes"}
+		p, proof, att, attestations := unlistedPair(t,
+			map[string]string{listed: alpha, a: wide, z: wide},
+			map[string]string{listed: alpha, a: alpha, z: wide})
+		if att.Status == extract.PairAttested || attestations != 0 || proof.Completeness == nil || !slices.Equal(proof.Completeness.Reasons, want) {
+			t.Fatalf("pair %s, attestation %+v (%d), completeness %+v, want reasons %v", p.Status, att, attestations, proof.Completeness, want)
+		}
+	})
+	t.Run("a version a rule of the pair removes stays no loss", func(t *testing.T) {
+		alpha := crd("Alpha", "v1beta1", "v1")
+		alphaNew := crd("Alpha", "v1beta1:off", "v1")
+		both := alpha + "---\n" + crd("Beta", "v1")
+		p, proof, att, attestations := unlistedPair(t,
+			map[string]string{listed: alpha, a: both, z: both},
+			map[string]string{listed: alphaNew, a: alphaNew, z: both})
+		if !attestedOf(p, proof, att, attestations) {
+			t.Fatalf("a ruled version is named a loss: pair %s %q, completeness %+v", p.Status, p.Reason, proof.Completeness)
+		}
+	})
+}
