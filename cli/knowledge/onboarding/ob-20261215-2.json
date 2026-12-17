@@ -1,0 +1,1384 @@
+{
+  "schema": "prufyx.io/knowledge-onboarding-batch/v1",
+  "record": {
+    "base": {
+      "packRevision": "cncf-2026-09-13.8",
+      "registryDigest": "sha256:130004d0825886dbd9774deb017fa3ebfc38da0581a361731095c22c0a160b96",
+      "tableDigest": "sha256:6c93b278861483c52fa6e8f5fdd288dac2ae8c83132ac1a5acc10438b4e687ec",
+      "targetsDigest": "sha256:5f086e39cc1263226000901578b00998d1cf1dd4499c49ffdef19fc1d2a226df"
+    },
+    "batchId": "ob-20261215-2",
+    "candidateId": "pr-969",
+    "changeSetDigest": "sha256:c0e1285642c43830fa502d77291ed0163a07d3a6c8d4d7a6e52fd208663fc44e",
+    "decidedAt": "2026-12-17T09:57:18Z",
+    "decision": "approve",
+    "head": {
+      "packRevision": "cncf-2026-09-13.8",
+      "registryDigest": "sha256:fc5cba525295d0a96533e2362f4e554beb3577cca8f33379ed724232fb680e44",
+      "tableDigest": "sha256:ae0b627773b147143556fa82a259e582b4a7292dd6a28c0115409d335dc20881",
+      "targetsDigest": "sha256:7f35561dd902adbb8e8ed5f15144817f37e05db928846aacda4b06a9ee8f5251"
+    },
+    "identity": "airstand",
+    "nonce": "99fe7b5cec6f5ff2083959166f7fab04",
+    "notAfter": "2026-12-20T09:57:18Z",
+    "projects": [
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:d9dd7766dc97ddbf9fcf20dedd3274ec03649873a558e552c0d4dbf81d0b415b",
+            "path": "cli/internal/extract/crdversions/target-actions-runner-controller.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.actions_runner_controller.custom_resource_versions_set"
+        ],
+        "groups": [
+          "actions.summerwind.dev"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 35,
+            "ledger": "sha256:71f9f92b1b10e21ce4da2bf84a921f7fa8240a1b8f56b80d5f836b6adb1cb65e",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "795cf8b1de0e2dfb15c127fe690034768e027408",
+            "fromTag": "v0.26.0",
+            "toCommit": "e1fcd63f923689a834bb9d530b4c1034ddc7f2a9",
+            "toTag": "v0.27.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:527b0a00ef8b8fc9f8333c17f1ddf2f33ba07e95d00d369c9c1e86eafedc37af"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_runners.yaml",
+              "sha256": "sha256:92ca927c3cf3f042c7c0a7d520c95a834f320f454984218bd554e29481af4a6f"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_runners.yaml",
+              "sha256": "sha256:647b402a3412cc5d80fbc811803ae3ee41d6eb7eff2068ca76f70a0f3d79bc0f"
+            }
+          ]
+        },
+        "slug": "actions-runner-controller"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:1fec86e82ff521b0de750a8ebc3f486af69578d09c348e83c1e70481eb457729",
+            "path": "cli/internal/extract/crdversions/target-aerospike-kubernetes-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.aerospike_kubernetes_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "asdb.aerospike.com"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 29,
+            "ledger": "sha256:2846b2656bbb6f42d703288f29a1a2160168989759dc8e440c509c69eafa9606",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "310c2d9c44d16d459e451857c372946ad6993089",
+            "fromTag": "v4.6.0",
+            "toCommit": "9534249672d7ec595655a735061c3c455b68f554",
+            "toTag": "v4.7.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_aerospikebackups.yaml",
+              "sha256": "sha256:a73ff3a607f06171ba7c179c94547406753ad2719000e8d6f20c3de2249943ac"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_aerospikebackupservices.yaml",
+              "sha256": "sha256:00587c737cb29f2fed1b27f2303f02688716c37c8fb1fc37946674d87a0add8a"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_aerospikeclusters.yaml",
+              "sha256": "sha256:d014b4424f9577a42688414a0caa0b7cf10b794ed5155da0a8f40ad494ce72d4"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_aerospikerestores.yaml",
+              "sha256": "sha256:2d136150c139474bd1e13a28ec373d0dec6b479d5764a844fc034db8240c1e5d"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_aerospikebackups.yaml",
+              "sha256": "sha256:ed37c946448dddc9669568494dc438142b6e9193e5b8b59282153b5a89b59f04"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_aerospikebackupservices.yaml",
+              "sha256": "sha256:f826ab3d08008c2d138e8c5587c7771799733562392ec47f4838c24f03e66533"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_aerospikeclusters.yaml",
+              "sha256": "sha256:3f416902ec61c7207c0eea135887c372c0dcc2948d68767ea6efa1464bdc49ae"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_aerospikerestores.yaml",
+              "sha256": "sha256:a4ca258eb25ffe801c7497a4c502654d75cc2548ee46f63d113c90be8af7049f"
+            },
+            {
+              "class": "unread",
+              "path": "pkg/configschema/schemas",
+              "sha256": ""
+            }
+          ]
+        },
+        "slug": "aerospike-kubernetes-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:fb25ef75ff3c767aac3b68f99ff65f68a03c4f16a1ccce764a0c846b090b727f",
+            "path": "cli/internal/extract/crdversions/target-argocd-commenter.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.argocd_commenter.custom_resource_versions_set"
+        ],
+        "groups": [
+          "argocdcommenter.int128.github.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 11,
+            "ledger": "sha256:b7b610ba797b19215a0d2cb95b01c927fe1adf8af1565b0d5ae9b254d0641e17",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "9c9a703279b626d1b1ff3e7fe78e7a30de476ab7",
+            "fromTag": "v1.20.0",
+            "toCommit": "5afed3053041acfbe75b68002ca874e2734ec838",
+            "toTag": "v1.21.0"
+          },
+          "scan": [
+            {
+              "class": "templated-copy",
+              "path": "charts/chart/templates/crd/applicationhealths.argocdcommenter.int128.github.io.yaml",
+              "sha256": "sha256:58fa21ed850a3b37c14af243cd85a66d982aada9176cda0c195ac7e036adc55f"
+            },
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:5f1e3eb6fb27b3bbf70eb12b0452b08b1893ac21912b6647f93504b8d7a1d129"
+            },
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            },
+            {
+              "class": "external",
+              "path": "e2e_test/argocd/kustomization.yaml",
+              "sha256": "sha256:3dcb222dcb4012ffec3ced350d16a851f4fcf799fc96c09fd349f346814532ed"
+            },
+            {
+              "class": "external",
+              "path": "e2e_test/argocd/kustomization.yaml",
+              "sha256": "sha256:5b17c0f20be5f6f5cd5b8df87150fedab326f5ef8b053193b87a76e303149b2a"
+            },
+            {
+              "class": "external",
+              "path": "e2e_test/argocd/kustomization.yaml",
+              "sha256": "sha256:638ecd1a2c1669333cf62825f76a037883f8199260e9795071d0338dcd8f3865"
+            }
+          ]
+        },
+        "slug": "argocd-commenter"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:44ab934103b62df7d833c8d93e363e61824d5a4de2c1fcb6c84624a4ab50f066",
+            "path": "cli/internal/extract/crdversions/target-argocd-rbac-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.argocd_rbac_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "rbac-operator.argoproj-labs.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 7,
+            "ledger": "sha256:fec629419d6259bbc41cb47b4249ddf375219e4d9b66f4eb44374ee8dd67ee52",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "886920b296ff57d1a3532723645d5adb028fd455",
+            "fromTag": "v0.1.0",
+            "toCommit": "7fff5f6ca30cc5c2976c2cfe714f7b6f6270b22f",
+            "toTag": "v0.2.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            }
+          ]
+        },
+        "slug": "argocd-rbac-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:4e3a7d0b3b840c77a30b05a28389866e51e925f51ead3991934ca6cff9a8d835",
+            "path": "cli/internal/extract/crdversions/target-arkmq-org-broker-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.arkmq_org_broker_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "broker.amq.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 89,
+            "ledger": "sha256:50b0aa29dcccf73894633abe6e59e389b4d6b904b3a2fd39ad04f61cf8a3c217",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "25949fa7bb2a514d21cefd0512958cbcb30e23fa",
+            "fromTag": "v2.1.0",
+            "toCommit": "a5230e12ec80eb7601e5074ed6cb6e1c0f92a816",
+            "toTag": "v2.2.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:0e9866c1367ca624bce4a9c9c64cf9aee5f26f20ca5e6a0c508914935ed36ae9"
+            },
+            {
+              "class": "kustomize-config",
+              "path": "config/default/kustomizeconfig.yaml",
+              "sha256": "sha256:889e45adbf6285ffa6fcc9fb9e76d95f08f7eeec23683fdb9fe0269a93240958"
+            },
+            {
+              "class": "templated-copy",
+              "path": "helm-charts/arkmq-org-broker-operator/templates/crds.yaml",
+              "sha256": "sha256:24446f00f3932ffb11b76d6eb5e372e410ab6e4a15b593d90281c09a9fb07ace"
+            },
+            {
+              "class": "unread",
+              "path": "helm-charts/arkmq-org-broker-operator/templates/crds.yaml",
+              "sha256": "sha256:23ee576b8309f5fd5873cd4a04670dca5835c33f13df733726a1fc1d08fbe28e"
+            }
+          ]
+        },
+        "slug": "arkmq-org-broker-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:269cb8a54a6104e8bb36a7012952b60c8e5e21b7f077fce01edb698ffb6bd479",
+            "path": "cli/internal/extract/crdversions/target-atlas-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.atlas_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "db.atlasgo.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 26,
+            "ledger": "sha256:6d8c6cafb6db9c3b2936dbe28712612c0b14c6e014d0b28ca000f23a01ebe46e",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "cec77b5970045d4fcd222966e7e8b3823752e555",
+            "fromTag": "v0.9.0",
+            "toCommit": "70e3603d72bdd6360c4d6b41dc15c3357c68b80b",
+            "toTag": "v0.10.0"
+          },
+          "scan": [
+            {
+              "class": "templated-copy",
+              "path": "charts/atlas-operator/templates/crds/crd.yaml",
+              "sha256": "sha256:79da8f486a05af445ca038f69264f24254854e2c071cf73ce661885bfa7940a0"
+            },
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:c296bf07451cdf93e188027fc3283b8933396dfd3bfb5acf986c1825c334f31a"
+            }
+          ]
+        },
+        "slug": "atlas-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:eb355aa1c664364a16aeb4f79d2056aff0518219d19eee3f40ec8c121f6d7044",
+            "path": "cli/internal/extract/crdversions/target-ceph-s3-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.ceph_s3_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "quota.openshift.io",
+          "s3.snappcloud.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 13,
+            "ledger": "sha256:861ac6575bff01f84a585e7a18144e28530c99e6d70854f3082bee80f3e33d2f",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "003ac5d04586e6dcdcc0bb2632d8bf91ff14931c",
+            "fromTag": "v0.2.0",
+            "toCommit": "8226785eb0b944a30493199816c3a07cd49adb65",
+            "toTag": "v0.3.0"
+          },
+          "scan": [
+            {
+              "class": "templated-copy",
+              "path": "charts/ceph-s3-operator/templates/s3bucket-crd.yaml",
+              "sha256": "sha256:48f13c04b019926682138bcb2db9edb117165bb8d7898674f4d0b9bb9a3cd377"
+            },
+            {
+              "class": "templated-copy",
+              "path": "charts/ceph-s3-operator/templates/s3bucket-crd.yaml",
+              "sha256": "sha256:da7fade0d84259a521affd38143f591ea0028448749d1243f0bfe25cb4334af2"
+            },
+            {
+              "class": "templated-copy",
+              "path": "charts/ceph-s3-operator/templates/s3user-crd.yaml",
+              "sha256": "sha256:b37c581372b11f1b3bce7b968aa03c0b4b7e6152eefd5445aba3638a10ea404f"
+            },
+            {
+              "class": "templated-copy",
+              "path": "charts/ceph-s3-operator/templates/s3user-crd.yaml",
+              "sha256": "sha256:fbae13681e0c5609be4e1e84d2dbbbccb06126fa40ca00886fd653697ea88c94"
+            },
+            {
+              "class": "templated-copy",
+              "path": "charts/ceph-s3-operator/templates/s3userclaim-crd.yaml",
+              "sha256": "sha256:0462af4f54422ccda0e061a5756d30829d6fefaf562c92ac7e0073533f08019c"
+            },
+            {
+              "class": "templated-copy",
+              "path": "charts/ceph-s3-operator/templates/s3userclaim-crd.yaml",
+              "sha256": "sha256:d138f66b1f5fbdddf0fb97255cb18c93d7b5e593e662c85887bacf9d978e6c89"
+            },
+            {
+              "class": "templated-copy",
+              "path": "charts/s3-operator/templates/s3bucket-crd.yaml",
+              "sha256": "sha256:08eefc9d60a11537696f3ec0e3a5ea59c9b37d6cbd2a96b6a24a31873cda502b"
+            },
+            {
+              "class": "templated-copy",
+              "path": "charts/s3-operator/templates/s3user-crd.yaml",
+              "sha256": "sha256:b0b6f2e72040834c135998c743d5029e3da326f93e8a578690814bf8b21fde1f"
+            },
+            {
+              "class": "templated-copy",
+              "path": "charts/s3-operator/templates/s3userclaim-crd.yaml",
+              "sha256": "sha256:ea2a5724690a502a0e0575f19b99ecd3febd7f9af6b5fdd4814c414d10854aef"
+            },
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_s3buckets.yaml",
+              "sha256": "sha256:5dbd3deccce7bc18dc1c8865aca2844bbe1043da424f8eb089cee5873bd6657b"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_s3userclaims.yaml",
+              "sha256": "sha256:8297e249220a77093231ce279644b592f793c48577f83b3470dcba174efefd85"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_s3users.yaml",
+              "sha256": "sha256:e68d32062427437da8b8d389d25218f4a9425543f0f012b4c0224614529ac48e"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_s3buckets.yaml",
+              "sha256": "sha256:226155b3f017df34b303b087c82af31b7de2912ad1f072b36094da0f0154affb"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_s3userclaims.yaml",
+              "sha256": "sha256:43aee8f3cacad3035deafb76dbe3660d56f18598a5b2bb0fbc5d2fe92f20edee"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_s3users.yaml",
+              "sha256": "sha256:0951c390e7897bcf8dacba7aa76330118d654db6e068f98a3ca22bdb0270ee9d"
+            },
+            {
+              "class": "templated-copy",
+              "path": "deploy/charts/s3-operator/templates/s3user-crd.yaml",
+              "sha256": "sha256:c4a0ba88b1734577f3fb3602b6339d8b6856d35871faba9026af8236b7385957"
+            },
+            {
+              "class": "templated-copy",
+              "path": "deploy/charts/s3-operator/templates/s3userclaim-crd.yaml",
+              "sha256": "sha256:4b78d3af364388110c7b608085b14229ed6720d997aae734306933fb149d9a69"
+            }
+          ]
+        },
+        "slug": "ceph-s3-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:97d047ce2882189fb562abf57de21267645b6fe11df702673213c6c64ae31843",
+            "path": "cli/internal/extract/crdversions/target-chisel-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.chisel_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "chisel-operator.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 16,
+            "ledger": "sha256:7cc902b67a2b380d5bd38490a439a97564aad1da391e8a729d5a7a818dc67e38",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "58152466ca1f860ba998494a315b29c2a9a6bc63",
+            "fromTag": "v0.6.0",
+            "toCommit": "2ad5f1b18e4465a93401b23458bcaf20ac9f4da7",
+            "toTag": "v0.7.0"
+          },
+          "scan": [
+            {
+              "class": "templated-copy",
+              "path": "charts/chisel-operator/templates/crds/exit-node-provisioner.yaml",
+              "sha256": "sha256:a9b1bfe9689003be91d946b96df58e54bc0d2f63f7b09a5addb16045a157c649"
+            },
+            {
+              "class": "templated-copy",
+              "path": "charts/chisel-operator/templates/crds/exit-node.yaml",
+              "sha256": "sha256:8e46fe25707003e32113ecca63b927575cb9961efecf15303761beedee889998"
+            }
+          ]
+        },
+        "slug": "chisel-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:71cf365dd52a60a7198a82a50cb247cd55cac986b925866af13b518c9775c666",
+            "path": "cli/internal/extract/crdversions/target-cluster-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.cluster_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "rabbitmq.com"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 11,
+            "ledger": "sha256:99f346fa0df4b7271836af918b8554ebb8fa9b0786658a1931c1d4823ce09f44",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "26c2f3725522a355935c3da1930fff8281db82e8",
+            "fromTag": "v2.22.0",
+            "toCommit": "3ad2b0ec0b43dbeb4b57c1142fc5c813a5716033",
+            "toTag": "v2.23.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:5f1e3eb6fb27b3bbf70eb12b0452b08b1893ac21912b6647f93504b8d7a1d129"
+            }
+          ]
+        },
+        "slug": "cluster-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:eebb92f1b39db3dc539776a3fdfe0c3c9a52a2e0fa9d2f3ff5b020661e78477f",
+            "path": "cli/internal/extract/crdversions/target-clusterpedia.json"
+          }
+        ],
+        "catalog": "cncf",
+        "facts": [
+          "component.clusterpedia.custom_resource_versions_set"
+        ],
+        "groups": [
+          "cluster.clusterpedia.io",
+          "policy.clusterpedia.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 9,
+            "ledger": "sha256:f8c1d909e80560f1dcf6afa33943f8664abba8f3370f6d5df92f15a9a4502aed",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "147bc58176ab58aec6687af1d05827d86a365d78",
+            "fromTag": "v0.8.0",
+            "toCommit": "264a1b3bc900fe54d84b9cb02cc6ec5e6152ecc8",
+            "toTag": "v0.9.0"
+          },
+          "scan": []
+        },
+        "slug": "clusterpedia"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:017e4134d5b0a27b6e7d1c69fa7ba86566e6b12e91ee3b3d7abe4755252d5bfc",
+            "path": "cli/internal/extract/crdversions/target-crownlabs.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.crownlabs.custom_resource_versions_set"
+        ],
+        "groups": [
+          "crownlabs.polito.it"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 44,
+            "ledger": "sha256:b7f20e15ed94256ff03670b0288a347aa291b93c2b570fd44032c821fcc256ce",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "3b9cee4a75e5cdce4e4d2491b058a4873194e034",
+            "fromTag": "v0.15.0",
+            "toCommit": "f7a03610e2cbf82f2de8fcaeececffdf59fa01f3",
+            "toTag": "v0.16.0"
+          },
+          "scan": [
+            {
+              "class": "extra",
+              "path": "operators/tests/crds/datavolume.yaml",
+              "sha256": "sha256:44669f3b5dbe4cf146cbf172f493e9f967bbe419ae3148311e7a1c7790a5e48e"
+            },
+            {
+              "class": "extra",
+              "path": "operators/tests/crds/virtualmachine.yaml",
+              "sha256": "sha256:ea9d67e6a837d6d19c02110b75f5e6f1e8082040267c23bebba412fdea5f1ee8"
+            },
+            {
+              "class": "extra",
+              "path": "operators/tests/crds/virtualmachineinstance.yaml",
+              "sha256": "sha256:fdabc2c274785e18342a2dfb4ed65df00b0f9e8e1f037bcd986ba369e5b83480"
+            }
+          ]
+        },
+        "slug": "crownlabs"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:95993bd95e98dd1d54b04213db2a3fa392d75003da22cc7c1dd5d6792887b99d",
+            "path": "cli/internal/extract/crdversions/target-dynatrace-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.dynatrace_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "dynatrace.com"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 41,
+            "ledger": "sha256:45a20ac31e4db21e1ada3e2190c5f1e1d5461d9c5eca52ce3c81663c812cc36c",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "4d7b7616cab1b56a2b1bc5ecf3df961d5f284c1c",
+            "fromTag": "v1.10.0",
+            "toCommit": "fd131c9cab4cc4880b13ee570feeb570eb1a528b",
+            "toTag": "v1.11.0"
+          },
+          "scan": [
+            {
+              "class": "reference",
+              "path": "config/crd/kustomization.yaml",
+              "sha256": "sha256:ff239f64a4b25b1596bbd79f25ddc7bfcd67a0b14cce9e7b83fc938d6e11a58e"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_dynakubes.yaml",
+              "sha256": "sha256:628538472eaa2d2233be8e2398c31b8573534f3252e7239c6b22f41e52382f5a"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_edgeconnects.yaml",
+              "sha256": "sha256:976364c521015bfcac22a7c575117ffea51d98919a471f0f1b2990d53b18ff8c"
+            },
+            {
+              "class": "reference",
+              "path": "config/crd/prometheusmonitoring/kustomization.yaml",
+              "sha256": "sha256:25a64f1ef55cba4ae4b342251ef2bd60291a7c221334a0abe2c1f672637bda51"
+            },
+            {
+              "class": "templated-copy",
+              "path": "config/helm/chart/default/templates/Common/crd/dynatrace-operator-crd.yaml",
+              "sha256": "sha256:40a2e4140d3933ba3e2a15dbb5ac0315b35881b21a3ebd6431efa2678ed4c71b"
+            },
+            {
+              "class": "templated-copy",
+              "path": "config/helm/chart/default/templates/Common/crd/dynatrace-operator-crd.yaml",
+              "sha256": "sha256:6b5883c3fed7b246d5390dbb56549f7793dfd0005ebe750b073344064c7336db"
+            },
+            {
+              "class": "templated-copy",
+              "path": "config/helm/chart/default/templates/Common/crd/dynatrace-operator-crd.yaml",
+              "sha256": "sha256:6cf74625c68dbf5c4c2212295ccac4a1f860478901a756875f9248989c3f2561"
+            },
+            {
+              "class": "templated-copy",
+              "path": "config/helm/chart/default/templates/Common/crd/dynatrace-operator-prometheusmonitoring-crd.yaml",
+              "sha256": "sha256:372b817d8c49e8ea28568cda4b45a012b2be79674a28b015dcfb99fbd00889d8"
+            },
+            {
+              "class": "templated-copy",
+              "path": "config/helm/chart/default/templates/Common/crd/prometheus/monitoring.coreos.com_podmonitors.yaml",
+              "sha256": "sha256:8503482c1a9b6e40390c59600dff1e11f68cfa8384651418fc61cab983814b40"
+            },
+            {
+              "class": "templated-copy",
+              "path": "config/helm/chart/default/templates/Common/crd/prometheus/monitoring.coreos.com_probes.yaml",
+              "sha256": "sha256:858a543c780f2600a21ee5cb9613d1f8eff3d9a36f3bca1077af5d064f5afb55"
+            },
+            {
+              "class": "templated-copy",
+              "path": "config/helm/chart/default/templates/Common/crd/prometheus/monitoring.coreos.com_scrapeconfigs.yaml",
+              "sha256": "sha256:5035238ee149fe332a81768caecc377f5a348087ea3d9c8aa2a84cd5d49c7046"
+            },
+            {
+              "class": "templated-copy",
+              "path": "config/helm/chart/default/templates/Common/crd/prometheus/monitoring.coreos.com_servicemonitors.yaml",
+              "sha256": "sha256:5ea441af9c850650dec14918ccebfd5422f709770adfbabf52b10eaf4a109206"
+            }
+          ]
+        },
+        "slug": "dynatrace-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:f4e8d78269b7e44189f94d61c9030a6fa70cb32d3fa9666cb4f235294dbd216f",
+            "path": "cli/internal/extract/crdversions/target-educates-training-platform.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.educates_training_platform.custom_resource_versions_set"
+        ],
+        "groups": [
+          "internal.packaging.carvel.dev",
+          "kappctrl.k14s.io",
+          "lookup.educates.dev",
+          "packaging.carvel.dev",
+          "secrets.educates.dev",
+          "training.educates.dev"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 56,
+            "ledger": "sha256:2d25134b28032b9199d31bc22ec3dd753e6ad31c899d1e198dc8414eb59061dd",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "8884a4a19633c442ba508cdc111599dd3cfafef1",
+            "fromTag": "3.7.0",
+            "toCommit": "479c9a172a4a4bbafaaf95a9d4206a31d61ea426",
+            "toTag": "3.8.0"
+          },
+          "scan": [
+            {
+              "class": "reference",
+              "path": "carvel-packages/installer/bundle/config/kapp/kapp-config-crds.yaml",
+              "sha256": "sha256:005d309bcb2c6c5bce8e452d5850fdef7578efc53be8ebeb3e008450a61c10eb"
+            },
+            {
+              "class": "reference",
+              "path": "carvel-packages/installer/bundle/config/kapp/kapp-config-kyverno.yaml",
+              "sha256": "sha256:77846d390ea4b34e637a90304612e15c39d584ad6bb96cd8c9b86093c2d08752"
+            }
+          ]
+        },
+        "slug": "educates-training-platform"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:8cffdce42e0963e436fe452e3970287e3bd12ce31de4135f7445fd34804bf030",
+            "path": "cli/internal/extract/crdversions/target-falco-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.falco_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "artifact.falcosecurity.dev",
+          "instance.falcosecurity.dev"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 18,
+            "ledger": "sha256:556fcf67438a4ef8516a506f49af84f04fa82109b0d5b0175d2dd1de3aa92f2f",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "71b99019236e3b53192830586a971496c7b8dba1",
+            "fromTag": "v0.4.0",
+            "toCommit": "eda94565d62986674bc63499dc313df5c9a16f82",
+            "toTag": "v0.5.0"
+          },
+          "scan": []
+        },
+        "slug": "falco-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:0d91b8843e80dfcc7624917141ad3b4ee7893c5a19f8638e72b4f1abcbbfec36",
+            "path": "cli/internal/extract/crdversions/target-hermes-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.hermes_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "hermes.agent"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 7,
+            "ledger": "sha256:ef682499ac14ba166b3028094a28753228dfd31db549921327a922c95a874ef0",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "69524c6684142b7b36eb3c7cd99a134c9ac27647",
+            "fromTag": "v0.1.1",
+            "toCommit": "d470b3568a4303be9110e1aa09f8bc1adfb01a8d",
+            "toTag": "v0.2.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:5f1e3eb6fb27b3bbf70eb12b0452b08b1893ac21912b6647f93504b8d7a1d129"
+            }
+          ]
+        },
+        "slug": "hermes-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:0083c5d82e1f4b395925d4734e132583ebba244e72cfcfc9bd3ab108db464ff3",
+            "path": "cli/internal/extract/crdversions/target-istio-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.istio_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "servicemesh.cisco.com"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 34,
+            "ledger": "sha256:2b046864d695c20f897e737f9466d260335af2f6a6cf1d3689621d13c47bcf9c",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "e846de98edf0e05caaf76f79ca088d7f5d0e42d1",
+            "fromTag": "v2.16.0",
+            "toCommit": "ee2ee9a5cf6ce14866b2ad67aefb0072feb48a22",
+            "toTag": "v2.17.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:527b0a00ef8b8fc9f8333c17f1ddf2f33ba07e95d00d369c9c1e86eafedc37af"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_istiocontrolplanes.yaml",
+              "sha256": "sha256:1801ea2acc71eaf9090fd2f8c46dd374096b565bbc1def5a9f92038600e8327f"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_istiomeshes.yaml",
+              "sha256": "sha256:4543d440c8d74416e82501e68e5e194eea701b1a9b3cf0b154135ed0f819a02c"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_istiomeshgateways.yaml",
+              "sha256": "sha256:864560a94fa56b274c06575fb07641d609fa59ddee409276eb049a43409eb0ed"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_istiocontrolplanes.yaml",
+              "sha256": "sha256:0d870d8cba9b8971794dc49c5993441fcaa42293d9bd55b861c04c8aa29de35e"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_istiomeshes.yaml",
+              "sha256": "sha256:65c07b333d87209f9028934561736ddb9cc0f05bbe05e6510a4062cdab192c23"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_istiomeshgateways.yaml",
+              "sha256": "sha256:cc2eb06f928583901c8b102ddbc211c6af8d82418d0d9b308d66b4eeec687a46"
+            }
+          ]
+        },
+        "slug": "istio-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:c707fb998ceb112acec9c8242b59c4e9736c6a615dc8f6cdce237e195bb928d1",
+            "path": "cli/internal/extract/crdversions/target-kamaji.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.kamaji.custom_resource_versions_set"
+        ],
+        "groups": [
+          "kamaji.clastix.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 23,
+            "ledger": "sha256:aab36032aa92d69f269a3f4adc4d290d4b45b03fad091badbb976cbf4bfe1b46",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "31fed7a654b361ff8332a79184e6b0d2a05eb343",
+            "fromTag": "26.11.2-edge",
+            "toCommit": "487f4ec5fa48cae2384a9d3e2186314b16866006",
+            "toTag": "26.12.2-edge"
+          },
+          "scan": [
+            {
+              "class": "templated-copy",
+              "path": "charts/kamaji-crds/templates/kamaji.clastix.io_datastores.yaml",
+              "sha256": "sha256:9ec31e20c65b6789b98e93901c88b3ce60f5ecdb3fefd07a7bde33fbbd86b341"
+            },
+            {
+              "class": "templated-copy",
+              "path": "charts/kamaji-crds/templates/kamaji.clastix.io_kubeconfiggenerators.yaml",
+              "sha256": "sha256:0888157745abc9330152f31c348cacf9822435d5d323c4fa07625efc65c6ef02"
+            },
+            {
+              "class": "templated-copy",
+              "path": "charts/kamaji-crds/templates/kamaji.clastix.io_tenantcontrolplanes.yaml",
+              "sha256": "sha256:a3f9d1746b56fddadb60b377af89240ac3d3c1bd9b397346381cbdefadb22ee1"
+            },
+            {
+              "class": "external",
+              "path": "charts/kamaji/Chart.yaml",
+              "sha256": "sha256:483107be42f3a518fcc54cb8f137d653f446c06756fded6c6bcd3274caa67e49"
+            },
+            {
+              "class": "external",
+              "path": "charts/kamaji/Chart.yaml",
+              "sha256": "sha256:8719eb4e58b21213530c04525aefc079b6758b26370807a8778415da5253e529"
+            }
+          ]
+        },
+        "slug": "kamaji"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:0361898f3ce0ec004cd261ecb2df28f61d8eaea3c1006a49e1f99048aba9232d",
+            "path": "cli/internal/extract/crdversions/target-konveyor.json"
+          }
+        ],
+        "catalog": "cncf",
+        "facts": [
+          "component.konveyor.custom_resource_versions_set"
+        ],
+        "groups": [
+          "konveyor.io",
+          "tackle.konveyor.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 42,
+            "ledger": "sha256:487bc5058557587e7f593cc72227464bd4cb9c1a896559cb4a9bf28aeebe57ca",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "71ec7b42c5897a4f1f6b9990cb440730f6c67199",
+            "fromTag": "v0.9.0",
+            "toCommit": "b113aaaa8e3731ba1ad0f4a09aa1eaf69439b75b",
+            "toTag": "v0.11.0"
+          },
+          "scan": [
+            {
+              "class": "unread",
+              "path": "roles/tackle/tasks/agentic-metrics.yml",
+              "sha256": "sha256:d64fb4a0b73e160618c797fa76a9719d4d07b52e64db5eeaf66c63f093c463c6"
+            },
+            {
+              "class": "unread",
+              "path": "roles/tackle/tasks/agentic.yml",
+              "sha256": "sha256:a2ced8f830f43d1b69f62cd701137c3e308f5e753fa70a7a650ade032f500503"
+            },
+            {
+              "class": "unread",
+              "path": "roles/tackle/tasks/agentic.yml",
+              "sha256": "sha256:b442044617118652987faa8733a87af888189daadbe81c7ced661494852060af"
+            }
+          ]
+        },
+        "slug": "konveyor"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:d0034bdec7520b1d674e6c400b50a71287f1f8f94068127b7071cee1c6a67162",
+            "path": "cli/internal/extract/crdversions/target-kubernetes-nmstate.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.kubernetes_nmstate.custom_resource_versions_set"
+        ],
+        "groups": [
+          "nmstate.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 49,
+            "ledger": "sha256:6795a650c43aaec358c7f309d31bf39da6d1d69013e5b6d1f38376f48e96e9c8",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "e5981d70aa342685c3ec5bfb6780e14f44689246",
+            "fromTag": "v0.86.0",
+            "toCommit": "5245b16f44c19d720474ddf5db57bf7dd1c6ffbe",
+            "toTag": "v0.87.0"
+          },
+          "scan": []
+        },
+        "slug": "kubernetes-nmstate"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:32c5bf029ca6e8d248dcd4d4ca9b00f90b1eb731ec2970dbb00bb1c54d567968",
+            "path": "cli/internal/extract/crdversions/target-kubevirt.json"
+          }
+        ],
+        "catalog": "cncf",
+        "facts": [
+          "component.kubevirt.custom_resource_versions_set"
+        ],
+        "groups": [
+          "kubevirt.io",
+          "sriovnetwork.k8snetworkplumbingwg.io",
+          "template.kubevirt.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 31,
+            "ledger": "sha256:cf09fed550faac493318c396136598882c3e7ff9d3d3c5d962aa5d54cd17d59c",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "79d34c1762169e5b0370ec491cef5ca12e6b504c",
+            "fromTag": "v1.9.0",
+            "toCommit": "b0c8f3da95be1137d2285198b89a1e2323ec9278",
+            "toTag": "v1.10.0"
+          },
+          "scan": [
+            {
+              "class": "extra",
+              "path": "kubevirtci/cluster-up/cluster/kind-sriov/sriov-components/manifests/multus/multus.yaml",
+              "sha256": "sha256:df813dc5255b95899c910b9e0c7f4678864d8426847398ea934181efa2f940c2"
+            },
+            {
+              "class": "go-defined",
+              "path": "pkg/virt-operator/resource/generate/components/crds.go",
+              "sha256": "sha256:7de0330eb50e51398349513f78623a46ce52986a00d86882f062ab3d0a278ba3"
+            },
+            {
+              "class": "go-defined",
+              "path": "pkg/virt-operator/resource/generate/components/crds.go",
+              "sha256": "sha256:d2474e245b3b51c0b7409eb1e1d2c91211fa558157666e7a9af8234a37425740"
+            },
+            {
+              "class": "unread",
+              "path": "vendor/github.com/openshift/api/config/v1/0000_00_cluster-version-operator_01_clusteroperator.crd.yaml",
+              "sha256": "sha256:e1fb74f99424ff7549edb9d3a6795d923e0982a8a089cb046238c33eed0be25c"
+            },
+            {
+              "class": "unread",
+              "path": "vendor/github.com/openshift/api/config/v1/0000_00_cluster-version-operator_01_clusterversion.crd.yaml",
+              "sha256": "sha256:ec7712da37db43cc41cd5a17c76f9e348ee5a0ad5b98891189cb0344945d84a9"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/config/v1/0000_03_config-operator_01_operatorhub.crd.yaml",
+              "sha256": "sha256:e2345fece8a1f7f7a02cacf06ea9795ded9bf62fef754e653ea5c2cd826d0741"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/config/v1/0000_03_config-operator_01_proxy.crd.yaml",
+              "sha256": "sha256:ce6f3e6c0002f251d5dbc22b051b9376aca004aee8e1328e489a681e522328cd"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/config/v1/0000_10_config-operator_01_apiserver.crd.yaml",
+              "sha256": "sha256:c199caa7ba83338c60fd4c49ee8cfd4e5cf109568e098cb0c08699936634c13a"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/config/v1/0000_10_config-operator_01_authentication.crd.yaml",
+              "sha256": "sha256:46d958fda2ac32dd69015d868ee321ba33f603f82834d45235544b716491cfed"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/config/v1/0000_10_config-operator_01_build.crd.yaml",
+              "sha256": "sha256:118599ffec65fd55e3889689b77525094d950ee11dfbed1a3632be29365388b5"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/config/v1/0000_10_config-operator_01_console.crd.yaml",
+              "sha256": "sha256:e1b54b4e201fa10f65485def81a3fbead6c7d5b23dfcaab1c0023864dcb78688"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/config/v1/0000_10_config-operator_01_dns.crd.yaml",
+              "sha256": "sha256:da36477facc53597e4f79bb5355b4f19eb5c49161a386fcef28b1a8da8dc3553"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/config/v1/0000_10_config-operator_01_featuregate.crd.yaml",
+              "sha256": "sha256:dd3aaaba8054883905fd0e1a44ce8c8ab6ff04f2c857cb11983fbe64b7ccd278"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/config/v1/0000_10_config-operator_01_image.crd.yaml",
+              "sha256": "sha256:5437117177ea511fffc85bc326d6ab7c31c425ec96922d5d86c6a171c6124762"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/config/v1/0000_10_config-operator_01_infrastructure.crd.yaml",
+              "sha256": "sha256:77bcf312981e69eacf88ae15e67f01e1474036559470761c774606d2751d5161"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/config/v1/0000_10_config-operator_01_ingress.crd.yaml",
+              "sha256": "sha256:2ce16d276e95325d6e67126830c46213e5a157da14e7cbc92a57dd9f04992635"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/config/v1/0000_10_config-operator_01_network.crd.yaml",
+              "sha256": "sha256:3bb403043826b9debe6d6f98ef4aa47f2a080a0a108eb8527c6af071207eb0ba"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/config/v1/0000_10_config-operator_01_oauth.crd.yaml",
+              "sha256": "sha256:7d6b1438fec04b4fc7171e3ad9e9c10da3bcbdcf1a5797872f63198e1e609dfa"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/config/v1/0000_10_config-operator_01_project.crd.yaml",
+              "sha256": "sha256:472488aa845541a222fa3e661d888ebcd48a18f8ff1579ef3de8cb3e9cd4d98f"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/config/v1/0000_10_config-operator_01_scheduler.crd.yaml",
+              "sha256": "sha256:091960ce2abb00c06f674db251ae06e5ce779ae4aadf348e5b072c403283a2dc"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/operator/v1/0000_10_config-operator_01_config.crd.yaml",
+              "sha256": "sha256:636217106ae229ebef0d8a3ed6d1dee55043f52801b5ea8c03fd38530bd67b92"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/operator/v1/0000_12_etcd-operator_01_config.crd.yaml",
+              "sha256": "sha256:12eef5c1297d39869e49ee85f40616bf69f0b7fb7417dc9d5565e20fa6b052bb"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/operator/v1/0000_20_kube-apiserver-operator_01_config.crd.yaml",
+              "sha256": "sha256:bf110e5b1fcbbc5557589fb20413a655442f4431820d75cbd25778f9a9bf0053"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/operator/v1/0000_25_kube-controller-manager-operator_01_config.crd.yaml",
+              "sha256": "sha256:f05b962a05bf5b65fc07df8ba489e0f1c60589ec9ec1a92979cda289a9fd5b3a"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/operator/v1/0000_25_kube-scheduler-operator_01_config.crd.yaml",
+              "sha256": "sha256:f9afb6d691faeebf869403f5a207a4c405ac73e20b8714583c00e32e2de5a2a8"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/operator/v1/0000_30_openshift-apiserver-operator_01_config.crd.yaml",
+              "sha256": "sha256:3f09bd197b309be1f8d0914eeedea37f61d536d5af20ba5021a693be58feab80"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/operator/v1/0000_40_cloud-credential-operator_00_config.crd.yaml",
+              "sha256": "sha256:6c85f2b7e5626788044e84adb1fdd663304f839b36454f188ef4e954a287b4fd"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/operator/v1/0000_40_kube-storage-version-migrator-operator_00_config.crd.yaml",
+              "sha256": "sha256:d4cf124400458005862d97f041f9fa10e03fdfbe6d9a2caf98f462a73dbfb088"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/operator/v1/0000_50_cluster-authentication-operator_01_config.crd.yaml",
+              "sha256": "sha256:1224666643cff9018ff5b69a3213af0c75004fd433e4236cd0a3979ab346f8f7"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/operator/v1/0000_50_cluster-openshift-controller-manager-operator_02_config.crd.yaml",
+              "sha256": "sha256:ff823f496ed7ffff0dabcb18d13efbb9c0573056aaa0563952a551898a246732"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/operator/v1/0000_50_cluster_storage_operator_01_crd.yaml",
+              "sha256": "sha256:0710416dd693f785e2fff423ecc816c1347a33d7a4b350ec603673c78ad5e629"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/operator/v1/0000_50_ingress-operator_00-ingresscontroller.crd.yaml",
+              "sha256": "sha256:f70d28180eaaa71c4e4e1d11fdad47fc3e1a7e62dc614df20157842efd525525"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/operator/v1/0000_50_service-ca-operator_02_crd.yaml",
+              "sha256": "sha256:8ac053b066ccf857b1a43e1b83ac79868d88645731be389ba5d78e727a1626f9"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/operator/v1/0000_70_cluster-network-operator_01_crd.yaml",
+              "sha256": "sha256:140d91c7bbfc7e37466a60b7492ef869612d980026fa7be70a2300b4ac8e1224"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/operator/v1/0000_70_console-operator.crd.yaml",
+              "sha256": "sha256:d06741da6fca9eea998a68703f87dc1d4102703fba725b41cb3a497b8f95d136"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/operator/v1/0000_70_dns-operator_00-custom-resource-definition.yaml",
+              "sha256": "sha256:0d2e94e4990afac53293ac56f7b52fb9864f51d80eb89d360105380a1ae6b765"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/operator/v1/0000_80_csi_snapshot_controller_operator_01_crd.yaml",
+              "sha256": "sha256:e581705eb8ed1af403c03006bf87cd8fc6b79e6e09d499fe69de5eb8dcba7ed2"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/operator/v1/0000_90_cluster_csi_driver_01_config.crd.yaml",
+              "sha256": "sha256:c44d735647e588c32c25122ee7149870730564b2d1d33fc1411827780b6be93e"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/security/v1/0000_03_security-openshift_01_scc.crd.yaml",
+              "sha256": "sha256:d036a399a56c02d2186fc094e170b16462ba36067a12b55da04c016c8bdbf18f"
+            }
+          ]
+        },
+        "slug": "kubevirt"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:43be9e490f1243c3eae5e51460150f736a0a1f5a40cab3c6320efa7941b09de2",
+            "path": "cli/internal/extract/crdversions/target-kuperator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.kuperator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "apps.kusionstack.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 31,
+            "ledger": "sha256:38ba58146b66dcf69a42f728c13b6d4a4347e104e5818b6f87f1796ba0f2e0cb",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "9af4a98619883d28269b118545182fec874fbbe7",
+            "fromTag": "v0.6.0",
+            "toCommit": "968404859bc26ff90b5234bc60962ac13e94836f",
+            "toTag": "v0.7.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            }
+          ]
+        },
+        "slug": "kuperator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:d3e7e0671c2872e8d4be4d1055a1a68c6973d1d4f0c4f13af206229ea2bfb9f2",
+            "path": "cli/internal/extract/crdversions/target-lbconfig-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.lbconfig_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "lb.lbconfig.carlosedp.com"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 11,
+            "ledger": "sha256:7275de3f5073fff0f945b2981c2d1010ce2a76001504562ee956bd08776b2a82",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "82823293953202e4b635ed15b298d89b86279191",
+            "fromTag": "v0.6.0",
+            "toCommit": "0d8c9105d9cd9a1eed2701f93ea109935a8dea53",
+            "toTag": "v0.7.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_externalloadbalancers.yaml",
+              "sha256": "sha256:5d304d2737a28f2402390e360a14f8cf5ce883ef84acb45458c84a053b1d7b98"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_externalloadbalancers.yaml",
+              "sha256": "sha256:c8d60b3293008b0750ee82efce72dc9c3257e4b240de23c4bd800c984cb63a99"
+            }
+          ]
+        },
+        "slug": "lbconfig-operator"
+      }
+    ],
+    "sample": [
+      0,
+      14,
+      18
+    ],
+    "summaryDigest": "sha256:935e820336995ae4864684fee99db346094d3b1533f0d9398ac12ed31da4e0e4"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "Bf275njer7xhoiJGV3LD8po/kTqs/CEQD8rpIKy+U4yFx0Ra6HyNaVlCk2kieSL7LI4n2f5JS9Pqm+02FKXsBg=="
+}
