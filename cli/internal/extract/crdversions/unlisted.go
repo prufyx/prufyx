@@ -9,15 +9,25 @@ import (
 )
 
 // A file outside the listed paths may be the one users install. Each release
-// is classified on its own, and a file with only some of the listed
-// definitions is a copy, so what such a file loses shows only across
-// releases. A line is not attested when, at a release of the later line, a
-// file no longer carries a definition it carried outside the listed paths at
-// an earlier release read (any release of the earlier line, or an earlier one
-// of the later line), or no longer serves a version of it that no rule of the
-// pair removes. The comparison is by path: a file that was deleted, renamed,
-// moved or can no longer be read has lost what it carried. A definition the
-// file never carried is not asked of it.
+// is classified on its own, and what such a file holds shows only across
+// releases. A line is not attested when, at a release of the later line, no
+// file outside the listed paths carries any more a definition that one
+// carried at an earlier release read (any release of the earlier line, or an
+// earlier one of the later line), or no file serves a version of it that no
+// rule of the pair removes. The comparison is by definition, not by path: a
+// file that was deleted, renamed, moved or can no longer be read has lost
+// what it carried only when no other file carries it at that release. A
+// reason names the definition, and the file and release it was carried at:
+// the first file in sorted order, when several carried it. A definition no
+// file carried is not asked of any. A copy (every definition with the
+// versions and served flags of the listed paths) is not carried: the listed
+// paths serve the same at that release, so a copy is never the only place of
+// a served version, and its absence, rename or move is no loss. A file that
+// still carries a definition at a later release (not as a copy) is compared by
+// path as well: it must not serve less of it than it held at an earlier
+// release, as a copy or not, whatever another file serves. A file under a tree that the proof cleared at a release
+// (treeproof.go) is left out at that release: nothing installs the tree, so
+// what it carried was never an install surface.
 
 // refuseLosses records the losses as reasons and makes the pair not
 // attestable. A loss can leave every scan clean, so it is a reason of its own.
@@ -51,7 +61,8 @@ func sameHidden(a, b sealedFile) bool {
 // same path as every earlier release read that had it, unless both releases
 // prove the file hides the same class, reason and external references (and no
 // definition), in which case the change is accepted and returned with both
-// digests.
+// digests; a file of a cleared tree is not sealed (sealExcluded), so it is
+// not asked.
 func hiddenLosses(from, to []*tagState) ([]string, []ExcludedChange) {
 	var out []string
 	named := map[string]bool{}
@@ -316,28 +327,90 @@ func listedLosses(from, to []*tagState, defs []DefinitionRemoval, removals []Rem
 	return out
 }
 
-// unlistedLosses says what files outside the listed paths lost between the
+// carriedDef is what the files outside the listed paths carried of one
+// definition at the releases read before a loss: the first release that
+// carried it, the first file in sorted order that carried it there, and every
+// member any file served at any of those releases.
+type carriedDef struct {
+	tag, path string
+	served    map[string]bool
+}
+
+// carryDef records the definition c of the file at p, read at tag, under its
+// name. The first file and release stay; the served members are united.
+func carryDef(m map[string]*carriedDef, p, tag string, c *CRD) {
+	e := m[c.Name]
+	if e == nil {
+		e = &carriedDef{tag: tag, path: p, served: map[string]bool{}}
+		m[c.Name] = e
+	}
+	for _, v := range c.Versions {
+		if v.Served {
+			e.served[member(c.Group, v.Name, c.Kind)] = true
+		}
+	}
+}
+
+// unlistedLosses says what the files outside the listed paths lost between the
 // releases, in the order of the releases ([] when nothing). from and to are
 // the releases of the two lines in version order; removals are the pair's
-// rules.
+// rules. The comparison is by definition: a definition is lost at a release
+// when no file outside the listed paths carries it there, and a served
+// version when no file serves it there and no rule of the pair removes it; a
+// file that moves or is renamed is no loss. It is by path, too, for a path
+// that still carries the definition at the release: a version that path held
+// (as a copy, ScanRecord.copied, or carried) and no longer serves, that no
+// rule removes, is lost although another file serves it. A copy is not carried
+// (ScanRecord.carried), and a file under a tree the proof cleared at a
+// release is left out of that release (ScanRecord.inClearedTree).
 func unlistedLosses(from, to []*tagState, removals []Removal) []string {
 	ruled := map[string]bool{}
 	for _, rm := range removals {
 		ruled[rm.Member] = true
 	}
-	outside := map[carriedKey]*carriedAt{}
-	add := func(st *tagState) {
+	outside := map[string]*carriedDef{}
+	// held is what each file held of each definition at the releases read
+	// before, by path and name: what it carried, and what it held as a copy
+	// (ScanRecord.copied). It is asked only of a path that still carries the
+	// definition (not as a copy) at the later release.
+	held := map[carriedKey]*carriedAt{}
+	add := func(st *tagState, m map[string]*carriedDef, paths map[carriedKey]*carriedAt) {
 		if st.scan == nil {
 			return
 		}
-		for p, crds := range st.scan.carried {
+		// In sorted order: the first file that carried a definition is
+		// the one a loss names.
+		for _, p := range sortedPaths(st.scan.carried) {
+			if st.scan.inClearedTree(p) {
+				continue
+			}
+			crds := st.scan.carried[p]
 			for i := range crds {
-				carry(outside, p, st.tag.Name, &crds[i])
+				carryDef(m, p, st.tag.Name, &crds[i])
+				carry(paths, p, st.tag.Name, &crds[i])
+			}
+		}
+	}
+	// addCopies records what the copies of a release held: they are not
+	// carried, but a path that holds the definition as a non-copy at a later
+	// release must not serve less than its copy did.
+	addCopies := func(st *tagState, paths map[carriedKey]*carriedAt) {
+		if st.scan == nil {
+			return
+		}
+		for _, p := range sortedPaths(st.scan.copied) {
+			if st.scan.inClearedTree(p) {
+				continue
+			}
+			crds := st.scan.copied[p]
+			for i := range crds {
+				carry(paths, p, st.tag.Name, &crds[i])
 			}
 		}
 	}
 	for _, st := range from {
-		add(st)
+		add(st, outside, held)
+		addCopies(st, held)
 	}
 	var out []string
 	named := map[string]bool{}
@@ -356,18 +429,18 @@ func unlistedLosses(from, to []*tagState, removals []Removal) []string {
 		if !st.complete() {
 			continue
 		}
-		here := map[carriedKey]*carriedAt{}
-		if st.scan != nil {
-			for p, crds := range st.scan.carried {
-				for i := range crds {
-					carry(here, p, st.tag.Name, &crds[i])
-				}
-			}
-		}
-		for _, k := range sortedCarried(outside) {
-			was, now := outside[k], here[k]
+		here := map[string]*carriedDef{}
+		hereAt := map[carriedKey]*carriedAt{}
+		add(st, here, hereAt)
+		// The state of a path at this release is what it carries or holds
+		// as a copy: a drop in place that turns the file into a copy of the
+		// listed definition is still a drop. Only the by-path comparison
+		// reads it; by definition a copy is no carrier.
+		addCopies(st, hereAt)
+		for _, n := range sortedPaths(outside) {
+			was, now := outside[n], here[n]
 			if now == nil {
-				lose(k.path+"\x00"+k.name, fmt.Sprintf("%s: %s, outside the listed paths, no longer carries %s, which it carried at %s", st.tag.Name, k.path, k.name, was.tag))
+				lose(n, fmt.Sprintf("%s: %s, outside the listed paths, no longer carries %s, which it carried at %s", st.tag.Name, was.path, n, was.tag))
 				continue
 			}
 			var members []string
@@ -378,10 +451,41 @@ func unlistedLosses(from, to []*tagState, removals []Removal) []string {
 			}
 			slices.Sort(members)
 			for _, m := range members {
-				lose(k.path+"\x00"+k.name+"\x00"+m, fmt.Sprintf("%s: %s, outside the listed paths, no longer serves %s of %s, which no rule of the pair removes", st.tag.Name, k.path, m, k.name))
+				lose(n+"\x00"+m, fmt.Sprintf("%s: %s, outside the listed paths, no longer serves %s of %s, which no rule of the pair removes", st.tag.Name, was.path, m, n))
 			}
 		}
-		add(st)
+		// By path where the path still carries the definition: a file that
+		// serves less than it held (as a copy or not) has lost it although
+		// another file serves it. A path that no longer carries the
+		// definition is compared by definition only (above).
+		// A path whose finding blocks at this release keeps the pair from
+		// attestation by itself (Clean), and is not asked again.
+		blocking := map[string]bool{}
+		if st.scan != nil {
+			for _, f := range st.scan.Findings {
+				if f.blocks() {
+					blocking[f.Path] = true
+				}
+			}
+		}
+		for _, k := range sortedCarried(held) {
+			at := hereAt[k]
+			if at == nil || blocking[k.path] {
+				continue
+			}
+			var members []string
+			for m := range held[k].served {
+				if !at.served[m] && !ruled[m] {
+					members = append(members, m)
+				}
+			}
+			slices.Sort(members)
+			for _, m := range members {
+				lose(k.name+"\x00"+m, fmt.Sprintf("%s: %s, outside the listed paths, no longer serves %s of %s, which no rule of the pair removes", st.tag.Name, k.path, m, k.name))
+			}
+		}
+		add(st, outside, held)
+		addCopies(st, held)
 	}
 	if total > maxUnlistedLosses {
 		out = append(out, fmt.Sprintf("and %d more losses in files outside the listed paths", total-maxUnlistedLosses))

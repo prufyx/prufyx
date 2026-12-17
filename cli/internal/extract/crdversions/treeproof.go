@@ -31,8 +31,10 @@ import (
 //     a generation, literal-kustomization or remote path, or a reviewed
 //     exclusion of the target;
 //  3. every finding under it is of a class a non-install tree may hold
-//     (an external source, an exclusion-void or anything else keeps it
-//     blocking);
+//     (an external source is one: a chart dependency or a kustomize
+//     resource of another repository that a file of the tree names is not
+//     installed either, since nothing installs the tree; an exclusion-void
+//     or anything else keeps it blocking);
 //  4. the install-surface guard finds no referrer (kustomization, chart,
 //     Makefile, shell script, document, container build, nix file, kodata,
 //     //go:embed in a non-test package);
@@ -50,11 +52,13 @@ import (
 // every tag of both lines scans clean, so the tree is proven at every tag
 // of both lines. A file whose tree is cleared is recorded as excluded or
 // excluded-unread with the location "derived: <class> <root>/" and its
-// digest, in the same way as a file under a reviewed exclusion, and the
-// proof (verdict, referrers, digest of what was checked) is in
-// ScanRecord.TreeVerdicts. Nothing is written to a target file: the claim
-// is derived from the pinned bytes by the extractor and is re-derived,
-// byte for byte, wherever the extractor runs again.
+// digest, and the proof (verdict, referrers, digest of what was checked)
+// is in ScanRecord.TreeVerdicts. Unlike a file under a reviewed exclusion,
+// it is not compared between releases: neither the definitions it carried
+// nor its bytes are asked of a later release (unlisted.go). Nothing is
+// written to a target file: the claim is derived from the pinned bytes by
+// the extractor and is re-derived, byte for byte, wherever the extractor
+// runs again.
 //
 // It runs only when the pipeline asks for it (WithDerivedTrees) and the
 // target attests (never in an onboarding batch dry run), and never on an
@@ -141,10 +145,14 @@ var (
 	exampleSegs = map[string]bool{"example": true, "examples": true}
 )
 
-// treeClearable are the classes of finding a non-install tree may hold.
+// treeClearable are the classes of finding a non-install tree may hold. An
+// external source is one: its definitions were never read, and a chart
+// dependency or a kustomize resource of another repository that only a file
+// of the tree names is not installed either.
 var treeClearable = map[string]bool{
 	ClassExtra: true, ClassConflict: true, ClassReference: true,
 	ClassUnread: true, ClassUnsupported: true, ClassGoDefined: true,
+	ClassExternal: true,
 }
 
 // treeRoot returns the directory of p up to and including its first default
@@ -163,6 +171,28 @@ func treeRoot(p string) (string, string) {
 		}
 	}
 	return "", ""
+}
+
+// inClearedTree reports whether the file at p lies in a nominated tree whose
+// verdict at the release of the record is cleared. It is the lookup the loss
+// comparison makes (unlisted.go): the rewrite of the findings in clearTrees
+// reads the verdict map directly. A tree that is unknown, or that
+// nothing nominated (no verdict), does not count: its files are compared as
+// any other file outside the listed paths.
+func (s *ScanRecord) inClearedTree(p string) bool {
+	if s == nil {
+		return false
+	}
+	root, _ := treeRoot(p)
+	if root == "" {
+		return false
+	}
+	for i := range s.TreeVerdicts {
+		if v := &s.TreeVerdicts[i]; v.Root == root {
+			return v.Verdict == TreeCleared
+		}
+	}
+	return false
 }
 
 func under(p, dir string) bool { return p == dir || strings.HasPrefix(p, dir+"/") }

@@ -1,6 +1,6 @@
 # Extractor `crd.version-removal`
 
-Version 2.19.0. Derives `forbid_set_member` rules for custom-resource
+Version 2.21.0. Derives `forbid_set_member` rules for custom-resource
 versions that a project's release line no longer serves, from the
 CustomResourceDefinition manifests the project ships in its repository. It is
 deterministic, reads only upstream source pinned by full commit SHA, and
@@ -465,9 +465,10 @@ Through the offline factory mirror (or a fixture tree), never the network.
     `legacy-copy`, `pre-patch-copy` and `pre-patch`: none, anywhere. A
     `legacy-copy` with the reason `v1beta1-superseded` decides nothing either:
     the pair is derived and its rules are those of the listed v1 definitions,
-    and the pair is not attested (below). The file is carried like a copy, so
-    a later release that no longer holds it, or that holds it with other
-    served versions, is a loss.
+    and the pair is not attested (below). The file is compared between
+    releases like any file outside the listed paths that is not a copy, so a
+    later release that no longer holds it, or that holds it with other served
+    versions, is a loss.
   - `conflict` in the open tree: the pair is withheld when the release is a
     pair's first release; otherwise the pair's rules hold for the anchor pair
     only.
@@ -899,9 +900,12 @@ release of the later one, and a pair is not attestable when:
   whatever versions it served (a definition with the same group, kind and
   versions under another name does not stand in for it). No rule covers such a
   name;
-- a file outside the listed paths no longer carries a definition it carried at
-  an earlier release, or no longer serves a version of it that no rule of the
-  pair removes. The comparison is by path, so a renamed or moved file counts;
+- a definition that files outside the listed paths carried at an earlier
+  release is carried by none of them at a release of the later line, or a
+  served version of it that no file serves there and no rule of the pair
+  removes. The comparison is by definition, not by path, so a renamed or
+  moved file does not count, and the reason names the definition and the
+  first file in sorted order that carried it at the first release that did;
 - a served version that the listed paths, or an install channel, served at an
   earlier release is not served there at a release of the later line, and no
   rule of the pair removes it (a version added and dropped again within the
@@ -917,7 +921,7 @@ release of the later one, and a pair is not attestable when:
   its template directives removed, the places that name the kind that way are
   counted instead, and more of them than definitions counts; bytes that cannot
   be decoded and name it that way count;
-- content under a reviewed exclusion or a cleared tree that the scan
+- content under a reviewed exclusion that the scan
   recognises but does not read as definitions (an unreadable file, a `List`, a refused template, a packaged
   chart, a submodule, a reference, a pinned source, or a file that holds a
   definition that is not compared, as above) is missing at a release of the later line, or does not have
@@ -930,6 +934,29 @@ release of the later one, and a pair is not attestable when:
   the definition kind) that names the exact same external references; every such
   accepted change is recorded under `completeness.excludedChanges` with its
   path, both tags and both SHA-256 digests.
+
+A file under a tree that the proof cleared at a release is left out of the two
+comparisons above at that release: the definitions it carried are not compared
+and its bytes are not compared, whatever it holds. Nothing installs the tree,
+so a definition that only a test or example tree held was never an install
+surface, and its later absence, like a later change of any file of the tree,
+says nothing about the upgrade. Each release decides by its own verdict: a
+tree that is `unknown`, or that nothing nominated, is compared as before, and
+the listed paths are compared as before in every case. An external source (a
+Helm chart dependency or a remote kustomize resource) named by a file inside
+a proven tree is a class the proof accepts, so it no longer keeps the tree
+blocking: the finding is rewritten to `excluded` at the derived location like
+the tree's other files and, like them, its bytes are not compared between
+releases. A file with other bytes under a reviewed exclusion is compared as
+before: it is a loss of excluded content unless the accepted change of
+version 2.19.0 applies.
+
+A copy is left out of the definition comparison at every release, wherever it
+lies: at that release the listed paths serve the same versions and `served`
+flags, so a copy is never the only place of a served version, and what it
+holds at a later release, or its absence there, is no loss. A file that serves
+other versions than the listed definition is a `conflict`, not a copy, and is
+compared.
 
 These refusals only withhold an attestation; they change no rule. At most 16
 are named for each of these accounts, then a count of the rest.
@@ -1102,6 +1129,46 @@ version must come from a full run of that project's id with this build (which
 then carries the id's own digest), not from an edit of a record that carries
 the old shared digest. From then on, a change to one target only requires
 re-deriving the records of that target's id.
+
+## Changes from version 2.19.0
+
+Version 2.21.0 keeps three kinds of file out of the comparisons between
+releases that refused a line attestation before, each with a proof from the
+pinned bytes of the tag:
+
+- a file of a tree that the tree proof cleared: its definitions are not
+  carried into the comparison of the files outside the listed paths, and its
+  bytes are not compared between releases (above). An external source (a Helm
+  chart dependency or a remote kustomize resource) named by a file inside a
+  proven tree is a class the proof accepts, so it no longer keeps the tree
+  blocking;
+- a copy of the listed definitions: a file whose every definition is in the
+  inventory with the same versions and served flags is left out of the
+  definition comparison wherever it lies (above). Its deletion, rename or
+  move is no loss. A file that is such a copy at an earlier release and at
+  the same path at a later release carries the definition with fewer served
+  versions than before is compared by path and refused when no rule of the
+  pair removes the version, as in 2.19.0;
+- the comparison itself: a definition that files outside the listed paths
+  carried at an earlier release is lost at a release of the later line only
+  when no file carries it there, and a served version only when no file
+  serves it and no rule of the pair removes it. A file that moves or is
+  renamed is no loss; the reason names the definition and the first file in
+  sorted order that carried it at the first release that did. A path that
+  still carries a definition at the later release is also compared by path:
+  when it serves less of it than it did and no rule of the pair removes the
+  version, the pair is refused even if another file serves the version, and
+  also when the file ends up as a copy of the listed definition.
+
+Everything else is compared as in 2.19.0: a tree the proof cannot clear, a
+file that serves a version the listed definition does not serve, a changed
+file under a reviewed exclusion, and a served version that a file drops in
+place.
+
+Measured read-only on 2026-12-16, the tool of this version against the tool
+of 2.19.0 on the same mirrors: the lines 1.26 to 1.31 of CloudNativePG and
+the line 1.19 of Velero are attested that 2.19.0 refused, and no attested
+line was lost.
 
 ## Changes from version 2.18.0
 

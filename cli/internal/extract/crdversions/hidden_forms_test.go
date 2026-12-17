@@ -222,7 +222,9 @@ func TestLossReasonsAreBounded(t *testing.T) {
 	var listedDocs []string
 	for i := range n {
 		many[fmt.Sprintf("kustomize/s%02d/x.yaml", i)] = configMapWith(hiddenForms[0].text)
-		many[fmt.Sprintf("kustomize/c%02d/x.yaml", i)] = alpha
+		// Each lost file carries a definition of its own: a same-serving
+		// copy of the listed definition is not carried, so it is no loss.
+		many[fmt.Sprintf("kustomize/c%02d/x.yaml", i)] = crd(fmt.Sprintf("Lost%02d", i), "v1")
 		listedDocs = append(listedDocs, crd(fmt.Sprintf("Kind%02d", i), "v1:off"))
 	}
 	before := map[string]string{}

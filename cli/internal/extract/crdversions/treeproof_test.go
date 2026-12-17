@@ -160,7 +160,11 @@ func TestTreeProofClears(t *testing.T) {
 }
 
 // Everything below must leave the tree UNKNOWN: the pair stays blocked and
-// the verdict names the reason.
+// the verdict names the reason. An external source inside the tree is not a
+// refusal (TestTreeProofClearsExternalSource); a finding of class
+// exclusion-void inside it still is. exclude is the target's reviewed
+// exclusions; ref, when set, is the class of the finding that refused the
+// tree (TreeVerdict.Ref).
 func TestTreeProofRefuses(t *testing.T) {
 	fix := map[string]string{"test/data/" + fixtureCRD: crd("Gamma", "v1")}
 	with := func(extra map[string]string) map[string]string {
@@ -174,11 +178,13 @@ func TestTreeProofRefuses(t *testing.T) {
 		return m
 	}
 	cases := []struct {
-		name   string
-		extra  map[string]string
-		links  map[string]bool
-		root   string
-		reason string
+		name    string
+		extra   map[string]string
+		links   map[string]bool
+		root    string
+		reason  string
+		exclude []Exclusion
+		ref     string
 	}{
 		{name: "kustomization lists the tree", extra: map[string]string{"deploy/kustomization.yaml": "resources:\n- ../test/data/crd.yaml\n"}, reason: TreeReasonSurfaceReference},
 		{name: "chart above the tree", extra: map[string]string{"Chart.yaml": "name: x\nversion: 1.0.0\n"}, reason: TreeReasonSurfaceReference},
@@ -196,12 +202,14 @@ func TestTreeProofRefuses(t *testing.T) {
 		{name: "symbolic link in the tree", extra: map[string]string{"test/data/link.yaml": "x"}, links: map[string]bool{"test/data/link.yaml": true}, reason: TreeReasonSymlink},
 		{name: "symbolic link named like an install file", extra: map[string]string{"other/kustomization.yaml": "x"}, links: map[string]bool{"other/kustomization.yaml": true}, reason: TreeReasonSymlink},
 		{name: "symbolic link on a listed path", extra: map[string]string{"deploy/crds/b.yaml": "x"}, links: map[string]bool{"deploy/crds/b.yaml": true}, reason: ""},
-		{name: "external source inside the tree", extra: map[string]string{"test/data/kustomization.yaml": "resources:\n- https://example.com/r/x?ref=v1\n"}, reason: TreeReasonOtherFinding},
+		{name: "exclusion-void finding inside the tree", extra: map[string]string{"test/data/Makefile": "install:\n\tkubectl apply -f pkg/fixtures/crd.yaml\n", "pkg/fixtures/crd.yaml": crd("Gizmo", "v1")}, exclude: []Exclusion{{Path: "pkg/fixtures/", Reason: "r", Evidence: "e"}}, reason: TreeReasonOtherFinding, ref: ClassVoided},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			from, to := both(with(tc.extra))
-			_, proof, _ := treeRun{tg: treeTarget(true), derive: true, links: tc.links}.run(t, from, to)
+			tg := treeTarget(true)
+			tg.Exclude = tc.exclude
+			_, proof, _ := treeRun{tg: tg, derive: true, links: tc.links}.run(t, from, to)
 			if attestable(proof) || (proof.To != nil && proof.To.Scan.Clean()) {
 				t.Fatalf("the tree was cleared")
 			}
@@ -212,7 +220,7 @@ func TestTreeProofRefuses(t *testing.T) {
 				}
 				return
 			}
-			if v == nil || v.Verdict != TreeUnknown || v.Reason != tc.reason {
+			if v == nil || v.Verdict != TreeUnknown || v.Reason != tc.reason || (tc.ref != "" && v.Ref != tc.ref) {
 				t.Fatalf("verdict %+v, want %s", v, tc.reason)
 			}
 			if proof.To != nil && proof.To.Scan != nil {
@@ -223,6 +231,48 @@ func TestTreeProofRefuses(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// An external source inside a proven tree is no refusal: a chart dependency
+// or a kustomize resource of another repository that a file of the tree names
+// is not installed either, since nothing installs the tree. Without the
+// option the source blocks as before; with it the tree is cleared, the
+// source is rewritten like the tree's other files, and the scan is clean.
+func TestTreeProofClearsExternalSource(t *testing.T) {
+	const source = "test/data/kustomization.yaml"
+	from, to := both(map[string]string{"test/data/" + fixtureCRD: crd("Gamma", "v1"), source: "resources:\n- https://example.com/r/x?ref=v1\n"})
+	_, off, _ := treeRun{tg: treeTarget(true)}.run(t, from, to)
+	if off.To.Scan.Clean() || len(off.To.Scan.TreeVerdicts) != 0 {
+		t.Fatal("without the option the external source must keep blocking")
+	}
+	_, on, _ := treeRun{tg: treeTarget(true), derive: true}.run(t, from, to)
+	if !attestable(on) || !on.From.Scan.Clean() || !on.To.Scan.Clean() {
+		t.Fatalf("not cleared: %+v", on.To.Scan.TreeVerdicts)
+	}
+	for _, inv := range []*Inventory{on.From, on.To} {
+		v := verdictOf(PairProof{To: inv}, "test")
+		if v == nil || v.Verdict != TreeCleared || v.Class != TreeClassTest || v.Reason != TreeReasonProven || v.Count != 2 || len(v.Files) != 2 {
+			t.Fatalf("%s: verdict %+v", inv.Tag, v)
+		}
+		// The class census of the release: two excluded files, nothing else.
+		classes := map[string]int{}
+		found := false
+		for _, f := range inv.Scan.Findings {
+			classes[f.Class]++
+			if f.blocks() {
+				t.Fatalf("%s: a finding still blocks: %+v", inv.Tag, f)
+			}
+			found = found || f.Path == source
+		}
+		if !found || len(classes) != 1 || classes[ClassExcluded] != 2 {
+			t.Fatalf("%s: classes %v", inv.Tag, classes)
+		}
+		for _, f := range inv.Scan.Findings {
+			if f.Path == source && (f.Reason != ReasonExternalSource || f.Location != derivedPrefix+TreeClassTest+" test/") {
+				t.Fatalf("%s: the source is not rewritten as the tree's files are: %+v", inv.Tag, f)
+			}
+		}
 	}
 }
 
@@ -363,7 +413,7 @@ func TestNamesTree(t *testing.T) {
 
 // No project name in the code or tests of this capability.
 func TestTreeProofNamesNoProject(t *testing.T) {
-	for _, f := range []string{"treeproof.go", "treeproof_test.go"} {
+	for _, f := range []string{"treeproof.go", "treeproof_test.go", "cleared_test.go"} {
 		raw, err := os.ReadFile(f)
 		must(t, err)
 		text := strings.ToLower(string(raw))

@@ -255,14 +255,25 @@ type ScanRecord struct {
 	// source inventory, independently of the CRD-word candidate filter.
 	AntreaModes *AntreaModeRecord `json:"antreaModes,omitempty"`
 	// carried holds, for each file the scan read definitions from, the
-	// project's definitions in it, whatever the file's class or location. It
-	// is compared across releases (unlisted.go) and is not serialised.
+	// project's definitions in it, whatever the file's class or location, a
+	// file under a cleared tree included (TreeVerdicts), but never a copy
+	// (Copies): at that release the listed paths serve the same, so a copy
+	// is never the only place of a served version. It is compared across
+	// releases by definition (unlisted.go), which leaves a file out at the
+	// releases where its tree is cleared, and is not serialised.
 	carried map[string][]CRD
+	// copied holds, for each copy (Copies), the definitions it held. A copy is
+	// not carried, but a later release that has the same path as a non-copy
+	// is asked not to serve less than the copy did (unlisted.go). Not
+	// serialised.
+	copied map[string][]CRD
 	// nested are the files, outside reviewed exclusions and cleared trees,
 	// that hold a definition beside the ones read from them; sealed maps each
-	// excluded path with content that is not read as definitions to the
-	// identity of its bytes and, when its hidden surface is bounded, to what
-	// made the scan seal it. Both are for unlisted.go and not serialised.
+	// excluded path outside a cleared tree with content that is not read as
+	// definitions to the identity of its bytes and, when its hidden surface
+	// is bounded, to what made the scan seal it (a file of a cleared tree is
+	// not compared between releases). Both are for unlisted.go and not
+	// serialised.
 	nested []string
 	sealed map[string]sealedFile
 }
@@ -414,7 +425,8 @@ type Finding struct {
 	// completeness counts (not serialised).
 	superseded []string
 	// defined are the project's definitions read from the file, copy or not
-	// (for ScanRecord.carried; not serialised).
+	// (ScanRecord.carried keeps them unless the file is a copy; not
+	// serialised).
 	defined []CRD
 	// nested: the file holds a definition beside the ones read from it.
 	// tracked: every definition of the file is in ScanRecord.carried. oid
@@ -905,11 +917,21 @@ func (x *Extractor) scan(ctx context.Context, r extract.PinnedReader, repo extra
 		if fd.nested {
 			rec.hide(f, fd.SHA256)
 		}
-		if len(fd.defined) > 0 {
+		// A copy is not an unlisted carry (unlisted.go): at this release the
+		// listed paths serve the same versions and flags, so a copy is never
+		// the only place of a served version and what it holds later says
+		// nothing. A file that serves other versions than the listed
+		// definition is a conflict, not a copy, and is carried.
+		if len(fd.defined) > 0 && fd.Class != ClassCopy {
 			if rec.carried == nil {
 				rec.carried = map[string][]CRD{}
 			}
 			rec.carried[f.path], fd.defined = fd.defined, nil
+		} else if len(fd.defined) > 0 {
+			if rec.copied == nil {
+				rec.copied = map[string][]CRD{}
+			}
+			rec.copied[f.path] = fd.defined
 		}
 		if len(fd.Foreign) > 0 {
 			rec.ForeignCopies = append(rec.ForeignCopies, ForeignCopy{Path: f.path, Definitions: fd.Foreign})
@@ -979,9 +1001,12 @@ func (s *ScanRecord) sealFile(p string, sf sealedFile) {
 	s.sealed[p] = sf
 }
 
-// sealExcluded seals every finding that exclusion or a cleared tree keeps
-// from blocking and whose definitions are not all carried, and moves the
-// nested files among the excluded ones from nested to sealed.
+// sealExcluded seals every finding that a reviewed exclusion keeps from
+// blocking and whose definitions are not all carried, and takes the nested
+// files among the excluded ones out of nested (sealed under a reviewed
+// exclusion). A file of a cleared tree, a finding at the derived location,
+// is neither: the tree is proven not installed at every tag, so the bytes
+// of its files say nothing about an upgrade (unlisted.go).
 func (s *ScanRecord) sealExcluded() {
 	excluded := map[string]bool{}
 	for _, f := range s.Findings {
@@ -989,7 +1014,7 @@ func (s *ScanRecord) sealExcluded() {
 			continue
 		}
 		excluded[f.Path] = true
-		if f.Class == ClassExcluded && f.tracked {
+		if (f.Class == ClassExcluded && f.tracked) || strings.HasPrefix(f.Location, derivedPrefix) {
 			continue
 		}
 		id := f.SHA256
