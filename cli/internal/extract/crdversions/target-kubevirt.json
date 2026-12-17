@@ -1,0 +1,18 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "kubevirt",
+    "name": "KubeVirt",
+    "repo": "github.com/kubevirt/kubevirt",
+    "component": "pkg:github/kubevirt/kubevirt",
+    "factProject": "kubevirt",
+    "tagPrefixes": ["v"],
+    "minFrom": "1.5",
+    "paths": [
+      {"path": "kubevirtci/cluster-up/cluster/k8s-1.35/sriov-components/manifests/dra/sriov_dra.yaml", "optional": true},
+      {"path": "manifests/generated/kv-resource.yaml"},
+      {"path": "pkg/virt-operator/resource/generate/components/data/virt-template", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd", "optional": true}
+    ],
+    "exclude": []
+  }
+}

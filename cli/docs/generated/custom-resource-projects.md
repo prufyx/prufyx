@@ -7,38 +7,55 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 
 | Project | Catalog | Fact | API groups |
 | --- | --- | --- | --- |
+| `actions-runner-controller` | community | `component.actions_runner_controller.custom_resource_versions_set` | `actions.summerwind.dev` |
+| `aerospike-kubernetes-operator` | community | `component.aerospike_kubernetes_operator.custom_resource_versions_set` | `asdb.aerospike.com` |
 | `akri` | CNCF | `component.akri.custom_resource_versions_set` | `akri.sh` |
 | `antrea` | CNCF | `component.antrea.custom_resource_versions_set` | `crd.antrea.io`, `multicluster.crd.antrea.io` |
 | `argo-cd` | CNCF | `component.argo_cd.custom_resource_versions_set` | `argoproj.io` (AppProject, Application, ApplicationSet) |
+| `argocd-commenter` | community | `component.argocd_commenter.custom_resource_versions_set` | `argocdcommenter.int128.github.io` |
+| `argocd-rbac-operator` | community | `component.argocd_rbac_operator.custom_resource_versions_set` | `rbac-operator.argoproj-labs.io` |
+| `arkmq-org-broker-operator` | community | `component.arkmq_org_broker_operator.custom_resource_versions_set` | `broker.amq.io` |
+| `atlas-operator` | community | `component.atlas_operator.custom_resource_versions_set` | `db.atlasgo.io` |
 | `awx-operator` | community | `component.awx_operator.custom_resource_versions_set` | `awx.ansible.com` |
 | `burrito` | community | `component.burrito.custom_resource_versions_set` | `config.terraform.padok.cloud` |
 | `cass-operator` | community | `component.cass_operator.custom_resource_versions_set` | `cassandra.datastax.com`, `control.k8ssandra.io` |
+| `ceph-s3-operator` | community | `component.ceph_s3_operator.custom_resource_versions_set` | `quota.openshift.io`, `s3.snappcloud.io` |
 | `cert-manager` | CNCF | `component.cert_manager.custom_resource_versions_set` | `acme.cert-manager.io`, `cert-manager.io` |
 | `chaos-mesh` | CNCF | `component.chaos_mesh.custom_resource_versions_set` | `chaos-mesh.org` |
 | `chaosblade-operator` | community | `component.chaosblade_operator.custom_resource_versions_set` | `chaosblade.io` |
+| `chisel-operator` | community | `component.chisel_operator.custom_resource_versions_set` | `chisel-operator.io` |
 | `cilium` | CNCF | `component.cilium.custom_resource_versions_set` | `cilium.io` |
 | `cloudnativepg` | CNCF | `component.cloudnativepg.custom_resource_versions_set` | `postgresql.cnpg.io` |
 | `cluster-api` | community | `component.cluster_api.custom_resource_versions_set` | `cluster.x-k8s.io`, `clusterctl.cluster.x-k8s.io`, `runtime.cluster.x-k8s.io` |
+| `cluster-operator` | community | `component.cluster_operator.custom_resource_versions_set` | `rabbitmq.com` (RabbitmqCluster) |
+| `clusterpedia` | CNCF | `component.clusterpedia.custom_resource_versions_set` | `cluster.clusterpedia.io`, `policy.clusterpedia.io` |
 | `contour` | CNCF | `component.contour.custom_resource_versions_set` | `projectcontour.io` |
 | `crossplane` | CNCF | `component.crossplane.custom_resource_versions_set` | `apiextensions.crossplane.io`, `ops.crossplane.io`, `pkg.crossplane.io`, `protection.crossplane.io`, `secrets.crossplane.io` |
+| `crownlabs` | community | `component.crownlabs.custom_resource_versions_set` | `crownlabs.polito.it` |
 | `cyclops` | community | `component.cyclops.custom_resource_versions_set` | `cyclops-ui.com` |
 | `dapr` | CNCF | `component.dapr.custom_resource_versions_set` | `dapr.io` |
 | `datadog-operator` | community | `component.datadog_operator.custom_resource_versions_set` | `datadoghq.com` |
 | `dex` | CNCF | `component.dex.custom_resource_versions_set` | `dex.coreos.com` |
+| `dynatrace-operator` | community | `component.dynatrace_operator.custom_resource_versions_set` | `dynatrace.com` |
 | `eck-operator` | community | `component.eck_operator.custom_resource_versions_set` | `agent.k8s.elastic.co`, `apm.k8s.elastic.co`, `autoops.k8s.elastic.co`, `autoscaling.k8s.elastic.co`, `beat.k8s.elastic.co`, `elasticsearch.k8s.elastic.co`, `enterprisesearch.k8s.elastic.co`, `kibana.k8s.elastic.co`, `logstash.k8s.elastic.co`, `maps.k8s.elastic.co`, `packageregistry.k8s.elastic.co`, `stackconfigpolicy.k8s.elastic.co` |
+| `educates-training-platform` | community | `component.educates_training_platform.custom_resource_versions_set` | `internal.packaging.carvel.dev`, `kappctrl.k14s.io`, `lookup.educates.dev`, `packaging.carvel.dev`, `secrets.educates.dev`, `training.educates.dev` |
 | `eraser` | CNCF | `component.eraser.custom_resource_versions_set` | `eraser.sh` |
 | `external-secrets` | CNCF | `component.external_secrets.custom_resource_versions_set` | `external-secrets.io`, `generators.external-secrets.io` |
+| `falco-operator` | community | `component.falco_operator.custom_resource_versions_set` | `artifact.falcosecurity.dev`, `instance.falcosecurity.dev` |
 | `fluent-operator` | community | `component.fluent_operator.custom_resource_versions_set` | `fluentbit.fluent.io`, `fluentd.fluent.io` |
 | `function-mesh` | community | `component.function_mesh.custom_resource_versions_set` | `compute.functionmesh.io` |
 | `furiko` | community | `component.furiko.custom_resource_versions_set` | `execution.furiko.io` |
 | `gateway-api` | community | `component.gateway_api.custom_resource_versions_set` | `gateway.networking.k8s.io`, `gateway.networking.x-k8s.io` |
 | `github-actions-runner-operator` | community | `component.github_actions_runner_operator.custom_resource_versions_set` | `garo.tietoevry.com` |
 | `grafana-operator` | community | `component.grafana_operator.custom_resource_versions_set` | `grafana.integreatly.org` |
+| `hermes-operator` | community | `component.hermes_operator.custom_resource_versions_set` | `hermes.agent` |
 | `istio` | CNCF | `component.istio.custom_resource_versions_set` | `extensions.istio.io`, `networking.istio.io`, `security.istio.io`, `telemetry.istio.io` |
+| `istio-operator` | community | `component.istio_operator.custom_resource_versions_set` | `servicemesh.cisco.com` |
 | `k6-operator` | community | `component.k6_operator.custom_resource_versions_set` | `k6.io` |
 | `k8gb` | CNCF | `component.k8gb.custom_resource_versions_set` | `k8gb.absa.oss`, `k8gb.io` |
 | `k8s-cleaner` | community | `component.k8s_cleaner.custom_resource_versions_set` | `apps.projectsveltos.io` |
 | `k8up` | CNCF | `component.k8up.custom_resource_versions_set` | `k8up.io` |
+| `kamaji` | community | `component.kamaji.custom_resource_versions_set` | `kamaji.clastix.io` |
 | `kanister` | CNCF | `component.kanister.custom_resource_versions_set` | `cr.kanister.io` |
 | `karmada` | CNCF | `component.karmada.custom_resource_versions_set` | `apps.karmada.io`, `autoscaling.karmada.io`, `config.karmada.io`, `networking.karmada.io`, `operator.karmada.io`, `policy.karmada.io`, `remedy.karmada.io`, `work.karmada.io` |
 | `kbind` | CNCF | `component.kbind.custom_resource_versions_set` | `kube-bind.io` |
@@ -46,18 +63,23 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `keda` | CNCF | `component.keda.custom_resource_versions_set` | `eventing.keda.sh`, `keda.sh` |
 | `kmesh` | CNCF | `component.kmesh.custom_resource_versions_set` | `kmesh.net` |
 | `kong-ingress-controller` | community | `component.kong_ingress_controller.custom_resource_versions_set` | `configuration.konghq.com` |
+| `konveyor` | CNCF | `component.konveyor.custom_resource_versions_set` | `konveyor.io`, `tackle.konveyor.io` |
 | `koordinator` | CNCF | `component.koordinator.custom_resource_versions_set` | `analysis.koordinator.sh`, `config.koordinator.sh`, `quota.koordinator.sh`, `scheduling.koordinator.sh`, `slo.koordinator.sh` |
 | `kube-green` | community | `component.kube_green.custom_resource_versions_set` | `kube-green.com` |
 | `kubean` | CNCF | `component.kubean.custom_resource_versions_set` | `kubean.io` |
 | `kubemod` | community | `component.kubemod.custom_resource_versions_set` | `api.kubemod.io` |
 | `kuberhealthy` | CNCF | `component.kuberhealthy.custom_resource_versions_set` | `kuberhealthy.github.io` |
 | `kubernetes-ingress` | community | `component.kubernetes_ingress.custom_resource_versions_set` | `appprotect.f5.com`, `appprotectdos.f5.com`, `externaldns.nginx.org`, `k8s.nginx.org` |
+| `kubernetes-nmstate` | community | `component.kubernetes_nmstate.custom_resource_versions_set` | `nmstate.io` |
 | `kubestellar` | CNCF | `component.kubestellar.custom_resource_versions_set` | `control.kubestellar.io` |
 | `kubeswift` | community | `component.kubeswift.custom_resource_versions_set` | `fleet.kubeswift.io`, `gpu.kubeswift.io`, `image.kubeswift.io`, `kernel.kubeswift.io`, `migration.kubeswift.io`, `sandbox.kubeswift.io`, `seed.kubeswift.io`, `snapshot.kubeswift.io`, `storage.kubeswift.io`, `swift.kubeswift.io` |
 | `kubevela` | CNCF | `component.kubevela.custom_resource_versions_set` | `core.oam.dev`, `cue.oam.dev` |
+| `kubevirt` | CNCF | `component.kubevirt.custom_resource_versions_set` | `kubevirt.io`, `sriovnetwork.k8snetworkplumbingwg.io`, `template.kubevirt.io` |
 | `kueue` | community | `component.kueue.custom_resource_versions_set` | `kueue.x-k8s.io` |
 | `kuma` | CNCF | `component.kuma.custom_resource_versions_set` | `kuma.io` |
+| `kuperator` | community | `component.kuperator.custom_resource_versions_set` | `apps.kusionstack.io` |
 | `kyverno` | CNCF | `component.kyverno.custom_resource_versions_set` | `kyverno.io`, `policies.kyverno.io`, `reports.kyverno.io`, `wgpolicyk8s.io` |
+| `lbconfig-operator` | community | `component.lbconfig_operator.custom_resource_versions_set` | `lb.lbconfig.carlosedp.com` |
 | `logging-operator-kube-logging` | CNCF | `component.logging_operator_kube_logging.custom_resource_versions_set` | `logging-extensions.banzaicloud.io`, `logging.banzaicloud.io` |
 | `longhorn` | CNCF | `component.longhorn.custom_resource_versions_set` | `longhorn.io` |
 | `mariadb-operator` | community | `component.mariadb_operator.custom_resource_versions_set` | `k8s.mariadb.com` |
@@ -99,28 +121,47 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 
 | Project | Name | Upstream repository | Licence |
 | --- | --- | --- | --- |
+| `actions-runner-controller` | actions-runner-controller | https://github.com/actions/actions-runner-controller | [`Apache-2.0`](https://github.com/actions/actions-runner-controller/blob/e1fcd63f923689a834bb9d530b4c1034ddc7f2a9/LICENSE) |
+| `aerospike-kubernetes-operator` | aerospike-kubernetes-operator | https://github.com/aerospike/aerospike-kubernetes-operator | [`Apache-2.0`](https://github.com/aerospike/aerospike-kubernetes-operator/blob/9534249672d7ec595655a735061c3c455b68f554/LICENSE) |
+| `argocd-commenter` | argocd-commenter | https://github.com/int128/argocd-commenter | [`Apache-2.0`](https://github.com/int128/argocd-commenter/blob/5afed3053041acfbe75b68002ca874e2734ec838/LICENSE) |
+| `argocd-rbac-operator` | argocd-rbac-operator | https://github.com/argoproj-labs/argocd-rbac-operator | [`Apache-2.0`](https://github.com/argoproj-labs/argocd-rbac-operator/blob/7fff5f6ca30cc5c2976c2cfe714f7b6f6270b22f/LICENSE) |
+| `arkmq-org-broker-operator` | arkmq-org-broker-operator | https://github.com/arkmq-org/arkmq-org-broker-operator | [`Apache-2.0`](https://github.com/arkmq-org/arkmq-org-broker-operator/blob/a5230e12ec80eb7601e5074ed6cb6e1c0f92a816/LICENSE) |
+| `atlas-operator` | atlas-operator | https://github.com/ariga/atlas-operator | [`Apache-2.0`](https://github.com/ariga/atlas-operator/blob/70e3603d72bdd6360c4d6b41dc15c3357c68b80b/LICENSE) |
 | `awx-operator` | awx-operator | https://github.com/ansible/awx-operator | [`Apache-2.0`](https://github.com/ansible/awx-operator/blob/5e66b6aeb06c30ddc7300893145d7a31b1655ccd/LICENSE) |
 | `burrito` | burrito | https://github.com/padok-team/burrito | [`Apache-2.0`](https://github.com/padok-team/burrito/blob/08431668a19a75dab289d9bb55c74ef1c6ef772a/LICENSE) |
 | `cass-operator` | cass-operator | https://github.com/k8ssandra/cass-operator | [`Apache-2.0`](https://github.com/k8ssandra/cass-operator/blob/f88f577347336c300419a5567e258ba8eb5c5a07/LICENSE.txt) |
+| `ceph-s3-operator` | ceph-s3-operator | https://github.com/snapp-incubator/ceph-s3-operator | [`GPL-3.0-only`](https://github.com/snapp-incubator/ceph-s3-operator/blob/8226785eb0b944a30493199816c3a07cd49adb65/LICENSE) |
 | `chaosblade-operator` | chaosblade-operator | https://github.com/chaosblade-io/chaosblade-operator | [`Apache-2.0`](https://github.com/chaosblade-io/chaosblade-operator/blob/e778bef0d9944b4ed70f39ee50e4b8f8fe1b069b/LICENSE) |
+| `chisel-operator` | chisel-operator | https://github.com/fyralabs/chisel-operator | [`GPL-3.0-only`](https://github.com/fyralabs/chisel-operator/blob/2ad5f1b18e4465a93401b23458bcaf20ac9f4da7/LICENSE.md) |
 | `cluster-api` | Cluster API | https://github.com/kubernetes-sigs/cluster-api | [`Apache-2.0`](https://github.com/kubernetes-sigs/cluster-api/blob/560d4acf507bc7cac34b2da449fa5cd53eaeb149/LICENSE) |
+| `cluster-operator` | cluster-operator | https://github.com/rabbitmq/cluster-operator | [`MPL-2.0`](https://github.com/rabbitmq/cluster-operator/blob/3ad2b0ec0b43dbeb4b57c1142fc5c813a5716033/LICENSE.txt) |
+| `crownlabs` | crownlabs | https://github.com/netgroup-polito/crownlabs | [`Apache-2.0`](https://github.com/netgroup-polito/crownlabs/blob/f7a03610e2cbf82f2de8fcaeececffdf59fa01f3/LICENSE) |
 | `cyclops` | cyclops | https://github.com/cyclops-ui/cyclops | [`Apache-2.0`](https://github.com/cyclops-ui/cyclops/blob/e2965366f0e52472e32d37475fbbb5d3507199d0/LICENSE) |
 | `datadog-operator` | datadog-operator | https://github.com/datadog/datadog-operator | [`Apache-2.0`](https://github.com/datadog/datadog-operator/blob/db6a88ca8796d8fff93c96b0c3e41fef85e2bdd1/LICENSE) |
+| `dynatrace-operator` | dynatrace-operator | https://github.com/dynatrace/dynatrace-operator | [`Apache-2.0`](https://github.com/dynatrace/dynatrace-operator/blob/fd131c9cab4cc4880b13ee570feeb570eb1a528b/LICENSE) |
 | `eck-operator` | Elastic Cloud on Kubernetes | https://github.com/elastic/cloud-on-k8s | [`Elastic-2.0`](https://github.com/elastic/cloud-on-k8s/blob/386c7b14f2d1bbb7f2af1e7da997e64875f16e47/LICENSE.txt) |
+| `educates-training-platform` | educates-training-platform | https://github.com/educates/educates-training-platform | [`Apache-2.0`](https://github.com/educates/educates-training-platform/blob/479c9a172a4a4bbafaaf95a9d4206a31d61ea426/LICENSE) |
+| `falco-operator` | falco-operator | https://github.com/falcosecurity/falco-operator | [`Apache-2.0`](https://github.com/falcosecurity/falco-operator/blob/eda94565d62986674bc63499dc313df5c9a16f82/LICENSE) |
 | `fluent-operator` | fluent-operator | https://github.com/fluent/fluent-operator | [`Apache-2.0`](https://github.com/fluent/fluent-operator/blob/cf5582c23d9e8d96ba1d77d3c7ac48a0456ff7c2/LICENSE) |
 | `function-mesh` | function-mesh | https://github.com/streamnative/function-mesh | [`NOASSERTION`](https://github.com/streamnative/function-mesh/blob/eced1f28126f7ea789522b1a7dd1a59331659f71/LICENSE) |
 | `furiko` | furiko | https://github.com/furiko-io/furiko | [`Apache-2.0`](https://github.com/furiko-io/furiko/blob/a477b3f342560e410d81577acb3ade6cd864ccbf/LICENSE) |
 | `gateway-api` | Gateway API | https://github.com/kubernetes-sigs/gateway-api | [`Apache-2.0`](https://github.com/kubernetes-sigs/gateway-api/blob/89b3b0c3fa63f9342f43ba0fb2cf93d6aab53af7/LICENSE) |
 | `github-actions-runner-operator` | github-actions-runner-operator | https://github.com/evryfs/github-actions-runner-operator | [`Apache-2.0`](https://github.com/evryfs/github-actions-runner-operator/blob/4b39140ecedabb6624ce92bf852713b80d1422d6/LICENSE.txt) |
 | `grafana-operator` | grafana-operator | https://github.com/grafana/grafana-operator | [`Apache-2.0`](https://github.com/grafana/grafana-operator/blob/3e68ec4c3c706d5d3ca45c7f2d141a5336f243e4/LICENSE) |
+| `hermes-operator` | hermes-operator | https://github.com/stubbi/hermes-operator | [`Apache-2.0`](https://github.com/stubbi/hermes-operator/blob/d470b3568a4303be9110e1aa09f8bc1adfb01a8d/LICENSE) |
+| `istio-operator` | istio-operator | https://github.com/banzaicloud/istio-operator | [`Apache-2.0`](https://github.com/banzaicloud/istio-operator/blob/ee2ee9a5cf6ce14866b2ad67aefb0072feb48a22/LICENSE) |
 | `k6-operator` | k6-operator | https://github.com/grafana/k6-operator | [`Apache-2.0`](https://github.com/grafana/k6-operator/blob/925e2a750ca572a4ff3f0414c4b11dd649d040cb/LICENSE) |
 | `k8s-cleaner` | k8s-cleaner | https://github.com/gianlucam76/k8s-cleaner | [`Apache-2.0`](https://github.com/gianlucam76/k8s-cleaner/blob/d733e5954391774658eea53dcb111f8272e8a23f/LICENSE) |
+| `kamaji` | kamaji | https://github.com/clastix/kamaji | [`Apache-2.0`](https://github.com/clastix/kamaji/blob/487f4ec5fa48cae2384a9d3e2186314b16866006/LICENSE) |
 | `kong-ingress-controller` | Kong Ingress Controller | https://github.com/kong/kubernetes-ingress-controller | [`Apache-2.0`](https://github.com/kong/kubernetes-ingress-controller/blob/17f5dafd2a447a7e5ff7be84006a83787ac2882c/LICENSE) |
 | `kube-green` | kube-green | https://github.com/kube-green/kube-green | [`MIT`](https://github.com/kube-green/kube-green/blob/335696fad48024429afc421c104f5a76088a667d/LICENSE) |
 | `kubemod` | kubemod | https://github.com/kubemod/kubemod | [`BSD-3-Clause`](https://github.com/kubemod/kubemod/blob/f030b2756ec873d0290e0561f95b8ab64a78dd95/LICENSE) |
 | `kubernetes-ingress` | kubernetes-ingress | https://github.com/nginx/kubernetes-ingress | [`Apache-2.0`](https://github.com/nginx/kubernetes-ingress/blob/2598147d84065276946301ee57534ba6c11b7a8e/LICENSE) |
+| `kubernetes-nmstate` | kubernetes-nmstate | https://github.com/nmstate/kubernetes-nmstate | [`Apache-2.0`](https://github.com/nmstate/kubernetes-nmstate/blob/5245b16f44c19d720474ddf5db57bf7dd1c6ffbe/LICENSE) |
 | `kubeswift` | kubeswift | https://github.com/kubeswift-io/kubeswift | [`AGPL-3.0-only`](https://github.com/kubeswift-io/kubeswift/blob/70947a12aab3c586aa63454f967afd77120e8cb9/LICENSE) |
 | `kueue` | Kueue | https://github.com/kubernetes-sigs/kueue | [`Apache-2.0`](https://github.com/kubernetes-sigs/kueue/blob/f850823bead72095aaba55025a7efadfdfe3782a/LICENSE) |
+| `kuperator` | kuperator | https://github.com/kusionstack/kuperator | [`Apache-2.0`](https://github.com/kusionstack/kuperator/blob/968404859bc26ff90b5234bc60962ac13e94836f/LICENSE) |
+| `lbconfig-operator` | lbconfig-operator | https://github.com/carlosedp/lbconfig-operator | [`MIT`](https://github.com/carlosedp/lbconfig-operator/blob/0d8c9105d9cd9a1eed2701f93ea109935a8dea53/LICENSE) |
 | `mariadb-operator` | mariadb-operator | https://github.com/mariadb-operator/mariadb-operator | [`MIT`](https://github.com/mariadb-operator/mariadb-operator/blob/236803d7f86c9c86842723d6cdfb1f369eb525d6/LICENSE) |
 | `moco` | moco | https://github.com/cybozu-go/moco | [`Apache-2.0`](https://github.com/cybozu-go/moco/blob/acb2716d1ef13a8953dd18d55cf230c0edf90f04/LICENSE) |
 | `mongodb-kubernetes` | MongoDB Controllers for Kubernetes | https://github.com/mongodb/mongodb-kubernetes | [`Apache-2.0 OR LicenseRef-MongoDB-Customer-Agreement`](https://github.com/mongodb/mongodb-kubernetes/blob/75fa89bca8c1395a1beb0f244723f255f67f8719/LICENSE-MCK) |

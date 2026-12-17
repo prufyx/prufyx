@@ -1,0 +1,17 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "crownlabs",
+    "catalog": "community",
+    "name": "crownlabs",
+    "repo": "github.com/netgroup-polito/crownlabs",
+    "component": "pkg:github/netgroup-polito/crownlabs",
+    "factProject": "crownlabs",
+    "tagPrefixes": ["v"],
+    "minFrom": "0.11",
+    "paths": [
+      {"path": "operators/deploy/crds", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
+    ],
+    "exclude": []
+  }
+}

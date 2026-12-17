@@ -1,0 +1,17 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "kuperator",
+    "catalog": "community",
+    "name": "kuperator",
+    "repo": "github.com/kusionstack/kuperator",
+    "component": "pkg:github/kusionstack/kuperator",
+    "factProject": "kuperator",
+    "tagPrefixes": ["v"],
+    "minFrom": "0.2",
+    "paths": [
+      {"path": "config/crd/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
+    ],
+    "exclude": []
+  }
+}

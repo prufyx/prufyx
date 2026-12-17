@@ -1,0 +1,30 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "konveyor",
+    "name": "Konveyor",
+    "repo": "github.com/konveyor/operator",
+    "component": "pkg:github/konveyor/operator",
+    "factProject": "konveyor",
+    "tagPrefixes": ["v"],
+    "minFrom": "0.5",
+    "paths": [
+      {"path": "bundle/manifests/konveyor.io_agentruns.yaml", "optional": true},
+      {"path": "bundle/manifests/konveyor.io_agents.yaml", "optional": true},
+      {"path": "bundle/manifests/konveyor.io_agentworkflowruns.yaml", "optional": true},
+      {"path": "bundle/manifests/konveyor.io_agentworkflows.yaml", "optional": true},
+      {"path": "bundle/manifests/konveyor.io_gateways.yaml", "optional": true},
+      {"path": "bundle/manifests/konveyor.io_skillcards.yaml", "optional": true},
+      {"path": "bundle/manifests/konveyor.io_skillcollections.yaml", "optional": true},
+      {"path": "bundle/manifests/tackle.konveyor.io_addons.yaml"},
+      {"path": "bundle/manifests/tackle.konveyor.io_extensions.yaml"},
+      {"path": "bundle/manifests/tackle.konveyor.io_identityproviders.yaml", "optional": true},
+      {"path": "bundle/manifests/tackle.konveyor.io_idpclients.yaml", "optional": true},
+      {"path": "bundle/manifests/tackle.konveyor.io_ldapproviders.yaml", "optional": true},
+      {"path": "bundle/manifests/tackle.konveyor.io_schemas.yaml", "optional": true},
+      {"path": "bundle/manifests/tackle.konveyor.io_tackles.yaml"},
+      {"path": "bundle/manifests/tackle.konveyor.io_tasks.yaml"}
+    ],
+    "exclude": []
+  }
+}

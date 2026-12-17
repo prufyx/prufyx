@@ -1,0 +1,33 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "educates-training-platform",
+    "catalog": "community",
+    "name": "educates-training-platform",
+    "repo": "github.com/educates/educates-training-platform",
+    "component": "pkg:github/educates/educates-training-platform",
+    "factProject": "educates_training_platform",
+    "tagPrefixes": [""],
+    "minFrom": "3.3",
+    "paths": [
+      {"path": "carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/cert-manager/upstream", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"},
+      {"path": "carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/contour/upstream/01-crds.yaml"},
+      {"path": "carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/educates/10-secrets-manager/01-crds-secretcopier.yaml"},
+      {"path": "carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/educates/10-secrets-manager/01-crds-secretexporter.yaml"},
+      {"path": "carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/educates/10-secrets-manager/01-crds-secretimporter.yaml"},
+      {"path": "carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/educates/10-secrets-manager/01-crds-secretinjector.yaml"},
+      {"path": "carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/educates/11-session-manager/01-crds-trainingportal.yaml"},
+      {"path": "carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/educates/11-session-manager/01-crds-workshop.yaml"},
+      {"path": "carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/educates/11-session-manager/01-crds-workshopallocation.yaml"},
+      {"path": "carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/educates/11-session-manager/01-crds-workshopenvironment.yaml"},
+      {"path": "carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/educates/11-session-manager/01-crds-workshoprequest.yaml"},
+      {"path": "carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/educates/11-session-manager/01-crds-workshopsession.yaml"},
+      {"path": "carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/educates/_ytt_lib/lookup-service/upstream/crd-clientconfig.yaml"},
+      {"path": "carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/educates/_ytt_lib/lookup-service/upstream/crd-clusterconfig.yaml"},
+      {"path": "carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/educates/_ytt_lib/lookup-service/upstream/crd-tenantconfig.yaml"},
+      {"path": "carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/kapp-controller/upstream", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"},
+      {"path": "carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/kyverno/upstream", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
+    ],
+    "exclude": []
+  }
+}

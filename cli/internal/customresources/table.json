@@ -2,6 +2,42 @@
   "schema": "prufyx.io/custom-resource-table/v1",
   "projects": [
     {
+      "slug": "actions-runner-controller",
+      "catalog": "community",
+      "upstream": {
+        "name": "actions-runner-controller",
+        "repository": "https://github.com/actions/actions-runner-controller",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/actions/actions-runner-controller/blob/e1fcd63f923689a834bb9d530b4c1034ddc7f2a9/LICENSE"
+      },
+      "factProject": "actions_runner_controller",
+      "component": "pkg:github/actions/actions-runner-controller",
+      "groups": [
+        {
+          "name": "actions.summerwind.dev",
+          "source": "https://github.com/actions/actions-runner-controller/blob/e1fcd63f923689a834bb9d530b4c1034ddc7f2a9/config/crd/bases/actions.summerwind.dev_runnersets.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "aerospike-kubernetes-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "aerospike-kubernetes-operator",
+        "repository": "https://github.com/aerospike/aerospike-kubernetes-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/aerospike/aerospike-kubernetes-operator/blob/9534249672d7ec595655a735061c3c455b68f554/LICENSE"
+      },
+      "factProject": "aerospike_kubernetes_operator",
+      "component": "pkg:github/aerospike/aerospike-kubernetes-operator",
+      "groups": [
+        {
+          "name": "asdb.aerospike.com",
+          "source": "https://github.com/aerospike/aerospike-kubernetes-operator/blob/9534249672d7ec595655a735061c3c455b68f554/config/crd/bases/asdb.aerospike.com_aerospikerestores.yaml"
+        }
+      ]
+    },
+    {
       "slug": "akri",
       "catalog": "cncf",
       "factProject": "akri",
@@ -43,6 +79,78 @@
             "Application",
             "ApplicationSet"
           ]
+        }
+      ]
+    },
+    {
+      "slug": "argocd-commenter",
+      "catalog": "community",
+      "upstream": {
+        "name": "argocd-commenter",
+        "repository": "https://github.com/int128/argocd-commenter",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/int128/argocd-commenter/blob/5afed3053041acfbe75b68002ca874e2734ec838/LICENSE"
+      },
+      "factProject": "argocd_commenter",
+      "component": "pkg:github/int128/argocd-commenter",
+      "groups": [
+        {
+          "name": "argocdcommenter.int128.github.io",
+          "source": "https://github.com/int128/argocd-commenter/blob/5afed3053041acfbe75b68002ca874e2734ec838/config/crd/bases/argocdcommenter.int128.github.io_applicationhealths.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "argocd-rbac-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "argocd-rbac-operator",
+        "repository": "https://github.com/argoproj-labs/argocd-rbac-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/argoproj-labs/argocd-rbac-operator/blob/7fff5f6ca30cc5c2976c2cfe714f7b6f6270b22f/LICENSE"
+      },
+      "factProject": "argocd_rbac_operator",
+      "component": "pkg:github/argoproj-labs/argocd-rbac-operator",
+      "groups": [
+        {
+          "name": "rbac-operator.argoproj-labs.io",
+          "source": "https://github.com/argoproj-labs/argocd-rbac-operator/blob/7fff5f6ca30cc5c2976c2cfe714f7b6f6270b22f/config/crd/bases/rbac-operator.argoproj-labs.io_argocdroles.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "arkmq-org-broker-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "arkmq-org-broker-operator",
+        "repository": "https://github.com/arkmq-org/arkmq-org-broker-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/arkmq-org/arkmq-org-broker-operator/blob/a5230e12ec80eb7601e5074ed6cb6e1c0f92a816/LICENSE"
+      },
+      "factProject": "arkmq_org_broker_operator",
+      "component": "pkg:github/arkmq-org/arkmq-org-broker-operator",
+      "groups": [
+        {
+          "name": "broker.amq.io",
+          "source": "https://github.com/arkmq-org/arkmq-org-broker-operator/blob/a5230e12ec80eb7601e5074ed6cb6e1c0f92a816/config/crd/bases/broker.amq.io_activemqartemissecurities.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "atlas-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "atlas-operator",
+        "repository": "https://github.com/ariga/atlas-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/ariga/atlas-operator/blob/70e3603d72bdd6360c4d6b41dc15c3357c68b80b/LICENSE"
+      },
+      "factProject": "atlas_operator",
+      "component": "pkg:github/ariga/atlas-operator",
+      "groups": [
+        {
+          "name": "db.atlasgo.io",
+          "source": "https://github.com/ariga/atlas-operator/blob/70e3603d72bdd6360c4d6b41dc15c3357c68b80b/config/crd/bases/db.atlasgo.io_atlassecurityscans.yaml"
         }
       ]
     },
@@ -105,6 +213,28 @@
       ]
     },
     {
+      "slug": "ceph-s3-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "ceph-s3-operator",
+        "repository": "https://github.com/snapp-incubator/ceph-s3-operator",
+        "license": "GPL-3.0-only",
+        "licenseSource": "https://github.com/snapp-incubator/ceph-s3-operator/blob/8226785eb0b944a30493199816c3a07cd49adb65/LICENSE"
+      },
+      "factProject": "ceph_s3_operator",
+      "component": "pkg:github/snapp-incubator/ceph-s3-operator",
+      "groups": [
+        {
+          "name": "quota.openshift.io",
+          "source": "https://github.com/snapp-incubator/ceph-s3-operator/blob/8226785eb0b944a30493199816c3a07cd49adb65/config/external-crd/openshift-clusterresourcequota.yaml"
+        },
+        {
+          "name": "s3.snappcloud.io",
+          "source": "https://github.com/snapp-incubator/ceph-s3-operator/blob/8226785eb0b944a30493199816c3a07cd49adb65/config/crd/bases/s3.snappcloud.io_s3users.yaml"
+        }
+      ]
+    },
+    {
       "slug": "cert-manager",
       "catalog": "cncf",
       "factProject": "cert_manager",
@@ -147,6 +277,24 @@
         {
           "name": "chaosblade.io",
           "source": "https://github.com/chaosblade-io/chaosblade-operator/blob/e778bef0d9944b4ed70f39ee50e4b8f8fe1b069b/deploy/crds/chaosblade.io_chaosblades_crd.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "chisel-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "chisel-operator",
+        "repository": "https://github.com/fyralabs/chisel-operator",
+        "license": "GPL-3.0-only",
+        "licenseSource": "https://github.com/fyralabs/chisel-operator/blob/2ad5f1b18e4465a93401b23458bcaf20ac9f4da7/LICENSE.md"
+      },
+      "factProject": "chisel_operator",
+      "component": "pkg:github/fyralabs/chisel-operator",
+      "groups": [
+        {
+          "name": "chisel-operator.io",
+          "source": "https://github.com/fyralabs/chisel-operator/blob/2ad5f1b18e4465a93401b23458bcaf20ac9f4da7/deploy/crd/exit-node.yaml"
         }
       ]
     },
@@ -201,6 +349,43 @@
       ]
     },
     {
+      "slug": "cluster-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "cluster-operator",
+        "repository": "https://github.com/rabbitmq/cluster-operator",
+        "license": "MPL-2.0",
+        "licenseSource": "https://github.com/rabbitmq/cluster-operator/blob/3ad2b0ec0b43dbeb4b57c1142fc5c813a5716033/LICENSE.txt"
+      },
+      "factProject": "cluster_operator",
+      "component": "pkg:github/rabbitmq/cluster-operator",
+      "groups": [
+        {
+          "name": "rabbitmq.com",
+          "source": "https://github.com/rabbitmq/cluster-operator/blob/3ad2b0ec0b43dbeb4b57c1142fc5c813a5716033/config/crd/bases/rabbitmq.com_rabbitmqclusters.yaml",
+          "kinds": [
+            "RabbitmqCluster"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "clusterpedia",
+      "catalog": "cncf",
+      "factProject": "clusterpedia",
+      "component": "pkg:github/clusterpedia-io/clusterpedia",
+      "groups": [
+        {
+          "name": "cluster.clusterpedia.io",
+          "source": "https://github.com/clusterpedia-io/clusterpedia/blob/264a1b3bc900fe54d84b9cb02cc6ec5e6152ecc8/kustomize/crds/cluster.clusterpedia.io_pediaclusters.yaml"
+        },
+        {
+          "name": "policy.clusterpedia.io",
+          "source": "https://github.com/clusterpedia-io/clusterpedia/blob/264a1b3bc900fe54d84b9cb02cc6ec5e6152ecc8/kustomize/crds/policy.clusterpedia.io_pediaclusterlifecycles.yaml"
+        }
+      ]
+    },
+    {
       "slug": "contour",
       "catalog": "cncf",
       "factProject": "contour",
@@ -237,6 +422,24 @@
         {
           "name": "secrets.crossplane.io",
           "source": "https://github.com/crossplane/crossplane/blob/2efdb03ae80fc27f4b6b9b0cebc96a462233cf17/cluster/crds/secrets.crossplane.io_storeconfigs.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "crownlabs",
+      "catalog": "community",
+      "upstream": {
+        "name": "crownlabs",
+        "repository": "https://github.com/netgroup-polito/crownlabs",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/netgroup-polito/crownlabs/blob/f7a03610e2cbf82f2de8fcaeececffdf59fa01f3/LICENSE"
+      },
+      "factProject": "crownlabs",
+      "component": "pkg:github/netgroup-polito/crownlabs",
+      "groups": [
+        {
+          "name": "crownlabs.polito.it",
+          "source": "https://github.com/netgroup-polito/crownlabs/blob/f7a03610e2cbf82f2de8fcaeececffdf59fa01f3/operators/deploy/crds/crownlabs.polito.it_workspaces.yaml"
         }
       ]
     },
@@ -297,6 +500,24 @@
         {
           "name": "dex.coreos.com",
           "source": "https://github.com/dexidp/dex/blob/05a275057112ba93e17db21f600b756f000f1c21/scripts/manifests/crds/authcodes.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "dynatrace-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "dynatrace-operator",
+        "repository": "https://github.com/dynatrace/dynatrace-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/dynatrace/dynatrace-operator/blob/fd131c9cab4cc4880b13ee570feeb570eb1a528b/LICENSE"
+      },
+      "factProject": "dynatrace_operator",
+      "component": "pkg:github/dynatrace/dynatrace-operator",
+      "groups": [
+        {
+          "name": "dynatrace.com",
+          "source": "https://github.com/dynatrace/dynatrace-operator/blob/fd131c9cab4cc4880b13ee570feeb570eb1a528b/config/crd/bases/dynatrace.com_prometheusmonitorings.yaml"
         }
       ]
     },
@@ -363,6 +584,44 @@
       ]
     },
     {
+      "slug": "educates-training-platform",
+      "catalog": "community",
+      "upstream": {
+        "name": "educates-training-platform",
+        "repository": "https://github.com/educates/educates-training-platform",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/educates/educates-training-platform/blob/479c9a172a4a4bbafaaf95a9d4206a31d61ea426/LICENSE"
+      },
+      "factProject": "educates_training_platform",
+      "component": "pkg:github/educates/educates-training-platform",
+      "groups": [
+        {
+          "name": "internal.packaging.carvel.dev",
+          "source": "https://github.com/educates/educates-training-platform/blob/479c9a172a4a4bbafaaf95a9d4206a31d61ea426/carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/kapp-controller/upstream/release.yml"
+        },
+        {
+          "name": "kappctrl.k14s.io",
+          "source": "https://github.com/educates/educates-training-platform/blob/479c9a172a4a4bbafaaf95a9d4206a31d61ea426/carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/kapp-controller/upstream/release.yml"
+        },
+        {
+          "name": "lookup.educates.dev",
+          "source": "https://github.com/educates/educates-training-platform/blob/479c9a172a4a4bbafaaf95a9d4206a31d61ea426/carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/educates/_ytt_lib/lookup-service/upstream/crd-tenantconfig.yaml"
+        },
+        {
+          "name": "packaging.carvel.dev",
+          "source": "https://github.com/educates/educates-training-platform/blob/479c9a172a4a4bbafaaf95a9d4206a31d61ea426/carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/kapp-controller/upstream/release.yml"
+        },
+        {
+          "name": "secrets.educates.dev",
+          "source": "https://github.com/educates/educates-training-platform/blob/479c9a172a4a4bbafaaf95a9d4206a31d61ea426/carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/educates/10-secrets-manager/01-crds-secretinjector.yaml"
+        },
+        {
+          "name": "training.educates.dev",
+          "source": "https://github.com/educates/educates-training-platform/blob/479c9a172a4a4bbafaaf95a9d4206a31d61ea426/carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/educates/11-session-manager/01-crds-workshopsession.yaml"
+        }
+      ]
+    },
+    {
       "slug": "eraser",
       "catalog": "cncf",
       "factProject": "eraser",
@@ -387,6 +646,28 @@
         {
           "name": "generators.external-secrets.io",
           "source": "https://github.com/external-secrets/external-secrets/blob/9d17906e8e4c5532ffe513f72273df03b7b07bc6/config/crds/bases/generators.external-secrets.io_webhooks.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "falco-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "falco-operator",
+        "repository": "https://github.com/falcosecurity/falco-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/falcosecurity/falco-operator/blob/eda94565d62986674bc63499dc313df5c9a16f82/LICENSE"
+      },
+      "factProject": "falco_operator",
+      "component": "pkg:github/falcosecurity/falco-operator",
+      "groups": [
+        {
+          "name": "artifact.falcosecurity.dev",
+          "source": "https://github.com/falcosecurity/falco-operator/blob/eda94565d62986674bc63499dc313df5c9a16f82/chart/falco-operator/crds/artifact.falcosecurity.dev_rulesfiles.yaml"
+        },
+        {
+          "name": "instance.falcosecurity.dev",
+          "source": "https://github.com/falcosecurity/falco-operator/blob/eda94565d62986674bc63499dc313df5c9a16f82/chart/falco-operator/crds/instance.falcosecurity.dev_falcos.yaml"
         }
       ]
     },
@@ -507,6 +788,24 @@
       ]
     },
     {
+      "slug": "hermes-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "hermes-operator",
+        "repository": "https://github.com/stubbi/hermes-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/stubbi/hermes-operator/blob/d470b3568a4303be9110e1aa09f8bc1adfb01a8d/LICENSE"
+      },
+      "factProject": "hermes_operator",
+      "component": "pkg:github/stubbi/hermes-operator",
+      "groups": [
+        {
+          "name": "hermes.agent",
+          "source": "https://github.com/stubbi/hermes-operator/blob/d470b3568a4303be9110e1aa09f8bc1adfb01a8d/config/crd/bases/hermes.agent_hermesselfconfigs.yaml"
+        }
+      ]
+    },
+    {
       "slug": "istio",
       "catalog": "cncf",
       "factProject": "istio",
@@ -527,6 +826,24 @@
         {
           "name": "telemetry.istio.io",
           "source": "https://github.com/istio/istio/blob/8825a6b7f8c9a2d66005a5f8b64e98aaee0dda99/manifests/charts/base/files/crd-all.gen.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "istio-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "istio-operator",
+        "repository": "https://github.com/banzaicloud/istio-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/banzaicloud/istio-operator/blob/ee2ee9a5cf6ce14866b2ad67aefb0072feb48a22/LICENSE"
+      },
+      "factProject": "istio_operator",
+      "component": "pkg:github/banzaicloud/istio-operator",
+      "groups": [
+        {
+          "name": "servicemesh.cisco.com",
+          "source": "https://github.com/banzaicloud/istio-operator/blob/ee2ee9a5cf6ce14866b2ad67aefb0072feb48a22/config/crd/bases/istio-operator-crds.gen.yaml"
         }
       ]
     },
@@ -591,6 +908,24 @@
         {
           "name": "k8up.io",
           "source": "https://github.com/k8up-io/k8up/blob/343b99d1519385d75738dbb07d6ff45785c3f186/config/crd/apiextensions.k8s.io/v1/k8up.io_backups.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "kamaji",
+      "catalog": "community",
+      "upstream": {
+        "name": "kamaji",
+        "repository": "https://github.com/clastix/kamaji",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/clastix/kamaji/blob/487f4ec5fa48cae2384a9d3e2186314b16866006/LICENSE"
+      },
+      "factProject": "kamaji",
+      "component": "pkg:github/clastix/kamaji",
+      "groups": [
+        {
+          "name": "kamaji.clastix.io",
+          "source": "https://github.com/clastix/kamaji/blob/487f4ec5fa48cae2384a9d3e2186314b16866006/charts/kamaji/crds/kamaji.clastix.io_tenantcontrolplanes.yaml"
         }
       ]
     },
@@ -737,6 +1072,22 @@
       ]
     },
     {
+      "slug": "konveyor",
+      "catalog": "cncf",
+      "factProject": "konveyor",
+      "component": "pkg:github/konveyor/operator",
+      "groups": [
+        {
+          "name": "konveyor.io",
+          "source": "https://github.com/konveyor/operator/blob/b113aaaa8e3731ba1ad0f4a09aa1eaf69439b75b/bundle/manifests/konveyor.io_skillcollections.yaml"
+        },
+        {
+          "name": "tackle.konveyor.io",
+          "source": "https://github.com/konveyor/operator/blob/b113aaaa8e3731ba1ad0f4a09aa1eaf69439b75b/bundle/manifests/tackle.konveyor.io_tasks.yaml"
+        }
+      ]
+    },
+    {
       "slug": "koordinator",
       "catalog": "cncf",
       "factProject": "koordinator",
@@ -855,6 +1206,24 @@
       ]
     },
     {
+      "slug": "kubernetes-nmstate",
+      "catalog": "community",
+      "upstream": {
+        "name": "kubernetes-nmstate",
+        "repository": "https://github.com/nmstate/kubernetes-nmstate",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/nmstate/kubernetes-nmstate/blob/5245b16f44c19d720474ddf5db57bf7dd1c6ffbe/LICENSE"
+      },
+      "factProject": "kubernetes_nmstate",
+      "component": "pkg:github/nmstate/kubernetes-nmstate",
+      "groups": [
+        {
+          "name": "nmstate.io",
+          "source": "https://github.com/nmstate/kubernetes-nmstate/blob/5245b16f44c19d720474ddf5db57bf7dd1c6ffbe/deploy/crds/nmstate.io_nodenetworkstates.yaml"
+        }
+      ]
+    },
+    {
       "slug": "kubestellar",
       "catalog": "cncf",
       "factProject": "kubestellar",
@@ -937,6 +1306,26 @@
       ]
     },
     {
+      "slug": "kubevirt",
+      "catalog": "cncf",
+      "factProject": "kubevirt",
+      "component": "pkg:github/kubevirt/kubevirt",
+      "groups": [
+        {
+          "name": "kubevirt.io",
+          "source": "https://github.com/kubevirt/kubevirt/blob/b0c8f3da95be1137d2285198b89a1e2323ec9278/manifests/generated/kv-resource.yaml"
+        },
+        {
+          "name": "sriovnetwork.k8snetworkplumbingwg.io",
+          "source": "https://github.com/kubevirt/kubevirt/blob/b0c8f3da95be1137d2285198b89a1e2323ec9278/kubevirtci/cluster-up/cluster/k8s-1.35/sriov-components/manifests/dra/sriov_dra.yaml"
+        },
+        {
+          "name": "template.kubevirt.io",
+          "source": "https://github.com/kubevirt/kubevirt/blob/b0c8f3da95be1137d2285198b89a1e2323ec9278/pkg/virt-operator/resource/generate/components/data/virt-template/install-virt-operator.yaml"
+        }
+      ]
+    },
+    {
       "slug": "kueue",
       "catalog": "community",
       "upstream": {
@@ -967,6 +1356,24 @@
       ]
     },
     {
+      "slug": "kuperator",
+      "catalog": "community",
+      "upstream": {
+        "name": "kuperator",
+        "repository": "https://github.com/kusionstack/kuperator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/kusionstack/kuperator/blob/968404859bc26ff90b5234bc60962ac13e94836f/LICENSE"
+      },
+      "factProject": "kuperator",
+      "component": "pkg:github/kusionstack/kuperator",
+      "groups": [
+        {
+          "name": "apps.kusionstack.io",
+          "source": "https://github.com/kusionstack/kuperator/blob/968404859bc26ff90b5234bc60962ac13e94836f/config/crd/bases/apps.kusionstack.io_resourcecontexts.yaml"
+        }
+      ]
+    },
+    {
       "slug": "kyverno",
       "catalog": "cncf",
       "factProject": "kyverno",
@@ -987,6 +1394,24 @@
         {
           "name": "wgpolicyk8s.io",
           "source": "https://github.com/kyverno/kyverno/blob/ee97ce09538b09b6f1b03853cc41a62654d6a58f/config/crds/policyreport/wgpolicyk8s.io_policyreports.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "lbconfig-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "lbconfig-operator",
+        "repository": "https://github.com/carlosedp/lbconfig-operator",
+        "license": "MIT",
+        "licenseSource": "https://github.com/carlosedp/lbconfig-operator/blob/0d8c9105d9cd9a1eed2701f93ea109935a8dea53/LICENSE"
+      },
+      "factProject": "lbconfig_operator",
+      "component": "pkg:github/carlosedp/lbconfig-operator",
+      "groups": [
+        {
+          "name": "lb.lbconfig.carlosedp.com",
+          "source": "https://github.com/carlosedp/lbconfig-operator/blob/0d8c9105d9cd9a1eed2701f93ea109935a8dea53/config/crd/bases/lb.lbconfig.carlosedp.com_externalloadbalancers.yaml"
         }
       ]
     },
