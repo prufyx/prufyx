@@ -13,6 +13,42 @@ import (
 
 const contentUnknownSchema = "prufyx.io/knowledge-approval/content-v2"
 
+// botHistoryError builds the admission fixture by hand, with the history the
+// callback leaves in the base and head trees, and returns the error of the bot
+// admission preparation (which reads that history).
+func botHistoryError(t *testing.T, history func(*onboardingFixture)) error {
+	t.Helper()
+	f := newOnboardingFixture(t)
+	bot := f.pinBot(t, "2027-01-01T00:00:00Z")
+	history(f)
+	repo := t.TempDir()
+	gitIn(t, repo, "init", "--bare", "-q")
+	base := admissionCommit(t, repo, f.base, "")
+	head := admissionCommit(t, repo, f.head, base)
+	paused := false
+	zero := 0
+	keyRaw := mustRead(t, filepath.Join(f.base.Root, filepath.FromSlash(DefaultLayout().ApprovalKeysPath)))
+	keys, err := ParseApprovalKeys(keyRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := &OnboardingGitContext{GitDir: repo, BaseCommit: base, HeadCommit: head, DailyCommits: []DailyCommit{}, Paused: &paused, ObservedAt: gateNow}
+	opts := Options{Layout: DefaultLayout(), Base: f.base, Head: f.head, Source: f.src, Now: gateNow, OnboardingGit: g, ApprovalKeysDigest: pinnedDigest(keyRaw), BotLogin: DefaultBotLogin, MaxLoosening: 200, MaxWithdrawPercent: 5, MaxWithdrawProject: 20, MaxDailyLoosening: 50, DailyLoosening: &zero, AdmissionRESTBudget: 900, Author: botLogin, Sender: botLogin}
+	rec, _, err := prepareOnboarding(opts.Layout, f.base, f.head, f.draft, obNonce, opts.Layout.Onboarding.Dir+"/"+f.draft.BatchID+".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.Identity, rec.Decision = botLogin, ApprovalDecisionApprove
+	rec.DecidedAt, rec.NotAfter = rfc(gateNow), rfc(gateNow.Add(MaxOnboardingValidity))
+	patch, err := admissionGit(context.Background(), g, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", base, head, "--")
+	if err != nil {
+		t.Fatal(err)
+	}
+	export := OnboardingExportBinding{PlanDigest: CandidateDigest([]byte("plan fixture")), ManifestDigest: CandidateDigest([]byte("manifest fixture")), DraftDigest: CandidateDigest([]byte("draft fixture")), FactsDigest: CandidateDigest([]byte("facts fixture")), BundleDigest: CandidateDigest([]byte("bundle fixture")), ExportLineHash: onboardingLineHash(patch), PublicLineHash: onboardingLineHash(patch)}
+	_, err = prepareBotAdmission(context.Background(), opts, keys, rec, export, ApprovalKeyID(bot.public))
+	return err
+}
+
 // A content-v1 file in the base that does not decode, or is not under its
 // change digest name, makes the bot history fail closed.
 func TestV2BotHistoryFailsClosedOnBadContentFile(t *testing.T) {
@@ -29,14 +65,13 @@ func TestV2BotHistoryFailsClosedOnBadContentFile(t *testing.T) {
 	} {
 		t.Run(label, func(t *testing.T) {
 			t.Parallel()
-			a := newAdmissionFixture(t, func(f *onboardingFixture, bot testApprovalKey) {
+			err := botHistoryError(t, func(f *onboardingFixture) {
 				item := f.contentItem(t)
 				name, raw := build(contentFileName(item.ChangeDigest), f.key.signContent(t, f.contentRecord(item)))
 				for _, tr := range []Tree{f.base, f.head} {
 					writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(DefaultLayout().Onboarding.Dir), name), raw)
 				}
 			})
-			err := checkBotAdmission(context.Background(), a.env, a.keys, a.opts, true)
 			if err == nil || !strings.Contains(err.Error(), "unreadable historical batch") {
 				t.Fatalf("a bad content-v1 file in the base did not fail the bot history closed: %v", err)
 			}
@@ -121,14 +156,14 @@ func TestUnknownContentSchemaThroughTheReaders(t *testing.T) {
 // and the trust-material rule counts it.
 func TestUnknownContentSchemaHistoryAndTrustMaterial(t *testing.T) {
 	t.Parallel()
-	a := newAdmissionFixture(t, func(f *onboardingFixture, bot testApprovalKey) {
+	err := botHistoryError(t, func(f *onboardingFixture) {
 		item := f.contentItem(t)
 		raw := bytes.Replace(f.key.signContent(t, f.contentRecord(item)), []byte(ContentSchema), []byte(contentUnknownSchema), 1)
 		for _, tr := range []Tree{f.base, f.head} {
 			writeContent(t, tr, item.ChangeDigest, raw)
 		}
 	})
-	if err := checkBotAdmission(context.Background(), a.env, a.keys, a.opts, true); err == nil || !strings.Contains(err.Error(), "unreadable historical batch") {
+	if err == nil || !strings.Contains(err.Error(), "unreadable historical batch") {
 		t.Fatalf("an unknown-schema base file did not fail the bot history closed: %v", err)
 	}
 	f := newOnboardingFixture(t)
