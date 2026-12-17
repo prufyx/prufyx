@@ -193,6 +193,7 @@ func TestContentEntryShapeRefused(t *testing.T) {
 	f, item, _ := signedFile(t)
 	resign := func(entries []ContentEntry) error {
 		bad := item
+		sortContentEntries(entries)
 		bad.Entries = entries
 		bad.EntryCount = len(entries)
 		bad.ChangeDigest, _ = ContentChangeDigest(entries)
