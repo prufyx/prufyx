@@ -728,6 +728,8 @@ func admitReviewed(c *Change, stmt statementResult, loadKeys func() (*ApprovalKe
 			reasons = append(reasons, err.Error())
 		} else if err := VerifyApproval(raw, *keys, c.Pack, c.RuleID, baseCanonical(c), c.head.Canonical, opts.Now); err != nil {
 			reasons = append(reasons, err.Error())
+		} else if why := botRuleKindRefusal(raw, keys, c.Kinds); why != "" {
+			reasons = append(reasons, why)
 		} else if why, err := ruleApprovalBehindBatch(raw, c, approvals); err != nil {
 			reasons = append(reasons, err.Error())
 		} else if why != "" {

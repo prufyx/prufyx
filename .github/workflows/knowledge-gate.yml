@@ -383,6 +383,21 @@ jobs:
           if [ -n "${BOT_SIGNER_PAUSED_KINDS}" ]; then
             args+=(--bot-signer-paused-kinds "${BOT_SIGNER_PAUSED_KINDS}")
           fi
+          # base-is-tip:begin
+          # The gate may admit a bot approval only when the base it counts the
+          # caps from is the live tip of main. The statement is derived here,
+          # at this moment, from a fresh read of main: never a constant, never
+          # an earlier read. Any gap (no answer, a malformed id, another
+          # commit, another event) leaves it out and every bot approval is
+          # refused.
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request_target" ] || [ "${GITHUB_EVENT_NAME}" = "merge_group" ]; then
+            tip_re='^[0-9a-f]{40}$'
+            live_tip="$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/main | cut -f1)" || live_tip=""
+            if [ -n "${GITHUB_REPOSITORY}" ] && [[ "${live_tip}" =~ ${tip_re} ]] && [ "${live_tip}" = "${BASE_SHA}" ]; then
+              args+=(--base-is-tip)
+            fi
+          fi
+          # base-is-tip:end
           author="${PR_AUTHOR}"
           if [ "${GITHUB_EVENT_NAME}" = "merge_group" ]; then
             # The author and the label come from the queue entry's own pull
