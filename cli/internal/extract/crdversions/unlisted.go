@@ -394,7 +394,7 @@ func unlistedLosses(from, to []*tagState, removals []Removal) []string {
 	// addCopies records what the copies of a release held: they are not
 	// carried, but a path that holds the definition as a non-copy at a later
 	// release must not serve less than its copy did.
-	addCopies := func(st *tagState) {
+	addCopies := func(st *tagState, paths map[carriedKey]*carriedAt) {
 		if st.scan == nil {
 			return
 		}
@@ -404,13 +404,13 @@ func unlistedLosses(from, to []*tagState, removals []Removal) []string {
 			}
 			crds := st.scan.copied[p]
 			for i := range crds {
-				carry(held, p, st.tag.Name, &crds[i])
+				carry(paths, p, st.tag.Name, &crds[i])
 			}
 		}
 	}
 	for _, st := range from {
 		add(st, outside, held)
-		addCopies(st)
+		addCopies(st, held)
 	}
 	var out []string
 	named := map[string]bool{}
@@ -432,6 +432,11 @@ func unlistedLosses(from, to []*tagState, removals []Removal) []string {
 		here := map[string]*carriedDef{}
 		hereAt := map[carriedKey]*carriedAt{}
 		add(st, here, hereAt)
+		// The state of a path at this release is what it carries or holds
+		// as a copy: a drop in place that turns the file into a copy of the
+		// listed definition is still a drop. Only the by-path comparison
+		// reads it; by definition a copy is no carrier.
+		addCopies(st, hereAt)
 		for _, n := range sortedPaths(outside) {
 			was, now := outside[n], here[n]
 			if now == nil {
@@ -480,7 +485,7 @@ func unlistedLosses(from, to []*tagState, removals []Removal) []string {
 			}
 		}
 		add(st, outside, held)
-		addCopies(st)
+		addCopies(st, held)
 	}
 	if total > maxUnlistedLosses {
 		out = append(out, fmt.Sprintf("and %d more losses in files outside the listed paths", total-maxUnlistedLosses))
