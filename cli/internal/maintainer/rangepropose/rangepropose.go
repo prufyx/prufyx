@@ -3,7 +3,11 @@
 // Package rangepropose lists candidate version ranges for exact-pair rules
 // from local bare clones, for a person to review. It compares cited source
 // spans at release tags and nothing else: it does not check behaviour, a
-// later reintroduction or the effect on decisions. It writes no pack, signs
+// later reintroduction or the effect on decisions. Component tags (a directory
+// path before the version) and alias tags (another line's tag on a commit of
+// a compared line) are read and listed; neither counts as a release. A rule with
+// counted sources on the to side only is listed as a separate, flagged
+// target-series candidate, never as a proposal. It writes no pack, signs
 // nothing, publishes nothing and uses no network.
 package rangepropose
 
@@ -29,6 +33,10 @@ const (
 	StatusNeedsReview = "needs-review"
 	StatusRefused     = "refused"
 
+	// StatusTargetSeries marks a rule with counted sources on the to side only.
+	// It is a separate class, never an ordinary proposal.
+	StatusTargetSeries = "target-series-candidate"
+
 	// BasisReviewerMustDecide is not in the engine's basis vocabulary, so a
 	// range holding it is refused as written.
 	BasisReviewerMustDecide = "REVIEWER_MUST_DECIDE"
@@ -38,6 +46,8 @@ const (
 
 	coverageNote = "A candidate range also covers patch releases that do not exist yet and tags that the local clone does not hold."
 	basisNote    = "The two lines are adjacent. The tool does not observe in which release the behaviour changed, so a reviewer must decide the basis of from.lt and to.gte."
+
+	targetSeriesNote = "The from side is unverified: no counted source sits on it. A person must decide whether this rule is a target-series rule, whose verdict depends only on the target behaviour."
 )
 
 // Refusal codes.
@@ -108,6 +118,14 @@ type Options struct {
 	Config       Config
 	Gaps         []string
 	ToolRevision string
+	// LineNeutralFacts names the bundle facts (component + "/" + fact id)
+	// declared line-neutral by a reviewed declaration. Empty: no fact is, so
+	// every conditional rule stays in review.
+	LineNeutralFacts map[string]bool
+	// CloneDir, when set, lets the tool fill in the entry of a project the
+	// projects file does not name (see deriveProjects). Offline: it only reads
+	// clones that are already there.
+	CloneDir string
 }
 
 // Binding ties an output to its inputs.
@@ -123,6 +141,12 @@ type Report struct {
 	Proposals   []Proposal
 	NeedsReview []Review
 	Refused     []Refused
+
+	// TargetSeries lists rules with counted sources on the to side only and no
+	// other reason for review.
+	TargetSeries []TargetSeries
+	Derived      []DerivedProject
+
 	// AlreadyRanged and NotActive count rules that are not candidates.
 	AlreadyRanged, NotActive int
 }
@@ -187,6 +211,13 @@ type TagSet struct {
 	HighestTag        string `json:"highestTag"`
 	TagListDigest     string `json:"tagListDigest"`
 	ExpectedListGiven bool   `json:"expectedListGiven"`
+	// Component tags (a path before the version) that name the line, and tags
+	// of a third line on a commit of this line. Both are listed, never
+	// counted as releases. Left out when there are none.
+	ComponentCount  int    `json:"componentCount,omitempty"`
+	ComponentDigest string `json:"componentDigest,omitempty"`
+	AliasCount      int    `json:"aliasCount,omitempty"`
+	AliasDigest     string `json:"aliasDigest,omitempty"`
 }
 
 // Evaluated is what a rule that could be read shows.
@@ -207,6 +238,10 @@ type Proposal struct {
 	BasisNote       string         `json:"basisNote,omitempty"`
 	Evaluated
 }
+
+// TargetSeries is a candidate whose counted spans sit on the to side only and
+// are stable across the whole to line. Nothing on the from side was checked.
+type TargetSeries Proposal
 
 // Reason explains why a rule needs review.
 type Reason struct {
@@ -254,11 +289,20 @@ func Run(ctx context.Context, o Options) (Report, error) {
 	}
 	report := Report{
 		Binding:   Binding{RulesCommit: o.RulesCommit, RulesFileDigest: digest(raw), ToolRevision: o.ToolRevision},
-		Proposals: []Proposal{}, NeedsReview: []Review{}, Refused: []Refused{},
+		Proposals: []Proposal{}, NeedsReview: []Review{}, Refused: []Refused{}, TargetSeries: []TargetSeries{},
 	}
 	repos := map[string]openedRepo{}
+	if o.CloneDir != "" {
+		var why map[string]string
+		o.Config, report.Derived, why = deriveProjects(ctx, rules, o.CloneDir, o.Config)
+		o.Config.notDerived = why
+	}
+	// candidates, ranges, proposals and series run in step: series[i] is set
+	// for a target-series candidate, proposals[i] holds the proposal otherwise.
 	var candidates []packRule
+	var ranges []CandidateRange
 	var proposals []Proposal
+	var series []*TargetSeries
 	for _, r := range ordered {
 		switch {
 		case r.shape.Evidence.State != "active":
@@ -268,7 +312,7 @@ func Run(ctx context.Context, o Options) (Report, error) {
 			report.AlreadyRanged++
 			continue
 		}
-		proposal, review, err := evaluate(ctx, o.Config, repos, r)
+		proposal, review, target, err := evaluate(ctx, o.Config, o.LineNeutralFacts, repos, r)
 		if ctx.Err() != nil {
 			return Report{}, ctx.Err()
 		}
@@ -280,20 +324,31 @@ func Run(ctx context.Context, o Options) (Report, error) {
 			return Report{}, fmt.Errorf("rule %s: %w", r.id, err)
 		case review != nil:
 			report.NeedsReview = append(report.NeedsReview, *review)
+		case target != nil:
+			candidates = append(candidates, r)
+			ranges = append(ranges, target.Candidate)
+			proposals = append(proposals, Proposal{})
+			series = append(series, target)
 		default:
 			candidates = append(candidates, r)
+			ranges = append(ranges, proposal.Candidate)
 			proposals = append(proposals, *proposal)
+			series = append(series, nil)
 		}
 	}
-	// Overlap is judged against the whole set of candidates, so two
-	// candidates that collide are both refused.
-	for i, p := range proposals {
-		if others := overlapping(candidates[i], p.Candidate, rules, candidates, proposals); len(others) != 0 {
+	// Overlap is judged against the whole set of candidates, target-series
+	// candidates included, so two candidates that collide are both refused.
+	for i, c := range ranges {
+		if others := overlapping(candidates[i], c, rules, candidates, ranges); len(others) != 0 {
 			report.Refused = append(report.Refused, refusedRule(candidates[i], CodeOverlap,
 				"the candidate range overlaps, on the same constraint key, with "+strings.Join(others, ", ")))
 			continue
 		}
-		report.Proposals = append(report.Proposals, p)
+		if series[i] != nil {
+			report.TargetSeries = append(report.TargetSeries, *series[i])
+			continue
+		}
+		report.Proposals = append(report.Proposals, proposals[i])
 	}
 	return report, nil
 }
@@ -334,40 +389,45 @@ type side struct {
 	tags []releaseTag
 }
 
-// evaluate returns exactly one of a proposal, a review or an error.
-func evaluate(ctx context.Context, config Config, repos map[string]openedRepo, r packRule) (*Proposal, *Review, error) {
+// evaluate returns exactly one of a proposal, a review, a target-series
+// candidate or an error.
+func evaluate(ctx context.Context, config Config, neutral map[string]bool, repos map[string]openedRepo, r packRule) (*Proposal, *Review, *TargetSeries, error) {
 	subject := r.shape.Subject
 	if len(r.shape.Crossing) != 0 || len(subject.Chart) != 0 {
-		return nil, nil, refuse(CodeUnsupportedShape, "chart and crossing rules are not supported")
+		return nil, nil, nil, refuse(CodeUnsupportedShape, "chart and crossing rules are not supported")
 	}
 	from, fromOK := parseVersion(subject.From)
 	to, toOK := parseVersion(subject.To)
 	if !fromOK || !toOK {
-		return nil, nil, refuse(CodeAnchorNotRelease, "both anchor versions must be final X.Y.Z releases")
+		return nil, nil, nil, refuse(CodeAnchorNotRelease, "both anchor versions must be final X.Y.Z releases")
 	}
 	if from.line() == to.line() || !from.less(to) {
-		return nil, nil, refuse(CodeNotLineUpgrade, "the anchor pair is not an upgrade from one release line to a later one")
+		return nil, nil, nil, refuse(CodeNotLineUpgrade, "the anchor pair is not an upgrade from one release line to a later one")
 	}
 	sources := r.shape.Evidence.Sources
 	if len(sources) == 0 {
-		return nil, nil, refuse(CodeNoSources, "the rule cites no source")
+		return nil, nil, nil, refuse(CodeNoSources, "the rule cites no source")
 	}
 	ids := map[string]bool{}
 	locations := make([]location, len(sources))
 	for i, s := range sources {
 		if !nameRE.MatchString(s.ID) || ids[s.ID] {
-			return nil, nil, refuse(CodeSourceInvalid, "a source id is empty, malformed or repeated")
+			return nil, nil, nil, refuse(CodeSourceInvalid, "a source id is empty, malformed or repeated")
 		}
 		ids[s.ID] = true
 		loc, ok := parseSourceURL(s.URL)
 		if !ok || loc.commit != s.Revision {
-			return nil, nil, refuse(CodeSourceURL, "source "+s.ID+" does not pin a github.com file at its revision")
+			return nil, nil, nil, refuse(CodeSourceURL, "source "+s.ID+" does not pin a github.com file at its revision")
 		}
 		locations[i] = loc
 	}
 	project, ok := config.Projects[r.project]
 	if !ok {
-		return nil, nil, refuse(CodeRepoNotProvided, "the projects file has no entry for this project")
+		detail := "the projects file has no entry for this project"
+		if why := config.notDerived[r.project]; why != "" {
+			detail = why
+		}
+		return nil, nil, nil, refuse(CodeRepoNotProvided, detail)
 	}
 	opened, ok := repos[r.project]
 	if !ok {
@@ -375,7 +435,7 @@ func evaluate(ctx context.Context, config Config, repos map[string]openedRepo, r
 		repos[r.project] = opened
 	}
 	if opened.err != nil {
-		return nil, nil, opened.err
+		return nil, nil, nil, opened.err
 	}
 	repo := opened.repo
 
@@ -383,9 +443,9 @@ func evaluate(ctx context.Context, config Config, repos map[string]openedRepo, r
 	anchors := []version{from, to}
 	evaluated := Evaluated{TagSets: []TagSet{}, Sources: []CheckedSource{}, Listed: []ListedSource{}}
 	for i := range sides {
-		tags, err := repo.lineTags(project, sides[i].line, anchors[i])
+		tags, extras, err := repo.lineTags(project, sides[i].line, sides[1-i].line, anchors[i])
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		sides[i].tags = tags
 		var list strings.Builder
@@ -393,10 +453,12 @@ func evaluate(ctx context.Context, config Config, repos map[string]openedRepo, r
 			list.WriteString(t.name + " " + t.commit + "\n")
 		}
 		evaluated.TagSets = append(evaluated.TagSets, TagSet{Side: sides[i].name, Line: sides[i].line.String(), TagCount: len(tags),
-			HighestTag: tags[len(tags)-1].name, TagListDigest: digest([]byte(list.String())), ExpectedListGiven: project.Tags != nil})
+			HighestTag: tags[len(tags)-1].name, TagListDigest: digest([]byte(list.String())), ExpectedListGiven: project.Tags != nil,
+			ComponentCount: extras.componentCount, ComponentDigest: extras.componentDigest,
+			AliasCount: extras.aliasCount, AliasDigest: extras.aliasDigest})
 	}
 
-	reasons := ineligible(r.shape)
+	reasons := ineligible(r.shape, neutral)
 	counted := map[string][]string{} // side name to counted source ids
 	unstable := map[string]bool{}
 	for i, s := range sources {
@@ -421,7 +483,7 @@ func evaluate(ctx context.Context, config Config, repos map[string]openedRepo, r
 		}
 		span, problem, err := citedSpan(ctx, repo, s, loc)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		if notes {
 			list("release-notes")
@@ -454,7 +516,7 @@ func evaluate(ctx context.Context, config Config, repos map[string]openedRepo, r
 		for _, t := range own.tags {
 			seen, err := observe(ctx, repo, t, s, loc.path, span)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 			checked.Observations = append(checked.Observations, seen)
 			if seen.Result != resultSameFile && stable {
@@ -487,9 +549,29 @@ func evaluate(ctx context.Context, config Config, repos map[string]openedRepo, r
 	case !hasTo:
 		reasons = append(reasons, Reason{Code: ReasonFromOnly, Side: sideTo, Detail: "the to side has no counted source"})
 	}
+	// A rule whose only reason for review is TARGET_ONLY is listed as a
+	// separate target-series candidate. Any further reason keeps it in review.
+	if len(reasons) == 1 && reasons[0].Code == ReasonTargetOnly {
+		fromLine, toLine := from.line(), to.line()
+		toID := counted[sideTo][0]
+		ts := TargetSeries{RuleID: r.id, Project: clean(r.project), Status: StatusTargetSeries, BaseEntryDigest: r.entryDigest,
+			Flags: []string{"span-stable-only", "from-side-unverified", "target-series"}, BasisNote: targetSeriesNote, Evaluated: evaluated}
+		ts.Candidate = CandidateRange{
+			ReviewStatus: StatusTargetSeries,
+			From:         constraintengine.VersionBound{Gte: fromLine.start(), Lt: fromLine.next()},
+			To:           constraintengine.VersionBound{Gte: toLine.start(), Lt: toLine.next()},
+			Bounds: []CandidateBound{
+				{Bound: "from.gte", Basis: BasisReviewerMustDecide},
+				{Bound: "from.lt", Basis: BasisReviewerMustDecide},
+				{Bound: "to.gte", Basis: constraintengine.BasisTargetSeries, SourceID: toID},
+				{Bound: "to.lt", Basis: constraintengine.BasisTargetSeries, SourceID: toID},
+			},
+		}
+		return nil, nil, &ts, nil
+	}
 	if len(reasons) != 0 {
 		return nil, &Review{RuleID: r.id, Project: clean(r.project), Status: StatusNeedsReview, BaseEntryDigest: r.entryDigest,
-			Reasons: reasons, Evaluated: evaluated}, nil
+			Reasons: reasons, Evaluated: evaluated}, nil, nil
 	}
 
 	p := &Proposal{RuleID: r.id, Project: clean(r.project), Status: StatusUnreviewed, BaseEntryDigest: r.entryDigest,
@@ -521,13 +603,13 @@ func evaluate(ctx context.Context, config Config, repos map[string]openedRepo, r
 			{Bound: "to.lt", Basis: constraintengine.BasisTargetSeries, SourceID: toID},
 		}
 	}
-	return p, nil, nil
+	return p, nil, nil, nil
 }
 
 // ineligible is the closed eligibility check. Only the two operators below can
 // be proposed, and only without applicability conditions: the tool evaluates
 // neither another operator nor appliesWhen, so such a rule goes to review.
-func ineligible(shape ruleShape) []Reason {
+func ineligible(shape ruleShape, neutral map[string]bool) []Reason {
 	var reasons []Reason
 	switch shape.Operator {
 	case "forbid_predicate_value", constraintengine.OperatorForbidSetMember:
@@ -539,7 +621,7 @@ func ineligible(shape ruleShape) []Reason {
 		// Only an absent member or an empty array is unconditional; null or
 		// any other value is not.
 		var list []json.RawMessage
-		if err := json.Unmarshal(raw, &list); err != nil || list == nil || len(list) != 0 {
+		if err := json.Unmarshal(raw, &list); err != nil || list == nil || (len(list) != 0 && !allLineNeutral(list, neutral)) {
 			var compact bytes.Buffer
 			text := "unreadable"
 			if json.Compact(&compact, raw) == nil {
@@ -550,6 +632,29 @@ func ineligible(shape ruleShape) []Reason {
 		}
 	}
 	return reasons
+}
+
+// allLineNeutral is true only when every condition is an object whose
+// component and factId are both non-empty strings and whose fact is declared
+// line-neutral. Anything else (a missing member, another type, an undeclared
+// fact) is false, so the rule stays in review. The conditions are never edited.
+func allLineNeutral(list []json.RawMessage, neutral map[string]bool) bool {
+	if len(neutral) == 0 {
+		return false
+	}
+	for _, item := range list {
+		var c struct {
+			Component *string `json:"component"`
+			FactID    *string `json:"factId"`
+		}
+		if err := json.Unmarshal(item, &c); err != nil || c.Component == nil || c.FactID == nil || *c.Component == "" || *c.FactID == "" {
+			return false
+		}
+		if !neutral[*c.Component+"/"+*c.FactID] {
+			return false
+		}
+	}
+	return true
 }
 
 // citedSpan verifies a source reference against the clone and returns the

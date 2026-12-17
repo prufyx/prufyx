@@ -29,7 +29,13 @@ func Files(r Report) (map[string][]byte, error) {
 		Coverage   string     `json:"coverageNote"`
 		Binding    Binding    `json:"binding"`
 		Proposals  []Proposal `json:"proposals"`
-	}{CandidatesSchema, StatusUnreviewed, Disclaimer, coverageNote, r.Binding, r.Proposals}
+
+		// Left out when empty, so an output without target-series candidates is
+		// byte-identical to one written before the class existed.
+		TargetSeries []TargetSeries `json:"targetSeriesCandidates,omitempty"`
+		// Projects whose entry the tool derived, left out when none.
+		Derived []DerivedProject `json:"derivedProjects,omitempty"`
+	}{CandidatesSchema, StatusUnreviewed, Disclaimer, coverageNote, r.Binding, r.Proposals, r.TargetSeries, r.Derived}
 	review := struct {
 		Schema      string    `json:"schema"`
 		Status      string    `json:"status"`
@@ -60,7 +66,17 @@ func Summary(r Report) string {
 	fmt.Fprintf(&b, "rules commit %s\n", clean(r.Binding.RulesCommit))
 	fmt.Fprintf(&b, "unreviewed proposals %d, needs review %d, refused %d; not candidates: already ranged %d, not active %d\n",
 		len(r.Proposals), len(r.NeedsReview), len(r.Refused), r.AlreadyRanged, r.NotActive)
+	if len(r.TargetSeries) != 0 {
+		fmt.Fprintf(&b, "target-series candidates %d\n", len(r.TargetSeries))
+	}
+	for _, d := range r.Derived {
+		fmt.Fprintf(&b, "derived-project %s repo %s tag-prefix %q\n", clean(d.Project), clean(d.Repo), clean(d.TagPrefix))
+	}
 	for _, p := range r.Proposals {
+		c := p.Candidate
+		fmt.Fprintf(&b, "%s %s from [%s, %s) to [%s, %s) %s\n", p.Status, clean(p.RuleID), c.From.Gte, c.From.Lt, c.To.Gte, c.To.Lt, strings.Join(p.Flags, ","))
+	}
+	for _, p := range r.TargetSeries {
 		c := p.Candidate
 		fmt.Fprintf(&b, "%s %s from [%s, %s) to [%s, %s) %s\n", p.Status, clean(p.RuleID), c.From.Gte, c.From.Lt, c.To.Gte, c.To.Lt, strings.Join(p.Flags, ","))
 	}

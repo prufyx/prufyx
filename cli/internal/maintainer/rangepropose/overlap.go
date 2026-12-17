@@ -19,7 +19,7 @@ type interval struct {
 // candidate range of r would also match. It compares with every other rule as
 // it is and with every other candidate range. Anything it cannot compare
 // counts as overlapping.
-func overlapping(r packRule, candidate CandidateRange, rules, candidates []packRule, proposals []Proposal) []string {
+func overlapping(r packRule, candidate CandidateRange, rules, candidates []packRule, ranges []CandidateRange) []string {
 	from := interval{candidate.From.Gte, candidate.From.Lt, false}
 	to := interval{candidate.To.Gte, candidate.To.Lt, false}
 	hit := map[string]bool{}
@@ -59,7 +59,7 @@ func overlapping(r packRule, candidate CandidateRange, rules, candidates []packR
 		}
 	}
 	for i, other := range candidates {
-		c := proposals[i].Candidate
+		c := ranges[i]
 		if same(other) && intersects(from, interval{c.From.Gte, c.From.Lt, false}) && intersects(to, interval{c.To.Gte, c.To.Lt, false}) {
 			hit[other.id] = true
 		}

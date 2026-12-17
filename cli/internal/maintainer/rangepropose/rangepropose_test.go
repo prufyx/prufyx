@@ -139,9 +139,10 @@ func TestASideWithoutACountedSourceNeedsReview(t *testing.T) {
 		sources []src
 		code    string
 	}{
-		"notes only":  {notes, ReasonNoCountedSource},
-		"target only": {[]src{notes[0], f.both()[1]}, ReasonTargetOnly},
-		"from only":   {[]src{f.both()[0], notes[1]}, ReasonFromOnly},
+		// A target-only rule with no other reason is a target-series candidate;
+		// see target_series_test.go.
+		"notes only": {notes, ReasonNoCountedSource},
+		"from only":  {[]src{f.both()[0], notes[1]}, ReasonFromOnly},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := run(t, options(t, clone, rule("flag-removed", "1.4.1", "1.5.0", tc.sources)))
