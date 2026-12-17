@@ -327,11 +327,11 @@ func TestGroupNeighbourMoveRefuses(t *testing.T) {
 	f.landOther(t, m1, obGroup, []string{obGadget})
 	h1 := copyTree(t, m1)
 	f.onboardOn(t, m1, h1, []string{obWidget})
+	moved := f.contentItem(t, m1, h1, f.draft.Projects)
 	f.writeContent(t, h1, item.ChangeDigest, raw)
 	r := f.gateContent(t, m1, h1)
 	requireContentFail(t, r, "stale: "+DefaultLayout().Onboarding.TablePath+" (row:"+obSlug+") moved on main since the approval")
 	// The row's own digest is unchanged: the head is the signed one.
-	moved := f.contentItem(t, m1, h1, f.draft.Projects)
 	for i, e := range item.Entries {
 		if e.Key == "row:"+obSlug && (moved.Entries[i].Head != e.Head || moved.Entries[i].Base == e.Base) {
 			t.Fatalf("the row's head digest must not move and its base digest must: %+v vs %+v", moved.Entries[i], e)
