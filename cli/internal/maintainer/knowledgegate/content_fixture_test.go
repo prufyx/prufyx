@@ -288,7 +288,6 @@ func pinTiers(t *testing.T, owner, bot testApprovalKey, trs ...Tree) {
 	pinKeys(t, tieredKeys(owner, bot, rfc(gateNow.Add(30*24*time.Hour))), trs...)
 }
 
-
 // signerEnv is the environment of the signing command: the fixture's owner
 // key on standard input, the fixture's clock, a random nonce and the answer
 // the caller gives at the prompt.

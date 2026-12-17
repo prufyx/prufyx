@@ -56,10 +56,10 @@ func TestContentEnvelopeRoundTripAndCanonical(t *testing.T) {
 		t.Fatal(err)
 	}
 	for label, mutated := range map[string][]byte{
-		"compact":        compactJSON(t, raw),
-		"no newline":     bytes.TrimSuffix(raw, []byte("\n")),
-		"extra newline":  append(append([]byte(nil), raw...), '\n'),
-		"extra space":    bytes.Replace(raw, []byte("  \"schema\""), []byte("   \"schema\""), 1),
+		"compact":         compactJSON(t, raw),
+		"no newline":      bytes.TrimSuffix(raw, []byte("\n")),
+		"extra newline":   append(append([]byte(nil), raw...), '\n'),
+		"extra space":     bytes.Replace(raw, []byte("  \"schema\""), []byte("   \"schema\""), 1),
 		"tab indentation": bytes.ReplaceAll(raw, []byte("  "), []byte("\t")),
 	} {
 		if _, err := decodeOnboardingFile(name, mutated); err == nil {

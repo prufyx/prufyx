@@ -80,6 +80,9 @@ jobs:
       # Comma-separated bot kinds to pause; a value the gate cannot read pauses
       # every bot kind. Unset pauses none.
       BOT_SIGNER_PAUSED_KINDS: ${{ vars.KNOWLEDGE_BOT_SIGNER_PAUSED_KINDS }}
+      # Any value but empty or "false" pauses content-bound approvals (a typo
+      # pauses, it never resumes).
+      CONTENT_APPROVALS_PAUSED: ${{ vars.KNOWLEDGE_CONTENT_APPROVALS_PAUSED }}
       MAX_LOOSENING: ${{ vars.KNOWLEDGE_MAX_LOOSENING || '200' }}
       # A scheduled run re-derives one slice of the extractors (the slice is
       # the UTC day number mod 7), so every project is fully re-derived at
@@ -382,6 +385,19 @@ jobs:
           fi
           if [ -n "${BOT_SIGNER_PAUSED_KINDS}" ]; then
             args+=(--bot-signer-paused-kinds "${BOT_SIGNER_PAUSED_KINDS}")
+          fi
+          # Content-bound approvals: the base commit this run judged is always
+          # reported. It is stated to be the tip only where the step above
+          # proved it (a pull request run, which refuses a moved main) or where
+          # the queue names it as the base the group merges onto. Any other
+          # event admits no content-bound approval.
+          args+=(--base-sha "${BASE_SHA}")
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request_target" ] || [ "${GITHUB_EVENT_NAME}" = "merge_group" ]; then
+            args+=(--content-base-is-tip)
+          fi
+          # Any value but empty or "false" pauses every content-bound approval.
+          if [ -n "${CONTENT_APPROVALS_PAUSED}" ] && [ "${CONTENT_APPROVALS_PAUSED}" != "false" ]; then
+            args+=(--content-approvals-paused)
           fi
           author="${PR_AUTHOR}"
           if [ "${GITHUB_EVENT_NAME}" = "merge_group" ]; then

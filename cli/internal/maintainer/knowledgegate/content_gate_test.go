@@ -503,11 +503,11 @@ func TestDerivedFileMustEqualRegeneration(t *testing.T) {
 	t.Parallel()
 	ol := DefaultLayout().Onboarding
 	for label, rel := range map[string]string{
-		"crd targets table":       ol.DocsDir + "/" + docstables.CRDTargetsPath,
-		"custom resources table":  ol.DocsDir + "/" + docstables.CustomResourcesPath,
-		"support inventory (md)":  inventoryMD,
+		"crd targets table":        ol.DocsDir + "/" + docstables.CRDTargetsPath,
+		"custom resources table":   ol.DocsDir + "/" + docstables.CustomResourcesPath,
+		"support inventory (md)":   inventoryMD,
 		"support inventory (json)": inventoryJSON,
-		"corpus attestation":      cncfAttestPath,
+		"corpus attestation":       cncfAttestPath,
 	} {
 		f, _, _ := newContentFixture(t)
 		path := filepath.Join(f.head.Root, filepath.FromSlash(rel))
