@@ -168,6 +168,7 @@ const (
 	RuleIdenticalCopy          = "identical-copy"
 	RuleGroupKinds             = "group-kinds"
 	RuleKindsOnlyRow           = "kinds-only-row"
+	RuleOwnerAdmittedGroup     = "owner-admitted-group"
 	RuleTagPrefix              = "tag-prefix"
 	RuleMinFrom                = "min-from"
 	RuleCollapseDirectory      = "collapse-directory"
@@ -222,6 +223,11 @@ type Report struct {
 	Groups                []GroupFact  `json:"groups"`
 	CRDCount              int          `json:"crdCount"`
 	FactsDigest           string       `json:"factsDigest"`
+	// ReservedRecords are the ownership records proposed for the groups the
+	// owner rule admitted (subgroups of x-k8s.io of a kubernetes or
+	// kubernetes-sigs repository); they go into the table's reserved list with
+	// the row. Present only then; not part of FactsDigest.
+	ReservedRecords []ReservedRecord `json:"reservedRecords,omitempty"`
 	// NonInstallCopies are the definition files outside the pinned
 	// installPaths at any window tag, one entry per distinct (path, groups,
 	// unreadable) with the window tags it appears in; sorted. Present only
@@ -662,6 +668,10 @@ func build(in Input, catalog, component, fact, ownerRepo, prefix string, prefixe
 	}
 	for _, g := range gfacts {
 		add(Decision{Rule: RuleGroupKinds, Subject: g.Name, Detail: strings.Join(g.Kinds, ",")})
+		if rec, ok := reservedRecordFor(g.Name, in.Slug, ownerRepo); ok {
+			rep.ReservedRecords = append(rep.ReservedRecords, rec)
+			add(Decision{Rule: RuleOwnerAdmittedGroup, Subject: g.Name, Detail: "subgroup of x-k8s.io admitted by the owner rule: the repository " + ownerRepo + " is the operator's claim; the ownership record in reservedRecords must be added to the custom-resource table with this row and is reviewed with the batch; a carrier of another project's group is not told apart from the owner while that owner is unlisted, so review must confirm that " + ownerRepo + " defines this group"})
+		}
 		if o, a := idx.Owner(g.Name); a == customresources.Ambiguous || (a == customresources.Owned && o != in.Slug) {
 			add(Decision{Rule: RuleKindsOnlyRow, Subject: g.Name, Detail: "the group is listed by other projects kind by kind; the row lists only the kinds read here and is a proposal, never merged by the generator"})
 		}

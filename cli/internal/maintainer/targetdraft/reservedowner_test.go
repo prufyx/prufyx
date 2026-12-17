@@ -84,7 +84,17 @@ func TestReservedStopAgainstShippedRecords(t *testing.T) {
 		if !reservedStop(r.Name, r.Owner, repo+"x") || !reservedStop(r.Name, r.Owner, "fork/"+repo) {
 			t.Errorf("%s: other repository not stopped", r.Name)
 		}
-		if !reservedStop("x."+r.Name, r.Owner, repo) {
+		// A subgroup of a record is stopped, except where the owner rule
+		// admits it (a kubernetes or kubernetes-sigs repository).
+		sub := "x." + r.Name
+		if xk8sSubgroupOwner(sub, repo) {
+			if reservedStop(sub, r.Owner, repo) {
+				t.Errorf("%s: owner-rule subgroup stopped", r.Name)
+			}
+			if rec, ok := reservedRecordFor(sub, r.Owner, repo); !ok || rec.Name != sub || rec.Owner != r.Owner || rec.Repository != "https://github.com/"+repo {
+				t.Errorf("%s: owner-rule subgroup got record %+v ok=%v", r.Name, rec, ok)
+			}
+		} else if !reservedStop(sub, r.Owner, repo) {
 			t.Errorf("%s: subgroup of a record not stopped", r.Name)
 		}
 	}
@@ -153,7 +163,7 @@ func TestClassifyReservedGroupReadSite(t *testing.T) {
 		"other repository": {roSlug, "fork/kueue", roGroup},
 		"case variant":     {roSlug, "Kubernetes-sigs/kueue", roGroup},
 		"dot git":          {roSlug, roRepo + ".git", roGroup},
-		"other group":      {roSlug, roRepo, "other.x-k8s.io"},
+		"other group":      {roSlug, "some-org/kueue", "other.x-k8s.io"},
 		"unrecorded group": {"some-project", "some-org/some-project", "unrecorded.storage.k8s.io"},
 		"kubernetes.io":    {roSlug, roRepo, "x.kubernetes.io"},
 		"k8s.io":           {roSlug, roRepo, "policy.networking.k8s.io"},
@@ -179,6 +189,25 @@ func TestClassifyReservedGroupFilteredSite(t *testing.T) {
 	}
 	if !roHas(roStops(roSlug, roRepo, roGroup, true), StopFilterHidesOwned) {
 		t.Fatal("recorded owner hiding its own group behind a filter must stop")
+	}
+}
+
+// Filtered site for a kubernetes-sigs target: an unlisted x-k8s.io subgroup is
+// admitted by the owner rule, so a filtered file defining it has no known
+// other owner and stops; a recorded group of another project stays a copy.
+func TestClassifyOwnerRuleFilteredSite(t *testing.T) {
+	if !roHas(roStops("thing", "kubernetes-sigs/thing", "unlisted-thing.x-k8s.io", true), StopFilterHidesUnowned) {
+		t.Fatal("unlisted subgroup of a kubernetes-sigs target hidden behind a filter must stop")
+	}
+	if !roHas(roStops("thing", "kubernetes/thing", "unlisted-thing.x-k8s.io", true), StopFilterHidesUnowned) {
+		t.Fatal("unlisted subgroup of a kubernetes target hidden behind a filter must stop")
+	}
+	if s := roStops("thing", "kubernetes-sigs/thing", roGroup, true); len(s) != 0 {
+		t.Fatalf("recorded group of another project changed: %+v", s)
+	}
+	// control: the same file under a non-owner repository is a reserved copy
+	if s := roStops("thing", "some-org/thing", "unlisted-thing.x-k8s.io", true); len(s) != 0 {
+		t.Fatalf("non-owner reserved copy changed: %+v", s)
 	}
 }
 
