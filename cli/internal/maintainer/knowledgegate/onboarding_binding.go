@@ -135,6 +135,21 @@ func SignedOnboardingV2Bytes(r OnboardingRecordV2) ([]byte, error) {
 	return append([]byte(OnboardingSchemaV2+"\x00"), raw...), nil
 }
 
+// historyBatchCount counts the entries of a git listing of the onboarding
+// directory that are batch files. The revocation directory is the one
+// subdirectory the directory may hold and is no batch (content_gate.go); every
+// other name counts, so a listing the file reader did not read as a file
+// makes the counts differ and the history incomplete.
+func historyBatchCount(listing []byte) int {
+	n := 0
+	for _, entry := range strings.Fields(string(listing)) {
+		if entry != ContentRevokedDir {
+			n++
+		}
+	}
+	return n
+}
+
 func signedOnboardingEnvelopeBytes(e OnboardingEnvelope) ([]byte, error) {
 	if e.content != nil {
 		return SignedContentBytes(e.content.env.Record)
@@ -564,14 +579,7 @@ func checkBotAdmission(ctx context.Context, e OnboardingEnvelope, keys ApprovalK
 	if err != nil && len(baseFiles) != 0 {
 		return errors.New("cannot authenticate BASE history")
 	}
-	listed := 0
-	for _, entry := range strings.Fields(string(history)) {
-		// The revocation directory holds no batch (content_gate.go).
-		if entry != ContentRevokedDir {
-			listed++
-		}
-	}
-	if listed != len(baseFiles) {
+	if historyBatchCount(history) != len(baseFiles) {
 		return errors.New("BASE history incomplete")
 	}
 	hash, err := domainDigest(OnboardingSchemaV2+"/history\x00", baseFiles)

@@ -14,6 +14,42 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/maintainer/docstables"
 )
 
+// The bot-v2 history count (onboarding_binding.go): the revocation directory
+// is not a batch; any other entry the file reader did not read as a file is,
+// so the counts differ and the history is incomplete (fail closed).
+func TestHistoryBatchCountSkipsOnlyRevokedDir(t *testing.T) {
+	t.Parallel()
+	for label, c := range map[string]struct {
+		listing string
+		want    int
+	}{
+		"batches only":         {"ob-20261001-1.json\nob-20261002-1.json\n", 2},
+		"batches and revoked":  {"ob-20261001-1.json\nrevoked\n", 1},
+		"content file":         {"cb-" + strings.Repeat("a", 64) + ".json\nrevoked\n", 1},
+		"revoked lookalike":    {"revoked.json\nrevoked\n", 1},
+		"revoked as a name":    {"revoked\nrevoked2\n", 1},
+		"empty":                {"", 0},
+		"only the revoked dir": {"revoked\n", 0},
+	} {
+		if got := historyBatchCount([]byte(c.listing)); got != c.want {
+			t.Errorf("%s: counted %d, want %d", label, got, c.want)
+		}
+	}
+	// The file reader skips the revocation directory and reads a plain file of
+	// that name: the counts then differ, which refuses.
+	f, item, _ := newContentFixture(t)
+	dir := filepath.Join(f.base.Root, filepath.FromSlash(DefaultLayout().Onboarding.Dir))
+	files, err := onboardingDirFiles(f.base, DefaultLayout().Onboarding.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, ContentRevokedDir, strings.TrimPrefix(item.ChangeDigest, "sha256:")+".revoked"), []byte("revoked\n"))
+	with, err := onboardingDirFiles(f.base, DefaultLayout().Onboarding.Dir)
+	if err != nil || len(with) != len(files) {
+		t.Fatalf("the revocation directory was read as batch files: %d vs %d (%v)", len(with), len(files), err)
+	}
+}
+
 func revokedPath(digest string) string {
 	return DefaultLayout().Onboarding.Dir + "/" + ContentRevokedDir + "/" + strings.TrimPrefix(digest, "sha256:") + ".revoked"
 }
