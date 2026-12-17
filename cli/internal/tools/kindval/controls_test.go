@@ -182,7 +182,7 @@ func TestValidateKeepsControlsReviewed(t *testing.T) {
 func TestClaimsCommandWritesControls(t *testing.T) {
 	dir := t.TempDir()
 	crd := filepath.Join(dir, "crd.json")
-	data, _ := json.Marshal(gadgetClaims(true))
+	data, _ := json.Marshal(pinnedGadgetClaims(true))
 	if err := os.WriteFile(crd, data, 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -93,6 +93,9 @@ const (
 	ReasonServerNoAnswer      = "server-no-answer"
 	ReasonScanNoReport        = "scan-no-report"
 	ReasonInstallFailed       = "install-failed"
+	// ReasonManifestPinMismatch: a fetched manifest file has no pin, differs
+	// from its pin, or differs between two fetches of the run.
+	ReasonManifestPinMismatch = "manifest-pin-mismatch"
 	ReasonInstallRejected     = "install-rejected"
 	ReasonCRDMissing          = "crd-missing"
 	ReasonVersionNotDeclared  = "version-not-declared"
@@ -171,7 +174,7 @@ const (
 var Reasons = []string{
 	ReasonNotEvaluated, ReasonNoSnapshot, ReasonNoRun, ReasonNoCorpusCase, ReasonNotProbed,
 	ReasonReleaseUnavailable, ReasonReleaseNotInstalled, ReasonServerNoAnswer, ReasonScanNoReport,
-	ReasonInstallFailed, ReasonInstallRejected, ReasonCRDMissing, ReasonVersionNotDeclared, ReasonImageDigestMismatch,
+	ReasonInstallFailed, ReasonManifestPinMismatch, ReasonInstallRejected, ReasonCRDMissing, ReasonVersionNotDeclared, ReasonImageDigestMismatch,
 	ReasonDisagreement, ReasonCanaryFailed, ReasonControlsAbsent,
 	ReasonSchemaPermissive, ReasonPathNotInFrom, ReasonValueMissing, ReasonObjectNotBuildable,
 	ReasonFromRejected, ReasonOtherRejection,
@@ -409,6 +412,37 @@ type CRDRelease struct {
 	Files  []string `json:"files"`
 }
 
+// UnmarshalJSON reads a release object strictly: the members are exactly tag,
+// commit and files in exact case (encoding/json would match any case and keep
+// the last of two spellings), none is written twice, and no other member is
+// allowed.
+func (r *CRDRelease) UnmarshalJSON(data []byte) error {
+	if string(bytes.TrimSpace(data)) == "null" {
+		return nil
+	}
+	if err := rejectRepeatedMembers(data); err != nil {
+		return fmt.Errorf("release: %v", err)
+	}
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(data, &members); err != nil {
+		return err
+	}
+	for name := range members {
+		if name != "tag" && name != "commit" && name != "files" {
+			return fmt.Errorf("release: member %q is not tag, commit or files (exact case)", name)
+		}
+	}
+	type plain CRDRelease
+	var p plain
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&p); err != nil {
+		return err
+	}
+	*r = CRDRelease(p)
+	return nil
+}
+
 // CRDDef is one definition as the cluster holds it: the versions with
 // their served and storage flags.
 type CRDDef struct {
@@ -506,6 +540,12 @@ type CRDRun struct {
 	// Fields: one entry per crd-field claim, decided within the run of its
 	// pair.
 	Fields []CRDFieldResult `json:"fields,omitempty"`
+	// Manifests lists every manifest file the run fetched and found equal to
+	// its pin: tag, commit, path and digest, in tag then path order. Only the
+	// files pinned by the claims' own evidence are here; the files of the
+	// reviewed controls are in ControlManifests (a file both pin is in both).
+	Manifests        []ManifestRecord `json:"manifests,omitempty"`
+	ControlManifests []ManifestRecord `json:"controlManifests,omitempty"`
 }
 
 // CRDFieldResult is what the cluster said about one crd-field claim: the
@@ -539,6 +579,9 @@ type CRDFieldResult struct {
 	ToSchema string `json:"toSchema,omitempty"`
 	Pattern  string `json:"pattern,omitempty"`
 	Error    string `json:"error,omitempty"`
+	// Reason is set next to Error when it is not install-failed
+	// (manifest-pin-mismatch).
+	Reason string `json:"reason,omitempty"`
 	// InstallError is set, next to Error, when the install was rejected.
 	InstallError *InstallError `json:"install_error,omitempty"`
 }
@@ -555,6 +598,8 @@ type CRDReleaseResult struct {
 	State       CRDReleaseState `json:"state"`
 	Unavailable string          `json:"unavailable,omitempty"`
 	Error       string          `json:"error,omitempty"`
+	// Reason: see CRDPairResult.
+	Reason string `json:"reason,omitempty"`
 }
 
 // CRDPairResult is what the cluster said about one pair of releases.
@@ -567,6 +612,9 @@ type CRDPairResult struct {
 	To      CRDReleaseState `json:"to"`
 	InPlace InPlaceUpgrade  `json:"inPlaceUpgrade"`
 	Error   string          `json:"error,omitempty"`
+	// Reason is set next to Error when the error has a reason other than
+	// install-failed (manifest-pin-mismatch).
+	Reason string `json:"reason,omitempty"`
 }
 
 // CRDReleaseState is the cluster's view after one release's CRDs were
@@ -638,6 +686,14 @@ type Results struct {
 	Diffs    []LineDiff      `json:"diffs"`
 	Findings []Finding       `json:"findings"`
 	Totals   Totals          `json:"totals"`
+	// Manifests lists every manifest file pinned by the claims' own evidence
+	// that the custom-resource runs fetched and found equal to its pin: tag,
+	// commit, path and digest, one entry per (tag, path), in tag then path
+	// order. Absent when no run fetched one. ControlManifests lists the same
+	// for the files pinned by the reviewed controls (a file both pin is in
+	// both lists); absent without controls.
+	Manifests        []ManifestRecord `json:"manifests,omitempty"`
+	ControlManifests []ManifestRecord `json:"controlManifests,omitempty"`
 }
 
 // ControlResult is one control claim with its outcome; OK when the outcome

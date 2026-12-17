@@ -33,10 +33,10 @@ func newFieldRuns(pair CRDPair) []*fieldRun {
 }
 
 // failFields records an install failure on every claim not yet decided.
-func failFields(runs []*fieldRun, msg string, ie *InstallError) {
+func failFields(runs []*fieldRun, msg, reason string, ie *InstallError) {
 	for _, f := range runs {
 		if f.res.Skip == "" && f.res.Error == "" {
-			f.res.Error = msg
+			f.res.Error, f.res.Reason = msg, reason
 			f.res.InstallError = ie
 		}
 	}
@@ -144,7 +144,7 @@ func (e *evaluator) crdField(c Claim, cr *ClaimResult) {
 	undetermined := func(reason, detail string) { cr.Reason, cr.Detail = reason, detail }
 	switch {
 	case f.Error != "":
-		cr.Outcome, cr.Reason, cr.Detail = OutcomeError, ReasonInstallFailed, f.Error
+		cr.Outcome, cr.Reason, cr.Detail = OutcomeError, reasonOr(f.Reason), f.Error
 		if f.InstallError != nil {
 			cr.Reason, cr.InstallError = ReasonInstallRejected, f.InstallError
 		}

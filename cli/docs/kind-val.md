@@ -16,7 +16,10 @@ synthetic project.
 
 The input is a list of claims; the output gives one outcome per claim. Both
 are JSON with a `schema` member and are decoded strictly: an unknown member
-is refused, so the shape only changes with the schema name. The `v1` shapes
+is refused, so the shape only changes with the schema name; the one exception
+is that `manifests` and `controlManifests` (see
+[Manifest pins](#manifest-pins)) are additive in every results schema: a
+reader treats a decided custom-resource claim without them as unverified. The `v1` shapes
 follow; `v2` adds verdicts, reason codes and control claims (see
 [Verdicts, reasons and controls](#verdicts-reasons-and-controls)); `v4` adds
 the add-on upgrade hop claims (see
@@ -72,11 +75,102 @@ was never published.
 | `crd-field` | `project`, `repo`, `from`, `to` (releases), `crd`, `group`, `version`, `kind`, `path`, `change`, optional `value` | An object that sets only `path` is accepted by the `from` schema and refused by the `to` schema for the reason `change` names, as the API server's strict field validation reports it. See [crd-field](#crd-field). |
 | `addon-rule` | free (`project`, `ruleId`, `from`, `to`, ...) | Not evaluated here: outcome `undetermined`. Reserved so a ledger can carry every claim through one file. |
 
-`evidence` is free-form JSON, passed through to the output. Releases of one
+`evidence` is free-form JSON, passed through to the output, except on the
+custom-resource kinds (`crd-version`, `crd-removal`, `crd-pair`, `crd-field`),
+where it must be the manifest pins (below). Releases of one
 project with the same `tag` must have the same `commit` and `files` across
 claims. Files are repository paths, fetched from
 `https://raw.githubusercontent.com/<owner>/<name>/<commit>/<path>`; only
-`kind: CustomResourceDefinition` documents are installed.
+`kind: CustomResourceDefinition` documents are installed. The examples above
+leave the pins out for brevity; a custom-resource claim without them is
+refused.
+
+### Manifest pins
+
+Every custom-resource claim pins the manifest files of the releases it names:
+
+```json
+"evidence": {"manifestPins": [
+  {"tag": "v2.0.0", "path": "config/crd/gadgets.yaml", "sha256": "sha256:<64 lowercase hex>"}
+]}
+```
+
+The pins are read strictly, from the bytes of the file, before any cluster
+exists (`kindval claims --crd` and `kindval crd` both do it):
+
+- `evidence` has the one member `manifestPins`, an array of objects with exactly
+  `tag`, `path` and `sha256`, all non-empty strings, `sha256` as
+  `sha256:` and 64 lowercase hex digits;
+- a member written twice anywhere in the file, or a claim, evidence or pin member
+  whose name is not in exact case, refuses the file (names are compared as
+  decoded, so an escaped spelling counts); the same holds for the members of a
+  release object (`from`, `to`, `release`): exactly `tag`, `commit` and `files`,
+  none repeated, none in another case;
+- a fetch path is a clean relative path of letters, digits and `.`, `_`, `/`,
+  `-` only (no `..`, `?`, `#` or `%`);
+- a claim has one pin for every file of every release it names: none missing,
+  none extra, none twice; a claim without pins refuses the whole file;
+- one `(tag, path)` has one digest across claims, whatever the project or
+  repository (pins and manifests carry no repository, so two projects with one
+  tag and path must share a digest and a commit or the run is refused); at most
+  400 distinct pins.
+
+The reviewed controls (`controls.json`) pin their own files in its top-level
+`manifestPins`, with the same rules; a claims file does not carry them.
+
+At run time (`kindval crd`) every fetched file is digested over the very bytes
+the definitions are then read from, in the same process (the manifest applied to
+the cluster is those definitions, re-encoded). A file with no pin, a digest that
+differs from its pin, or the same `(tag, path)` fetched twice with another
+digest or commit is an error with the reason `manifest-pin-mismatch`: the release
+is not installed, nothing of it is read, and the claims that depend on it are
+`error`. The run records each file it fetched and found equal to its pin (not
+necessarily applied: a later file of the release may have failed) in its crd
+run file, and `evaluate` writes them to the results (one entry per `(tag,
+path)`; a run file whose list is malformed, or two run files that disagree on a
+file, refuses the evaluation). The files pinned by the claims' own evidence go
+in `manifests`, so a reader can compare that list with exactly those pins; the
+files of the reviewed controls (a run of a `--v2` or `--schema v4` claims file)
+go in `controlManifests`, and a file both pin is in both lists.
+
+`evaluate` binds the run files to the pins, offline, from the bytes of the
+claims file: a listed manifest that is not equal to the pin of its list is
+refused, and a release state whose files, or whose claim's files, are not all
+in the lists with the digest the state reports is an `error` with the reason
+`manifest-pin-mismatch`. A run file of an older tool or of an earlier run,
+which lists no manifests, therefore decides nothing. `scripts/kind-val.sh`
+needs a fresh `--out`: it refuses a non-empty `runs` or `corpus` directory.
+With custom-resource claims it passes `--require-manifests`, with which
+`evaluate` writes the results and exits 3 when no manifest is listed; every
+other failure exits 1. Exit 3 means only that the results were written and the
+list of the claims' own manifests is empty. It is not a signal of one cause:
+a run whose fetches all failed, a `--crd-line` that names no line of the image
+list, a run in which every own file was fetched and differs from its pin (a
+wrong pin or changed upstream), and a run in which every pair was voided by the
+binding above all end in 3. A reader decides from the results (the reason of
+each claim), never from the exit code alone. A pin run that fails on a fetch
+lists no file of the project: its results differ from the pins and a reader
+treats them as a mismatch, not as absent. When the script has no `--kindval`
+and no `kindval` executable beside it, it compiles the tool once into a
+private temporary directory (mode 0700, removed when the run ends) and runs that
+file, so the exit code of the tool, 3 included, reaches the caller. It refuses
+an `--out` that already holds a `.kindval` or a link of that name.
+
+The binding follows the claims, not the run file. A pair or a release that has
+no error must report files; an entry whose id is not built from its project and
+releases is refused; a fields entry decides only through its pair, of the same
+run file, for the pair its claim names; and a listed manifest must be at the
+commit its claim names: a manifest at the commit of the claims' own claims, a
+control manifest at the commit of the reviewed control claims. A fields entry
+whose pair has an error of its own (a failed fetch or install) keeps its own
+error or skip; one that carries answers is refused. Entry ids are checked
+against the pairs and releases the claims build, and one file at two commits in
+the claims is refused before the cluster run.
+
+What this is not: it does not show that a pinned digest is the right file of the
+upstream project, only that the run used exactly the pinned bytes; and the
+results are a statement of the tool that wrote them, not proof for a reader who
+does not trust it. A run limited with `--pair` lists only the files it fetched.
 
 `kindval claims --lines ...` derives the `k8s-served-api` and `k8s-removal`
 claims from the removal table built into the binary
@@ -101,7 +195,9 @@ accepts is refused by the `to` release's schema, for one reason:
              "to":   {"tag": "v3.0.0", "commit": "<40 hex>", "files": ["config/crd/gadgets.yaml"]},
              "crd": "gadgets.example.io", "group": "example.io", "version": "v1", "kind": "Gadget",
              "path": "spec.size", "change": "field-type-changed", "value": "large"},
- "evidence": {}}
+ "evidence": {"manifestPins": [
+   {"tag": "v2.0.0", "path": "config/crd/gadgets.yaml", "sha256": "sha256:<64 lowercase hex>"},
+   {"tag": "v3.0.0", "path": "config/crd/gadgets.yaml", "sha256": "sha256:<64 lowercase hex>"}]}}
 ```
 
 `path` is dot-separated property names (an array is crossed through its
@@ -223,9 +319,16 @@ Limits:
               "prufyxCommit": "<40 hex>", "nodeImageDigest": "sha256:...", "logDigest": "sha256:...", "evidence": {}}],
   "diffs": [{"from": "1.36", "to": "1.37", "removed": [], "added": [], "unknownRemovals": []}],
   "findings": [{"severity": "HIGH", "id": "...", "message": "..."}],
-  "totals": {"claims": 0, "confirmed": 0, "refuted": 0, "undetermined": 0, "error": 0, "high": 0, "medium": 0, "info": 0}
+  "totals": {"claims": 0, "confirmed": 0, "refuted": 0, "undetermined": 0, "error": 0, "high": 0, "medium": 0, "info": 0},
+  "manifests": [{"tag": "v2.0.0", "commit": "<40 hex>", "path": "config/crd/gadgets.yaml", "sha256": "sha256:<64 hex>"}]
 }
 ```
+
+`manifests` (present when a custom-resource run fetched a file, in every
+results schema) lists each manifest file the run fetched and checked against
+its pin: one entry per `(tag, path)`, ordered by `tag` then `path`, with the
+commit it was fetched at and the sha256 of the fetched bytes. See
+[Manifest pins](#manifest-pins).
 
 Outcomes: `confirmed` (the API server agrees), `refuted` (it disagrees),
 `undetermined` (no cluster or run covers the claim, or the kind is not
@@ -255,8 +358,9 @@ no longer defines.
 ## Verdicts, reasons and controls
 
 A claims file of schema `prufyx.io/kind-val-claims/v2` asks for results of
-schema `prufyx.io/kind-val-results/v2`. A `v1` claims file gives exactly the
-`v1` results described above, byte for byte; `evaluate` reads both.
+schema `prufyx.io/kind-val-results/v2`. A `v1` claims file gives the `v1`
+results described above, with the additive `manifests` member of a run with
+custom-resource claims and nothing else new; `evaluate` reads both.
 `kind-val.sh` writes `v1` claims (and so `v1` results, exactly as before)
 unless it is given `--v2`; `kindval claims` writes `v1` unless it is given
 `--schema v2` or `--schema v4`.
@@ -302,6 +406,7 @@ entry.
 | `server-no-answer` | error | A kubectl call got no answer from the API server. |
 | `scan-no-report` | error | `prufyx scan` gave no report. |
 | `install-failed` | error | A fetch, apply, wait or cleanup of a release failed (including an apply that did not reach a healthy API server). |
+| `manifest-pin-mismatch` | error | A fetched manifest file has no pin, its sha256 differs from its pin, or the same file (tag and path) came back with another digest or commit within the run. The release is not installed and nothing of it is read. See [Manifest pins](#manifest-pins). |
 | `install-rejected` | error | The API server refused the server-side apply of a release's definitions (a deterministic answer, not a transient failure). The result carries `install_error`: `{"phase":"apply","exit":1,"lines":[the first stderr lines, at most 50],"crds":[definitions the lines name]}`. For an unknown-field rejection (`field not declared in schema`, `unknown field`) it also carries `apply_ladder`: server dry runs (`kubectl create --dry-run=server`, since a client-side apply of a large definition fails on the annotation size) of the same manifests with `--validate=strict` then `--validate=warn`, each `{"method","exit","accepted","lines","dropped"}` (`dropped` are the unknown field paths; `accepted` ignores AlreadyExists). The ladder installs nothing and never changes the verdict. |
 | `crd-missing` | refuted | The cluster holds no such definition after the install. |
 | `version-not-declared` | refuted | The definition does not declare the version. |

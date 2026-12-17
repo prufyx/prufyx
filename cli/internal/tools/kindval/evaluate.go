@@ -866,7 +866,7 @@ func (e *evaluator) pairFor(project, fromTag, toTag string, cr *ClaimResult) (CR
 	}
 	cr.NodeImageDigest = imageDigest(e.pairImage[id])
 	if pr.Error != "" || pr.From.Error != "" || pr.To.Error != "" {
-		cr.Outcome, cr.Reason = OutcomeError, ReasonInstallFailed
+		cr.Outcome, cr.Reason = OutcomeError, reasonOr(pr.Reason)
 		cr.Detail = strings.TrimSpace(pr.Error + " " + pr.From.Error + " " + pr.To.Error)
 		if pr.Error == "" {
 			cr.rejected(firstInstallError(pr.From, pr.To))
@@ -907,7 +907,7 @@ func (e *evaluator) releaseStateFor(project, tag string, cr *ClaimResult) (CRDRe
 			failed, failedReason, failedErr = state.Error, ReasonInstallFailed, state.InstallError
 		case len(state.Files) == 0:
 			// The pair stopped before this release was installed.
-			failed, failedReason, failedErr = strings.TrimSpace(pr.Error+" "+pr.From.Error), ReasonInstallFailed, nil
+			failed, failedReason, failedErr = strings.TrimSpace(pr.Error+" "+pr.From.Error), reasonOr(pr.Reason), nil
 			if pr.Error == "" {
 				failedErr = pr.From.InstallError
 			}
@@ -931,7 +931,7 @@ func (e *evaluator) releaseStateFor(project, tag string, cr *ClaimResult) (CRDRe
 		case r.Unavailable != "":
 			cr.Detail, cr.Reason = fmt.Sprintf("release %s %s cannot be installed from the claim's evidence: %s", project, tag, r.Unavailable), ReasonReleaseUnavailable
 		case r.Error != "" || r.State.Error != "":
-			cr.Outcome, cr.Reason = OutcomeError, ReasonInstallFailed
+			cr.Outcome, cr.Reason = OutcomeError, reasonOr(r.Reason)
 			cr.Detail = strings.TrimSpace(r.Error + " " + r.State.Error)
 			if r.Error == "" {
 				cr.rejected(r.State.InstallError)

@@ -187,10 +187,10 @@ func lineSubject(raw json.RawMessage) (string, error) {
 
 // releaseSubject reads a crd-removal or crd-pair from/to member.
 func releaseSubject(raw json.RawMessage) (CRDRelease, error) {
+	// CRDRelease.UnmarshalJSON holds the members to exact case and refuses a
+	// repeated or unknown one; Unmarshal refuses data after the object.
 	var r CRDRelease
-	dec := json.NewDecoder(strings.NewReader(string(raw)))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&r); err != nil {
+	if err := json.Unmarshal(raw, &r); err != nil {
 		return r, fmt.Errorf("not a release: %v", err)
 	}
 	return r, r.validate()
@@ -199,6 +199,11 @@ func releaseSubject(raw json.RawMessage) (CRDRelease, error) {
 func (r CRDRelease) validate() error {
 	if r.Tag == "" || len(r.Commit) != 40 || strings.Trim(r.Commit, "0123456789abcdef") != "" || len(r.Files) == 0 {
 		return fmt.Errorf("release %q needs a tag, a full lowercase hex commit and files", r.Tag)
+	}
+	for _, f := range r.Files {
+		if !plainRepoPath(f) {
+			return fmt.Errorf("release %q: file %q is not a plain repository path", r.Tag, f)
+		}
 	}
 	return nil
 }
@@ -212,6 +217,8 @@ type CRDPair struct {
 	Repo    string
 	From    CRDRelease
 	To      CRDRelease
+	// Pins is the run's manifest ledger; none refuses every fetched file.
+	Pins *manifestLedger
 	// Fields are the crd-field claims decided on this pair.
 	Fields []Claim
 }
@@ -319,6 +326,13 @@ func (c Claims) validate(withControls bool) error {
 		case KindAddonRule:
 		default:
 			err = fmt.Errorf("unknown kind %q", cl.Kind)
+		}
+		if err == nil && isCRDKind(cl.Kind) {
+			// The repository is a label of the fetch: hold it to a plain
+			// form at load, so a bad one is no fetch error later.
+			if !plainRepo(s.Repo) {
+				err = fmt.Errorf("repo %q is not github.com/<owner>/<name> of letters, digits and . _ -", s.Repo)
+			}
 		}
 		if err != nil {
 			return fmt.Errorf("claim %s (%s): %v", cl.ID, cl.Kind, err)
@@ -433,6 +447,8 @@ type CRDSingle struct {
 	Project string
 	Repo    string
 	Release CRDRelease
+	// Pins: see CRDPair.
+	Pins *manifestLedger
 }
 
 func singleID(project, tag string) string { return project + "." + tag }
