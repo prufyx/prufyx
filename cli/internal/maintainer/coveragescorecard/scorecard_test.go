@@ -27,6 +27,21 @@ func pairs(status string, families ...string) []coveragereport.Pair {
 	return out
 }
 
+// linePairs returns the pairs a window of n lines carries: the first n-1 of
+// pairs(status, families...). A window of one line carries none, and so does
+// a window of zero lines; a window of more than five lines gives five.
+func linePairs(n int, status string, families ...string) []coveragereport.Pair {
+	all := pairs(status, families...)
+	k := n - 1
+	if k < 0 {
+		k = 0
+	}
+	if k > len(all) {
+		k = len(all)
+	}
+	return all[:k]
+}
+
 func project(slug string, window []string, ps []coveragereport.Pair) coveragereport.Project {
 	return coveragereport.Project{Project: slug, Window: window, Pairs: ps}
 }
@@ -68,18 +83,42 @@ func TestC1(t *testing.T) {
 		{"date missing", "", sixLines, nil, No, ReasonSnapshotDateMissing},
 		{"date not a date", "yesterday", sixLines, nil, No, ReasonSnapshotDateMissing},
 		{"after as-of", "2026-12-13", sixLines, nil, No, ReasonSnapshotAfterAsOf},
-		{"short window", "2026-12-05", sixLines[:4], nil, No, ReasonLinesBelowWindow},
+		{"four lines pass", "2026-12-05", sixLines[:4], nil, Yes, ReasonSnapshotFreshComplete},
+		{"five lines", "2026-12-05", sixLines[:5], nil, Yes, ReasonSnapshotFreshComplete},
+		{"two lines pass", "2026-12-05", sixLines[:2], nil, Yes, ReasonSnapshotFreshComplete},
+		{"one line", "2026-12-05", sixLines[:1], nil, No, ReasonLinesBelowWindow},
+		{"a stale list of five lines", "2026-11-27", sixLines[:5], nil, No, ReasonSnapshotStale},
 		{"project date wins", "2026-10-31", sixLines, map[string]string{"toy": "2026-12-10"}, Yes, ReasonSnapshotFreshComplete},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			in := Input{Report: report(c.captured, project("toy", c.window, pairs("G"))), AsOf: asOf, Snapshot: c.snapshot}
+			in := Input{Report: report(c.captured, project("toy", c.window, linePairs(len(c.window), "G"))), AsOf: asOf, Snapshot: c.snapshot}
 			got := one(t, in, "toy").Checks[0]
 			if got.State != c.want || got.Reason != c.reason || got.Input == "" {
 				t.Fatalf("C1 = %+v, want %s %s", got, c.want, c.reason)
 			}
 		})
 	}
+	t.Run("one line names the minimum, not the window", func(t *testing.T) {
+		in := Input{Report: report("2026-12-05", project("toy", sixLines[:1], nil)), AsOf: asOf}
+		got := one(t, in, "toy").Checks[0]
+		if got.State != No || got.Reason != ReasonLinesBelowWindow {
+			t.Fatalf("C1 = %+v, want no %s", got, ReasonLinesBelowWindow)
+		}
+		if want := "capturedOn=2026-12-05,asOf=2026-12-12,lines=1,ageDays=7,maxAgeDays=14,minLines=2"; got.Input != want {
+			t.Fatalf("C1 input = %q, want %q", got.Input, want)
+		}
+	})
+	t.Run("a short list that passes names its lines", func(t *testing.T) {
+		in := Input{Report: report("2026-12-05", project("toy", sixLines[:5], linePairs(5, "G"))), AsOf: asOf}
+		got := one(t, in, "toy").Checks[0]
+		if got.State != Yes {
+			t.Fatalf("C1 = %+v, want yes", got)
+		}
+		if want := "capturedOn=2026-12-05,asOf=2026-12-12,lines=5,ageDays=7,maxAgeDays=14"; got.Input != want {
+			t.Fatalf("C1 input = %q, want %q", got.Input, want)
+		}
+	})
 	t.Run("malformed date never reaches the TSV", func(t *testing.T) {
 		for _, bad := range []string{"2026-12-05\tyes", "2026-12-05\nx\ty", "a;b(c)"} {
 			in := Input{Report: report(bad, project("toy", sixLines, pairs("G"))), AsOf: asOf}
@@ -286,6 +325,29 @@ func TestLevelBoundary(t *testing.T) {
 	}
 }
 
+func TestShortListLevels(t *testing.T) {
+	cases := []struct {
+		name   string
+		window []string
+		pairs  []coveragereport.Pair
+		policy bool
+		want   int
+	}{
+		{"five decided lines", sixLines[:5], linePairs(5, "A", crd), true, 2},
+		{"five undecided lines", sixLines[:5], linePairs(5, "G"), true, 1},
+		{"two decided lines", sixLines[:2], linePairs(2, "A", crd), true, 2},
+		{"one line", sixLines[:1], nil, false, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			in := Input{Report: report("2026-12-05", project("toy", c.window, c.pairs)), AsOf: asOf, PathPolicy: map[string]bool{"toy": c.policy}}
+			if got := one(t, in, "toy").Level; got != c.want {
+				t.Fatalf("level = %d, want %d", got, c.want)
+			}
+		})
+	}
+}
+
 func TestNotComputedChecksNeverYes(t *testing.T) {
 	toy := project("toy", sixLines, pairs("A", crd))
 	in := Input{Report: report("2026-12-05", toy), AsOf: asOf, PathPolicy: map[string]bool{"toy": true}}
@@ -348,6 +410,18 @@ func TestRenderShape(t *testing.T) {
 	}
 	if want := "# summary: projects=3 L0=1 L1=2 L2=0"; lines[4] != want {
 		t.Fatalf("summary = %q, want %q", lines[4], want)
+	}
+}
+
+func TestSummaryCountsAShortList(t *testing.T) {
+	in := Input{Report: report("2026-12-05", project("alpha", sixLines, pairs("G")), project("beta", sixLines[:5], pairs("G")[:4])), Catalog: []string{"zeta"}, AsOf: asOf}
+	rows, err := Compute(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(Render(rows)), "\n"), "\n")
+	if want := "# summary: projects=3 L0=1 L1=2 L2=0"; lines[len(lines)-1] != want {
+		t.Fatalf("summary = %q, want %q", lines[len(lines)-1], want)
 	}
 }
 
