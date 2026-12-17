@@ -122,9 +122,11 @@ class Withdrawn(unittest.TestCase):
             self.rules([])
             self.refused("not recorded anywhere")
             self.rules([entry()])
+        self.rules([])  # the table route alone: the rule table must not answer for these table variants
         for reason in ("", "OTHER"):
             with patch.object(crd, "FLOOR_WITHDRAWN", (dict(crd.FLOOR_WITHDRAWN[0], reason=reason),)):
                 self.refused(reason)
+        self.rules([entry()])
         for versions in (("1.18.0", "1.20.0"), ("1.19.0", "1.20.1"), ("v1.19.0", "v1.20.0"), None):
             self.refused(versions, versions=versions)
         self.refused("extra removal", removed=(ITEM, OTHER))
