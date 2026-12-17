@@ -1157,7 +1157,8 @@ pinned bytes of the tag:
   sorted order that carried it at the first release that did. A path that
   still carries a definition at the later release is also compared by path:
   when it serves less of it than it did and no rule of the pair removes the
-  version, the pair is refused even if another file serves the version.
+  version, the pair is refused even if another file serves the version, and
+  also when the file ends up as a copy of the listed definition.
 
 Everything else is compared as in 2.19.0: a tree the proof cannot clear, a
 file that serves a version the listed definition does not serve, a changed
