@@ -320,7 +320,7 @@ func TestPlaceholderSentinelBesideAppVersion(t *testing.T) {
 		r.Put(c1, "keda/values.yaml", "a: 1\n")
 		_, err := New(tg).Extract(context.Background(), r, pair)
 		w, ok := extract.IsWithheld(err)
-		want := "keda at v9.1.0: keda/Chart.yaml declares version 0.0.0 with a placeholder statement, but appVersion 2.3.4 is neither the sentinel nor the release version; the tag names 9.1.0"
+		want := "keda at v9.1.0: keda/Chart.yaml declares version 0.0.0 with a placeholder statement, but appVersion \"2.3.4\" is neither the sentinel nor the release version; the tag names 9.1.0"
 		if !ok || w.Reason != want {
 			t.Fatalf("got %v, want %q", err, want)
 		}
@@ -334,7 +334,22 @@ func TestPlaceholderSentinelBesideAppVersion(t *testing.T) {
 		r.Put(c1, "keda/values.yaml", "a: 1\n")
 		_, err := New(tg).Extract(context.Background(), r, pair)
 		w, ok := extract.IsWithheld(err)
-		want := "keda at v9.1.0: keda/Chart.yaml declares version 0.0.0 with a placeholder statement, but appVersion 2 is neither the sentinel nor the release version; the tag names 9.1.0"
+		want := "keda at v9.1.0: keda/Chart.yaml declares version 0.0.0 with a placeholder statement, but appVersion \"2\" is neither the sentinel nor the release version; the tag names 9.1.0"
+		if !ok || w.Reason != want {
+			t.Fatalf("got %v, want %q", err, want)
+		}
+	})
+
+	t.Run("a long appVersion is quoted and cut at 40 bytes", func(t *testing.T) {
+		long := strings.Repeat("a", 60)
+		r := memchart.New()
+		r.Put(c0, "keda/Chart.yaml", "apiVersion: v2\nname: keda\nversion: 9.0.0\n")
+		r.Put(c0, "keda/values.yaml", "a: 1\n")
+		r.Put(c1, "keda/Chart.yaml", "apiVersion: v2\nname: keda\n"+cmComment+"\nversion: 0.0.0\nappVersion: "+long+"\n")
+		r.Put(c1, "keda/values.yaml", "a: 1\n")
+		_, err := New(tg).Extract(context.Background(), r, pair)
+		w, ok := extract.IsWithheld(err)
+		want := "keda at v9.1.0: keda/Chart.yaml declares version 0.0.0 with a placeholder statement, but appVersion \"" + strings.Repeat("a", 40) + "...\" is neither the sentinel nor the release version; the tag names 9.1.0"
 		if !ok || w.Reason != want {
 			t.Fatalf("got %v, want %q", err, want)
 		}
@@ -360,7 +375,7 @@ func TestPlaceholderSentinelBesideAppVersion(t *testing.T) {
 // real version. At an anchor it withholds the pair; at a later release of a
 // line it keeps that release from reading, so the rules stay anchor-only.
 func TestPlaceholderStaleReleaseVersionWithholds(t *testing.T) {
-	const staleComment = "# The chart version. It is updated on every release."
+	const staleComment = "# The chart version is set by the release tool at release time."
 	tg := target(t, "metallb")
 	repo, err := extract.ParseRepo(tg.Repo)
 	must(t, err)
@@ -392,6 +407,40 @@ func TestPlaceholderStaleReleaseVersionWithholds(t *testing.T) {
 	}
 }
 
+// A bare "updated on every release" or "set at release" names no build step
+// and no tool, so it is no statement: a real version outside the pair's two
+// lines (1.1.5, no release of it in either line) must not bind through it.
+func TestPlaceholderBareUpdatedOnReleaseIsNoStatement(t *testing.T) {
+	tg := target(t, "metallb")
+	repo, err := extract.ParseRepo(tg.Repo)
+	must(t, err)
+	x := New(tg)
+	pairs := x.Pairs(extract.ReleaseIndex{Repo: repo, Tags: []extract.Tag{
+		{Name: "v1.2.3", Commit: c0}, {Name: "v1.3.0", Commit: c1},
+	}})
+	if len(pairs) != 1 || pairs[0].FromTag != "v1.2.3" || pairs[0].ToTag != "v1.3.0" {
+		t.Fatalf("pairs %+v", pairs)
+	}
+	for _, statement := range []string{
+		"# The chart version. It is updated on every release.",
+		"# The chart version is set on every release.",
+	} {
+		t.Run(statement, func(t *testing.T) {
+			r := memchart.New()
+			r.Put(c0, tg.ChartPath+"/Chart.yaml", "apiVersion: v2\nname: metallb\nversion: 1.2.3\n")
+			r.Put(c0, tg.ChartPath+"/values.yaml", "a: 1\n")
+			r.Put(c1, tg.ChartPath+"/Chart.yaml", "apiVersion: v2\nname: metallb\n"+statement+"\nversion: 1.1.5\nappVersion: 1.1.5\n")
+			r.Put(c1, tg.ChartPath+"/values.yaml", "a: 1\n")
+			_, err := x.Extract(context.Background(), r, pairs[0])
+			w, ok := extract.IsWithheld(err)
+			want := "metallb at v1.3.0: charts/metallb/Chart.yaml declares version 1.1.5, the tag names 1.3.0"
+			if !ok || w.Reason != want {
+				t.Fatalf("got %v, want %q", err, want)
+			}
+		})
+	}
+}
+
 // A comment that names the version and the replacement but says that no
 // tool, nothing or nobody performs it matches a statement pattern; the
 // negation words before the verb refuse it.
@@ -404,6 +453,8 @@ func TestPlaceholderNegationBeforeVerbWithholds(t *testing.T) {
 		"# The version is a placeholder: no tool will replace it at build-time",
 		"# This version is never shipped: nothing will set it at release time",
 		"# The version is left alone: nobody will update it at build time",
+		"# The version is a placeholder: cannot replace it at build-time",
+		"# The version is a placeholder: we can't replace it at build-time",
 	} {
 		t.Run(statement, func(t *testing.T) {
 			r := memchart.New()
