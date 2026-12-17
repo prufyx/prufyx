@@ -1,0 +1,10 @@
+# git ls-remote --tags https://github.com/kubernetes/kube-state-metrics, captured 2026-12-15, strict X.Y.Z tags of the newest 8 release lines, first and last patch of each
+refs/tags/v2.14.0
+refs/tags/v2.15.0
+refs/tags/v2.16.0
+refs/tags/v2.17.0
+refs/tags/v2.18.0
+refs/tags/v2.19.0
+refs/tags/v2.19.1
+refs/tags/v2.20.0
+refs/tags/v2.21.0
