@@ -119,6 +119,15 @@ type Options struct {
 	// only by "gate verify --base-is-tip"; without it the gate admits no
 	// approval-bot signature and no bot ledger entry.
 	BotBaseIsTip bool
+	// ContentBaseIsTip is the same statement for content-bound approvals
+	// (content_gate.go); it is never signed and never implies BotBaseIsTip.
+	ContentBaseIsTip bool
+	// BaseSHA is the base commit the run judged (40 hex digits); a
+	// content-bound approval is admitted only with one, and the report
+	// carries it so the merge step can compare it with the tip it merges into.
+	BaseSHA string
+	// ContentApprovalsPaused refuses every content-bound approval.
+	ContentApprovalsPaused bool
 	// OnboardingGit is mandatory for new bot-v2 admission; its refs and API
 	// observations come from the trusted fetch boundary, never the candidate.
 	OnboardingGit       *OnboardingGitContext
@@ -207,8 +216,10 @@ type Report struct {
 	Checks     []Check     `json:"checks"`
 	Alarms     []string    `json:"alarms"`
 	// Mode is "enforce" or "shadow".
-	Mode          string      `json:"mode"`
-	Breakers      []Breaker   `json:"breakers"`
+	Mode string `json:"mode"`
+	// BaseSHA is the base commit the run judged, when one was given.
+	BaseSHA       string      `json:"baseSha,omitempty"`
+	Breakers     []Breaker   `json:"breakers"`
 	Daily         DailyReport `json:"daily"`
 	ChangedPaths  []string    `json:"changedPaths"`
 	ChainsChanged []string    `json:"chainsChanged"`
@@ -372,7 +383,7 @@ func newReport(cls *Classification, opts Options) *Report {
 		Mode: mode, Breakers: []Breaker{}, Schema: ReportSchema, Paused: cls.Paused, Totals: Totals{Tightening: t, Loosening: l},
 		Limits:  LimitReport{MaxLoosening: opts.MaxLoosening, Loosening: l, OK: l <= opts.MaxLoosening},
 		Changes: cls.Changes, Supersedes: supersedeReport(cls), Checks: []Check{}, Alarms: []string{}, ChangedPaths: []string{}, ChainsChanged: append([]string{}, cls.ChainsChanged...),
-		Author: opts.Author, Sender: opts.Sender, HeadSHA: opts.HeadSHA,
+		Author: opts.Author, Sender: opts.Sender, HeadSHA: opts.HeadSHA, BaseSHA: opts.BaseSHA,
 	}
 }
 

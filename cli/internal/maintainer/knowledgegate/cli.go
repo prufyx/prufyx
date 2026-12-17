@@ -270,7 +270,8 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 	var admission admissionFlags
 	var candidateID, source, author, sender, owner, bot, headSHA, commits, digest, keysDigest, rerun, now, report, summary string
 	var onboardingAdmission, admissionEvent, botPausedKinds string
-	var baseIsTip bool
+	var baseIsTip, contentBaseIsTip, contentPaused bool
+	var baseSHA string
 	var max, concurrency int
 	var citeTimeout time.Duration
 	var all, shadow, botPaused bool
@@ -287,6 +288,9 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 	f.BoolVar(&botPaused, "bot-signer-paused", false, "refuse every approval and onboarding batch signed with a bot-tier key")
 	f.StringVar(&botPausedKinds, "bot-signer-paused-kinds", "", "comma-separated bot kinds to pause (rule, lineAttestation, member, repinBaseline, pathPolicy, batch, gatePaths, onboarding, automation); empty pauses none, anything unreadable pauses all")
 	f.BoolVar(&baseIsTip, "base-is-tip", false, "state that the base is the tip of the branch the change merges into; without it no approval-bot signature is admitted")
+	f.BoolVar(&contentBaseIsTip, "content-base-is-tip", false, "state that the base is the tip of the branch the change merges into; without it no content-bound approval is admitted")
+	f.BoolVar(&contentPaused, "content-approvals-paused", false, "refuse every content-bound approval")
+	f.StringVar(&baseSHA, "base-sha", "", "the base commit the run judged (40 lower-case hex digits); a content-bound approval is admitted only with one, and the report carries it")
 	f.StringVar(&metricsFile, "metrics", "", "write the metrics JSON to this file")
 	f.StringVar(&alarmsFile, "alarms", "", "write the alarms JSON to this file")
 	f.StringVar(&alarmsMD, "alarms-markdown", "", "write the alarms as a Markdown list to this file")
@@ -335,6 +339,7 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 		return 2, errors.New("--now is required: the gate does not default to the host clock")
 	}
 	opts := Options{Layout: layout, Base: base, Head: head, CandidateID: candidateID, Author: author, Sender: sender, Owner: owner, BotLogin: bot, HeadSHA: headSHA, MaxLoosening: max, TrustRootDigest: digest, ApprovalKeysDigest: keysDigest, RederiveAll: all, Concurrency: concurrency, Shadow: shadow, BotSignerPaused: botPaused, BotSignerPausedKinds: botPausedKinds, BotBaseIsTip: baseIsTip}
+	opts.ContentBaseIsTip, opts.ContentApprovalsPaused, opts.BaseSHA = contentBaseIsTip, contentPaused, baseSHA
 	opts.AdmissionRESTBudget = restBudget
 	opts.AdmissionEvent = admissionEvent
 	if opts.OnboardingAdmissionInProcess, err = parseOnboardingAdmissionFlag(onboardingAdmission, admission.gitDir); err != nil {

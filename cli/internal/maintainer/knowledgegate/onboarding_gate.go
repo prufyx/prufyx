@@ -6,7 +6,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/customresources"
@@ -50,11 +52,11 @@ func (o *onboardingResult) admitsMember(layout Layout, c *Change) bool {
 // base's files.
 func onboardingFiles(opts Options) (added, base map[string][]byte, err error) {
 	dir := opts.Layout.Onboarding.Dir
-	head, err := opts.Head.Dir(dir, maxOnboardingBytes+1, maxOnboardingFiles)
+	head, err := onboardingDirFiles(opts.Head, dir)
 	if err != nil {
 		return nil, nil, err
 	}
-	if base, err = opts.Base.Dir(dir, maxOnboardingBytes+1, maxOnboardingFiles); err != nil {
+	if base, err = onboardingDirFiles(opts.Base, dir); err != nil {
 		return nil, nil, err
 	}
 	added = map[string][]byte{}
@@ -102,6 +104,9 @@ func runOnboarding(ctx context.Context, opts Options, cls *Classification, chang
 	res.path = ol.Dir + "/" + name
 	if cls.Paused {
 		return fail("O8: the kill switch is set: no onboarding batch is admitted")
+	}
+	if contentProbe(raw) {
+		return runContentOnboarding(ctx, opts, cls, changedPaths, loadKeys, res, name, raw, baseFiles)
 	}
 	env, err := decodeOnboarding(raw)
 	if err != nil {
@@ -237,7 +242,7 @@ func refuseOnboarding(head OnboardingEnvelope, baseFiles map[string][]byte) stri
 		slugs[p.Slug] = true
 	}
 	for _, n := range names {
-		env, err := decodeOnboarding(baseFiles[n])
+		env, err := decodeOnboardingFile(n, baseFiles[n])
 		if err != nil {
 			continue // never verifies, so it is no decision
 		}
@@ -285,6 +290,9 @@ func (r *Report) onboardingRecordsCheck(opts Options, ob *onboardingResult) {
 }
 
 func onboardingPathReason(opts Options, p string, ob *onboardingResult) string {
+	if name, ok := strings.CutPrefix(p, opts.Layout.Onboarding.Dir+"/"+ContentRevokedDir+"/"); ok {
+		return revokedPathReason(opts, p, name)
+	}
 	inBase, inHead := opts.Base.Exists(p), opts.Head.Exists(p)
 	switch {
 	case inBase && inHead:
@@ -294,8 +302,11 @@ func onboardingPathReason(opts Options, p string, ob *onboardingResult) string {
 		if err != nil || raw == nil {
 			return "an onboarding batch file that cannot be read may not be removed"
 		}
-		env, err := decodeOnboarding(raw)
+		env, err := decodeOnboardingFile(path.Base(p), raw)
 		if err != nil {
+			if contentProbe(raw) {
+				return "a content-bound onboarding file that cannot be read may not be removed"
+			}
 			return ""
 		}
 		until, err := time.Parse(time.RFC3339, env.Record.NotAfter)

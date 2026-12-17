@@ -136,6 +136,9 @@ func SignedOnboardingV2Bytes(r OnboardingRecordV2) ([]byte, error) {
 }
 
 func signedOnboardingEnvelopeBytes(e OnboardingEnvelope) ([]byte, error) {
+	if e.content != nil {
+		return SignedContentBytes(e.content.env.Record)
+	}
 	if e.Schema == OnboardingSchemaV2 && e.binding != nil {
 		return SignedOnboardingV2Bytes(OnboardingRecordV2{AdmissionBinding: *e.binding, OnboardingRecord: e.Record})
 	}
@@ -541,12 +544,16 @@ func checkBotAdmission(ctx context.Context, e OnboardingEnvelope, keys ApprovalK
 		return err
 	}
 	for name, raw := range baseFiles {
-		historical, err := decodeOnboarding(raw)
+		historical, err := decodeOnboardingFile(name, raw)
 		if err != nil {
 			return fmt.Errorf("unreadable historical batch %s", logSafe(name))
 		}
-		if err := historical.Record.validate(); err != nil {
-			return errors.New("invalid historical admission record")
+		// A content-bound file was validated whole by its own decoder; its
+		// view carries no states for the batch record to validate.
+		if historical.content == nil {
+			if err := historical.Record.validate(); err != nil {
+				return errors.New("invalid historical admission record")
+			}
 		}
 		gitRaw, err := admissionGit(ctx, g, "show", g.BaseCommit+":"+opts.Layout.Onboarding.Dir+"/"+name)
 		if err != nil || !bytes.Equal(gitRaw, raw) {
@@ -557,7 +564,14 @@ func checkBotAdmission(ctx context.Context, e OnboardingEnvelope, keys ApprovalK
 	if err != nil && len(baseFiles) != 0 {
 		return errors.New("cannot authenticate BASE history")
 	}
-	if len(strings.Fields(string(history))) != len(baseFiles) {
+	listed := 0
+	for _, entry := range strings.Fields(string(history)) {
+		// The revocation directory holds no batch (content_gate.go).
+		if entry != ContentRevokedDir {
+			listed++
+		}
+	}
+	if listed != len(baseFiles) {
 		return errors.New("BASE history incomplete")
 	}
 	hash, err := domainDigest(OnboardingSchemaV2+"/history\x00", baseFiles)
