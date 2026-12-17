@@ -288,14 +288,6 @@ func pinTiers(t *testing.T, owner, bot testApprovalKey, trs ...Tree) {
 	pinKeys(t, tieredKeys(owner, bot, rfc(gateNow.Add(30*24*time.Hour))), trs...)
 }
 
-func mustJSON(t *testing.T, v any) []byte {
-	t.Helper()
-	raw, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return raw
-}
 
 // signerEnv is the environment of the signing command: the fixture's owner
 // key on standard input, the fixture's clock, a random nonce and the answer
