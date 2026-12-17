@@ -701,7 +701,10 @@ func TestBundleEntryUsedInOtherPRRefused(t *testing.T) {
 	}
 	f.writeContent(t, asB, itemB.ChangeDigest, raw)
 	r := f.gateContent(t, f.base, asB)
-	requireContentFail(t, r, "is not the change this file is named after")
+	// The signed entries are B's, so the change set differs from the signed
+	// list before the digest comparison is reached: the refusal names the
+	// path with no class or the entry that is not signed.
+	requireContentFail(t, r, "has no content class")
 	// A file that names no entry of its bundle.
 	none := copyTree(t, f.head)
 	if err := os.Remove(filepath.Join(none.Root, filepath.FromSlash(contentPath(itemA.ChangeDigest)))); err != nil {
