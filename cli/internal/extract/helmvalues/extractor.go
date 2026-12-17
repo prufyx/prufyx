@@ -354,7 +354,11 @@ func (x *Extractor) placeholderRule(meta chartMeta, version string, lines *pairL
 	}
 	if meta.RawVersion == "0.0.0" || meta.RawVersion == "v0.0.0" {
 		if av, ok := normalVersion(meta.AppVersion); meta.AppVersion != "" && (!ok || (av != "0.0.0" && av != version)) {
-			return "", fmt.Sprintf("appVersion %s is neither the sentinel nor the release version", meta.AppVersion)
+			shown := meta.AppVersion
+			if len(shown) > 40 {
+				shown = shown[:40] + "..."
+			}
+			return "", fmt.Sprintf("appVersion %q is neither the sentinel nor the release version", shown)
 		}
 		return PlaceholderRuleSentinel, ""
 	}
