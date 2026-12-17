@@ -173,6 +173,9 @@ type OnboardingEnvelope struct {
 	KeyID     string           `json:"keyId"`
 	Signature string           `json:"signature"`
 	binding   *OnboardingAdmissionBinding
+	// content is set for a content-bound file read for one pull request
+	// (content_approval.go); Record is then its view, with no states.
+	content *contentView
 }
 
 // onboardingFindingClasses are the scan classes a proof may list (the
