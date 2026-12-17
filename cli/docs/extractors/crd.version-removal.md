@@ -1,6 +1,6 @@
 # Extractor `crd.version-removal`
 
-Version 2.21.0. Derives `forbid_set_member` rules for custom-resource
+Version 2.22.0. Derives `forbid_set_member` rules for custom-resource
 versions that a project's release line no longer serves, from the
 CustomResourceDefinition manifests the project ships in its repository. It is
 deterministic, reads only upstream source pinned by full commit SHA, and
@@ -823,10 +823,36 @@ release of the current version before an upgrade.)
 
 A CRD that the earlier line defines and the later anchor defines nowhere — not
 under the listed paths, and with a complete scan in which no file defines it
-and every CRD-like file outside the default-excluded directories (and outside the reviewed exclusions that do not lie in one) was read — is recorded under `definitionsRemoved` and is
-**not** a rule: whether the old definition is kept (`kubectl apply`, Helm
-`crds/`) or deleted with every object of it (Helm templates, Argo CD or Flux
-pruning) depends on the install method and is not established. Otherwise the
+and every CRD-like file outside the default-excluded directories (and outside the reviewed exclusions that do not lie in one) was read — is recorded under `definitionsRemoved`. Whether the old definition is kept
+(`kubectl apply`, Helm `crds/`) or deleted with every object of it (Helm
+templates, Argo CD or Flux pruning) depends on the route the operator uses and
+is not read from any release: it is the fact `component.<project>.removed_definition_fate`,
+declared by the operator, one of two tokens (`deleted`, `kept`; no other value
+is accepted, and a fact left out answers UNKNOWN). The extractor derives two
+`forbid_set_member` rules for the definition, one per token, both over the
+group/version/Kind members the definition served at the last release that
+defines it; both are BLOCKED when the declared apply set holds a member, and
+neither passes for a token: a pass is only a complete declared apply set
+without any member. They are derived only when all of these hold, and the first
+that does not is recorded as `ruleWithheld` (and the pair stays not
+attestable):
+
+- the definition is absent at every release of the later line read, each read
+  completely with a clean full-tree scan in which no file defines it;
+- it has no successor (the same kind and plural under another group);
+- no definition that is new in the later line (defined by no release of the
+  earlier line read) has the same group or the same kind;
+- the reviewed custom-resource table assigns its group and kind to the project
+  alone (an unassigned group gets no rule; no row is added by hand);
+- it served at least one version at the last release that defines it;
+- the target has one install, no operator that creates its own definitions
+  (`definitionFate` in the target file, reviewed evidence), and release lines
+  that rule bounds can name.
+
+A line with removed definitions is attestable only when every one has its rules.
+The rules do not check objects that exist only in the cluster, storage
+versions, conversion, or new definition versions that a chart upgrade does not
+apply from a `crds/` directory. Otherwise the
 definition may have moved, and the pair is withheld. A CRD that the later
 anchor defines and a later release of its line defines nowhere is recorded the
 same way (with the releases that lack it); the pair's rules then hold for the
@@ -877,7 +903,8 @@ For every pair, `manifest.json` records under `pairs[].proof`:
   completeness reason adds that a definition of the kind exists under the new
   name and that whether objects are converted is not established; it is never
   a rule (the old group's members get none) and the pair stays not
-  attestable;
+  attestable; `ruleMembers` (the members of the removal's two rules) or
+  `ruleWithheld` (the proof that did not hold) says whether it is a rule;
 - `storageHistory`: for each CRD, every storage version it has at the releases
   read;
 - `unlistedRemovals`: each version that a definition outside the listed paths

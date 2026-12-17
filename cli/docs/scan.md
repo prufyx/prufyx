@@ -758,6 +758,33 @@ identified by digest only. A `--helm-set` whose key passes through a value
 that is not a mapping (`a: 1` with `--helm-set a.b=2`) is refused, as Helm
 refuses it.
 
+## What an upgrade does with a removed definition
+
+When a release no longer ships a CustomResourceDefinition, whether your upgrade
+keeps it (a chart's `crds/` directory under the chart tool's own upgrade, a plain
+apply without prune, a keep policy) or deletes it with every object of it (a
+chart template without a keep policy, a pruning sync) depends on the route you
+use. The install fact is declared by you in the input. Prufyx does not read it
+from the cluster, from labels, from chart files or from GitOps objects, and
+does not check it. A result that names it holds only if the declaration is true
+for the upgrade you run. If you do not declare it, a rule that needs it answers
+UNKNOWN.
+
+The fact is `component.<project>.removed_definition_fate` with the value
+`deleted` or `kept`, written in the input document of `check cncf --project P
+--input FILE`; there is no `scan` flag for it yet. Any other value is refused.
+Both values block when your declared apply set uses an object of the removed
+kind; a pass needs a complete declared apply set without one. Objects that exist
+only in the cluster, and new definition versions that a chart upgrade does not
+apply from `crds/`, are not checked.
+
+In the report of `check cncf` the claim lists the fate fact among its required
+facts, the report carries the omission `OPERATOR_DECLARED_INPUT_NOT_LIVE_OBSERVATION`,
+and the input digest binds the value you declared, so the same input replays to
+the same report. The value itself is not yet printed beside the claim, and
+`scan` does not evaluate these rules: its line review treats a rule it cannot
+decide as a gap, so a hop over a line that lists them is never a family pass.
+
 ## Detected versions
 
 You do not have to declare `--from PROJECT=VERSION` for every project. For a
