@@ -1142,8 +1142,9 @@ def rule_withdrawn_pair(code, report, removed, component, versions):
         found = []
         for e in covering:
             rule, subject = e["rule"], e["rule"]["subject"]
-            if "range" in rule:
-                window = rule["range"]
+            if "range" in rule or "range" in subject:
+                # a range key on either side must be a complete window: an empty or malformed one fails closed (KeyError)
+                window = rule["range"] if "range" in rule else subject["range"]
                 inside = _bound_ok(versions[0], window["from"]) and _bound_ok(versions[1], window["to"])
             else:
                 inside = (subject["from"], subject["to"]) == tuple(versions)
