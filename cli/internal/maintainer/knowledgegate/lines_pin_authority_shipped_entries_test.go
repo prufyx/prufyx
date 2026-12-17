@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
 )
@@ -88,6 +89,32 @@ func pinAuthorityShippedTree(t *testing.T) Tree {
 	return tr
 }
 
+// pinAuthorityDatesAfter returns the capture date and the gate's date of a test
+// that re-pins the snapshot f: the capture date is the day after the newest date
+// f holds (its file date, its evaluation date and every entry's date), so the
+// producer refuses nothing as early and leaves no entry as already captured;
+// the gate's date is the next day at 09:00, as the pin tests' own constants are
+// placed. Derived from f, never a calendar constant.
+func pinAuthorityDatesAfter(t *testing.T, f coveragereport.LinesFile) (string, time.Time) {
+	t.Helper()
+	newest := cmp.Or(f.CapturedOn, f.PinnedOn)
+	if newest == "" {
+		t.Fatalf("the shipped snapshot holds no date")
+	}
+	for _, d := range []string{f.CapturedOn, f.PinnedOn} {
+		newest = max(newest, d)
+	}
+	for _, p := range f.Projects {
+		newest = max(newest, p.CapturedOn)
+	}
+	day, err := time.Parse("2006-01-02", newest)
+	if err != nil {
+		t.Fatalf("the newest date %q of the shipped snapshot: %v", newest, err)
+	}
+	capture := day.AddDate(0, 0, 1)
+	return capture.Format("2006-01-02"), capture.Add(33 * time.Hour)
+}
+
 // Every pin project whose listing holds every release line of its shipped entry
 // is refreshed through its row and bound to it; any other is kept and named with
 // the reason. The refreshed projects are exactly the former, and their count is
@@ -140,7 +167,11 @@ func TestPinAuthorityShippedEntriesWithFullListings(t *testing.T) {
 		t.Logf("%s: its listing lacks %v of its %d shipped lines", slug, lacking[slug], len(was.Projects[slug].Lines))
 	}
 
-	got, err := RepinLines(base, listings, pinNew)
+	// The capture date and the gate's date come from the dates of this base tree,
+	// never from the calendar constants of the other pin tests: a re-pin or a
+	// routine refresh moves the shipped pin's dates, and this test must follow.
+	captureOn, gateAt := pinAuthorityDatesAfter(t, was)
+	got, err := RepinLines(base, listings, captureOn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +196,7 @@ func TestPinAuthorityShippedEntriesWithFullListings(t *testing.T) {
 					t.Errorf("the newest line %s of its listing is not in the entry", newest)
 				}
 				day := cmpOrDate(is.CapturedOn, pin.CapturedOn)
-				if age := int(pinNow.Sub(day).Hours() / 24); age > pinAuthorityMaxAgeDays {
+				if age := int(gateAt.Sub(day).Hours() / 24); age > pinAuthorityMaxAgeDays {
 					t.Errorf("its snapshot is %d days old at the gate's date, more than %d", age, pinAuthorityMaxAgeDays)
 				}
 				return
@@ -223,7 +254,7 @@ func TestPinAuthorityShippedEntriesWithFullListings(t *testing.T) {
 	for _, p := range fx {
 		src.tags["github.com/"+p.repo] = p.tags
 	}
-	if err := linesIntegrity(base, head, src, pinNow); err != nil {
+	if err := linesIntegrity(base, head, src, gateAt); err != nil {
 		t.Fatal(err)
 	}
 	var want []string
@@ -240,7 +271,7 @@ func TestPinAuthorityShippedEntriesWithFullListings(t *testing.T) {
 	// producer's own pin, so each forged binding is judged alone and its
 	// refusal names the project and the lines it lacks (at most lackingNamed).
 	for slug, lines := range lacking {
-		live, err := coveragereport.LinesFromTags(map[string][]byte{slug: fx[slug].listing}, nil, pinNew)
+		live, err := coveragereport.LinesFromTags(map[string][]byte{slug: fx[slug].listing}, nil, captureOn)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -255,7 +286,7 @@ func TestPinAuthorityShippedEntriesWithFullListings(t *testing.T) {
 		forged.Projects[slug] = entry
 		head := pinAuthorityShippedTree(t)
 		writePin(t, head, forged)
-		err = linesIntegrity(base, head, src, pinNow)
+		err = linesIntegrity(base, head, src, gateAt)
 		wantRefused(t, err, slug+": "+lackingBaseLineText)
 		for _, line := range lines[:min(len(lines), lackingNamed)] {
 			wantRefused(t, err, line)
