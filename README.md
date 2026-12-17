@@ -7,7 +7,7 @@ Prufyx checks a planned upgrade against upstream evidence and returns
 file, and line range it relies on, and says how it was established.
 
 <!-- basis-counts:begin -->
-Of the 308 active rules shipped today, 262 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 366 release-line attestations and served-API lists are separate records: 366 with basis `mechanical`.
+Of the 311 active rules shipped today, 262 with basis `reviewed`, 49 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 366 release-line attestations and served-API lists are separate records: 366 with basis `mechanical`.
 <!-- basis-counts:end -->
 
 Each rule states which way it was established, and
@@ -329,13 +329,13 @@ generated sentence above counts the community projects that hold CRD knowledge.
 ## Coverage
 
 <!-- coverage:begin -->
-Generated on 2026-12-15 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the block is evaluated on 2026-12-15 (the later of the snapshot's evaluation date and every capture date).
+Generated on 2026-12-17 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-15 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-17T14:56:49Z, the time of the newest line attestation or rule review, which is later than the date clock above.
 
 | Executable rules | Count |
 | --- | --- |
 | CNCF source rules, active | 257 across 53 projects (15 withdrawn, not used) |
 | Rules for further, non-CNCF projects | 51 across 10 projects |
-| Projects with at least one executable check (a rule, a named check or a profile; says nothing about which upgrades it decides) | 67 |
+| Projects with at least one executable check (a rule, a named check or a profile; says nothing about which upgrades it decides) | 68 |
 | Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below) | 49 of 258 |
 | Projects catalogued with retained public sources | 58 (12 of them source-only, no check) |
 | Projects with reviewed CRD targets (a reviewed `crd.custom_resource_versions` target) | 109 |
@@ -636,6 +636,8 @@ Kubernetes: 63 valid rules, but 19 fall in its window 1.32 to 1.37; 0 of 5 upgra
 Changelog-listed (`changelog.listed_entries`): 15 upgrades where every final release of the line has a listed entry at its own release commit; listed, not judged; never a pass; not counted as decided; no scan reads it yet, 15 gap over 35 upgrades of its member projects (0 more decided by a source family or a rule, 5 by a rule for one exact version pair only). 13 projects have a changelog target; that is catalogue coverage, not the number of upgrades decided. Gap reasons: MIXED_MEMBER 5, NO_ATTESTATION 8, STALE_RELEASES 2.
 
 Decided means a valid rule or attestation covers every version of both release lines. It never means a whole-upgrade PASS. Some decided upgrades are decided only by line attestations that list no rule (`crd.custom_resource_versions`): for them an attestation can only give a family-scoped PASS (`scan` prints "PASS within <family> only"), never BLOCKED. An exact-pair rule decides only the versions it names. The metric is defined in the [coverage report guide](cli/docs/coverage-report.md); it is not a statement that any upgrade is safe.
+
+Projects with a valid rule or attestation but no release lines in the snapshot (their upgrades are unknown, not counted): percona-server-mysql-operator.
 <!-- coverage:end -->
 
 Update the block with `scripts/readme-coverage.sh` (`--check` fails when it is
@@ -672,7 +674,7 @@ Velero and others.
 Every rule in the CNCF and community-project packs is time-limited.
 
 <!-- validity-window:begin -->
-The 308 active rules shipped today stop being valid, rule by rule, between 2027-01-13 and 2027-03-08 unless their review is renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. 44 of the 308 stop being valid on or before 2027-01-18, in the 6 days starting on the earliest.
+The 311 active rules shipped today stop being valid, rule by rule, between 2027-01-13 and 2027-03-17 unless their review is renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. 44 of the 311 stop being valid on or before 2027-01-18, in the 6 days starting on the earliest.
 <!-- validity-window:end -->
 
 The named cert-manager and Prometheus checks are pinned to

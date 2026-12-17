@@ -1,5 +1,5 @@
 {
-  "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
+  "schema": "prufyx.io/cncf-source-rule-pack/v1alpha12",
   "revision": "cncf-2026-09-13.8",
   "policyId": "cncf-source-preview-v1",
   "policyDigest": "sha256:59fb35dd1cf0241cb704b10de6d8040cd584da29fb17443a353bab4542aeb83d",
@@ -19614,6 +19614,291 @@
           "component": "pkg:github/openyurtio/openyurt",
           "from": "1.5.0",
           "to": "1.6.0"
+        }
+      }
+    },
+    {
+      "description": "percona-server-mysql-operator 0.12.0 no longer serves version v1alpha1 of PerconaServerMySQLBackup (CustomResourceDefinition perconaservermysqlbackups.ps.percona.com), which 0.11.0 served. Derived from the complete CustomResourceDefinition manifests at every release of 0.11 and 0.12, with a scan of the whole repository at each; it holds for upgrades from any 0.11 release to any 0.12 release. Storage versions, stored objects, conversion and schema changes are not checked.",
+      "project": "percona-server-mysql-operator",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/percona/percona-server-mysql-operator",
+          "description": "Custom-resource versions (group/version/Kind) of the percona-server-mysql-operator custom resources in the complete target apply set.",
+          "enumTokens": null,
+          "id": "component.percona_server_mysql_operator.custom_resource_versions_set",
+          "side": "proposed",
+          "type": "set"
+        }
+      ],
+      "rule": {
+        "evidence": {
+          "basis": "mechanical",
+          "derivedAt": "2026-12-17T14:56:49Z",
+          "extractor": {
+            "codeDigest": "sha256:adbdd802a83319a3bd264d73cf53587a65b6c5ced930a624694936e1f4e4ff1c",
+            "id": "crd.version-removal.percona-server-mysql-operator",
+            "version": "2.19.0"
+          },
+          "reviewedAt": "2026-12-17T14:56:49Z",
+          "sources": [
+            {
+              "contentDigest": "sha256:68d8e274a7858b3b511d15705708bda185075b3c5ddafbf9e039e8402bd2544f",
+              "endLine": 1161,
+              "id": "crd-0-12-0",
+              "revision": "1aae002935a62950c895db909e461facb7203aff",
+              "startLine": 1,
+              "url": "https://github.com/percona/percona-server-mysql-operator/blob/1aae002935a62950c895db909e461facb7203aff/config/crd/bases/ps.percona.com_perconaservermysqlbackups.yaml"
+            },
+            {
+              "contentDigest": "sha256:b56877b2d01cfa3558eb6a63518b52baeacc2d3df207738ba55cd64be1575831",
+              "endLine": 955,
+              "id": "crd-versions-0-11-0",
+              "revision": "aa5cd312e8de54c14d06cf70d112f1506a86649f",
+              "startLine": 20,
+              "url": "https://github.com/percona/percona-server-mysql-operator/blob/aa5cd312e8de54c14d06cf70d112f1506a86649f/config/crd/bases/ps.percona.com_perconaservermysqlbackups.yaml"
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-03-17T14:56:49Z"
+        },
+        "id": "percona-server-mysql-operator.crd-version-removal.perconaservermysqlbackups-ps-percona-com.0-11-0-to-0-12-0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate PerconaServerMySQLBackup manifests/clients to ps.percona.com/v1; for managed objects, follow supported controller migration or investigate before upgrade to 0.12.0",
+        "operator": "forbid_set_member",
+        "range": {
+          "bounds": [
+            {
+              "basis": "PREVIOUS_MINOR_LINE",
+              "bound": "from.gte",
+              "sourceId": "crd-versions-0-11-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "from.lt",
+              "sourceId": "crd-versions-0-11-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "to.gte",
+              "sourceId": "crd-0-12-0"
+            },
+            {
+              "basis": "TARGET_SERIES",
+              "bound": "to.lt",
+              "sourceId": "crd-0-12-0"
+            }
+          ],
+          "from": {
+            "gte": "0.11.0",
+            "lt": "0.12.0"
+          },
+          "to": {
+            "gte": "0.12.0",
+            "lt": "0.13.0"
+          }
+        },
+        "reasonCode": "CRD_VERSION_NOT_SERVED",
+        "setCondition": {
+          "component": "pkg:github/percona/percona-server-mysql-operator",
+          "factId": "component.percona_server_mysql_operator.custom_resource_versions_set",
+          "members": [
+            "ps.percona.com/v1alpha1/PerconaServerMySQLBackup"
+          ],
+          "side": "proposed"
+        },
+        "subject": {
+          "component": "pkg:github/percona/percona-server-mysql-operator",
+          "from": "0.11.0",
+          "to": "0.12.0"
+        }
+      }
+    },
+    {
+      "description": "percona-server-mysql-operator 0.12.0 no longer serves version v1alpha1 of PerconaServerMySQLRestore (CustomResourceDefinition perconaservermysqlrestores.ps.percona.com), which 0.11.0 served. Derived from the complete CustomResourceDefinition manifests at every release of 0.11 and 0.12, with a scan of the whole repository at each; it holds for upgrades from any 0.11 release to any 0.12 release. Storage versions, stored objects, conversion and schema changes are not checked.",
+      "project": "percona-server-mysql-operator",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/percona/percona-server-mysql-operator",
+          "description": "Custom-resource versions (group/version/Kind) of the percona-server-mysql-operator custom resources in the complete target apply set.",
+          "enumTokens": null,
+          "id": "component.percona_server_mysql_operator.custom_resource_versions_set",
+          "side": "proposed",
+          "type": "set"
+        }
+      ],
+      "rule": {
+        "evidence": {
+          "basis": "mechanical",
+          "derivedAt": "2026-12-17T14:56:49Z",
+          "extractor": {
+            "codeDigest": "sha256:adbdd802a83319a3bd264d73cf53587a65b6c5ced930a624694936e1f4e4ff1c",
+            "id": "crd.version-removal.percona-server-mysql-operator",
+            "version": "2.19.0"
+          },
+          "reviewedAt": "2026-12-17T14:56:49Z",
+          "sources": [
+            {
+              "contentDigest": "sha256:cd36a807fe7d7e359d2462ff375effc07d77b4eb906cd0ba47281365b009a889",
+              "endLine": 1158,
+              "id": "crd-0-12-0",
+              "revision": "1aae002935a62950c895db909e461facb7203aff",
+              "startLine": 1,
+              "url": "https://github.com/percona/percona-server-mysql-operator/blob/1aae002935a62950c895db909e461facb7203aff/config/crd/bases/ps.percona.com_perconaservermysqlrestores.yaml"
+            },
+            {
+              "contentDigest": "sha256:880c685fae07e8c69e7b1fb0943b0d61e2d3e816023c5047a7bbcf93512273bd",
+              "endLine": 954,
+              "id": "crd-versions-0-11-0",
+              "revision": "aa5cd312e8de54c14d06cf70d112f1506a86649f",
+              "startLine": 19,
+              "url": "https://github.com/percona/percona-server-mysql-operator/blob/aa5cd312e8de54c14d06cf70d112f1506a86649f/config/crd/bases/ps.percona.com_perconaservermysqlrestores.yaml"
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-03-17T14:56:49Z"
+        },
+        "id": "percona-server-mysql-operator.crd-version-removal.perconaservermysqlrestores-ps-percona-com.0-11-0-to-0-12-0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate PerconaServerMySQLRestore manifests/clients to ps.percona.com/v1; for managed objects, follow supported controller migration or investigate before upgrade to 0.12.0",
+        "operator": "forbid_set_member",
+        "range": {
+          "bounds": [
+            {
+              "basis": "PREVIOUS_MINOR_LINE",
+              "bound": "from.gte",
+              "sourceId": "crd-versions-0-11-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "from.lt",
+              "sourceId": "crd-versions-0-11-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "to.gte",
+              "sourceId": "crd-0-12-0"
+            },
+            {
+              "basis": "TARGET_SERIES",
+              "bound": "to.lt",
+              "sourceId": "crd-0-12-0"
+            }
+          ],
+          "from": {
+            "gte": "0.11.0",
+            "lt": "0.12.0"
+          },
+          "to": {
+            "gte": "0.12.0",
+            "lt": "0.13.0"
+          }
+        },
+        "reasonCode": "CRD_VERSION_NOT_SERVED",
+        "setCondition": {
+          "component": "pkg:github/percona/percona-server-mysql-operator",
+          "factId": "component.percona_server_mysql_operator.custom_resource_versions_set",
+          "members": [
+            "ps.percona.com/v1alpha1/PerconaServerMySQLRestore"
+          ],
+          "side": "proposed"
+        },
+        "subject": {
+          "component": "pkg:github/percona/percona-server-mysql-operator",
+          "from": "0.11.0",
+          "to": "0.12.0"
+        }
+      }
+    },
+    {
+      "description": "percona-server-mysql-operator 0.12.0 no longer serves version v1alpha1 of PerconaServerMySQL (CustomResourceDefinition perconaservermysqls.ps.percona.com), which 0.11.0 served. Derived from the complete CustomResourceDefinition manifests at every release of 0.11 and 0.12, with a scan of the whole repository at each; it holds for upgrades from any 0.11 release to any 0.12 release. Storage versions, stored objects, conversion and schema changes are not checked.",
+      "project": "percona-server-mysql-operator",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/percona/percona-server-mysql-operator",
+          "description": "Custom-resource versions (group/version/Kind) of the percona-server-mysql-operator custom resources in the complete target apply set.",
+          "enumTokens": null,
+          "id": "component.percona_server_mysql_operator.custom_resource_versions_set",
+          "side": "proposed",
+          "type": "set"
+        }
+      ],
+      "rule": {
+        "evidence": {
+          "basis": "mechanical",
+          "derivedAt": "2026-12-17T14:56:49Z",
+          "extractor": {
+            "codeDigest": "sha256:adbdd802a83319a3bd264d73cf53587a65b6c5ced930a624694936e1f4e4ff1c",
+            "id": "crd.version-removal.percona-server-mysql-operator",
+            "version": "2.19.0"
+          },
+          "reviewedAt": "2026-12-17T14:56:49Z",
+          "sources": [
+            {
+              "contentDigest": "sha256:a01b97abee7cb91ec51291c171e1754c2d8aee4820a98660f4575a81e58bace1",
+              "endLine": 10876,
+              "id": "crd-0-12-0",
+              "revision": "1aae002935a62950c895db909e461facb7203aff",
+              "startLine": 1,
+              "url": "https://github.com/percona/percona-server-mysql-operator/blob/1aae002935a62950c895db909e461facb7203aff/config/crd/bases/ps.percona.com_perconaservermysqls.yaml"
+            },
+            {
+              "contentDigest": "sha256:94a225475783acbb1c8e3c53b8207573df6c3dd14cf55351a67f4612cbdf8e43",
+              "endLine": 9582,
+              "id": "crd-versions-0-11-0",
+              "revision": "aa5cd312e8de54c14d06cf70d112f1506a86649f",
+              "startLine": 19,
+              "url": "https://github.com/percona/percona-server-mysql-operator/blob/aa5cd312e8de54c14d06cf70d112f1506a86649f/config/crd/bases/ps.percona.com_perconaservermysqls.yaml"
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-03-17T14:56:49Z"
+        },
+        "id": "percona-server-mysql-operator.crd-version-removal.perconaservermysqls-ps-percona-com.0-11-0-to-0-12-0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate PerconaServerMySQL manifests/clients to ps.percona.com/v1; for managed objects, follow supported controller migration or investigate before upgrade to 0.12.0",
+        "operator": "forbid_set_member",
+        "range": {
+          "bounds": [
+            {
+              "basis": "PREVIOUS_MINOR_LINE",
+              "bound": "from.gte",
+              "sourceId": "crd-versions-0-11-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "from.lt",
+              "sourceId": "crd-versions-0-11-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "to.gte",
+              "sourceId": "crd-0-12-0"
+            },
+            {
+              "basis": "TARGET_SERIES",
+              "bound": "to.lt",
+              "sourceId": "crd-0-12-0"
+            }
+          ],
+          "from": {
+            "gte": "0.11.0",
+            "lt": "0.12.0"
+          },
+          "to": {
+            "gte": "0.12.0",
+            "lt": "0.13.0"
+          }
+        },
+        "reasonCode": "CRD_VERSION_NOT_SERVED",
+        "setCondition": {
+          "component": "pkg:github/percona/percona-server-mysql-operator",
+          "factId": "component.percona_server_mysql_operator.custom_resource_versions_set",
+          "members": [
+            "ps.percona.com/v1alpha1/PerconaServerMySQL"
+          ],
+          "side": "proposed"
+        },
+        "subject": {
+          "component": "pkg:github/percona/percona-server-mysql-operator",
+          "from": "0.11.0",
+          "to": "0.12.0"
         }
       }
     },
@@ -42766,12 +43051,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.percona-server-mysql-operator",
-          "version": "2.18.0",
-          "codeDigest": "sha256:265f35553204e5cd07e352db6046aa03b40cdfd59ff7298ccbc7e2503ec8a411"
+          "version": "2.19.0",
+          "codeDigest": "sha256:adbdd802a83319a3bd264d73cf53587a65b6c5ced930a624694936e1f4e4ff1c"
         },
-        "derivedAt": "2026-12-08T12:37:00Z",
-        "reviewedAt": "2026-12-08T12:37:00Z",
-        "validUntil": "2027-03-08T12:37:00Z",
+        "derivedAt": "2026-12-17T14:56:49Z",
+        "reviewedAt": "2026-12-17T14:56:49Z",
+        "validUntil": "2027-03-17T14:56:49Z",
         "sources": [
           {
             "id": "crds-1-1-0",
