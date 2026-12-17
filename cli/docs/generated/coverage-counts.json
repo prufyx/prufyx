@@ -7,7 +7,7 @@
     "pack": {
       "revision": "cncf-2026-09-13.8",
       "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:368e5fa9d70085047666d509b31f85e3a69c06252c3c2a1e89668b09523e547d"
+      "digest": "sha256:0e5e1d753113031beffe0cc9e143430b86bc35579bfcfe4a664fb348fb494267"
     },
     "lines": {
       "capturedOn": "2026-12-15",
@@ -19,7 +19,7 @@
       "clockOn": "2026-12-15"
     },
     "packProjectsCovered": 73,
-    "crdVersionProjects": 109,
+    "crdVersionProjects": 124,
     "crdPublishedProjects": 40,
     "fleet": {
       "projects": 258,
@@ -17306,5 +17306,5 @@
       "g": 44
     }
   },
-  "readmeBlockSha256": "1008c40c8b45d186e023f2a711e84b1e6284bbb6427d5dfee7f973fb00560fd9"
+  "readmeBlockSha256": "45f562f1fb63cc49aef8d569212be0034cd253afe72a3bf88dbbe81c58102550"
 }

@@ -1548,6 +1548,83 @@
       ]
     },
     {
+      "slug": "multigres-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "multigres-operator",
+        "repository": "https://github.com/multigres/multigres-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/multigres/multigres-operator/blob/0ada04877567bc6ad5e5548d0f1ba378009fab6a/LICENSE"
+      },
+      "factProject": "multigres_operator",
+      "component": "pkg:github/multigres/multigres-operator",
+      "groups": [
+        {
+          "name": "multigres.com",
+          "source": "https://github.com/multigres/multigres-operator/blob/0ada04877567bc6ad5e5548d0f1ba378009fab6a/config/crd/bases/multigres.com_toposervers.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "namespace-configuration-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "namespace-configuration-operator",
+        "repository": "https://github.com/redhat-cop/namespace-configuration-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/redhat-cop/namespace-configuration-operator/blob/84b10314ed8ebb6cde16e4f08a2c59fcca66b801/LICENSE"
+      },
+      "factProject": "namespace_configuration_operator",
+      "component": "pkg:github/redhat-cop/namespace-configuration-operator",
+      "groups": [
+        {
+          "name": "redhatcop.redhat.io",
+          "source": "https://github.com/redhat-cop/namespace-configuration-operator/blob/84b10314ed8ebb6cde16e4f08a2c59fcca66b801/config/crd/bases/redhatcop.redhat.io_userconfigs.yaml",
+          "kinds": [
+            "GroupConfig",
+            "NamespaceConfig",
+            "UserConfig"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "netchecks",
+      "catalog": "community",
+      "upstream": {
+        "name": "netchecks",
+        "repository": "https://github.com/hardbyte/netchecks",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/hardbyte/netchecks/blob/25a7bec055c2b48c3eb85226a693a9a8bdf16d54/LICENSE"
+      },
+      "factProject": "netchecks",
+      "component": "pkg:github/hardbyte/netchecks",
+      "groups": [
+        {
+          "name": "netchecks.io",
+          "source": "https://github.com/hardbyte/netchecks/blob/25a7bec055c2b48c3eb85226a693a9a8bdf16d54/operator/charts/netchecks/crds/networkassertions.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "nginx-ingress-helm-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "nginx-ingress-helm-operator",
+        "repository": "https://github.com/nginx/nginx-ingress-helm-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/nginx/nginx-ingress-helm-operator/blob/6eefc6cfb09474f6cb2c90ff829e2423451ef959/LICENSE"
+      },
+      "factProject": "nginx_ingress_helm_operator",
+      "component": "pkg:github/nginx/nginx-ingress-helm-operator",
+      "groups": [
+        {
+          "name": "charts.nginx.org",
+          "source": "https://github.com/nginx/nginx-ingress-helm-operator/blob/6eefc6cfb09474f6cb2c90ff829e2423451ef959/config/crd/bases/charts.nginx.org_nginxingresses.yaml"
+        }
+      ]
+    },
+    {
       "slug": "node-feature-discovery",
       "catalog": "community",
       "upstream": {
@@ -1562,6 +1639,42 @@
         {
           "name": "nfd.k8s-sigs.io",
           "source": "https://github.com/kubernetes-sigs/node-feature-discovery/blob/45d276ed9d3f0f67fb642aa78969721df3034451/deployment/base/nfd-crds/nfd-api-crds.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "node-healthcheck-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "node-healthcheck-operator",
+        "repository": "https://github.com/medik8s/node-healthcheck-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/medik8s/node-healthcheck-operator/blob/13a855792f55b6b75891d8500730e89a5db5c728/LICENSE"
+      },
+      "factProject": "node_healthcheck_operator",
+      "component": "pkg:github/medik8s/node-healthcheck-operator",
+      "groups": [
+        {
+          "name": "remediation.medik8s.io",
+          "source": "https://github.com/medik8s/node-healthcheck-operator/blob/13a855792f55b6b75891d8500730e89a5db5c728/config/crd/bases/remediation.medik8s.io_nodehealthchecks.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "node-maintenance-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "node-maintenance-operator",
+        "repository": "https://github.com/medik8s/node-maintenance-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/medik8s/node-maintenance-operator/blob/5baa709167a2325aa61be37417fc692a69cf27e6/LICENSE"
+      },
+      "factProject": "node_maintenance_operator",
+      "component": "pkg:github/medik8s/node-maintenance-operator",
+      "groups": [
+        {
+          "name": "nodemaintenance.medik8s.io",
+          "source": "https://github.com/medik8s/node-maintenance-operator/blob/5baa709167a2325aa61be37417fc692a69cf27e6/config/crd/bases/nodemaintenance.medik8s.io_nodemaintenances.yaml"
         }
       ]
     },
@@ -1598,6 +1711,24 @@
         {
           "name": "onepassword.com",
           "source": "https://github.com/1password/onepassword-operator/blob/ac8c7fe59f850c3d1fa9c4d25aa33e5af07b42de/config/crd/bases/onepassword.com_onepassworditems.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "open-feature-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "open-feature-operator",
+        "repository": "https://github.com/open-feature/open-feature-operator",
+        "license": "NOASSERTION",
+        "licenseSource": "https://github.com/open-feature/open-feature-operator/blob/43bcc65c22964e59e3f60b90402ab5fb95626808/LICENSE"
+      },
+      "factProject": "open_feature_operator",
+      "component": "pkg:github/open-feature/open-feature-operator",
+      "groups": [
+        {
+          "name": "core.openfeature.dev",
+          "source": "https://github.com/open-feature/open-feature-operator/blob/43bcc65c22964e59e3f60b90402ab5fb95626808/config/crd/bases/core.openfeature.dev_inprocessconfigurations.yaml"
         }
       ]
     },
@@ -1642,6 +1773,24 @@
         {
           "name": "policy.kruise.io",
           "source": "https://github.com/openkruise/kruise/blob/b1e001a957ce62bf87894d0212f5e704a8e9c2b4/config/crd/bases/policy.kruise.io_podunavailablebudgets.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "openstack-resource-controller",
+      "catalog": "community",
+      "upstream": {
+        "name": "openstack-resource-controller",
+        "repository": "https://github.com/k-orc/openstack-resource-controller",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/k-orc/openstack-resource-controller/blob/699ab0b3888c33dbf9957b4e47d003b466525a0a/LICENSE"
+      },
+      "factProject": "openstack_resource_controller",
+      "component": "pkg:github/k-orc/openstack-resource-controller",
+      "groups": [
+        {
+          "name": "openstack.k-orc.cloud",
+          "source": "https://github.com/k-orc/openstack-resource-controller/blob/699ab0b3888c33dbf9957b4e47d003b466525a0a/config/crd/bases/openstack.k-orc.cloud_volumetypes.yaml"
         }
       ]
     },
@@ -1764,6 +1913,64 @@
       ]
     },
     {
+      "slug": "provider-helm",
+      "catalog": "community",
+      "upstream": {
+        "name": "provider-helm",
+        "repository": "https://github.com/crossplane-contrib/provider-helm",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/crossplane-contrib/provider-helm/blob/3b8e155b2ab0919c6e2210e242e3bc3c71534ce9/LICENSE"
+      },
+      "factProject": "provider_helm",
+      "component": "pkg:github/crossplane-contrib/provider-helm",
+      "groups": [
+        {
+          "name": "helm.crossplane.io",
+          "source": "https://github.com/crossplane-contrib/provider-helm/blob/3b8e155b2ab0919c6e2210e242e3bc3c71534ce9/package/crds/helm.crossplane.io_releases.yaml"
+        },
+        {
+          "name": "helm.m.crossplane.io",
+          "source": "https://github.com/crossplane-contrib/provider-helm/blob/3b8e155b2ab0919c6e2210e242e3bc3c71534ce9/package/crds/helm.m.crossplane.io_releases.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "pulp-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "pulp-operator",
+        "repository": "https://github.com/pulp/pulp-operator",
+        "license": "NOASSERTION",
+        "licenseSource": "https://github.com/pulp/pulp-operator/blob/0c3f4c6c61a1452ca54d4ff998b353931e8532d8/LICENSE"
+      },
+      "factProject": "pulp_operator",
+      "component": "pkg:github/pulp/pulp-operator",
+      "groups": [
+        {
+          "name": "repo-manager.pulpproject.org",
+          "source": "https://github.com/pulp/pulp-operator/blob/0c3f4c6c61a1452ca54d4ff998b353931e8532d8/config/crd/bases/repo-manager.pulpproject.org_pulps.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "pulsar-resources-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "pulsar-resources-operator",
+        "repository": "https://github.com/streamnative/pulsar-resources-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/streamnative/pulsar-resources-operator/blob/de03ac4044f3c2137ac5742db5e2a8aab1b9551e/LICENSE"
+      },
+      "factProject": "pulsar_resources_operator",
+      "component": "pkg:github/streamnative/pulsar-resources-operator",
+      "groups": [
+        {
+          "name": "resource.streamnative.io",
+          "source": "https://github.com/streamnative/pulsar-resources-operator/blob/de03ac4044f3c2137ac5742db5e2a8aab1b9551e/config/crd/bases/resource.streamnative.io_streamnativecloudconnections.yaml"
+        }
+      ]
+    },
+    {
       "slug": "radius",
       "catalog": "cncf",
       "factProject": "radius",
@@ -1882,6 +2089,24 @@
       ]
     },
     {
+      "slug": "sail-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "sail-operator",
+        "repository": "https://github.com/istio-ecosystem/sail-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/istio-ecosystem/sail-operator/blob/01aa257a2d51b297b7152a8bb95303bc3aa5489d/LICENSE"
+      },
+      "factProject": "sail_operator",
+      "component": "pkg:github/istio-ecosystem/sail-operator",
+      "groups": [
+        {
+          "name": "sailoperator.io",
+          "source": "https://github.com/istio-ecosystem/sail-operator/blob/01aa257a2d51b297b7152a8bb95303bc3aa5489d/chart/crds/sailoperator.io_ztunnels.yaml"
+        }
+      ]
+    },
+    {
       "slug": "schemahero",
       "catalog": "cncf",
       "factProject": "schemahero",
@@ -1894,6 +2119,24 @@
         {
           "name": "schemas.schemahero.io",
           "source": "https://github.com/schemahero/schemahero/blob/b1f03b64f47114393013bc0dc7f5736ad1a35e9a/config/crds/v1/schemas.schemahero.io_tables.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "scylla-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "scylla-operator",
+        "repository": "https://github.com/scylladb/scylla-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/scylladb/scylla-operator/blob/8473052a829d5545aedad9e359bd1c82a48850c7/LICENSE"
+      },
+      "factProject": "scylla_operator",
+      "component": "pkg:github/scylladb/scylla-operator",
+      "groups": [
+        {
+          "name": "scylla.scylladb.com",
+          "source": "https://github.com/scylladb/scylla-operator/blob/8473052a829d5545aedad9e359bd1c82a48850c7/bundle/manifests/scylla.scylladb.com_scyllaoperatorconfigs.yaml"
         }
       ]
     },
@@ -1912,6 +2155,42 @@
         {
           "name": "bitnami.com",
           "source": "https://github.com/bitnami/sealed-secrets/blob/6772bee54ff8c7ef27bdeeaf15ec329854796c69/helm/sealed-secrets/crds/bitnami.com_sealedsecrets.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "self-node-remediation",
+      "catalog": "community",
+      "upstream": {
+        "name": "self-node-remediation",
+        "repository": "https://github.com/medik8s/self-node-remediation",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/medik8s/self-node-remediation/blob/d181fc6e0dd5a9885775403d3709873e32f37895/LICENSE"
+      },
+      "factProject": "self_node_remediation",
+      "component": "pkg:github/medik8s/self-node-remediation",
+      "groups": [
+        {
+          "name": "self-node-remediation.medik8s.io",
+          "source": "https://github.com/medik8s/self-node-remediation/blob/d181fc6e0dd5a9885775403d3709873e32f37895/config/crd/bases/self-node-remediation.medik8s.io_selfnoderemediationtemplates.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "soperator",
+      "catalog": "community",
+      "upstream": {
+        "name": "soperator",
+        "repository": "https://github.com/nebius/soperator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/nebius/soperator/blob/9b22e24330d82fb3119bba0197577a8df9b89a04/LICENSE"
+      },
+      "factProject": "soperator",
+      "component": "pkg:github/nebius/soperator",
+      "groups": [
+        {
+          "name": "slurm.nebius.ai",
+          "source": "https://github.com/nebius/soperator/blob/9b22e24330d82fb3119bba0197577a8df9b89a04/config/crd/bases/slurm.nebius.ai_slurmclusters.yaml"
         }
       ]
     },

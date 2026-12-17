@@ -1,0 +1,17 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "pulp-operator",
+    "catalog": "community",
+    "name": "pulp-operator",
+    "repo": "github.com/pulp/pulp-operator",
+    "component": "pkg:github/pulp/pulp-operator",
+    "factProject": "pulp_operator",
+    "tagPrefixes": [""],
+    "minFrom": "0.14",
+    "paths": [
+      {"path": "config/crd/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
+    ],
+    "exclude": []
+  }
+}

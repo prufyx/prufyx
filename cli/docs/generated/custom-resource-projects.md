@@ -88,25 +88,40 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `moco` | community | `component.moco.custom_resource_versions_set` | `moco.cybozu.com` |
 | `mongodb-kubernetes` | community | `component.mongodb_kubernetes.custom_resource_versions_set` | `ai.mongodb.com`, `mongodb.com`, `mongodbcommunity.mongodb.com` |
 | `movetokube-postgres-operator` | community | `component.movetokube_postgres_operator.custom_resource_versions_set` | `db.movetokube.com` |
+| `multigres-operator` | community | `component.multigres_operator.custom_resource_versions_set` | `multigres.com` |
+| `namespace-configuration-operator` | community | `component.namespace_configuration_operator.custom_resource_versions_set` | `redhatcop.redhat.io` (GroupConfig, NamespaceConfig, UserConfig) |
+| `netchecks` | community | `component.netchecks.custom_resource_versions_set` | `netchecks.io` |
+| `nginx-ingress-helm-operator` | community | `component.nginx_ingress_helm_operator.custom_resource_versions_set` | `charts.nginx.org` |
 | `node-feature-discovery` | community | `component.node_feature_discovery.custom_resource_versions_set` | `nfd.k8s-sigs.io` |
+| `node-healthcheck-operator` | community | `component.node_healthcheck_operator.custom_resource_versions_set` | `remediation.medik8s.io` |
+| `node-maintenance-operator` | community | `component.node_maintenance_operator.custom_resource_versions_set` | `nodemaintenance.medik8s.io` |
 | `ollama-operator` | community | `component.ollama_operator.custom_resource_versions_set` | `ollama.ayaka.io` |
 | `onepassword-operator` | community | `component.onepassword_operator.custom_resource_versions_set` | `onepassword.com` |
+| `open-feature-operator` | community | `component.open_feature_operator.custom_resource_versions_set` | `core.openfeature.dev` |
 | `openchoreo` | CNCF | `component.openchoreo.custom_resource_versions_set` | `openchoreo.dev` |
 | `openfunction` | CNCF | `component.openfunction.custom_resource_versions_set` | `core.openfunction.io`, `events.openfunction.io` |
 | `openkruise` | CNCF | `component.openkruise.custom_resource_versions_set` | `apps.kruise.io`, `policy.kruise.io` |
+| `openstack-resource-controller` | community | `component.openstack_resource_controller.custom_resource_versions_set` | `openstack.k-orc.cloud` |
 | `opentelemetry-operator` | community | `component.opentelemetry_operator.custom_resource_versions_set` | `opentelemetry.io` |
 | `openyurt` | CNCF | `component.openyurt.custom_resource_versions_set` | `apps.openyurt.io`, `iot.openyurt.io`, `network.openyurt.io`, `raven.openyurt.io` |
 | `operator-lifecycle-manager` | community | `component.operator_lifecycle_manager.custom_resource_versions_set` | `operators.coreos.com` |
 | `percona-postgresql-operator` | community | `component.percona_postgresql_operator.custom_resource_versions_set` | `pgv2.percona.com`, `upstream.pgv2.percona.com` |
 | `percona-server-mysql-operator` | community | `component.percona_server_mysql_operator.custom_resource_versions_set` | `ps.percona.com` |
 | `prometheus-operator` | community | `component.prometheus_operator.custom_resource_versions_set` | `monitoring.coreos.com` |
+| `provider-helm` | community | `component.provider_helm.custom_resource_versions_set` | `helm.crossplane.io`, `helm.m.crossplane.io` |
+| `pulp-operator` | community | `component.pulp_operator.custom_resource_versions_set` | `repo-manager.pulpproject.org` |
+| `pulsar-resources-operator` | community | `component.pulsar_resources_operator.custom_resource_versions_set` | `resource.streamnative.io` |
 | `radius` | CNCF | `component.radius.custom_resource_versions_set` | `radapp.io`, `ucp.dev` |
 | `rancher` | community | `component.rancher.custom_resource_versions_set` | `auditlog.cattle.io`, `catalog.cattle.io`, `management.cattle.io`, `operation.cattle.io`, `plan.cattle.io`, `provisioning.cattle.io`, `rke.cattle.io`, `scc.cattle.io`, `telemetry.cattle.io` |
 | `redis-operator` | community | `component.redis_operator.custom_resource_versions_set` | `redis.redis.opstreelabs.in` |
 | `renovate-operator` | community | `component.renovate_operator.custom_resource_versions_set` | `renovate-operator.mogenius.com` |
 | `rook` | CNCF | `component.rook.custom_resource_versions_set` | `ceph.rook.io`, `objectbucket.io` |
+| `sail-operator` | community | `component.sail_operator.custom_resource_versions_set` | `sailoperator.io` |
 | `schemahero` | CNCF | `component.schemahero.custom_resource_versions_set` | `databases.schemahero.io`, `schemas.schemahero.io` |
+| `scylla-operator` | community | `component.scylla_operator.custom_resource_versions_set` | `scylla.scylladb.com` |
 | `sealed-secrets` | community | `component.sealed_secrets.custom_resource_versions_set` | `bitnami.com` |
+| `self-node-remediation` | community | `component.self_node_remediation.custom_resource_versions_set` | `self-node-remediation.medik8s.io` |
+| `soperator` | community | `component.soperator.custom_resource_versions_set` | `slurm.nebius.ai` |
 | `strimzi` | CNCF | `component.strimzi.custom_resource_versions_set` | `core.strimzi.io`, `kafka.strimzi.io` |
 | `submariner` | CNCF | `component.submariner.custom_resource_versions_set` | `submariner.io` |
 | `tekton` | CNCF | `component.tekton.custom_resource_versions_set` | `resolution.tekton.dev`, `tekton.dev` |
@@ -166,18 +181,33 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `moco` | moco | https://github.com/cybozu-go/moco | [`Apache-2.0`](https://github.com/cybozu-go/moco/blob/acb2716d1ef13a8953dd18d55cf230c0edf90f04/LICENSE) |
 | `mongodb-kubernetes` | MongoDB Controllers for Kubernetes | https://github.com/mongodb/mongodb-kubernetes | [`Apache-2.0 OR LicenseRef-MongoDB-Customer-Agreement`](https://github.com/mongodb/mongodb-kubernetes/blob/75fa89bca8c1395a1beb0f244723f255f67f8719/LICENSE-MCK) |
 | `movetokube-postgres-operator` | postgres-operator | https://github.com/movetokube/postgres-operator | [`MIT`](https://github.com/movetokube/postgres-operator/blob/5b969e3c1a16803430cfecaa68f3989774af1f4d/LICENSE) |
+| `multigres-operator` | multigres-operator | https://github.com/multigres/multigres-operator | [`Apache-2.0`](https://github.com/multigres/multigres-operator/blob/0ada04877567bc6ad5e5548d0f1ba378009fab6a/LICENSE) |
+| `namespace-configuration-operator` | namespace-configuration-operator | https://github.com/redhat-cop/namespace-configuration-operator | [`Apache-2.0`](https://github.com/redhat-cop/namespace-configuration-operator/blob/84b10314ed8ebb6cde16e4f08a2c59fcca66b801/LICENSE) |
+| `netchecks` | netchecks | https://github.com/hardbyte/netchecks | [`Apache-2.0`](https://github.com/hardbyte/netchecks/blob/25a7bec055c2b48c3eb85226a693a9a8bdf16d54/LICENSE) |
+| `nginx-ingress-helm-operator` | nginx-ingress-helm-operator | https://github.com/nginx/nginx-ingress-helm-operator | [`Apache-2.0`](https://github.com/nginx/nginx-ingress-helm-operator/blob/6eefc6cfb09474f6cb2c90ff829e2423451ef959/LICENSE) |
 | `node-feature-discovery` | Node Feature Discovery | https://github.com/kubernetes-sigs/node-feature-discovery | [`Apache-2.0`](https://github.com/kubernetes-sigs/node-feature-discovery/blob/45d276ed9d3f0f67fb642aa78969721df3034451/LICENSE) |
+| `node-healthcheck-operator` | node-healthcheck-operator | https://github.com/medik8s/node-healthcheck-operator | [`Apache-2.0`](https://github.com/medik8s/node-healthcheck-operator/blob/13a855792f55b6b75891d8500730e89a5db5c728/LICENSE) |
+| `node-maintenance-operator` | node-maintenance-operator | https://github.com/medik8s/node-maintenance-operator | [`Apache-2.0`](https://github.com/medik8s/node-maintenance-operator/blob/5baa709167a2325aa61be37417fc692a69cf27e6/LICENSE) |
 | `ollama-operator` | ollama-operator | https://github.com/nekomeowww/ollama-operator | [`Apache-2.0`](https://github.com/nekomeowww/ollama-operator/blob/f95b0dd404df5ef5e26848400884817a8b5777ea/LICENSE) |
 | `onepassword-operator` | onepassword-operator | https://github.com/1password/onepassword-operator | [`MIT`](https://github.com/1password/onepassword-operator/blob/a42a96bd263eb919715197e09e58c9855fd840df/LICENSE) |
+| `open-feature-operator` | open-feature-operator | https://github.com/open-feature/open-feature-operator | [`NOASSERTION`](https://github.com/open-feature/open-feature-operator/blob/43bcc65c22964e59e3f60b90402ab5fb95626808/LICENSE) |
+| `openstack-resource-controller` | openstack-resource-controller | https://github.com/k-orc/openstack-resource-controller | [`Apache-2.0`](https://github.com/k-orc/openstack-resource-controller/blob/699ab0b3888c33dbf9957b4e47d003b466525a0a/LICENSE) |
 | `opentelemetry-operator` | opentelemetry-operator | https://github.com/open-telemetry/opentelemetry-operator | [`Apache-2.0`](https://github.com/open-telemetry/opentelemetry-operator/blob/513d6053adfc942b62f7f65502aad938c9ab0ff3/LICENSE) |
 | `operator-lifecycle-manager` | operator-lifecycle-manager | https://github.com/operator-framework/operator-lifecycle-manager | [`Apache-2.0`](https://github.com/operator-framework/operator-lifecycle-manager/blob/f6925fde7820b275e766af66363b5dab4fb9bff5/LICENSE) |
 | `percona-postgresql-operator` | Percona Operator for PostgreSQL | https://github.com/percona/percona-postgresql-operator | [`Apache-2.0`](https://github.com/percona/percona-postgresql-operator/blob/a6cb60bf372f0eec5c9680437c300e2c07362d70/LICENSE.md) |
 | `percona-server-mysql-operator` | percona-server-mysql-operator | https://github.com/percona/percona-server-mysql-operator | [`NOASSERTION`](https://github.com/percona/percona-server-mysql-operator/blob/e399eb71e9f5fcb53314ed1bfb4b021142ffd5b9/LICENSE) |
 | `prometheus-operator` | Prometheus Operator | https://github.com/prometheus-operator/prometheus-operator | [`Apache-2.0`](https://github.com/prometheus-operator/prometheus-operator/blob/2e4af1d7d8f0ae634fcf0ac967a76fb381a65542/LICENSE) |
+| `provider-helm` | provider-helm | https://github.com/crossplane-contrib/provider-helm | [`Apache-2.0`](https://github.com/crossplane-contrib/provider-helm/blob/3b8e155b2ab0919c6e2210e242e3bc3c71534ce9/LICENSE) |
+| `pulp-operator` | pulp-operator | https://github.com/pulp/pulp-operator | [`NOASSERTION`](https://github.com/pulp/pulp-operator/blob/0c3f4c6c61a1452ca54d4ff998b353931e8532d8/LICENSE) |
+| `pulsar-resources-operator` | pulsar-resources-operator | https://github.com/streamnative/pulsar-resources-operator | [`Apache-2.0`](https://github.com/streamnative/pulsar-resources-operator/blob/de03ac4044f3c2137ac5742db5e2a8aab1b9551e/LICENSE) |
 | `rancher` | Rancher | https://github.com/rancher/rancher | [`Apache-2.0`](https://github.com/rancher/rancher/blob/9994cd93198c4b1692bcda733eb08d1e81c26eed/LICENSE) |
 | `redis-operator` | redis-operator | https://github.com/ot-container-kit/redis-operator | [`Apache-2.0`](https://github.com/ot-container-kit/redis-operator/blob/e23140a8522f8e6f1aac2cdf51dfe560c0e90004/LICENSE) |
 | `renovate-operator` | renovate-operator | https://github.com/mogenius/renovate-operator | [`MIT`](https://github.com/mogenius/renovate-operator/blob/01b4299e9bd2af6f8a6dfcbed8cff65610cc64bf/LICENSE) |
+| `sail-operator` | sail-operator | https://github.com/istio-ecosystem/sail-operator | [`Apache-2.0`](https://github.com/istio-ecosystem/sail-operator/blob/01aa257a2d51b297b7152a8bb95303bc3aa5489d/LICENSE) |
+| `scylla-operator` | scylla-operator | https://github.com/scylladb/scylla-operator | [`Apache-2.0`](https://github.com/scylladb/scylla-operator/blob/8473052a829d5545aedad9e359bd1c82a48850c7/LICENSE) |
 | `sealed-secrets` | sealed-secrets | https://github.com/bitnami/sealed-secrets | [`Apache-2.0`](https://github.com/bitnami/sealed-secrets/blob/6dc880366d1cafa16683173cc3c8e3b58e930937/LICENSE) |
+| `self-node-remediation` | self-node-remediation | https://github.com/medik8s/self-node-remediation | [`Apache-2.0`](https://github.com/medik8s/self-node-remediation/blob/d181fc6e0dd5a9885775403d3709873e32f37895/LICENSE) |
+| `soperator` | soperator | https://github.com/nebius/soperator | [`Apache-2.0`](https://github.com/nebius/soperator/blob/9b22e24330d82fb3119bba0197577a8df9b89a04/LICENSE) |
 | `temporal-operator` | temporal-operator | https://github.com/alexandrevilain/temporal-operator | [`Apache-2.0`](https://github.com/alexandrevilain/temporal-operator/blob/0b07bcd4d922265b2f1e5d5d3c55397707189c7e/LICENSE) |
 | `trivy-operator` | trivy-operator | https://github.com/aquasecurity/trivy-operator | [`Apache-2.0`](https://github.com/aquasecurity/trivy-operator/blob/3d073500cfb4956371435fa4085f2f59b9ff6d57/LICENSE) |
 | `vault-secrets-operator` | vault-secrets-operator | https://github.com/ricoberger/vault-secrets-operator | [`MIT`](https://github.com/ricoberger/vault-secrets-operator/blob/98bf4bef7ec2a4a5bd57ba6780d9a96d824bff49/LICENSE) |

@@ -1,0 +1,17 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "provider-helm",
+    "catalog": "community",
+    "name": "provider-helm",
+    "repo": "github.com/crossplane-contrib/provider-helm",
+    "component": "pkg:github/crossplane-contrib/provider-helm",
+    "factProject": "provider_helm",
+    "tagPrefixes": ["v"],
+    "minFrom": "1.0",
+    "paths": [
+      {"path": "package/crds", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
+    ],
+    "exclude": []
+  }
+}
