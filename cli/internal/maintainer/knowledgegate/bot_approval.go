@@ -640,7 +640,7 @@ func (r *Report) botApprovalCheck(opts Options, loadKeys func() (*ApprovalKeys, 
 			if raw == nil {
 				continue
 			}
-			env, err := decodeOnboarding(raw)
+			env, err := decodeOnboardingFile(path.Base(p), raw)
 			if err != nil || approvalSignedByBot(keys, env.KeyID) {
 				botSignaturePresent = true
 			}
