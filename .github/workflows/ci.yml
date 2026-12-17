@@ -626,6 +626,12 @@ jobs:
                 # package and of its tests; a changed file under one of them (Go source,
                 # embedded data, testdata) selects the package.
                 dirs=$(go list -buildvcs=false -deps -test -f '{{if .Module}}{{if .Module.Main}}{{.Dir}}{{end}}{{end}}' "${pkg}" | sort -u)
+                if [ "${pkg}" = "./internal/scanrun/" ] && [ "${EVENT_NAME}" = "pull_request" ]; then
+                  # The slowest package (28-32 min, 70 min limit hit on the hosted runner): a pull
+                  # request races it only when its own directory changes, not for a change in
+                  # its import closure. The merge queue, push to main and the nightly race it whole.
+                  dirs="${root}/cli/internal/scanrun"
+                fi
                 hit=""
                 while IFS= read -r file; do
                   [ -n "${file}" ] || continue
