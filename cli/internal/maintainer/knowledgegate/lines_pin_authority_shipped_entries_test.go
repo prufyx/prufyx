@@ -281,18 +281,27 @@ func init() {
 	}
 }
 
+// repinSimulatedDate is the date of the simulated re-pin: well after the
+// calendar constants of the pin tests (pinNew, pinNow), as a real re-pin or a
+// routine refresh is, so the simulation models the file date and the eight
+// entries' dates moving with the binding. Typed once, here.
+const repinSimulatedDate = "2027-01-15"
+
 // repinSimulatedRoot is a copy of the repository (every entry a link to the
-// repository's own, bar the pin file) whose pin binds the eight pin projects.
+// repository's own, bar the pin file) whose pin binds the eight pin projects
+// and is dated as a re-pin dates it: the file and the eight on repinSimulatedDate.
 func repinSimulatedRoot(t *testing.T) string {
 	t.Helper()
 	tr := shippedSlice(t)
 	f := readPin(t, tr)
+	f.CapturedOn, f.PinnedOn = repinSimulatedDate, ""
 	for _, row := range pinAuthorityRows(t, pinAuthorityPinned) {
 		p, ok := f.Projects[row.Slug]
 		if !ok {
 			t.Fatalf("%s is not an entry of the shipped pin", row.Slug)
 		}
 		p.Repository = strings.TrimPrefix(row.RepositoryURL, "https://github.com/")
+		p.CapturedOn = repinSimulatedDate
 		f.Projects[row.Slug] = p
 	}
 	writePin(t, tr, f)
