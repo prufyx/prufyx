@@ -1,0 +1,16 @@
+# git ls-remote --tags https://github.com/rancher/rancher, captured 2026-12-15, strict X.Y.Z tags of the newest 8 release lines, first and last patch of each
+refs/tags/v2.9.0
+refs/tags/v2.9.12
+refs/tags/v2.10.0
+refs/tags/v2.10.12
+refs/tags/v2.11.0
+refs/tags/v2.11.19
+refs/tags/v2.12.0
+refs/tags/v2.12.16
+refs/tags/v2.13.0
+refs/tags/v2.13.12
+refs/tags/v2.14.0
+refs/tags/v2.14.8
+refs/tags/v2.15.0
+refs/tags/v2.15.4
+refs/tags/v2.16.0

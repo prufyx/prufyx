@@ -32,6 +32,11 @@ var ErrInvalid = errors.New("invalid coverage report input")
 
 // ProjectLines is one project's known release lines.
 type ProjectLines struct {
+	// Repository is the optional GitHub repository ("owner/repo", lower case)
+	// the project's release lines were read from. The pinned snapshot binds a
+	// project to it at its first read; a later read must come from the same
+	// repository (the gate holds it). The additions file carries none.
+	Repository string `json:"repository,omitempty"`
 	// Component is the optional package identity used to match line
 	// attestations of a project that has no rule yet.
 	Component string `json:"component,omitempty"`
@@ -74,10 +79,23 @@ type LinesFile struct {
 	Projects map[string]ProjectLines `json:"projects"`
 }
 
+// The repository of a lines entry is "owner/name": each part a letter or a
+// digit, then letters, digits, dots, underscores and hyphens, and it ends with
+// a letter, a digit, an underscore or a hyphen. A part that is a dot or two,
+// or that ends in dots, is no GitHub name.
+
 var (
-	slugRE = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
-	dateRE = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
+	repositoryRE = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9._-]*[a-z0-9_-])?/[a-z0-9](?:[a-z0-9._-]*[a-z0-9_-])?$`)
+	slugRE       = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+	dateRE       = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
 )
+
+// ValidRepository reports whether s is the repository form of a lines entry:
+// "owner/repo" in lower case, no part that is a dot or two or ends in a dot,
+// and no .git suffix.
+func ValidRepository(s string) bool {
+	return len(s) <= 140 && repositoryRE.MatchString(s) && !strings.HasSuffix(s, ".git")
+}
 
 // ParseLines strictly decodes and validates a lines file.
 func ParseLines(raw []byte) (LinesFile, error) {
@@ -132,6 +150,9 @@ func validateProject(slug string, p ProjectLines) error {
 	}
 	if p.CapturedOn != "" && !validDate(p.CapturedOn) {
 		return fmt.Errorf("%w: lines: %s: capturedOn is not a date", ErrInvalid, slug)
+	}
+	if p.Repository != "" && !ValidRepository(p.Repository) {
+		return fmt.Errorf("%w: lines: %s: bad repository %q", ErrInvalid, slug, p.Repository)
 	}
 	if p.Scheme != "" && !slices.Contains(crdversions.ReleaseSchemes, p.Scheme) {
 		return fmt.Errorf("%w: lines: %s: unknown scheme %q", ErrInvalid, slug, p.Scheme)

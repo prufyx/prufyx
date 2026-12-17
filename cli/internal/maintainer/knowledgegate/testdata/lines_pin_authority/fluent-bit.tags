@@ -1,0 +1,17 @@
+# git ls-remote --tags https://github.com/fluent/fluent-bit, captured 2026-12-15, strict X.Y.Z tags of the newest 8 release lines, first and last patch of each
+refs/tags/v3.1.0
+refs/tags/v3.1.10
+refs/tags/v3.2.0
+refs/tags/v3.2.10
+refs/tags/v4.0.0
+refs/tags/v4.0.14
+refs/tags/v4.1.0
+refs/tags/v4.1.2
+refs/tags/v4.2.0
+refs/tags/v4.2.8
+refs/tags/v5.0.0
+refs/tags/v5.0.11
+refs/tags/v5.1.0
+refs/tags/v5.1.5
+refs/tags/v5.2.0
+refs/tags/v5.2.2

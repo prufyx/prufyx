@@ -259,9 +259,20 @@ var botCaps = map[string]botCap{
 // binary, every workflow, script, module file and this package are core and
 // owner-signed only: a bot-signed Go file would be part of the next gate.
 // TestBotGatePathsAllowListIsDataOnly pins this list.
+//
+// The authority file is on the list under a row rule: a bot approval covers it
+// only as an append of rows (botAuthorityRowsRule), and only alone.
 var botGatePathsAllowList = []string{
 	"cli/internal/cncfcheck/data/cncf-subprojects.json",
+	RepositoryAuthorityPath,
 }
+
+// botAuthorityRowsCap is the most rows one bot-signed change may append to the
+// repository authority file. 20 is far above the 8 pin rows of the file's first
+// batch (the rows of its additions slugs are refused) and stays near the cap of 15 of the other row-bearing kinds; with
+// the gatePaths cap of 10 changes a week a bot adds at most 200 rows a week,
+// every one a new slug that no bound pin entry or base row names.
+const botAuthorityRowsCap = 20
 
 // botGatePathAllowed reports whether a bot gatePaths approval may cover rel.
 func botGatePathAllowed(rel string) bool {

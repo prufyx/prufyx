@@ -1,0 +1,13 @@
+# git ls-remote --tags https://github.com/movetokube/postgres-operator, captured 2026-12-15, strict X.Y.Z tags of the newest 8 release lines, first and last patch of each
+refs/tags/1.1.0
+refs/tags/1.1.2
+refs/tags/1.2.0
+refs/tags/1.2.5
+refs/tags/1.3.0
+refs/tags/1.3.5
+refs/tags/2.0.0
+refs/tags/2.1.0
+refs/tags/2.2.0
+refs/tags/2.3.0
+refs/tags/2.3.1
+refs/tags/2.4.0

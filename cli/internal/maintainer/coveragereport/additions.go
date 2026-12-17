@@ -119,6 +119,9 @@ func validateAddition(slug string, e AdditionEntry) error {
 	if err := validateProject(slug, e.ProjectLines); err != nil {
 		return err
 	}
+	if e.Repository != "" {
+		return fmt.Errorf("%w: additions: %s: an added entry may not carry a repository", ErrInvalid, slug)
+	}
 	if len(e.Lines) == 0 {
 		return fmt.Errorf("%w: additions: %s: no lines", ErrInvalid, slug)
 	}

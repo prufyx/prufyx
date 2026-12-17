@@ -303,18 +303,21 @@ func TestCheckCitedLines(t *testing.T) {
 func TestSubprojectsNoWriterPath(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	allowed := map[string]bool{
-		"cli/internal/cncfcheck/subprojects.go":                            true,
-		"cli/internal/cncfcheck/subprojects_test.go":                       true,
-		"cli/cmd/prufyx-maintainer/subprojects.go":                         true,
-		"cli/cmd/prufyx-maintainer/subprojects_test.go":                    true,
-		"cli/internal/maintainer/knowledgegate/gate_paths.go":              true,
-		"cli/internal/maintainer/knowledgegate/gate_paths_test.go":         true,
+		"cli/internal/cncfcheck/subprojects.go":                    true,
+		"cli/internal/cncfcheck/subprojects_test.go":               true,
+		"cli/cmd/prufyx-maintainer/subprojects.go":                 true,
+		"cli/cmd/prufyx-maintainer/subprojects_test.go":            true,
+		"cli/internal/maintainer/knowledgegate/gate_paths.go":      true,
+		"cli/internal/maintainer/knowledgegate/gate_paths_test.go": true,
 		// bot gatePaths allow-list entry: only compares the path string, never writes it
 		// (bot_approval.go still gets the write-API scan below).
 		"cli/internal/maintainer/knowledgegate/bot_approval.go":            true,
 		"cli/internal/maintainer/knowledgegate/bot_approval_test.go":       true,
 		"cli/internal/maintainer/knowledgepacket/classify.go":              true,
 		"cli/internal/maintainer/knowledgepacket/classify_overlay_test.go": true,
+		// bot authority row tests: the name is compared with the bot allow-list and
+		// written only in the base and head trees of the test lab, never in the overlay.
+		"cli/internal/maintainer/knowledgegate/bot_authority_rows_test.go": true,
 	}
 	writeAPIs := []string{"os.WriteFile", "ioutil.WriteFile", "os.Create", "os.OpenFile", "os.Rename", "os.Truncate", "os.Remove"}
 	found := 0
