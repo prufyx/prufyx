@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"sort"
 	"time"
 
@@ -102,6 +103,11 @@ func runOnboarding(ctx context.Context, opts Options, cls *Classification, chang
 	res.path = ol.Dir + "/" + name
 	if cls.Paused {
 		return fail("O8: the kill switch is set: no onboarding batch is admitted")
+	}
+	if contentProbe(raw) {
+		// A content-bound file is read by every reader of the directory, but
+		// nothing admits it as an approval in this revision.
+		return fail("O1: a content-bound approval (%s) is not admitted by this gate", logSafe(name))
 	}
 	env, err := decodeOnboarding(raw)
 	if err != nil {
@@ -237,7 +243,7 @@ func refuseOnboarding(head OnboardingEnvelope, baseFiles map[string][]byte) stri
 		slugs[p.Slug] = true
 	}
 	for _, n := range names {
-		env, err := decodeOnboarding(baseFiles[n])
+		env, err := decodeOnboardingFile(n, baseFiles[n])
 		if err != nil {
 			continue // never verifies, so it is no decision
 		}
@@ -294,8 +300,11 @@ func onboardingPathReason(opts Options, p string, ob *onboardingResult) string {
 		if err != nil || raw == nil {
 			return "an onboarding batch file that cannot be read may not be removed"
 		}
-		env, err := decodeOnboarding(raw)
+		env, err := decodeOnboardingFile(path.Base(p), raw)
 		if err != nil {
+			if contentProbe(raw) {
+				return "a content-bound onboarding file that cannot be read may not be removed"
+			}
 			return ""
 		}
 		until, err := time.Parse(time.RFC3339, env.Record.NotAfter)

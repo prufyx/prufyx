@@ -103,7 +103,7 @@ func botOnboardingLimits(env OnboardingEnvelope, keys ApprovalKeys, baseFiles ma
 	since := now.UTC().Add(-BotOnboardingWindow)
 	batches, projects := 1, len(env.Record.Projects)
 	for _, n := range names {
-		b, err := decodeOnboarding(baseFiles[n])
+		b, err := decodeOnboardingFile(n, baseFiles[n])
 		if err != nil || ownerOnboarding(b, keys) {
 			continue
 		}

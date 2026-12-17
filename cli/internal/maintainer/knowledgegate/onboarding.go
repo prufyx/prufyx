@@ -329,6 +329,11 @@ func decodeOnboarding(raw []byte) (OnboardingEnvelope, error) {
 	if len(raw) > maxOnboardingBytes {
 		return env, errors.New("onboarding batch too large")
 	}
+	if contentProbe(raw) {
+		// A content-bound file is a decision about the one change its name
+		// names: it decodes only through decodeOnboardingFile.
+		return env, errors.New("onboarding batch: a content-bound approval decodes only with its file name")
+	}
 	var schema struct {
 		Schema string `json:"schema"`
 	}
@@ -416,6 +421,9 @@ func onboardingSampleBytes(raw []byte, domain string, n int) ([]int, error) {
 // approve decision and the validity window.
 // It checks nothing about the trees.
 func verifyOnboardingSignature(env OnboardingEnvelope, keys ApprovalKeys, now time.Time) error {
+	if env.content != nil {
+		return verifyContentSignature(env, keys, now)
+	}
 	r := env.Record
 	signed, err := signedOnboardingEnvelopeBytes(env)
 	if err != nil {
@@ -465,6 +473,11 @@ func verifyOnboardingSignature(env OnboardingEnvelope, keys ApprovalKeys, now ti
 // sameOnboarding reports whether two batches are the same decision: the
 // same batch id, signature or signed record.
 func sameOnboarding(a, b OnboardingEnvelope) bool {
+	if a.content != nil || b.content != nil {
+		// Several pull requests share one signature, so the signature and the
+		// record are no identity; the file named after the change is.
+		return a.content != nil && b.content != nil && a.Record.BatchID == b.Record.BatchID
+	}
 	if a.Record.BatchID == b.Record.BatchID || (a.Signature != "" && a.Signature == b.Signature) {
 		return true
 	}
