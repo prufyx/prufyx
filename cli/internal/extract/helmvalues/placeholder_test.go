@@ -355,6 +355,21 @@ func TestPlaceholderSentinelBesideAppVersion(t *testing.T) {
 		}
 	})
 
+	t.Run("the cut never splits a multi-byte character", func(t *testing.T) {
+		long := strings.Repeat("a", 39) + "ééézzzz"
+		r := memchart.New()
+		r.Put(c0, "keda/Chart.yaml", "apiVersion: v2\nname: keda\nversion: 9.0.0\n")
+		r.Put(c0, "keda/values.yaml", "a: 1\n")
+		r.Put(c1, "keda/Chart.yaml", "apiVersion: v2\nname: keda\n"+cmComment+"\nversion: 0.0.0\nappVersion: "+long+"\n")
+		r.Put(c1, "keda/values.yaml", "a: 1\n")
+		_, err := New(tg).Extract(context.Background(), r, pair)
+		w, ok := extract.IsWithheld(err)
+		want := "keda at v9.1.0: keda/Chart.yaml declares version 0.0.0 with a placeholder statement, but appVersion \"" + strings.Repeat("a", 39) + "...\" is neither the sentinel nor the release version; the tag names 9.1.0"
+		if !ok || w.Reason != want {
+			t.Fatalf("got %v, want %q", err, want)
+		}
+	})
+
 	t.Run("appVersion equal to the release version binds", func(t *testing.T) {
 		r := memchart.New()
 		r.Put(c0, "keda/Chart.yaml", "apiVersion: v2\nname: keda\nversion: 9.0.0\n")
@@ -424,6 +439,9 @@ func TestPlaceholderBareUpdatedOnReleaseIsNoStatement(t *testing.T) {
 	for _, statement := range []string{
 		"# The chart version. It is updated on every release.",
 		"# The chart version is set on every release.",
+		"# The chart version is replaced on every release.",
+		"# The chart version is overwritten on every build.",
+		"# The chart version is injected in every release build.",
 	} {
 		t.Run(statement, func(t *testing.T) {
 			r := memchart.New()
@@ -436,6 +454,32 @@ func TestPlaceholderBareUpdatedOnReleaseIsNoStatement(t *testing.T) {
 			want := "metallb at v1.3.0: charts/metallb/Chart.yaml declares version 1.1.5, the tag names 1.3.0"
 			if !ok || w.Reason != want {
 				t.Fatalf("got %v, want %q", err, want)
+			}
+		})
+	}
+}
+
+// The tool word may carry a hyphen or a slash ("release-bot tool").
+func TestPlaceholderHyphenatedToolWordBinds(t *testing.T) {
+	tg := target(t, "keda")
+	repo, err := extract.ParseRepo(tg.Repo)
+	must(t, err)
+	pair := extract.VersionPair{Repo: repo, From: "9.0.0", FromTag: "v9.0.0", FromCommit: c0, To: "9.1.0", ToTag: "v9.1.0", ToCommit: c1}
+	for _, statement := range []string{
+		"# The chart version is set by the release-bot tool",
+		"# The chart version is replaced by the ci/release script",
+	} {
+		t.Run(statement, func(t *testing.T) {
+			r := memchart.New()
+			r.Put(c0, "keda/Chart.yaml", "apiVersion: v2\nname: keda\nversion: 9.0.0\n")
+			r.Put(c0, "keda/values.yaml", "a: 1\n")
+			r.Put(c1, "keda/Chart.yaml", "apiVersion: v2\nname: keda\n"+statement+"\nversion: 0.0.0\n")
+			r.Put(c1, "keda/values.yaml", "a: 1\n")
+			res, err := New(tg).Extract(context.Background(), r, pair)
+			must(t, err)
+			proof := res.Proof.(*PairProof)
+			if proof.To.Placeholder == nil || proof.To.Placeholder.Rule != PlaceholderRuleSentinel {
+				t.Fatalf("to placeholder %+v, want the sentinel rule", proof.To.Placeholder)
 			}
 		})
 	}
