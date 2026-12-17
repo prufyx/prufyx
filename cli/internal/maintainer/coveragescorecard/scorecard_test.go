@@ -78,6 +78,10 @@ func TestC1(t *testing.T) {
 			if got.State != c.want || got.Reason != c.reason || got.Input == "" {
 				t.Fatalf("C1 = %+v, want %s %s", got, c.want, c.reason)
 			}
+			// Whenever an age was judged, the limit is labelled provisional.
+			if c.reason != ReasonSnapshotDateMissing && c.reason != ReasonSnapshotAfterAsOf && !strings.Contains(got.Input, "limit=14d(provisional)") {
+				t.Fatalf("C1 input lacks the provisional limit: %q", got.Input)
+			}
 		})
 	}
 	t.Run("malformed date never reaches the TSV", func(t *testing.T) {
