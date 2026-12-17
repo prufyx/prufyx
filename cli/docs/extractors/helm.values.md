@@ -79,12 +79,13 @@ regardless: a declared version that is the version of a release of the
 pair's two lines is a stale real version, and a sentinel beside an
 `appVersion` that is neither the sentinel nor the release version names a
 chart published under its own version. A comment that says the version is
-`set` or `updated` is a statement only when a build step or a tool follows
-(`at build time`, `during release`, `by the release tool`); a bare "updated on
-every release" is not. A comment is not a statement when a negation word
-(`not`, `never`, `no`, `nothing`, `nobody`, `cannot`, `can't`, `isn't`,
-`unless`) precedes the verb. A withheld reason quotes a long `appVersion` cut
-at 40 bytes.
+`set`, `replaced`, `updated`, `overwritten`, `injected` or `populated` is a
+statement only when a build step or a tool follows (`at build time`, `during
+release`, `by the release tool`); a bare "updated on every release" or
+"replaced on every release" is not. A comment is not a statement when a
+negation word (`not`, `never`, `no`, `nothing`, `nobody`, `cannot`, `can't`)
+precedes the verb. A withheld reason quotes a long `appVersion` cut at 40
+bytes, never inside a multi-byte character.
 Every accepted binding is recorded in the pair proof
 (`placeholder` with `file`, `declaredVersion`, `tagVersion`, `rule`,
 `statementLine`, `statement`, while `side.version` stays the declared version;
