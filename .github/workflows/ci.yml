@@ -306,11 +306,69 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+  changes:
+    # Scope of a pull request: the four knowledgegate shards run only when a
+    # changed file can reach the package (its import closure with tests) or is
+    # not a Go file inside a package directory (data, workflows, scripts,
+    # go.mod, anything unknown: it runs). Fail closed: every event except a
+    # pull request, an unreadable base or an empty diff runs the shards, and
+    # a failing step fails the fan-in.
+    name: Change scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      knowledgegate: ${{ steps.scope.outputs.knowledgegate }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+
+      - name: Scope the knowledgegate shards
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          out=true
+          if [ "${EVENT_NAME}" = "pull_request" ] && [[ "${BASE_SHA}" =~ ^[0-9a-f]{40}$ ]] && changed=$(git diff --no-renames --name-only "${BASE_SHA}" HEAD) && [ -n "${changed}" ]; then
+            out=false
+            root=$(pwd)
+            cd cli
+            dirs=$(go list -buildvcs=false -deps -test -f '{{if .Module}}{{if .Module.Main}}{{.Dir}}{{end}}{{end}}' ./internal/maintainer/knowledgegate/ | sort -u)
+            while IFS= read -r file; do
+              [ -n "${file}" ] || continue
+              case "${file}" in
+                *.md) continue ;;
+                cli/internal/*|cli/cmd/*) ;;
+                *) echo "knowledgegate shards run: ${file} is outside the package directories"; out=true; break ;;
+              esac
+              abs="${root}/${file}"
+              while IFS= read -r dir; do
+                [ -n "${dir}" ] || continue
+                case "${abs}" in "${dir}"/*) echo "knowledgegate shards run: ${file} is in the closure"; out=true; break ;; esac
+              done <<< "${dirs}"
+              [ "${out}" = "false" ] || break
+            done <<< "${changed}"
+          fi
+          echo "knowledgegate shards: ${out}"
+          echo "knowledgegate=${out}" >> "${GITHUB_OUTPUT:-/dev/stdout}"
+
   test-knowledgegate:
     # The package is slow on its own, so its tests are spread over SHARDS jobs
     # by scripts/ci-test-shard.sh (every test is in exactly one shard;
     # TestCIShardsAreComplete keeps the matrix and SHARDS in step).
     name: Test (knowledgegate ${{ matrix.shard }}/4)
+    needs: changes
+    if: needs.changes.outputs.knowledgegate == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -433,7 +491,7 @@ jobs:
     name: Build, vet, test
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    needs: [lint-build, test-core, test-knowledgegate, test-synthetic-a, test-synthetic-b, test-synthetic-knowledgegate]
+    needs: [lint-build, changes, test-core, test-knowledgegate, test-synthetic-a, test-synthetic-b, test-synthetic-knowledgegate]
     if: always()
     steps:
       - name: Require every shard to succeed
@@ -442,7 +500,11 @@ jobs:
           # The fast set must always succeed. The slow set must succeed too,
           # except in a pull request run with CI_FAST_PR=true, where it is
           # skipped by construction (and still may not fail).
-          FAST_RESULTS: ${{ needs.lint-build.result }} ${{ needs.test-core.result }} ${{ needs.test-knowledgegate.result }}
+          FAST_RESULTS: ${{ needs.lint-build.result }} ${{ needs.changes.result }} ${{ needs.test-core.result }} ${{ needs.test-knowledgegate.result }}
+          # The knowledgegate shards are skipped (by the Change scope job) only
+          # in a pull request that cannot reach the package; nowhere else.
+          KG_RESULT: ${{ needs.test-knowledgegate.result }}
+          KG_MAY_SKIP: ${{ github.event_name == 'pull_request' && needs.changes.outputs.knowledgegate == 'false' }}
           SLOW_RESULTS: ${{ needs.test-synthetic-a.result }} ${{ needs.test-synthetic-b.result }} ${{ needs.test-synthetic-knowledgegate.result }}
           SLOW_MAY_SKIP: ${{ github.event_name == 'pull_request' && vars.CI_FAST_PR == 'true' }}
         run: |
@@ -456,6 +518,10 @@ jobs:
                 exit 1
               fi
             done
+          fi
+          if [ "${KG_MAY_SKIP}" = "true" ] && [ "${KG_RESULT}" = "skipped" ]; then
+            # drop the one skipped entry of the knowledgegate shards
+            results=$(printf '%s\n' ${results} | awk '!d && $0=="skipped" {d=1; next} 1' | tr '\n' ' ')
           fi
           if [ -z "${results}" ]; then
             echo "no shard results" >&2
@@ -560,6 +626,12 @@ jobs:
                 # package and of its tests; a changed file under one of them (Go source,
                 # embedded data, testdata) selects the package.
                 dirs=$(go list -buildvcs=false -deps -test -f '{{if .Module}}{{if .Module.Main}}{{.Dir}}{{end}}{{end}}' "${pkg}" | sort -u)
+                if [ "${pkg}" = "./internal/scanrun/" ] && [ "${EVENT_NAME}" = "pull_request" ]; then
+                  # The slowest package (28-32 min, 70 min limit hit on the hosted runner): a pull
+                  # request races it only when its own directory changes, not for a change in
+                  # its import closure. The merge queue, push to main and the nightly race it whole.
+                  dirs="${root}/cli/internal/scanrun"
+                fi
                 hit=""
                 while IFS= read -r file; do
                   [ -n "${file}" ] || continue
@@ -634,16 +706,18 @@ jobs:
     # knowledgegate is too slow under -race for one job (it ran past 60 minutes)
     # and for every commit, so the nightly run spreads it over SHARDS jobs by
     # scripts/ci-test-shard.sh, like test-knowledgegate. Advisory, like race.
-    name: Race detector (./internal/maintainer/knowledgegate/ ${{ matrix.shard }}/4)
+    # Four shards all ran into the 60 minute test timeout (no race, no failure),
+    # so the package is spread over eight shards with a 70 minute test timeout.
+    name: Race detector (./internal/maintainer/knowledgegate/ ${{ matrix.shard }}/8)
     if: github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 80
     env:
-      SHARDS: "4"
+      SHARDS: "8"
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -663,7 +737,7 @@ jobs:
         env:
           CGO_ENABLED: "1"
           SHARD: ${{ matrix.shard }}
-        run: ../scripts/ci-test-shard.sh "${SHARD}" "${SHARDS}" ./internal/maintainer/knowledgegate/ -- -race -timeout 60m
+        run: ../scripts/ci-test-shard.sh "${SHARD}" "${SHARDS}" ./internal/maintainer/knowledgegate/ -- -race -timeout 70m
 
   staticcheck:
     name: Staticcheck
