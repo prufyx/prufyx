@@ -243,10 +243,24 @@ type Rule struct {
 	SetCondition *SetCondition
 	// Range and Condition are used by forbid_predicate_value rules: the
 	// reviewed-range shape of today's Kubernetes API-removal rules.
-	Range      *constraintengine.VersionRange
-	Condition  *Condition
-	ReasonCode string
-	NextAction string
+	Range     *constraintengine.VersionRange
+	Condition *Condition
+	// AppliesWhen are declared facts the rule needs before it decides: the
+	// rule is UNKNOWN while one is not declared and not applicable while it
+	// is declared with another value. A forbid_set_member rule may carry
+	// them (the removed-definition fate of crd.version-removal).
+	AppliesWhen []Applicability
+	ReasonCode  string
+	NextAction  string
+}
+
+// Applicability is one appliesWhen entry of a rule: a declared enum fact
+// that must hold the value for the rule to apply.
+type Applicability struct {
+	Side      string `json:"side"`
+	Component string `json:"component"`
+	FactID    string `json:"factId"`
+	EnumValue string `json:"enumValue"`
 }
 
 // Subject is the reviewed anchor transition.

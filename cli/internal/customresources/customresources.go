@@ -91,6 +91,9 @@ type Project struct {
 // FactID is the project's custom-resource version set fact.
 func (p Project) FactID() string { return FactID(p.FactProject) }
 
+// FateFactID is the project's removed-definition fate fact.
+func (p Project) FateFactID() string { return FateFactID(p.FactProject) }
+
 // Community reports whether the project is a community project (outside
 // the CNCF landscape catalog).
 func (p Project) Community() bool { return p.Catalog == CatalogCommunity }
@@ -114,6 +117,25 @@ const CommunityLabel = "community catalog (not in the embedded CNCF landscape ca
 func FactID(factProject string) string {
 	return "component." + factProject + ".custom_resource_versions_set"
 }
+
+// FateFactID is the removed-definition fate fact of a fact project: a closed
+// enum (FateTokens) that the operator declares, stating what the route used
+// to upgrade does with a definition the new release no longer ships.
+func FateFactID(factProject string) string {
+	return "component." + factProject + ".removed_definition_fate"
+}
+
+// The tokens of the removed-definition fate fact. Deleted: the upgrade route
+// deletes a definition the new release no longer ships, and every object of
+// it. Kept: the route leaves such a definition in place. There is no third
+// token: a fact that is not declared is left out and answers UNKNOWN.
+const (
+	FateDeleted = "deleted"
+	FateKept    = "kept"
+)
+
+// FateTokens returns the tokens of the removed-definition fate fact, sorted.
+func FateTokens() []string { return []string{FateDeleted, FateKept} }
 
 // table is the reviewed table, ordered by slug, and reserved the reviewed
 // ownership list, ordered by group name; both are read from table.json.

@@ -32,6 +32,7 @@
         "reason": "kubebuilder kustomization whose build output is committed under charts/vela-core/crds",
         "evidence": "Makefile target manifests: kustomize build config/crd -o config/crd/base/core.oam.dev_applications.yaml, hack/crd/cleanup.sh (strips creationTimestamp lines), go run ./hack/crd/dispatch/dispatch.go config/crd/base charts/vela-core/crds, rm -f config/crd/base/*. Identical v1.9.0 to v1.9.14. v1.6.0 to v1.8.2: dispatch also copies some of the same files to charts/vela-minimal/crds and runtime/ (outside the declared output, not declared). v1.10.0 on: no cleanup.sh step; kustomization and dispatch.go unchanged, so the declaration still reads the same kustomization and fragments. base/ is never committed (v1.6.0 to v1.10.9). Not provable by the scan: that the output equals the committed files."
       }
-    ]
+    ],
+    "definitionFate": "Read at v1.8.0 and v1.9.0: charts/vela-core/crds/*.yaml are chart crds/ files (the generation clause of this target names the kustomize output committed there). A search of non-test Go files at v1.9.0 for CustomResourceDefinitions Create or Update, EnsureCRD and InstallCRDs found none. Not established: that no other code path (pkg/utils/util/init.go, pkg/utils/apply) creates a definition."
   }
 }

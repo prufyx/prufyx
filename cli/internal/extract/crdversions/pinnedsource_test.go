@@ -132,7 +132,15 @@ func TestPinnedCueFilesAreTheRealBytes(t *testing.T) {
 // the one version-level rule, and it is not attestable.
 func TestPinnedSourceHolds(t *testing.T) {
 	p, proof := pinRun(t, pinTarget(t, nil), nil, nil, nil)
-	if p.Status != extract.PairDerived || len(p.Rules) != 1 || proof.Completeness.Attestable {
+	// The one version-level rule, and the two rules over the declared fate of
+	// the removed definition (the project's target carries the evidence).
+	fate := 0
+	for _, id := range p.Rules {
+		if strings.Contains(id, ".crd-definition-removal.healthscopes-core-oam-dev.") {
+			fate++
+		}
+	}
+	if p.Status != extract.PairDerived || len(p.Rules) != 3 || fate != 2 || proof.Completeness.Attestable {
 		t.Fatalf("pair %s %q rules %v attestable %v", p.Status, p.Reason, p.Rules, proof.Completeness.Attestable)
 	}
 	for _, inv := range []*Inventory{proof.From, proof.To} {

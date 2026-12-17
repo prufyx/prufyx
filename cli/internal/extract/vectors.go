@@ -39,6 +39,7 @@ type inputFact struct {
 	State     string                     `json:"state"`
 	SetValue  *constraintengine.SetValue `json:"setValue,omitempty"`
 	BoolValue *bool                      `json:"boolValue,omitempty"`
+	EnumValue string                     `json:"enumValue,omitempty"`
 }
 
 // GenerateVectors derives the test vectors of one forbid_set_member entry:
@@ -56,6 +57,16 @@ func GenerateVectors(entry Entry, pass []string) ([]Vector, error) {
 		return nil, fmt.Errorf("rule %s: vectors are generated for forbid_set_member rules only", rule.ID)
 	}
 	cond := *rule.SetCondition
+	// The declared facts the rule applies on: every vector declares them with
+	// the rule's own values, so each vector exercises the rule where it
+	// applies.
+	var applies []inputFact
+	for _, a := range rule.AppliesWhen {
+		if a.Side != "proposed" || a.Component != rule.Subject.Component || a.EnumValue == "" {
+			return nil, fmt.Errorf("rule %s: vectors support a proposed-side enum applicability on the subject component only", rule.ID)
+		}
+		applies = append(applies, inputFact{ID: a.FactID, State: "declared", EnumValue: a.EnumValue})
+	}
 	for _, m := range pass {
 		if slices.Contains(cond.Members, m) {
 			return nil, fmt.Errorf("rule %s: pass member %s is forbidden", rule.ID, m)
@@ -67,11 +78,14 @@ func GenerateVectors(entry Entry, pass []string) ([]Vector, error) {
 		if cond.Side != "proposed" {
 			return Vector{}, fmt.Errorf("rule %s: vectors support proposed-side set facts only", rule.ID)
 		}
+		facts := append(append([]inputFact{}, applies...), inputFact{ID: cond.FactID, State: "declared", SetValue: &constraintengine.SetValue{Members: members, Complete: complete}})
+		// The engine requires the facts of a component in ascending id order.
+		sort.Slice(facts, func(i, j int) bool { return facts[i].ID < facts[j].ID })
 		doc := inputDoc{
 			Schema:    constraintengine.InputSchema,
 			Authority: constraintengine.InputAuthority,
 			Current:   inputSide{Components: []inputComponent{{Component: rule.Subject.Component, Version: rule.Subject.From, Facts: []inputFact{}}}},
-			Proposed:  inputSide{Components: []inputComponent{{Component: rule.Subject.Component, Version: rule.Subject.To, Facts: []inputFact{{ID: cond.FactID, State: "declared", SetValue: &constraintengine.SetValue{Members: members, Complete: complete}}}}}},
+			Proposed:  inputSide{Components: []inputComponent{{Component: rule.Subject.Component, Version: rule.Subject.To, Facts: facts}}},
 		}
 		if cond.Component != rule.Subject.Component {
 			return Vector{}, fmt.Errorf("rule %s: set fact component differs from the subject", rule.ID)

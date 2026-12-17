@@ -107,6 +107,14 @@ type Target struct {
 	// project with one install.
 	DeclaredChannel string
 	Channels        []Channel
+	// DefinitionFate is the reviewed evidence, at the files and lines read,
+	// that the project ships its definitions as files of the release that the
+	// operator of the cluster applies (a chart's crds/ directory, a manifest),
+	// and that its own code does not create them in the cluster. It is empty
+	// by default and a removed definition of a target without it gets no rule:
+	// the fate tokens (deleted, kept) are a statement about such a route, and
+	// are not one for a definition that an operator registers at start.
+	DefinitionFate string
 
 	// voided are the Exclude entries that do not hold at the release being
 	// scanned (see guard.go); set on a copy made for one scan.
@@ -402,6 +410,8 @@ type targetJSON struct {
 	// DeclaredChannel and Channels: see Target.
 	DeclaredChannel string        `json:"declaredChannel,omitempty"`
 	Channels        []channelJSON `json:"channels,omitempty"`
+	// DefinitionFate: see Target.
+	DefinitionFate string `json:"definitionFate,omitempty"`
 }
 
 type literalKustomizationJSON struct {
@@ -553,6 +563,12 @@ func LoadTarget(name string, raw []byte) (Target, error) {
 func (tj targetJSON) target() (Target, error) {
 	t := Target{Project: tj.Project, Catalog: CatalogCNCF, Name: tj.Name, Repo: tj.Repo, Component: tj.Component, FactProject: tj.FactProject, TagPrefixes: tj.TagPrefixes, ReleaseScheme: tj.ReleaseScheme, Attest: tj.Attest, ProfileAttestation: tj.ProfileAttestation}
 	t.ConstructorProfile, t.SourceGrants = tj.ConstructorProfile, tj.SourceGrants
+	if tj.DefinitionFate != "" {
+		if len(tj.DefinitionFate) < 80 || len(tj.DefinitionFate) > 2000 || strings.TrimSpace(tj.DefinitionFate) != tj.DefinitionFate {
+			return t, fmt.Errorf("definitionFate: the reviewed evidence, 80 to 2000 characters, no surrounding space")
+		}
+		t.DefinitionFate = tj.DefinitionFate
+	}
 	switch tj.Catalog {
 	case "":
 	case CatalogCommunity:

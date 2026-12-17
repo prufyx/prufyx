@@ -25,6 +25,7 @@ type RuleJSON struct {
 	SetCondition *SetCondition                  `json:"setCondition,omitempty"`
 	Range        *constraintengine.VersionRange `json:"range,omitempty"`
 	Condition    *Condition                     `json:"condition,omitempty"`
+	AppliesWhen  []Applicability                `json:"appliesWhen,omitempty"`
 	Evidence     Evidence                       `json:"evidence"`
 	ReasonCode   string                         `json:"reasonCode"`
 	NextAction   string                         `json:"nextAction"`

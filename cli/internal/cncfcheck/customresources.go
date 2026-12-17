@@ -15,13 +15,27 @@ import (
 // project's own API groups in the complete target apply set; a forbid_set_member
 // rule over the set blocks on a listed version and passes only on a set
 // declared complete.
+//
+// Beside each set the same projects get the removed-definition fate fact
+// (projectDefinitions): generated here, never added row by row to the
+// packaged list.
 func customResourceVersionDefinitions() []constraintengine.FactDefinition {
 	projects := customresources.Projects()
-	out := make([]constraintengine.FactDefinition, 0, len(projects))
+	out := make([]constraintengine.FactDefinition, 0, 2*len(projects))
 	for _, p := range projects {
-		out = append(out, constraintengine.FactDefinition{ID: p.FactID(), Component: p.Component, Type: constraintengine.FactSet})
+		out = append(out, projectDefinitions(p)...)
 	}
 	return out
+}
+
+// projectDefinitions are the generated facts of one table project: its
+// custom-resource version set and its removed-definition fate (a closed enum
+// of the two tokens the operator declares).
+func projectDefinitions(p customresources.Project) []constraintengine.FactDefinition {
+	return []constraintengine.FactDefinition{
+		{ID: p.FactID(), Component: p.Component, Type: constraintengine.FactSet},
+		{ID: p.FateFactID(), Component: p.Component, Type: constraintengine.FactEnum, EnumTokens: customresources.FateTokens()},
+	}
 }
 
 // ReadsCustomResourceVersions reports whether a claim's rule reads a

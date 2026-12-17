@@ -31,7 +31,7 @@ func TableDefinitions(projects []customresources.Project) []constraintengine.Fac
 		}
 	}
 	for _, p := range projects {
-		out = append(out, constraintengine.FactDefinition{ID: p.FactID(), Component: p.Component, Type: constraintengine.FactSet})
+		out = append(out, projectDefinitions(p)...)
 	}
 	return out
 }

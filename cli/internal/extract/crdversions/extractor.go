@@ -38,7 +38,7 @@ const (
 	// IDPrefix is followed by the project slug: one extractor id per
 	// project, since a run reads one repository.
 	IDPrefix = "crd.version-removal."
-	Version  = "2.21.0"
+	Version  = "2.22.0"
 	// SourceDir is this package's directory under the module's internal/.
 	SourceDir = "extract/crdversions"
 )
@@ -861,12 +861,16 @@ type Removal struct {
 // full-tree scan rules out a definition elsewhere), while an earlier
 // release defines it: either the later anchor no longer defines a CRD of
 // the earlier line, or a later release of the later line no longer defines
-// a CRD of its anchor. It is never a rule: whether an upgraded cluster
-// keeps the old definition (kubectl apply, Helm crds/) or deletes it with
-// every object of it (Helm templates, GitOps pruning) depends on the
-// install method and is not established. A pair with one is not
-// attestable, and a removal at a later release keeps the pair's rules to
-// the anchor pair.
+// a CRD of its anchor. Whether an upgraded cluster keeps the old definition
+// (kubectl apply, Helm crds/) or deletes it with every object of it (Helm
+// templates, GitOps pruning) depends on the route the operator uses and is
+// not established; it is the operator's declared fact
+// component.<project>.removed_definition_fate. A removal is a rule (two, one
+// per token, both over the members the definition served at the last release
+// that defines it) only when every proof of definitionRules holds; otherwise
+// RuleWithheld says which does not, and a pair with such a removal is not
+// attestable. A removal at a later release of the later line is never a
+// rule and keeps the pair's rules to the anchor pair.
 type DefinitionRemoval struct {
 	CRD     string   `json:"crd"`
 	Members []string `json:"members"`
@@ -882,7 +886,18 @@ type DefinitionRemoval struct {
 	// it is not established, so it is never a rule and the removal still
 	// keeps the pair from being attestable.
 	Successor string `json:"successor,omitempty"`
+	// RuleMembers are the group/version/Kind members the definition served
+	// at FromTag, the last release that defines it: the members of its two
+	// rules. Set only when the removal is a rule.
+	RuleMembers []string `json:"ruleMembers,omitempty"`
+	// RuleWithheld says why no rule is derived for the removal: the first
+	// proof of definitionRules that does not hold. Empty when the removal is
+	// a rule (RuleMembers is set).
+	RuleWithheld string `json:"ruleWithheld,omitempty"`
 }
+
+// ruled reports that the removal is a rule: every proof held.
+func (d DefinitionRemoval) ruled() bool { return d.RuleWithheld == "" && len(d.RuleMembers) > 0 }
 
 // StorageHistory is every storage version one CRD has at the releases read.
 type StorageHistory struct {
@@ -1205,6 +1220,10 @@ func (x *Extractor) Extract(ctx context.Context, r extract.PinnedReader, pair ex
 	}
 	removals, proof.ChannelRetained = dropChannelRetained(removals, scope)
 	setSuccessors(defsRemoved, fromTags, ta)
+	x.definitionRules(defsRemoved, fromTags, toTags)
+	for i := range laterDefs {
+		laterDefs[i].RuleWithheld = "a later release of the later line no longer defines it while the later anchor does: the pair's rules hold for the anchor pair only"
+	}
 	all := append(append([]*tagState{}, fromTags...), toTags...)
 	history := storageHistory(all)
 	for i := range removals {
@@ -1254,6 +1273,18 @@ func (x *Extractor) Extract(ctx context.Context, r extract.PinnedReader, pair ex
 			return withhold(err)
 		}
 		out = append(out, c)
+	}
+	// A removed definition is two rules over the declared fate fact, only
+	// when every proof of definitionRules held.
+	for _, d := range defsRemoved {
+		if !d.ruled() {
+			continue
+		}
+		cs, err := x.definitionCandidates(pair, fromLine, toLine, states, ta, d, lines.LineWide)
+		if err != nil {
+			return withhold(err)
+		}
+		out = append(out, cs...)
 	}
 	if err := uniqueIDs(out); err != nil {
 		return withhold(err)
@@ -1967,7 +1998,15 @@ func completeness(component string, fromLine, toLine *releaseLine, from, to []*t
 	if c.Hop != HopPreviousMinor {
 		c.Reasons = append(c.Reasons, fmt.Sprintf("the pair is a %s hop: a line attestation covers only the previous minor line", c.Hop))
 	}
+	unruled := 0
 	for _, d := range defs {
+		// A removal with its two rules is decided by the declared fate fact
+		// and the declared apply set: it no longer keeps the line from being
+		// attested.
+		if d.ruled() {
+			continue
+		}
+		unruled++
 		where := "the later line"
 		if len(d.AbsentAt) > 0 {
 			where = strings.Join(d.AbsentAt, ", ")
@@ -1975,6 +2014,8 @@ func completeness(component string, fromLine, toLine *releaseLine, from, to []*t
 		reason := fmt.Sprintf("%s no longer defines %s: whether an upgraded cluster keeps the old definition or deletes it with its objects depends on the install method and is not established", where, d.CRD)
 		if d.Successor != "" {
 			reason += fmt.Sprintf("; a definition of kind %s exists as %s; whether objects are converted is not established", kindOf(d.CRD, from), d.Successor)
+		} else if d.RuleWithheld != "" {
+			reason += "; no rule is derived: " + d.RuleWithheld
 		}
 		c.Reasons = append(c.Reasons, reason)
 	}
@@ -1987,7 +2028,7 @@ func completeness(component string, fromLine, toLine *releaseLine, from, to []*t
 	}
 	// An unlisted removal comes from an extra definition, which already
 	// keeps the scan from being clean.
-	c.Attestable = c.Declared && c.Scan && c.LineWide && c.Hop == HopPreviousMinor && len(defs) == 0 && !legacy
+	c.Attestable = c.Declared && c.Scan && c.LineWide && c.Hop == HopPreviousMinor && unruled == 0 && !legacy
 	return c
 }
 

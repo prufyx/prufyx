@@ -63,7 +63,7 @@ var factFamilyRules = []struct {
 }{
 	{regexp.MustCompile(`^component\.kubernetes\.[a-z0-9_]+_feature_gates_set$`), FamilyFeatureGatesSet},
 	{regexp.MustCompile(`^component\.kubernetes\.[a-z0-9_]+_removed_gvk_present$`), lineattest.FamilyKubernetesRemovedServedGVK},
-	{regexp.MustCompile(`^component\.[a-z0-9][a-z0-9_-]*\.custom_resource_versions_set$`), lineattest.FamilyCustomResourceVersions},
+	{regexp.MustCompile(`^component\.[a-z0-9][a-z0-9_-]*\.(custom_resource_versions_set|removed_definition_fate)$`), lineattest.FamilyCustomResourceVersions},
 }
 
 // FactFamily names the fact family of a required fact, or "" when the fact is
