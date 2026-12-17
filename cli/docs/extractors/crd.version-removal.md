@@ -1144,17 +1144,25 @@ pinned bytes of the tag:
   blocking;
 - a copy of the listed definitions: a file whose every definition is in the
   inventory with the same versions and served flags is left out of the
-  definition comparison wherever it lies (above);
+  definition comparison wherever it lies (above). Its deletion, rename or
+  move is no loss. A file that is such a copy at an earlier release and at
+  the same path at a later release carries the definition with fewer served
+  versions than before is compared by path and refused when no rule of the
+  pair removes the version, as in 2.19.0;
 - the comparison itself: a definition that files outside the listed paths
   carried at an earlier release is lost at a release of the later line only
   when no file carries it there, and a served version only when no file
   serves it and no rule of the pair removes it. A file that moves or is
   renamed is no loss; the reason names the definition and the first file in
-  sorted order that carried it at the first release that did.
+  sorted order that carried it at the first release that did. A path that
+  still carries a definition at the later release is also compared by path:
+  when it serves less of it than it did and no rule of the pair removes the
+  version, the pair is refused even if another file serves the version.
 
 Everything else is compared as in 2.19.0: a tree the proof cannot clear, a
-file that serves a version the listed definition does not serve, and a
-changed file under a reviewed exclusion.
+file that serves a version the listed definition does not serve, a changed
+file under a reviewed exclusion, and a served version that a file drops in
+place.
 
 Measured read-only on 2026-12-16, the tool of this version against the tool
 of 2.19.0 on the same mirrors: the lines 1.26 to 1.31 of CloudNativePG and
