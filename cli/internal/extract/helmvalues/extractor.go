@@ -35,6 +35,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/extract"
@@ -46,10 +47,30 @@ import (
 const (
 	// IDPrefix is followed by the project slug and the chart name.
 	IDPrefix = "helm.values."
-	Version  = "1.4.0"
+	Version  = "1.5.0"
 	// SourceDir is this package's directory under the module's internal/.
 	SourceDir = "extract/helmvalues"
 )
+
+// Placeholder acceptance rules.
+const (
+	// PlaceholderRuleSentinel accepts the exact zero sentinel (0.0.0 or
+	// v0.0.0) only when corroborated by a placeholder statement comment
+	// directly above the version field in the same metadata file and, when
+	// the file declares an appVersion, by that appVersion being the sentinel
+	// or the release version. A declared version that is the version of a
+	// release of the pair's lines is refused under either rule.
+	PlaceholderRuleSentinel = "statement+sentinel"
+	// PlaceholderRuleAppVersion accepts a non-sentinel placeholder version
+	// only when corroborated by a placeholder statement comment directly above
+	// the version field and an equal appVersion in the same metadata file.
+	PlaceholderRuleAppVersion = "statement+appVersion"
+)
+
+// chartTemplateRE matches a single chart metadata template filename in the
+// chart directory (for example Chart.template.yaml), read automatically when
+// Chart.yaml is absent.
+var chartTemplateRE = regexp.MustCompile(`^Chart\.[A-Za-z0-9_-]{1,32}\.yaml$`)
 
 // source is the package's code and its reviewed target table; both are
 // covered by the code digest.
@@ -281,6 +302,7 @@ type side struct {
 	valuesYAML              string
 	schemaJSON              string
 	chartYAMLLines          int
+	placeholder             *PlaceholderBinding
 }
 
 func (s *side) fail(format string, args ...any) *side {
@@ -290,10 +312,102 @@ func (s *side) fail(format string, args ...any) *side {
 
 func isNotFound(err error) bool { return errors.Is(err, extract.ErrNotFound) }
 
+// releaseTagOf reports the tag of a release of the pair's two lines whose
+// version is v.
+func (l *pairLines) releaseTagOf(v string) (string, bool) {
+	if l == nil {
+		return "", false
+	}
+	for _, line := range []*releaseLine{l.from, l.to} {
+		if line == nil {
+			continue
+		}
+		for i, w := range line.Versions {
+			if w == v && i < len(line.Tags) {
+				return line.Tags[i].Name, true
+			}
+		}
+	}
+	return "", false
+}
+
+// placeholderRule reports why a declared chart version that differs from the
+// release tag is accepted as a placeholder, or "" when it is not covered and
+// must withhold; why then completes the refusal. Mapped targets never accept
+// placeholders. Every acceptance requires a recognized placeholder statement
+// directly above the version field in the same file. That statement proves
+// the version is replaced, not by what, so two readings of it are refused
+// first: a declared version that is the version of a release of the pair's
+// two lines is a stale real version, and a sentinel beside an appVersion that
+// is neither the sentinel nor the release version names a chart published
+// under its own version. What remains is corroborated by either the exact
+// zero sentinel (0.0.0 or v0.0.0) or an appVersion equal to the declared
+// version.
+func (x *Extractor) placeholderRule(meta chartMeta, version string, lines *pairLines) (rule, why string) {
+	if x.target.AnchorMapping != nil {
+		return "", ""
+	}
+	if meta.PlaceholderLine == 0 || meta.PlaceholderStatement == "" {
+		return "", ""
+	}
+	if tag, stale := lines.releaseTagOf(meta.Version); stale {
+		return "", fmt.Sprintf("%s is the version of release tag %s of this pair's lines", meta.Version, tag)
+	}
+	if meta.RawVersion == "0.0.0" || meta.RawVersion == "v0.0.0" {
+		if av, ok := normalVersion(meta.AppVersion); meta.AppVersion != "" && (!ok || (av != "0.0.0" && av != version)) {
+			shown := meta.AppVersion
+			if len(shown) > 40 {
+				cut := 40
+				for cut > 0 && !utf8.RuneStart(shown[cut]) {
+					cut--
+				}
+				shown = shown[:cut] + "..."
+			}
+			return "", fmt.Sprintf("appVersion %q is neither the sentinel nor the release version", shown)
+		}
+		return PlaceholderRuleSentinel, ""
+	}
+	if appNorm, ok := normalVersion(meta.AppVersion); ok && appNorm == meta.Version {
+		return PlaceholderRuleAppVersion, ""
+	}
+	return "", ""
+}
+
+// placeholderRefusal is the read problem of a declared version the tag does
+// not name: the mismatch alone, or with why a matched statement did not
+// cover it.
+func placeholderRefusal(file, declared, version, why string) string {
+	if why == "" {
+		return fmt.Sprintf("%s declares version %s, the tag names %s", file, declared, version)
+	}
+	return fmt.Sprintf("%s declares version %s with a placeholder statement, but %s; the tag names %s", file, declared, why, version)
+}
+
+// placeholderNote describes any placeholder chart-metadata binding used on the
+// pair's anchors, or "" when both anchors declared the tag's version. It
+// names the file and the line of the statement only: the comment text is
+// upstream content and stays in the pair proof.
+func placeholderNote(from, to *side) string {
+	var parts []string
+	for _, s := range []*side{from, to} {
+		if s == nil || s.placeholder == nil {
+			continue
+		}
+		p := s.placeholder
+		parts = append(parts, fmt.Sprintf("%s:%d declared %s at tag %s (%s)", p.File, p.StatementLine, p.DeclaredVersion, p.TagVersion, p.Rule))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " Chart metadata bound to release tag: " + strings.Join(parts, "; ") + "."
+}
+
 // readSide reads the chart at one commit. version is the chart version the
-// tag names; "" skips the check (an inventory of one commit). A reader
+// tag names; "" skips the check (an inventory of one commit). lines are the
+// pair's two release lines, nil for an inventory: a declared version that is
+// the version of one of their releases is refused as stale. A reader
 // error that is not a missing path aborts the run.
-func (x *Extractor) readSide(r extract.PinnedReader, repo extract.RepoRef, tag, commit, version string, templates bool) (*side, error) {
+func (x *Extractor) readSide(r extract.PinnedReader, repo extract.RepoRef, tag, commit, version string, templates bool, lines *pairLines) (*side, error) {
 	t := x.target
 	s := &side{tag: tag, commit: commit, version: version,
 		chartYAML: t.ChartPath + "/Chart.yaml", valuesYAML: t.ChartPath + "/values.yaml", schemaJSON: t.ChartPath + "/values.schema.json"}
@@ -305,10 +419,30 @@ func (x *Extractor) readSide(r extract.PinnedReader, repo extract.RepoRef, tag, 
 		return nil, err
 	}
 	present := map[string]string{}
+	var tmplFiles []string
 	for _, e := range entries {
-		present[path.Base(e.Path)] = e.Type
+		name := path.Base(e.Path)
+		present[name] = e.Type
+		if chartTemplateRE.MatchString(name) {
+			tmplFiles = append(tmplFiles, name)
+		}
 	}
-	if present["Chart.yaml"] != "blob" {
+	sort.Strings(tmplFiles)
+	switch {
+	case present["Chart.yaml"] == "blob":
+		if len(tmplFiles) > 0 {
+			return s.fail("%s: both Chart.yaml and %s exist", s.chartYAML, tmplFiles[0]), nil
+		}
+	case present["Chart.yaml"] != "":
+		return s.fail("%s is not a file", s.chartYAML), nil
+	case len(tmplFiles) > 1:
+		return s.fail("%s: multiple chart metadata templates exist (%s)", s.chartYAML, strings.Join(tmplFiles, ", ")), nil
+	case len(tmplFiles) == 1 && present[tmplFiles[0]] == "blob":
+		s.chartYAML = t.ChartPath + "/" + tmplFiles[0]
+	case len(tmplFiles) == 1:
+		s.chartYAML = t.ChartPath + "/" + tmplFiles[0]
+		return s.fail("%s is not a file", s.chartYAML), nil
+	default:
 		return s.fail("%s is not a file", s.chartYAML), nil
 	}
 	data, err := r.Read(repo, commit, s.chartYAML)
@@ -323,7 +457,18 @@ func (x *Extractor) readSide(r extract.PinnedReader, repo extract.RepoRef, tag, 
 		return s.fail("%s names chart %q, not %q", s.chartYAML, s.meta.Name, t.Chart.Name), nil
 	}
 	if version != "" && s.meta.Version != version {
-		return s.fail("%s declares version %s, the tag names %s", s.chartYAML, s.meta.Version, version), nil
+		rule, why := x.placeholderRule(s.meta, version, lines)
+		if rule == "" {
+			return s.fail("%s", placeholderRefusal(s.chartYAML, s.meta.Version, version, why)), nil
+		}
+		s.placeholder = &PlaceholderBinding{
+			File:            s.chartYAML,
+			DeclaredVersion: s.meta.RawVersion,
+			TagVersion:      version,
+			Rule:            rule,
+			StatementLine:   s.meta.PlaceholderLine,
+			Statement:       s.meta.PlaceholderStatement,
+		}
 	}
 	if present["values.yaml"] != "blob" {
 		return s.fail("%s is not a file", s.valuesYAML), nil
@@ -549,22 +694,25 @@ func (x *Extractor) Extract(ctx context.Context, r extract.PinnedReader, pair ex
 	if inventory {
 		fromVersion, toVersion = "", ""
 	}
-	from, err := x.readSide(r, pair.Repo, pair.FromTag, pair.FromCommit, fromVersion, true)
+	// The two lines are named before the anchors are read: a declared
+	// version that is the version of one of their releases withholds.
+	var lines *pairLines
+	if !inventory {
+		lines = &pairLines{from: x.lineFor(pair.FromTag, pair.FromCommit, pair.From), to: x.lineFor(pair.ToTag, pair.ToCommit, pair.To)}
+	}
+	from, err := x.readSide(r, pair.Repo, pair.FromTag, pair.FromCommit, fromVersion, true, lines)
 	if err != nil {
 		return chartrun.Extraction{}, err
 	}
 	to := from
 	if !inventory {
-		if to, err = x.readSide(r, pair.Repo, pair.ToTag, pair.ToCommit, toVersion, true); err != nil {
+		if to, err = x.readSide(r, pair.Repo, pair.ToTag, pair.ToCommit, toVersion, true, lines); err != nil {
 			return chartrun.Extraction{}, err
 		}
 	}
 	proof := &PairProof{Target: x.target.Project, Chart: x.target.Chart, From: sideRecord(from), To: sideRecord(to)}
-	var lines *pairLines
 	if !inventory {
-		fromLine, toLine := x.lineFor(pair.FromTag, pair.FromCommit, pair.From), x.lineFor(pair.ToTag, pair.ToCommit, pair.To)
-		lines = &pairLines{from: fromLine, to: toLine}
-		if proof.Lines, lines.fromSides, lines.toSides, err = x.linesRecord(ctx, r, pair.Repo, fromLine, toLine); err != nil {
+		if proof.Lines, lines.fromSides, lines.toSides, err = x.linesRecord(ctx, r, pair.Repo, lines.from, lines.to, lines); err != nil {
 			return chartrun.Extraction{}, err
 		}
 	}
@@ -634,8 +782,10 @@ func (x *Extractor) Extract(ctx context.Context, r extract.PinnedReader, pair ex
 // values.yaml and the schema) and records whether each reads completely.
 // It returns the releases as read, one per tag of each line; the anchor's
 // slot is nil (Extract reads the anchors). A release that does not read
-// never withholds the pair: it keeps the pair's rules anchor-only.
-func (x *Extractor) linesRecord(ctx context.Context, r extract.PinnedReader, repo extract.RepoRef, from, to *releaseLine) (*LinesRecord, []*side, []*side, error) {
+// never withholds the pair: it keeps the pair's rules anchor-only. The
+// releases are read against the same two lines, so a stale release version
+// withholds there as it does at an anchor.
+func (x *Extractor) linesRecord(ctx context.Context, r extract.PinnedReader, repo extract.RepoRef, from, to *releaseLine, lines *pairLines) (*LinesRecord, []*side, []*side, error) {
 	rec := &LinesRecord{}
 	var sides [2][]*side
 	for i, l := range []*releaseLine{from, to} {
@@ -647,11 +797,12 @@ func (x *Extractor) linesRecord(ctx context.Context, r extract.PinnedReader, rep
 			}
 			lt := LineTag{Tag: t.Name, Commit: t.Commit, Version: l.Versions[j], Anchor: j == 0}
 			if j > 0 && l.Problem == "" {
-				s, err := x.readSide(r, repo, t.Name, t.Commit, l.Versions[j], false)
+				s, err := x.readSide(r, repo, t.Name, t.Commit, l.Versions[j], false, lines)
 				if err != nil {
 					return nil, nil, nil, err
 				}
 				lt.Problem = s.problem
+				lt.Placeholder = s.placeholder
 				sides[i][j] = s
 			}
 			lr.Releases = append(lr.Releases, lt)
@@ -722,7 +873,7 @@ func (x *Extractor) kubeVersionFor(pair extract.VersionPair, from, to *side, toL
 	return rec, &chartrun.Candidate{
 		Project: t.Project,
 		Description: fmt.Sprintf("The %s chart %s (%s) declares kubeVersion %q, so Helm refuses to install or upgrade it on Kubernetes below %s; chart %s declared %s. Derived from Chart.yaml at both release tags. Helm's --skip-schema-validation does not bypass this check; a cluster version is compared by its X.Y.Z.",
-			t.Chart.Name, pair.To, t.Name, rec.To.Constraint, rec.To.Minimum, pair.From, kubeLabel(rec.From)),
+			t.Chart.Name, pair.To, t.Name, rec.To.Constraint, rec.To.Minimum, pair.From, kubeLabel(rec.From)) + placeholderNote(from, to),
 		RequiredFacts: []extract.Fact{},
 		Rule: chartrun.Rule{
 			ID: id, Operator: "require_component_version", Subject: x.subject(pair),
@@ -854,7 +1005,7 @@ func (x *Extractor) requiredFor(pair extract.VersionPair, from, to *side, toLabe
 	t := x.target
 	return rec, &chartrun.Candidate{
 		Project:       t.Project,
-		Description:   fmt.Sprintf("The values schema of the %s chart %s (%s) requires %d key(s) that its default values do not set, which chart %s's defaults satisfied: Helm refuses the upgrade unless the supplied values set each one. Derived from values.schema.json and values.yaml at both release tags; keys under subchart or global values are not checked. Helm's --skip-schema-validation bypasses the check.", t.Chart.Name, pair.To, t.Name, len(members), pair.From),
+		Description:   fmt.Sprintf("The values schema of the %s chart %s (%s) requires %d key(s) that its default values do not set, which chart %s's defaults satisfied: Helm refuses the upgrade unless the supplied values set each one. Derived from values.schema.json and values.yaml at both release tags; keys under subchart or global values are not checked. Helm's --skip-schema-validation bypasses the check.", t.Chart.Name, pair.To, t.Name, len(members), pair.From) + placeholderNote(from, to),
 		RequiredFacts: []extract.Fact{x.valuesFact()},
 		Rule: chartrun.Rule{
 			ID: id, Operator: constraintengine.OperatorRequireSetMember, Subject: x.subject(pair),
@@ -986,7 +1137,7 @@ func (x *Extractor) removedFor(pair extract.VersionPair, from, to *side, toLabel
 	sources = append(sources, extract.SourceRef{ID: "values-schema-" + slug(pair.To), Repo: pair.Repo, Commit: pair.ToCommit, Path: to.schemaJSON})
 	return rec, &chartrun.Candidate{
 		Project:       t.Project,
-		Description:   fmt.Sprintf("The values schema of the %s chart %s (%s) no longer admits %d key(s) that chart %s's values or schema used: each lies in an object the schema closes (additionalProperties false), so Helm refuses supplied values that set one. Derived from values.yaml and values.schema.json at both release tags; keys under subchart or global values are not checked. Helm's --skip-schema-validation bypasses the check.", t.Chart.Name, pair.To, t.Name, len(members), pair.From),
+		Description:   fmt.Sprintf("The values schema of the %s chart %s (%s) no longer admits %d key(s) that chart %s's values or schema used: each lies in an object the schema closes (additionalProperties false), so Helm refuses supplied values that set one. Derived from values.yaml and values.schema.json at both release tags; keys under subchart or global values are not checked. Helm's --skip-schema-validation bypasses the check.", t.Chart.Name, pair.To, t.Name, len(members), pair.From) + placeholderNote(from, to),
 		RequiredFacts: []extract.Fact{x.valuesFact()},
 		Rule: chartrun.Rule{
 			ID: id, Operator: constraintengine.OperatorForbidSetMember, Subject: x.subject(pair),

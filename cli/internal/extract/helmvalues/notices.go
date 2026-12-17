@@ -208,7 +208,7 @@ func (x *Extractor) unread(pair extract.VersionPair, from, to *side) (*NoticeRec
 	return rec, &chartrun.Candidate{
 		Project: t.Project,
 		Description: fmt.Sprintf("Notice, never a verdict: the templates of the %s chart %s (%s) no longer read %d values key(s) that chart %s's templates name. No template of %s names the key, a key above it or a key below it, every template parses, none uses index, tpl, the whole values or another route the scan does not resolve, and the chart has no dependencies or charts directory, so a value set for such a key does not change what the chart renders. Derived from a syntactic scan of the chart's own templates at both release tags; keys under subchart or global values are not considered.",
-			t.Chart.Name, pair.To, t.Name, len(members), pair.From, pair.To),
+			t.Chart.Name, pair.To, t.Name, len(members), pair.From, pair.To) + placeholderNote(from, to),
 		RequiredFacts: []extract.Fact{x.valuesFact()},
 		Rule: chartrun.Rule{
 			ID: id, Operator: constraintengine.OperatorNoticeSetMemberPresent, Subject: x.subject(pair),
@@ -363,7 +363,7 @@ func (x *Extractor) changedDefaults(pair extract.VersionPair, from, to *side) (*
 	return rec, &chartrun.Candidate{
 		Project: t.Project,
 		Description: fmt.Sprintf("Notice, never a verdict: the %s chart %s (%s) changes the default of %d values key(s) from chart %s. Each default is a scalar written so that every YAML reader reads it the same way, differs between the two release tags as Helm reads it, lies under no subchart or global key, and neither values schema closes the key off or leaves it unread. The notice applies only over a complete values set: a key the supplied values do not set takes the new default. Derived from values.yaml and values.schema.json at both release tags.",
-			t.Chart.Name, pair.To, t.Name, len(members), pair.From),
+			t.Chart.Name, pair.To, t.Name, len(members), pair.From) + placeholderNote(from, to),
 		RequiredFacts: []extract.Fact{x.valuesFact()},
 		Rule: chartrun.Rule{
 			ID: id, Operator: constraintengine.OperatorNoticeSetMemberAbsent, Subject: x.subject(pair),

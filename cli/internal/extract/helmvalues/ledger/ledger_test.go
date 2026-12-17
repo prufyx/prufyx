@@ -110,6 +110,16 @@ func TestEveryReasonIsReachable(t *testing.T) {
 		{"Chart.yaml invalid", func() chart { c := good(); c["Chart.yaml"] = "name: [\n"; return c }, from, ledger.ScopePair, ledger.ChartYAMLInvalid, ""},
 		{"chart name differs", func() chart { c := good(); c["Chart.yaml"] = "name: other\nversion: 90.1.0\n"; return c }, from, ledger.ScopePair, ledger.ChartNameMismatch, ""},
 		{"chart version differs", func() chart { c := good(); c["Chart.yaml"] = "name: keda\nversion: 90.9.9\n"; return c }, from, ledger.ScopePair, ledger.ChartVersionMismatch, ""},
+		{"sentinel beside an appVersion that is neither the sentinel nor the release version", func() chart {
+			c := good()
+			c["Chart.yaml"] = "apiVersion: v2\nname: keda\n# The version is set automatically by the release tool\nversion: v0.0.0\nappVersion: 2.3.4\n"
+			return c
+		}, from, ledger.ScopePair, ledger.ChartVersionMismatch, ""},
+		{"stale version equal to a release of the pair's lines", func() chart {
+			c := good()
+			c["Chart.yaml"] = "apiVersion: v2\nname: keda\n# The chart version. It is updated on every release\nversion: 90.0.0\nappVersion: 90.0.0\n"
+			return c
+		}, from, ledger.ScopePair, ledger.ChartVersionMismatch, ""},
 		{"values.yaml missing", func() chart { c := good(); delete(c, "values.yaml"); return c }, from, ledger.ScopePair, ledger.ValuesNotFile, ""},
 		{"values.yaml with an anchor", func() chart { c := good(); c["values.yaml"] = "a: &x {b: 1}\nc: *x\n"; return c }, from, ledger.ScopePair, ledger.ValuesOutsideSubset, ""},
 		{"values.yaml is a list", func() chart { c := good(); c["values.yaml"] = "- 1\n"; return c }, from, ledger.ScopePair, ledger.ValuesNotMapping, ""},
@@ -118,6 +128,11 @@ func TestEveryReasonIsReachable(t *testing.T) {
 		{"requirements.yaml invalid", func() chart { c := good(); c["requirements.yaml"] = "dependencies: 5\n"; return c }, from, ledger.ScopePair, ledger.RequirementsInvalid, ""},
 		{"requirements.yaml is a directory", func() chart { c := good(); c["requirements.yaml/x"] = "x"; return c }, from, ledger.ScopePair, ledger.RequirementsNotFile, ""},
 		{"templates nest too deep", func() chart { c := good(); c[deepTemplate()] = "x: 1\n"; return c }, from, ledger.ScopePair, ledger.TemplatesOverBound, ""},
+		{"chart version placeholder", func() chart {
+			c := good()
+			c["Chart.yaml"] = "apiVersion: v2\nname: keda\n# The version is set automatically by the release tool\nversion: v0.0.0\n"
+			return c
+		}, from, ledger.ScopeMetadata, ledger.ChartVersionPlaceholder, "keda/Chart.yaml:3"},
 		{"template is a symbolic link", func() chart { return good() }, from, ledger.ScopeTemplates, ledger.TemplateNotScanned, "templates/link.yaml"},
 		{"removed key under an opaque schema", func() chart {
 			c := good()
@@ -305,6 +320,14 @@ func TestProblemWordingsAreAnchored(t *testing.T) {
 		{"keda/values.yaml is not a mapping", ledger.ValuesNotMapping},
 		{`keda/Chart.yaml names chart "x", not "keda"`, ledger.ChartNameMismatch},
 		{"keda/Chart.yaml declares version 1.0.0, the tag names 1.1.0", ledger.ChartVersionMismatch},
+		{"keda/Chart.template.yaml is not a file", ledger.ChartYAMLNotFile},
+		{`keda/Chart.template.yaml names chart "x", not "keda"`, ledger.ChartNameMismatch},
+		{"keda/Chart.template.yaml declares version 1.0.0, the tag names 1.1.0", ledger.ChartVersionMismatch},
+		{"keda/Chart.yaml declares version 0.0.0 with a placeholder statement, but appVersion 2.3.4 is neither the sentinel nor the release version; the tag names 9.1.0", ledger.ChartVersionMismatch},
+		{"keda/Chart.template.yaml declares version 1.2.4 with a placeholder statement, but 1.2.4 is the version of release tag v1.2.4 of this pair's lines; the tag names 1.3.0", ledger.ChartVersionMismatch},
+		{"keda/Chart.template.yaml: anything", ledger.ChartYAMLInvalid},
+		{"keda/Chart.yaml: both Chart.yaml and Chart.template.yaml exist", ledger.ChartYAMLInvalid},
+		{"keda/Chart.yaml: multiple chart metadata templates exist (Chart.a.yaml, Chart.b.yaml)", ledger.ChartYAMLInvalid},
 		{"keda/Chart.yaml: anything", ledger.ChartYAMLInvalid},
 		{"keda/values.yaml: anything", ledger.ValuesOutsideSubset},
 		{"keda/values.schema.json: anything", ledger.SchemaInvalid},
@@ -315,6 +338,8 @@ func TestProblemWordingsAreAnchored(t *testing.T) {
 		{"keda/Chart.yaml: keda/values.yaml is not a file", ledger.ChartYAMLInvalid},
 		{"note: Chart.yaml is not a file", ledger.UnclassifiedProblem},
 		{"keda/values.yaml is not a file at all", ledger.UnclassifiedProblem},
+		{"see keda/Chart.yaml declares version 0.0.0 with a placeholder statement, but appVersion 2.3.4 is neither the sentinel nor the release version; the tag names 9.1.0", ledger.UnclassifiedProblem},
+		{"keda/Chart.yaml declares version 0.0.0 with a placeholder statement, but appVersion 2.3.4 is neither the sentinel nor the release version; the tag names 9.1.0 at all", ledger.UnclassifiedProblem},
 		{"x names chart", ledger.UnclassifiedProblem},
 		{"the templates: dir", ledger.UnclassifiedProblem},
 	} {
@@ -400,5 +425,73 @@ func TestEveryKeyClassIsPlaced(t *testing.T) {
 	}
 	if n < 20 {
 		t.Fatalf("found %d Class constants; the walk is wrong", n)
+	}
+}
+
+// Accepted placeholder bindings are recorded as informational chart-metadata
+// entries naming the metadata file, statement line, declared placeholder, tag
+// version, rule and matched statement (bounded to 96 runes).
+func TestPlaceholderLedgerEntries(t *testing.T) {
+	const longStmt = "# The version and appVersion fields are set automatically by the release tool"
+	const shortStmt = "# version is set at release"
+	proof := &helmvalues.PairProof{
+		From: &helmvalues.SideRecord{
+			Tag: "v1.20.0", Commit: c0, Version: "0.0.0",
+			MetadataFile: "deploy/charts/cert-manager/Chart.template.yaml",
+			Placeholder: &helmvalues.PlaceholderBinding{
+				File:            "deploy/charts/cert-manager/Chart.template.yaml",
+				DeclaredVersion: "v0.0.0",
+				TagVersion:      "1.20.0",
+				Rule:            helmvalues.PlaceholderRuleSentinel,
+				StatementLine:   25,
+				Statement:       longStmt,
+			},
+			KubeVersion: ">= 1.22.0-0",
+		},
+		To: &helmvalues.SideRecord{
+			Tag: "v1.21.0", Commit: c1, Version: "0.0.0",
+			Placeholder: &helmvalues.PlaceholderBinding{
+				File:            "deploy/charts/cert-manager/Chart.yaml",
+				DeclaredVersion: "v0.0.0",
+				TagVersion:      "1.21.0",
+				Rule:            helmvalues.PlaceholderRuleSentinel,
+				StatementLine:   24,
+				Statement:       shortStmt,
+			},
+			KubeVersion: ">= 1.22.0-0",
+		},
+		KubeVersion: &helmvalues.KubeRecord{
+			From:    helmvalues.KubeMinimum{Constraint: ">= 1.22.0-0", Minimum: "1.22.0", PreRelease: true, Shape: "minimum"},
+			To:      helmvalues.KubeMinimum{Constraint: ">= 1.22.0-0", Minimum: "1.22.0", PreRelease: true, Shape: "minimum"},
+			Outcome: "no rule: the later lower bound is not above the earlier one",
+		},
+	}
+	got := ledger.New(ledger.Collect("1.20.0->1.21.0", proof)).Entries
+	if len(got) != 2 {
+		t.Fatalf("got %+v", got)
+	}
+	if got[0].Scope != ledger.ScopeMetadata || got[0].Reason != ledger.ChartVersionPlaceholder ||
+		got[0].Key != "deploy/charts/cert-manager/Chart.template.yaml:25" ||
+		!strings.HasPrefix(got[0].Detail, "v0.0.0->1.20.0 (statement+sentinel) # The version and appVersion") ||
+		len([]rune(got[0].Detail)) != 96 {
+		t.Fatalf("got[0] %+v", got[0])
+	}
+	wantTo := ledger.Entry{
+		Pair:   "1.20.0->1.21.0",
+		Scope:  ledger.ScopeMetadata,
+		Key:    "deploy/charts/cert-manager/Chart.yaml:24",
+		Reason: ledger.ChartVersionPlaceholder,
+		Detail: "v0.0.0->1.21.0 (statement+sentinel) # version is set at release",
+	}
+	if got[1] != wantTo {
+		t.Fatalf("got[1] %+v, want %+v", got[1], wantTo)
+	}
+	roundTrip, err := ledger.FromAny("1.20.0->1.21.0", proof)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := ledger.New(roundTrip).Entries
+	if len(rt) != 2 || rt[0] != got[0] || rt[1] != got[1] {
+		t.Fatalf("roundTrip %+v, want %+v", rt, got)
 	}
 }
