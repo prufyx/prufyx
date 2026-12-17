@@ -326,6 +326,28 @@ that a scan reports a project whose target holds rules this build cannot
 evaluate with the gap `PROJECT_NOT_IN_KNOWLEDGE` instead of failing. The
 generated sentence above counts the community projects that hold CRD knowledge.
 
+## How we verify
+
+Two sorts of evidence stand behind a rule. Only the first is part of any
+verdict today.
+
+**Rules derived from upstream source.** Every rule cites the exact upstream
+commit, file and line range it comes from. Each rule also records its basis, how
+it was established. Basis `reviewed` means a person read the cited evidence.
+Basis `mechanical` means an extractor program derived the rule from the
+upstream source, and the extraction is re-run and checked. The counts at the
+top of this page say how many shipped rules carry each basis. A model never
+publishes a fact and never authorizes a `PASS`. `UNKNOWN` is a valid result:
+where no cited evidence decides, the answer says so.
+
+**Upgrade tests on test clusters: in progress, first projects: argo-cd,
+external-dns, velero, keda.** The plan is to install the exact starting version
+on a disposable test cluster, upgrade it version by version, and record and
+sign every result. No test records are published yet, and no
+reproduced-test result is part of any verdict today. These are test clusters,
+not production fidelity: a passing test record will show what happened on a
+test cluster and will not certify an upgrade of yours.
+
 ## Coverage
 
 <!-- coverage:begin -->
