@@ -197,6 +197,7 @@ func TestContentEntryShapeRefused(t *testing.T) {
 		bad.Entries = entries
 		bad.EntryCount = len(entries)
 		bad.ChangeDigest, _ = ContentChangeDigest(entries)
+		bad.Sample, _ = contentSample(bad.ChangeDigest, obNonce, bad.Projects)
 		_, err := SignedContentBytes(f.contentRecord(bad))
 		return err
 	}
@@ -574,8 +575,9 @@ func TestGateRefusesContentFileAsApproval(t *testing.T) {
 		t.Fatal("a content-bound file passed the gate as an approval")
 	}
 	c, ok := check(r, CheckOnboarding)
-	if !ok || c.OK || !strings.Contains(c.Detail, "content-bound") {
-		t.Fatalf("the onboarding check does not refuse the content-bound file by name: %+v", c)
+	// The gate's own guard (onboarding_gate.go) speaks here, not the decoder's.
+	if !ok || c.OK || !strings.Contains(c.Detail, "is not admitted by this gate") {
+		t.Fatalf("the onboarding check does not refuse the content-bound file with the gate's own guard: %+v", c)
 	}
 	// With the file removed again, only the batch it would have approved is left
 	// unapproved: the gate refuses the onboarding for lack of any approval.
@@ -607,23 +609,42 @@ func TestContentSignerFlag(t *testing.T) {
 	writeFile(t, draftPath, mustJSON(t, f.draft))
 	keysPath := filepath.Join(f.base.Root, filepath.FromSlash(DefaultLayout().ApprovalKeysPath))
 	keysRaw := mustRead(t, keysPath)
-	cbFiles := func() []string {
+	listing := func() []string {
 		entries, err := os.ReadDir(filepath.Join(f.head.Root, filepath.FromSlash(ol.Dir)))
 		if err != nil && !os.IsNotExist(err) {
 			t.Fatal(err)
 		}
 		var out []string
 		for _, e := range entries {
-			if strings.HasPrefix(e.Name(), "cb-") {
-				out = append(out, e.Name())
+			out = append(out, e.Name())
+		}
+		return out
+	}
+	cbFiles := func() []string {
+		var out []string
+		for _, n := range listing() {
+			if strings.HasPrefix(n, "cb-") {
+				out = append(out, n)
 			}
 		}
 		return out
 	}
+	before := strings.Join(listing(), ",")
+	outPath := filepath.Join(dir, "never.json")
+	sumPath := filepath.Join(dir, "never.md")
+	var keyReader *bytes.Reader
 	run := func(identity string, extra ...string) (int, string) {
 		env := signerEnv(t, f, func(string) (string, error) { return f.draft.BatchID, nil })
+		keyReader = env.stdin.(*bytes.Reader)
+		full := int64(keyReader.Len())
 		var out, errOut strings.Builder
 		code := approvalMain(contentSignCLI(f, draftPath, keysPath, keysRaw, identity, extra...), env, DefaultLayout(), &out, &errOut)
+		if code != 0 {
+			// A refusal never touches the key input (no key is read).
+			if got := int64(keyReader.Len()); got != full {
+				t.Fatalf("a refused signing consumed the key input: %d of %d bytes left", got, full)
+			}
+		}
 		return code, out.String() + errOut.String()
 	}
 	if code, out := run(obOwner, "--schema", "v3"); code == 0 || !strings.Contains(out, "schema") {
@@ -651,6 +672,34 @@ func TestContentSignerFlag(t *testing.T) {
 	}
 	if got := cbFiles(); len(got) != 0 {
 		t.Fatalf("the signer wrote %v", got)
+	}
+	// The target paths are never created, and the directory is unchanged as a
+	// whole, whatever the refusal.
+	for _, extra := range [][]string{
+		{"--schema", ContentSchemaFlag, "--output", outPath, "--summary-out", sumPath},
+		{"--schema", ContentSchemaFlag, "--output", outPath, "--summary-out", sumPath, "--valid-for", "1h"},
+	} {
+		if code, _ := run(obOwner, extra...); code == 0 {
+			t.Fatalf("the signer succeeded for %v", extra)
+		}
+	}
+	for _, p := range []string{outPath, sumPath} {
+		if _, err := os.Lstat(p); err == nil {
+			t.Fatalf("a refused signing created %s", p)
+		}
+	}
+	if after := strings.Join(listing(), ","); after != before {
+		t.Fatalf("the onboarding directory changed: %q to %q", before, after)
+	}
+	// Supervised mode refuses content-v1 before anything else.
+	env := signerEnv(t, f, func(string) (string, error) { return f.draft.BatchID, nil })
+	env.supervised = &supervisedInputs{}
+	var out strings.Builder
+	if code, err := cmdOnboardingSign(contentSignCLI(f, draftPath, keysPath, keysRaw, obOwner, "--schema", ContentSchemaFlag)[1:], env, DefaultLayout(), &out); code == 0 || err == nil || !strings.Contains(err.Error(), "supervised") {
+		t.Fatalf("supervised mode: %d %v", code, err)
+	}
+	if after := strings.Join(listing(), ","); after != before {
+		t.Fatalf("supervised refusal changed the directory: %q to %q", before, after)
 	}
 }
 

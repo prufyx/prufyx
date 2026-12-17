@@ -262,6 +262,11 @@ func (r ContentRecord) validate() error {
 		if err := c.validate(); err != nil {
 			return fmt.Errorf("bundle change %d: %w", i, err)
 		}
+		// The sample is a pure function of the record: a well-formed sample
+		// that is not the draw is refused.
+		if want, err := contentSample(c.ChangeDigest, r.Nonce, c.Projects); err != nil || !equalInts(want, c.Sample) {
+			return fmt.Errorf("bundle change %d: the sample is not the draw of the signed content", i)
+		}
 		if i > 0 && r.Bundle[i-1].ChangeDigest >= c.ChangeDigest {
 			return errors.New("the bundle is not strictly sorted by change digest")
 		}
