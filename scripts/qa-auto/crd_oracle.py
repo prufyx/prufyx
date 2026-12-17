@@ -1120,6 +1120,7 @@ def rule_withdrawn_pair(code, report, removed, component, versions):
         rule = found[0]["rule"]
         cond = rule["setCondition"]
         if (rule["evidence"]["state"] != "withdrawn" or cond["side"] != "proposed"
+                or cond["factId"] != "component.%s.custom_resource_versions_set" % component
                 or cond["component"] != rule["subject"]["component"] or not isinstance(rule["id"], str) or not rule["id"]):
             return False
         return withdrawn_unknown_shape(code, report, component, rule["id"], versions)
