@@ -1,0 +1,6 @@
+# git ls-remote --tags https://github.com/furiko-io/furiko, captured 2026-12-15, strict X.Y.Z tags of the newest 8 release lines, first and last patch of each
+refs/tags/v0.0.1
+refs/tags/v0.1.0
+refs/tags/v0.2.0
+refs/tags/v0.2.1
+refs/tags/v0.3.0

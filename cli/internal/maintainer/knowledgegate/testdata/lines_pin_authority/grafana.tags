@@ -1,0 +1,16 @@
+# git ls-remote --tags https://github.com/grafana/grafana, captured 2026-12-15, strict X.Y.Z tags of the newest 8 release lines, first and last patch of each
+refs/tags/v12.2.0
+refs/tags/v12.2.10
+refs/tags/v12.3.0
+refs/tags/v12.3.11
+refs/tags/v12.4.0
+refs/tags/v12.4.17
+refs/tags/v13.0.0
+refs/tags/v13.0.15
+refs/tags/v13.1.0
+refs/tags/v13.1.12
+refs/tags/v13.2.0
+refs/tags/v13.2.8
+refs/tags/v13.3.0
+refs/tags/v13.3.3
+refs/tags/v13.4.0

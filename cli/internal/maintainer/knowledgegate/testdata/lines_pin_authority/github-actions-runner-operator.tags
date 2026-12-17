@@ -1,0 +1,14 @@
+# git ls-remote --tags https://github.com/evryfs/github-actions-runner-operator, captured 2026-12-15, strict X.Y.Z tags of the newest 8 release lines, first and last patch of each
+refs/tags/v0.4.0
+refs/tags/v0.5.0
+refs/tags/v0.5.2
+refs/tags/v0.6.0
+refs/tags/v0.7.0
+refs/tags/v0.8.0
+refs/tags/v0.8.6
+refs/tags/v0.9.0
+refs/tags/v0.9.4
+refs/tags/v0.10.0
+refs/tags/v0.10.3
+refs/tags/v0.11.0
+refs/tags/v0.11.1

@@ -1,0 +1,12 @@
+# git ls-remote --tags https://github.com/padok-team/burrito, captured 2026-12-15, strict X.Y.Z tags of the newest 8 release lines, first and last patch of each
+refs/tags/v0.9.0
+refs/tags/v0.9.2
+refs/tags/v0.10.0
+refs/tags/v0.11.0
+refs/tags/v0.11.2
+refs/tags/v0.12.0
+refs/tags/v0.13.0
+refs/tags/v0.14.0
+refs/tags/v0.14.1
+refs/tags/v0.15.0
+refs/tags/v0.16.0
