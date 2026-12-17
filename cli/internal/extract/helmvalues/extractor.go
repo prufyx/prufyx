@@ -35,6 +35,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/extract"
@@ -356,7 +357,11 @@ func (x *Extractor) placeholderRule(meta chartMeta, version string, lines *pairL
 		if av, ok := normalVersion(meta.AppVersion); meta.AppVersion != "" && (!ok || (av != "0.0.0" && av != version)) {
 			shown := meta.AppVersion
 			if len(shown) > 40 {
-				shown = shown[:40] + "..."
+				cut := 40
+				for cut > 0 && !utf8.RuneStart(shown[cut]) {
+					cut--
+				}
+				shown = shown[:cut] + "..."
 			}
 			return "", fmt.Sprintf("appVersion %q is neither the sentinel nor the release version", shown)
 		}

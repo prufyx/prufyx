@@ -56,7 +56,7 @@ const maxPlaceholderStatementBytes = 200
 // version field and state that it is set or replaced at build or release time
 // or by a build or release tool.
 var placeholderStatementPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)\bversion\b.{0,80}\b(?:is|are)\s+(?:(?:replaced|overwritten|injected|populated)\b.{0,80}\b(?:release|build)\b|(?:set|updated)\b.{0,40}\b(?:by\s+(?:the\s+|a\s+|an\s+|our\s+)?(?:\w+\s+){0,2}(?:tool|script|pipeline|workflow|automation)\b|at\s+(?:build|release)[-\s]?time|during\s+(?:build|release)))`),
+	regexp.MustCompile(`(?i)\bversion\b.{0,80}\b(?:is|are)\s+(?:set|replaced|updated|overwritten|injected|populated)\b.{0,40}\b(?:by\s+(?:the\s+|a\s+|an\s+|our\s+)?(?:[\w/-]+\s+){0,2}(?:tool|script|pipeline|workflow|automation)\b|at\s+(?:build|release)[-\s]?time|during\s+(?:build|release))`),
 	regexp.MustCompile(`(?i)\bversion\b.{0,120}\b(?:replace|set|overwrite|update)\s+(?:it|this|them|the\s+version)\b.{0,40}\b(?:at\s+(?:build|release)[-\s]?time|during\s+(?:build|release)|by\s+(?:the\s+)?(?:release|build))\b`),
 }
 
@@ -64,7 +64,7 @@ var placeholderStatementPatterns = []*regexp.Regexp{
 // a negation word directly before the verb, or "no", "nothing" or "nobody"
 // earlier in the same sentence, at most 40 bytes before the verb and never
 // across a full stop or a semicolon ("no tool will replace it").
-var placeholderNegationRE = regexp.MustCompile(`(?i)\b(?:(?:not|never|do\s+not|don't|won't|cannot|can't|isn't|unless)\s+(?:be\s+)?|(?:nothing|nobody|no)\b[^.;]{0,40}\b)(?:set|replaced|replace|updated|update|overwritten|overwrite|injected|populated)\b`)
+var placeholderNegationRE = regexp.MustCompile(`(?i)\b(?:(?:not|never|do\s+not|don't|won't|cannot|can't)\s+(?:be\s+)?|(?:nothing|nobody|no)\b[^.;]{0,40}\b)(?:set|replaced|replace|updated|update|overwritten|overwrite|injected|populated)\b`)
 
 // findPlaceholderStatement scans the contiguous comment block immediately
 // preceding versionLine (1-based) and returns the first line (in file order)
