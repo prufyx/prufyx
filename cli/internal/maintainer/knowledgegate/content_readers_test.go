@@ -78,7 +78,9 @@ func TestUnknownContentSchemaThroughTheReaders(t *testing.T) {
 	f := newOnboardingFixture(t)
 	item := f.contentItem(t)
 	name := contentFileName(item.ChangeDigest)
-	unknown := func(raw []byte) []byte { return bytes.Replace(raw, []byte(ContentSchema), []byte(contentUnknownSchema), 1) }
+	unknown := func(raw []byte) []byte {
+		return bytes.Replace(raw, []byte(ContentSchema), []byte(contentUnknownSchema), 1)
+	}
 	raw := unknown(f.key.signContent(t, f.contentRecord(item)))
 	if contentProbe(raw) {
 		t.Fatal("an unknown schema was probed as content-v1")
