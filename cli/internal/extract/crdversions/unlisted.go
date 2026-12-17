@@ -453,9 +453,19 @@ func unlistedLosses(from, to []*tagState, removals []Removal) []string {
 		// serves less than it held (as a copy or not) has lost it although
 		// another file serves it. A path that no longer carries the
 		// definition is compared by definition only (above).
+		// A path whose finding blocks at this release keeps the pair from
+		// attestation by itself (Clean), and is not asked again.
+		blocking := map[string]bool{}
+		if st.scan != nil {
+			for _, f := range st.scan.Findings {
+				if f.blocks() {
+					blocking[f.Path] = true
+				}
+			}
+		}
 		for _, k := range sortedCarried(held) {
 			at := hereAt[k]
-			if at == nil {
+			if at == nil || blocking[k.path] {
 				continue
 			}
 			var members []string
