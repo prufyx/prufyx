@@ -356,7 +356,7 @@ func TestRepinOfTheEightKeepsTheShippedPinTestsGreen(t *testing.T) {
 	if err != nil {
 		fails := []string{err.Error()}
 		for _, l := range strings.Split(string(out), "\n") {
-			if strings.Contains(l, "FAIL") || strings.Contains(l, "free entries") || strings.Contains(l, "is bound in") {
+			if strings.Contains(l, "FAIL") || strings.Contains(l, "free entries") || strings.Contains(l, "is bound in") || strings.Contains(l, "_test.go:") {
 				fails = append(fails, l)
 			}
 		}
