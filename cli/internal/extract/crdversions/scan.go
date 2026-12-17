@@ -262,6 +262,11 @@ type ScanRecord struct {
 	// releases by definition (unlisted.go), which leaves a file out at the
 	// releases where its tree is cleared, and is not serialised.
 	carried map[string][]CRD
+	// copied holds, for each copy (Copies), the definitions it held. A copy is
+	// not carried, but a later release that has the same path as a non-copy
+	// is asked not to serve less than the copy did (unlisted.go). Not
+	// serialised.
+	copied map[string][]CRD
 	// nested are the files, outside reviewed exclusions and cleared trees,
 	// that hold a definition beside the ones read from them; sealed maps each
 	// excluded path outside a cleared tree with content that is not read as
@@ -922,6 +927,11 @@ func (x *Extractor) scan(ctx context.Context, r extract.PinnedReader, repo extra
 				rec.carried = map[string][]CRD{}
 			}
 			rec.carried[f.path], fd.defined = fd.defined, nil
+		} else if len(fd.defined) > 0 {
+			if rec.copied == nil {
+				rec.copied = map[string][]CRD{}
+			}
+			rec.copied[f.path] = fd.defined
 		}
 		if len(fd.Foreign) > 0 {
 			rec.ForeignCopies = append(rec.ForeignCopies, ForeignCopy{Path: f.path, Definitions: fd.Foreign})

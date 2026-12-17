@@ -22,7 +22,10 @@ import (
 // file carried is not asked of any. A copy (every definition with the
 // versions and served flags of the listed paths) is not carried: the listed
 // paths serve the same at that release, so a copy is never the only place of
-// a served version. A file under a tree that the proof cleared at a release
+// a served version, and its absence, rename or move is no loss. A file that
+// still carries a definition at a later release (not as a copy) is compared by
+// path as well: it must not serve less of it than it held at an earlier
+// release, as a copy or not, whatever another file serves. A file under a tree that the proof cleared at a release
 // (treeproof.go) is left out at that release: nothing installs the tree, so
 // what it carried was never an install surface.
 
@@ -354,7 +357,10 @@ func carryDef(m map[string]*carriedDef, p, tag string, c *CRD) {
 // rules. The comparison is by definition: a definition is lost at a release
 // when no file outside the listed paths carries it there, and a served
 // version when no file serves it there and no rule of the pair removes it; a
-// file that moves or is renamed is no loss. A copy is not carried
+// file that moves or is renamed is no loss. It is by path, too, for a path
+// that still carries the definition at the release: a version that path held
+// (as a copy, ScanRecord.copied, or carried) and no longer serves, that no
+// rule removes, is lost although another file serves it. A copy is not carried
 // (ScanRecord.carried), and a file under a tree the proof cleared at a
 // release is left out of that release (ScanRecord.inClearedTree).
 func unlistedLosses(from, to []*tagState, removals []Removal) []string {
@@ -363,7 +369,12 @@ func unlistedLosses(from, to []*tagState, removals []Removal) []string {
 		ruled[rm.Member] = true
 	}
 	outside := map[string]*carriedDef{}
-	add := func(st *tagState, m map[string]*carriedDef) {
+	// held is what each file held of each definition at the releases read
+	// before, by path and name: what it carried, and what it held as a copy
+	// (ScanRecord.copied). It is asked only of a path that still carries the
+	// definition (not as a copy) at the later release.
+	held := map[carriedKey]*carriedAt{}
+	add := func(st *tagState, m map[string]*carriedDef, paths map[carriedKey]*carriedAt) {
 		if st.scan == nil {
 			return
 		}
@@ -376,11 +387,30 @@ func unlistedLosses(from, to []*tagState, removals []Removal) []string {
 			crds := st.scan.carried[p]
 			for i := range crds {
 				carryDef(m, p, st.tag.Name, &crds[i])
+				carry(paths, p, st.tag.Name, &crds[i])
+			}
+		}
+	}
+	// addCopies records what the copies of a release held: they are not
+	// carried, but a path that holds the definition as a non-copy at a later
+	// release must not serve less than its copy did.
+	addCopies := func(st *tagState) {
+		if st.scan == nil {
+			return
+		}
+		for _, p := range sortedPaths(st.scan.copied) {
+			if st.scan.inClearedTree(p) {
+				continue
+			}
+			crds := st.scan.copied[p]
+			for i := range crds {
+				carry(held, p, st.tag.Name, &crds[i])
 			}
 		}
 	}
 	for _, st := range from {
-		add(st, outside)
+		add(st, outside, held)
+		addCopies(st)
 	}
 	var out []string
 	named := map[string]bool{}
@@ -400,7 +430,8 @@ func unlistedLosses(from, to []*tagState, removals []Removal) []string {
 			continue
 		}
 		here := map[string]*carriedDef{}
-		add(st, here)
+		hereAt := map[carriedKey]*carriedAt{}
+		add(st, here, hereAt)
 		for _, n := range sortedPaths(outside) {
 			was, now := outside[n], here[n]
 			if now == nil {
@@ -418,7 +449,28 @@ func unlistedLosses(from, to []*tagState, removals []Removal) []string {
 				lose(n+"\x00"+m, fmt.Sprintf("%s: %s, outside the listed paths, no longer serves %s of %s, which no rule of the pair removes", st.tag.Name, was.path, m, n))
 			}
 		}
-		add(st, outside)
+		// By path where the path still carries the definition: a file that
+		// serves less than it held (as a copy or not) has lost it although
+		// another file serves it. A path that no longer carries the
+		// definition is compared by definition only (above).
+		for _, k := range sortedCarried(held) {
+			at := hereAt[k]
+			if at == nil {
+				continue
+			}
+			var members []string
+			for m := range held[k].served {
+				if !at.served[m] && !ruled[m] {
+					members = append(members, m)
+				}
+			}
+			slices.Sort(members)
+			for _, m := range members {
+				lose(k.name+"\x00"+m, fmt.Sprintf("%s: %s, outside the listed paths, no longer serves %s of %s, which no rule of the pair removes", st.tag.Name, k.path, m, k.name))
+			}
+		}
+		add(st, outside, held)
+		addCopies(st)
 	}
 	if total > maxUnlistedLosses {
 		out = append(out, fmt.Sprintf("and %d more losses in files outside the listed paths", total-maxUnlistedLosses))
