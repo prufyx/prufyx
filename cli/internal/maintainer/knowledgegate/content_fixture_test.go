@@ -110,17 +110,17 @@ func (f *onboardingFixture) landOther(t *testing.T, tr Tree, group string, kinds
 func (f *onboardingFixture) onboardOn(t *testing.T, main, tr Tree, kinds []string) {
 	t.Helper()
 	g := &onboardingFixture{base: main, head: tr}
-	g.onboard(t, obSlug, obTargetJSON, obGroup, obCRD)
-	if kinds != nil {
-		g.editTable(t, func(projects []customresources.Project) []customresources.Project {
-			for i := range projects {
-				if projects[i].Slug == obSlug {
-					projects[i].Groups[0].Kinds = kinds
-				}
-			}
-			return projects
-		})
+	if kinds == nil {
+		g.onboard(t, obSlug, obTargetJSON, obGroup, obCRD)
+		return
 	}
+	// A group that two rows list needs kinds in both listings, so the row is
+	// written with its kinds in one edit.
+	writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(targetPath(DefaultLayout().Onboarding, obSlug))), []byte(obTargetJSON))
+	g.editTable(t, func(projects []customresources.Project) []customresources.Project {
+		return append(projects, customresources.Project{Slug: obSlug, Catalog: customresources.CatalogCNCF, FactProject: strings.ReplaceAll(obSlug, "-", "_"),
+			Component: obComp, Groups: []customresources.Group{{Name: obGroup, Source: "https://github.com/" + obOwnerRepo + "/blob/" + obTo + "/" + obCRD, Kinds: kinds}}})
+	})
 }
 
 // writeCounts writes the coverage counts file of tr as the base's code

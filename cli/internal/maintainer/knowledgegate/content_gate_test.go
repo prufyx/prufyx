@@ -448,7 +448,9 @@ func TestUnknownPathClassRefused(t *testing.T) {
 		if r.Passed() {
 			t.Fatalf("%s: a path with no class passed", label)
 		}
-		if label != "a second onboarding" {
+		// A target file that does not load stops the run earlier (O4), and a
+		// second onboarding file is refused by the records rule.
+		if label != "a second onboarding" && label != "another target" {
 			requireContentFail(t, r, rel+" has no content class")
 		}
 	}
