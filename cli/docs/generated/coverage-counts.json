@@ -2,12 +2,12 @@
   "schema": "prufyx.io/coverage-readme-counts/v2",
   "report": {
     "schema": "prufyx.io/coverage-report/v1",
-    "now": "2026-12-15T12:00:00Z",
+    "now": "2026-12-17T14:56:49Z",
     "window": 6,
     "pack": {
       "revision": "cncf-2026-09-13.8",
-      "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:368e5fa9d70085047666d509b31f85e3a69c06252c3c2a1e89668b09523e547d"
+      "schema": "prufyx.io/cncf-source-rule-pack/v1alpha12",
+      "digest": "sha256:a715acafbe883eac00948175aa1d6823b0b30896c94c82e66316b951e0f88415"
     },
     "lines": {
       "capturedOn": "2026-12-15",
@@ -18,7 +18,8 @@
       "entries": 9,
       "clockOn": "2026-12-15"
     },
-    "packProjectsCovered": 73,
+    "clockAttestedAt": "2026-12-17T14:56:49Z",
+    "packProjectsCovered": 74,
     "crdVersionProjects": 109,
     "crdPublishedProjects": 40,
     "fleet": {
@@ -14182,7 +14183,9 @@
         "expiring14d": 0
       }
     ],
-    "projectsWithoutLines": [],
+    "projectsWithoutLines": [
+      "percona-server-mysql-operator"
+    ],
     "expiringProjects": [],
     "v2": {
       "tiersVerified": false,
@@ -14267,7 +14270,7 @@
     "cncfSourceRulesWithdrawn": 15,
     "communityProjectRuleProjects": 10,
     "communityProjectSourceRules": 51,
-    "executableProjects": 67,
+    "executableProjects": 68,
     "selectedSourceOnlyProjects": 12,
     "selectedSourceProjects": 58
   },
@@ -17306,5 +17309,5 @@
       "g": 44
     }
   },
-  "readmeBlockSha256": "1008c40c8b45d186e023f2a711e84b1e6284bbb6427d5dfee7f973fb00560fd9"
+  "readmeBlockSha256": "ec4118805c8976f3482ccfba34f2f8990c3ce7bfb5cf94816b77f05743ed6830"
 }
