@@ -1,0 +1,35 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.15.0
+  name: poolservices.network.openyurt.io
+spec:
+  group: network.openyurt.io
+  names:
+    categories:
+    - all
+    kind: PoolService
+    listKind: PoolServiceList
+    plural: poolservices
+    shortNames:
+    - ps
+    singular: poolservice
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - description: CreationTimestamp is a timestamp representing the server time when
+        this object was created. It is not guaranteed to be set in happens-before
+        order across separate operations. Clients may not set this value. It is represented
+        in RFC3339 form and is in UTC.
+      jsonPath: .metadata.creationTimestamp
+      name: AGE
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

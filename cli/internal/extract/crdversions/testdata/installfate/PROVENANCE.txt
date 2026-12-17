@@ -1,0 +1,190 @@
+Modified copies of CustomResourceDefinition manifests (and, for kubevela, the files its target names)
+of four public repositories at release commits, fetched from the upstream git repositories by commit
+(https://github.com/<owner>/<repo>/blob/<commit>/<path>). Two release tags per project are included: the
+first release of two adjacent lines, so each line is read as one release. They are the inputs of the
+install-method tests of the crd.version-removal extractor (a definition the later line no longer defines):
+kubevela 1.8.0 -> 1.9.0, strimzi 0.51.0 -> 1.0.0, openyurt 1.6.0 -> 1.7.0, radius 0.60.0 -> 0.61.0.
+
+Modifications: the body of every version's "schema:" key was replaced by a minimal object schema
+("openAPIV3Schema: type: object"). Every other line is unchanged, so names, groups, kinds, version order
+and served and storage flags are the upstream ones; line numbers and file digests differ from upstream.
+The files are those of the listed paths of each target plus every other YAML or JSON file of the tree that
+names the CustomResourceDefinition kind (what the full-tree scan reads); the rest of each tree is not included.
+kubevela's references/cli/adopt-templates/default.cue and config/crd/kustomization.yaml are byte for byte.
+The sha256 below is the digest of the unmodified upstream file.
+
+== github.com/openyurtio/openyurt (openyurt)
+Licence: Apache-2.0; see LICENSES/Source-OpenYurt-Apache-2.0.txt and THIRD-PARTY.md (Modified upstream test fixtures).
+v1.6.0 beab71c8f5a668de8276e542108c994a791575bb
+  charts/yurt-iot-dock/crds/iot.openyurt.io_deviceprofiles.yaml sha256:d184411c570d93f3c30691d61391fb93bda8720b4f64e611cd50ecafabdb2c16
+  charts/yurt-iot-dock/crds/iot.openyurt.io_devices.yaml sha256:61f151c50e575906d932f6b3cfbc4bfd21fcb2d40e909c32422c2a77609ee82d
+  charts/yurt-iot-dock/crds/iot.openyurt.io_deviceservices.yaml sha256:e3510bb18347b8d73f710b23d0b121cce891d6e9bf793a14c38a3e393dabd149
+  charts/yurt-manager/crds/apps.openyurt.io_nodebuckets.yaml sha256:b6c8f8fd3ecef16339dbf745cde427ef728d5988e7b3d83edb95edd648ec140e
+  charts/yurt-manager/crds/apps.openyurt.io_nodepools.yaml sha256:283ac374dde580b1e129570d92d16433f4b44454d39fee7ed8d72619bcba2645
+  charts/yurt-manager/crds/apps.openyurt.io_yurtappdaemons.yaml sha256:dbc339f8e0eac014970d22d5ed9c2ddda31e9d37c609eb41f548debbb70749ae
+  charts/yurt-manager/crds/apps.openyurt.io_yurtappoverriders.yaml sha256:3d719b77a40eb1276c1e55ddb652935783eeb9f3cf3e756d4b855b44446b3c67
+  charts/yurt-manager/crds/apps.openyurt.io_yurtappsets.yaml sha256:d59125ce1974abd831f4817b492ec155fc4eef0b5de83bdc265388fe4d0aa9df
+  charts/yurt-manager/crds/apps.openyurt.io_yurtstaticsets.yaml sha256:cf8d7e8843cbafaf972e59926279d2fa3fb6caf4b5657bb7234fc161ed087d71
+  charts/yurt-manager/crds/iot.openyurt.io_platformadmins.yaml sha256:1f7376ae7770e5011b532f10a76475efc71f4c5b8791fbe0d6b5c079519cbbcf
+  charts/yurt-manager/crds/network.openyurt.io_poolservices.yaml sha256:23819876e1e648c782cdb0262a92632159476753b58d6a19225ba08f622d9301
+  charts/yurt-manager/crds/raven.openyurt.io_gateways.yaml sha256:60c5c224f30b2c353eba688fea77b16b4e5007f16bc2f4d2f05ab59017ddd026
+v1.7.0 35ef4cd692e387d0d56c9084e3da161bad2a3092
+  charts/yurt-iot-dock/crds/iot.openyurt.io_deviceprofiles.yaml sha256:d184411c570d93f3c30691d61391fb93bda8720b4f64e611cd50ecafabdb2c16
+  charts/yurt-iot-dock/crds/iot.openyurt.io_devices.yaml sha256:61f151c50e575906d932f6b3cfbc4bfd21fcb2d40e909c32422c2a77609ee82d
+  charts/yurt-iot-dock/crds/iot.openyurt.io_deviceservices.yaml sha256:e3510bb18347b8d73f710b23d0b121cce891d6e9bf793a14c38a3e393dabd149
+  charts/yurt-manager/crds/apps.openyurt.io_nodebuckets.yaml sha256:fdf2c1404b922266c1ff67789ab199e58a787e2ae00a4a33b913312f5f858d49
+  charts/yurt-manager/crds/apps.openyurt.io_nodepools.yaml sha256:7f8bbc46965b3e6bdbebdaec5134b3458d3060f4c037dd11ea0d3a4028ad4110
+  charts/yurt-manager/crds/apps.openyurt.io_yurtappdaemons.yaml sha256:673b9623dfe1623bc20d0aa59ba4c4275b2f62750a923243a334a870db3ed1b3
+  charts/yurt-manager/crds/apps.openyurt.io_yurtappsets.yaml sha256:d009ad713a9b2841603f86b7a808dcceddc7de7c09397c96a139aab2d413edb0
+  charts/yurt-manager/crds/apps.openyurt.io_yurtstaticsets.yaml sha256:f0358f6587dc18d8a433b6a95f393317b07898ff2f0eeeb14cddf9465a69d32d
+  charts/yurt-manager/crds/iot.openyurt.io_platformadmins.yaml sha256:6b29f294f1a806e31a9c08e8b39bdc1f2bea9f85c03d453993b61a97eb03dad8
+  charts/yurt-manager/crds/network.openyurt.io_poolservices.yaml sha256:94dc90bb8f57831a9fb66bfcd3e859ad43c2a819be712170882e6b8d31b6736d
+  charts/yurt-manager/crds/raven.openyurt.io_gateways.yaml sha256:faa6fe89133af169f3970d2b955f4ececf021f0e6872640cc4768bd20096b3ed
+
+== github.com/radius-project/radius (radius)
+Licence: Apache-2.0; see LICENSES/Source-Radius-Apache-2.0.txt and THIRD-PARTY.md (Modified upstream test fixtures).
+v0.60.0 694528df87202b3f092ad0a9e81adaebd4e49a8b
+  deploy/Chart/crds/radius/radapp.io_deploymentresources.yaml sha256:af961db845704742f2d6c379b17b48cf167a2fe747892ab35a42fe23fa6a20d3
+  deploy/Chart/crds/radius/radapp.io_deploymenttemplates.yaml sha256:ea7802b056c7a0242c3c53d1b270fd779a18412bb0284ee9cae2cfece6879f68
+  deploy/Chart/crds/radius/radapp.io_recipes.yaml sha256:df1dd4d2a1dd88795dee2b9d3c3faca301db7d5da2af2a7abe70aa973e9b108c
+  deploy/Chart/crds/ucpd/ucp.dev_queuemessages.yaml sha256:037f1b7386d248b99de308dc90d66a2918cda63c153c0fe90da4a2613b456260
+  deploy/Chart/crds/ucpd/ucp.dev_resources.yaml sha256:a7d3108939768e14b689e0473c2f52f185afa4645bd808f891ecad57ee7624bd
+  test/crd/flux/source.toolkit.fluxcd.io_gitrepositories.yaml sha256:1da22640c7dfa9c7e96323c2c5808206ae257f3767a5f8a7a675fbc5198d9195
+v0.61.0 69c94eecb1ba98b5104c1cb43606c0ce7bcc2392
+  deploy/Chart/crds/radius/radapp.io_deploymentresources.yaml sha256:af961db845704742f2d6c379b17b48cf167a2fe747892ab35a42fe23fa6a20d3
+  deploy/Chart/crds/radius/radapp.io_deploymenttemplates.yaml sha256:ea7802b056c7a0242c3c53d1b270fd779a18412bb0284ee9cae2cfece6879f68
+  deploy/Chart/crds/ucpd/ucp.dev_queuemessages.yaml sha256:037f1b7386d248b99de308dc90d66a2918cda63c153c0fe90da4a2613b456260
+  deploy/Chart/crds/ucpd/ucp.dev_resources.yaml sha256:a7d3108939768e14b689e0473c2f52f185afa4645bd808f891ecad57ee7624bd
+  test/crd/flux/source.toolkit.fluxcd.io_gitrepositories.yaml sha256:1da22640c7dfa9c7e96323c2c5808206ae257f3767a5f8a7a675fbc5198d9195
+
+== github.com/strimzi/strimzi-kafka-operator (strimzi)
+Licence: Apache-2.0; see LICENSES/Source-Strimzi-Apache-2.0.txt and THIRD-PARTY.md (Modified upstream test fixtures).
+0.51.0 54081abf97d0e5e524de773b88343756934db1a8
+  install/access-operator/040-Crd-kafkaaccess.yaml sha256:1f13e379ad7512a90625ee803a454bb29b3964edd27c29627802ae281efe7d8d
+  install/cluster-operator/040-Crd-kafka.yaml sha256:4966bceb2f85a238132fb3ba7e8b37fe86b28cf30344c15d4cf2b77bc7c2c951
+  install/cluster-operator/041-Crd-kafkaconnect.yaml sha256:6a0f64d67f4ee60a2cff51cd29ac54f02413d3c972dd560d8b760d90b18a7282
+  install/cluster-operator/042-Crd-strimzipodset.yaml sha256:9a9a3f94c2dd888b3457322c569951809d7dfc872fd831fad2793fd47ff7ee89
+  install/cluster-operator/043-Crd-kafkatopic.yaml sha256:9c3a187244aa762db89117df14a7af0609aa3dd068ec6cd6c7195b56af580c74
+  install/cluster-operator/044-Crd-kafkauser.yaml sha256:5c31f18f6c2beb37c2bb3dfd3e7773f61b05bb9b68126ba7671a50f4429ae404
+  install/cluster-operator/045-Crd-kafkanodepool.yaml sha256:d7499207dd3767e4b1a4fcc33fe7966aeb2faf698c1940e450ad9b754e54915b
+  install/cluster-operator/046-Crd-kafkabridge.yaml sha256:a994471d1b7fc2121e7d75bbf4cebb30b2da8eff75bcd20f39ed94336eef7147
+  install/cluster-operator/047-Crd-kafkaconnector.yaml sha256:721fb1301440a86afd47026ff3af751fbeed94d9dc4a0c1403aefcdaac36fe9a
+  install/cluster-operator/048-Crd-kafkamirrormaker2.yaml sha256:4f3f64f1bc41e471fda94229ecbda7318543fa2b83773b1b976315373ebae720
+  install/cluster-operator/049-Crd-kafkarebalance.yaml sha256:8af499572121b1ccd459334d464f14ad104df9dc30dbd83466f25ad3455bd19f
+1.0.0 4836c7dd74ce973f06d97936916ed7f20c1a2ff0
+  install/cluster-operator/040-Crd-kafka.yaml sha256:cf97d0e156ad5b8347d1416a70df6791ad1eab3b7ba53f54d16a21d6ff66b6e6
+  install/cluster-operator/041-Crd-kafkaconnect.yaml sha256:b9cee7b9e0b1eb77a32542d454f1e01353543f244e2b25603dc031bd8253ecb5
+  install/cluster-operator/042-Crd-strimzipodset.yaml sha256:e669bc6b5bbebd4dd911e5ad0b9817cbbee9b920f1a8a1ab0fc8dda116bb2fc8
+  install/cluster-operator/043-Crd-kafkatopic.yaml sha256:36390f0731c699448076d4ee739e8b7f331d083e91a7fb71500aaa830ab1127e
+  install/cluster-operator/044-Crd-kafkauser.yaml sha256:6f278324169ae433ea7a01c535c7db130d5ec42e64389188c4a20504c5f37467
+  install/cluster-operator/045-Crd-kafkanodepool.yaml sha256:8e5fb2ff83f71ae7aa9ad97b200828bed8fcca6ae56d28fdbea3fc09870f5c57
+  install/cluster-operator/046-Crd-kafkabridge.yaml sha256:220f4d675304c7cf349459bb7532ae6910de98a1e12282a69cc21202cc6b7a83
+  install/cluster-operator/047-Crd-kafkaconnector.yaml sha256:8050325edfec7ac90718f9e40f3f808b5489d7ae6c11b1634bc82426955b8fff
+  install/cluster-operator/048-Crd-kafkamirrormaker2.yaml sha256:89a9f585983f690f7cfbe355c362032c0ca73973986fe34067efa88057b9d955
+  install/cluster-operator/049-Crd-kafkarebalance.yaml sha256:e84ffcd975c62025436ead73298c53b3e3409746986295d57dc156b6710201b2
+
+== github.com/kubevela/kubevela (kubevela)
+Licence: Apache-2.0; see LICENSES/Source-KubeVela-Apache-2.0.txt and THIRD-PARTY.md (Modified upstream test fixtures).
+v1.8.0 fcd721ffed6013777962befb68fff96424b67b06
+  charts/vela-core/crds/core.oam.dev_applicationrevisions.yaml sha256:23bb40045d74afa3b87aff4d45d6d6061808280b180e2fbfd7c40d0c5d312ae1
+  charts/vela-core/crds/core.oam.dev_applications.yaml sha256:3d21ad13e43d7aa459e627458e0650476832740b536c508c8e43f9383a9fee90
+  charts/vela-core/crds/core.oam.dev_componentdefinitions.yaml sha256:aac4346388aec6a86580e2ac86271f8559165f0ac9493b79136410372ce16c5c
+  charts/vela-core/crds/core.oam.dev_definitionrevisions.yaml sha256:486447b7edf7ae4381065cbbc992bbb6943c2ad2ce3d1040cd019c5f516c3085
+  charts/vela-core/crds/core.oam.dev_healthscopes.yaml sha256:ab68d290d53dbc47fcf8bcbe547a333dc90264e2c822db9b132ed92223250364
+  charts/vela-core/crds/core.oam.dev_policies.yaml sha256:71b1357c889f77f659c03cb03c222e5241c1a8449345189f770b6fbd7003a4e2
+  charts/vela-core/crds/core.oam.dev_policydefinitions.yaml sha256:34d30227bfac404bc60e00b0369807d6a14aa6e18fbbf94fa1578e9103e30251
+  charts/vela-core/crds/core.oam.dev_resourcetrackers.yaml sha256:e85f52a10eaa8669601d7b676e6f6cffd89b0e3904d1e3901f5474c9b440ec57
+  charts/vela-core/crds/core.oam.dev_scopedefinitions.yaml sha256:14fbf46557ae959a5835c151ad366411b05be85b8fbb5239c43bed4b4c4338ba
+  charts/vela-core/crds/core.oam.dev_traitdefinitions.yaml sha256:7594ad9c959e0b34af66a2faa68edc3cec1f22335852de6ada5bf9c80a6c8439
+  charts/vela-core/crds/core.oam.dev_workflows.yaml sha256:1e756ae373c2167654ada9c680375a9cc1e0b34f7755d31f9cc09a8a57703406
+  charts/vela-core/crds/core.oam.dev_workflowstepdefinitions.yaml sha256:b96ad30ce92ff741aa0b431847f06dcf07bee21d292fd02877d0609a15bebd37
+  charts/vela-core/crds/core.oam.dev_workloaddefinitions.yaml sha256:df4138dda96940b2477e086e246dae68ab2132928a5609467f00d91562e8906a
+  charts/vela-core/crds/standard.oam.dev_rollouts.yaml sha256:fb9b1d9d1c23e9549393acf865d49c13ca6cce5493c9cec54b5a44b4a91da255
+  charts/vela-minimal/crds/core.oam.dev_applicationrevisions.yaml sha256:23bb40045d74afa3b87aff4d45d6d6061808280b180e2fbfd7c40d0c5d312ae1
+  charts/vela-minimal/crds/core.oam.dev_applications.yaml sha256:3d21ad13e43d7aa459e627458e0650476832740b536c508c8e43f9383a9fee90
+  charts/vela-minimal/crds/core.oam.dev_componentdefinitions.yaml sha256:ee4c343d0470628c2d768f4a4345d53b0f3f168a4a31cd9027c2d0bf0384767a
+  charts/vela-minimal/crds/core.oam.dev_definitionrevisions.yaml sha256:486447b7edf7ae4381065cbbc992bbb6943c2ad2ce3d1040cd019c5f516c3085
+  charts/vela-minimal/crds/core.oam.dev_healthscopes.yaml sha256:ab68d290d53dbc47fcf8bcbe547a333dc90264e2c822db9b132ed92223250364
+  charts/vela-minimal/crds/core.oam.dev_policydefinitions.yaml sha256:34d30227bfac404bc60e00b0369807d6a14aa6e18fbbf94fa1578e9103e30251
+  charts/vela-minimal/crds/core.oam.dev_resourcetrackers.yaml sha256:e85f52a10eaa8669601d7b676e6f6cffd89b0e3904d1e3901f5474c9b440ec57
+  charts/vela-minimal/crds/core.oam.dev_scopedefinitions.yaml sha256:14fbf46557ae959a5835c151ad366411b05be85b8fbb5239c43bed4b4c4338ba
+  charts/vela-minimal/crds/core.oam.dev_traitdefinitions.yaml sha256:7594ad9c959e0b34af66a2faa68edc3cec1f22335852de6ada5bf9c80a6c8439
+  charts/vela-minimal/crds/core.oam.dev_workflowstepdefinitions.yaml sha256:b96ad30ce92ff741aa0b431847f06dcf07bee21d292fd02877d0609a15bebd37
+  charts/vela-minimal/crds/core.oam.dev_workloaddefinitions.yaml sha256:df4138dda96940b2477e086e246dae68ab2132928a5609467f00d91562e8906a
+  charts/vela-minimal/crds/standard.oam.dev_rollouts.yaml sha256:fb9b1d9d1c23e9549393acf865d49c13ca6cce5493c9cec54b5a44b4a91da255
+  cmd/core/app/hooks/testdata/old_apprev_crd.yaml sha256:7b42fda765b8a7310c839e6c7fdf266f1a411e3f9e21f2c62aa31de023792013
+  config/crd/kustomization.yaml sha256:0bfb0de4814b7d8077f3c813b553166057f2acbc3ac02542c7f1fe3f6943a8f1
+  config/crd/patches/cainjection_in_applications.yaml sha256:59ad96c87fc71e776796c0d4e25d6b94e4af41fb063b6d1054606fffaf865925
+  config/crd/patches/webhook_in_applications.yaml sha256:33c7bf7b6b176ddafe41b97e3ebd8d7ec988d0a8ab5e08e3f6a97460ff260cdf
+  e2e/addon/mock/testdata/fluxcd/resources/crds/bucket.yaml sha256:e5f83bb103db586abed70bb6b55873eac58c9d4fc892d77d8f0703550e951aae
+  e2e/addon/mock/testdata/fluxcd/resources/crds/git-repo.yaml sha256:120e754569d8d5035c76648cca836812b36186de09381e0583182ae7abdb89e3
+  e2e/addon/mock/testdata/fluxcd/resources/crds/helm-chart.yaml sha256:6201f5b71fe7c9fcdfea2bda57a4edac6d772f2075cb48acd0591be005c3e3c8
+  e2e/addon/mock/testdata/fluxcd/resources/crds/helm-release.yaml sha256:b3700292c2059bc2f6946bf73058dd6a939b1e09d65f57f67a4a906045a9f27c
+  e2e/addon/mock/testdata/fluxcd/resources/crds/helm-repo.yaml sha256:2111b60322726638a6be7063b702089421da4fd2d2ab62d2fe5bc118eb67f61d
+  e2e/addon/mock/testdata/fluxcd/resources/crds/kustomize.yaml sha256:6ad02dfa755b5f1ffacc70436d3a87d34ccb498ccf3c8466810dcbb5f4435667
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_appdeployments.yaml sha256:94feb59414e14188af3abd16ace3690e8ac017061840f260236248e3d1a158cb
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_applicationconfigurations.yaml sha256:ffa202514fc5cbc74224f90de600fc8300d4a14fe8ec42a0b3f4033dd6944bc2
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_applicationrevisions.yaml sha256:1a5b972f743c4389d4bd539323b65881f254089353aed8fd5ec54e0038af3671
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_applications.yaml sha256:e7da0efa5baec20fd65c786d713dd36e81ac1791eb526f2d5ac13d6bc06093bc
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_approllouts.yaml sha256:5f7ff5fb61c22c52e02c957c802cb88cbebd1df813a52ff5473f0a330bc01e06
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_clusters.yaml sha256:317049a16c24dd63b418e02158f7ecdfcd2278dedcd6cb8b3b4391ecb8c2c04d
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_componentdefinitions.yaml sha256:910f046eae3a3ff9571ed26e64bcb71f92b4409266fde08db0ff0e6e7b975f02
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_components.yaml sha256:962b9870ba36d02cd4372a032f8c69451240567cba09654db99980738de1ec85
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_definitionrevisions.yaml sha256:6ca06e9cfccabef82cdada11fa8e457d3d599d9a43b78dadde331a4c6c20454e
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_envbindings.yaml sha256:a8b762cd96fa034f54a5156db0a9098fbf1a61ecd586c61c70148f72b3f37c70
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_healthscopes.yaml sha256:ab68d290d53dbc47fcf8bcbe547a333dc90264e2c822db9b132ed92223250364
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_initializers.yaml sha256:ada464219dcee3a9ffad7753abc476952b068202242aeed9355ed508ace729f6
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_policies.yaml sha256:b79e3d8cb3c775e22b7b16139266e5ba2968a33ac9bc68cec01aa81726d5cb36
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_policydefinitions.yaml sha256:1f8f9769b494c0ba990d3d396a48b096295c9a47bb5e2ffbc4e7c5f6af6002d7
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_resourcetrackers.yaml sha256:0ea9a55e0759c277bf28da633261dc78ace45ed7f2876341b4e5af3e9decdaba
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_rollouts.yaml sha256:081d877dc7730eba82c39ac201c283f1b01296b3aa05ef2b9506d592c107fe3d
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_scopedefinitions.yaml sha256:a3ba70fc50b86fcc2cc17ed3f38a315340651864295d767ee66fa8ae45387ac8
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_traitdefinitions.yaml sha256:6019c044879df3492adb8e2cca7fc6c578e351bba084ff880cf3aceedf723742
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_workflows.yaml sha256:d4f9832389dfdbfaa7e646faab13b2f2b4ea142709a36007155ec110e0d55f49
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_workflowstepdefinitions.yaml sha256:9d27710087e3eff433d50d7495ac4f10b63e4a3e8c7c609eb589671cabbc92d2
+  legacy/charts/vela-core-legacy/crds/core.oam.dev_workloaddefinitions.yaml sha256:5a564d355175020a5c035d5738870c24b96f998ded4da0fcf3070c4496bbfbf5
+  legacy/charts/vela-core-legacy/crds/standard.oam.dev_podspecworkloads.yaml sha256:58aa45b84614f62f0ed9ae9809e2795a0764ef49b10e7b769884f815d1aaf293
+  legacy/charts/vela-core-legacy/crds/standard.oam.dev_rollouts.yaml sha256:fb9b1d9d1c23e9549393acf865d49c13ca6cce5493c9cec54b5a44b4a91da255
+  pkg/controller/common/rollout/workloads/testdata/apps.kruise.io_clonesets.yaml sha256:2be57430b5984b5755eb080c38365cecb4421a5464dd7508f8b667207c3d392c
+  pkg/controller/core.oam.dev/v1alpha2/application/testdata/crds/terraform.core.oam.dev_configurations.yaml sha256:a19c208d5acec52db5a1174a3e6cb74f944e615d4479bfbf115d049ff98abbc1
+  pkg/multicluster/testdata/managedclusters.yaml sha256:4700f48a5717e7d4b2f5bfb7c44589b40fcb1adbcf67ad8127401d8113532ecf
+  pkg/rollout/testdata/rollouts.yaml sha256:67f5c7c5e8a75677bc0bd322ba6e68254562023eecb7763d217f872e98fff328
+  pkg/velaql/providers/query/testdata/helm-release-crd.yaml sha256:038c31cdf1445d0e993b09269bd2d26f02028023f433d1c948b570ffb12fa414
+  pkg/velaql/providers/query/testdata/machinelearning.seldon.io_seldondeployments.yaml sha256:89b7388e40fa93219ea734b3a573a2080ea7f53019aad26b44bbaedccf4a3ac4
+  pkg/velaql/providers/query/testdata/gateway/crds/gateway.networking.k8s.io_gateways.yaml sha256:4a2716d667a55dccb0ad6dd2072d22e73a7f49e552ac37956d8ca33ad3f8b13e
+  pkg/velaql/providers/query/testdata/gateway/crds/gateway.networking.k8s.io_httproutes.yaml sha256:b2e94f50ad1d4e0e5277ee85c93e8de044cb7c150fa5dd89f4c75c85ff7c6a1a
+  pkg/workflow/operation/testdata/rollouts.yaml sha256:67f5c7c5e8a75677bc0bd322ba6e68254562023eecb7763d217f872e98fff328
+  references/cli/adopt-templates/default.cue sha256:c5fe15984c934a8a5649a5e5c6e2e1ae0ba6c947b8778f135687bbaa980aa723
+  runtime/rollout/charts/crds/standard.oam.dev_rollouts.yaml sha256:fb9b1d9d1c23e9549393acf865d49c13ca6cce5493c9cec54b5a44b4a91da255
+v1.9.0 da3618ad2743713f38508fe28fef1b2d34810034
+  charts/vela-core/crds/core.oam.dev_applicationrevisions.yaml sha256:3917648c7612ad69ef80d7bb9ecac42a215896c7e1c6a2d685bdcef7cb6b7bd1
+  charts/vela-core/crds/core.oam.dev_applications.yaml sha256:e09af0ca32e40cea9c7c1015e475d0e8c66b2ec037dc5207e1e9c9ccd947932a
+  charts/vela-core/crds/core.oam.dev_componentdefinitions.yaml sha256:af69e13fa295ce06381c0e189ae680f8a4194fa39d76a798cafb963b336cd350
+  charts/vela-core/crds/core.oam.dev_definitionrevisions.yaml sha256:cf332ea704511dd7fdb547cce6352913a8bb53a1322795505623dae3f271b031
+  charts/vela-core/crds/core.oam.dev_policies.yaml sha256:eaadc2330b17bee595202513815c4cfa227515e70c9380eabdc57d6ebfffbfda
+  charts/vela-core/crds/core.oam.dev_policydefinitions.yaml sha256:e28e87fda8af28f1901f2623ed03e51cd75dcb72fc382cbe9b06a652c032e02d
+  charts/vela-core/crds/core.oam.dev_resourcetrackers.yaml sha256:96fd500c5649705c6558be29d261945f2cf5818c629a4e71c6efcb6496372519
+  charts/vela-core/crds/core.oam.dev_traitdefinitions.yaml sha256:407d566d33a268d1644b6cf4507422bb4d115bab0bcac872c39401aa5cf8d25a
+  charts/vela-core/crds/core.oam.dev_workflows.yaml sha256:1e756ae373c2167654ada9c680375a9cc1e0b34f7755d31f9cc09a8a57703406
+  charts/vela-core/crds/core.oam.dev_workflowstepdefinitions.yaml sha256:21b6fd1b7e0770fbad6016baf24fff886e2ce789f325e26cc437850c14e7a9a9
+  charts/vela-core/crds/core.oam.dev_workloaddefinitions.yaml sha256:4942d80759c178697af4e71ab52e718bc52c5a6f95e593b92599b6f7c75e46a9
+  cmd/core/app/hooks/testdata/old_apprev_crd.yaml sha256:7b42fda765b8a7310c839e6c7fdf266f1a411e3f9e21f2c62aa31de023792013
+  config/crd/kustomization.yaml sha256:0bfb0de4814b7d8077f3c813b553166057f2acbc3ac02542c7f1fe3f6943a8f1
+  config/crd/patches/cainjection_in_applications.yaml sha256:59ad96c87fc71e776796c0d4e25d6b94e4af41fb063b6d1054606fffaf865925
+  config/crd/patches/webhook_in_applications.yaml sha256:33c7bf7b6b176ddafe41b97e3ebd8d7ec988d0a8ab5e08e3f6a97460ff260cdf
+  e2e/addon/mock/testdata/fluxcd/resources/crds/bucket.yaml sha256:e5f83bb103db586abed70bb6b55873eac58c9d4fc892d77d8f0703550e951aae
+  e2e/addon/mock/testdata/fluxcd/resources/crds/git-repo.yaml sha256:120e754569d8d5035c76648cca836812b36186de09381e0583182ae7abdb89e3
+  e2e/addon/mock/testdata/fluxcd/resources/crds/helm-chart.yaml sha256:6201f5b71fe7c9fcdfea2bda57a4edac6d772f2075cb48acd0591be005c3e3c8
+  e2e/addon/mock/testdata/fluxcd/resources/crds/helm-release.yaml sha256:b3700292c2059bc2f6946bf73058dd6a939b1e09d65f57f67a4a906045a9f27c
+  e2e/addon/mock/testdata/fluxcd/resources/crds/helm-repo.yaml sha256:2111b60322726638a6be7063b702089421da4fd2d2ab62d2fe5bc118eb67f61d
+  e2e/addon/mock/testdata/fluxcd/resources/crds/kustomize.yaml sha256:6ad02dfa755b5f1ffacc70436d3a87d34ccb498ccf3c8466810dcbb5f4435667
+  pkg/controller/core.oam.dev/v1beta1/application/testdata/crds/terraform.core.oam.dev_configurations.yaml sha256:a19c208d5acec52db5a1174a3e6cb74f944e615d4479bfbf115d049ff98abbc1
+  pkg/multicluster/testdata/managedclusters.yaml sha256:4700f48a5717e7d4b2f5bfb7c44589b40fcb1adbcf67ad8127401d8113532ecf
+  pkg/rollout/testdata/rollouts.yaml sha256:67f5c7c5e8a75677bc0bd322ba6e68254562023eecb7763d217f872e98fff328
+  pkg/velaql/providers/query/testdata/helm-release-crd.yaml sha256:038c31cdf1445d0e993b09269bd2d26f02028023f433d1c948b570ffb12fa414
+  pkg/velaql/providers/query/testdata/machinelearning.seldon.io_seldondeployments.yaml sha256:89b7388e40fa93219ea734b3a573a2080ea7f53019aad26b44bbaedccf4a3ac4
+  pkg/velaql/providers/query/testdata/gateway/crds/gateway.networking.k8s.io_gateways.yaml sha256:87f0900058a91a710eba77b5dcad4351d97cdba467bb748cf3b2ca2d886e34b3
+  pkg/velaql/providers/query/testdata/gateway/crds/gateway.networking.k8s.io_httproutes.yaml sha256:5e52d19b334297b912a92d545887908f1cf91241e46c6ce0fad1fe9d1cc16d89
+  pkg/workflow/operation/testdata/rollouts.yaml sha256:67f5c7c5e8a75677bc0bd322ba6e68254562023eecb7763d217f872e98fff328
+  references/cli/adopt-templates/default.cue sha256:4d385dfcac2b624a3bb21f6c3e129a2283c0375d11f6136eab3b593d065caf63
+  test/e2e-multicluster-test/testdata/kube/sample-crd.yaml sha256:64d482084fa4f61c887dca64d0bc7df0ec0c51eb27ceb1c1a2fa1b9ff0dd9978

@@ -1,0 +1,10 @@
+{
+  "removals": [],
+  "rules": [
+    {"name": "removed definition recipes.radapp.io", "from": "0.60.0", "to": "0.61.0", "members": ["radapp.io/v1alpha3/Recipe"]}
+  ],
+  "storageChanges": [],
+  "pairs": [
+    {"from": "0.60.0", "to": "0.61.0", "status": "derived", "removals": 0, "lineWide": true, "attestable": true}
+  ]
+}

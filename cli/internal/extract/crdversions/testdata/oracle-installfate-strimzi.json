@@ -1,0 +1,8 @@
+{
+  "removals": [],
+  "rules": [],
+  "storageChanges": [],
+  "pairs": [
+    {"from": "0.51.0", "to": "1.0.0", "status": "derived", "attestable": false}
+  ]
+}

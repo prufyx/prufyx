@@ -1,0 +1,10 @@
+{
+  "removals": [],
+  "rules": [
+    {"name": "removed definition yurtappoverriders.apps.openyurt.io", "from": "1.6.0", "to": "1.7.0", "members": ["apps.openyurt.io/v1alpha1/YurtAppOverrider"]}
+  ],
+  "storageChanges": [],
+  "pairs": [
+    {"from": "1.6.0", "to": "1.7.0", "status": "derived", "removals": 0, "lineWide": true, "attestable": true}
+  ]
+}

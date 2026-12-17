@@ -1,0 +1,76 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.7.0
+  creationTimestamp: null
+  name: clonesets.apps.kruise.io
+spec:
+  group: apps.kruise.io
+  names:
+    kind: CloneSet
+    listKind: CloneSetList
+    plural: clonesets
+    shortNames:
+      - clone
+    singular: cloneset
+  scope: Namespaced
+  versions:
+    - additionalPrinterColumns:
+        - description: The desired number of pods.
+          jsonPath: .spec.replicas
+          name: DESIRED
+          type: integer
+        - description: The number of pods updated.
+          jsonPath: .status.updatedReplicas
+          name: UPDATED
+          type: integer
+        - description: The number of pods updated and ready.
+          jsonPath: .status.updatedReadyReplicas
+          name: UPDATED_READY
+          type: integer
+        - description: The number of pods ready.
+          jsonPath: .status.readyReplicas
+          name: READY
+          type: integer
+        - description: The number of currently all pods.
+          jsonPath: .status.replicas
+          name: TOTAL
+          type: integer
+        - description: CreationTimestamp is a timestamp representing the server time when this object was created. It is not guaranteed to be set in happens-before order across separate operations. Clients may not set this value. It is represented in RFC3339 form and is in UTC.
+          jsonPath: .metadata.creationTimestamp
+          name: AGE
+          type: date
+        - description: The containers of currently cloneset.
+          jsonPath: .spec.template.spec.containers[*].name
+          name: CONTAINERS
+          priority: 1
+          type: string
+        - description: The images of currently cloneset.
+          jsonPath: .spec.template.spec.containers[*].image
+          name: IMAGES
+          priority: 1
+          type: string
+        - description: The selector of currently cloneset.
+          jsonPath: .status.labelSelector
+          name: SELECTOR
+          priority: 1
+          type: string
+      name: v1alpha1
+      schema:
+        openAPIV3Schema:
+          type: object
+      served: true
+      storage: true
+      subresources:
+        scale:
+          labelSelectorPath: .status.labelSelector
+          specReplicasPath: .spec.replicas
+          statusReplicasPath: .status.replicas
+        status: {}
+status:
+  acceptedNames:
+    kind: ""
+    plural: ""
+  conditions: []
+  storedVersions: []

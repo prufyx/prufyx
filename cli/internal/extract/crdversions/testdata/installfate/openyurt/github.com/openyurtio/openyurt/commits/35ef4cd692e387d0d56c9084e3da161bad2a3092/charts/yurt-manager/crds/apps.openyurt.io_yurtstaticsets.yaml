@@ -1,0 +1,45 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.16.5
+  name: yurtstaticsets.apps.openyurt.io
+spec:
+  group: apps.openyurt.io
+  names:
+    kind: YurtStaticSet
+    listKind: YurtStaticSetList
+    plural: yurtstaticsets
+    shortNames:
+    - yss
+    singular: yurtstaticset
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - description: CreationTimestamp is a timestamp representing the server time when
+        this object was created. It is not guaranteed to be set in happens-before
+        order across separate operations. Clients may not set this value. It is represented
+        in RFC3339 form and is in UTC.
+      jsonPath: .metadata.creationTimestamp
+      name: AGE
+      type: date
+    - description: The total number of static pods
+      jsonPath: .status.totalNumber
+      name: Total
+      type: integer
+    - description: The number of ready static pods
+      jsonPath: .status.readyNumber
+      name: Ready
+      type: integer
+    - description: The number of static pods that have been upgraded
+      jsonPath: .status.upgradedNumber
+      name: Upgraded
+      type: integer
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

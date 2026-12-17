@@ -1,0 +1,94 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.16.5
+  name: platformadmins.iot.openyurt.io
+spec:
+  group: iot.openyurt.io
+  names:
+    categories:
+    - yurt
+    kind: PlatformAdmin
+    listKind: PlatformAdminList
+    plural: platformadmins
+    shortNames:
+    - pa
+    singular: platformadmin
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - description: The platform ready status
+      jsonPath: .status.ready
+      name: READY
+      type: boolean
+    - description: The Service Replica.
+      jsonPath: .status.serviceReplicas
+      name: Service
+      type: integer
+    - description: The Ready Service Replica.
+      jsonPath: .status.serviceReadyReplicas
+      name: ReadyService
+      type: integer
+    - description: The Deployment Replica.
+      jsonPath: .status.deploymentReplicas
+      name: Deployment
+      type: integer
+    - description: The Ready Deployment Replica.
+      jsonPath: .status.deploymentReadyReplicas
+      name: ReadyDeployment
+      type: integer
+    deprecated: true
+    deprecationWarning: iot.openyurt.io/v1alpha1 PlatformAdmin will be deprecated
+      in future; use iot.openyurt.io/v1alpha2 PlatformAdmin; v1alpha1 PlatformAdmin.Spec.ServiceType
+      only support ClusterIP
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        type: object
+    served: false
+    storage: false
+    subresources:
+      status: {}
+  - additionalPrinterColumns:
+    - description: The platformadmin ready status
+      jsonPath: .status.ready
+      name: READY
+      type: boolean
+    - description: The Ready Component.
+      jsonPath: .status.readyComponentNum
+      name: ReadyComponentNum
+      type: integer
+    - description: The Unready Component.
+      jsonPath: .status.unreadyComponentNum
+      name: UnreadyComponentNum
+      type: integer
+    name: v1alpha2
+    schema:
+      openAPIV3Schema:
+        type: object
+    served: false
+    storage: false
+    subresources:
+      status: {}
+  - additionalPrinterColumns:
+    - description: The platformadmin ready status
+      jsonPath: .status.ready
+      name: READY
+      type: boolean
+    - description: The Ready Component.
+      jsonPath: .status.readyComponentNum
+      name: ReadyComponentNum
+      type: integer
+    - description: The Unready Component.
+      jsonPath: .status.unreadyComponentNum
+      name: UnreadyComponentNum
+      type: integer
+    name: v1beta1
+    schema:
+      openAPIV3Schema:
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
