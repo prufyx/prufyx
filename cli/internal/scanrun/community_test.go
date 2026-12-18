@@ -31,9 +31,9 @@ func shippedCommunityData(t *testing.T) map[string]bool {
 			withData[p.Slug] = true
 		}
 	}
-	if len(withData) == len(customresources.CommunityProjects()) {
-		t.Fatal("no dataless community project left; use a synthetic one")
-	}
+	// A pack whose every community project ships data is a valid state: the
+	// refusal of a project without data is then held by the database test
+	// below, whose store is empty whatever the embedded pack holds.
 	return withData
 }
 

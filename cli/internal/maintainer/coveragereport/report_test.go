@@ -137,9 +137,13 @@ func TestEmbeddedPackBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The figures are those of the reviewed rules: the mechanical
-	// custom-resource rules of other projects the factory adds are not part
-	// of the baseline.
+	// The figures are those of the reviewed rules: rules and line records a
+	// later knowledge PR adds (testdata/baseline-pack-members.json) and the
+	// mechanical custom-resource rules of other projects the factory adds are
+	// not part of the baseline.
+	if pack, err = onlyBaselineMembers(t, pack, loadBaselineMembers(t)); err != nil {
+		t.Fatal(err)
+	}
 	if pack, err = crdbatchfixture.WithoutForeign(pack); err != nil {
 		t.Fatal(err)
 	}

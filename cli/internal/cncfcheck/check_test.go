@@ -664,46 +664,42 @@ func TestCatalogueDoesNotInventCoverage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if all.Catalogued != 255 || all.PriorityProjects != 30 || len(all.Projects) != 255 || all.RuntimeReproduced != 0 {
-		t.Fatalf("unexpected inventory: %+v", all)
+	inv := embeddedRawInventory(t)
+	if err := inventoryError(all, inv); err != nil {
+		t.Fatalf("unexpected inventory: %v", err)
 	}
 	checkProjectsWithActiveRules(t, all)
 	priority, err := Catalog(true, "")
-	if err != nil || len(priority.Projects) != 30 || priority.SourceRuleCovered != all.SourceRuleCovered {
+	if err != nil || len(priority.Projects) != inv.priorityProjects || priority.SourceRuleCovered != all.SourceRuleCovered {
 		t.Fatal("filtered inventory changed total counters")
 	}
-	dragonfly, err := Catalog(false, "dragonfly")
-	if err != nil || len(dragonfly.Projects) != 1 || dragonfly.Projects[0].SourceRuleCount != 2 || dragonfly.Projects[0].GenericCoverage != "source_rule_preview" || dragonfly.Projects[0].RuntimeReproduced != 0 {
-		t.Fatal("Dragonfly source preview coverage missing or overstated")
-	}
-	linkerd, err := Catalog(false, "linkerd")
-	if err != nil || len(linkerd.Projects) != 1 || linkerd.Projects[0].SourceRuleCount != 1 || linkerd.Projects[0].GenericCoverage != "source_rule_preview" || linkerd.Projects[0].RuntimeReproduced != 0 {
-		t.Fatal("Linkerd source preview coverage missing or overstated")
-	}
-	nats, err := Catalog(false, "nats")
-	if err != nil || len(nats.Projects) != 1 || nats.Projects[0].SourceRuleCount != 8 || nats.Projects[0].GenericCoverage != "source_rule_preview" || nats.Projects[0].RuntimeReproduced != 0 {
-		t.Fatal("NATS source preview coverage missing or overstated")
-	}
-	for _, want := range []struct {
-		slug  string
-		rules int
-	}{{"cortex", 7}, {"falco", 10}, {"karmada", 1}, {"kubeedge", 1}, {"kuma", 1}, {"spire", 2}, {"strimzi", 1 + crdbatchids.Count("strimzi")}} {
-		preview, err := Catalog(false, want.slug)
-		if err != nil || len(preview.Projects) != 1 || preview.Projects[0].SourceRuleCount != want.rules || preview.Projects[0].GenericCoverage != "source_rule_preview" || preview.Projects[0].RuntimeReproduced != 0 {
-			t.Fatalf("%s source preview coverage missing or overstated", want.slug)
+	// Named projects keep their own claims; the counts follow the raw pack.
+	for _, slug := range []string{"dragonfly", "linkerd", "nats", "cortex", "falco", "karmada", "kubeedge", "kuma", "spire", "strimzi", "prometheus", "fluentd", "cert-manager"} {
+		one, err := Catalog(false, slug)
+		if err != nil || len(one.Projects) != 1 {
+			t.Fatalf("%s missing from the catalogue: %v", slug, err)
+		}
+		p := one.Projects[0]
+		if slug != "cert-manager" && inv.activeRules[slug] < 1 {
+			t.Fatalf("%s has no active rule in the raw pack; a floor of one guards against a drop", slug)
+		}
+		if p.SourceRuleCount != inv.activeRules[slug] || p.RuntimeReproduced != 0 {
+			t.Fatalf("%s source rule coverage missing or overstated: %d, raw pack has %d", slug, p.SourceRuleCount, inv.activeRules[slug])
+		}
+		if (p.GenericCoverage == "source_rule_preview") != (inv.activeRules[slug] > 0) {
+			t.Fatalf("%s coverage word %q does not follow its rule count %d", slug, p.GenericCoverage, inv.activeRules[slug])
 		}
 	}
+	if got := inv.activeRules["strimzi"]; got < 1+crdbatchids.Count("strimzi") {
+		t.Fatalf("strimzi has %d rules, fewer than its reviewed rule and %d batch rules", got, crdbatchids.Count("strimzi"))
+	}
 	certManager, err := Catalog(false, "cert-manager")
-	if err != nil || len(certManager.Projects[0].ExistingChecks) != 1 || certManager.Projects[0].SourceRuleCount != 0 {
+	if err != nil || len(certManager.Projects[0].ExistingChecks) != 1 {
 		t.Fatal("cert-manager existing check lost or double counted")
 	}
 	prometheus, err := Catalog(false, "prometheus")
-	if err != nil || len(prometheus.Projects[0].ExistingChecks) != 1 || prometheus.Projects[0].SourceRuleCount != 15 || prometheus.Projects[0].GenericCoverage != "source_rule_preview" {
-		t.Fatal("Prometheus existing check or source rule lost or double counted")
-	}
-	fluentd, err := Catalog(false, "fluentd")
-	if err != nil || fluentd.Projects[0].SourceRuleCount != 7 || fluentd.Projects[0].GenericCoverage != "source_rule_preview" {
-		t.Fatal("Fluentd target package constraints not counted")
+	if err != nil || len(prometheus.Projects[0].ExistingChecks) != 1 {
+		t.Fatal("Prometheus existing check lost or double counted")
 	}
 	archived, err := Catalog(false, "curiefense")
 	if err != nil || archived.Projects[0].RepositoryURL != "" {
