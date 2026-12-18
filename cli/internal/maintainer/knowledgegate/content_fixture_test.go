@@ -73,7 +73,7 @@ func (k testApprovalKey) signContent(t *testing.T, r ContentRecord) []byte {
 func signedFile(t *testing.T) (*onboardingFixture, ContentChange, []byte) {
 	t.Helper()
 	f := newOnboardingFixture(t)
-	item := f.contentItem(t)
+	item := f.syntheticContentItem(t)
 	return f, item, f.key.signContent(t, f.contentRecord(item))
 }
 
