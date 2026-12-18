@@ -36,9 +36,17 @@ def validate_target(tj):
         o, _, n = repo.partition("/")
         if not (NAME.fullmatch(o) and NAME.fullmatch(n)):
             return "", f"repo {repo[:80]!r} is not owner/name"
-        prefs = tj["tagPrefixes"]
-        if not isinstance(prefs, list) or not prefs or not all(isinstance(x, str) and re.fullmatch(r"[\w./-]*", x, re.A) and not x.startswith("-") for x in prefs):
-            return "", "tagPrefixes invalid"
+        if "releaseScheme" in tj:
+            # extractor: releaseScheme and tagPrefixes are mutually exclusive; the only scheme is calver-edge
+            if tj.get("tagPrefixes") is not None:
+                return "", "releaseScheme and tagPrefixes are mutually exclusive"
+            if tj["releaseScheme"] not in RELEASE_SCHEMES:
+                return "", "releaseScheme invalid"
+        else:
+            prefs = tj["tagPrefixes"]
+            if not isinstance(prefs, list) or not 0 < len(prefs) <= 2 or len(set(prefs)) != len(prefs) \
+                    or not all(isinstance(x, str) and re.fullmatch(r"[\w./-]*", x, re.A) and not x.startswith("-") for x in prefs):
+                return "", "tagPrefixes invalid"
         for p in tj["paths"]:
             if not _safe_path(p.get("path")):
                 return "", f"path {str(p.get('path'))[:80]!r} invalid"
@@ -516,6 +524,28 @@ def crd_text(tj, gd, tag, tagname=None, rgd=None):
     return txt
 
 
+RELEASE_SCHEMES = ("calver-edge",)  # extractor ReleaseSchemes
+UNSUPPORTED_SCHEME_STATUS = "UNSUPPORTED_RELEASE_SCHEME"
+
+
+def release_tag(prefs, tag, final=True):
+    """(prefix, version) of a final release tag under any listed prefix, else None. The version is the tag without THAT
+    tag's own prefix. (The extractor prefers the earlier-listed spelling when a version exists under both; the oracle
+    does not choose: prepare() refuses such a version.) final=False also accepts a version with a suffix (proof tags)."""
+    shape = r"\d+\.\d+\.\d+" if final else r"\d.*"
+    hits = [(p, tag[len(p):]) for p in prefs if tag.startswith(p) and re.fullmatch(shape, tag[len(p):], re.S)]
+    if len(hits) > 1:
+        raise ValueError(f"tag {tag} matches more than one tag prefix")
+    return hits[0] if hits else None
+
+
+def tag_version(prefs, tag):
+    hit = release_tag(prefs, tag, final=False)
+    if hit is None:
+        raise ValueError("tag does not match a target prefix")
+    return hit[1]
+
+
 PADDED_TAG = re.compile(r"([2-9]\d)\.(0[1-9])\.(0|[1-9]\d*)", re.A)
 
 
@@ -659,7 +689,16 @@ def prepare(proj, cov, plan):
         raise ValueError("target rejected: " + bad)
     if not re.fullmatch(r"[A-Za-z0-9_][\w.-]*", proj, re.A):
         raise ValueError("project name rejected")
-    ceiling = reviewed_ceiling(proj, repo, tj)
+    if "releaseScheme" in tj:
+        # validated above: calver-edge, no tagPrefixes. Named, never a pass, never a finding, never a pair job.
+        plan["proj"] = proj
+        plan["unsupported_scheme"] = dict(
+            scheme=tj["releaseScheme"], reason="the oracle does not read calendar-line releases",
+            evidence=f"target declares releaseScheme {tj['releaseScheme']}", next_test="add calver-edge support to the oracle")
+        # project and line requests are accounted for by the named case; a requested proof is NOT (it stays unexecuted, fail closed)
+        plan["metadata"].update(x for x in plan["requested"] if not x.startswith("crd-proof|"))
+        return
+    ceiling =reviewed_ceiling(proj, repo, tj)
     if ceiling:
         plan["ceiling_static"] = ceiling_static(proj, repo, ceiling)
     gd =f"{GITROOT}/{proj}.git"
@@ -698,12 +737,18 @@ def prepare(proj, cov, plan):
                 pinned[tag] = actual
             if pinned[tag] != expected:
                 raise ValueError("proof tag moved or commit differs")
-    pref = tj["tagPrefixes"][0]
+    prefs = tj["tagPrefixes"]
     tags = checked("git", "-C", gd, "tag", "-l").splitlines()
     lines = {}
+    by_version = {}
     for t in tags:
-        if re.fullmatch(re.escape(pref) + r"\d+\.\d+\.\d+", t):
+        hit = release_tag(prefs, t)
+        if hit:
             lines.setdefault(vkey(t)[:2], []).append(t)
+            by_version.setdefault(hit[1], []).append(t)
+    for version, spellings in sorted(by_version.items()):
+        if len(spellings) > 1:  # fail closed: never choose one spelling
+            raise ValueError(f"release {version} exists under more than one tag prefix: {', '.join(sorted(spellings))}")
     for l in lines:
         lines[l].sort(key=vkey)
     cache = {}
@@ -712,7 +757,7 @@ def prepare(proj, cov, plan):
         if tag not in cache:
             ref = pinned.get(tag, tag)
             cache[tag] = served_set(tj, gd, ref, tag, rgd) if tj.get("remote") else served_set(tj, gd, ref)
-            check_served_floor(tj.get("minFrom"), vkey(tag[len(pref):])[:2], cache[tag])
+            check_served_floor(tj.get("minFrom"), vkey(tag_version(prefs, tag))[:2], cache[tag])
         return cache[tag]
 
     if ceiling:
@@ -752,7 +797,7 @@ def prepare(proj, cov, plan):
             plan.setdefault("later_groups", {})[tag] = {g for g, _ in defined_cache[ref]}
         return result
 
-    plan.update(proj=proj, pref=pref, gd=gd, catalog=tj.get("catalog", ""))
+    plan.update(proj=proj, prefs=prefs, gd=gd, catalog=tj.get("catalog", ""))
     known_pairs = []
     missing_line = False
     for pr in pairs:
@@ -773,9 +818,9 @@ def prepare(proj, cov, plan):
     # release line. Keep it as its own immutable, mandatory execution.
     for target, pair in plan.get("proof_pairs", {}).items():
         f, t = pair["fromTag"], pair["toTag"]
-        if not f.startswith(pref) or not t.startswith(pref):
+        if release_tag(prefs, f, final=False) is None or release_tag(prefs, t, final=False) is None:
             raise ValueError("proof tags do not match target prefix")
-        if ceiling and not (below_ceiling(f[len(pref):], ceiling) and below_ceiling(t[len(pref):], ceiling)):
+        if ceiling and not (below_ceiling(tag_version(prefs, f), ceiling) and below_ceiling(tag_version(prefs, t), ceiling)):
             raise ValueError("proof pair reaches the ceiling")
         sf, st = served(f), served(t)
         if not sf:
@@ -1189,14 +1234,21 @@ def community_refusal(catalog, tail):
 
 def execute(plan):
     out, executed, omitted = [], set(plan["metadata"]), []
-    proj, pref = plan["proj"], plan["pref"]
-    for n, (target, f, t, sf, removed, whole_crd) in enumerate(plan["jobs"]):
+    proj, prefs = plan["proj"], plan.get("prefs", [])
+
+    def split(tag):  # (prefix, version) of this very tag
+        return release_tag(prefs, tag, final=False)
+
+    def scan_arg(tag):  # proj=version, the version without THIS tag's prefix
+        prefix, version = split(tag)
+        return f"{proj}={scan_version(plan.get('gd'), prefix, version)}"
+
+    for n,(target, f, t, sf, removed, whole_crd) in enumerate(plan["jobs"]):
         docs = "---\n".join(doc(g, v, k) for (g, v, k) in sorted(sf))
         fn = f"{TMP}/crd/{proj}-{n}.yaml"
         write_private(fn, docs)
         try:
-            code, j, tail = prufyx("scan", fn, f"{proj}={scan_version(plan.get('gd'), pref, f[len(pref):])}",
-                                 f"{proj}={scan_version(plan.get('gd'), pref, t[len(pref):])}")
+            code, j, tail = prufyx("scan", fn, scan_arg(f), scan_arg(t))
         finally:
             os.remove(fn)
         executed.add(target)
@@ -1211,8 +1263,8 @@ def execute(plan):
             out.append(case("crd", key, error=True, why=tail))
             continue
         wp, mm, missing, crd, design, clause = classify_pair(code, j, removed, whole_crd, proj, plan.get("later_groups", {}).get(t),
-                                                                  set(sf), listed_groups(), major_line_changes(f[len(pref):], t[len(pref):]),
-                                                                  (f[len(pref):], t[len(pref):]))
+                                                                  set(sf), listed_groups(), major_line_changes(split(f)[1], split(t)[1]),
+                                                                  (split(f)[1], split(t)[1]))
         complete = complete_scan_scope(j, len(sf))
         if not complete:
             omitted.append(dict(target=target, reason="input omitted or incomplete; replay the full input"))
@@ -1229,8 +1281,7 @@ def execute(plan):
         fn = f"{TMP}/crd/{proj}-probe-{n}.yaml"
         write_private(fn, "---\n".join(doc(g, v, k) for (g, v, k) in sorted(sf)))
         try:
-            code, j, tail = prufyx("scan", fn, f"{proj}={scan_version(plan.get('gd'), pref, f[len(pref):])}",
-                                   f"{proj}={scan_version(plan.get('gd'), pref, t[len(pref):])}")
+            code, j, tail = prufyx("scan", fn, scan_arg(f), scan_arg(t))
         finally:
             os.remove(fn)
         executed.add(target)
@@ -1239,6 +1290,8 @@ def execute(plan):
             omitted.append(dict(target=target, reason="candidate response unreadable or incomplete; replay the full input"))
         out.append(case("crd", target, wrongpass=wp, mismatch=mm, error=error, exit=code, clause=clause, requested=len(sf),
                         verdict=(j or {}).get("verdict"), **({"why": tail} if j is None else {})))
+    if plan.get("unsupported_scheme"):
+        out.append(case("crd", f"crd-release-scheme|{proj}", status=UNSUPPORTED_SCHEME_STATUS, **plan["unsupported_scheme"]))
     if plan.get("ceiling_static"):
         out.append(case("crd", f"crd-ceiling-static|{proj}", error=True, why="; ".join(plan["ceiling_static"])[:2000]))
     if plan.get("ceiling_unknown"):

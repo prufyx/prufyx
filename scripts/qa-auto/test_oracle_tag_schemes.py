@@ -48,6 +48,7 @@ class TwoPrefixes(unittest.TestCase):
         self.assertIsNone(crd.release_tag(["", "v"], "x1.9.0"))
         self.assertIsNone(crd.release_tag(["v"], "1.9.0"))
         self.assertIsNone(crd.release_tag(["v"], "v1.9.0-rc1"))
+        self.assertEqual(crd.release_tag(["", "v"], "v2.0.0-rc.1", final=False), ("v", "2.0.0-rc.1"))
 
 
 class OnePrefix(unittest.TestCase):

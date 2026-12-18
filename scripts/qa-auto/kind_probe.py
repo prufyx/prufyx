@@ -111,7 +111,7 @@ def crd(cases, kc, crd_cases):
         try:
             tj = json.load(open(f"{crd_oracle.TD}/target-{proj}.json"))["target"]
             gd = f"{CACHE}/git/{proj}.git"
-            pref = tj["tagPrefixes"][0]
+            prefs = tj["tagPrefixes"]
             txt = crd_oracle.crd_text(tj, gd, f)
             d = f"{TMP}/kind/{proj}"
             os.makedirs(d, exist_ok=True)
@@ -132,7 +132,7 @@ def crd(cases, kc, crd_cases):
             _, ym, _ = dv(f"{K} get {res} -A -o yaml 2>/dev/null", 120)
             fn = f"{d}/dump.yaml"
             write_private(fn, ym)
-            code, j, tail = prufyx("scan", fn, f"{proj}={f[len(pref):]}", f"{proj}={t[len(pref):]}")
+            code, j, tail = prufyx("scan", fn, f"{proj}={crd_oracle.tag_version(prefs, f)}", f"{proj}={crd_oracle.tag_version(prefs, t)}")
             if not hit:
                 cases.append(case("kind", key, note="no object of a removed GVK in the live dump; skipped",
                                   dumped=len(dumped)))
