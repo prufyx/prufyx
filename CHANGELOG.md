@@ -11,6 +11,12 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 <!-- release-notes:end -->
 
+## [0.1.0-beta.2] - 2026-12-18
+
+<!-- release-notes:begin -->
+
+<!-- release-notes:end -->
+
 ### Added
 
 - Mechanical release-line attestations for the `crd.custom_resource_versions` family, derived with `crd.version-removal` 2.18.0: onepassword-operator 1.8 and 1.9, mariadb-operator 0.35, 0.36 and 0.38, radius 0.57 to 0.60, 0.62 and 0.63, Operator Lifecycle Manager 0.43 to 0.46, and percona-server-mysql-operator 1.2 (16 lines, five projects). No rules are added.
@@ -20,11 +26,11 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Refusals recorded as a judgement, no scenario written, and this PR adds no code that emits them: cilium (not-an-addon-hop-on-kind, the chart replaces the cluster network plugin), istio base chart (judgement, not tested: no-ready-condition-probe, the chart holds no workload; the repository index was not fetchable, HTTP 403), longhorn (judgement, not tested: no-ready-condition-probe, needs node-level storage tooling that a kind node lacks).
 - Object names come from the chart naming helpers and are not confirmed by a render.
 - `kindval` claims v4 with the `addon-hop` kind: an add-on chart upgraded in place between two versions under named values, with seed objects and probes, a hop run contract, decision rules, reason codes and findings. A hop is blocked only on a deterministic diagnosis; a slow or not-ready release is never a blocker on one run. A v1 or v2 results file is unchanged.
-- `kindval evaluate --records DIR` writes a test record (`prufyx.io/test-record/v2`) for every decided hop claim. No subcommand runs a hop yet; a record is reference evidence from kind, and nothing in the CLI or the shipped knowledge reads one.
+- `kindval evaluate --records DIR` writes a test record (`prufyx.io/test-record/v2`) for every decided hop claim. A record is reference evidence from kind, and nothing in the CLI or the shipped knowledge reads one.
 - `kindval hop` runs the add-on upgrade hops of a v4 claims file on a kind cluster: it installs the from chart, seeds objects, probes readiness, upgrades the release in place with the same values, probes again and writes the hop run file that `evaluate` reads.
 - It refuses a chart repository that is private, numeric, wildcard-DNS or resolves to a non-public address before any fetch to the named host, requires both chart packages pinned by sha256 (a mismatch is `chart-digest-mismatch`), passes helm and kubectl a closed environment, and redacts every free text before the run is written.
 - The eight add-on hop controls now have their chart: nine small packages carried by the tool, built the same way every time.
-- The runner was tested with fakes of kind, helm and kubectl only and has never been run on a cluster.
+- The runner was tested with fakes of kind, helm and kubectl. Its first run on a kind cluster (jaeger 2.21 to 2.22, on 2026-12-18) observed the upgrade with every probe ok; no test record is published from it.
 - `kindval` hop scenario files for the two newest prometheus upgrade pairs (3.13 to 3.14, 3.14 to 3.15) under the chart defaults, with the prometheus-community server chart pinned by package digest.
 - opentelemetry, thanos and vitess get no scenario file: no chart that installs under its defaults, or no public chart repository.
 - `kindval` hop scenario files (claims v4, values profile `chart-defaults`, no values override) for the two newest upgrade pairs of coredns, kube-state-metrics, metrics-server and ingress-nginx: 8 files under `cli/internal/tools/kindval/scenarios/<project>/`.
@@ -2968,7 +2974,8 @@ A catalogued project is not tested coverage: a catalogue entry says Prufyx holds
 - Release assets and artifact signatures are not claimed until the maintainer
   publishes them.
 
-[Unreleased]: https://github.com/prufyx/prufyx/compare/v0.1.0-beta.1...main
+[Unreleased]: https://github.com/prufyx/prufyx/compare/v0.1.0-beta.2...main
+[0.1.0-beta.2]: https://github.com/prufyx/prufyx/releases/tag/v0.1.0-beta.2
 [0.1.0-beta.1]: https://github.com/prufyx/prufyx/releases/tag/v0.1.0-beta.1
 [0.1.0-beta.0]: https://github.com/prufyx/prufyx/releases/tag/v0.1.0-beta.0
 
