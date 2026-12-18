@@ -264,6 +264,12 @@ func TestDerivedSetMayDifferAfterRebase(t *testing.T) {
 	}
 	f.signedContent(t, more, item)
 	requirePass(t, f.gateContent(t, f.base, more))
+	// One derived file fewer than at signing: the same file, signed where the
+	// counts file differed, judged where it does not exist.
+	raw := mustRead(t, filepath.Join(more.Root, filepath.FromSlash(contentPath(item.ChangeDigest))))
+	fewer := copyTree(t, f.head)
+	f.writeContent(t, fewer, item.ChangeDigest, raw)
+	requirePass(t, f.gateContent(t, f.base, fewer))
 	// Derived files are checked whether or not the change touches them: a
 	// counts file of the base that no longer follows the head's table refuses.
 	stale := copyTree(t, f.head)
@@ -557,10 +563,11 @@ func TestSignerCannotDeclareContentDerived(t *testing.T) {
 	sortContentEntries(forged.Entries)
 	forged = f.reseal(t, f.base, f.head, forged)
 	f.signedContent(t, f.head, forged)
+	// The class is the gate's: the target file it computes is an owned file with
+	// no key, the signed one is an entry of a table row, so the two lists differ.
 	r := f.gateContent(t, f.base, f.head)
-	if r.Passed() {
-		t.Fatal("a target file signed as a table entry passed")
-	}
+	requireContentFail(t, r, targetPath(ol, obSlug)+" is not in the signed list")
+	requireContentFail(t, r, targetPath(ol, obSlug)+" (row:"+obSlug+") is signed but not changed")
 	// A derived path in the signed list is signed but not changed by the class
 	// table's account: derived paths are never members.
 	derived := ContentEntry{Path: ol.CountsPath, Class: ContentClassOwned, Base: ContentAbsent, Head: obLedger, HeadMode: "100644"}
@@ -569,9 +576,7 @@ func TestSignerCannotDeclareContentDerived(t *testing.T) {
 	head := copyTree(t, f.head)
 	more := f.reseal(t, f.base, head, ContentChange{Entries: entries, Projects: item.Projects})
 	f.signedContent(t, head, more)
-	if r := f.gateContent(t, f.base, head); r.Passed() {
-		t.Fatal("a derived path signed as owned passed")
-	}
+	requireContentFail(t, f.gateContent(t, f.base, head), ol.CountsPath+" is signed but not changed")
 }
 
 // Condition 3: recipe files are refused in content-v1.

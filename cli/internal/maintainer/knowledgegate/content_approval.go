@@ -52,6 +52,10 @@ const (
 	// otherwise; MaxOnboardingValidity (72 hours) is the cap the gate holds.
 	ContentSignerValidity = 24 * time.Hour
 
+	// ContentRevokedDir is the directory, inside the onboarding directory, of
+	// the revocation files (content_gate.go).
+	ContentRevokedDir = "revoked"
+
 	// The classes of a signed entry. The class of a path is decided by the
 	// gate, never by the signer; the format admits exactly these three.
 	ContentClassOwned      = "owned"
@@ -65,7 +69,8 @@ const (
 )
 
 var (
-	contentFileRE = regexp.MustCompile(`^cb-([0-9a-f]{64})\.json$`)
+	contentFileRE    = regexp.MustCompile(`^cb-([0-9a-f]{64})\.json$`)
+	contentRevokedRE = regexp.MustCompile(`^[0-9a-f]{64}\.revoked$`)
 	contentKeyRE  = regexp.MustCompile(`^(row|reserved|addition):[a-z0-9][a-z0-9.-]{0,252}$`)
 	// contentBaseSHARE is the form of the base commit a run reports.
 	contentBaseSHARE = regexp.MustCompile(`^[0-9a-f]{40}$`)

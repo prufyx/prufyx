@@ -225,7 +225,7 @@ func (f *onboardingFixture) signedContent(t *testing.T, head Tree, item ContentC
 // content-bound change: the base is stated to be the tip.
 func (f *onboardingFixture) gateContent(t *testing.T, base, head Tree, edit ...func(*Options)) *Report {
 	t.Helper()
-	opts := Options{Base: base, Head: head, Source: f.src, Author: obOwner, Sender: obOwner, ContentBaseIsTip: true, BaseSHA: contentBaseSHA}
+	opts := Options{Base: base, Head: head, Source: f.src, Author: obOwner, Sender: obOwner, ContentBaseIsTip: true, BaseSHA: contentBaseSHA, ContentPauseRead: true}
 	for _, e := range edit {
 		e(&opts)
 	}
