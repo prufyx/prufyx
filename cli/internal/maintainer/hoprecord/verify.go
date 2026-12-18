@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -234,7 +235,7 @@ func parseRun(r Run, claimID string) (parsedRun, error) {
 			hop, n = h, n+1
 		}
 	}
-	if n != 1 || !validImageIDs(imageIDs(hop.Images.From)) || !validImageIDs(imageIDs(hop.Images.To)) {
+	if n != 1 {
 		return parsedRun{}, refuse(ReasonBadRun)
 	}
 	return parsedRun{run: f, hop: hop, at: at, sha: sha(r.Bytes)}, nil
@@ -304,24 +305,33 @@ func (p parsedRun) hold() Reason {
 	return ReasonNone
 }
 
+// imagesOK reports whether the run names its images by digest at both versions.
+// It is asked only of a run that reached readiness: a run that did not may have
+// none at the new version.
+func (p parsedRun) imagesOK() bool {
+	return validImageIDs(imageIDs(p.hop.Images.From)) && validImageIDs(imageIDs(p.hop.Images.To))
+}
+
+type probeOutcome struct{ ID, Outcome string }
+
 // projection is what two runs must agree on: time and the run digest are out.
-func (p parsedRun) projection(pins []Probe) []byte {
-	type probe struct{ ID, Outcome string }
-	out := struct {
-		Line, ServerVersion, Image, HelmVersion, ConfigDigest string
-		ClaimDigest, ValuesDigest, SeedDigest, ProbesDigest   string
-		ChartFrom, ChartTo                                    string
-		Stages                                                Stages
-		Probes                                                []probe
-		ImageIDsFrom, ImageIDsTo                              []string
-	}{p.run.Line, p.run.ServerVersion, p.run.Image, p.run.HelmVersion, p.run.ClusterConfigDigest,
+type projection struct {
+	Line, ServerVersion, Image, HelmVersion, ConfigDigest string
+	ClaimDigest, ValuesDigest, SeedDigest, ProbesDigest   string
+	ChartFrom, ChartTo                                    string
+	Stages                                                Stages
+	Probes                                                []probeOutcome
+	ImageIDsFrom, ImageIDsTo                              []string
+}
+
+func (p parsedRun) projection(pins []Probe) projection {
+	out := projection{p.run.Line, p.run.ServerVersion, p.run.Image, p.run.HelmVersion, p.run.ClusterConfigDigest,
 		p.hop.ClaimDigest, p.hop.ValuesDigest, p.hop.SeedDigest, p.hop.ProbesDigest,
-		p.hop.FromChart.SHA256, p.hop.ToChart.SHA256, p.hop.Stages, []probe{}, imageIDs(p.hop.Images.From), imageIDs(p.hop.Images.To)}
+		p.hop.FromChart.SHA256, p.hop.ToChart.SHA256, p.hop.Stages, []probeOutcome{}, imageIDs(p.hop.Images.From), imageIDs(p.hop.Images.To)}
 	for i, q := range p.hop.Probes {
-		out.Probes = append(out.Probes, probe{pins[i].ID, q.Outcome})
+		out.Probes = append(out.Probes, probeOutcome{pins[i].ID, q.Outcome})
 	}
-	b, _ := json.Marshal(out)
-	return b
+	return out
 }
 
 // Verify checks one record against two hop run files and the pins. It returns
@@ -396,14 +406,7 @@ func Verify(recordBytes []byte, first, second Run, pins Pins) Verdict {
 		parsed[i] = p
 	}
 	a := parsed[0]
-	if absent {
-		if r := a.hold(); r != ReasonNone {
-			return held(r)
-		}
-		return held(HoldSecondRunMissing)
-	}
-	b := parsed[1]
-	if first.Runner == second.Runner || a.sha == b.sha || a.run.ClusterUID == b.run.ClusterUID {
+	if !absent && (first.Runner == second.Runner || a.sha == parsed[1].sha || a.run.ClusterUID == parsed[1].run.ClusterUID) {
 		return refused(ReasonNotIndependent)
 	}
 	for _, p := range parsed {
@@ -411,36 +414,38 @@ func Verify(recordBytes []byte, first, second Run, pins Pins) Verdict {
 			return held(r)
 		}
 	}
-	if !bytes.Equal(a.projection(pins.Probes), b.projection(pins.Probes)) {
+	for _, p := range parsed {
+		if !p.imagesOK() {
+			return refused(ReasonBadRun)
+		}
+	}
+	if absent {
+		return held(HoldSecondRunMissing)
+	}
+	b := parsed[1]
+	if !reflect.DeepEqual(a.projection(pins.Probes), b.projection(pins.Probes)) {
 		return held(HoldRunDisagreement)
 	}
-	want, err := derive(pins, first, second, a, b).canonical()
-	if err != nil || !bytes.Equal(want, recordBytes) {
+	want := derive(pins, first, second, a, b)
+	var err error
+	if want.RecordDigest, err = ComputeDigest(want); err != nil {
+		return refused(ReasonMismatch)
+	}
+	if got, err := CanonicalBytes(want); err != nil || !bytes.Equal(got, recordBytes) {
 		return refused(ReasonMismatch)
 	}
 	return Verdict{Outcome: Admit, rec: &rec}
 }
 
-type derived Record
-
-func (d derived) canonical() ([]byte, error) {
-	r := Record(d)
-	var err error
-	if r.RecordDigest, err = ComputeDigest(r); err != nil {
-		return nil, err
-	}
-	return CanonicalBytes(r)
-}
-
 // derive builds the record the runs and pins imply.
-func derive(p Pins, first, second Run, a, b parsedRun) derived {
+func derive(p Pins, first, second Run, a, b parsedRun) Record {
 	runners := []string{first.Runner, second.Runner}
 	sort.Strings(runners)
 	results := []string{a.sha, b.sha}
 	sort.Strings(results)
 	taken := []time.Time{a.at, b.at}
 	sort.Slice(taken, func(i, j int) bool { return taken[i].Before(taken[j]) })
-	return derived{Schema: SchemaID, Family: Family, Backend: Backend, State: StateReady, Pair: p.Pair,
+	return Record{Schema: SchemaID, Family: Family, Backend: Backend, State: StateReady, Pair: p.Pair,
 		ClaimsSHA256: p.ClaimsSHA256, ClaimID: p.ClaimID,
 		Subjects: Subjects{ChartSHA256From: p.ChartSHA256From, ChartSHA256To: p.ChartSHA256To, DependencySetSHA256: p.DependencySetSHA256,
 			NodeImageDigest: p.NodeImageDigest, ImageIDsFrom: imageIDs(a.hop.Images.From), ImageIDsTo: imageIDs(a.hop.Images.To)},

@@ -50,9 +50,6 @@ func scanStrict(b []byte) error {
 }
 
 func scanValue(dec *json.Decoder, depth int) error {
-	if depth > maxJSONDepth {
-		return errStrict
-	}
 	tok, err := dec.Token()
 	if err != nil {
 		return errStrict
@@ -60,6 +57,10 @@ func scanValue(dec *json.Decoder, depth int) error {
 	d, ok := tok.(json.Delim)
 	if !ok {
 		return nil
+	}
+	// depth counts the open containers: the limit is maxJSONDepth levels.
+	if depth >= maxJSONDepth {
+		return errStrict
 	}
 	seen := map[string]bool{}
 	for dec.More() {

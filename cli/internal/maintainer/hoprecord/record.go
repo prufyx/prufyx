@@ -117,7 +117,8 @@ func sha(b []byte) string {
 }
 
 // bannedWord reports a name that holds a word the display sentence must never
-// carry, in any case.
+// carry, in any case. It matches substrings on purpose, so honest names such as
+// compass or bypass are refused too: refusing is the safe direction.
 func bannedWord(s string) bool {
 	l := strings.ToLower(s)
 	return strings.Contains(l, "safe") || strings.Contains(l, "pass") || strings.Contains(l, "count") || strings.Contains(l, "tested-ok")
