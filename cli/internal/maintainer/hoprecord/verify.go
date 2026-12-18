@@ -422,11 +422,10 @@ func Verify(recordBytes []byte, first, second Run, pins Pins) Verdict {
 	if absent {
 		return held(HoldSecondRunMissing)
 	}
-	b := parsed[1]
-	if !reflect.DeepEqual(a.projection(pins.Probes), b.projection(pins.Probes)) {
+	if !reflect.DeepEqual(a.projection(pins.Probes), parsed[1].projection(pins.Probes)) {
 		return held(HoldRunDisagreement)
 	}
-	want := derive(pins, first, second, a, b)
+	want := derive(pins, first, second, a, parsed[1])
 	var err error
 	if want.RecordDigest, err = ComputeDigest(want); err != nil {
 		return refused(ReasonMismatch)
