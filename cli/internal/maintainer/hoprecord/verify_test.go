@@ -127,6 +127,18 @@ func TestVerifyTable(t *testing.T) {
 				hop["images"].(map[string]any)["from"].([]any)[0].(map[string]any)["imageID"] = "sha256:abc"
 			})
 		}, Refuse, ReasonBadRun},
+		{"skipped upgrade, no image ids at the new version", func(f *fx, _ *[]byte) {
+			both(f, func(top, hop map[string]any) {
+				skipUpgrade(top, hop)
+				hop["images"].(map[string]any)["to"] = []any{}
+			})
+		}, Hold, HoldUpgradeSkipped},
+		{"failed install, no image ids at all", func(f *fx, _ *[]byte) {
+			both(f, func(_, hop map[string]any) {
+				stage(hop, "install", "failed")
+				hop["images"] = map[string]any{"from": []any{}, "to": []any{}}
+			})
+		}, Hold, HoldNotReady},
 		{"no image id", func(f *fx, _ *[]byte) {
 			both(f, func(_, hop map[string]any) { hop["images"].(map[string]any)["to"] = []any{} })
 		}, Refuse, ReasonBadRun},
@@ -259,6 +271,18 @@ func TestSingleRun(t *testing.T) {
 			mut(&f.a, func(top, h map[string]any) { skipUpgrade(top, h); outcome(h, 0, "unmet") })
 			return nil
 		}, Hold, HoldUpgradeSkipped},
+		{"one real-shaped skipped run: from probe unmet, no image ids at the new version", func(f *fx) []byte {
+			mut(&f.a, func(top, h map[string]any) {
+				skipUpgrade(top, h)
+				outcome(h, 0, "unmet")
+				h["images"].(map[string]any)["to"] = []any{}
+			})
+			return nil
+		}, Hold, HoldUpgradeSkipped},
+		{"one ready run with no image ids", func(f *fx) []byte {
+			mut(&f.a, func(_, h map[string]any) { h["images"].(map[string]any)["to"] = []any{} })
+			return nil
+		}, Refuse, ReasonBadRun},
 		{"one run with a from-state probe unmet", func(f *fx) []byte { mut(&f.a, func(_, h map[string]any) { outcome(h, 0, "unmet") }); return nil }, Hold, HoldFromProbe},
 		{"one run and a record", func(f *fx) []byte { return f.record() }, Refuse, ReasonNotIndependent},
 		{"one run of the writer", func(f *fx) []byte { f.a.Runner = writerOne; return nil }, Refuse, ReasonNotIndependent},

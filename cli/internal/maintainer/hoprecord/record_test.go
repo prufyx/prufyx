@@ -42,9 +42,6 @@ func TestDecodeRefusals(t *testing.T) {
 		t.Fatalf("fixture does not start with %s", head)
 	}
 	swap := func(from, to string) []byte { return []byte(strings.Replace(good, from, to, 1)) }
-	deep := func(n int) []byte {
-		return []byte(strings.Replace(good, head, head+`"x":`+strings.Repeat("[", n)+strings.Repeat("]", n)+",", 1))
-	}
 	cases := []struct {
 		name string
 		in   []byte
@@ -57,7 +54,6 @@ func TestDecodeRefusals(t *testing.T) {
 		{"no trailing newline", []byte(strings.TrimRight(good, "\n")), ReasonNotCanonical},
 		{"two trailing newlines", []byte(good + "\n"), ReasonNotCanonical},
 		{"oversize", append([]byte(good), bytes.Repeat([]byte(" "), 1<<20)...), ReasonInvalidRecord},
-		{"too deep", deep(60), ReasonInvalidRecord},
 		{"empty", nil, ReasonInvalidRecord},
 		{"not utf-8", append([]byte(good[:len(good)-1]), 0xff, '\n'), ReasonInvalidRecord},
 		{"wrong schema", swap("prufyx.io/hop-record/v1", "prufyx.io/hop-record/v2"), ReasonInvalidRecord},
@@ -77,9 +73,11 @@ func TestDecodeRefusals(t *testing.T) {
 // decoder, so a refusal can only come from the guard.
 func TestScanStrict(t *testing.T) {
 	nest := func(n int) string { return strings.Repeat("[", n) + strings.Repeat("]", n) }
-	ok := []string{`{"a":"b"}`, `{"a":` + nest(maxJSONDepth) + `}`}
+	// The outer object is level 1: 47 arrays make 48 levels, 48 arrays make 49.
+	ok := []string{`{"a":"b"}`, `{"a":` + nest(maxJSONDepth-1) + `}`, nest(maxJSONDepth)}
 	bad := []string{
-		`{"a":` + nest(maxJSONDepth+1) + `}`,
+		`{"a":` + nest(maxJSONDepth) + `}`,
+		nest(maxJSONDepth + 1),
 		"{\"a\":\"\xff\"}",
 		`{"a":1}{"a":1}`,
 		`{"a":1} x`,
@@ -97,7 +95,7 @@ func TestScanStrict(t *testing.T) {
 		if err := scanStrict([]byte(s)); err == nil {
 			t.Errorf("%.30q accepted", s)
 		}
-		if strings.Contains(s, "\xff") || strings.Count(s, "[") > maxJSONDepth {
+		if strings.Contains(s, "\xff") || strings.Count(s, "[") >= maxJSONDepth {
 			var v any
 			if json.Unmarshal([]byte(s), &v) != nil {
 				t.Errorf("%.30q is not accepted by the standard decoder; the test proves nothing", s)
