@@ -398,6 +398,11 @@ jobs:
             fi
           fi
           # base-is-tip:end
+          # The base commit this run judged is always reported, and the report
+          # carries it so the merge step can compare it with the tip it merges
+          # into. A content-bound approval is admitted only with one (and only
+          # with the tip statement above).
+          args+=(--base-sha "${BASE_SHA}")
           author="${PR_AUTHOR}"
           if [ "${GITHUB_EVENT_NAME}" = "merge_group" ]; then
             # The author and the label come from the queue entry's own pull

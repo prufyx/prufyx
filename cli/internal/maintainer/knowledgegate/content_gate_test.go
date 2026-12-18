@@ -92,6 +92,20 @@ func TestContentReportCarriesBaseSHA(t *testing.T) {
 	}
 }
 
+// The command line: --base-sha is read, the report carries it, and without the
+// flag the report has no base sha (nothing is defaulted).
+func TestGateVerifyBaseSHAFlag(t *testing.T) {
+	t.Parallel()
+	_, with, stderr := verifyCLI(t, "--base-is-tip", "--base-sha", contentBaseSHA)
+	if !strings.Contains(with, `"baseSha": "`+contentBaseSHA+`"`) {
+		t.Fatalf("the report does not carry the base sha: %.400s %s", with, stderr)
+	}
+	_, without, _ := verifyCLI(t, "--base-is-tip")
+	if strings.Contains(without, "baseSha") {
+		t.Fatalf("a run given no base sha reports one: %.400s", without)
+	}
+}
+
 // The kill switch is global: it stops a content-bound change as it stops v1.
 func TestContentKillSwitchRefuses(t *testing.T) {
 	t.Parallel()
