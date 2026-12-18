@@ -214,7 +214,7 @@ A catalogued project is not tested coverage: a catalogue entry says Prufyx holds
 - `kindval hop` runs the add-on upgrade hops of a v4 claims file on a kind cluster: it installs the from chart, seeds objects, probes readiness, upgrades the release in place with the same values, probes again and writes the hop run file that `evaluate` reads.
 - It refuses a chart repository that is private, numeric, wildcard-DNS or resolves to a non-public address before any fetch to the named host, requires both chart packages pinned by sha256 (a mismatch is `chart-digest-mismatch`), passes helm and kubectl a closed environment, and redacts every free text before the run is written.
 - The eight add-on hop controls now have their chart: nine small packages carried by the tool, built the same way every time.
-- The runner was tested with fakes of kind, helm and kubectl. Its first run on a kind cluster (jaeger 2.21 to 2.22, on 2026-12-18) observed the upgrade with every probe ok; no test record is published from it.
+- The runner was tested with fakes of kind, helm and kubectl.
 - `kindval` hop scenario files for the two newest prometheus upgrade pairs (3.13 to 3.14, 3.14 to 3.15) under the chart defaults, with the prometheus-community server chart pinned by package digest.
 - opentelemetry, thanos and vitess get no scenario file: no chart that installs under its defaults, or no public chart repository.
 - `kindval` hop scenario files (claims v4, values profile `chart-defaults`, no values override) for the two newest upgrade pairs of coredns, kube-state-metrics, metrics-server and ingress-nginx: eight files under `cli/internal/tools/kindval/scenarios/<project>/`.
