@@ -550,7 +550,7 @@ func TestSignerCannotDeclareContentDerived(t *testing.T) {
 	forged := ContentChange{Projects: item.Projects}
 	for _, e := range item.Entries {
 		if e.Path == targetPath(ol, obSlug) {
-			e.Class, e.Key = ContentClassEntry, "row:"+obSlug
+			e.Class, e.Key, e.BaseMode, e.HeadMode = ContentClassEntry, "row:"+obSlug, "", ""
 		}
 		forged.Entries = append(forged.Entries, e)
 	}
