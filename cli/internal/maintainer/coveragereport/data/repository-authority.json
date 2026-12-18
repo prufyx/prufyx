@@ -1,0 +1,53 @@
+{
+  "schema": "prufyx.io/repository-authority/v1",
+  "rows": [
+    {
+      "slug": "calico",
+      "repositoryURL": "https://github.com/projectcalico/calico",
+      "source": "import-catalogue",
+      "sourceDigest": "sha256:842e3d462fd55253259e894e53926a9b6779c07800cfc6454ec11141bebb1dcd"
+    },
+    {
+      "slug": "external-dns",
+      "repositoryURL": "https://github.com/kubernetes-sigs/external-dns",
+      "source": "import-catalogue",
+      "sourceDigest": "sha256:6da8a83b5b8e5f5019e9907a9d2d472df991b23f181776345858e1c330207793"
+    },
+    {
+      "slug": "fluent-bit",
+      "repositoryURL": "https://github.com/fluent/fluent-bit",
+      "source": "import-catalogue",
+      "sourceDigest": "sha256:50904007060bf52eb6ad5c94dc4ef9927981d35fc74ef1fffea2b4f4333f6a8d"
+    },
+    {
+      "slug": "grafana",
+      "repositoryURL": "https://github.com/grafana/grafana",
+      "source": "import-catalogue",
+      "sourceDigest": "sha256:af27465d4a818bbb6005b56e3a621a5edc2116b8df3482d5094c9f57859218e9"
+    },
+    {
+      "slug": "kube-state-metrics",
+      "repositoryURL": "https://github.com/kubernetes/kube-state-metrics",
+      "source": "import-catalogue",
+      "sourceDigest": "sha256:2f6f866742e78e4fbd0aff5173e66d44a6c3eda9b2be035d44839d6093861baa"
+    },
+    {
+      "slug": "loki",
+      "repositoryURL": "https://github.com/grafana/loki",
+      "source": "import-catalogue",
+      "sourceDigest": "sha256:9f72226b2ff2db33e748f24845859fe1fe0efe7d20ed66df0f00df79ee5d1177"
+    },
+    {
+      "slug": "metrics-server",
+      "repositoryURL": "https://github.com/kubernetes-sigs/metrics-server",
+      "source": "import-catalogue",
+      "sourceDigest": "sha256:0754499efbb39bb0200bd9bcbeca4f21057a1ad86f6ab4cf992610dc81e7565e"
+    },
+    {
+      "slug": "rancher",
+      "repositoryURL": "https://github.com/rancher/rancher",
+      "source": "import-catalogue",
+      "sourceDigest": "sha256:157320516d3312927b2366556df25517300fdcd695f7857cbb199c63de6779a4"
+    }
+  ]
+}
