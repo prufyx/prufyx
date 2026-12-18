@@ -23,36 +23,43 @@
       "id": "deploy-available-from",
       "kind": "condition",
       "when": "from",
-      "objectRef": "hop/apps/v1/Deployment/demo",
+      "objectRef": "apps/v1 Deployment demo",
       "definitionSha256": "3333333333333333333333333333333333333333333333333333333333333333"
     },
     {
       "id": "deploy-available-to",
       "kind": "condition",
       "when": "after",
-      "objectRef": "hop/apps/v1/Deployment/demo",
+      "objectRef": "apps/v1 Deployment demo",
       "definitionSha256": "4444444444444444444444444444444444444444444444444444444444444444"
     },
     {
       "id": "service-readable",
       "kind": "readable",
       "when": "after",
-      "objectRef": "hop/v1/Service/demo",
+      "objectRef": "v1 Service demo",
       "definitionSha256": "5555555555555555555555555555555555555555555555555555555555555555"
     },
     {
       "id": "seed-writable",
       "kind": "writable",
       "when": "from",
-      "objectRef": "hop/v1/ConfigMap/hop-seed",
+      "objectRef": "v1 ConfigMap hop-seed",
       "definitionSha256": "6666666666666666666666666666666666666666666666666666666666666666"
+    },
+    {
+      "id": "seed-after-readable",
+      "kind": "readable",
+      "when": "after",
+      "objectRef": "v1 ConfigMap hop-seed-after",
+      "definitionSha256": "7777777777777777777777777777777777777777777777777777777777777777"
     },
     {
       "id": "seed-after-created",
       "kind": "create-after",
       "when": "after",
-      "objectRef": "hop/v1/ConfigMap/hop-seed-after",
-      "definitionSha256": "7777777777777777777777777777777777777777777777777777777777777777"
+      "objectRef": "v1 ConfigMap hop-seed-after",
+      "definitionSha256": "8888888888888888888888888888888888888888888888888888888888888888"
     }
   ],
   "Tooling": {

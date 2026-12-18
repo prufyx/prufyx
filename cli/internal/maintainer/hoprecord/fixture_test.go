@@ -57,7 +57,7 @@ func newFx() *fx {
 	}
 	f := &fx{pins: p}
 	f.a = Run{Runner: runnerOne, Bytes: enc(runMap(p, uidOne, "2026-12-18T10:00:00Z"))}
-	f.b = Run{Runner: runnerTwo, Bytes: enc(runMap(p, "9c1f0e52-7d4b-4a86-b3e1-5a2d8f60c417","2026-12-18T10:05:00Z"))}
+	f.b = Run{Runner: runnerTwo, Bytes: enc(runMap(p, "9c1f0e52-7d4b-4a86-b3e1-5a2d8f60c417", "2026-12-18T10:05:00Z"))}
 	return f
 }
 

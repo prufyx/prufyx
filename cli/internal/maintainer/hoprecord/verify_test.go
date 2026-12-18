@@ -202,7 +202,10 @@ func TestSingleRun(t *testing.T) {
 			mut(&f.a, func(_, h map[string]any) { h["probes"] = probesOf(h)[:5] })
 			return nil
 		}, Refuse, ReasonProbeList},
-		{"one run of other inputs", func(f *fx) []byte { mut(&f.a, func(_, h map[string]any) { h["valuesDigest"] = "sha256:" + hex64("d") }); return nil }, Refuse, ReasonRunPins},
+		{"one run of other inputs", func(f *fx) []byte {
+			mut(&f.a, func(_, h map[string]any) { h["valuesDigest"] = "sha256:" + hex64("d") })
+			return nil
+		}, Refuse, ReasonRunPins},
 		{"no run at all", func(f *fx) []byte { f.a = Run{}; return nil }, Refuse, ReasonBadRun},
 	}
 	for _, c := range cases {

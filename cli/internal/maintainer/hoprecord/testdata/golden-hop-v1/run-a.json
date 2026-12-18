@@ -1,11 +1,19 @@
 {
+  "architecture": "arm64",
   "clusterConfigDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-  "clusterUID": "uid-one",
+  "clusterUID": "3b7e91a4-2c58-4d0f-8a16-e4f5d27b9c03",
+  "containerRuntimeVersion": "containerd://2.3.4",
   "helmVersion": "v3.18.0",
   "hops": [
     {
       "claimDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
       "cleanBefore": "fresh",
+      "crds": {
+        "from": [],
+        "leftover": [],
+        "removed": [],
+        "to": []
+      },
       "fromChart": {
         "appVersion": "2.0.0",
         "name": "demo",
@@ -18,13 +26,13 @@
         "from": [
           {
             "image": "registry.example.test/demo:2.0.0",
-            "imageID": "registry.example.test/demo@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+            "imageID": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
           }
         ],
         "to": [
           {
             "image": "registry.example.test/demo:2.1.0",
-            "imageID": "registry.example.test/demo@sha256:2222222222222222222222222222222222222222222222222222222222222222"
+            "imageID": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
           }
         ]
       },
@@ -35,44 +43,59 @@
           "detail": "ok",
           "kind": "condition",
           "outcome": "ok",
-          "target": "hop/apps/v1/Deployment/demo",
+          "target": "apps/v1 Deployment demo",
           "when": "from"
         },
         {
           "detail": "ok",
           "kind": "condition",
           "outcome": "ok",
-          "target": "hop/apps/v1/Deployment/demo",
+          "target": "apps/v1 Deployment demo",
           "when": "after"
         },
         {
           "detail": "ok",
           "kind": "readable",
           "outcome": "ok",
-          "target": "hop/v1/Service/demo",
+          "target": "v1 Service demo",
           "when": "after"
         },
         {
           "detail": "ok",
           "kind": "writable",
           "outcome": "ok",
-          "target": "hop/v1/ConfigMap/hop-seed",
+          "target": "v1 ConfigMap hop-seed",
           "when": "from"
+        },
+        {
+          "detail": "ok",
+          "kind": "readable",
+          "outcome": "ok",
+          "target": "v1 ConfigMap hop-seed-after",
+          "when": "after"
         },
         {
           "detail": "ok",
           "kind": "create-after",
           "outcome": "ok",
-          "target": "hop/v1/ConfigMap/hop-seed-after",
+          "target": "v1 ConfigMap hop-seed-after",
           "when": "after"
         }
       ],
       "probesDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
       "profile": "chart-defaults",
       "project": "demo-app",
+      "rejections": [],
       "release": "demo",
       "repositoryCheck": "public",
       "seedDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "seedObjects": [
+        {
+          "api": "v1 ConfigMap",
+          "name": "hop-seed",
+          "outcome": "created"
+        }
+      ],
       "stages": {
         "after": "ready",
         "install": "installed",
@@ -80,6 +103,7 @@
         "seed": "accepted",
         "upgrade": "upgraded"
       },
+      "timeoutSeconds": 600,
       "toChart": {
         "appVersion": "2.1.0",
         "name": "demo",
@@ -87,12 +111,23 @@
         "sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
         "version": "1.1.0"
       },
+      "unready": [],
       "valuesDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
     }
   ],
   "image": "kindest/node:v1.32.11@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
   "line": "1.32",
-  "nodes": [],
+  "nodes": [
+    {
+      "name": "control-plane-0",
+      "roles": [
+        "control-plane"
+      ]
+    }
+  ],
+  "observedImageDigests": [
+    "kindest/node@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  ],
   "runDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
   "schema": "prufyx.io/kind-val-hop-run/v2",
   "serverVersion": "v1.32.11",

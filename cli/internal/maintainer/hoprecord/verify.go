@@ -54,10 +54,10 @@ const (
 	ReasonMismatch       Reason = "record-differs-from-derived"
 
 	// Hold reasons.
-	HoldUpgradeSkipped  Reason = "upgrade-skipped"
-	HoldFromProbe       Reason = "from-state-probe-unmet"
-	HoldNotReady        Reason = "readiness-not-reached"
-	HoldRunDisagreement Reason = "run-disagreement"
+	HoldUpgradeSkipped   Reason = "upgrade-skipped"
+	HoldFromProbe        Reason = "from-state-probe-unmet"
+	HoldNotReady         Reason = "readiness-not-reached"
+	HoldRunDisagreement  Reason = "run-disagreement"
 	HoldSecondRunMissing Reason = "second-run-missing"
 )
 
