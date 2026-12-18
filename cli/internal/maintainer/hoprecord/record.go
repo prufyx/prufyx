@@ -78,11 +78,11 @@ func (b FidelityBudget) equal(o FidelityBudget) bool {
 var (
 	reHex64   = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	reDigest  = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-	reID      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+	reID      = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`) // a letter first: a name never reads as a number
 	reName    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$`)
 	reClaimID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$`)
 	reRef     = regexp.MustCompile(`^[A-Za-z0-9/@._ -]{1,300}$`)
-	reImageID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,299}$`)
+	reImageID = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._:/+-]{0,199}@)?sha256:[0-9a-f]{64}$`) // always ends in a digest
 	reLine    = regexp.MustCompile(`^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$`)
 	reServer  = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 
@@ -423,7 +423,10 @@ func Wording(r Record, from, to string) (string, error) {
 }
 
 // CheckWording reports whether sentence is, byte for byte, the template
-// rendered for the record at that exact from and to.
+// rendered for the record at that exact from and to. It accepts any record that
+// is self-consistent (validateRecord), not only an admitted one: tying the
+// sentence to an Admit verdict of Verify is the job of the first caller, which
+// must do it before it shows the sentence.
 func CheckWording(r Record, from, to, sentence string) error {
 	want, err := Wording(r, from, to)
 	if err != nil {

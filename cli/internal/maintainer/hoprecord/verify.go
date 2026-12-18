@@ -106,6 +106,7 @@ func held(r Reason) Verdict    { return Verdict{Outcome: Hold, Reason: r} }
 type Pins struct {
 	Pair                Pair
 	ClaimsSHA256        string
+	ClaimDigest         string // what a run must report as the digest of its claim
 	ClaimID             string
 	ChartSHA256From     string
 	ChartSHA256To       string
@@ -120,7 +121,7 @@ type Pins struct {
 }
 
 func validPins(p Pins) bool {
-	for _, h := range []string{p.ClaimsSHA256, p.ChartSHA256From, p.ChartSHA256To, p.DependencySetSHA256, p.ValuesSHA256, p.SeedSHA256, p.ProbeListSHA256} {
+	for _, h := range []string{p.ClaimsSHA256, p.ClaimDigest, p.ChartSHA256From, p.ChartSHA256To, p.DependencySetSHA256, p.ValuesSHA256, p.SeedSHA256, p.ProbeListSHA256} {
 		if !reHex64.MatchString(h) {
 			return false
 		}
@@ -261,7 +262,7 @@ func (p parsedRun) matchesPins(pn Pins) bool {
 	return strings.HasPrefix(r.Image, "kindest/node:") && strings.HasSuffix(r.Image, "@"+pn.NodeImageDigest) &&
 		r.HelmVersion == pn.Tooling.HelmVersion && r.ClusterConfigDigest == "sha256:"+pn.Tooling.ClusterConfigSHA256 &&
 		h.Project == pr.Project && h.Profile == pr.Profile && h.Release == pr.Release && h.Namespace == pr.Namespace &&
-		h.ValuesDigest == "sha256:"+pn.ValuesSHA256 && h.SeedDigest == "sha256:"+pn.SeedSHA256 && h.ProbesDigest == "sha256:"+pn.ProbeListSHA256 &&
+		h.ClaimDigest == "sha256:"+pn.ClaimDigest && h.ValuesDigest == "sha256:"+pn.ValuesSHA256 && h.SeedDigest == "sha256:"+pn.SeedSHA256 && h.ProbesDigest == "sha256:"+pn.ProbeListSHA256 &&
 		h.FromChart == runChart{Version: pr.ChartFrom, AppVersion: pr.AppFrom, SHA256: "sha256:" + pn.ChartSHA256From} &&
 		h.ToChart == runChart{Version: pr.ChartTo, AppVersion: pr.AppTo, SHA256: "sha256:" + pn.ChartSHA256To}
 }
@@ -324,7 +325,22 @@ func (p parsedRun) projection(pins []Probe) []byte {
 }
 
 // Verify checks one record against two hop run files and the pins. It returns
-// Admit only when every statement of the record is re-derived and true:
+// Admit only when every statement of the record is checked and true. What a run
+// is compared with is either read from both runs or echoed from the pins:
+//
+//   - taken from the runs and compared with the pins: the chart digests, versions
+//     and app versions, the claim, values, seed and probe-list digests, the
+//     node image, the helm version, the cluster config digest, the project,
+//     profile, release and namespace, and each probe's kind, when and target;
+//   - taken from the runs only: the line, server version, image ids, stages,
+//     probe outcomes, run times, run digests (the sha256 of the files) and the
+//     cluster identity;
+//   - echoed from the pins with no evidence in a run: claimsSha256, the
+//     dependency set digest, the kind, kubectl and helm binary digests and
+//     versions, the harness digest, each probe's id and definition digest, and
+//     the writer. The record is only as true as the caller's pins.
+//
+// The checks are:
 //
 //   - the record bytes are the strict canonical form and its digest is right;
 //   - the runs are two distinct files, from two distinct runner identities, none
