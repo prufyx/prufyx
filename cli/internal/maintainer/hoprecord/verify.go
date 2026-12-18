@@ -58,6 +58,7 @@ const (
 	HoldFromProbe       Reason = "from-state-probe-unmet"
 	HoldNotReady        Reason = "readiness-not-reached"
 	HoldRunDisagreement Reason = "run-disagreement"
+	HoldSecondRunMissing Reason = "second-run-missing"
 )
 
 type refusal struct{ reason Reason }
@@ -341,36 +342,55 @@ func Verify(recordBytes []byte, first, second Run, pins Pins) Verdict {
 	if !validPins(pins) {
 		return refused(ReasonPins)
 	}
-	rec, err := DecodeRecord(recordBytes)
-	if err != nil {
-		return refused(ReasonOf(err))
-	}
-	if !reID.MatchString(first.Runner) || !reID.MatchString(second.Runner) {
-		return refused(ReasonBadRun)
-	}
-	if first.Runner == second.Runner || first.Runner == pins.Writer || second.Runner == pins.Writer || bytes.Equal(first.Bytes, second.Bytes) {
+	// One run alone is never a record: with no second run and no record the
+	// answer is a HOLD, after the one run has been checked like any other.
+	absent := second.Runner == "" && len(second.Bytes) == 0
+	if absent && len(recordBytes) != 0 {
 		return refused(ReasonNotIndependent)
 	}
-	a, err := parseRun(first, pins.ClaimID)
-	if err != nil {
-		return refused(ReasonOf(err))
+	var rec Record
+	if !absent {
+		var err error
+		if rec, err = DecodeRecord(recordBytes); err != nil {
+			return refused(ReasonOf(err))
+		}
 	}
-	b, err := parseRun(second, pins.ClaimID)
-	if err != nil {
-		return refused(ReasonOf(err))
+	runs := []Run{first}
+	if !absent {
+		runs = append(runs, second)
 	}
-	for _, p := range []parsedRun{a, b} {
+	parsed := make([]parsedRun, len(runs))
+	for i, r := range runs {
+		if !reID.MatchString(r.Runner) {
+			return refused(ReasonBadRun)
+		}
+		if r.Runner == pins.Writer {
+			return refused(ReasonNotIndependent)
+		}
+		p, err := parseRun(r, pins.ClaimID)
+		if err != nil {
+			return refused(ReasonOf(err))
+		}
 		if !p.matchesPins(pins) {
 			return refused(ReasonRunPins)
 		}
 		if !p.probesMatch(pins.Probes) {
 			return refused(ReasonProbeList)
 		}
+		parsed[i] = p
 	}
-	if a.sha == b.sha || a.run.ClusterUID == b.run.ClusterUID {
+	a := parsed[0]
+	if absent {
+		if r := a.hold(); r != ReasonNone {
+			return held(r)
+		}
+		return held(HoldSecondRunMissing)
+	}
+	b := parsed[1]
+	if first.Runner == second.Runner || a.sha == b.sha || a.run.ClusterUID == b.run.ClusterUID {
 		return refused(ReasonNotIndependent)
 	}
-	for _, p := range []parsedRun{a, b} {
+	for _, p := range parsed {
 		if r := p.hold(); r != ReasonNone {
 			return held(r)
 		}
