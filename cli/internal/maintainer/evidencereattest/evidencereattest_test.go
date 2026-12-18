@@ -102,7 +102,7 @@ func buildWorklistAndPack(t *testing.T, packPath string, generatedAt time.Time, 
 		citations = append(citations, evidencerepin.ClassResult{
 			RulePack: packPath, RuleID: spec.id, Project: spec.project, SourceID: spec.id + "-src",
 			Owner: "owner", Repo: "repo-" + spec.id, Path: spec.path, OldCommit: spec.commit, NewCommit: spec.commit,
-			Class: spec.class, Resolution: spec.resolution, Stale: spec.stale,
+			Class: spec.class, Resolution: spec.resolution, Stale: spec.stale, BaselineTag: "v1.2.3",
 		})
 		repos["owner/repo-"+spec.id] = evidencerepin.RepoResolution{
 			Owner: "owner", Repo: "repo-" + spec.id, Status: "RESOLVED", CurrentTag: "v1.2.3",
@@ -1840,15 +1840,25 @@ func TestPrepareAndVerifyStayWithinStaggerCapOnRealPacks(t *testing.T) {
 		wl := evidencerepin.Worklist{
 			Schema: evidencerepin.Schema, Authority: evidencerepin.Authority, GeneratedAt: rfc3339(at),
 			Scope: evidencerepin.WorklistScope{RulePacks: []string{tc.path}},
-			Repos: []evidencerepin.RepoResolution{{Owner: "o", Repo: "r", Status: "RESOLVED", CurrentTag: "v1", ResolvedAt: rfc3339(at.Add(-time.Hour))}},
 		}
 		reviews := map[string][]byte{}
+		// One synthetic repository per cited commit, so every comparison is
+		// bound to its repository's resolved latest tag and commit.
+		resolved := map[string]bool{}
 		for _, entry := range doc.Entries {
 			fields, _ := parseRuleFields(entry.Rule)
 			for _, source := range fields.Evidence.Sources {
+				repo := "r-" + source.Revision
+				if !resolved[repo] {
+					resolved[repo] = true
+					wl.Repos = append(wl.Repos, evidencerepin.RepoResolution{
+						Owner: "o", Repo: repo, Status: "RESOLVED", CurrentTag: "v1", CurrentCommit: source.Revision, ResolvedAt: rfc3339(at.Add(-time.Hour)),
+					})
+				}
 				wl.Citations = append(wl.Citations, evidencerepin.ClassResult{
 					RulePack: tc.path, RuleID: fields.ID, Project: entry.Project, SourceID: source.ID,
-					Owner: "o", Repo: "r", OldCommit: source.Revision, NewCommit: source.Revision, Class: evidencerepin.ClassFileIdentical,
+					Owner: "o", Repo: repo, OldCommit: source.Revision, NewCommit: source.Revision, Class: evidencerepin.ClassFileIdentical,
+					BaselineTag: "v1",
 				})
 			}
 		}

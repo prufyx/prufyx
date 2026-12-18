@@ -425,7 +425,7 @@ func TestAutomatedPrepareExcludesLatestReleaseBaselines(t *testing.T) {
 	for i := range wl.Citations {
 		if wl.Citations[i].RuleID == "rule-01" {
 			c := &wl.Citations[i]
-			c.Baseline, c.BaselineMode, c.BaselineLine, c.PinnedTag, c.BaselineTag = evidencerepin.BaselineLatest, "", "", "", ""
+			c.Baseline, c.BaselineMode, c.BaselineLine, c.PinnedTag, c.BaselineTag = evidencerepin.BaselineLatest, "", "", "", "v1.2.3"
 		}
 	}
 	worklistRaw := marshalWorklist(t, wl)
