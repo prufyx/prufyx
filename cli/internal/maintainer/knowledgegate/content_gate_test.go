@@ -1009,7 +1009,7 @@ func TestContentBundleCapsFitTheFileCap(t *testing.T) {
 		for c := 0; c < changes; c++ {
 			var entries []ContentEntry
 			for i := 0; i < perChange; i++ {
-				entries = append(entries, ContentEntry{Path: longPath[:len(longPath)-5-4] + string(rune('a'+c)) + string(rune('a'+i/26)) + string(rune('a'+i%26)) + ".json", Class: ContentClassOwned, Base: obLedger, BaseMode: "100644", Head: obLedger, HeadMode: "100644"})
+				entries = append(entries, ContentEntry{Path: longPath[:len(longPath)-5-4] + string(rune('a'+c)) + string(rune('a'+i/26)) + string(rune('a'+i%26)) + ".json", Class: ContentClassOwned, Base: ContentAbsent, Head: obLedger, HeadMode: "100644"})
 			}
 			sortContentEntries(entries)
 			ch := item
