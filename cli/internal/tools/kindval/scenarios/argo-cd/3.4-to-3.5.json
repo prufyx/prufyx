@@ -60,7 +60,7 @@
             "when": "from",
             "apiVersion": "apps/v1",
             "kind": "Deployment",
-            "name": "argo-cd-server",
+            "name": "argo-cd-argocd-server",
             "condition": {
               "type": "Available",
               "status": "True",
@@ -71,7 +71,7 @@
             "probe": "condition",
             "apiVersion": "apps/v1",
             "kind": "Deployment",
-            "name": "argo-cd-server",
+            "name": "argo-cd-argocd-server",
             "condition": {
               "type": "Available",
               "status": "True",
@@ -82,7 +82,7 @@
             "probe": "readable",
             "apiVersion": "v1",
             "kind": "Service",
-            "name": "argo-cd-server"
+            "name": "argo-cd-argocd-server"
           },
           {
             "probe": "writable",
@@ -103,7 +103,7 @@
       "evidence": {
         "line": "1.32",
         "source": "public chart repository index",
-        "objectNames": "from the chart naming helpers with release name = chart name; not confirmed by a render"
+        "objectNames": "release name argo-cd; Deployment name read from a listing on a kind cluster (release-argocd-component pattern); the Service name follows the same pattern and is checked by the hop probe"
       }
     }
   ]
