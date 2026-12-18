@@ -3,6 +3,7 @@
 package customresources
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -18,10 +19,60 @@ func TestTableIsValid(t *testing.T) {
 		if p.FactID() != "component."+p.FactProject+".custom_resource_versions_set" {
 			t.Fatalf("%s: fact id %s", p.Slug, p.FactID())
 		}
+	}
+	if problem := attributionProblem(Projects()); problem != "" {
+		t.Fatal(problem)
+	}
+}
+
+// attributionProblem returns the first listing of the projects that is not
+// attributed to its own project, or "". A group listed without kinds belongs
+// whole to its one project; a group several projects define is listed with
+// kinds in every listing (see the comment above table) and every listed kind
+// is attributed by (group, kind), so a second project may share a group.
+func attributionProblem(projects []Project) string {
+	x := NewIndex(projects)
+	for _, p := range projects {
 		for _, g := range p.Groups {
-			if owner, attribution := DefaultIndex().Owner(g.Name); attribution != Owned || owner != p.Slug {
-				t.Fatalf("group %s of %s: owner %q attribution %v", g.Name, p.Slug, owner, attribution)
+			if g.Kinds == nil {
+				if owner, attribution := x.Owner(g.Name); attribution != Owned || owner != p.Slug {
+					return fmt.Sprintf("group %s of %s: owner %q attribution %v", g.Name, p.Slug, owner, attribution)
+				}
+				continue
 			}
+			for _, kind := range g.Kinds {
+				if owner, attribution := x.OwnerOf(g.Name, kind); attribution != Owned || owner != p.Slug {
+					return fmt.Sprintf("group %s kind %s of %s: owner %q attribution %v", g.Name, kind, p.Slug, owner, attribution)
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// A second project may list a group another project lists, with its own
+// kinds; the same group and kind listed twice, or a group listed whole next
+// to another listing, is a real owner conflict and stays refused.
+func TestSharedGroupAttribution(t *testing.T) {
+	mk := func(slug string, kinds ...string) Project {
+		return Project{Slug: slug, Catalog: CatalogCNCF, FactProject: slug, Component: "pkg:github/x/" + slug,
+			Groups: []Group{{Name: "shared.example.io", Kinds: kinds, Source: "https://github.com/x/" + slug + "/blob/0123456789abcdef0123456789abcdef01234567/crds/" + slug + ".yaml"}}}
+	}
+	for name, tc := range map[string]struct {
+		projects []Project
+		ok       bool
+	}{
+		"disjoint kinds":              {[]Project{mk("a", "Alpha"), mk("b", "Beta")}, true},
+		"same group and kind":         {[]Project{mk("a", "Alpha"), mk("b", "Alpha")}, false},
+		"whole group beside a kind":   {[]Project{mk("a"), mk("b", "Beta")}, false},
+		"whole group listed by two":   {[]Project{mk("a"), mk("b")}, false},
+		"overlap in one of two kinds": {[]Project{mk("a", "Alpha", "Gamma"), mk("b", "Beta", "Gamma")}, false},
+	} {
+		if got := attributionProblem(tc.projects) == ""; got != tc.ok {
+			t.Errorf("%s: attribution ok = %v, want %v", name, got, tc.ok)
+		}
+		if got := validate(tc.projects, nil); got != tc.ok {
+			t.Errorf("%s: validate = %v, want %v", name, got, tc.ok)
 		}
 	}
 }
