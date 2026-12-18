@@ -43,9 +43,11 @@ const (
 	// one side. No content hashes to it.
 	ContentAbsent = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 	// MaxContentBundle bounds the changes one signature covers; MaxContentEntries
-	// bounds the entries of one change. They are constants, not settings.
-	MaxContentBundle  = 8
-	MaxContentEntries = 512
+	// bounds the entries of one change; MaxContentBundleEntries bounds the
+	// entries of the whole file. They are constants, not settings.
+	MaxContentBundle        = 8
+	MaxContentEntries       = 512
+	MaxContentBundleEntries = 512
 	// ContentSignerValidity is the window the signer signs for unless told
 	// otherwise; MaxOnboardingValidity (72 hours) is the cap the gate holds.
 	ContentSignerValidity = 24 * time.Hour
