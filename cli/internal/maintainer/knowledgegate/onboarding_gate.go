@@ -105,9 +105,10 @@ func runOnboarding(ctx context.Context, opts Options, cls *Classification, chang
 		return fail("O8: the kill switch is set: no onboarding batch is admitted")
 	}
 	if contentProbe(raw) {
-		// A content-bound file is read by every reader of the directory, but
-		// nothing admits it as an approval in this revision.
-		return fail("O1: a content-bound approval (%s) is not admitted by this gate", logSafe(name))
+		// A content-bound file is decided by its own checks (content_gate.go) and
+		// by nothing of the batch path below: it never reaches decodeOnboarding,
+		// which refuses it too.
+		return runContentOnboarding(ctx, opts, cls, changedPaths, loadKeys, res, name, raw, baseFiles)
 	}
 	env, err := decodeOnboarding(raw)
 	if err != nil {
