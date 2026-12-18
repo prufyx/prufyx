@@ -11,7 +11,7 @@ feed (`prufyx db update` refuses it); upgrade to receive newer knowledge.
 ## Changes
 
 - New mechanical release-line attestations for the custom-resource version family: onepassword-operator, mariadb-operator, radius, Operator Lifecycle Manager and percona-server-mysql-operator. They cover only which custom-resource versions a line serves, not field changes and not the safety of a whole upgrade.
-- KubeVela: four mechanical rules block an upgrade from the `1.8` line to the `1.9` line while manifests still use the removed `core.oam.dev/v1alpha2` kinds. Other KubeVela upgrades stay `UNKNOWN`.
+- KubeVela: four mechanical rules block an upgrade between two adjacent release lines while manifests still use the removed `core.oam.dev/v1alpha2` kinds. Other KubeVela upgrades stay `UNKNOWN`.
 - Seven Kyverno rules are withdrawn because their scoped `PASS` was wrong for an installation from YAML manifests. Those transitions now answer `UNKNOWN`, including cases they used to report as blocked.
 - The custom-resource version extractor and the Helm values extractor are more precise about test trees, legacy copies of a definition and chart metadata placeholders; unclear cases stay refused.
 - The release-line snapshot is refreshed from the upstream tags: more projects carry a known release list. A known release list is not tested coverage.
