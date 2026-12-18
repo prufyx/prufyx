@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package hoprecord
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+)
+
+func probesOf(hop map[string]any) []any { return hop["probes"].([]any) }
+
+func stage(hop map[string]any, k, v string) { hop["stages"].(map[string]any)[k] = v }
+
+func outcome(hop map[string]any, i int, v string) { probesOf(hop)[i].(map[string]any)["outcome"] = v }
+
+// skipUpgrade is a run that never upgraded: the upgrade stage, the stage
+// after it and every probe at the new version are skipped.
+func skipUpgrade(top, hop map[string]any) {
+	stage(hop, "upgrade", "skipped")
+	stage(hop, "after", "skipped")
+	for i, p := range probesOf(hop) {
+		if p.(map[string]any)["when"] == "after" {
+			outcome(hop, i, "skipped")
+		}
+	}
+}
+
+func both(f *fx, fn func(top, hop map[string]any)) {
+	mut(&f.a, fn)
+	mut(&f.b, fn)
+}
+
+func TestVerifyAdmitsFixture(t *testing.T) {
+	f := newFx()
+	rec := f.record()
+	v := Verify(rec, f.a, f.b, f.pins)
+	if v.Outcome != Admit || !v.Admitted() || v.Reason != ReasonNone {
+		t.Fatalf("%v %s", v.Outcome, v.Reason)
+	}
+	r, ok := v.Record()
+	if !ok || r.Pair.Project != "demo-app" {
+		t.Fatal("no record")
+	}
+	// The order of the two runs does not matter.
+	if w := Verify(rec, f.b, f.a, f.pins); w.Outcome != Admit {
+		t.Fatalf("swapped runs: %s", w.Reason)
+	}
+}
+
+func TestVerifyTable(t *testing.T) {
+	skipOnA := func(f *fx, _ *[]byte) { mut(&f.a, skipUpgrade) }
+	cases := []struct {
+		name string
+		mod  func(f *fx, rec *[]byte)
+		out  Outcome
+		why  Reason
+	}{
+		{"same runner identity twice", func(f *fx, _ *[]byte) { f.b.Runner = f.a.Runner }, Refuse, ReasonNotIndependent},
+		{"runner equals pinned writer", func(f *fx, _ *[]byte) { f.b.Runner = writerOne }, Refuse, ReasonNotIndependent},
+		{"runner id malformed", func(f *fx, _ *[]byte) { f.b.Runner = "Runner Two" }, Refuse, ReasonBadRun},
+		{"record writer is a runner", func(f *fx, r *[]byte) {
+			*r = resign(t, *r, func(x *Record) { x.Writer = runnerOne })
+		}, Refuse, ReasonInvalidRecord},
+		{"same file twice", func(f *fx, _ *[]byte) { f.b.Bytes = f.a.Bytes }, Refuse, ReasonNotIndependent},
+		{"same cluster twice", func(f *fx, _ *[]byte) { mut(&f.b, func(top, _ map[string]any) { top["clusterUID"] = "uid-one" }) }, Refuse, ReasonNotIndependent},
+		{"upgrade skipped, one run", skipOnA, Hold, HoldUpgradeSkipped},
+		{"upgrade skipped, both runs", func(f *fx, _ *[]byte) { both(f, skipUpgrade) }, Hold, HoldUpgradeSkipped},
+		{"HOP_READY word and skipped upgrade", func(f *fx, _ *[]byte) {
+			both(f, func(top, hop map[string]any) {
+				skipUpgrade(top, hop)
+				top["outcome"] = "HOP_READY"
+				hop["detail"] = "HOP_READY"
+			})
+		}, Hold, HoldUpgradeSkipped},
+		{"skipped upgrade with every probe ok", func(f *fx, _ *[]byte) {
+			both(f, func(_, hop map[string]any) { stage(hop, "upgrade", "skipped") })
+		}, Hold, HoldUpgradeSkipped},
+		{"from-state probe unmet", func(f *fx, _ *[]byte) { both(f, func(_, hop map[string]any) { outcome(hop, 0, "unmet") }) }, Hold, HoldFromProbe},
+		{"to-state probe unmet", func(f *fx, _ *[]byte) { both(f, func(_, hop map[string]any) { outcome(hop, 2, "unmet") }) }, Hold, HoldNotReady},
+		{"to-state probe skipped", func(f *fx, _ *[]byte) { both(f, func(_, hop map[string]any) { outcome(hop, 2, "skipped") }) }, Hold, HoldNotReady},
+		{"install failed", func(f *fx, _ *[]byte) { both(f, func(_, hop map[string]any) { stage(hop, "install", "failed") }) }, Hold, HoldNotReady},
+		{"after not ready", func(f *fx, _ *[]byte) { both(f, func(_, hop map[string]any) { stage(hop, "after", "not-ready") }) }, Hold, HoldNotReady},
+		{"failure code set", func(f *fx, _ *[]byte) { both(f, func(_, hop map[string]any) { hop["failure"] = "tool-failed" }) }, Hold, HoldNotReady},
+		{"cluster not proven clean", func(f *fx, _ *[]byte) { both(f, func(_, hop map[string]any) { hop["cleanBefore"] = "unverified" }) }, Hold, HoldNotReady},
+		{"extra probe", func(f *fx, _ *[]byte) {
+			both(f, func(_, hop map[string]any) {
+				hop["probes"] = append(probesOf(hop), map[string]any{"kind": "readable", "when": "after", "target": "hop/v1/Service/extra", "outcome": "ok"})
+			})
+		}, Refuse, ReasonProbeList},
+		{"missing probe", func(f *fx, _ *[]byte) {
+			both(f, func(_, hop map[string]any) { hop["probes"] = probesOf(hop)[:4] })
+		}, Refuse, ReasonProbeList},
+		{"reordered probe", func(f *fx, _ *[]byte) {
+			both(f, func(_, hop map[string]any) {
+				p := probesOf(hop)
+				p[1], p[2] = p[2], p[1]
+			})
+		}, Refuse, ReasonProbeList},
+		{"probe on another object", func(f *fx, _ *[]byte) {
+			both(f, func(_, hop map[string]any) { probesOf(hop)[2].(map[string]any)["target"] = "hop/v1/Service/other" })
+		}, Refuse, ReasonProbeList},
+		{"missing probe in one run only", func(f *fx, _ *[]byte) {
+			mut(&f.a, func(_, hop map[string]any) { hop["probes"] = probesOf(hop)[:4] })
+		}, Refuse, ReasonProbeList},
+		{"runs differ in an image id", func(f *fx, _ *[]byte) {
+			mut(&f.b, func(_, hop map[string]any) {
+				hop["images"].(map[string]any)["to"].([]any)[0].(map[string]any)["imageID"] = "registry.example.test/demo@sha256:" + hex64("3")
+			})
+		}, Hold, HoldRunDisagreement},
+		{"runs differ in the server version", func(f *fx, _ *[]byte) {
+			mut(&f.b, func(top, _ map[string]any) { top["serverVersion"] = "v1.32.12" })
+		}, Hold, HoldRunDisagreement},
+		{"runs differ in the claim digest", func(f *fx, _ *[]byte) {
+			mut(&f.b, func(_, hop map[string]any) { hop["claimDigest"] = "sha256:" + hex64("d") })
+		}, Hold, HoldRunDisagreement},
+		{"run schema is not the hop run", func(f *fx, _ *[]byte) { mut(&f.a, func(top, _ map[string]any) { top["schema"] = "prufyx.io/kind-val-results/v2" }) }, Refuse, ReasonBadRun},
+		{"repeated key in a run", func(f *fx, _ *[]byte) {
+			f.a.Bytes = bytes.Replace(f.a.Bytes, []byte(`"line": "1.32"`), []byte(`"line": "1.32", "line": "1.33"`), 1)
+		}, Refuse, ReasonBadRun},
+		{"case-variant key in a run", func(f *fx, _ *[]byte) {
+			f.a.Bytes = bytes.Replace(f.a.Bytes, []byte(`"line":`), []byte(`"Line":`), 1)
+		}, Refuse, ReasonBadRun},
+		{"data after a run", func(f *fx, _ *[]byte) { f.a.Bytes = append(f.a.Bytes, []byte("{}\n")...) }, Refuse, ReasonBadRun},
+		{"oversize run", func(f *fx, _ *[]byte) { f.a.Bytes = append(f.a.Bytes, bytes.Repeat([]byte(" "), 17<<20)...) }, Refuse, ReasonBadRun},
+		{"empty run", func(f *fx, _ *[]byte) { f.a.Bytes = nil }, Refuse, ReasonBadRun},
+		{"claim absent from a run", func(f *fx, _ *[]byte) { mut(&f.a, func(_, hop map[string]any) { hop["id"] = "other.claim" }) }, Refuse, ReasonBadRun},
+		{"claim twice in a run", func(f *fx, _ *[]byte) {
+			mut(&f.a, func(top, hop map[string]any) { top["hops"] = []any{hop, hop} })
+		}, Refuse, ReasonBadRun},
+		{"chart digest not the pinned one", func(f *fx, _ *[]byte) {
+			both(f, func(_, hop map[string]any) { hop["toChart"].(map[string]any)["sha256"] = "sha256:" + hex64("d") })
+		}, Refuse, ReasonRunPins},
+		{"node image not the pinned one", func(f *fx, _ *[]byte) {
+			both(f, func(top, _ map[string]any) { top["image"] = "kindest/node:v1.32.11@sha256:" + hex64("d") })
+		}, Refuse, ReasonRunPins},
+		{"values digest not the pinned one", func(f *fx, _ *[]byte) {
+			both(f, func(_, hop map[string]any) { hop["valuesDigest"] = "sha256:" + hex64("d") })
+		}, Refuse, ReasonRunPins},
+		{"probe digest not the pinned one", func(f *fx, _ *[]byte) {
+			both(f, func(_, hop map[string]any) { hop["probesDigest"] = "sha256:" + hex64("d") })
+		}, Refuse, ReasonRunPins},
+		{"another helm than pinned", func(f *fx, _ *[]byte) { both(f, func(top, _ map[string]any) { top["helmVersion"] = "v3.0.0" }) }, Refuse, ReasonRunPins},
+		{"another project than pinned", func(f *fx, _ *[]byte) { both(f, func(_, hop map[string]any) { hop["project"] = "other" }) }, Refuse, ReasonRunPins},
+		{"app version not the pinned one", func(f *fx, _ *[]byte) {
+			both(f, func(_, hop map[string]any) { hop["fromChart"].(map[string]any)["appVersion"] = "9.9.9" })
+		}, Refuse, ReasonRunPins},
+		{"record project differs", func(f *fx, r *[]byte) { *r = resign(t, *r, func(x *Record) { x.Pair.Project = "other-app" }) }, Refuse, ReasonMismatch},
+		{"record writer differs from the pin", func(f *fx, r *[]byte) { *r = resign(t, *r, func(x *Record) { x.Writer = "writer-two" }) }, Refuse, ReasonMismatch},
+		{"record results digests differ", func(f *fx, r *[]byte) {
+			*r = resign(t, *r, func(x *Record) { x.ResultsSHA256 = []string{hex64("0"), hex64("1")} })
+		}, Refuse, ReasonMismatch},
+		{"record image ids differ", func(f *fx, r *[]byte) {
+			*r = resign(t, *r, func(x *Record) { x.Subjects.ImageIDsTo = []string{imgFrom} })
+		}, Refuse, ReasonMismatch},
+		{"record drops a probe", func(f *fx, r *[]byte) { *r = resign(t, *r, func(x *Record) { x.Probes = x.Probes[:4] }) }, Refuse, ReasonMismatch},
+		{"record is not a record", func(f *fx, r *[]byte) { *r = []byte("{}\n") }, Refuse, ReasonInvalidRecord},
+		{"pins without probes", func(f *fx, _ *[]byte) { f.pins.Probes = nil }, Refuse, ReasonPins},
+		{"pins with a duplicate probe id", func(f *fx, _ *[]byte) { f.pins.Probes[1].ID = f.pins.Probes[0].ID }, Refuse, ReasonPins},
+		{"pins with a counting probe id", func(f *fx, _ *[]byte) { f.pins.Probes[0].ID = "count-pods" }, Refuse, ReasonPins},
+		{"pins with a forbidden word in the project", func(f *fx, _ *[]byte) { f.pins.Pair.Project = "safe-app" }, Refuse, ReasonPins},
+		{"pins with a bad digest", func(f *fx, _ *[]byte) { f.pins.ValuesSHA256 = "xyz" }, Refuse, ReasonPins},
+		{"pins with equal chart versions", func(f *fx, _ *[]byte) { f.pins.Pair.ChartTo = f.pins.Pair.ChartFrom }, Refuse, ReasonPins},
+		{"pins with a writer that is no id", func(f *fx, _ *[]byte) { f.pins.Writer = "" }, Refuse, ReasonPins},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFx()
+			rec := f.record()
+			c.mod(f, &rec)
+			v := Verify(rec, f.a, f.b, f.pins)
+			if v.Outcome != c.out || v.Reason != c.why || v.Admitted() {
+				t.Fatalf("got %s %s admitted=%v; want %s %s", v.Outcome, v.Reason, v.Admitted(), c.out, c.why)
+			}
+			if v.Outcome == Hold && strings.Contains(string(v.Reason), "blocker") {
+				t.Fatal("a hold names a blocker")
+			}
+		})
+	}
+}
+
+// A refusal of the record bytes comes through Verify with the same code.
+func TestVerifyPassesRecordRefusals(t *testing.T) {
+	f := newFx()
+	rec := bytes.Replace(f.record(), []byte(`{"attempts":2,`), []byte(`{"attempts":2,"verdict":1,`), 1)
+	if v := Verify(rec, f.a, f.b, f.pins); v.Outcome != Refuse || v.Reason != ReasonForbiddenField {
+		t.Fatalf("%s %s", v.Outcome, v.Reason)
+	}
+}

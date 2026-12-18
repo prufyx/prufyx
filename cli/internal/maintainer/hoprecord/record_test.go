@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package hoprecord
+
+import (
+	"bytes"
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func reasonIs(t *testing.T, err error, want Reason) {
+	t.Helper()
+	if err == nil {
+		t.Fatalf("accepted; want refusal %s", want)
+	}
+	if got := ReasonOf(err); got != want {
+		t.Fatalf("reason %s; want %s", got, want)
+	}
+}
+
+func TestDecodeFixtureRecord(t *testing.T) {
+	b := newFx().record()
+	r, err := DecodeRecord(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := CanonicalBytes(r)
+	if err != nil || !bytes.Equal(again, b) {
+		t.Fatal("canonical form is not stable")
+	}
+	if !bytes.HasSuffix(b, []byte("}\n")) || bytes.HasSuffix(b, []byte("\n\n")) {
+		t.Fatal("not exactly one trailing newline")
+	}
+}
+
+func TestDecodeRefusals(t *testing.T) {
+	good := string(newFx().record())
+	head := `{"attempts":2,`
+	if !strings.HasPrefix(good, head) {
+		t.Fatalf("fixture does not start with %s", head)
+	}
+	swap := func(from, to string) []byte { return []byte(strings.Replace(good, from, to, 1)) }
+	deep := func(n int) []byte {
+		return []byte(strings.Replace(good, head, head+`"x":`+strings.Repeat("[", n)+strings.Repeat("]", n)+",", 1))
+	}
+	cases := []struct {
+		name string
+		in   []byte
+		why  Reason
+	}{
+		{"repeated key", swap(head, head+`"attempts":2,`), ReasonInvalidRecord},
+		{"case-variant key", swap(head, head+`"ATTEMPTS":2,`), ReasonInvalidRecord},
+		{"unknown field", swap(head, head+`"zzz":1,`), ReasonInvalidRecord},
+		{"pretty printed", enc(json.RawMessage(good)), ReasonNotCanonical},
+		{"no trailing newline", []byte(strings.TrimRight(good, "\n")), ReasonNotCanonical},
+		{"two trailing newlines", []byte(good + "\n"), ReasonNotCanonical},
+		{"oversize", append([]byte(good), bytes.Repeat([]byte(" "), 1<<20)...), ReasonInvalidRecord},
+		{"too deep", deep(60), ReasonInvalidRecord},
+		{"empty", nil, ReasonInvalidRecord},
+		{"not utf-8", append([]byte(good[:len(good)-1]), 0xff, '\n'), ReasonInvalidRecord},
+		{"wrong schema", swap("prufyx.io/hop-record/v1", "prufyx.io/hop-record/v2"), ReasonInvalidRecord},
+		{"budget changed", swap("multi-replica-failover", "none"), ReasonFidelity},
+		{"stubbed null", swap(`"stubbed":[]`, `"stubbed":null`), ReasonInvalidRecord},
+		{"trailing value", []byte(good + "{}\n"), ReasonInvalidRecord},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := DecodeRecord(c.in)
+			reasonIs(t, err, c.why)
+		})
+	}
+}
+
+func TestDigestMismatch(t *testing.T) {
+	good := string(newFx().record())
+	i := strings.Index(good, `"recordDigest":"`) + len(`"recordDigest":"`)
+	flip := "0"
+	if good[i] == '0' {
+		flip = "1"
+	}
+	_, err := DecodeRecord([]byte(good[:i] + flip + good[i+1:]))
+	reasonIs(t, err, ReasonDigest)
+}
+
+// Every word that could carry a decision is refused as a key, in any case, at
+// depth 1 and at depth 5.
+func TestBannedKeys(t *testing.T) {
+	good := string(newFx().record())
+	head := `{"attempts":2,`
+	for _, w := range []string{"verdict", "verdicts", "blocker", "blockers", "grade", "exitCode", "exit_code", "exit",
+		"decision", "capability", "capabilities", "safe", "pass", "passed", "count", "counts", "sameBox"} {
+		for _, key := range []string{w, strings.ToUpper(w), strings.ToUpper(w[:1]) + w[1:]} {
+			one := head + `"` + key + `":1,`
+			five := head + `"x":{"a":{"b":{"c":{"` + key + `":1}}}},`
+			for name, ins := range map[string]string{"depth1": one, "depth5": five} {
+				_, err := DecodeRecord([]byte(strings.Replace(good, head, ins, 1)))
+				if ReasonOf(err) != ReasonForbiddenField {
+					t.Errorf("%s %s: reason %v", name, key, err)
+				}
+			}
+		}
+	}
+}
+
+// No field of the schema is named like a decision word.
+func TestRecordHasNoDecisionField(t *testing.T) {
+	var walk func(reflect.Type)
+	walk = func(ty reflect.Type) {
+		for ty.Kind() == reflect.Slice || ty.Kind() == reflect.Ptr {
+			ty = ty.Elem()
+		}
+		if ty.Kind() != reflect.Struct {
+			return
+		}
+		for i := 0; i < ty.NumField(); i++ {
+			f := ty.Field(i)
+			name := strings.Split(f.Tag.Get("json"), ",")[0]
+			if name == "" || forbiddenKeys[strings.ToLower(strings.ReplaceAll(name, "_", ""))] {
+				t.Errorf("field %s has json name %q", f.Name, name)
+			}
+			walk(f.Type)
+		}
+	}
+	walk(reflect.TypeOf(Record{}))
+}
+
+func TestWording(t *testing.T) {
+	r, err := DecodeRecord(newFx().record())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Upgrade test on a kind cluster (not production fidelity): demo-app chart 1.0.0 -> 1.1.0, reached readiness on kind under the stated values; probes met: " +
+		"deploy-available-from, deploy-available-to, service-readable, seed-writable, seed-after-created"
+	got, err := Wording(r, "1.0.0", "1.1.0")
+	if err != nil || got != want {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	if err := CheckWording(r, "1.0.0", "1.1.0", want); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{want + ".", strings.Replace(want, "reached", "passed", 1), strings.Replace(want, "(not", "(Not", 1), ""} {
+		reasonIs(t, CheckWording(r, "1.0.0", "1.1.0", bad), ReasonWording)
+	}
+	reasonIs(t, CheckWording(r, "1.0.0", "1.2.0", want), ReasonWording)
+	reasonIs(t, CheckWording(r, "0.9.0", "1.1.0", want), ReasonWording)
+	for _, w := range []string{"pass", "safe", "tested-ok", "count"} {
+		if strings.Contains(strings.ToLower(WordingTemplate), w) {
+			t.Errorf("template holds %q", w)
+		}
+	}
+}
+
+// A name that holds a forbidden word never reaches the sentence.
+func TestForbiddenWordsInNames(t *testing.T) {
+	good := newFx().record()
+	for _, f := range []func(*Record, string){
+		func(r *Record, w string) { r.Pair.Project = "x-" + w },
+		func(r *Record, w string) { r.Probes[0].ID = w + "-probe" },
+		func(r *Record, w string) { r.Pair.ChartFrom = "1.0.0-" + w },
+	} {
+		for _, w := range []string{"pass", "safe", "count", "tested-ok", "SAFE"} {
+			_, err := DecodeRecord(resign(t, good, func(r *Record) { f(r, w) }))
+			reasonIs(t, err, ReasonInvalidRecord)
+		}
+	}
+}
+
+func TestZeroVerdictRefuses(t *testing.T) {
+	var v Verdict
+	if v.Outcome != Refuse || v.Admitted() {
+		t.Fatal("zero verdict admits")
+	}
+	if _, ok := v.Record(); ok {
+		t.Fatal("zero verdict holds a record")
+	}
+	if (Verdict{Outcome: Admit}).Admitted() {
+		t.Fatal("an admit without a record is admitted")
+	}
+}
