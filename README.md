@@ -17,7 +17,7 @@ reviewed). Prufyx evaluates locally and offline, uploads nothing, and a
 deterministic engine computes every verdict: no model runs on your machine. When the
 evidence does not decide the question, the answer is `UNKNOWN`, not a guess.
 
-> **Status: public beta (pre-release), `v0.1.0-beta.1`.** Published builds are
+> **Status: public beta (pre-release), `v0.1.0-beta.2`.** Published builds are
 > on the [releases page](https://github.com/prufyx/prufyx/releases). The binary
 > carries embedded, time-limited knowledge, and `prufyx db update` fetches the
 > official signed feed. A build that cannot read the feed says so and keeps its
@@ -296,11 +296,11 @@ where the cited evidence states that range. Outside it, the result is
 
 ## Beta
 
-This tree is prepared as the beta pre-release `v0.1.0-beta.1`; published builds
+This tree is prepared as the beta pre-release `v0.1.0-beta.2`; published builds
 are on the [releases page](https://github.com/prufyx/prufyx/releases). Read the
 [beta tester guide](cli/docs/beta-tester-guide.md) for install and
 verification, the main commands and how to report a wrong answer, and the
-[release notes](cli/docs/release-notes-v0.1.0-beta.1.md) for what a build
+[release notes](cli/docs/release-notes-v0.1.0-beta.2.md) for what a build
 contains and its known limits. The coverage figures live in the generated block
 below, not in the guide. A beta result is a scoped finding, never a whole-upgrade
 certificate.
