@@ -1,0 +1,100 @@
+{
+  "clusterConfigDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "clusterUID": "uid-one",
+  "helmVersion": "v3.18.0",
+  "hops": [
+    {
+      "claimDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "cleanBefore": "fresh",
+      "fromChart": {
+        "appVersion": "2.0.0",
+        "name": "demo",
+        "repository": "https://charts.example.test",
+        "sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "version": "1.0.0"
+      },
+      "id": "demo.hop.1.0.0-to-1.1.0.chart-defaults",
+      "images": {
+        "from": [
+          {
+            "image": "registry.example.test/demo:2.0.0",
+            "imageID": "registry.example.test/demo@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "to": [
+          {
+            "image": "registry.example.test/demo:2.1.0",
+            "imageID": "registry.example.test/demo@sha256:2222222222222222222222222222222222222222222222222222222222222222"
+          }
+        ]
+      },
+      "namespace": "hop",
+      "observationDigest": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+      "probes": [
+        {
+          "detail": "ok",
+          "kind": "condition",
+          "outcome": "ok",
+          "target": "hop/apps/v1/Deployment/demo",
+          "when": "from"
+        },
+        {
+          "detail": "ok",
+          "kind": "condition",
+          "outcome": "ok",
+          "target": "hop/apps/v1/Deployment/demo",
+          "when": "after"
+        },
+        {
+          "detail": "ok",
+          "kind": "readable",
+          "outcome": "ok",
+          "target": "hop/v1/Service/demo",
+          "when": "after"
+        },
+        {
+          "detail": "ok",
+          "kind": "writable",
+          "outcome": "ok",
+          "target": "hop/v1/ConfigMap/hop-seed",
+          "when": "from"
+        },
+        {
+          "detail": "ok",
+          "kind": "create-after",
+          "outcome": "ok",
+          "target": "hop/v1/ConfigMap/hop-seed-after",
+          "when": "after"
+        }
+      ],
+      "probesDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "profile": "chart-defaults",
+      "project": "demo-app",
+      "release": "demo",
+      "repositoryCheck": "public",
+      "seedDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "stages": {
+        "after": "ready",
+        "install": "installed",
+        "ready": "ready",
+        "seed": "accepted",
+        "upgrade": "upgraded"
+      },
+      "toChart": {
+        "appVersion": "2.1.0",
+        "name": "demo",
+        "repository": "https://charts.example.test",
+        "sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "version": "1.1.0"
+      },
+      "valuesDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    }
+  ],
+  "image": "kindest/node:v1.32.11@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "line": "1.32",
+  "nodes": [],
+  "runDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "schema": "prufyx.io/kind-val-hop-run/v2",
+  "serverVersion": "v1.32.11",
+  "takenAt": "2026-12-18T10:00:00Z"
+}

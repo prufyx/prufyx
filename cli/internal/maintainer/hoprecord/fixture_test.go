@@ -115,7 +115,7 @@ func (f *fx) record() []byte {
 		ValuesSHA256: p.ValuesSHA256, SeedSHA256: p.SeedSHA256, Probes: append([]Probe{}, p.Probes...), ProbeListSHA256: p.ProbeListSHA256,
 		Tooling: p.Tooling, Lines: []RecordLine{{Line: "1.32", ServerVersion: "v1.32.11"}},
 		Runners: []string{runnerOne, runnerTwo}, Writer: p.Writer, ResultsSHA256: res,
-		Stages: Stages{Install: "installed", Ready: "ready", Seed: "accepted", Upgrade: "upgraded", After: "ready"},
+		Stages:   Stages{Install: "installed", Ready: "ready", Seed: "accepted", Upgrade: "upgraded", After: "ready"},
 		Fidelity: FixedBudget(), Scope: ScopeHop, Attempts: Attempts,
 		TakenAt: []string{"2026-12-18T10:00:00Z", "2026-12-18T10:05:00Z"}}
 	return seal(r)

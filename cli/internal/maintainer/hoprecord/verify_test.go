@@ -114,7 +114,9 @@ func TestVerifyTable(t *testing.T) {
 		{"runs differ in the claim digest", func(f *fx, _ *[]byte) {
 			mut(&f.b, func(_, hop map[string]any) { hop["claimDigest"] = "sha256:" + hex64("d") })
 		}, Hold, HoldRunDisagreement},
-		{"run schema is not the hop run", func(f *fx, _ *[]byte) { mut(&f.a, func(top, _ map[string]any) { top["schema"] = "prufyx.io/kind-val-results/v2" }) }, Refuse, ReasonBadRun},
+		{"run schema is not the hop run", func(f *fx, _ *[]byte) {
+			mut(&f.a, func(top, _ map[string]any) { top["schema"] = "prufyx.io/kind-val-results/v2" })
+		}, Refuse, ReasonBadRun},
 		{"repeated key in a run", func(f *fx, _ *[]byte) {
 			f.a.Bytes = bytes.Replace(f.a.Bytes, []byte(`"line": "1.32"`), []byte(`"line": "1.32", "line": "1.33"`), 1)
 		}, Refuse, ReasonBadRun},
