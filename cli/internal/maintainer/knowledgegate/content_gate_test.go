@@ -356,7 +356,7 @@ func TestContentSignerWritesTheFile(t *testing.T) {
 		if notAfter.Sub(decided) != want || env.Schema != ContentSchema {
 			t.Fatalf("window %s schema %q, want %s", notAfter.Sub(decided), env.Schema, want)
 		}
-		requirePass(t, f.gateContent(t, f.base, f.head))
+		requirePass(t, f.gateContent(t, f.base, f.head, func(o *Options) { o.Now = f.signedAt.Add(time.Minute) }))
 		if code, _ := run(); code == 0 {
 			t.Fatal("an existing file was replaced")
 		}
