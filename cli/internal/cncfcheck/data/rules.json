@@ -49541,6 +49541,128 @@
       }
     },
     {
+      "component": "pkg:github/rook/rook",
+      "line": "1.17",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.16.0",
+            "commit": "1c9c9f36ecf4a2292b596ddf89f29a7dc1688236"
+          },
+          {
+            "version": "1.16.1",
+            "commit": "4bc7d0f41b93c0336354936fe1922486336b5a9d"
+          },
+          {
+            "version": "1.16.2",
+            "commit": "3efc5dbead486ca2f9ef1d7b88e8dea1de4d03a0"
+          },
+          {
+            "version": "1.16.3",
+            "commit": "fd9e649070e2ed0500eb2e5d8690664eae7cf90b"
+          },
+          {
+            "version": "1.16.4",
+            "commit": "5b5b4d91ef0e81e5db45c3fc416af07342c7462b"
+          },
+          {
+            "version": "1.16.5",
+            "commit": "d284f02f1b03bcf63c6269af4b704285a50cd331"
+          },
+          {
+            "version": "1.16.6",
+            "commit": "2355e067014bcaf5090d0f7d1b1c665e5b371129"
+          },
+          {
+            "version": "1.16.7",
+            "commit": "b9e56e1caf31b483c8ad8c73fb67176dd29707aa"
+          },
+          {
+            "version": "1.16.8",
+            "commit": "337050c56301f37101f6bb8a9c4e9f7a281fe0b3"
+          },
+          {
+            "version": "1.16.9",
+            "commit": "8c81f20f15b501d603acc2bcfc211e948c879a11"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.17.0",
+            "commit": "45977257a85740470f63aafb39947448d13de33e"
+          },
+          {
+            "version": "1.17.1",
+            "commit": "09266ace465588f09f68ec6a1c88bc8180a1b8a7"
+          },
+          {
+            "version": "1.17.2",
+            "commit": "f6266772d2095c8af312745d9cbe045c98a380df"
+          },
+          {
+            "version": "1.17.3",
+            "commit": "baf0612588f7a7c6436e4d34b8e227dcbb56d83e"
+          },
+          {
+            "version": "1.17.4",
+            "commit": "e1d39b8262c20f9f02db9be11fbf72963b1ef3ad"
+          },
+          {
+            "version": "1.17.5",
+            "commit": "f8e45134385413b66732e4f27e92c2eb48e6ed66"
+          },
+          {
+            "version": "1.17.6",
+            "commit": "314498a977d493aee4928cc6a2fa72535760f2c4"
+          },
+          {
+            "version": "1.17.7",
+            "commit": "ee2fc3ff201812ae120ce8d8198e1e643514a081"
+          },
+          {
+            "version": "1.17.8",
+            "commit": "8c7a83a2cf8949dd1b6725739e0ec1f73f1a8baf"
+          },
+          {
+            "version": "1.17.9",
+            "commit": "d1d0811a7686bf06a130e4a99ccc1cdeff55cd2f"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.rook",
+          "version": "2.21.0",
+          "codeDigest": "sha256:3da710e46e090fb3baf82688f081c42a4a48490f044ca51d9bb4eae2ae83af6a"
+        },
+        "derivedAt": "2026-12-18T22:06:14Z",
+        "reviewedAt": "2026-12-18T22:06:14Z",
+        "validUntil": "2027-02-25T22:06:14Z",
+        "sources": [
+          {
+            "id": "crds-1-16-0",
+            "url": "https://github.com/rook/rook/blob/1c9c9f36ecf4a2292b596ddf89f29a7dc1688236/deploy/examples/crds.yaml",
+            "revision": "1c9c9f36ecf4a2292b596ddf89f29a7dc1688236",
+            "contentDigest": "sha256:98dcce8383d6c2c02a15b0d8cd5c9f8c229a1770fec4ac413d93f8a4cb40db10",
+            "startLine": 1,
+            "endLine": 14471
+          },
+          {
+            "id": "crds-1-17-0",
+            "url": "https://github.com/rook/rook/blob/45977257a85740470f63aafb39947448d13de33e/deploy/examples/crds.yaml",
+            "revision": "45977257a85740470f63aafb39947448d13de33e",
+            "contentDigest": "sha256:ad990541e45670a06c015adc20e7f7d1a9fc84c30c628ff4503c8d1d6dfcf4d2",
+            "startLine": 1,
+            "endLine": 14704
+          }
+        ]
+      }
+    },
+    {
       "component": "pkg:github/submariner-io/submariner",
       "line": "0.23",
       "factFamily": "crd.custom_resource_versions",
