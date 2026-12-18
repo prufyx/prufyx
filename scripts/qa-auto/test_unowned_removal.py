@@ -136,7 +136,7 @@ class Classify(unittest.TestCase):
 class Execute(unittest.TestCase):
     def test_case_status_and_detail(self):
         sf = set(OWNED + UNOWNED)
-        plan = dict(proj=P, pref="v", metadata=set(), excluded=[], later_groups={},
+        plan = dict(proj=P, prefs=["v"], metadata=set(), excluded=[], later_groups={},
                     jobs=[("crd|rook|v1|v2", "v1", "v2", sf, sorted(UNOWNED), [])])
         rep = dict(unknown(), summary={"documentsRead": len(sf), "documentsOmitted": 0}, omitted=[])
         with patch.object(crd, "prufyx", return_value=(11, rep, "")), patch.object(crd, "write_private"), patch.object(os, "remove"), \
@@ -171,7 +171,7 @@ class RealShape(unittest.TestCase):
 
     def test_case_detail_carries_clause(self):
         rep, removed, served = self.load()
-        plan = dict(proj="rook", pref="v", metadata=set(), excluded=[], later_groups={}, jobs=[("crd|rook|a|b", "a", "b", served, removed, [])])
+        plan = dict(proj="rook", prefs=["v"], metadata=set(), excluded=[], later_groups={}, jobs=[("crd|rook|v1|v2", "v1", "v2", served, removed, [])])
         for code, report, clause in ((11, rep, "UNOWNED_UNKNOWN"), (11, dict(rep, gaps=[]), "UNOWNED_GAP")):
             with patch.object(crd, "prufyx", return_value=(code, report, "")), patch.object(crd, "write_private"), patch.object(os, "remove"):
                 out, _, _ = crd.execute(plan)
