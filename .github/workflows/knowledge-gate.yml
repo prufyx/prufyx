@@ -80,6 +80,10 @@ jobs:
       # Comma-separated bot kinds to pause; a value the gate cannot read pauses
       # every bot kind. Unset pauses none.
       BOT_SIGNER_PAUSED_KINDS: ${{ vars.KNOWLEDGE_BOT_SIGNER_PAUSED_KINDS }}
+      # The raw value is passed to the gate on every run, pull request and queue
+      # alike: empty and "false" pause nothing, any other value (a typo
+      # included) pauses every content-bound approval.
+      CONTENT_APPROVALS_PAUSED: ${{ vars.KNOWLEDGE_CONTENT_APPROVALS_PAUSED }}
       MAX_LOOSENING: ${{ vars.KNOWLEDGE_MAX_LOOSENING || '200' }}
       # A scheduled run re-derives one slice of the extractors (the slice is
       # the UTC day number mod 7), so every project is fully re-derived at
@@ -403,6 +407,10 @@ jobs:
           # into. A content-bound approval is admitted only with one (and only
           # with the tip statement above).
           args+=(--base-sha "${BASE_SHA}")
+          # The pause variable is passed as it was read, on every run, never
+          # conditionally: the gate decides what pauses (and a run that does not
+          # pass it admits no content-bound approval).
+          args+=(--content-pause "${CONTENT_APPROVALS_PAUSED}")
           author="${PR_AUTHOR}"
           if [ "${GITHUB_EVENT_NAME}" = "merge_group" ]; then
             # The author and the label come from the queue entry's own pull
