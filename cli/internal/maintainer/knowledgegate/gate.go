@@ -218,7 +218,7 @@ type Report struct {
 	Mode string `json:"mode"`
 	// BaseSHA is the base commit the run judged, when one was given.
 	BaseSHA       string      `json:"baseSha,omitempty"`
-	Breakers     []Breaker   `json:"breakers"`
+	Breakers      []Breaker   `json:"breakers"`
 	Daily         DailyReport `json:"daily"`
 	ChangedPaths  []string    `json:"changedPaths"`
 	ChainsChanged []string    `json:"chainsChanged"`
