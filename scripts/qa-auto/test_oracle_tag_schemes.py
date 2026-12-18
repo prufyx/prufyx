@@ -4,12 +4,16 @@ The extractor accepts one or two tag prefixes (or, instead, a releaseScheme; the
 must see a release under any listed prefix, strip that tag's own prefix, refuse a version that exists under both
 prefixes, and name (never pass, never error on) a calendar-line target it cannot read.
 """
-import unittest
+import json, os, subprocess, sys, tempfile, unittest
+from pathlib import Path
 
 import crd_oracle as crd
+import qalib
+import test_support
 from test_crd_release_ceiling import DOCS, jobs, prepared, target, world
 
-UNSUPPORTED = "UNSUPPORTED_RELEASE_SCHEME"
+HERE = Path(__file__).resolve().parent
+UNSUPPORTED ="UNSUPPORTED_RELEASE_SCHEME"
 
 
 def scheme_target(**changes):
@@ -49,6 +53,16 @@ class TwoPrefixes(unittest.TestCase):
         self.assertIsNone(crd.release_tag(["v"], "1.9.0"))
         self.assertIsNone(crd.release_tag(["v"], "v1.9.0-rc1"))
         self.assertEqual(crd.release_tag(["", "v"], "v2.0.0-rc.1", final=False), ("v", "2.0.0-rc.1"))
+
+
+class OverlappingPrefixes(unittest.TestCase):
+    def test_a_tag_matching_two_prefixes_fails_closed(self):
+        with self.assertRaises(ValueError):
+            crd.release_tag(["v", "v1."], "v1.2.3-rc1", final=False)
+        with self.assertRaises(ValueError):
+            crd.tag_version(["v", "v1."], "v1.2.3-rc1")
+        # a final release tag is unambiguous: only one spelling has a version of the exact shape
+        self.assertEqual(crd.release_tag(["v", "v1."], "v1.2.3"), ("v", "1.2.3"))
 
 
 class OnePrefix(unittest.TestCase):
@@ -96,11 +110,43 @@ class ReleaseScheme(unittest.TestCase):
         self.assertIn("crd-project|kbind", executed)
         self.assertEqual(omitted, [])
 
+    def test_a_requested_proof_target_stays_unexecuted(self):
+        proof = "crd-proof|kbind|v1.0.0|" + "a" * 40 + "|v1.1.0|" + "b" * 40
+        with world(scheme_target(), tags=("v25.8.0",)):
+            plan = crd.new_plan()
+            plan["requested"].add(proof)
+            crd.prepare("kbind", [], plan)
+            out, executed, omitted = crd.execute(plan)
+        self.assertNotIn(proof, executed)
+        self.assertIn("crd-project|kbind", executed)
+        self.assertEqual([c["detail"]["status"] for c in out], [UNSUPPORTED])
+
     def test_scheme_target_with_prefixes_is_an_error_case(self):
         with world(scheme_target(tagPrefixes=["v"]), tags=("v25.8.0",)):
             with self.assertRaises(ValueError) as caught:
                 prepared()
         self.assertIn("target rejected", str(caught.exception))
+
+
+class Summary(unittest.TestCase):
+    def summarize(self, cases):
+        d = tempfile.mkdtemp()
+        with open(d + "/crd.cases.json", "w") as f:
+            json.dump(cases, f)
+        test_support.complete_full_run(d, "a" * 40)
+        subprocess.run([sys.executable, os.path.join(HERE, "summarize.py"), "--dir", d, "--state", tempfile.mkdtemp(),
+                        "--sha", "a" * 40, "--mode", "full"], capture_output=True, text=True)
+        with open(d + "/summary.json") as f:
+            return json.load(f)
+
+    def test_counter_counts_the_case_and_leaves_the_verdict_line(self):
+        plain = qalib.case("crd", "p0", exit=0)
+        named = qalib.case("crd", "crd-release-scheme|kamaji", status=UNSUPPORTED, reason="r", next_test="n")
+        before, after = self.summarize([plain]), self.summarize([plain, named])
+        self.assertEqual((before["unsupported_release_scheme"], after["unsupported_release_scheme"]), (0, 1))
+        self.assertEqual(before["verdict"], after["verdict"])
+        self.assertNotIn("UNSUPPORTED_RELEASE_SCHEME", after["verdict"])
+        self.assertEqual((after["errors"], after["mismatch"], after["wrongpass"]), (0, 0, 0))
 
 
 if __name__ == "__main__":

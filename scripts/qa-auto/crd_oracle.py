@@ -698,10 +698,10 @@ def prepare(proj, cov, plan):
         # project and line requests are accounted for by the named case; a requested proof is NOT (it stays unexecuted, fail closed)
         plan["metadata"].update(x for x in plan["requested"] if not x.startswith("crd-proof|"))
         return
-    ceiling =reviewed_ceiling(proj, repo, tj)
+    ceiling = reviewed_ceiling(proj, repo, tj)
     if ceiling:
         plan["ceiling_static"] = ceiling_static(proj, repo, ceiling)
-    gd =f"{GITROOT}/{proj}.git"
+    gd = f"{GITROOT}/{proj}.git"
     os.makedirs(os.path.dirname(gd), exist_ok=True)
     if not os.path.isdir(gd):
         r = sh("git", "clone", "-q", "--bare", "--filter=blob:none", "--", f"https://github.com/{repo}.git", gd)
@@ -1243,7 +1243,7 @@ def execute(plan):
         prefix, version = split(tag)
         return f"{proj}={scan_version(plan.get('gd'), prefix, version)}"
 
-    for n,(target, f, t, sf, removed, whole_crd) in enumerate(plan["jobs"]):
+    for n, (target, f, t, sf, removed, whole_crd) in enumerate(plan["jobs"]):
         docs = "---\n".join(doc(g, v, k) for (g, v, k) in sorted(sf))
         fn = f"{TMP}/crd/{proj}-{n}.yaml"
         write_private(fn, docs)
