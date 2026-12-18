@@ -127,6 +127,15 @@ type Options struct {
 	// content-bound approval is admitted only with one, and the report carries
 	// it so the merge step can compare it with the tip it merges into.
 	BaseSHA string
+	// ContentPause is the raw value of the repository variable
+	// KNOWLEDGE_CONTENT_APPROVALS_PAUSED, as the workflow read it. Empty and
+	// "false" pause nothing; any other value pauses every content-bound
+	// approval, so a typo pauses and never resumes.
+	ContentPause string
+	// ContentPauseRead states that the run read the variable at all (the
+	// command line sets it whenever --content-pause is given). A run that did
+	// not read it admits no content-bound approval.
+	ContentPauseRead bool
 	// OnboardingGit is mandatory for new bot-v2 admission; its refs and API
 	// observations come from the trusted fetch boundary, never the candidate.
 	OnboardingGit       *OnboardingGitContext
