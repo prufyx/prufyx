@@ -574,6 +574,9 @@ func TestSignerCannotDeclareContentDerived(t *testing.T) {
 	entries := append(append([]ContentEntry(nil), item.Entries...), derived)
 	sortContentEntries(entries)
 	head := copyTree(t, f.head)
+	if err := os.Remove(filepath.Join(head.Root, filepath.FromSlash(contentPath(forged.ChangeDigest)))); err != nil {
+		t.Fatal(err)
+	}
 	more := f.reseal(t, f.base, head, ContentChange{Entries: entries, Projects: item.Projects})
 	f.signedContent(t, head, more)
 	requireContentFail(t, f.gateContent(t, f.base, head), ol.CountsPath+" is signed but not changed")

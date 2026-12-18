@@ -281,8 +281,11 @@ func (r ContentRecord) validate() error {
 	if len(r.Bundle) < 1 || len(r.Bundle) > MaxContentBundle {
 		return fmt.Errorf("a content-bound bundle holds 1 to %d changes, this one %d", MaxContentBundle, len(r.Bundle))
 	}
-	// The whole file holds at most MaxContentBundleEntries entries, so a file at
-	// its limits always fits the size the readers accept (maxOnboardingBytes).
+	// The whole file holds at most MaxContentBundleEntries entries: the entries
+	// of a file at its limits fit the size the readers accept
+	// (maxOnboardingBytes). The projects and their scan findings may not (eight
+	// changes of fifty projects can exceed it); such a file fails closed, in the
+	// signer and in every reader, which refuse a file over that size.
 	total := 0
 	for _, c := range r.Bundle {
 		total += len(c.Entries)

@@ -144,6 +144,9 @@ func runContentOnboarding(ctx context.Context, opts Options, cls *Classification
 	if !contentBaseSHARE.MatchString(opts.BaseSHA) {
 		return fail("O12: a content-bound approval is admitted only when the run reports the base commit it judged (--base-sha, 40 lower-case hex digits); none was given")
 	}
+	if why := contentPauseReason(opts); why != "" {
+		return fail("%s", why)
+	}
 	env, err := decodeOnboardingFile(name, raw)
 	if err != nil {
 		return fail("O1: %s", logSafe(err.Error()))
@@ -157,6 +160,13 @@ func runContentOnboarding(ctx context.Context, opts Options, cls *Classification
 	}
 	if err := verifyOnboardingSignature(env, *keys, opts.Now); err != nil {
 		return fail("O1: %s", logSafe(err.Error()))
+	}
+	// A revocation file of the base stops this change digest whatever the
+	// signature says. The head is read too, only so that a change that carries
+	// the revocation of itself is refused; nothing in the head can lift one.
+	revoked := contentRevokedPath(opts.Layout.Onboarding, item.ChangeDigest)
+	if opts.Base.Exists(revoked) || opts.Head.Exists(revoked) {
+		return fail("O8: the change digest %s is revoked (%s)", logSafe(item.ChangeDigest), logSafe(revoked))
 	}
 	if why := refuseOnboarding(env, baseFiles); why != "" {
 		return fail("O1: %s", why)

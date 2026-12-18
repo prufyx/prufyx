@@ -172,7 +172,8 @@ func cmdContentSign(a contentSignArgs, env approvalEnv, layout Layout, stdout io
 		}
 		fmt.Fprintf(stdout, "review summary written: %s\n", logSafe(a.summaryOut))
 	}
-	fmt.Fprintf(stdout, "\nThis approval is valid on any main until %s, unless a path or entry listed above moves on main. It names no commit.\n\n", record.NotAfter)
+	fmt.Fprintf(stdout, "\nThis approval is valid on any main until %s, unless a path or entry listed above moves on main. It names no commit.\nTo stop it: set the repository variable KNOWLEDGE_CONTENT_APPROVALS_PAUSED (every content-bound approval), or add %s on main (this change only).\n\n",
+		record.NotAfter, contentRevokedPath(layout.Onboarding, digest))
 	token := contentConfirmToken(digest)
 	prompt := fmt.Sprintf("Signer %s. Valid %s to %s (%s). %d projects enter the catalogue, %d signed entries; sample %s. The gate re-runs every project's dry run before it admits the change.\nType %s to sign, anything else aborts: ",
 		logSafe(a.identity), record.DecidedAt, record.NotAfter, a.validFor, len(item.Projects), len(item.Entries), indexList(item.Sample), token)
