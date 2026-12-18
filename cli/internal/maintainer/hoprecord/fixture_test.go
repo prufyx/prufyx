@@ -40,7 +40,7 @@ func newFx() *fx {
 	p := Pins{
 		Pair: Pair{Project: "demo-app", ChartFrom: "1.0.0", ChartTo: "1.1.0", AppFrom: "2.0.0", AppTo: "2.1.0",
 			Profile: "chart-defaults", Release: "demo", Namespace: "hop"},
-		ClaimsSHA256: hex64("a"), ClaimID: "demo.hop.1.0.0-to-1.1.0.chart-defaults",
+		ClaimsSHA256: hex64("a"), ClaimDigest: hex64("c"), ClaimID: "demo.hop.1.0.0-to-1.1.0.chart-defaults",
 		ChartSHA256From: hex64("b"), ChartSHA256To: hex64("c"), DependencySetSHA256: hex64("d"),
 		NodeImageDigest: "sha256:" + hex64("e"), ValuesSHA256: hex64("f"), SeedSHA256: hex64("1"), ProbeListSHA256: hex64("2"),
 		Probes: []Probe{
@@ -77,7 +77,7 @@ func runMap(p Pins, uid, takenAt string) map[string]any {
 		"observedImageDigests": []any{"kindest/node@" + p.NodeImageDigest}, "architecture": "arm64", "containerRuntimeVersion": "containerd://2.3.4",
 		"nodes": []any{map[string]any{"name": "control-plane-0", "roles": []any{"control-plane"}}},
 		"hops": []any{map[string]any{
-			"id": p.ClaimID, "claimDigest": "sha256:" + hex64("c"), "project": p.Pair.Project, "profile": p.Pair.Profile,
+			"id": p.ClaimID, "claimDigest": "sha256:" + p.ClaimDigest, "project": p.Pair.Project, "profile": p.Pair.Profile,
 			"release": p.Pair.Release, "namespace": p.Pair.Namespace, "valuesDigest": "sha256:" + p.ValuesSHA256,
 			"seedDigest": "sha256:" + p.SeedSHA256, "probesDigest": "sha256:" + p.ProbeListSHA256,
 			"cleanBefore": "fresh", "repositoryCheck": "public",

@@ -73,6 +73,39 @@ func TestDecodeRefusals(t *testing.T) {
 	}
 }
 
+// The strict scan is proved on its own: the same documents pass the standard
+// decoder, so a refusal can only come from the guard.
+func TestScanStrict(t *testing.T) {
+	nest := func(n int) string { return strings.Repeat("[", n) + strings.Repeat("]", n) }
+	ok := []string{`{"a":"b"}`, `{"a":` + nest(maxJSONDepth) + `}`}
+	bad := []string{
+		`{"a":` + nest(maxJSONDepth+1) + `}`,
+		"{\"a\":\"\xff\"}",
+		`{"a":1}{"a":1}`,
+		`{"a":1} x`,
+		`{"a":1,"a":2}`,
+		`{"a":1,"A":2}`,
+		`{"o":{"k":1,"k":2}}`,
+		`[{"k":1,"K":2}]`,
+	}
+	for _, s := range ok {
+		if err := scanStrict([]byte(s)); err != nil {
+			t.Errorf("%.30q refused", s)
+		}
+	}
+	for _, s := range bad {
+		if err := scanStrict([]byte(s)); err == nil {
+			t.Errorf("%.30q accepted", s)
+		}
+		if strings.Contains(s, "\xff") || strings.Count(s, "[") > maxJSONDepth {
+			var v any
+			if json.Unmarshal([]byte(s), &v) != nil {
+				t.Errorf("%.30q is not accepted by the standard decoder; the test proves nothing", s)
+			}
+		}
+	}
+}
+
 func TestDigestMismatch(t *testing.T) {
 	good := string(newFx().record())
 	i := strings.Index(good, `"recordDigest":"`) + len(`"recordDigest":"`)
@@ -89,12 +122,13 @@ func TestDigestMismatch(t *testing.T) {
 func TestBannedKeys(t *testing.T) {
 	good := string(newFx().record())
 	head := `{"attempts":2,`
-	for _, w := range []string{"verdict", "verdicts", "blocker", "blockers", "grade", "exitCode", "exit_code", "exit",
-		"decision", "capability", "capabilities", "safe", "pass", "passed", "count", "counts", "sameBox"} {
+	for _, w := range []string{"verdict", "verdicts", "blocker", "blockers", "grade", "grades", "exitCode", "exit_code", "exit",
+		"decision", "decisions", "capability", "capabilities", "safe", "pass", "passes", "passed", "count", "counts", "sameBox"} {
 		for _, key := range []string{w, strings.ToUpper(w), strings.ToUpper(w[:1]) + w[1:]} {
 			one := head + `"` + key + `":1,`
 			five := head + `"x":{"a":{"b":{"c":{"` + key + `":1}}}},`
-			for name, ins := range map[string]string{"depth1": one, "depth5": five} {
+			arr := head + `"x":[{"` + key + `":1}],`
+			for name, ins := range map[string]string{"depth1": one, "depth5": five, "inArray": arr} {
 				_, err := DecodeRecord([]byte(strings.Replace(good, head, ins, 1)))
 				if ReasonOf(err) != ReasonForbiddenField {
 					t.Errorf("%s %s: reason %v", name, key, err)

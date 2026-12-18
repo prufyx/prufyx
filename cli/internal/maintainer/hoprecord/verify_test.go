@@ -111,9 +111,73 @@ func TestVerifyTable(t *testing.T) {
 		{"runs differ in the server version", func(f *fx, _ *[]byte) {
 			mut(&f.b, func(top, _ map[string]any) { top["serverVersion"] = "v1.32.12" })
 		}, Hold, HoldRunDisagreement},
-		{"runs differ in the claim digest", func(f *fx, _ *[]byte) {
+		{"one run of another claim", func(f *fx, _ *[]byte) {
 			mut(&f.b, func(_, hop map[string]any) { hop["claimDigest"] = "sha256:" + hex64("d") })
-		}, Hold, HoldRunDisagreement},
+		}, Refuse, ReasonRunPins},
+		{"both runs of another claim", func(f *fx, _ *[]byte) {
+			both(f, func(_, hop map[string]any) { hop["claimDigest"] = "sha256:" + hex64("d") })
+		}, Refuse, ReasonRunPins},
+		{"bare image tag in both runs", func(f *fx, _ *[]byte) {
+			both(f, func(_, hop map[string]any) {
+				hop["images"].(map[string]any)["to"].([]any)[0].(map[string]any)["imageID"] = "registry.example.test/demo:2.1.0"
+			})
+		}, Refuse, ReasonBadRun},
+		{"short image digest in both runs", func(f *fx, _ *[]byte) {
+			both(f, func(_, hop map[string]any) {
+				hop["images"].(map[string]any)["from"].([]any)[0].(map[string]any)["imageID"] = "sha256:abc"
+			})
+		}, Refuse, ReasonBadRun},
+		{"no image id", func(f *fx, _ *[]byte) {
+			both(f, func(_, hop map[string]any) { hop["images"].(map[string]any)["to"] = []any{} })
+		}, Refuse, ReasonBadRun},
+		{"repository not public", func(f *fx, _ *[]byte) { both(f, func(_, hop map[string]any) { hop["repositoryCheck"] = "private" }) }, Hold, HoldNotReady},
+		{"seed digest not the pinned one", func(f *fx, _ *[]byte) {
+			both(f, func(_, hop map[string]any) { hop["seedDigest"] = "sha256:" + hex64("d") })
+		}, Refuse, ReasonRunPins},
+		{"cluster config not the pinned one", func(f *fx, _ *[]byte) {
+			both(f, func(top, _ map[string]any) { top["clusterConfigDigest"] = "sha256:" + hex64("d") })
+		}, Refuse, ReasonRunPins},
+		{"node image prefix", func(f *fx, _ *[]byte) {
+			both(f, func(top, _ map[string]any) { top["image"] = "other/node:v1.32.11@" + f.pins.NodeImageDigest })
+		}, Refuse, ReasonRunPins},
+		{"another profile", func(f *fx, _ *[]byte) { both(f, func(_, hop map[string]any) { hop["profile"] = "other" }) }, Refuse, ReasonRunPins},
+		{"another release", func(f *fx, _ *[]byte) { both(f, func(_, hop map[string]any) { hop["release"] = "other" }) }, Refuse, ReasonRunPins},
+		{"another namespace", func(f *fx, _ *[]byte) { both(f, func(_, hop map[string]any) { hop["namespace"] = "other" }) }, Refuse, ReasonRunPins},
+		{"from chart digest", func(f *fx, _ *[]byte) {
+			both(f, func(_, hop map[string]any) { hop["fromChart"].(map[string]any)["sha256"] = "sha256:" + hex64("d") })
+		}, Refuse, ReasonRunPins},
+		{"from chart version", func(f *fx, _ *[]byte) {
+			both(f, func(_, hop map[string]any) { hop["fromChart"].(map[string]any)["version"] = "0.9.0" })
+		}, Refuse, ReasonRunPins},
+		{"probe kind alone", func(f *fx, _ *[]byte) {
+			both(f, func(_, hop map[string]any) { probesOf(hop)[1].(map[string]any)["kind"] = "readable" })
+		}, Refuse, ReasonProbeList},
+		{"probe when alone", func(f *fx, _ *[]byte) {
+			both(f, func(_, hop map[string]any) { probesOf(hop)[1].(map[string]any)["when"] = "from" })
+		}, Refuse, ReasonProbeList},
+		{"outcome OK", func(f *fx, _ *[]byte) { both(f, func(_, hop map[string]any) { outcome(hop, 2, "OK") }) }, Hold, HoldNotReady},
+		{"outcome okay", func(f *fx, _ *[]byte) { both(f, func(_, hop map[string]any) { outcome(hop, 2, "okay") }) }, Hold, HoldNotReady},
+		{"outcome ok with a space", func(f *fx, _ *[]byte) { both(f, func(_, hop map[string]any) { outcome(hop, 2, "ok ") }) }, Hold, HoldNotReady},
+		{"outcome empty", func(f *fx, _ *[]byte) { both(f, func(_, hop map[string]any) { outcome(hop, 2, "") }) }, Hold, HoldNotReady},
+		{"cluster uid with a space", func(f *fx, _ *[]byte) { mut(&f.a, func(top, _ map[string]any) { top["clusterUID"] = "a b" }) }, Refuse, ReasonBadRun},
+		{"takenAt not a time", func(f *fx, _ *[]byte) { mut(&f.a, func(top, _ map[string]any) { top["takenAt"] = "yesterday" }) }, Refuse, ReasonBadRun},
+		{"record taken times reversed", func(f *fx, r *[]byte) {
+			*r = resign(t, *r, func(x *Record) { x.TakenAt[0], x.TakenAt[1] = x.TakenAt[1], x.TakenAt[0] })
+		}, Refuse, ReasonInvalidRecord},
+		{"record runners unsorted", func(f *fx, r *[]byte) {
+			*r = resign(t, *r, func(x *Record) { x.Runners[0], x.Runners[1] = x.Runners[1], x.Runners[0] })
+		}, Refuse, ReasonInvalidRecord},
+		{"record results unsorted", func(f *fx, r *[]byte) {
+			*r = resign(t, *r, func(x *Record) { x.ResultsSHA256[0], x.ResultsSHA256[1] = x.ResultsSHA256[1], x.ResultsSHA256[0] })
+		}, Refuse, ReasonInvalidRecord},
+		{"record image id a bare tag", func(f *fx, r *[]byte) {
+			*r = resign(t, *r, func(x *Record) { x.Subjects.ImageIDsTo = []string{"registry.example.test/demo:2.1.0"} })
+		}, Refuse, ReasonInvalidRecord},
+		{"record probe id a number", func(f *fx, r *[]byte) { *r = resign(t, *r, func(x *Record) { x.Probes[0].ID = "6" }) }, Refuse, ReasonInvalidRecord},
+		{"record project starts with a digit", func(f *fx, r *[]byte) { *r = resign(t, *r, func(x *Record) { x.Pair.Project = "6app" }) }, Refuse, ReasonInvalidRecord},
+		{"pins with a number as probe id", func(f *fx, _ *[]byte) { f.pins.Probes[0].ID = "6" }, Refuse, ReasonPins},
+		{"pins with a digit-first project", func(f *fx, _ *[]byte) { f.pins.Pair.Project = "6app" }, Refuse, ReasonPins},
+		{"pins without a claim digest", func(f *fx, _ *[]byte) { f.pins.ClaimDigest = "" }, Refuse, ReasonPins},
 		{"run schema is not the hop run", func(f *fx, _ *[]byte) {
 			mut(&f.a, func(top, _ map[string]any) { top["schema"] = "prufyx.io/kind-val-results/v2" })
 		}, Refuse, ReasonBadRun},
