@@ -15,7 +15,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 <!-- release-notes:begin -->
 
-Changes from `v0.1.0-beta.1` (6703b7bf4ae5) to `v0.1.0-beta.2` (3e53077cc314), computed by `prufyx-maintainer release-notes` from the data files of the two trees. No figure or list below is typed by hand.
+Changes from `v0.1.0-beta.1` (6703b7bf4ae5) to `v0.1.0-beta.2` (a283409d2831), computed by `prufyx-maintainer release-notes` from the data files of the two trees. No figure or list below is typed by hand.
 
 #### Summary
 
