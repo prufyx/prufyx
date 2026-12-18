@@ -132,7 +132,7 @@ func TestWording(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "Upgrade test on a kind cluster (not production fidelity): demo-app chart 1.0.0 -> 1.1.0, reached readiness on kind under the stated values; probes met: " +
-		"deploy-available-from, deploy-available-to, service-readable, seed-writable, seed-after-created"
+		"deploy-available-from, deploy-available-to, service-readable, seed-writable, seed-after-readable, seed-after-created"
 	got, err := Wording(r, "1.0.0", "1.1.0")
 	if err != nil || got != want {
 		t.Fatalf("got %q, %v", got, err)

@@ -63,7 +63,7 @@ func TestVerifyTable(t *testing.T) {
 			*r = resign(t, *r, func(x *Record) { x.Writer = runnerOne })
 		}, Refuse, ReasonInvalidRecord},
 		{"same file twice", func(f *fx, _ *[]byte) { f.b.Bytes = f.a.Bytes }, Refuse, ReasonNotIndependent},
-		{"same cluster twice", func(f *fx, _ *[]byte) { mut(&f.b, func(top, _ map[string]any) { top["clusterUID"] = "uid-one" }) }, Refuse, ReasonNotIndependent},
+		{"same cluster twice", func(f *fx, _ *[]byte) { mut(&f.b, func(top, _ map[string]any) { top["clusterUID"] = uidOne }) }, Refuse, ReasonNotIndependent},
 		{"upgrade skipped, one run", skipOnA, Hold, HoldUpgradeSkipped},
 		{"upgrade skipped, both runs", func(f *fx, _ *[]byte) { both(f, skipUpgrade) }, Hold, HoldUpgradeSkipped},
 		{"HOP_READY word and skipped upgrade", func(f *fx, _ *[]byte) {
@@ -176,6 +176,42 @@ func TestVerifyTable(t *testing.T) {
 			}
 			if v.Outcome == Hold && strings.Contains(string(v.Reason), "blocker") {
 				t.Fatal("a hold names a blocker")
+			}
+		})
+	}
+}
+
+// One run alone is a HOLD, never an admit and never a record.
+func TestSingleRun(t *testing.T) {
+	cases := []struct {
+		name string
+		mod  func(f *fx) []byte
+		out  Outcome
+		why  Reason
+	}{
+		{"one ready run", func(f *fx) []byte { return nil }, Hold, HoldSecondRunMissing},
+		{"one run with a skipped upgrade", func(f *fx) []byte { mut(&f.a, skipUpgrade); return nil }, Hold, HoldUpgradeSkipped},
+		{"one run as the real skipped one: from probe unmet, upgrade skipped", func(f *fx) []byte {
+			mut(&f.a, func(top, h map[string]any) { skipUpgrade(top, h); outcome(h, 0, "unmet") })
+			return nil
+		}, Hold, HoldUpgradeSkipped},
+		{"one run with a from-state probe unmet", func(f *fx) []byte { mut(&f.a, func(_, h map[string]any) { outcome(h, 0, "unmet") }); return nil }, Hold, HoldFromProbe},
+		{"one run and a record", func(f *fx) []byte { return f.record() }, Refuse, ReasonNotIndependent},
+		{"one run of the writer", func(f *fx) []byte { f.a.Runner = writerOne; return nil }, Refuse, ReasonNotIndependent},
+		{"one run with another probe list", func(f *fx) []byte {
+			mut(&f.a, func(_, h map[string]any) { h["probes"] = probesOf(h)[:5] })
+			return nil
+		}, Refuse, ReasonProbeList},
+		{"one run of other inputs", func(f *fx) []byte { mut(&f.a, func(_, h map[string]any) { h["valuesDigest"] = "sha256:" + hex64("d") }); return nil }, Refuse, ReasonRunPins},
+		{"no run at all", func(f *fx) []byte { f.a = Run{}; return nil }, Refuse, ReasonBadRun},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFx()
+			rec := c.mod(f)
+			v := Verify(rec, f.a, Run{}, f.pins)
+			if v.Outcome != c.out || v.Reason != c.why || v.Admitted() {
+				t.Fatalf("got %s %s; want %s %s", v.Outcome, v.Reason, c.out, c.why)
 			}
 		})
 	}

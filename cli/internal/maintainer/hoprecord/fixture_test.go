@@ -15,8 +15,9 @@ const (
 	runnerOne = "runner-one"
 	runnerTwo = "runner-two"
 	writerOne = "writer-one"
-	imgFrom   = "registry.example.test/demo@sha256:1111111111111111111111111111111111111111111111111111111111111111"
-	imgTo     = "registry.example.test/demo@sha256:2222222222222222222222222222222222222222222222222222222222222222"
+	uidOne    = "3b7e91a4-2c58-4d0f-8a16-e4f5d27b9c03"
+	imgFrom   = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	imgTo     = "sha256:2222222222222222222222222222222222222222222222222222222222222222"
 )
 
 func hex64(c string) string { return strings.Repeat(c, 64) }
@@ -43,19 +44,20 @@ func newFx() *fx {
 		ChartSHA256From: hex64("b"), ChartSHA256To: hex64("c"), DependencySetSHA256: hex64("d"),
 		NodeImageDigest: "sha256:" + hex64("e"), ValuesSHA256: hex64("f"), SeedSHA256: hex64("1"), ProbeListSHA256: hex64("2"),
 		Probes: []Probe{
-			{ID: "deploy-available-from", Kind: "condition", When: "from", ObjectRef: "hop/apps/v1/Deployment/demo", DefinitionSHA256: hex64("3")},
-			{ID: "deploy-available-to", Kind: "condition", When: "after", ObjectRef: "hop/apps/v1/Deployment/demo", DefinitionSHA256: hex64("4")},
-			{ID: "service-readable", Kind: "readable", When: "after", ObjectRef: "hop/v1/Service/demo", DefinitionSHA256: hex64("5")},
-			{ID: "seed-writable", Kind: "writable", When: "from", ObjectRef: "hop/v1/ConfigMap/hop-seed", DefinitionSHA256: hex64("6")},
-			{ID: "seed-after-created", Kind: "create-after", When: "after", ObjectRef: "hop/v1/ConfigMap/hop-seed-after", DefinitionSHA256: hex64("7")},
+			{ID: "deploy-available-from", Kind: "condition", When: "from", ObjectRef: "apps/v1 Deployment demo", DefinitionSHA256: hex64("3")},
+			{ID: "deploy-available-to", Kind: "condition", When: "after", ObjectRef: "apps/v1 Deployment demo", DefinitionSHA256: hex64("4")},
+			{ID: "service-readable", Kind: "readable", When: "after", ObjectRef: "v1 Service demo", DefinitionSHA256: hex64("5")},
+			{ID: "seed-writable", Kind: "writable", When: "from", ObjectRef: "v1 ConfigMap hop-seed", DefinitionSHA256: hex64("6")},
+			{ID: "seed-after-readable", Kind: "readable", When: "after", ObjectRef: "v1 ConfigMap hop-seed-after", DefinitionSHA256: hex64("7")},
+			{ID: "seed-after-created", Kind: "create-after", When: "after", ObjectRef: "v1 ConfigMap hop-seed-after", DefinitionSHA256: hex64("8")},
 		},
 		Tooling: Tooling{KindVersion: "v0.30.0", KindSHA256: hex64("8"), HelmVersion: "v3.18.0", HelmSHA256: hex64("9"),
 			KubectlVersion: "v1.32.0", KubectlSHA256: hex64("0"), ClusterConfigSHA256: hex64("a"), HarnessSHA256: hex64("b")},
 		Writer: writerOne,
 	}
 	f := &fx{pins: p}
-	f.a = Run{Runner: runnerOne, Bytes: enc(runMap(p, "uid-one", "2026-12-18T10:00:00Z"))}
-	f.b = Run{Runner: runnerTwo, Bytes: enc(runMap(p, "uid-two", "2026-12-18T10:05:00Z"))}
+	f.a = Run{Runner: runnerOne, Bytes: enc(runMap(p, uidOne, "2026-12-18T10:00:00Z"))}
+	f.b = Run{Runner: runnerTwo, Bytes: enc(runMap(p, "9c1f0e52-7d4b-4a86-b3e1-5a2d8f60c417","2026-12-18T10:05:00Z"))}
 	return f
 }
 
@@ -71,7 +73,9 @@ func runMap(p Pins, uid, takenAt string) map[string]any {
 	return map[string]any{
 		"schema": RunSchema, "line": "1.32", "image": "kindest/node:v1.32.11@" + p.NodeImageDigest, "serverVersion": "v1.32.11",
 		"helmVersion": p.Tooling.HelmVersion, "takenAt": takenAt, "clusterConfigDigest": "sha256:" + p.Tooling.ClusterConfigSHA256,
-		"clusterUID": uid, "runDigest": "sha256:" + hex64("e"), "nodes": []any{},
+		"clusterUID": uid, "runDigest": "sha256:" + hex64("e"),
+		"observedImageDigests": []any{"kindest/node@" + p.NodeImageDigest}, "architecture": "arm64", "containerRuntimeVersion": "containerd://2.3.4",
+		"nodes": []any{map[string]any{"name": "control-plane-0", "roles": []any{"control-plane"}}},
 		"hops": []any{map[string]any{
 			"id": p.ClaimID, "claimDigest": "sha256:" + hex64("c"), "project": p.Pair.Project, "profile": p.Pair.Profile,
 			"release": p.Pair.Release, "namespace": p.Pair.Namespace, "valuesDigest": "sha256:" + p.ValuesSHA256,
@@ -85,7 +89,9 @@ func runMap(p Pins, uid, takenAt string) map[string]any {
 				"from": []any{map[string]any{"image": "registry.example.test/demo:2.0.0", "imageID": imgFrom}},
 				"to":   []any{map[string]any{"image": "registry.example.test/demo:2.1.0", "imageID": imgTo}},
 			},
-			"observationDigest": "sha256:" + hex64("9"),
+			"observationDigest": "sha256:" + hex64("9"), "timeoutSeconds": 600,
+			"seedObjects": []any{map[string]any{"api": "v1 ConfigMap", "name": "hop-seed", "outcome": "created"}},
+			"rejections":  []any{}, "unready": []any{}, "crds": map[string]any{"from": []any{}, "to": []any{}, "removed": []any{}, "leftover": []any{}},
 		}},
 	}
 }
