@@ -98,6 +98,8 @@ func cmdOnboardingSign(args []string, env approvalEnv, layout Layout, stdout io.
 	f.StringVar(&admission.export, "admission-export", "", "opaque retained plan/manifest/draft SHA256 bindings")
 	f.StringVar(&admission.source, "admission-source", "", "pre-key upstream checks: github")
 	f.IntVar(&admission.readyFD, "admission-ready-fd", -1, "dedicated supervisor write-only readiness pipe descriptor (not stdout or key stdin)")
+	var schema string
+	f.StringVar(&schema, "schema", "", "the approval schema to write: empty is the batch schema; content-v1 is the content-bound owner approval")
 	if err := parseApprovalFlags(f, args); err != nil {
 		return 2, err
 	}
@@ -105,6 +107,9 @@ func cmdOnboardingSign(args []string, env approvalEnv, layout Layout, stdout io.
 	var err error
 	provided := map[string]bool{}
 	f.Visit(func(v *flag.Flag) { provided[v.Name] = true })
+	if provided["schema"] {
+		return cmdContentSignFlags(schema, provided, contentSignArgs{draftPath: draftPath, baseDir: baseDir, headDir: headDir, keysPath: keysPath, keysDigest: keysDigest, identity: identity, output: output, summaryOut: summaryOut, validFor: validFor, validForSet: provided["valid-for"], k: k}, env, layout, stdout, env.supervised != nil)
+	}
 	if env.supervised == nil {
 		for _, name := range []string{"admission-executable-sha256", "admission-draft-sha256", "admission-keys-sha256", "admission-export-sha256", "admission-daily-sha256"} {
 			if provided[name] {
