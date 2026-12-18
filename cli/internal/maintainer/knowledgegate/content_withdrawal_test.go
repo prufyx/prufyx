@@ -65,11 +65,10 @@ func TestContentPauseWorkflowShape(t *testing.T) {
 		t.Fatalf("the pass-through line appears %d times, want once", n)
 	}
 	at := strings.Index(text, line)
-	// The line is not inside an if block: the text before it on the same step
-	// has as many "fi" lines as "if [" lines opened after the run: start.
-	step := text[strings.LastIndex(text[:at], "id: verify"):at]
-	if strings.Count(step, "\n          if ") != strings.Count(step, "\n          fi\n") {
-		t.Fatal("the pause pass-through sits inside a condition")
+	// The line sits at the top level of the run script (one indent, never inside
+	// an if block, whose body is indented further).
+	if !strings.Contains(text, "\n          "+line+"\n") {
+		t.Fatal("the pause pass-through is not a top-level statement of the script")
 	}
 	if run := strings.Index(text, `"${RUNNER_TEMP}/prufyx-maintainer" "${args[@]}"`); run < at {
 		t.Fatal("the pause pass-through comes after the gate invocation")
