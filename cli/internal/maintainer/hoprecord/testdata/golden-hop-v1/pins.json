@@ -10,6 +10,7 @@
     "namespace": "hop"
   },
   "ClaimsSHA256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "ClaimDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
   "ClaimID": "demo.hop.1.0.0-to-1.1.0.chart-defaults",
   "ChartSHA256From": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
   "ChartSHA256To": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
