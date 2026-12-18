@@ -71,7 +71,7 @@ const (
 var (
 	contentFileRE    = regexp.MustCompile(`^cb-([0-9a-f]{64})\.json$`)
 	contentRevokedRE = regexp.MustCompile(`^[0-9a-f]{64}\.revoked$`)
-	contentKeyRE  = regexp.MustCompile(`^(row|reserved|addition):[a-z0-9][a-z0-9.-]{0,252}$`)
+	contentKeyRE     = regexp.MustCompile(`^(row|reserved|addition):[a-z0-9][a-z0-9.-]{0,252}$`)
 	// contentBaseSHARE is the form of the base commit a run reports.
 	contentBaseSHARE = regexp.MustCompile(`^[0-9a-f]{40}$`)
 )
