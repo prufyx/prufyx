@@ -1,2 +1,2 @@
-ref=0a58fd2c5741d82cb9cd0c84deadad9eb627370f
-version=v0.1.0-beta.0
+ref=6703b7bf4ae53d16a608bf737a1b55c2d5eaf76a
+version=v0.1.0-beta.1
