@@ -56,6 +56,9 @@ func (r Report) Markdown() []byte {
 		b.WriteString(totalsRow("community catalog (not in the fleet; no CNCF status asserted)", *r.CommunityCatalog))
 	}
 	b.WriteString("\nA: attested. B: bounded. S: exact-pair rule only (shown, not counted in VC). G: nothing. VC is (A+B)/pairs.\n\n")
+	if k8s := servedAPICount(r); k8s > 0 {
+		fmt.Fprintf(&b, "Of the A and B cells above, %d are Kubernetes served-API upgrades; the sentence below names them apart and leaves them out of its decided figure.\n\n", k8s)
+	}
 	fmt.Fprintf(&b, "%s\n\n", decidedSentence(r))
 
 	b.WriteString("## By family\n\n")
