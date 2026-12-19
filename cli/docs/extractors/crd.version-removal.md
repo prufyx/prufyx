@@ -374,9 +374,10 @@ Through the offline factory mirror (or a fixture tree), never the network.
   other incomplete shape stay refused with the reason of the v1-only reader:
   among them a `spec.versions` key that holds no non-empty list, a
   `spec.version` that is absent, null, empty, a number, a boolean, a list or
-  not a valid version name, a `versions` key anywhere but under `spec`, and
-  the form in a file read under the markers-outside-the-schema rule. Schema,
-  conversion and `preserveUnknownFields` are not read or normalised. The
+  not a valid version name, a `versions` key at the document root, under
+  `metadata` or under `spec.names`, and the form in a file read under the
+  markers-outside-the-schema rule. Schema, conversion and
+  `preserveUnknownFields` are not read or normalised. The
   `v1beta2` version of the API group and v1beta1 definitions anywhere else
   (the full-tree scan, fragments) keep their earlier handling.
 - **A v1beta1 definition beside the v1 definition of the same name** (2.18.0).
@@ -400,11 +401,11 @@ Through the offline factory mirror (or a fixture tree), never the network.
   it is complete, and refuses its file when it is not; the `spec.version`-only
   form of another project's group and kind is not a source either: the listing
   treats it as an incomplete shape, so its file refuses over that document
-  with the reason the reader gave it before 2.22.0, unless a v1 definition of
-  its name, group and kind kept as this project's own is listed. Two v1beta1
-  definitions of one name with no v1 definition of it, and a v1beta1
-  definition beside a v1 definition of the same name and another kind, stop
-  the release as before.
+  with the reason the reader gave it before 2.22.0. No v1 definition listed
+  beside it is kept as this project's own: of that group and kind a v1
+  definition is foreign too. Two v1beta1 definitions of one name with no v1
+  definition of it, and a v1beta1 definition beside a v1 definition of the
+  same name and another kind, stop the release as before.
 - **Inert Helm helpers.** A `.tpl` under a chart's `templates/` may be
   recorded as `no-definition` under `static-helper-empty-v1`. The reader
   parses every helper definition and root, without rendering or evaluating
@@ -1168,14 +1169,17 @@ stored version, the API server's default, cited at the line of its
 `spec.version` key and marked `impliedFlags`. The five scan readers, the form
 of another project's group and kind and every incomplete shape keep their
 outcomes. A target that holds no v1beta1 document without a `spec.versions`
-key has the same output, except the extractor version and the code digest. On
-the real kuberhealthy tags the three pairs 2.3.0 -> 2.4.0, 2.4.0 -> 2.5.0 and
-2.5.0 -> 2.6.0 are derived from the spec.version-only form, and only 2.4.0 ->
-2.5.0 attests: the other two stay not attested for files outside the listed
-paths (two deploy/ manifests the strict reader cannot decode at v2.3.0 and
-v2.3.1; deploy/kuberhealthy-prometheus-operator.yaml, a carried copy of the
-form at v2.5.0 and a complete v1 copy at v2.6.0), which the existing rule for
-unlisted losses names.
+key has the same output, except the extractor version and the code digest. The
+withheld reason of a listed v1beta1 document without a `spec.versions` key now
+names its cause, where version 2.21.0 wrote "it has no spec.versions list"; on
+kuberhealthy 0 such records were measured, and the other targets are not
+measured. On the real kuberhealthy tags the three pairs 2.3.0 -> 2.4.0, 2.4.0
+-> 2.5.0 and 2.5.0 -> 2.6.0 are derived from the spec.version-only form, and
+only 2.4.0 -> 2.5.0 attests: the other two stay not attested for files outside
+the listed paths (two deploy/ manifests the strict reader cannot decode at
+v2.3.0 and v2.3.1; deploy/kuberhealthy-prometheus-operator.yaml, a carried copy
+of the form at v2.5.0 and a complete v1 copy at v2.6.0), which the existing
+rule for unlisted losses names.
 
 Implemented: the reading, with its tests (the shape refusals, the line
 citation, the marker invariants of the oracle, the refusal of the foreign

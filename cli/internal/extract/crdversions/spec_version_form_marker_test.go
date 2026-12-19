@@ -313,12 +313,16 @@ func TestImpliedFlagsOracleInvariants(t *testing.T) {
 		t.Fatalf("a marker dropped: %v, want %q", got, unmarked)
 	}
 	misshapen := "SOURCE " + name + " at 1.0.0: implied flags on a version that is not the spec.version-only form"
+	// The last row empties the name and the storage version together: an
+	// empty name equals an empty storage version, so the equality alone
+	// would let the record through. The reader writes no empty name.
 	for why, mutate := range map[string]func(c *CRD){
 		"served":          func(c *CRD) { c.Versions[0].Served = false },
 		"storage":         func(c *CRD) { c.Versions[0].Storage = false },
 		"storage version": func(c *CRD) { c.StorageVersion = "v2" },
 		"entry line":      func(c *CRD) { c.Versions[0].EndLine++ },
 		"versions line":   func(c *CRD) { c.VersionsLine++ },
+		"empty name":      func(c *CRD) { c.Versions[0].Name = ""; c.StorageVersion = "" },
 	} {
 		c := apart()
 		mutate(&c)

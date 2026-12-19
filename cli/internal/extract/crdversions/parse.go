@@ -433,10 +433,11 @@ func readIdentity(obj map[string]any) (definitionIdentity, string) {
 // the line of its spec.version key node, the marker on the version (the
 // definition, ""). Any other such document is not read (the zero definition
 // and the reason the listing decides over): the file is read under the
-// metadata-only template rule; a versions key sits anywhere but under spec;
-// spec.version is absent or not one valid version name; its member is not
-// representable. A document whose identity cannot be read keeps the reason
-// the listing had before the form was read.
+// metadata-only template rule; a versions key sits at the document root,
+// under metadata or under spec.names; spec.version is absent or not one
+// valid version name; its member is not representable. A document whose
+// identity cannot be read keeps the reason the listing had before the form
+// was read.
 func specVersionForm(path string, doc int, obj map[string]any, root *yaml.Node, templateRead string) (CRD, string) {
 	if templateRead != "" {
 		return CRD{}, "the spec.version-only form is not read from a file read under the metadata-only template rule"
