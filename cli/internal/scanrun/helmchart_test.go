@@ -78,7 +78,7 @@ func TestChartDeclarationRefusals(t *testing.T) {
 		"unknown chart":          {[]string{"--chart", "keda=kedax"}, `no current reviewed chart source ties "keda" to chart "kedax"; charts with one: keda`},
 		"project without charts": {[]string{"--chart", "argo=argo-cd", "--to", "argo=2.0.0"}, "unknown component"},
 		"no chart in table":      {[]string{"--chart", "etcd=etcd", "--to", "etcd=3.6.0"}, `and "etcd" has none`},
-		"expired row":            {[]string{"--chart", "keda=keda", "--now", "2027-02-01T00:00:00Z"}, "withdrawn or expired"},
+		"expired row":            {[]string{"--chart", "keda=keda", "--now", "2027-04-01T00:00:00Z"}, "withdrawn or expired"},
 		"wrong source":           {[]string{"--chart", "keda=keda@https://example.com/charts"}, "is not a reviewed source"},
 		"no target":              {[]string{"--chart", "metallb=metallb"}, "has no target chart version"},
 		"values without chart":   {[]string{"--helm-values", filepath.Join(dir, "ok.yaml")}, "need exactly one chart declaration"},
@@ -97,7 +97,7 @@ func TestChartDeclarationRefusals(t *testing.T) {
 		"set through a value":    {[]string{"--chart", "keda=keda", "--helm-values", filepath.Join(dir, "ok.yaml"), "--helm-set", "a.b=2"}, "--helm-set assignment 1: its key passes through a value that is not a mapping"},
 	} {
 		args := append(append([]string{}, base...), tc.args...)
-		if tc.args[len(tc.args)-1] == "2027-02-01T00:00:00Z" {
+		if tc.args[len(tc.args)-1] == "2027-04-01T00:00:00Z" {
 			args = append([]string{filepath.Join(dir, "manifest.yaml"), "--from", "keda=2.15.0", "--to", "keda=2.16.0"}, tc.args...)
 		}
 		_, err := scan(t, knowledge, args...)
