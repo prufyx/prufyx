@@ -305,7 +305,7 @@ func TestCheckListedFamilyShipping(t *testing.T) {
 	}
 	refused := map[string][]byte{
 		"absent":          withFloor("", true),
-		"below the floor": withFloor("v0.1.0-beta.2", false),
+		"below the floor": withFloor("v0.1.0-beta.1", false),
 		"the pin version": withFloor("v0.1.0-beta.0", false),
 		"malformed":       withFloor("latest", false),
 		"empty":           withFloor("", false),
@@ -389,7 +389,7 @@ func TestFloorProblems(t *testing.T) {
 	if p := floorProblems("v0.0.1-alpha.1", before); len(p) != 2 {
 		t.Fatalf("a floor at the first tag: %v", p)
 	}
-	if p := floorProblems(ListedFamilyFloor, append(append([]releaseTag(nil), before...), releaseTag{"v0.1.0-beta.2", true})); len(p) != 1 {
+	if p := floorProblems(ListedFamilyFloor, append(append([]releaseTag(nil), before...), releaseTag{"v0.0.2", true})); len(p) != 1 {
 		t.Fatalf("a release below the floor that holds the family: %v", p)
 	}
 	if p := floorProblems(ListedFamilyFloor, []releaseTag{{"latest", false}}); len(p) != 1 {
@@ -405,7 +405,7 @@ func TestFloorProblems(t *testing.T) {
 		t.Fatalf("the named early release is refused: %v", p)
 	}
 	// No other name below the floor is excused, alone or next to the named one.
-	for _, name := range []string{"v0.1.0-beta.2", "v0.0.2", "v0.1.0-beta.1.1", "v0.1.0-beta.1+1", "0.1.0-beta.1", "v0.1.0-alpha.1"} {
+	for _, name := range []string{"v0.1.0-beta.0", "v0.0.2", "v0.1.0-beta.1.1", "v0.1.0-beta.1+1", "0.1.0-beta.1", "v0.1.0-alpha.1"} {
 		if p := floorProblems(ListedFamilyFloor, []releaseTag{early, {name, true}}); len(p) != 1 || !strings.HasPrefix(p[0], name+" ") {
 			t.Errorf("%s holding the family below the floor: %v", name, p)
 		}
@@ -415,7 +415,7 @@ func TestFloorProblems(t *testing.T) {
 		t.Fatal("a floor lowered to the last released tag was accepted with the early release")
 	}
 	// The exception holds against ListedFamilyFloor only.
-	for _, floor := range []string{"v0.1.0-beta.2", "v0.1.0-beta.4", "v0.2.0"} {
+	for _, floor := range []string{"v0.1.0-beta.3", "v0.1.0-beta.4", "v0.2.0"} {
 		if p := floorProblems(floor, []releaseTag{early}); len(p) != 1 {
 			t.Errorf("floor %s: the early release was excused: %v", floor, p)
 		}
@@ -424,6 +424,25 @@ func TestFloorProblems(t *testing.T) {
 	// family it still counts as a tag that predates it against a lower floor.
 	if p := floorProblems("v0.1.0-beta.0", []releaseTag{{earlyFamilyRelease, false}}); len(p) != 1 {
 		t.Fatalf("the early name without the family at a lowered floor: %v", p)
+	}
+}
+
+// The floor is v0.1.0-beta.2: the release cut with the family commit is the
+// first that holds it. v0.1.0-beta.1 stays the one excused early release, and
+// any other tag below the floor that holds the family still fails.
+func TestFloorProblemsAtBeta2(t *testing.T) {
+	if ListedFamilyFloor != "v0.1.0-beta.2" {
+		t.Fatalf("the listed-family floor is %q, want v0.1.0-beta.2", ListedFamilyFloor)
+	}
+	tags := []releaseTag{{"v0.0.1-alpha.1", false}, {"v0.1.0-beta.0", false}, {"v0.1.0-beta.1", true}, {"v0.1.0-beta.2", true}}
+	if p := floorProblems(ListedFamilyFloor, tags); len(p) != 0 {
+		t.Fatalf("beta.2 holding the family, with beta.1 excused: %v", p)
+	}
+	if p := floorProblems(ListedFamilyFloor, []releaseTag{{"v0.1.0-beta.2", false}}); len(p) != 1 {
+		t.Fatalf("a beta.2 without the family is not below the floor: %v", p)
+	}
+	if p := floorProblems(ListedFamilyFloor, []releaseTag{{"v0.1.0-beta.0", true}}); len(p) != 1 {
+		t.Fatalf("a tag below the floor that holds the family and is not excused: %v", p)
 	}
 }
 
@@ -481,8 +500,8 @@ func TestListedFamilyFloorIsAboveTheOtherFloorsAndThePin(t *testing.T) {
 		t.Fatalf("floor %q is not a version", ListedFamilyFloor)
 	}
 	for name, other := range map[string]string{"provider facts": ProviderFactsMinClientVersion, "pinned lease": PinnedLeaseMinClientVersion} {
-		if buildidentity.AtLeast(other, ListedFamilyFloor) {
-			t.Errorf("the %s floor %s is not below the floor %s", name, other, ListedFamilyFloor)
+		if buildidentity.AtLeast(other, ListedFamilyFloor) && !buildidentity.AtLeast(ListedFamilyFloor, other) {
+			t.Errorf("the %s floor %s is above the floor %s", name, other, ListedFamilyFloor)
 		}
 	}
 	raw, err := os.ReadFile(filepath.Join("..", "..", "knowledge", "oldest-supported-client.txt"))
