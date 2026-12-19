@@ -442,7 +442,7 @@ func specVersionForm(path string, doc int, obj map[string]any, root *yaml.Node, 
 		}
 	}
 	single, has := mapping(obj, "spec")["version"]
-	name, isName := single.(string)
+	name, _ := single.(string)
 	kind := ""
 	switch single.(type) {
 	case json.Number:

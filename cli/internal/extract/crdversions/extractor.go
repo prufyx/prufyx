@@ -681,12 +681,12 @@ func readDefinitions(r extract.PinnedReader, repo extract.RepoRef, commit string
 		// it had before the form was read, so the file is refused over it
 		// unless a v1 definition of its name is listed; none is counted.
 		leftOut, kept := lf.legacy, lf.crds[:0:0]
-		for i, c := range lf.crds {
+		for n, c := range lf.crds {
 			if !c.specVersionForm() || !at.foreign(c.Group, c.Kind) {
 				kept = append(kept, c)
 				continue
 			}
-			others := c.Document - 1 - i
+			others := c.Document - 1 - n
 			for _, d := range leftOut {
 				if d.document < c.Document {
 					others--
@@ -696,7 +696,7 @@ func readDefinitions(r extract.PinnedReader, repo extract.RepoRef, commit string
 			lf.rec.CRDs--
 		}
 		lf.crds = kept
-		sort.SliceStable(lf.legacy, func(i, j int) bool { return lf.legacy[i].document < lf.legacy[j].document })
+		sort.SliceStable(lf.legacy, func(a, b int) bool { return lf.legacy[a].document < lf.legacy[b].document })
 		if err != nil && other == nil {
 			// A template of the admitted spec-include shape (specinclude.go);
 			// any refusal leaves the failure above.
