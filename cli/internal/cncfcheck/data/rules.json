@@ -51801,11 +51801,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.19.0",
@@ -51877,11 +51877,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.20.0",
@@ -51956,11 +51956,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.21.0",
@@ -52035,11 +52035,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.22.0",
@@ -52115,11 +52115,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.23.0",
@@ -52196,11 +52196,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.24.0",
@@ -52277,11 +52277,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.25.0",
@@ -52358,11 +52358,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.26.0",
