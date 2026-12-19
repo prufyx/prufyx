@@ -365,7 +365,7 @@ Generated on 2026-12-15 by `scripts/readme-coverage.sh` (do not edit this block 
 
 Version-coverage by form, over the last five minor upgrades of each of the 258 CNCF-catalog projects of the snapshot (1216 upgrades between consecutive release lines). Each upgrade is counted once, under its strongest form, in this order: A/B decided, then k8s served-API, then S, then L, then G. Only A/B is called decided: a valid rule or attestation covers every version of both release lines. k8s served-API is an answer from the Kubernetes served-API family alone. S is a rule for one exact version pair only. L is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. G is a gap, with its reason. There is no total over the forms.
 
-Decided (A or B): 82 of 1216 upgrades. Of those upgrades, 1101 belong to 229 projects whose release list is known but that have no decided upgrade. 5 further upgrades are Kubernetes served-API checks, counted separately.
+Decided (A or B): 82 of 1216 upgrades. Of all upgrades, 1101 belong to 229 projects whose release list is known but that have no A/B decided upgrade. 5 of the 1216 upgrades are Kubernetes served-API checks, counted separately.
 
 Projects with an answer of any form (A/B, k8s served-API, S or L): 51 of 258 in the fleet; 10 of 18 in the community group, which is marked in the table and outside the release-line fleet.
 
