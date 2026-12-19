@@ -49584,6 +49584,166 @@
     },
     {
       "component": "pkg:github/ricoberger/vault-secrets-operator",
+      "line": "1.24",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.23.0",
+            "commit": "627e1f4f499be47561d87ec9e8ba92d19172f0a6"
+          },
+          {
+            "version": "1.23.1",
+            "commit": "11f6c554667fadad4373b5fc7374f72180172cfd"
+          },
+          {
+            "version": "1.23.2",
+            "commit": "98bf4bef7ec2a4a5bd57ba6780d9a96d824bff49"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.24.0",
+            "commit": "ccbce21292ca26f7d2fafe1eba657dca6a6e8c38"
+          },
+          {
+            "version": "1.24.1",
+            "commit": "fe7a3a92d657bd3651a9dae6a45a0e6ab51127e6"
+          },
+          {
+            "version": "1.24.2",
+            "commit": "72adfcc4119656900a9e3157997240cda4cb843f"
+          },
+          {
+            "version": "1.24.3",
+            "commit": "7ecd8812331d9ce1c5fd196e7b9128a0a6a43618"
+          },
+          {
+            "version": "1.24.4",
+            "commit": "3efc8f70abdce459164f08c30a97c045aabca679"
+          },
+          {
+            "version": "1.24.5",
+            "commit": "8d9e74ffeb24b8ff378879ab1f7c63e2081c6fd1"
+          },
+          {
+            "version": "1.24.6",
+            "commit": "01ac9db042b7d9712708bf21991a5f1e6c039bcf"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.vault-secrets-operator",
+          "version": "2.21.0",
+          "codeDigest": "sha256:62e175990afa587be2b5ed4f2bc5698263ac2a9c7f9d2f18ce7974e94bed6bf7"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-03T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-1-23-0",
+            "url": "https://github.com/ricoberger/vault-secrets-operator/blob/627e1f4f499be47561d87ec9e8ba92d19172f0a6/charts/vault-secrets-operator/crds/crd-vaultsecret.yaml",
+            "revision": "627e1f4f499be47561d87ec9e8ba92d19172f0a6",
+            "contentDigest": "sha256:6ddeb3891a54bd186627f049215a96795c935ee7d6bfa50129c8970a977b033d",
+            "startLine": 1,
+            "endLine": 215
+          },
+          {
+            "id": "crds-1-24-0",
+            "url": "https://github.com/ricoberger/vault-secrets-operator/blob/ccbce21292ca26f7d2fafe1eba657dca6a6e8c38/charts/vault-secrets-operator/crds/crd-vaultsecret.yaml",
+            "revision": "ccbce21292ca26f7d2fafe1eba657dca6a6e8c38",
+            "contentDigest": "sha256:6ddeb3891a54bd186627f049215a96795c935ee7d6bfa50129c8970a977b033d",
+            "startLine": 1,
+            "endLine": 215
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/ricoberger/vault-secrets-operator",
+      "line": "1.25",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.24.0",
+            "commit": "ccbce21292ca26f7d2fafe1eba657dca6a6e8c38"
+          },
+          {
+            "version": "1.24.1",
+            "commit": "fe7a3a92d657bd3651a9dae6a45a0e6ab51127e6"
+          },
+          {
+            "version": "1.24.2",
+            "commit": "72adfcc4119656900a9e3157997240cda4cb843f"
+          },
+          {
+            "version": "1.24.3",
+            "commit": "7ecd8812331d9ce1c5fd196e7b9128a0a6a43618"
+          },
+          {
+            "version": "1.24.4",
+            "commit": "3efc8f70abdce459164f08c30a97c045aabca679"
+          },
+          {
+            "version": "1.24.5",
+            "commit": "8d9e74ffeb24b8ff378879ab1f7c63e2081c6fd1"
+          },
+          {
+            "version": "1.24.6",
+            "commit": "01ac9db042b7d9712708bf21991a5f1e6c039bcf"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.25.0",
+            "commit": "ad3c265612cd9d45caa7a5767055e4afc6e70625"
+          },
+          {
+            "version": "1.25.1",
+            "commit": "2e0d1aeae7e477ab9f671e68b46bc2bf8990d821"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.vault-secrets-operator",
+          "version": "2.21.0",
+          "codeDigest": "sha256:62e175990afa587be2b5ed4f2bc5698263ac2a9c7f9d2f18ce7974e94bed6bf7"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-03T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-1-24-0",
+            "url": "https://github.com/ricoberger/vault-secrets-operator/blob/ccbce21292ca26f7d2fafe1eba657dca6a6e8c38/charts/vault-secrets-operator/crds/crd-vaultsecret.yaml",
+            "revision": "ccbce21292ca26f7d2fafe1eba657dca6a6e8c38",
+            "contentDigest": "sha256:6ddeb3891a54bd186627f049215a96795c935ee7d6bfa50129c8970a977b033d",
+            "startLine": 1,
+            "endLine": 215
+          },
+          {
+            "id": "crds-1-25-0",
+            "url": "https://github.com/ricoberger/vault-secrets-operator/blob/ad3c265612cd9d45caa7a5767055e4afc6e70625/charts/vault-secrets-operator/crds/ricoberger.de_vaultsecrets.yaml",
+            "revision": "ad3c265612cd9d45caa7a5767055e4afc6e70625",
+            "contentDigest": "sha256:69f859bc3816cc5df1bd66e4cc331f3798dfcd4fe074498516d70f2cf4889801",
+            "startLine": 1,
+            "endLine": 220
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/ricoberger/vault-secrets-operator",
       "line": "1.26",
       "factFamily": "crd.custom_resource_versions",
       "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
@@ -49618,12 +49778,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.vault-secrets-operator",
-          "version": "2.15.0",
-          "codeDigest": "sha256:d00cc5fd9f24e12bbcdc9f27b0c45a8c752bab074d1d31839ff25906e48226f9"
+          "version": "2.21.0",
+          "codeDigest": "sha256:62e175990afa587be2b5ed4f2bc5698263ac2a9c7f9d2f18ce7974e94bed6bf7"
         },
-        "derivedAt": "2026-11-17T01:02:10Z",
-        "reviewedAt": "2026-11-17T01:02:10Z",
-        "validUntil": "2027-01-25T01:02:10Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-03T15:15:00Z",
         "sources": [
           {
             "id": "crds-1-25-0",
@@ -49688,12 +49848,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.vault-secrets-operator",
-          "version": "2.15.0",
-          "codeDigest": "sha256:d00cc5fd9f24e12bbcdc9f27b0c45a8c752bab074d1d31839ff25906e48226f9"
+          "version": "2.21.0",
+          "codeDigest": "sha256:62e175990afa587be2b5ed4f2bc5698263ac2a9c7f9d2f18ce7974e94bed6bf7"
         },
-        "derivedAt": "2026-11-17T01:02:10Z",
-        "reviewedAt": "2026-11-17T01:02:10Z",
-        "validUntil": "2027-01-25T01:02:10Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-03T15:15:00Z",
         "sources": [
           {
             "id": "crds-1-26-0",
@@ -49750,12 +49910,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.vault-secrets-operator",
-          "version": "2.15.0",
-          "codeDigest": "sha256:d00cc5fd9f24e12bbcdc9f27b0c45a8c752bab074d1d31839ff25906e48226f9"
+          "version": "2.21.0",
+          "codeDigest": "sha256:62e175990afa587be2b5ed4f2bc5698263ac2a9c7f9d2f18ce7974e94bed6bf7"
         },
-        "derivedAt": "2026-11-17T01:02:10Z",
-        "reviewedAt": "2026-11-17T01:02:10Z",
-        "validUntil": "2027-01-25T01:02:10Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-03T15:15:00Z",
         "sources": [
           {
             "id": "crds-1-27-0",
