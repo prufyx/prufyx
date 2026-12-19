@@ -36,7 +36,10 @@ func TestSourceDigestDefinitionMatchesTheDocs(t *testing.T) {
 	a.SourceDigest = cat
 	b := regRow(f[1], "o/"+f[1])
 	b.SourceDigest = reg
-	requirePass(t, botRowsCase{owner: true, headAuth: authFile(a, b)}.run(t))
+	// A project-registry batch carries no row of another token, so each token
+	// passes in a batch of its own.
+	requirePass(t, botRowsCase{owner: true, headAuth: authFile(a)}.run(t))
+	requirePass(t, botRowsCase{owner: true, headAuth: authFile(b)}.run(t))
 }
 
 func TestRowDigestOfTheWrongFormIsRefused(t *testing.T) {
@@ -65,12 +68,15 @@ func TestRegistryRuleReadsAHeadFileThatDoesNotParse(t *testing.T) {
 	}.mustFail(t, "the head authority file is not valid, so no project-registry row can be judged")
 }
 
-func TestRegistryRuleHeadFileTooLargeIsUnreadable(t *testing.T) {
+// An oversize head file never reaches the rule: the loader of the files refuses
+// it first, so the "unreadable" branch of the rule is a second guard.
+func TestRegistryRuleHeadFileTooLargeIsRefusedByTheLoader(t *testing.T) {
 	t.Parallel()
-	botRowsCase{
+	r := botRowsCase{
 		owner:    true,
 		headAuth: []byte(strings.Repeat(" ", MaxFileBytes+1)),
-	}.mustFail(t, "the head authority file is unreadable")
+	}.run(t)
+	requireFail(t, r, "exceeds")
 }
 
 // A token of another case or with a space is no project-registry token: the
@@ -81,6 +87,6 @@ func TestRegistryTokenOfAnotherFormIsNotTheToken(t *testing.T) {
 	for _, tok := range []string{"Project-Registry", " project-registry", "project-registry "} {
 		r := rowOf(f[0], "o/"+f[0])
 		r.Source = tok
-		botRowsCase{owner: true, headAuth: authFile(r)}.mustFail(t, f[0]+": the source is not a token")
+		requireFail(t, botRowsCase{owner: true, headAuth: authFile(r)}.run(t), f[0]+": the source is not a token")
 	}
 }
