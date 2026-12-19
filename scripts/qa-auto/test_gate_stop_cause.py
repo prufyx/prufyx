@@ -59,7 +59,7 @@ Path(sys.argv[sys.argv.index('--cases' if 'bp325' in sys.argv[0] else '--out') +
 import json, os, sys
 if 'coverage report' in ' '.join(sys.argv) and os.environ.get('REPORT_FAILS'):
     print('earlier noise line')
-    print(%r, file=sys.stderr)
+    print('\\x1b[31m' + %r, file=sys.stderr)
     sys.exit(1)
 if 'coverage report' in ' '.join(sys.argv):
     open(sys.argv[-1], 'w').write(json.dumps({'projects': []}))
@@ -77,13 +77,15 @@ if 'coverage report' in ' '.join(sys.argv):
         result = self.run_gate(True)
         self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         self.assertIn("coverage report failed in gate mode", result.stderr)
-        self.assertIn(CAUSE, result.stderr)
+        self.assertIn("cov| ?[31m" + CAUSE, result.stderr)   # the escape byte is replaced, each line is marked as report output
+        self.assertNotIn("\x1b", result.stderr)
         # the cause comes before the stop line, so the tail the gate prints ends with both
         self.assertLess(result.stderr.index(CAUSE), result.stderr.index("coverage report failed in gate mode"))
 
     def test_a_good_coverage_report_prints_no_report_output(self):
         result = self.run_gate(False)
         # the stubs are not a full companion set: only the absence of the report output is asserted here
+        self.assertIn("mode=", result.stderr)   # it got as far as the build step before the report
         self.assertNotIn("coverage report failed", result.stderr)
         self.assertNotIn("coverage report output", result.stderr)
 
