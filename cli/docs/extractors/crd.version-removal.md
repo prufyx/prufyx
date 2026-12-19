@@ -1,6 +1,6 @@
 # Extractor `crd.version-removal`
 
-Version 2.21.0. Derives `forbid_set_member` rules for custom-resource
+Version 2.22.0. Derives `forbid_set_member` rules for custom-resource
 versions that a project's release line no longer serves, from the
 CustomResourceDefinition manifests the project ships in its repository. It is
 deterministic, reads only upstream source pinned by full commit SHA, and
@@ -350,39 +350,61 @@ Through the offline factory mirror (or a fixture tree), never the network.
   group, kind, plural and scope, and for every entry of `spec.versions` the
   name, `served` and `storage` flags and the lines of the entry and of its two
   flags.
-- **A listed `apiextensions.k8s.io/v1beta1` CustomResourceDefinition, only when
-  it is complete**: it states `spec.versions` as a non-empty list, every entry
-  has boolean `served` and `storage` keys written in the file, and
-  `spec.version`, when given, is the name of the first entry. It is read like a
-  v1 definition (same bounds, same checks, same recorded lines) and its record
-  carries `sourceApiVersion: apiextensions.k8s.io/v1beta1`; a v1 record has no
-  such member. The `spec.version`-only form (served and stored only by API
-  default, no line to cite), a missing or non-boolean flag, a `spec.version`
-  that is not the first entry and any other incomplete shape stay refused with
-  the reason of the v1-only reader. Schema, conversion and
-  `preserveUnknownFields` are not read or normalised. The `v1beta2` version of
-  the API group and v1beta1 definitions anywhere else (the full-tree scan,
-  fragments) keep their earlier handling.
+- **A listed `apiextensions.k8s.io/v1beta1` CustomResourceDefinition, in one of
+  two forms.** A complete definition states `spec.versions` as a non-empty
+  list, every entry has boolean `served` and `storage` keys written in the file,
+  and `spec.version`, when given, is the name of the first entry. The
+  `spec.version`-only form (2.22.0) states its one version as `spec.version`
+  and no `spec.versions` key. Either is read like a v1 definition (same
+  bounds, same checks) and its record carries `sourceApiVersion:
+  apiextensions.k8s.io/v1beta1`; a v1 record has no such member. The form is
+  read by the three listings that read listed paths: the release's own listed
+  paths, the install channels and a remote repository source. The five scan
+  readers keep refusing it, as before. What the form implies is one version,
+  served and stored: that is what the API server makes of it, since
+  `SetDefaults_CustomResourceDefinitionSpec` (file
+  `pkg/apis/apiextensions/v1beta1/defaults.go` of kubernetes/apiextensions-apiserver,
+  tag `kubernetes-1.21.0`; cited, not vendored) copies `spec.version` into
+  `spec.versions` as the one entry and defaults its `served` and `storage` to
+  true. No line of the file states those flags, so the record cites the line
+  of the `spec.version` key as the line of the version and of both flags, and
+  the one version carries the marker `impliedFlags: true`; the member is
+  absent from every other record, v1 and complete v1beta1 alike. A missing or
+  non-boolean flag, a `spec.version` that is not the first entry and every
+  other incomplete shape stay refused with the reason of the v1-only reader:
+  among them a `spec.versions` key that holds no non-empty list, a
+  `spec.version` that is absent, null, empty, a number, a boolean, a list or
+  not a valid version name, a `versions` key anywhere but under `spec`, and
+  the form in a file read under the markers-outside-the-schema rule. Schema,
+  conversion and `preserveUnknownFields` are not read or normalised. The
+  `v1beta2` version of the API group and v1beta1 definitions anywhere else
+  (the full-tree scan, fragments) keep their earlier handling.
 - **A v1beta1 definition beside the v1 definition of the same name** (2.18.0).
   A listed `apiextensions.k8s.io/v1beta1` definition, complete or not, is left
   out when the same listing also holds a `v1` definition of the same name,
   group and kind, kept as this project's own. It is not read as a source and it
   does not stop the release; the v1 definition is the only source. The
   inventory records it under `legacy`: `path`, `document` and `name`;
-  `complete`, false for a form the narrow reader does not read; `served`, the
-  members a complete document states as served; and `sourcePath` and
-  `sourceDocument`, the v1 definition read instead. The file's record counts
-  its documents under `legacy`, and `crds` counts the definitions read as
-  sources. An install channel's inventory and the inventory of another
+  `complete`, false for a shape the narrow reader does not read (true for the
+  `spec.version`-only form since 2.22.0, except in a file read under the
+  markers-outside-the-schema rule); `served`, the members a complete document
+  states as served, and for that form its one implied member; and `sourcePath`
+  and `sourceDocument`, the v1 definition read instead. The file's record
+  counts its documents under `legacy`, and `crds` counts the definitions read
+  as sources. An install channel's inventory and the inventory of another
   repository carry the same member. Without a v1 definition of that name the
-  rules above stand: a complete v1beta1 definition is a source, and the
-  `spec.version`-only form and every other incomplete shape refuse the file
-  with the reason above, whatever their name, group or kind say. A v1beta1
-  definition whose group and kind the table gives to another project is left
-  out as any foreign definition is when it is complete, and refuses its file
-  when it is not. Two v1beta1 definitions of one name with no v1 definition of
-  it, and a v1beta1 definition beside a v1 definition of the same name and
-  another kind, stop the release as before.
+  rules above stand: a complete v1beta1 definition is a source in either form,
+  and every incomplete shape refuses the file with the reason above, whatever
+  their name, group or kind say. A v1beta1 definition whose group and kind the
+  table gives to another project is left out as any foreign definition is when
+  it is complete, and refuses its file when it is not; the `spec.version`-only
+  form of another project's group and kind is not a source either: the listing
+  treats it as an incomplete shape, so its file refuses over that document
+  with the reason the reader gave it before 2.22.0, unless a v1 definition of
+  its name, group and kind kept as this project's own is listed. Two v1beta1
+  definitions of one name with no v1 definition of it, and a v1beta1
+  definition beside a v1 definition of the same name and another kind, stop
+  the release as before.
 - **Inert Helm helpers.** A `.tpl` under a chart's `templates/` may be
   recorded as `no-definition` under `static-helper-empty-v1`. The reader
   parses every helper definition and root, without rendering or evaluating
@@ -849,7 +871,8 @@ For every pair, `manifest.json` records under `pairs[].proof`:
   `kind`, `plural`,
   `scope`, `path`, `document`, `startLine`, `versionsLine`, `storageVersion` and
   `versions`, each with `name`, `served`, `storage`, `startLine`, `endLine`,
-  `servedLine`, `storageLine`), `legacy` (each v1beta1 definition left out
+  `servedLine`, `storageLine`, and `impliedFlags` on the one version of the
+  `spec.version`-only form), `legacy` (each v1beta1 definition left out
   beside the v1 definition of the same name, as described above), and `scan` (`complete`, `problem`, `files` read
   and how many of them lie under a default-excluded directory
   (`defaultFiles`) or a reviewed exclusion (`excludedFiles`), the default
@@ -1045,6 +1068,12 @@ These field names are stable within major version 2.
   still serve a version a rule forbids (the rule then reports a removal that is
   not real there), and a version that only the v1beta1 document of the later
   release served has no rule. That is why such a pair is never attested.
+- Anything about a cluster where a v1beta1 definition is the source, in either
+  form. The claim is about the release's files. A cluster on 1.22 or later
+  rejects the document, and a client-side validation or a failed apply leaves
+  the earlier definition in place, serving what it served; no rule or
+  attestation speaks for that cluster, neither for the definition it keeps
+  nor for the versions it serves there.
 - Anything about storage versions (recorded only, and named in the next
   action), stored objects, conversion webhooks, schema or field changes inside
   a version, kustomize patches other than schema-only JSON 6902 patches, CRDs
@@ -1129,6 +1158,32 @@ version must come from a full run of that project's id with this build (which
 then carries the id's own digest), not from an edit of a record that carries
 the old shared digest. From then on, a change to one target only requires
 re-deriving the records of that target's id.
+
+## Changes from version 2.21.0
+
+Version 2.22.0 reads a listed `apiextensions.k8s.io/v1beta1`
+CustomResourceDefinition that states its one version as `spec.version` and no
+`spec.versions` key (above): the three listings read it as one served and
+stored version, the API server's default, cited at the line of its
+`spec.version` key and marked `impliedFlags`. The five scan readers, the form
+of another project's group and kind and every incomplete shape keep their
+outcomes. A target that holds no v1beta1 document without a `spec.versions`
+key has the same output, except the extractor version and the code digest. On
+the real kuberhealthy tags the three pairs 2.3.0 -> 2.4.0, 2.4.0 -> 2.5.0 and
+2.5.0 -> 2.6.0 are derived from the spec.version-only form, and only 2.4.0 ->
+2.5.0 attests: the other two stay not attested for files outside the listed
+paths (two deploy/ manifests the strict reader cannot decode at v2.3.0 and
+v2.3.1; deploy/kuberhealthy-prometheus-operator.yaml, a carried copy of the
+form at v2.5.0 and a complete v1 copy at v2.6.0), which the existing rule for
+unlisted losses names.
+
+Implemented: the reading, with its tests (the shape refusals, the line
+citation, the marker invariants of the oracle, the refusal of the foreign
+form) and the fixtures of the kuberhealthy tags under `testdata/`. Reference
+only: the measurement above, a read-only run on 2026-12-19 of this version
+against the tool of 2.21.0 over a tree of the public tags, where the tool of
+2.21.0 withheld the three pairs. It publishes no rule and no attestation, and
+it says nothing about a cluster (see What it never claims).
 
 ## Changes from version 2.19.0
 
