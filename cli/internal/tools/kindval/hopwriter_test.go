@@ -140,7 +140,7 @@ func TestHopWriterRefusals(t *testing.T) {
 		})},
 		{"values differ from the claim", "run-differs-from-claims", func(t *testing.T, p *hwPins, a, b *hwIn) { p.ValuesSHA256 = strings.Repeat("e", 64) }},
 		{"claim digest differs", "run-differs-from-claims", func(t *testing.T, p *hwPins, a, b *hwIn) { p.ClaimDigest = strings.Repeat("e", 64) }},
-		{"node image differs", "run-differs-from-claims", func(t *testing.T, p *hwPins, a, b *hwIn) { p.NodeImageDigest = testDigest("e") }},
+		{"node image differs", "run-differs-from-claims", func(t *testing.T, p *hwPins, a, b *hwIn) { p.NodeImageDigest = testDigest("f") }},
 		{"chart digest differs", "run-differs-from-claims", func(t *testing.T, p *hwPins, a, b *hwIn) { p.ChartSHA256To = strings.Repeat("e", 64) }},
 		{"chart version differs", "run-differs-from-claims", func(t *testing.T, p *hwPins, a, b *hwIn) { p.Pair.ChartTo = "1.2.0" }},
 		{"profile differs", "run-differs-from-claims", func(t *testing.T, p *hwPins, a, b *hwIn) { p.Pair.Profile = "other" }},
