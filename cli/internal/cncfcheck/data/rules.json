@@ -25310,11 +25310,11 @@
         "extractor": {
           "id": "changelog.listed.coredns",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-12T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
         "sources": [
           {
             "id": "changelog-1.5.0",
@@ -25408,11 +25408,11 @@
         "extractor": {
           "id": "changelog.listed.coredns",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-12T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
         "sources": [
           {
             "id": "changelog-1.7.0",
@@ -25490,11 +25490,11 @@
         "extractor": {
           "id": "changelog.listed.coredns",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-12T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
         "sources": [
           {
             "id": "changelog-1.8.0",
@@ -25608,11 +25608,11 @@
         "extractor": {
           "id": "changelog.listed.coredns",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-12T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
         "sources": [
           {
             "id": "changelog-1.10.0",
@@ -25674,11 +25674,11 @@
         "extractor": {
           "id": "changelog.listed.coredns",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-12T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
         "sources": [
           {
             "id": "changelog-1.11.0",
@@ -25768,11 +25768,11 @@
         "extractor": {
           "id": "changelog.listed.coredns",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-12T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
         "sources": [
           {
             "id": "changelog-1.12.0",
@@ -25866,11 +25866,11 @@
         "extractor": {
           "id": "changelog.listed.coredns",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-12T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
         "sources": [
           {
             "id": "changelog-1.13.0",
@@ -25960,11 +25960,11 @@
         "extractor": {
           "id": "changelog.listed.coredns",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-12T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
         "sources": [
           {
             "id": "changelog-1.14.0",
@@ -26086,11 +26086,11 @@
         "extractor": {
           "id": "changelog.listed.coredns",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-12T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
         "sources": [
           {
             "id": "changelog-1.15.0",
