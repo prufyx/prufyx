@@ -23999,12 +23999,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.antrea",
-          "version": "2.15.0",
-          "codeDigest": "sha256:e96e1137a846770f74546663ae3ac7994d88cf5d26893c2909dcf4fa1cfed374"
+          "version": "2.21.0",
+          "codeDigest": "sha256:155fde66e6b6ce55320f4dac1f15adfa7977892fabcf1af9cf46284119444f4b"
         },
-        "derivedAt": "2026-11-17T16:16:55Z",
-        "reviewedAt": "2026-11-17T16:16:55Z",
-        "validUntil": "2027-01-25T16:16:55Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-16T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-2-0",
@@ -24077,12 +24077,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.antrea",
-          "version": "2.15.0",
-          "codeDigest": "sha256:e96e1137a846770f74546663ae3ac7994d88cf5d26893c2909dcf4fa1cfed374"
+          "version": "2.21.0",
+          "codeDigest": "sha256:155fde66e6b6ce55320f4dac1f15adfa7977892fabcf1af9cf46284119444f4b"
         },
-        "derivedAt": "2026-11-17T16:16:55Z",
-        "reviewedAt": "2026-11-17T16:16:55Z",
-        "validUntil": "2027-01-25T16:16:55Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-16T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-3-0",
@@ -24159,12 +24159,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.antrea",
-          "version": "2.15.0",
-          "codeDigest": "sha256:e96e1137a846770f74546663ae3ac7994d88cf5d26893c2909dcf4fa1cfed374"
+          "version": "2.21.0",
+          "codeDigest": "sha256:155fde66e6b6ce55320f4dac1f15adfa7977892fabcf1af9cf46284119444f4b"
         },
-        "derivedAt": "2026-11-17T16:16:55Z",
-        "reviewedAt": "2026-11-17T16:16:55Z",
-        "validUntil": "2027-01-25T16:16:55Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-16T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-4-0",
