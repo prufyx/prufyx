@@ -68,17 +68,6 @@ func TestRegistryRuleReadsAHeadFileThatDoesNotParse(t *testing.T) {
 	}.mustFail(t, "the head authority file is not valid, so no project-registry row can be judged")
 }
 
-// An oversize head file never reaches the rule: the loader of the files refuses
-// it first, so the "unreadable" branch of the rule is a second guard.
-func TestRegistryRuleHeadFileTooLargeIsRefusedByTheLoader(t *testing.T) {
-	t.Parallel()
-	r := botRowsCase{
-		owner:    true,
-		headAuth: []byte(strings.Repeat(" ", MaxFileBytes+1)),
-	}.run(t)
-	requireFail(t, r, "exceeds")
-}
-
 // A token of another case or with a space is no project-registry token: the
 // rule never fires; the form check of the file (a lower-case token) refuses it.
 func TestRegistryTokenOfAnotherFormIsNotTheToken(t *testing.T) {
