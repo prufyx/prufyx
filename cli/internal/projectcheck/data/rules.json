@@ -1906,7 +1906,7 @@
         "evidence": {
           "state": "active",
           "reviewedAt": "2026-12-19T08:11:51Z",
-          "validUntil": "2027-03-16T12:00:00Z",
+          "validUntil": "2027-03-15T12:00:00Z",
           "sources": [
             {
               "id": "kibana-v8-18-reporting-roles-settings",
