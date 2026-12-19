@@ -1,0 +1,14 @@
+Three CustomResourceDefinition files copied byte for byte from
+github.com/kuberhealthy/kuberhealthy at tag v2.3.0 (commit 687c3d5574117bfd77425918a9a324eefd5af8e5),
+path deploy/helm/kuberhealthy/crds/, licensed under the Apache License 2.0.
+Each file is one document of apiVersion apiextensions.k8s.io/v1beta1 that
+states its one version as spec.version (line 8) and holds no spec.versions
+list. sha256 of each file:
+  khcheck.yaml 02bdf9190d9d4913b81ad868859a770f04efe2ffc29e2e12e1861038539b7973
+  khjob.yaml 6e723e76bf4f46aa55817973656b6986f3986b1693c5e06edabba06f0f3a75e0
+  khstate.yaml 796e74ba97a6f59ae442c06b4faaf33fde2129fb0b1c6cd5667e78ac5a639227
+The served and storage flags of such a document are the default of the API
+server, not keys of the file: kubernetes/apiextensions-apiserver at tag
+kubernetes-1.21.0, file pkg/apis/apiextensions/v1beta1/defaults.go, function
+SetDefaults_CustomResourceDefinitionSpec (cited, not vendored).
+Digests are pinned in spec_version_form_test.go.
