@@ -21,4 +21,16 @@ line 8 of each file); the later side is the three complete v1 files above, each
 with one entry, v1, served and stored (khchecks lines 6066 and 6067, khjobs
 6067 and 6068, khstates 85 and 86). Same names, groups, kinds and plurals, one
 version v1 at both ends: derived, no removal (no from line to cite), no storage
-change.
+change. Not attested: deploy/kuberhealthy-prometheus-operator.yaml, outside
+the listed paths, carried the three definitions as copies of the form at
+v2.5.0 (the PROVENANCE.txt of v2.5.0) and holds them here as complete v1
+copies of the listed definitions (its first three documents, starting at
+lines 3, 6076 and 12150: khchecks, khjobs, khstates); a copy is no carrier,
+so by definition the file no longer carries each name and the rule of
+unlisted.go names the loss for each of the three: the derivation does not
+establish the whole lines.
+One flat manifest of the same tag and commit, path
+deploy/kuberhealthy-prometheus-operator.yaml, copied byte for byte (Apache
+License 2.0), kept under deploy/. sha256:
+  deploy/kuberhealthy-prometheus-operator.yaml 9d5b8b232a18941fe891d8cb1536cddccd3b6954205d36dcd724721ecbb33ae8
+Digests are pinned in spec_version_form_test.go.
