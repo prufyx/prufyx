@@ -12,7 +12,7 @@ import (
 var (
 	headlineRE = regexp.MustCompile(`(?m)^Decided \(A or B\): (\d+) of (\d+) upgrades`)
 	clauseRE   = regexp.MustCompile(`Of those upgrades, (\d+) belong to (\d+) projects`)
-	servedRE   = regexp.MustCompile(`(\d+) further upgrades? (?:is|are) Kubernetes served-API`)
+	servedRE   = regexp.MustCompile(`(\d+) further upgrades? (?:is a|are) Kubernetes served-API`)
 )
 
 // tableSums reads the fleet rows of the forms table the block renders.
