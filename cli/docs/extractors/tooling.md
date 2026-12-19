@@ -58,7 +58,7 @@ pass and reports a changed attestation or covered note.
 ## `extract apply`
 
 ```
-prufyx-maintainer extract apply --out DIR --pack FILE [--withdraw | --rules-only | --quiet-lines-only | --renew-attestations]
+prufyx-maintainer extract apply --out DIR --pack FILE [--withdraw | --rules-only | --quiet-lines-only | --renew-attestations [--only-line 'COMPONENT LINE']...]
 ```
 
 `--out DIR` is the directory of an `extract run`; `--pack FILE` is a rule pack
@@ -82,6 +82,10 @@ merged into the pack:
   the same extractor derived at an earlier build, replacing them in place under
   the conditions in [line attestations: renewal](../line-attestations.md#renewal).
   It does not combine with `--withdraw`, `--rules-only` or `--quiet-lines-only`.
+  `--only-line 'COMPONENT LINE'` (repeatable, only with `--renew-attestations`)
+  restricts the renewal to the named lines' attestations and the rules tied to
+  them; a line the run does not carry, or one with nothing to renew, is refused
+  and the pack is left untouched.
 - The result is rendered with the pack's members in their fixed order, entries
   sorted by project and rule id, two-space indentation and a final newline.
   An entry the run did not touch keeps its bytes, so merging a run that adds
