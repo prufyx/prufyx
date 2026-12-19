@@ -1,0 +1,77 @@
+{
+  "Pair": {
+    "project": "demo-app",
+    "chartFrom": "1.0.0",
+    "chartTo": "1.1.0",
+    "appFrom": "2.0.0",
+    "appTo": "2.1.0",
+    "profile": "chart-defaults",
+    "release": "demo",
+    "namespace": "hop"
+  },
+  "ClaimsSHA256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "ClaimDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "ClaimID": "demo.hop.1.0.0-to-1.1.0.chart-defaults",
+  "ChartSHA256From": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "ChartSHA256To": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "DependencySetSHA256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "NodeImageDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "ValuesSHA256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "SeedSHA256": "1111111111111111111111111111111111111111111111111111111111111111",
+  "ProbeListSHA256": "2222222222222222222222222222222222222222222222222222222222222222",
+  "Probes": [
+    {
+      "id": "deploy-available-from",
+      "kind": "condition",
+      "when": "from",
+      "objectRef": "apps/v1 Deployment demo",
+      "definitionSha256": "3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    {
+      "id": "deploy-available-to",
+      "kind": "condition",
+      "when": "after",
+      "objectRef": "apps/v1 Deployment demo",
+      "definitionSha256": "4444444444444444444444444444444444444444444444444444444444444444"
+    },
+    {
+      "id": "service-readable",
+      "kind": "readable",
+      "when": "after",
+      "objectRef": "v1 Service demo",
+      "definitionSha256": "5555555555555555555555555555555555555555555555555555555555555555"
+    },
+    {
+      "id": "seed-writable",
+      "kind": "writable",
+      "when": "from",
+      "objectRef": "v1 ConfigMap hop-seed",
+      "definitionSha256": "6666666666666666666666666666666666666666666666666666666666666666"
+    },
+    {
+      "id": "seed-after-readable",
+      "kind": "readable",
+      "when": "after",
+      "objectRef": "v1 ConfigMap hop-seed-after",
+      "definitionSha256": "7777777777777777777777777777777777777777777777777777777777777777"
+    },
+    {
+      "id": "seed-after-created",
+      "kind": "create-after",
+      "when": "after",
+      "objectRef": "v1 ConfigMap hop-seed-after",
+      "definitionSha256": "8888888888888888888888888888888888888888888888888888888888888888"
+    }
+  ],
+  "Tooling": {
+    "kindVersion": "v0.30.0",
+    "kindSha256": "8888888888888888888888888888888888888888888888888888888888888888",
+    "helmVersion": "v3.18.0",
+    "helmSha256": "9999999999999999999999999999999999999999999999999999999999999999",
+    "kubectlVersion": "v1.32.0",
+    "kubectlSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "clusterConfigSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "harnessSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "Writer": "writer-one"
+}
