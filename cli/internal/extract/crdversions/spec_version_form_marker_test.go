@@ -280,11 +280,11 @@ func TestSpecVersionFormKuberhealthyOracle(t *testing.T) {
 // complete entry in block style are not.
 func TestImpliedFlagsOracleInvariants(t *testing.T) {
 	const a, name = "deploy/crds/a.yaml", "alphas." + synthGroup
-	_, form, err := parseInventoryFile(a, []byte(legacyVersionOnly("Alpha", "v1")))
+	_, form, _, err := parseInventoryFile(a, []byte(legacyVersionOnly("Alpha", "v1")))
 	must(t, err)
-	_, flow, err := parseInventoryFile(a, []byte(flowStyleBeta))
+	_, flow, _, err := parseInventoryFile(a, []byte(flowStyleBeta))
 	must(t, err)
-	_, block, err := parseInventoryFile(a, []byte(betaCRD("Alpha", "v1beta1", "v1")))
+	_, block, _, err := parseInventoryFile(a, []byte(betaCRD("Alpha", "v1beta1", "v1")))
 	must(t, err)
 	source := func(c CRD) []string { return sourceDiffs([]*Inventory{{Tag: "1.0.0", CRDs: []CRD{c}}}) }
 	if got := source(form[0]); len(got) != 0 {
