@@ -213,6 +213,18 @@ func TestRecordPrintsTheCheckersReasonForTheFiveRefusedCases(t *testing.T) {
 			}
 			return map[string]string{"--run-b": p}
 		}},
+		{"first run probe order, second run values: the first run's reason", "probe-list-differs", probeOrder, func(t *testing.T, s *hvSetup) map[string]string {
+			pa, pb := filepath.Join(s.dir, "run-c.json"), filepath.Join(s.dir, "run-d.json")
+			swap := func(r *HopRun, h *HopResult) { h.Probes[0], h.Probes[1] = h.Probes[1], h.Probes[0] }
+			values := func(r *HopRun, h *HopResult) { h.ValuesDigest = testDigest("e") }
+			if err := os.WriteFile(pa, hwMutate(t, s.runA, swap), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(pb, hwMutate(t, s.runB, values), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return map[string]string{"--run-a": pa, "--run-b": pb}
+		}},
 		{"image ids that are no digest ids", "bad-run", nil, func(t *testing.T, s *hvSetup) map[string]string {
 			pa, pb := filepath.Join(s.dir, "run-c.json"), filepath.Join(s.dir, "run-d.json")
 			none := func(r *HopRun, h *HopResult) { h.Images.To = []HopImage{} }
