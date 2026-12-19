@@ -13,9 +13,9 @@
         "sources": [
           {
             "id": "external-secrets-chart-readme",
-            "url": "https://github.com/external-secrets/external-secrets/blob/64eaa86d7dbd48942be347fc0f960e475b0c638b/deploy/charts/external-secrets/README.md",
-            "revision": "64eaa86d7dbd48942be347fc0f960e475b0c638b",
-            "contentDigest": "sha256:b8fa6ee1a09b0a7f0b2a23fdbef45512b946a19596b30e4dbf3dfb4c798ab2eb",
+            "url": "https://github.com/external-secrets/external-secrets/blob/b872cf4b508f98af6dd9f2ced39c183438ce8f0d/deploy/charts/external-secrets/README.md",
+            "revision": "b872cf4b508f98af6dd9f2ced39c183438ce8f0d",
+            "contentDigest": "sha256:aa61560076e6c29682647fe89e7184f6e202f14f0f3c23f9e01dac2cff61dc31",
             "startLine": 13,
             "endLine": 13
           }
