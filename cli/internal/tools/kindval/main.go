@@ -13,6 +13,15 @@
 //	kindval crd      --kubeconfig FILE --line L --image REF --claims FILE --out FILE [--pair ID]
 //	kindval hop      --kubeconfig FILE --line L --image REF --cluster-config FILE --claims FILE --out FILE [--id ID ...] [--observed-digests D] [--redact-box NAME ...]
 //	kindval evaluate --claims FILE --runs DIR --out FILE [--summary FILE] [--prufyx BIN] [--prufyx-commit SHA] [--log FILE] [--records DIR] [--redact-box NAME ...]
+//	kindval record   --run-a FILE --run-b FILE --claims FILE --id ID --tooling FILE --runner-a NAME --runner-b NAME --writer NAME --out FILE
+//
+// `record` reads files only (no network, no cluster) and writes a hop record
+// (prufyx.io/hop-record/v1) when two ready runs of two distinct runners, both
+// other than the writer, agree; otherwise it prints one line, HOLD and a closed
+// reason, and exits 0. Probe ids are derived as pNN-kind-when from claim order
+// (the claim carries none); definition digests come from the claim probe bytes;
+// the tooling file carries the dependency set digest, the node image digest and
+// the tool and harness pins.
 //
 // Files: claims (prufyx.io/kind-val-claims/v1, v2 or v4) is the input, one
 // claim per statement (see docs/kind-val.md for the contract); a v2 or v4
@@ -50,7 +59,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: kindval claims|snapshot|verdicts|crd|hop|evaluate [flags]")
+		fmt.Fprintln(stderr, "usage: kindval claims|snapshot|verdicts|crd|hop|evaluate|record [flags]")
 		return 2
 	}
 	ctx := context.Background()
@@ -68,6 +77,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdHop(ctx, args[1:])
 	case "evaluate":
 		err = cmdEvaluate(args[1:], stdout)
+	case "record":
+		err = cmdRecord(args[1:], stdout)
 	default:
 		err = fmt.Errorf("unknown subcommand %q", args[0])
 	}

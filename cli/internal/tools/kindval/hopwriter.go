@@ -189,25 +189,16 @@ func hwCanonical(r hwRecord) ([]byte, error) {
 	return canonicalJSON(raw)
 }
 
-func hwDigest(r hwRecord) (string, error) {
+// hwSeal sets the record digest (the sha256 of the canonical bytes with the
+// digest empty) and returns the record bytes: canonical JSON and one newline.
+func hwSeal(r hwRecord) ([]byte, error) {
 	r.RecordDigest = ""
 	c, err := hwCanonical(r)
 	if err != nil {
-		return "", err
-	}
-	return hwHexOf(c), nil
-}
-
-// hwSeal sets the record digest and returns the record bytes: canonical JSON
-// and one newline.
-func hwSeal(r hwRecord) ([]byte, error) {
-	d, err := hwDigest(r)
-	if err != nil {
 		return nil, err
 	}
-	r.RecordDigest = d
-	c, err := hwCanonical(r)
-	if err != nil {
+	r.RecordDigest = hwHexOf(c)
+	if c, err = hwCanonical(r); err != nil {
 		return nil, err
 	}
 	return append(c, '\n'), nil
@@ -312,18 +303,15 @@ func (r hwRun) hold() string {
 	if h.Stages.Upgrade == StageSkipped {
 		return hwHoldUpgrade
 	}
+	notOK := false
 	for _, q := range h.Probes {
 		if q.When == WhenFrom && q.Outcome == ProbeUnmet {
 			return hwHoldFromProbe
 		}
+		notOK = notOK || q.Outcome != ProbeOK
 	}
-	if h.Stages != hwReady || h.Failure != "" || !oneOf(h.CleanBefore, CleanFresh, CleanVerified) || h.RepositoryCheck != RepositoryPublic {
+	if notOK || h.Stages != hwReady || h.Failure != "" || !oneOf(h.CleanBefore, CleanFresh, CleanVerified) || h.RepositoryCheck != RepositoryPublic {
 		return hwHoldNotReady
-	}
-	for _, q := range h.Probes {
-		if q.Outcome != ProbeOK {
-			return hwHoldNotReady
-		}
 	}
 	return ""
 }
@@ -387,8 +375,6 @@ func buildHopRecord(p hwPins, a, b hwIn) ([]byte, string, error) {
 		if reason := r.hold(); reason != "" {
 			return nil, reason, nil
 		}
-	}
-	for _, r := range runs {
 		if !hwImageIDsOK(hwImages(r.hop.Images.From)) || !hwImageIDsOK(hwImages(r.hop.Images.To)) {
 			return nil, hwHoldImages, nil
 		}
