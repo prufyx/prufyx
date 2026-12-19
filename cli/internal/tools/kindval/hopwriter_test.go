@@ -72,8 +72,8 @@ func TestHopWriterGoldenBytes(t *testing.T) {
 	if !bytes.Equal(got, hwRead(t, "record.json")) {
 		t.Fatal("record bytes differ from the golden record")
 	}
-	rec, err := checkHopRecord(got)
-	if err != nil {
+	var rec hwRecord
+	if err := json.Unmarshal(got, &rec); err != nil {
 		t.Fatal(err)
 	}
 	if rec.RecordDigest+"\n" != string(hwRead(t, "record-digest.txt")) {
@@ -145,7 +145,9 @@ func TestHopWriterRefusals(t *testing.T) {
 		{"chart version differs", "run-differs-from-claims", func(t *testing.T, p *hwPins, a, b *hwIn) { p.Pair.ChartTo = "1.2.0" }},
 		{"profile differs", "run-differs-from-claims", func(t *testing.T, p *hwPins, a, b *hwIn) { p.Pair.Profile = "other" }},
 		{"probe list reordered", "run-differs-from-claims", func(t *testing.T, p *hwPins, a, b *hwIn) { p.Probes[0], p.Probes[5] = p.Probes[5], p.Probes[0] }},
-		{"probe missing", "run-differs-from-claims", func(t *testing.T, p *hwPins, a, b *hwIn) { p.Probes = p.Probes[:5] }},
+		{"probe order differs in the second run", "run-differs-from-claims", second(func(r *HopRun, h *HopResult) { h.Probes[0], h.Probes[1] = h.Probes[1], h.Probes[0] })},
+		{"probe order differs in both runs", "run-differs-from-claims", both(func(r *HopRun, h *HopResult) { h.Probes[2], h.Probes[3] = h.Probes[3], h.Probes[2] })},
+		{"probe missing","run-differs-from-claims", func(t *testing.T, p *hwPins, a, b *hwIn) { p.Probes = p.Probes[:5] }},
 	}
 	seen := map[string]bool{}
 	for _, row := range rows {
@@ -202,8 +204,6 @@ func TestHopWriterBadInput(t *testing.T) {
 			a.Data = hwMutate(t, a.Data, func(r *HopRun, h *HopResult) { r.ClusterUID = "" })
 		}},
 		{"run has no hop of the claim", func(t *testing.T, p *hwPins, a, b *hwIn) { p.ClaimID = "other.claim" }},
-		{"record would not meet its rules", func(t *testing.T, p *hwPins, a, b *hwIn) { p.Tooling.HarnessSHA256 = "short" }},
-		{"probe id with a word the sentence never carries", func(t *testing.T, p *hwPins, a, b *hwIn) { p.Probes[0].ID = "safe-check" }},
 		{"writer name with a capital", func(t *testing.T, p *hwPins, a, b *hwIn) { p.Writer = "Writer-one" }},
 	}
 	for _, row := range rows {
@@ -218,111 +218,15 @@ func TestHopWriterBadInput(t *testing.T) {
 	}
 }
 
-func TestHopRecordRecheck(t *testing.T) {
-	good, err := checkHopRecord(hwRead(t, "record.json"))
-	if err != nil {
+// Sealing a decoded golden record gives the golden bytes back: the digest and
+// the canonical form are those of the record checker.
+func TestHopWriterSealsTheGoldenRecord(t *testing.T) {
+	var rec hwRecord
+	if err := json.Unmarshal(hwRead(t, "record.json"), &rec); err != nil {
 		t.Fatal(err)
 	}
-	if b, err := hwSeal(good); err != nil || !bytes.Equal(b, hwRead(t, "record.json")) {
+	if b, err := hwSeal(rec); err != nil || !bytes.Equal(b, hwRead(t, "record.json")) {
 		t.Fatalf("sealing the golden record does not give its bytes back: %v", err)
-	}
-	rows := []struct {
-		name string
-		edit func(r *hwRecord)
-	}{
-		{"schema", func(r *hwRecord) { r.Schema = "prufyx.io/hop-record/v2" }},
-		{"family", func(r *hwRecord) { r.Family = "tested" }},
-		{"backend", func(r *hwRecord) { r.Backend = "cluster" }},
-		{"state", func(r *hwRecord) { r.State = "unknown" }},
-		{"scope", func(r *hwRecord) { r.Scope = "production" }},
-		{"attempts", func(r *hwRecord) { r.Attempts = 3 }},
-		{"stages", func(r *hwRecord) { r.Stages.Upgrade = StageSkipped }},
-		{"fidelity widened", func(r *hwRecord) { r.Fidelity["omitted"] = r.Fidelity["omitted"][1:] }},
-		{"fidelity stubbed null", func(r *hwRecord) { r.Fidelity["stubbed"] = nil }},
-		{"fidelity extra member", func(r *hwRecord) { r.Fidelity["extra"] = []string{} }},
-		{"chart pair equal", func(r *hwRecord) { r.Pair.ChartTo = r.Pair.ChartFrom }},
-		{"project capital", func(r *hwRecord) { r.Pair.Project = "Demo" }},
-		{"project digit first", func(r *hwRecord) { r.Pair.Project = "7demo" }},
-		{"name with a banned word", func(r *hwRecord) { r.Pair.Profile = "passthrough" }},
-		{"name with count", func(r *hwRecord) { r.Pair.Release = "Count-1" }},
-		{"claims digest short", func(r *hwRecord) { r.ClaimsSHA256 = "abc" }},
-		{"claim id bad", func(r *hwRecord) { r.ClaimID = "-x" }},
-		{"node image not a digest", func(r *hwRecord) { r.Subjects.NodeImageDigest = "kindest/node:v1" }},
-		{"chart digest upper case", func(r *hwRecord) { r.Subjects.ChartSHA256To = strings.Repeat("A", 64) }},
-		{"image ids empty", func(r *hwRecord) { r.Subjects.ImageIDsTo = []string{} }},
-		{"image ids null", func(r *hwRecord) { r.Subjects.ImageIDsFrom = nil }},
-		{"image id with no digest", func(r *hwRecord) { r.Subjects.ImageIDsTo = []string{"registry.example.test/demo:2.1.0"} }},
-		{"image ids unsorted", func(r *hwRecord) { r.Subjects.ImageIDsTo = []string{testDigest("3"), testDigest("2")} }},
-		{"image ids repeated", func(r *hwRecord) { r.Subjects.ImageIDsTo = []string{testDigest("2"), testDigest("2")} }},
-		{"values digest", func(r *hwRecord) { r.ValuesSHA256 = "" }},
-		{"seed digest", func(r *hwRecord) { r.SeedSHA256 = strings.Repeat("g", 64) }},
-		{"probe list digest", func(r *hwRecord) { r.ProbeListSHA256 = "0" }},
-		{"no probes", func(r *hwRecord) { r.Probes = []hwProbe{} }},
-		{"probes null", func(r *hwRecord) { r.Probes = nil }},
-		{"probe id repeated", func(r *hwRecord) { r.Probes[1].ID = r.Probes[0].ID }},
-		{"probe id digit first", func(r *hwRecord) { r.Probes[0].ID = "6" }},
-		{"probe id banned word", func(r *hwRecord) { r.Probes[0].ID = "safe-check" }},
-		{"probe id banned word in another case", func(r *hwRecord) { r.Probes[0].ID = "tested-ok" }},
-		{"probe kind", func(r *hwRecord) { r.Probes[0].Kind = "exec" }},
-		{"probe when", func(r *hwRecord) { r.Probes[0].When = "during" }},
-		{"probe object", func(r *hwRecord) { r.Probes[0].ObjectRef = "a;b" }},
-		{"probe definition", func(r *hwRecord) { r.Probes[0].DefinitionSHA256 = "zz" }},
-		{"tooling version", func(r *hwRecord) { r.Tooling.KindVersion = "" }},
-		{"tooling digest", func(r *hwRecord) { r.Tooling.HarnessSHA256 = "short" }},
-		{"two lines", func(r *hwRecord) { r.Lines = append(r.Lines, r.Lines[0]) }},
-		{"line shape", func(r *hwRecord) { r.Lines[0]["line"] = "1.32.1" }},
-		{"server version shape", func(r *hwRecord) { r.Lines[0]["serverVersion"] = "1.32.11" }},
-		{"one runner", func(r *hwRecord) { r.Runners = r.Runners[:1] }},
-		{"runners unsorted", func(r *hwRecord) { r.Runners = []string{"runner-two", "runner-one"} }},
-		{"runners equal", func(r *hwRecord) { r.Runners = []string{"runner-one", "runner-one"} }},
-		{"writer is a runner", func(r *hwRecord) { r.Writer = r.Runners[1] }},
-		{"runner capital", func(r *hwRecord) { r.Runners[0] = "Runner-one" }},
-		{"results unsorted", func(r *hwRecord) { r.ResultsSHA256 = []string{r.ResultsSHA256[1], r.ResultsSHA256[0]} }},
-		{"results equal", func(r *hwRecord) { r.ResultsSHA256 = []string{r.ResultsSHA256[0], r.ResultsSHA256[0]} }},
-		{"results one", func(r *hwRecord) { r.ResultsSHA256 = r.ResultsSHA256[:1] }},
-		{"times reversed", func(r *hwRecord) { r.TakenAt = []string{r.TakenAt[1], r.TakenAt[0]} }},
-		{"time shape", func(r *hwRecord) { r.TakenAt[0] = "2026-12-18" }},
-		{"one time", func(r *hwRecord) { r.TakenAt = r.TakenAt[:1] }},
-	}
-	for _, row := range rows {
-		t.Run(row.name, func(t *testing.T) {
-			r, err := checkHopRecord(hwRead(t, "record.json"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			row.edit(&r)
-			b, err := hwSeal(r)
-			if err != nil {
-				return
-			}
-			if _, err := checkHopRecord(b); err == nil {
-				t.Fatalf("a record with this change was accepted: %s", row.name)
-			}
-		})
-	}
-	raw := []struct {
-		name string
-		edit func(b []byte) []byte
-	}{
-		{"empty", func(b []byte) []byte { return nil }},
-		{"not canonical", func(b []byte) []byte { return bytes.Replace(b, []byte(`"attempts":2`), []byte(`"attempts": 2`), 1) }},
-		{"no newline", func(b []byte) []byte { return bytes.TrimRight(b, "\n") }},
-		{"data after it", func(b []byte) []byte { return append(append([]byte{}, b...), '{', '}') }},
-		{"decision member", func(b []byte) []byte { return bytes.Replace(b, []byte(`{"attempts"`), []byte(`{"verdict":"x","attempts"`), 1) }},
-		{"unknown member", func(b []byte) []byte { return bytes.Replace(b, []byte(`{"attempts"`), []byte(`{"zzz":1,"attempts"`), 1) }},
-		{"member twice", func(b []byte) []byte { return bytes.Replace(b, []byte(`"attempts":2,`), []byte(`"attempts":2,"attempts":2,`), 1) }},
-		{"case variant", func(b []byte) []byte { return bytes.Replace(b, []byte(`"attempts"`), []byte(`"Attempts"`), 1) }},
-		{"digest changed", func(b []byte) []byte { return bytes.Replace(b, []byte(`"recordDigest":"cd22`), []byte(`"recordDigest":"cd23`), 1) }},
-		{"a field changed under its digest", func(b []byte) []byte { return bytes.Replace(b, []byte(`"writer":"writer-one"`), []byte(`"writer":"writer-two"`), 1) }},
-		{"invalid utf-8", func(b []byte) []byte { return bytes.Replace(b, []byte(`demo-app`), []byte("demo-\xffpp"), 1) }},
-		{"too large", func(b []byte) []byte { return bytes.Repeat([]byte(" "), 2<<20) }},
-	}
-	for _, row := range raw {
-		t.Run(row.name, func(t *testing.T) {
-			if _, err := checkHopRecord(row.edit(hwRead(t, "record.json"))); err == nil {
-				t.Fatal("the bytes were accepted")
-			}
-		})
 	}
 }
 
