@@ -299,6 +299,16 @@ func (r *Report) gatePathCheck(opts Options, loadKeys func() (*ApprovalKeys, err
 			appended = rows
 		}
 	}
+	for _, p := range touched {
+		if p != RepositoryAuthorityPath {
+			continue
+		}
+		// The rule of a source token holds its rows whoever signs the change.
+		if err := authorityRowSourceRules(opts.Base, opts.Head, len(touched)); err != nil {
+			fail("the repository authority file: " + logSafe(err.Error()))
+			return
+		}
+	}
 	if err := VerifyRecordApproval(raw, *keys, GatePathsPack, ApprovalSubjectGatePaths, opts.CandidateID, GatePathsScope, nil, statement, opts.Now); err != nil {
 		fail(logSafe(err.Error()))
 		return
