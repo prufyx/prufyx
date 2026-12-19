@@ -2,12 +2,12 @@
   "schema": "prufyx.io/coverage-readme-counts/v2",
   "report": {
     "schema": "prufyx.io/coverage-report/v1",
-    "now": "2026-12-15T12:00:00Z",
+    "now": "2026-12-18T22:06:14Z",
     "window": 6,
     "pack": {
       "revision": "cncf-2026-09-13.8",
       "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:368e5fa9d70085047666d509b31f85e3a69c06252c3c2a1e89668b09523e547d"
+      "digest": "sha256:63445e8ebca00a6950ddbc8c8ef31f0b1a5357695984e35076da4d3e6accf26d"
     },
     "lines": {
       "capturedOn": "2026-12-15",
@@ -18,38 +18,39 @@
       "entries": 9,
       "clockOn": "2026-12-15"
     },
+    "clockAttestedAt": "2026-12-18T22:06:14Z",
     "packProjectsCovered": 73,
     "crdVersionProjects": 109,
-    "crdPublishedProjects": 40,
+    "crdPublishedProjects": 41,
     "fleet": {
       "projects": 258,
       "pairs": 1216,
-      "a": 71,
+      "a": 72,
       "b": 16,
       "s": 34,
-      "g": 1095,
+      "g": 1094,
       "listedChangelog": 16,
       "c1": 63,
       "c3": 18,
       "c5": 9,
-      "vcPairs": 0.0715,
-      "vcMean": 0.069,
+      "vcPairs": 0.0724,
+      "vcMean": 0.0698,
       "sPairs": 0.028,
       "rulesInWindow": 149
     },
     "priorityProjects": {
       "projects": 30,
       "pairs": 150,
-      "a": 16,
+      "a": 17,
       "b": 12,
       "s": 19,
-      "g": 103,
+      "g": 102,
       "listedChangelog": 7,
       "c1": 27,
       "c3": 6,
       "c5": 2,
-      "vcPairs": 0.1867,
-      "vcMean": 0.1867,
+      "vcPairs": 0.1933,
+      "vcMean": 0.1933,
       "sPairs": 0.1267,
       "rulesInWindow": 104
     },
@@ -71,7 +72,7 @@
     "families": [
       {
         "family": "crd.custom_resource_versions",
-        "a": 66,
+        "a": 67,
         "b": 3
       },
       {
@@ -11937,7 +11938,10 @@
           {
             "from": "1.16",
             "to": "1.17",
-            "status": "G"
+            "status": "A",
+            "families": [
+              "crd.custom_resource_versions"
+            ]
           },
           {
             "from": "1.17",
@@ -11980,12 +11984,12 @@
             "weight": 3
           }
         ],
-        "a": 0,
+        "a": 1,
         "b": 0,
         "s": 1,
-        "g": 4,
-        "vc": 0,
-        "vcA": 0,
+        "g": 3,
+        "vc": 0.2,
+        "vcA": 0.2,
         "covered": true,
         "validRules": 11,
         "rulesInWindow": 9,
@@ -16795,11 +16799,11 @@
         "project": "rook",
         "group": "fleet",
         "pairs": 5,
-        "ab": 0,
+        "ab": 1,
         "k8s": 0,
         "s": 1,
         "l": 0,
-        "g": 4,
+        "g": 3,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
       {
@@ -17289,11 +17293,11 @@
       "projects": 258,
       "pairs": 1216,
       "projectsWithAnswer": 51,
-      "ab": 82,
+      "ab": 83,
       "k8s": 5,
       "s": 34,
       "l": 16,
-      "g": 1079
+      "g": 1078
     },
     "community": {
       "projects": 18,
@@ -17306,5 +17310,5 @@
       "g": 44
     }
   },
-  "readmeBlockSha256": "1008c40c8b45d186e023f2a711e84b1e6284bbb6427d5dfee7f973fb00560fd9"
+  "readmeBlockSha256": "3121310a28a5ed9208e92ca0edd6de6f34556affa15fbb88ce5f6cedddb59ce5"
 }
