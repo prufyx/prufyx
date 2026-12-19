@@ -107,6 +107,27 @@ class ValidateFeed(unittest.TestCase):
         self.assertEqual([i["issueNumber"] for i in got], [3, 5, 7])
         self.assertEqual(self.ok(feed([])), [])
 
+    def test_parked_words_of_the_stop_answers(self):
+        words = ("issue-locked", "repo-mismatch", "repo-fork", "slug-collision", "operator-not-listed",
+                 "maintainer-changed", "proof-expired")
+        got = self.ok(feed([item(10 + n, 100 + n, 1000 + n, "parked", w) for n, w in enumerate(words)]))
+        self.assertEqual([i["reason"] for i in got], list(words))
+        for w in ("no-invite", "proof-ambiguous"):
+            self.assertEqual(self.ok(feed([item(30, 300, 3000, "refused", w)]))[0]["reason"], w)
+        for state in ("parked", "refused"):
+            self.assertEqual(list(S.REASONS[state]), sorted(S.REASONS[state]))
+            self.assertEqual(len(set(S.REASONS[state])), len(S.REASONS[state]))
+        # a word of one state is not accepted in another: proof-expired is parked only
+        self.bad(feed([item(50, 500, 5000, "refused", "proof-expired")]))
+
+    def test_invite_repo_mismatch_and_needs_reserved_record(self):
+        self.assertIn("invite-repo-mismatch", S.REASONS["parked"])
+        self.assertIn("needs-reserved-record", S.REASONS["held"])
+        self.assertEqual(list(S.REASONS["held"]), sorted(S.REASONS["held"]))
+        got = self.ok(feed([item(40, 400, 4000, "parked", "invite-repo-mismatch"),
+                            item(41, 410, 4100, "held", "needs-reserved-record")]))
+        self.assertEqual([i["reason"] for i in got], ["invite-repo-mismatch", "needs-reserved-record"])
+
     def test_bad_schema(self):
         base = [item(3, 30, 300)]
         self.bad(feed(base, schema="prufyx.io/other"))
