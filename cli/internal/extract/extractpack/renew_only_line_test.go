@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -183,6 +184,79 @@ func TestOnlyLineEveryLineEqualsTheUnfilteredRenewal(t *testing.T) {
 	b, _ := os.ReadFile(packB)
 	if string(a) != string(b) || !equalStrings(ra.RenewedRules, rb.RenewedRules) || !equalStrings(ra.AttRenewed, rb.AttRenewed) || len(ra.AttRenewed) != 2 {
 		t.Fatalf("filtered %+v unfiltered %+v", ra, rb)
+	}
+}
+
+const olScopeless = "test.scopeless-rule"
+
+// withScopelessRule adds to a run one rule that reads no fact family: a copy of
+// its first rule with another id, on a component no family admits. The rule
+// has no line, so --only-line cannot tie it to one.
+func withScopelessRule(t *testing.T, run string) {
+	t.Helper()
+	var entries []map[string]any
+	readJSON(t, filepath.Join(run, "candidates.json"), &entries)
+	raw, err := json.Marshal(entries[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var clone map[string]any
+	if err := json.Unmarshal(raw, &clone); err != nil {
+		t.Fatal(err)
+	}
+	rule := clone["rule"].(map[string]any)
+	rule["id"] = olScopeless
+	rule["subject"].(map[string]any)["component"] = "pkg:github/example/scopeless"
+	cand := writeCanon(t, filepath.Join(run, "candidates.json"), append(entries, clone))
+	var m map[string]any
+	readJSON(t, filepath.Join(run, "manifest.json"), &m)
+	pair := m["pairs"].([]any)[0].(map[string]any)
+	pair["rules"] = append(pair["rules"].([]any), olScopeless)
+	m["outputs"].(map[string]any)["candidates.json"] = digestOf(cand)
+	writeCanon(t, filepath.Join(run, "manifest.json"), m)
+}
+
+// A rule with no fact-family scope cannot be tied to a line: a filtered run
+// leaves it out, never renews it, and keeps its pack bytes.
+func TestOnlyLineLeavesAScopelessRuleOut(t *testing.T) {
+	run := runDir(t, cases[3], derivedAt)
+	withScopelessRule(t, run)
+	pack := prunedPack(t, "cncf", run)
+	if _, err := apply(t, pack, run, false); err != nil {
+		t.Fatal(err)
+	}
+	editAtts(t, pack, earlierBuild)
+	mine := map[string]bool{}
+	for _, id := range ruleIDs(t, run) {
+		mine[id] = true
+	}
+	mustModifyPack(t, pack, func(es []map[string]any) []map[string]any {
+		for _, e := range es {
+			if mine[e["rule"].(map[string]any)["id"].(string)] {
+				olderBuild(e)
+			}
+		}
+		return es
+	})
+	pre, _ := os.ReadFile(pack)
+	if _, ok := entryBytes(t, pre)["rule "+olScopeless]; !ok {
+		t.Fatal("the scope-less rule is not in the pack")
+	}
+	rep, err := onlyLineApply(pack, run, true, olLine1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range rep.RenewedRules {
+		if id == olScopeless {
+			t.Fatalf("scope-less rule renewed: %+v", rep)
+		}
+	}
+	after, _ := os.ReadFile(pack)
+	if pb, ab := entryBytes(t, pre)["rule "+olScopeless], entryBytes(t, after)["rule "+olScopeless]; pb != ab {
+		t.Fatal("the scope-less rule changed")
+	}
+	if got := onlyTouched(t, pre, after); len(got) == 0 || strings.Contains(strings.Join(got, "|"), olScopeless) {
+		t.Fatalf("touched %v", got)
 	}
 }
 
