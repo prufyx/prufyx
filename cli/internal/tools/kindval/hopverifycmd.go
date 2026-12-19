@@ -35,7 +35,7 @@ import (
 // Reasons of this command: registry-invalid, run-not-registered,
 // run-registered-twice, instance-shared, alias-has-two-instances,
 // alias-equals-text, writer-is-alias, taken-outside-window, path-not-regular,
-// input-too-large; errors: usage, file-unreadable, input-invalid.
+// input-too-large; errors: usage, file-unreadable, input-invalid, internal.
 
 const (
 	vfExitHold   = 3
@@ -78,7 +78,18 @@ func vfFail(code, msg string) vfOut {
 	return vfOut{vfExitError, "ERROR " + code, msg}
 }
 
-func cmdVerify(args []string, stdout, stderr io.Writer) int {
+// vfVerify is the one call into the checker; a test replaces it to make it fail.
+var vfVerify = hoprecord.Verify
+
+// cmdVerify never lets a panic out: whatever fails under it is one ERROR line
+// and exit 1, with nothing else written.
+func cmdVerify(args []string, stdout, stderr io.Writer) (rc int) {
+	defer func() {
+		if recover() != nil {
+			fmt.Fprintln(stdout, "ERROR internal")
+			rc = vfExitError
+		}
+	}()
 	o := verifyRun(args)
 	if o.msg != "" {
 		fmt.Fprintf(stderr, "kindval verify: %s\n", o.msg)
@@ -219,7 +230,7 @@ func verifyRun(args []string) vfOut {
 	if len(entries) == 2 && entries[0].Instance == entries[1].Instance {
 		return vfRefuse("runs-not-independent")
 	}
-	v := hoprecord.Verify(data["record"], runs[0], runs[1], vfPins(pins))
+	v := vfVerify(data["record"], runs[0], runs[1], vfPins(pins))
 	reason := string(v.Reason)
 	if reason == "" {
 		reason = string(hoprecord.ReasonInvalidRecord)

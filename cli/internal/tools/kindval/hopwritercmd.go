@@ -135,12 +135,19 @@ func hwRefusal(hold string, p hwPins, ins ...hwIn) string {
 	case "image-ids-not-digests":
 		return "bad-run"
 	case "run-differs-from-claims":
+		// The first run that differs, and the first thing it differs in, as the
+		// checker reads them: the pins, then the probe list.
 		for _, in := range ins {
-			if r, err := hwParseRun(in, p.ClaimID); err == nil && !r.matches(p) {
+			r, err := hwParseRun(in, p.ClaimID)
+			switch {
+			case err != nil:
+			case !r.matches(p):
 				return "run-differs-from-pins"
+			case !r.probesMatch(p.Probes):
+				return "probe-list-differs"
 			}
 		}
-		return "probe-list-differs"
+		return "run-differs-from-pins"
 	}
 	return ""
 }

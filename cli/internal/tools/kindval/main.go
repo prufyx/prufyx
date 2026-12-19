@@ -39,6 +39,9 @@
 // writer name. What an ADMIT shows is that two run files were registered to two
 // box instances by the operator of the boxes; it is not a proof of two machines.
 // Reference-only; the real registry and run files stay on the private side.
+// The command opens a file only after it has looked at it and found it regular,
+// and a file swapped for a named pipe in between can make it wait: run it on a
+// private directory that no one else writes.
 //
 // Files: claims (prufyx.io/kind-val-claims/v1, v2 or v4) is the input, one
 // claim per statement (see docs/kind-val.md for the contract); a v2 or v4

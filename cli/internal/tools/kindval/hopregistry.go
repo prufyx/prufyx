@@ -5,6 +5,7 @@ package main
 import (
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -63,24 +64,37 @@ func hrParse(data []byte) (hrRegistry, string) {
 			}
 		}
 	}
+	// An instance identifier is compared without regard to case: Box1 and box1
+	// are one instance.
 	instanceOf, aliasOf, seen := map[string]string{}, map[string]string{}, map[string]bool{}
+	aliases, instances := map[string]int{}, map[string]bool{}
 	for _, e := range r.Entries {
+		inst := strings.ToLower(e.Instance)
 		switch {
 		case e.Alias == r.Writer:
 			return r, "writer-is-alias"
-		case slices.Contains([]string{e.Instance, e.From, e.Until}, e.Alias):
+		case slices.Contains([]string{inst, e.From, e.Until}, e.Alias):
 			return r, "alias-equals-text"
-		case instanceOf[e.Alias] != "" && instanceOf[e.Alias] != e.Instance:
+		case instanceOf[e.Alias] != "" && instanceOf[e.Alias] != inst:
 			return r, "alias-has-two-instances"
-		case aliasOf[e.Instance] != "" && aliasOf[e.Instance] != e.Alias:
+		case aliasOf[inst] != "" && aliasOf[inst] != e.Alias:
 			return r, "instance-shared"
 		}
-		instanceOf[e.Alias], aliasOf[e.Instance] = e.Instance, e.Alias
+		instanceOf[e.Alias], aliasOf[inst] = inst, e.Alias
+		aliases[e.Alias]++
+		instances[inst] = true
 		for _, d := range e.Runs {
 			if seen[d] {
 				return r, "run-registered-twice"
 			}
 			seen[d] = true
+		}
+	}
+	// An alias is never the instance identifier of any entry, and one alias is
+	// one entry.
+	for _, e := range r.Entries {
+		if instances[e.Alias] || aliases[e.Alias] > 1 {
+			return r, "alias-equals-text"
 		}
 	}
 	return r, ""
