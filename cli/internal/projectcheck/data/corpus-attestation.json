@@ -2,8 +2,8 @@
   "schema": "prufyx.io/community-project-corpus-attestation/v1alpha1",
   "attestation": "COMPLETE_REVIEWED_RULES_FOR_LISTED_COMPONENTS",
   "revision": "community-project-rules-2026-09-12.6",
-  "packDigest": "sha256:cd5d70d1f4674a915ce6c8d92425e43af4ae91358cbc2b00132b39b049dfb282",
-  "ruleSetDigest": "sha256:177878bd40f53dbf7ec6c5957440b48019416c7d3b1b4a319ed103bf46aae27f",
+  "packDigest": "sha256:80391b91399c1159bba7114ebd35ac9d5ab8a1fe10e19aa4efe7dc3e7495759b",
+  "ruleSetDigest": "sha256:706a920f6a3a2471596976f493df8f60e27b82ac4db037b16630bd8a34bbcada",
   "ruleCount": 51,
   "components": [
     "pkg:github/apache/airflow",
