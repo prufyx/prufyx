@@ -116,6 +116,9 @@ class ValidateFeed(unittest.TestCase):
             self.assertEqual(self.ok(feed([item(30, 300, 3000, "refused", w)]))[0]["reason"], w)
         for state in ("parked", "refused"):
             self.assertEqual(list(S.REASONS[state]), sorted(S.REASONS[state]))
+            self.assertEqual(len(set(S.REASONS[state])), len(S.REASONS[state]))
+        # a word of one state is not accepted in another: proof-expired is parked only
+        self.bad(feed([item(50, 500, 5000, "refused", "proof-expired")]))
 
     def test_invite_repo_mismatch_and_needs_reserved_record(self):
         self.assertIn("invite-repo-mismatch", S.REASONS["parked"])
