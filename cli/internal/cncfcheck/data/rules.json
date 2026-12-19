@@ -3355,7 +3355,7 @@
           }
         },
         "evidence": {
-          "reviewedAt": "2026-10-31T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:05:54Z",
           "sources": [
             {
               "contentDigest": "sha256:b14935686362d7644f1ff970168a7d84c3fa6fcf4857fa49100d32bebd56ded2",
@@ -3367,7 +3367,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T12:00:00Z"
+          "validUntil": "2027-03-16T12:00:00Z"
         },
         "id": "cortex.relnotes.flag-removed.querier-compress-http-responses.1-9",
         "nextAction": "Remove the flag --querier.compress-http-responses before upgrading to 1.9.0",
@@ -3415,7 +3415,7 @@
           }
         },
         "evidence": {
-          "reviewedAt": "2026-10-31T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:05:54Z",
           "sources": [
             {
               "contentDigest": "sha256:b14935686362d7644f1ff970168a7d84c3fa6fcf4857fa49100d32bebd56ded2",
@@ -3427,7 +3427,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T12:00:00Z"
+          "validUntil": "2027-03-16T12:00:00Z"
         },
         "id": "cortex.relnotes.flag-removed.store-max-look-back-period.1-9",
         "nextAction": "Remove the flag --store.max-look-back-period before upgrading to 1.9.0",
@@ -6465,7 +6465,7 @@
           }
         },
         "evidence": {
-          "reviewedAt": "2026-10-31T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:06:01Z",
           "sources": [
             {
               "contentDigest": "sha256:ba44f85a266294185608a060242e331e3185477134a0c971253b24447614f63f",
@@ -6477,7 +6477,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T12:00:00Z"
+          "validUntil": "2027-03-16T12:00:00Z"
         },
         "id": "falco.relnotes.config-key-removed.outputs-max-burst.0-37",
         "nextAction": "Remove the config key outputs.max_burst before upgrading to 0.37.0",
@@ -6585,7 +6585,7 @@
           }
         },
         "evidence": {
-          "reviewedAt": "2026-10-31T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:06:01Z",
           "sources": [
             {
               "contentDigest": "sha256:ba44f85a266294185608a060242e331e3185477134a0c971253b24447614f63f",
@@ -6621,7 +6621,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T12:00:00Z"
+          "validUntil": "2027-03-16T12:00:00Z"
         },
         "id": "falco.relnotes.flag-removed.cli-options.0-37",
         "nextAction": "Remove the options --userspace, -u, --k8s-api, -k, --k8s-api-cert, -K and --k8s-node before upgrading to 0.37.0",
@@ -10894,8 +10894,8 @@
         "intermediate": "1.32.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -10958,8 +10958,8 @@
         "intermediate": "1.32.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11022,8 +11022,8 @@
         "intermediate": "1.33.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11086,8 +11086,8 @@
         "intermediate": "1.33.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11150,8 +11150,8 @@
         "intermediate": "1.33.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11214,8 +11214,8 @@
         "intermediate": "1.33.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11278,8 +11278,8 @@
         "intermediate": "1.34.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11342,8 +11342,8 @@
         "intermediate": "1.34.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11406,8 +11406,8 @@
         "intermediate": "1.34.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11470,8 +11470,8 @@
         "intermediate": "1.35.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11534,8 +11534,8 @@
         "intermediate": "1.35.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11598,8 +11598,8 @@
         "intermediate": "1.36.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -12034,8 +12034,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-20T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -23138,7 +23138,7 @@
           }
         },
         "evidence": {
-          "reviewedAt": "2026-10-31T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:06:07Z",
           "sources": [
             {
               "contentDigest": "sha256:83e5d6c69ef6959695ef0cd8cf8cc2ccce363cf0fe1f84ce71d3ee80263c30cc",
@@ -23150,7 +23150,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T12:00:00Z"
+          "validUntil": "2027-03-16T12:00:00Z"
         },
         "id": "thanos.relnotes.flag-removed.log-request-decision.0-33",
         "nextAction": "Remove the flag --log.request.decision before upgrading to 0.33.0",
@@ -23310,8 +23310,8 @@
         "intermediate": "1.17.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:15:00Z",
-          "validUntil": "2027-01-25T09:15:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "source-0b7eaaf4e6bb-6",
