@@ -108,12 +108,28 @@ func TestDryRunDraftVerdicts(t *testing.T) {
 		})
 		got, err := draftDryRun(t, f, f.draft, f.src)
 		if err != nil {
-			return // no verdict at all is as closed
+			t.Fatalf("a missing row gives a verdict per project, not an error: %v", err)
 		}
-		if len(got) != 1 || got[0].DryRunPassed || got[0].Reason == "" {
-			t.Fatalf("a member without a row passed: %+v", got)
+		if len(got) != 1 || got[0].DryRunPassed || !strings.Contains(got[0].Reason, "the head table holds no row for the project") {
+			t.Fatalf("a member without a row passed or has the wrong reason: %+v", got)
 		}
 	})
+	// A kind that is not exactly new or attest skips the dry run's kind
+	// checks, so the member is refused before the dry run, on the fixture
+	// whose newest pair does not attest.
+	for _, kind := range []string{"", "bogus", "NEW", "attest "} {
+		t.Run("kind "+strconv.Quote(kind), func(t *testing.T) {
+			f := strayAttestFixture(t)
+			f.draft.Projects[0].Kind = kind
+			got, err := draftDryRun(t, f, f.draft, f.src)
+			if err != nil || len(got) != 1 {
+				t.Fatalf("got %+v, %v", got, err)
+			}
+			if got[0].DryRunPassed || !strings.Contains(got[0].Reason, "out of range") {
+				t.Fatalf("a member of kind %q passed or has no reason: %+v", kind, got[0])
+			}
+		})
+	}
 }
 
 func TestDryRunDraftEveryProjectOnceInOrder(t *testing.T) {
@@ -194,6 +210,7 @@ func TestDryRunDraftMatchesSignedGate(t *testing.T) {
 	for name, mk := range map[string]func(*testing.T) *onboardingFixture{
 		"attested":     func(t *testing.T) *onboardingFixture { return attestFixture(t, nil) },
 		"not attested": strayAttestFixture,
+		"new member":   newOnboardingFixture,
 		"hostile path": func(t *testing.T) *onboardingFixture {
 			return strayAttestFixtureAt(t, "hack/a%s%d::b-crd.yaml", false)
 		},
