@@ -107,12 +107,12 @@ func TestDecidedSentenceExcludesServedAPI(t *testing.T) {
 // Exactly one served-API upgrade reads in the singular.
 func TestDecidedSentenceServedAPISingular(t *testing.T) {
 	mk := func(st string, fam ...string) Pair { return Pair{Status: st, Families: fam} }
-	r := Report{Fleet: Totals{Pairs: 3, A: 2}, Projects: []Project{
-		{Project: "kubernetes", A: 1, Pairs: []Pair{mk(StatusA, FamilyServedAPI)}},
-		{Project: "other", A: 1, Pairs: []Pair{mk(StatusA, "x.y"), mk(StatusG)}},
+	r := Report{Fleet: Totals{Pairs: 4, A: 3}, Projects: []Project{
+		{Project: "kubernetes", A: 2, Pairs: []Pair{mk(StatusA, FamilyServedAPI), mk(StatusA, "x.y")}},
+		{Project: "other", A: 1, Pairs: []Pair{mk(StatusA, "x.w"), mk(StatusG)}},
 	}}
 	got := decidedSentence(r)
-	want := "Decided (A or B): 1 of 3 upgrades. 1 of the 3 upgrades is a Kubernetes served-API check, counted separately."
+	want := "Decided (A or B): 2 of 4 upgrades. 1 of the 4 upgrades is a Kubernetes served-API check, counted separately."
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
