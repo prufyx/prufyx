@@ -116,10 +116,17 @@ class Withdrawn(unittest.TestCase):
 
     def test_unrecorded_rule_pair_or_removals_are_refused(self):
         with patch.object(crd, "FLOOR_WITHDRAWN", ()):
-            self.refused("not recorded")
+            # the table is no longer the only route: the rule table itself still records the withdrawal, so the
+            # generic path answers the same UNKNOWN (see test_rule_withdrawn_unknown); an unrecorded rule is refused there
+            self.assertEqual(self.classify()[5], crd.RULE_WITHDRAWN_STATUS)
+            self.rules([])
+            self.refused("not recorded anywhere")
+            self.rules([entry()])
+        self.rules([])  # the table route alone: the rule table must not answer for these table variants
         for reason in ("", "OTHER"):
             with patch.object(crd, "FLOOR_WITHDRAWN", (dict(crd.FLOOR_WITHDRAWN[0], reason=reason),)):
                 self.refused(reason)
+        self.rules([entry()])
         for versions in (("1.18.0", "1.20.0"), ("1.19.0", "1.20.1"), ("v1.19.0", "v1.20.0"), None):
             self.refused(versions, versions=versions)
         self.refused("extra removal", removed=(ITEM, OTHER))

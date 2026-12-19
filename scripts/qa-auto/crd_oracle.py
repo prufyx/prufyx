@@ -1012,6 +1012,34 @@ FLOOR_WITHDRAWN = (
 )
 
 
+def withdrawn_unknown_shape(code, report, component, rule_id, versions):
+    """True only for the exact scan answer to a withdrawn rule on one hop: UNKNOWN (exit 11), no finding, nothing omitted or
+    unsupported, no blocker or pass, the design gap, the one gap naming the rule as withdrawn on this hop, and one PARTIAL hop
+    of this component with only those two reasons and no family. Anything else, including anything unreadable, is False."""
+    try:
+        if code != 11 or report["verdict"] != "UNKNOWN" or is_pass(code, report):
+            return False
+        if report["findings"] != [] or report["unsupported"] != [] or report["omitted"] != []:
+            return False
+        if any(type(report["summary"][k]) is not int or report["summary"][k] for k in ("blockers", "passes")):
+            return False
+        reasons = ("COMPONENT_NOT_COVERED", "EVIDENCE_EXPIRED")
+        gaps = report["gaps"]
+        if sorted(g["reason"] for g in gaps) != list(reasons) or any(g["component"] != component for g in gaps):
+            return False
+        gap = next(g for g in gaps if g["reason"] == "EVIDENCE_EXPIRED")
+        if (gap["detail"] != "the review of rule %s is not current (withdrawn)" % rule_id
+                or (gap["hop"]["from"], gap["hop"]["to"]) != tuple(versions)):
+            return False
+        path, = report["paths"]
+        hop, = path["hops"]
+        return (path["component"] == component and hop["status"] == "PARTIAL" and sorted(hop["reasons"]) == list(reasons)
+                and not hop.get("families")
+                and (hop["from"]["version"], hop["to"]["version"]) == tuple(versions))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, StopIteration):
+        return False
+
+
 def floor_withdrawn_anchor(code, report, removed, component, versions):
     """True only for the exact answer to a recorded floor withdrawal: the scanned pair, the project and the whole expected
     removal set are one record's; the checked-out rule table holds exactly that rule, unchanged in scope, with evidence
@@ -1035,25 +1063,67 @@ def floor_withdrawn_anchor(code, report, removed, component, versions):
                 or rule["setCondition"] != {"component": record["component"], "factId": record["factId"],
                                             "members": list(record["members"]), "side": "proposed"}):
             return False
-        if code != 11 or report["verdict"] != "UNKNOWN" or is_pass(code, report):
+        return withdrawn_unknown_shape(code, report, component, record["rule"], (record["from"], record["to"]))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, StopIteration):
+        return False
+
+
+RULE_WITHDRAWN_STATUS = "RULE_WITHDRAWN_UNKNOWN"
+
+
+def _bound_ok(version, window):
+    """version (strict x.y.z, no prefix) lies in the window {gte, lt}; both bounds must be strict x.y.z."""
+    v, lo, hi = (re.fullmatch(r"(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})", s, re.A)
+                 for s in (version, window["gte"], window["lt"]))
+    if not (v and lo and hi):
+        raise ValueError("not a strict version")
+    key = lambda m: tuple(int(x) for x in m.groups())
+    return key(lo) <= key(v) < key(hi)
+
+
+def rule_withdrawn_pair(code, report, removed, component, versions):
+    """True only when the checked-out rule table holds exactly one rule for this project that removes exactly the expected set
+    (one forbid_set_member rule, proposed side, its own component) over a range or exact subject containing the pair, its
+    evidence state is exactly "withdrawn", and the scan is the exact answer to a withdrawn rule: UNKNOWN (exit 11), no finding,
+    nothing omitted or unsupported, the design gap, the one gap naming that rule as withdrawn on this hop, and one PARTIAL hop
+    with only those two reasons. A missing, other, repeated or not withdrawn rule, a pass, a finding or anything unreadable is
+    False."""
+    try:
+        if not removed or not isinstance(versions, tuple) or len(versions) != 2:
             return False
-        if report["findings"] != [] or report["unsupported"] != [] or report["omitted"] != []:
+        want = sorted("/".join(x) for x in removed)
+        with open(os.path.join(SRC, "cli/internal/cncfcheck/data/rules.json")) as handle:
+            entries = json.load(handle)["entries"]
+        covering = []
+        for e in entries:
+            rule = e["rule"]
+            if e.get("project") != component or rule.get("operator") != "forbid_set_member":
+                continue
+            cond = rule["setCondition"]
+            if sorted(cond["members"]) != want:
+                continue
+            covering.append(e)
+        # fail closed on any ambiguity: the pair is covered by exactly one rule for this removal
+        found = []
+        for e in covering:
+            rule, subject = e["rule"], e["rule"]["subject"]
+            if "range" in rule or "range" in subject:
+                # a range key on either side must be a complete window: an empty or malformed one fails closed (KeyError)
+                window = rule["range"] if "range" in rule else subject["range"]
+                inside = _bound_ok(versions[0], window["from"]) and _bound_ok(versions[1], window["to"])
+            else:
+                inside = (subject["from"], subject["to"]) == tuple(versions)
+            if inside:
+                found.append(e)
+        if len(found) != 1:
             return False
-        if any(type(report["summary"][k]) is not int or report["summary"][k] for k in ("blockers", "passes")):
+        rule = found[0]["rule"]
+        cond = rule["setCondition"]
+        if (rule["evidence"]["state"] != "withdrawn" or cond["side"] != "proposed"
+                or cond["factId"] != "component.%s.custom_resource_versions_set" % component
+                or cond["component"] != rule["subject"]["component"] or not isinstance(rule["id"], str) or not rule["id"]):
             return False
-        reasons = ("COMPONENT_NOT_COVERED", "EVIDENCE_EXPIRED")
-        gaps = report["gaps"]
-        if sorted(g["reason"] for g in gaps) != list(reasons) or any(g["component"] != component for g in gaps):
-            return False
-        gap = next(g for g in gaps if g["reason"] == "EVIDENCE_EXPIRED")
-        if (gap["detail"] != "the review of rule %s is not current (withdrawn)" % record["rule"]
-                or (gap["hop"]["from"], gap["hop"]["to"]) != (record["from"], record["to"])):
-            return False
-        path, = report["paths"]
-        hop, = path["hops"]
-        return (path["component"] == component and hop["status"] == "PARTIAL" and sorted(hop["reasons"]) == list(reasons)
-                and not hop.get("families")
-                and (hop["from"]["version"], hop["to"]["version"]) == (record["from"], record["to"]))
+        return withdrawn_unknown_shape(code, report, component, rule["id"], versions)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, StopIteration):
         return False
 
@@ -1210,6 +1280,9 @@ def classify_owned(code, report, removed, whole_crd, component, later_groups=Non
             # the anchor itself, withdrawn for the recorded source floor: UNKNOWN naming the withdrawn rule is the only
             # accepted answer, never a pass
             return False, False, [], statuses, False, WITHDRAWN_STATUS
+        if mm and not wp and versions and rule_withdrawn_pair(code, report, removed, component, versions):
+            # the pair's own removal rule is recorded withdrawn in the rule table: UNKNOWN naming it, never a pass
+            return False, False, [], statuses, False, RULE_WITHDRAWN_STATUS
         return wp, mm, missing, statuses, False, "NO_WHOLE"
     if is_pass(code, report) or "PASS" in statuses:
         return True, False, missing, statuses, False, "PASS"
