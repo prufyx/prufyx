@@ -545,7 +545,7 @@
           "boolValue": true
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:58:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "id": "argo-workflows-v3-5-15-legacy-server-flag",
@@ -581,7 +581,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-19T09:00:00Z"
+          "validUntil": "2027-03-16T12:00:00Z"
         },
         "id": "argo-workflows.server-basehref.3-7-18-to-4-1-3",
         "nextAction": "Replace --basehref with --base-href in the selected target argo-server argv; review all other rendered server workloads and arguments separately.",
@@ -693,8 +693,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-24T06:02:00Z",
-          "validUntil": "2027-01-13T09:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "ceph-origin-15-2-17-metadata",
@@ -1255,8 +1255,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:58:00Z",
-          "validUntil": "2027-01-20T09:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "fluent-bit-v5-1-classic-config-key-value-parser",
@@ -1675,8 +1675,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:58:00Z",
-          "validUntil": "2027-01-14T09:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "grafana-v13-2-legacy-alerting-rejection",
@@ -1721,8 +1721,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:58:00Z",
-          "validUntil": "2027-01-21T09:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "grafana-v13-2-legacy-alerting-rejection",
@@ -1905,8 +1905,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:58:00Z",
-          "validUntil": "2027-01-22T09:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kibana-v8-18-reporting-roles-settings",
@@ -2289,8 +2289,8 @@
         ],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:58:00Z",
-          "validUntil": "2027-01-19T09:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kibana-v9-5-status-config-default",
@@ -3149,8 +3149,8 @@
         ],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-07T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "mariadb-operator-v25-10-crd-replication-no-probes-enabled",
@@ -3235,8 +3235,8 @@
         ],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-07T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "mariadb-operator-v25-10-crd-replication-replica-no-connection-retries",
@@ -3321,8 +3321,8 @@
         ],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-07T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "mariadb-operator-v25-10-crd-replication-replica-no-connection-timeout",
@@ -3493,8 +3493,8 @@
         ],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-07T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "mariadb-operator-v0-38-1-api-replication-sync-binlog",
@@ -3741,8 +3741,8 @@
         "nextAction": "Remove gateway.expected_master_nodes from opensearch.yml and use the gateway.expected_data_nodes and gateway.recover_after_data_nodes settings that 3.0.0 still defines, then recheck the precedence-resolved config.",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-31T12:00:00Z",
-          "validUntil": "2027-01-21T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "opensearch-2-19-7-gateway-service-gateway-expected-master-nodes",
@@ -3865,8 +3865,8 @@
         "nextAction": "Remove gateway.recover_after_master_nodes from opensearch.yml and use the gateway.expected_data_nodes and gateway.recover_after_data_nodes settings that 3.0.0 still defines, then recheck the precedence-resolved config.",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-31T12:00:00Z",
-          "validUntil": "2027-01-21T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "opensearch-2-19-7-gateway-service-gateway-recover-after-master-nodes",

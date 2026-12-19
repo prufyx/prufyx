@@ -8,14 +8,14 @@
       "project": "external-secrets",
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-11T00:00:00Z",
-        "validUntil": "2027-01-09T00:00:00Z",
+        "reviewedAt": "2026-12-19T07:32:22Z",
+        "validUntil": "2027-03-12T12:00:00Z",
         "sources": [
           {
             "id": "external-secrets-chart-readme",
-            "url": "https://github.com/external-secrets/external-secrets/blob/b426d3970e01ddda11b7e9ff242fe48b1e57d764/deploy/charts/external-secrets/README.md",
-            "revision": "b426d3970e01ddda11b7e9ff242fe48b1e57d764",
-            "contentDigest": "sha256:2593b6163f1fc1e6fbfd024b3ea9c61c2972b96e2fb771001e69f921bb0b7fda",
+            "url": "https://github.com/external-secrets/external-secrets/blob/b872cf4b508f98af6dd9f2ced39c183438ce8f0d/deploy/charts/external-secrets/README.md",
+            "revision": "b872cf4b508f98af6dd9f2ced39c183438ce8f0d",
+            "contentDigest": "sha256:aa61560076e6c29682647fe89e7184f6e202f14f0f3c23f9e01dac2cff61dc31",
             "startLine": 13,
             "endLine": 13
           }
@@ -29,13 +29,13 @@
       "project": "istio",
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-11T00:00:00Z",
-        "validUntil": "2027-01-09T00:00:00Z",
+        "reviewedAt": "2026-12-19T07:32:22Z",
+        "validUntil": "2027-03-12T12:00:00Z",
         "sources": [
           {
             "id": "istio-gateway-chart-readme",
-            "url": "https://github.com/istio/istio/blob/190ae921b848ec010b8be4457533837ed8fce258/manifests/charts/gateway/README.md",
-            "revision": "190ae921b848ec010b8be4457533837ed8fce258",
+            "url": "https://github.com/istio/istio/blob/fa76aa31616dcb42dffe0f461095d33d32422ec3/manifests/charts/gateway/README.md",
+            "revision": "fa76aa31616dcb42dffe0f461095d33d32422ec3",
             "contentDigest": "sha256:d28756828494691bf8e796001b774c08a205f42d5f9e47f81d6e7ad404b94aea",
             "startLine": 8,
             "endLine": 8
@@ -50,14 +50,14 @@
       "project": "keda",
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-11T00:00:00Z",
-        "validUntil": "2027-01-09T00:00:00Z",
+        "reviewedAt": "2026-12-19T07:32:22Z",
+        "validUntil": "2027-03-12T12:00:00Z",
         "sources": [
           {
             "id": "keda-chart-readme",
-            "url": "https://github.com/kedacore/charts/blob/8b3a8837a62fa9e726f01b95990de3ec9a19a8f2/keda/README.md",
-            "revision": "8b3a8837a62fa9e726f01b95990de3ec9a19a8f2",
-            "contentDigest": "sha256:7c5ab67d68b54f6b4cdfdd877dff57f6e5caac7c362dfe41d28531568f03ab9a",
+            "url": "https://github.com/kedacore/charts/blob/386805ed9b26dc8fd58351aa760aefd8b400d4db/keda/README.md",
+            "revision": "386805ed9b26dc8fd58351aa760aefd8b400d4db",
+            "contentDigest": "sha256:085e2b2faf11a7a0539570ff2a265c64ae33bd67859111b71e2304533e2c9123",
             "startLine": 20,
             "endLine": 20
           }
@@ -71,16 +71,16 @@
       "project": "metallb",
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-11T00:00:00Z",
-        "validUntil": "2027-01-09T00:00:00Z",
+        "reviewedAt": "2026-12-19T07:56:51Z",
+        "validUntil": "2027-03-12T12:00:00Z",
         "sources": [
           {
             "id": "metallb-installation",
-            "url": "https://github.com/metallb/metallb/blob/791dfcc63ced7a6b3e869131eae75e645150fff0/website/content/installation/_index.md",
-            "revision": "791dfcc63ced7a6b3e869131eae75e645150fff0",
-            "contentDigest": "sha256:4e50f39d055cfa057e3deceee001a7b04c5414920ede891fd7f50ed5d929fa1d",
-            "startLine": 154,
-            "endLine": 158
+            "url": "https://github.com/metallb/metallb/blob/37f058643f74370e53f2c66220b11da9d37f1141/website/content/installation/_index.md",
+            "revision": "37f058643f74370e53f2c66220b11da9d37f1141",
+            "contentDigest": "sha256:caf4c9546bca46f526396cd325431b0c961e5c33db47d9dca7b615f6e00c99ba",
+            "startLine": 159,
+            "endLine": 163
           }
         ]
       }
@@ -92,16 +92,16 @@
       "project": "opentelemetry",
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-11T00:00:00Z",
-        "validUntil": "2027-01-09T00:00:00Z",
+        "reviewedAt": "2026-12-19T07:56:51Z",
+        "validUntil": "2027-03-12T12:00:00Z",
         "sources": [
           {
             "id": "opentelemetry-collector-chart-readme",
-            "url": "https://github.com/open-telemetry/opentelemetry-helm-charts/blob/50a037d3be20ccdd781355dd4a7096a6976a2153/charts/opentelemetry-collector/README.md",
-            "revision": "50a037d3be20ccdd781355dd4a7096a6976a2153",
-            "contentDigest": "sha256:ccd924dfa23f7a6945dfded678554ebaf53dcd81baec725e3a21e4a772dd5d3e",
-            "startLine": 16,
-            "endLine": 16
+            "url": "https://github.com/open-telemetry/opentelemetry-helm-charts/blob/ca79ea808815ed489e7436b81a3f48fb0c20fd6f/charts/opentelemetry-collector/README.md",
+            "revision": "ca79ea808815ed489e7436b81a3f48fb0c20fd6f",
+            "contentDigest": "sha256:ba756e82140eca2404d153ad0ea41ec3ebd6b5cb0d97a17dc271d1ebd34bea3a",
+            "startLine": 22,
+            "endLine": 22
           }
         ]
       }
@@ -113,13 +113,13 @@
       "project": "cert-manager",
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-11T00:00:00Z",
-        "validUntil": "2027-01-09T00:00:00Z",
+        "reviewedAt": "2026-12-19T07:32:22Z",
+        "validUntil": "2027-03-12T12:00:00Z",
         "sources": [
           {
             "id": "cert-manager-chart-readme",
-            "url": "https://github.com/cert-manager/cert-manager/blob/922a06aa49ee4bb802db268ef72a174af70edd32/deploy/charts/cert-manager/README.template.md",
-            "revision": "922a06aa49ee4bb802db268ef72a174af70edd32",
+            "url": "https://github.com/cert-manager/cert-manager/blob/f692d2c6bf7b69d4f29d553354b527ced30c72c4/deploy/charts/cert-manager/README.template.md",
+            "revision": "f692d2c6bf7b69d4f29d553354b527ced30c72c4",
             "contentDigest": "sha256:5eafead472eea5d5275e2e62d983ee8c45301ffe1847f098a478b7eb827d616d",
             "startLine": 23,
             "endLine": 24

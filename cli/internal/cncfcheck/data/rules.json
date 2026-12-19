@@ -257,7 +257,7 @@
           "boolValue": true
         },
         "evidence": {
-          "reviewedAt": "2026-11-24T06:50:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "id": "argo-cd-v3-1-16-version",
@@ -325,7 +325,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-13T12:00:00Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "argo-cd.plain-http-oci-repository-helm4.3-1-16-to-3-5-2",
         "nextAction": "For this selected plain-HTTP Helm OCI repository, set insecureOCIForceHttp to true and do not combine it with insecure; validate dependency repositories separately.",
@@ -423,7 +423,7 @@
           "boolValue": true
         },
         "evidence": {
-          "reviewedAt": "2026-11-24T06:50:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "id": "argo-cd-v3-2-12-version",
@@ -491,7 +491,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-14T12:00:00Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "argo-cd.plain-http-oci-repository-helm4.3-2-12-to-3-5-2",
         "nextAction": "For this selected plain-HTTP Helm OCI repository, set insecureOCIForceHttp to true and do not combine it with insecure; validate dependency repositories separately.",
@@ -755,7 +755,7 @@
           "boolValue": true
         },
         "evidence": {
-          "reviewedAt": "2026-11-24T06:50:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "id": "argo-cd-v3-4-8-version",
@@ -823,7 +823,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T12:00:00Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "argo-cd.plain-http-oci-repository-helm4.3-4-8-to-3-5-2",
         "nextAction": "For this selected plain-HTTP Helm OCI repository, set insecureOCIForceHttp to true and do not combine it with insecure; validate dependency repositories separately.",
@@ -1731,7 +1731,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-24T05:02:40Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "id": "c-origin-0-9-51-package-version",
@@ -1775,7 +1775,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-17T05:02:40Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "cloud-custodian.iam-access-key-json-diff-rejected.0-9-51-to-0-9-52",
         "nextAction": "For the selected complete IAM access-key policy, remove or redesign the direct json-diff filter before package 0.9.52; this check does not evaluate other filters, resources, variables, includes, or policy execution.",
@@ -2441,8 +2441,8 @@
         ],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "coredns-origin-1-10-1-version",
@@ -3355,7 +3355,7 @@
           }
         },
         "evidence": {
-          "reviewedAt": "2026-10-31T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:05:54Z",
           "sources": [
             {
               "contentDigest": "sha256:b14935686362d7644f1ff970168a7d84c3fa6fcf4857fa49100d32bebd56ded2",
@@ -3367,7 +3367,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T12:00:00Z"
+          "validUntil": "2027-03-16T12:00:00Z"
         },
         "id": "cortex.relnotes.flag-removed.querier-compress-http-responses.1-9",
         "nextAction": "Remove the flag --querier.compress-http-responses before upgrading to 1.9.0",
@@ -3415,7 +3415,7 @@
           }
         },
         "evidence": {
-          "reviewedAt": "2026-10-31T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:05:54Z",
           "sources": [
             {
               "contentDigest": "sha256:b14935686362d7644f1ff970168a7d84c3fa6fcf4857fa49100d32bebd56ded2",
@@ -3427,7 +3427,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T12:00:00Z"
+          "validUntil": "2027-03-16T12:00:00Z"
         },
         "id": "cortex.relnotes.flag-removed.store-max-look-back-period.1-9",
         "nextAction": "Remove the flag --store.max-look-back-period before upgrading to 1.9.0",
@@ -5088,8 +5088,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-26T05:00:00Z",
-          "validUntil": "2027-01-19T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "envoy-v1-37-11-transport-version-guard",
@@ -6015,8 +6015,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-26T05:00:00Z",
-          "validUntil": "2027-01-19T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "falco-0-41-3-options",
@@ -6381,8 +6381,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-26T05:00:00Z",
-          "validUntil": "2027-01-19T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "falco-0-44-1-options",
@@ -6465,7 +6465,7 @@
           }
         },
         "evidence": {
-          "reviewedAt": "2026-10-31T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:06:01Z",
           "sources": [
             {
               "contentDigest": "sha256:ba44f85a266294185608a060242e331e3185477134a0c971253b24447614f63f",
@@ -6477,7 +6477,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T12:00:00Z"
+          "validUntil": "2027-03-16T12:00:00Z"
         },
         "id": "falco.relnotes.config-key-removed.outputs-max-burst.0-37",
         "nextAction": "Remove the config key outputs.max_burst before upgrading to 0.37.0",
@@ -6585,7 +6585,7 @@
           }
         },
         "evidence": {
-          "reviewedAt": "2026-10-31T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:06:01Z",
           "sources": [
             {
               "contentDigest": "sha256:ba44f85a266294185608a060242e331e3185477134a0c971253b24447614f63f",
@@ -6621,7 +6621,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T12:00:00Z"
+          "validUntil": "2027-03-16T12:00:00Z"
         },
         "id": "falco.relnotes.flag-removed.cli-options.0-37",
         "nextAction": "Remove the options --userspace, -u, --k8s-api, -k, --k8s-api-cert, -K and --k8s-node before upgrading to 0.37.0",
@@ -7852,8 +7852,8 @@
         "appliesWhen": [],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-26T05:00:00Z",
-          "validUntil": "2027-01-19T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "harbor-v2-11-2-installer-parser",
@@ -8097,8 +8097,8 @@
         "appliesWhen": [],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-01-25T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "harbor-v2-15-installer-guidance",
@@ -8488,8 +8488,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-01-25T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "in-toto-v2-2-key-argument-arity",
@@ -8778,8 +8778,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-01-13T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "jaeger-v2-20-default-config-fallback",
@@ -8862,8 +8862,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-01-18T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "jaeger-v2-20-default-config-fallback",
@@ -10894,8 +10894,8 @@
         "intermediate": "1.32.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -10958,8 +10958,8 @@
         "intermediate": "1.32.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11022,8 +11022,8 @@
         "intermediate": "1.33.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11086,8 +11086,8 @@
         "intermediate": "1.33.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11150,8 +11150,8 @@
         "intermediate": "1.33.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11214,8 +11214,8 @@
         "intermediate": "1.33.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11278,8 +11278,8 @@
         "intermediate": "1.34.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11342,8 +11342,8 @@
         "intermediate": "1.34.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11406,8 +11406,8 @@
         "intermediate": "1.34.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11470,8 +11470,8 @@
         "intermediate": "1.35.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11534,8 +11534,8 @@
         "intermediate": "1.35.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11598,8 +11598,8 @@
         "intermediate": "1.36.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -12034,8 +12034,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-20T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -16880,8 +16880,8 @@
         "appliesWhen": [],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-26T05:00:00Z",
-          "validUntil": "2027-01-19T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "nats-2-11-17-cluster-name-space-rejection",
@@ -17915,7 +17915,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "contentDigest": "sha256:4aa0b920226edd09d71cdc4c08cd756d7eb22715d2b379a95fc39779ca28be57",
@@ -17983,7 +17983,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-22T09:50:12Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "opa.v0-consumer-producer-option-at-1-20-2-from-1-18-2",
         "nextAction": "Enable the effective OPA build producer --v0-compatible mode for the declared v0-consumer scenario, or review and declare the rego.v1 import alternative; independently verify policy and bundle compatibility.",
@@ -18297,7 +18297,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:16:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "id": "o-origin-1-116-0-cloud-cost-gate",
@@ -18341,7 +18341,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-16T09:16:00Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "opencost.cloud-cost-source-migration.1-116-0-to-1-121-2",
         "nextAction": "For an enabled cloud-cost deployment that relied on provider-derived configuration, select and separately validate a target-supported cloud-integration JSON source before v1.121.2; do not put credentials or provider values in this declaration.",
@@ -18447,7 +18447,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:16:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "id": "o-origin-1-117-6-cloud-cost-gate",
@@ -18491,7 +18491,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-21T09:16:00Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "opencost.cloud-cost-source-migration.1-117-6-to-1-121-2",
         "nextAction": "For an enabled cloud-cost deployment that relied on provider-derived configuration, select and separately validate a target-supported cloud-integration JSON source before v1.121.2; do not put credentials or provider values in this declaration.",
@@ -19197,8 +19197,8 @@
         "appliesWhen": [],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T06:35:40Z",
-          "validUntil": "2027-01-20T06:35:40Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "openfga-v1-13-1-changelog-head",
@@ -19642,7 +19642,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "contentDigest": "sha256:0c939b2fe3867ef5e24e4bdb6ae7d9d327350f1294ff79bd29bf8c3b73c2fd15",
@@ -19694,7 +19694,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-13T09:50:12Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "prometheus.alertmanager-api-v1-removed.2-55-1-to-3-14-0",
         "nextAction": "Replace api_version: v1 with v2 in the selected Alertmanager mapping, then separately verify target support, reachability, alert delivery, and the complete target configuration.",
@@ -19838,7 +19838,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "contentDigest": "sha256:629498030714922f585aa2414bce578377b3fa9dc587f001fca658ae83c42a9a",
@@ -19882,7 +19882,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T09:50:12Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "prometheus.alertmanager-api-v1.target-config.3-10-0-to-3-14-0",
         "nextAction": "Replace api_version: v1 with v2 in the selected Alertmanager mapping, then separately verify target Alertmanager support, reachability, and alert delivery.",
@@ -19920,7 +19920,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "contentDigest": "sha256:629498030714922f585aa2414bce578377b3fa9dc587f001fca658ae83c42a9a",
@@ -19964,7 +19964,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-20T09:50:12Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "prometheus.alertmanager-api-v1.target-config.3-11-3-to-3-14-0",
         "nextAction": "Replace api_version: v1 with v2 in the selected Alertmanager mapping, then separately verify target Alertmanager support, reachability, and alert delivery.",
@@ -20341,7 +20341,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "contentDigest": "sha256:0c939b2fe3867ef5e24e4bdb6ae7d9d327350f1294ff79bd29bf8c3b73c2fd15",
@@ -20377,7 +20377,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-18T09:50:12Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "prometheus.scrape-classic-histograms-key-renamed.2-55-1-to-3-14-0",
         "nextAction": "Rename scrape_classic_histograms to always_scrape_classic_histograms in the selected scrape configuration, then separately validate the complete target configuration.",
@@ -20817,7 +20817,7 @@
       "requiredFacts": [],
       "rule": {
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "contentDigest": "sha256:62f961857d5da44355a555e060ae21a64f47a067b479e6baa297676641a68eb1",
@@ -20837,7 +20837,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-25T09:50:12Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "rook.direct-minor-skip.1-16-9-to-1-20-7",
         "nextAction": "Plan a separate supported Rook 1.16.x to 1.17.x transition first; the cited latest patch is an evidence endpoint, not a mandatory exact intermediate.",
@@ -21112,7 +21112,7 @@
           "version": "1.31.0"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "id": "rook-origin-1-16-9-identity",
@@ -21132,7 +21132,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-25T09:50:12Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "rook.minimum-kubernetes.1-20-7-from-1-16-9",
         "nextAction": "Supply proposed Kubernetes 1.31 or newer for this exact target constraint; supported upgrade routing, CSI migration, Ceph state, chart order, and runtime behavior remain UNKNOWN.",
@@ -21283,8 +21283,8 @@
         ],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T06:35:40Z",
-          "validUntil": "2027-01-20T06:35:40Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "spire-v1-13-6-agent-config-key",
@@ -21486,13 +21486,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:35:18Z",
+          "derivedAt": "2026-12-19T15:15:00Z",
           "extractor": {
-            "codeDigest": "sha256:eccf924fdd21932d19884f9a766c16da238ea7dc670576f03385f2fae9e02f4c",
+            "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1",
             "id": "crd.version-removal.strimzi",
-            "version": "2.5.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-10-17T06:35:18Z",
+          "reviewedAt": "2026-12-19T15:15:00Z",
           "sources": [
             {
               "contentDigest": "sha256:220f4d675304c7cf349459bb7532ae6910de98a1e12282a69cc21202cc6b7a83",
@@ -21512,10 +21512,10 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T06:35:18Z"
+          "validUntil": "2027-03-16T15:15:00Z"
         },
         "id": "strimzi.crd-version-removal.kafkabridges-kafka-strimzi-io.0-51-0-to-1-0-0",
-        "nextAction": "migrate stored KafkaBridge objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to kafka.strimzi.io/v1 before upgrading to 1.0.0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate KafkaBridge manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
         "operator": "forbid_set_member",
         "range": {
           "bounds": [
@@ -21581,13 +21581,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:35:18Z",
+          "derivedAt": "2026-12-19T15:15:00Z",
           "extractor": {
-            "codeDigest": "sha256:eccf924fdd21932d19884f9a766c16da238ea7dc670576f03385f2fae9e02f4c",
+            "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1",
             "id": "crd.version-removal.strimzi",
-            "version": "2.5.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-10-17T06:35:18Z",
+          "reviewedAt": "2026-12-19T15:15:00Z",
           "sources": [
             {
               "contentDigest": "sha256:8050325edfec7ac90718f9e40f3f808b5489d7ae6c11b1634bc82426955b8fff",
@@ -21607,10 +21607,10 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T06:35:18Z"
+          "validUntil": "2027-03-16T15:15:00Z"
         },
         "id": "strimzi.crd-version-removal.kafkaconnectors-kafka-strimzi-io.0-51-0-to-1-0-0",
-        "nextAction": "migrate stored KafkaConnector objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to kafka.strimzi.io/v1 before upgrading to 1.0.0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate KafkaConnector manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
         "operator": "forbid_set_member",
         "range": {
           "bounds": [
@@ -21676,13 +21676,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:35:18Z",
+          "derivedAt": "2026-12-19T15:15:00Z",
           "extractor": {
-            "codeDigest": "sha256:eccf924fdd21932d19884f9a766c16da238ea7dc670576f03385f2fae9e02f4c",
+            "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1",
             "id": "crd.version-removal.strimzi",
-            "version": "2.5.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-10-17T06:35:18Z",
+          "reviewedAt": "2026-12-19T15:15:00Z",
           "sources": [
             {
               "contentDigest": "sha256:b9cee7b9e0b1eb77a32542d454f1e01353543f244e2b25603dc031bd8253ecb5",
@@ -21702,10 +21702,10 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T06:35:18Z"
+          "validUntil": "2027-03-16T15:15:00Z"
         },
         "id": "strimzi.crd-version-removal.kafkaconnects-kafka-strimzi-io.0-51-0-to-1-0-0",
-        "nextAction": "migrate stored KafkaConnect objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to kafka.strimzi.io/v1 before upgrading to 1.0.0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate KafkaConnect manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
         "operator": "forbid_set_member",
         "range": {
           "bounds": [
@@ -21771,13 +21771,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:35:18Z",
+          "derivedAt": "2026-12-19T15:15:00Z",
           "extractor": {
-            "codeDigest": "sha256:eccf924fdd21932d19884f9a766c16da238ea7dc670576f03385f2fae9e02f4c",
+            "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1",
             "id": "crd.version-removal.strimzi",
-            "version": "2.5.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-10-17T06:35:18Z",
+          "reviewedAt": "2026-12-19T15:15:00Z",
           "sources": [
             {
               "contentDigest": "sha256:89a9f585983f690f7cfbe355c362032c0ca73973986fe34067efa88057b9d955",
@@ -21797,10 +21797,10 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T06:35:18Z"
+          "validUntil": "2027-03-16T15:15:00Z"
         },
         "id": "strimzi.crd-version-removal.kafkamirrormaker2s-kafka-strimzi-io.0-51-0-to-1-0-0",
-        "nextAction": "migrate stored KafkaMirrorMaker2 objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to kafka.strimzi.io/v1 before upgrading to 1.0.0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate KafkaMirrorMaker2 manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
         "operator": "forbid_set_member",
         "range": {
           "bounds": [
@@ -21866,13 +21866,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:35:18Z",
+          "derivedAt": "2026-12-19T15:15:00Z",
           "extractor": {
-            "codeDigest": "sha256:eccf924fdd21932d19884f9a766c16da238ea7dc670576f03385f2fae9e02f4c",
+            "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1",
             "id": "crd.version-removal.strimzi",
-            "version": "2.5.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-10-17T06:35:18Z",
+          "reviewedAt": "2026-12-19T15:15:00Z",
           "sources": [
             {
               "contentDigest": "sha256:8e5fb2ff83f71ae7aa9ad97b200828bed8fcca6ae56d28fdbea3fc09870f5c57",
@@ -21892,10 +21892,10 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T06:35:18Z"
+          "validUntil": "2027-03-16T15:15:00Z"
         },
         "id": "strimzi.crd-version-removal.kafkanodepools-kafka-strimzi-io.0-51-0-to-1-0-0",
-        "nextAction": "migrate stored KafkaNodePool objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to kafka.strimzi.io/v1 before upgrading to 1.0.0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate KafkaNodePool manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
         "operator": "forbid_set_member",
         "range": {
           "bounds": [
@@ -21961,13 +21961,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:35:18Z",
+          "derivedAt": "2026-12-19T15:15:00Z",
           "extractor": {
-            "codeDigest": "sha256:eccf924fdd21932d19884f9a766c16da238ea7dc670576f03385f2fae9e02f4c",
+            "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1",
             "id": "crd.version-removal.strimzi",
-            "version": "2.5.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-10-17T06:35:18Z",
+          "reviewedAt": "2026-12-19T15:15:00Z",
           "sources": [
             {
               "contentDigest": "sha256:e84ffcd975c62025436ead73298c53b3e3409746986295d57dc156b6710201b2",
@@ -21987,10 +21987,10 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T06:35:18Z"
+          "validUntil": "2027-03-16T15:15:00Z"
         },
         "id": "strimzi.crd-version-removal.kafkarebalances-kafka-strimzi-io.0-51-0-to-1-0-0",
-        "nextAction": "migrate stored KafkaRebalance objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to kafka.strimzi.io/v1 before upgrading to 1.0.0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate KafkaRebalance manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
         "operator": "forbid_set_member",
         "range": {
           "bounds": [
@@ -22056,13 +22056,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:35:18Z",
+          "derivedAt": "2026-12-19T15:15:00Z",
           "extractor": {
-            "codeDigest": "sha256:eccf924fdd21932d19884f9a766c16da238ea7dc670576f03385f2fae9e02f4c",
+            "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1",
             "id": "crd.version-removal.strimzi",
-            "version": "2.5.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-10-17T06:35:18Z",
+          "reviewedAt": "2026-12-19T15:15:00Z",
           "sources": [
             {
               "contentDigest": "sha256:cf97d0e156ad5b8347d1416a70df6791ad1eab3b7ba53f54d16a21d6ff66b6e6",
@@ -22082,10 +22082,10 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T06:35:18Z"
+          "validUntil": "2027-03-16T15:15:00Z"
         },
         "id": "strimzi.crd-version-removal.kafkas-kafka-strimzi-io.0-51-0-to-1-0-0",
-        "nextAction": "migrate stored Kafka objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to kafka.strimzi.io/v1 before upgrading to 1.0.0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate Kafka manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
         "operator": "forbid_set_member",
         "range": {
           "bounds": [
@@ -22151,13 +22151,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:35:18Z",
+          "derivedAt": "2026-12-19T15:15:00Z",
           "extractor": {
-            "codeDigest": "sha256:eccf924fdd21932d19884f9a766c16da238ea7dc670576f03385f2fae9e02f4c",
+            "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1",
             "id": "crd.version-removal.strimzi",
-            "version": "2.5.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-10-17T06:35:18Z",
+          "reviewedAt": "2026-12-19T15:15:00Z",
           "sources": [
             {
               "contentDigest": "sha256:36390f0731c699448076d4ee739e8b7f331d083e91a7fb71500aaa830ab1127e",
@@ -22177,10 +22177,10 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T06:35:18Z"
+          "validUntil": "2027-03-16T15:15:00Z"
         },
         "id": "strimzi.crd-version-removal.kafkatopics-kafka-strimzi-io.0-51-0-to-1-0-0",
-        "nextAction": "migrate stored KafkaTopic objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to kafka.strimzi.io/v1 before upgrading to 1.0.0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate KafkaTopic manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
         "operator": "forbid_set_member",
         "range": {
           "bounds": [
@@ -22248,13 +22248,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:35:18Z",
+          "derivedAt": "2026-12-19T15:15:00Z",
           "extractor": {
-            "codeDigest": "sha256:eccf924fdd21932d19884f9a766c16da238ea7dc670576f03385f2fae9e02f4c",
+            "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1",
             "id": "crd.version-removal.strimzi",
-            "version": "2.5.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-10-17T06:35:18Z",
+          "reviewedAt": "2026-12-19T15:15:00Z",
           "sources": [
             {
               "contentDigest": "sha256:6f278324169ae433ea7a01c535c7db130d5ec42e64389188c4a20504c5f37467",
@@ -22274,10 +22274,10 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T06:35:18Z"
+          "validUntil": "2027-03-16T15:15:00Z"
         },
         "id": "strimzi.crd-version-removal.kafkausers-kafka-strimzi-io.0-51-0-to-1-0-0",
-        "nextAction": "migrate stored KafkaUser objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to kafka.strimzi.io/v1 before upgrading to 1.0.0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate KafkaUser manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
         "operator": "forbid_set_member",
         "range": {
           "bounds": [
@@ -22345,13 +22345,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:35:18Z",
+          "derivedAt": "2026-12-19T15:15:00Z",
           "extractor": {
-            "codeDigest": "sha256:eccf924fdd21932d19884f9a766c16da238ea7dc670576f03385f2fae9e02f4c",
+            "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1",
             "id": "crd.version-removal.strimzi",
-            "version": "2.5.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-10-17T06:35:18Z",
+          "reviewedAt": "2026-12-19T15:15:00Z",
           "sources": [
             {
               "contentDigest": "sha256:e669bc6b5bbebd4dd911e5ad0b9817cbbee9b920f1a8a1ab0fc8dda116bb2fc8",
@@ -22371,10 +22371,10 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T06:35:18Z"
+          "validUntil": "2027-03-16T15:15:00Z"
         },
         "id": "strimzi.crd-version-removal.strimzipodsets-core-strimzi-io.0-51-0-to-1-0-0",
-        "nextAction": "migrate stored StrimziPodSet objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to core.strimzi.io/v1 before upgrading to 1.0.0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate StrimziPodSet manifests/clients to core.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
         "operator": "forbid_set_member",
         "range": {
           "bounds": [
@@ -23138,7 +23138,7 @@
           }
         },
         "evidence": {
-          "reviewedAt": "2026-10-31T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:06:07Z",
           "sources": [
             {
               "contentDigest": "sha256:83e5d6c69ef6959695ef0cd8cf8cc2ccce363cf0fe1f84ce71d3ee80263c30cc",
@@ -23150,7 +23150,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T12:00:00Z"
+          "validUntil": "2027-03-16T12:00:00Z"
         },
         "id": "thanos.relnotes.flag-removed.log-request-decision.0-33",
         "nextAction": "Remove the flag --log.request.decision before upgrading to 0.33.0",
@@ -23310,8 +23310,8 @@
         "intermediate": "1.17.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:15:00Z",
-          "validUntil": "2027-01-25T09:15:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "source-0b7eaaf4e6bb-6",
@@ -23357,8 +23357,8 @@
         "appliesWhen": [],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T06:35:40Z",
-          "validUntil": "2027-01-20T06:35:40Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "vitess-v23-0-6-grpc-server-startup",
@@ -23460,8 +23460,8 @@
         "appliesWhen": [],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T06:35:40Z",
-          "validUntil": "2027-01-20T06:35:40Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "vitess-v24-0-3-grpc-server-startup",
@@ -23721,12 +23721,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.awx-operator",
-          "version": "2.7.0",
-          "codeDigest": "sha256:7920f69b301ce5d84266626a09a57b24a121dcc1280eb765addb07e2db1d371e"
+          "version": "2.21.0",
+          "codeDigest": "sha256:3a2c41776f7925788b9b014fe85f13da409519179b60c008cacfb874c4ec0602"
         },
-        "derivedAt": "2026-10-26T19:47:20Z",
-        "reviewedAt": "2026-10-26T19:47:20Z",
-        "validUntil": "2027-01-24T19:47:20Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-03T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-14-0",
@@ -23775,12 +23775,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.awx-operator",
-          "version": "2.7.0",
-          "codeDigest": "sha256:7920f69b301ce5d84266626a09a57b24a121dcc1280eb765addb07e2db1d371e"
+          "version": "2.21.0",
+          "codeDigest": "sha256:3a2c41776f7925788b9b014fe85f13da409519179b60c008cacfb874c4ec0602"
         },
-        "derivedAt": "2026-10-26T19:47:20Z",
-        "reviewedAt": "2026-10-26T19:47:20Z",
-        "validUntil": "2027-01-24T19:47:20Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-03T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-15-0",
@@ -23829,12 +23829,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.awx-operator",
-          "version": "2.7.0",
-          "codeDigest": "sha256:7920f69b301ce5d84266626a09a57b24a121dcc1280eb765addb07e2db1d371e"
+          "version": "2.21.0",
+          "codeDigest": "sha256:3a2c41776f7925788b9b014fe85f13da409519179b60c008cacfb874c4ec0602"
         },
-        "derivedAt": "2026-10-26T19:47:20Z",
-        "reviewedAt": "2026-10-26T19:47:20Z",
-        "validUntil": "2027-01-24T19:47:20Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-03T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-16-0",
@@ -23879,12 +23879,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.awx-operator",
-          "version": "2.7.0",
-          "codeDigest": "sha256:7920f69b301ce5d84266626a09a57b24a121dcc1280eb765addb07e2db1d371e"
+          "version": "2.21.0",
+          "codeDigest": "sha256:3a2c41776f7925788b9b014fe85f13da409519179b60c008cacfb874c4ec0602"
         },
-        "derivedAt": "2026-10-26T19:47:20Z",
-        "reviewedAt": "2026-10-26T19:47:20Z",
-        "validUntil": "2027-01-24T19:47:20Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-03T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-17-0",
@@ -23933,12 +23933,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.awx-operator",
-          "version": "2.7.0",
-          "codeDigest": "sha256:7920f69b301ce5d84266626a09a57b24a121dcc1280eb765addb07e2db1d371e"
+          "version": "2.21.0",
+          "codeDigest": "sha256:3a2c41776f7925788b9b014fe85f13da409519179b60c008cacfb874c4ec0602"
         },
-        "derivedAt": "2026-10-26T19:47:20Z",
-        "reviewedAt": "2026-10-26T19:47:20Z",
-        "validUntil": "2027-01-24T19:47:20Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-03T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-18-0",
@@ -23999,12 +23999,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.antrea",
-          "version": "2.15.0",
-          "codeDigest": "sha256:e96e1137a846770f74546663ae3ac7994d88cf5d26893c2909dcf4fa1cfed374"
+          "version": "2.21.0",
+          "codeDigest": "sha256:155fde66e6b6ce55320f4dac1f15adfa7977892fabcf1af9cf46284119444f4b"
         },
-        "derivedAt": "2026-11-17T16:16:55Z",
-        "reviewedAt": "2026-11-17T16:16:55Z",
-        "validUntil": "2027-01-25T16:16:55Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-16T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-2-0",
@@ -24077,12 +24077,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.antrea",
-          "version": "2.15.0",
-          "codeDigest": "sha256:e96e1137a846770f74546663ae3ac7994d88cf5d26893c2909dcf4fa1cfed374"
+          "version": "2.21.0",
+          "codeDigest": "sha256:155fde66e6b6ce55320f4dac1f15adfa7977892fabcf1af9cf46284119444f4b"
         },
-        "derivedAt": "2026-11-17T16:16:55Z",
-        "reviewedAt": "2026-11-17T16:16:55Z",
-        "validUntil": "2027-01-25T16:16:55Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-16T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-3-0",
@@ -24159,12 +24159,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.antrea",
-          "version": "2.15.0",
-          "codeDigest": "sha256:e96e1137a846770f74546663ae3ac7994d88cf5d26893c2909dcf4fa1cfed374"
+          "version": "2.21.0",
+          "codeDigest": "sha256:155fde66e6b6ce55320f4dac1f15adfa7977892fabcf1af9cf46284119444f4b"
         },
-        "derivedAt": "2026-11-17T16:16:55Z",
-        "reviewedAt": "2026-11-17T16:16:55Z",
-        "validUntil": "2027-01-25T16:16:55Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-16T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-4-0",
@@ -25310,11 +25310,11 @@
         "extractor": {
           "id": "changelog.listed.coredns",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-12T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
         "sources": [
           {
             "id": "changelog-1.5.0",
@@ -25408,11 +25408,11 @@
         "extractor": {
           "id": "changelog.listed.coredns",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-12T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
         "sources": [
           {
             "id": "changelog-1.7.0",
@@ -25490,11 +25490,11 @@
         "extractor": {
           "id": "changelog.listed.coredns",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-12T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
         "sources": [
           {
             "id": "changelog-1.8.0",
@@ -25608,11 +25608,11 @@
         "extractor": {
           "id": "changelog.listed.coredns",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-12T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
         "sources": [
           {
             "id": "changelog-1.10.0",
@@ -25674,11 +25674,11 @@
         "extractor": {
           "id": "changelog.listed.coredns",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-12T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
         "sources": [
           {
             "id": "changelog-1.11.0",
@@ -25768,11 +25768,11 @@
         "extractor": {
           "id": "changelog.listed.coredns",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-12T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
         "sources": [
           {
             "id": "changelog-1.12.0",
@@ -25866,11 +25866,11 @@
         "extractor": {
           "id": "changelog.listed.coredns",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-12T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
         "sources": [
           {
             "id": "changelog-1.13.0",
@@ -25960,11 +25960,11 @@
         "extractor": {
           "id": "changelog.listed.coredns",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-12T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
         "sources": [
           {
             "id": "changelog-1.14.0",
@@ -26086,11 +26086,11 @@
         "extractor": {
           "id": "changelog.listed.coredns",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-12T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
         "sources": [
           {
             "id": "changelog-1.15.0",
@@ -26139,12 +26139,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.cyclops",
-          "version": "2.7.0",
-          "codeDigest": "sha256:6f53f7ceb1fbaf2893d924524dd16f592dc15f23e447a58ff71b6a294d23c00d"
+          "version": "2.21.0",
+          "codeDigest": "sha256:f1ffe19dec9cbbdd649b71e25c8ba24d453c5b2316d674c508c562677c2c37d7"
         },
-        "derivedAt": "2026-10-26T19:11:00Z",
-        "reviewedAt": "2026-10-26T19:11:00Z",
-        "validUntil": "2027-01-24T19:11:00Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-16T15:15:00Z",
         "sources": [
           {
             "id": "crds-0-19-0",
@@ -26205,12 +26205,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.cyclops",
-          "version": "2.7.0",
-          "codeDigest": "sha256:6f53f7ceb1fbaf2893d924524dd16f592dc15f23e447a58ff71b6a294d23c00d"
+          "version": "2.21.0",
+          "codeDigest": "sha256:f1ffe19dec9cbbdd649b71e25c8ba24d453c5b2316d674c508c562677c2c37d7"
         },
-        "derivedAt": "2026-10-26T19:11:00Z",
-        "reviewedAt": "2026-10-26T19:11:00Z",
-        "validUntil": "2027-01-24T19:11:00Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-16T15:15:00Z",
         "sources": [
           {
             "id": "crds-0-20-0",
@@ -30581,12 +30581,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.keda",
-          "version": "2.5.0",
-          "codeDigest": "sha256:c4260fe5bcfab5faa7ffc6003ba859197c0d75ab5aaa340ea635cff70ea9472e"
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb8cd5229a831c73191629a5b37e81041153b8c8aed4f45cd3254e7af5c28ce1"
         },
-        "derivedAt": "2026-10-17T13:08:58Z",
-        "reviewedAt": "2026-10-17T13:08:58Z",
-        "validUntil": "2027-01-15T13:08:58Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-16-0",
@@ -30655,12 +30655,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.keda",
-          "version": "2.5.0",
-          "codeDigest": "sha256:c4260fe5bcfab5faa7ffc6003ba859197c0d75ab5aaa340ea635cff70ea9472e"
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb8cd5229a831c73191629a5b37e81041153b8c8aed4f45cd3254e7af5c28ce1"
         },
-        "derivedAt": "2026-10-17T13:08:58Z",
-        "reviewedAt": "2026-10-17T13:08:58Z",
-        "validUntil": "2027-01-15T13:08:58Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-17-0",
@@ -30717,12 +30717,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.keda",
-          "version": "2.5.0",
-          "codeDigest": "sha256:c4260fe5bcfab5faa7ffc6003ba859197c0d75ab5aaa340ea635cff70ea9472e"
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb8cd5229a831c73191629a5b37e81041153b8c8aed4f45cd3254e7af5c28ce1"
         },
-        "derivedAt": "2026-10-17T13:08:58Z",
-        "reviewedAt": "2026-10-17T13:08:58Z",
-        "validUntil": "2027-01-15T13:08:58Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-18-0",
@@ -30775,12 +30775,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.keda",
-          "version": "2.5.0",
-          "codeDigest": "sha256:c4260fe5bcfab5faa7ffc6003ba859197c0d75ab5aaa340ea635cff70ea9472e"
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb8cd5229a831c73191629a5b37e81041153b8c8aed4f45cd3254e7af5c28ce1"
         },
-        "derivedAt": "2026-10-17T13:08:58Z",
-        "reviewedAt": "2026-10-17T13:08:58Z",
-        "validUntil": "2027-01-15T13:08:58Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-19-0",
@@ -30826,6 +30826,14 @@
           {
             "version": "2.21.0",
             "commit": "626ded5d783108bedf647e20bbc83f8e458e02e4"
+          },
+          {
+            "version": "2.21.1",
+            "commit": "43b5dfcd7a0a8a08e328b65667464986f60ee12c"
+          },
+          {
+            "version": "2.21.2",
+            "commit": "f7f5f6c6c2863ad99e44db7b27938da60e4ced4b"
           }
         ]
       },
@@ -30833,12 +30841,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.keda",
-          "version": "2.5.0",
-          "codeDigest": "sha256:c4260fe5bcfab5faa7ffc6003ba859197c0d75ab5aaa340ea635cff70ea9472e"
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb8cd5229a831c73191629a5b37e81041153b8c8aed4f45cd3254e7af5c28ce1"
         },
-        "derivedAt": "2026-10-17T13:08:58Z",
-        "reviewedAt": "2026-10-17T13:08:58Z",
-        "validUntil": "2027-01-15T13:08:58Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-20-0",
@@ -31261,12 +31269,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubean",
-          "version": "2.15.0",
-          "codeDigest": "sha256:27f421a165b4fc2baa998071570e0c8705d1b43e606dc42b9550796657636db9"
+          "version": "2.21.0",
+          "codeDigest": "sha256:85b2b32456ada002308966988884ebf717754f1cacb965e9997238db53a75cfc"
         },
-        "derivedAt": "2026-11-17T01:04:29Z",
-        "reviewedAt": "2026-11-17T01:04:29Z",
-        "validUntil": "2027-01-18T01:04:29Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-0-34-0",
@@ -31315,12 +31323,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubean",
-          "version": "2.15.0",
-          "codeDigest": "sha256:27f421a165b4fc2baa998071570e0c8705d1b43e606dc42b9550796657636db9"
+          "version": "2.21.0",
+          "codeDigest": "sha256:85b2b32456ada002308966988884ebf717754f1cacb965e9997238db53a75cfc"
         },
-        "derivedAt": "2026-11-17T01:04:29Z",
-        "reviewedAt": "2026-11-17T01:04:29Z",
-        "validUntil": "2027-01-18T01:04:29Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-0-35-0",
@@ -31365,12 +31373,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubean",
-          "version": "2.15.0",
-          "codeDigest": "sha256:27f421a165b4fc2baa998071570e0c8705d1b43e606dc42b9550796657636db9"
+          "version": "2.21.0",
+          "codeDigest": "sha256:85b2b32456ada002308966988884ebf717754f1cacb965e9997238db53a75cfc"
         },
-        "derivedAt": "2026-11-17T01:04:29Z",
-        "reviewedAt": "2026-11-17T01:04:29Z",
-        "validUntil": "2027-01-18T01:04:29Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-0-36-0",
@@ -31415,12 +31423,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubean",
-          "version": "2.15.0",
-          "codeDigest": "sha256:27f421a165b4fc2baa998071570e0c8705d1b43e606dc42b9550796657636db9"
+          "version": "2.21.0",
+          "codeDigest": "sha256:85b2b32456ada002308966988884ebf717754f1cacb965e9997238db53a75cfc"
         },
-        "derivedAt": "2026-11-17T01:04:29Z",
-        "reviewedAt": "2026-11-17T01:04:29Z",
-        "validUntil": "2027-01-18T01:04:29Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-0-37-0",
@@ -31485,12 +31493,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubean",
-          "version": "2.15.0",
-          "codeDigest": "sha256:27f421a165b4fc2baa998071570e0c8705d1b43e606dc42b9550796657636db9"
+          "version": "2.21.0",
+          "codeDigest": "sha256:85b2b32456ada002308966988884ebf717754f1cacb965e9997238db53a75cfc"
         },
-        "derivedAt": "2026-11-17T01:04:29Z",
-        "reviewedAt": "2026-11-17T01:04:29Z",
-        "validUntil": "2027-01-18T01:04:29Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-0-38-0",
@@ -31552,6 +31560,18 @@
           {
             "version": "0.40.1",
             "commit": "c08fa433136550a4db224df44626f588581068dc"
+          },
+          {
+            "version": "0.40.2",
+            "commit": "1dbd71ef68622320ca688e6ae855b49972cf12cd"
+          },
+          {
+            "version": "0.40.3",
+            "commit": "e2c74f1a0d22dacaa0e0d1cfb417f5434c6ba560"
+          },
+          {
+            "version": "0.40.4",
+            "commit": "6dc1497800c17f14209cdfb15e99ccc93874e8e3"
           }
         ]
       },
@@ -31559,12 +31579,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kubean",
-          "version": "2.15.0",
-          "codeDigest": "sha256:27f421a165b4fc2baa998071570e0c8705d1b43e606dc42b9550796657636db9"
+          "version": "2.21.0",
+          "codeDigest": "sha256:85b2b32456ada002308966988884ebf717754f1cacb965e9997238db53a75cfc"
         },
-        "derivedAt": "2026-11-17T01:04:29Z",
-        "reviewedAt": "2026-11-17T01:04:29Z",
-        "validUntil": "2027-01-18T01:04:29Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-0-39-0",
@@ -31578,6 +31598,72 @@
             "id": "crds-0-40-0",
             "url": "https://github.com/kubean-io/kubean/blob/8b169069ae79c47caa5795e88e72b3438ee1931e/api/charts/crds/kubean.io_clusteroperations.yaml",
             "revision": "8b169069ae79c47caa5795e88e72b3438ee1931e",
+            "contentDigest": "sha256:86be6521f45afbfdf8d2079bc931678874eddf8a5cc597e8f49065be2c5a9edf",
+            "startLine": 1,
+            "endLine": 270
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/kubean-io/kubean",
+      "line": "0.41",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "0.40.0",
+            "commit": "8b169069ae79c47caa5795e88e72b3438ee1931e"
+          },
+          {
+            "version": "0.40.1",
+            "commit": "c08fa433136550a4db224df44626f588581068dc"
+          },
+          {
+            "version": "0.40.2",
+            "commit": "1dbd71ef68622320ca688e6ae855b49972cf12cd"
+          },
+          {
+            "version": "0.40.3",
+            "commit": "e2c74f1a0d22dacaa0e0d1cfb417f5434c6ba560"
+          },
+          {
+            "version": "0.40.4",
+            "commit": "6dc1497800c17f14209cdfb15e99ccc93874e8e3"
+          }
+        ],
+        "to": [
+          {
+            "version": "0.41.0",
+            "commit": "2ce542cb472916ea56e7c68d74548b779da76cee"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.kubean",
+          "version": "2.21.0",
+          "codeDigest": "sha256:85b2b32456ada002308966988884ebf717754f1cacb965e9997238db53a75cfc"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-0-40-0",
+            "url": "https://github.com/kubean-io/kubean/blob/8b169069ae79c47caa5795e88e72b3438ee1931e/api/charts/crds/kubean.io_clusteroperations.yaml",
+            "revision": "8b169069ae79c47caa5795e88e72b3438ee1931e",
+            "contentDigest": "sha256:86be6521f45afbfdf8d2079bc931678874eddf8a5cc597e8f49065be2c5a9edf",
+            "startLine": 1,
+            "endLine": 270
+          },
+          {
+            "id": "crds-0-41-0",
+            "url": "https://github.com/kubean-io/kubean/blob/2ce542cb472916ea56e7c68d74548b779da76cee/api/charts/crds/kubean.io_clusteroperations.yaml",
+            "revision": "2ce542cb472916ea56e7c68d74548b779da76cee",
             "contentDigest": "sha256:86be6521f45afbfdf8d2079bc931678874eddf8a5cc597e8f49065be2c5a9edf",
             "startLine": 1,
             "endLine": 270
@@ -39548,12 +39634,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.mongodb-kubernetes",
-          "version": "2.7.0",
-          "codeDigest": "sha256:0aaf5c497478ad2e2064a12427fa1f45838973f05a775a3f0b1c3a7e554f7f24"
+          "version": "2.21.0",
+          "codeDigest": "sha256:04d251e4908c2ff4ffe5c6bb3d3091b01ca33befe4b68a2262a7446271de5a55"
         },
-        "derivedAt": "2026-10-26T18:27:52Z",
-        "reviewedAt": "2026-10-26T18:27:52Z",
-        "validUntil": "2027-01-24T18:27:52Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-1-8-0",
@@ -39602,12 +39688,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.mongodb-kubernetes",
-          "version": "2.7.0",
-          "codeDigest": "sha256:0aaf5c497478ad2e2064a12427fa1f45838973f05a775a3f0b1c3a7e554f7f24"
+          "version": "2.21.0",
+          "codeDigest": "sha256:04d251e4908c2ff4ffe5c6bb3d3091b01ca33befe4b68a2262a7446271de5a55"
         },
-        "derivedAt": "2026-10-26T18:27:52Z",
-        "reviewedAt": "2026-10-26T18:27:52Z",
-        "validUntil": "2027-01-24T18:27:52Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-1-10-0",
@@ -39652,12 +39738,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.mongodb-kubernetes",
-          "version": "2.7.0",
-          "codeDigest": "sha256:0aaf5c497478ad2e2064a12427fa1f45838973f05a775a3f0b1c3a7e554f7f24"
+          "version": "2.21.0",
+          "codeDigest": "sha256:04d251e4908c2ff4ffe5c6bb3d3091b01ca33befe4b68a2262a7446271de5a55"
         },
-        "derivedAt": "2026-10-26T18:27:52Z",
-        "reviewedAt": "2026-10-26T18:27:52Z",
-        "validUntil": "2027-01-24T18:27:52Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-1-10-0",
@@ -39702,12 +39788,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.mongodb-kubernetes",
-          "version": "2.7.0",
-          "codeDigest": "sha256:0aaf5c497478ad2e2064a12427fa1f45838973f05a775a3f0b1c3a7e554f7f24"
+          "version": "2.21.0",
+          "codeDigest": "sha256:04d251e4908c2ff4ffe5c6bb3d3091b01ca33befe4b68a2262a7446271de5a55"
         },
-        "derivedAt": "2026-10-26T18:27:52Z",
-        "reviewedAt": "2026-10-26T18:27:52Z",
-        "validUntil": "2027-01-24T18:27:52Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-1-11-0",
@@ -39752,12 +39838,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.mongodb-kubernetes",
-          "version": "2.7.0",
-          "codeDigest": "sha256:0aaf5c497478ad2e2064a12427fa1f45838973f05a775a3f0b1c3a7e554f7f24"
+          "version": "2.21.0",
+          "codeDigest": "sha256:04d251e4908c2ff4ffe5c6bb3d3091b01ca33befe4b68a2262a7446271de5a55"
         },
-        "derivedAt": "2026-10-26T18:27:52Z",
-        "reviewedAt": "2026-10-26T18:27:52Z",
-        "validUntil": "2027-01-24T18:27:52Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-1-12-0",
@@ -39802,12 +39888,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.mongodb-kubernetes",
-          "version": "2.7.0",
-          "codeDigest": "sha256:0aaf5c497478ad2e2064a12427fa1f45838973f05a775a3f0b1c3a7e554f7f24"
+          "version": "2.21.0",
+          "codeDigest": "sha256:04d251e4908c2ff4ffe5c6bb3d3091b01ca33befe4b68a2262a7446271de5a55"
         },
-        "derivedAt": "2026-10-26T18:27:52Z",
-        "reviewedAt": "2026-10-26T18:27:52Z",
-        "validUntil": "2027-01-24T18:27:52Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-1-13-0",
@@ -39824,6 +39910,156 @@
             "contentDigest": "sha256:70c2a5017608f6956d1c78fd07b9edebb748eaffd958fbc29fc712cca53dad9c",
             "startLine": 1,
             "endLine": 616
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/mongodb/mongodb-kubernetes",
+      "line": "1.15",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.14.0",
+            "commit": "26b4959c16f513752364994884c05bb343d5bef3"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.15.0",
+            "commit": "1696dd483f4a36fe5fa95c8d6f6a6e94a2af44ef"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.mongodb-kubernetes",
+          "version": "2.21.0",
+          "codeDigest": "sha256:04d251e4908c2ff4ffe5c6bb3d3091b01ca33befe4b68a2262a7446271de5a55"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-1-14-0",
+            "url": "https://github.com/mongodb/mongodb-kubernetes/blob/26b4959c16f513752364994884c05bb343d5bef3/config/crd/bases/ai.mongodb.com_voyageais.yaml",
+            "revision": "26b4959c16f513752364994884c05bb343d5bef3",
+            "contentDigest": "sha256:70c2a5017608f6956d1c78fd07b9edebb748eaffd958fbc29fc712cca53dad9c",
+            "startLine": 1,
+            "endLine": 616
+          },
+          {
+            "id": "crds-1-15-0",
+            "url": "https://github.com/mongodb/mongodb-kubernetes/blob/1696dd483f4a36fe5fa95c8d6f6a6e94a2af44ef/config/crd/bases/ai.mongodb.com_voyageais.yaml",
+            "revision": "1696dd483f4a36fe5fa95c8d6f6a6e94a2af44ef",
+            "contentDigest": "sha256:70c2a5017608f6956d1c78fd07b9edebb748eaffd958fbc29fc712cca53dad9c",
+            "startLine": 1,
+            "endLine": 616
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/mongodb/mongodb-kubernetes",
+      "line": "1.16",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.15.0",
+            "commit": "1696dd483f4a36fe5fa95c8d6f6a6e94a2af44ef"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.16.0",
+            "commit": "712a42a4d48eddb8a39656b218750312c1e5571b"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.mongodb-kubernetes",
+          "version": "2.21.0",
+          "codeDigest": "sha256:04d251e4908c2ff4ffe5c6bb3d3091b01ca33befe4b68a2262a7446271de5a55"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-1-15-0",
+            "url": "https://github.com/mongodb/mongodb-kubernetes/blob/1696dd483f4a36fe5fa95c8d6f6a6e94a2af44ef/config/crd/bases/ai.mongodb.com_voyageais.yaml",
+            "revision": "1696dd483f4a36fe5fa95c8d6f6a6e94a2af44ef",
+            "contentDigest": "sha256:70c2a5017608f6956d1c78fd07b9edebb748eaffd958fbc29fc712cca53dad9c",
+            "startLine": 1,
+            "endLine": 616
+          },
+          {
+            "id": "crds-1-16-0",
+            "url": "https://github.com/mongodb/mongodb-kubernetes/blob/712a42a4d48eddb8a39656b218750312c1e5571b/config/crd/bases/ai.mongodb.com_voyageais.yaml",
+            "revision": "712a42a4d48eddb8a39656b218750312c1e5571b",
+            "contentDigest": "sha256:70c2a5017608f6956d1c78fd07b9edebb748eaffd958fbc29fc712cca53dad9c",
+            "startLine": 1,
+            "endLine": 616
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/mongodb/mongodb-kubernetes",
+      "line": "1.17",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.16.0",
+            "commit": "712a42a4d48eddb8a39656b218750312c1e5571b"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.17.0",
+            "commit": "bc6b9282be5a9d1a2c710895868c6e0c2c3a7a95"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.mongodb-kubernetes",
+          "version": "2.21.0",
+          "codeDigest": "sha256:04d251e4908c2ff4ffe5c6bb3d3091b01ca33befe4b68a2262a7446271de5a55"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-1-16-0",
+            "url": "https://github.com/mongodb/mongodb-kubernetes/blob/712a42a4d48eddb8a39656b218750312c1e5571b/config/crd/bases/ai.mongodb.com_voyageais.yaml",
+            "revision": "712a42a4d48eddb8a39656b218750312c1e5571b",
+            "contentDigest": "sha256:70c2a5017608f6956d1c78fd07b9edebb748eaffd958fbc29fc712cca53dad9c",
+            "startLine": 1,
+            "endLine": 616
+          },
+          {
+            "id": "crds-1-17-0",
+            "url": "https://github.com/mongodb/mongodb-kubernetes/blob/bc6b9282be5a9d1a2c710895868c6e0c2c3a7a95/config/crd/bases/ai.mongodb.com_voyageais.yaml",
+            "revision": "bc6b9282be5a9d1a2c710895868c6e0c2c3a7a95",
+            "contentDigest": "sha256:2d1947ddb4b98b2d5eedce519f00b0e5e77009dd0c51c52595f10e22b6055b50",
+            "startLine": 1,
+            "endLine": 644
           }
         ]
       }
@@ -49348,6 +49584,166 @@
     },
     {
       "component": "pkg:github/ricoberger/vault-secrets-operator",
+      "line": "1.24",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.23.0",
+            "commit": "627e1f4f499be47561d87ec9e8ba92d19172f0a6"
+          },
+          {
+            "version": "1.23.1",
+            "commit": "11f6c554667fadad4373b5fc7374f72180172cfd"
+          },
+          {
+            "version": "1.23.2",
+            "commit": "98bf4bef7ec2a4a5bd57ba6780d9a96d824bff49"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.24.0",
+            "commit": "ccbce21292ca26f7d2fafe1eba657dca6a6e8c38"
+          },
+          {
+            "version": "1.24.1",
+            "commit": "fe7a3a92d657bd3651a9dae6a45a0e6ab51127e6"
+          },
+          {
+            "version": "1.24.2",
+            "commit": "72adfcc4119656900a9e3157997240cda4cb843f"
+          },
+          {
+            "version": "1.24.3",
+            "commit": "7ecd8812331d9ce1c5fd196e7b9128a0a6a43618"
+          },
+          {
+            "version": "1.24.4",
+            "commit": "3efc8f70abdce459164f08c30a97c045aabca679"
+          },
+          {
+            "version": "1.24.5",
+            "commit": "8d9e74ffeb24b8ff378879ab1f7c63e2081c6fd1"
+          },
+          {
+            "version": "1.24.6",
+            "commit": "01ac9db042b7d9712708bf21991a5f1e6c039bcf"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.vault-secrets-operator",
+          "version": "2.21.0",
+          "codeDigest": "sha256:62e175990afa587be2b5ed4f2bc5698263ac2a9c7f9d2f18ce7974e94bed6bf7"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-03T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-1-23-0",
+            "url": "https://github.com/ricoberger/vault-secrets-operator/blob/627e1f4f499be47561d87ec9e8ba92d19172f0a6/charts/vault-secrets-operator/crds/crd-vaultsecret.yaml",
+            "revision": "627e1f4f499be47561d87ec9e8ba92d19172f0a6",
+            "contentDigest": "sha256:6ddeb3891a54bd186627f049215a96795c935ee7d6bfa50129c8970a977b033d",
+            "startLine": 1,
+            "endLine": 215
+          },
+          {
+            "id": "crds-1-24-0",
+            "url": "https://github.com/ricoberger/vault-secrets-operator/blob/ccbce21292ca26f7d2fafe1eba657dca6a6e8c38/charts/vault-secrets-operator/crds/crd-vaultsecret.yaml",
+            "revision": "ccbce21292ca26f7d2fafe1eba657dca6a6e8c38",
+            "contentDigest": "sha256:6ddeb3891a54bd186627f049215a96795c935ee7d6bfa50129c8970a977b033d",
+            "startLine": 1,
+            "endLine": 215
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/ricoberger/vault-secrets-operator",
+      "line": "1.25",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.24.0",
+            "commit": "ccbce21292ca26f7d2fafe1eba657dca6a6e8c38"
+          },
+          {
+            "version": "1.24.1",
+            "commit": "fe7a3a92d657bd3651a9dae6a45a0e6ab51127e6"
+          },
+          {
+            "version": "1.24.2",
+            "commit": "72adfcc4119656900a9e3157997240cda4cb843f"
+          },
+          {
+            "version": "1.24.3",
+            "commit": "7ecd8812331d9ce1c5fd196e7b9128a0a6a43618"
+          },
+          {
+            "version": "1.24.4",
+            "commit": "3efc8f70abdce459164f08c30a97c045aabca679"
+          },
+          {
+            "version": "1.24.5",
+            "commit": "8d9e74ffeb24b8ff378879ab1f7c63e2081c6fd1"
+          },
+          {
+            "version": "1.24.6",
+            "commit": "01ac9db042b7d9712708bf21991a5f1e6c039bcf"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.25.0",
+            "commit": "ad3c265612cd9d45caa7a5767055e4afc6e70625"
+          },
+          {
+            "version": "1.25.1",
+            "commit": "2e0d1aeae7e477ab9f671e68b46bc2bf8990d821"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.vault-secrets-operator",
+          "version": "2.21.0",
+          "codeDigest": "sha256:62e175990afa587be2b5ed4f2bc5698263ac2a9c7f9d2f18ce7974e94bed6bf7"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-03T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-1-24-0",
+            "url": "https://github.com/ricoberger/vault-secrets-operator/blob/ccbce21292ca26f7d2fafe1eba657dca6a6e8c38/charts/vault-secrets-operator/crds/crd-vaultsecret.yaml",
+            "revision": "ccbce21292ca26f7d2fafe1eba657dca6a6e8c38",
+            "contentDigest": "sha256:6ddeb3891a54bd186627f049215a96795c935ee7d6bfa50129c8970a977b033d",
+            "startLine": 1,
+            "endLine": 215
+          },
+          {
+            "id": "crds-1-25-0",
+            "url": "https://github.com/ricoberger/vault-secrets-operator/blob/ad3c265612cd9d45caa7a5767055e4afc6e70625/charts/vault-secrets-operator/crds/ricoberger.de_vaultsecrets.yaml",
+            "revision": "ad3c265612cd9d45caa7a5767055e4afc6e70625",
+            "contentDigest": "sha256:69f859bc3816cc5df1bd66e4cc331f3798dfcd4fe074498516d70f2cf4889801",
+            "startLine": 1,
+            "endLine": 220
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/ricoberger/vault-secrets-operator",
       "line": "1.26",
       "factFamily": "crd.custom_resource_versions",
       "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
@@ -49382,12 +49778,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.vault-secrets-operator",
-          "version": "2.15.0",
-          "codeDigest": "sha256:d00cc5fd9f24e12bbcdc9f27b0c45a8c752bab074d1d31839ff25906e48226f9"
+          "version": "2.21.0",
+          "codeDigest": "sha256:62e175990afa587be2b5ed4f2bc5698263ac2a9c7f9d2f18ce7974e94bed6bf7"
         },
-        "derivedAt": "2026-11-17T01:02:10Z",
-        "reviewedAt": "2026-11-17T01:02:10Z",
-        "validUntil": "2027-01-25T01:02:10Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-03T15:15:00Z",
         "sources": [
           {
             "id": "crds-1-25-0",
@@ -49452,12 +49848,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.vault-secrets-operator",
-          "version": "2.15.0",
-          "codeDigest": "sha256:d00cc5fd9f24e12bbcdc9f27b0c45a8c752bab074d1d31839ff25906e48226f9"
+          "version": "2.21.0",
+          "codeDigest": "sha256:62e175990afa587be2b5ed4f2bc5698263ac2a9c7f9d2f18ce7974e94bed6bf7"
         },
-        "derivedAt": "2026-11-17T01:02:10Z",
-        "reviewedAt": "2026-11-17T01:02:10Z",
-        "validUntil": "2027-01-25T01:02:10Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-03T15:15:00Z",
         "sources": [
           {
             "id": "crds-1-26-0",
@@ -49514,12 +49910,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.vault-secrets-operator",
-          "version": "2.15.0",
-          "codeDigest": "sha256:d00cc5fd9f24e12bbcdc9f27b0c45a8c752bab074d1d31839ff25906e48226f9"
+          "version": "2.21.0",
+          "codeDigest": "sha256:62e175990afa587be2b5ed4f2bc5698263ac2a9c7f9d2f18ce7974e94bed6bf7"
         },
-        "derivedAt": "2026-11-17T01:02:10Z",
-        "reviewedAt": "2026-11-17T01:02:10Z",
-        "validUntil": "2027-01-25T01:02:10Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-03T15:15:00Z",
         "sources": [
           {
             "id": "crds-1-27-0",
@@ -49536,6 +49932,276 @@
             "contentDigest": "sha256:9eec58a465b192d076e64ac15b8d7b0b1d80a9af0f42899de57fa4c57cd32d89",
             "startLine": 1,
             "endLine": 227
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/strimzi/strimzi-kafka-operator",
+      "line": "0.50",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "0.49.0",
+            "commit": "18d73dd4c7cb38a7ba45f04805bdc8b67cfe7799"
+          },
+          {
+            "version": "0.49.1",
+            "commit": "eb359e808dee4f00230ed031bd381cd2a2f94b9c"
+          }
+        ],
+        "to": [
+          {
+            "version": "0.50.0",
+            "commit": "825447910afa6e2db8f2897c4ada35dba9dcfa2a"
+          },
+          {
+            "version": "0.50.1",
+            "commit": "d86dfbf4d1adf8f475e1c98cfbaf63e7b32f71c5"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.strimzi",
+          "version": "2.21.0",
+          "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-0-49-0",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/18d73dd4c7cb38a7ba45f04805bdc8b67cfe7799/install/access-operator/040-Crd-kafkaaccess.yaml",
+            "revision": "18d73dd4c7cb38a7ba45f04805bdc8b67cfe7799",
+            "contentDigest": "sha256:1f13e379ad7512a90625ee803a454bb29b3964edd27c29627802ae281efe7d8d",
+            "startLine": 1,
+            "endLine": 104
+          },
+          {
+            "id": "crds-0-50-0",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/825447910afa6e2db8f2897c4ada35dba9dcfa2a/install/access-operator/040-Crd-kafkaaccess.yaml",
+            "revision": "825447910afa6e2db8f2897c4ada35dba9dcfa2a",
+            "contentDigest": "sha256:1f13e379ad7512a90625ee803a454bb29b3964edd27c29627802ae281efe7d8d",
+            "startLine": 1,
+            "endLine": 104
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/strimzi/strimzi-kafka-operator",
+      "line": "0.51",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "0.50.0",
+            "commit": "825447910afa6e2db8f2897c4ada35dba9dcfa2a"
+          },
+          {
+            "version": "0.50.1",
+            "commit": "d86dfbf4d1adf8f475e1c98cfbaf63e7b32f71c5"
+          }
+        ],
+        "to": [
+          {
+            "version": "0.51.0",
+            "commit": "54081abf97d0e5e524de773b88343756934db1a8"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.strimzi",
+          "version": "2.21.0",
+          "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-0-50-0",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/825447910afa6e2db8f2897c4ada35dba9dcfa2a/install/access-operator/040-Crd-kafkaaccess.yaml",
+            "revision": "825447910afa6e2db8f2897c4ada35dba9dcfa2a",
+            "contentDigest": "sha256:1f13e379ad7512a90625ee803a454bb29b3964edd27c29627802ae281efe7d8d",
+            "startLine": 1,
+            "endLine": 104
+          },
+          {
+            "id": "crds-0-51-0",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/54081abf97d0e5e524de773b88343756934db1a8/install/access-operator/040-Crd-kafkaaccess.yaml",
+            "revision": "54081abf97d0e5e524de773b88343756934db1a8",
+            "contentDigest": "sha256:1f13e379ad7512a90625ee803a454bb29b3964edd27c29627802ae281efe7d8d",
+            "startLine": 1,
+            "endLine": 104
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/strimzi/strimzi-kafka-operator",
+      "line": "1.2",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.1.0",
+            "commit": "e5c3ea05e90d6211ddb544bf4da82946cd4ede1a"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.2.0",
+            "commit": "6c7b43c4af0db547c10463ba09d1dfa6f5e156a0"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.strimzi",
+          "version": "2.21.0",
+          "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-1-1-0",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/e5c3ea05e90d6211ddb544bf4da82946cd4ede1a/install/access-operator/040-Crd-kafkaaccess.yaml",
+            "revision": "e5c3ea05e90d6211ddb544bf4da82946cd4ede1a",
+            "contentDigest": "sha256:2f6e07fc68bf3927580b13909396f5a642f77a8c56dbc26a53ee150ae7f372da",
+            "startLine": 1,
+            "endLine": 121
+          },
+          {
+            "id": "crds-1-2-0",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/6c7b43c4af0db547c10463ba09d1dfa6f5e156a0/install/access-operator/040-Crd-kafkaaccess.yaml",
+            "revision": "6c7b43c4af0db547c10463ba09d1dfa6f5e156a0",
+            "contentDigest": "sha256:2f6e07fc68bf3927580b13909396f5a642f77a8c56dbc26a53ee150ae7f372da",
+            "startLine": 1,
+            "endLine": 121
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/strimzi/strimzi-kafka-operator",
+      "line": "1.3",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.2.0",
+            "commit": "6c7b43c4af0db547c10463ba09d1dfa6f5e156a0"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.3.0",
+            "commit": "0d138c48b936d07cfb4715a27fda2948cdee0fe5"
+          },
+          {
+            "version": "1.3.1",
+            "commit": "555c3e0f07c203911bc3cb7d13ac085bfaa81b50"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.strimzi",
+          "version": "2.21.0",
+          "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-1-2-0",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/6c7b43c4af0db547c10463ba09d1dfa6f5e156a0/install/access-operator/040-Crd-kafkaaccess.yaml",
+            "revision": "6c7b43c4af0db547c10463ba09d1dfa6f5e156a0",
+            "contentDigest": "sha256:2f6e07fc68bf3927580b13909396f5a642f77a8c56dbc26a53ee150ae7f372da",
+            "startLine": 1,
+            "endLine": 121
+          },
+          {
+            "id": "crds-1-3-0",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/0d138c48b936d07cfb4715a27fda2948cdee0fe5/install/access-operator/040-Crd-kafkaaccess.yaml",
+            "revision": "0d138c48b936d07cfb4715a27fda2948cdee0fe5",
+            "contentDigest": "sha256:2f6e07fc68bf3927580b13909396f5a642f77a8c56dbc26a53ee150ae7f372da",
+            "startLine": 1,
+            "endLine": 121
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/strimzi/strimzi-kafka-operator",
+      "line": "1.4",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.3.0",
+            "commit": "0d138c48b936d07cfb4715a27fda2948cdee0fe5"
+          },
+          {
+            "version": "1.3.1",
+            "commit": "555c3e0f07c203911bc3cb7d13ac085bfaa81b50"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.4.0",
+            "commit": "9c7d2e6703837265b3c155097cacc31c9989a22f"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.strimzi",
+          "version": "2.21.0",
+          "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-1-3-0",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/0d138c48b936d07cfb4715a27fda2948cdee0fe5/install/access-operator/040-Crd-kafkaaccess.yaml",
+            "revision": "0d138c48b936d07cfb4715a27fda2948cdee0fe5",
+            "contentDigest": "sha256:2f6e07fc68bf3927580b13909396f5a642f77a8c56dbc26a53ee150ae7f372da",
+            "startLine": 1,
+            "endLine": 121
+          },
+          {
+            "id": "crds-1-4-0",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/9c7d2e6703837265b3c155097cacc31c9989a22f/install/access-operator/040-Crd-kafkaaccess.yaml",
+            "revision": "9c7d2e6703837265b3c155097cacc31c9989a22f",
+            "contentDigest": "sha256:2f6e07fc68bf3927580b13909396f5a642f77a8c56dbc26a53ee150ae7f372da",
+            "startLine": 1,
+            "endLine": 121
           }
         ]
       }
@@ -50167,11 +50833,11 @@
         "extractor": {
           "id": "changelog.listed.tuf",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-20T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-09T15:15:00Z",
         "sources": [
           {
             "id": "changelog-0.12.0",
@@ -50225,11 +50891,11 @@
         "extractor": {
           "id": "changelog.listed.tuf",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-20T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-09T15:15:00Z",
         "sources": [
           {
             "id": "changelog-0.14.0",
@@ -50267,11 +50933,11 @@
         "extractor": {
           "id": "changelog.listed.tuf",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-20T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-09T15:15:00Z",
         "sources": [
           {
             "id": "changelog-0.16.0",
@@ -50309,11 +50975,11 @@
         "extractor": {
           "id": "changelog.listed.tuf",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-20T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-09T15:15:00Z",
         "sources": [
           {
             "id": "changelog-0.17.0",
@@ -50355,11 +51021,11 @@
         "extractor": {
           "id": "changelog.listed.tuf",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-20T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-09T15:15:00Z",
         "sources": [
           {
             "id": "changelog-0.18.0",
@@ -50409,11 +51075,11 @@
         "extractor": {
           "id": "changelog.listed.tuf",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-20T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-09T15:15:00Z",
         "sources": [
           {
             "id": "changelog-0.19.0",
@@ -50451,11 +51117,11 @@
         "extractor": {
           "id": "changelog.listed.tuf",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-20T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-09T15:15:00Z",
         "sources": [
           {
             "id": "changelog-0.20.0",
@@ -50493,11 +51159,11 @@
         "extractor": {
           "id": "changelog.listed.tuf",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-20T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-09T15:15:00Z",
         "sources": [
           {
             "id": "changelog-1.1.0",
@@ -50535,11 +51201,11 @@
         "extractor": {
           "id": "changelog.listed.tuf",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-20T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-09T15:15:00Z",
         "sources": [
           {
             "id": "changelog-2.1.0",
@@ -50581,11 +51247,11 @@
         "extractor": {
           "id": "changelog.listed.tuf",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-20T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-09T15:15:00Z",
         "sources": [
           {
             "id": "changelog-3.1.0",
@@ -50631,11 +51297,11 @@
         "extractor": {
           "id": "changelog.listed.tuf",
           "version": "1.0.0",
-          "codeDigest": "sha256:afe37de1ac876ce911e88db13a3bc2d3ae053dc00dd2efe99d92a47caa2d5fd0"
+          "codeDigest": "sha256:c6a59b5486f7124e376576f80714b81946d46da90f5f3cf06d0a358373090940"
         },
-        "derivedAt": "2026-11-21T02:12:12Z",
-        "reviewedAt": "2026-11-21T02:12:12Z",
-        "validUntil": "2027-01-20T02:12:12Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-09T15:15:00Z",
         "sources": [
           {
             "id": "changelog-5.1.0",
@@ -51135,11 +51801,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.19.0",
@@ -51211,11 +51877,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.20.0",
@@ -51290,11 +51956,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.21.0",
@@ -51369,11 +52035,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.22.0",
@@ -51449,11 +52115,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.23.0",
@@ -51530,11 +52196,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.24.0",
@@ -51611,11 +52277,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.25.0",
@@ -51692,11 +52358,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.26.0",
@@ -51773,11 +52439,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.27.0",
@@ -51855,11 +52521,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.28.0",
@@ -51939,11 +52605,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.29.0",
@@ -52025,11 +52691,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.30.0",
@@ -52111,11 +52777,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.31.0",
@@ -52197,11 +52863,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.32.0",
@@ -52285,11 +52951,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.33.0",
@@ -52378,11 +53044,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.34.0",
@@ -52471,11 +53137,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.35.0",
@@ -52566,11 +53232,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.36.0",
@@ -52665,11 +53331,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.37.0",

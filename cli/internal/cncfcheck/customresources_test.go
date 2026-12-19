@@ -27,7 +27,7 @@ const (
 func crdKafkaEntry() Entry {
 	rule := `{"id":"` + crdKafkaRuleID + `","operator":"forbid_set_member","subject":{"component":"` + crdStrimziComponent + `","from":"0.51.0","to":"1.0.0"},` +
 		`"setCondition":{"side":"proposed","component":"` + crdStrimziComponent + `","factId":"` + crdStrimziFact + `","members":["kafka.strimzi.io/v1beta2/Kafka"]},` +
-		`"evidence":{"state":"active","reviewedAt":"2026-09-20T00:00:00Z","validUntil":"2026-12-19T00:00:00Z","sources":[{"id":"crd-1-0-0","url":"https://github.com/strimzi/strimzi-kafka-operator/blob/` + syntheticRevision + `/install/cluster-operator/040-Crd-kafka.yaml","revision":"` + syntheticRevision + `","contentDigest":"sha256:` + strings.Repeat("0", 64) + `","startLine":1,"endLine":2}]},` +
+		`"evidence":{"state":"active","reviewedAt":"2026-12-19T00:00:00Z","validUntil":"2027-03-19T00:00:00Z","sources":[{"id":"crd-1-0-0","url":"https://github.com/strimzi/strimzi-kafka-operator/blob/` + syntheticRevision + `/install/cluster-operator/040-Crd-kafka.yaml","revision":"` + syntheticRevision + `","contentDigest":"sha256:` + strings.Repeat("0", 64) + `","startLine":1,"endLine":2}]},` +
 		`"reasonCode":"CRD_VERSION_NOT_SERVED","nextAction":"change apiVersion of Kafka to kafka.strimzi.io/v1 before upgrading to 1.0.0"}`
 	return Entry{Project: "strimzi", Description: "Synthetic test-only CRD version removal.", RequiredFacts: []Fact{{Side: "proposed", ID: crdStrimziFact, Component: crdStrimziComponent, Type: constraintengine.FactSet, Description: "Custom-resource versions of the Strimzi custom resources."}}, Rule: json.RawMessage(rule)}
 }
@@ -199,7 +199,7 @@ func TestCustomResourceRuleOverPreparedInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := time.Date(2026, 10, 4, 0, 0, 0, 0, time.UTC)
+	now := time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC)
 	kafka := func(version string) string {
 		return "apiVersion: kafka.strimzi.io/" + version + "\nkind: Kafka\nmetadata:\n  name: main\n  namespace: kafka\n"
 	}

@@ -27,7 +27,7 @@ func TestChangeListMajorCitedSuffix(t *testing.T) {
 	} {
 		t.Run(tc.slug, func(t *testing.T) {
 			_, paths := files(t, map[string]string{"input.yaml": templatedConfigMap})
-			request, err := ParseArgs(append(paths, "--from", tc.slug+"="+tc.from, "--to", tc.slug+"="+tc.to, "--now", "2026-11-22T08:05:00Z"))
+			request, err := ParseArgs(append(paths, "--from", tc.slug+"="+tc.from, "--to", tc.slug+"="+tc.to, "--now", "2026-12-20T08:05:00Z"))
 			if err != nil {
 				t.Fatal(err)
 			}
