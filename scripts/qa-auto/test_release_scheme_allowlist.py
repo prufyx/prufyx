@@ -3,7 +3,8 @@
 A data batch can add releaseScheme to a project. Without a list that turns a checked pair into an unchecked one and the
 gate still reads 0/0/0. The list is oracle-owned (next to crd_oracle.py in the installed runtime, never in the head).
 """
-import json, tempfile, unittest
+import json, os, tempfile, unittest
+from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,11 +16,16 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 
 
-def allow(entries):
-    f = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
-    json.dump(entries, f)
-    f.close()
-    return patch.object(crd, "ALLOW_FILE", f.name)
+def allow(entries, raw=None):
+    """Patch ALLOW_FILE to a private copy holding entries (or the raw text); the file goes with the test."""
+    d = tempfile.TemporaryDirectory()
+    path = os.path.join(d.name, "allow.json")
+    with open(path, "w") as f:
+        f.write(raw if raw is not None else json.dumps(entries))
+    stack = ExitStack()
+    stack.callback(d.cleanup)
+    stack.enter_context(patch.object(crd, "ALLOW_FILE", path))
+    return stack
 
 
 class Allowlist(unittest.TestCase):
@@ -49,10 +55,7 @@ class Allowlist(unittest.TestCase):
         with patch.object(crd, "ALLOW_FILE", "/nonexistent/release_scheme_allow.json"), world(scheme_target(), tags=("v25.8.0",)):
             with self.assertRaises(ValueError):
                 prepared()
-        bad = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
-        bad.write("{not json")
-        bad.close()
-        with patch.object(crd, "ALLOW_FILE", bad.name), world(scheme_target(), tags=("v25.8.0",)):
+        with allow(None, raw="{not json"), world(scheme_target(), tags=("v25.8.0",)):
             with self.assertRaises(ValueError):
                 prepared()
 
