@@ -230,6 +230,9 @@ func verifyRun(args []string) vfOut {
 	if len(entries) == 2 && entries[0].Instance == entries[1].Instance {
 		return vfRefuse("runs-not-independent")
 	}
+	if f["record"].v != "" && len(data["record"]) == 0 {
+		return vfRefuse(string(hoprecord.ReasonInvalidRecord))
+	}
 	v := vfVerify(data["record"], runs[0], runs[1], vfPins(pins))
 	reason := string(v.Reason)
 	if reason == "" {

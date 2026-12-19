@@ -32,7 +32,9 @@
 // files only, and prints one line: ADMIT with the record digest and the digest
 // of the registry (exit 0), HOLD and a reason (exit 3), REFUSE and a reason
 // (exit 4), or ERROR and a code (exit 1). It derives the pins from the claims
-// file and the tooling file, never from the record. It has no runner flag and
+// file and the tooling file, never from the record; the derived probe ids and
+// definition digests are echoes with one source, shared with the writer, and
+// are not a second check of the claims. It has no runner flag and
 // no writer flag: the registry (prufyx.io/hop-run-registry/v1, kept by the
 // operator of the boxes) lists each run file by its sha256 under an alias, a
 // box instance identifier and the window the instance was held, and gives the

@@ -71,9 +71,9 @@ func hrParse(data []byte) (hrRegistry, string) {
 	for _, e := range r.Entries {
 		inst := strings.ToLower(e.Instance)
 		switch {
-		case e.Alias == r.Writer:
+		case e.Alias == r.Writer || inst == strings.ToLower(r.Writer):
 			return r, "writer-is-alias"
-		case slices.Contains([]string{inst, e.From, e.Until}, e.Alias):
+		case slices.Contains(append([]string{inst, e.From, e.Until}, e.Runs...), e.Alias):
 			return r, "alias-equals-text"
 		case instanceOf[e.Alias] != "" && instanceOf[e.Alias] != inst:
 			return r, "alias-has-two-instances"
