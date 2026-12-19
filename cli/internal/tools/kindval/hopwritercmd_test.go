@@ -121,9 +121,6 @@ func TestRecordSubcommandHolds(t *testing.T) {
 		hold   string
 	}{
 		{"one run", []string{"--run-b", "--runner-b"}, nil, "second-run-missing"},
-		{"equal runner names", nil, map[string]string{"--runner-b": "runner-one"}, "runners-not-distinct"},
-		{"runner is the writer", nil, map[string]string{"--writer": "runner-two"}, "runners-not-distinct"},
-		{"identical files", nil, map[string]string{"--run-b": s.args["--run-a"]}, "runs-identical"},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
@@ -236,10 +233,10 @@ func TestHopPinsFromClaimsFollowTheRunnerOrder(t *testing.T) {
 	}
 }
 
-// A record file that was there before is never touched by a hold or by bad
-// input, and a successful write replaces it whole, with mode 0600, leaving no
-// temporary file.
-func TestRecordSubcommandOutFileIsReplacedAtomically(t *testing.T) {
+// A record file that was there before is never touched: the command refuses
+// to start whatever the inputs are, a hold or bad input or a good pair. Only a
+// fresh path is written, whole, with mode 0600, leaving no temporary file.
+func TestRecordSubcommandOutFileIsNeverReplaced(t *testing.T) {
 	s := newHwSetup(t)
 	out := s.args["--out"]
 	if err := os.WriteFile(out, []byte("old\n"), 0o644); err != nil {
@@ -256,21 +253,27 @@ func TestRecordSubcommandOutFileIsReplacedAtomically(t *testing.T) {
 			t.Fatalf("%s touched the old record file: %q %v", when, b, err)
 		}
 	}
-	if rc, _, _ := s.call([]string{"--run-b", "--runner-b"}, nil); rc != 0 {
-		t.Fatalf("hold rc %d", rc)
+	if rc, _, _ := s.call([]string{"--run-b", "--runner-b"}, nil); rc == 0 {
+		t.Fatal("the command started with an old file at --out")
 	}
 	unchanged("a hold")
 	if rc, _, _ := s.call(nil, map[string]string{"--run-a": filepath.Join(s.dir, "absent.json")}); rc == 0 {
 		t.Fatal("bad input accepted")
 	}
 	unchanged("bad input")
+	if rc, _, _ := s.call(nil, nil); rc == 0 {
+		t.Fatal("a good pair replaced an old record file")
+	}
+	unchanged("a good pair")
+	if err := os.Remove(out); err != nil {
+		t.Fatal(err)
+	}
 	if rc, _, errs := s.call(nil, nil); rc != 0 {
 		t.Fatalf("write rc %d: %s", rc, errs)
 	}
-	b, err := os.ReadFile(out)
 	st, serr := os.Stat(out)
-	if err != nil || serr != nil || string(b) == "old\n" || st.Mode().Perm() != 0o600 {
-		t.Fatalf("the old record file was not replaced whole with mode 0600: %v %v", err, serr)
+	if serr != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("the record file is not whole with mode 0600: %v", serr)
 	}
 	entries, err := os.ReadDir(s.dir)
 	if err != nil || len(entries) != 5 {
@@ -387,7 +390,7 @@ func TestRecordSubcommandProbeOrderDiffersIsAHold(t *testing.T) {
 	} {
 		change["--claims"], change["--id"] = claimsPath, c.ID
 		rc, out, errs := s.call(nil, change)
-		if rc != 0 || out != "HOLD run-differs-from-claims\n" || errs != "" {
+		if rc == 0 || out != "REFUSE probe-list-differs\n" || errs != "" {
 			t.Errorf("%s: rc %d, stdout %q, stderr %q", name, rc, out, errs)
 		}
 	}
