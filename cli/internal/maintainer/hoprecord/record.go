@@ -406,30 +406,27 @@ func validateRecord(r Record) error {
 }
 
 // Wording renders the one display sentence for a record from the fixed
-// template. It exists only for an exact chart from and to of the record. The
-// caller must show it only for a record that Verify admitted and only in a
-// detail section.
-func Wording(r Record, from, to string) (string, error) {
+// template, from the chart versions of the record itself. The caller must show
+// it only for a record that Verify admitted, only in a detail section, and only
+// for that exact chart pair.
+func Wording(r Record) (string, error) {
 	if validateRecord(r) != nil {
 		return "", refuse(ReasonInvalidRecord)
-	}
-	if from != r.Pair.ChartFrom || to != r.Pair.ChartTo {
-		return "", refuse(ReasonWording)
 	}
 	ids := make([]string, len(r.Probes))
 	for i, p := range r.Probes {
 		ids[i] = p.ID
 	}
-	return fmt.Sprintf(WordingTemplate, r.Pair.Project, from, to, strings.Join(ids, ", ")), nil
+	return fmt.Sprintf(WordingTemplate, r.Pair.Project, r.Pair.ChartFrom, r.Pair.ChartTo, strings.Join(ids, ", ")), nil
 }
 
 // CheckWording reports whether sentence is, byte for byte, the template
-// rendered for the record at that exact from and to. It accepts any record that
-// is self-consistent (validateRecord), not only an admitted one: tying the
-// sentence to an Admit verdict of Verify is the job of the first caller, which
-// must do it before it shows the sentence.
-func CheckWording(r Record, from, to, sentence string) error {
-	want, err := Wording(r, from, to)
+// rendered for the record. It accepts any record that is self-consistent
+// (validateRecord), not only an admitted one: tying the sentence to an Admit
+// verdict of Verify is the job of the first caller, which must do it before it
+// shows the sentence.
+func CheckWording(r Record, sentence string) error {
+	want, err := Wording(r)
 	if err != nil {
 		return err
 	}
