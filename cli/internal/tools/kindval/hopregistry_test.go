@@ -33,6 +33,15 @@ func TestHopVerifyRegistryRows(t *testing.T) {
 		{"instances that differ only in case", "instance-shared", func(r *hvReg) { r.Entries[1].Instance = strings.ToUpper(r.Entries[0].Instance) }},
 		{"writer equals the first alias", "writer-is-alias", func(r *hvReg) { r.Writer = "runner-one" }},
 		{"writer equals the second alias", "writer-is-alias", func(r *hvReg) { r.Writer = "runner-two" }},
+		{"alias equals a run digest of its own entry", "alias-equals-text", func(r *hvReg) {
+			d := "a" + strings.Repeat("7", 63)
+			r.Entries[0].Alias, r.Entries[0].Runs = d, []string{d}
+		}},
+		{"writer equals an instance identifier", "writer-is-alias", func(r *hvReg) { r.Writer = r.Entries[0].Instance }},
+		{"writer equals an instance identifier in other case", "writer-is-alias", func(r *hvReg) {
+			r.Entries[0].Instance = "Writer-One"
+			r.Writer = "writer-one"
+		}},
 		{"both runs under one entry", "runs-not-independent", func(r *hvReg) {
 			r.Entries[0].Runs = append(r.Entries[0].Runs, r.Entries[1].Runs[0])
 			r.Entries = r.Entries[:1]
