@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const undecidedMark = "Of those upgrades, "
+const undecidedMark = "Of all upgrades, "
 
 func TestDecidedSentence(t *testing.T) {
 	pairs := func(n int) []Pair { return make([]Pair, n) }
@@ -28,7 +28,7 @@ func TestDecidedSentence(t *testing.T) {
 		{Project: "one-line"},
 		{Project: "other", Catalog: CatalogCommunity, Pairs: pairs(5)},
 	}}
-	want := "Decided (A or B): 4 of 15 upgrades. Of those upgrades, 10 belong to 2 projects whose release list is known but that have no decided upgrade."
+	want := "Decided (A or B): 4 of 15 upgrades. Of all upgrades, 10 belong to 2 projects whose release list is known but that have no A/B decided upgrade."
 	got := decidedSentence(r)
 	if got != want {
 		t.Fatalf("got %q", got)

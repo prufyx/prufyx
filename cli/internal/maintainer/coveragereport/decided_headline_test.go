@@ -11,8 +11,8 @@ import (
 
 var (
 	headlineRE = regexp.MustCompile(`(?m)^Decided \(A or B\): (\d+) of (\d+) upgrades`)
-	clauseRE   = regexp.MustCompile(`Of those upgrades, (\d+) belong to (\d+) projects`)
-	servedRE   = regexp.MustCompile(`(\d+) further upgrades? (?:is a|are) Kubernetes served-API`)
+	clauseRE   = regexp.MustCompile(`Of all upgrades, (\d+) belong to (\d+) projects`)
+	servedRE   = regexp.MustCompile(`(\d+) of the \d+ upgrades (?:is a|are) Kubernetes served-API`)
 )
 
 // tableSums reads the fleet rows of the forms table the block renders.
@@ -99,7 +99,44 @@ func TestDecidedSentenceExcludesServedAPI(t *testing.T) {
 	if !strings.HasPrefix(got, "Decided (A or B): 1 of 4 upgrades") {
 		t.Errorf("served-API pairs inside the decided figure: %q", got)
 	}
-	if !strings.Contains(got, "2 further upgrades are Kubernetes served-API") {
+	if !strings.Contains(got, "2 of the 4 upgrades are Kubernetes served-API checks, counted separately") {
 		t.Errorf("served-API pairs not named separately: %q", got)
+	}
+}
+
+// Exactly one served-API upgrade reads in the singular.
+func TestDecidedSentenceServedAPISingular(t *testing.T) {
+	mk := func(st string, fam ...string) Pair { return Pair{Status: st, Families: fam} }
+	r := Report{Fleet: Totals{Pairs: 3, A: 2}, Projects: []Project{
+		{Project: "kubernetes", A: 1, Pairs: []Pair{mk(StatusA, FamilyServedAPI)}},
+		{Project: "other", A: 1, Pairs: []Pair{mk(StatusA, "x.y"), mk(StatusG)}},
+	}}
+	got := decidedSentence(r)
+	want := "Decided (A or B): 1 of 3 upgrades. 1 of the 3 upgrades is a Kubernetes served-API check, counted separately."
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// The Fleet table counts served-API pairs in A and B; the report must say so
+// beside the table, and the sentence below must differ from the table by
+// exactly that count.
+func TestMarkdownFleetTableNamesServedAPI(t *testing.T) {
+	mk := func(st string, fam ...string) Pair { return Pair{Status: st, Families: fam} }
+	r := Report{Fleet: Totals{Pairs: 4, A: 3, B: 1}, Projects: []Project{
+		{Project: "kubernetes", A: 2, Pairs: []Pair{mk(StatusA, FamilyServedAPI), mk(StatusA, FamilyServedAPI)}},
+		{Project: "other", A: 1, B: 1, Pairs: []Pair{mk(StatusA, "x.y"), mk(StatusB, "x.z")}},
+	}}
+	md := string(r.Markdown())
+	if !strings.Contains(md, "Of the A and B cells above, 2 are Kubernetes served-API upgrades") {
+		t.Errorf("the table is not annotated with the served-API count:\n%s", md)
+	}
+	if !strings.Contains(md, "\nDecided (A or B): 2 of 4 upgrades.") {
+		t.Errorf("the sentence below the table lacks the decided figure 2 (table A+B is 4, 2 are served-API):\n%s", md)
+	}
+	// With no served-API pair the table needs no note.
+	r2 := Report{Fleet: Totals{Pairs: 1, A: 1}, Projects: []Project{{Project: "other", A: 1, Pairs: []Pair{mk(StatusA, "x.y")}}}}
+	if strings.Contains(string(r2.Markdown()), "served-API") {
+		t.Errorf("a report without served-API pairs mentions them")
 	}
 }
