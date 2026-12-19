@@ -43,7 +43,7 @@ func TestKnowledgePublishOldestClientGateOutcomes(t *testing.T) {
 	gate := steps[stepIndex(steps, "Verify with the oldest supported client")]
 
 	const mismatch = "prufyx: KNOWLEDGE CAPABILITY MISMATCH: built for a different engine capability"
-	const minClient = mismatch + "; upgrade prufyx to >= v0.1.0-beta.3"
+	const minClient = mismatch + "; upgrade prufyx to >= v0.1.0-beta.2"
 	const tooNew = "prufyx: the knowledge package is too new for this prufyx"
 	const integrity = "prufyx: knowledge package verification failed"
 
