@@ -1,0 +1,20 @@
+Three CustomResourceDefinition files copied byte for byte from
+github.com/kuberhealthy/kuberhealthy at tag v2.4.0 (commit 1b5d0c676f8b675de1214142022e444fbbd9084f),
+path deploy/helm/kuberhealthy/crds/, licensed under the Apache License 2.0.
+Each file is one document of apiVersion apiextensions.k8s.io/v1beta1 that
+states its one version as spec.version (line 8) and holds no spec.versions
+list; khstate.yaml also carries a top-level additionalPrinterColumns (lines
+16 to 28). sha256 of each file:
+  khcheck.yaml 02bdf9190d9d4913b81ad868859a770f04efe2ffc29e2e12e1861038539b7973
+  khjob.yaml 6e723e76bf4f46aa55817973656b6986f3986b1693c5e06edabba06f0f3a75e0
+  khstate.yaml fb671e3bc555b11aa785731f0667d411482d2dfc4f7e5f36a7cedad88bc09688
+The served and storage flags of such a document are the default of the API
+server, not keys of the file: kubernetes/apiextensions-apiserver at tag
+kubernetes-1.21.0, file pkg/apis/apiextensions/v1beta1/defaults.go, function
+SetDefaults_CustomResourceDefinitionSpec (cited, not vendored).
+Digests are pinned in spec_version_form_test.go.
+Hand check of the pair v2.3.0 -> v2.4.0 (testdata/oracle-kuberhealthy.json):
+the three definitions state the same name, group, kind and plural and the one
+version v1 as spec.version (line 8 of each file) at both tags, so each serves
+and stores v1 at both: derived, no removal (no from line to cite), no storage
+change.
