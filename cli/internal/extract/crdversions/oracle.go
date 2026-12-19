@@ -299,9 +299,9 @@ func legacyDiffs(p extract.PairRecord, proof PairProof) []string {
 // narrow reader admits, and the lines of every version (entry, served,
 // storage) are set, so a citation never points at line 0. A version that
 // carries impliedFlags is the spec.version-only form, on whatever record it
-// sits: a v1beta1 definition of one version, served and stored, the storage
-// version, every line that of its key. A one-line v1beta1 entry without the
-// marker is reported. For the v1beta1
+// sits: a v1beta1 definition of one version of a non-empty name, served and
+// stored, the storage version its name, every line that of its key. A
+// one-line v1beta1 entry without the marker is reported. For the v1beta1
 // documents left out beside a v1 definition: no name is read as v1 and as
 // v1beta1 in one listing (a v1beta1 source is read only where the listing
 // holds no v1 definition of its name), every note names the v1 definition it
@@ -332,13 +332,14 @@ func listingSourceDiffs(tag string, crds []CRD, notes []LegacyNote, files []File
 	}
 	for _, c := range crds {
 		// The marker is legal on one shape only, a v1beta1 definition read
-		// from the spec.version-only form: exactly one version, served and
-		// stored, the storage version its name, the one entry, its served and
-		// storage keys and the versions key on one line. It is decided over
-		// every record before the two passes below: a v1 record and a record
-		// of another source apiVersion are passed by the first, a definition
-		// of more than one version by the second, and the marker on any of
-		// them is a violation.
+		// from the spec.version-only form: exactly one version, of a name
+		// that is not empty (the reader writes no other), served and stored,
+		// the storage version its name, the one entry, its served and storage
+		// keys and the versions key on one line. It is decided over every
+		// record before the two passes below: a v1 record and a record of
+		// another source apiVersion are passed by the first, a definition of
+		// more than one version by the second, and the marker on any of them
+		// is a violation.
 		marked := false
 		for _, v := range c.Versions {
 			marked = marked || v.ImpliedFlags
@@ -348,7 +349,7 @@ func listingSourceDiffs(tag string, crds []CRD, notes []LegacyNote, files []File
 			v = c.Versions[0]
 		}
 		oneLine := one && v.StartLine >= 1 && v.EndLine == v.StartLine && v.ServedLine == v.StartLine && v.StorageLine == v.StartLine && c.VersionsLine == v.StartLine
-		if marked && !(c.SourceAPIVersion == crdAPIVersionV1beta1 && oneLine && v.Served && v.Storage && c.StorageVersion == v.Name) {
+		if marked && !(c.SourceAPIVersion == crdAPIVersionV1beta1 && oneLine && v.Name != "" && v.Served && v.Storage && c.StorageVersion == v.Name) {
 			diffs = append(diffs, fmt.Sprintf("SOURCE %s at %s: implied flags on a version that is not the spec.version-only form", c.Name, tag))
 		}
 		if c.SourceAPIVersion == "" {
