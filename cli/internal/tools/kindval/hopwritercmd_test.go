@@ -236,6 +236,124 @@ func TestHopPinsFromClaimsFollowTheRunnerOrder(t *testing.T) {
 	}
 }
 
+// A record file that was there before is never touched by a hold or by bad
+// input, and a successful write replaces it whole, with mode 0600, leaving no
+// temporary file.
+func TestRecordSubcommandOutFileIsReplacedAtomically(t *testing.T) {
+	s := newHwSetup(t)
+	out := s.args["--out"]
+	if err := os.WriteFile(out, []byte("old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(out, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	unchanged := func(when string) {
+		t.Helper()
+		b, err := os.ReadFile(out)
+		st, serr := os.Stat(out)
+		if err != nil || serr != nil || string(b) != "old\n" || st.Mode().Perm() != 0o644 {
+			t.Fatalf("%s touched the old record file: %q %v", when, b, err)
+		}
+	}
+	if rc, _, _ := s.call([]string{"--run-b", "--runner-b"}, nil); rc != 0 {
+		t.Fatalf("hold rc %d", rc)
+	}
+	unchanged("a hold")
+	if rc, _, _ := s.call(nil, map[string]string{"--run-a": filepath.Join(s.dir, "absent.json")}); rc == 0 {
+		t.Fatal("bad input accepted")
+	}
+	unchanged("bad input")
+	if rc, _, errs := s.call(nil, nil); rc != 0 {
+		t.Fatalf("write rc %d: %s", rc, errs)
+	}
+	b, err := os.ReadFile(out)
+	st, serr := os.Stat(out)
+	if err != nil || serr != nil || string(b) == "old\n" || st.Mode().Perm() != 0o600 {
+		t.Fatalf("the old record file was not replaced whole with mode 0600: %v %v", err, serr)
+	}
+	entries, err := os.ReadDir(s.dir)
+	if err != nil || len(entries) != 5 {
+		t.Fatalf("the directory holds %d entries after the write, want 5 (no temporary file): %v", len(entries), err)
+	}
+}
+
+// The tooling file is read as strictly as a run file, and each digest and
+// version in it is checked: anything else is bad input and writes nothing.
+func TestRecordSubcommandToolingFileIsStrict(t *testing.T) {
+	d, k := strings.Repeat("d", 64), strings.Repeat("1", 64)
+	rows := []struct{ name, old, repl string }{
+		{"empty dependency digest", d, ""},
+		{"upper case dependency digest", d, strings.ToUpper(d)},
+		{"short dependency digest", d, "dd"},
+		{"upper case tool digest", k, strings.Repeat("A", 64)},
+		{"short harness digest", strings.Repeat("4", 64) + `"`, `44"`},
+		{"empty tool version", `"v0.30.0"`, `""`},
+		{"empty helm version", `"v3.18.0"`, `""`},
+		{"node image not a digest", `"sha256:44`, `"kindest/44`},
+		{"member twice", "{\n", `{"dependencySetSha256": "` + d + "\",\n"},
+		{"case variant member", `"tooling"`, `"Tooling"`},
+		{"unknown member", "{\n", "{\"extra\": 1,\n"},
+		{"data after the file", "\n}\n", "\n}\n{}"},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			s := newHwSetup(t)
+			b, err := os.ReadFile(s.args["--tooling"])
+			if err != nil || strings.Count(string(b), row.old) < 1 {
+				t.Fatalf("%q is not in the tooling file: %v", row.old, err)
+			}
+			if err := os.WriteFile(s.args["--tooling"], []byte(strings.Replace(string(b), row.old, row.repl, 1)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			rc, out, errs := s.call(nil, nil)
+			if rc == 0 || out != "" || errs == "" {
+				t.Fatalf("rc %d, stdout %q, stderr %q", rc, out, errs)
+			}
+			noWords(t, errs)
+			if _, err := os.Stat(s.args["--out"]); err == nil {
+				t.Fatal("a record was written for a bad tooling file")
+			}
+		})
+	}
+}
+
+// A claim with no probe gives no record: a record lists the probes that were
+// met, and an empty list says nothing was.
+func TestRecordSubcommandZeroProbesIsBadInput(t *testing.T) {
+	s := newHwSetup(t)
+	c := s.claim
+	c.Subject.Probes = nil
+	if err := writeJSON(s.args["--claims"], v4Claims(t, []string{"1.32"}, c)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := hwPinsFromClaims(s.args["--claims"], c.ID); err == nil {
+		t.Fatal("pins were made from a claim with no probe")
+	}
+	rc, out, errs := s.call(nil, nil)
+	if rc == 0 || out != "" || errs == "" {
+		t.Fatalf("rc %d, stdout %q, stderr %q", rc, out, errs)
+	}
+	if _, err := os.Stat(s.args["--out"]); err == nil {
+		t.Fatal("a record was written for a claim with no probe")
+	}
+}
+
+func TestRecordSubcommandRefusesPositionalArguments(t *testing.T) {
+	s := newHwSetup(t)
+	args := []string{"record"}
+	for flag, v := range s.args {
+		args = append(args, flag, v)
+	}
+	args = append(args, "stray")
+	if rc := run(args, &bytes.Buffer{}, &bytes.Buffer{}); rc == 0 {
+		t.Fatal("a positional argument was accepted")
+	}
+	if _, err := os.Stat(s.args["--out"]); err == nil {
+		t.Fatal("a record was written")
+	}
+}
+
 // Two runs whose probe order differs from the claim's, or from each other's,
 // are a hold, never a record: the pinned list is the one order.
 func TestRecordSubcommandProbeOrderDiffersIsAHold(t *testing.T) {
