@@ -129,7 +129,7 @@ class CRDInventoryTests(unittest.TestCase):
                 required_file = root / "required.json"
                 required_file.write_text(json.dumps(extra))
                 def prepare(project, cov, plan):
-                    plan.update(proj=project, pref="v")
+                    plan.update(proj=project, prefs=["v"])
                     plan["requested"].update(inferred)
                     plan["metadata"].update(inferred)
                 with patch.dict(os.environ, QA_REQUIRED_CRD_TARGETS=str(required_file)), patch.object(

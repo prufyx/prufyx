@@ -215,6 +215,7 @@ line = f"WRONGPASS={len(wp)} MISMATCH={len(mm)} NEWMISMATCH={len(new)} KNOWN_GAP
 fetch_retries = sum(c.get("detail", {}).get("fetch_retries", 0) for c in cases if type(c.get("detail", {}).get("fetch_retries")) is int)
 now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 unsupported = sum(1 for c in cases if c.get("detail", {}).get("status") == "UNSUPPORTED_COMMUNITY")
+unsupported_scheme = sum(1 for c in cases if c.get("detail", {}).get("status") == "UNSUPPORTED_RELEASE_SCHEME")
 unknown_floor = sum(1 for c in cases if c.get("detail", {}).get("status") == "UNKNOWN_EARLIEST_SERVED")
 previous = {}
 try:
@@ -227,7 +228,7 @@ rise = (unsupported > previous_count if type(previous_count) is int and a.mode !
 summ = {"scopes": scopes, "run_id": os.environ.get("QA_RUN_ID", ""), "base": os.environ.get("QA_BASE", ""), "time": now, "sha": a.sha, "mode": a.mode, "state": state, "verdict": line, "wrongpass": len(wp),
         "mismatch": len(mm), "new_mismatch": len(new), "known_gap": len(known_gap), "known_gap_cases": [ckey(c) for c in known_gap], "known_gap_nosig": nosig,
         "resolved_gaps": resolved_gaps, "known_gap_registration_breach": gaps_breach, "errors": len(er),
-        "fetch_retries": fetch_retries, "unsupported_community": unsupported, "unsupported_community_rise": rise, "unknown_earliest_served": unknown_floor, "unknown_above_ceiling": unknown_ceiling,
+        "fetch_retries": fetch_retries, "unsupported_community": unsupported, "unsupported_community_rise": rise, "unknown_earliest_served": unknown_floor, "unknown_above_ceiling": unknown_ceiling, "unsupported_release_scheme": unsupported_scheme,
         "design_unknown_whole_crd_removal": design, "design_unknown_whole_crd_rise": design_rise, "design_unknown_whole_crd_cap_breach": cap_breach, "design_unknown_whole_crd_oracle_rise": oracle_rise, "design_unknown_whole_crd_drop": design_drop, "design_unknown_whole_crd_baseline": design_baseline, "unowned_removal_unknown": unowned_n, "unowned_removal_unknown_rise": unowned_rise, "unowned_removal_unknown_drop": unowned_drop, "unowned_removal_unknown_cap_breach": unowned_cap_breach, "unowned_removal_unknown_baseline": unowned_baseline, "cases": len(cases),
         "baseline_seeded": seeded, "seeded": seed_state, "skipped": skipped, "adhoc": a.adhoc, "note": a.note,
         "wrongpass_cases": wp[:50], "new_mismatch_cases": new[:50], "error_cases": er[:20]}

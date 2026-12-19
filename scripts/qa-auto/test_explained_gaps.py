@@ -240,7 +240,7 @@ class Diagnostics(unittest.TestCase):
     def test_persisted_for_whole_candidates_only(self):
         rep = {"verdict": "UNKNOWN", "findings": [], "gaps": [GAP], "summary": {"documentsRead": 1, "documentsOmitted": 0}, "omitted": [],
                "paths": [{"component": P, "hops": [{"status": "NO_DATA", "reasons": ["COMPONENT_NOT_COVERED"]}]}]}
-        plan = dict(proj=P, pref="v", metadata=set(), excluded=[], jobs=[("t", "v1", "v2", {W}, [W], [W])], proof_pairs={})
+        plan = dict(proj=P, prefs=["v"], metadata=set(), excluded=[], jobs=[("t", "v1", "v2", {W}, [W], [W])], proof_pairs={})
         with patch.object(crd, "prufyx", return_value=(11, rep, "")), patch.object(crd, "write_private"), patch.object(crd.os, "remove"):
             out = crd.execute(plan)[0]
         d = out[0]["detail"]

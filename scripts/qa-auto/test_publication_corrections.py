@@ -124,7 +124,7 @@ def publication_runner():
     (out / "candidate-calls.json").write_text(json.dumps(calls))
     # Keep the independent CRD inventory nonempty and required in every paired run.
     def prepare(project, cov, plan):
-        plan.update(proj=project, pref="v")
+        plan.update(proj=project, prefs=["v"])
         target = "crd|synthetic|v1.0.0|v1.1.0"
         plan["requested"].update(["crd-project|synthetic", target])
         plan["metadata"].add("crd-project|synthetic")
