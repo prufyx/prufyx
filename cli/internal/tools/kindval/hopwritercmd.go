@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -31,11 +32,11 @@ type hwToolPins struct {
 // chart digests gives no pins.
 func hwPinsFromClaims(path, id string) (hwPins, error) {
 	var p hwPins
-	claims, err := loadClaims(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return p, err
 	}
-	data, err := os.ReadFile(path)
+	claims, err := parseClaims(path, data)
 	if err != nil {
 		return p, err
 	}
@@ -65,7 +66,10 @@ func hwPinsFromClaims(path, id string) (hwPins, error) {
 		p.Probes = append(p.Probes, hwProbe{ID: fmt.Sprintf("p%02d-%s-%s", len(p.Probes)+1, kind, when), Kind: kind, When: when, ObjectRef: ref, DefinitionSHA256: bare(def)})
 	}
 	for _, q := range s.Probes {
-		raw, _ := json.Marshal(q)
+		raw, err := json.Marshal(q)
+		if err != nil {
+			return p, err
+		}
 		add(q.Probe, q.when(), q.target(s.Namespace), mustDigest(raw))
 	}
 	heads, err := seedHeads(s.Seed)
@@ -74,7 +78,46 @@ func hwPinsFromClaims(path, id string) (hwPins, error) {
 			add(ProbeCreateAfter, WhenAfter, probeTarget(hd.APIVersion, hd.Kind, hd.Metadata.Name), mustDigest(s.Seed[i]))
 		}
 	}
+	if err == nil && len(p.Probes) == 0 {
+		err = errors.New("the claim lists no probe: a record says which probes were met")
+	}
 	return p, err
+}
+
+// valid reports whether every digest of the tooling file is 64 lower-case hex
+// (the node image digest sha256:<64 hex>) and every tool version is set.
+func (t hwToolPins) valid() bool {
+	k := t.Tooling
+	for _, h := range []string{t.DependencySetSHA256, k.KindSHA256, k.HelmSHA256, k.KubectlSHA256, k.ClusterConfigSHA256, k.HarnessSHA256} {
+		if !isDigest("sha256:" + h) {
+			return false
+		}
+	}
+	return isDigest(t.NodeImageDigest) && k.KindVersion != "" && k.HelmVersion != "" && k.KubectlVersion != ""
+}
+
+// hwWriteFile replaces path whole: a temporary file in the same directory
+// (created exclusively, mode 0600), synced, then renamed over path. On any
+// error the temporary file is removed and path is untouched.
+func hwWriteFile(path string, data []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".record-*")
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), path)
+	}
+	if err != nil {
+		os.Remove(f.Name())
+	}
+	return err
 }
 
 // cmdRecord writes the hop record of two runs, or says in one line why not. A
@@ -83,43 +126,43 @@ func hwPinsFromClaims(path, id string) (hwPins, error) {
 func cmdRecord(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("record", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	runA := fs.String("run-a", "", "first hop run file")
-	runB := fs.String("run-b", "", "second hop run file; without it nothing is written")
-	claimsPath := fs.String("claims", "", "v4 claims file that pins both charts of the hop")
-	id := fs.String("id", "", "id of the addon-hop claim")
-	tooling := fs.String("tooling", "", "tooling file: dependencySetSha256, nodeImageDigest and the tooling pins")
-	nameA := fs.String("runner-a", "", "identity of the runner of the first run")
-	nameB := fs.String("runner-b", "", "identity of the runner of the second run")
-	writer := fs.String("writer", "", "identity of the writer, not a runner")
-	out := fs.String("out", "", "record file")
+	// Flags: run-a, run-b (without it nothing is written), claims, id, tooling,
+	// runner-a, runner-b, writer (not a runner), out.
+	f := map[string]*string{}
+	for _, n := range []string{"run-a", "run-b", "claims", "id", "tooling", "runner-a", "runner-b", "writer", "out"} {
+		f[n] = fs.String(n, "", "")
+	}
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *runA == "" || *claimsPath == "" || *id == "" || *tooling == "" || *nameA == "" || *writer == "" || *out == "" {
-		return errors.New("--run-a, --claims, --id, --tooling, --runner-a, --writer and --out are required")
+	v := func(n string) string { return *f[n] }
+	if v("run-a") == "" || v("claims") == "" || v("id") == "" || v("tooling") == "" || v("runner-a") == "" || v("writer") == "" || v("out") == "" || fs.NArgs() != 0 {
+		return errors.New("--run-a, --claims, --id, --tooling, --runner-a, --writer and --out are required, and nothing else is read")
 	}
-	pins, err := hwPinsFromClaims(*claimsPath, *id)
+	pins, err := hwPinsFromClaims(v("claims"), v("id"))
 	if err != nil {
 		return err
 	}
+	rd := func(path string) (b []byte) {
+		if err == nil && path != "" {
+			b, err = os.ReadFile(path)
+		}
+		return b
+	}
+	raw, ra, rb := rd(v("tooling")), rd(v("run-a")), rd(v("run-b"))
 	var tp hwToolPins
-	if err := readJSON(*tooling, &tp); err != nil {
+	if err != nil {
 		return err
 	}
-	pins.DependencySetSHA256, pins.NodeImageDigest, pins.Tooling, pins.Writer = tp.DependencySetSHA256, tp.NodeImageDigest, tp.Tooling, *writer
-	ins := [2]hwIn{{Name: *nameA}, {Name: *nameB}}
-	for i, path := range []string{*runA, *runB} {
-		if path != "" {
-			if ins[i].Data, err = os.ReadFile(path); err != nil {
-				return err
-			}
-		}
+	if hwStrictRead(raw, &tp) != nil || !tp.valid() {
+		return errors.New("the tooling file is not one strict object with 64 lower-case hex digests and tool versions")
 	}
-	rec, hold, err := buildHopRecord(pins, ins[0], ins[1])
+	pins.DependencySetSHA256, pins.NodeImageDigest, pins.Tooling, pins.Writer = tp.DependencySetSHA256, tp.NodeImageDigest, tp.Tooling, v("writer")
+	rec, hold, err := buildHopRecord(pins, hwIn{v("runner-a"), ra}, hwIn{v("runner-b"), rb})
 	if err == nil && hold != "" {
 		_, err = fmt.Fprintf(stdout, "HOLD %s\n", hold)
 	} else if err == nil {
-		err = os.WriteFile(*out, rec, 0o600)
+		err = hwWriteFile(v("out"), rec)
 	}
 	return err
 }

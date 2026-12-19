@@ -13,7 +13,7 @@
 //	kindval crd      --kubeconfig FILE --line L --image REF --claims FILE --out FILE [--pair ID]
 //	kindval hop      --kubeconfig FILE --line L --image REF --cluster-config FILE --claims FILE --out FILE [--id ID ...] [--observed-digests D] [--redact-box NAME ...]
 //	kindval evaluate --claims FILE --runs DIR --out FILE [--summary FILE] [--prufyx BIN] [--prufyx-commit SHA] [--log FILE] [--records DIR] [--redact-box NAME ...]
-//	kindval record   --run-a FILE --run-b FILE --claims FILE --id ID --tooling FILE --runner-a NAME --runner-b NAME --writer NAME --out FILE
+//	kindval record   --run-a FILE [--run-b FILE] --claims FILE --id ID --tooling FILE --runner-a NAME [--runner-b NAME] --writer NAME --out FILE
 //
 // `record` reads files only (no network, no cluster) and writes a hop record
 // (prufyx.io/hop-record/v1) when two ready runs of two distinct runners, both
@@ -219,11 +219,16 @@ func loadExtraClaims(path string) (Claims, error) {
 
 // loadClaims reads and validates a claims file.
 func loadClaims(path string) (Claims, error) {
-	var claims Claims
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return claims, err
+		return Claims{}, err
 	}
+	return parseClaims(path, data)
+}
+
+// parseClaims validates the bytes of a claims file read from path.
+func parseClaims(path string, data []byte) (Claims, error) {
+	var claims Claims
 	if err := decodeJSON(data, &claims); err != nil {
 		return claims, fmt.Errorf("%s: %w", path, err)
 	}
