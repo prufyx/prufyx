@@ -100,7 +100,7 @@ func TestSchemasVerifySideBySide(t *testing.T) {
 	f := newOnboardingFixture(t)
 	keys := fixtureKeys(t, f)
 	v1 := f.key.signOnboarding(t, f.record(t))
-	item := f.contentItem(t)
+	item := f.syntheticContentItem(t)
 	content := f.key.signContent(t, f.contentRecord(item))
 	v1env, err := decodeOnboardingFile("ob-20261003-1.json", v1)
 	if err != nil {
@@ -140,7 +140,7 @@ func TestSignaturesDoNotCrossSchemas(t *testing.T) {
 	t.Parallel()
 	f := newOnboardingFixture(t)
 	keys := fixtureKeys(t, f)
-	item := f.contentItem(t)
+	item := f.syntheticContentItem(t)
 	crec := f.contentRecord(item)
 	v1rec := f.record(t)
 	v1env := envelopeOf(t, f.key, v1rec)
@@ -320,7 +320,7 @@ func TestContentBundleAndListBounds(t *testing.T) {
 func TestContentBundleFilesAreScopedToTheirName(t *testing.T) {
 	t.Parallel()
 	f := newOnboardingFixture(t)
-	a := f.contentItem(t)
+	a := f.syntheticContentItem(t)
 	b := f.numberedContentItem(t, a, 1)
 	raw := f.key.signContent(t, f.contentRecord(a, b))
 	for _, item := range []ContentChange{a, b} {
@@ -425,7 +425,7 @@ func TestV2BotBatchAdmittedBesideContentFile(t *testing.T) {
 	t.Parallel()
 	var name string
 	a := newAdmissionFixture(t, func(f *onboardingFixture, bot testApprovalKey) {
-		item := f.contentItem(t)
+		item := f.syntheticContentItem(t)
 		name = contentFileName(item.ChangeDigest)
 		raw := f.key.signContent(t, f.contentRecord(item))
 		writeContent(t, f.base, item.ChangeDigest, raw)
@@ -449,7 +449,7 @@ func TestBotCapsCountContentFilesByTier(t *testing.T) {
 	f := newOnboardingFixture(t)
 	bot := f.pinBot(t, "2027-01-01T00:00:00Z")
 	keys := fixtureKeys(t, f)
-	item := f.contentItem(t)
+	item := f.syntheticContentItem(t)
 	files := func(key testApprovalKey, n int) map[string][]byte {
 		out := map[string][]byte{}
 		for i := 0; i < n; i++ {
@@ -481,7 +481,7 @@ func TestBotCapsCountContentFilesByTier(t *testing.T) {
 func TestContentFileInBaseRefusesReplay(t *testing.T) {
 	t.Parallel()
 	f := newOnboardingFixture(t)
-	item := f.contentItem(t)
+	item := f.syntheticContentItem(t)
 	raw := f.key.signContent(t, f.contentRecord(item))
 	name := contentFileName(item.ChangeDigest)
 	baseFiles := map[string][]byte{name: raw}
@@ -513,7 +513,7 @@ func TestContentFileInBaseRefusesReplay(t *testing.T) {
 func TestContentFileRetention(t *testing.T) {
 	t.Parallel()
 	f := newOnboardingFixture(t)
-	item := f.contentItem(t)
+	item := f.syntheticContentItem(t)
 	raw := f.key.signContent(t, f.contentRecord(item))
 	path := contentPath(item.ChangeDigest)
 	base := copyTree(t, f.head)
@@ -544,7 +544,7 @@ func TestContentFileRetention(t *testing.T) {
 func TestContentTrustMaterialRule(t *testing.T) {
 	t.Parallel()
 	f := newOnboardingFixture(t)
-	item := f.contentItem(t)
+	item := f.syntheticContentItem(t)
 	raw := f.key.signContent(t, f.contentRecord(item))
 	writeContent(t, f.head, item.ChangeDigest, raw)
 	keysPath := filepath.Join(f.head.Root, filepath.FromSlash(DefaultLayout().ApprovalKeysPath))
@@ -561,13 +561,15 @@ func TestContentTrustMaterialRule(t *testing.T) {
 	}
 }
 
-// The gate does not admit a content-v1 file as an approval in this revision:
-// a valid, owner-signed file added by a change refuses, and nothing else in the
-// change makes it pass.
-func TestGateRefusesContentFileAsApproval(t *testing.T) {
+// The gate admits a content-v1 file only for the change it binds: a valid,
+// owner-signed file whose entries match no tree of this change refuses, with
+// the reason of the comparison, and without the run's tip statement it refuses
+// before any comparison. The guard of the car that added the format ("is not
+// admitted by this gate") is gone.
+func TestGateRefusesContentFileThatBindsAnotherChange(t *testing.T) {
 	t.Parallel()
 	f := newOnboardingFixture(t)
-	item := f.contentItem(t)
+	item := f.syntheticContentItem(t)
 	raw := f.key.signContent(t, f.contentRecord(item))
 	writeContent(t, f.head, item.ChangeDigest, raw)
 	r := f.gate(t)
@@ -575,9 +577,15 @@ func TestGateRefusesContentFileAsApproval(t *testing.T) {
 		t.Fatal("a content-bound file passed the gate as an approval")
 	}
 	c, ok := check(r, CheckOnboarding)
-	// The gate's own guard (onboarding_gate.go) speaks here, not the decoder's.
-	if !ok || c.OK || !strings.Contains(c.Detail, "is not admitted by this gate") {
-		t.Fatalf("the onboarding check does not refuse the content-bound file with the gate's own guard: %+v", c)
+	if !ok || c.OK || !strings.Contains(c.Detail, "base is the tip") || strings.Contains(c.Detail, "is not admitted by this gate") {
+		t.Fatalf("a run without the tip statement does not refuse the content-bound file by that reason: %+v", c)
+	}
+	r = f.gateContent(t, f.base, f.head)
+	if r.Passed() {
+		t.Fatal("a content-bound file that binds another change passed")
+	}
+	if c, ok := check(r, CheckOnboarding); !ok || c.OK || !strings.Contains(c.Detail, "signed head") {
+		t.Fatalf("the onboarding check does not refuse the file by the comparison: %+v", c)
 	}
 	// With the file removed again, only the batch it would have approved is left
 	// unapproved: the gate refuses the onboarding for lack of any approval.
@@ -630,8 +638,7 @@ func TestContentSignerFlag(t *testing.T) {
 		return out
 	}
 	before := strings.Join(listing(), ",")
-	outPath := filepath.Join(dir, "never.json")
-	sumPath := filepath.Join(dir, "never.md")
+	outPath := filepath.Join(dir, ol.Dir, "never.json")
 	var keyReader *bytes.Reader
 	run := func(identity string, extra ...string) (int, string) {
 		env := signerEnv(t, f, func(string) (string, error) { return f.draft.BatchID, nil })
@@ -665,28 +672,29 @@ func TestContentSignerFlag(t *testing.T) {
 	if got := cbFiles(); len(got) != 0 {
 		t.Fatalf("a refused signing wrote %v", got)
 	}
-	// The owner's own request is refused cleanly until the path classes land:
-	// nothing is written, and the refusal says why.
-	if code, out := run(obOwner, "--schema", ContentSchemaFlag); code == 0 || !strings.Contains(out, "not available") {
-		t.Fatalf("the signer wrote or refused for another reason: %d %s", code, out)
+	// The owner's own request, answered with anything but the confirmation
+	// token, signs nothing: nothing is written and the key is never read.
+	if code, out := run(obOwner, "--schema", ContentSchemaFlag); code == 0 || !strings.Contains(out, "not confirmed") {
+		t.Fatalf("an unconfirmed signing: %d %s", code, out)
 	}
 	if got := cbFiles(); len(got) != 0 {
 		t.Fatalf("the signer wrote %v", got)
 	}
-	// The target paths are never created, and the directory is unchanged as a
-	// whole, whatever the refusal.
+	// The approval target is never created, and the directory is unchanged as a
+	// whole, whatever the refusal. (The review summary is written before the
+	// confirmation, by design, and is not an approval.)
 	for _, extra := range [][]string{
-		{"--schema", ContentSchemaFlag, "--output", outPath, "--summary-out", sumPath},
-		{"--schema", ContentSchemaFlag, "--output", outPath, "--summary-out", sumPath, "--valid-for", "1h"},
+		{"--schema", ContentSchemaFlag, "--output", outPath},
+		{"--schema", ContentSchemaFlag, "--output", outPath, "--valid-for", "1h"},
+		{"--schema", ContentSchemaFlag, "--output", outPath, "--valid-for", "73h"},
+		{"--schema", ContentSchemaFlag, "--output", outPath, "--valid-for", "10s"},
 	} {
 		if code, _ := run(obOwner, extra...); code == 0 {
 			t.Fatalf("the signer succeeded for %v", extra)
 		}
 	}
-	for _, p := range []string{outPath, sumPath} {
-		if _, err := os.Lstat(p); err == nil {
-			t.Fatalf("a refused signing created %s", p)
-		}
+	if _, err := os.Lstat(outPath); err == nil {
+		t.Fatalf("a refused signing created %s", outPath)
 	}
 	if after := strings.Join(listing(), ","); after != before {
 		t.Fatalf("the onboarding directory changed: %q to %q", before, after)
