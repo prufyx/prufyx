@@ -6,9 +6,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -272,21 +274,28 @@ func TestSpecVersionFormShapeRefusals(t *testing.T) {
 	}
 }
 
-// kuberhealthyFixtures are the files of the four kuberhealthy fixture
-// directories, each with the sha256 its PROVENANCE.txt records.
+// kuberhealthyFixtures are the files of the kuberhealthy fixture directories,
+// each with the sha256 its PROVENANCE.txt records: the listed files, and
+// under deploy/ the files outside the listed paths that keep two of the
+// three pairs from attesting on the real tags.
 var kuberhealthyFixtures = []struct{ file, sha256 string }{
 	{"kuberhealthy-v2.3.0/khcheck.yaml", "02bdf9190d9d4913b81ad868859a770f04efe2ffc29e2e12e1861038539b7973"},
 	{"kuberhealthy-v2.3.0/khjob.yaml", "6e723e76bf4f46aa55817973656b6986f3986b1693c5e06edabba06f0f3a75e0"},
 	{"kuberhealthy-v2.3.0/khstate.yaml", "796e74ba97a6f59ae442c06b4faaf33fde2129fb0b1c6cd5667e78ac5a639227"},
+	{"kuberhealthy-v2.3.0/deploy/kuberhealthy-prometheus-operator.yaml", "d6c22b46974e21997c641828877751ddfaa93efac4a4715995466bae8dc4ad69"},
+	{"kuberhealthy-v2.3.0/deploy/kuberhealthy-prometheus.yaml", "9f44f051b0e424895fdd3644f2644df44ec23b42808492bce9aacd69f04f7631"},
+	{"kuberhealthy-v2.3.1/deploy/kuberhealthy-prometheus-operator.yaml", "2b2ab7aac485e4da789b63d97c2404a2ff926f816b3ed7c1c453457a9d9f8416"},
 	{"kuberhealthy-v2.4.0/khcheck.yaml", "02bdf9190d9d4913b81ad868859a770f04efe2ffc29e2e12e1861038539b7973"},
 	{"kuberhealthy-v2.4.0/khjob.yaml", "6e723e76bf4f46aa55817973656b6986f3986b1693c5e06edabba06f0f3a75e0"},
 	{"kuberhealthy-v2.4.0/khstate.yaml", "fb671e3bc555b11aa785731f0667d411482d2dfc4f7e5f36a7cedad88bc09688"},
 	{"kuberhealthy-v2.5.0/khcheck.yaml", "02bdf9190d9d4913b81ad868859a770f04efe2ffc29e2e12e1861038539b7973"},
 	{"kuberhealthy-v2.5.0/khjob.yaml", "6e723e76bf4f46aa55817973656b6986f3986b1693c5e06edabba06f0f3a75e0"},
 	{"kuberhealthy-v2.5.0/khstate.yaml", "fb671e3bc555b11aa785731f0667d411482d2dfc4f7e5f36a7cedad88bc09688"},
+	{"kuberhealthy-v2.5.0/deploy/kuberhealthy-prometheus-operator.yaml", "d367e1d74e939f4825c546545e26ba251129bb7e4ea11ae4ecca63308f5ae07c"},
 	{"kuberhealthy-v2.6.0/comcast.github.io_khchecks.yaml", "2b19ff9fab9433700658d3a69403b4f393015ae679202c3d939fad3d0cb5ce20"},
 	{"kuberhealthy-v2.6.0/comcast.github.io_khjobs.yaml", "81a12cc158d047f970ff3e42418491900d942a0516527b089cbb9cd4ffb1e476"},
 	{"kuberhealthy-v2.6.0/comcast.github.io_khstates.yaml", "6bde52da2e33ca682c00caa90c6e5af15856dbea66b9e3238bc9231f2f23ee7e"},
+	{"kuberhealthy-v2.6.0/deploy/kuberhealthy-prometheus-operator.yaml", "9d5b8b232a18941fe891d8cb1536cddccd3b6954205d36dcd724721ecbb33ae8"},
 }
 
 // readFixture returns the bytes of one fixture file under testdata.
@@ -324,23 +333,45 @@ func runForm(t *testing.T, tg Target, s synthRepo, groups ...string) *extract.Ou
 	return out
 }
 
-// kuberhealthyWorld is the four release trees of the fixtures: the three
-// spec.version-only files at v2.3.0, v2.4.0 and v2.5.0 under their names,
-// and the three renamed complete v1 files at v2.6.0.
+// kuberhealthyWorld is the release trees of the lines 2.3 to 2.6 as the run
+// reads them on the real tags. Every release holds the listed directory: the
+// three spec.version-only files under their names to v2.5.0, the three
+// renamed complete v1 files from v2.6.0 (the listed files of v2.3.1 and
+// v2.3.2 are those of v2.3.0, those of v2.4.1 those of v2.4.0). A release
+// also holds the files outside the listed paths that keep two of the three
+// pairs from attesting: the two flat manifests of deploy/ the strict reader
+// cannot decode at v2.3.0 and v2.3.1 (a document marker glued to the line
+// before it: the next document's keys duplicate the previous ones), and
+// deploy/kuberhealthy-prometheus-operator.yaml, a carried copy of the form
+// at v2.5.0 and a copy of the listed v1 definitions at v2.6.0. The other
+// files of the real trees are left out: a loss names one path per
+// definition, the first in path order, which is the file kept. The reasons
+// the test below pins for the three pairs are those of the real run.
 func kuberhealthyWorld(t *testing.T) synthRepo {
 	t.Helper()
-	tree := func(tag, dir string, files ...string) release {
+	const v23, v231, v24, v25, v26 = "kuberhealthy-v2.3.0", "kuberhealthy-v2.3.1", "kuberhealthy-v2.4.0", "kuberhealthy-v2.5.0", "kuberhealthy-v2.6.0"
+	const operator, prometheus = "kuberhealthy-prometheus-operator.yaml", "kuberhealthy-prometheus.yaml"
+	// A file of a release tree: its path, and the fixture it is read from.
+	form := func(dir string) [][2]string {
+		return [][2]string{{khDir + "khcheck.yaml", dir + "/khcheck.yaml"}, {khDir + "khjob.yaml", dir + "/khjob.yaml"}, {khDir + "khstate.yaml", dir + "/khstate.yaml"}}
+	}
+	complete := [][2]string{{khDir + "comcast.github.io_khchecks.yaml", v26 + "/comcast.github.io_khchecks.yaml"}, {khDir + "comcast.github.io_khjobs.yaml", v26 + "/comcast.github.io_khjobs.yaml"}, {khDir + "comcast.github.io_khstates.yaml", v26 + "/comcast.github.io_khstates.yaml"}}
+	deploy := func(name, dir string) [2]string { return [2]string{"deploy/" + name, dir + "/deploy/" + name} }
+	tree := func(tag string, files ...[2]string) release {
 		filesOf := map[string]string{}
 		for _, f := range files {
-			filesOf[khDir+f] = string(readFixture(t, dir+"/"+f))
+			filesOf[f[0]] = string(readFixture(t, f[1]))
 		}
 		return release{tag: tag, files: filesOf}
 	}
 	return newSynth(
-		tree("v2.3.0", "kuberhealthy-v2.3.0", "khcheck.yaml", "khjob.yaml", "khstate.yaml"),
-		tree("v2.4.0", "kuberhealthy-v2.4.0", "khcheck.yaml", "khjob.yaml", "khstate.yaml"),
-		tree("v2.5.0", "kuberhealthy-v2.5.0", "khcheck.yaml", "khjob.yaml", "khstate.yaml"),
-		tree("v2.6.0", "kuberhealthy-v2.6.0", "comcast.github.io_khchecks.yaml", "comcast.github.io_khjobs.yaml", "comcast.github.io_khstates.yaml"),
+		tree("v2.3.0", append(form(v23), deploy(operator, v23), deploy(prometheus, v23))...),
+		tree("v2.3.1", append(form(v23), deploy(operator, v231), deploy(prometheus, v23))...),
+		tree("v2.3.2", form(v23)...),
+		tree("v2.4.0", form(v24)...),
+		tree("v2.4.1", form(v24)...),
+		tree("v2.5.0", append(form(v25), deploy(operator, v25))...),
+		tree("v2.6.0", append(complete, deploy(operator, v26))...),
 	)
 }
 
@@ -348,8 +379,10 @@ func kuberhealthyWorld(t *testing.T) synthRepo {
 // v2.4.0 and v2.5.0 is read as one served and stored version v1 from
 // apiextensions.k8s.io/v1beta1, its lines the spec.version key (line 8) and
 // the document start (line 2); the pairs 2.3.0 to 2.4.0, 2.4.0 to 2.5.0 and
-// 2.5.0 to 2.6.0 are derived with no removal and attestable, where a reader
-// that does not read the form withholds all three for it alone. The bytes
+// 2.5.0 to 2.6.0 are derived with no removal, where a reader that does not
+// read the form withholds all three for it alone. On the real tags only
+// 2.4.0 to 2.5.0 attests; the other two are derived and not attested for
+// what the files outside the listed paths hold (kuberhealthyWorld). The bytes
 // are the upstream ones their PROVENANCE.txt records.
 func TestSpecVersionFormKuberhealthyPairs(t *testing.T) {
 	for _, f := range kuberhealthyFixtures {
@@ -381,6 +414,19 @@ func TestSpecVersionFormKuberhealthyPairs(t *testing.T) {
 		}
 	}
 	out := runForm(t, kuberhealthyTarget(), kuberhealthyWorld(t), khGroup)
+	// What the real run gives: only 2.4.0 -> 2.5.0 attests. 2.3.0 -> 2.4.0
+	// does not, because the strict reader cannot decode two flat manifests of
+	// deploy/ at v2.3.0 and at v2.3.1. 2.5.0 -> 2.6.0 does not, because the
+	// copy of the form that deploy/kuberhealthy-prometheus-operator.yaml
+	// carries at v2.5.0 is a copy of the listed v1 definitions at v2.6.0: by
+	// definition it no longer carries the three names (the existing rule of
+	// unlisted.go, reached because the pair is derived).
+	unread := "the full-tree scan found unread files"
+	const lost = "v2.6.0: deploy/kuberhealthy-prometheus-operator.yaml, outside the listed paths, no longer carries kh%s.comcast.github.io, which it carried at v2.5.0"
+	open := map[string][]string{
+		"2.3.0 -> 2.4.0": {"v2.3.0: " + unread, "v2.3.1: " + unread},
+		"2.5.0 -> 2.6.0": {fmt.Sprintf(lost, "checks"), fmt.Sprintf(lost, "jobs"), fmt.Sprintf(lost, "states")},
+	}
 	for _, pair := range [][2]string{{"2.3.0", "2.4.0"}, {"2.4.0", "2.5.0"}, {"2.5.0", "2.6.0"}} {
 		p, proof := derivedPair(t, out, pair[0], pair[1])
 		later := crdAPIVersionV1beta1
@@ -395,12 +441,22 @@ func TestSpecVersionFormKuberhealthyPairs(t *testing.T) {
 				t.Errorf("%s -> %s: %s read from %q and %q", pair[0], pair[1], proof.From.CRDs[i].Name, proof.From.CRDs[i].SourceAPIVersion, proof.To.CRDs[i].SourceAPIVersion)
 			}
 		}
-		if !proof.Completeness.Attestable {
-			t.Errorf("%s -> %s: not attestable: %v", pair[0], pair[1], proof.Completeness.Reasons)
+		att := pairAttestation(t, out, pair[0], pair[1])
+		if why, not := open[pair[0]+" -> "+pair[1]]; not {
+			if proof.Completeness.Attestable || !slices.Equal(proof.Completeness.Reasons, why) {
+				t.Errorf("%s -> %s: attestable %v, reasons %v", pair[0], pair[1], proof.Completeness.Attestable, proof.Completeness.Reasons)
+			}
+			if att.Status != extract.PairNotAttested || att.Reason != "the derivation does not establish the whole lines: "+strings.Join(why, "; ") {
+				t.Errorf("%s -> %s: attestation %s (%s)", pair[0], pair[1], att.Status, att.Reason)
+			}
+			continue
 		}
-		if att := pairAttestation(t, out, pair[0], pair[1]); att.Status != extract.PairAttested {
-			t.Errorf("%s -> %s: attestation %s (%s)", pair[0], pair[1], att.Status, att.Reason)
+		if !proof.Completeness.Attestable || att.Status != extract.PairAttested {
+			t.Errorf("%s -> %s: attestable %v (%v), attestation %s (%s)", pair[0], pair[1], proof.Completeness.Attestable, proof.Completeness.Reasons, att.Status, att.Reason)
 		}
+	}
+	if len(out.Attestations) != 1 {
+		t.Errorf("%d attestations, want the one of 2.4.0 -> 2.5.0", len(out.Attestations))
 	}
 	// The later line of the third pair is the complete v1 file: its entry
 	// cites the lines the file writes.

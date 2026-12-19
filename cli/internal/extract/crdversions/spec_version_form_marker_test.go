@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -202,7 +203,9 @@ func TestFormLineIndependentDerivation(t *testing.T) {
 	const decoy = "---\n# version: comment\nversion: root\napiVersion: apiextensions.k8s.io/v1beta1\nkind: CustomResourceDefinition\nmetadata:\n  name: alphas.synth.example.io\n  version: 7\nspec:\n  group: synth.example.io\n  validation:\n    openAPIV3Schema:\n      properties:\n        version:\n          type: string\n  names:\n    kind: Alpha\n    plural: alphas\n    version: names-decoy\n\n  \"version\": \"v1\"   # stored too\n  scope: Namespaced\n"
 	cases := []struct{ file, text string }{{"", decoy}}
 	for _, f := range kuberhealthyFixtures {
-		if strings.HasSuffix(f.file, ".yaml") && !strings.Contains(f.file, "v2.6.0") {
+		// The listed files of the form: one document each (the files under
+		// deploy/ hold the form among other documents).
+		if strings.HasSuffix(f.file, ".yaml") && !strings.Contains(f.file, "v2.6.0") && !strings.Contains(f.file, "/deploy/") {
 			cases = append(cases, struct{ file, text string }{f.file, ""})
 		}
 	}
@@ -248,7 +251,8 @@ func TestFormLineIndependentDerivation(t *testing.T) {
 
 // Condition 4c: the oracle over the run of the three kuberhealthy pairs,
 // against the hand-checked expected file. The hand check is recorded in the
-// PROVENANCE.txt of the later tag of each pair.
+// PROVENANCE.txt of the later tag of each pair. The attestable flags are
+// what the real tags give (kuberhealthyWorld): only 2.4.0 -> 2.5.0 attests.
 func TestSpecVersionFormKuberhealthyOracle(t *testing.T) {
 	out := runForm(t, kuberhealthyTarget(), kuberhealthyWorld(t), khGroup)
 	dir := filepath.Join(t.TempDir(), "out")
@@ -269,5 +273,74 @@ func TestSpecVersionFormKuberhealthyOracle(t *testing.T) {
 	must(t, err)
 	if diffs, err = Oracle(dir, raw); err != nil || len(diffs) != 1 || !strings.HasPrefix(diffs[0], "ATTESTABLE") {
 		t.Fatalf("mutated expectation: %v %v", diffs, err)
+	}
+}
+
+// Condition 4a: the oracle's record invariants for the marker. A version
+// that carries it without the shape of the form is reported, and a
+// one-line v1beta1 entry that has the shape without the marker is reported
+// too: a complete entry in flow style, or a marker dropped. The form and a
+// complete entry in block style are not.
+func TestImpliedFlagsOracleInvariants(t *testing.T) {
+	const a, name = "deploy/crds/a.yaml", "alphas." + synthGroup
+	_, form, _, err := parseInventoryFile(a, []byte(legacyVersionOnly("Alpha", "v1")))
+	must(t, err)
+	_, flow, _, err := parseInventoryFile(a, []byte(flowStyleBeta))
+	must(t, err)
+	_, block, _, err := parseInventoryFile(a, []byte(betaCRD("Alpha", "v1beta1", "v1")))
+	must(t, err)
+	source := func(c CRD) []string { return sourceDiffs([]*Inventory{{Tag: "1.0.0", CRDs: []CRD{c}}}) }
+	if got := source(form[0]); len(got) != 0 {
+		t.Fatalf("the form is reported: %v", got)
+	}
+	if got := source(block[0]); len(got) != 0 {
+		t.Fatalf("a complete definition in block style is reported: %v", got)
+	}
+	unmarked := "SOURCE " + name + " at 1.0.0: one-line v1beta1 definition without impliedFlags"
+	if got := source(flow[0]); !slices.Equal(got, []string{unmarked}) {
+		t.Fatalf("the flow-style entry: %v, want %q", got, unmarked)
+	}
+	// apart is the form with a copy of its versions, so that the mutation of
+	// one case does not reach the next.
+	apart := func() CRD {
+		c := form[0]
+		c.Versions = append([]CRDVersion(nil), c.Versions...)
+		return c
+	}
+	dropped := apart()
+	dropped.Versions[0].ImpliedFlags = false
+	if got := source(dropped); !slices.Equal(got, []string{unmarked}) {
+		t.Fatalf("a marker dropped: %v, want %q", got, unmarked)
+	}
+	misshapen := "SOURCE " + name + " at 1.0.0: implied flags on a version that is not the spec.version-only form"
+	for why, mutate := range map[string]func(c *CRD){
+		"served":          func(c *CRD) { c.Versions[0].Served = false },
+		"storage":         func(c *CRD) { c.Versions[0].Storage = false },
+		"storage version": func(c *CRD) { c.StorageVersion = "v2" },
+		"entry line":      func(c *CRD) { c.Versions[0].EndLine++ },
+		"versions line":   func(c *CRD) { c.VersionsLine++ },
+	} {
+		c := apart()
+		mutate(&c)
+		if got := source(c); !slices.Equal(got, []string{misshapen}) {
+			t.Fatalf("%s: %v, want %q", why, got, misshapen)
+		}
+	}
+	// The marker on a record that is not the form: a v1 definition, and a
+	// v1beta1 definition of two versions with it on one of them. The marker
+	// is decided over every record before the passes that let a v1 record
+	// and a definition of more than one version by.
+	_, v1defs, _, err := parseInventoryFile(a, []byte(crd("Alpha", "v1")))
+	must(t, err)
+	onV1 := v1defs[0]
+	onV1.Versions[0].ImpliedFlags = true
+	if got := source(onV1); !slices.Equal(got, []string{misshapen}) {
+		t.Fatalf("the marker on a v1 definition: %v, want %q", got, misshapen)
+	}
+	two := block[0]
+	two.Versions = append([]CRDVersion(nil), two.Versions...)
+	two.Versions[1].ImpliedFlags = true
+	if got := source(two); !slices.Equal(got, []string{misshapen}) {
+		t.Fatalf("the marker on one of two versions: %v, want %q", got, misshapen)
 	}
 }

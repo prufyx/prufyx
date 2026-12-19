@@ -112,19 +112,22 @@ func TestV1beta1Withheld(t *testing.T) {
 			}
 		})
 	}
-	// A shape that only looks complete: one legacy document, with today's
-	// line, and no source.
-	const noVersions = "it has no spec.versions list (the spec.version-only form states no served or storage line)"
+	// A shape that only looks complete: one legacy document, with the
+	// narrow reader's line, and no source. The spec.version-only form is
+	// read as a source (spec_version_form_test.go). An empty list keeps the
+	// reason the reader gave it before the form was read.
+	const emptyList = "it has no spec.versions list (the spec.version-only form states no served or storage line)"
+	const neither = "it states neither spec.version nor a spec.versions list"
 	for _, tc := range []struct{ name, text, reason string }{
-		{"spec.version only", versionOnly, noVersions},
-		{"neither version nor versions", legacyCRD("Alpha"), noVersions},
+		{"neither version nor versions", legacyCRD("Alpha"), neither},
 		{"spec.version differs from the first entry", strings.Replace(good, "  version: v1beta1\n", "  version: v1\n", 1), "spec.version is not the name of the first spec.versions entry"},
 		{"spec.version not a string", strings.Replace(good, "  version: v1beta1\n", "  version: 1\n", 1), "spec.version is not the name of the first spec.versions entry"},
 		{"served missing", strings.Replace(good, "    served: true\n", "", 1), "spec.versions[0] does not state served as a boolean"},
 		{"storage missing", strings.Replace(good, "    storage: false\n", "", 1), "spec.versions[0] does not state storage as a boolean"},
 		{"served string", strings.Replace(good, "    served: true\n", "    served: \"true\"\n", 1), "spec.versions[0] does not state served as a boolean"},
 		{"storage string", strings.Replace(good, "    storage: true\n", "    storage: \"true\"\n", 1), "spec.versions[1] does not state storage as a boolean"},
-		{"empty versions list", strings.Replace(good, "  versions:\n  - name: v1beta1\n    served: true\n    storage: false\n  - name: v1\n    served: true\n    storage: true\n", "  versions: []\n", 1), noVersions},
+		{"empty versions list", strings.Replace(good, "  versions:\n  - name: v1beta1\n    served: true\n    storage: false\n  - name: v1\n    served: true\n    storage: true\n", "  versions: []\n", 1), emptyList},
+		{"spec.version beside an empty versions list", versionOnly + "  versions: []\n", emptyList},
 		{"versions entry not a mapping", strings.Replace(good, "  - name: v1beta1\n    served: true\n    storage: false\n", "  - v1beta1\n", 1), "spec.versions[0] is not a mapping"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -138,30 +141,38 @@ func TestV1beta1Withheld(t *testing.T) {
 			}
 		})
 	}
-	// The good text is read, so every case above fails for its mutation.
+	// The good text and the spec.version-only form are read, so every case
+	// above fails for its mutation.
 	if _, crds, _, err := parseInventoryFile("deploy/crds/a.yaml", []byte(good)); err != nil || len(crds) != 1 {
 		t.Fatalf("good: %v %v", crds, err)
+	}
+	if _, crds, legacy, err := parseInventoryFile("deploy/crds/a.yaml", []byte(versionOnly)); err != nil || len(crds) != 1 || len(legacy) != 0 || !crds[0].specVersionForm() {
+		t.Fatalf("spec.version only: %v %v %v", crds, legacy, err)
 	}
 }
 
 // A wrong PASS attempt: flags the file does not write must not be implied
-// (a version without storage, a spec.version-only definition), and a
-// citation line of 0 must be refused wherever a definition could carry one.
+// for an entry of spec.versions (a version without storage), and a citation
+// line of 0 must be refused wherever a definition could carry one. The
+// served and storage of the spec.version-only form are the API server's
+// default, recorded by the marker; its wrong pass is the direction: the
+// form states one version, never the versions of an earlier line.
 func TestV1beta1WrongPassAttempts(t *testing.T) {
-	// Implied flags: no served/storage keys at all.
+	// Implied flags: no served/storage keys on an entry.
 	implied := strings.NewReplacer("    served: true\n", "", "    storage: false\n", "", "    storage: true\n", "").Replace(betaCRD("Alpha", "v1beta1", "v1"))
 	if _, crds, legacy, err := parseInventoryFile("deploy/crds/a.yaml", []byte(implied)); err != nil || len(crds) != 0 || len(legacy) != 1 {
 		t.Fatalf("implied flags read: %v %v %v", crds, legacy, err)
 	}
-	// End to end: the pair stays withheld, with no rule.
+	// End to end: the earlier line serves v1beta1 and v1, the later one the
+	// form, which serves v1 only: v1beta1 is removed, with its rule.
 	s := newSynth(
-		release{"v1.0.0", map[string]string{"deploy/crds/a.yaml": legacyCRD("Alpha") + "  version: v1\n"}},
-		release{"v1.1.0", map[string]string{"deploy/crds/a.yaml": crd("Alpha", "v1")}},
+		release{"v1.0.0", map[string]string{"deploy/crds/a.yaml": crd("Alpha", "v1beta1", "v1")}},
+		release{"v1.1.0", map[string]string{"deploy/crds/a.yaml": legacyVersionOnly("Alpha", "v1")}},
 	)
 	out := runSynth(t, synthTarget(), s)
-	p, _ := pairOf(t, out, "1.0.0", "1.1.0")
-	if p.Status != extract.PairWithheld || !strings.Contains(p.Reason, "only apiextensions.k8s.io/v1 is read") || len(out.Entries) != 0 {
-		t.Fatalf("spec.version-only pair %+v entries %d", p, len(out.Entries))
+	p, proof := pairOf(t, out, "1.0.0", "1.1.0")
+	if p.Status != extract.PairDerived || len(p.Rules) != 1 || len(proof.Removals) != 1 || proof.Removals[0].Member != synthGroup+"/v1beta1/Alpha" {
+		t.Fatalf("spec.version-only pair %s %q, %d rules, removals %+v", p.Status, p.Reason, len(p.Rules), proof.Removals)
 	}
 	// Citation line 0 fails the guard for each line, and the oracle reports it.
 	_, crds, _, err := parseInventoryFile("deploy/crds/a.yaml", []byte(betaCRD("Alpha", "v1beta1", "v1")))

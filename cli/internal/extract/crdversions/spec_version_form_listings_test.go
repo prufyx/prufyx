@@ -377,6 +377,13 @@ func TestSpecVersionFormForeignStillRefuses(t *testing.T) {
 	}{
 		{"a file whose only document is a foreign form", legacyVersionOnly("Alpha", "v1"), 1, 0},
 		{"a foreign form after a document of another kind", configMap + "---\n" + legacyVersionOnly("Alpha", "v1"), 2, 1},
+		// The demotion counts the documents of other kinds before the form
+		// as its document number less one, less the definitions read before
+		// it and the documents the reader left out before it: a v1
+		// definition of the form's name before it, and an incomplete v1beta1
+		// document of the project's kind before it, leave the count at 0.
+		{"a foreign form after a v1 definition of the same name", crd("Alpha", "v1") + "---\n" + legacyVersionOnly("Alpha", "v1"), 2, 0},
+		{"a foreign form after a left-out document of the project's kind", legacyEmptyList("Beta", "v1beta1") + "---\n" + legacyVersionOnly("Alpha", "v1"), 2, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			files := map[string]string{"deploy/crds/a.yaml": crd("Beta", "v1"), b: tc.body}
