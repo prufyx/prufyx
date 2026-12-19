@@ -300,6 +300,8 @@ export QA_COV=""
 if [ -n "$L" ] && "$QA_DEVBOX" -w "$RUN/src/cli" sh -c 'GOFLAGS=-mod=vendor go run ./cmd/prufyx-maintainer coverage report --lines "$1" --now "$2" --window ALL --json-out "$3"' _ "${L#"$RUN/src/cli/"}" "$QA_NOW" "$RUN/cov.json" </dev/null >"$RUN/cov.log" 2>&1 9>&-; then
   QA_COV=$RUN/cov.json
 else
+  # the stop names its own cause: the last lines of the report's output (head-built text, so printable characters only)
+  [ ! -s "$RUN/cov.log" ] || { log "coverage report output (last 4 lines):"; tail -n 4 "$RUN/cov.log" | LC_ALL=C tr -c '[:print:]\n' '?' | sed 's/^/cov| /' >&2; }
   if [ "$GATE" = 1 ]; then log "coverage report failed in gate mode"; exit 3; fi
   log "coverage report failed; pairs derived from upstream tags"
 fi

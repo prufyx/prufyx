@@ -6,6 +6,7 @@ prefixes, and name (never pass, never error on) a calendar-line target it cannot
 """
 import json, os, subprocess, sys, tempfile, unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import crd_oracle as crd
 import qalib
@@ -80,6 +81,16 @@ class OnePrefix(unittest.TestCase):
 
 
 class ReleaseScheme(unittest.TestCase):
+    def setUp(self):
+        # the project is on the oracle's allow-list here; the list itself is tested in test_release_scheme_allowlist
+        listed = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+        json.dump({"kbind": {"releaseScheme": "calver-edge"}}, listed)
+        listed.close()
+        patcher = patch.object(crd, "ALLOW_FILE", listed.name)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(os.remove, listed.name)
+
     def test_valid_scheme_target_is_accepted(self):
         self.assertEqual(crd.validate_target(scheme_target()), ("kbind-dev/kbind", ""))
 

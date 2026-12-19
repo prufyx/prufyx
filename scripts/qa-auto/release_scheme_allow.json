@@ -1,0 +1,7 @@
+{
+  "kamaji": {
+    "releaseScheme": "calver-edge",
+    "reason": "calendar-line releases; the oracle cannot read them, so the pair is named UNSUPPORTED_RELEASE_SCHEME, never passed",
+    "seen_on": "b8d9b93d7"
+  }
+}
