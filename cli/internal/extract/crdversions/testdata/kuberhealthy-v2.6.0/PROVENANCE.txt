@@ -1,0 +1,24 @@
+Three CustomResourceDefinition files copied byte for byte from
+github.com/kuberhealthy/kuberhealthy at tag v2.6.0 (commit 7ac3262efad238fdc4f77b0f96cb7cb58b6b0b22),
+path deploy/helm/kuberhealthy/crds/, licensed under the Apache License 2.0.
+The three definitions of the earlier tags (khcheck.yaml, khjob.yaml,
+khstate.yaml) are renamed by their full names here and are complete
+apiextensions.k8s.io/v1 documents: spec.versions holds one entry, v1, with
+served and storage written at lines 6066 and 6067 of comcast.github.io_khchecks.yaml,
+6067 and 6068 of comcast.github.io_khjobs.yaml and 85 and 86 of
+comcast.github.io_khstates.yaml. sha256 of each file:
+  comcast.github.io_khchecks.yaml 2b19ff9fab9433700658d3a69403b4f393015ae679202c3d939fad3d0cb5ce20
+  comcast.github.io_khjobs.yaml 81a12cc158d047f970ff3e42418491900d942a0516527b089cbb9cd4ffb1e476
+  comcast.github.io_khstates.yaml 6bde52da2e33ca682c00caa90c6e5af15856dbea66b9e3238bc9231f2f23ee7e
+The earlier tags state the same definitions as spec.version alone; their
+served and storage flags are the default of the API server: kubernetes/apiextensions-apiserver
+at tag kubernetes-1.21.0, file pkg/apis/apiextensions/v1beta1/defaults.go,
+function SetDefaults_CustomResourceDefinitionSpec (cited, not vendored).
+Digests are pinned in spec_version_form_test.go.
+Hand check of the pair v2.5.0 -> v2.6.0 (testdata/oracle-kuberhealthy.json):
+the earlier side is the three spec.version-only files of v2.5.0 (version v1,
+line 8 of each file); the later side is the three complete v1 files above, each
+with one entry, v1, served and stored (khchecks lines 6066 and 6067, khjobs
+6067 and 6068, khstates 85 and 86). Same names, groups, kinds and plurals, one
+version v1 at both ends: derived, no removal (no from line to cite), no storage
+change.

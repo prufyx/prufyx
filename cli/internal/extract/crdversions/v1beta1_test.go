@@ -291,16 +291,28 @@ func TestV1beta1ConflictAcrossAPIVersions(t *testing.T) {
 	}
 }
 
-// parseLegacy (the reader of v1beta1 copies) never panics and never reads a
-// definition the narrow source reader refuses without refusing it itself
-// or keeping the copy-only class: a source read implies a legacy read of
-// the same versions.
+// The two readers of a v1beta1 definition agree, each way round. parseLegacy
+// (the reader of v1beta1 copies) never panics and never reads a definition
+// the narrow source reader refuses without refusing it itself or keeping
+// the copy-only class: a source read implies a legacy read of the same
+// versions. The other way round, a document the copy reader reads as the
+// spec.version-only form is read as a source with that version whenever the
+// file is read without an error. One shape is outside both directions: a
+// document with a versions key anywhere but under spec (its root, metadata
+// or spec.names). The copy reader reads that document wherever the key sits;
+// the source reader refuses it and names the key.
 func FuzzV1beta1Source(f *testing.F) {
 	f.Add([]byte(betaCRD("Alpha", "v1beta1", "v1")))
 	f.Add([]byte(betaCRD("Alpha", "v1")))
 	f.Add([]byte(crd("Alpha", "v1")))
+	f.Add([]byte(legacyVersionOnly("Alpha", "v1")))
+	// The form with a versions key at the document root, under metadata and
+	// under spec.names, and none under spec.
+	stray := strings.Replace(legacyVersionOnly("Alpha", "v1"), "  name: alphas.synth.example.io\n", "  name: alphas.synth.example.io\n  versions: []\n", 1)
+	stray = strings.Replace(stray, "    plural: alphas\n", "    plural: alphas\n    versions: []\n", 1)
+	f.Add([]byte("versions: []\n" + stray))
 	f.Fuzz(func(t *testing.T, data []byte) {
-		_, src, _, err := parseInventoryFile("f.yaml", data)
+		rec, src, _, err := parseInventoryFile("f.yaml", data)
 		legacy, lerr := parseLegacy(data)
 		if err != nil {
 			return
@@ -330,6 +342,56 @@ func FuzzV1beta1Source(f *testing.F) {
 				t.Fatalf("no legacy twin for %s", c.Name)
 			}
 		}
+		// The reverse direction, for the spec.version-only form: a document
+		// the copy reader reads as one served and stored version from
+		// spec.version alone is read as a source with that version whenever
+		// the file is read without an error. Not under the metadata-only
+		// template rule: there the form is not read. Not for a document with
+		// a versions key elsewhere than under spec: the copy reader reads it,
+		// the source reader refuses it and names the key.
+		if rec.TemplateRead != "" {
+			return
+		}
+		_, values, verr := decodeStrict(data)
+		must(t, verr)
+		for i, v := range values {
+			obj, _ := v.(map[string]any)
+			if obj["apiVersion"] != crdAPIVersionV1beta1 || obj["kind"] != crdKind {
+				continue
+			}
+			if _, listed := mapping(obj, "spec")["versions"]; listed {
+				continue
+			}
+			// A versions key anywhere but under spec puts the document
+			// outside this direction (TestSpecVersionFormShapeRefusals pins
+			// the source reader's refusal of it).
+			if _, elsewhere := obj["versions"]; elsewhere {
+				continue
+			}
+			if _, elsewhere := mapping(obj, "metadata")["versions"]; elsewhere {
+				continue
+			}
+			if _, elsewhere := mapping(mapping(obj, "spec"), "names")["versions"]; elsewhere {
+				continue
+			}
+			var form *CRD
+			for j := range legacy {
+				if legacy[j].Document == i+1 && len(legacy[j].Versions) == 1 {
+					form = &legacy[j]
+				}
+			}
+			if form == nil {
+				continue
+			}
+			read := false
+			for _, c := range src {
+				read = read || (c.Document == form.Document && c.Name == form.Name && c.SourceAPIVersion == crdAPIVersionV1beta1 && len(c.Versions) == 1 &&
+					c.Versions[0].Name == form.Versions[0].Name && c.Versions[0].Served == form.Versions[0].Served && c.Versions[0].Storage == form.Versions[0].Storage)
+			}
+			if !read {
+				t.Fatalf("the copy reader reads document %d as the spec.version-only form of %s and the source reader does not", form.Document, form.Name)
+			}
+		}
 	})
 }
 
@@ -355,9 +417,34 @@ func TestV1beta1GuardRunsInReader(t *testing.T) {
 			}
 		})
 	}
+	// The same guard over the spec.version-only form: its one entry carries
+	// the lines of the spec.version key, and a zeroed line of it is refused
+	// inside the reader.
+	form := []byte(legacyVersionOnly("Alpha", "v1"))
+	for name, mutate := range map[string]func(c *CRD){
+		"form start":    func(c *CRD) { c.StartLine = 0 },
+		"form versions": func(c *CRD) { c.VersionsLine = 0 },
+		"form entry":    func(c *CRD) { c.Versions[0].StartLine = 0 },
+		"form end":      func(c *CRD) { c.Versions[0].EndLine = 0 },
+		"form served":   func(c *CRD) { c.Versions[0].ServedLine = 0 },
+		"form storage":  func(c *CRD) { c.Versions[0].StorageLine = 0 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			afterParseV1beta1 = mutate
+			defer func() { afterParseV1beta1 = nil }()
+			_, crds, _, err := parseInventoryFile("deploy/crds/a.yaml", form)
+			if err == nil || len(crds) != 0 || !strings.Contains(err.Error(), "citable") {
+				t.Fatalf("form line 0 read: %v %v", crds, err)
+			}
+		})
+	}
 	// Without the hook the same file is read.
 	if _, crds, _, err := parseInventoryFile("deploy/crds/a.yaml", text); err != nil || len(crds) != 1 {
 		t.Fatalf("%v %v", crds, err)
+	}
+	// Without the hook the form is read.
+	if _, crds, _, err := parseInventoryFile("deploy/crds/a.yaml", form); err != nil || len(crds) != 1 {
+		t.Fatalf("form: %v %v", crds, err)
 	}
 	// The hook never touches v1 definitions.
 	afterParseV1beta1 = func(c *CRD) { c.StartLine = 0 }
