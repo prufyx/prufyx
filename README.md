@@ -7,7 +7,7 @@ Prufyx checks a planned upgrade against upstream evidence and returns
 file, and line range it relies on, and says how it was established.
 
 <!-- basis-counts:begin -->
-Of the 308 active rules shipped today, 262 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 366 release-line attestations and served-API lists are separate records: 366 with basis `mechanical`.
+Of the 308 active rules shipped today, 262 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 377 release-line attestations and served-API lists are separate records: 377 with basis `mechanical`.
 <!-- basis-counts:end -->
 
 Each rule states which way it was established, and
@@ -351,7 +351,7 @@ test cluster and will not certify an upgrade of yours.
 ## Coverage
 
 <!-- coverage:begin -->
-Generated on 2026-12-15 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the block is evaluated on 2026-12-15 (the later of the snapshot's evaluation date and every capture date).
+Generated on 2026-12-19 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-15 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-19T15:15:00Z, the time of the newest line attestation or rule review, which is later than the date clock above.
 
 | Executable rules | Count |
 | --- | --- |
@@ -365,7 +365,7 @@ Generated on 2026-12-15 by `scripts/readme-coverage.sh` (do not edit this block 
 
 Version-coverage by form, over the last five minor upgrades of each of the 258 CNCF-catalog projects of the snapshot (1216 upgrades between consecutive release lines). Each upgrade is counted once, under its strongest form, in this order: A/B decided, then k8s served-API, then S, then L, then G. Only A/B is called decided: a valid rule or attestation covers every version of both release lines. k8s served-API is an answer from the Kubernetes served-API family alone. S is a rule for one exact version pair only. L is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. G is a gap, with its reason. There is no total over the forms.
 
-Decided (A or B): 87 of 1216 upgrades. Of those upgrades, 1096 belong to 228 projects whose release list is known but that have no decided upgrade.
+Decided (A or B): 90 of 1216 upgrades. Of those upgrades, 1096 belong to 228 projects whose release list is known but that have no decided upgrade.
 
 Projects with an answer of any form (A/B, k8s served-API, S or L): 51 of 258 in the fleet; 10 of 18 in the community group, which is marked in the table and outside the release-line fleet.
 
@@ -483,7 +483,7 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 51 of 258 in 
 | kbind | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | kcl | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | kcp | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
-| keda | release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
+| keda | release-line fleet | 5 | 4 | 0 | 0 | 0 | 1 | NOT_DECIDED_FOR_THIS_PAIR |
 | kepler | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | keptn | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | keycloak | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NOT_DECIDED_FOR_THIS_PAIR |
@@ -508,7 +508,7 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 51 of 258 in 
 | kube-rs | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | kube-state-metrics | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | kube-vip | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
-| kubean | release-line fleet | 5 | 4 | 0 | 0 | 0 | 1 | NOT_DECIDED_FOR_THIS_PAIR |
+| kubean | release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
 | kubearmor | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | kubeclipper | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | kubedl | release-line fleet | 4 | 0 | 0 | 0 | 0 | 4 | NO_RULE_OR_ATTESTATION |
@@ -605,7 +605,7 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 51 of 258 in 
 | spinkube | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | spire | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
 | stacker | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
-| strimzi | release-line fleet | 5 | 1 | 0 | 0 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
+| strimzi | release-line fleet | 5 | 4 | 0 | 0 | 0 | 1 | NOT_DECIDED_FOR_THIS_PAIR |
 | submariner | release-line fleet | 5 | 3 | 0 | 0 | 0 | 2 | NOT_DECIDED_FOR_THIS_PAIR |
 | superedge | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | tekton | release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
@@ -694,7 +694,7 @@ Velero and others.
 Every rule in the CNCF and community-project packs is time-limited.
 
 <!-- validity-window:begin -->
-The 308 active rules shipped today stop being valid, rule by rule, between 2027-01-13 and 2027-03-08 unless their review is renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. 44 of the 308 stop being valid on or before 2027-01-18, in the 6 days starting on the earliest.
+The 308 active rules shipped today stop being valid, rule by rule, between 2027-01-26 and 2027-03-16 unless their review is renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. 34 of the 308 stop being valid on or before 2027-01-31, in the 6 days starting on the earliest.
 <!-- validity-window:end -->
 
 The named cert-manager and Prometheus checks are pinned to
