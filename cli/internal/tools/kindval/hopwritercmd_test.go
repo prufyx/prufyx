@@ -390,7 +390,7 @@ func TestRecordSubcommandProbeOrderDiffersIsAHold(t *testing.T) {
 	} {
 		change["--claims"], change["--id"] = claimsPath, c.ID
 		rc, out, errs := s.call(nil, change)
-		if rc != 0 || out != "HOLD run-differs-from-claims\n" || errs != "" {
+		if rc == 0 || out != "REFUSE probe-list-differs\n" || errs != "" {
 			t.Errorf("%s: rc %d, stdout %q, stderr %q", name, rc, out, errs)
 		}
 	}
