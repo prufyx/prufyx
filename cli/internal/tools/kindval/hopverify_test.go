@@ -459,6 +459,15 @@ func TestHopVerifyOneRunAlone(t *testing.T) {
 	}
 }
 
+// A record flag that names an empty file is a record given: one run and an
+// empty record file is a REFUSE, not the HOLD of a missing record.
+func TestHopVerifyEmptyRecordFileIsGiven(t *testing.T) {
+	s := newHvSetup(t)
+	s.put("--record", nil)
+	s.want([]string{"--run-b"}, nil, hvExitRefuse, "REFUSE invalid-record")
+	s.want(nil, nil, hvExitRefuse, "REFUSE invalid-record")
+}
+
 // ---- 4: each hold of the checker, through the command ----
 
 func TestHopVerifyEveryHoldReason(t *testing.T) {
