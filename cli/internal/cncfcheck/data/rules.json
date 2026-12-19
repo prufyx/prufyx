@@ -39626,12 +39626,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.mongodb-kubernetes",
-          "version": "2.7.0",
-          "codeDigest": "sha256:0aaf5c497478ad2e2064a12427fa1f45838973f05a775a3f0b1c3a7e554f7f24"
+          "version": "2.21.0",
+          "codeDigest": "sha256:04d251e4908c2ff4ffe5c6bb3d3091b01ca33befe4b68a2262a7446271de5a55"
         },
-        "derivedAt": "2026-10-26T18:27:52Z",
-        "reviewedAt": "2026-10-26T18:27:52Z",
-        "validUntil": "2027-01-24T18:27:52Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-1-8-0",
@@ -39680,12 +39680,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.mongodb-kubernetes",
-          "version": "2.7.0",
-          "codeDigest": "sha256:0aaf5c497478ad2e2064a12427fa1f45838973f05a775a3f0b1c3a7e554f7f24"
+          "version": "2.21.0",
+          "codeDigest": "sha256:04d251e4908c2ff4ffe5c6bb3d3091b01ca33befe4b68a2262a7446271de5a55"
         },
-        "derivedAt": "2026-10-26T18:27:52Z",
-        "reviewedAt": "2026-10-26T18:27:52Z",
-        "validUntil": "2027-01-24T18:27:52Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-1-10-0",
@@ -39730,12 +39730,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.mongodb-kubernetes",
-          "version": "2.7.0",
-          "codeDigest": "sha256:0aaf5c497478ad2e2064a12427fa1f45838973f05a775a3f0b1c3a7e554f7f24"
+          "version": "2.21.0",
+          "codeDigest": "sha256:04d251e4908c2ff4ffe5c6bb3d3091b01ca33befe4b68a2262a7446271de5a55"
         },
-        "derivedAt": "2026-10-26T18:27:52Z",
-        "reviewedAt": "2026-10-26T18:27:52Z",
-        "validUntil": "2027-01-24T18:27:52Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-1-10-0",
@@ -39780,12 +39780,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.mongodb-kubernetes",
-          "version": "2.7.0",
-          "codeDigest": "sha256:0aaf5c497478ad2e2064a12427fa1f45838973f05a775a3f0b1c3a7e554f7f24"
+          "version": "2.21.0",
+          "codeDigest": "sha256:04d251e4908c2ff4ffe5c6bb3d3091b01ca33befe4b68a2262a7446271de5a55"
         },
-        "derivedAt": "2026-10-26T18:27:52Z",
-        "reviewedAt": "2026-10-26T18:27:52Z",
-        "validUntil": "2027-01-24T18:27:52Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-1-11-0",
@@ -39830,12 +39830,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.mongodb-kubernetes",
-          "version": "2.7.0",
-          "codeDigest": "sha256:0aaf5c497478ad2e2064a12427fa1f45838973f05a775a3f0b1c3a7e554f7f24"
+          "version": "2.21.0",
+          "codeDigest": "sha256:04d251e4908c2ff4ffe5c6bb3d3091b01ca33befe4b68a2262a7446271de5a55"
         },
-        "derivedAt": "2026-10-26T18:27:52Z",
-        "reviewedAt": "2026-10-26T18:27:52Z",
-        "validUntil": "2027-01-24T18:27:52Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-1-12-0",
@@ -39880,12 +39880,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.mongodb-kubernetes",
-          "version": "2.7.0",
-          "codeDigest": "sha256:0aaf5c497478ad2e2064a12427fa1f45838973f05a775a3f0b1c3a7e554f7f24"
+          "version": "2.21.0",
+          "codeDigest": "sha256:04d251e4908c2ff4ffe5c6bb3d3091b01ca33befe4b68a2262a7446271de5a55"
         },
-        "derivedAt": "2026-10-26T18:27:52Z",
-        "reviewedAt": "2026-10-26T18:27:52Z",
-        "validUntil": "2027-01-24T18:27:52Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-1-13-0",
@@ -39902,6 +39902,156 @@
             "contentDigest": "sha256:70c2a5017608f6956d1c78fd07b9edebb748eaffd958fbc29fc712cca53dad9c",
             "startLine": 1,
             "endLine": 616
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/mongodb/mongodb-kubernetes",
+      "line": "1.15",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.14.0",
+            "commit": "26b4959c16f513752364994884c05bb343d5bef3"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.15.0",
+            "commit": "1696dd483f4a36fe5fa95c8d6f6a6e94a2af44ef"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.mongodb-kubernetes",
+          "version": "2.21.0",
+          "codeDigest": "sha256:04d251e4908c2ff4ffe5c6bb3d3091b01ca33befe4b68a2262a7446271de5a55"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-1-14-0",
+            "url": "https://github.com/mongodb/mongodb-kubernetes/blob/26b4959c16f513752364994884c05bb343d5bef3/config/crd/bases/ai.mongodb.com_voyageais.yaml",
+            "revision": "26b4959c16f513752364994884c05bb343d5bef3",
+            "contentDigest": "sha256:70c2a5017608f6956d1c78fd07b9edebb748eaffd958fbc29fc712cca53dad9c",
+            "startLine": 1,
+            "endLine": 616
+          },
+          {
+            "id": "crds-1-15-0",
+            "url": "https://github.com/mongodb/mongodb-kubernetes/blob/1696dd483f4a36fe5fa95c8d6f6a6e94a2af44ef/config/crd/bases/ai.mongodb.com_voyageais.yaml",
+            "revision": "1696dd483f4a36fe5fa95c8d6f6a6e94a2af44ef",
+            "contentDigest": "sha256:70c2a5017608f6956d1c78fd07b9edebb748eaffd958fbc29fc712cca53dad9c",
+            "startLine": 1,
+            "endLine": 616
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/mongodb/mongodb-kubernetes",
+      "line": "1.16",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.15.0",
+            "commit": "1696dd483f4a36fe5fa95c8d6f6a6e94a2af44ef"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.16.0",
+            "commit": "712a42a4d48eddb8a39656b218750312c1e5571b"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.mongodb-kubernetes",
+          "version": "2.21.0",
+          "codeDigest": "sha256:04d251e4908c2ff4ffe5c6bb3d3091b01ca33befe4b68a2262a7446271de5a55"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-1-15-0",
+            "url": "https://github.com/mongodb/mongodb-kubernetes/blob/1696dd483f4a36fe5fa95c8d6f6a6e94a2af44ef/config/crd/bases/ai.mongodb.com_voyageais.yaml",
+            "revision": "1696dd483f4a36fe5fa95c8d6f6a6e94a2af44ef",
+            "contentDigest": "sha256:70c2a5017608f6956d1c78fd07b9edebb748eaffd958fbc29fc712cca53dad9c",
+            "startLine": 1,
+            "endLine": 616
+          },
+          {
+            "id": "crds-1-16-0",
+            "url": "https://github.com/mongodb/mongodb-kubernetes/blob/712a42a4d48eddb8a39656b218750312c1e5571b/config/crd/bases/ai.mongodb.com_voyageais.yaml",
+            "revision": "712a42a4d48eddb8a39656b218750312c1e5571b",
+            "contentDigest": "sha256:70c2a5017608f6956d1c78fd07b9edebb748eaffd958fbc29fc712cca53dad9c",
+            "startLine": 1,
+            "endLine": 616
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/mongodb/mongodb-kubernetes",
+      "line": "1.17",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.16.0",
+            "commit": "712a42a4d48eddb8a39656b218750312c1e5571b"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.17.0",
+            "commit": "bc6b9282be5a9d1a2c710895868c6e0c2c3a7a95"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.mongodb-kubernetes",
+          "version": "2.21.0",
+          "codeDigest": "sha256:04d251e4908c2ff4ffe5c6bb3d3091b01ca33befe4b68a2262a7446271de5a55"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-1-16-0",
+            "url": "https://github.com/mongodb/mongodb-kubernetes/blob/712a42a4d48eddb8a39656b218750312c1e5571b/config/crd/bases/ai.mongodb.com_voyageais.yaml",
+            "revision": "712a42a4d48eddb8a39656b218750312c1e5571b",
+            "contentDigest": "sha256:70c2a5017608f6956d1c78fd07b9edebb748eaffd958fbc29fc712cca53dad9c",
+            "startLine": 1,
+            "endLine": 616
+          },
+          {
+            "id": "crds-1-17-0",
+            "url": "https://github.com/mongodb/mongodb-kubernetes/blob/bc6b9282be5a9d1a2c710895868c6e0c2c3a7a95/config/crd/bases/ai.mongodb.com_voyageais.yaml",
+            "revision": "bc6b9282be5a9d1a2c710895868c6e0c2c3a7a95",
+            "contentDigest": "sha256:2d1947ddb4b98b2d5eedce519f00b0e5e77009dd0c51c52595f10e22b6055b50",
+            "startLine": 1,
+            "endLine": 644
           }
         ]
       }
