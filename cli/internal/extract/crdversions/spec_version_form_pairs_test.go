@@ -106,8 +106,8 @@ func TestFormNotCompeting(t *testing.T) {
 		// another set, a complete v1beta1 one or a v1 one: a conflict. The
 		// scan is not clean, and the copy is never a superseded one.
 		for _, tc := range []struct{ name, copy, detail string }{
-			{"complete v1beta1 copy", legacyCRD("Alpha", "v2", "v1"), "apiextensions.k8s.io/v1beta1 copy: " + name + ": versions v2:served,v1:served here, v1:served in " + a},
-			{"v1 copy", crd("Alpha", "v2", "v1"), name + ": versions v2:served,v1:served here, v1:served in " + a},
+			{"complete v1beta1 copy", legacyCRD("Alpha", "v2", "v1"), "apiextensions.k8s.io/v1beta1 copy: " + name + ": versions v1:served,v2:served here, v1:served in " + a},
+			{"v1 copy", crd("Alpha", "v2", "v1"), name + ": versions v1:served,v2:served here, v1:served in " + a},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				s := newSynth(release{"v1.0.0", map[string]string{a: form, copyPath: tc.copy}}, release{"v1.1.0", map[string]string{a: form, copyPath: tc.copy}})
