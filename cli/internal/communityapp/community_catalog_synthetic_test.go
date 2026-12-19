@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/checkroutemetadata"
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
@@ -15,6 +16,15 @@ import (
 )
 
 // Run with: go test -tags prufyx_synthetic_knowledge ./internal/communityapp/
+
+var synthReviewedAt, synthValidUntil, synthNow = synthEvidenceWindow()
+
+// synthEvidenceWindow returns a review window that is current on the real clock whenever the test runs: reviewed three days ago, valid for 89 days (inside the 90 day maximum), and a pinned now one day after the review.
+func synthEvidenceWindow() (string, string, string) {
+	b := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -3)
+	f := func(t time.Time) string { return t.Format(time.RFC3339) }
+	return f(b), f(b.AddDate(0, 0, 89)), f(b.AddDate(0, 0, 1))
+}
 
 const (
 	gwComponent = "pkg:github/kubernetes-sigs/gateway-api"
@@ -27,7 +37,7 @@ func useGatewayAPIKnowledge(t *testing.T) {
 	t.Helper()
 	rule := `{"id":"` + gwRuleID + `","operator":"forbid_set_member","subject":{"component":"` + gwComponent + `","from":"1.1.0","to":"1.2.0"},` +
 		`"setCondition":{"side":"proposed","component":"` + gwComponent + `","factId":"` + gwFact + `","members":["gateway.networking.k8s.io/v1beta1/Gateway"]},` +
-		`"evidence":{"state":"active","reviewedAt":"2026-10-01T00:00:00Z","validUntil":"2026-12-19T00:00:00Z","sources":[{"id":"crd-1-2-0","url":"https://github.com/kubernetes-sigs/gateway-api/blob/` + gwRevision + `/config/crd/standard/gateway.networking.k8s.io_gateways.yaml","revision":"` + gwRevision + `","contentDigest":"sha256:` + strings.Repeat("0", 64) + `","startLine":1,"endLine":2}]},` +
+		`"evidence":{"state":"active","reviewedAt":"` + synthReviewedAt + `","validUntil":"` + synthValidUntil + `","sources":[{"id":"crd-1-2-0","url":"https://github.com/kubernetes-sigs/gateway-api/blob/` + gwRevision + `/config/crd/standard/gateway.networking.k8s.io_gateways.yaml","revision":"` + gwRevision + `","contentDigest":"sha256:` + strings.Repeat("0", 64) + `","startLine":1,"endLine":2}]},` +
 		`"reasonCode":"CRD_VERSION_NOT_SERVED","nextAction":"change apiVersion of Gateway to gateway.networking.k8s.io/v1 before upgrading to 1.2.0"}`
 	entry := cncfcheck.Entry{Project: "gateway-api", Description: "Gateway API 1.2.0 no longer serves version v1beta1 of Gateway. Test only.",
 		RequiredFacts: []cncfcheck.Fact{{Side: "proposed", ID: gwFact, Component: gwComponent, Type: "set", Description: "Custom-resource versions of the Gateway API custom resources."}},
@@ -42,7 +52,7 @@ func useGatewayAPIKnowledge(t *testing.T) {
 const gatewayRemoved = "apiVersion: gateway.networking.k8s.io/v1beta1\nkind: Gateway\nmetadata:\n  name: private-name\n  namespace: private-ns\n"
 
 func gatewayArgs(path string, extra ...string) []string {
-	return append([]string{"check", "cncf", "--project", "gateway-api", "--custom-resources", path, "--from", "1.1.0", "--to", "1.2.0", "--now", "2026-10-05T00:00:00Z"}, extra...)
+	return append([]string{"check", "cncf", "--project", "gateway-api", "--custom-resources", path, "--from", "1.1.0", "--to", "1.2.0", "--now", synthNow}, extra...)
 }
 
 // A community project with data is checked through the custom-resource mode,
@@ -73,7 +83,7 @@ func TestSyntheticCommunityCustomResourceCheck(t *testing.T) {
 	}
 	// The generic canonical-input route still does not know the project, and
 	// a CNCF project's report carries no catalog member.
-	code, _, stderr = runCNCFCLI(t, "check", "cncf", "--project", "gateway-api", "--input", path, "--now", "2026-10-05T00:00:00Z")
+	code, _, stderr = runCNCFCLI(t, "check", "cncf", "--project", "gateway-api", "--input", path, "--now", synthNow)
 	if code == ExitOK || !strings.Contains(stderr, `unknown project "gateway-api"`) {
 		t.Fatalf("generic route: code=%d %q", code, stderr)
 	}
