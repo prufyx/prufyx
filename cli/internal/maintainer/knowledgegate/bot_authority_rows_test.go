@@ -32,6 +32,8 @@ type botRowsCase struct {
 	baseLandscape, headLandscape []string
 	// wrongKind signs with the key of the rule kinds instead of the gatePaths key.
 	wrongKind bool
+	// owner signs with the owner key (identity obOwner) instead of a bot key.
+	owner bool
 	// alsoChanged is another file changed in the head before the approval is
 	// signed, so the approval binds it as well.
 	alsoChanged string
@@ -72,9 +74,16 @@ func (c botRowsCase) run(t *testing.T) *Report {
 	if c.wrongKind {
 		identity, signer = botA, l.bot
 	}
+	if c.owner {
+		identity, signer = obOwner, l.owner
+	}
 	rec := ApprovalRecord{BaseDigest: ApprovalBaseAbsent, CandidateDigest: CandidateDigest(subject.Candidate), CandidateID: "pr-42", DecidedAt: rfc(gateNow.Add(-time.Hour)),
 		Decision: "approve", Identity: identity, Pack: GatePathsPack, RuleID: "pr-42", Scope: GatePathsScope, Subject: ApprovalSubjectGatePaths}
-	l.both(l.head, signer, rec)
+	if c.owner {
+		l.approve(l.head, signer, rec)
+	} else {
+		l.both(l.head, signer, rec)
+	}
 	if c.afterSign != nil {
 		c.afterSign(t, l)
 	}
