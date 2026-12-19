@@ -31,7 +31,7 @@ func useSyntheticGateKnowledge(t *testing.T) {
 	revision := "0000000000000000000000000000000000000001"
 	rule := `{"id":"` + syntheticGateRule + `","operator":"forbid_set_member","subject":{"component":"pkg:github/kubernetes/kubernetes","from":"1.38.0","to":"1.39.0"},` +
 		`"setCondition":{"side":"proposed","component":"pkg:github/kubernetes/kubernetes","factId":"` + syntheticGateFact + `","members":["` + syntheticGate + `"]},` +
-		`"evidence":{"state":"active","reviewedAt":"2026-09-20T00:00:00Z","validUntil":"2026-12-19T00:00:00Z","sources":[{"id":"synthetic-gate-declaration","url":"https://github.com/kubernetes/kubernetes/blob/` + revision + `/pkg/features/kube_features.go","revision":"` + revision + `","contentDigest":"sha256:` + strings.Repeat("0", 64) + `","startLine":1,"endLine":2}]},` +
+		`"evidence":{"state":"active","reviewedAt":"` + synthReviewedAt + `","validUntil":"` + synthValidUntil + `","sources":[{"id":"synthetic-gate-declaration","url":"https://github.com/kubernetes/kubernetes/blob/` + revision + `/pkg/features/kube_features.go","revision":"` + revision + `","contentDigest":"sha256:` + strings.Repeat("0", 64) + `","startLine":1,"endLine":2}]},` +
 		`"reasonCode":"KUBERNETES_FEATURE_GATE_REMOVED","nextAction":"remove ` + syntheticGate + ` from every kubelet feature-gate setting before upgrading"}`
 	entry := cncfcheck.Entry{Project: "kubernetes", Description: "Synthetic test-only removed kubelet feature gate.", RequiredFacts: []cncfcheck.Fact{{Side: "proposed", ID: syntheticGateFact, Component: "pkg:github/kubernetes/kubernetes", Type: constraintengine.FactSet, Description: "Feature gates the kubelet sets."}}, Rule: json.RawMessage(rule)}
 	restore, err := cncfcheck.UseSyntheticKnowledge(nil, []cncfcheck.Entry{entry})
@@ -57,7 +57,7 @@ func writeGateFixture(t *testing.T, args string, complete bool) string {
 }
 
 func gateArgs(selection string, extra ...string) []string {
-	return append([]string{"check", "cncf", "--project", "kubernetes", "--component-config", selection, "--from", "1.38.0", "--to", "1.39.0", "--distribution", "official_upstream", "--now", "2026-10-01T00:00:00Z"}, extra...)
+	return append([]string{"check", "cncf", "--project", "kubernetes", "--component-config", selection, "--from", "1.38.0", "--to", "1.39.0", "--distribution", "official_upstream", "--now", synthNow}, extra...)
 }
 
 func TestSyntheticRemovedGateThroughTheCommandRoute(t *testing.T) {
