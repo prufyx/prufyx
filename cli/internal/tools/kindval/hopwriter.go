@@ -49,7 +49,7 @@ const (
 var (
 	hwID      = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
 	hwImageID = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._:/+-]{0,199}@)?sha256:[0-9a-f]{64}$`)
-	hwReady   =HopStages{Install: StageInstalled, Ready: StageReady, Seed: StageAccepted, Upgrade: StageUpgraded, After: StageReady}
+	hwReady   = HopStages{Install: StageInstalled, Ready: StageReady, Seed: StageAccepted, Upgrade: StageUpgraded, After: StageReady}
 )
 
 type hwPair struct {
@@ -393,7 +393,7 @@ func buildHopRecord(p hwPins, a, b hwIn) ([]byte, string, error) {
 	sort.Slice(at, func(i, j int) bool { return at[i].Before(at[j]) })
 	h := runs[0].hop
 	rec := hwRecord{Schema: hwSchema, Family: hwFamily, Backend: "kind", State: "ready", Pair: p.Pair, ClaimsSHA256: p.ClaimsSHA256, ClaimID: p.ClaimID,
-		Subjects: hwSubjects{p.ChartSHA256From, p.ChartSHA256To, p.DependencySetSHA256, p.NodeImageDigest, hwImages(h.Images.From), hwImages(h.Images.To)},
+		Subjects:     hwSubjects{p.ChartSHA256From, p.ChartSHA256To, p.DependencySetSHA256, p.NodeImageDigest, hwImages(h.Images.From), hwImages(h.Images.To)},
 		ValuesSHA256: p.ValuesSHA256, SeedSHA256: p.SeedSHA256, Probes: append([]hwProbe{}, p.Probes...), ProbeListSHA256: p.ProbeListSHA256,
 		Tooling: p.Tooling, Lines: []map[string]string{{"line": runs[0].run.Line, "serverVersion": runs[0].run.ServerVersion}},
 		Runners: names, Writer: p.Writer, ResultsSHA256: sums, Stages: hwReady, Fidelity: hwBudget(), Scope: hwScope, Attempts: 2,

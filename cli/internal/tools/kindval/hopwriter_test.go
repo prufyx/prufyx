@@ -147,7 +147,7 @@ func TestHopWriterRefusals(t *testing.T) {
 		{"probe list reordered", "run-differs-from-claims", func(t *testing.T, p *hwPins, a, b *hwIn) { p.Probes[0], p.Probes[5] = p.Probes[5], p.Probes[0] }},
 		{"probe order differs in the second run", "run-differs-from-claims", second(func(r *HopRun, h *HopResult) { h.Probes[0], h.Probes[1] = h.Probes[1], h.Probes[0] })},
 		{"probe order differs in both runs", "run-differs-from-claims", both(func(r *HopRun, h *HopResult) { h.Probes[2], h.Probes[3] = h.Probes[3], h.Probes[2] })},
-		{"probe missing","run-differs-from-claims", func(t *testing.T, p *hwPins, a, b *hwIn) { p.Probes = p.Probes[:5] }},
+		{"probe missing", "run-differs-from-claims", func(t *testing.T, p *hwPins, a, b *hwIn) { p.Probes = p.Probes[:5] }},
 	}
 	seen := map[string]bool{}
 	for _, row := range rows {
@@ -181,7 +181,9 @@ func TestHopWriterBadInput(t *testing.T) {
 		{"writer name empty", func(t *testing.T, p *hwPins, a, b *hwIn) { p.Writer = "" }},
 		{"run is empty", func(t *testing.T, p *hwPins, a, b *hwIn) { a.Data = nil; b.Name = "runner-two" }},
 		{"run is not json", func(t *testing.T, p *hwPins, a, b *hwIn) { a.Data = []byte("nope") }},
-		{"run has data after it", func(t *testing.T, p *hwPins, a, b *hwIn) { a.Data = append(append([]byte{}, a.Data...), []byte("{}")...) }},
+		{"run has data after it", func(t *testing.T, p *hwPins, a, b *hwIn) {
+			a.Data = append(append([]byte{}, a.Data...), []byte("{}")...)
+		}},
 		{"run names a member twice", func(t *testing.T, p *hwPins, a, b *hwIn) {
 			a.Data = hwEdit(t, a.Data, `"line": "1.32",`, `"line": "1.32", "line": "1.32",`)
 		}},
