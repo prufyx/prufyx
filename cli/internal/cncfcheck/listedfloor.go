@@ -22,7 +22,7 @@ import (
 // supported client. A release below it may not hold the family, with one named
 // exception, v0.1.0-beta.1: if that release holds the family, packages that
 // carry the family still refuse it as too new. A test pins these tag rules.
-const ListedFamilyFloor = "v0.1.0-beta.3"
+const ListedFamilyFloor = "v0.1.0-beta.2"
 
 // ErrListedFloorInvalid is joined with ErrIntegrity when the listed-family
 // floor, or the oldest supported client version it is compared with, is not a
