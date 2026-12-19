@@ -526,6 +526,18 @@ def crd_text(tj, gd, tag, tagname=None, rgd=None):
 
 RELEASE_SCHEMES = ("calver-edge",)  # extractor ReleaseSchemes
 UNSUPPORTED_SCHEME_STATUS = "UNSUPPORTED_RELEASE_SCHEME"
+# Oracle-owned: lives beside this file in the installed runtime, never in the head under test, so a data batch cannot extend it.
+ALLOW_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "release_scheme_allow.json")
+
+
+def release_scheme_allowed(proj, scheme):
+    """True only when the allow-list names this project with exactly this scheme; an unreadable list allows nothing."""
+    try:
+        with open(ALLOW_FILE) as f:
+            entry = json.load(f).get(proj)
+    except (OSError, ValueError, AttributeError):
+        return False
+    return isinstance(entry, dict) and entry.get("releaseScheme") == scheme
 
 
 def release_tag(prefs, tag, final=True):
@@ -691,6 +703,9 @@ def prepare(proj, cov, plan):
         raise ValueError("project name rejected")
     if "releaseScheme" in tj:
         # validated above: calver-edge, no tagPrefixes. Named, never a pass, never a finding, never a pair job.
+        # Not on the oracle's allow-list is an ERR: a batch must not turn a checked pair into an unchecked one.
+        if not release_scheme_allowed(proj, tj["releaseScheme"]):
+            raise ValueError(f"releaseScheme {tj['releaseScheme']} of {proj} is not on the oracle allow-list; its pairs would go unchecked")
         plan["proj"] = proj
         plan["unsupported_scheme"] = dict(
             scheme=tj["releaseScheme"], reason="the oracle does not read calendar-line releases",
