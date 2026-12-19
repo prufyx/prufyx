@@ -85,7 +85,11 @@ merged into the pack:
   `--only-line 'COMPONENT LINE'` (repeatable, only with `--renew-attestations`)
   restricts the renewal to the named lines' attestations and the rules tied to
   them; a line the run does not carry, or one with nothing to renew, is refused
-  and the pack is left untouched.
+  and the pack is left untouched. A rule with no fact-family scope cannot be
+  tied to a line: a filtered run leaves it out and never renews it, so it needs
+  an unfiltered run. A filtered run still adds the new rules and attestations of
+  the named lines, as the unfiltered renewal does. A collision on a line that
+  is not named no longer refuses the run: that line is left as it was.
 - The result is rendered with the pack's members in their fixed order, entries
   sorted by project and rule id, two-space indentation and a final newline.
   An entry the run did not touch keeps its bytes, so merging a run that adds
