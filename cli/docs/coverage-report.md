@@ -348,6 +348,32 @@ row was taken from; both are provenance only, the gate does not fetch them.
 `sourceDigest` is never "verified": nobody outside can check the record it is
 the digest of, and no text may word a row as verified because it carries one.
 
+The digest is defined once, the same for both source tokens known to the gate
+(`import-catalogue` and `project-registry`) apart from its preimage: it is
+`sha256:` and the lower-case hex SHA-256 of the preimage, a UTF-8 text. For
+`import-catalogue` the preimage is the entry the row was taken from, as compact
+JSON (no spaces, the keys in the order of the source file). For
+`project-registry` the preimage is that entry followed by one line feed and the
+forty lower-case hex characters of the commit the entry was read at; the file
+carries no member for the commit, and the mapping of a digest to its commit is
+kept by the source, not here. A row that does not follow this definition is
+named synthetic. The token and the digest say where a row was taken from and
+nothing about the project: no text calls a row or its project reviewed, tested
+or decided.
+
+Rows of the `project-registry` token are held to one more rule, applied to every
+signer, the owner included, because the rows are made by an export command and
+are never typed. The change touches this file and no other gate file, only
+appends rows (every base row is in the head byte for byte), carries no new row
+of another token, and has at most 20 new rows. Each new row is never a
+replacement (its slug has no row in the base file), names a slug that is an
+unbound entry of the base snapshot and that the base landscape does not list,
+and names a repository that no base row, no bound base entry, no project the
+base landscape names and no other new row names. The token is not on the list of
+tokens a bot row may carry. These guards on an owner row are a guard against a
+mistake, not a boundary: an owner row may carry any other token, and the rule
+never reads it.
+
 The file is a gate file: a change of any row needs the owner's `gatePaths`
 approval, with one exception. The approval bot (kind `gatePaths`) may only
 **append** rows, and only when all of these hold, read from the base branch:
