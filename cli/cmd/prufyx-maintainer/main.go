@@ -19,6 +19,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/maintainer/chartversions"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/contribution"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/corpusattest"
+	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/docstables"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/evidencerepin"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/factorymirror"
@@ -538,15 +539,34 @@ func runEvidenceRepin(args []string, stdout, stderr io.Writer) int {
 		filepath.Join(root, "internal/cncfcheck/data/rules.json"),
 		filepath.Join(root, "internal/projectcheck/data/rules.json"),
 	}
+	defaultPinnedLines := filepath.Join(root, filepath.FromSlash(strings.TrimPrefix(coveragereport.PinnedLinesPath, "cli/")))
 	token := os.Getenv("GITHUB_TOKEN")
 	if token == "" {
 		token = os.Getenv("GH_TOKEN")
 	}
 	apiFetcher := evidencerepin.GitHubAPIFetcher{Token: token, OnRefusal: evidencerepin.NewHTTPRefusalReporter(stderr)}
 	return evidencerepin.RunWith(context.Background(), args, stdout, stderr, evidencerepin.Deps{
-		API: apiFetcher, Blobs: sourcecapture.FixedHTTPSFetcher{}, Now: time.Now, DefaultRulePacks: defaultRulePacks,
-		OpenMirror: factorymirror.OpenRepinSource, Refs: evidencerepin.GitHubRefFetcher{},
+		API:                apiFetcher,
+		Blobs:              sourcecapture.FixedHTTPSFetcher{},
+		Now:                time.Now,
+		DefaultRulePacks:   defaultRulePacks,
+		DefaultPinnedLines: defaultPinnedLines,
+		ParsePinnedLines:   parsePinnedLinesFile,
+		OpenMirror:         factorymirror.OpenRepinSource,
+		Refs:               evidencerepin.GitHubRefFetcher{},
 	})
+}
+
+func parsePinnedLinesFile(raw []byte) (evidencerepin.PinnedLines, error) {
+	file, err := coveragereport.ParseLines(raw)
+	if err != nil {
+		return nil, err
+	}
+	out := make(evidencerepin.PinnedLines, len(file.Projects))
+	for slug, proj := range file.Projects {
+		out[slug] = append([]string(nil), proj.Lines...)
+	}
+	return out, nil
 }
 
 // runCorpusAttestation wires the corpus-attestation maintainer subcommand. It
