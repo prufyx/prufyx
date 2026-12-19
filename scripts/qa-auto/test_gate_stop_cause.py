@@ -4,6 +4,7 @@ The real run.sh with its companions stubbed, as in test_run_admission: a data-on
 report with a recognisable line, and the stop must carry that line to stderr (batch_gate.sh shows the tail of that log).
 """
 import json
+import os
 import shutil
 import subprocess
 import tempfile
