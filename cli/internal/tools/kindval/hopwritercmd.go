@@ -136,7 +136,7 @@ func cmdRecord(args []string, stdout io.Writer) error {
 		return err
 	}
 	v := func(n string) string { return *f[n] }
-	if v("run-a") == "" || v("claims") == "" || v("id") == "" || v("tooling") == "" || v("runner-a") == "" || v("writer") == "" || v("out") == "" || fs.NArgs() != 0 {
+	if v("run-a") == "" || v("claims") == "" || v("id") == "" || v("tooling") == "" || v("runner-a") == "" || v("writer") == "" || v("out") == "" || fs.NArg() != 0 {
 		return errors.New("--run-a, --claims, --id, --tooling, --runner-a, --writer and --out are required, and nothing else is read")
 	}
 	pins, err := hwPinsFromClaims(v("claims"), v("id"))
