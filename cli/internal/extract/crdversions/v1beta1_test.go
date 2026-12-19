@@ -114,8 +114,9 @@ func TestV1beta1Withheld(t *testing.T) {
 	}
 	// A shape that only looks complete: one legacy document, with the
 	// narrow reader's line, and no source. The spec.version-only form is
-	// read as a source (spec_version_form_test.go).
-	const emptyList = "it has no spec.versions list (the key is present but holds no non-empty list)"
+	// read as a source (spec_version_form_test.go). An empty list keeps the
+	// reason the reader gave it before the form was read.
+	const emptyList = "it has no spec.versions list (the spec.version-only form states no served or storage line)"
 	const neither = "it states neither spec.version nor a spec.versions list"
 	for _, tc := range []struct{ name, text, reason string }{
 		{"neither version nor versions", legacyCRD("Alpha"), neither},

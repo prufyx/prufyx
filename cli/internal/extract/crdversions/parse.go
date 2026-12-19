@@ -54,9 +54,11 @@ func asProblem(err error) (problem, bool) {
 	return problem{}, false
 }
 
-// CRDVersion is one entry of spec.versions. Lines are 1-based lines of the
-// file: StartLine..EndLine is the whole entry, ServedLine and StorageLine the
-// lines of its served and storage keys.
+// CRDVersion is one entry of spec.versions, or the one version a v1beta1
+// definition states as spec.version alone (the form; see ImpliedFlags).
+// Lines are 1-based lines of the file: StartLine..EndLine is the whole
+// entry, ServedLine and StorageLine the lines of its served and storage
+// keys; for the form every line is that of the spec.version key.
 type CRDVersion struct {
 	SourcePath  string `json:"sourcePath,omitempty"`
 	Name        string `json:"name"`
@@ -210,7 +212,8 @@ type legacyDocument struct {
 // specVersionOnlyText is the reason the listing's reader gave a
 // spec.version-only document before it read the form; a form of another
 // project's group and kind, or one whose identity cannot be read, still
-// refuses its file with the line it had.
+// refuses its file with the line it had. It is also the reason for a
+// spec.versions key that holds no non-empty list, as it always was.
 const specVersionOnlyText = "it has no spec.versions list (the spec.version-only form states no served or storage line)"
 
 // narrowRefusal is the line of a v1beta1 document the listing's reader does
@@ -224,12 +227,14 @@ func narrowRefusal(path string, doc int, reason string) string {
 // entries all carry boolean served and storage, and spec.version, when
 // given, names the first entry. A definition that states no spec.versions
 // key is decided by specVersionForm: the spec.version-only form is read,
-// with one served and stored version cited at its spec.version key.
+// with one served and stored version cited at its spec.version key. A key
+// that is present and holds no non-empty list keeps the reason the reader
+// always gave it, so the withheld reason of such a file does not move.
 func v1beta1Refusal(obj map[string]any) string {
 	spec := mapping(obj, "spec")
 	items, ok := spec["versions"].([]any)
 	if !ok || len(items) == 0 {
-		return "it has no spec.versions list (the key is present but holds no non-empty list)"
+		return specVersionOnlyText
 	}
 	for i, item := range items {
 		vm, ok := item.(map[string]any)
@@ -346,12 +351,12 @@ func parseValuesAs(path string, data []byte, narrowV1beta1 bool) (FileRecord, []
 			if !v1beta1 {
 				msg := fmt.Sprintf("%s document %d is a CustomResourceDefinition of apiVersion %q; only %s is read", path, doc, apiVersion, crdAPIVersion)
 				if refusal != "" {
-					// The narrow reader alone sets refusal. An incomplete
-					// v1beta1 document of a listed file is decided over the
-					// whole listing (readDefinitions): left out when a v1
-					// definition of the same name, group and kind is listed,
-					// refused over otherwise. One whose identity cannot be
-					// read is refused here.
+					// v1beta1Refusal or specVersionForm sets refusal. An
+					// incomplete v1beta1 document of a listed file is decided
+					// over the whole listing (readDefinitions): left out when
+					// a v1 definition of the same name, group and kind is
+					// listed, refused over otherwise. One whose identity
+					// cannot be read is refused here.
 					msg = narrowRefusal(path, doc, refusal)
 					if id, why := readIdentity(obj); why == "" {
 						legacy = append(legacy, legacyDocument{document: doc, name: id.name, group: id.group, kind: id.kind, refusal: msg, others: rec.OtherDocuments})

@@ -203,7 +203,9 @@ func TestFormLineIndependentDerivation(t *testing.T) {
 	const decoy = "---\n# version: comment\nversion: root\napiVersion: apiextensions.k8s.io/v1beta1\nkind: CustomResourceDefinition\nmetadata:\n  name: alphas.synth.example.io\n  version: 7\nspec:\n  group: synth.example.io\n  validation:\n    openAPIV3Schema:\n      properties:\n        version:\n          type: string\n  names:\n    kind: Alpha\n    plural: alphas\n    version: names-decoy\n\n  \"version\": \"v1\"   # stored too\n  scope: Namespaced\n"
 	cases := []struct{ file, text string }{{"", decoy}}
 	for _, f := range kuberhealthyFixtures {
-		if strings.HasSuffix(f.file, ".yaml") && !strings.Contains(f.file, "v2.6.0") {
+		// The listed files of the form: one document each (the files under
+		// deploy/ hold the form among other documents).
+		if strings.HasSuffix(f.file, ".yaml") && !strings.Contains(f.file, "v2.6.0") && !strings.Contains(f.file, "/deploy/") {
 			cases = append(cases, struct{ file, text string }{f.file, ""})
 		}
 	}
@@ -249,7 +251,8 @@ func TestFormLineIndependentDerivation(t *testing.T) {
 
 // Condition 4c: the oracle over the run of the three kuberhealthy pairs,
 // against the hand-checked expected file. The hand check is recorded in the
-// PROVENANCE.txt of the later tag of each pair.
+// PROVENANCE.txt of the later tag of each pair. The attestable flags are
+// what the real tags give (kuberhealthyWorld): only 2.4.0 -> 2.5.0 attests.
 func TestSpecVersionFormKuberhealthyOracle(t *testing.T) {
 	out := runForm(t, kuberhealthyTarget(), kuberhealthyWorld(t), khGroup)
 	dir := filepath.Join(t.TempDir(), "out")
@@ -322,5 +325,22 @@ func TestImpliedFlagsOracleInvariants(t *testing.T) {
 		if got := source(c); !slices.Equal(got, []string{misshapen}) {
 			t.Fatalf("%s: %v, want %q", why, got, misshapen)
 		}
+	}
+	// The marker on a record that is not the form: a v1 definition, and a
+	// v1beta1 definition of two versions with it on one of them. The marker
+	// is decided over every record before the passes that let a v1 record
+	// and a definition of more than one version by.
+	_, v1defs, _, err := parseInventoryFile(a, []byte(crd("Alpha", "v1")))
+	must(t, err)
+	onV1 := v1defs[0]
+	onV1.Versions[0].ImpliedFlags = true
+	if got := source(onV1); !slices.Equal(got, []string{misshapen}) {
+		t.Fatalf("the marker on a v1 definition: %v, want %q", got, misshapen)
+	}
+	two := block[0]
+	two.Versions = append([]CRDVersion(nil), two.Versions...)
+	two.Versions[1].ImpliedFlags = true
+	if got := source(two); !slices.Equal(got, []string{misshapen}) {
+		t.Fatalf("the marker on one of two versions: %v, want %q", got, misshapen)
 	}
 }

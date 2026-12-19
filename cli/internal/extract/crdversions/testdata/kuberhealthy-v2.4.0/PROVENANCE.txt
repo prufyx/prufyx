@@ -12,9 +12,13 @@ The served and storage flags of such a document are the default of the API
 server, not keys of the file: kubernetes/apiextensions-apiserver at tag
 kubernetes-1.21.0, file pkg/apis/apiextensions/v1beta1/defaults.go, function
 SetDefaults_CustomResourceDefinitionSpec (cited, not vendored).
+The three files are byte for byte the same at tag v2.4.1 (commit
+46934bb97d6e00a040820dd6f02995ff0b960f37); the tests read them for that tag too.
 Digests are pinned in spec_version_form_test.go.
 Hand check of the pair v2.3.0 -> v2.4.0 (testdata/oracle-kuberhealthy.json):
 the three definitions state the same name, group, kind and plural and the one
 version v1 as spec.version (line 8 of each file) at both tags, so each serves
 and stores v1 at both: derived, no removal (no from line to cite), no storage
-change.
+change. Not attested: the full-tree scan cannot decode two flat manifests of
+deploy/ at v2.3.0 and at v2.3.1 (the PROVENANCE.txt of v2.3.0), so the
+derivation does not establish the whole lines.

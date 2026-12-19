@@ -13,8 +13,18 @@ server, not keys of the file: kubernetes/apiextensions-apiserver at tag
 kubernetes-1.21.0, file pkg/apis/apiextensions/v1beta1/defaults.go, function
 SetDefaults_CustomResourceDefinitionSpec (cited, not vendored).
 Digests are pinned in spec_version_form_test.go.
+One flat manifest of the same tag and commit, path
+deploy/kuberhealthy-prometheus-operator.yaml, copied byte for byte (Apache
+License 2.0), kept under deploy/. Its first three documents (lines 2 to 8, 17
+to 23, 32 to 38) are the same three definitions in the same form, copies of
+the listed files: outside the listed paths the scan classes the file a legacy
+copy, an agreeing copy of the listed definitions, which blocks nothing and
+loses nothing to the pair 2.4.0 -> 2.5.0; it is the carrier the pair
+2.5.0 -> 2.6.0 names. sha256:
+  deploy/kuberhealthy-prometheus-operator.yaml d367e1d74e939f4825c546545e26ba251129bb7e4ea11ae4ecca63308f5ae07c
 Hand check of the pair v2.4.0 -> v2.5.0 (testdata/oracle-kuberhealthy.json):
 the three files are byte for byte those of v2.4.0 (the sha256 above), so each
 definition states the same one version v1 as spec.version (line 8) at both
 tags and serves and stores v1 at both: derived, no removal (no from line to
-cite), no storage change.
+cite), no storage change; attested (the only one of the three pairs on the
+real tags).

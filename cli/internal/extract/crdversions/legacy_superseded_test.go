@@ -39,8 +39,10 @@ func legacyEmptyList(kind, version string) string {
 	return legacyCRD(kind) + "  version: " + version + "\n  versions: []\n"
 }
 
-// legacyEmptyListReason is why the narrow reader does not read it.
-const legacyEmptyListReason = "it has no spec.versions list (the key is present but holds no non-empty list)"
+// legacyEmptyListReason is why the narrow reader does not read it: the line
+// it gave such a list before the form was read, so the withheld reason of a
+// file holding it does not move (the text is legacyVersionOnlyReason's).
+const legacyEmptyListReason = "it has no spec.versions list (the spec.version-only form states no served or storage line)"
 
 // legacyNarrowLine is the line the narrow reader writes for an incomplete
 // v1beta1 document, as it did before a listing could leave one out.
