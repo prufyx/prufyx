@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/prufyx/prufyx/cli/internal/extract"
@@ -35,14 +36,21 @@ import (
 // pin and landscape are never consulted. Any other change of the file needs the
 // owner key, as before.
 
-// botAuthorityRowSource is the one source token a bot row may carry: the import
-// catalogue of the intake. The list of sources a bot row may carry is this one
-// value, pinned here in code: a second source is a core change signed by the
-// owner. The token is provenance only; the gate does not fetch the record.
+// botAuthorityRowSource is the source token of the import catalogue of the
+// intake. The token is provenance only; the gate does not fetch the record.
 const botAuthorityRowSource = "import-catalogue"
 
+// botAuthoritySources is the list of source tokens a bot row may carry, pinned
+// here in code: a token is added by a core change signed by the owner. The
+// other list, the tokens the gate knows with their rules, is
+// authorityKnownSources; a token a bot row may carry is also one the gate knows.
+var botAuthoritySources = []string{botAuthorityRowSource}
+
 // botAuthoritySourceAllowed reports whether a bot row may carry the source.
-func botAuthoritySourceAllowed(source string) bool { return source == botAuthorityRowSource }
+func botAuthoritySourceAllowed(source string) bool {
+	_, known := authorityKnownSources[source]
+	return known && slices.Contains(botAuthoritySources, source)
+}
 
 // authorityRowsOf strictly parses an authority file into its rows in file order
 // and the repository each names.
@@ -128,6 +136,35 @@ func botAuthorityRowsRule(base, head Tree) ([]authorityRow, error) {
 	// bound entry of the base pin, or a slug the base landscape resolves to it.
 	// A repository the landscape names for one project is that project's: a
 	// bot row may not point a second one at it.
+	named, err := authorityNamed(baseRepos, pin, resolved)
+	if err != nil {
+		return nil, err
+	}
+	newRows := map[string]string{}
+	for _, r := range added {
+		slug := logSafe(r.Slug)
+		if err := authorityRowScope(r.Slug, pin, resolved, listed); err != nil {
+			return nil, err
+		}
+		if !botAuthoritySourceAllowed(r.Source) {
+			return nil, fmt.Errorf("slug %s: the source %q is not on the list of sources a bot row may carry", slug, logSafe(r.Source))
+		}
+		key := headRepos[r.Slug].Key
+		if who, ok := named[key]; ok {
+			return nil, fmt.Errorf("slug %s: the repository %s is already named by %s", slug, logSafe(key), logSafe(who))
+		}
+		if other, ok := newRows[key]; ok {
+			return nil, fmt.Errorf("the repository %s is named by more than one new row (%s and %s)", logSafe(key), logSafe(other), slug)
+		}
+		newRows[key] = slug
+	}
+	return added, nil
+}
+
+// authorityNamed maps the normalised key of every repository the base names to
+// who names it: a base row, a bound entry of the base pin, or a slug the base
+// landscape resolves to it (a base row wins, then the pin, then the landscape).
+func authorityNamed(baseRepos map[string]extract.RepoRef, pin map[string]coveragereport.ProjectLines, resolved map[string]extract.RepoRef) (map[string]string, error) {
 	named := map[string]string{}
 	for slug, repo := range baseRepos {
 		named[repo.Key] = "the base row of " + slug
@@ -149,32 +186,25 @@ func botAuthorityRowsRule(base, head Tree) ([]authorityRow, error) {
 			named[repo.Key] = "the base landscape row of " + slug
 		}
 	}
-	newRows := map[string]string{}
-	for _, r := range added {
-		slug := logSafe(r.Slug)
-		p, held := pin[r.Slug]
-		switch {
-		case held && p.Repository != "":
-			return nil, fmt.Errorf("slug %s is bound in the base pin, so its row is the owner's to replace", slug)
-		case !held:
-			return nil, fmt.Errorf("slug %s is not an entry of the base pin, so only the owner may name its repository", slug)
-		case resolved[r.Slug].Key != "":
-			return nil, fmt.Errorf("slug %s is resolved by the base landscape, so only the owner may name another repository", slug)
-		case listed[r.Slug]:
-			return nil, fmt.Errorf("slug %s is listed in the base landscape without one GitHub repository, so only the owner may name its repository", slug)
-		case !botAuthoritySourceAllowed(r.Source):
-			return nil, fmt.Errorf("slug %s: the source %q is not on the list of sources a bot row may carry", slug, logSafe(r.Source))
-		}
-		key := headRepos[r.Slug].Key
-		if who, ok := named[key]; ok {
-			return nil, fmt.Errorf("slug %s: the repository %s is already named by %s", slug, logSafe(key), logSafe(who))
-		}
-		if other, ok := newRows[key]; ok {
-			return nil, fmt.Errorf("the repository %s is named by more than one new row (%s and %s)", logSafe(key), logSafe(other), slug)
-		}
-		newRows[key] = slug
+	return named, nil
+}
+
+// authorityRowScope is the row scope (C1) of an appended row: the slug is an
+// unbound entry of the base pin that the base landscape does not list.
+func authorityRowScope(slug string, pin map[string]coveragereport.ProjectLines, resolved map[string]extract.RepoRef, listed map[string]bool) error {
+	p, held := pin[slug]
+	name := logSafe(slug)
+	switch {
+	case held && p.Repository != "":
+		return fmt.Errorf("slug %s is bound in the base pin, so its row is the owner's to replace", name)
+	case !held:
+		return fmt.Errorf("slug %s is not an entry of the base pin, so only the owner may name its repository", name)
+	case resolved[slug].Key != "":
+		return fmt.Errorf("slug %s is resolved by the base landscape, so only the owner may name another repository", name)
+	case listed[slug]:
+		return fmt.Errorf("slug %s is listed in the base landscape without one GitHub repository, so only the owner may name its repository", name)
 	}
-	return added, nil
+	return nil
 }
 
 // botAuthorityAppendedDetail words the rows a bot approval appended for the gate
