@@ -38,7 +38,7 @@ const (
 	// IDPrefix is followed by the project slug: one extractor id per
 	// project, since a run reads one repository.
 	IDPrefix = "crd.version-removal."
-	Version  = "2.21.0"
+	Version  = "2.22.0"
 	// SourceDir is this package's directory under the module's internal/.
 	SourceDir = "extract/crdversions"
 )
@@ -618,8 +618,9 @@ type origin struct {
 // later file may hold the v1 definition. The files read are decided in path
 // order and their documents in document order, and a stop is the first of
 // them, with the inventory as it stood there. Without such a v1 definition
-// every outcome is as it was: a complete v1beta1 definition is a source, and
-// an incomplete one refuses its file with the narrow reader's reason.
+// every outcome is as it was: a complete v1beta1 definition is a source, the
+// spec.version-only form is one for a group and kind of this project alone,
+// and an incomplete one refuses its file with the narrow reader's reason.
 func readDefinitions(r extract.PinnedReader, repo extract.RepoRef, commit string, files []string, inv *Inventory, other *origin, at attribution) (*Inventory, error) {
 	sort.Strings(files)
 	// One listed file as it was read: what it holds until it is decided.
@@ -675,6 +676,27 @@ func readDefinitions(r extract.PinnedReader, repo extract.RepoRef, commit string
 		}
 		lf.rec, lf.crds, lf.legacy, err = parseInventoryFile(f, data)
 		lf.parsed = true
+		// A form of another project's group and kind is not a source: it goes
+		// to the listing as a document the reader does not read, with the line
+		// it had before the form was read, so the file is refused over it
+		// unless a v1 definition of its name is listed; none is counted.
+		leftOut, kept := lf.legacy, lf.crds[:0:0]
+		for i, c := range lf.crds {
+			if !c.specVersionForm() || !at.foreign(c.Group, c.Kind) {
+				kept = append(kept, c)
+				continue
+			}
+			others := c.Document - 1 - i
+			for _, d := range leftOut {
+				if d.document < c.Document {
+					others--
+				}
+			}
+			lf.legacy = append(lf.legacy, legacyDocument{document: c.Document, name: c.Name, group: c.Group, kind: c.Kind, refusal: narrowRefusal(f, c.Document, specVersionOnlyText), others: others})
+			lf.rec.CRDs--
+		}
+		lf.crds = kept
+		sort.SliceStable(lf.legacy, func(i, j int) bool { return lf.legacy[i].document < lf.legacy[j].document })
 		if err != nil && other == nil {
 			// A template of the admitted spec-include shape (specinclude.go);
 			// any refusal leaves the failure above.

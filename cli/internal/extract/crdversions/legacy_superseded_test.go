@@ -27,9 +27,20 @@ func legacyVersionOnly(kind, version string) string {
 	return legacyCRD(kind) + "  version: " + version + "\n"
 }
 
-// legacyVersionOnlyReason is why the narrow reader refuses the
-// spec.version-only form.
+// legacyVersionOnlyReason is the reason the listing's reader gave for the
+// spec.version-only form before it read the form. The listing still refuses
+// a file over a form of another project's group and kind with it.
 const legacyVersionOnlyReason = "it has no spec.versions list (the spec.version-only form states no served or storage line)"
+
+// legacyEmptyList is a v1beta1 definition that states spec.version beside an
+// empty spec.versions list: the shape nearest to the form, which neither
+// reader reads.
+func legacyEmptyList(kind, version string) string {
+	return legacyCRD(kind) + "  version: " + version + "\n  versions: []\n"
+}
+
+// legacyEmptyListReason is why the narrow reader does not read it.
+const legacyEmptyListReason = "it has no spec.versions list (the key is present but holds no non-empty list)"
 
 // legacyNarrowLine is the line the narrow reader writes for an incomplete
 // v1beta1 document, as it did before a listing could leave one out.
@@ -203,9 +214,10 @@ func TestLegacySupersededCopyServingADroppedVersion(t *testing.T) {
 
 // A listed directory whose file holds two spec.version-only v1beta1
 // documents, and two listed v1 files of those names: the file no longer
-// refuses the release. Two notes name the v1 files and their documents, the
-// file's record counts them under legacy and none under crds, and the
-// member is written after crds, in the order of its fields.
+// refuses the release. Two notes name the v1 files and their documents and,
+// as the forms are read, what each serves, the file's record counts them
+// under legacy and none under crds, and the member is written after crds,
+// in the order of its fields.
 func TestLegacySupersededListedDirectoryWithTwoDocuments(t *testing.T) {
 	files := map[string]string{
 		"deploy/crds/alphas.yaml":    crd("Alpha", "v1"),
@@ -219,8 +231,8 @@ func TestLegacySupersededListedDirectoryWithTwoDocuments(t *testing.T) {
 	}
 	inv := proof.To
 	want := []LegacyNote{
-		{Path: "deploy/crds/kfserving.yaml", Document: 1, Name: "alphas." + synthGroup, SourcePath: "deploy/crds/alphas.yaml", SourceDocument: 1},
-		{Path: "deploy/crds/kfserving.yaml", Document: 2, Name: "betas." + synthGroup, SourcePath: "deploy/crds/betas.yaml", SourceDocument: 1},
+		{Path: "deploy/crds/kfserving.yaml", Document: 1, Name: "alphas." + synthGroup, Complete: true, Served: []string{synthGroup + "/v1beta1/Alpha"}, SourcePath: "deploy/crds/alphas.yaml", SourceDocument: 1},
+		{Path: "deploy/crds/kfserving.yaml", Document: 2, Name: "betas." + synthGroup, Complete: true, Served: []string{synthGroup + "/v1beta1/Beta"}, SourcePath: "deploy/crds/betas.yaml", SourceDocument: 1},
 	}
 	if !legacySameNotes(inv.Legacy, want) || !legacySameNotes(proof.From.Legacy, want) {
 		t.Fatalf("notes %+v %+v", proof.From.Legacy, inv.Legacy)
@@ -242,7 +254,7 @@ func TestLegacySupersededListedDirectoryWithTwoDocuments(t *testing.T) {
 	must(t, err)
 	text := string(raw)
 	for _, want := range []string{
-		`"legacy":[{"path":"deploy/crds/kfserving.yaml","document":1,"name":"alphas.synth.example.io","complete":false,"sourcePath":"deploy/crds/alphas.yaml","sourceDocument":1},{"path":"deploy/crds/kfserving.yaml","document":2,"name":"betas.synth.example.io","complete":false,"sourcePath":"deploy/crds/betas.yaml","sourceDocument":1}]`,
+		`"legacy":[{"path":"deploy/crds/kfserving.yaml","document":1,"name":"alphas.synth.example.io","complete":true,"served":["synth.example.io/v1beta1/Alpha"],"sourcePath":"deploy/crds/alphas.yaml","sourceDocument":1},{"path":"deploy/crds/kfserving.yaml","document":2,"name":"betas.synth.example.io","complete":true,"served":["synth.example.io/v1beta1/Beta"],"sourcePath":"deploy/crds/betas.yaml","sourceDocument":1}]`,
 		`"documents":2,"crds":0,"otherDocuments":0,"legacy":2}`,
 	} {
 		if !strings.Contains(text, want) {
@@ -255,15 +267,16 @@ func TestLegacySupersededListedDirectoryWithTwoDocuments(t *testing.T) {
 }
 
 // The two documents in one listed file, v1beta1 then v1 and v1 then
-// v1beta1, complete or not: one note names the file and both documents. The
-// same two definitions in two files give the same note, with the served
-// members of the complete one. The note's file counts its sources under
-// crds and its documents left out under legacy: documents = crds +
-// otherDocuments + legacy.
+// v1beta1, complete or a spec.version-only form: one note names the file and
+// both documents. The same two definitions in two files give the same note,
+// with the served members of the v1beta1 definition, complete or of the
+// form. The note's file counts its sources under crds and its documents left
+// out under legacy: documents = crds + otherDocuments + legacy.
 func TestLegacySupersededDocumentsOfOneListing(t *testing.T) {
 	const name = "alphas." + synthGroup
 	served := []string{synthGroup + "/v1/Alpha", synthGroup + "/v1beta1/Alpha"}
-	v1doc, old, incomplete := crd("Alpha", "v1beta1", "v1"), legacyCRD("Alpha", "v1beta1", "v1"), legacyVersionOnly("Alpha", "v1")
+	formServed := []string{synthGroup + "/v1/Alpha"}
+	v1doc, old, form := crd("Alpha", "v1beta1", "v1"), legacyCRD("Alpha", "v1beta1", "v1"), legacyVersionOnly("Alpha", "v1")
 	const configMap = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: x\n"
 	for _, tc := range []struct {
 		name  string
@@ -279,14 +292,14 @@ func TestLegacySupersededDocumentsOfOneListing(t *testing.T) {
 			LegacyNote{Path: "deploy/crds/a.yaml", Document: 2, Name: name, Complete: true, Served: served, SourcePath: "deploy/crds/a.yaml", SourceDocument: 1}, 1, 0},
 		{"v1beta1, v1 and a document of another kind in one file", map[string]string{"deploy/crds/a.yaml": old + "---\n" + v1doc + "---\n" + configMap},
 			LegacyNote{Path: "deploy/crds/a.yaml", Document: 1, Name: name, Complete: true, Served: served, SourcePath: "deploy/crds/a.yaml", SourceDocument: 2}, 1, 1},
-		{"incomplete v1beta1 then v1 in one file", map[string]string{"deploy/crds/a.yaml": incomplete + "---\n" + v1doc},
-			LegacyNote{Path: "deploy/crds/a.yaml", Document: 1, Name: name, SourcePath: "deploy/crds/a.yaml", SourceDocument: 2}, 1, 0},
-		{"v1 then incomplete v1beta1 in one file", map[string]string{"deploy/crds/a.yaml": v1doc + "---\n" + incomplete},
-			LegacyNote{Path: "deploy/crds/a.yaml", Document: 2, Name: name, SourcePath: "deploy/crds/a.yaml", SourceDocument: 1}, 1, 0},
+		{"the spec.version-only form then v1 in one file", map[string]string{"deploy/crds/a.yaml": form + "---\n" + v1doc},
+			LegacyNote{Path: "deploy/crds/a.yaml", Document: 1, Name: name, Complete: true, Served: formServed, SourcePath: "deploy/crds/a.yaml", SourceDocument: 2}, 1, 0},
+		{"v1 then the spec.version-only form in one file", map[string]string{"deploy/crds/a.yaml": v1doc + "---\n" + form},
+			LegacyNote{Path: "deploy/crds/a.yaml", Document: 2, Name: name, Complete: true, Served: formServed, SourcePath: "deploy/crds/a.yaml", SourceDocument: 1}, 1, 0},
 		{"complete v1beta1 beside the v1 definition", map[string]string{"deploy/crds/a.yaml": old, "deploy/crds/b.yaml": v1doc},
 			LegacyNote{Path: "deploy/crds/a.yaml", Document: 1, Name: name, Complete: true, Served: served, SourcePath: "deploy/crds/b.yaml", SourceDocument: 1}, 0, 0},
-		{"incomplete v1beta1 beside the v1 definition", map[string]string{"deploy/crds/a.yaml": incomplete, "deploy/crds/b.yaml": v1doc},
-			LegacyNote{Path: "deploy/crds/a.yaml", Document: 1, Name: name, SourcePath: "deploy/crds/b.yaml", SourceDocument: 1}, 0, 0},
+		{"the spec.version-only form beside the v1 definition", map[string]string{"deploy/crds/a.yaml": form, "deploy/crds/b.yaml": v1doc},
+			LegacyNote{Path: "deploy/crds/a.yaml", Document: 1, Name: name, Complete: true, Served: formServed, SourcePath: "deploy/crds/b.yaml", SourceDocument: 1}, 0, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out := runSynth(t, synthTarget(), newSynth(release{"v1.0.0", tc.files}, release{"v1.1.0", tc.files}))
@@ -322,8 +335,8 @@ func TestLegacySupersededPathOrderDoesNotMatter(t *testing.T) {
 		proof PairProof
 		want  []LegacyNote
 	}{
-		{a, []LegacyNote{{Path: "deploy/crds/b.yaml", Document: 1, Name: "alphas." + synthGroup, SourcePath: "deploy/crds/a.yaml", SourceDocument: 1}}},
-		{b, []LegacyNote{{Path: "deploy/crds/a.yaml", Document: 1, Name: "alphas." + synthGroup, SourcePath: "deploy/crds/b.yaml", SourceDocument: 1}}},
+		{a, []LegacyNote{{Path: "deploy/crds/b.yaml", Document: 1, Name: "alphas." + synthGroup, Complete: true, Served: []string{synthGroup + "/v1beta1/Alpha"}, SourcePath: "deploy/crds/a.yaml", SourceDocument: 1}}},
+		{b, []LegacyNote{{Path: "deploy/crds/a.yaml", Document: 1, Name: "alphas." + synthGroup, Complete: true, Served: []string{synthGroup + "/v1beta1/Alpha"}, SourcePath: "deploy/crds/b.yaml", SourceDocument: 1}}},
 	} {
 		for _, inv := range []*Inventory{x.proof.From, x.proof.To} {
 			if !legacySameNotes(inv.Legacy, x.want) || legacyFileRecord(inv, x.want[0].Path).Legacy != 1 || legacyFileRecord(inv, x.want[0].SourcePath).Legacy != 0 {
@@ -359,11 +372,13 @@ func TestLegacySupersededListingKeepsTodayRefusals(t *testing.T) {
 		{"a v1beta1 definition beside a v1 definition of the same name and another kind",
 			map[string]string{a: betaCRD("Alpha", "v1beta1", "v1"), b: otherKind}, dup, 2, 1},
 		// A document without a valid identity never reaches the listing:
-		// the reader refuses it (TestV1beta1Withheld).
+		// the reader refuses it (TestV1beta1Withheld). An incomplete
+		// document here states spec.version beside an empty spec.versions
+		// list: the spec.version-only form is read as a source.
 		{"an incomplete v1beta1 document with no v1 definition of its name",
-			map[string]string{a: legacyVersionOnly("Alpha", "v1beta1"), b: crd("Beta", "v1")}, legacyNarrowLine(a, 1, legacyVersionOnlyReason), 1, 0},
+			map[string]string{a: legacyEmptyList("Alpha", "v1beta1"), b: crd("Beta", "v1")}, legacyNarrowLine(a, 1, legacyEmptyListReason), 1, 0},
 		{"an incomplete v1beta1 document beside a v1 definition of its name and another kind",
-			map[string]string{a: legacyVersionOnly("Alpha", "v1beta1"), b: otherKind}, legacyNarrowLine(a, 1, legacyVersionOnlyReason), 1, 0},
+			map[string]string{a: legacyEmptyList("Alpha", "v1beta1"), b: otherKind}, legacyNarrowLine(a, 1, legacyEmptyListReason), 1, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out := runSynth(t, synthTarget(), newSynth(release{"v1.0.0", tc.files}, release{"v1.1.0", tc.files}))
@@ -459,8 +474,8 @@ func TestLegacySupersededOrderOfStops(t *testing.T) {
 	// The rule does not apply to the first file: its line, as before. A
 	// v1beta1 document was read before the error, so the files after the
 	// error were read too.
-	inv, reads, err := legacyCountedRead(map[string]string{a: legacyVersionOnly("Alpha", "v1beta1"), b: undecodable, c: crd("Beta", "v1"), e: crd("Beta", "v1")})
-	if err == nil || err.Error() != legacyNarrowLine(a, 1, legacyVersionOnlyReason) || len(inv.Files) != 1 || inv.Files[0].Path != a || len(inv.CRDs) != 0 || len(inv.Legacy) != 0 || reads != 4 {
+	inv, reads, err := legacyCountedRead(map[string]string{a: legacyEmptyList("Alpha", "v1beta1"), b: undecodable, c: crd("Beta", "v1"), e: crd("Beta", "v1")})
+	if err == nil || err.Error() != legacyNarrowLine(a, 1, legacyEmptyListReason) || len(inv.Files) != 1 || inv.Files[0].Path != a || len(inv.CRDs) != 0 || len(inv.Legacy) != 0 || reads != 4 {
 		t.Fatalf("stop %v, reads %d, inventory %+v", err, reads, inv)
 	}
 	// No v1beta1 document in the files read so far: the listing stops
@@ -489,25 +504,27 @@ func TestLegacySupersededOrderOfStops(t *testing.T) {
 	// definition of the file in the inventory. Its record is what that
 	// refusal left: no definition counted, and the documents of other kinds
 	// counted only before the document.
-	refused := crd("Beta", "v1") + "---\n" + legacyVersionOnly("Alpha", "v1beta1") + "---\n" + configMap
+	refused := crd("Beta", "v1") + "---\n" + legacyEmptyList("Alpha", "v1beta1") + "---\n" + configMap
 	inv, err = legacyRead(map[string]string{a: crd("Beta", "v1"), b: refused})
-	if err == nil || err.Error() != legacyNarrowLine(b, 2, legacyVersionOnlyReason) || len(inv.Files) != 2 || len(inv.CRDs) != 1 || len(inv.Legacy) != 0 {
+	if err == nil || err.Error() != legacyNarrowLine(b, 2, legacyEmptyListReason) || len(inv.Files) != 2 || len(inv.CRDs) != 1 || len(inv.Legacy) != 0 {
 		t.Fatalf("stop %v, inventory %+v", err, inv)
 	}
 	if rec := legacyFileRecord(inv, b); rec.CRDs != 0 || rec.OtherDocuments != 0 || rec.Documents != 3 || rec.Legacy != 0 {
 		t.Fatalf("record of the refused file %+v", rec)
 	}
-	refused = configMap + "---\n" + legacyVersionOnly("Alpha", "v1beta1") + "---\n" + crd("Beta", "v1")
+	refused = configMap + "---\n" + legacyEmptyList("Alpha", "v1beta1") + "---\n" + crd("Beta", "v1")
 	inv, err = legacyRead(map[string]string{b: refused})
-	if err == nil || err.Error() != legacyNarrowLine(b, 2, legacyVersionOnlyReason) || len(inv.CRDs) != 0 {
+	if err == nil || err.Error() != legacyNarrowLine(b, 2, legacyEmptyListReason) || len(inv.CRDs) != 0 {
 		t.Fatalf("stop %v, inventory %+v", err, inv)
 	}
 	if rec := legacyFileRecord(inv, b); rec.CRDs != 0 || rec.OtherDocuments != 1 || rec.Documents != 3 {
 		t.Fatalf("record of the refused file %+v", rec)
 	}
-	// The same listing end to end.
+	// The same listing end to end. The spec.version-only form of Beta is
+	// left out beside the v1 definition of the third file, so the stop is the
+	// second file's, as for any superseded document.
 	for _, tc := range []struct{ first, want string }{
-		{legacyVersionOnly("Alpha", "v1beta1"), legacyNarrowLine(a, 1, legacyVersionOnlyReason)},
+		{legacyEmptyList("Alpha", "v1beta1"), legacyNarrowLine(a, 1, legacyEmptyListReason)},
 		{legacyVersionOnly("Beta", "v1beta1"), undecodableLine},
 	} {
 		files := map[string]string{a: tc.first, b: undecodable, c: crd("Beta", "v1"), e: crd("Beta", "v1")}
@@ -532,10 +549,14 @@ func TestLegacySupersededScanReaderUntouched(t *testing.T) {
 	if _, _, _, err := parseValues("x.yaml", data); err == nil || err.Error() != v1Only {
 		t.Fatalf("parseValues: %v", err)
 	}
-	// The listing's reader does not refuse the document: it hands it to the
-	// listing with the same line, which refuses the file when no v1
-	// definition of its name is listed.
-	if _, crds, docs, err := parseInventoryFile("x.yaml", data); err != nil || len(crds) != 0 || len(docs) != 1 || docs[0].refusal != legacyNarrowLine("x.yaml", 1, legacyVersionOnlyReason) {
+	// The listing's reader reads the form as a source. A document the narrow
+	// reader does not read it does not refuse either: it hands it to the
+	// listing with the narrow reader's line, which refuses the file when no
+	// v1 definition of its name is listed.
+	if _, crds, _, err := parseInventoryFile("x.yaml", data); err != nil || len(crds) != 1 || !crds[0].specVersionForm() {
+		t.Fatalf("parseInventoryFile of the form: %v %v", crds, err)
+	}
+	if _, crds, docs, err := parseInventoryFile("x.yaml", []byte(legacyEmptyList("Alpha", "v1beta1"))); err != nil || len(crds) != 0 || len(docs) != 1 || docs[0].refusal != legacyNarrowLine("x.yaml", 1, legacyEmptyListReason) {
 		t.Fatalf("parseInventoryFile: %v %v %v", crds, docs, err)
 	}
 	legacy, err := parseLegacy([]byte(crd("Alpha", "v1") + "---\n" + legacyVersionOnly("Alpha", "v1beta1")))
@@ -647,8 +668,8 @@ func TestLegacySupersededChannelNoteAndRemoteOrigin(t *testing.T) {
 	// no v1 definition of that name; the v1 definition of the declared
 	// listing does not count. The channel is refused, as before, with the
 	// narrow reader's line under the channel's name.
-	p, _ = pairOf(t, runSynth(t, channelTarget(), newSynth(channel(legacyVersionOnly("Alpha", "v1beta1"))...)), "1.0.0", "1.1.0")
-	if want := ": " + legacyNarrowLine("deploy/experimental/a.yaml", 1, legacyVersionOnlyReason); p.Status != extract.PairWithheld || !strings.HasPrefix(p.Reason, "at v1.0.0: channel ") || !strings.HasSuffix(p.Reason, want) {
+	p, _ = pairOf(t, runSynth(t, channelTarget(), newSynth(channel(legacyEmptyList("Alpha", "v1beta1"))...)), "1.0.0", "1.1.0")
+	if want := ": " + legacyNarrowLine("deploy/experimental/a.yaml", 1, legacyEmptyListReason); p.Status != extract.PairWithheld || !strings.HasPrefix(p.Reason, "at v1.0.0: channel ") || !strings.HasSuffix(p.Reason, want) {
 		t.Fatalf("pair %s %q, want a withheld pair that ends with %q", p.Status, p.Reason, want)
 	}
 
@@ -662,7 +683,9 @@ func TestLegacySupersededChannelNoteAndRemoteOrigin(t *testing.T) {
 	if _, err := readDefinitions(src, extract.RepoRef{}, commit, []string{"d/a.yaml", "d/b.yaml"}, inv, &origin{repo: remote, commit: pin}, attribution{"argo-cd", customresources.DefaultIndex()}); err != nil {
 		t.Fatal(err)
 	}
-	if !legacySameNotes(inv.Legacy, []LegacyNote{{Path: "d/b.yaml", Document: 1, Name: "alphas." + synthGroup, SourcePath: "d/a.yaml", SourceDocument: 1}}) || len(inv.Files) != 2 || inv.Files[1].Repo != remote.Key || inv.Files[1].Commit != pin || inv.Files[1].Legacy != 1 || len(inv.CRDs) != 1 || inv.CRDs[0].Repo != remote.Key {
+	// The form of Alpha is left out beside the v1 definition of the other
+	// file: a complete note naming what it serves.
+	if !legacySameNotes(inv.Legacy, []LegacyNote{{Path: "d/b.yaml", Document: 1, Name: "alphas." + synthGroup, Complete: true, Served: []string{synthGroup + "/v1/Alpha"}, SourcePath: "d/a.yaml", SourceDocument: 1}}) || len(inv.Files) != 2 || inv.Files[1].Repo != remote.Key || inv.Files[1].Commit != pin || inv.Files[1].Legacy != 1 || len(inv.CRDs) != 1 || inv.CRDs[0].Repo != remote.Key {
 		t.Fatalf("remote inventory %+v", inv)
 	}
 }

@@ -297,7 +297,10 @@ func legacyDiffs(p extract.PairRecord, proof PairProof) []string {
 // each install channel), what no expectation can state. For every definition
 // read from a source apiVersion other than v1: the apiVersion is the one the
 // narrow reader admits, and the lines of every version (entry, served,
-// storage) are set, so a citation never points at line 0. For the v1beta1
+// storage) are set, so a citation never points at line 0. A version that
+// carries impliedFlags is the spec.version-only form (served and stored, the
+// storage version, every line that of its key), and a one-line v1beta1 entry
+// without the marker is reported. For the v1beta1
 // documents left out beside a v1 definition: no name is read as v1 and as
 // v1beta1 in one listing (a v1beta1 source is read only where the listing
 // holds no v1 definition of its name), every note names the v1 definition it
@@ -338,6 +341,24 @@ func listingSourceDiffs(tag string, crds []CRD, notes []LegacyNote, files []File
 		}
 		if err := checkCitedLines(c); err != nil {
 			diffs = append(diffs, fmt.Sprintf("LINES %s at %s: %v", c.Name, tag, err))
+		}
+		if c.SourceAPIVersion != crdAPIVersionV1beta1 {
+			continue
+		}
+		// oneLine: the one entry of the definition, its served and storage
+		// keys and the versions key share one line.
+		v, one := CRDVersion{}, len(c.Versions) == 1
+		if one {
+			v = c.Versions[0]
+		}
+		oneLine := one && v.StartLine >= 1 && v.EndLine == v.StartLine && v.ServedLine == v.StartLine && v.StorageLine == v.StartLine && c.VersionsLine == v.StartLine
+		switch {
+		case c.specVersionForm() && (!oneLine || !v.Served || !v.Storage || c.StorageVersion != v.Name):
+			diffs = append(diffs, fmt.Sprintf("SOURCE %s at %s: implied flags on a version that is not the spec.version-only form", c.Name, tag))
+		case !c.specVersionForm() && oneLine:
+			// Fail closed: a one-line entry without the marker is a complete
+			// entry in flow style, or a marker dropped.
+			diffs = append(diffs, fmt.Sprintf("SOURCE %s at %s: one-line v1beta1 definition without impliedFlags", c.Name, tag))
 		}
 	}
 	records := map[string]FileRecord{}

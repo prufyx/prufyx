@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -269,5 +270,50 @@ func TestSpecVersionFormKuberhealthyOracle(t *testing.T) {
 	must(t, err)
 	if diffs, err = Oracle(dir, raw); err != nil || len(diffs) != 1 || !strings.HasPrefix(diffs[0], "ATTESTABLE") {
 		t.Fatalf("mutated expectation: %v %v", diffs, err)
+	}
+}
+
+// Condition 4a: the oracle's record invariants for the marker. A version
+// that carries it without the shape of the form is reported, and a
+// one-line v1beta1 entry that has the shape without the marker is reported
+// too: a complete entry in flow style, or a marker dropped. The form and a
+// complete entry in block style are not.
+func TestImpliedFlagsOracleInvariants(t *testing.T) {
+	const a, name = "deploy/crds/a.yaml", "alphas." + synthGroup
+	_, form, err := parseInventoryFile(a, []byte(legacyVersionOnly("Alpha", "v1")))
+	must(t, err)
+	_, flow, err := parseInventoryFile(a, []byte(flowStyleBeta))
+	must(t, err)
+	_, block, err := parseInventoryFile(a, []byte(betaCRD("Alpha", "v1beta1", "v1")))
+	must(t, err)
+	source := func(c CRD) []string { return sourceDiffs([]*Inventory{{Tag: "1.0.0", CRDs: []CRD{c}}}) }
+	if got := source(form[0]); len(got) != 0 {
+		t.Fatalf("the form is reported: %v", got)
+	}
+	if got := source(block[0]); len(got) != 0 {
+		t.Fatalf("a complete definition in block style is reported: %v", got)
+	}
+	unmarked := "SOURCE " + name + " at 1.0.0: one-line v1beta1 definition without impliedFlags"
+	if got := source(flow[0]); !slices.Equal(got, []string{unmarked}) {
+		t.Fatalf("the flow-style entry: %v, want %q", got, unmarked)
+	}
+	dropped := form[0]
+	dropped.Versions[0].ImpliedFlags = false
+	if got := source(dropped); !slices.Equal(got, []string{unmarked}) {
+		t.Fatalf("a marker dropped: %v, want %q", got, unmarked)
+	}
+	misshapen := "SOURCE " + name + " at 1.0.0: implied flags on a version that is not the spec.version-only form"
+	for why, mutate := range map[string]func(c *CRD){
+		"served":          func(c *CRD) { c.Versions[0].Served = false },
+		"storage":         func(c *CRD) { c.Versions[0].Storage = false },
+		"storage version": func(c *CRD) { c.StorageVersion = "v2" },
+		"entry line":      func(c *CRD) { c.Versions[0].EndLine++ },
+		"versions line":   func(c *CRD) { c.VersionsLine++ },
+	} {
+		c := form[0]
+		mutate(&c)
+		if got := source(c); !slices.Equal(got, []string{misshapen}) {
+			t.Fatalf("%s: %v, want %q", why, got, misshapen)
+		}
 	}
 }

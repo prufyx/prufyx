@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -65,6 +66,10 @@ type CRDVersion struct {
 	EndLine     int    `json:"endLine"`
 	ServedLine  int    `json:"servedLine"`
 	StorageLine int    `json:"storageLine"`
+	// ImpliedFlags marks the one version of a v1beta1 definition stating
+	// spec.version and no spec.versions: served and storage are the API
+	// server's default and every cited line is that of the spec.version key.
+	ImpliedFlags bool `json:"impliedFlags,omitempty"`
 }
 
 // CRD is one parsed apiextensions.k8s.io/v1 CustomResourceDefinition.
@@ -101,6 +106,12 @@ func (c *CRD) version(name string) (CRDVersion, bool) {
 		}
 	}
 	return CRDVersion{}, false
+}
+
+// specVersionForm reports whether c was read from the spec.version-only form
+// of a v1beta1 definition: its one version carries the marker.
+func (c *CRD) specVersionForm() bool {
+	return len(c.Versions) == 1 && c.Versions[0].ImpliedFlags
 }
 
 // FileRecord is one file the inventory parsed.
@@ -147,7 +158,8 @@ func parseValues(path string, data []byte) (FileRecord, []CRD, []any, error) {
 // parseInventoryFile is parseFile for a listed definition file, the source
 // of a fact (readDefinitions): it also reads a complete
 // apiextensions.k8s.io/v1beta1 definition (see v1beta1Refusal for what
-// makes one complete), and returns an incomplete v1beta1 document whose
+// makes one complete) and the spec.version-only form of one (see
+// specVersionForm), and returns any other v1beta1 document whose
 // identity can be read among the legacy documents, with the reason the
 // narrow reader gives for it, instead of refusing the file at it: the
 // listing decides over that document. What the reader cannot read, and a
@@ -167,7 +179,8 @@ type LegacyNote struct {
 	Path     string `json:"path"`
 	Document int    `json:"document"`
 	Name     string `json:"name"`
-	// Complete is false for a form the narrow reader does not read.
+	// Complete is false for a document the narrow reader does not read as
+	// a source.
 	Complete bool `json:"complete"`
 	// Served are the members a complete document states as served; absent
 	// when it states none.
@@ -178,13 +191,15 @@ type LegacyNote struct {
 }
 
 // legacyDocument is an apiextensions.k8s.io/v1beta1 document of a listed
-// file that is not read as a source (v1beta1Refusal is not empty) and whose
-// identity can be read: name, group, plural, kind and scope pass the checks
-// of parseCRDV1beta1. refusal is the reason the narrow reader gives for the
-// document, and others the number of documents of other kinds the reader had
-// counted when it met it: a listing that refuses the file over the document
-// restores the record to what that refusal left. The listing decides over it
-// (readDefinitions); it is never serialised.
+// file that is not read as a source (v1beta1Refusal or specVersionForm gives a
+// reason for it, or it is the spec.version-only form of a group and kind the
+// listing gives to another project) and whose identity can be read: name,
+// group, plural, kind and scope pass the checks of parseCRDV1beta1. refusal is
+// the reason the narrow reader gives for the document, and others the number
+// of documents of other kinds the reader had counted when it met it: a
+// listing that refuses the file over the document restores the record to what
+// that refusal left. The listing decides over it (readDefinitions); it is
+// never serialised.
 type legacyDocument struct {
 	document          int
 	name, group, kind string
@@ -192,16 +207,29 @@ type legacyDocument struct {
 	others            int
 }
 
+// specVersionOnlyText is the reason the listing's reader gave a
+// spec.version-only document before it read the form; a form of another
+// project's group and kind, or one whose identity cannot be read, still
+// refuses its file with the line it had.
+const specVersionOnlyText = "it has no spec.versions list (the spec.version-only form states no served or storage line)"
+
+// narrowRefusal is the line of a v1beta1 document the listing's reader does
+// not read as a source: the v1-only reader's line and the narrow reason.
+func narrowRefusal(path string, doc int, reason string) string {
+	return fmt.Sprintf("%s document %d is a CustomResourceDefinition of apiVersion %q; only %s is read (%s is read only with spec.versions: %s)", path, doc, crdAPIVersionV1beta1, crdAPIVersion, crdAPIVersionV1beta1, reason)
+}
+
 // v1beta1Refusal returns why a v1beta1 definition is not read as a source:
 // the empty string when it states spec.versions as a non-empty list whose
 // entries all carry boolean served and storage, and spec.version, when
-// given, names the first entry. The spec.version-only form states no served
-// or storage line to cite, so it is never read.
+// given, names the first entry. A definition that states no spec.versions
+// key is decided by specVersionForm: the spec.version-only form is read,
+// with one served and stored version cited at its spec.version key.
 func v1beta1Refusal(obj map[string]any) string {
 	spec := mapping(obj, "spec")
 	items, ok := spec["versions"].([]any)
 	if !ok || len(items) == 0 {
-		return "it has no spec.versions list (the spec.version-only form states no served or storage line)"
+		return "it has no spec.versions list (the key is present but holds no non-empty list)"
 	}
 	for i, item := range items {
 		vm, ok := item.(map[string]any)
@@ -247,9 +275,9 @@ func checkCitedLines(c CRD) error {
 
 // parseValuesAs is the reader of every manifest. With narrowV1beta1 (the
 // listing, parseInventoryFile) a complete apiextensions.k8s.io/v1beta1
-// definition is a source, and an incomplete one whose identity can be read
-// is returned among the legacy documents while the file is read on; without
-// it (the scan) a v1beta1 document refuses the file.
+// definition and the spec.version-only form are sources, and any other
+// v1beta1 document whose identity can be read is a legacy document while the
+// file is read on; without it (the scan) a v1beta1 document refuses the file.
 func parseValuesAs(path string, data []byte, narrowV1beta1 bool) (FileRecord, []CRD, []legacyDocument, []any, error) {
 	sum := sha256.Sum256(data)
 	rec := FileRecord{Path: path, SHA256: "sha256:" + hex.EncodeToString(sum[:]), Size: len(data), Lines: extract.CountLines(data)}
@@ -301,12 +329,18 @@ func parseValuesAs(path string, data []byte, narrowV1beta1 bool) (FileRecord, []
 			rec.OtherDocuments++
 			continue
 		}
-		v1beta1 := false
+		v1beta1, form, crd := false, false, CRD{}
 		if apiVersion != crdAPIVersion {
 			refusal := ""
 			if narrowV1beta1 && apiVersion == crdAPIVersionV1beta1 {
 				if refusal = v1beta1Refusal(obj); refusal == "" {
 					v1beta1 = true
+				} else if _, listed := mapping(obj, "spec")["versions"]; !listed {
+					// No spec.versions key: the spec.version-only form is read;
+					// any other such shape goes to the listing with its cause.
+					if crd, refusal = specVersionForm(path, doc, obj, nodes[i], rec.TemplateRead); refusal == "" {
+						v1beta1, form = true, true
+					}
 				}
 			}
 			if !v1beta1 {
@@ -318,7 +352,7 @@ func parseValuesAs(path string, data []byte, narrowV1beta1 bool) (FileRecord, []
 					// definition of the same name, group and kind is listed,
 					// refused over otherwise. One whose identity cannot be
 					// read is refused here.
-					msg += " (" + crdAPIVersionV1beta1 + " is read only with spec.versions: " + refusal + ")"
+					msg = narrowRefusal(path, doc, refusal)
 					if id, why := readIdentity(obj); why == "" {
 						legacy = append(legacy, legacyDocument{document: doc, name: id.name, group: id.group, kind: id.kind, refusal: msg, others: rec.OtherDocuments})
 						continue
@@ -327,11 +361,14 @@ func parseValuesAs(path string, data []byte, narrowV1beta1 bool) (FileRecord, []
 				return refuse(problem{msg})
 			}
 		}
-		next := 0
-		if i+1 < len(nodes) {
-			next = nodes[i+1].Line
+		var err error
+		if !form {
+			next := 0
+			if i+1 < len(nodes) {
+				next = nodes[i+1].Line
+			}
+			crd, err = parseCRD(path, doc, obj, nodes[i], next, lines)
 		}
-		crd, err := parseCRD(path, doc, obj, nodes[i], next, lines)
 		if err != nil {
 			if pr, ok := asProblem(err); ok && v1beta1 {
 				// Every refusal of a v1beta1 definition keeps the reason
@@ -383,6 +420,64 @@ func readIdentity(obj map[string]any) (definitionIdentity, string) {
 		return id, fmt.Sprintf("spec.scope %q is not Namespaced or Cluster", id.scope)
 	}
 	return id, ""
+}
+
+// specVersionForm reads obj, a v1beta1 definition whose decoded spec mapping
+// holds no versions key, as the spec.version-only form when it is one: one
+// version, served and stored by the API server's default, every cited line
+// the line of its spec.version key node, the marker on the version (the
+// definition, ""). Any other such document is not read (the zero definition
+// and the reason the listing decides over): the file is read under the
+// metadata-only template rule; a versions key sits anywhere but under spec;
+// spec.version is absent or not one valid version name; its member is not
+// representable. A document whose identity cannot be read keeps the reason
+// the listing had before the form was read.
+func specVersionForm(path string, doc int, obj map[string]any, root *yaml.Node, templateRead string) (CRD, string) {
+	if templateRead != "" {
+		return CRD{}, "the spec.version-only form is not read from a file read under the metadata-only template rule"
+	}
+	for i, at := range []map[string]any{obj, mapping(obj, "metadata"), mapping(mapping(obj, "spec"), "names")} {
+		if _, stray := at["versions"]; stray {
+			return CRD{}, "a versions key sits at " + [...]string{"the document root", "under metadata", "under spec.names"}[i]
+		}
+	}
+	single, has := mapping(obj, "spec")["version"]
+	name, isName := single.(string)
+	kind := ""
+	switch single.(type) {
+	case json.Number:
+		kind = "a number"
+	case bool:
+		kind = "a boolean"
+	case []any:
+		kind = "a list"
+	case map[string]any:
+		kind = "a mapping"
+	}
+	switch {
+	case !has:
+		return CRD{}, "it states neither spec.version nor a spec.versions list"
+	case single == nil:
+		return CRD{}, "spec.version is null"
+	case kind != "":
+		return CRD{}, "spec.version is " + kind
+	case name == "":
+		return CRD{}, "spec.version is empty"
+	case !versionRE.MatchString(name) || len(name) > maxVersionNameByte:
+		return CRD{}, fmt.Sprintf("spec.version %q is not a valid version name", name)
+	}
+	id, why := readIdentity(obj)
+	if why != "" {
+		return CRD{}, specVersionOnlyText
+	}
+	spec, _ := child(root, "spec")
+	value, key := child(spec, "version")
+	if key == nil || value == nil || value.Kind != yaml.ScalarNode || value.Value != name || !constraintengine.ValidSetMember(member(id.group, name, id.kind)) {
+		return CRD{}, "its one version cannot be cited as a set member"
+	}
+	c := CRD{Name: id.name, Group: id.group, Kind: id.kind, Plural: id.plural, Scope: id.scope, Path: path, Document: doc, StartLine: root.Line, VersionsLine: key.Line, StorageVersion: name}
+	c.Versions = []CRDVersion{{Name: name, Served: true, Storage: true, StartLine: key.Line, EndLine: key.Line, ServedLine: key.Line, StorageLine: key.Line, ImpliedFlags: true}}
+	return c, ""
 }
 
 func splitLines(data []byte) []string {
