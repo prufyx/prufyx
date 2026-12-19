@@ -23721,12 +23721,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.awx-operator",
-          "version": "2.7.0",
-          "codeDigest": "sha256:7920f69b301ce5d84266626a09a57b24a121dcc1280eb765addb07e2db1d371e"
+          "version": "2.21.0",
+          "codeDigest": "sha256:3a2c41776f7925788b9b014fe85f13da409519179b60c008cacfb874c4ec0602"
         },
-        "derivedAt": "2026-10-26T19:47:20Z",
-        "reviewedAt": "2026-10-26T19:47:20Z",
-        "validUntil": "2027-01-24T19:47:20Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-03T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-14-0",
@@ -23775,12 +23775,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.awx-operator",
-          "version": "2.7.0",
-          "codeDigest": "sha256:7920f69b301ce5d84266626a09a57b24a121dcc1280eb765addb07e2db1d371e"
+          "version": "2.21.0",
+          "codeDigest": "sha256:3a2c41776f7925788b9b014fe85f13da409519179b60c008cacfb874c4ec0602"
         },
-        "derivedAt": "2026-10-26T19:47:20Z",
-        "reviewedAt": "2026-10-26T19:47:20Z",
-        "validUntil": "2027-01-24T19:47:20Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-03T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-15-0",
@@ -23829,12 +23829,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.awx-operator",
-          "version": "2.7.0",
-          "codeDigest": "sha256:7920f69b301ce5d84266626a09a57b24a121dcc1280eb765addb07e2db1d371e"
+          "version": "2.21.0",
+          "codeDigest": "sha256:3a2c41776f7925788b9b014fe85f13da409519179b60c008cacfb874c4ec0602"
         },
-        "derivedAt": "2026-10-26T19:47:20Z",
-        "reviewedAt": "2026-10-26T19:47:20Z",
-        "validUntil": "2027-01-24T19:47:20Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-03T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-16-0",
@@ -23879,12 +23879,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.awx-operator",
-          "version": "2.7.0",
-          "codeDigest": "sha256:7920f69b301ce5d84266626a09a57b24a121dcc1280eb765addb07e2db1d371e"
+          "version": "2.21.0",
+          "codeDigest": "sha256:3a2c41776f7925788b9b014fe85f13da409519179b60c008cacfb874c4ec0602"
         },
-        "derivedAt": "2026-10-26T19:47:20Z",
-        "reviewedAt": "2026-10-26T19:47:20Z",
-        "validUntil": "2027-01-24T19:47:20Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-03T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-17-0",
@@ -23933,12 +23933,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.awx-operator",
-          "version": "2.7.0",
-          "codeDigest": "sha256:7920f69b301ce5d84266626a09a57b24a121dcc1280eb765addb07e2db1d371e"
+          "version": "2.21.0",
+          "codeDigest": "sha256:3a2c41776f7925788b9b014fe85f13da409519179b60c008cacfb874c4ec0602"
         },
-        "derivedAt": "2026-10-26T19:47:20Z",
-        "reviewedAt": "2026-10-26T19:47:20Z",
-        "validUntil": "2027-01-24T19:47:20Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-03T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-18-0",
