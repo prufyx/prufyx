@@ -685,7 +685,7 @@ func TestLegacySupersededChannelNoteAndRemoteOrigin(t *testing.T) {
 	}
 	// The form of Alpha is left out beside the v1 definition of the other
 	// file: a complete note naming what it serves.
-	if !legacySameNotes(inv.Legacy, []LegacyNote{{Path: "d/b.yaml", Document: 1, Name: "alphas." + synthGroup, Complete: true, Served: []string{synthGroup + "/v1/Alpha"}, SourcePath: "d/a.yaml", SourceDocument: 1}}) || len(inv.Files) != 2 || inv.Files[1].Repo != remote.Key || inv.Files[1].Commit != pin || inv.Files[1].Legacy != 1 || len(inv.CRDs) != 1 || inv.CRDs[0].Repo != remote.Key {
+	if !legacySameNotes(inv.Legacy, []LegacyNote{{Path: "d/b.yaml", Document: 1, Name: "alphas." + synthGroup, Complete: true, Served: []string{synthGroup + "/v1beta1/Alpha"}, SourcePath: "d/a.yaml", SourceDocument: 1}}) || len(inv.Files) != 2 || inv.Files[1].Repo != remote.Key || inv.Files[1].Commit != pin || inv.Files[1].Legacy != 1 || len(inv.CRDs) != 1 || inv.CRDs[0].Repo != remote.Key {
 		t.Fatalf("remote inventory %+v", inv)
 	}
 }

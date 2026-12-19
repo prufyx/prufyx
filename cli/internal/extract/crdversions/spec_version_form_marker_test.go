@@ -297,7 +297,14 @@ func TestImpliedFlagsOracleInvariants(t *testing.T) {
 	if got := source(flow[0]); !slices.Equal(got, []string{unmarked}) {
 		t.Fatalf("the flow-style entry: %v, want %q", got, unmarked)
 	}
-	dropped := form[0]
+	// apart is the form with a copy of its versions, so that the mutation of
+	// one case does not reach the next.
+	apart := func() CRD {
+		c := form[0]
+		c.Versions = append([]CRDVersion(nil), c.Versions...)
+		return c
+	}
+	dropped := apart()
 	dropped.Versions[0].ImpliedFlags = false
 	if got := source(dropped); !slices.Equal(got, []string{unmarked}) {
 		t.Fatalf("a marker dropped: %v, want %q", got, unmarked)
@@ -310,7 +317,7 @@ func TestImpliedFlagsOracleInvariants(t *testing.T) {
 		"entry line":      func(c *CRD) { c.Versions[0].EndLine++ },
 		"versions line":   func(c *CRD) { c.VersionsLine++ },
 	} {
-		c := form[0]
+		c := apart()
 		mutate(&c)
 		if got := source(c); !slices.Equal(got, []string{misshapen}) {
 			t.Fatalf("%s: %v, want %q", why, got, misshapen)
