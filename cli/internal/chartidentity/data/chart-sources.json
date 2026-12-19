@@ -71,16 +71,16 @@
       "project": "metallb",
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-11T00:00:00Z",
-        "validUntil": "2027-01-09T00:00:00Z",
+        "reviewedAt": "2026-12-19T07:56:51Z",
+        "validUntil": "2027-03-12T12:00:00Z",
         "sources": [
           {
             "id": "metallb-installation",
-            "url": "https://github.com/metallb/metallb/blob/791dfcc63ced7a6b3e869131eae75e645150fff0/website/content/installation/_index.md",
-            "revision": "791dfcc63ced7a6b3e869131eae75e645150fff0",
-            "contentDigest": "sha256:4e50f39d055cfa057e3deceee001a7b04c5414920ede891fd7f50ed5d929fa1d",
-            "startLine": 154,
-            "endLine": 158
+            "url": "https://github.com/metallb/metallb/blob/37f058643f74370e53f2c66220b11da9d37f1141/website/content/installation/_index.md",
+            "revision": "37f058643f74370e53f2c66220b11da9d37f1141",
+            "contentDigest": "sha256:caf4c9546bca46f526396cd325431b0c961e5c33db47d9dca7b615f6e00c99ba",
+            "startLine": 159,
+            "endLine": 163
           }
         ]
       }
@@ -92,16 +92,16 @@
       "project": "opentelemetry",
       "evidence": {
         "state": "active",
-        "reviewedAt": "2026-10-11T00:00:00Z",
-        "validUntil": "2027-01-09T00:00:00Z",
+        "reviewedAt": "2026-12-19T07:56:51Z",
+        "validUntil": "2027-03-12T12:00:00Z",
         "sources": [
           {
             "id": "opentelemetry-collector-chart-readme",
-            "url": "https://github.com/open-telemetry/opentelemetry-helm-charts/blob/50a037d3be20ccdd781355dd4a7096a6976a2153/charts/opentelemetry-collector/README.md",
-            "revision": "50a037d3be20ccdd781355dd4a7096a6976a2153",
-            "contentDigest": "sha256:ccd924dfa23f7a6945dfded678554ebaf53dcd81baec725e3a21e4a772dd5d3e",
-            "startLine": 16,
-            "endLine": 16
+            "url": "https://github.com/open-telemetry/opentelemetry-helm-charts/blob/ca79ea808815ed489e7436b81a3f48fb0c20fd6f/charts/opentelemetry-collector/README.md",
+            "revision": "ca79ea808815ed489e7436b81a3f48fb0c20fd6f",
+            "contentDigest": "sha256:ba756e82140eca2404d153ad0ea41ec3ebd6b5cb0d97a17dc271d1ebd34bea3a",
+            "startLine": 22,
+            "endLine": 22
           }
         ]
       }
