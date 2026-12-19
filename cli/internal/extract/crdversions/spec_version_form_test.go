@@ -244,7 +244,7 @@ func TestSpecVersionFormShapeRefusals(t *testing.T) {
 	if err != nil || len(inv.CRDs) != 1 || inv.CRDs[0].SourceAPIVersion != "" || !legacySameNotes(inv.Legacy, []LegacyNote{{Path: path, Document: 1, Name: "alphas." + synthGroup, SourcePath: "deploy/crds/b.yaml", SourceDocument: 1}}) {
 		t.Fatalf("beside a v1 definition under the rule: err %v, %d definitions, notes %+v", err, len(inv.CRDs), inv.Legacy)
 	}
-	if inv, err = legacyRead(map[string]string{path: marked}); err == nil || !strings.HasPrefix(err.Error(), narrowHead(path, 1)) {
+	if _, err = legacyRead(map[string]string{path: marked}); err == nil || !strings.HasPrefix(err.Error(), narrowHead(path, 1)) {
 		t.Fatalf("alone under the rule: %v", err)
 	}
 	// The cause is named.
