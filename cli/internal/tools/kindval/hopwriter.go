@@ -112,11 +112,11 @@ type hwRecord struct {
 // the tool and harness pins come from a tooling file. The writer takes them as
 // given and refuses a run that differs.
 type hwPins struct {
-	Pair                                                                                               hwPair
+	Pair                                                                                                     hwPair
 	ClaimsSHA256, ClaimDigest, ClaimID, ChartSHA256From, ChartSHA256To, DependencySetSHA256, NodeImageDigest string
-	ValuesSHA256, SeedSHA256, ProbeListSHA256, Writer                                                  string
-	Probes                                                                                             []hwProbe
-	Tooling                                                                                            hwTooling
+	ValuesSHA256, SeedSHA256, ProbeListSHA256, Writer                                                        string
+	Probes                                                                                                   []hwProbe
+	Tooling                                                                                                  hwTooling
 }
 
 // hwIn is one run file and the identity of the runner that made it.
