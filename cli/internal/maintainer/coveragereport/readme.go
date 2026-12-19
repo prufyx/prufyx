@@ -196,15 +196,13 @@ func decidedSentence(r Report) string {
 		}
 	}
 	s := fmt.Sprintf("Decided (A or B): %d of %d upgrades.", ab, r.Fleet.Pairs)
-	if k8s > 0 {
-		if k8s == 1 {
-			s += " 1 further upgrade is a Kubernetes served-API check, counted separately."
-		} else {
-			s += fmt.Sprintf(" %d further upgrades are Kubernetes served-API checks, counted separately.", k8s)
-		}
-	}
 	if projects > 0 {
 		s += fmt.Sprintf(" Of those upgrades, %d belong to %d projects whose release list is known but that have no decided upgrade.", upgrades, projects)
+	}
+	if k8s == 1 {
+		s += " 1 further upgrade is a Kubernetes served-API check, counted separately."
+	} else if k8s > 1 {
+		s += fmt.Sprintf(" %d further upgrades are Kubernetes served-API checks, counted separately.", k8s)
 	}
 	return s
 }
