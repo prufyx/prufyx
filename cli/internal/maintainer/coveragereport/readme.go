@@ -168,19 +168,60 @@ func RenderREADMEBlock(r Report, inventoryJSON []byte, now time.Time) (string, e
 // there are projects with upgrades and none of them decided, how many of the
 // upgrades are theirs: a release list holds upgrades and decides none. It says
 // nothing about change over time.
+//
+// The figures are the A/B and served-API cells of the forms table, so the
+// sentence and the table cannot differ: Kubernetes served-API pairs carry
+// status A or B but are never inside the decided figure, they are named
+// apart. A pair the forms cannot classify is counted in neither (the block
+// itself fails on it).
 func decidedSentence(r Report) string {
-	var projects, upgrades int
+	var projects, upgrades, ab, k8s int
 	for _, p := range r.Projects {
-		if p.Catalog != CatalogCommunity && len(p.Pairs) > 0 && p.A+p.B == 0 {
+		if p.Catalog == CatalogCommunity {
+			continue
+		}
+		var pab int
+		for _, pr := range p.Pairs {
+			switch f, _ := FormOf(pr); f {
+			case "ab":
+				pab++
+			case "k8s":
+				k8s++
+			}
+		}
+		ab += pab
+		if len(p.Pairs) > 0 && pab == 0 {
 			projects++
 			upgrades += len(p.Pairs)
 		}
 	}
-	s := fmt.Sprintf("Decided (A or B): %d of %d upgrades.", r.Fleet.A+r.Fleet.B, r.Fleet.Pairs)
+	s := fmt.Sprintf("Decided (A or B): %d of %d upgrades.", ab, r.Fleet.Pairs)
 	if projects > 0 {
-		s += fmt.Sprintf(" Of those upgrades, %d belong to %d projects whose release list is known but that have no decided upgrade.", upgrades, projects)
+		s += fmt.Sprintf(" Of all upgrades, %d belong to %d projects whose release list is known but that have no A/B decided upgrade.", upgrades, projects)
+	}
+	if k8s == 1 {
+		s += fmt.Sprintf(" 1 of the %d upgrades is a Kubernetes served-API check, counted separately.", r.Fleet.Pairs)
+	} else if k8s > 1 {
+		s += fmt.Sprintf(" %d of the %d upgrades are Kubernetes served-API checks, counted separately.", k8s, r.Fleet.Pairs)
 	}
 	return s
+}
+
+// servedAPICount is the number of Kubernetes served-API pairs of the fleet
+// projects: the part of the A and B cells that decidedSentence names apart.
+func servedAPICount(r Report) int {
+	var k8s int
+	for _, p := range r.Projects {
+		if p.Catalog == CatalogCommunity {
+			continue
+		}
+		for _, pr := range p.Pairs {
+			if f, _ := FormOf(pr); f == "k8s" {
+				k8s++
+			}
+		}
+	}
+	return k8s
 }
 
 // noBlockSentence says, without a count, that some decided upgrades are
