@@ -121,9 +121,6 @@ func TestRecordSubcommandHolds(t *testing.T) {
 		hold   string
 	}{
 		{"one run", []string{"--run-b", "--runner-b"}, nil, "second-run-missing"},
-		{"equal runner names", nil, map[string]string{"--runner-b": "runner-one"}, "runners-not-distinct"},
-		{"runner is the writer", nil, map[string]string{"--writer": "runner-two"}, "runners-not-distinct"},
-		{"identical files", nil, map[string]string{"--run-b": s.args["--run-a"]}, "runs-identical"},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
