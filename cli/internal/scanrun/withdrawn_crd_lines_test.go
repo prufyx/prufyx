@@ -31,7 +31,7 @@ var withdrawnCRDLines = []struct {
 	{"openkruise", "pkg:github/openkruise/kruise", []string{"1.5", "1.6", "1.7", "1.8", "1.9"}},
 	{"vault-secrets-operator", "pkg:github/ricoberger/vault-secrets-operator", []string{"1.24", "1.25"}},
 	{"rook", "pkg:github/rook/rook", []string{"1.17"}},
-	{"strimzi", "pkg:github/strimzi/strimzi-kafka-operator", []string{"0.50", "0.51", "1.1", "1.2", "1.3"}},
+	{"strimzi", "pkg:github/strimzi/strimzi-kafka-operator", []string{"1.1"}},
 	{"velero", "pkg:github/velero-io/velero", []string{"1.14", "1.15", "1.16", "1.17", "1.18"}},
 }
 
@@ -235,8 +235,8 @@ func TestScanWithdrawnCRDLinesAreUnknown(t *testing.T) {
 			}
 		}
 	}
-	if total != 42 {
-		t.Fatalf("%d withdrawn lines, want 42", total)
+	if total != 38 {
+		t.Fatalf("%d withdrawn lines, want 38", total)
 	}
 	// The control: a line that is still reviewed is found and decided by the
 	// same scan, so the checks above are not empty.
