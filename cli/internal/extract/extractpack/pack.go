@@ -380,6 +380,11 @@ type Options struct {
 	// extractor derived (see renewable and ruleRenewable). It does not combine
 	// with Withdraw, RulesOnly or QuietOnly.
 	RenewAttestations bool
+	// OnlyLines restricts a renewal to the named lines ("<component> <line>"):
+	// their attestations and the rules tied to them, nothing else. It needs
+	// RenewAttestations; a name the run does not carry, or a named line with
+	// nothing to renew, is refused (ErrOnlyLine) and the pack stays untouched.
+	OnlyLines []string
 	// SchemaLevels bounds how many schema levels above the pack's own a merge
 	// may move to (default 12).
 	SchemaLevels int
@@ -407,6 +412,15 @@ func Apply(opts Options) (*Report, error) {
 		return nil, err
 	}
 	rep := &Report{}
+	var ruleLine map[string]string
+	if len(opts.OnlyLines) > 0 {
+		if !opts.RenewAttestations {
+			return nil, fmt.Errorf("%w: it only combines with --renew-attestations", ErrOnlyLine)
+		}
+		if ruleLine, err = run.restrictTo(opts.OnlyLines); err != nil {
+			return nil, err
+		}
+	}
 	if opts.RenewAttestations {
 		if opts.Withdraw || opts.RulesOnly || opts.QuietOnly {
 			return nil, errors.New("extract apply: --renew-attestations does not combine with --withdraw, --rules-only or --quiet-lines-only")
@@ -436,6 +450,11 @@ func Apply(opts Options) (*Report, error) {
 	}
 	if err != nil {
 		return nil, err
+	}
+	if len(opts.OnlyLines) > 0 {
+		if err := allRenewed(opts.OnlyLines, ruleLine, rep); err != nil {
+			return nil, err
+		}
 	}
 	if len(allowed) == 0 && len(rep.RenewedRules) == 0 && len(rep.AttAdded) == 0 && len(rep.AttRenewed) == 0 {
 		return rep, nil
