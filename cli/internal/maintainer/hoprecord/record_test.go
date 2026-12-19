@@ -165,21 +165,31 @@ func TestWording(t *testing.T) {
 	}
 	want := "Upgrade test on a kind cluster (not production fidelity): demo-app chart 1.0.0 -> 1.1.0, reached readiness on kind under the stated values; probes met: " +
 		"deploy-available-from, deploy-available-to, service-readable, seed-writable, seed-after-readable, seed-after-created"
-	got, err := Wording(r, "1.0.0", "1.1.0")
+	got, err := Wording(r)
 	if err != nil || got != want {
 		t.Fatalf("got %q, %v", got, err)
 	}
-	if err := CheckWording(r, "1.0.0", "1.1.0", want); err != nil {
+	if err := CheckWording(r, want); err != nil {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{want + ".", strings.Replace(want, "reached", "passed", 1), strings.Replace(want, "(not", "(Not", 1), ""} {
-		reasonIs(t, CheckWording(r, "1.0.0", "1.1.0", bad), ReasonWording)
+		reasonIs(t, CheckWording(r, bad), ReasonWording)
 	}
-	reasonIs(t, CheckWording(r, "1.0.0", "1.2.0", want), ReasonWording)
-	reasonIs(t, CheckWording(r, "0.9.0", "1.1.0", want), ReasonWording)
+	// The sentence is rendered from the record alone: another record, another
+	// sentence, and the sentence of one is refused for the other.
+	other, err := DecodeRecord(resign(t, newFx().record(), func(x *Record) { x.Pair.ChartTo = "1.2.0" }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := Wording(other); !strings.Contains(s, "1.0.0 -> 1.2.0,") {
+		t.Fatalf("not rendered from the record: %q", s)
+	}
+	reasonIs(t, CheckWording(other, want), ReasonWording)
+	_, err = Wording(Record{})
+	reasonIs(t, err, ReasonInvalidRecord)
 	for _, w := range []string{"pass", "safe", "tested-ok", "count"} {
-		if strings.Contains(strings.ToLower(WordingTemplate), w) {
-			t.Errorf("template holds %q", w)
+		if strings.Contains(strings.ToLower(WordingTemplate), w) || strings.Contains(strings.ToLower(got), w) {
+			t.Errorf("template or sentence holds %q", w)
 		}
 	}
 }
