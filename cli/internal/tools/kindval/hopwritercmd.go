@@ -31,11 +31,17 @@ type hwToolPins struct {
 // for an after-seed. A claim that does not pin both chart versions and both
 // chart digests gives no pins.
 func hwPinsFromClaims(path, id string) (hwPins, error) {
-	var p hwPins
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return p, err
+		return hwPins{}, err
 	}
+	return hwPinsFromClaimsBytes(path, data, id)
+}
+
+// hwPinsFromClaimsBytes is hwPinsFromClaims over bytes already read; the path
+// is only named in errors.
+func hwPinsFromClaimsBytes(path string, data []byte, id string) (hwPins, error) {
+	var p hwPins
 	claims, err := parseClaims(path, data)
 	if err != nil {
 		return p, err
@@ -96,9 +102,10 @@ func (t hwToolPins) valid() bool {
 	return isDigest(t.NodeImageDigest) && k.KindVersion != "" && k.HelmVersion != "" && k.KubectlVersion != ""
 }
 
-// hwWriteFile replaces path whole: a temporary file in the same directory
-// (created exclusively, mode 0600), synced, then renamed over path. On any
-// error the temporary file is removed and path is untouched.
+// hwWriteFile creates path whole and never replaces anything: a temporary file
+// in the same directory (created exclusively, mode 0600) is synced and then
+// linked to path, which fails if path exists in any form, a dangling link
+// included. The temporary file is always removed.
 func hwWriteFile(path string, data []byte) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".record-*")
 	if err != nil {
@@ -112,12 +119,30 @@ func hwWriteFile(path string, data []byte) error {
 		err = cerr
 	}
 	if err == nil {
-		err = os.Rename(f.Name(), path)
+		err = os.Link(f.Name(), path)
 	}
-	if err != nil {
-		os.Remove(f.Name())
-	}
+	os.Remove(f.Name())
 	return err
+}
+
+// hwRefusal names, in the record checker's own closed reason, the holds of the
+// writer that the checker refuses: they are not holds. It returns "" for a hold
+// the checker holds too.
+func hwRefusal(hold string, p hwPins, ins ...hwIn) string {
+	switch hold {
+	case "runners-not-distinct", "runs-identical", "same-cluster":
+		return "runs-not-independent"
+	case "image-ids-not-digests":
+		return "bad-run"
+	case "run-differs-from-claims":
+		for _, in := range ins {
+			if r, err := hwParseRun(in, p.ClaimID); err == nil && !r.matches(p) {
+				return "run-differs-from-pins"
+			}
+		}
+		return "probe-list-differs"
+	}
+	return ""
 }
 
 // cmdRecord writes the hop record of two runs, or says in one line why not. A
@@ -139,6 +164,13 @@ func cmdRecord(args []string, stdout io.Writer) error {
 	if v("run-a") == "" || v("claims") == "" || v("id") == "" || v("tooling") == "" || v("runner-a") == "" || v("writer") == "" || v("out") == "" || fs.NArg() != 0 {
 		return errors.New("--run-a, --claims, --id, --tooling, --runner-a, --writer and --out are required, and nothing else is read")
 	}
+	// --out is created by a successful emit only: it must not exist in any form
+	// (a file, a link, or another name of an input) before anything is read.
+	if _, err := os.Lstat(v("out")); err == nil {
+		return errors.New("--out exists; the command never replaces a file, give a path that does not exist")
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	pins, err := hwPinsFromClaims(v("claims"), v("id"))
 	if err != nil {
 		return err
@@ -159,7 +191,11 @@ func cmdRecord(args []string, stdout io.Writer) error {
 	}
 	pins.DependencySetSHA256, pins.NodeImageDigest, pins.Tooling, pins.Writer = tp.DependencySetSHA256, tp.NodeImageDigest, tp.Tooling, v("writer")
 	rec, hold, err := buildHopRecord(pins, hwIn{v("runner-a"), ra}, hwIn{v("runner-b"), rb})
-	if err == nil && hold != "" {
+	if why := hwRefusal(hold, pins, hwIn{v("runner-a"), ra}, hwIn{v("runner-b"), rb}); err == nil && why != "" {
+		if _, err = fmt.Fprintf(stdout, "REFUSE %s\n", why); err == nil {
+			err = errQuiet
+		}
+	} else if err == nil && hold != "" {
 		_, err = fmt.Fprintf(stdout, "HOLD %s\n", hold)
 	} else if err == nil {
 		err = hwWriteFile(v("out"), rec)

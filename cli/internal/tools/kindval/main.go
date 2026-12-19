@@ -15,13 +15,30 @@
 //	kindval evaluate --claims FILE --runs DIR --out FILE [--summary FILE] [--prufyx BIN] [--prufyx-commit SHA] [--log FILE] [--records DIR] [--redact-box NAME ...]
 //	kindval record   --run-a FILE [--run-b FILE] --claims FILE --id ID --tooling FILE --runner-a NAME [--runner-b NAME] --writer NAME --out FILE
 //
+//	kindval verify   --claims FILE --id ID --tooling FILE --run-a FILE [--run-b FILE] [--record FILE] --registry FILE
+//
 // `record` reads files only (no network, no cluster) and writes a hop record
 // (prufyx.io/hop-record/v1) when two ready runs of two distinct runners, both
-// other than the writer, agree; otherwise it prints one line, HOLD and a closed
-// reason, and exits 0. Probe ids are derived as pNN-kind-when from claim order
+// other than the writer, agree. It creates --out and never replaces it: it
+// refuses to start when --out exists in any form. A hold prints one line, HOLD
+// and a closed reason, and exits 0; a case the record checker refuses prints
+// REFUSE and the checker's reason and exits 4. Nothing is written for either.
+// Probe ids are derived as pNN-kind-when from claim order
 // (the claim carries none); definition digests come from the claim probe bytes;
 // the tooling file carries the dependency set digest, the node image digest and
 // the tool and harness pins.
+//
+// `verify` asks the record checker whether a written record holds, over local
+// files only, and prints one line: ADMIT with the record digest and the digest
+// of the registry (exit 0), HOLD and a reason (exit 3), REFUSE and a reason
+// (exit 4), or ERROR and a code (exit 1). It derives the pins from the claims
+// file and the tooling file, never from the record. It has no runner flag and
+// no writer flag: the registry (prufyx.io/hop-run-registry/v1, kept by the
+// operator of the boxes) lists each run file by its sha256 under an alias, a
+// box instance identifier and the window the instance was held, and gives the
+// writer name. What an ADMIT shows is that two run files were registered to two
+// box instances by the operator of the boxes; it is not a proof of two machines.
+// Reference-only; the real registry and run files stay on the private side.
 //
 // Files: claims (prufyx.io/kind-val-claims/v1, v2 or v4) is the input, one
 // claim per statement (see docs/kind-val.md for the contract); a v2 or v4
@@ -59,7 +76,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: kindval claims|snapshot|verdicts|crd|hop|evaluate|record [flags]")
+		fmt.Fprintln(stderr, "usage: kindval claims|snapshot|verdicts|crd|hop|evaluate|record|verify [flags]")
 		return 2
 	}
 	ctx := context.Background()
@@ -79,8 +96,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdEvaluate(args[1:], stdout)
 	case "record":
 		err = cmdRecord(args[1:], stdout)
+	case "verify":
+		return cmdVerify(args[1:], stdout, stderr)
 	default:
 		err = fmt.Errorf("unknown subcommand %q", args[0])
+	}
+	if errors.Is(err, errQuiet) {
+		return vfExitRefuse
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "kindval %s: %v\n", args[0], err)
