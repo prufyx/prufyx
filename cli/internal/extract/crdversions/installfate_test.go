@@ -310,6 +310,8 @@ func fateSynthTarget() Target {
 	tg := synthTarget()
 	tg.Attest = true
 	setDefinitionFate(&tg, "synthetic evidence: the definitions of this repository are files of the release that the operator applies, not created by its code")
+	// The evidence was read for the pair 1.0.0 to 1.1.0.
+	setDefinitionFatePairs(&tg, [2]string{"1.0.0", "1.1.0"})
 	return tg
 }
 

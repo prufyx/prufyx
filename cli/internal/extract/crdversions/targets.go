@@ -115,6 +115,13 @@ type Target struct {
 	// the fate tokens (deleted, kept) are a statement about such a route, and
 	// are not one for a definition that an operator registers at start.
 	DefinitionFate string
+	// DefinitionFatePairs are the pairs of releases (the first release of
+	// the earlier and of the later line) the DefinitionFate evidence was
+	// read for. A removed definition of another pair gets no rule: what one
+	// line ships does not establish what a later line ships, so a later line
+	// needs the evidence read again and its pair added here. Required beside
+	// DefinitionFate, and only beside it.
+	DefinitionFatePairs []FatePair
 
 	// voided are the Exclude entries that do not hold at the release being
 	// scanned (see guard.go); set on a copy made for one scan.
@@ -410,8 +417,77 @@ type targetJSON struct {
 	// DeclaredChannel and Channels: see Target.
 	DeclaredChannel string        `json:"declaredChannel,omitempty"`
 	Channels        []channelJSON `json:"channels,omitempty"`
-	// DefinitionFate: see Target.
-	DefinitionFate string `json:"definitionFate,omitempty"`
+	// DefinitionFate and DefinitionFatePairs: see Target.
+	DefinitionFate      string     `json:"definitionFate,omitempty"`
+	DefinitionFatePairs []FatePair `json:"definitionFatePairs,omitempty"`
+}
+
+// FatePair is one pair of releases a target's DefinitionFate evidence was
+// read for: the first release of the earlier line and that of the later one.
+type FatePair struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// fatePairVersionRE is the one spelling of a release of a pair: X.Y.Z, each
+// a number without leading zeros, as the final-tag grammar writes it.
+var fatePairVersionRE = regexp.MustCompile(`^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$`)
+
+// valid refuses a pair that is not two such releases in the upward order.
+func (p FatePair) valid() error {
+	from, to := fatePairVersionRE.FindStringSubmatch(p.From), fatePairVersionRE.FindStringSubmatch(p.To)
+	if from == nil || to == nil {
+		return fmt.Errorf("%q to %q is not two releases X.Y.Z", p.From, p.To)
+	}
+	for i := 1; i <= 3; i++ {
+		a, _ := strconv.Atoi(from[i])
+		b, _ := strconv.Atoi(to[i])
+		if a < b {
+			return nil
+		}
+		if a > b {
+			return fmt.Errorf("%s is not below %s", p.From, p.To)
+		}
+	}
+	return fmt.Errorf("%s is not below %s", p.From, p.To)
+}
+
+// fatePairs validates the pairs of a target: present beside the evidence
+// and absent without it, each two releases in the upward order.
+func (tj targetJSON) fatePairs(t *Target) error {
+	switch {
+	case tj.DefinitionFate != "" && len(tj.DefinitionFatePairs) == 0:
+		return fmt.Errorf("definitionFatePairs: the pairs the definitionFate evidence was read for, at least one")
+	case tj.DefinitionFate == "" && tj.DefinitionFatePairs != nil:
+		return fmt.Errorf("definitionFatePairs without definitionFate")
+	}
+	for _, p := range tj.DefinitionFatePairs {
+		if err := p.valid(); err != nil {
+			return fmt.Errorf("definitionFatePairs: %w", err)
+		}
+	}
+	t.DefinitionFatePairs = tj.DefinitionFatePairs
+	return nil
+}
+
+// fateReviewed reports that the DefinitionFate evidence was read for the
+// pair of releases from and to.
+func (t Target) fateReviewed(from, to string) bool {
+	for _, p := range t.DefinitionFatePairs {
+		if p.From == from && p.To == to {
+			return true
+		}
+	}
+	return false
+}
+
+// fatePairsText lists the pairs the evidence was read for.
+func (t Target) fatePairsText() string {
+	var parts []string
+	for _, p := range t.DefinitionFatePairs {
+		parts = append(parts, p.From+" to "+p.To)
+	}
+	return strings.Join(parts, ", ")
 }
 
 type literalKustomizationJSON struct {
@@ -568,6 +644,9 @@ func (tj targetJSON) target() (Target, error) {
 			return t, fmt.Errorf("definitionFate: the reviewed evidence, 80 to 2000 characters, no surrounding space")
 		}
 		t.DefinitionFate = tj.DefinitionFate
+	}
+	if err := tj.fatePairs(&t); err != nil {
+		return t, err
 	}
 	switch tj.Catalog {
 	case "":

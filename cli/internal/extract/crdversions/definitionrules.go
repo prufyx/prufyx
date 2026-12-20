@@ -53,9 +53,10 @@ import (
 //
 // The target must also have one install (no other channel, no other
 // repository), reviewed evidence (DefinitionFate, closed by default) that its
-// definitions are files of the release and not registered by its own code, and
-// release lines that rule bounds can name.
-func (x *Extractor) definitionRules(defs []DefinitionRemoval, from, to []*tagState) {
+// definitions are files of the release and not registered by its own code,
+// read for this pair (DefinitionFatePairs), and release lines that rule
+// bounds can name.
+func (x *Extractor) definitionRules(pair extract.VersionPair, defs []DefinitionRemoval, from, to []*tagState) {
 	sort.SliceStable(defs, func(i, j int) bool { return defs[i].CRD < defs[j].CRD })
 	earlier := map[string]bool{}
 	for _, st := range from {
@@ -68,7 +69,7 @@ func (x *Extractor) definitionRules(defs []DefinitionRemoval, from, to []*tagSta
 	}
 	for i := range defs {
 		defs[i].RuleMembers, defs[i].RuleWithheld = nil, ""
-		members, why := x.definitionProof(defs[i], from, to, earlier)
+		members, why := x.definitionProof(pair, defs[i], from, to, earlier)
 		if why != "" {
 			defs[i].RuleWithheld = why
 			continue
@@ -79,11 +80,13 @@ func (x *Extractor) definitionRules(defs []DefinitionRemoval, from, to []*tagSta
 
 // definitionProof returns the members of the removed definition's rules, or
 // the reason it has none.
-func (x *Extractor) definitionProof(d DefinitionRemoval, from, to []*tagState, earlier map[string]bool) ([]string, string) {
+func (x *Extractor) definitionProof(pair extract.VersionPair, d DefinitionRemoval, from, to []*tagState, earlier map[string]bool) ([]string, string) {
 	tg := x.target
 	switch {
 	case tg.DefinitionFate == "":
 		return nil, "the target has no reviewed evidence that the project ships its definitions as files of the release (and does not create them from its own code): what a route does with a removed one is not established"
+	case !tg.fateReviewed(pair.From, pair.To):
+		return nil, fmt.Sprintf("no reviewed evidence for this pair (%s to %s): the target's definitionFate evidence was read for %s", pair.From, pair.To, tg.fatePairsText())
 	case tg.Remote != nil:
 		return nil, "the target installs from another repository from some line on"
 	case len(tg.Channels) > 0 || tg.DeclaredChannel != "":

@@ -1220,7 +1220,7 @@ func (x *Extractor) Extract(ctx context.Context, r extract.PinnedReader, pair ex
 	}
 	removals, proof.ChannelRetained = dropChannelRetained(removals, scope)
 	setSuccessors(defsRemoved, fromTags, ta)
-	x.definitionRules(defsRemoved, fromTags, toTags)
+	x.definitionRules(pair, defsRemoved, fromTags, toTags)
 	for i := range laterDefs {
 		laterDefs[i].RuleWithheld = "a later release of the later line no longer defines it while the later anchor does: the pair's rules hold for the anchor pair only"
 	}
