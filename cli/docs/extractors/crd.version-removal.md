@@ -838,11 +838,17 @@ definition served at a release of the earlier line that was read completely (a
 customer on an earlier patch of the line holds the kind at a version a later
 patch dropped, and hops over the line as well); both are BLOCKED when the
 declared apply set holds a member, and neither passes for a token: a pass is
-only a complete declared apply set without any member. Their sources are
-`crd-versions-<release>`, the lines of the served version entries at each
-release of the earlier line that defines it, and `crds-<to>`, the whole first
+only a complete declared apply set without any member. A release that defines
+it but serves no version of it (every entry `served: false`) is neither a
+member nor a citation. Their sources are `crd-versions-<release>`, the lines
+of the served version entries at the cited releases of the earlier line (the
+first that serves it, every release at which the set of versions it serves
+changes, and the last), and `crds-<to>`, the whole first
 definition file in path order of the listed paths at the later anchor (the
-release was read, and no file of its listed paths defines the kind). The id
+release was read, and no file of its listed paths defines the kind). The
+description names every serving release; the citations stay within the eight
+sources a rule may cite, and a definition whose cited releases alone would
+exceed them gets no rule (below). The id
 `crd-<to>` stays what it was: the later file of the definition a rule is
 about, which a removed definition does not have.
 
@@ -872,10 +878,13 @@ attestable:
 - it serves at least one version at a release of the earlier line read
   completely.
 
-An error in building the two rules of one definition (a rule id over 128
-bytes, a next action over 256 bytes, no definition to cite at the later anchor)
-is recorded the same way: that definition gets no rule, and the pair keeps its
-other rules and stays derived.
+An error in building the two rules of one definition (no definition read at
+the last release that defines it, no definition to cite at the later anchor,
+citations over the eight sources a rule may cite, served version entries at one
+release in more than one file, the lines of a served version entry not read, a
+rule id over 128 bytes, a next action over 256 bytes) is recorded the same way:
+that definition gets no rule, and the pair keeps its other rules and stays
+derived.
 
 A line with removed definitions is attestable only when every one of them has
 its rules: no removed definition without its rules. The rules do not check
@@ -1206,7 +1215,10 @@ and Radius 0.60.0 -> 0.61.0 (recipes.radapp.io) gain their two rules and are
 attested; every other pair keeps its rules and its attestation status.
 `ruleMembers` and `ruleWithheld` are new members of `definitionsRemoved`. A
 removed definition without its rules keeps its line from being attested, with
-its reason.
+its reason. The rules cite the first release of the earlier line, every
+release at which the served versions change and the last, within the eight
+sources a rule may cite; a release that serves no version of the definition
+is skipped.
 
 ## Changes from version 2.19.0
 
