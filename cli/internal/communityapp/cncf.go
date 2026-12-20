@@ -763,7 +763,7 @@ func (r runtime) cncf(args []string) int {
 			exit: cncfcheck.ClaimExit(report), claims: report.Check.Claims, project: report.Project,
 			showPasses: *showPasses, verbose: verboseRequested(args), trust: report.TrustPolicy,
 			customResourceCaveat: true, declared: report.DeclaredFacts,
-			preamble:             []string{"input authority: " + report.Check.InputAuthority},
+			preamble: []string{"input authority: " + report.Check.InputAuthority},
 			provenance: append([]string{
 				"input digest " + report.InputFileDigest + "  knowledge pack digest " + report.KnowledgePackDigest,
 			}, reportProvenance(report)...),
