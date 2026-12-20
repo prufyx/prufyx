@@ -1,0 +1,17 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "netchecks",
+    "catalog": "community",
+    "name": "netchecks",
+    "repo": "github.com/hardbyte/netchecks",
+    "component": "pkg:github/hardbyte/netchecks",
+    "factProject": "netchecks",
+    "tagPrefixes": ["v"],
+    "minFrom": "0.5",
+    "paths": [
+      {"path": "operator/charts/netchecks/crds", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
+    ],
+    "exclude": []
+  }
+}
