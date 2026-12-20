@@ -936,3 +936,38 @@ func TestUnattributedInClearedTreeAsToday(t *testing.T) {
 		}
 	}
 }
+
+// The gap is written: the completeness reasons of a pair whose proof holds
+// findings of the class carry one line per release read, in the order the
+// proof lists the releases, counting the definitions the class recorded there
+// (a file of two definitions counts two; a definition two files carry counts
+// once). The lines refuse nothing: the pair is attested over them. A pair
+// that holds no such finding has no such line and no reason at all.
+func TestUnattributedCompletenessCountPerRelease(t *testing.T) {
+	const (
+		a = "kustomize/base/crds.yaml"
+		b = "helm/x/crds.yaml"
+		c = "helm/y/crds.yaml"
+	)
+	kite := crdIn(otherGroup, "Kite", "v1")
+	two := crdIn(otherGroup, "Dart", "v1") + "---\n" + crdIn("one.two.io", "Dart", "v1")
+	out, x := uaRunX(t, uaGroups(synthGroup), nil,
+		release{"v1.0.0", uaTree(uaListedDoc, map[string]string{a: kite})},
+		release{"v1.0.1", uaTree(uaListedDoc, map[string]string{a: kite, b: two})},
+		release{"v1.1.0", uaTree(uaListedDoc, map[string]string{a: kite, b: two, c: kite})},
+	)
+	p, proof := pairOf(t, out, "1.0.0", "1.1.0")
+	uaCarried(t, x, p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations), a)
+	want := []string{
+		"v1.0.0: 1 definition outside the listed paths is recorded, not attributed, and covered by no rule",
+		"v1.0.1: 3 definitions outside the listed paths are recorded, not attributed, and covered by no rule",
+		"v1.1.0: 3 definitions outside the listed paths are recorded, not attributed, and covered by no rule",
+	}
+	if !attestedOf(p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations)) || !slices.Equal(proof.Completeness.Reasons, want) {
+		t.Fatalf("pair %s %q, reasons %v, want %v", p.Status, p.Reason, proof.Completeness.Reasons, want)
+	}
+	_, quiet, _ := uaPair(t, uaListedDoc, uaGroups(synthGroup), nil, nil)
+	if quiet.Completeness == nil || !quiet.Completeness.Attestable || len(quiet.Completeness.Reasons) != 0 {
+		t.Fatalf("a pair that holds no such finding: %+v", quiet.Completeness)
+	}
+}

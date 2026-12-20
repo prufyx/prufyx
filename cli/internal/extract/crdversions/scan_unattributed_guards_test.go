@@ -61,6 +61,39 @@ func TestUnattributedLossRefuses(t *testing.T) {
 	})
 }
 
+// A definition that files of the open tree carried at the earlier release and
+// no file carries at the later one is a loss, and the reason names, beside the
+// first path in sorted order, how many files of that release carried it;
+// carried by one file, the reason reads as before.
+func TestUnattributedLossNamesCarrierCount(t *testing.T) {
+	const (
+		a = "helm/a/crds.yaml"
+		b = "helm/b/crds.yaml"
+	)
+	kite := crdIn(otherGroup, "Kite", "v1")
+	for _, tc := range []struct {
+		name string
+		from map[string]string
+		want string
+	}{
+		{"two files of the open tree", map[string]string{a: kite, b: kite},
+			"v1.1.0: " + a + ", outside the listed paths, no longer carries " + uaKite + ", which 2 files carried at v1.0.0, the first of them being " + a},
+		{"one file", map[string]string{a: kite},
+			"v1.1.0: " + a + ", outside the listed paths, no longer carries " + uaKite + ", which it carried at v1.0.0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, proof, out := uaPair(t, uaListedDoc, uaGroups(synthGroup), tc.from, nil)
+			for _, path := range []string{a, b} {
+				if f := findingOf(proof.From.Scan, path); f != nil && (f.Class != unattributedClass || f.Location != "") {
+					t.Fatalf("%s at %s is not a file of the class in the open tree: %+v", path, proof.From.Tag, f)
+				}
+			}
+			uaRefused(t, p, proof, out)
+			uaReasons(t, proof, tc.want)
+		})
+	}
+}
+
 // A version a file of the class serves in the earlier line and no file of
 // the later line serves is still named in the proof's unlisted removals
 // (member, release and path) and in the completeness reasons.

@@ -108,9 +108,9 @@ func TestAConflictOutsideTheListedPathsIsStillCompared(t *testing.T) {
 // outside the listed paths carried at the earlier release and another file
 // carries, at another path, at the later one is not lost: the pair is
 // attested. The same definition carried by no file at the later release is a
-// loss, named once, from the first file in sorted order that carried it; a
-// served version that no file serves there is a loss when no rule of the pair
-// removes it.
+// loss, named once, from the first file in sorted order that carried it and,
+// when several files of that release did, with their number; a served version
+// that no file serves there is a loss when no rule of the pair removes it.
 func TestUnlistedLossIsByDefinitionNotByPath(t *testing.T) {
 	const (
 		listed = "artifacts/crds.yaml"
@@ -148,10 +148,10 @@ func TestUnlistedLossIsByDefinitionNotByPath(t *testing.T) {
 			map[string]string{listed: alpha, a: beta},
 			map[string]string{listed: alpha},
 			[]string{"v1.1.0: " + a + ", outside the listed paths, no longer carries betas." + synthGroup + ", which it carried at v1.0.0"}},
-		{"carried by two files, named once from the first",
+		{"carried by two files, named once from the first, with their number",
 			map[string]string{listed: alpha, a: beta, z: beta},
 			map[string]string{listed: alpha},
-			[]string{"v1.1.0: " + a + ", outside the listed paths, no longer carries betas." + synthGroup + ", which it carried at v1.0.0"}},
+			[]string{"v1.1.0: " + a + ", outside the listed paths, no longer carries betas." + synthGroup + ", which 2 files carried at v1.0.0, the first of them being " + a}},
 		{"a served version no file serves any more",
 			map[string]string{listed: alpha, a: crd("Beta", "v1beta1", "v1")},
 			map[string]string{listed: alpha, a: beta},
@@ -161,6 +161,38 @@ func TestUnlistedLossIsByDefinitionNotByPath(t *testing.T) {
 			p, proof, att, attestations := unlistedPair(t, c.from, c.to)
 			if att.Status == extract.PairAttested || attestations != 0 || proof.Completeness == nil || !slices.Equal(proof.Completeness.Reasons, c.want) || !proof.From.Scan.Clean() || !proof.To.Scan.Clean() {
 				t.Fatalf("pair %s, attestation %+v (%d), completeness %+v, want reasons %v", p.Status, att, attestations, proof.Completeness, c.want)
+			}
+		})
+	}
+}
+
+// openCarriers reads a path as an open-tree carrier only when no finding of
+// the path states a location: the first location stated stands, whatever the
+// order of the findings, so a file under a default-excluded directory or a
+// reviewed exclusion never stands for one of the open tree. A file has one
+// finding of its own, so two findings at a path are not built through the
+// extractor's inputs here; the helper is asked directly.
+func TestOpenCarriersKeepFirstLocation(t *testing.T) {
+	const p = "examples/x/crds.yaml"
+	located := Finding{Path: p, Class: ClassExcluded, Location: "default: examples"}
+	open := Finding{Path: p, Class: ClassUnattributed}
+	for _, tc := range []struct {
+		name     string
+		findings []Finding
+		isOpen   bool
+	}{
+		{"a located finding, then one of the open tree", []Finding{located, open}, false},
+		{"one of the open tree, then a located finding", []Finding{open, located}, false},
+		{"one of the open tree alone", []Finding{open}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := &tagState{scan: &ScanRecord{Findings: tc.findings, carried: map[string][]CRD{p: {{Name: "kites." + otherGroup}}}}}
+			unattributed, every := openCarriers(st)
+			if _, ok := every[p]; ok != tc.isOpen {
+				t.Fatalf("an open-tree carrier: %v, want %v (%v)", ok, tc.isOpen, tc.findings)
+			}
+			if _, ok := unattributed[p]; ok != tc.isOpen {
+				t.Fatalf("an unattributed open-tree carrier: %v, want %v (%v)", ok, tc.isOpen, tc.findings)
 			}
 		})
 	}
