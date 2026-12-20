@@ -2,12 +2,12 @@
   "schema": "prufyx.io/coverage-readme-counts/v2",
   "report": {
     "schema": "prufyx.io/coverage-report/v1",
-    "now": "2026-12-19T09:09:16Z",
+    "now": "2026-12-20T00:33:27Z",
     "window": 6,
     "pack": {
       "revision": "cncf-2026-09-13.8",
       "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:ac94b5cd098bf0002f0932be02685bf61e3ce18f1f41b3af44cf3be3ff69d160"
+      "digest": "sha256:68a30f3e01eaefea01e459c2724220bff0ededd562e374a97f00a4b3a4ffba7c"
     },
     "lines": {
       "capturedOn": "2026-12-15",
@@ -18,23 +18,23 @@
       "entries": 9,
       "clockOn": "2026-12-15"
     },
-    "clockAttestedAt": "2026-12-19T09:09:16Z",
+    "clockAttestedAt": "2026-12-20T00:33:27Z",
     "packProjectsCovered": 73,
     "crdVersionProjects": 109,
     "crdPublishedProjects": 40,
     "fleet": {
       "projects": 258,
       "pairs": 1216,
-      "a": 71,
+      "a": 72,
       "b": 16,
       "s": 34,
-      "g": 1095,
+      "g": 1094,
       "listedChangelog": 16,
       "c1": 63,
       "c3": 18,
-      "c5": 9,
-      "vcPairs": 0.0715,
-      "vcMean": 0.069,
+      "c5": 10,
+      "vcPairs": 0.0724,
+      "vcMean": 0.0698,
       "sPairs": 0.028,
       "rulesInWindow": 149
     },
@@ -72,7 +72,7 @@
     "families": [
       {
         "family": "crd.custom_resource_versions",
-        "a": 66,
+        "a": 67,
         "b": 3
       },
       {
@@ -7556,15 +7556,18 @@
           {
             "from": "0.39",
             "to": "0.40",
-            "status": "G"
+            "status": "A",
+            "families": [
+              "crd.custom_resource_versions"
+            ]
           }
         ],
-        "a": 4,
+        "a": 5,
         "b": 0,
         "s": 0,
-        "g": 1,
-        "vc": 0.8,
-        "vcA": 0.8,
+        "g": 0,
+        "vc": 1,
+        "vcA": 1,
         "covered": true,
         "validRules": 0,
         "rulesInWindow": 0,
@@ -15835,12 +15838,11 @@
         "project": "kubean",
         "group": "fleet",
         "pairs": 5,
-        "ab": 4,
+        "ab": 5,
         "k8s": 0,
         "s": 0,
         "l": 0,
-        "g": 1,
-        "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
+        "g": 0
       },
       {
         "project": "kubearmor",
@@ -17290,11 +17292,11 @@
       "projects": 258,
       "pairs": 1216,
       "projectsWithAnswer": 51,
-      "ab": 82,
+      "ab": 83,
       "k8s": 5,
       "s": 34,
       "l": 16,
-      "g": 1079
+      "g": 1078
     },
     "community": {
       "projects": 18,
@@ -17307,5 +17309,5 @@
       "g": 44
     }
   },
-  "readmeBlockSha256": "c53ed0b4a64dee49614d2981b377cbb5ad7b890c5ea9243b0e93943af57a2592"
+  "readmeBlockSha256": "70a10067fcc20ab33d971c35e992cc917872138cf81a72b3537086d609f87271"
 }
