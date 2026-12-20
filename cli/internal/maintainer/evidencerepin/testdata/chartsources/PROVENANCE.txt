@@ -1,7 +1,11 @@
 Synthetic and copied test fixtures for chart-source renewal in evidencerepin.
 
-- chart-sources.json: verbatim copy of cli/internal/chartidentity/data/chart-sources.json
-  (six reviewed rows with their pinned revisions, line spans and validity dates).
+- chart-sources.json: copy of cli/internal/chartidentity/data/chart-sources.json as the
+  table stood at its 2026-10-11 review (six reviewed rows with their pinned revisions,
+  digests and validity dates), with the line spans of the 2026-12-19 renewal for the
+  metallb (159-163) and opentelemetry-collector (22) rows. Not a verbatim copy: the
+  revisions, digests and dates stay at the 2026-10-11 review because the unit tests pin
+  them and run against a mocked clock.
 - pinned-lines.json: non-authoritative synthetic prufyx.io/coverage-lines/v1 snapshot
   for unit tests only.
 - identical/, differs/, no_newer/: non-authoritative synthetic text files serving as
