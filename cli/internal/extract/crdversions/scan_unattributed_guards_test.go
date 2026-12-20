@@ -330,11 +330,11 @@ func TestOracleUnattributedLoss(t *testing.T) {
 	ruled := release{"v1.0.0", uaTree(crd("Alpha", "v1beta1", "v1"), files)}
 	later := release{"v1.1.0", uaTree(crd("Alpha", "v1"), files)}
 	for _, tc := range []row{
-		{"a served member no later finding serves", []release{{"v1.0.0", quiet}, {"v1.1.0", quiet}}, dropMember, nil, true},
-		{"a definition no later release carries", []release{{"v1.0.0", quiet}, {"v1.1.0", quiet}}, vanish, nil, true},
-		{"a definition of a listed group", []release{{"v1.0.0", quiet}, {"v1.1.0", quiet}}, listedGroup, nil, true},
-		{"a definition of a group related to a listed one", []release{{"v1.0.0", quiet}, {"v1.1.0", quiet}}, relatedGroup, nil, true},
-		{"a rule forbids a member of the definition", []release{ruled, later}, nil, ruledMember, true},
+		{"a served member no later finding serves", []release{{"v1.0.0", quiet}, {"v1.1.0", quiet}}, dropMember, nil, true, ""},
+		{"a definition no later release carries", []release{{"v1.0.0", quiet}, {"v1.1.0", quiet}}, vanish, nil, true, ""},
+		{"a definition of a listed group", []release{{"v1.0.0", quiet}, {"v1.1.0", quiet}}, listedGroup, nil, true, ""},
+		{"a definition of a group related to a listed one", []release{{"v1.0.0", quiet}, {"v1.1.0", quiet}}, relatedGroup, nil, true, ""},
+		{"a rule forbids a member of the definition", []release{ruled, later}, nil, ruledMember, true, ""},
 		{"a member added at a patch of the earlier line", []release{{"v1.0.0", uaTree(uaListedDoc, map[string]string{path: single})}, patch(kite), {"v1.1.0", quiet}}, nil, nil, false, ""},
 		// The releases run in time from the anchor of the earlier line: the
 		// dispute names the release the member was served at and the patch
