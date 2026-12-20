@@ -403,10 +403,12 @@ func TestRemovedDefinitionSynthetic(t *testing.T) {
 	}
 }
 
-// The members are every version the definition served at the last release
-// that defines it: a version served by an earlier release of the line only
-// is not forbidden, and a version served at the last one is.
-func TestRemovedDefinitionMembersAtLastRelease(t *testing.T) {
+// The members are every version the definition served at any release of the
+// earlier line: a version that an earlier patch of the line dropped is
+// forbidden as well. A customer on that earlier patch holds the kind at that
+// version, and a complete declared set with only that member is BLOCKED by
+// both rules, where the members of the last release alone would let it pass.
+func TestRemovedDefinitionMembersAcrossTheLine(t *testing.T) {
 	tg := fateSynthTarget()
 	first := map[string]string{"deploy/crds/a.yaml": crd("Alpha", "v1"), "deploy/crds/b.yaml": crd("Beta", "v1alpha1", "v1")}
 	last := map[string]string{"deploy/crds/a.yaml": crd("Alpha", "v1"), "deploy/crds/b.yaml": crd("Beta", "v1")}
@@ -418,10 +420,41 @@ func TestRemovedDefinitionMembersAtLastRelease(t *testing.T) {
 	if p.Status != extract.PairDerived || !proof.Lines.LineWide {
 		t.Fatalf("%s %q line wide %v", p.Status, p.Reason, proof.Lines.LineWide)
 	}
-	checkFatePair(t, rules, tg, []string{synthGroup + "/v1/Beta"})
+	checkFatePair(t, rules, tg, betaMembers())
 	for _, r := range rules {
 		if r.Rule.Range == nil {
 			t.Fatalf("a line-wide removal without a range: %s", r.Rule.ID)
+		}
+		// The description says which release serves what: a pass rests on it.
+		for _, want := range []string{"v1.0.0 serves " + synthGroup + "/v1alpha1/Beta, " + synthGroup + "/v1/Beta", "v1.0.1 serves " + synthGroup + "/v1/Beta", "at any version it served in the earlier line"} {
+			if !strings.Contains(r.Entry.Description, want) {
+				t.Fatalf("rule %s lacks %q: %q", r.Rule.ID, want, r.Entry.Description)
+			}
+		}
+	}
+	if d := definitionOf(proof, "betas."+synthGroup); d == nil || !slices.Equal(d.RuleMembers, betaMembers()) {
+		t.Fatalf("definition %+v", d)
+	}
+	// The hop from the earlier patch: a complete declared set that holds the
+	// kind only at the version the later patch dropped is BLOCKED by both
+	// rules.
+	now := derivedAt.Add(24 * time.Hour)
+	dropped := []string{synthGroup + "/v1alpha1/Beta"}
+	for _, r := range rules {
+		in := fateInput{"complete set with the version a later patch dropped", r.Rule.AppliesWhen[0].EnumValue, "complete", dropped}
+		claim, err := compiledEvaluate(r.Entry, fateInputDoc(tg, "1.0.0", "1.1.0", in), now)
+		if err != nil {
+			t.Fatalf("%s: %v", r.Rule.ID, err)
+		}
+		if claim.Status != "BLOCKED" || claim.ReasonCode != reasonCode || !slices.Equal(claim.MatchedMembers, dropped) {
+			t.Fatalf("%s: %s %s, want BLOCKED on %s: a customer on v1.0.0 holds it", r.Rule.ID, claim.Status, claim.ReasonCode, dropped[0])
+		}
+	}
+	// A complete set without any version of the kind still passes.
+	for _, r := range rules {
+		claim, err := compiledEvaluate(r.Entry, fateInputDoc(tg, "1.0.0", "1.1.0", fateInput{"complete set without the kind", r.Rule.AppliesWhen[0].EnumValue, "complete", []string{synthGroup + "/v1/Alpha"}}), now)
+		if err != nil || claim.Status != "PASS" {
+			t.Fatalf("%s: %s %s %v, want PASS", r.Rule.ID, claim.Status, claim.ReasonCode, err)
 		}
 	}
 }
