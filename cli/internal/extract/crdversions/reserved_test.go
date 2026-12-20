@@ -75,12 +75,17 @@ func TestReservedLeftOutUnderDefaultDirectory(t *testing.T) {
 
 // (1) the open tree is unchanged: nothing is left out as reserved there. The
 // definition, of a documentation name the table does not list, is recorded
-// as unattributed (scan.go): it does not block, and it is not a copy.
+// as unattributed (scan.go): it does not block, and it is not a copy. A
+// definition of a group the release lists stays extra there and blocks.
 func TestReservedOpenTreeIsNotLeftOut(t *testing.T) {
 	const path = "pkg/other/fixture.yaml"
 	scan := reservedScan(t, quietListed(), []string{synthGroup}, map[string]string{path: crdIn("hello.example.com", "Dummy", "v1")})
 	if f := findingOf(scan, path); f == nil || f.Class != ClassUnattributed || len(scan.ReservedCopies) != 0 || len(f.Reserved) != 0 || !scan.Clean() || len(scan.Copies) != 0 {
 		t.Fatalf("finding %+v, scan %+v", f, scan)
+	}
+	scan = reservedScan(t, quietListed(), []string{synthGroup}, map[string]string{path: crd("Gamma", "v1")})
+	if f := findingOf(scan, path); f == nil || f.Class != ClassExtra || !f.blocks() || len(scan.ReservedCopies) != 0 || scan.Clean() {
+		t.Fatalf("a listed group in the open tree: finding %+v", f)
 	}
 }
 
@@ -193,7 +198,8 @@ func TestReservedGroupOfTargetIsCompared(t *testing.T) {
 // (7) templated, undecodable and legacy files under a default directory are
 // not read as reserved: the unread forms stay unread and block; the v1beta1
 // form is read in full and, of a group related to none of the target's, is
-// recorded as unattributed (scan.go), which does not block.
+// recorded as unattributed (scan.go), which does not block; of a listed
+// group it stays extra and blocks.
 func TestReservedFormsAreNotLeftOut(t *testing.T) {
 	const path = "test/e2e/fixture.yaml"
 	good := crdIn("hello.example.com", "Dummy", "v1")
@@ -223,6 +229,16 @@ func TestReservedFormsAreNotLeftOut(t *testing.T) {
 		}
 		if f == nil || f.Class != ClassUnattributed || f.Reason != ReasonLegacy+"-unattributed" || len(f.Reserved) != 0 || f.blocks() || !scan.Clean() {
 			t.Fatalf("a v1beta1 definition read in full: finding %+v", f)
+		}
+	})
+	t.Run("legacy v1beta1 of a listed group", func(t *testing.T) {
+		scan := reservedScan(t, quietListed(), []string{synthGroup}, map[string]string{path: legacyCRD("Dummy", "v1beta1")})
+		f := findingOf(scan, path)
+		if len(scan.ReservedCopies) != 0 || slices.Contains(scan.Copies, path) {
+			t.Fatalf("reserved record: %+v, copies %v", scan.ReservedCopies, scan.Copies)
+		}
+		if f == nil || f.Class != ClassExtra || f.Reason != ReasonLegacy+"-extra" || !f.blocks() || scan.Clean() {
+			t.Fatalf("a v1beta1 definition of a listed group: finding %+v", f)
 		}
 	})
 }

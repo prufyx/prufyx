@@ -672,7 +672,7 @@ func TestExtraStaysUnderVoidCopiesPrePatchDefinesNone(t *testing.T) {
 // to a file that holds a definition beside the ones read from it. Such a
 // file keeps the class it has today and keeps the pair from being attested.
 func TestUnattributedNeverFromStringsOrTemplates(t *testing.T) {
-	const hidden = ", holds a CustomResourceDefinition in a string or a nested mapping beside the definitions read from it: its loss could not be seen"
+	const hidden = " holds a CustomResourceDefinition in a string or a nested mapping beside the definitions read from it: its loss could not be seen"
 
 	t.Run("held in a string", func(t *testing.T) {
 		const path = "kustomize/base/install.yaml"
@@ -760,6 +760,56 @@ func TestUnattributedNeverFromGzipSource(t *testing.T) {
 	files := map[string]string{path: goCRDs(gzipLiteral(t, crdIn(otherGroup, "Kite", "v1")))}
 	p, proof, out := uaPair(t, uaListedDoc, uaGroups(synthGroup), files, files)
 	uaStaysExtra(t, p, proof, out, path, ReasonGzip+"-extra")
+}
+
+// The v1beta1 form is admitted only when the file states every version with
+// its served flag and its storage version: a spec.versions list whose every
+// entry carries both. The spec.version-only form, which the reader takes as
+// served and stored, stays extra as today; a spec.version that names a
+// version other than the first entry of spec.versions, and an entry without
+// its served and storage lines, are unread today and stay so. None of the
+// three becomes unattributed.
+func TestUnattributedLegacyShapesStayExtra(t *testing.T) {
+	const path = "kustomize/base/crds.yaml"
+	body := func(versions string) string {
+		return "apiVersion: apiextensions.k8s.io/v1beta1\nkind: CustomResourceDefinition\nmetadata:\n  name: " + uaKite + "\nspec:\n  group: " + otherGroup + "\n  names:\n    kind: Kite\n    plural: kites\n  scope: Namespaced\n" + versions
+	}
+	const (
+		single = "  version: v1beta1\n"
+		list   = "  versions:\n  - name: v1beta1\n    served: true\n    storage: true\n"
+	)
+
+	t.Run("spec.version alone", func(t *testing.T) {
+		files := map[string]string{path: body(single)}
+		p, proof, out := uaPair(t, uaListedDoc, uaGroups(synthGroup), files, files)
+		f := uaStaysExtra(t, p, proof, out, path, ReasonLegacy+"-extra")
+		if !strings.Contains(f.Detail, "states spec.version alone") {
+			t.Fatalf("the detail does not name the term: %+v", f)
+		}
+	})
+	t.Run("spec.version and spec.versions, both stated", func(t *testing.T) {
+		files := map[string]string{path: body(single + list)}
+		p, proof, out, x := uaPairX(t, uaListedDoc, uaGroups(synthGroup), files, files)
+		uaAdmitted(t, uaFinding(t, proof.To.Scan, path), ReasonLegacy+"-unattributed", "",
+			[]string{uaKite}, []string{otherGroup + "/v1beta1/Kite"}, []string{synthGroup})
+		uaCarried(t, x, p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations), path)
+	})
+	for name, versions := range map[string]string{
+		"spec.version names a version outside spec.versions": "  version: v2\n" + list,
+		"an entry without served and storage lines":          single + "  versions:\n  - name: v1beta1\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := map[string]string{path: body(versions)}
+			p, proof, out := uaPair(t, uaListedDoc, uaGroups(synthGroup), files, files)
+			// The reader refuses the definition: the file is not a copy and
+			// not admitted, and it keeps the pair from being attested.
+			f := uaFinding(t, proof.To.Scan, path)
+			if f.Class == unattributedClass || f.Class == ClassCopy || !f.blocks() {
+				t.Fatalf("an incomplete v1beta1 definition: %+v", f)
+			}
+			uaRefused(t, p, proof, out)
+		})
+	}
 }
 
 // A file is admitted only when every definition left in it passes the terms.

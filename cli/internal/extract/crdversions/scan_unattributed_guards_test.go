@@ -311,27 +311,44 @@ func TestOracleUnattributedLoss(t *testing.T) {
 	}
 	type row struct {
 		name       string
-		from, to   release
+		releases   []release
 		edit       func(t *testing.T, p *PairProof)
 		candidates func(raw []byte) []byte
+		// disputed is false for a run that is attested and that the oracle
+		// must not dispute, whatever the hand makes of it.
+		disputed bool
 	}
+	// patch is a later patch release of the earlier line (a line lists its
+	// releases lowest patch first, the anchor being the first).
+	patch := func(kite string) release {
+		return release{"v1.0.1", uaTree(uaListedDoc, map[string]string{path: kite})}
+	}
+	single := crdIn(otherGroup, "Kite", "v1")
 	ruled := release{"v1.0.0", uaTree(crd("Alpha", "v1beta1", "v1"), files)}
 	later := release{"v1.1.0", uaTree(crd("Alpha", "v1"), files)}
 	for _, tc := range []row{
-		{"a served member no later finding serves", release{"v1.0.0", quiet}, release{"v1.1.0", quiet}, dropMember, nil},
-		{"a definition no later release carries", release{"v1.0.0", quiet}, release{"v1.1.0", quiet}, vanish, nil},
-		{"a definition of a listed group", release{"v1.0.0", quiet}, release{"v1.1.0", quiet}, listedGroup, nil},
-		{"a definition of a group related to a listed one", release{"v1.0.0", quiet}, release{"v1.1.0", quiet}, relatedGroup, nil},
-		{"a rule forbids a member of the definition", ruled, later, nil, ruledMember},
+		{"a served member no later finding serves", []release{{"v1.0.0", quiet}, {"v1.1.0", quiet}}, dropMember, nil, true},
+		{"a definition no later release carries", []release{{"v1.0.0", quiet}, {"v1.1.0", quiet}}, vanish, nil, true},
+		{"a definition of a listed group", []release{{"v1.0.0", quiet}, {"v1.1.0", quiet}}, listedGroup, nil, true},
+		{"a definition of a group related to a listed one", []release{{"v1.0.0", quiet}, {"v1.1.0", quiet}}, relatedGroup, nil, true},
+		{"a rule forbids a member of the definition", []release{ruled, later}, nil, ruledMember, true},
+		{"a member added at a patch of the earlier line", []release{{"v1.0.0", uaTree(uaListedDoc, map[string]string{path: single})}, patch(kite), {"v1.1.0", quiet}}, nil, nil, false},
+		{"a member dropped at a patch of the earlier line", []release{{"v1.0.0", quiet}, patch(single), {"v1.1.0", uaTree(uaListedDoc, map[string]string{path: single})}}, nil, nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			out := uaRun(t, uaGroups(synthGroup), nil, tc.from, tc.to)
+			out := uaRun(t, uaGroups(synthGroup), nil, tc.releases...)
 			before, after := uaOracle(t, out, tc.edit, tc.candidates)
 			if len(before) != 0 {
 				t.Fatalf("the oracle disputes the run as written: %v", before)
 			}
-			if len(after) == 0 {
-				t.Fatal("the oracle accepts a proof that claims an attestation it cannot rest on")
+			if !tc.disputed {
+				if len(after) != 0 {
+					t.Fatalf("the oracle disputes an attested run over a member a later release added: %v", after)
+				}
+				return
+			}
+			if !strings.Contains(strings.Join(after, "\n"), "UNATTRIBUTED") {
+				t.Fatalf("the oracle does not report the unattributed definition of a proof that claims an attestation it cannot rest on: %v", after)
 			}
 		})
 	}
@@ -418,10 +435,12 @@ func TestUnattributedOpenTreeDropNotMaskedByFixture(t *testing.T) {
 			clean := proof.From.Scan.Clean() && proof.To.Scan.Clean()
 			reasons := strings.Join(proof.Completeness.Reasons, "\n")
 			named := strings.Contains(reasons, lost) && (strings.Contains(reasons, before) || strings.Contains(reasons, after))
-			// The reasons always name the open-tree drop; whether the scans
-			// are clean besides depends on the classes of the later release.
-			if !named {
-				t.Fatalf("scans clean %v, the reasons do not name the open-tree drop: %v", clean, proof.Completeness.Reasons)
+			// The reasons always name the open-tree drop. Whether the scans
+			// are clean besides depends on the classes of the later release:
+			// under a reviewed exclusion the stale file is excluded, so there
+			// the by-location term alone refuses the pair over clean scans.
+			if !named || (tc.exclude != nil && !clean) {
+				t.Fatalf("scans clean %v, the reasons name the open-tree drop %v: %v", clean, named, proof.Completeness.Reasons)
 			}
 		})
 	}
@@ -559,9 +578,11 @@ func uaSourceFiles(t *testing.T) map[string]string {
 	return out
 }
 
-// The rule is code over the tree, the inventory and the table: the source of
-// the package names no project, repository, group or path of the targets
-// whose trees motivated it. The tests and the fixtures may.
+// The rule is code over the tree, the inventory and the table: the Go
+// source of the package (every non-test file) names no project, repository,
+// group or path of the targets whose trees motivated it. The tests and the
+// fixtures may, and so may the licence attribution of the fixture sources
+// (THIRD-PARTY.md and the LICENSES files), which names them by obligation.
 func TestUnattributedSourceNamesNoTargetLiteral(t *testing.T) {
 	plain := []string{
 		"kanister", "kanisterio", "fdb-operator", "foundationdbcluster", "apps.foundationdb.org",

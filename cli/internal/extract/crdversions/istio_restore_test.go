@@ -197,6 +197,13 @@ func TestIstioPilotTestdataReservedGroups(t *testing.T) {
 		if !proof.Completeness.Attestable || !proof.To.Scan.Clean() || f == nil || f.Class != ClassUnattributed || f.Reason != "v1-unattributed" || f.Location != "default: tests" || !slices.Equal(f.CRDs, []string{"clusterspiffeids.spire.spiffe.io"}) {
 			t.Fatalf("a definition of a group related to none of Istio's in %s: %+v, finding %+v", istioPilotDir, proof.Completeness, f)
 		}
+		// A group related to one Istio lists (its last two labels) keeps
+		// the file extra there, and the pair is not attestable.
+		with[istioPilotDir+"istio-crd.yaml"] = crdDoc("deep.networking.istio.io", "Fake", "fakes", "v1 true true")
+		proof = istioPair(t, tg, from, with)
+		if proof.Completeness.Attestable || !hasReason(proof.Completeness, "1.31.0: the full-tree scan found extra (default: tests) files") {
+			t.Fatalf("a definition of a group related to a listed one in %s must block attestation: %+v", istioPilotDir, proof.Completeness)
+		}
 	}
 
 	// An agreeing copy of a definition Istio owns (networking.istio.io) in
