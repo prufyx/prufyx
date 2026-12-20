@@ -38,10 +38,11 @@ func TestRemovedDefinitionSources(t *testing.T) {
 		t.Fatalf("%d rules", len(rules))
 	}
 	// crd("Beta", "v1alpha1", "v1"): the two entries are lines 12 to 23 of
-	// the 23-line file; crd("Alpha", "v1") has 17 lines.
+	// the 23-line file; crd("Alpha", "v1") has 17 lines. A release is slugged
+	// in an id as in every rule id: 1.0.0 is written 1-0-0.
 	for _, r := range rules {
 		src := sourcesOf(t, r.Entry)
-		from, to := src["crd-versions-1.0.0"], src["crds-1.1.0"]
+		from, to := src["crd-versions-1-0-0"], src["crds-1-1-0"]
 		if from.ID == "" || !strings.HasSuffix(from.URL, "/deploy/crds/b.yaml") || from.StartLine != 12 || from.EndLine != 23 {
 			t.Fatalf("rule %s: the source of the earlier release is %+v, want the served version entries (lines 12-23) of b.yaml", r.Rule.ID, from)
 		}
@@ -52,7 +53,7 @@ func TestRemovedDefinitionSources(t *testing.T) {
 			t.Fatalf("rule %s: sources %v", r.Rule.ID, src)
 		}
 	}
-	if old, reused := sourcesOf(t, rules[0].Entry)["crd-1.1.0"]; reused {
+	if old, reused := sourcesOf(t, rules[0].Entry)["crd-1-1-0"]; reused {
 		t.Fatalf("the id of a definition's own later file is reused for another definition's file: %+v", old)
 	}
 	// The two releases of the earlier line that define it are both cited.
@@ -60,7 +61,7 @@ func TestRemovedDefinitionSources(t *testing.T) {
 	out = runSynth(t, tg, s)
 	for _, r := range fateRules(t, out) {
 		src := sourcesOf(t, r.Entry)
-		a, b := src["crd-versions-1.0.0"], src["crd-versions-1.0.1"]
+		a, b := src["crd-versions-1-0-0"], src["crd-versions-1-0-1"]
 		if a.ID == "" || b.ID == "" || a.StartLine != 12 || a.EndLine != 23 || b.StartLine != 12 || b.EndLine != 17 {
 			t.Fatalf("rule %s: sources of the earlier line %+v %+v", r.Rule.ID, a, b)
 		}
@@ -102,14 +103,14 @@ func TestRemovedDefinitionSourcesRealTags(t *testing.T) {
 	}
 	for _, r := range rules {
 		src := sourcesOf(t, r.Entry)
-		from, to := src["crd-versions-1.6.0"], src["crds-1.7.0"]
+		from, to := src["crd-versions-1-6-0"], src["crds-1-7-0"]
 		if from.ID == "" || from.StartLine != served.StartLine || from.EndLine != served.EndLine {
 			t.Fatalf("rule %s: source %+v, want lines %d-%d", r.Rule.ID, from, served.StartLine, served.EndLine)
 		}
 		if to.ID == "" || !strings.HasSuffix(to.URL, "/"+first) || to.StartLine != 1 || to.EndLine != lines {
 			t.Fatalf("rule %s: source %+v, want the whole %s (%d lines)", r.Rule.ID, to, first, lines)
 		}
-		if old := src["crd-1.7.0"]; old.ID != "" {
+		if old := src["crd-1-7-0"]; old.ID != "" {
 			t.Fatalf("rule %s reuses %s for %s", r.Rule.ID, old.ID, old.URL)
 		}
 	}
