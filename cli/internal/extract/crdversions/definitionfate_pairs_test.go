@@ -103,10 +103,13 @@ func TestDefinitionFatePairsAreValidatedStrictly(t *testing.T) {
 	}
 }
 
+// fatePair is a from-to pair of releases as the tests write it.
+type fatePair = [2]string
+
 // The three targets that carry the evidence carry the pair it was read for,
 // and no other target carries a pair.
 func TestDefinitionFatePairsOfTheTargets(t *testing.T) {
-	want := map[string[][2]string{
+	want := map[string][]fatePair{
 		"openyurt": {{"1.6.0", "1.7.0"}},
 		"radius":   {{"0.60.0", "0.61.0"}},
 		"kubevela": {{"1.8.0", "1.9.0"}},
