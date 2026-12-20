@@ -83,14 +83,17 @@ func argoFixtureWith(t *testing.T, files map[string]string) string {
 // attests lines and, among them, the attested pairs that hold an unattributed
 // finding, by where the finding lies. The counts before them keep their bytes:
 // no rule and no vector comes from such a finding. A pair that is not attested
-// is not counted. An extractor that attests nothing keeps its line. Written
-// before the change: the rows with an attestation term are red by assertion
-// until it lands.
+// is not counted, nor is a finding under a tree the proof clears (it is
+// excluded there, as before this change). An extractor that attests nothing
+// keeps its line. The run uses derived trees, as the pipeline does: a test or
+// example tree is cleared, a tree under another default-named directory is
+// refused and keeps its findings.
 func TestRunResultLineReportsAttestations(t *testing.T) {
-	const open, under = "kustomize/base/crds.yaml", "examples/kite/crds.yaml"
+	const open, under, cleared = "kustomize/base/crds.yaml", "vendor/kite/crds.yaml", "examples/kite/crds.yaml"
 	argoFixture, _ := ownedArgoFixture(t)
 	kite := argoFixtureWith(t, map[string]string{open: kiteCRD})
 	kiteUnder := argoFixtureWith(t, map[string]string{under: kiteCRD})
+	kiteCleared := argoFixtureWith(t, map[string]string{cleared: kiteCRD})
 	blocked := argoFixtureWith(t, map[string]string{open: kiteCRD, "kustomize/base/extra.yaml": fooCRD})
 	const argo = "2 pairs (2 derived, 0 withheld), 2 rules, 6 vectors"
 	for _, tc := range []struct{ name, id, fx, want string }{
@@ -99,6 +102,7 @@ func TestRunResultLineReportsAttestations(t *testing.T) {
 			argo + ", 2 attestations (2 attested pairs hold an unattributed finding in the open tree, 0 under a default-excluded directory) -> "},
 		{"attested pairs with a finding under a default-excluded directory", "crd.version-removal.argo-cd", kiteUnder,
 			argo + ", 2 attestations (0 attested pairs hold an unattributed finding in the open tree, 2 under a default-excluded directory) -> "},
+		{"a finding under a tree the proof clears is excluded and not counted", "crd.version-removal.argo-cd", kiteCleared, argo + ", 2 attestations -> "},
 		{"a pair that is not attested is not counted", "crd.version-removal.argo-cd", blocked, argo + ", 0 attestations -> "},
 		{"an attesting extractor with no attested pair", "crd.version-removal.strimzi", "../crdversions/testdata/strimzi",
 			"1 pairs (1 derived, 0 withheld), 10 rules, 30 vectors, 0 attestations -> "},
@@ -112,14 +116,15 @@ func TestRunResultLineReportsAttestations(t *testing.T) {
 			if code != 0 || !strings.Contains(line, tc.want) {
 				t.Fatalf("%s: %d %q %s", tc.id, code, line, errs)
 			}
-			// A line without a counted pair names the class and, for an
-			// extractor that attests nothing, attestations not at all.
+			// A line without a counted pair names the class not at all and,
+			// for an extractor that attests nothing, attestations not at all.
 			switch tc.name {
 			case "an extractor that attests nothing":
 				if strings.Contains(line, "attestation") {
 					t.Fatalf("the line of an extractor that attests nothing names attestations: %q", line)
 				}
-			case "a pair that is not attested is not counted", "an attesting extractor with no attested pair", "attested pairs without such a finding":
+			case "attested pairs with a finding in the open tree", "attested pairs with a finding under a default-excluded directory":
+			default:
 				if strings.Contains(line, "unattributed") {
 					t.Fatalf("the line counts a pair it must not: %q", line)
 				}
