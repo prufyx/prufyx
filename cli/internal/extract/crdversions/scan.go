@@ -381,8 +381,6 @@ func reasoned(fd Finding, form string, crds []CRD, at attribution) Finding {
 		fd.Reason = form + "-conflict"
 	case ClassExtra:
 		fd.Reason = form + "-extra"
-	case ClassUnattributed:
-		fd.Reason = form + "-unattributed"
 	}
 	return fd
 }
@@ -624,9 +622,12 @@ type blobInfo struct {
 	include *specIncludeShape
 	// legacy are the definitions of bytes that hold
 	// apiextensions.k8s.io/v1beta1 definitions, all strictly read (nil
-	// otherwise); legacyProblem is why such bytes could not be read.
+	// otherwise); legacyProblem is why such bytes could not be read;
+	// legacyImplied is set when one of them states its version by
+	// spec.version alone, which the reader takes as served and stored.
 	legacy        []CRD
 	legacyProblem string
+	legacyImplied bool
 	// fragment is the bytes read as kubebuilder patch fragments (nil when
 	// they are not strictly decodable or were decoded as definitions).
 	fragment *fragmentRead
@@ -1317,6 +1318,7 @@ func summarizeUnread(data []byte, info *blobInfo) {
 	case crds != nil:
 		info.legacy = crds
 		info.legacyNested = holdsMore(data, len(crds))
+		info.legacyImplied = legacyVersionImplied(data)
 		return
 	}
 	if len(data) > MaxFileBytes || bytes.Contains(data, []byte(templateMarker)) {
@@ -1330,6 +1332,32 @@ func summarizeUnread(data []byte, info *blobInfo) {
 		}
 		info.quoted = strs.quoted
 	}
+}
+
+// legacyVersionImplied reports whether a v1beta1 definition of the bytes
+// states its version by spec.version alone: the reader then takes that
+// version as served and stored, which the file does not say. Bytes that do
+// not decode count as implied.
+func legacyVersionImplied(data []byte) bool {
+	_, values, err := decodeStrict(data)
+	if err != nil {
+		return true
+	}
+	for _, v := range values {
+		obj, ok := v.(map[string]any)
+		if !ok {
+			continue
+		}
+		if av, _ := obj["apiVersion"].(string); av != crdAPIVersionV1beta1 {
+			continue
+		}
+		if k, _ := obj["kind"].(string); k == crdKind {
+			if _, has := mapping(obj, "spec")["versions"]; !has {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // holdsMore reports bytes that may hold a definition beside the defs read
@@ -2794,8 +2822,16 @@ func (x *Extractor) classifyFile(r extract.PinnedReader, repo extract.RepoRef, c
 		// place of the file is known and never in the cached summary of its
 		// bytes (the same bytes may lie at many paths), and its outcome is
 		// applied by the scan after the tree proof (attributeUnattributed).
+		// A v1beta1 file is plain only when every version of it is stated:
+		// one that gives spec.version alone is read with a served and a
+		// storage flag the file does not have.
 		plain := f.kind == kindData && !fromTemplate && !viaInclude && !isKust && !isChart && !fd.nested && !info.heldInString()
-		fd.asked, fd.refusal = true, unattributedTerm(fd, inv, x.attribution(), f.at, plain)
+		fd.asked = true
+		if info.legacy != nil && info.legacyImplied {
+			fd.refusal = "its apiextensions.k8s.io/v1beta1 definition states spec.version alone, which the reader takes as served and stored; the file does not say"
+		} else {
+			fd.refusal = unattributedTerm(fd, inv, x.attribution(), f.at, plain)
+		}
 	}
 	form := ReasonV1
 	switch {
@@ -2892,15 +2928,17 @@ func tableGroups(ix customresources.Index, project string) []string {
 // may be recorded as unattributed, else the term that refuses the file. Any
 // doubt refuses: the file stays extra and blocks. It is a function of the
 // pinned tree, the target, the inventory of the release and the reviewed
-// table only. The file must be plain (classifyFile); hold no definition the
-// table gives to another project and none left out as reserved (mixed
-// evidence); lie in the open tree or under a default-excluded directory that
-// is not void; and the inventory must be complete and define a group, and
-// the table list a group for the target. Every definition left in it must
-// have a group in the closed text form, related to none of the groups the
-// release defines or the table lists for the target (any kind); a group no
-// row lists under the target or under two projects; a kind no definition of
-// the release has; and the name <plural>.<group> of its own spec.
+// table only. The file must be plain (classifyFile; a v1beta1 definition
+// with every version stated, which classifyFile judges before asking); hold
+// no definition the table gives to another project and none left out as
+// reserved (mixed evidence); lie in the open tree or under a
+// default-excluded directory that is not void; and the inventory must be
+// complete and define a group, and the table list a group for the target.
+// Every definition left in it must have a group in the closed text form,
+// related to none of the groups the release defines or the table lists for
+// the target (any kind); a group no row lists under the target or under two
+// projects; a kind no definition of the release has; and the name
+// <plural>.<group> of its own spec.
 func unattributedTerm(fd Finding, inv *Inventory, at attribution, p place, plain bool) string {
 	switch {
 	case !plain:

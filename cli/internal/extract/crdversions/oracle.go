@@ -329,9 +329,11 @@ func unattributedDiffs(p extract.PairRecord, proof PairProof, forbidden map[stri
 	}
 	var seq []release
 	for _, line := range []LineRecord{proof.Lines.From, proof.Lines.To} {
-		// The anchor is the first tag of a line; the releases read run from
-		// the oldest of the earlier line to the anchor of the later line.
-		for i := len(line.Tags) - 1; i >= 0; i-- {
+		// A line lists its releases lowest patch first, its anchor (the
+		// pair's tag) being the first: the releases read run in time from
+		// the anchor of the earlier line over its later patches, then from
+		// the anchor of the later line over its later patches.
+		for i := range line.Tags {
 			lt := &line.Tags[i]
 			r := release{tag: lt.Tag}
 			for _, m := range append(append([]string{}, lt.Added...), lt.Dropped...) {
