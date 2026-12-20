@@ -27,11 +27,11 @@ func TestRemovedDefinitionRefusals(t *testing.T) {
 		withheld string
 	}{
 		{
-			"the target installs from another repository", func(tg *Target) { tg.Remote = &Remote{FromLine: [2]int{9, 0}} }, betaPair(betaFrom(), onlyAlpha), nil,
+			"the target installs from another repository", func(_ *testing.T, tg *Target) { tg.Remote = &Remote{FromLine: [2]int{9, 0}} }, betaPair(betaFrom(), onlyAlpha), nil,
 			"the target installs from another repository from some line on",
 		},
 		{
-			"the project ships a second install channel", func(tg *Target) { tg.DeclaredChannel = "standard" }, betaPair(betaFrom(), onlyAlpha), nil,
+			"the project ships a second install channel", func(_ *testing.T, tg *Target) { tg.DeclaredChannel = "standard" }, betaPair(betaFrom(), onlyAlpha), nil,
 			"the project ships more than one install channel",
 		},
 		{
