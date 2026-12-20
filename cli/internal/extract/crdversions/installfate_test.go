@@ -564,7 +564,7 @@ func TestRemovedDefinitionCandidateErrorIsWithheld(t *testing.T) {
 				"deploy/crds/b.yaml": crd("Beta", "v1"),
 				"deploy/crds/c.yaml": crd(tc.kind, "v1"),
 			}
-			to := map[string]string{"deploy/crds/a.yaml": crd("Alpha", "v1"), "deploy/crds/b.yaml": crd("Beta", "v1")}
+			to := map[string]string{"deploy/crds/a.yaml": crd("Alpha", "v1")}
 			out := runSynth(t, tg, betaPair(from, to))
 			p, proof := pairOf(t, out, "1.0.0", "1.1.0")
 			if p.Status != extract.PairDerived {
