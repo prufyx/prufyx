@@ -81,22 +81,27 @@ func TestSyntheticDeclaredFactThroughTheHumanRoute(t *testing.T) {
 	const line = "    declared fact " + fateRouteFact + " (proposed): state "
 
 	// BLOCKED: the fate is declared deleted and the complete set holds the
-	// member. Under each claim of a rule that reads the fate: the line.
+	// member. Under each claim of a rule that reads the fate, between the
+	// forbidden members and the sources: the line.
 	blockedIn := fateRouteInput(t, setWith, declared("deleted"))
 	code, stdout, stderr := runCNCFCLI(t, "check", "cncf", "--project", "openyurt", "--input", blockedIn, "--now", supersedeids.ClockString())
 	if code != ExitBlocked || stderr != "" {
 		t.Fatalf("code=%d stderr=%s stdout:\n%s", code, stderr, stdout)
 	}
+	const source = "    source: "
 	for _, want := range []string{
-		"  " + deletedTitle + "\n    forbidden members present: " + fateRouteMember + "\n" + line + "declared, enumValue deleted\n    fix: migrate or remove the YurtAppOverrider objects before upgrading to 1.7.0\n",
-		"  " + keptTitle + "\n" + line + "declared, enumValue kept\n    to decide: ",
+		"  " + deletedTitle + "\n    forbidden members present: " + fateRouteMember + "\n" + line + "declared, enumValue deleted\n" + source,
+		"  " + keptTitle + "\n" + line + "declared, enumValue kept\n" + source,
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Fatalf("the human report does not state the declared fact under the claim, want %q:\n%s", want, stdout)
 		}
 	}
+	if !strings.Contains(stdout, "    fix: migrate or remove the YurtAppOverrider objects before upgrading to 1.7.0\n") || !strings.Contains(stdout, "    to decide: this rule does not apply: the declared `"+fateRouteFact+"` does not match") {
+		t.Fatalf("the claims lost their actions:\n%s", stdout)
+	}
 	// A claim whose rule reads no declared fact prints no such line.
-	if plain := "  " + plainTitle + "\n    forbidden members present: " + fateRouteMember + "\n    fix: remove the objects of the kind before the upgrade\n"; !strings.Contains(stdout, plain) {
+	if plain := "  " + plainTitle + "\n    forbidden members present: " + fateRouteMember + "\n" + source; !strings.Contains(stdout, plain) {
 		t.Fatalf("the claim of the rule that reads no declared fact:\n%s", stdout)
 	}
 	if n := strings.Count(stdout, "declared fact "); n != 2 {
