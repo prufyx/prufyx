@@ -144,12 +144,12 @@ func TestUnattributedAdoptedIntoListedPathsRefuses(t *testing.T) {
 func TestUnattributedNeverCopied(t *testing.T) {
 	const path = "kustomize/base/crds.yaml"
 	files := map[string]string{path: crdIn(otherGroup, "Kite", "v1")}
-	p, proof, _ := uaPair(t, uaListedDoc, uaGroups(synthGroup), files, files)
+	p, proof, _, x := uaPairX(t, uaListedDoc, uaGroups(synthGroup), files, files)
 	if p.Status != extract.PairDerived {
 		t.Fatalf("pair %s %q", p.Status, p.Reason)
 	}
 	for _, inv := range []*Inventory{proof.From, proof.To} {
-		sc := inv.Scan
+		sc := uaScan(t, x, inv.Tag)
 		crds := sc.carried[path]
 		if len(crds) != 1 || crds[0].Name != uaKite || crds[0].Group != otherGroup || crds[0].Kind != "Kite" {
 			t.Fatalf("%s carries %v at %s, want the definition", path, crds, inv.Tag)
@@ -177,9 +177,9 @@ func TestUnattributedInRefusedTreeIsCarried(t *testing.T) {
 	kust := "resources:\n- ../" + kept + "\n"
 	from, to := both(map[string]string{kept: crdIn(otherGroup, "Dart", "v1"), "deploy/kustomization.yaml": kust})
 	from[lost] = crdIn(otherGroup, "Kite", "v1")
-	p, proof, out := treeRun{tg: treeTarget(true), derive: true}.run(t, from, to)
-	if crds := proof.From.Scan.carried[lost]; len(crds) != 1 || crds[0].Name != uaKite {
-		t.Fatalf("%s is not carried at %s: %v", lost, proof.From.Tag, proof.From.Scan.carried)
+	p, proof, out, x := treeRun{tg: treeTarget(true), derive: true}.runExtractor(t, from, to)
+	if crds := uaScan(t, x, proof.From.Tag).carried[lost]; len(crds) != 1 || crds[0].Name != uaKite {
+		t.Fatalf("%s is not carried at %s: %v", lost, proof.From.Tag, uaScan(t, x, proof.From.Tag).carried)
 	}
 	uaRefused(t, p, proof, out)
 	uaReasons(t, proof, "v1.1.0: "+lost+", outside the listed paths, no longer carries "+uaKite+", which it carried at v1.0.0")
@@ -432,9 +432,9 @@ func TestUnattributedLeavesNeighbouringOutcomesUnchanged(t *testing.T) {
 	t.Run("a reviewed exclusion still excludes", func(t *testing.T) {
 		const path = "reviewed/other.yaml"
 		files := map[string]string{path: kite}
-		p, proof, out := uaPair(t, uaListedDoc, uaGroups(synthGroup), files, files, Exclusion{Path: "reviewed/", Reason: "fixtures", Evidence: "read"})
+		p, proof, out, x := uaPairX(t, uaListedDoc, uaGroups(synthGroup), files, files, Exclusion{Path: "reviewed/", Reason: "fixtures", Evidence: "read"})
 		f := uaFinding(t, proof.To.Scan, path)
-		if f.Class != ClassExcluded || f.Location != "reviewed/" || f.blocks() || len(proof.To.Scan.carried[path]) == 0 {
+		if f.Class != ClassExcluded || f.Location != "reviewed/" || f.blocks() || len(uaScan(t, x, proof.To.Tag).carried[path]) == 0 {
 			t.Fatalf("a definition under a reviewed exclusion: %+v", f)
 		}
 		if !attestedOf(p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations)) {

@@ -53,6 +53,14 @@ type treeRun struct {
 
 func (tr treeRun) run(t *testing.T, from, to map[string]string) (extract.PairRecord, PairProof, *extract.Output) {
 	t.Helper()
+	p, proof, out, _ := tr.runExtractor(t, from, to)
+	return p, proof, out
+}
+
+// runExtractor is run and the extractor, whose cached scan records a test
+// reads for what the scan holds only in memory (the carried and copied maps).
+func (tr treeRun) runExtractor(t *testing.T, from, to map[string]string) (extract.PairRecord, PairProof, *extract.Output, *Extractor) {
+	t.Helper()
 	s := newSynth(release{"v1.0.0", from}, release{"v1.1.0", to})
 	var src extract.PinnedReader = s
 	if len(tr.links) > 0 {
@@ -67,7 +75,7 @@ func (tr treeRun) run(t *testing.T, from, to map[string]string) (extract.PairRec
 	out, err := extract.Run(context.Background(), x, ReleaseTags(x, s), src, extract.Options{Repo: repo, DerivedAt: derivedAt})
 	must(t, err)
 	p, proof := pairOf(t, out, "1.0.0", "1.1.0")
-	return p, proof, out
+	return p, proof, out, x
 }
 
 // both builds the two releases' trees from one extra set.

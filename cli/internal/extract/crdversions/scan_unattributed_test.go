@@ -3,6 +3,7 @@
 package crdversions
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -82,6 +83,15 @@ func uaTree(listed string, files map[string]string) map[string]string {
 // alone, with groups. Every release holds uaListed.
 func uaRun(t *testing.T, groups []customresources.Group, exclude []Exclusion, releases ...release) *extract.Output {
 	t.Helper()
+	out, _ := uaRunX(t, groups, exclude, releases...)
+	return out
+}
+
+// uaRunX is uaRun and the extractor, whose cached scan records are what a
+// test reads of the scan's unexported maps (carried, copied, nested): the
+// written proof holds none of them.
+func uaRunX(t *testing.T, groups []customresources.Group, exclude []Exclusion, releases ...release) (*extract.Output, *Extractor) {
+	t.Helper()
 	tg := attestingTarget(exclude...)
 	tg.Paths, tg.MinFrom = []PathSpec{{Path: uaListed}}, [2]int{0, 0}
 	for _, r := range releases {
@@ -89,7 +99,26 @@ func uaRun(t *testing.T, groups []customresources.Group, exclude []Exclusion, re
 			t.Fatalf("release %s does not hold the listed path %s", r.tag, uaListed)
 		}
 	}
-	return ownershipRun(t, tg, newSynth(releases...), customresources.NewIndex([]customresources.Project{{Slug: tg.Project, Groups: groups}}))
+	s := newSynth(releases...)
+	repo, err := extract.ParseRepo(tg.Repo)
+	must(t, err)
+	x := New(tg).WithIndex(customresources.NewIndex([]customresources.Project{{Slug: tg.Project, Groups: groups}}))
+	out, err := extract.Run(context.Background(), x, ReleaseTags(x, s), s, extract.Options{Repo: repo, DerivedAt: derivedAt})
+	must(t, err)
+	return out, x
+}
+
+// uaScan is the scan record the extractor cached for the release's tag, as
+// the scan holds it in memory.
+func uaScan(t *testing.T, x *Extractor, tag string) *ScanRecord {
+	t.Helper()
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	sc := x.scans[commitOf(tag)]
+	if sc == nil {
+		t.Fatalf("the extractor cached no scan for %s", tag)
+	}
+	return sc
 }
 
 // uaPair runs the pair 1.0.0 -> 1.1.0: the listed paths hold listed at both
@@ -97,9 +126,16 @@ func uaRun(t *testing.T, groups []customresources.Group, exclude []Exclusion, re
 // the run.
 func uaPair(t *testing.T, listed string, groups []customresources.Group, from, to map[string]string, exclude ...Exclusion) (extract.PairRecord, PairProof, *extract.Output) {
 	t.Helper()
-	out := uaRun(t, groups, exclude, release{"v1.0.0", uaTree(listed, from)}, release{"v1.1.0", uaTree(listed, to)})
-	p, proof := pairOf(t, out, "1.0.0", "1.1.0")
+	p, proof, out, _ := uaPairX(t, listed, groups, from, to, exclude...)
 	return p, proof, out
+}
+
+// uaPairX is uaPair and the extractor (uaRunX).
+func uaPairX(t *testing.T, listed string, groups []customresources.Group, from, to map[string]string, exclude ...Exclusion) (extract.PairRecord, PairProof, *extract.Output, *Extractor) {
+	t.Helper()
+	out, x := uaRunX(t, groups, exclude, release{"v1.0.0", uaTree(listed, from)}, release{"v1.1.0", uaTree(listed, to)})
+	p, proof := pairOf(t, out, "1.0.0", "1.1.0")
+	return p, proof, out, x
 }
 
 // uaFinding is the finding of path in the scan (the test fails when the scan
@@ -164,10 +200,12 @@ func uaAdmitted(t *testing.T, f *Finding, reason, location string, crds, served,
 }
 
 // uaCarried checks a pair the rule admits: it is attested over two clean
-// scans; the file is carried at both releases and never copied; and the
-// record of each line lists the finding, with its class, at every release of
-// the line (so the record carries, per release, what was admitted).
-func uaCarried(t *testing.T, p extract.PairRecord, proof PairProof, a *extract.PairAttestation, attestations int, path string) {
+// scans; the file is carried at both releases and never copied (read from
+// the scans the extractor holds in memory, since the written proof carries
+// neither map); and the record of each line lists the finding, with its
+// class, at every release of the line (so the record carries, per release,
+// what was admitted).
+func uaCarried(t *testing.T, x *Extractor, p extract.PairRecord, proof PairProof, a *extract.PairAttestation, attestations int, path string) {
 	t.Helper()
 	if !attestedOf(p, proof, a, attestations) {
 		t.Fatalf("pair %s %q, attestation %+v (%d), completeness %+v", p.Status, p.Reason, a, attestations, proof.Completeness)
@@ -176,7 +214,7 @@ func uaCarried(t *testing.T, p extract.PairRecord, proof PairProof, a *extract.P
 		t.Fatal("the proof holds no lines record")
 	}
 	for _, inv := range []*Inventory{proof.From, proof.To} {
-		sc := inv.Scan
+		sc := uaScan(t, x, inv.Tag)
 		if len(sc.carried[path]) == 0 {
 			t.Fatalf("%s: %s is not carried: %v", inv.Tag, path, sc.carried)
 		}
@@ -260,10 +298,10 @@ func TestUnattributedFoundationDB(t *testing.T) {
 	crds := []string{"foundationdbclusters.apps.foundationdb.org"}
 	served := []string{"apps.foundationdb.org/v1beta1/FoundationDBCluster"}
 	files := map[string]string{path: uaFixture(t, "kanister-0.121.0", path)}
-	p, proof, out := uaPair(t, uaListedDoc, uaGroups(synthGroup), files, files)
+	p, proof, out, x := uaPairX(t, uaListedDoc, uaGroups(synthGroup), files, files)
 	uaAdmitted(t, uaFinding(t, proof.From.Scan, path), "v1beta1-unattributed", "", crds, served, []string{synthGroup})
 	uaAdmitted(t, uaFinding(t, proof.To.Scan, path), "v1beta1-unattributed", "", crds, served, []string{synthGroup})
-	uaCarried(t, p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations), path)
+	uaCarried(t, x, p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations), path)
 }
 
 // The same under a directory named tests, read in the v1 form.
@@ -272,10 +310,10 @@ func TestUnattributedOpenShiftRoute(t *testing.T) {
 	crds := []string{"routes.route.openshift.io"}
 	served := []string{"route.openshift.io/v1/Route"}
 	files := map[string]string{path: uaFixture(t, "grafana-operator-v5.21.0", path)}
-	p, proof, out := uaPair(t, uaListedDoc, uaGroups(synthGroup), files, files)
+	p, proof, out, x := uaPairX(t, uaListedDoc, uaGroups(synthGroup), files, files)
 	uaAdmitted(t, uaFinding(t, proof.From.Scan, path), "v1-unattributed", "default: tests", crds, served, []string{synthGroup})
 	uaAdmitted(t, uaFinding(t, proof.To.Scan, path), "v1-unattributed", "default: tests", crds, served, []string{synthGroup})
-	uaCarried(t, p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations), path)
+	uaCarried(t, x, p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations), path)
 }
 
 // A definition of two served versions: both are the file's served members.
@@ -284,10 +322,10 @@ func TestUnattributedDataVolume(t *testing.T) {
 	crds := []string{"datavolumes.cdi.kubevirt.io"}
 	served := []string{"cdi.kubevirt.io/v1alpha1/DataVolume", "cdi.kubevirt.io/v1beta1/DataVolume"}
 	files := map[string]string{path: uaFixture(t, "crownlabs-v0.16.0", path)}
-	p, proof, out := uaPair(t, uaListedDoc, uaGroups(synthGroup), files, files)
+	p, proof, out, x := uaPairX(t, uaListedDoc, uaGroups(synthGroup), files, files)
 	uaAdmitted(t, uaFinding(t, proof.From.Scan, path), "v1-unattributed", "default: tests", crds, served, []string{synthGroup})
 	uaAdmitted(t, uaFinding(t, proof.To.Scan, path), "v1-unattributed", "default: tests", crds, served, []string{synthGroup})
-	uaCarried(t, p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations), path)
+	uaCarried(t, x, p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations), path)
 }
 
 // Two definition files of one release under a directory named examples, of
@@ -301,15 +339,15 @@ func TestUnattributedToyDefinitions(t *testing.T) {
 		foo: uaFixture(t, "kbind-v0.5.0", foo),
 		mdb: uaFixture(t, "kbind-v0.5.0", mdb),
 	}
-	p, proof, out := uaPair(t, uaListedDoc, uaGroups(synthGroup), files, files)
+	p, proof, out, x := uaPairX(t, uaListedDoc, uaGroups(synthGroup), files, files)
 	for _, sc := range []*ScanRecord{proof.From.Scan, proof.To.Scan} {
 		uaAdmitted(t, uaFinding(t, sc, foo), "v1-unattributed", "default: examples",
 			[]string{"foos.bar.io"}, []string{"bar.io/v1alpha1/Foo"}, []string{synthGroup})
 		uaAdmitted(t, uaFinding(t, sc, mdb), "v1-unattributed", "default: examples",
 			[]string{"mangodbs.mangodb.com"}, []string{"mangodb.com/v1alpha1/MangoDB"}, []string{synthGroup})
 	}
-	uaCarried(t, p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations), foo)
-	uaCarried(t, p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations), mdb)
+	uaCarried(t, x, p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations), foo)
+	uaCarried(t, x, p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations), mdb)
 }
 
 // A vendored definition file under the vendor directory at two consecutive
@@ -325,13 +363,13 @@ func TestUnattributedVendoredOpenShift(t *testing.T) {
 	}
 	crds := []string{"clusteroperators.config.openshift.io"}
 	served := []string{"config.openshift.io/v1/ClusterOperator"}
-	out := uaRun(t, uaGroups(synthGroup), nil,
+	out, x := uaRunX(t, uaGroups(synthGroup), nil,
 		release{"v0.82.0", uaTree(uaListedDoc, map[string]string{rel: file})},
 		release{"v0.83.0", uaTree(uaListedDoc, map[string]string{rel: file})})
 	p, proof := pairOf(t, out, "0.82.0", "0.83.0")
 	uaAdmitted(t, uaFinding(t, proof.From.Scan, rel), "v1-unattributed", "default: vendor", crds, served, []string{synthGroup})
 	uaAdmitted(t, uaFinding(t, proof.To.Scan, rel), "v1-unattributed", "default: vendor", crds, served, []string{synthGroup})
-	uaCarried(t, p, proof, pairAttestation(t, out, "0.82.0", "0.83.0"), len(out.Attestations), rel)
+	uaCarried(t, x, p, proof, pairAttestation(t, out, "0.82.0", "0.83.0"), len(out.Attestations), rel)
 }
 
 // The rule itself, on definitions written for it. A group is unrelated when
@@ -370,21 +408,21 @@ func TestUnattributedUnrelatedGroups(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			files := map[string]string{tc.path: tc.file}
-			p, proof, out := uaPair(t, uaListedDoc, uaGroups(synthGroup), files, files)
+			p, proof, out, x := uaPairX(t, uaListedDoc, uaGroups(synthGroup), files, files)
 			uaAdmitted(t, uaFinding(t, proof.To.Scan, tc.path), tc.reason, tc.location, tc.crds, tc.served, []string{synthGroup})
-			uaCarried(t, p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations), tc.path)
+			uaCarried(t, x, p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations), tc.path)
 		})
 	}
 	t.Run("two files of one name with the same serving", func(t *testing.T) {
 		const a, b = "examples/a/crds.yaml", "test/b/crds.yaml"
 		files := map[string]string{a: kite, b: kite}
-		p, proof, out := uaPair(t, uaListedDoc, uaGroups(synthGroup), files, files)
+		p, proof, out, x := uaPairX(t, uaListedDoc, uaGroups(synthGroup), files, files)
 		uaAdmitted(t, uaFinding(t, proof.To.Scan, a), "v1-unattributed", "default: examples",
 			[]string{uaKite}, []string{otherGroup + "/v1/Kite"}, []string{synthGroup})
 		uaAdmitted(t, uaFinding(t, proof.To.Scan, b), "v1-unattributed", "default: test",
 			[]string{uaKite}, []string{otherGroup + "/v1/Kite"}, []string{synthGroup})
-		uaCarried(t, p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations), a)
-		uaCarried(t, p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations), b)
+		uaCarried(t, x, p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations), a)
+		uaCarried(t, x, p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations), b)
 	})
 }
 
@@ -666,7 +704,9 @@ func TestUnattributedNeverFromStringsOrTemplates(t *testing.T) {
 		out := runSynth(t, specTarget(), newSynth(release{"v1.0.0", files}, release{"v1.1.0", files}))
 		_, proof := pairOf(t, out, "1.0.0", "1.1.0")
 		f := uaFinding(t, proof.To.Scan, twin+"/templates/widgets.yaml")
-		if f.Class != ClassUnread || !strings.Contains(f.Detail, "the listed paths do not hold") || !f.blocks() {
+		// As today: the template's include is not followed, so the template
+		// is read as unread; it blocks and is never unattributed.
+		if f.Class != ClassUnread || f.Reason != ReasonTemplateUnread || !f.blocks() || proof.Completeness.Attestable {
 			t.Fatalf("a definition read through a spec include: %+v", f)
 		}
 		if g := findingOf(proof.To.Scan, twin+"/hack/widgets_spec.yaml"); g == nil || g.Class == unattributedClass {
@@ -688,10 +728,13 @@ func TestUnattributedNeverFromStringsOrTemplates(t *testing.T) {
 	t.Run("one definition read and one in a string", func(t *testing.T) {
 		const path = "kustomize/base/crds.yaml"
 		files := map[string]string{path: crdIn(otherGroup, "Kite", "v1") + "---\n" + configMapWith(crdIn(otherGroup, "Dart", "v1"))}
-		p, proof, out := uaPair(t, uaListedDoc, uaGroups(synthGroup), files, files)
+		p, proof, out, x := uaPairX(t, uaListedDoc, uaGroups(synthGroup), files, files)
 		f := uaStaysExtra(t, p, proof, out, path, "v1-extra")
-		if len(f.CRDs) != 1 || !slices.Contains(proof.To.Scan.nested, path) {
-			t.Fatalf("a definition beside the one read is not seen as hidden: %+v, nested %v", f, proof.To.Scan.nested)
+		// The scan sees the file as holding a definition beside the one read
+		// (its record of the release lists it as such), so the pair is
+		// refused for the loss that could not be seen.
+		if len(f.CRDs) != 1 || !slices.Contains(uaScan(t, x, "v1.1.0").nested, path) {
+			t.Fatalf("a definition beside the one read is not seen as hidden: %+v", f)
 		}
 		uaReasons(t, proof, "v1.1.0: "+path+hidden)
 	})
@@ -699,10 +742,10 @@ func TestUnattributedNeverFromStringsOrTemplates(t *testing.T) {
 	t.Run("a v1beta1 definition read in part", func(t *testing.T) {
 		const path = "kustomize/base/crds.yaml"
 		files := map[string]string{path: legacyIn(otherGroup, "Kite", "v1beta1", "v1") + "---\n" + configMapWith(crdIn(otherGroup, "Dart", "v1"))}
-		p, proof, out := uaPair(t, uaListedDoc, uaGroups(synthGroup), files, files)
+		p, proof, out, x := uaPairX(t, uaListedDoc, uaGroups(synthGroup), files, files)
 		f := uaStaysExtra(t, p, proof, out, path, "v1beta1-extra")
-		if len(f.CRDs) != 1 || !slices.Contains(proof.To.Scan.nested, path) {
-			t.Fatalf("a definition beside the one read is not seen as hidden: %+v, nested %v", f, proof.To.Scan.nested)
+		if len(f.CRDs) != 1 || !slices.Contains(uaScan(t, x, "v1.1.0").nested, path) {
+			t.Fatalf("a definition beside the one read is not seen as hidden: %+v", f)
 		}
 		uaReasons(t, proof, "v1.1.0: "+path+hidden)
 	})
@@ -785,7 +828,10 @@ func TestUnattributedInClearedTreeAsToday(t *testing.T) {
 	}
 	for _, sc := range []*ScanRecord{proof.From.Scan, proof.To.Scan} {
 		f := uaFinding(t, sc, kept)
-		if f.Class != ClassExcluded || f.Location != derivedPrefix+"test "+root+"/" || f.blocks() {
+		// Today's record of a cleared tree: class excluded at the derived
+		// location (which names the tree's class), the reason and the empty
+		// detail of the extra definition it was, not blocking.
+		if f.Class != ClassExcluded || f.Location != derivedPrefix+TreeClassTest+" "+root+"/" || f.Reason != "v1-extra" || f.Detail != "" || f.blocks() {
 			t.Fatalf("a cleared tree records the definition otherwise than today: %+v", f)
 		}
 		if v := verdictOf(PairProof{To: &Inventory{Scan: sc}}, root); v == nil || v.Verdict != TreeCleared || v.Reason != TreeReasonProven {
