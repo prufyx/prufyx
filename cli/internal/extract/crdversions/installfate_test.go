@@ -23,8 +23,8 @@ import (
 // The removed-definition fate rules: a definition that the later line
 // defines nowhere is a rule only through the declared fact
 // component.<project>.removed_definition_fate (deleted or kept), two
-// forbid_set_member rules per definition over the members the definition
-// served at the last release that defines it. No rule carries a PASS keyed
+// forbid_set_member rules per definition over every version the definition
+// served at a release of the earlier line. No rule carries a PASS keyed
 // by the token: a pass comes from a complete declared set without a member.
 
 const installFateRoot = "testdata/installfate"

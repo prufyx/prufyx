@@ -866,11 +866,11 @@ type Removal struct {
 // templates, GitOps pruning) depends on the route the operator uses and is
 // not established; it is the operator's declared fact
 // component.<project>.removed_definition_fate. A removal is a rule (two, one
-// per token, both over the members the definition served at the last release
-// that defines it) only when every proof of definitionRules holds; otherwise
-// RuleWithheld says which does not, and a pair with such a removal is not
-// attestable. A removal at a later release of the later line is never a
-// rule and keeps the pair's rules to the anchor pair.
+// per token, both over every version the definition served at a release of
+// the earlier line read completely) only when every proof of definitionRules
+// holds; otherwise RuleWithheld says which does not, and a pair with such a
+// removal is not attestable. A removal at a later release of the later line
+// is never a rule and keeps the pair's rules to the anchor pair.
 type DefinitionRemoval struct {
 	CRD     string   `json:"crd"`
 	Members []string `json:"members"`
@@ -886,8 +886,8 @@ type DefinitionRemoval struct {
 	// it is not established, so it is never a rule and the removal still
 	// keeps the pair from being attestable.
 	Successor string `json:"successor,omitempty"`
-	// RuleMembers are the group/version/Kind members the definition served
-	// at FromTag, the last release that defines it: the members of its two
+	// RuleMembers are every group/version/Kind member the definition served
+	// at a complete release of the earlier line read: the members of its two
 	// rules. Set only when the removal is a rule.
 	RuleMembers []string `json:"ruleMembers,omitempty"`
 	// RuleWithheld says why no rule is derived for the removal: the first
@@ -1280,7 +1280,7 @@ func (x *Extractor) Extract(ctx context.Context, r extract.PinnedReader, pair ex
 		if !d.ruled() {
 			continue
 		}
-		cs, err := x.definitionCandidates(pair, fromLine, toLine, states, ta, d, lines.LineWide)
+		cs, err := x.definitionCandidates(pair, fromLine, toLine, fromTags, ta, d, lines.LineWide)
 		if err != nil {
 			return withhold(err)
 		}

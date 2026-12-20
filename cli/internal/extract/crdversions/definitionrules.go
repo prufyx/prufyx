@@ -48,8 +48,8 @@ import (
 //	    the earlier line read) has the same group or the same kind;
 //	(d) the reviewed custom-resource table gives its group and kind to the
 //	    project alone;
-//	(e) its members are every version it served at the last release that
-//	    defines it, and there is one.
+//	(e) it serves at least one version at a release of the earlier line read
+//	    completely; its members are every version it served at any of them.
 //
 // The target must also have one install (no other channel, no other
 // repository), reviewed evidence (DefinitionFate, closed by default) that its
@@ -141,29 +141,84 @@ func (x *Extractor) definitionProof(d DefinitionRemoval, from, to []*tagState, e
 	if attribution != customresources.Owned || owner != tg.Project {
 		return nil, fmt.Sprintf("the reviewed custom-resource table does not assign %s/%s to %s alone", old.Group, old.Kind, tg.Project)
 	}
-	// (e)
+	// (e): every version the definition served at a complete release of the
+	// earlier line (the union lineRemovals collects), not only at the last
+	// release that defines it. A customer on an earlier patch of the line
+	// holds the kind at a version a later patch dropped, and hops over the
+	// line as well: the rules must forbid that version too.
 	var members []string
-	for _, v := range old.Versions {
-		if v.Served {
-			members = append(members, member(old.Group, v.Name, old.Kind))
+	for _, r := range servedReleases(d, from) {
+		for _, v := range r.entries {
+			if m := member(r.crd.Group, v.Name, r.crd.Kind); !slicesContains(members, m) {
+				members = append(members, m)
+			}
 		}
 	}
 	if len(members) == 0 {
-		return nil, "it serves no version at " + d.FromTag
+		return nil, "it serves no version at a release of the earlier line read"
 	}
 	sort.Strings(members)
 	return members, ""
 }
 
+// servedRelease is one complete release of the earlier line that defines the
+// removed definition, with the entries of the versions it serves there.
+type servedRelease struct {
+	state   *tagState
+	crd     *CRD
+	entries []CRDVersion
+}
+
+// servedReleases are the complete releases of the earlier line that define
+// the removed definition, in tag order: what its rules forbid and where each
+// release states it.
+func servedReleases(d DefinitionRemoval, from []*tagState) []servedRelease {
+	var out []servedRelease
+	for _, st := range from {
+		c := st.byName[d.CRD]
+		if !st.complete() || c == nil {
+			continue
+		}
+		r := servedRelease{state: st, crd: c}
+		for _, v := range c.Versions {
+			if v.Served {
+				r.entries = append(r.entries, v)
+			}
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// servedAt states which release of the earlier line serves which members of
+// the removed definition.
+func servedAt(releases []servedRelease) string {
+	var parts []string
+	for _, r := range releases {
+		var ms []string
+		for _, v := range r.entries {
+			ms = append(ms, member(r.crd.Group, v.Name, r.crd.Kind))
+		}
+		parts = append(parts, fmt.Sprintf("%s serves %s", r.state.tag.Name, strings.Join(ms, ", ")))
+	}
+	return strings.Join(parts, "; ")
+}
+
 // definitionCandidates are the two rules of a removed definition that
 // definitionProof accepted, one per token of the fate fact.
-func (x *Extractor) definitionCandidates(pair extract.VersionPair, fromLine, toLine *releaseLine, states map[string]*tagState, ta *tagState, d DefinitionRemoval, lineWide bool) ([]extract.Candidate, error) {
+func (x *Extractor) definitionCandidates(pair extract.VersionPair, fromLine, toLine *releaseLine, from []*tagState, ta *tagState, d DefinitionRemoval, lineWide bool) ([]extract.Candidate, error) {
 	tg := x.target
-	st := states[d.FromTag]
-	if st == nil || st.byName[d.CRD] == nil || len(d.RuleMembers) == 0 {
+	releases := servedReleases(d, from)
+	var st *tagState
+	var f *CRD
+	for i := range releases {
+		if releases[i].state.tag.Name == d.FromTag {
+			st, f = releases[i].state, releases[i].crd
+		}
+	}
+	if st == nil || len(d.RuleMembers) == 0 {
 		return nil, problemf("removed definition %s has no definition at %s", d.CRD, d.FromTag)
 	}
-	f := st.byName[d.CRD]
 	// The release that no longer defines it is cited by one definition the
 	// later anchor does define: the rule's evidence of the later release is
 	// the listed paths it was read from.
@@ -192,7 +247,7 @@ func (x *Extractor) definitionCandidates(pair extract.VersionPair, fromLine, toL
 		basis = fmt.Sprintf("Derived from the complete CustomResourceDefinition manifests at every release of %s and %s, with a scan of the whole repository at each; it holds for upgrades from any %s release to any %s release.", fromLine.key(), toLine.key(), fromLine.key(), toLine.key())
 		rng = lineRange(fromLine, toLine, fromSource, toSource)
 	}
-	what := fmt.Sprintf("%s %s no longer defines %s (CustomResourceDefinition %s); %s, the last release that defines it, serves %s.", tg.Name, pair.To, f.Kind, f.Name, d.FromTag, strings.Join(d.RuleMembers, ", "))
+	what := fmt.Sprintf("%s %s no longer defines %s (CustomResourceDefinition %s); the rules forbid every version it served at a release of %s that defines it: %s.", tg.Name, pair.To, f.Kind, f.Name, fromLine.key(), servedAt(releases))
 	notChecked := "Not checked: objects that exist only in the cluster and are not in the declared apply set, storage versions, conversion, schema changes, and new definition versions that a chart upgrade does not apply from a crds/ directory. The fate fact is declared by you and not checked."
 	fateID := customresources.FateFactID(tg.FactProject)
 	setFact := extract.Fact{
@@ -212,10 +267,10 @@ func (x *Extractor) definitionCandidates(pair extract.VersionPair, fromLine, toL
 		var applies, next string
 		switch token {
 		case customresources.FateDeleted:
-			applies = fmt.Sprintf("It applies when you declare that your upgrade route deletes a definition the new release no longer ships (%s: deleted): the upgrade deletes %s and every object of it. A pass says only that your declared apply set holds no %s; objects of the kind that exist only in the cluster are not covered, and the upgrade deletes them too.", fateID, f.Name, f.Kind)
+			applies = fmt.Sprintf("It applies when you declare that your upgrade route deletes a definition the new release no longer ships (%s: deleted): the upgrade deletes %s and every object of it. A pass says only that your declared apply set holds no %s at any version it served in the earlier line; objects of the kind that exist only in the cluster are not covered, and the upgrade deletes them too.", fateID, f.Name, f.Kind)
 			next = fmt.Sprintf("migrate or remove the %s objects before upgrading to %s: the upgrade route you declared deletes %s and every object of it", f.Kind, pair.To, f.Name)
 		default:
-			applies = fmt.Sprintf("It applies when you declare that your upgrade route leaves such a definition in place (%s: kept): %s defines no %s, so objects of it that stay are not served by the release. A pass says only that your declared apply set holds no %s; objects of the kind that exist only in the cluster are not covered and stay unserved.", fateID, pair.To, f.Kind, f.Kind)
+			applies = fmt.Sprintf("It applies when you declare that your upgrade route leaves such a definition in place (%s: kept): %s defines no %s, so objects of it that stay are not served by the release. A pass says only that your declared apply set holds no %s at any version it served in the earlier line; objects of the kind that exist only in the cluster are not covered and stay unserved.", fateID, pair.To, f.Kind, f.Kind)
 			next = fmt.Sprintf("migrate or remove the %s objects: %s defines no %s, so the release does not serve objects of it that stay in the cluster", f.Kind, pair.To, f.Kind)
 		}
 		if len(next) > maxNext {
