@@ -165,17 +165,20 @@ func (x *Extractor) definitionProof(pair extract.VersionPair, d DefinitionRemova
 	return members, ""
 }
 
-// servedRelease is one complete release of the earlier line that defines the
-// removed definition, with the entries of the versions it serves there.
+// servedRelease is one complete release of the earlier line that serves a
+// version of the removed definition, with the entries of the versions it
+// serves there.
 type servedRelease struct {
 	state   *tagState
 	crd     *CRD
 	entries []CRDVersion
 }
 
-// servedReleases are the complete releases of the earlier line that define
-// the removed definition, in tag order: what its rules forbid and where each
-// release states it.
+// servedReleases are the complete releases of the earlier line that serve a
+// version of the removed definition, in tag order: what its rules forbid and
+// where each release states it. A release that defines it but serves no
+// version of it (every entry `served: false`) states nothing the rules forbid
+// and is left out: it is neither a member nor a citation.
 func servedReleases(d DefinitionRemoval, from []*tagState) []servedRelease {
 	var out []servedRelease
 	for _, st := range from {
@@ -189,7 +192,9 @@ func servedReleases(d DefinitionRemoval, from []*tagState) []servedRelease {
 				r.entries = append(r.entries, v)
 			}
 		}
-		out = append(out, r)
+		if len(r.entries) > 0 {
+			out = append(out, r)
+		}
 	}
 	return out
 }
@@ -276,10 +281,12 @@ func servedSpan(d DefinitionRemoval, r servedRelease) (extract.SourceRef, error)
 func (x *Extractor) definitionCandidates(pair extract.VersionPair, fromLine, toLine *releaseLine, from []*tagState, ta *tagState, d DefinitionRemoval, lineWide bool) ([]extract.Candidate, error) {
 	tg := x.target
 	releases := servedReleases(d, from)
+	// The definition as read at the last release that defines it, which may
+	// serve nothing (it is then not among the releases cited).
 	var f *CRD
-	for i := range releases {
-		if releases[i].state.tag.Name == d.FromTag {
-			f = releases[i].crd
+	for _, st := range from {
+		if st.tag.Name == d.FromTag && st.complete() {
+			f = st.byName[d.CRD]
 		}
 	}
 	if f == nil || len(d.RuleMembers) == 0 {
