@@ -75,6 +75,14 @@ type Input struct {
 	// "applyset.yaml:1  CronJob default/nightly-report") printed under the
 	// rule's title. Only a listed title shows them.
 	Locations map[string][]string
+	// ClaimNotes returns the lines a claim prints besides its action: what
+	// the input declared for the facts its rule reads through its
+	// applicability. They print under a listed claim, always (not only with
+	// Verbose), after the forbidden members and before the sources; a
+	// collapsed group states the distinct notes of its claims once. nil, or
+	// nil for a claim, prints nothing, so every route without such a claim
+	// keeps its output.
+	ClaimNotes func(claim constraintengine.Claim) []string
 }
 
 type item struct {
@@ -89,7 +97,7 @@ type group struct {
 
 // Render writes the report.
 func Render(out io.Writer, in Input) error {
-	w := &writer{out: out, locations: in.Locations}
+	w := &writer{out: out, locations: in.Locations, notes: in.ClaimNotes}
 	var mustFix, undecided, passed []item
 	counts := struct{ blocked, undecided, passed, verdicts, notCovered int }{}
 	var notices []constraintengine.Claim
@@ -348,6 +356,7 @@ func (w *writer) writeGroup(g group, label, trailing string, verbose, listTitles
 			if line, ok := it.claim.MatchedMembersLine(); ok {
 				w.printf("    %s\n", line)
 			}
+			w.writeNotes(it.claim)
 			w.writeLocations(it.claim.RuleID, verbose)
 			w.writeSources(it.claim, verbose)
 			if verbose {
@@ -366,10 +375,13 @@ func (w *writer) writeGroup(g group, label, trailing string, verbose, listTitles
 		if verbose {
 			for _, it := range g.items {
 				w.printf("    %s\n", it.title)
+				w.writeNotes(it.claim)
 				w.writeLocations(it.claim.RuleID, verbose)
 				w.writeSources(it.claim, verbose)
 				w.writeRule(it.claim)
 			}
+		} else {
+			w.writeDistinctNotes(g.items)
 		}
 	}
 	w.printf("    %s: %s\n", label, action)
@@ -429,6 +441,42 @@ type writer struct {
 	out       io.Writer
 	err       error
 	locations map[string][]string
+	notes     func(claim constraintengine.Claim) []string
+}
+
+// writeNotes prints the notes of one claim, each on its own line.
+func (w *writer) writeNotes(claim constraintengine.Claim) {
+	for _, note := range w.notesOf(claim) {
+		w.printf("    %s\n", note)
+	}
+}
+
+// writeDistinctNotes prints the notes of several claims once each, in the
+// order of their first appearance: a collapsed group states what its claims
+// read without listing them.
+func (w *writer) writeDistinctNotes(items []item) {
+	seen := map[string]bool{}
+	for _, it := range items {
+		for _, note := range w.notesOf(it.claim) {
+			if !seen[note] {
+				seen[note] = true
+				w.printf("    %s\n", note)
+			}
+		}
+	}
+}
+
+// notesOf returns the cleaned notes of a claim: a crafted value cannot start
+// a new report line or inject terminal controls.
+func (w *writer) notesOf(claim constraintengine.Claim) []string {
+	if w.notes == nil {
+		return nil
+	}
+	var out []string
+	for _, note := range w.notes(claim) {
+		out = append(out, cleanField(note))
+	}
+	return out
 }
 
 // maxLocationsShown bounds the object lines listed under one rule title.

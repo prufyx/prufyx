@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -32,6 +33,10 @@ type humanRoute struct {
 	knowledge            string
 	customResourceCaveat bool
 	locations            map[string][]string
+	// declared is the report's declaredFacts: per claim, what the input
+	// declared for each fact its rule reads through its applicability. The
+	// human report states each under the claim.
+	declared []cncfcheck.DeclaredFact
 }
 
 var (
@@ -122,7 +127,7 @@ func writeHumanReport(out io.Writer, route humanRoute) error {
 	}
 	scope = append(splitLines(caveats.String()), scope...)
 	preamble := append(splitLines(basis.String()), route.preamble...)
-	return humanreport.Render(out, humanreport.Input{
+	in := humanreport.Input{
 		Exit: route.exit, Claims: route.claims,
 		Project: route.project, From: route.from, To: route.to,
 		ShowPasses: route.showPasses, Verbose: route.verbose,
@@ -136,7 +141,38 @@ func writeHumanReport(out io.Writer, route humanRoute) error {
 		Knowledge:       route.knowledge,
 		NoticeScopeLine: noticeScopeLine,
 		Locations:       route.locations,
-	})
+	}
+	// What each claim rests on is stated under the claim; a report without
+	// such a claim prints no line and keeps its output.
+	if len(route.declared) > 0 {
+		in.ClaimNotes = declaredFactNotes(route.declared)
+	}
+	return humanreport.Render(out, in)
+}
+
+// declaredFactNotes returns, per claim, one line for each fact its rule reads
+// through its applicability, in rule order: the state and the value the input
+// declared for it, in the words of the JSON report (declaredFacts). A claim
+// of a rule that reads none gets no line.
+func declaredFactNotes(declared []cncfcheck.DeclaredFact) func(constraintengine.Claim) []string {
+	byRule := make(map[string][]string, len(declared))
+	for _, d := range declared {
+		byRule[d.RuleID] = append(byRule[d.RuleID], declaredFactLine(d))
+	}
+	return func(claim constraintengine.Claim) []string { return byRule[claim.RuleID] }
+}
+
+// declaredFactLine is one declared fact as the customer reads it under a
+// claim: the fact, its side, its state and, for a declared one, its value.
+func declaredFactLine(d cncfcheck.DeclaredFact) string {
+	line := fmt.Sprintf("declared fact %s (%s): state %s", d.FactID, d.Side, d.State)
+	switch {
+	case d.BoolValue != nil:
+		line += ", boolValue " + strconv.FormatBool(*d.BoolValue)
+	case d.EnumValue != "":
+		line += ", enumValue " + d.EnumValue
+	}
+	return line
 }
 
 // writeCollapsedNotesUnreviewedOnly prints the counts of claims the report

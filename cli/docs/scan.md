@@ -782,7 +782,9 @@ In the JSON report of `check cncf` (`--format json`) the claim lists the fate
 fact among its required facts, and `declaredFacts` holds, for the claim, the
 state and the value the input declared for the fact
 (`"state":"declared","enumValue":"deleted"`, or `"state":"absent"` when the
-input does not carry it); the report carries the omission
+input does not carry it); the default report states the same under the claim
+(`declared fact component.<project>.removed_definition_fate (proposed): state
+declared, enumValue deleted`); the report carries the omission
 `OPERATOR_DECLARED_INPUT_NOT_LIVE_OBSERVATION`, and the input digest binds the
 value you declared, so the same input replays to the same report. `scan`
 evaluates these rules as `check` does and reports a gap it cannot decide: a
