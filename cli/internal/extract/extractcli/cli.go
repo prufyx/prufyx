@@ -239,6 +239,35 @@ func (c common) open() (Spec, extract.Extractor, source, extract.RepoRef, error)
 	return spec, spec.New(c.concurrency), src, repo, nil
 }
 
+// unattributedSplit is the proof of a pair whose extractor records findings
+// it does not attribute (crd.version-removal, class unattributed).
+type unattributedSplit interface {
+	UnattributedFindings() (openTree, defaultDir bool)
+}
+
+// unattributedPairs counts the attested pairs of a run whose proof holds
+// such a finding in the open tree and under a default-excluded directory; a
+// pair that holds one at both places counts in both. The numbers describe
+// the attestations: no rule and no vector comes from such a finding.
+func unattributedPairs(m *extract.Manifest) (openTree, defaultDir int) {
+	for i := range m.Pairs {
+		p := &m.Pairs[i]
+		if p.Attestation == nil || p.Attestation.Status != extract.PairAttested {
+			continue
+		}
+		if sp, ok := p.Proof.(unattributedSplit); ok {
+			o, d := sp.UnattributedFindings()
+			if o {
+				openTree++
+			}
+			if d {
+				defaultDir++
+			}
+		}
+	}
+	return
+}
+
 func cmdRun(args []string, existing []string, now func() time.Time, stdout io.Writer) (int, error) {
 	var c common
 	var derivedAt string
@@ -322,7 +351,16 @@ func cmdRun(args []string, existing []string, now func() time.Time, stdout io.Wr
 		return 2, err
 	}
 	t := out.Manifest.Totals
-	fmt.Fprintf(stdout, "%s %s %s: %d pairs (%d derived, %d withheld), %d rules, %d vectors -> %s\n", out.Manifest.Extractor.ID, out.Manifest.Extractor.Version, out.Manifest.Extractor.CodeDigest, t.Pairs, t.Derived, t.Withheld, t.Rules, t.Vectors, c.out)
+	line := fmt.Sprintf("%s %s %s: %d pairs (%d derived, %d withheld), %d rules, %d vectors", out.Manifest.Extractor.ID, out.Manifest.Extractor.Version, out.Manifest.Extractor.CodeDigest, t.Pairs, t.Derived, t.Withheld, t.Rules, t.Vectors)
+	if _, attests := ex.(extract.LineAttester); attests {
+		// An extractor that attests lines reports its attestations, and among
+		// them the pairs that hold a finding it does not attribute.
+		line += fmt.Sprintf(", %d attestations", t.Attestations)
+		if openTree, defaultDir := unattributedPairs(&out.Manifest); openTree > 0 || defaultDir > 0 {
+			line += fmt.Sprintf(" (%d attested pairs hold an unattributed finding in the open tree, %d under a default-excluded directory)", openTree, defaultDir)
+		}
+	}
+	fmt.Fprintf(stdout, "%s -> %s\n", line, c.out)
 	for _, p := range out.Manifest.Pairs {
 		if p.Status == extract.PairWithheld {
 			fmt.Fprintf(stdout, "withheld %s -> %s: %s\n", p.FromTag, p.ToTag, p.Reason)

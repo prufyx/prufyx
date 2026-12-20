@@ -2037,6 +2037,31 @@ func unattributedCount(scan *ScanRecord) int {
 	return len(names)
 }
 
+// UnattributedFindings reports whether the proof holds, at any release of
+// both lines, a finding of class unattributed in the open tree and under a
+// default-excluded directory. The result line counts an attested pair once
+// for each place: a count of attestations, never of covered definitions.
+func (p PairProof) UnattributedFindings() (openTree, defaultDir bool) {
+	if p.Lines == nil {
+		return
+	}
+	for _, line := range []LineRecord{p.Lines.From, p.Lines.To} {
+		for i := range line.Tags {
+			for _, f := range line.Tags[i].ScanFindings {
+				if f.Class != ClassUnattributed {
+					continue
+				}
+				if f.Location == "" {
+					openTree = true
+				} else if strings.HasPrefix(f.Location, "default: ") {
+					defaultDir = true
+				}
+			}
+		}
+	}
+	return
+}
+
 // supersededCount counts the v1beta1 definitions a complete release read
 // left out beside v1 definitions of the same name: the notes of the listed
 // paths (also those of another repository the release installs from), the
