@@ -506,7 +506,7 @@ func unlistedLosses(from, to []*tagState, removals []Removal) []string {
 				// how many did.
 				carried := fmt.Sprintf("which it carried at %s", was.tag)
 				if files := len(was.paths); files > 1 {
-					carried = fmt.Sprintf("which %d files carried at %s, the first of them being this path", files, was.tag)
+					carried = fmt.Sprintf("which %d files carried at %s, the first of them being %s", files, was.tag, was.path)
 				}
 				lose(n, fmt.Sprintf("%s: %s, outside the listed paths, no longer carries %s, %s", st.tag.Name, was.path, n, carried))
 				continue

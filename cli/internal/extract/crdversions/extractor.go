@@ -1971,11 +1971,11 @@ func completeness(component string, fromLine, toLine *releaseLine, from, to []*t
 		// speaks for the listed definitions only, and the record says how
 		// many it does not speak for.
 		if n := unattributedCount(st.scan); n > 0 {
-			word := "definitions are"
+			noun, verb := "definitions", "are"
 			if n == 1 {
-				word = "definition is"
+				noun, verb = "definition", "is"
 			}
-			c.Reasons = append(c.Reasons, fmt.Sprintf("%s: %d %s outside the listed paths %s", st.tag.Name, n, word, unattributedCountText))
+			c.Reasons = append(c.Reasons, fmt.Sprintf("%s: %d %s outside the listed paths %s %s", st.tag.Name, n, noun, verb, unattributedCountText))
 		}
 	}
 	if !lines.LineWide {
