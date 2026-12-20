@@ -45,7 +45,7 @@ class GateStopCause(unittest.TestCase):
             git("commit", "-qm", "Synthetic data change")
             head = git("rev-parse", "HEAD")
             for name in ("run.sh", "select_projects.py", "summarize.py", "qalib.py", "qa_scope.py", "qa_batch_scope.py",
-                         "crd_inventory.py", "target_repos.py", "crdgvk.go"):
+                         "crd_inventory.py", "target_repos.py", "target_json.py", "crdgvk.go"):
                 shutil.copy2(HERE / name, installed / name)
             companion = '''import json, sys
 from pathlib import Path
