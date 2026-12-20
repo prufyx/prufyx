@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -435,13 +436,13 @@ var fatePairVersionRE = regexp.MustCompile(`^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{
 
 // valid refuses a pair that is not two such releases in the upward order.
 func (p FatePair) valid() error {
-	from, to := fatePairVersionRE.FindStringSubmatch(p.From), fatePairVersionRE.FindStringSubmatch(p.To)
-	if from == nil || to == nil {
+	lo, hi := fatePairVersionRE.FindStringSubmatch(p.From), fatePairVersionRE.FindStringSubmatch(p.To)
+	if lo == nil || hi == nil {
 		return fmt.Errorf("%q to %q is not two releases X.Y.Z", p.From, p.To)
 	}
 	for i := 1; i <= 3; i++ {
-		a, _ := strconv.Atoi(from[i])
-		b, _ := strconv.Atoi(to[i])
+		a, _ := strconv.Atoi(lo[i])
+		b, _ := strconv.Atoi(hi[i])
 		if a < b {
 			return nil
 		}
@@ -471,14 +472,10 @@ func (tj targetJSON) fatePairs(t *Target) error {
 }
 
 // fateReviewed reports that the DefinitionFate evidence was read for the
-// pair of releases from and to.
+// pair of releases from and to. The pair is looked up as one value, not
+// compared release by release: a transition is matched only by the engine.
 func (t Target) fateReviewed(from, to string) bool {
-	for _, p := range t.DefinitionFatePairs {
-		if p.From == from && p.To == to {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(t.DefinitionFatePairs, FatePair{From: from, To: to})
 }
 
 // fatePairsText lists the pairs the evidence was read for.
