@@ -207,24 +207,53 @@ func servedAt(releases []servedRelease) string {
 	return strings.Join(parts, "; ")
 }
 
+// servedSpan is where one release of the earlier line states the versions
+// the removed definition's rules forbid: the file holding its served version
+// entries and the smallest line span holding every one of them. The entries
+// of one release must lie in one file, and their lines must have been read.
+func servedSpan(d DefinitionRemoval, r servedRelease) (extract.SourceRef, error) {
+	span := extract.SourceRef{StartLine: 1 << 30}
+	for _, v := range r.entries {
+		p := r.crd.Path
+		if v.SourcePath != "" {
+			p = v.SourcePath
+		}
+		if span.Path == "" {
+			span.Path = p
+		}
+		if span.Path != p {
+			return extract.SourceRef{}, problemf("removed definition %s serves its versions from more than one file at %s (%s, %s)", d.CRD, r.state.tag.Name, span.Path, p)
+		}
+		if v.StartLine < 1 || v.EndLine < v.StartLine {
+			return extract.SourceRef{}, problemf("removed definition %s: the lines of version %s at %s are not read", d.CRD, v.Name, r.state.tag.Name)
+		}
+		span.StartLine, span.EndLine = min(span.StartLine, v.StartLine), max(span.EndLine, v.EndLine)
+	}
+	if span.Path == "" {
+		return extract.SourceRef{}, problemf("removed definition %s serves no version at %s", d.CRD, r.state.tag.Name)
+	}
+	return span, nil
+}
+
 // definitionCandidates are the two rules of a removed definition that
 // definitionProof accepted, one per token of the fate fact.
 func (x *Extractor) definitionCandidates(pair extract.VersionPair, fromLine, toLine *releaseLine, from []*tagState, ta *tagState, d DefinitionRemoval, lineWide bool) ([]extract.Candidate, error) {
 	tg := x.target
 	releases := servedReleases(d, from)
-	var st *tagState
 	var f *CRD
 	for i := range releases {
 		if releases[i].state.tag.Name == d.FromTag {
-			st, f = releases[i].state, releases[i].crd
+			f = releases[i].crd
 		}
 	}
-	if st == nil || len(d.RuleMembers) == 0 {
+	if f == nil || len(d.RuleMembers) == 0 {
 		return nil, problemf("removed definition %s has no definition at %s", d.CRD, d.FromTag)
 	}
 	// The release that no longer defines it is cited by one definition the
-	// later anchor does define: the rule's evidence of the later release is
-	// the listed paths it was read from.
+	// later anchor does define, the first in path order: the rule's evidence
+	// of the later release is the listed paths it was read from. The id
+	// `crd-<to>` is the later file of the definition a rule is about, which a
+	// removed definition does not have: this source has its own id.
 	toFile := firstCRDFile(ta)
 	var toCRD *CRD
 	for i := range ta.inv.CRDs {
@@ -236,14 +265,22 @@ func (x *Extractor) definitionCandidates(pair extract.VersionPair, fromLine, toL
 	if toCRD == nil {
 		return nil, problemf("removed definition %s: the later anchor %s defines nothing to cite", d.CRD, ta.tag.Name)
 	}
-	fromRepo, fromCommit := sourceOf(pair.Repo, st.tag.Commit, f)
 	toRepo, toCommit := sourceOf(pair.Repo, pair.ToCommit, toCRD)
-	fromSource := "crd-versions-" + slug(st.version)
-	toSource := "crd-" + slug(pair.To)
-	sources := []extract.SourceRef{
-		{ID: fromSource, Repo: fromRepo, Commit: fromCommit, Path: f.Path},
-		{ID: toSource, Repo: toRepo, Commit: toCommit, Path: toCRD.Path},
+	toSource := "crds-" + slug(pair.To)
+	// Each release of the earlier line that defines it cites the lines of
+	// its served version entries: where the release states what the rules
+	// forbid, as a version rule does, not the whole file.
+	var sources []extract.SourceRef
+	for _, r := range releases {
+		span, err := servedSpan(d, r)
+		if err != nil {
+			return nil, err
+		}
+		repo, commit := sourceOf(pair.Repo, r.state.tag.Commit, r.crd)
+		sources = append(sources, extract.SourceRef{ID: "crd-versions-" + slug(r.state.version), Repo: repo, Commit: commit, Path: span.path, StartLine: span.start, EndLine: span.end})
 	}
+	fromSource := sources[0].ID
+	sources = append(sources, extract.SourceRef{ID: toSource, Repo: toRepo, Commit: toCommit, Path: toCRD.Path})
 	var rng *constraintengine.VersionRange
 	basis := "Derived from the complete CustomResourceDefinition manifests at both release tags, with a scan of the whole repository at each."
 	if lineWide {
