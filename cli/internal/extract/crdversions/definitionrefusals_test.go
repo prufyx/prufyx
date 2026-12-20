@@ -42,7 +42,7 @@ func TestRemovedDefinitionRefusals(t *testing.T) {
 			// The kind of the definition changes at v1.0.1, a later patch of
 			// the earlier line: the rules hold for the anchor pair only.
 			"its kind differs between the releases of the earlier line", nil,
-			newSynth(release{"v1.0.0", betaFrom()}, release{"v1.0.1", map[string]string{"deploy/crds/a.yaml": crd("Alpha", "v1"), "deploy/crds/b.yaml": strings.Replace(crd("Beta", "v1"), "kind: Beta", "kind: Bravo", 1)}}, release{"v1.1.0", onlyAlpha), release{"v1.1.1", onlyAlpha}),
+			newSynth(release{"v1.0.0", betaFrom()}, release{"v1.0.1", map[string]string{"deploy/crds/a.yaml": crd("Alpha", "v1"), "deploy/crds/b.yaml": strings.Replace(crd("Beta", "v1"), "kind: Beta", "kind: Bravo", 1)}}, release{"v1.1.0", onlyAlpha}, release{"v1.1.1", onlyAlpha}),
 			nil, "its group or kind differs between v1.0.1 and v1.0.0",
 		},
 		{
