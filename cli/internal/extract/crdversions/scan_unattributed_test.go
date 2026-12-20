@@ -530,8 +530,8 @@ func TestForeignWhenTableAssignsAnotherProject(t *testing.T) {
 		if f := findingOf(sc, path); f != nil || len(sc.carried[path]) != 0 || !slices.Contains(sc.Copies, path) {
 			t.Fatalf("%s: the file is a finding %+v, carried %v, copies %v", tag, f, sc.carried[path], sc.Copies)
 		}
-		if !slices.Equal(sc.ForeignCopies, []ForeignCopy{{Path: path, Definitions: []string{uaKite}}}) {
-			t.Fatalf("%s: foreign copies %+v", tag, sc.ForeignCopies)
+		if fc := sc.ForeignCopies; len(fc) != 1 || fc[0].Path != path || !slices.Equal(fc[0].Definitions, []string{uaKite}) {
+			t.Fatalf("%s: foreign copies %+v", tag, fc)
 		}
 	}
 	if !attestedOf(p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations)) {
