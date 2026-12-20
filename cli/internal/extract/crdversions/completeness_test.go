@@ -35,9 +35,13 @@ func outputBytes(t *testing.T, out *extract.Output) map[string][]byte {
 // Rook installs from deploy/examples: crds.yaml is the listed path, and
 // csi-operator.yaml, applied next to it, holds the csi.ceph.io definitions
 // that serve only v1 from v1.18.0. The scan reads the default-excluded
-// directory: the file is an extra definition there, the pair is not
-// attestable, and the versions it no longer serves are recorded (upstream
-// fixture, testdata/oracle/PROVENANCE.txt).
+// directory: the file is of a group related to none of Rook's and listed by
+// no row of the table, so it is recorded as unattributed and carried, and
+// the scans are clean; the versions it no longer serves at the later release
+// still refuse the pair and are recorded (upstream fixture,
+// testdata/oracle/PROVENANCE.txt). A definition of a group related to one
+// Rook lists, under the same directory, stays extra and keeps the scan from
+// being clean (the second part, over a synthetic tree).
 func TestRookExamplesInstall(t *testing.T) {
 	// Retain the source-gap regression independently of the now-required CSI path.
 	tg := target(t, "rook")
@@ -45,19 +49,28 @@ func TestRookExamplesInstall(t *testing.T) {
 	repo, err := extract.ParseRepo(tg.Repo)
 	must(t, err)
 	src := extract.FixtureReader{Root: "testdata/oracle"}
-	out, err := extract.Run(context.Background(), New(tg), src, src, extract.Options{Repo: repo, DerivedAt: derivedAt})
+	x := New(tg)
+	out, err := extract.Run(context.Background(), x, src, src, extract.Options{Repo: repo, DerivedAt: derivedAt})
 	must(t, err)
 	p, proof := pairOf(t, out, "1.17.0", "1.18.0")
 	if p.Status != extract.PairDerived || len(p.Rules) != 0 || len(proof.Removals) != 0 {
 		t.Fatalf("pair %+v", p)
 	}
 	c := proof.Completeness
-	if c.Attestable || c.Scan || !c.Declared || !c.LineWide {
+	if c.Attestable || !c.Scan || !c.Declared || !c.LineWide {
 		t.Fatalf("completeness %+v", c)
 	}
 	for _, inv := range []*Inventory{proof.From, proof.To} {
 		f := inv.Scan.Findings
-		if len(f) != 1 || f[0].Path != "deploy/examples/csi-operator.yaml" || f[0].Class != ClassExtra || f[0].Location != "default: examples" || len(f[0].CRDs) != 5 {
+		if len(f) != 1 {
+			t.Fatalf("findings at %s: %+v", inv.Tag, f)
+		}
+		// The carried map lives in the scan the extractor holds, not in the
+		// written proof.
+		x.mu.Lock()
+		carried := len(x.scans[inv.Commit].carried[f[0].Path])
+		x.mu.Unlock()
+		if f[0].Path != "deploy/examples/csi-operator.yaml" || f[0].Class != ClassUnattributed || f[0].Reason != "v1-unattributed" || f[0].Location != "default: examples" || len(f[0].CRDs) != 5 || carried != 5 {
 			t.Fatalf("findings at %s: %+v", inv.Tag, f)
 		}
 		if !slices.Contains(inv.Scan.Exclusions, "default: examples") {
@@ -74,8 +87,24 @@ func TestRookExamplesInstall(t *testing.T) {
 	if !slices.Contains(members, "csi.ceph.io/v1alpha1/Driver") || len(members) < 3 {
 		t.Fatalf("unlisted removals %v", members)
 	}
-	if !strings.Contains(strings.Join(c.Reasons, "\n"), "extra (default: examples)") || !strings.Contains(strings.Join(c.Reasons, "\n"), "csi.ceph.io/v1alpha1/Driver is served outside the listed paths") {
+	reasons := strings.Join(c.Reasons, "\n")
+	if !strings.Contains(reasons, "csi.ceph.io/v1alpha1/Driver is served outside the listed paths") || !strings.Contains(reasons, "deploy/examples/csi-operator.yaml, outside the listed paths, no longer serves csi.ceph.io/v1alpha1/") || strings.Contains(reasons, "the full-tree scan found") {
 		t.Fatalf("reasons %v", c.Reasons)
+	}
+
+	// The guard the test had before stays: a definition under the same
+	// directory of a group related to one Rook lists is extra there, the scan
+	// is not clean, and the pair is not attestable.
+	related := target(t, "rook")
+	related.Paths = related.Paths[:1]
+	tree := map[string]string{
+		"deploy/examples/crds.yaml":         crd("Alpha", "v1"),
+		"deploy/examples/csi-operator.yaml": crdIn("core.ceph.rook.io", "Dummy", "v1"),
+	}
+	s := newSynth(release{"v1.16.0", tree}, release{"v1.17.0", tree})
+	_, second := pairOf(t, runSynth(t, related, s), "1.16.0", "1.17.0")
+	if c := second.Completeness; c == nil || c.Attestable || c.Scan || !hasReason(c, "extra (default: examples)") {
+		t.Fatalf("a definition of a related group under deploy/examples: %+v", second.Completeness)
 	}
 }
 

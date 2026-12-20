@@ -1,0 +1,81 @@
+Definition files that lie outside the listed paths of the project whose tree
+holds them, are of a group the reviewed table gives to no project, and (but
+for the last one) are related to no group that project serves: the fixtures of
+scan_unattributed_test.go.
+
+Every file is copied byte for byte from a shallow clone of its public
+repository at the tag and commit named for its directory. Nothing is retyped
+or edited. Paths are relative to this directory. Each file was compared by its
+SHA-256 with the clone it was taken from; TestUnattributedFixtureDigests
+compares every file with the digest listed here.
+
+kanister-0.121.0
+  https://github.com/kanisterio/kanister at tag 0.121.0
+  (249990179d994e1b0506bd9a9d51c96eb4502da2)
+  kanister-0.121.0/helm/fdb-operator/templates/crds/foundationdbcluster.yaml sha256 0576af99aa951f4c42a91e5f187083e23b0dcd45e79a766e89f1e308f3847883
+  One plain apiextensions.k8s.io/v1beta1 document of 7950 lines, with no
+  template directive, that defines foundationdbclusters.apps.foundationdb.org
+  (kind FoundationDBCluster): version v1beta1, served and stored. It lies in
+  the open tree, in the crds directory of a standalone application chart
+  (helm/fdb-operator, whose Chart.yaml lists no dependency and which is not
+  the kanister-operator chart).
+
+grafana-operator-v5.21.0
+  https://github.com/grafana/grafana-operator at tag v5.21.0
+  (2750901fc4fefbb91c8e6ad6076bdb1ae1354a18)
+  grafana-operator-v5.21.0/tests/fixtures/route_crd.yaml sha256 d3e1a040bd200406a44d8cdc11810e3b59289738ea4b69d3e89a3dd8cb0a915c
+  One apiextensions.k8s.io/v1 document that defines routes.route.openshift.io
+  (kind Route): version v1, served and stored. Its first line is a comment
+  naming the file it was taken from, in the openshift/router repository. It
+  lies under a directory named tests.
+
+crownlabs-v0.16.0
+  https://github.com/netgroup-polito/crownlabs at tag v0.16.0
+  (f7a03610e2cbf82f2de8fcaeececffdf59fa01f3)
+  crownlabs-v0.16.0/operators/tests/crds/datavolume.yaml sha256 44669f3b5dbe4cf146cbf172f493e9f967bbe419ae3148311e7a1c7790a5e48e
+  One apiextensions.k8s.io/v1 document that defines datavolumes.cdi.kubevirt.io
+  (kind DataVolume): versions v1alpha1 and v1beta1, both served, v1beta1
+  stored. It lies under a directory named tests.
+
+kubernetes-nmstate-v0.82.0 and kubernetes-nmstate-v0.83.0
+  https://github.com/nmstate/kubernetes-nmstate at tag v0.82.0
+  (bc2ede247e1acdc67fa709110ac8b5b283f7b29d) and at tag v0.83.0
+  (8506e7b6adcf440a5b0f8bfa0a9fca500b812452)
+  kubernetes-nmstate-v0.82.0/vendor/github.com/openshift/api/config/v1/0000_00_cluster-version-operator_01_clusteroperator.crd.yaml sha256 3cd5a3fb69820c611a4d4ceece811558e4d512c6b12e3a7519479dc5bc088eab
+  kubernetes-nmstate-v0.83.0/vendor/github.com/openshift/api/config/v1/0000_00_cluster-version-operator_01_clusteroperator.crd.yaml sha256 3cd5a3fb69820c611a4d4ceece811558e4d512c6b12e3a7519479dc5bc088eab
+  One apiextensions.k8s.io/v1 document that defines
+  clusteroperators.config.openshift.io (kind ClusterOperator): version v1,
+  served and stored. It is the vendored file of another repository
+  (github.com/openshift/api), one of more than fifty such definition files
+  that the vendor directory holds at both tags; the two bytes are identical.
+  At tag v0.84.0 (8b8bb788513322f001aa0b006a7b40bda9e63a00) the same
+  vendored directory holds no definition file: nothing is copied for it.
+
+kbind-v0.5.0
+  https://github.com/kbind-dev/kbind at tag v0.5.0
+  (b3e214e68d5f8c5fb214b30c3a6cb0956428aff3)
+  kbind-v0.5.0/deploy/examples/crd-foo.yaml sha256 1e138877d76a623e471a38443ab00f0c61c9a0d06fd113ff3f51a066e16ee40f
+  kbind-v0.5.0/deploy/examples/crd-mangodb.yaml sha256 5162fbf73ad678d52433b0992d4cb95f62f62cb27fb6c5350d2fe37bfad51931
+  Two apiextensions.k8s.io/v1 documents of a directory named examples:
+  foos.bar.io (kind Foo) and mangodbs.mangodb.com (kind MangoDB), each of
+  version v1alpha1, served and stored. The test tree of the same release holds
+  a byte-identical copy of the first and a second file of the second name
+  that differs in schema properties only (same versions, same served flags).
+
+crossplane-v2.0.0 (the negative fixture: a related group)
+  https://github.com/crossplane/crossplane at tag v2.0.0
+  (b639502e2f93680ff83417a0f517ec459ce079cc)
+  crossplane-v2.0.0/cluster/meta/meta.pkg.crossplane.io_providers.yaml sha256 1bd438f005d748345579b6d29e493a7b54cc69ccb8533d0874855a95e75dd153
+  One apiextensions.k8s.io/v1 document that defines
+  providers.meta.pkg.crossplane.io (kind Provider): versions v1 (stored) and
+  v1alpha1, both served. Its group shares its last two labels with, and has
+  as a dotted suffix, pkg.crossplane.io, a group the same project serves.
+
+Licence of the sources. The repositories kanisterio/kanister,
+grafana/grafana-operator, netgroup-polito/crownlabs, kbind-dev/kbind and
+crossplane/crossplane carry the Apache License 2.0 in their LICENSE file at
+the tags above. The vendored file of kubernetes-nmstate carries the Apache
+License 2.0 of its own repository (openshift/api, whose LICENSE file sits
+beside it under vendor/github.com/openshift/api/); the kubernetes-nmstate
+repository itself carries GNU General Public License version 2 at both tags,
+which does not change the licence of the vendored file.
