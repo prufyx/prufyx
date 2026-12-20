@@ -277,7 +277,7 @@ func (x *Extractor) definitionCandidates(pair extract.VersionPair, fromLine, toL
 			return nil, err
 		}
 		repo, commit := sourceOf(pair.Repo, r.state.tag.Commit, r.crd)
-		sources = append(sources, extract.SourceRef{ID: "crd-versions-" + slug(r.state.version), Repo: repo, Commit: commit, Path: span.path, StartLine: span.start, EndLine: span.end})
+		sources = append(sources, extract.SourceRef{ID: "crd-versions-" + slug(r.state.version), Repo: repo, Commit: commit, Path: span.Path, StartLine: span.StartLine, EndLine: span.EndLine})
 	}
 	fromSource := sources[0].ID
 	sources = append(sources, extract.SourceRef{ID: toSource, Repo: toRepo, Commit: toCommit, Path: toCRD.Path})
