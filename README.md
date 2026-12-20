@@ -7,7 +7,7 @@ Prufyx checks a planned upgrade against upstream evidence and returns
 file, and line range it relies on, and says how it was established.
 
 <!-- basis-counts:begin -->
-Of the 308 active rules shipped today, 262 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 371 release-line attestations and served-API lists are separate records: 371 with basis `mechanical`.
+Of the 308 active rules shipped today, 262 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 377 release-line attestations and served-API lists are separate records: 377 with basis `mechanical`.
 <!-- basis-counts:end -->
 
 Each rule states which way it was established, and
@@ -365,7 +365,7 @@ Generated on 2026-12-19 by `scripts/readme-coverage.sh` (do not edit this block 
 
 Version-coverage by form, over the last five minor upgrades of each of the 258 CNCF-catalog projects of the snapshot (1216 upgrades between consecutive release lines). Each upgrade is counted once, under its strongest form, in this order: A/B decided, then k8s served-API, then S, then L, then G. Only A/B is called decided: a valid rule or attestation covers every version of both release lines. k8s served-API is an answer from the Kubernetes served-API family alone. S is a rule for one exact version pair only. L is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. G is a gap, with its reason. There is no total over the forms.
 
-Decided (A or B): 90 of 1216 upgrades. Of those upgrades, 1096 belong to 228 projects whose release list is known but that have no decided upgrade.
+Decided (A or B): 91 of 1216 upgrades. Of those upgrades, 1096 belong to 228 projects whose release list is known but that have no decided upgrade.
 
 Projects with an answer of any form (A/B, k8s served-API, S or L): 51 of 258 in the fleet; 10 of 18 in the community group, which is marked in the table and outside the release-line fleet.
 
@@ -508,7 +508,7 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 51 of 258 in 
 | kube-rs | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | kube-state-metrics | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | kube-vip | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
-| kubean | release-line fleet | 5 | 4 | 0 | 0 | 0 | 1 | NOT_DECIDED_FOR_THIS_PAIR |
+| kubean | release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
 | kubearmor | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | kubeclipper | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | kubedl | release-line fleet | 4 | 0 | 0 | 0 | 0 | 4 | NO_RULE_OR_ATTESTATION |

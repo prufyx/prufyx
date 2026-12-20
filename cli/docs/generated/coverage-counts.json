@@ -7,7 +7,7 @@
     "pack": {
       "revision": "cncf-2026-09-13.8",
       "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:edabfea2279c8dead6c712efa7187637163e4f1e6a5c4c86ecaea1221841f0c9"
+      "digest": "sha256:8d4977dab6f733455961eafb55258ea546424c06b6073a77d79c596368fccbba"
     },
     "lines": {
       "capturedOn": "2026-12-19",
@@ -25,16 +25,16 @@
     "fleet": {
       "projects": 258,
       "pairs": 1216,
-      "a": 74,
+      "a": 75,
       "b": 16,
       "s": 34,
-      "g": 1092,
+      "g": 1091,
       "listedChangelog": 16,
       "c1": 63,
       "c3": 19,
-      "c5": 9,
-      "vcPairs": 0.074,
-      "vcMean": 0.0714,
+      "c5": 10,
+      "vcPairs": 0.0748,
+      "vcMean": 0.0722,
       "sPairs": 0.028,
       "rulesInWindow": 149
     },
@@ -72,7 +72,7 @@
     "families": [
       {
         "family": "crd.custom_resource_versions",
-        "a": 69,
+        "a": 70,
         "b": 3
       },
       {
@@ -7556,15 +7556,18 @@
           {
             "from": "0.39",
             "to": "0.40",
-            "status": "G"
+            "status": "A",
+            "families": [
+              "crd.custom_resource_versions"
+            ]
           }
         ],
-        "a": 4,
+        "a": 5,
         "b": 0,
         "s": 0,
-        "g": 1,
-        "vc": 0.8,
-        "vcA": 0.8,
+        "g": 0,
+        "vc": 1,
+        "vcA": 1,
         "covered": true,
         "validRules": 0,
         "rulesInWindow": 0,
@@ -15844,12 +15847,11 @@
         "project": "kubean",
         "group": "fleet",
         "pairs": 5,
-        "ab": 4,
+        "ab": 5,
         "k8s": 0,
         "s": 0,
         "l": 0,
-        "g": 1,
-        "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
+        "g": 0
       },
       {
         "project": "kubearmor",
@@ -17299,11 +17301,11 @@
       "projects": 258,
       "pairs": 1216,
       "projectsWithAnswer": 51,
-      "ab": 85,
+      "ab": 86,
       "k8s": 5,
       "s": 34,
       "l": 16,
-      "g": 1076
+      "g": 1075
     },
     "community": {
       "projects": 18,
@@ -17316,5 +17318,5 @@
       "g": 44
     }
   },
-  "readmeBlockSha256": "7d55efe6804ff124937ae4a58ace432fdeb1bc306fb0371d36c37af5083725e1"
+  "readmeBlockSha256": "d005ca260e1e7e937b38539e140a0499726f3982fdbbd4c0a6748ce98f8cea4c"
 }
