@@ -351,7 +351,7 @@ test cluster and will not certify an upgrade of yours.
 ## Coverage
 
 <!-- coverage:begin -->
-Generated on 2026-12-19 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-15 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-19T09:09:16Z, the time of the newest line attestation or rule review, which is later than the date clock above.
+Generated on 2026-12-19 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-15 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-19T15:15:00Z, the time of the newest line attestation or rule review, which is later than the date clock above.
 
 | Executable rules | Count |
 | --- | --- |
