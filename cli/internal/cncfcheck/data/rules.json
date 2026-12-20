@@ -257,7 +257,7 @@
           "boolValue": true
         },
         "evidence": {
-          "reviewedAt": "2026-11-24T06:50:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "id": "argo-cd-v3-1-16-version",
@@ -325,7 +325,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-13T12:00:00Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "argo-cd.plain-http-oci-repository-helm4.3-1-16-to-3-5-2",
         "nextAction": "For this selected plain-HTTP Helm OCI repository, set insecureOCIForceHttp to true and do not combine it with insecure; validate dependency repositories separately.",
@@ -423,7 +423,7 @@
           "boolValue": true
         },
         "evidence": {
-          "reviewedAt": "2026-11-24T06:50:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "id": "argo-cd-v3-2-12-version",
@@ -491,7 +491,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-14T12:00:00Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "argo-cd.plain-http-oci-repository-helm4.3-2-12-to-3-5-2",
         "nextAction": "For this selected plain-HTTP Helm OCI repository, set insecureOCIForceHttp to true and do not combine it with insecure; validate dependency repositories separately.",
@@ -755,7 +755,7 @@
           "boolValue": true
         },
         "evidence": {
-          "reviewedAt": "2026-11-24T06:50:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "id": "argo-cd-v3-4-8-version",
@@ -823,7 +823,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T12:00:00Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "argo-cd.plain-http-oci-repository-helm4.3-4-8-to-3-5-2",
         "nextAction": "For this selected plain-HTTP Helm OCI repository, set insecureOCIForceHttp to true and do not combine it with insecure; validate dependency repositories separately.",
@@ -1731,7 +1731,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-24T05:02:40Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "id": "c-origin-0-9-51-package-version",
@@ -1775,7 +1775,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-17T05:02:40Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "cloud-custodian.iam-access-key-json-diff-rejected.0-9-51-to-0-9-52",
         "nextAction": "For the selected complete IAM access-key policy, remove or redesign the direct json-diff filter before package 0.9.52; this check does not evaluate other filters, resources, variables, includes, or policy execution.",
@@ -2441,8 +2441,8 @@
         ],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "coredns-origin-1-10-1-version",
@@ -3355,7 +3355,7 @@
           }
         },
         "evidence": {
-          "reviewedAt": "2026-10-31T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:05:54Z",
           "sources": [
             {
               "contentDigest": "sha256:b14935686362d7644f1ff970168a7d84c3fa6fcf4857fa49100d32bebd56ded2",
@@ -3367,7 +3367,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T12:00:00Z"
+          "validUntil": "2027-03-16T12:00:00Z"
         },
         "id": "cortex.relnotes.flag-removed.querier-compress-http-responses.1-9",
         "nextAction": "Remove the flag --querier.compress-http-responses before upgrading to 1.9.0",
@@ -3415,7 +3415,7 @@
           }
         },
         "evidence": {
-          "reviewedAt": "2026-10-31T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:05:54Z",
           "sources": [
             {
               "contentDigest": "sha256:b14935686362d7644f1ff970168a7d84c3fa6fcf4857fa49100d32bebd56ded2",
@@ -3427,7 +3427,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T12:00:00Z"
+          "validUntil": "2027-03-16T12:00:00Z"
         },
         "id": "cortex.relnotes.flag-removed.store-max-look-back-period.1-9",
         "nextAction": "Remove the flag --store.max-look-back-period before upgrading to 1.9.0",
@@ -5088,8 +5088,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-26T05:00:00Z",
-          "validUntil": "2027-01-19T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "envoy-v1-37-11-transport-version-guard",
@@ -6015,8 +6015,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-26T05:00:00Z",
-          "validUntil": "2027-01-19T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "falco-0-41-3-options",
@@ -6381,8 +6381,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-26T05:00:00Z",
-          "validUntil": "2027-01-19T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "falco-0-44-1-options",
@@ -6465,7 +6465,7 @@
           }
         },
         "evidence": {
-          "reviewedAt": "2026-10-31T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:06:01Z",
           "sources": [
             {
               "contentDigest": "sha256:ba44f85a266294185608a060242e331e3185477134a0c971253b24447614f63f",
@@ -6477,7 +6477,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T12:00:00Z"
+          "validUntil": "2027-03-16T12:00:00Z"
         },
         "id": "falco.relnotes.config-key-removed.outputs-max-burst.0-37",
         "nextAction": "Remove the config key outputs.max_burst before upgrading to 0.37.0",
@@ -6585,7 +6585,7 @@
           }
         },
         "evidence": {
-          "reviewedAt": "2026-10-31T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:06:01Z",
           "sources": [
             {
               "contentDigest": "sha256:ba44f85a266294185608a060242e331e3185477134a0c971253b24447614f63f",
@@ -6621,7 +6621,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T12:00:00Z"
+          "validUntil": "2027-03-16T12:00:00Z"
         },
         "id": "falco.relnotes.flag-removed.cli-options.0-37",
         "nextAction": "Remove the options --userspace, -u, --k8s-api, -k, --k8s-api-cert, -K and --k8s-node before upgrading to 0.37.0",
@@ -7852,8 +7852,8 @@
         "appliesWhen": [],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-26T05:00:00Z",
-          "validUntil": "2027-01-19T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "harbor-v2-11-2-installer-parser",
@@ -8097,8 +8097,8 @@
         "appliesWhen": [],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-01-25T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "harbor-v2-15-installer-guidance",
@@ -8488,8 +8488,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-01-25T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "in-toto-v2-2-key-argument-arity",
@@ -8778,8 +8778,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-01-13T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "jaeger-v2-20-default-config-fallback",
@@ -8862,8 +8862,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-01-18T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "jaeger-v2-20-default-config-fallback",
@@ -10894,8 +10894,8 @@
         "intermediate": "1.32.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -10958,8 +10958,8 @@
         "intermediate": "1.32.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11022,8 +11022,8 @@
         "intermediate": "1.33.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11086,8 +11086,8 @@
         "intermediate": "1.33.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11150,8 +11150,8 @@
         "intermediate": "1.33.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11214,8 +11214,8 @@
         "intermediate": "1.33.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11278,8 +11278,8 @@
         "intermediate": "1.34.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11342,8 +11342,8 @@
         "intermediate": "1.34.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11406,8 +11406,8 @@
         "intermediate": "1.34.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11470,8 +11470,8 @@
         "intermediate": "1.35.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11534,8 +11534,8 @@
         "intermediate": "1.35.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -11598,8 +11598,8 @@
         "intermediate": "1.36.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-14T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -12034,8 +12034,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T12:00:00Z",
-          "validUntil": "2027-01-20T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "kubernetes-website-version-skew-policy",
@@ -16880,8 +16880,8 @@
         "appliesWhen": [],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-26T05:00:00Z",
-          "validUntil": "2027-01-19T12:00:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "nats-2-11-17-cluster-name-space-rejection",
@@ -17915,7 +17915,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "contentDigest": "sha256:4aa0b920226edd09d71cdc4c08cd756d7eb22715d2b379a95fc39779ca28be57",
@@ -17983,7 +17983,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-22T09:50:12Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "opa.v0-consumer-producer-option-at-1-20-2-from-1-18-2",
         "nextAction": "Enable the effective OPA build producer --v0-compatible mode for the declared v0-consumer scenario, or review and declare the rego.v1 import alternative; independently verify policy and bundle compatibility.",
@@ -18297,7 +18297,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:16:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "id": "o-origin-1-116-0-cloud-cost-gate",
@@ -18341,7 +18341,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-16T09:16:00Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "opencost.cloud-cost-source-migration.1-116-0-to-1-121-2",
         "nextAction": "For an enabled cloud-cost deployment that relied on provider-derived configuration, select and separately validate a target-supported cloud-integration JSON source before v1.121.2; do not put credentials or provider values in this declaration.",
@@ -18447,7 +18447,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:16:00Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "id": "o-origin-1-117-6-cloud-cost-gate",
@@ -18491,7 +18491,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-21T09:16:00Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "opencost.cloud-cost-source-migration.1-117-6-to-1-121-2",
         "nextAction": "For an enabled cloud-cost deployment that relied on provider-derived configuration, select and separately validate a target-supported cloud-integration JSON source before v1.121.2; do not put credentials or provider values in this declaration.",
@@ -19197,8 +19197,8 @@
         "appliesWhen": [],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T06:35:40Z",
-          "validUntil": "2027-01-20T06:35:40Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "openfga-v1-13-1-changelog-head",
@@ -19642,7 +19642,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "contentDigest": "sha256:0c939b2fe3867ef5e24e4bdb6ae7d9d327350f1294ff79bd29bf8c3b73c2fd15",
@@ -19694,7 +19694,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-13T09:50:12Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "prometheus.alertmanager-api-v1-removed.2-55-1-to-3-14-0",
         "nextAction": "Replace api_version: v1 with v2 in the selected Alertmanager mapping, then separately verify target support, reachability, alert delivery, and the complete target configuration.",
@@ -19838,7 +19838,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "contentDigest": "sha256:629498030714922f585aa2414bce578377b3fa9dc587f001fca658ae83c42a9a",
@@ -19882,7 +19882,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T09:50:12Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "prometheus.alertmanager-api-v1.target-config.3-10-0-to-3-14-0",
         "nextAction": "Replace api_version: v1 with v2 in the selected Alertmanager mapping, then separately verify target Alertmanager support, reachability, and alert delivery.",
@@ -19920,7 +19920,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "contentDigest": "sha256:629498030714922f585aa2414bce578377b3fa9dc587f001fca658ae83c42a9a",
@@ -19964,7 +19964,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-20T09:50:12Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "prometheus.alertmanager-api-v1.target-config.3-11-3-to-3-14-0",
         "nextAction": "Replace api_version: v1 with v2 in the selected Alertmanager mapping, then separately verify target Alertmanager support, reachability, and alert delivery.",
@@ -20341,7 +20341,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "contentDigest": "sha256:0c939b2fe3867ef5e24e4bdb6ae7d9d327350f1294ff79bd29bf8c3b73c2fd15",
@@ -20377,7 +20377,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-18T09:50:12Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "prometheus.scrape-classic-histograms-key-renamed.2-55-1-to-3-14-0",
         "nextAction": "Rename scrape_classic_histograms to always_scrape_classic_histograms in the selected scrape configuration, then separately validate the complete target configuration.",
@@ -20817,7 +20817,7 @@
       "requiredFacts": [],
       "rule": {
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "contentDigest": "sha256:62f961857d5da44355a555e060ae21a64f47a067b479e6baa297676641a68eb1",
@@ -20837,7 +20837,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-25T09:50:12Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "rook.direct-minor-skip.1-16-9-to-1-20-7",
         "nextAction": "Plan a separate supported Rook 1.16.x to 1.17.x transition first; the cited latest patch is an evidence endpoint, not a mandatory exact intermediate.",
@@ -21112,7 +21112,7 @@
           "version": "1.31.0"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
           "sources": [
             {
               "id": "rook-origin-1-16-9-identity",
@@ -21132,7 +21132,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-25T09:50:12Z"
+          "validUntil": "2027-03-09T12:00:00Z"
         },
         "id": "rook.minimum-kubernetes.1-20-7-from-1-16-9",
         "nextAction": "Supply proposed Kubernetes 1.31 or newer for this exact target constraint; supported upgrade routing, CSI migration, Ceph state, chart order, and runtime behavior remain UNKNOWN.",
@@ -21283,8 +21283,8 @@
         ],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T06:35:40Z",
-          "validUntil": "2027-01-20T06:35:40Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "spire-v1-13-6-agent-config-key",
@@ -23138,7 +23138,7 @@
           }
         },
         "evidence": {
-          "reviewedAt": "2026-10-31T12:00:00Z",
+          "reviewedAt": "2026-12-19T09:06:07Z",
           "sources": [
             {
               "contentDigest": "sha256:83e5d6c69ef6959695ef0cd8cf8cc2ccce363cf0fe1f84ce71d3ee80263c30cc",
@@ -23150,7 +23150,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T12:00:00Z"
+          "validUntil": "2027-03-16T12:00:00Z"
         },
         "id": "thanos.relnotes.flag-removed.log-request-decision.0-33",
         "nextAction": "Remove the flag --log.request.decision before upgrading to 0.33.0",
@@ -23310,8 +23310,8 @@
         "intermediate": "1.17.0",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:15:00Z",
-          "validUntil": "2027-01-25T09:15:00Z",
+          "reviewedAt": "2026-12-19T09:09:16Z",
+          "validUntil": "2027-03-16T12:00:00Z",
           "sources": [
             {
               "id": "source-0b7eaaf4e6bb-6",
@@ -23357,8 +23357,8 @@
         "appliesWhen": [],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T06:35:40Z",
-          "validUntil": "2027-01-20T06:35:40Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "vitess-v23-0-6-grpc-server-startup",
@@ -23460,8 +23460,8 @@
         "appliesWhen": [],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-22T06:35:40Z",
-          "validUntil": "2027-01-20T06:35:40Z",
+          "reviewedAt": "2026-12-19T08:11:51Z",
+          "validUntil": "2027-03-09T12:00:00Z",
           "sources": [
             {
               "id": "vitess-v24-0-3-grpc-server-startup",

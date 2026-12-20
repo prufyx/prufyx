@@ -1,15 +1,15 @@
 {
   "schema": "prufyx.io/knowledge-approval/v2",
   "record": {
-    "baseDigest": "sha256:c9f2f0d2abff266055f70c3a6b6f89c0c830127b70d1677766f2469d8d65c742",
-    "candidateDigest": "sha256:52f21920e7aba757d610829da8efd45e0ffb66c9b5701ff2905a7329bd3144c9",
-    "candidateId": "pr-823",
-    "decidedAt": "2026-11-28T06:42:22Z",
+    "baseDigest": "sha256:52f21920e7aba757d610829da8efd45e0ffb66c9b5701ff2905a7329bd3144c9",
+    "candidateDigest": "sha256:9aaca075d8b58a6b8e4e300c55c0c80308c0ad0d1523c112b0f48fba331d8952",
+    "candidateId": "pr-1027",
+    "decidedAt": "2026-12-20T06:56:57Z",
     "decision": "approve",
     "identity": "airstand",
     "pack": "cncf",
     "ruleId": "argo-cd.plain-http-oci-repository-helm4.3-2-12-to-3-5-2"
   },
   "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
-  "signature": "BUXsMEgZ/CzMJXp5bXJYWAbPR/5IFLSrCjcjhTEQH+QoVd1Pg3M5XL9oPbNXym9sPF9afa2fsYj8bWWmWjNIAw=="
+  "signature": "JgbP/q0KZIJAbWL6WO39Q/tUQozweht8L44/cwHIY8FhDKhK69RG7qpALr3A8T6I2XmH452s//6yNKxETxejBA=="
 }

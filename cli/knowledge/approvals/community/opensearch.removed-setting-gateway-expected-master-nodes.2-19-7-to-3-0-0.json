@@ -1,15 +1,15 @@
 {
   "schema": "prufyx.io/knowledge-approval/v2",
   "record": {
-    "baseDigest": "absent",
-    "candidateDigest": "sha256:cbebe2eb02dd2835dee5dbefe88823f50be6aef8256b9c29b34891754b27ed94",
-    "candidateId": "pr-346",
-    "decidedAt": "2026-10-31T14:18:39Z",
+    "baseDigest": "sha256:cbebe2eb02dd2835dee5dbefe88823f50be6aef8256b9c29b34891754b27ed94",
+    "candidateDigest": "sha256:8b9addc01d0d20ad5119d61f11922b6936205e4045ca16c8e6e8d1987e2f6e24",
+    "candidateId": "pr-1027",
+    "decidedAt": "2026-12-20T07:04:57Z",
     "decision": "approve",
     "identity": "airstand",
     "pack": "community",
     "ruleId": "opensearch.removed-setting-gateway-expected-master-nodes.2-19-7-to-3-0-0"
   },
   "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
-  "signature": "LOM5vDyOxYHBNvbuKGIp3yEcA8mQW/2iV7XLRhlEHjTwOSM4RAuCxjN2BAQ6Z874Yl3RvRFLrUtcr9lZhsJCDw=="
+  "signature": "oQtauxyUEPKFw0nWk1Wp6dsdWFkcFgff4waIpvYnvbEawCHv0NrTlKcoDlhWJAQmrHM5faEkfP17ZhVjV+7kBQ=="
 }

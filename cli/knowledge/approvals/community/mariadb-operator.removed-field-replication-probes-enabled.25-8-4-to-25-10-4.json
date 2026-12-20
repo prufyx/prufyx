@@ -1,15 +1,15 @@
 {
   "schema": "prufyx.io/knowledge-approval/v2",
   "record": {
-    "baseDigest": "absent",
-    "candidateDigest": "sha256:562695abb6e55917d1e97848ca3559e98ddb8ab43c9d231b01fbc99b44137b8c",
-    "candidateId": "pr-457",
-    "decidedAt": "2026-11-08T17:35:29Z",
+    "baseDigest": "sha256:562695abb6e55917d1e97848ca3559e98ddb8ab43c9d231b01fbc99b44137b8c",
+    "candidateDigest": "sha256:64ffb4acc2438b988bbd742edb6261703fbbced48475f249e0779bbb33d5643b",
+    "candidateId": "pr-1027",
+    "decidedAt": "2026-12-20T07:04:56Z",
     "decision": "approve",
     "identity": "airstand",
     "pack": "community",
     "ruleId": "mariadb-operator.removed-field-replication-probes-enabled.25-8-4-to-25-10-4"
   },
   "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
-  "signature": "2+GRxY7nTUdF9GHqGH004qicELbGOQmsdQAX5CjlYLnC1R+wav8OEUwD5S6yLfF9dLY/oF6u1NrWe5i7V5wKCQ=="
+  "signature": "1cdB5x6aJ7H74+iFUpNfucA4Bl6RBhb22Nxqvfr+rMMQOsg3D/AhXekdZXlJi481loZ3XWf4iYOcXPGbKfaHDA=="
 }

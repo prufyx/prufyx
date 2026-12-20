@@ -1,15 +1,15 @@
 {
   "schema": "prufyx.io/knowledge-approval/v2",
   "record": {
-    "baseDigest": "absent",
-    "candidateDigest": "sha256:c15730cfb0ce4488748bf805064569d3f846da2cba44f992698d50dbb2e10bdb",
-    "candidateId": "pr-837",
-    "decidedAt": "2026-11-27T11:31:27Z",
+    "baseDigest": "sha256:c15730cfb0ce4488748bf805064569d3f846da2cba44f992698d50dbb2e10bdb",
+    "candidateDigest": "sha256:caeb1d89772c25abd8b75837732c563e1b30e996d4f496b0dcb81a63403f7f6a",
+    "candidateId": "pr-1027",
+    "decidedAt": "2026-12-20T06:57:25Z",
     "decision": "approve",
     "identity": "airstand",
     "pack": "cncf",
     "ruleId": "harbor.installer-with-chartmuseum-flag-removed.2-11-2-to-2-12-4"
   },
   "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
-  "signature": "B+zpDrhzj5KBxd82yE9xXO9quICry79nhgXCEuKGk0OqpqOlX8vbclDSQZkvuDKfDop3eZMVdZi/A7MXqlCmDw=="
+  "signature": "HtkYpalcIZjDuEcE4Nce2KWKw6XrqTv3wGc5+WFvLJ94Je8677rX4rSdB08V7XxiMs0p9D7FaJYheuDyD/+/Dg=="
 }

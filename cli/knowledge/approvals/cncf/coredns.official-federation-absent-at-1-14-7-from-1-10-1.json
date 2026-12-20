@@ -1,15 +1,15 @@
 {
   "schema": "prufyx.io/knowledge-approval/v2",
   "record": {
-    "baseDigest": "sha256:019de2ebc02f59a4838ec9c484bebdf8d2cfdfd51c5886cbb3bada257c2e3ab0",
-    "candidateDigest": "sha256:522284e9aa1cc4f57f222e72f91926c4174cc056623c729c4a9158ed7652b579",
-    "candidateId": "pr-821",
-    "decidedAt": "2026-11-25T13:27:08Z",
+    "baseDigest": "sha256:522284e9aa1cc4f57f222e72f91926c4174cc056623c729c4a9158ed7652b579",
+    "candidateDigest": "sha256:3cf7ffdced045442d0868d108f7c55db9919d26f0ac5ea5007b8fe2dd9cdbb6b",
+    "candidateId": "pr-1027",
+    "decidedAt": "2026-12-20T06:57:04Z",
     "decision": "approve",
     "identity": "airstand",
     "pack": "cncf",
     "ruleId": "coredns.official-federation-absent-at-1-14-7-from-1-10-1"
   },
   "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
-  "signature": "9HJoCFVrgimH56LWA+Q8lgcYzAHv7cTdL7hgsVB+NnsvRueglZq0RMxUo70zcQJWQtu+J5u+VvuGhshOxELeAg=="
+  "signature": "8GxqRo2PaxbfZu8eOmMuGEAZ2UbJUqSlkKYMPXh9zzEmzP5RVeRrlvCRZcKE/kYx9kiiPQr7LyrWXw0SxA+JCQ=="
 }

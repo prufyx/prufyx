@@ -1,15 +1,15 @@
 {
   "schema": "prufyx.io/knowledge-approval/v2",
   "record": {
-    "baseDigest": "absent",
-    "candidateDigest": "sha256:7f0bc4899d32aa6176da3aab2a910fe3a55134a0c4365bab13358592aa806c7f",
-    "candidateId": "pr-157",
-    "decidedAt": "2026-10-22T12:40:56Z",
+    "baseDigest": "sha256:7f0bc4899d32aa6176da3aab2a910fe3a55134a0c4365bab13358592aa806c7f",
+    "candidateDigest": "sha256:df34b1a704f431c1a8a860d6c6a0d38e743090de1bbf0fedc2e11a1ac244beab",
+    "candidateId": "pr-1027",
+    "decidedAt": "2026-12-20T06:58:22Z",
     "decision": "approve",
     "identity": "airstand",
     "pack": "cncf",
     "ruleId": "openfga.playground-preshared-authn.1-13-1-to-1-14-0"
   },
   "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
-  "signature": "WedV3YE9ot0g+j/w5bb6ZgFAZlWROmy/M98RMqoehR8CQCH83VyJHriUc93uCfjpjtoBic6qmzV1tT6NWrbBCw=="
+  "signature": "u9krPSTQjY8gRwYOaIFTl5bnGbL5/j6+z7nrvY/Q/uT/EOpQ3pP5TNruVUxnvZ16tyoAd9YQXnminDHKmuT3DA=="
 }
