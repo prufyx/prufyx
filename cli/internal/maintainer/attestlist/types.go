@@ -11,7 +11,6 @@ package attestlist
 import (
 	"context"
 	"errors"
-	"io"
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/customresources"
@@ -123,14 +122,3 @@ type Options struct {
 	// Now is passed to the dry run as its derivation time; it is never printed.
 	Now time.Time
 }
-
-// Run prints the report to out, or returns an error and prints nothing.
-func Run(ctx context.Context, opts Options, out io.Writer) error {
-	return errors.New("not implemented")
-}
-
-// ReasonCode maps a dry-run reason to one closed outcome word.
-func ReasonCode(reason string) string { return "" }
-
-// Help is the text of `attest-batch help`.
-func Help() string { return "" }

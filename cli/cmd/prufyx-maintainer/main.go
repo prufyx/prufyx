@@ -224,6 +224,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 			return &commandError{code: code, message: "chart-versions failed", printed: true}
 		}
 		return nil
+	case "attest-batch":
+		return runAttestBatch(args[1:], stdout, stderr)
 	case "gate":
 		return runGate(args[1:], stdout, stderr)
 	case "approval":
@@ -255,7 +257,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 		}
 		return nil
 	case "help", "-h", "--help":
-		fmt.Fprintln(stdout, "usage: prufyx-maintainer <project|contribution|contribution-candidates|selected-source-import|source-corpus|corpus-attestation|review-record|public-source-capture|evidence|factory|extract|changelog|consensus|served-lists|chart-versions|chart-api-surface|gate|approval|rule|onboard-bundle|target-check|target-draft|coverage|export-knowledge|knowledge-targets|package-knowledge|knowledge-publish|knowledge-packet|knowledge-sign|support-inventory|docs-tables|k8s-declared|range-propose|qa-report|release-notes|release-docs|release-gate|staging-receipt|release|local-kind|release-*> [options]")
+		fmt.Fprintln(stdout, "usage: prufyx-maintainer <project|contribution|contribution-candidates|selected-source-import|source-corpus|corpus-attestation|review-record|public-source-capture|evidence|factory|extract|changelog|consensus|served-lists|chart-versions|chart-api-surface|attest-batch|gate|approval|rule|onboard-bundle|target-check|target-draft|coverage|export-knowledge|knowledge-targets|package-knowledge|knowledge-publish|knowledge-packet|knowledge-sign|support-inventory|docs-tables|k8s-declared|range-propose|qa-report|release-notes|release-docs|release-gate|staging-receipt|release|local-kind|release-*> [options]")
 		return nil
 	default:
 		return usageError()

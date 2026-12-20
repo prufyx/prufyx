@@ -206,7 +206,7 @@ func (f *fixture) dryRun(t *testing.T) DryRunFunc {
 		if !sort.StringsAreSorted(keys) {
 			t.Errorf("%s: scan findings are not in the gate's strict order: %q", p.Slug, keys)
 		}
-		if _, ok := src.(interface{ Stats() knowledgegate.GitHubStats }); !ok {
+		if _, ok := src.(statsSource); !ok {
 			t.Errorf("the dry run was given a source without counters")
 		}
 		if p.Slug == "india" {
@@ -520,28 +520,29 @@ func TestRefusalsOfTheWholeRun(t *testing.T) {
 }
 
 func TestReasonCodeMapsGateTextsToClosedWords(t *testing.T) {
-	cases := map[string]string{
-		"O6: a: the dry run's request budget for this project ran out":                          OutcomeBudgetStop,
-		"O6: a: the dry run's budget of 250 GitHub REST requests, 3000 reads and 10000 listings ran out: refused, never admitted on a partial run": OutcomeBudgetStop,
-		"O6: a: the newest pair is v1 (x) -> v2 (y), not the pair the proposal was made on":     "refused:pair-mismatch",
-		"O6: a: the newest pair is withheld: no scan":                                           "refused:pair-not-derived",
-		"O6: a: the scan finds 2 files the proposal did not list":                               "refused:scan-surprise",
-		"O6: a: the target does not attest its newest pair: no attestation":                     "refused:not-attested",
-		"O6: a: the target names no release pair":                                               "refused:no-pair",
-		"O6: a: the dry run recorded no line scan for the pair":                                 "refused:no-line-scan",
-		"O6: a: the dry run failed: read failed":                                                "refused:run-failed",
-		"O6: a: the head table holds no row for the project":                                    "refused:no-row",
-		"O6: a: the project entry is refused: project field out of range":                       "refused:entry",
-		"O6: a: context canceled":                                                               "refused:cancelled",
-		"":                                    "refused:other",
-		hostileReason:                         "refused:other",
-		"something nobody anticipated \x00":   "refused:other",
+	cases := []struct{ reason, want string }{
+		{"O6: a: the dry run's request budget for this project ran out", OutcomeBudgetStop},
+		{"O6: a: the dry run's budget of 250 GitHub REST requests, 3000 reads and 10000 listings ran out: refused, never admitted on a partial run", OutcomeBudgetStop},
+		{"O6: a: the newest pair is v1 (x) -> v2 (y), not the pair the proposal was made on", "refused:pair-mismatch"},
+		{"O6: a: the newest pair is withheld: no scan", "refused:pair-not-derived"},
+		{"O6: a: the scan finds 2 files the proposal did not list", "refused:scan-surprise"},
+		{"O6: a: the target does not attest its newest pair: no attestation", "refused:not-attested"},
+		{"O6: a: the target names no release pair", "refused:no-pair"},
+		{"O6: a: the dry run recorded no line scan for the pair", "refused:no-line-scan"},
+		{"O6: a: the dry run failed: read failed", "refused:run-failed"},
+		{"O6: a: the head table holds no row for the project", "refused:no-row"},
+		{"O6: a: the project entry is refused: project field out of range", "refused:entry"},
+		{"O6: a: context canceled", "refused:cancelled"},
+		{"", "refused:other"},
+		{hostileReason, "refused:other"},
+		{"something nobody anticipated \x00", "refused:other"},
 	}
 	closed := map[string]bool{}
 	for _, c := range ClosedOutcomes() {
 		closed[c] = true
 	}
-	for reason, want := range cases {
+	for _, c := range cases {
+		reason, want := c.reason, c.want
 		got := ReasonCode(reason)
 		if got != want || !closed[got] {
 			t.Errorf("ReasonCode(%q) = %q, want %q", reason, got, want)
