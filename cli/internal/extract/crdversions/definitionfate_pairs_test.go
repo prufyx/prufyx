@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -159,5 +160,38 @@ func TestRemovedDefinitionEvidenceBindsItsPair(t *testing.T) {
 	d = definitionOf(firstProof, "betas."+synthGroup)
 	if first.Status != extract.PairDerived || d == nil || !d.ruled() {
 		t.Fatalf("the pair the evidence names: %s %+v", first.Status, d)
+	}
+}
+
+// A pair outside definitionFatePairs that removes a version and a definition
+// keeps its ordinary version rules, by id, gets no rule with an applicability,
+// and records for the definition that the evidence was not read for the pair.
+func TestRemovedDefinitionOutsideThePairsKeepsVersionRules(t *testing.T) {
+	tg := fateSynthTarget()
+	same := map[string]string{"deploy/crds/a.yaml": crd("Alpha", "v1beta1", "v1"), "deploy/crds/b.yaml": crd("Beta", "v1alpha1", "v1")}
+	late := map[string]string{"deploy/crds/a.yaml": crd("Alpha", "v1")}
+	out := runSynth(t, tg, newSynth(release{"v1.0.0", same}, release{"v1.1.0", same}, release{"v1.2.0", late}))
+	p, proof := pairOf(t, out, "1.1.0", "1.2.0")
+	if p.Status != extract.PairDerived {
+		t.Fatalf("%s %q", p.Status, p.Reason)
+	}
+	want := []string{"argo-cd.crd-version-removal.alphas-synth-example-io.1-1-0-to-1-2-0"}
+	if !slices.Equal(p.Rules, want) {
+		t.Fatalf("rules of the pair %v, want the ordinary version rule only: %v", p.Rules, want)
+	}
+	for _, e := range out.Entries {
+		if e.Rule.Subject.From == "1.1.0" && e.Rule.Subject.To == "1.2.0" && len(e.Rule.AppliesWhen) != 0 {
+			t.Fatalf("a rule with an applicability for a pair outside definitionFatePairs: %s", e.Rule.ID)
+		}
+	}
+	if len(proof.Removals) != 1 || proof.Removals[0].Member != synthGroup+"/v1beta1/Alpha" {
+		t.Fatalf("removals %+v", proof.Removals)
+	}
+	d := definitionOf(proof, "betas."+synthGroup)
+	if d == nil || d.RuleMembers != nil || !strings.Contains(d.RuleWithheld, "no reviewed evidence for this pair (1.1.0 to 1.2.0)") {
+		t.Fatalf("definition %+v", d)
+	}
+	if proof.Completeness.Attestable || attestationStatus(p) == extract.PairAttested {
+		t.Fatalf("attested on the evidence of another pair: %+v", proof.Completeness)
 	}
 }
