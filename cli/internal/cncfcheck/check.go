@@ -31,6 +31,11 @@ type Report struct {
 	NetworkUsed         bool                    `json:"networkUsed"`
 	NextAction          string                  `json:"nextAction"`
 	Check               constraintengine.Report `json:"check"`
+	// DeclaredFacts lists, per claim, what the input declared for each fact
+	// the claim's rule reads through its applicability: the value the
+	// verdict rests on. It is present only when a claim is of a rule with an
+	// applicability, so every other report keeps its bytes.
+	DeclaredFacts []DeclaredFact `json:"declaredFacts,omitempty"`
 	// TrustPolicy is present only when the caller's trust policy left out
 	// at least one candidate rule, so every report without exclusions keeps
 	// its bytes.
@@ -324,6 +329,9 @@ func (b bundle) reportSelection(project, selectedRuleID string, family bool, inp
 	if b.external {
 		report.KnowledgeOrigin, report.SourceAuthority = "external_declared", externalSourceAuthority
 	}
+	// What each claim rests on: the declared value of every fact its rule
+	// reads through its applicability.
+	report.DeclaredFacts = declaredFacts(selected.raw, result.Claims, inputRaw)
 	if selectedRuleID != "" && len(result.Claims) == 1 && result.Claims[0].RuleID == selectedRuleID {
 		report.SelectedRuleID = selectedRuleID
 		report.NextAction = "review the selected native-input claim; other project rules, configuration and whole-upgrade behavior remain unassessed"

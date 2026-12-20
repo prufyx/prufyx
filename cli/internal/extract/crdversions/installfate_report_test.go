@@ -43,7 +43,8 @@ func compiledReport(t *testing.T, entry extract.Entry, input []byte, now time.Ti
 // the omission that the input is declared and not observed, the declared
 // value is covered by the input digest (another value, another digest), and
 // the same input replays to the same report. The declared value itself is
-// not printed beside the claim: that is not done yet.
+// printed beside the claim by the report of the check command
+// (`declaredFacts` in cli/internal/cncfcheck, declared_facts_test.go there).
 func TestRemovedDefinitionReportDisclosure(t *testing.T) {
 	out := installFateOut(t, "openyurt")
 	tg := target(t, "openyurt")

@@ -462,9 +462,12 @@ func (b bundle) parseRules(rules []json.RawMessage) (constraintengine.RuleSet, e
 
 // selection is a parsed rule document and the candidate rules the trust
 // policy left out of it: verdict rules, and lead rules, which never take
-// part in a verdict.
+// part in a verdict. raw holds the rule documents the parsed one was built
+// from, in document order, for the report to read what a claim rests on
+// (declaredFacts).
 type selection struct {
 	rules         constraintengine.RuleSet
+	raw           []json.RawMessage
 	excluded      int
 	excludedLeads int
 }
@@ -500,7 +503,7 @@ func (b bundle) admit(rules []json.RawMessage, corpus []string) (selection, erro
 	if err != nil {
 		return selection{}, err
 	}
-	result.rules = parsed
+	result.rules, result.raw = parsed, kept
 	return result, nil
 }
 
