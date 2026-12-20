@@ -4,6 +4,7 @@ package crdversions
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -193,6 +194,41 @@ func servedReleases(d DefinitionRemoval, from []*tagState) []servedRelease {
 	return out
 }
 
+// citedReleases are the releases of the earlier line the two rules of a
+// removed definition cite: the first that serves it, every release at which
+// the set of versions it serves changes, and the last. A rule cites at most
+// constraintengine.MaxSources sources and one of them is the later release's,
+// so a long line cannot cite every release: the engine refuses a rule over
+// the bound, and with it the whole run of the target. A release in between
+// serves what a cited release serves; the description still states it.
+func citedReleases(releases []servedRelease) []servedRelease {
+	var out []servedRelease
+	for i, r := range releases {
+		if i == 0 || i == len(releases)-1 || !sameServed(releases[i-1], r) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// sameServed reports whether two releases serve the same versions of the
+// removed definition, whatever the order of the entries.
+func sameServed(a, b servedRelease) bool {
+	if len(a.entries) != len(b.entries) {
+		return false
+	}
+	var x, y []string
+	for _, v := range a.entries {
+		x = append(x, v.Name)
+	}
+	for _, v := range b.entries {
+		y = append(y, v.Name)
+	}
+	sort.Strings(x)
+	sort.Strings(y)
+	return slices.Equal(x, y)
+}
+
 // servedAt states which release of the earlier line serves which members of
 // the removed definition.
 func servedAt(releases []servedRelease) string {
@@ -267,11 +303,18 @@ func (x *Extractor) definitionCandidates(pair extract.VersionPair, fromLine, toL
 	}
 	toRepo, toCommit := sourceOf(pair.Repo, pair.ToCommit, toCRD)
 	toSource := "crds-" + slug(pair.To)
-	// Each release of the earlier line that defines it cites the lines of
-	// its served version entries: where the release states what the rules
-	// forbid, as a version rule does, not the whole file.
+	// The releases cited (citedReleases) must leave room for the later
+	// release within the bound the engine holds a rule to; otherwise the
+	// definition gets no rule, recorded, as for any error in its rules.
+	cited := citedReleases(releases)
+	if len(cited)+1 > constraintengine.MaxSources {
+		return nil, problemf("removed definition %s: its rules would cite %d releases of the earlier line (the first, each where the served versions change, and the last) beside the later release, over the bound of %d sources", f.Name, len(cited), constraintengine.MaxSources)
+	}
+	// Each cited release of the earlier line cites the lines of its served
+	// version entries: where the release states what the rules forbid, as a
+	// version rule does, not the whole file.
 	var sources []extract.SourceRef
-	for _, r := range releases {
+	for _, r := range cited {
 		span, err := servedSpan(d, r)
 		if err != nil {
 			return nil, err
@@ -339,11 +382,12 @@ func (x *Extractor) definitionCandidates(pair extract.VersionPair, fromLine, toL
 
 // definitionRuleCandidates appends to out the two rules of every removed
 // definition of the pair that definitionRules accepted. An error in the two
-// rules of one definition (nothing to cite at the later anchor, a rule id or
-// a next action over its bound) does not withhold the pair: it is recorded
-// as that definition's RuleWithheld, the definition gets no rule, and the
-// pair keeps its other rules and stays derived. It is then not attestable,
-// as for any removed definition without its rules. defs is updated in place.
+// rules of one definition (nothing to cite at the later anchor, citations
+// over the engine's bound of sources, a rule id or a next action over its
+// bound) does not withhold the pair: it is recorded as that definition's
+// RuleWithheld, the definition gets no rule, and the pair keeps its other
+// rules and stays derived. It is then not attestable, as for any removed
+// definition without its rules. defs is updated in place.
 func (x *Extractor) definitionRuleCandidates(out []extract.Candidate, pair extract.VersionPair, fromLine, toLine *releaseLine, from []*tagState, ta *tagState, defs []DefinitionRemoval, lineWide bool) []extract.Candidate {
 	for i := range defs {
 		if !defs[i].ruled() {
