@@ -289,8 +289,20 @@ func TestRemovedDefinitionUnownedGroupStrimzi(t *testing.T) {
 
 // strimziClusterOperatorRules are the ordinary version rules of the pair
 // 0.51.0 -> 1.0.0: the ids the extractor derived before a removed definition
-// could be a rule.
-var strimziClusterOperatorRules = []string{"PLACEHOLDER"}
+// could be a rule (the same ten the measurement of 2026-12-19 lists for the
+// tool of main against this fixture).
+var strimziClusterOperatorRules = []string{
+	"strimzi.crd-version-removal.kafkabridges-kafka-strimzi-io.0-51-0-to-1-0-0",
+	"strimzi.crd-version-removal.kafkaconnectors-kafka-strimzi-io.0-51-0-to-1-0-0",
+	"strimzi.crd-version-removal.kafkaconnects-kafka-strimzi-io.0-51-0-to-1-0-0",
+	"strimzi.crd-version-removal.kafkamirrormaker2s-kafka-strimzi-io.0-51-0-to-1-0-0",
+	"strimzi.crd-version-removal.kafkanodepools-kafka-strimzi-io.0-51-0-to-1-0-0",
+	"strimzi.crd-version-removal.kafkarebalances-kafka-strimzi-io.0-51-0-to-1-0-0",
+	"strimzi.crd-version-removal.kafkas-kafka-strimzi-io.0-51-0-to-1-0-0",
+	"strimzi.crd-version-removal.kafkatopics-kafka-strimzi-io.0-51-0-to-1-0-0",
+	"strimzi.crd-version-removal.kafkausers-kafka-strimzi-io.0-51-0-to-1-0-0",
+	"strimzi.crd-version-removal.strimzipodsets-core-strimzi-io.0-51-0-to-1-0-0",
+}
 
 // The oracle files of the four pairs state the expected outcome of each.
 func TestRemovedDefinitionOracles(t *testing.T) {
