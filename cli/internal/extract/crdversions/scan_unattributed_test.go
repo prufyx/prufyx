@@ -813,6 +813,49 @@ func TestUnattributedMixedFileStaysExtra(t *testing.T) {
 	})
 }
 
+// The terms of the rule, asked directly (unattributedTerm): a complete
+// inventory that defines no group refuses, as an incomplete one, a target
+// without a project and a table without a group for the target do; a
+// definition of an unrelated group Unknown to the table, with an unlisted
+// kind and the name <plural>.<group> of its own spec, is admitted; one whose
+// name is not that, or whose kind a listed definition has, is refused and
+// the term names why.
+func TestUnattributedTermRows(t *testing.T) {
+	inv := &Inventory{Complete: true, CRDs: []CRD{{Name: "alphas." + synthGroup, Group: synthGroup, Kind: "Alpha"}}}
+	at := attribution{project: "argo-cd", index: customresources.NewIndex([]customresources.Project{{Slug: "argo-cd", Groups: uaGroups(synthGroup)}})}
+	open := place{kind: locTree}
+	kite := CRD{Name: uaKite, Group: otherGroup, Kind: "Kite", Plural: "kites"}
+	one := func(c CRD) Finding { return Finding{Class: ClassExtra, defined: []CRD{c}} }
+	if term := unattributedTerm(one(kite), inv, at, open, true); term != "" {
+		t.Fatalf("an unrelated definition is refused: %q", term)
+	}
+	for _, tc := range []struct {
+		name string
+		inv  *Inventory
+		at   attribution
+		want string
+	}{
+		{"a complete inventory that defines no group", &Inventory{Complete: true}, at, "the inventory of the release defines no group"},
+		{"an incomplete inventory", &Inventory{}, at, "the inventory of the release is not complete"},
+		{"a target without a project", inv, attribution{index: at.index}, "the target names no project"},
+		{"a table without a group for the target", inv, attribution{project: "argo-cd", index: customresources.NewIndex(nil)}, "the reviewed table lists no group for the target"},
+	} {
+		if term := unattributedTerm(one(kite), tc.inv, tc.at, open, true); term != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, term, tc.want)
+		}
+	}
+	renamed := kite
+	renamed.Name = "kites.other." + otherGroup
+	if term := unattributedTerm(one(renamed), inv, at, open, true); !strings.Contains(term, "is not named <plural>.<group>") {
+		t.Errorf("a name that is not <plural>.<group>: %q", term)
+	}
+	listedKind := kite
+	listedKind.Kind, listedKind.Plural, listedKind.Name = "Alpha", "alphas", "alphas."+otherGroup
+	if term := unattributedTerm(one(listedKind), inv, at, open, true); !strings.Contains(term, "definition of kind Alpha") {
+		t.Errorf("a listed kind under another group: %q", term)
+	}
+}
+
 // Under a default-excluded directory of a tree the proof clears, the
 // definition is recorded exactly as today: class excluded at the derived
 // location, with the tree's verdict present, and the pair is attested.
