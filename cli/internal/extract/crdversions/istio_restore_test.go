@@ -177,22 +177,25 @@ func TestIstioPilotTestdataReservedGroups(t *testing.T) {
 		t.Fatalf("under the old exclusion the lost kind must refuse the pair: %+v", proof.Completeness)
 	}
 
-	// The directory is not excluded: a definition Istio owns, or one of a
-	// group outside the reserved namespaces, blocks attestation there.
-	for name, extra := range map[string]map[string]string{
-		"an Istio definition":              {istioPilotDir + "istio-crd.yaml": crd("Gamma", "v1")},
-		"a third-party group not reserved": {istioPilotDir + "spire-crd.yaml": crdDoc("spire.spiffe.io", "ClusterSPIFFEID", "clusterspiffeids", "v1alpha1 true true")},
-	} {
+	// The directory is not excluded: a definition Istio owns blocks
+	// attestation there; one of a group related to none of Istio's and
+	// listed by no row of the table is recorded as unattributed, carried,
+	// and does not block (scan.go).
+	{
 		with := map[string]string{}
 		for p, c := range to {
 			with[p] = c
 		}
-		for p, c := range extra {
-			with[p] = c
-		}
+		with[istioPilotDir+"istio-crd.yaml"] = crd("Gamma", "v1")
 		proof = istioPair(t, tg, from, with)
 		if proof.Completeness.Attestable || !hasReason(proof.Completeness, "1.31.0: the full-tree scan found extra (default: tests) files") {
-			t.Fatalf("%s in %s must block attestation: %+v", name, istioPilotDir, proof.Completeness)
+			t.Fatalf("an Istio definition in %s must block attestation: %+v", istioPilotDir, proof.Completeness)
+		}
+		with[istioPilotDir+"istio-crd.yaml"] = crdDoc("spire.spiffe.io", "ClusterSPIFFEID", "clusterspiffeids", "v1alpha1 true true")
+		proof = istioPair(t, tg, from, with)
+		f := findingOf(proof.To.Scan, istioPilotDir+"istio-crd.yaml")
+		if !proof.Completeness.Attestable || !proof.To.Scan.Clean() || f == nil || f.Class != ClassUnattributed || f.Location != "default: tests" || len(proof.To.Scan.carried[istioPilotDir+"istio-crd.yaml"]) != 1 {
+			t.Fatalf("a definition of a group related to none of Istio's in %s: %+v, finding %+v", istioPilotDir, proof.Completeness, f)
 		}
 	}
 

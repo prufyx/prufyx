@@ -73,11 +73,13 @@ func TestReservedLeftOutUnderDefaultDirectory(t *testing.T) {
 	}
 }
 
-// (1) the open tree is unchanged.
-func TestReservedOpenTreeStaysExtra(t *testing.T) {
+// (1) the open tree is unchanged: nothing is left out as reserved there. The
+// definition, of a documentation name the table does not list, is recorded
+// as unattributed (scan.go): it does not block, and it is not a copy.
+func TestReservedOpenTreeIsNotLeftOut(t *testing.T) {
 	const path = "pkg/other/fixture.yaml"
 	scan := reservedScan(t, quietListed(), []string{synthGroup}, map[string]string{path: crdIn("hello.example.com", "Dummy", "v1")})
-	if f := findingOf(scan, path); f == nil || f.Class != ClassExtra || len(scan.ReservedCopies) != 0 || scan.Clean() {
+	if f := findingOf(scan, path); f == nil || f.Class != ClassUnattributed || len(scan.ReservedCopies) != 0 || len(f.Reserved) != 0 || !scan.Clean() || len(scan.Copies) != 0 {
 		t.Fatalf("finding %+v, scan %+v", f, scan)
 	}
 }
@@ -128,14 +130,35 @@ func TestReservedOffWhenInventoryDefinesGroup(t *testing.T) {
 	}
 }
 
-// (5) names that only look reserved stay extra.
-func TestReservedLookAlikesStayExtra(t *testing.T) {
+// (5) names that only look reserved are not left out: none becomes a copy
+// or an excluded file. The target's own group in the table (argoproj.io)
+// stays extra; a group related to the listed one (example.io) stays extra;
+// the others, related to no listed group and listed by no row, are recorded
+// as unattributed, which does not block; exampleXcom is not even a valid
+// API group: the file is unread.
+func TestReservedLookAlikesAreNotLeftOut(t *testing.T) {
 	const path = "test/e2e/fixture.yaml"
+	extra := map[string]bool{"example.io": true, "argoproj.io": true}
 	for _, group := range []string{"example.io", "my.domain", "exampleXcom", "example.com.evil.io", "xexample.com", "k8s.io.evil.io", "notk8s.io", "argoproj.io"} {
 		scan := reservedScan(t, quietListed(), []string{synthGroup}, map[string]string{path: crdIn(group, "Dummy", "v1")})
-		// exampleXcom is not even a valid API group: the file is unread.
-		if f := findingOf(scan, path); f == nil || !f.blocks() || (f.Class != ClassExtra && group != "exampleXcom") || len(scan.ReservedCopies) != 0 || scan.Clean() {
+		f := findingOf(scan, path)
+		if f == nil || len(scan.ReservedCopies) != 0 || slices.Contains(scan.Copies, path) || f.Class == ClassExcluded || f.Class == ClassCopy || f.Class == ClassExtra && !extra[group] {
 			t.Errorf("%s: finding %+v", group, f)
+			continue
+		}
+		switch {
+		case group == "exampleXcom":
+			if f.Class == ClassUnattributed || !f.blocks() || scan.Clean() {
+				t.Errorf("%s: finding %+v", group, f)
+			}
+		case extra[group]:
+			if f.Class != ClassExtra || !f.blocks() || scan.Clean() {
+				t.Errorf("%s: finding %+v", group, f)
+			}
+		default:
+			if f.Class != ClassUnattributed || f.blocks() || !scan.Clean() {
+				t.Errorf("%s: finding %+v", group, f)
+			}
 		}
 	}
 }
@@ -168,16 +191,17 @@ func TestReservedGroupOfTargetIsCompared(t *testing.T) {
 }
 
 // (7) templated, undecodable and legacy files under a default directory are
-// not read as reserved: they stay unread or as today.
-func TestReservedUnreadStaysBlocking(t *testing.T) {
+// not read as reserved: the unread forms stay unread and block; the v1beta1
+// form is read in full and, of a group related to none of the target's, is
+// recorded as unattributed (scan.go), which does not block.
+func TestReservedFormsAreNotLeftOut(t *testing.T) {
 	const path = "test/e2e/fixture.yaml"
 	good := crdIn("hello.example.com", "Dummy", "v1")
 	cases := map[string]string{
-		"templated":      metallbTemplate(good),
-		"undecodable":    "kind: CustomResourceDefinition\nspec: [\n",
-		"embedded":       "data: |\n  apiVersion: apiextensions.k8s.io/v1\n  kind: CustomResourceDefinition\n",
-		"template tag":   "{{ if .Values.x }}\n" + good + "{{ end }}\n",
-		"legacy v1beta1": strings.ReplaceAll(legacyCRD("Dummy", "v1beta1"), synthGroup, "hello.example.com"),
+		"templated":    metallbTemplate(good),
+		"undecodable":  "kind: CustomResourceDefinition\nspec: [\n",
+		"embedded":     "data: |\n  apiVersion: apiextensions.k8s.io/v1\n  kind: CustomResourceDefinition\n",
+		"template tag": "{{ if .Values.x }}\n" + good + "{{ end }}\n",
 	}
 	for name, file := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -190,6 +214,17 @@ func TestReservedUnreadStaysBlocking(t *testing.T) {
 			}
 		})
 	}
+	t.Run("legacy v1beta1", func(t *testing.T) {
+		file := strings.ReplaceAll(legacyCRD("Dummy", "v1beta1"), synthGroup, "hello.example.com")
+		scan := reservedScan(t, quietListed(), []string{synthGroup}, map[string]string{path: file})
+		f := findingOf(scan, path)
+		if len(scan.ReservedCopies) != 0 || slices.Contains(scan.Copies, path) {
+			t.Fatalf("reserved record: %+v, copies %v", scan.ReservedCopies, scan.Copies)
+		}
+		if f == nil || f.Class != ClassUnattributed || f.Reason != ReasonLegacy+"-unattributed" || len(f.Reserved) != 0 || f.blocks() || !scan.Clean() {
+			t.Fatalf("a v1beta1 definition read in full: finding %+v", f)
+		}
+	})
 }
 
 // (9) the scan and the exported predicate agree on one corpus.

@@ -351,6 +351,31 @@ func carryDef(m map[string]*carriedDef, p, tag string, c *CRD) {
 	}
 }
 
+// openCarriers are the paths a release carries in the open tree (the finding
+// of the path has no location): unattributed, those of class unattributed;
+// every, those of every class but copy. A carrier under a default-excluded
+// directory, a reviewed exclusion or a cleared tree is in neither.
+func openCarriers(st *tagState) (unattributed, every map[string]bool) {
+	unattributed, every = map[string]bool{}, map[string]bool{}
+	if st.scan == nil {
+		return unattributed, every
+	}
+	where := map[string]Finding{}
+	for _, f := range st.scan.Findings {
+		where[f.Path] = f
+	}
+	for _, p := range sortedPaths(st.scan.carried) {
+		if st.scan.inClearedTree(p) || where[p].Location != "" {
+			continue
+		}
+		every[p] = true
+		if where[p].Class == ClassUnattributed {
+			unattributed[p] = true
+		}
+	}
+	return unattributed, every
+}
+
 // unlistedLosses says what the files outside the listed paths lost between the
 // releases, in the order of the releases ([] when nothing). from and to are
 // the releases of the two lines in version order; removals are the pair's
@@ -363,12 +388,25 @@ func carryDef(m map[string]*carriedDef, p, tag string, c *CRD) {
 // rule removes, is lost although another file serves it. A copy is not carried
 // (ScanRecord.carried), and a file under a tree the proof cleared at a
 // release is left out of that release (ScanRecord.inClearedTree).
+//
+// It is by location, too, for a definition that a file of class unattributed
+// carried in the open tree: carried is the only guard of such a definition
+// (the inventory holds nothing of it), and the union by definition would let
+// a stale file under a default-excluded directory or a reviewed exclusion
+// stand in for an open-tree carrier that moved and dropped a served version.
+// So at every later release read the open-tree carriers of the definition
+// must together serve every member the open-tree carriers of class
+// unattributed served before, unless a rule of the pair removes it.
 func unlistedLosses(from, to []*tagState, removals []Removal) []string {
 	ruled := map[string]bool{}
 	for _, rm := range removals {
 		ruled[rm.Member] = true
 	}
 	outside := map[string]*carriedDef{}
+	// open is what the open-tree carriers of class unattributed served of
+	// each definition at the releases read before, by name: the first such
+	// path in sorted order, and every member.
+	open := map[string]*carriedDef{}
 	// held is what each file held of each definition at the releases read
 	// before, by path and name: what it carried, and what it held as a copy
 	// (ScanRecord.copied). It is asked only of a path that still carries the
@@ -388,6 +426,17 @@ func unlistedLosses(from, to []*tagState, removals []Removal) []string {
 			for i := range crds {
 				carryDef(m, p, st.tag.Name, &crds[i])
 				carry(paths, p, st.tag.Name, &crds[i])
+			}
+		}
+	}
+	addOpen := func(st *tagState) {
+		unattributed, _ := openCarriers(st)
+		// In sorted order: the first open-tree file that carried a
+		// definition as unattributed is the one a loss names.
+		for _, p := range sortedPaths(unattributed) {
+			crds := st.scan.carried[p]
+			for i := range crds {
+				carryDef(open, p, st.tag.Name, &crds[i])
 			}
 		}
 	}
@@ -411,6 +460,7 @@ func unlistedLosses(from, to []*tagState, removals []Removal) []string {
 	for _, st := range from {
 		add(st, outside, held)
 		addCopies(st, held)
+		addOpen(st)
 	}
 	var out []string
 	named := map[string]bool{}
@@ -484,8 +534,44 @@ func unlistedLosses(from, to []*tagState, removals []Removal) []string {
 				lose(k.name+"\x00"+m, fmt.Sprintf("%s: %s, outside the listed paths, no longer serves %s of %s, which no rule of the pair removes", st.tag.Name, k.path, m, k.name))
 			}
 		}
+		// By location for a definition an open-tree carrier served as
+		// unattributed: what the open-tree carriers of the release serve of
+		// it, whatever their class, must cover every member served before.
+		// A loss the comparisons above named is not named again.
+		if len(open) > 0 {
+			_, inOpen := openCarriers(st)
+			hereOpen := map[string]map[string]bool{}
+			for _, p := range sortedPaths(inOpen) {
+				crds := st.scan.carried[p]
+				for i := range crds {
+					c := &crds[i]
+					for _, v := range c.Versions {
+						if v.Served {
+							if hereOpen[c.Name] == nil {
+								hereOpen[c.Name] = map[string]bool{}
+							}
+							hereOpen[c.Name][member(c.Group, v.Name, c.Kind)] = true
+						}
+					}
+				}
+			}
+			for _, n := range sortedPaths(open) {
+				was := open[n]
+				var members []string
+				for m := range was.served {
+					if !hereOpen[n][m] && !ruled[m] {
+						members = append(members, m)
+					}
+				}
+				slices.Sort(members)
+				for _, m := range members {
+					lose(n+"\x00"+m, fmt.Sprintf("%s: %s, in the open tree, no longer serves %s of %s, which no rule of the pair removes", st.tag.Name, was.path, m, n))
+				}
+			}
+		}
 		add(st, outside, held)
 		addCopies(st, held)
+		addOpen(st)
 	}
 	if total > maxUnlistedLosses {
 		out = append(out, fmt.Sprintf("and %d more losses in files outside the listed paths", total-maxUnlistedLosses))

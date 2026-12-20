@@ -38,7 +38,7 @@ const (
 	// IDPrefix is followed by the project slug: one extractor id per
 	// project, since a run reads one repository.
 	IDPrefix = "crd.version-removal."
-	Version  = "2.21.0"
+	Version  = "2.23.0"
 	// SourceDir is this package's directory under the module's internal/.
 	SourceDir = "extract/crdversions"
 )
@@ -1530,9 +1530,12 @@ func storageRecords(h map[string][]string) []StorageHistory {
 }
 
 // unlistedRemovals compares the definitions outside the listed paths that
-// the inventory does not hold (class extra, anywhere but a reviewed
-// exclusion): a version one of them serves in the earlier line that no
-// file of the later line serves.
+// the inventory does not hold (class extra or unattributed, anywhere but a
+// reviewed exclusion): a version one of them serves in the earlier line that
+// no file of the later line serves. A definition of class unattributed does
+// not block the scan, so its dropped versions are named here and in the
+// losses of unlisted.go, and either keeps the pair from being attested
+// (completeness).
 func unlistedRemovals(from, to []*tagState) []UnlistedRemoval {
 	later := map[string]bool{}
 	for _, st := range to {
@@ -1555,7 +1558,7 @@ func unlistedRemovals(from, to []*tagState) []UnlistedRemoval {
 			continue
 		}
 		for _, f := range st.scan.Findings {
-			if f.Class != ClassExtra {
+			if f.Class != ClassExtra && f.Class != ClassUnattributed {
 				continue
 			}
 			for _, m := range f.Served {
@@ -1985,9 +1988,10 @@ func completeness(component string, fromLine, toLine *releaseLine, from, to []*t
 		c.Scan = false
 		c.Reasons = append(c.Reasons, problems...)
 	}
-	// An unlisted removal comes from an extra definition, which already
-	// keeps the scan from being clean.
-	c.Attestable = c.Declared && c.Scan && c.LineWide && c.Hop == HopPreviousMinor && len(defs) == 0 && !legacy
+	// A pair that holds an unlisted removal is never attestable. An extra
+	// definition already keeps the scan from being clean; an unattributed
+	// one does not block, so the removal is refused here, by its own term.
+	c.Attestable = c.Declared && c.Scan && c.LineWide && c.Hop == HopPreviousMinor && len(defs) == 0 && !legacy && len(unlisted) == 0
 	return c
 }
 

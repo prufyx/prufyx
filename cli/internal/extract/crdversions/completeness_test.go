@@ -35,9 +35,11 @@ func outputBytes(t *testing.T, out *extract.Output) map[string][]byte {
 // Rook installs from deploy/examples: crds.yaml is the listed path, and
 // csi-operator.yaml, applied next to it, holds the csi.ceph.io definitions
 // that serve only v1 from v1.18.0. The scan reads the default-excluded
-// directory: the file is an extra definition there, the pair is not
-// attestable, and the versions it no longer serves are recorded (upstream
-// fixture, testdata/oracle/PROVENANCE.txt).
+// directory: the file is of a group related to none of Rook's and listed by
+// no row of the table, so it is recorded as unattributed and carried, and
+// the scans are clean; the versions it no longer serves at the later release
+// still refuse the pair and are recorded (upstream fixture,
+// testdata/oracle/PROVENANCE.txt).
 func TestRookExamplesInstall(t *testing.T) {
 	// Retain the source-gap regression independently of the now-required CSI path.
 	tg := target(t, "rook")
@@ -52,12 +54,12 @@ func TestRookExamplesInstall(t *testing.T) {
 		t.Fatalf("pair %+v", p)
 	}
 	c := proof.Completeness
-	if c.Attestable || c.Scan || !c.Declared || !c.LineWide {
+	if c.Attestable || !c.Scan || !c.Declared || !c.LineWide {
 		t.Fatalf("completeness %+v", c)
 	}
 	for _, inv := range []*Inventory{proof.From, proof.To} {
 		f := inv.Scan.Findings
-		if len(f) != 1 || f[0].Path != "deploy/examples/csi-operator.yaml" || f[0].Class != ClassExtra || f[0].Location != "default: examples" || len(f[0].CRDs) != 5 {
+		if len(f) != 1 || f[0].Path != "deploy/examples/csi-operator.yaml" || f[0].Class != ClassUnattributed || f[0].Reason != "v1-unattributed" || f[0].Location != "default: examples" || len(f[0].CRDs) != 5 || len(inv.Scan.carried[f[0].Path]) != 5 {
 			t.Fatalf("findings at %s: %+v", inv.Tag, f)
 		}
 		if !slices.Contains(inv.Scan.Exclusions, "default: examples") {
@@ -74,7 +76,8 @@ func TestRookExamplesInstall(t *testing.T) {
 	if !slices.Contains(members, "csi.ceph.io/v1alpha1/Driver") || len(members) < 3 {
 		t.Fatalf("unlisted removals %v", members)
 	}
-	if !strings.Contains(strings.Join(c.Reasons, "\n"), "extra (default: examples)") || !strings.Contains(strings.Join(c.Reasons, "\n"), "csi.ceph.io/v1alpha1/Driver is served outside the listed paths") {
+	reasons := strings.Join(c.Reasons, "\n")
+	if !strings.Contains(reasons, "csi.ceph.io/v1alpha1/Driver is served outside the listed paths") || !strings.Contains(reasons, "deploy/examples/csi-operator.yaml, outside the listed paths, no longer serves csi.ceph.io/v1alpha1/") || strings.Contains(reasons, "the full-tree scan found") {
 		t.Fatalf("reasons %v", c.Reasons)
 	}
 }

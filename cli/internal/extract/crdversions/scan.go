@@ -20,6 +20,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/prufyx/prufyx/cli/internal/customresources"
 	"github.com/prufyx/prufyx/cli/internal/extract"
 )
 
@@ -55,6 +56,16 @@ const (
 	ClassConflict = "conflict"
 	// ClassExtra: a definition the inventory does not hold.
 	ClassExtra = "extra"
+	// ClassUnattributed: a definition the inventory does not hold, read from
+	// a plain decoded file in the open tree or under a default-excluded
+	// directory, whose group is related to none of the target's (its
+	// inventory or its row of the reviewed table), that no row of the
+	// reviewed table lists under the target or under two projects, and whose
+	// kind no listed definition has. It is recorded, carried and compared
+	// across releases like an extra definition, and it does not block
+	// attestation. The class says nothing of whose definition it is or
+	// whether the project installs it.
+	ClassUnattributed = "unattributed"
 	// ClassReference: the file holds the CustomResourceDefinition kind as a
 	// value (a nested object, a kind field, an embedded manifest) but
 	// defines none at the top level, and is not a schema-only
@@ -370,6 +381,8 @@ func reasoned(fd Finding, form string, crds []CRD, at attribution) Finding {
 		fd.Reason = form + "-conflict"
 	case ClassExtra:
 		fd.Reason = form + "-extra"
+	case ClassUnattributed:
+		fd.Reason = form + "-unattributed"
 	}
 	return fd
 }
@@ -436,12 +449,22 @@ type Finding struct {
 	nested, tracked bool
 	oid             string
 	externalRefs    []string
+
+	// asked is set on an extra definition of the open tree or of a
+	// default-excluded directory, and refusal is the term that refuses it
+	// the class unattributed ("" when the rule admits it): the scan applies
+	// the outcome after the tree proof (attributeUnattributed). Not
+	// serialised.
+	asked   bool
+	refusal string
 }
 
-// blocks reports whether a finding keeps the scan from being clean.
+// blocks reports whether a finding keeps the scan from being clean. The list
+// of classes that do not block is an allow-list: a class it does not name
+// blocks, whatever a reason says.
 func (f Finding) blocks() bool {
 	switch f.Class {
-	case ClassSchemaPatch, ClassCRDPatch, ClassKustomizeConfig, ClassLegacyCopy, ClassTemplatedCopy, ClassPrePatchCopy, ClassPrePatch, ClassExcluded, ClassExcludedUnread, ClassNoDefinition, ClassAntreaModePatch:
+	case ClassSchemaPatch, ClassCRDPatch, ClassKustomizeConfig, ClassLegacyCopy, ClassTemplatedCopy, ClassPrePatchCopy, ClassPrePatch, ClassExcluded, ClassExcludedUnread, ClassNoDefinition, ClassAntreaModePatch, ClassUnattributed:
 		return false
 	}
 	return true
@@ -487,7 +510,13 @@ func (f Finding) unreadable() bool {
 // Clean reports a complete scan with nothing but copies (v1, v1beta1,
 // templated or pre-patch), schema-only kustomizations, kubebuilder patch
 // fragments and transformer configurations, accepted pre-patch
-// kustomizations, and reviewed exclusions.
+// kustomizations, reviewed exclusions, and unattributed definitions. A clean
+// scan says that no file outside the listed paths keeps the pair from being
+// attested. Of an unattributed definition it says only that its file is
+// recorded and carried, so that a served version of it leaving the files
+// read across the releases read refuses the pair (unlisted.go); it does not
+// say that a rule covers the definition, whose it is, or whether the project
+// installs it.
 func (s *ScanRecord) Clean() bool {
 	if s == nil || !s.Complete {
 		return false
@@ -967,6 +996,14 @@ func (x *Extractor) scan(ctx context.Context, r extract.PinnedReader, repo extra
 			return nil, err
 		}
 	}
+	// After the tree proof: a definition under a tree the proof cleared is
+	// recorded as excluded, exactly as it was while extra, and is not asked.
+	rec.attributeUnattributed(inv, x.attribution())
+	// Two files of the release that are both unattributed and define one
+	// name with other versions or served flags both return to extra: which
+	// of them is installed is not known, and the comparison across releases
+	// unites what the files of a release serve.
+	rec.splitUnattributed()
 	rec.sealExcluded()
 	for h := range hits {
 		rec.Exclusions = append(rec.Exclusions, h)
@@ -1031,6 +1068,77 @@ func (s *ScanRecord) sealExcluded() {
 		s.sealFile(f.Path, sf)
 	}
 	s.nested = slices.DeleteFunc(s.nested, func(p string) bool { return excluded[p] })
+}
+
+// attributeUnattributed applies what unattributedTerm decided (asked in
+// classifyFile) to the extra findings the tree proof left in place: a file
+// the rule admits gets the class, the reason of its form and the detail that
+// writes the gap; one it refuses stays extra and its detail names the term.
+func (s *ScanRecord) attributeUnattributed(inv *Inventory, at attribution) {
+	for i := range s.Findings {
+		f := &s.Findings[i]
+		if f.Class != ClassExtra || !f.asked {
+			continue
+		}
+		if f.refusal == "" {
+			f.Class = ClassUnattributed
+			f.Reason = strings.TrimSuffix(f.Reason, "-"+ClassExtra) + "-" + ClassUnattributed
+			f.Detail = unattributedDetail(s.carried[f.Path], inv, at)
+		} else {
+			f.Detail = extraDetail(s.carried[f.Path], f.refusal)
+		}
+	}
+}
+
+// splitUnattributed returns to extra every file of class unattributed that,
+// with another such file of the release, defines one name with other
+// versions or served flags: which of the files is installed is not known,
+// and the comparison across releases (unlisted.go) unites what the files of
+// a release serve. Files of one name with the same serving are both kept.
+func (s *ScanRecord) splitUnattributed() {
+	type file struct {
+		i      int
+		form   string
+		served map[string]string // definition name -> its serving string
+	}
+	var files []*file
+	byName := map[string][]*file{}
+	for i := range s.Findings {
+		f := &s.Findings[i]
+		if f.Class != ClassUnattributed {
+			continue
+		}
+		fe := &file{i: i, form: strings.TrimSuffix(f.Reason, "-unattributed"), served: map[string]string{}}
+		for j := range s.carried[f.Path] {
+			fe.served[s.carried[f.Path][j].Name] = servingString(&s.carried[f.Path][j])
+		}
+		files = append(files, fe)
+		for n := range fe.served {
+			byName[n] = append(byName[n], fe)
+		}
+	}
+	split := map[int]map[string]bool{}
+	for _, n := range sortedPaths(byName) {
+		fs := byName[n]
+		for _, fe := range fs[1:] {
+			if fe.served[n] != fs[0].served[n] {
+				for _, g := range fs {
+					if split[g.i] == nil {
+						split[g.i] = map[string]bool{}
+					}
+					split[g.i][n] = true
+				}
+			}
+		}
+	}
+	for _, fe := range files {
+		if len(split[fe.i]) == 0 {
+			continue
+		}
+		f := &s.Findings[fe.i]
+		f.Class, f.Reason = ClassExtra, fe.form+"-extra"
+		f.Detail = extraDetail(s.carried[f.Path], fmt.Sprintf("another file of the release defines %s with other versions or served flags", strings.Join(sortedPaths(split[fe.i]), ", ")))
+	}
 }
 
 // placed records a finding's location. Under a reviewed exclusion that
@@ -2681,6 +2789,14 @@ func (x *Extractor) classifyFile(r extract.PinnedReader, repo extract.RepoRef, c
 	// a template, a legacy form, an include or a file that embeds a manifest.
 	reservedOK := f.at.kind == locDefault && !f.at.void && !fromTemplate && !viaInclude && info.legacy == nil && !info.embedded && !f.at.copies
 	fd = compareDefinitions(fd, crds, inv, x.attribution(), reservedOK)
+	if fd.Class == ClassExtra && (f.at.kind == locTree || f.at.kind == locDefault) {
+		// The rule for unattributed definitions is asked here, where the
+		// place of the file is known and never in the cached summary of its
+		// bytes (the same bytes may lie at many paths), and its outcome is
+		// applied by the scan after the tree proof (attributeUnattributed).
+		plain := f.kind == kindData && !fromTemplate && !viaInclude && !isKust && !isChart && !fd.nested && !info.heldInString()
+		fd.asked, fd.refusal = true, unattributedTerm(fd, inv, x.attribution(), f.at, plain)
+	}
 	form := ReasonV1
 	switch {
 	case fromTemplate:
@@ -2727,6 +2843,169 @@ func (x *Extractor) classifyFile(r extract.PinnedReader, repo extract.RepoRef, c
 		fd.Detail = "a declared copy that defines a CustomResourceDefinition the listed paths do not hold"
 	}
 	return placed(fd, f.at), true, nil
+}
+
+// unattributedGroupRE is the closed text form a group must have before it is
+// compared: lower case, two or more labels of [a-z0-9-], no empty label and
+// no trailing dot. Any other spelling keeps the file extra.
+var unattributedGroupRE = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+$`)
+
+// groupRelation says how two API groups are related, in any letter case: ""
+// when they are not; else that they are equal, that their last two labels
+// are equal, or that one is a dotted suffix of the other. There is no
+// public-suffix list: an over-broad relation only keeps a file extra.
+func groupRelation(group, other string) string {
+	g, o := strings.ToLower(group), strings.ToLower(other)
+	if g == "" || o == "" {
+		return ""
+	}
+	if g == o {
+		return "equals"
+	}
+	gl, ol := strings.Split(g, "."), strings.Split(o, ".")
+	if len(gl) >= 2 && len(ol) >= 2 && gl[len(gl)-2] == ol[len(ol)-2] && gl[len(gl)-1] == ol[len(ol)-1] {
+		return "shares its last two labels with"
+	}
+	if strings.HasSuffix(g, "."+o) {
+		return "is a dotted suffix of"
+	}
+	if strings.HasSuffix(o, "."+g) {
+		return "has as a dotted suffix"
+	}
+	return ""
+}
+
+// tableGroups are the groups the reviewed table lists under the project, for
+// any kind: the group of every listing of Index.ListingsSharing (each a line
+// "<group> <slug> <kinds>"), sorted and unique.
+func tableGroups(ix customresources.Index, project string) []string {
+	set := map[string]bool{}
+	for _, line := range ix.ListingsSharing(project) {
+		if g, _, _ := strings.Cut(line, " "); g != "" {
+			set[g] = true
+		}
+	}
+	return sortedPaths(set)
+}
+
+// unattributedTerm returns "" when every definition of a file of class extra
+// may be recorded as unattributed, else the term that refuses the file. Any
+// doubt refuses: the file stays extra and blocks. It is a function of the
+// pinned tree, the target, the inventory of the release and the reviewed
+// table only. The file must be plain (classifyFile); hold no definition the
+// table gives to another project and none left out as reserved (mixed
+// evidence); lie in the open tree or under a default-excluded directory that
+// is not void; and the inventory must be complete and define a group, and
+// the table list a group for the target. Every definition left in it must
+// have a group in the closed text form, related to none of the groups the
+// release defines or the table lists for the target (any kind); a group no
+// row lists under the target or under two projects; a kind no definition of
+// the release has; and the name <plural>.<group> of its own spec.
+func unattributedTerm(fd Finding, inv *Inventory, at attribution, p place, plain bool) string {
+	switch {
+	case !plain:
+		return "it is not a plain decoded YAML or JSON data file (a template, a spec include, a chart or kustomization file, or a file holding a definition in a string or a nested mapping beside the ones read)"
+	case len(fd.Foreign) > 0 || len(fd.Reserved) > 0:
+		return "beside a definition of a group the reviewed table gives to another project or of a reserved namespace (a file of mixed evidence)"
+	case p.kind == locDefault && p.void:
+		return fmt.Sprintf("it lies under a reviewed exclusion that does not hold at this release (%s)", p.entry)
+	case p.kind != locTree && p.kind != locDefault:
+		return fmt.Sprintf("it lies under a reviewed exclusion (%s)", p.entry)
+	case at.project == "":
+		return "the target names no project"
+	case inv == nil || !inv.Complete:
+		return "the inventory of the release is not complete"
+	}
+	listed := targetGroups(inv)
+	if len(listed) == 0 {
+		return "the inventory of the release defines no group"
+	}
+	table := tableGroups(at.index, at.project)
+	if len(table) == 0 {
+		return "the reviewed table lists no group for the target"
+	}
+	kinds := map[string]bool{}
+	for _, c := range inv.CRDs {
+		kinds[c.Kind] = true
+	}
+	for _, ch := range inv.Channels {
+		for _, c := range ch.CRDs {
+			kinds[c.Kind] = true
+		}
+	}
+	for _, c := range sortedDefinitions(fd.defined) {
+		if !unattributedGroupRE.MatchString(c.Group) {
+			return fmt.Sprintf("the group %q of %s is not in lower case with two or more labels", c.Group, c.Name)
+		}
+		for _, g := range listed {
+			if rel := groupRelation(c.Group, g); rel != "" {
+				return fmt.Sprintf("the group %s of %s %s the group %s the release defines", c.Group, c.Name, rel, g)
+			}
+		}
+		for _, g := range table {
+			if rel := groupRelation(c.Group, g); rel != "" {
+				return fmt.Sprintf("the group %s of %s %s the group %s the reviewed table lists for the target", c.Group, c.Name, rel, g)
+			}
+		}
+		switch owner, attr := at.index.Owner(c.Group); attr {
+		case customresources.Ambiguous:
+			return fmt.Sprintf("the group %s of %s is listed under two projects in the reviewed table", c.Group, c.Name)
+		case customresources.Owned:
+			if owner == at.project {
+				return fmt.Sprintf("a row of the reviewed table lists the group %s of %s under the target", c.Group, c.Name)
+			}
+		}
+		if kinds[c.Kind] {
+			return fmt.Sprintf("the inventory holds a definition of kind %s, so %s may be a kind moved to another domain", c.Kind, c.Name)
+		}
+		if c.Plural == "" || c.Name != c.Plural+"."+c.Group {
+			return fmt.Sprintf("%s is not named <plural>.<group> of its own spec", c.Name)
+		}
+	}
+	return ""
+}
+
+// sortedDefinitions are the definitions of a file, by name.
+func sortedDefinitions(crds []CRD) []CRD {
+	out := append([]CRD{}, crds...)
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// definitionList names each definition with its group, sorted by name, at
+// most maxRecordedNames of them.
+func definitionList(crds []CRD) string {
+	parts := make([]string, 0, len(crds))
+	for _, c := range sortedDefinitions(crds) {
+		parts = append(parts, fmt.Sprintf("%s (group %s)", c.Name, c.Group))
+	}
+	if len(parts) > maxRecordedNames {
+		rest := len(parts) - maxRecordedNames
+		parts = append(parts[:maxRecordedNames:maxRecordedNames], fmt.Sprintf("and %d more", rest))
+	}
+	return strings.Join(parts, "; ")
+}
+
+// unattributedDetail is the detail of a file of class unattributed: what it
+// defines, that no row of the reviewed table lists its groups, and the
+// listed groups it was compared with, in a fixed order (those the release
+// defines, then those the table lists for the target).
+func unattributedDetail(crds []CRD, inv *Inventory, at attribution) string {
+	seen := map[string]bool{}
+	var compared []string
+	for _, g := range append(targetGroups(inv), tableGroups(at.index, at.project)...) {
+		if !seen[g] {
+			seen[g] = true
+			compared = append(compared, g)
+		}
+	}
+	return fmt.Sprintf("a file outside the listed paths that defines what the inventory does not hold: %s; no row of the reviewed table lists their groups under the target or under two projects; compared with the listed groups %s: none shares its last two labels or is a dotted suffix; recorded and carried, not attributed: the record says nothing of whose definitions they are or whether they are installed", definitionList(crds), strings.Join(compared, ", "))
+}
+
+// extraDetail is the detail of an extra file the rule refused: what it
+// defines and the term that refused it.
+func extraDetail(crds []CRD, term string) string {
+	return fmt.Sprintf("a file outside the listed paths that defines what the inventory does not hold: %s; not recorded as unattributed: %s", definitionList(crds), term)
 }
 
 // compareDefinitions classifies the definitions of one file against the

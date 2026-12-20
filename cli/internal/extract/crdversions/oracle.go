@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -235,6 +236,7 @@ func Oracle(outDir string, expectedRaw []byte) ([]string, error) {
 	for _, info := range pairs {
 		if info.rec.Status == extract.PairDerived {
 			diffs = append(diffs, legacyDiffs(info.rec, info.proof)...)
+			diffs = append(diffs, unattributedDiffs(info.rec, info.proof, forbidden(info.rec.From, info.rec.To))...)
 		}
 	}
 	diffs = append(diffs, sourceDiffs(pairs2inventories(pairs))...)
@@ -290,6 +292,89 @@ func legacyDiffs(p extract.PairRecord, proof PairProof) []string {
 		what = "left-out " + crdAPIVersionV1beta1 + " definitions that a completeness reason counts"
 	}
 	return []string{fmt.Sprintf("LEGACY %s -> %s: attestable over %s", p.From, p.To, what)}
+}
+
+// unattributedDiffs recomputes, from the findings the proof itself records
+// (the scan findings of every release of both lines), what an attestable
+// pair claims of its definitions of class unattributed. It reads none of the
+// scan's own maps and knows no table. Such a definition is covered by no
+// rule and held by no inventory, so carried is its only guard; a pair is
+// reported when a finding of the class at a release read is of a group
+// equal or related to a group listed at any release read (the anchors'
+// inventories, their channels, the members the lines added or dropped);
+// when a served member of such a finding is served by none of the class at
+// a later release read; or when a rule of the pair forbids such a member.
+// forbidden is the set of members the rules anchored on the pair forbid.
+func unattributedDiffs(p extract.PairRecord, proof PairProof, forbidden map[string]bool) []string {
+	if proof.Completeness == nil || !proof.Completeness.Attestable || proof.Lines == nil {
+		return nil
+	}
+	listed := map[string]bool{}
+	for _, inv := range []*Inventory{proof.From, proof.To} {
+		if inv == nil {
+			continue
+		}
+		for _, c := range inv.CRDs {
+			listed[strings.ToLower(c.Group)] = true
+		}
+		for _, ch := range inv.Channels {
+			for _, c := range ch.CRDs {
+				listed[strings.ToLower(c.Group)] = true
+			}
+		}
+	}
+	type release struct {
+		tag           string
+		names, served []string
+	}
+	var seq []release
+	for _, line := range []LineRecord{proof.Lines.From, proof.Lines.To} {
+		// The anchor is the first tag of a line; the releases read run from
+		// the oldest of the earlier line to the anchor of the later line.
+		for i := len(line.Tags) - 1; i >= 0; i-- {
+			lt := &line.Tags[i]
+			r := release{tag: lt.Tag}
+			for _, m := range append(append([]string{}, lt.Added...), lt.Dropped...) {
+				if g, _, ok := strings.Cut(m, "/"); ok {
+					listed[strings.ToLower(g)] = true
+				}
+			}
+			for _, f := range lt.ScanFindings {
+				if f.Class != ClassUnattributed {
+					continue
+				}
+				r.names = append(r.names, f.CRDs...)
+				r.served = append(r.served, f.Served...)
+			}
+			sort.Strings(r.names)
+			sort.Strings(r.served)
+			seq = append(seq, r)
+		}
+	}
+	var diffs []string
+	for i := range seq {
+		for _, name := range seq[i].names {
+			_, g, _ := strings.Cut(name, ".")
+			g = strings.ToLower(g)
+			for l := range listed {
+				if g != "" && groupRelation(g, l) != "" {
+					diffs = append(diffs, fmt.Sprintf("UNATTRIBUTED %s -> %s: attestable over a finding of group %s at %s, equal or related to the listed group %s", p.From, p.To, g, seq[i].tag, l))
+				}
+			}
+		}
+		for _, m := range seq[i].served {
+			if forbidden[m] {
+				diffs = append(diffs, fmt.Sprintf("UNATTRIBUTED %s -> %s: attestable over %s, served by an unattributed finding at %s and forbidden by a rule of the pair", p.From, p.To, m, seq[i].tag))
+			}
+			for j := i + 1; j < len(seq); j++ {
+				if !slices.Contains(seq[j].served, m) {
+					diffs = append(diffs, fmt.Sprintf("UNATTRIBUTED %s -> %s: attestable over %s, served by an unattributed finding at %s and by none at %s", p.From, p.To, m, seq[i].tag, seq[j].tag))
+					break
+				}
+			}
+		}
+	}
+	return diffs
 }
 
 // sourceDiffs checks, for every inventory of a derived pair (the listed
