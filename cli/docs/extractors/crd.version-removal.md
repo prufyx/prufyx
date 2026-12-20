@@ -495,7 +495,10 @@ Through the offline factory mirror (or a fixture tree), never the network.
     releases read before, unless a rule of the pair removes it. Under a
     reviewed exclusion that holds, the file is `excluded` as any other; a
     file of a tree the proof clears is recorded as `excluded` at the derived
-    location, exactly as while the class was `extra`.
+    location, exactly as while the class was `extra`. A table row added
+    later turns the class back: a row for the target makes the file `extra`
+    again, a row for another project leaves its definitions out as foreign
+    (the paragraph on the class below).
   - `no-definition`: recorded; the pair stays attestable, and the file does
     not keep a definition from being established as gone.
   - any class under a reviewed exclusion with `"defines": "none"` (location
@@ -983,7 +986,17 @@ it, so the record carries it per release. The oracle recomputes from those
 recorded findings that an attestable pair holds no such finding of a group
 equal or related to a group listed at any release read, loses no served
 member of one across the releases read, and forbids none of its members by a
-rule of the pair.
+rule of the pair. The completeness account counts them as well: a release
+that read one has, among its reasons, the number of the definitions of the
+class it holds, once per release read. The result line of `extract run`
+reports the attestations of the run and, among them, the attested pairs that
+hold such a finding, in the open tree and under a default-excluded
+directory; it is a count of attestations, and no rule and no vector comes
+from such a finding. A table row added later can only turn the class back: a
+row that lists the group under the target makes the file `extra` again, which
+keeps the pair from being attested; a row that lists the group under another
+project makes the definition foreign, so the file is left out and not
+carried, and the comparison across releases no longer sees it.
 
 These refusals only withhold an attestation; they change no rule. At most 16
 are named for each of these accounts, then a count of the rest.
@@ -1187,7 +1200,10 @@ served member of one and forbids none of its members. The class is decided
 after the tree proof, so a tree the proof clears records such a file as
 `excluded` with the bytes it always had. First-time onboarding keeps the
 class out of a proof: there a project whose newest pair holds such a file is
-admitted only once a reviewed exclusion covers it.
+admitted only once a reviewed exclusion covers it. The result line of
+`extract run` reports, for an extractor that attests lines, the attestations
+of the run and, among them, the attested pairs that hold such a finding, in
+the open tree and under a default-excluded directory.
 
 The measured landing of this version is stated in the pull request that
 carries it.

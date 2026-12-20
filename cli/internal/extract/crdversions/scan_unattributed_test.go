@@ -502,6 +502,43 @@ func TestExtraStaysWhenTableAssigns(t *testing.T) {
 	}
 }
 
+// A table row added later that lists the group under ANOTHER project turns the
+// definition foreign: it is left out before any class is asked, the file is
+// a copy that holds nothing of the project's, it is not carried, no finding
+// of it is recorded, and the pair is attested. From then on the comparison
+// across releases does not see the file. A row for the target instead keeps
+// the file extra, which blocks (TestExtraStaysWhenTableAssigns). This is the
+// table test's own behaviour; the row pins it.
+func TestForeignWhenTableAssignsAnotherProject(t *testing.T) {
+	const path = "kustomize/base/crds.yaml"
+	files := map[string]string{path: crdIn(otherGroup, "Kite", "v1")}
+	tg := attestingTarget()
+	tg.Paths = []PathSpec{{Path: uaListed}}
+	ix := customresources.NewIndex([]customresources.Project{
+		{Slug: tg.Project, Groups: uaGroups(synthGroup)},
+		{Slug: "other", Groups: uaGroups(otherGroup)},
+	})
+	s := newSynth(release{"v1.0.0", uaTree(uaListedDoc, files)}, release{"v1.1.0", uaTree(uaListedDoc, files)})
+	repo, err := extract.ParseRepo(tg.Repo)
+	must(t, err)
+	x := New(tg).WithIndex(ix)
+	out, err := extract.Run(context.Background(), x, ReleaseTags(x, s), s, extract.Options{Repo: repo, DerivedAt: derivedAt})
+	must(t, err)
+	p, proof := pairOf(t, out, "1.0.0", "1.1.0")
+	for _, tag := range []string{"v1.0.0", "v1.1.0"} {
+		sc := uaScan(t, x, tag)
+		if f := findingOf(sc, path); f != nil || len(sc.carried[path]) != 0 || !slices.Contains(sc.Copies, path) {
+			t.Fatalf("%s: the file is a finding %+v, carried %v, copies %v", tag, f, sc.carried[path], sc.Copies)
+		}
+		if !slices.Equal(sc.ForeignCopies, []ForeignCopy{{Path: path, Definitions: []string{uaKite}}}) {
+			t.Fatalf("%s: foreign copies %+v", tag, sc.ForeignCopies)
+		}
+	}
+	if !attestedOf(p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations)) {
+		t.Fatalf("pair %s %q, attestation %+v (%d), completeness %+v", p.Status, p.Reason, p.Attestation, len(out.Attestations), proof.Completeness)
+	}
+}
+
 // Two projects list the group: it is ambiguous, it is left to no project,
 // and the file stays extra.
 func TestExtraStaysAmbiguous(t *testing.T) {
