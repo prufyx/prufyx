@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import corpus
 import qalib
+import source_floors
 
 HERE = Path(__file__).resolve().parent
 WITHDRAWN = ("UNKNOWN", "RULE_EVIDENCE_WITHDRAWN")
@@ -70,7 +71,9 @@ class RulesReachTests(unittest.TestCase):
 
             out = root / "rules.cases.json"
             env = {"QA_RULES_IDS": ids, "QA_BASE": base, "QA_PROJECTS": projects, "QA_RULES_ALL": every}
-            with patch.dict(os.environ, env), patch.object(qalib, "SRC", str(root / "src")), patch.object(
+            # The synthetic rules hold none of the shipped source floors' components; the floors have their own tests.
+            with patch.dict(os.environ, env), patch.object(source_floors, "cases", return_value=[]), patch.object(
+                    qalib, "SRC", str(root / "src")), patch.object(
                     qalib, "TMP", str(root / "tmp")), patch.object(corpus, "variants", return_value=[]) as corpus_calls, patch.object(
                     subprocess, "run", side_effect=command), patch(
                     "sys.argv", ["rules_oracle.py", "--out", str(out), "--allow", str(root / "allow.json")]):
