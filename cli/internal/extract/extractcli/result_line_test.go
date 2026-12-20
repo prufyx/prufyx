@@ -30,10 +30,31 @@ spec:
         type: object
 `
 
-// unattributedArgoFixture is ownedArgoFixture with one more file, file at
-// path, in every commit of the fixture: outside the listed paths of the
-// target, the scan gives it the class unattributed.
-func unattributedArgoFixture(t *testing.T, path, file string) string {
+// fooCRD is a definition of a group the target lists, under a name its
+// inventory does not hold: the scan keeps it extra, and it keeps the pair
+// from being attested.
+const fooCRD = `apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: foos.argoproj.io
+spec:
+  group: argoproj.io
+  names:
+    kind: Foo
+    plural: foos
+  scope: Namespaced
+  versions:
+  - name: v1
+    served: true
+    storage: true
+    schema:
+      openAPIV3Schema:
+        type: object
+`
+
+// argoFixtureWith is ownedArgoFixture with more files, path -> content, in
+// every commit of the fixture.
+func argoFixtureWith(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dest, _ := ownedArgoFixture(t)
 	commits := filepath.Join(dest, "github.com", "argoproj", "argo-cd", "commits")
@@ -45,12 +66,14 @@ func unattributedArgoFixture(t *testing.T, path, file string) string {
 		t.Fatalf("no commit under %s", commits)
 	}
 	for _, e := range entries {
-		full := filepath.Join(commits, e.Name(), filepath.FromSlash(path))
-		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(full, []byte(file), 0o644); err != nil {
-			t.Fatal(err)
+		for path, content := range files {
+			full := filepath.Join(commits, e.Name(), filepath.FromSlash(path))
+			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	return dest
@@ -59,20 +82,24 @@ func unattributedArgoFixture(t *testing.T, path, file string) string {
 // The result line of a run reports the attestations of an extractor that
 // attests lines and, among them, the attested pairs that hold an unattributed
 // finding, by where the finding lies. The counts before them keep their bytes:
-// no rule and no vector comes from such a finding. An extractor that attests
-// nothing keeps its line. Written before the change: the rows with an
-// attestation term are red by assertion until it lands.
+// no rule and no vector comes from such a finding. A pair that is not attested
+// is not counted. An extractor that attests nothing keeps its line. Written
+// before the change: the rows with an attestation term are red by assertion
+// until it lands.
 func TestRunResultLineReportsAttestations(t *testing.T) {
+	const open, under = "kustomize/base/crds.yaml", "examples/kite/crds.yaml"
 	argoFixture, _ := ownedArgoFixture(t)
-	kite := unattributedArgoFixture(t, "kustomize/base/crds.yaml", kiteCRD)
-	under := unattributedArgoFixture(t, "examples/kite/crds.yaml", kiteCRD)
+	kite := argoFixtureWith(t, map[string]string{open: kiteCRD})
+	kiteUnder := argoFixtureWith(t, map[string]string{under: kiteCRD})
+	blocked := argoFixtureWith(t, map[string]string{open: kiteCRD, "kustomize/base/extra.yaml": fooCRD})
 	const argo = "2 pairs (2 derived, 0 withheld), 2 rules, 6 vectors"
 	for _, tc := range []struct{ name, id, fx, want string }{
 		{"attested pairs without such a finding", "crd.version-removal.argo-cd", argoFixture, argo + ", 2 attestations -> "},
 		{"attested pairs with a finding in the open tree", "crd.version-removal.argo-cd", kite,
 			argo + ", 2 attestations (2 attested pairs hold an unattributed finding in the open tree, 0 under a default-excluded directory) -> "},
-		{"attested pairs with a finding under a default-excluded directory", "crd.version-removal.argo-cd", under,
+		{"attested pairs with a finding under a default-excluded directory", "crd.version-removal.argo-cd", kiteUnder,
 			argo + ", 2 attestations (0 attested pairs hold an unattributed finding in the open tree, 2 under a default-excluded directory) -> "},
+		{"a pair that is not attested is not counted", "crd.version-removal.argo-cd", blocked, argo + ", 0 attestations -> "},
 		{"an attesting extractor with no attested pair", "crd.version-removal.strimzi", "../crdversions/testdata/strimzi",
 			"1 pairs (1 derived, 0 withheld), 10 rules, 30 vectors, 0 attestations -> "},
 		{"an extractor that attests nothing", "k8s.feature-gate-removal", fixture,
@@ -85,8 +112,17 @@ func TestRunResultLineReportsAttestations(t *testing.T) {
 			if code != 0 || !strings.Contains(line, tc.want) {
 				t.Fatalf("%s: %d %q %s", tc.id, code, line, errs)
 			}
-			if tc.id == "k8s.feature-gate-removal" && strings.Contains(line, "attestation") {
-				t.Fatalf("the line of an extractor that attests nothing names attestations: %q", line)
+			// A line without a counted pair names the class and, for an
+			// extractor that attests nothing, attestations not at all.
+			switch tc.name {
+			case "an extractor that attests nothing":
+				if strings.Contains(line, "attestation") {
+					t.Fatalf("the line of an extractor that attests nothing names attestations: %q", line)
+				}
+			case "a pair that is not attested is not counted", "an attesting extractor with no attested pair", "attested pairs without such a finding":
+				if strings.Contains(line, "unattributed") {
+					t.Fatalf("the line counts a pair it must not: %q", line)
+				}
 			}
 		})
 	}
