@@ -160,6 +160,16 @@ var obRefusedClasses = map[string]string{
 	crdversions.ClassPrePatchCopy:    "a copy under a reviewed pre-patch exclusion: a batch's target has no exclusion",
 	crdversions.ClassPrePatch:        "a kustomization of a reviewed pre-patch exclusion: a batch's target has no exclusion",
 	crdversions.ClassNoDefinition:    "a file under a reviewed exclusion that defines nothing: a batch's target has no exclusion",
+
+	// A definition related to nothing the target lists does not block a
+	// scan (crdversions.ClassUnattributed), but the paths of a target a
+	// batch admits were reviewed by nobody: there an extra definition is the
+	// alarm that the drafted paths miss one. First-time onboarding stays as
+	// strict as before, so a proof does not list the class; a project whose
+	// newest pair holds such a file is admitted only once a reviewed
+	// exclusion covers it. The line attestations of existing targets do not
+	// read this table.
+	crdversions.ClassUnattributed: "a definition of a group related to none of the target's, outside the listed paths: the paths of a target a batch admits were reviewed by nobody",
 }
 
 func TestOnboardingRefusedFindingClasses(t *testing.T) {
