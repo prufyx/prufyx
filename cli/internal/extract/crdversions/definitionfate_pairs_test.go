@@ -80,7 +80,7 @@ func TestDefinitionFatePairsAreValidatedStrictly(t *testing.T) {
 	}
 	for _, bad := range []string{
 		`[]`, `null`,
-		`[{"from": "1.6.0"}]`, `[{"to": "1.7.0"}]`, `[{}]`, `["1.6.0", "1.7.0"]`, `[["1.6.0", "1.7.0"]]`, `[{"from": "1.6.0", "to": "1.7.0", "extra": 1}]`,
+		`[{"from": "1.6.0"}]`, `[{"to": "1.7.0"}]`, `[{}]`, `["1.6.0", "1.7.0"]`, `[["1.6.0", "1.7.0"]]`,
 		`[{"from": "v1.6.0", "to": "1.7.0"}]`, `[{"from": "1.6", "to": "1.7.0"}]`, `[{"from": "1.6.0.0", "to": "1.7.0"}]`,
 		`[{"from": "01.6.0", "to": "1.7.0"}]`, `[{"from": "1.6.0", "to": "1.7.0-rc.1"}]`, `[{"from": "1.6.0", "to": "1.7.0+build"}]`,
 		`[{"from": " 1.6.0", "to": "1.7.0"}]`, `[{"from": "1.6.0", "to": "1.7.0 "}]`, `[{"from": "", "to": "1.7.0"}]`, `[{"from": "x", "to": "1.7.0"}]`,
@@ -91,6 +91,10 @@ func TestDefinitionFatePairsAreValidatedStrictly(t *testing.T) {
 		if _, err := LoadTarget(name, openyurtFixture(t, bad)); err == nil || !strings.Contains(err.Error(), "definitionFatePairs") {
 			t.Errorf("%s: err %v", bad, err)
 		}
+	}
+	// An unknown member of a pair is refused by the strict decoder.
+	if _, err := LoadTarget(name, openyurtFixture(t, `[{"from": "1.6.0", "to": "1.7.0", "extra": 1}]`)); err == nil || !strings.Contains(err.Error(), "unknown field") {
+		t.Errorf("an unknown member of a pair accepted: %v", err)
 	}
 	// Pairs without the evidence are refused too.
 	raw := openyurtFixture(t, `[{"from": "1.6.0", "to": "1.7.0"}]`)
