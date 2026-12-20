@@ -303,8 +303,8 @@ The [`crd.version-removal`](extractors/crd.version-removal.md) extractor
 (version 2.1.0 and later) attests, for `crd.custom_resource_versions`, the
 later line of every pair it derives completely (every release of both lines,
 a clean scan of the whole repository at each, rules over both whole lines, no
-removed definition), when the later line is the next minor line of the same
-major and the project is in the custom-resource table. The attestation lists
+removed definition without its rules), when the later line is the next minor
+line of the same major and the project is in the custom-resource table. The attestation lists
 the pair's rules and names every release read. As for Kubernetes, the
 manifest records the attestation status of every pair, `attestations.json`
 holds the attestations, and `extract verify` covers them.

@@ -823,40 +823,67 @@ release of the current version before an upgrade.)
 
 A CRD that the earlier line defines and the later anchor defines nowhere — not
 under the listed paths, and with a complete scan in which no file defines it
-and every CRD-like file outside the default-excluded directories (and outside the reviewed exclusions that do not lie in one) was read — is recorded under `definitionsRemoved`. Whether the old definition is kept
-(`kubectl apply`, Helm `crds/`) or deleted with every object of it (Helm
-templates, Argo CD or Flux pruning) depends on the route the operator uses and
-is not read from any release: it is the fact `component.<project>.removed_definition_fate`,
-declared by the operator, one of two tokens (`deleted`, `kept`; no other value
-is accepted, and a fact left out answers UNKNOWN). The extractor derives two
-`forbid_set_member` rules for the definition, one per token, both over the
-group/version/Kind members the definition served at the last release that
-defines it; both are BLOCKED when the declared apply set holds a member, and
-neither passes for a token: a pass is only a complete declared apply set
-without any member. They are derived only when all of these hold, and the first
-that does not is recorded as `ruleWithheld` (and the pair stays not
-attestable):
+and every CRD-like file outside the default-excluded directories (and outside the reviewed exclusions that do not lie in one) was read — is recorded under
+`definitionsRemoved`. Otherwise the definition may have moved, and the pair is
+withheld.
 
-- the definition is absent at every release of the later line read, each read
-  completely with a clean full-tree scan in which no file defines it;
+Whether the old definition is kept (`kubectl apply`, Helm `crds/`) or deleted
+with every object of it (Helm templates, Argo CD or Flux pruning) depends on
+the route the operator uses and is not read from any release: it is the fact
+`component.<project>.removed_definition_fate`, declared by the operator, one
+of two tokens (`deleted`, `kept`; no other value is accepted, and a fact left
+out answers UNKNOWN). The extractor derives two `forbid_set_member` rules for
+the definition, one per token, both over every group/version/Kind member the
+definition served at a release of the earlier line that was read completely (a
+customer on an earlier patch of the line holds the kind at a version a later
+patch dropped, and hops over the line as well); both are BLOCKED when the
+declared apply set holds a member, and neither passes for a token: a pass is
+only a complete declared apply set without any member. Their sources are
+`crd-versions-<release>`, the lines of the served version entries at each
+release of the earlier line that defines it, and `crds-<to>`, the whole first
+definition file in path order of the listed paths at the later anchor (the
+release was read, and no file of its listed paths defines the kind). The id
+`crd-<to>` stays what it was: the later file of the definition a rule is
+about, which a removed definition does not have.
+
+The rules are derived only when all of these hold, in this order; the first
+that does not hold is recorded as `ruleWithheld`, and the pair stays not
+attestable:
+
+- the target carries reviewed evidence that its definitions are files of the
+  release and are not created by its own code (`definitionFate` in the target
+  file), read for this pair of releases (`definitionFatePairs`): what one line
+  ships does not establish what a later line ships, so a later line needs the
+  evidence read again and its pair added;
+- the target has one install: no other repository from some line on, no
+  second install channel, and no calendar or published release line (rules for
+  those lines are not defined);
 - it has no successor (the same kind and plural under another group);
+- it is read, completely, at the last release that defines it;
+- its group and kind are the same at every release of the earlier line that
+  defines it;
+- the definition is absent at every release of the later line read, each read
+  completely with a clean full-tree scan that establishes that no file defines
+  it and it is gone from the repository;
 - no definition that is new in the later line (defined by no release of the
   earlier line read) has the same group or the same kind;
 - the reviewed custom-resource table assigns its group and kind to the project
   alone (an unassigned group gets no rule; no row is added by hand);
-- it served at least one version at the last release that defines it;
-- the target has one install, no operator that creates its own definitions
-  (`definitionFate` in the target file, reviewed evidence), and release lines
-  that rule bounds can name.
+- it serves at least one version at a release of the earlier line read
+  completely.
 
-A line with removed definitions is attestable only when every one has its rules.
-The rules do not check objects that exist only in the cluster, storage
-versions, conversion, or new definition versions that a chart upgrade does not
-apply from a `crds/` directory. Otherwise the
-definition may have moved, and the pair is withheld. A CRD that the later
-anchor defines and a later release of its line defines nowhere is recorded the
-same way (with the releases that lack it); the pair's rules then hold for the
-anchor pair only.
+An error in building the two rules of one definition (a rule id over 128
+bytes, a next action over 256 bytes, no definition to cite at the later anchor)
+is recorded the same way: that definition gets no rule, and the pair keeps its
+other rules and stays derived.
+
+A line with removed definitions is attestable only when every one of them has
+its rules: no removed definition without its rules. The rules do not check
+objects that exist only in the cluster, storage versions, conversion, or new
+definition versions that a chart upgrade does not apply from a `crds/`
+directory. A CRD that the later anchor defines and a later release of its line
+defines nowhere is recorded the same way (with the releases that lack it); the
+pair's rules then hold for the anchor pair only.
 
 Each rule's test vectors (blocked, pass-complete, unknown-incomplete) are
 evaluated through the engine before anything is written.
@@ -915,8 +942,8 @@ For every pair, `manifest.json` records under `pairs[].proof`:
   release of both lines), `scan` (the full-tree scan clean at every release),
   `lineWide`, `hop` (`previous-minor` for `M.(m-1) -> M.m`, `major` or
   `skipped-minor`), `attestable` (declared, scan and line-wide, a
-  `previous-minor` hop, no removed definition and none of the losses below) and
-  the `reasons` when not.
+  `previous-minor` hop, no removed definition without its rules and none of the
+  losses below) and the `reasons` when not.
 
 Each release is read on its own, so some losses show only across releases. The
 releases are taken in order, every release of the earlier line and then every
@@ -1026,7 +1053,7 @@ For a derived pair it writes one attestation of the later line exactly when:
 
 - `completeness.attestable` holds (every release of both lines read
   completely, a clean full-tree scan at each, rules over both whole lines, no
-  removed definition, no loss between releases that the proof section
+  removed definition without its rules, no loss between releases that the proof section
   above lists, and no superseded v1beta1 definition at any release read: no
   `legacy` note in the inventory of the listed paths, of an install channel or
   of another repository, and no `legacy-copy` finding with the reason
@@ -1084,7 +1111,13 @@ These field names are stable within major version 2.
   build a definition in another way than a composite literal, or hold it as
   encoded bytes other than gzip string literals), symbolic links, or CRDs that
   a program generates or installs at run time.
-- Anything about a removed definition (recorded only).
+- Anything about what becomes of a removed definition beyond its two rules:
+  they forbid the members of the removed kind in the declared apply set, and
+  say nothing about objects that exist only in the cluster, about storage
+  versions or conversion inside the definition, or about new definition
+  versions a chart upgrade does not apply from a `crds/` directory. A removed
+  definition without its rules (no reviewed evidence, or a proof that does not
+  hold) is recorded only.
 - That an upgrade is safe: a PASS from these rules only says that a complete
   declared set of custom-resource versions holds none of the versions no
   longer served.
@@ -1156,6 +1189,23 @@ version must come from a full run of that project's id with this build (which
 then carries the id's own digest), not from an edit of a record that carries
 the old shared digest. From then on, a change to one target only requires
 re-deriving the records of that target's id.
+
+## Changes from version 2.21.0
+
+Version 2.22.0 derives two `forbid_set_member` rules for a CRD that the later
+line defines nowhere, one per token of the declared fact
+`component.<project>.removed_definition_fate` (`deleted`, `kept`), both over
+every version the definition served at a release of the earlier line; a line
+with removed definitions is attestable once each of them has its rules. The
+rules are closed by default: only a target with the reviewed evidence
+`definitionFate`, read for the pairs `definitionFatePairs` names, gets them,
+and only when every proof above holds. At the release tags read on 2026-12-20
+two pairs change: OpenYurt 1.6.0 -> 1.7.0 (yurtappoverriders.apps.openyurt.io)
+and Radius 0.60.0 -> 0.61.0 (recipes.radapp.io) gain their two rules and are
+attested; every other pair keeps its rules and its attestation status.
+`ruleMembers` and `ruleWithheld` are new members of `definitionsRemoved`. A
+removed definition without its rules keeps its line from being attested, with
+its reason.
 
 ## Changes from version 2.19.0
 

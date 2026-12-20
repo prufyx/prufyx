@@ -778,12 +778,16 @@ kind; a pass needs a complete declared apply set without one. Objects that exist
 only in the cluster, and new definition versions that a chart upgrade does not
 apply from `crds/`, are not checked.
 
-In the report of `check cncf` the claim lists the fate fact among its required
-facts, the report carries the omission `OPERATOR_DECLARED_INPUT_NOT_LIVE_OBSERVATION`,
-and the input digest binds the value you declared, so the same input replays to
-the same report. The value itself is not yet printed beside the claim, and
-`scan` does not evaluate these rules: its line review treats a rule it cannot
-decide as a gap, so a hop over a line that lists them is never a family pass.
+In the JSON report of `check cncf` (`--format json`) the claim lists the fate
+fact among its required facts, and `declaredFacts` holds, for the claim, the
+state and the value the input declared for the fact
+(`"state":"declared","enumValue":"deleted"`, or `"state":"absent"` when the
+input does not carry it); the report carries the omission
+`OPERATOR_DECLARED_INPUT_NOT_LIVE_OBSERVATION`, and the input digest binds the
+value you declared, so the same input replays to the same report. `scan`
+evaluates these rules as `check` does and reports a gap it cannot decide: a
+rule of the line whose fact is not declared is undecided, the line review is
+not a family pass, and the gap names the rule.
 
 ## Detected versions
 
