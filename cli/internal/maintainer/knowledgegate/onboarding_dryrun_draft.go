@@ -52,9 +52,11 @@ type DraftDryRunResult struct {
 // DryRunPassed is NOT a gate pass and admits nothing. This function runs no
 // other step of the gate. The closed list of what it does not run: the
 // record-level shape and limits of O1 (strict slug order across projects, the
-// 72 hour window, the nonce, the digests, the sample), the one-batch-per-change
-// rule and the content-bound refusal, the batch file name rule, the
-// signature, the bot limits and refuseOnboarding, the bot admission binding
+// 72 hour window, the nonce, the digests, the sample, the id, decision,
+// identity and time alphabets, the base and head state shape), the
+// one-batch-per-change rule and the content-bound refusal, the batch file name
+// rule, the signature, the bot limits, refuseNewBotV1 and refuseOnboarding,
+// the bot admission binding
 // and tree export, the offline checks (onboardingState.check, as
 // prepareBotAdmission and runOnboarding run them), the digest checks (O7,
 // checkEnvelopeDigests), the path and mode checks (O2, onboardingModes), the
