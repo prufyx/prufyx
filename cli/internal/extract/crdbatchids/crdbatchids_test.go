@@ -28,7 +28,7 @@ func TestBatchStatement(t *testing.T) {
 		t.Fatalf("batch %d rules %v", len(IDs()), perProject)
 	}
 	const strimzi = "pkg:github/strimzi/strimzi-kafka-operator"
-	if want := []Line{{strimzi, "0.50"}, {strimzi, "0.51"}, {strimzi, "1.1"}, {strimzi, "1.2"}, {strimzi, "1.3"}}; !reflect.DeepEqual(WithdrawnLines(), want) {
+	if want := []Line{{strimzi, "1.1"}}; !reflect.DeepEqual(WithdrawnLines(), want) {
 		t.Fatalf("withdrawn lines %v", WithdrawnLines())
 	}
 }

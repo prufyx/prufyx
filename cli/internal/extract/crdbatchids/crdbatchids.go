@@ -74,11 +74,7 @@ type Line struct {
 // withdrawnLines are the batch's former quiet line attestations. The shipped
 // pack must not carry any of them.
 var withdrawnLines = []Line{
-	{"pkg:github/strimzi/strimzi-kafka-operator", "0.50"},
-	{"pkg:github/strimzi/strimzi-kafka-operator", "0.51"},
 	{"pkg:github/strimzi/strimzi-kafka-operator", "1.1"},
-	{"pkg:github/strimzi/strimzi-kafka-operator", "1.2"},
-	{"pkg:github/strimzi/strimzi-kafka-operator", "1.3"},
 }
 
 // Rules returns the batch's rules in id order.

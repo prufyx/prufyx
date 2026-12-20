@@ -21486,13 +21486,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:35:18Z",
+          "derivedAt": "2026-12-19T15:15:00Z",
           "extractor": {
-            "codeDigest": "sha256:eccf924fdd21932d19884f9a766c16da238ea7dc670576f03385f2fae9e02f4c",
+            "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1",
             "id": "crd.version-removal.strimzi",
-            "version": "2.5.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-10-17T06:35:18Z",
+          "reviewedAt": "2026-12-19T15:15:00Z",
           "sources": [
             {
               "contentDigest": "sha256:220f4d675304c7cf349459bb7532ae6910de98a1e12282a69cc21202cc6b7a83",
@@ -21512,10 +21512,10 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T06:35:18Z"
+          "validUntil": "2027-03-16T15:15:00Z"
         },
         "id": "strimzi.crd-version-removal.kafkabridges-kafka-strimzi-io.0-51-0-to-1-0-0",
-        "nextAction": "migrate stored KafkaBridge objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to kafka.strimzi.io/v1 before upgrading to 1.0.0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate KafkaBridge manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
         "operator": "forbid_set_member",
         "range": {
           "bounds": [
@@ -21581,13 +21581,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:35:18Z",
+          "derivedAt": "2026-12-19T15:15:00Z",
           "extractor": {
-            "codeDigest": "sha256:eccf924fdd21932d19884f9a766c16da238ea7dc670576f03385f2fae9e02f4c",
+            "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1",
             "id": "crd.version-removal.strimzi",
-            "version": "2.5.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-10-17T06:35:18Z",
+          "reviewedAt": "2026-12-19T15:15:00Z",
           "sources": [
             {
               "contentDigest": "sha256:8050325edfec7ac90718f9e40f3f808b5489d7ae6c11b1634bc82426955b8fff",
@@ -21607,10 +21607,10 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T06:35:18Z"
+          "validUntil": "2027-03-16T15:15:00Z"
         },
         "id": "strimzi.crd-version-removal.kafkaconnectors-kafka-strimzi-io.0-51-0-to-1-0-0",
-        "nextAction": "migrate stored KafkaConnector objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to kafka.strimzi.io/v1 before upgrading to 1.0.0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate KafkaConnector manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
         "operator": "forbid_set_member",
         "range": {
           "bounds": [
@@ -21676,13 +21676,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:35:18Z",
+          "derivedAt": "2026-12-19T15:15:00Z",
           "extractor": {
-            "codeDigest": "sha256:eccf924fdd21932d19884f9a766c16da238ea7dc670576f03385f2fae9e02f4c",
+            "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1",
             "id": "crd.version-removal.strimzi",
-            "version": "2.5.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-10-17T06:35:18Z",
+          "reviewedAt": "2026-12-19T15:15:00Z",
           "sources": [
             {
               "contentDigest": "sha256:b9cee7b9e0b1eb77a32542d454f1e01353543f244e2b25603dc031bd8253ecb5",
@@ -21702,10 +21702,10 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T06:35:18Z"
+          "validUntil": "2027-03-16T15:15:00Z"
         },
         "id": "strimzi.crd-version-removal.kafkaconnects-kafka-strimzi-io.0-51-0-to-1-0-0",
-        "nextAction": "migrate stored KafkaConnect objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to kafka.strimzi.io/v1 before upgrading to 1.0.0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate KafkaConnect manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
         "operator": "forbid_set_member",
         "range": {
           "bounds": [
@@ -21771,13 +21771,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:35:18Z",
+          "derivedAt": "2026-12-19T15:15:00Z",
           "extractor": {
-            "codeDigest": "sha256:eccf924fdd21932d19884f9a766c16da238ea7dc670576f03385f2fae9e02f4c",
+            "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1",
             "id": "crd.version-removal.strimzi",
-            "version": "2.5.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-10-17T06:35:18Z",
+          "reviewedAt": "2026-12-19T15:15:00Z",
           "sources": [
             {
               "contentDigest": "sha256:89a9f585983f690f7cfbe355c362032c0ca73973986fe34067efa88057b9d955",
@@ -21797,10 +21797,10 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T06:35:18Z"
+          "validUntil": "2027-03-16T15:15:00Z"
         },
         "id": "strimzi.crd-version-removal.kafkamirrormaker2s-kafka-strimzi-io.0-51-0-to-1-0-0",
-        "nextAction": "migrate stored KafkaMirrorMaker2 objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to kafka.strimzi.io/v1 before upgrading to 1.0.0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate KafkaMirrorMaker2 manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
         "operator": "forbid_set_member",
         "range": {
           "bounds": [
@@ -21866,13 +21866,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:35:18Z",
+          "derivedAt": "2026-12-19T15:15:00Z",
           "extractor": {
-            "codeDigest": "sha256:eccf924fdd21932d19884f9a766c16da238ea7dc670576f03385f2fae9e02f4c",
+            "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1",
             "id": "crd.version-removal.strimzi",
-            "version": "2.5.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-10-17T06:35:18Z",
+          "reviewedAt": "2026-12-19T15:15:00Z",
           "sources": [
             {
               "contentDigest": "sha256:8e5fb2ff83f71ae7aa9ad97b200828bed8fcca6ae56d28fdbea3fc09870f5c57",
@@ -21892,10 +21892,10 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T06:35:18Z"
+          "validUntil": "2027-03-16T15:15:00Z"
         },
         "id": "strimzi.crd-version-removal.kafkanodepools-kafka-strimzi-io.0-51-0-to-1-0-0",
-        "nextAction": "migrate stored KafkaNodePool objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to kafka.strimzi.io/v1 before upgrading to 1.0.0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate KafkaNodePool manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
         "operator": "forbid_set_member",
         "range": {
           "bounds": [
@@ -21961,13 +21961,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:35:18Z",
+          "derivedAt": "2026-12-19T15:15:00Z",
           "extractor": {
-            "codeDigest": "sha256:eccf924fdd21932d19884f9a766c16da238ea7dc670576f03385f2fae9e02f4c",
+            "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1",
             "id": "crd.version-removal.strimzi",
-            "version": "2.5.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-10-17T06:35:18Z",
+          "reviewedAt": "2026-12-19T15:15:00Z",
           "sources": [
             {
               "contentDigest": "sha256:e84ffcd975c62025436ead73298c53b3e3409746986295d57dc156b6710201b2",
@@ -21987,10 +21987,10 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T06:35:18Z"
+          "validUntil": "2027-03-16T15:15:00Z"
         },
         "id": "strimzi.crd-version-removal.kafkarebalances-kafka-strimzi-io.0-51-0-to-1-0-0",
-        "nextAction": "migrate stored KafkaRebalance objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to kafka.strimzi.io/v1 before upgrading to 1.0.0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate KafkaRebalance manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
         "operator": "forbid_set_member",
         "range": {
           "bounds": [
@@ -22056,13 +22056,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:35:18Z",
+          "derivedAt": "2026-12-19T15:15:00Z",
           "extractor": {
-            "codeDigest": "sha256:eccf924fdd21932d19884f9a766c16da238ea7dc670576f03385f2fae9e02f4c",
+            "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1",
             "id": "crd.version-removal.strimzi",
-            "version": "2.5.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-10-17T06:35:18Z",
+          "reviewedAt": "2026-12-19T15:15:00Z",
           "sources": [
             {
               "contentDigest": "sha256:cf97d0e156ad5b8347d1416a70df6791ad1eab3b7ba53f54d16a21d6ff66b6e6",
@@ -22082,10 +22082,10 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T06:35:18Z"
+          "validUntil": "2027-03-16T15:15:00Z"
         },
         "id": "strimzi.crd-version-removal.kafkas-kafka-strimzi-io.0-51-0-to-1-0-0",
-        "nextAction": "migrate stored Kafka objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to kafka.strimzi.io/v1 before upgrading to 1.0.0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate Kafka manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
         "operator": "forbid_set_member",
         "range": {
           "bounds": [
@@ -22151,13 +22151,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:35:18Z",
+          "derivedAt": "2026-12-19T15:15:00Z",
           "extractor": {
-            "codeDigest": "sha256:eccf924fdd21932d19884f9a766c16da238ea7dc670576f03385f2fae9e02f4c",
+            "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1",
             "id": "crd.version-removal.strimzi",
-            "version": "2.5.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-10-17T06:35:18Z",
+          "reviewedAt": "2026-12-19T15:15:00Z",
           "sources": [
             {
               "contentDigest": "sha256:36390f0731c699448076d4ee739e8b7f331d083e91a7fb71500aaa830ab1127e",
@@ -22177,10 +22177,10 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T06:35:18Z"
+          "validUntil": "2027-03-16T15:15:00Z"
         },
         "id": "strimzi.crd-version-removal.kafkatopics-kafka-strimzi-io.0-51-0-to-1-0-0",
-        "nextAction": "migrate stored KafkaTopic objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to kafka.strimzi.io/v1 before upgrading to 1.0.0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate KafkaTopic manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
         "operator": "forbid_set_member",
         "range": {
           "bounds": [
@@ -22248,13 +22248,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:35:18Z",
+          "derivedAt": "2026-12-19T15:15:00Z",
           "extractor": {
-            "codeDigest": "sha256:eccf924fdd21932d19884f9a766c16da238ea7dc670576f03385f2fae9e02f4c",
+            "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1",
             "id": "crd.version-removal.strimzi",
-            "version": "2.5.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-10-17T06:35:18Z",
+          "reviewedAt": "2026-12-19T15:15:00Z",
           "sources": [
             {
               "contentDigest": "sha256:6f278324169ae433ea7a01c535c7db130d5ec42e64389188c4a20504c5f37467",
@@ -22274,10 +22274,10 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T06:35:18Z"
+          "validUntil": "2027-03-16T15:15:00Z"
         },
         "id": "strimzi.crd-version-removal.kafkausers-kafka-strimzi-io.0-51-0-to-1-0-0",
-        "nextAction": "migrate stored KafkaUser objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to kafka.strimzi.io/v1 before upgrading to 1.0.0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate KafkaUser manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
         "operator": "forbid_set_member",
         "range": {
           "bounds": [
@@ -22345,13 +22345,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-10-17T06:35:18Z",
+          "derivedAt": "2026-12-19T15:15:00Z",
           "extractor": {
-            "codeDigest": "sha256:eccf924fdd21932d19884f9a766c16da238ea7dc670576f03385f2fae9e02f4c",
+            "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1",
             "id": "crd.version-removal.strimzi",
-            "version": "2.5.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-10-17T06:35:18Z",
+          "reviewedAt": "2026-12-19T15:15:00Z",
           "sources": [
             {
               "contentDigest": "sha256:e669bc6b5bbebd4dd911e5ad0b9817cbbee9b920f1a8a1ab0fc8dda116bb2fc8",
@@ -22371,10 +22371,10 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-15T06:35:18Z"
+          "validUntil": "2027-03-16T15:15:00Z"
         },
         "id": "strimzi.crd-version-removal.strimzipodsets-core-strimzi-io.0-51-0-to-1-0-0",
-        "nextAction": "migrate stored StrimziPodSet objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to core.strimzi.io/v1 before upgrading to 1.0.0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate StrimziPodSet manifests/clients to core.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
         "operator": "forbid_set_member",
         "range": {
           "bounds": [
@@ -23999,12 +23999,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.antrea",
-          "version": "2.15.0",
-          "codeDigest": "sha256:e96e1137a846770f74546663ae3ac7994d88cf5d26893c2909dcf4fa1cfed374"
+          "version": "2.21.0",
+          "codeDigest": "sha256:155fde66e6b6ce55320f4dac1f15adfa7977892fabcf1af9cf46284119444f4b"
         },
-        "derivedAt": "2026-11-17T16:16:55Z",
-        "reviewedAt": "2026-11-17T16:16:55Z",
-        "validUntil": "2027-01-25T16:16:55Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-16T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-2-0",
@@ -24077,12 +24077,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.antrea",
-          "version": "2.15.0",
-          "codeDigest": "sha256:e96e1137a846770f74546663ae3ac7994d88cf5d26893c2909dcf4fa1cfed374"
+          "version": "2.21.0",
+          "codeDigest": "sha256:155fde66e6b6ce55320f4dac1f15adfa7977892fabcf1af9cf46284119444f4b"
         },
-        "derivedAt": "2026-11-17T16:16:55Z",
-        "reviewedAt": "2026-11-17T16:16:55Z",
-        "validUntil": "2027-01-25T16:16:55Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-16T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-3-0",
@@ -24159,12 +24159,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.antrea",
-          "version": "2.15.0",
-          "codeDigest": "sha256:e96e1137a846770f74546663ae3ac7994d88cf5d26893c2909dcf4fa1cfed374"
+          "version": "2.21.0",
+          "codeDigest": "sha256:155fde66e6b6ce55320f4dac1f15adfa7977892fabcf1af9cf46284119444f4b"
         },
-        "derivedAt": "2026-11-17T16:16:55Z",
-        "reviewedAt": "2026-11-17T16:16:55Z",
-        "validUntil": "2027-01-25T16:16:55Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-16T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-4-0",
@@ -30581,12 +30581,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.keda",
-          "version": "2.5.0",
-          "codeDigest": "sha256:c4260fe5bcfab5faa7ffc6003ba859197c0d75ab5aaa340ea635cff70ea9472e"
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb8cd5229a831c73191629a5b37e81041153b8c8aed4f45cd3254e7af5c28ce1"
         },
-        "derivedAt": "2026-10-17T13:08:58Z",
-        "reviewedAt": "2026-10-17T13:08:58Z",
-        "validUntil": "2027-01-15T13:08:58Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-16-0",
@@ -30655,12 +30655,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.keda",
-          "version": "2.5.0",
-          "codeDigest": "sha256:c4260fe5bcfab5faa7ffc6003ba859197c0d75ab5aaa340ea635cff70ea9472e"
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb8cd5229a831c73191629a5b37e81041153b8c8aed4f45cd3254e7af5c28ce1"
         },
-        "derivedAt": "2026-10-17T13:08:58Z",
-        "reviewedAt": "2026-10-17T13:08:58Z",
-        "validUntil": "2027-01-15T13:08:58Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-17-0",
@@ -30717,12 +30717,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.keda",
-          "version": "2.5.0",
-          "codeDigest": "sha256:c4260fe5bcfab5faa7ffc6003ba859197c0d75ab5aaa340ea635cff70ea9472e"
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb8cd5229a831c73191629a5b37e81041153b8c8aed4f45cd3254e7af5c28ce1"
         },
-        "derivedAt": "2026-10-17T13:08:58Z",
-        "reviewedAt": "2026-10-17T13:08:58Z",
-        "validUntil": "2027-01-15T13:08:58Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-18-0",
@@ -30775,12 +30775,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.keda",
-          "version": "2.5.0",
-          "codeDigest": "sha256:c4260fe5bcfab5faa7ffc6003ba859197c0d75ab5aaa340ea635cff70ea9472e"
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb8cd5229a831c73191629a5b37e81041153b8c8aed4f45cd3254e7af5c28ce1"
         },
-        "derivedAt": "2026-10-17T13:08:58Z",
-        "reviewedAt": "2026-10-17T13:08:58Z",
-        "validUntil": "2027-01-15T13:08:58Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-19-0",
@@ -30826,6 +30826,14 @@
           {
             "version": "2.21.0",
             "commit": "626ded5d783108bedf647e20bbc83f8e458e02e4"
+          },
+          {
+            "version": "2.21.1",
+            "commit": "43b5dfcd7a0a8a08e328b65667464986f60ee12c"
+          },
+          {
+            "version": "2.21.2",
+            "commit": "f7f5f6c6c2863ad99e44db7b27938da60e4ced4b"
           }
         ]
       },
@@ -30833,12 +30841,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.keda",
-          "version": "2.5.0",
-          "codeDigest": "sha256:c4260fe5bcfab5faa7ffc6003ba859197c0d75ab5aaa340ea635cff70ea9472e"
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb8cd5229a831c73191629a5b37e81041153b8c8aed4f45cd3254e7af5c28ce1"
         },
-        "derivedAt": "2026-10-17T13:08:58Z",
-        "reviewedAt": "2026-10-17T13:08:58Z",
-        "validUntil": "2027-01-15T13:08:58Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-02-23T15:15:00Z",
         "sources": [
           {
             "id": "crds-2-20-0",
@@ -49541,6 +49549,276 @@
       }
     },
     {
+      "component": "pkg:github/strimzi/strimzi-kafka-operator",
+      "line": "0.50",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "0.49.0",
+            "commit": "18d73dd4c7cb38a7ba45f04805bdc8b67cfe7799"
+          },
+          {
+            "version": "0.49.1",
+            "commit": "eb359e808dee4f00230ed031bd381cd2a2f94b9c"
+          }
+        ],
+        "to": [
+          {
+            "version": "0.50.0",
+            "commit": "825447910afa6e2db8f2897c4ada35dba9dcfa2a"
+          },
+          {
+            "version": "0.50.1",
+            "commit": "d86dfbf4d1adf8f475e1c98cfbaf63e7b32f71c5"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.strimzi",
+          "version": "2.21.0",
+          "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-0-49-0",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/18d73dd4c7cb38a7ba45f04805bdc8b67cfe7799/install/access-operator/040-Crd-kafkaaccess.yaml",
+            "revision": "18d73dd4c7cb38a7ba45f04805bdc8b67cfe7799",
+            "contentDigest": "sha256:1f13e379ad7512a90625ee803a454bb29b3964edd27c29627802ae281efe7d8d",
+            "startLine": 1,
+            "endLine": 104
+          },
+          {
+            "id": "crds-0-50-0",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/825447910afa6e2db8f2897c4ada35dba9dcfa2a/install/access-operator/040-Crd-kafkaaccess.yaml",
+            "revision": "825447910afa6e2db8f2897c4ada35dba9dcfa2a",
+            "contentDigest": "sha256:1f13e379ad7512a90625ee803a454bb29b3964edd27c29627802ae281efe7d8d",
+            "startLine": 1,
+            "endLine": 104
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/strimzi/strimzi-kafka-operator",
+      "line": "0.51",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "0.50.0",
+            "commit": "825447910afa6e2db8f2897c4ada35dba9dcfa2a"
+          },
+          {
+            "version": "0.50.1",
+            "commit": "d86dfbf4d1adf8f475e1c98cfbaf63e7b32f71c5"
+          }
+        ],
+        "to": [
+          {
+            "version": "0.51.0",
+            "commit": "54081abf97d0e5e524de773b88343756934db1a8"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.strimzi",
+          "version": "2.21.0",
+          "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-0-50-0",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/825447910afa6e2db8f2897c4ada35dba9dcfa2a/install/access-operator/040-Crd-kafkaaccess.yaml",
+            "revision": "825447910afa6e2db8f2897c4ada35dba9dcfa2a",
+            "contentDigest": "sha256:1f13e379ad7512a90625ee803a454bb29b3964edd27c29627802ae281efe7d8d",
+            "startLine": 1,
+            "endLine": 104
+          },
+          {
+            "id": "crds-0-51-0",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/54081abf97d0e5e524de773b88343756934db1a8/install/access-operator/040-Crd-kafkaaccess.yaml",
+            "revision": "54081abf97d0e5e524de773b88343756934db1a8",
+            "contentDigest": "sha256:1f13e379ad7512a90625ee803a454bb29b3964edd27c29627802ae281efe7d8d",
+            "startLine": 1,
+            "endLine": 104
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/strimzi/strimzi-kafka-operator",
+      "line": "1.2",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.1.0",
+            "commit": "e5c3ea05e90d6211ddb544bf4da82946cd4ede1a"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.2.0",
+            "commit": "6c7b43c4af0db547c10463ba09d1dfa6f5e156a0"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.strimzi",
+          "version": "2.21.0",
+          "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-1-1-0",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/e5c3ea05e90d6211ddb544bf4da82946cd4ede1a/install/access-operator/040-Crd-kafkaaccess.yaml",
+            "revision": "e5c3ea05e90d6211ddb544bf4da82946cd4ede1a",
+            "contentDigest": "sha256:2f6e07fc68bf3927580b13909396f5a642f77a8c56dbc26a53ee150ae7f372da",
+            "startLine": 1,
+            "endLine": 121
+          },
+          {
+            "id": "crds-1-2-0",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/6c7b43c4af0db547c10463ba09d1dfa6f5e156a0/install/access-operator/040-Crd-kafkaaccess.yaml",
+            "revision": "6c7b43c4af0db547c10463ba09d1dfa6f5e156a0",
+            "contentDigest": "sha256:2f6e07fc68bf3927580b13909396f5a642f77a8c56dbc26a53ee150ae7f372da",
+            "startLine": 1,
+            "endLine": 121
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/strimzi/strimzi-kafka-operator",
+      "line": "1.3",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.2.0",
+            "commit": "6c7b43c4af0db547c10463ba09d1dfa6f5e156a0"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.3.0",
+            "commit": "0d138c48b936d07cfb4715a27fda2948cdee0fe5"
+          },
+          {
+            "version": "1.3.1",
+            "commit": "555c3e0f07c203911bc3cb7d13ac085bfaa81b50"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.strimzi",
+          "version": "2.21.0",
+          "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-1-2-0",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/6c7b43c4af0db547c10463ba09d1dfa6f5e156a0/install/access-operator/040-Crd-kafkaaccess.yaml",
+            "revision": "6c7b43c4af0db547c10463ba09d1dfa6f5e156a0",
+            "contentDigest": "sha256:2f6e07fc68bf3927580b13909396f5a642f77a8c56dbc26a53ee150ae7f372da",
+            "startLine": 1,
+            "endLine": 121
+          },
+          {
+            "id": "crds-1-3-0",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/0d138c48b936d07cfb4715a27fda2948cdee0fe5/install/access-operator/040-Crd-kafkaaccess.yaml",
+            "revision": "0d138c48b936d07cfb4715a27fda2948cdee0fe5",
+            "contentDigest": "sha256:2f6e07fc68bf3927580b13909396f5a642f77a8c56dbc26a53ee150ae7f372da",
+            "startLine": 1,
+            "endLine": 121
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/strimzi/strimzi-kafka-operator",
+      "line": "1.4",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.3.0",
+            "commit": "0d138c48b936d07cfb4715a27fda2948cdee0fe5"
+          },
+          {
+            "version": "1.3.1",
+            "commit": "555c3e0f07c203911bc3cb7d13ac085bfaa81b50"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.4.0",
+            "commit": "9c7d2e6703837265b3c155097cacc31c9989a22f"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.strimzi",
+          "version": "2.21.0",
+          "codeDigest": "sha256:6c281c495445ed9d6861e30409937d62ece3eb671b5e26a9642a9f2db5dadde1"
+        },
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-16T15:15:00Z",
+        "sources": [
+          {
+            "id": "crds-1-3-0",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/0d138c48b936d07cfb4715a27fda2948cdee0fe5/install/access-operator/040-Crd-kafkaaccess.yaml",
+            "revision": "0d138c48b936d07cfb4715a27fda2948cdee0fe5",
+            "contentDigest": "sha256:2f6e07fc68bf3927580b13909396f5a642f77a8c56dbc26a53ee150ae7f372da",
+            "startLine": 1,
+            "endLine": 121
+          },
+          {
+            "id": "crds-1-4-0",
+            "url": "https://github.com/strimzi/strimzi-kafka-operator/blob/9c7d2e6703837265b3c155097cacc31c9989a22f/install/access-operator/040-Crd-kafkaaccess.yaml",
+            "revision": "9c7d2e6703837265b3c155097cacc31c9989a22f",
+            "contentDigest": "sha256:2f6e07fc68bf3927580b13909396f5a642f77a8c56dbc26a53ee150ae7f372da",
+            "startLine": 1,
+            "endLine": 121
+          }
+        ]
+      }
+    },
+    {
       "component": "pkg:github/submariner-io/submariner",
       "line": "0.23",
       "factFamily": "crd.custom_resource_versions",
@@ -51135,11 +51413,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.19.0",
@@ -51211,11 +51489,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.20.0",
@@ -51290,11 +51568,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.21.0",
@@ -51369,11 +51647,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.22.0",
@@ -51449,11 +51727,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.23.0",
@@ -51530,11 +51808,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.24.0",
@@ -51611,11 +51889,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.25.0",
@@ -51692,11 +51970,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.26.0",
@@ -51773,11 +52051,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.27.0",
@@ -51855,11 +52133,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.28.0",
@@ -51939,11 +52217,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.29.0",
@@ -52025,11 +52303,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.30.0",
@@ -52111,11 +52389,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.31.0",
@@ -52197,11 +52475,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.32.0",
@@ -52285,11 +52563,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.33.0",
@@ -52378,11 +52656,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.34.0",
@@ -52471,11 +52749,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.35.0",
@@ -52566,11 +52844,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.36.0",
@@ -52665,11 +52943,11 @@
         "extractor": {
           "id": "k8s.served-api-list",
           "version": "1.0.0",
-          "codeDigest": "sha256:4a782be70b08c7dc1c7384ad3e14bb58bf1a5af3688034b87918fbece38c3d3b"
+          "codeDigest": "sha256:c2e3962b63da4fc9b83adf91aa1940ee006f03012ee5ef1e11e3923d9a0db40d"
         },
-        "derivedAt": "2026-10-22T17:07:30Z",
-        "reviewedAt": "2026-10-22T17:07:30Z",
-        "validUntil": "2027-01-19T17:07:30Z",
+        "derivedAt": "2026-12-19T15:15:00Z",
+        "reviewedAt": "2026-12-19T15:15:00Z",
+        "validUntil": "2027-03-18T15:15:00Z",
         "sources": [
           {
             "id": "openapi-v1.37.0",
