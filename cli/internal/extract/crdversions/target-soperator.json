@@ -1,0 +1,22 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "soperator",
+    "catalog": "community",
+    "name": "soperator",
+    "repo": "github.com/nebius/soperator",
+    "component": "pkg:github/nebius/soperator",
+    "factProject": "soperator",
+    "tagPrefixes": ["", "v"],
+    "minFrom": "1.23",
+    "paths": [
+      {"path": "config/crd/bases/slurm.nebius.ai_activechecks.yaml"},
+      {"path": "config/crd/bases/slurm.nebius.ai_jailedconfigs.yaml"},
+      {"path": "config/crd/bases/slurm.nebius.ai_nodeconfigurators.yaml"},
+      {"path": "config/crd/bases/slurm.nebius.ai_nodesetpowerstates.yaml", "optional": true},
+      {"path": "config/crd/bases/slurm.nebius.ai_nodesets.yaml"},
+      {"path": "config/crd/bases/slurm.nebius.ai_slurmclusters.yaml"}
+    ],
+    "exclude": []
+  }
+}

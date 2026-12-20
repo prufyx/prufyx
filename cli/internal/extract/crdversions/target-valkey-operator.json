@@ -1,0 +1,17 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "valkey-operator",
+    "catalog": "community",
+    "name": "valkey-operator",
+    "repo": "github.com/hyperspike/valkey-operator",
+    "component": "pkg:github/hyperspike/valkey-operator",
+    "factProject": "valkey_operator",
+    "tagPrefixes": ["v"],
+    "minFrom": "0.0",
+    "paths": [
+      {"path": "config/crd/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
+    ],
+    "exclude": []
+  }
+}
