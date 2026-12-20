@@ -540,6 +540,56 @@ func TestRemovedDefinitionOwnership(t *testing.T) {
 	}
 }
 
+// An error in the two rules of one removed definition does not withhold the
+// pair: it is recorded as that definition's ruleWithheld, the definition
+// gets no rule, the pair keeps its ordinary version rules and the rules of
+// its other removed definitions, stays derived, and is not attestable. Two
+// cases reach the step through a run: a rule id over 128 bytes (a kind of 60
+// letters under a seven-letter project) and a next action over 256 bytes (a
+// kind of 63 letters under a one-letter project, where the id still fits).
+func TestRemovedDefinitionCandidateErrorIsWithheld(t *testing.T) {
+	cases := []struct {
+		name, project, kind, why string
+	}{
+		{"a rule id over 128 bytes", "argo-cd", "K" + strings.Repeat("k", 59), "rule id for"},
+		{"a next action over 256 bytes", "x", "K" + strings.Repeat("k", 62), "next action for"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tg := fateSynthTarget()
+			tg.Project = tc.project
+			from := map[string]string{
+				"deploy/crds/a.yaml": crd("Alpha", "v1beta1", "v1"),
+				"deploy/crds/b.yaml": crd("Beta", "v1"),
+				"deploy/crds/c.yaml": crd(tc.kind, "v1"),
+			}
+			to := map[string]string{"deploy/crds/a.yaml": crd("Alpha", "v1"), "deploy/crds/b.yaml": crd("Beta", "v1")}
+			out := runSynth(t, tg, betaPair(from, to))
+			p, proof := pairOf(t, out, "1.0.0", "1.1.0")
+			if p.Status != extract.PairDerived {
+				t.Fatalf("%s %q", p.Status, p.Reason)
+			}
+			// The ordinary version rule of Alpha and the two rules of Beta.
+			ruleOf(t, out, tc.project+".crd-version-removal.alphas-synth-example-io.1-0-0-to-1-1-0")
+			checkFatePair(t, fateRules(t, out), tg, betaMembers())
+			if len(proof.Removals) != 1 || len(p.Rules) != 3 {
+				t.Fatalf("removals %d, rules %v", len(proof.Removals), p.Rules)
+			}
+			name := strings.ToLower(tc.kind) + "s." + synthGroup
+			d := definitionOf(proof, name)
+			if d == nil || d.RuleMembers != nil || !strings.Contains(d.RuleWithheld, tc.why) {
+				t.Fatalf("%s: %+v", name, d)
+			}
+			if !strings.Contains(strings.Join(proof.Completeness.Reasons, "\n"), "no rule is derived: "+d.RuleWithheld) {
+				t.Fatalf("reasons %v", proof.Completeness.Reasons)
+			}
+			if proof.Completeness.Attestable || attestationStatus(p) == extract.PairAttested {
+				t.Fatalf("attestable %v with a removed definition without its rules", proof.Completeness.Attestable)
+			}
+		})
+	}
+}
+
 // A removal at a later release of the later line keeps the rules of the
 // anchor pair only, with no range, and the definition is not a rule: the
 // version removal of Alpha is anchor-only, Beta (defined at the later anchor,
