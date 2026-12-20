@@ -47,7 +47,8 @@ func TestRookExamplesInstall(t *testing.T) {
 	repo, err := extract.ParseRepo(tg.Repo)
 	must(t, err)
 	src := extract.FixtureReader{Root: "testdata/oracle"}
-	out, err := extract.Run(context.Background(), New(tg), src, src, extract.Options{Repo: repo, DerivedAt: derivedAt})
+	x := New(tg)
+	out, err := extract.Run(context.Background(), x, src, src, extract.Options{Repo: repo, DerivedAt: derivedAt})
 	must(t, err)
 	p, proof := pairOf(t, out, "1.17.0", "1.18.0")
 	if p.Status != extract.PairDerived || len(p.Rules) != 0 || len(proof.Removals) != 0 {
@@ -59,7 +60,15 @@ func TestRookExamplesInstall(t *testing.T) {
 	}
 	for _, inv := range []*Inventory{proof.From, proof.To} {
 		f := inv.Scan.Findings
-		if len(f) != 1 || f[0].Path != "deploy/examples/csi-operator.yaml" || f[0].Class != ClassUnattributed || f[0].Reason != "v1-unattributed" || f[0].Location != "default: examples" || len(f[0].CRDs) != 5 || len(inv.Scan.carried[f[0].Path]) != 5 {
+		if len(f) != 1 {
+			t.Fatalf("findings at %s: %+v", inv.Tag, f)
+		}
+		// The carried map lives in the scan the extractor holds, not in the
+		// written proof.
+		x.mu.Lock()
+		carried := len(x.scans[inv.Commit].carried[f[0].Path])
+		x.mu.Unlock()
+		if f[0].Path != "deploy/examples/csi-operator.yaml" || f[0].Class != ClassUnattributed || f[0].Reason != "v1-unattributed" || f[0].Location != "default: examples" || len(f[0].CRDs) != 5 || carried != 5 {
 			t.Fatalf("findings at %s: %+v", inv.Tag, f)
 		}
 		if !slices.Contains(inv.Scan.Exclusions, "default: examples") {

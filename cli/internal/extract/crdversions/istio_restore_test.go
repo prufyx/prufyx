@@ -194,7 +194,7 @@ func TestIstioPilotTestdataReservedGroups(t *testing.T) {
 		with[istioPilotDir+"istio-crd.yaml"] = crdDoc("spire.spiffe.io", "ClusterSPIFFEID", "clusterspiffeids", "v1alpha1 true true")
 		proof = istioPair(t, tg, from, with)
 		f := findingOf(proof.To.Scan, istioPilotDir+"istio-crd.yaml")
-		if !proof.Completeness.Attestable || !proof.To.Scan.Clean() || f == nil || f.Class != ClassUnattributed || f.Location != "default: tests" || len(proof.To.Scan.carried[istioPilotDir+"istio-crd.yaml"]) != 1 {
+		if !proof.Completeness.Attestable || !proof.To.Scan.Clean() || f == nil || f.Class != ClassUnattributed || f.Reason != "v1-unattributed" || f.Location != "default: tests" || !slices.Equal(f.CRDs, []string{"clusterspiffeids.spire.spiffe.io"}) {
 			t.Fatalf("a definition of a group related to none of Istio's in %s: %+v, finding %+v", istioPilotDir, proof.Completeness, f)
 		}
 	}

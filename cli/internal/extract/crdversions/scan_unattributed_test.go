@@ -404,7 +404,7 @@ func TestUnattributedUnrelatedGroups(t *testing.T) {
 		{"an unserved version is no served member", open, crdIn(otherGroup, "Kite", "v1alpha1:off", "v1"), "v1-unattributed", "",
 			[]string{uaKite}, []string{otherGroup + "/v1/Kite"}},
 		{"a file of two definitions of unrelated groups", open, kite + "---\n" + crdIn("one.two.io", "Dart", "v1"), "v1-unattributed", "",
-			[]string{"darts.one.two.io", uaKite}, []string{"one.two.io/v1/Dart", otherGroup + "/v1/Kite"}},
+			[]string{"darts.one.two.io", uaKite}, []string{otherGroup + "/v1/Kite", "one.two.io/v1/Dart"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			files := map[string]string{tc.path: tc.file}
@@ -736,7 +736,9 @@ func TestUnattributedNeverFromStringsOrTemplates(t *testing.T) {
 		if len(f.CRDs) != 1 || !slices.Contains(uaScan(t, x, "v1.1.0").nested, path) {
 			t.Fatalf("a definition beside the one read is not seen as hidden: %+v", f)
 		}
-		uaReasons(t, proof, "v1.1.0: "+path+hidden)
+		// The hidden loss is named once, at the first release read that
+		// holds the file.
+		uaReasons(t, proof, "v1.0.0: "+path+hidden)
 	})
 
 	t.Run("a v1beta1 definition read in part", func(t *testing.T) {
@@ -747,7 +749,7 @@ func TestUnattributedNeverFromStringsOrTemplates(t *testing.T) {
 		if len(f.CRDs) != 1 || !slices.Contains(uaScan(t, x, "v1.1.0").nested, path) {
 			t.Fatalf("a definition beside the one read is not seen as hidden: %+v", f)
 		}
-		uaReasons(t, proof, "v1.1.0: "+path+hidden)
+		uaReasons(t, proof, "v1.0.0: "+path+hidden)
 	})
 }
 

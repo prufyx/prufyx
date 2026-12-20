@@ -389,7 +389,11 @@ func TestUnattributedRecordMembers(t *testing.T) {
 // served two versions moves and the new one serves one, the pair is not
 // attested although a stale file still holds the old document, and the
 // reason names the open-tree path and the dropped member. While the
-// open-tree files are extra, the refusal rests on them alone.
+// open-tree files are extra, the refusal rests on them alone. With the
+// class, the first row is refused twice: the moved file and the stale
+// fixture define one name with other serving at the later release, so both
+// are extra there (two files of one name), and the comparison by location
+// names the drop besides.
 func TestUnattributedOpenTreeDropNotMaskedByFixture(t *testing.T) {
 	const (
 		before = "helm/x/templates/crds/kite.yaml"
@@ -414,8 +418,10 @@ func TestUnattributedOpenTreeDropNotMaskedByFixture(t *testing.T) {
 			clean := proof.From.Scan.Clean() && proof.To.Scan.Clean()
 			reasons := strings.Join(proof.Completeness.Reasons, "\n")
 			named := strings.Contains(reasons, lost) && (strings.Contains(reasons, before) || strings.Contains(reasons, after))
-			if named != clean {
-				t.Fatalf("scans clean %v, the reasons name the open-tree drop %v: %v", clean, named, proof.Completeness.Reasons)
+			// The reasons always name the open-tree drop; whether the scans
+			// are clean besides depends on the classes of the later release.
+			if !named {
+				t.Fatalf("scans clean %v, the reasons do not name the open-tree drop: %v", clean, proof.Completeness.Reasons)
 			}
 		})
 	}
