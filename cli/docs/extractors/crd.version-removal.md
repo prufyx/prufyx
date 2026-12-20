@@ -931,7 +931,8 @@ For every pair, `manifest.json` records under `pairs[].proof`:
   name and that whether objects are converted is not established; it is never
   a rule (the old group's members get none) and the pair stays not
   attestable; `ruleMembers` (the members of the removal's two rules) or
-  `ruleWithheld` (the proof that did not hold) says whether it is a rule;
+  `ruleWithheld` (the proof that did not hold, or the error in building the
+  rules) says whether it is a rule;
 - `storageHistory`: for each CRD, every storage version it has at the releases
   read;
 - `unlistedRemovals`: each version that a definition outside the listed paths
