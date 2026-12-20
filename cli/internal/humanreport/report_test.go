@@ -3,6 +3,7 @@
 package humanreport
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -223,5 +224,75 @@ func TestSourceLineOmitsMissingFieldsAndStripsURLSecrets(t *testing.T) {
 	line, ok := SourceLine(constraintengine.SourceEvidence{URL: "https://user:tok@example.test/a?token=x#frag", Revision: "r", ContentDigest: "sha256:d", StartLine: 1, EndLine: 2})
 	if !ok || line != "https://example.test/a @ r, lines 1-2, sha256:d" {
 		t.Fatalf("url not stripped: %q", line)
+	}
+}
+
+// A claim's notes (what the input declared for the facts its rule reads
+// through its applicability) print under a listed claim, after the forbidden
+// members and before the sources, in the default report as in -v; a collapsed
+// group states the distinct notes of its claims once; a claim without a note
+// prints none; a note cannot start a report line.
+func TestClaimNotesPrintUnderListedClaimsAndOncePerDistinctNote(t *testing.T) {
+	t.Parallel()
+	const (
+		deleted = "declared fact f (proposed): state declared, enumValue deleted"
+		kept    = "declared fact f (proposed): state declared, enumValue kept"
+		absent  = "declared fact f (proposed): state absent"
+		forged  = "declared fact f (proposed): state declared\nBLOCKED  0 must fix"
+	)
+	notes := map[string][]string{"r1": {deleted}, "r2": {kept}, "r3": {absent}, "r4": {absent}, "r6": {forged}}
+	withMember := func(c constraintengine.Claim) constraintengine.Claim {
+		c.MatchedMembers = []string{"g/v1/K"}
+		c.Sources = []constraintengine.SourceEvidence{{URL: "https://example.test/a", Revision: "r", ContentDigest: "sha256:d", StartLine: 1, EndLine: 2}}
+		return c
+	}
+	claims := []constraintengine.Claim{
+		withMember(claim("r1", "BLOCKED", "R", "fix the deleted case")),
+		claim("r2", "UNKNOWN", "N", "fix the kept case"),
+		claim("r3", "UNKNOWN", "U", "declare the fact"),
+		claim("r4", "UNKNOWN", "U", "declare the fact"),
+		withMember(claim("r5", "BLOCKED", "R", "fix the plain case")),
+		withMember(claim("r6", "BLOCKED", "R", "fix the forged case")),
+	}
+	in := Input{Exit: 10, Project: "p", Claims: claims}
+	// withNotes sets Input.ClaimNotes by name, so that the file compiles, and
+	// fails by assertion, on a tree before the field exists.
+	notesOf := func(c constraintengine.Claim) []string { return notes[c.RuleID] }
+	withNotes := func(in Input) Input {
+		if f := reflect.ValueOf(&in).Elem().FieldByName("ClaimNotes"); f.IsValid() {
+			f.Set(reflect.ValueOf(notesOf))
+		}
+		return in
+	}
+	in = withNotes(in)
+	const source = "    source: https://example.test/a @ r, lines 1-2, sha256:d\n"
+	short := render(t, in)
+	for _, want := range []string{
+		"  r1\n    forbidden members present: g/v1/K\n    " + deleted + "\n" + source + "    fix: fix the deleted case\n",
+		"  r2\n    " + kept + "\n    to decide: fix the kept case\n",
+		"  2 rules with the same action (-v lists them)\n    " + absent + "\n    to decide: declare the fact\n",
+		"  r5\n    forbidden members present: g/v1/K\n" + source + "    fix: fix the plain case\n",
+	} {
+		if !strings.Contains(short, want) {
+			t.Fatalf("missing %q in:\n%s", want, short)
+		}
+	}
+	if n := strings.Count(short, "declared fact "); n != 4 {
+		t.Fatalf("%d notes in the default report, want 4 (r1, r2, the group once, r6):\n%s", n, short)
+	}
+	verbose := render(t, withNotes(Input{Exit: 10, Project: "p", Claims: claims, Verbose: true}))
+	for _, id := range []string{"r3", "r4"} {
+		if want := "    " + id + "\n    " + absent + "\n    rule: " + id + " (UNKNOWN, U)\n"; !strings.Contains(verbose, want) {
+			t.Fatalf("-v missing %q in:\n%s", want, verbose)
+		}
+	}
+	if !strings.Contains(verbose, "  r1\n    forbidden members present: g/v1/K\n    "+deleted+"\n"+source+"    rule: r1 (BLOCKED, R)\n") || strings.Count(verbose, "declared fact ") != 5 {
+		t.Fatalf("-v:\n%s", verbose)
+	}
+	// A note stays on its own line.
+	for _, out := range []string{short, verbose} {
+		if n := strings.Count(out, "\nBLOCKED"); n != 0 || !strings.Contains(out, "state declared\uFFFD"+"BLOCKED  0 must fix\n") {
+			t.Fatalf("a note forged a report line:\n%s", out)
+		}
 	}
 }
