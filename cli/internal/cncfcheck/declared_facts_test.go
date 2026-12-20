@@ -130,7 +130,7 @@ func TestReportPrintsDeclaredFactsPerClaim(t *testing.T) {
 		{"unknown, the fate in the state missing", fateID, "UNKNOWN", entry(fateID, declaredFateFact, `,"state":"missing"`), []map[string]any{map[string]any{"id": declaredFateFact, "state": "missing"}, declaredSet(declaredMember)}},
 		{"not matched, the other token", fateID, "UNKNOWN", entry(fateID, declaredFateFact, `,"state":"declared","enumValue":"kept"`), []map[string]any{declaredEnum(declaredFateFact, "kept"), declaredSet(declaredMember)}},
 		{"not matched, a bool fact declared false", flagID, "UNKNOWN", entry(flagID, declaredFlagFact, `,"state":"declared","boolValue":false`), []map[string]any{declaredBool(declaredFlagFact, false), declaredSet(declaredMember)}},
-		{"blocked, a bool fact declared true", flagID, "BLOCKED", entry(flagID, declaredFlagFact, `,"state":"declared","boolValue":true"`), []map[string]any{declaredBool(declaredFlagFact, true), declaredSet(declaredMember)}},
+		{"blocked, a bool fact declared true", flagID, "BLOCKED", entry(flagID, declaredFlagFact, `,"state":"declared","boolValue":true`), []map[string]any{declaredBool(declaredFlagFact, true), declaredSet(declaredMember)}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			report, raw := selectedReport(t, b, tc.rule, declaredFactInput(t, tc.facts...))
