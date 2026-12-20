@@ -296,3 +296,25 @@ func (x *Extractor) definitionCandidates(pair extract.VersionPair, fromLine, toL
 	}
 	return out, nil
 }
+
+// definitionRuleCandidates appends to out the two rules of every removed
+// definition of the pair that definitionRules accepted. An error in the two
+// rules of one definition (nothing to cite at the later anchor, a rule id or
+// a next action over its bound) does not withhold the pair: it is recorded
+// as that definition's RuleWithheld, the definition gets no rule, and the
+// pair keeps its other rules and stays derived. It is then not attestable,
+// as for any removed definition without its rules. defs is updated in place.
+func (x *Extractor) definitionRuleCandidates(out []extract.Candidate, pair extract.VersionPair, fromLine, toLine *releaseLine, from []*tagState, ta *tagState, defs []DefinitionRemoval, lineWide bool) []extract.Candidate {
+	for i := range defs {
+		if !defs[i].ruled() {
+			continue
+		}
+		cs, err := x.definitionCandidates(pair, fromLine, toLine, from, ta, defs[i], lineWide)
+		if err != nil {
+			defs[i].RuleMembers, defs[i].RuleWithheld = nil, err.Error()
+			continue
+		}
+		out = append(out, cs...)
+	}
+	return out
+}

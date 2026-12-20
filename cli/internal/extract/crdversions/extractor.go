@@ -1231,7 +1231,6 @@ func (x *Extractor) Extract(ctx context.Context, r extract.PinnedReader, pair ex
 	}
 	proof.StorageHistory = storageRecords(history)
 	proof.Removals = append([]Removal{}, removals...)
-	proof.DefinitionsRemoved = append(append([]DefinitionRemoval{}, defsRemoved...), laterDefs...)
 	proof.UnlistedRemovals = unlistedRemovals(fromTags, toTags)
 	byCRD := map[string][]Removal{}
 	var names []string
@@ -1275,17 +1274,10 @@ func (x *Extractor) Extract(ctx context.Context, r extract.PinnedReader, pair ex
 		out = append(out, c)
 	}
 	// A removed definition is two rules over the declared fate fact, only
-	// when every proof of definitionRules held.
-	for _, d := range defsRemoved {
-		if !d.ruled() {
-			continue
-		}
-		cs, err := x.definitionCandidates(pair, fromLine, toLine, fromTags, ta, d, lines.LineWide)
-		if err != nil {
-			return withhold(err)
-		}
-		out = append(out, cs...)
-	}
+	// when every proof of definitionRules held and its two rules are built;
+	// the proof records each definition with its rules or without.
+	out = x.definitionRuleCandidates(out, pair, fromLine, toLine, fromTags, ta, defsRemoved, lines.LineWide)
+	proof.DefinitionsRemoved = append(append([]DefinitionRemoval{}, defsRemoved...), laterDefs...)
 	if err := uniqueIDs(out); err != nil {
 		return withhold(err)
 	}
