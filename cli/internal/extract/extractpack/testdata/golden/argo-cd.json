@@ -18,7 +18,7 @@
           "basis": "mechanical",
           "derivedAt": "2026-10-04T00:00:00Z",
           "extractor": {
-            "codeDigest": "sha256:b862b987fdb2f22ac9eac0038fd91ff75411d7ee3430d7333ca5d75c401975b0",
+            "codeDigest": "sha256:4282afb4c399242253064e0df04f6efff40ced55f2fe645edbd936c5f0e19b2d",
             "id": "crd.version-removal.argo-cd",
             "version": "2.22.0"
           },
@@ -113,7 +113,7 @@
           "basis": "mechanical",
           "derivedAt": "2026-10-04T00:00:00Z",
           "extractor": {
-            "codeDigest": "sha256:b862b987fdb2f22ac9eac0038fd91ff75411d7ee3430d7333ca5d75c401975b0",
+            "codeDigest": "sha256:4282afb4c399242253064e0df04f6efff40ced55f2fe645edbd936c5f0e19b2d",
             "id": "crd.version-removal.argo-cd",
             "version": "2.22.0"
           },
@@ -199,7 +199,7 @@
         "basis": "mechanical",
         "derivedAt": "2026-10-04T00:00:00Z",
         "extractor": {
-          "codeDigest": "sha256:b862b987fdb2f22ac9eac0038fd91ff75411d7ee3430d7333ca5d75c401975b0",
+          "codeDigest": "sha256:4282afb4c399242253064e0df04f6efff40ced55f2fe645edbd936c5f0e19b2d",
           "id": "crd.version-removal.argo-cd",
           "version": "2.22.0"
         },
@@ -256,7 +256,7 @@
         "basis": "mechanical",
         "derivedAt": "2026-10-04T00:00:00Z",
         "extractor": {
-          "codeDigest": "sha256:b862b987fdb2f22ac9eac0038fd91ff75411d7ee3430d7333ca5d75c401975b0",
+          "codeDigest": "sha256:4282afb4c399242253064e0df04f6efff40ced55f2fe645edbd936c5f0e19b2d",
           "id": "crd.version-removal.argo-cd",
           "version": "2.22.0"
         },
