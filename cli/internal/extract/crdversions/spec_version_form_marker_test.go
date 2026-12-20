@@ -347,4 +347,22 @@ func TestImpliedFlagsOracleInvariants(t *testing.T) {
 	if got := source(two); !slices.Equal(got, []string{misshapen}) {
 		t.Fatalf("the marker on one of two versions: %v, want %q", got, misshapen)
 	}
+	// The one-version term alone: the marker on the first entry of the
+	// flow-style definition, beside a second version, served and not
+	// stored as the reader writes it. That entry satisfies every other
+	// clause of the marker's shape (one line, served, stored, the storage
+	// version its name), so only the count reports the record: a term of
+	// "one or more" lets it by.
+	counted := flow[0]
+	counted.Versions = append([]CRDVersion(nil), flow[0].Versions...)
+	if v := counted.Versions[0]; !v.Served || !v.Storage || counted.StorageVersion != v.Name {
+		t.Fatalf("the flow-style entry is read %+v, storage version %q; want it served, stored and the storage version", v, counted.StorageVersion)
+	}
+	later := counted.Versions[0]
+	later.Name, later.Storage = "v2", false
+	counted.Versions[0].ImpliedFlags = true
+	counted.Versions = append(counted.Versions, later)
+	if got := source(counted); !slices.Equal(got, []string{misshapen}) {
+		t.Fatalf("the marker on the first of two versions, an entry of the form's shape: %v, want %q", got, misshapen)
+	}
 }
