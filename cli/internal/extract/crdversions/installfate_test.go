@@ -546,13 +546,14 @@ func TestRemovedDefinitionOwnership(t *testing.T) {
 // its other removed definitions, stays derived, and is not attestable. Two
 // cases reach the step through a run: a rule id over 128 bytes (a kind of 60
 // letters under a seven-letter project) and a next action over 256 bytes (a
-// kind of 63 letters under a one-letter project, where the id still fits).
+// kind of 62 letters under a one-letter project, where the id is 128 bytes
+// and still fits).
 func TestRemovedDefinitionCandidateErrorIsWithheld(t *testing.T) {
 	cases := []struct {
 		name, project, kind, why string
 	}{
 		{"a rule id over 128 bytes", "argo-cd", "K" + strings.Repeat("k", 59), "rule id for"},
-		{"a next action over 256 bytes", "x", "K" + strings.Repeat("k", 62), "next action for"},
+		{"a next action over 256 bytes", "x", "K" + strings.Repeat("k", 61), "next action for"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
