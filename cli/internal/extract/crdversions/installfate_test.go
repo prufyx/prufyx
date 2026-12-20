@@ -572,9 +572,10 @@ func TestRemovedDefinitionCandidateErrorIsWithheld(t *testing.T) {
 			if p.Status != extract.PairDerived {
 				t.Fatalf("%s %q", p.Status, p.Reason)
 			}
-			// The ordinary version rule of Alpha and the two rules of Beta.
+			// The ordinary version rule of Alpha and the two rules of Beta
+			// (which serves v1 here).
 			ruleOf(t, out, tc.project+".crd-version-removal.alphas-synth-example-io.1-0-0-to-1-1-0")
-			checkFatePair(t, fateRules(t, out), tg, betaMembers())
+			checkFatePair(t, fateRules(t, out), tg, []string{synthGroup + "/v1/Beta"})
 			if len(proof.Removals) != 1 || len(p.Rules) != 3 {
 				t.Fatalf("removals %d, rules %v", len(proof.Removals), p.Rules)
 			}
