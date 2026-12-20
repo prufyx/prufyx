@@ -1,0 +1,30 @@
+Three CustomResourceDefinition files copied byte for byte from
+github.com/kuberhealthy/kuberhealthy at tag v2.5.0 (commit 5e27b32025edf62615c71e53c026160291c895e5),
+path deploy/helm/kuberhealthy/crds/, licensed under the Apache License 2.0.
+Each file is one document of apiVersion apiextensions.k8s.io/v1beta1 that
+states its one version as spec.version (line 8) and holds no spec.versions
+list; khstate.yaml also carries a top-level additionalPrinterColumns (lines
+16 to 28). sha256 of each file:
+  khcheck.yaml 02bdf9190d9d4913b81ad868859a770f04efe2ffc29e2e12e1861038539b7973
+  khjob.yaml 6e723e76bf4f46aa55817973656b6986f3986b1693c5e06edabba06f0f3a75e0
+  khstate.yaml fb671e3bc555b11aa785731f0667d411482d2dfc4f7e5f36a7cedad88bc09688
+The served and storage flags of such a document are the default of the API
+server, not keys of the file: kubernetes/apiextensions-apiserver at tag
+kubernetes-1.21.0, file pkg/apis/apiextensions/v1beta1/defaults.go, function
+SetDefaults_CustomResourceDefinitionSpec (cited, not vendored).
+Digests are pinned in spec_version_form_test.go.
+One flat manifest of the same tag and commit, path
+deploy/kuberhealthy-prometheus-operator.yaml, copied byte for byte (Apache
+License 2.0), kept under deploy/. Its first three documents (lines 2 to 8, 17
+to 23, 32 to 38) are the same three definitions in the same form, copies of
+the listed files: outside the listed paths the scan classes the file a legacy
+copy, an agreeing copy of the listed definitions, which blocks nothing and
+loses nothing to the pair 2.4.0 -> 2.5.0; it is the carrier the pair
+2.5.0 -> 2.6.0 names. sha256:
+  deploy/kuberhealthy-prometheus-operator.yaml d367e1d74e939f4825c546545e26ba251129bb7e4ea11ae4ecca63308f5ae07c
+Hand check of the pair v2.4.0 -> v2.5.0 (testdata/oracle-kuberhealthy.json):
+the three files are byte for byte those of v2.4.0 (the sha256 above), so each
+definition states the same one version v1 as spec.version (line 8) at both
+tags and serves and stores v1 at both: derived, no removal (no from line to
+cite), no storage change; attested (the only one of the three pairs on the
+real tags).
