@@ -618,6 +618,25 @@ func TestRemovedDefinitionCandidateErrorIsWithheld(t *testing.T) {
 			}
 		})
 	}
+	// The third case, nothing to cite at the later anchor, cannot be reached
+	// through a run: a later anchor without a definition is not read
+	// completely and withholds the pair before the proof. The step is called
+	// with a later anchor that defines nothing.
+	tg := fateSynthTarget()
+	_, crds, err := parseFile("deploy/crds/b.yaml", []byte(crd("Beta", "v1alpha1", "v1")))
+	must(t, err)
+	fa := &tagState{tag: extract.Tag{Name: "v1.0.0", Commit: commitOf("v1.0.0")}, version: "1.0.0", inv: &Inventory{Complete: true, CRDs: crds}, byName: map[string]*CRD{}}
+	fa.byName[crds[0].Name] = &fa.inv.CRDs[0]
+	ta := &tagState{tag: extract.Tag{Name: "v1.1.0", Commit: commitOf("v1.1.0")}, version: "1.1.0", inv: &Inventory{Complete: true}, byName: map[string]*CRD{}}
+	defs := []DefinitionRemoval{{CRD: crds[0].Name, FromTag: "v1.0.0", RuleMembers: betaMembers()}}
+	repo, err := extract.ParseRepo(tg.Repo)
+	must(t, err)
+	pair := extract.VersionPair{Repo: repo, From: "1.0.0", FromTag: "v1.0.0", To: "1.1.0", ToTag: "v1.1.0", ToCommit: ta.tag.Commit}
+	x := New(tg).WithIndex(syntheticOwnership(tg, synthGroup))
+	got := x.definitionRuleCandidates(nil, pair, &releaseLine{Major: 1, Minor: 0}, &releaseLine{Major: 1, Minor: 1}, []*tagState{fa}, ta, defs, false)
+	if len(got) != 0 || defs[0].ruled() || !strings.Contains(defs[0].RuleWithheld, "defines nothing to cite") {
+		t.Fatalf("nothing to cite: %d rules, %+v", len(got), defs[0])
+	}
 }
 
 // A removal at a later release of the later line keeps the rules of the
