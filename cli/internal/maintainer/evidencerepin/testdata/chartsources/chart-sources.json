@@ -79,8 +79,8 @@
             "url": "https://github.com/metallb/metallb/blob/791dfcc63ced7a6b3e869131eae75e645150fff0/website/content/installation/_index.md",
             "revision": "791dfcc63ced7a6b3e869131eae75e645150fff0",
             "contentDigest": "sha256:4e50f39d055cfa057e3deceee001a7b04c5414920ede891fd7f50ed5d929fa1d",
-            "startLine": 154,
-            "endLine": 158
+            "startLine": 159,
+            "endLine": 163
           }
         ]
       }
@@ -100,8 +100,8 @@
             "url": "https://github.com/open-telemetry/opentelemetry-helm-charts/blob/50a037d3be20ccdd781355dd4a7096a6976a2153/charts/opentelemetry-collector/README.md",
             "revision": "50a037d3be20ccdd781355dd4a7096a6976a2153",
             "contentDigest": "sha256:ccd924dfa23f7a6945dfded678554ebaf53dcd81baec725e3a21e4a772dd5d3e",
-            "startLine": 16,
-            "endLine": 16
+            "startLine": 22,
+            "endLine": 22
           }
         ]
       }
