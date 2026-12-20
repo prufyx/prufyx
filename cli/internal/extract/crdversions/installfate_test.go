@@ -487,6 +487,42 @@ func TestRemovedDefinitionMembersAcrossTheLine(t *testing.T) {
 	}
 }
 
+// A release of the earlier line that defines the removed definition but
+// serves no version of it (every entry `served: false`) states nothing the
+// rules forbid: it is neither a member nor a citation, and the rules are
+// derived over the releases that serve. (It withheld both rules before.)
+func TestRemovedDefinitionReleaseServingNothingIsSkipped(t *testing.T) {
+	tg := fateSynthTarget()
+	nothingServed := map[string]string{"deploy/crds/a.yaml": crd("Alpha", "v1"), "deploy/crds/b.yaml": crd("Beta", "v1:off")}
+	to := map[string]string{"deploy/crds/a.yaml": crd("Alpha", "v1")}
+	out := runSynth(t, tg, newSynth(release{"v1.0.0", betaFrom()}, release{"v1.0.1", nothingServed}, release{"v1.1.0", to}))
+	p, proof := pairOf(t, out, "1.0.0", "1.1.0")
+	rules := fateRules(t, out)
+	if p.Status != extract.PairDerived {
+		t.Fatalf("%s %q", p.Status, p.Reason)
+	}
+	// The members are those of the release that serves.
+	checkFatePair(t, rules, tg, betaMembers())
+	for _, r := range rules {
+		src := sourcesOf(t, r.Entry)
+		if len(src) != 2 || src["crd-versions-1-0-0"].ID == "" || src["crds-1-1-0"].ID == "" {
+			t.Fatalf("rule %s: sources %v, want v1.0.0 and the later release only", r.Rule.ID, src)
+		}
+		if !strings.Contains(r.Entry.Description, "v1.0.0 serves "+synthGroup+"/v1alpha1/Beta, "+synthGroup+"/v1/Beta") || strings.Contains(r.Entry.Description, "v1.0.1 serves") {
+			t.Fatalf("rule %s: the description does not state what the serving release serves: %q", r.Rule.ID, r.Entry.Description)
+		}
+	}
+	// The definition is recorded with its last defining release, its rules,
+	// and the pair is attested.
+	d := definitionOf(proof, "betas."+synthGroup)
+	if d == nil || d.FromTag != "v1.0.1" || !slices.Equal(d.RuleMembers, betaMembers()) || d.RuleWithheld != "" {
+		t.Fatalf("definition %+v", d)
+	}
+	if !proof.Completeness.Attestable || attestationStatus(p) != extract.PairAttested {
+		t.Fatalf("attestable %v, attestation %+v, reasons %v", proof.Completeness.Attestable, p.Attestation, proof.Completeness.Reasons)
+	}
+}
+
 // Fail closed, one case per proof: no rule, the definition recorded, the
 // pair not attestable.
 func TestRemovedDefinitionEmitsNoRule(t *testing.T) {
