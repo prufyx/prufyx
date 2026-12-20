@@ -3,9 +3,12 @@
 package crdversions
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/prufyx/prufyx/cli/internal/extract"
 )
 
 const (
@@ -19,6 +22,15 @@ const (
 // 1.31.0, whose listed file is the same, with the given extra files.
 func istioPair(t *testing.T, tg Target, from, to map[string]string) PairProof {
 	t.Helper()
+	proof, _ := istioPairX(t, tg, from, to)
+	return proof
+}
+
+// istioPairX is istioPair and the extractor, whose cached scan records are
+// what a test reads of the scan's unexported maps (carried): the written
+// proof holds none of them.
+func istioPairX(t *testing.T, tg Target, from, to map[string]string) (PairProof, *Extractor) {
+	t.Helper()
 	files := func(extra map[string]string) map[string]string {
 		f := map[string]string{istioListed: crd("Alpha", "v1")}
 		for p, c := range extra {
@@ -27,8 +39,15 @@ func istioPair(t *testing.T, tg Target, from, to map[string]string) PairProof {
 		return f
 	}
 	s := newSynth(release{"1.30.0", files(from)}, release{"1.31.0", files(to)})
-	_, proof := pairOf(t, runSynth(t, tg, s), "1.30.0", "1.31.0")
-	return proof
+	x := New(tg).WithIndex(syntheticOwnership(tg, synthGroup))
+	repo, err := extract.ParseRepo(tg.Repo)
+	must(t, err)
+	out, err := extract.Run(context.Background(), x, ReleaseTags(x, s), s, extract.Options{Repo: repo, DerivedAt: derivedAt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, proof := pairOf(t, out, "1.30.0", "1.31.0")
+	return proof, x
 }
 
 // istioMetadataFile is the shape of pkg/config/schema/metadata.yaml: a list
@@ -192,10 +211,23 @@ func TestIstioPilotTestdataReservedGroups(t *testing.T) {
 			t.Fatalf("an Istio definition in %s must block attestation: %+v", istioPilotDir, proof.Completeness)
 		}
 		with[istioPilotDir+"istio-crd.yaml"] = crdDoc("spire.spiffe.io", "ClusterSPIFFEID", "clusterspiffeids", "v1alpha1 true true")
-		proof = istioPair(t, tg, from, with)
+		proof, x := istioPairX(t, tg, from, with)
 		f := findingOf(proof.To.Scan, istioPilotDir+"istio-crd.yaml")
 		if !proof.Completeness.Attestable || !proof.To.Scan.Clean() || f == nil || f.Class != ClassUnattributed || f.Reason != "v1-unattributed" || f.Location != "default: tests" || !slices.Equal(f.CRDs, []string{"clusterspiffeids.spire.spiffe.io"}) {
 			t.Fatalf("a definition of a group related to none of Istio's in %s: %+v, finding %+v", istioPilotDir, proof.Completeness, f)
+		}
+		// The definition is carried at the later release, the only one that
+		// holds the file: the carried map lives in the scan the extractor
+		// holds, not in the written proof, and is what an unlisted loss of
+		// the file is compared against.
+		x.mu.Lock()
+		sc := x.scans[proof.To.Commit]
+		x.mu.Unlock()
+		if sc == nil {
+			t.Fatalf("the extractor cached no scan for %s", proof.To.Tag)
+		}
+		if carried := len(sc.carried[istioPilotDir+"istio-crd.yaml"]); carried != 1 {
+			t.Fatalf("%s carries %d definitions at %s, want 1", istioPilotDir+"istio-crd.yaml", carried, proof.To.Tag)
 		}
 		// A group related to one Istio lists (its last two labels) keeps
 		// the file extra there, and the pair is not attestable.

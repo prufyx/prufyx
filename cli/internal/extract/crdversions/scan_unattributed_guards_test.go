@@ -317,6 +317,9 @@ func TestOracleUnattributedLoss(t *testing.T) {
 		// disputed is false for a run that is attested and that the oracle
 		// must not dispute, whatever the hand makes of it.
 		disputed bool
+		// dispute is the one line the oracle must give among its lines of a
+		// disputed run (any line when empty).
+		dispute string
 	}
 	// patch is a later patch release of the earlier line (a line lists its
 	// releases lowest patch first, the anchor being the first).
@@ -332,8 +335,13 @@ func TestOracleUnattributedLoss(t *testing.T) {
 		{"a definition of a listed group", []release{{"v1.0.0", quiet}, {"v1.1.0", quiet}}, listedGroup, nil, true},
 		{"a definition of a group related to a listed one", []release{{"v1.0.0", quiet}, {"v1.1.0", quiet}}, relatedGroup, nil, true},
 		{"a rule forbids a member of the definition", []release{ruled, later}, nil, ruledMember, true},
-		{"a member added at a patch of the earlier line", []release{{"v1.0.0", uaTree(uaListedDoc, map[string]string{path: single})}, patch(kite), {"v1.1.0", quiet}}, nil, nil, false},
-		{"a member dropped at a patch of the earlier line", []release{{"v1.0.0", quiet}, patch(single), {"v1.1.0", uaTree(uaListedDoc, map[string]string{path: single})}}, nil, nil, true},
+		{"a member added at a patch of the earlier line", []release{{"v1.0.0", uaTree(uaListedDoc, map[string]string{path: single})}, patch(kite), {"v1.1.0", quiet}}, nil, nil, false, ""},
+		// The releases run in time from the anchor of the earlier line: the
+		// dispute names the release the member was served at and the patch
+		// release that serves it no more, not the anchor of the later line
+		// (the walk from the highest patch down would name that one).
+		{"a member dropped at a patch of the earlier line", []release{{"v1.0.0", quiet}, patch(single), {"v1.1.0", uaTree(uaListedDoc, map[string]string{path: single})}}, nil, nil, true,
+			"UNATTRIBUTED 1.0.0 -> 1.1.0: attestable over " + otherGroup + "/v2/Kite, served by an unattributed finding at v1.0.0 and by none at v1.0.1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out := uaRun(t, uaGroups(synthGroup), nil, tc.releases...)
@@ -349,6 +357,9 @@ func TestOracleUnattributedLoss(t *testing.T) {
 			}
 			if !strings.Contains(strings.Join(after, "\n"), "UNATTRIBUTED") {
 				t.Fatalf("the oracle does not report the unattributed definition of a proof that claims an attestation it cannot rest on: %v", after)
+			}
+			if tc.dispute != "" && !slices.Contains(after, tc.dispute) {
+				t.Fatalf("the oracle's dispute does not name the releases the member was served at and is served no more: want %q, got %v", tc.dispute, after)
 			}
 		})
 	}

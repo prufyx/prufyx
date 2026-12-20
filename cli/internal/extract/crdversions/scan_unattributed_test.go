@@ -767,8 +767,9 @@ func TestUnattributedNeverFromGzipSource(t *testing.T) {
 // entry carries both. The spec.version-only form, which the reader takes as
 // served and stored, stays extra as today; a spec.version that names a
 // version other than the first entry of spec.versions, and an entry without
-// its served and storage lines, are unread today and stay so. None of the
-// three becomes unattributed.
+// its served and storage lines, are unread today, with the reason of a
+// v1beta1 definition the reader refuses, and stay so. None of the three
+// becomes unattributed.
 func TestUnattributedLegacyShapesStayExtra(t *testing.T) {
 	const path = "kustomize/base/crds.yaml"
 	body := func(versions string) string {
@@ -801,11 +802,12 @@ func TestUnattributedLegacyShapesStayExtra(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			files := map[string]string{path: body(versions)}
 			p, proof, out := uaPair(t, uaListedDoc, uaGroups(synthGroup), files, files)
-			// The reader refuses the definition: the file is not a copy and
-			// not admitted, and it keeps the pair from being attested.
+			// The reader refuses the definition: the file is unread with the
+			// legacy reason (so not a copy, not admitted and not extra), and
+			// it keeps the pair from being attested.
 			f := uaFinding(t, proof.To.Scan, path)
-			if f.Class == unattributedClass || f.Class == ClassCopy || !f.blocks() {
-				t.Fatalf("an incomplete v1beta1 definition: %+v", f)
+			if f.Class != ClassUnread || f.Reason != ReasonLegacyUnread || !f.blocks() {
+				t.Fatalf("an incomplete v1beta1 definition: class %q, reason %q: %+v", f.Class, f.Reason, f)
 			}
 			uaRefused(t, p, proof, out)
 		})
