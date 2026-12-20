@@ -89,7 +89,10 @@ def world(spec=None, tags=TAGS, served=lambda tag: DOCS, main=None, community=No
         write_knowledge(root / "src", main, community)
 
         def sh(*args, **kwargs):
-            out = "".join(t + "\n" for t in tags) if args[-2:] == ("tag", "-l") else "0" * 40 + "\n"
+            if args[-3:] == ("remote", "get-url", "origin"):
+                out = "https://github.com/kbind-dev/kbind.git\n"
+            else:
+                out = "".join(t + "\n" for t in tags) if args[-2:] == ("tag", "-l") else "0" * 40 + "\n"
             return subprocess.CompletedProcess(args, 0, out, "")
 
         with patch.object(crd, "TD", td), patch.object(crd, "GITROOT", td), patch.object(crd, "SRC", str(root / "src")), \
