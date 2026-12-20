@@ -4,6 +4,7 @@ package cncfcheck
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -150,5 +151,53 @@ func TestReportPrintsDeclaredFactsPerClaim(t *testing.T) {
 	_, raw := selectedReport(t, b, plainID, declaredFactInput(t, declaredSet(declaredMember)))
 	if strings.Contains(string(raw), `"declaredFacts"`) {
 		t.Fatalf("a report without an applicability prints declared facts:\n%s", raw)
+	}
+}
+
+// A rule with two applicabilities prints one declared fact per applicability,
+// in the order the rule states them (the report member `declaredFacts`, per
+// claim).
+func TestReportPrintsOneDeclaredFactPerApplicabilityInRuleOrder(t *testing.T) {
+	t.Parallel()
+	const (
+		fateFirstID = "openyurt.synthetic-fate-and-flag.1-6-0-to-1-7-0"
+		flagFirstID = "openyurt.synthetic-flag-and-fate.1-6-0-to-1-7-0"
+	)
+	onFate := `{"side":"proposed","component":"` + declaredComponent + `","factId":"` + declaredFateFact + `","enumValue":"deleted"}`
+	onFlag := `{"side":"proposed","component":"` + declaredComponent + `","factId":"` + declaredFlagFact + `","boolValue":true}`
+	flagFact := Fact{Side: "proposed", ID: declaredFlagFact, Component: declaredComponent, Type: constraintengine.FactBool, Description: "A synthetic flag of the test."}
+	fateFirst := declaredEntry(fateFirstID, `"appliesWhen":[`+onFate+`,`+onFlag+`],`)
+	fateFirst.RequiredFacts = append(fateFirst.RequiredFacts, flagFact)
+	flagFirst := declaredEntry(flagFirstID, `"appliesWhen":[`+onFlag+`,`+onFate+`],`)
+	flagFirst.RequiredFacts = append(flagFirst.RequiredFacts, flagFact)
+	extra := []constraintengine.FactDefinition{declaredFlag}
+	b, err := assembleSynthetic(syntheticPack(t, packSchemaSet, extra, fateFirst, flagFirst), extra)
+	if err != nil {
+		t.Fatal(err)
+	}
+	yes := true
+	onFateFact := DeclaredFact{Side: "proposed", Component: declaredComponent, FactID: declaredFateFact, State: "declared", EnumValue: "deleted"}
+	onFlagFact := DeclaredFact{Side: "proposed", Component: declaredComponent, FactID: declaredFlagFact, State: "declared", BoolValue: &yes}
+	for _, tc := range []struct {
+		rule  string
+		order []DeclaredFact
+	}{
+		{fateFirstID, []DeclaredFact{onFateFact, onFlagFact}},
+		{flagFirstID, []DeclaredFact{onFlagFact, onFateFact}},
+	} {
+		report, raw := selectedReport(t, b, tc.rule, declaredFactInput(t, declaredEnum(declaredFateFact, "deleted"), declaredBool(declaredFlagFact, true), declaredSet(declaredMember)))
+		var doc struct {
+			DeclaredFacts []DeclaredFact `json:"declaredFacts"`
+		}
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			t.Fatal(err)
+		}
+		want := append([]DeclaredFact(nil), tc.order...)
+		for i := range want {
+			want[i].RuleID = tc.rule
+		}
+		if len(report.Check.Claims) != 1 || report.Check.Claims[0].Status != "BLOCKED" || !reflect.DeepEqual(doc.DeclaredFacts, want) {
+			t.Fatalf("%s: claims %+v, declared facts %+v, want %+v", tc.rule, report.Check.Claims, doc.DeclaredFacts, want)
+		}
 	}
 }
