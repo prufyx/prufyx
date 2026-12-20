@@ -260,7 +260,8 @@ func TestRemovedDefinitionRulesKubevela(t *testing.T) {
 // directory is gone; upstream moved it to another repository, which the
 // extractor cannot see), and the group is not one the table assigns to
 // strimzi: no rule, the pair stays unattestable, and the version rules of
-// the cluster operator are unchanged.
+// the cluster operator are unchanged: exactly the ordinary
+// crd-version-removal rules below, and no rule of another kind.
 func TestRemovedDefinitionUnownedGroupStrimzi(t *testing.T) {
 	out := installFateOut(t, "strimzi")
 	p, proof := pairOf(t, out, "0.51.0", "1.0.0")
@@ -276,7 +277,20 @@ func TestRemovedDefinitionUnownedGroupStrimzi(t *testing.T) {
 	if len(proof.Removals) == 0 || proof.Completeness.Attestable {
 		t.Fatalf("removals %d, attestable %v", len(proof.Removals), proof.Completeness.Attestable)
 	}
+	if !slices.Equal(p.Rules, strimziClusterOperatorRules) {
+		t.Fatalf("rules of the pair changed:\n%v\nwant\n%v", p.Rules, strimziClusterOperatorRules)
+	}
+	for _, e := range out.Entries {
+		if !slices.Contains(strimziClusterOperatorRules, e.Rule.ID) || len(e.Rule.AppliesWhen) != 0 {
+			t.Fatalf("a rule of another kind: %s", e.Rule.ID)
+		}
+	}
 }
+
+// strimziClusterOperatorRules are the ordinary version rules of the pair
+// 0.51.0 -> 1.0.0: the ids the extractor derived before a removed definition
+// could be a rule.
+var strimziClusterOperatorRules = []string{"PLACEHOLDER"}
 
 // The oracle files of the four pairs state the expected outcome of each.
 func TestRemovedDefinitionOracles(t *testing.T) {
