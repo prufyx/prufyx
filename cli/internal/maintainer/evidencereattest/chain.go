@@ -59,6 +59,11 @@ type chainState struct {
 	// renewed or recorded an individual review for, and the validUntil it
 	// renewed them to (see checkPriorPackCovered).
 	entries map[string]entryRecord
+	// ownerEntries holds, per record ID, the owner baseline entry digests an
+	// earlier statement already renewed that record on. An owner entry is
+	// frozen at one tag and one decision time, so it backs one renewal of a
+	// record; the next cycle needs a new owner entry.
+	ownerEntries map[string]map[string]bool
 }
 
 // entryRecord is what one chain entry did, as checkPriorPackCovered needs
@@ -75,7 +80,14 @@ func newChainState() chainState {
 		lastReviewAt:     map[string]string{},
 		recordedReviews:  map[string]map[string]bool{},
 		entries:          map[string]entryRecord{},
+		ownerEntries:     map[string]map[string]bool{},
 	}
+}
+
+// ownerEntryUsed reports whether the chain already holds a renewal of record
+// ruleID on the owner baseline entry with this digest.
+func (s chainState) ownerEntryUsed(ruleID, entryDigest string) bool {
+	return entryDigest != "" && s.ownerEntries[ruleID][entryDigest]
 }
 
 func (s chainState) clone() chainState {
@@ -100,6 +112,13 @@ func (s chainState) clone() chainState {
 	}
 	for k, v := range s.entries {
 		out.entries[k] = v
+	}
+	for k, v := range s.ownerEntries {
+		set := map[string]bool{}
+		for d := range v {
+			set[d] = true
+		}
+		out.ownerEntries[k] = set
 	}
 	return out
 }
@@ -285,6 +304,15 @@ func (s *chainState) apply(statement Statement) error {
 		if ra.LastIndividualReviewAt != s.expectedLastReview(ra.RuleID, reviewedNow, statement.AttestedAt, ra.PriorReviewedAt) {
 			return fmt.Errorf("%w: V5: rule %s lastIndividualReviewAt does not carry forward", ErrRejected, ra.RuleID)
 		}
+		// A record renewed on an owner baseline entry is not renewed on the
+		// same entry again: one entry backs one renewal of a record.
+		if evidencerepin.IsRecordID(ra.RuleID) {
+			for _, c := range ra.Citations {
+				if c.Baseline == evidencerepin.BaselineOwnerChoice && s.ownerEntryUsed(ra.RuleID, c.BaselineEntryDigest) {
+					return fmt.Errorf("%w: V5: record %s was already renewed on this owner baseline entry; a new owner entry is required", ErrRejected, ra.RuleID)
+				}
+			}
+		}
 	}
 
 	for ruleID, digest := range reviewed {
@@ -303,6 +331,20 @@ func (s *chainState) apply(statement Statement) error {
 		s.batchSinceReview[ra.RuleID] = ra.ConsecutiveBatchCycles
 		s.lastReviewAt[ra.RuleID] = ra.LastIndividualReviewAt
 		record.renewed[ra.RuleID] = renewedValidUntil(statement, ra)
+		if evidencerepin.IsRecordID(ra.RuleID) {
+			for _, c := range ra.Citations {
+				if c.Baseline != evidencerepin.BaselineOwnerChoice {
+					continue
+				}
+				if s.ownerEntries == nil {
+					s.ownerEntries = map[string]map[string]bool{}
+				}
+				if s.ownerEntries[ra.RuleID] == nil {
+					s.ownerEntries[ra.RuleID] = map[string]bool{}
+				}
+				s.ownerEntries[ra.RuleID][c.BaselineEntryDigest] = true
+			}
+		}
 	}
 	s.entries[statement.AttestedAt] = record
 	canonical, err := CanonicalStatement(statement)

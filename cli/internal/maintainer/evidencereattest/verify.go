@@ -187,7 +187,7 @@ func Verify(options VerifyOptions) (VerifyResult, error) {
 	if err := checkV11(statement, options.PackPath, options.WorklistRaw, priorByID); err != nil {
 		return VerifyResult{}, err
 	}
-	if err := checkOwnerBaselines(statement, options.BaselinesRaw, len(options.IndependentWorklistRaw) > 0); err != nil {
+	if err := checkOwnerBaselines(statement, options.BaselinesRaw, len(options.IndependentWorklistRaw) > 0, candidatesByID(priorCandidates)); err != nil {
 		return VerifyResult{}, err
 	}
 	if err := checkV1AndV3(statement, options.StatementRaw, options, state); err != nil {
@@ -276,7 +276,11 @@ func checkV2(statement Statement) error {
 		if err != nil || ruleValidUntil.Sub(attestedAt) <= 0 || ruleValidUntil.Sub(attestedAt) > maxLease {
 			return fmt.Errorf("%w: V2: rule %s lease is not positive or exceeds the policy-v1 90-day cap", ErrRejected, ra.RuleID)
 		}
-		if !slots[ra.ValidUntil] {
+		// A row on an owner baseline may end at the entry's own lease end
+		// (decidedAt plus 90 days) instead of a slot, when that comes first;
+		// the recomputation (V3) pins the exact value, this only keeps the
+		// row inside the statement's horizon.
+		if !slots[ra.ValidUntil] && !(ownerRow(ra) && ruleValidUntil.Before(horizon)) {
 			return fmt.Errorf("%w: V2: rule %s validUntil is not an automated slot", ErrRejected, ra.RuleID)
 		}
 	}
@@ -723,20 +727,44 @@ func checkRolePolicy(statement Statement, prior map[string]ruleCandidate) error 
 			switch citation.Baseline {
 			case "", evidencerepin.BaselineLatest, evidencerepin.BaselineReleaseLine, evidencerepin.BaselineTagLine:
 			case evidencerepin.BaselineOwnerChoice:
-				if role != RoleHuman {
+				// A human statement may renew a rule on an owner choice. An
+				// automated statement may renew only a path-policy record on
+				// one, with the whole file identical; a rule, a line
+				// attestation or a served-API list on an owner choice is
+				// left to a human statement (or never renewed).
+				if role != RoleHuman && !(candidate.Fields.pathPolicy && ownerRowShape(citation)) {
 					return fmt.Errorf("%w: V8: rule %s citation %s uses an owner-chosen baseline, which only a human statement may renew on", ErrRejected, ra.RuleID, citation.SourceID)
 				}
 			default:
 				return fmt.Errorf("%w: V8: rule %s citation %s has an unknown baseline", ErrRejected, ra.RuleID, citation.SourceID)
 			}
 			// Owner approval of automated renewal covers byte-identical
-			// citations on their release line only.
-			if role == RoleAutomation && (citation.Baseline != evidencerepin.BaselineReleaseLine || citation.BaselineLine == "" || citation.PinnedTag == "") {
+			// citations on their release line, and a path-policy record's
+			// whole-file-identical citations on an owner-chosen baseline.
+			if role == RoleAutomation && citation.Baseline != evidencerepin.BaselineOwnerChoice && (citation.Baseline != evidencerepin.BaselineReleaseLine || citation.BaselineLine == "" || citation.PinnedTag == "") {
 				return fmt.Errorf("%w: V8: rule %s citation %s is not compared on its release line, which automated renewal requires", ErrRejected, ra.RuleID, citation.SourceID)
 			}
 		}
 	}
 	return nil
+}
+
+// ownerRow reports whether any citation of the row is on an owner baseline.
+func ownerRow(ra RuleAttestation) bool {
+	for _, c := range ra.Citations {
+		if c.Baseline == evidencerepin.BaselineOwnerChoice {
+			return true
+		}
+	}
+	return false
+}
+
+// ownerRowShape is the shape of an owner-baseline row an automated statement
+// may carry: the whole file identical, the owner entry's tag, commit and
+// digest named, and no release-line fields.
+func ownerRowShape(c CitationAttestation) bool {
+	return c.Baseline == evidencerepin.BaselineOwnerChoice && c.Class == evidencerepin.ClassFileIdentical &&
+		c.ComparedTag != "" && c.ComparedCommit != "" && c.BaselineEntryDigest != "" && c.BaselineLine == "" && c.PinnedTag == ""
 }
 
 // checkIndependentWorklist compares the statement's citations with a
@@ -798,6 +826,21 @@ func checkIndependentWorklist(statement Statement, packPath string, independentR
 			if claimed.Baseline == evidencerepin.BaselineOwnerChoice {
 				if got.Baseline != claimed.Baseline || got.BaselineTag != claimed.ComparedTag || got.BaselineEntryDigest != claimed.BaselineEntryDigest {
 					return fmt.Errorf("%w: V9: rule %s citation %s owner baseline differs from the independent worklist", ErrRejected, ra.RuleID, claimed.SourceID)
+				}
+				// The independent run's own repository resolution must still
+				// be ambiguous and carry the same verified owner choice: a
+				// repository that has since resolved, or a tag that no longer
+				// resolves to the recorded commit, is not that choice.
+				ownerHeld := false
+				for _, repo := range wl.Repos {
+					ob := repo.OwnerBaseline
+					if repo.Owner == got.Owner && repo.Repo == got.Repo && repo.Status == "PENDING_AMBIGUOUS_LATEST" && ob != nil &&
+						ob.Tag == claimed.ComparedTag && ob.Commit == claimed.ComparedCommit && ob.EntryDigest == claimed.BaselineEntryDigest {
+						ownerHeld = true
+					}
+				}
+				if !ownerHeld {
+					return fmt.Errorf("%w: V9: rule %s citation %s owner baseline is not held by the independent worklist's repository resolution", ErrRejected, ra.RuleID, claimed.SourceID)
 				}
 			} else if got.Baseline == evidencerepin.BaselineOwnerChoice {
 				return fmt.Errorf("%w: V9: rule %s citation %s baseline differs from the independent worklist", ErrRejected, ra.RuleID, claimed.SourceID)
@@ -872,12 +915,22 @@ func checkSignerWorklistAgrees(statement Statement, packPath string, signerRaw, 
 // by digest: some entry of the file must have exactly that digest, tag and
 // commit. Without the file, or (when the statement renews on an owner
 // baseline) without an independent worklist, the statement is rejected.
-func checkOwnerBaselines(statement Statement, baselinesRaw []byte, haveIndependent bool) error {
-	var used []CitationAttestation
+//
+// The entry is also bound to the repository the prior pack's own source URL
+// of that citation cites (an entry of another repository whose digest, tag
+// and commit the statement names does not back it), and, for a record, must
+// name the record for automated use and still have a lease end after the
+// statement's attestedAt. The base-side file is the only file consulted.
+func checkOwnerBaselines(statement Statement, baselinesRaw []byte, haveIndependent bool, prior map[string]ruleCandidate) error {
+	type usedRow struct {
+		c      CitationAttestation
+		ruleID string
+	}
+	var used []usedRow
 	for _, ra := range statement.Rules {
 		for _, c := range ra.Citations {
 			if c.Baseline == evidencerepin.BaselineOwnerChoice {
-				used = append(used, c)
+				used = append(used, usedRow{c, ra.RuleID})
 			} else if c.BaselineEntryDigest != "" {
 				return fmt.Errorf("%w: V12: citation %s carries an owner baseline digest without an owner-choice baseline", ErrRejected, c.SourceID)
 			}
@@ -896,15 +949,48 @@ func checkOwnerBaselines(statement Statement, baselinesRaw []byte, haveIndepende
 	if err != nil {
 		return fmt.Errorf("%w: V12: %v", ErrRejected, err)
 	}
-	for _, c := range used {
+	attestedAt, err := parseUTC(statement.AttestedAt)
+	if err != nil {
+		return fmt.Errorf("%w: V12: attestedAt", ErrRejected)
+	}
+	for _, u := range used {
+		c := u.c
+		var entry repinbaselines.Entry
 		found := false
 		for _, e := range file.Entries {
 			if e.Digest() == c.BaselineEntryDigest && e.Tag == c.ComparedTag && e.Commit == c.ComparedCommit {
-				found = true
+				entry, found = e, true
 			}
 		}
 		if !found {
 			return fmt.Errorf("%w: V12: citation %s names an owner baseline the owner baseline file does not hold", ErrRejected, c.SourceID)
+		}
+		candidate, known := prior[u.ruleID]
+		if !known {
+			return fmt.Errorf("%w: V12: citation %s names an owner baseline for rule %s, which is not in the prior pack", ErrRejected, c.SourceID, u.ruleID)
+		}
+		var source ruleSourceField
+		hasSource := false
+		for _, s := range candidate.Fields.Evidence.Sources {
+			if s.ID == c.SourceID {
+				source, hasSource = s, true
+			}
+		}
+		owner, repo, _, _, parsed := evidencerepin.ParseCitationURL(source.URL)
+		if !hasSource || !parsed || repinbaselines.Key(entry.Repository) != repinbaselines.Key(owner+"/"+repo) {
+			return fmt.Errorf("%w: V12: citation %s names an owner baseline entry of another repository than its source's", ErrRejected, c.SourceID)
+		}
+		if candidate.Fields.record {
+			if !candidate.Fields.pathPolicy || !entry.AdmitsAutomatedRecord(u.ruleID) {
+				return fmt.Errorf("%w: V12: the owner baseline entry for %s does not name record %s for automated use", ErrRejected, entry.Repository, u.ruleID)
+			}
+			decided, err := parseUTC(entry.DecidedAt)
+			if err != nil || decided.After(attestedAt) {
+				return fmt.Errorf("%w: V12: the owner baseline entry for %s was decided after the statement", ErrRejected, entry.Repository)
+			}
+			if end, ok := ownerEntryLeaseEnd(entry); !ok || !end.After(attestedAt) {
+				return fmt.Errorf("%w: V12: the owner baseline entry for %s is older than the 90-day lease it can back", ErrRejected, entry.Repository)
+			}
 		}
 	}
 	return nil

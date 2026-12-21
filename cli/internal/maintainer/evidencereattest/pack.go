@@ -80,8 +80,12 @@ func (f ruleFields) isMechanical() bool {
 type ruleFields struct {
 	// record is true for the view of a line attestation or path-policy
 	// record (see recordFields); it is never decoded.
-	record   bool
-	ID       string          `json:"id"`
+	record bool
+	// pathPolicy is true for the view of a path-policy record only: not for a
+	// line attestation, a served-API list or a rule. It is the only kind an
+	// automated statement may renew on an owner-chosen baseline.
+	pathPolicy bool
+	ID         string          `json:"id"`
 	Range    json.RawMessage `json:"range"`
 	Evidence struct {
 		State      string                      `json:"state"`
@@ -205,7 +209,7 @@ func loadRecords(raw []byte, doc *packDocument) error {
 // no range. A line attestation has no evidence state (see
 // evidencerepin.PackRecord.State).
 func recordFields(record evidencerepin.PackRecord) ruleFields {
-	fields := ruleFields{record: true, ID: record.ID}
+	fields := ruleFields{record: true, pathPolicy: record.Project == evidencerepin.RecordProjectPathPolicies, ID: record.ID}
 	fields.Evidence.State = record.State
 	fields.Evidence.Basis = record.Basis
 	fields.Evidence.ReviewedAt = record.ReviewedAt

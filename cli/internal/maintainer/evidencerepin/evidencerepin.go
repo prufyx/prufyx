@@ -1472,7 +1472,7 @@ func BuildWorklistWithOptions(ctx context.Context, citations []Citation, project
 		if key, ok := resultLineKey(existing); ok {
 			cachedLines = append(cachedLines, state.Lines[key])
 		}
-		if hadExisting && existing.Class != ClassPending && existing.Class != ClassNoReleaseBaseline && isFresh(existing.ClassifiedAt, now(), maxAge) && resultMode(existing) == baselineMode && BaselineUsable(existing, resolution, cachedLines, now(), maxAge) && ownerChoiceStillHolds(existing, resolution, buildOpts.Baselines) {
+		if hadExisting && existing.Class != ClassPending && existing.Class != ClassNoReleaseBaseline && existing.Baseline != BaselineOwnerChoice && isFresh(existing.ClassifiedAt, now(), maxAge) && resultMode(existing) == baselineMode && BaselineUsable(existing, resolution, cachedLines, now(), maxAge) && ownerChoiceStillHolds(existing, resolution, buildOpts.Baselines) {
 			// Still fresh: resume without reclassifying or re-stamping.
 			results = append(results, existing)
 			continue
@@ -1516,6 +1516,17 @@ func BuildWorklistWithOptions(ctx context.Context, citations []Citation, project
 				result.BaselineMode = baselineMode
 				break
 			}
+			if ownerUsable && decision.line == nil {
+				// An owner-chosen tag is a baseline only if its commit is
+				// AHEAD of (or the same as) the pinned commit, by sha: a tag
+				// older than the pin, or off its history, proves nothing
+				// about the pinned text.
+				if refusal := ownerAncestryRefusal(ctx, apiFetcher, citation, baselineCommit, &rateLimited); refusal != "" {
+					result = pendingResult(citation, "owner baseline "+baselineTag+" refused: "+refusal)
+					result.BaselineMode = baselineMode
+					break
+				}
+			}
 			result = Classify(ctx, citation, baselineCommit, cachedBlobFetcher)
 			result.ClassifiedAt = now().UTC().Format(time.RFC3339)
 			result.Resolution = resolution.Resolution
@@ -1545,7 +1556,7 @@ func BuildWorklistWithOptions(ctx context.Context, citations []Citation, project
 				result.Baseline = BaselineLatest
 				result.BaselineNote = decision.note
 			}
-		case hadExisting && existing.Class != ClassPending && resultMode(existing) == baselineMode && ownerChoiceStillHolds(existing, resolution, buildOpts.Baselines):
+		case hadExisting && existing.Class != ClassPending && existing.Baseline != BaselineOwnerChoice && resultMode(existing) == baselineMode && ownerChoiceStillHolds(existing, resolution, buildOpts.Baselines):
 			// The prior classification is stale, but this run cannot
 			// recompute it (its repo's resolution is itself stale and
 			// unrefreshed this run, typically due to an earlier rate
@@ -1694,6 +1705,46 @@ func applyOwnerBaseline(resolution *RepoResolution, baselines *repinbaselines.Fi
 	default:
 		resolution.OwnerBaseline = &OwnerBaseline{Tag: entry.Tag, Commit: entry.Commit, EntryDigest: entry.Digest()}
 	}
+}
+
+// ownerAncestryRefusal decides, by sha, whether the owner-chosen tag commit
+// is ahead of (or the same commit as) the commit the citation is pinned at.
+// It returns "" only for a proven "ahead" or "identical"; behind, diverged,
+// an unknown status, an unanswered or failed request all refuse (fail
+// closed). A rate limit refuses too and stops the run's further requests.
+func ownerAncestryRefusal(ctx context.Context, fetcher APIFetcher, citation Citation, tagCommit string, rateLimited *bool) string {
+	if !commitPattern.MatchString(citation.OldCommit) || !commitPattern.MatchString(tagCommit) {
+		return "a commit is not a full sha"
+	}
+	if citation.OldCommit == tagCommit {
+		return ""
+	}
+	if *rateLimited {
+		return "github api rate limit reached before the ancestry was read"
+	}
+	body, err := apiGet(ctx, fetcher, "/repos/"+citation.Owner+"/"+citation.Repo+"/compare/"+citation.OldCommit+"..."+tagCommit)
+	if errors.Is(err, errRateLimited) {
+		*rateLimited = true
+		return "github api rate limit reached before the ancestry was read"
+	}
+	if err != nil || body == nil {
+		return "the ancestry of the tag commit could not be read"
+	}
+	var cmp struct {
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(body, &cmp); err != nil {
+		return "the ancestry answer is not readable"
+	}
+	switch cmp.Status {
+	case "ahead", "identical":
+		return ""
+	case "behind":
+		return "the tag commit is behind the pinned commit"
+	case "diverged":
+		return "the tag commit has diverged from the pinned commit"
+	}
+	return "the ancestry status is not recognised"
 }
 
 // ownerBaselineHeld reports whether this run's baseline file still holds the

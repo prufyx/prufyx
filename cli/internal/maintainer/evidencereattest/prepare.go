@@ -80,6 +80,13 @@ const (
 	// match the owner's baseline file (no file given, no entry, another
 	// tag, commit or entry digest) or the repository resolution behind it.
 	reasonOwnerBaselineUnverified = "OWNER_BASELINE_UNVERIFIED"
+	// reasonOwnerBaselineTooOld is automated mode only: the owner entry's
+	// decision time plus 90 days is not after attestedAt, so no renewal on it
+	// has a lease left to grant.
+	reasonOwnerBaselineTooOld = "OWNER_BASELINE_TOO_OLD"
+	// reasonOwnerEntryUsed is automated mode only: the record was already
+	// renewed on this owner baseline entry; one entry backs one renewal.
+	reasonOwnerEntryUsed = "OWNER_BASELINE_ENTRY_ALREADY_USED"
 	// reasonReviewedOutsideChain is automated mode only: the rule's
 	// reviewedAt in the prior pack is later than the chain head's
 	// attestedAt, so its evidence dates were moved by something the chain
@@ -392,6 +399,15 @@ func prepareWithChain(opts PrepareOptions, state chainState) (PrepareResult, err
 		if ok && candidate.Fields.record && citesAny(candidate, mismatchRepos) {
 			reason, ok = reasonCorpusMismatchRepository, false
 		}
+		// One owner baseline entry backs one automated renewal of a record.
+		if ok && automated && candidate.Fields.record {
+			for _, citation := range candidate.Citations {
+				if citation.Baseline == evidencerepin.BaselineOwnerChoice && state.ownerEntryUsed(candidate.RuleID, citation.BaselineEntryDigest) {
+					reason, ok = reasonOwnerEntryUsed, false
+					break
+				}
+			}
+		}
 		// A pinning batch takes only rules that meet the fixed-version
 		// predicate, recomputed from the rule and its citations.
 		if ok && opts.Pin {
@@ -425,7 +441,7 @@ func prepareWithChain(opts PrepareOptions, state chainState) (PrepareResult, err
 	var chosen, notLater, notDue, deferred []string
 	ruleValidUntil := map[string]time.Time{}
 	if automated {
-		ruleValidUntil, notLater, notDue, deferred, err = scheduleAutomated(candidates, eligibleIDs, attestedAt, opts.MaxRules)
+		ruleValidUntil, notLater, notDue, deferred, err = scheduleAutomated(candidates, eligibleIDs, attestedAt, opts.MaxRules, ownerLeaseCaps(candidates, eligibleIDs, baselines))
 		for id := range ruleValidUntil {
 			chosen = append(chosen, id)
 		}
@@ -929,11 +945,21 @@ func evaluateEligibility(
 			if moved {
 				return reasonMovedUnverified, false
 			}
-			if automated {
+			// An automated statement renews on an owner baseline only a
+			// path-policy record, only with the whole file identical, and
+			// only on an entry that the owner's file ties to this repository
+			// and names this record for automated use. It then gets the same
+			// verification a human statement gets.
+			if automated && (!candidate.Fields.pathPolicy || citation.Class != evidencerepin.ClassFileIdentical) {
 				return reasonOwnerBaselineNotAutomatable, false
 			}
 			if !ownerBaselineVerified(citation, repoByKey[citation.Owner+"/"+citation.Repo], baselines) {
 				return reasonOwnerBaselineUnverified, false
+			}
+			if automated {
+				if reason := automatedOwnerReason(candidate.RuleID, citation, source, attestedAt, baselines); reason != "" {
+					return reason, false
+				}
 			}
 		default:
 			return reasonLineBaselineUnverified, false
@@ -1000,6 +1026,86 @@ func ownerBaselineVerified(citation evidencerepin.ClassResult, repo evidencerepi
 	}
 	ob := repo.OwnerBaseline
 	return repo.Status == "PENDING_AMBIGUOUS_LATEST" && ob != nil && ob.Tag == entry.Tag && ob.Commit == entry.Commit && ob.EntryDigest == citation.BaselineEntryDigest
+}
+
+// ownerLeaseDays bounds an automated renewal on an owner baseline: the new
+// validUntil is at most the entry's decidedAt plus this many days.
+const ownerLeaseDays = 90
+
+// ownerEntryLeaseEnd is the latest validUntil an automated renewal may take on
+// an owner baseline entry: the entry's decision time plus ownerLeaseDays.
+func ownerEntryLeaseEnd(entry repinbaselines.Entry) (time.Time, bool) {
+	decided, err := parseUTC(entry.DecidedAt)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return decided.AddDate(0, 0, ownerLeaseDays), true
+}
+
+// automatedOwnerReason is the automated-only part of an owner-baseline
+// citation's eligibility, applied after ownerBaselineVerified: the entry is
+// the one for the very repository the record's source URL cites, it names the
+// record for automated use, was decided no later than attestedAt, and its
+// lease end is still ahead of attestedAt. It returns "" when all hold.
+func automatedOwnerReason(recordID string, citation evidencerepin.ClassResult, source ruleSourceField, attestedAt time.Time, baselines *repinbaselines.File) string {
+	if !sourceCitesRepository(source, citation.Owner, citation.Repo) {
+		return reasonOwnerBaselineUnverified
+	}
+	if baselines == nil {
+		return reasonOwnerBaselineUnverified
+	}
+	entry, ok := baselines.Lookup(citation.Owner + "/" + citation.Repo)
+	if !ok {
+		return reasonOwnerBaselineUnverified
+	}
+	if !entry.AdmitsAutomatedRecord(recordID) {
+		return reasonOwnerBaselineNotAutomatable
+	}
+	decided, err := parseUTC(entry.DecidedAt)
+	if err != nil || decided.After(attestedAt) {
+		return reasonOwnerBaselineUnverified
+	}
+	if end, ok := ownerEntryLeaseEnd(entry); !ok || !end.After(attestedAt) {
+		return reasonOwnerBaselineTooOld
+	}
+	return ""
+}
+
+// sourceCitesRepository reports whether the pack's own source URL names the
+// repository owner/repo (GitHub names are case-insensitive).
+func sourceCitesRepository(source ruleSourceField, owner, repo string) bool {
+	o, r, _, _, ok := evidencerepin.ParseCitationURL(source.URL)
+	return ok && strings.EqualFold(o, owner) && strings.EqualFold(r, repo)
+}
+
+// ownerLeaseCaps is, for each eligible item that renews on an owner baseline,
+// the latest validUntil its entries allow (the earliest entry decidedAt plus
+// ownerLeaseDays over its owner-baseline citations).
+func ownerLeaseCaps(candidates []ruleCandidate, eligibleIDs []string, baselines *repinbaselines.File) map[string]time.Time {
+	caps := map[string]time.Time{}
+	if baselines == nil {
+		return caps
+	}
+	byID := candidatesByID(candidates)
+	for _, id := range eligibleIDs {
+		for _, citation := range byID[id].Citations {
+			if citation.Baseline != evidencerepin.BaselineOwnerChoice {
+				continue
+			}
+			entry, ok := baselines.Lookup(citation.Owner + "/" + citation.Repo)
+			if !ok {
+				continue
+			}
+			end, ok := ownerEntryLeaseEnd(entry)
+			if !ok {
+				continue
+			}
+			if current, has := caps[id]; !has || end.Before(current) {
+				caps[id] = end
+			}
+		}
+	}
+	return caps
 }
 
 // isLineBaseline reports whether a citation baseline is a release line,
@@ -1136,6 +1242,11 @@ func staggerBatch(candidates []ruleCandidate, eligibleIDs []string, attestedAt, 
 	return chosen, notLater, notDue, nil, nil
 }
 
+func hasCap(caps map[string]time.Time, id string) bool {
+	_, ok := caps[id]
+	return ok
+}
+
 // slotPreference is a rule's preferred index among n automated slots:
 // sha256 of a fixed domain and the rule ID, read as a big-endian integer,
 // modulo n. It depends on nothing but the rule ID, so rules spread over
@@ -1164,7 +1275,13 @@ func slotPreference(ruleID string, n int) int {
 // validUntil, so a renewal always moves validUntil later. The result is a pure
 // function of the pack's rules, the eligible IDs and attestedAt, so Verify
 // recomputes it identically.
-func scheduleAutomated(candidates []ruleCandidate, eligibleIDs []string, attestedAt time.Time, maxRules int) (chosen map[string]time.Time, notLater, notDue, deferred []string, err error) {
+//
+// caps holds, for an item renewed on an owner baseline, the latest validUntil
+// its entry allows (decidedAt plus 90 days): the item's validUntil is the
+// earlier of the slot and its cap, and the stagger weeks are counted on that
+// value. An item whose cap is not later than its current validUntil is
+// notLater.
+func scheduleAutomated(candidates []ruleCandidate, eligibleIDs []string, attestedAt time.Time, maxRules int, caps map[string]time.Time) (chosen map[string]time.Time, notLater, notDue, deferred []string, err error) {
 	slots := AutomatedSlots(attestedAt)
 	if len(slots) == 0 {
 		return nil, nil, nil, nil, fmt.Errorf("%w: no automated slot", ErrRejected)
@@ -1184,6 +1301,8 @@ func scheduleAutomated(candidates []ruleCandidate, eligibleIDs []string, atteste
 	for _, id := range eligibleIDs {
 		switch {
 		case !slots[len(slots)-1].After(current[id]):
+			notLater = append(notLater, id)
+		case hasCap(caps, id) && !caps[id].After(current[id]):
 			notLater = append(notLater, id)
 		case current[id].Sub(attestedAt) > renewalWindow:
 			notDue = append(notDue, id)
@@ -1213,6 +1332,9 @@ func scheduleAutomated(candidates []ruleCandidate, eligibleIDs []string, atteste
 			// slots start more than automatedMinLease after attestedAt,
 			// and a due rule's lease ends within renewalWindow of it.
 			slot := slots[(start+k)%len(slots)]
+			if hasCap(caps, id) && caps[id].Before(slot) {
+				slot = caps[id]
+			}
 			oldWeek, newWeek := isoWeek(current[id]), isoWeek(slot)
 			if oldWeek != newWeek && counts[newWeek]+1 > weekCap {
 				continue

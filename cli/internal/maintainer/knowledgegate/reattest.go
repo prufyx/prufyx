@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/prufyx/prufyx/cli/internal/maintainer/evidencereattest"
+	"github.com/prufyx/prufyx/cli/internal/maintainer/evidencerepin"
 )
 
 // maxChainFiles bounds a statement chain directory (two files per entry).
@@ -31,6 +32,19 @@ type statementResult struct {
 	Renewed map[string]bool
 	// Statement is the verified statement.
 	Statement evidencereattest.Statement
+}
+
+// statementUsesOwnerBaseline reports whether any citation row of the
+// statement was compared with an owner-chosen baseline.
+func statementUsesOwnerBaseline(statement evidencereattest.Statement) bool {
+	for _, r := range statement.Rules {
+		for _, c := range r.Citations {
+			if c.Baseline == evidencerepin.BaselineOwnerChoice {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // readChain reads one chain directory into entries ordered by stem. Every
@@ -172,6 +186,22 @@ func verifyStatement(layout Layout, spec PackSpec, base, head Tree, basePack, he
 	statement, err := evidencereattest.ParseStatement(stmt.Statement)
 	if err != nil {
 		return fail("statement %s: %v", stmt.Name, err)
+	}
+	// A statement with an owner-baseline row travels only with the owner's
+	// baseline file unchanged: removing or replacing the entry it renews on
+	// needs no approval of its own, so the head must hold the file
+	// byte-for-byte as the base does.
+	if statementUsesOwnerBaseline(statement) {
+		if layout.BaselinesPath == "" {
+			return fail("statement %s renews on an owner baseline, but no owner baseline file is configured", stmt.Name)
+		}
+		headBaselines, err := head.ReadOptional(layout.BaselinesPath, maxBaselineFileBytes)
+		if err != nil {
+			return fail("head owner baseline file: %v", err)
+		}
+		if len(baselines) == 0 || !bytes.Equal(headBaselines, baselines) {
+			return fail("statement %s renews on an owner baseline: the owner baseline file must be byte-equal in the base and in the head", stmt.Name)
+		}
 	}
 	renewed := map[string]bool{}
 	for _, r := range statement.Rules {
