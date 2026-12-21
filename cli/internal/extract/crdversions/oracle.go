@@ -241,6 +241,7 @@ func Oracle(outDir string, expectedRaw []byte) ([]string, error) {
 	}
 	diffs = append(diffs, sourceDiffs(pairs2inventories(pairs))...)
 	sort.Strings(diffs)
+	diffs = slices.Compact(diffs)
 	return diffs, nil
 }
 

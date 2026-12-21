@@ -994,9 +994,12 @@ hold such a finding, in the open tree and under a default-excluded
 directory; it is a count of attestations, and no rule and no vector comes
 from such a finding. A table row added later can only turn the class back: a
 row that lists the group under the target makes the file `extra` again, which
-keeps the pair from being attested; a row that lists the group under another
-project makes the definition foreign, so the file is left out and not
-carried, and the comparison across releases no longer sees it.
+keeps the pair from being attested; a row that lists the group, for the
+kind of the definition, under another project makes the definition foreign,
+so the file is left out and not carried, and the comparison across releases
+no longer sees it. A row that lists the group under another project only for
+kinds that do not include the definition's kind does not do that: the file
+stays `unattributed` and is carried, and no loss is attested.
 
 These refusals only withhold an attestation; they change no rule. At most 16
 are named for each of these accounts, then a count of the rest.

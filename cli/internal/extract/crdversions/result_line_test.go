@@ -16,11 +16,6 @@ import (
 // is a gained attestation and nothing else: the rules and the vectors of the
 // run are those of the same pair without the file.
 //
-// These tests are written before the change that gives the proof its report.
-// They name the method through an interface of their own, so they compile
-// against the package as it is and fail by assertion until the change lands;
-// the rows that pass today pin what must stay so.
-
 // uaSplitter is what the run's result line asks of the proof of an attested
 // pair: whether the proof holds an unattributed finding in the open tree and
 // under a default-excluded directory.
@@ -86,12 +81,12 @@ func TestUnattributedResultLine(t *testing.T) {
 	})
 }
 
-// A pair gained through an unattributed finding moves the attestation and no
-// other number of the run: with and without the file the pairs, the derived
-// and the withheld pairs, the rules, the vectors and the attestations are
-// equal. The listed definition drops a version between the releases, so the
-// pair holds a rule and its vectors in both runs.
-func TestUnattributedPairMovesNoRuleOrVector(t *testing.T) {
+// An unattributed finding moves no number of the run: with and without the
+// file the pairs, the derived and the withheld pairs, the rules, the vectors
+// and the attestations are equal (the pair is attested in both runs). The
+// listed definition drops a version between the releases, so the pair holds a
+// rule and its vectors in both runs.
+func TestUnattributedTotalsEqualWithAndWithoutFile(t *testing.T) {
 	const open = "kustomize/base/crds.yaml"
 	before, after := crd("Alpha", "v1beta1", "v1"), crd("Alpha", "v1")
 	run := func(files map[string]string) extract.Totals {

@@ -539,6 +539,31 @@ func TestForeignWhenTableAssignsAnotherProject(t *testing.T) {
 	}
 }
 
+// A row lists the group under ANOTHER project, for a kind other than the
+// file's: the definition is not foreign (the owner of the group and kind is
+// unknown), so the file is unattributed and carried, as without the row.
+func TestUnattributedWhenAnotherProjectListsGroupForAnotherKind(t *testing.T) {
+	const path = "kustomize/base/crds.yaml"
+	files := map[string]string{path: crdIn(otherGroup, "Kite", "v1")}
+	tg := attestingTarget()
+	tg.Paths = []PathSpec{{Path: uaListed}}
+	ix := customresources.NewIndex([]customresources.Project{
+		{Slug: tg.Project, Groups: uaGroups(synthGroup)},
+		{Slug: "other", Groups: []customresources.Group{{Name: otherGroup, Kinds: []string{"Dart"}}}},
+	})
+	s := newSynth(release{"v1.0.0", uaTree(uaListedDoc, files)}, release{"v1.1.0", uaTree(uaListedDoc, files)})
+	x := New(tg).WithIndex(ix)
+	repo, err := extract.ParseRepo(tg.Repo)
+	must(t, err)
+	out, err := extract.Run(context.Background(), x, ReleaseTags(x, s), s, extract.Options{Repo: repo, DerivedAt: derivedAt})
+	must(t, err)
+	p, proof := pairOf(t, out, "1.0.0", "1.1.0")
+	for _, sc := range []*ScanRecord{proof.From.Scan, proof.To.Scan} {
+		uaAdmitted(t, uaFinding(t, sc, path), "v1-unattributed", "", []string{uaKite}, []string{otherGroup + "/v1/Kite"}, []string{synthGroup})
+	}
+	uaCarried(t, x, p, proof, pairAttestation(t, out, "1.0.0", "1.1.0"), len(out.Attestations), path)
+}
+
 // Two projects list the group: it is ambiguous, it is left to no project,
 // and the file stays extra.
 func TestExtraStaysAmbiguous(t *testing.T) {

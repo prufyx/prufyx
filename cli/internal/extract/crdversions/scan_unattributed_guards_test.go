@@ -398,6 +398,37 @@ func TestOracleUnattributedLoss(t *testing.T) {
 	}
 }
 
+// Two files of one release that define one name give one line of the oracle,
+// not one per file.
+func TestOracleUnattributedLineOnceForTwoFiles(t *testing.T) {
+	const a, b = "examples/a/crds.yaml", "test/b/crds.yaml"
+	kite := crdIn(otherGroup, "Kite", "v1")
+	out := uaRun(t, uaGroups(synthGroup), nil,
+		release{"v1.0.0", uaTree(uaListedDoc, map[string]string{a: kite, b: kite})},
+		release{"v1.1.0", uaTree(uaListedDoc, map[string]string{a: kite, b: kite})})
+	related := func(t *testing.T, p *PairProof) {
+		for _, path := range []string{a, b} {
+			f := uaRecorded(t, &p.Lines.From, path)
+			f.CRDs, f.Served = []string{"deltas.else.example.io"}, []string{"else.example.io/v1/Delta"}
+		}
+	}
+	_, after := uaOracle(t, out, related, nil)
+	seen := map[string]int{}
+	for _, d := range after {
+		if strings.Contains(d, "UNATTRIBUTED") && strings.Contains(d, "of group else.example.io at v1.0.0") {
+			seen[d]++
+		}
+	}
+	if len(seen) == 0 {
+		t.Fatalf("the oracle reports no line for the group: %v", after)
+	}
+	for d, n := range seen {
+		if n != 1 {
+			t.Fatalf("the line %q is given %d times, want once", d, n)
+		}
+	}
+}
+
 // The record of an admitted finding holds the members a finding holds today
 // and no other; and the source spells no reason of the class besides the two
 // forms (v1 and v1beta1).
