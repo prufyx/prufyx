@@ -262,6 +262,7 @@ reviewed file, `cli/knowledge/repin-baselines.json`:
     {
       "approval": "pr-15",
       "commit": "<40 lowercase hex digits>",
+      "automatedRecords": ["<path-policy record id>"],
       "decidedAt": "2026-10-05T10:00:00Z",
       "reason": "why this tag is the baseline",
       "repository": "owner/repo",
@@ -275,7 +276,10 @@ reviewed file, `cli/knowledge/repin-baselines.json`:
 The file is strict: no other member, entries sorted by repository, one entry
 per repository (names are case-insensitive), `commit` the exact commit the tag
 must resolve to, `approval` the candidate id of the owner approval that admitted
-the entry. `evidence repin --baselines FILE` reads it. A repository that would
+the entry. `automatedRecords` is optional (sorted unique path-policy record ids,
+at most 16): it is the owner's statement that an automated reattestation may
+renew exactly those records on this tag. An entry without it keeps its canonical
+form and digest, and admits no automated use. `evidence repin --baselines FILE` reads it. A repository that would
 be `PENDING_AMBIGUOUS_LATEST` and has an entry uses the chosen tag **only if the
 tag exists and resolves (peeling an annotated tag) to exactly the recorded
 commit**. A tag that moved, was deleted or never existed, or an entry that
@@ -283,6 +287,16 @@ records another commit, leaves the repository pending and says why in the
 repository and citation detail (`owner baseline <tag> refused: ...`). The
 repository status stays `PENDING_AMBIGUOUS_LATEST`; the verified choice is
 recorded as `ownerBaseline` (`tag`, `commit`, `entryDigest`) on the repository.
+
+An owner-chosen tag is a baseline only if its commit is the pinned commit or
+**ahead of it**, decided by sha with the compare API (`ahead` or `identical`).
+A tag behind the pin, diverged from it, with an unreadable or unrecognised
+ancestry answer, or reached after the request cap, leaves the citation pending
+(`owner baseline <tag> refused: ...`). A tag older than the pin would otherwise
+make any file look unchanged. A source that cannot answer the compare request
+(the mirror is not known to serve it) leaves such a citation pending. A
+stored result on an owner choice is never resumed from a state file: it is
+classified again on every run.
 
 The choice only fills in where a citation would otherwise be pending: in
 release-line mode a citation whose release line is proven still uses its line.

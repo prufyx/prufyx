@@ -551,6 +551,14 @@ with an owner approval per entry and the check `repin-baselines`:
   trusted. The independent re-run of `evidence repin` and the statement checks
   (V9, V12) use the **base** file, so a statement can rely on an entry only after
   the change that adds the entry has merged.
+- A statement that renews a path-policy record on an owner baseline (an
+  automated statement; see
+  [evidence-reattestation.md](evidence-reattestation.md#an-automated-statement-renews-a-path-policy-record-on-an-owner-baseline))
+  needs the file **byte-equal in the base and in the head**: removing or replacing
+  the entry in the same change as the statement is refused, because removal needs
+  no approval of its own. The entry must name the record in its optional
+  `automatedRecords` member, which an owner approval of the entry covers like any
+  other member of it.
 - It does not count in the loosening totals or limits: it supplies a baseline, it
   changes no rule.
 
