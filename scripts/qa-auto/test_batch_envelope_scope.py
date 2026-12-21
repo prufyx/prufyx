@@ -247,14 +247,52 @@ class BatchScopeTests(unittest.TestCase):
         result, _ = self.select()
         self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
 
-    def test_new_v1_scope_fails_closed(self):
+    def v1_envelope(self):
+        # the owner-signed route: schema v1, no admissionBinding (same project records)
         envelope = copy.deepcopy(self.envelope)
         envelope["schema"] = "prufyx.io/knowledge-onboarding-batch/v1"
         del envelope["record"]["admissionBinding"]
+        return envelope
+
+    def test_v1_attest_scope_still_fails_closed(self):
+        envelope = self.v1_envelope()
         envelope["record"]["projects"][0]["kind"] = "attest"
         self.candidate(envelope)
         result, selected = self.select()
         self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+
+    def test_v1_owner_signed_envelope_enters_frozen_scope_like_v2(self):
+        self.candidate(self.v1_envelope())
+        result, selected = self.select()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("sample", selected["projects"])
+        contract = selected["batch_scope"]
+        self.assertEqual(contract["envelopes"][0]["projects"][0]["proof"]["pair"],
+                         self.project["proof"]["pair"])
+        self.assertEqual(contract["envelopes"][0]["blob"], self.git("rev-parse", self.head + ":" + BATCH).strip())
+
+    def test_v1_envelope_with_a_changed_target_digest_or_pair_still_blocks(self):
+        for mode in ("digest", "pair"):
+            with self.subTest(mode=mode):
+                envelope = self.v1_envelope()
+                if mode == "digest":
+                    envelope["record"]["projects"][0]["artifacts"][0]["digest"] = "sha256:" + "0" * 64
+                else:
+                    envelope["record"]["projects"][0]["proof"]["pair"]["fromCommit"] = "not-a-commit"
+                self.candidate(envelope)
+                result, _ = self.select()
+                self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+
+    def test_v1_and_v2_are_the_only_envelope_schemas(self):
+        for schema in ("prufyx.io/knowledge-onboarding-batch/v0", "prufyx.io/knowledge-onboarding-batch/v3",
+                       "prufyx.io/knowledge-onboarding-batch/v1 ", "prufyx.io/other/v1", ""):
+            with self.subTest(schema=schema):
+                envelope = self.v1_envelope()
+                envelope["schema"] = schema
+                self.candidate(envelope)
+                result, _ = self.select()
+                self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+                self.assertIn("UNSUPPORTED_SCOPE", result.stderr)
 
     def test_non_onboarding_diff_keeps_existing_target_selection(self):
         self.target["target"]["paths"] = [{"path": "deploy/other.yaml"}]
