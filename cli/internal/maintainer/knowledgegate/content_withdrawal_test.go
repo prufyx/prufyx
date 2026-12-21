@@ -343,18 +343,14 @@ func TestContentOwnedPathMustBeThePlainSignedFile(t *testing.T) {
 		if err := os.Symlink("somewhere-else.json", p); err != nil {
 			t.Fatal(err)
 		}
-		if r := f.gateContent(t, f.base, f.head); r.Passed() {
-			t.Fatal("an owned path that is a symbolic link passed")
-		}
+		requireOnboardingReason(t, f.gateContent(t, f.base, f.head), "LINKREASON")
 	})
 	t.Run("deleted", func(t *testing.T) {
 		f, _, _ := newContentFixture(t)
 		if err := os.Remove(filepath.Join(f.head.Root, filepath.FromSlash(target))); err != nil {
 			t.Fatal(err)
 		}
-		if r := f.gateContent(t, f.base, f.head); r.Passed() {
-			t.Fatal("an owned path that was deleted passed")
-		}
+		requireOnboardingReason(t, f.gateContent(t, f.base, f.head), "DELREASON")
 	})
 	t.Run("renamed", func(t *testing.T) {
 		f, _, _ := newContentFixture(t)
