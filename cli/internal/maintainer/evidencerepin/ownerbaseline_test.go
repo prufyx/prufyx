@@ -57,6 +57,7 @@ func TestOwnerBaselineResolvesAnAmbiguousRepository(t *testing.T) {
 	for _, mode := range []string{BaselineModeReleaseLine, BaselineModeLatest} {
 		f, c := ambiguousFixture()
 		entry := baselineEntry(f, "v1.3.0")
+		setCompare(f, c.OldCommit, f.commits["v1.3.0"], "ahead", 200)
 		w := f.runWith(t, mode, newState(), BuildOptions{Baselines: baselineFile(entry), BaselinesDigest: "sha256:abc"}, c)
 		got := w.Citations[0]
 		if got.Class != ClassFileIdentical || got.Baseline != BaselineOwnerChoice || got.BaselineTag != "v1.3.0" || got.NewCommit != f.commits["v1.3.0"] || got.BaselineEntryDigest != entry.Digest() {
@@ -99,6 +100,7 @@ func TestWithoutAnEntryTheAmbiguousRepositoryStaysPending(t *testing.T) {
 
 func TestOwnerBaselineLookupIgnoresCase(t *testing.T) {
 	f, c := ambiguousFixture()
+	setCompare(f, c.OldCommit, f.commits["v1.3.0"], "ahead", 200)
 	entry := baselineEntry(f, "v1.3.0")
 	entry.Repository = "Example/Proj"
 	w := f.runWith(t, BaselineModeLatest, newState(), BuildOptions{Baselines: baselineFile(entry)}, c)
@@ -192,6 +194,7 @@ func TestProvenReleaseLineWinsOverTheOwnerBaseline(t *testing.T) {
 // no longer holds, even within --max-age.
 func TestOwnerChoiceResultIsNotResumedAfterTheTagMoves(t *testing.T) {
 	f, c := ambiguousFixture()
+	setCompare(f, c.OldCommit, f.commits["v1.3.0"], "ahead", 200)
 	st := newState()
 	opts := BuildOptions{Baselines: baselineFile(baselineEntry(f, "v1.3.0"))}
 	if got := f.runWith(t, BaselineModeLatest, st, opts, c).Citations[0]; got.Baseline != BaselineOwnerChoice {
@@ -204,6 +207,7 @@ func TestOwnerChoiceResultIsNotResumedAfterTheTagMoves(t *testing.T) {
 	}
 	// And the other direction: the entry is removed from the file.
 	f2, c2 := ambiguousFixture()
+	setCompare(f2, c2.OldCommit, f2.commits["v1.3.0"], "ahead", 200)
 	st2 := newState()
 	f2.runWith(t, BaselineModeLatest, st2, opts, c2)
 	if got := f2.runWith(t, BaselineModeLatest, st2, BuildOptions{}, c2).Citations[0]; got.Class != ClassPending {
@@ -213,6 +217,7 @@ func TestOwnerChoiceResultIsNotResumedAfterTheTagMoves(t *testing.T) {
 
 func TestOwnerBaselineChangedEntryChangesTheRecordedDigest(t *testing.T) {
 	f, c := ambiguousFixture()
+	setCompare(f, c.OldCommit, f.commits["v1.3.0"], "ahead", 200)
 	st := newState()
 	e1 := baselineEntry(f, "v1.3.0")
 	first := f.runWith(t, BaselineModeLatest, st, BuildOptions{Baselines: baselineFile(e1)}, c).Citations[0]
@@ -251,6 +256,7 @@ func TestOwnerBaselineParityMirrorAndHTTP(t *testing.T) {
 
 func TestRunReadsAndRecordsTheBaselineFile(t *testing.T) {
 	f, c := ambiguousFixture()
+	setCompare(f, c.OldCommit, f.commits["v1.3.0"], "ahead", 200)
 	entry := baselineEntry(f, "v1.3.0")
 	file, err := baselineFile(entry).Marshal()
 	if err != nil {
