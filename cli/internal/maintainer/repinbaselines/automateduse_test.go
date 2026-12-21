@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Design A2, B5: an entry may state, as an optional canonical field, the
+// An entry may state, as an optional canonical field, the
 // automated use it admits: the ids of the records an automated reattestation
 // statement may renew on this entry's tag. The tests assume the field is
 // Entry.AutomatedRecords ([]string), JSON "automatedRecords"; an entry

@@ -3,7 +3,7 @@
 package evidencereattest
 
 // Desired behavior of automated renewal of a PATH-POLICY RECORD on an
-// owner_choice baseline (design A2). Every test here first proves the
+// owner_choice baseline. Every test here first proves the
 // positive path (a control) and then the refusal it guards, so a test is red
 // today at its control and stays a real guard after the change.
 //
@@ -313,10 +313,9 @@ func orCandidates(t *testing.T, pack []byte) map[string]ruleCandidate {
 	return candidatesByIDFromPack(t, pack)
 }
 
-// ---- the four refusal points -------------------------------------------
+// ---- the refusal points ------------------------------------------------
 
-// Refusal point 1 (prepare.go, the automated refusal before
-// ownerBaselineVerified): a path-policy record on a verified owner baseline
+// Prepare: a path-policy record on a verified owner baseline
 // whose entry names it is renewed by an automated statement, and the row
 // carries the owner baseline's tag, commit and entry digest.
 func TestAutomatedPrepareRenewsAPathPolicyOnAnOwnerBaseline(t *testing.T) {
@@ -331,7 +330,7 @@ func TestAutomatedPrepareRenewsAPathPolicyOnAnOwnerBaseline(t *testing.T) {
 	}
 }
 
-// Refusal points 2 and 3 (verify.go V8, owner choice and release line) seen
+// The role policy (owner choice and release line rules) seen
 // from checkRolePolicy: the row of a path-policy record on an owner baseline
 // passes an automated statement's role policy.
 func TestCheckRolePolicyAcceptsAnOwnerBaselineRowOfAPathPolicy(t *testing.T) {
@@ -343,8 +342,8 @@ func TestCheckRolePolicyAcceptsAnOwnerBaselineRowOfAPathPolicy(t *testing.T) {
 	}
 }
 
-// Refusal points 2, 3 and 4 end to end: Verify (V8, V9 against an
-// independent worklist, V12) accepts the statement, and the gate inherits
+// End to end: Verify (role policy, the check against an
+// independent worklist, the owner entry check) accepts the statement, and the gate inherits
 // exactly this call (knowledgegate/reattest.go).
 func TestVerifyAcceptsAnAutomatedPathPolicyRenewalOnAnOwnerBaseline(t *testing.T) {
 	c := newORCase(t, orPack(t, nil))
@@ -353,7 +352,7 @@ func TestVerifyAcceptsAnAutomatedPathPolicyRenewalOnAnOwnerBaseline(t *testing.T
 	c.mustVerify(f, "owner entry names the record")
 }
 
-// ---- A1: only a path-policy record -------------------------------------
+// ---- only a path-policy record ----------------------------------------
 
 type orKind struct {
 	name string
@@ -370,7 +369,7 @@ func orKinds() []orKind {
 	}
 }
 
-// A1 at Prepare: a line attestation, a served-API list and a rule on an
+// At Prepare: a line attestation, a served-API list and a rule on an
 // owner baseline stay refused in an automated statement, even when the
 // owner's entry names them, while the path policy beside them renews.
 func TestAutomatedPrepareKeepsOwnerBaselineOffOtherRecordKinds(t *testing.T) {
@@ -386,7 +385,7 @@ func TestAutomatedPrepareKeepsOwnerBaselineOffOtherRecordKinds(t *testing.T) {
 	}
 }
 
-// A1 at V8 and Verify: the same rows are refused by the role policy.
+// At the role policy and Verify: the same rows are refused.
 func TestCheckRolePolicyKeepsOwnerRowsOffOtherRecordKinds(t *testing.T) {
 	for _, k := range orKinds() {
 		t.Run(k.name, func(t *testing.T) {
@@ -399,7 +398,7 @@ func TestCheckRolePolicyKeepsOwnerRowsOffOtherRecordKinds(t *testing.T) {
 				t.Fatalf("control: the path-policy owner row is refused: %v", err)
 			}
 			if orRow(&base.res.Statement, k.id) == nil {
-				t.Skipf("the release-line statement does not renew %s here", k.id)
+				t.Fatalf("control: the release-line statement does not renew %s, so the refusal below would prove nothing", k.id)
 			}
 			bad := orApply(t, base.res.Statement, []orChoice{policyChoice(policy), {entry: other, ruleID: k.id}})
 			if err := checkRolePolicy(bad, orCandidates(t, c.prior)); err == nil {
@@ -409,7 +408,7 @@ func TestCheckRolePolicyKeepsOwnerRowsOffOtherRecordKinds(t *testing.T) {
 	}
 }
 
-// A1: a human statement never renews a record, owner baseline or not (V8),
+// A human statement never renews a record, owner baseline or not (V8),
 // and a human batch leaves the record out of its statement.
 func TestHumanStatementStillCannotRenewAPathPolicyOnAnOwnerBaseline(t *testing.T) {
 	c := newORCase(t, orPack(t, nil))
@@ -444,7 +443,7 @@ func TestHumanStatementStillCannotRenewAPathPolicyOnAnOwnerBaseline(t *testing.T
 	}
 }
 
-// A1: a mechanical record is never renewed by a statement, owner baseline or
+// A mechanical record is never renewed by a statement, owner baseline or
 // not.
 func TestMechanicalRecordStaysRefusedOnAnOwnerBaseline(t *testing.T) {
 	prior := buildRecordPack(t, recordPackSpec{at: baseNow, attestation: dueAt(baseNow), policy: dueAt(baseNow), mechanical: &recordDatesSpec{rfc3339(baseNow.Add(-30 * 24 * time.Hour)), rfc3339(baseNow.Add(7 * 24 * time.Hour))}, ruleDue: true, pad: 30})
@@ -456,7 +455,7 @@ func TestMechanicalRecordStaysRefusedOnAnOwnerBaseline(t *testing.T) {
 	c.mustRefuse(res, mechanicalAttestationID, reasonMechanicalRecord)
 }
 
-// A1: a withdrawn path policy on an owner baseline is not renewed.
+// A withdrawn path policy on an owner baseline is not renewed.
 func TestWithdrawnPathPolicyStaysRefusedOnAnOwnerBaseline(t *testing.T) {
 	entry := orPolicyEntry(baseNow)
 	live := newORCase(t, orPack(t, nil))
@@ -468,9 +467,9 @@ func TestWithdrawnPathPolicyStaysRefusedOnAnOwnerBaseline(t *testing.T) {
 	c.mustRefuse(res, reviewedPolicyID, reasonInactiveOrWithdrawn)
 }
 
-// ---- A2: the independent run -------------------------------------------
+// ---- the independent run ------------------------------------------------
 
-// A2: the CI job's own run must agree on baseline, tag, commit, entry digest
+// The CI job's own run must agree on baseline, tag, commit, entry digest
 // and on the repository still being ambiguous; it never resumes a stored
 // owner choice (repin's own test) and a tag that moved or vanished leaves the
 // citation pending there.
@@ -530,11 +529,11 @@ func TestVerifyRefusesAnIndependentRunThatDisagreesOnAnOwnerBaseline(t *testing.
 	}
 }
 
-// ---- A5 / B6: FILE_IDENTICAL only ---------------------------------------
+// ---- FILE_IDENTICAL only ------------------------------------------------
 
 var orWeakClasses = []string{evidencerepin.ClassSpanIdentical, evidencerepin.ClassNoNewRelease, evidencerepin.ClassSpanMoved}
 
-// A5/B6 at Prepare: an automated owner-baseline renewal needs the whole file
+// At Prepare: an automated owner-baseline renewal needs the whole file
 // identical; SPAN_IDENTICAL, NO_NEW_RELEASE and SPAN_MOVED are not renewed.
 func TestAutomatedPrepareRenewsOnlyFileIdenticalOnAnOwnerBaseline(t *testing.T) {
 	entry := orPolicyEntry(baseNow)
@@ -556,7 +555,7 @@ func TestAutomatedPrepareRenewsOnlyFileIdenticalOnAnOwnerBaseline(t *testing.T) 
 	}
 }
 
-// A5/B6 at V8: the same classes in a statement row are refused.
+// At the role policy: the same classes in a statement row are refused.
 func TestCheckRolePolicyRenewsOnlyFileIdenticalOnAnOwnerBaseline(t *testing.T) {
 	c := newORCase(t, orPack(t, nil))
 	base := prepareRecordCycle(t, c.f, c.prior, c.at, "rev-2", nil)
@@ -573,9 +572,9 @@ func TestCheckRolePolicyRenewsOnlyFileIdenticalOnAnOwnerBaseline(t *testing.T) {
 	}
 }
 
-// ---- B2: repository binding and mixed baselines ------------------------
+// ---- repository binding and mixed baselines -----------------------------
 
-// B2: an entry of another repository whose digest, tag and commit the
+// An entry of another repository whose digest, tag and commit the
 // statement names does not back a citation of kubernetes/website (V12
 // matched "some entry with that digest").
 func TestVerifyRefusesAnOwnerEntryOfAnotherRepository(t *testing.T) {
@@ -586,11 +585,10 @@ func TestVerifyRefusesAnOwnerEntryOfAnotherRepository(t *testing.T) {
 	c := newORCase(t, orPack(t, nil))
 	wrong := orEntry("other/site", orTag, orCommit, c.at, reviewedPolicyID)
 	f := c.forge([]orChoice{policyChoice(wrong)}, orFile(t, wrong), nil)
-	// V3 (the recomputation by Prepare) or V12 refuses; either is a refusal.
-	mustRefuseVerify(t, f.opts, "V")
+	mustRefuseVerify(t, f.opts, "V12")
 }
 
-// B2: one record may mix baselines per citation: a path policy citing
+// One record may mix baselines per citation: a path policy citing
 // kubernetes/website on the owner baseline and kubernetes/kubernetes on its
 // release line is accepted, while the release-line requirement stays strict
 // for every row that is not on an owner baseline.
@@ -620,7 +618,7 @@ func TestMixedBaselinesInOnePathPolicyAreCheckedPerCitation(t *testing.T) {
 	}
 }
 
-// ---- B4: one entry, one renewal, a bounded lease ------------------------
+// ---- one entry, one renewal, a bounded lease ----------------------------
 
 // nextCycle prepares the cycle after res: appends it, moves the pack and the
 // clock to a day the policy is due again.
@@ -632,7 +630,7 @@ func (c *orCase) advance(res PrepareResult, name string) {
 	c.at = until.Add(-7 * 24 * time.Hour)
 }
 
-// B4: the second automated renewal of the same record needs a new owner
+// The second automated renewal of the same record needs a new owner
 // entry; the entry that backed the first one does not back another.
 func TestAutomatedPrepareUsesAnOwnerEntryForOneRenewalOnly(t *testing.T) {
 	c := newORCase(t, orPack(t, nil))
@@ -642,7 +640,9 @@ func TestAutomatedPrepareUsesAnOwnerEntryForOneRenewalOnly(t *testing.T) {
 	c.advance(res, "0001")
 
 	again := c.prepare([]orChoice{policyChoice(first)}, nil, first)
-	c.mustRefuse(again, reviewedPolicyID, "")
+	// By the next slot the first entry is also past the age that can still back
+	// a lease, so the age refusal comes first; either way it renews nothing.
+	c.mustRefuse(again, reviewedPolicyID, reasonOwnerBaselineTooOld)
 
 	second := orPolicyEntry(c.at)
 	second.Approval = "pr-22"
@@ -650,7 +650,7 @@ func TestAutomatedPrepareUsesAnOwnerEntryForOneRenewalOnly(t *testing.T) {
 	c.mustRenew(next, reviewedPolicyID)
 }
 
-// B4 at Verify: the chain check refuses a statement whose owner entry digest
+// At Verify: the chain check refuses a statement whose owner entry digest
 // already backed an earlier renewal of the record.
 func TestVerifyRefusesASecondRenewalOnTheSameOwnerEntry(t *testing.T) {
 	c := newORCase(t, orPack(t, nil))
@@ -661,10 +661,112 @@ func TestVerifyRefusesASecondRenewalOnTheSameOwnerEntry(t *testing.T) {
 	c.prior = f1.next
 	c.at = mustParse(renewedUntil(t, cycle{res: PrepareResult{Statement: f1.st}}, reviewedPolicyID)).Add(-7 * 24 * time.Hour)
 	f2 := c.forge(choices, orFile(t, first), nil)
-	mustRefuseVerify(t, f2.opts, "V")
+	// The entry is also too old by then, which is checked first.
+	mustRefuseVerify(t, f2.opts, "V12: the owner baseline entry for kubernetes/website is older than the 90-day lease")
 }
 
-// B4: the new validUntil of the record is at most the entry's decidedAt plus
+// A statement whose validUntil is a slot later than decidedAt + 90 days is
+// refused: Verify recomputes the capped value and the bytes differ.
+func TestVerifyRefusesAValidUntilBeyondNinetyDaysOfTheOwnerDecision(t *testing.T) {
+	decided := baseNow.Add(-40 * 24 * time.Hour)
+	entry := orPolicyEntry(decided)
+	choices := []orChoice{policyChoice(entry)}
+	capped := rfc3339(decided.Add(90 * 24 * time.Hour))
+	// verifyOpts signs the statement Prepare produced, after tweak, into the
+	// chain and returns the options that verify it.
+	verifyOpts := func(tweak func(st *Statement)) VerifyOptions {
+		c := newORCase(t, orPack(t, nil))
+		wl := c.worklist(choices, nil)
+		file := orFile(t, entry)
+		res, err := c.prepareWith(ModeAutomated, wl, file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st := deepCopyStatement(t, res.Statement)
+		if tweak != nil {
+			tweak(&st)
+		}
+		raw := reencode(t, st)
+		baseChain := c.f.chain()
+		c.f.entries = append(c.f.entries, ChainEntry{Name: fmt.Sprintf("%04d", len(c.f.entries)+1), Statement: raw, Envelope: rawEnvelope(t, c.f.automation, raw)})
+		return VerifyOptions{
+			StatementRaw: raw, PriorPackRaw: c.prior, NextPackRaw: res.NextPack, WorklistRaw: wl, Chain: c.f.chain(), BaseChain: baseChain,
+			PackName: PackCNCF, PackPath: chainPackPath, EngineCapabilityDigest: testEngineCapabilityDigest, AttestedAtNow: c.at.Add(time.Hour),
+			IndependentWorklistRaw: wl, BaselinesRaw: file,
+		}
+	}
+	// Control: the statement as Prepare wrote it, with the lease capped.
+	if _, err := Verify(verifyOpts(nil)); err != nil {
+		t.Fatalf("control: Verify refuses the statement Prepare produced: %v", err)
+	}
+	var untilCap string
+	bad := verifyOpts(func(st *Statement) {
+		row := orRow(st, reviewedPolicyID)
+		untilCap = row.ValidUntil
+		if st.ValidUntil <= capped {
+			t.Fatalf("the statement's validUntil %s is not later than the cap %s", st.ValidUntil, capped)
+		}
+		row.ValidUntil = st.ValidUntil
+	})
+	if untilCap > capped {
+		t.Fatalf("control: Prepare gave %s, later than the cap %s", untilCap, capped)
+	}
+	mustRefuseVerify(t, bad, "V3")
+}
+
+// An owner entry decided after the statement's attestedAt is refused at
+// Verify.
+func TestVerifyRefusesAnOwnerEntryDecidedAfterTheStatement(t *testing.T) {
+	c := newORCase(t, orPack(t, nil))
+	entry := orPolicyEntry(c.at.Add(time.Hour))
+	f := c.forge([]orChoice{policyChoice(entry)}, orFile(t, entry), nil)
+	mustRefuseVerify(t, f.opts, "V12: the owner baseline entry for kubernetes/website was decided after the statement")
+}
+
+// The independent run's repository resolution must hold the same owner
+// baseline: with the citation left untouched, a repository row without the
+// owner baseline, one resolved by a release, or one at another commit is
+// refused by that check alone.
+func TestVerifyRefusesAnIndependentRepositoryThatDoesNotHoldTheOwnerBaseline(t *testing.T) {
+	entry := orPolicyEntry(baseNow)
+	choices := []orChoice{policyChoice(entry)}
+	c := newORCase(t, orPack(t, nil))
+	f := c.forge(choices, orFile(t, entry), nil)
+	c.mustVerify(f, "agreeing independent run")
+	onWebsite := func(edit func(r *evidencerepin.RepoResolution)) func(wl *evidencerepin.Worklist) {
+		return func(wl *evidencerepin.Worklist) {
+			found := false
+			for i := range wl.Repos {
+				if wl.Repos[i].Repo == "website" {
+					edit(&wl.Repos[i])
+					found = true
+				}
+			}
+			if !found {
+				t.Fatal("no website repository row")
+			}
+		}
+	}
+	variants := map[string]func(wl *evidencerepin.Worklist){
+		"no owner baseline": onWebsite(func(r *evidencerepin.RepoResolution) { r.OwnerBaseline = nil }),
+		"resolved":          onWebsite(func(r *evidencerepin.RepoResolution) { r.Status = "RESOLVED" }),
+		"other commit": onWebsite(func(r *evidencerepin.RepoResolution) {
+			ob := *r.OwnerBaseline
+			ob.Commit = strings.Repeat("8", 40)
+			r.OwnerBaseline = &ob
+		}),
+	}
+	for name, tweak := range variants {
+		opts := f.opts
+		opts.IndependentWorklistRaw = c.worklist(choices, tweak)
+		_, err := Verify(opts)
+		if err == nil || !strings.Contains(err.Error(), "not held by the independent worklist") {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+}
+
+// The new validUntil of the record is at most the entry's decidedAt plus
 // 90 days; an entry decided 40 days ago still renews it, into a slot inside
 // that bound.
 func TestAutomatedRenewalEndsWithinNinetyDaysOfTheOwnerDecision(t *testing.T) {
@@ -678,9 +780,9 @@ func TestAutomatedRenewalEndsWithinNinetyDaysOfTheOwnerDecision(t *testing.T) {
 	}
 }
 
-// ---- B5: the entry states the automated use -----------------------------
+// ---- the entry states the automated use ----------------------------------
 
-// B5 at Prepare: an entry without the automated-use field, or one that names
+// At Prepare: an entry without the automated-use field, or one that names
 // another record, does not back an automated renewal; old entries (no
 // field) keep their digest (repinbaselines test).
 func TestAutomatedPrepareRequiresTheAutomatedUseFieldOfTheEntry(t *testing.T) {
@@ -702,7 +804,7 @@ func TestAutomatedPrepareRequiresTheAutomatedUseFieldOfTheEntry(t *testing.T) {
 	}
 }
 
-// B5 at Verify: the same two entries are refused by V12.
+// At Verify: the same two entries are refused.
 func TestVerifyRefusesAnEntryWithoutAutomatedUse(t *testing.T) {
 	if !orHasUseField() {
 		t.Fatal("repinbaselines.Entry has no AutomatedRecords field")
