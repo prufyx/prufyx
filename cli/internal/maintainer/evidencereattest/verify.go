@@ -920,7 +920,8 @@ func checkSignerWorklistAgrees(statement Statement, packPath string, signerRaw, 
 // source URL of that citation cites (an entry of another repository whose
 // digest, tag and commit the statement names does not back it), must name the
 // record for automated use and still have a lease end after the statement's
-// attestedAt. The base-side file is the only file consulted.
+// attestedAt. The last three checks bind an automated statement only. The
+// base-side file is the only file consulted.
 func checkOwnerBaselines(statement Statement, baselinesRaw []byte, haveIndependent bool, prior map[string]ruleCandidate) error {
 	type usedRow struct {
 		c      CitationAttestation
@@ -953,6 +954,11 @@ func checkOwnerBaselines(statement Statement, baselinesRaw []byte, haveIndepende
 	if err != nil {
 		return fmt.Errorf("%w: V12: attestedAt", ErrRejected)
 	}
+	role, err := statementRole(statement)
+	if err != nil {
+		return fmt.Errorf("%w: V12: statement role", ErrRejected)
+	}
+	automated := role == RoleAutomation
 	for _, u := range used {
 		c := u.c
 		var entry repinbaselines.Entry
@@ -981,15 +987,20 @@ func checkOwnerBaselines(statement Statement, baselinesRaw []byte, haveIndepende
 			if !hasSource || !parsed || repinbaselines.Key(entry.Repository) != repinbaselines.Key(owner+"/"+repo) {
 				return fmt.Errorf("%w: V12: citation %s names an owner baseline entry of another repository than its source's", ErrRejected, c.SourceID)
 			}
-			if !candidate.Fields.pathPolicy || !entry.AdmitsAutomatedRecord(u.ruleID) {
-				return fmt.Errorf("%w: V12: the owner baseline entry for %s does not name record %s for automated use", ErrRejected, entry.Repository, u.ruleID)
-			}
-			decided, err := parseUTC(entry.DecidedAt)
-			if err != nil || decided.After(attestedAt) {
-				return fmt.Errorf("%w: V12: the owner baseline entry for %s was decided after the statement", ErrRejected, entry.Repository)
-			}
-			if end, ok := ownerEntryLeaseEnd(entry); !ok || !end.After(attestedAt) {
-				return fmt.Errorf("%w: V12: the owner baseline entry for %s is older than the 90-day lease it can back", ErrRejected, entry.Repository)
+			// The path-policy, automated-use and lease checks bind the
+			// automated renewal only: a human statement keeps the rules it
+			// had on an owner baseline.
+			if automated {
+				if !candidate.Fields.pathPolicy || !entry.AdmitsAutomatedRecord(u.ruleID) {
+					return fmt.Errorf("%w: V12: the owner baseline entry for %s does not name record %s for automated use", ErrRejected, entry.Repository, u.ruleID)
+				}
+				decided, err := parseUTC(entry.DecidedAt)
+				if err != nil || decided.After(attestedAt) {
+					return fmt.Errorf("%w: V12: the owner baseline entry for %s was decided after the statement", ErrRejected, entry.Repository)
+				}
+				if !ownerEntryBacksLease(entry, attestedAt) {
+					return fmt.Errorf("%w: V12: the owner baseline entry for %s is older than the 90-day lease it can back", ErrRejected, entry.Repository)
+				}
 			}
 		}
 	}

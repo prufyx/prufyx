@@ -290,6 +290,11 @@ func (s *chainState) apply(statement Statement) error {
 		}
 	}
 
+	role, err := statementRole(statement)
+	if err != nil {
+		return fmt.Errorf("%w: V5: statement role", ErrRejected)
+	}
+	automated := role == RoleAutomation
 	for _, ra := range statement.Rules {
 		_, reviewedNow := reviewed[ra.RuleID]
 		if ra.ConsecutiveBatchCycles < 1 {
@@ -304,9 +309,10 @@ func (s *chainState) apply(statement Statement) error {
 		if ra.LastIndividualReviewAt != s.expectedLastReview(ra.RuleID, reviewedNow, statement.AttestedAt, ra.PriorReviewedAt) {
 			return fmt.Errorf("%w: V5: rule %s lastIndividualReviewAt does not carry forward", ErrRejected, ra.RuleID)
 		}
-		// A record renewed on an owner baseline entry is not renewed on the
-		// same entry again: one entry backs one renewal of a record.
-		if evidencerepin.IsRecordID(ra.RuleID) {
+		// A record renewed by an automated statement on an owner baseline
+		// entry is not renewed on the same entry again: one entry backs one
+		// automated renewal of a record. A human statement is not counted.
+		if automated && evidencerepin.IsRecordID(ra.RuleID) {
 			for _, c := range ra.Citations {
 				if c.Baseline == evidencerepin.BaselineOwnerChoice && s.ownerEntryUsed(ra.RuleID, c.BaselineEntryDigest) {
 					return fmt.Errorf("%w: V5: record %s was already renewed on this owner baseline entry; a new owner entry is required", ErrRejected, ra.RuleID)
@@ -331,7 +337,7 @@ func (s *chainState) apply(statement Statement) error {
 		s.batchSinceReview[ra.RuleID] = ra.ConsecutiveBatchCycles
 		s.lastReviewAt[ra.RuleID] = ra.LastIndividualReviewAt
 		record.renewed[ra.RuleID] = renewedValidUntil(statement, ra)
-		if evidencerepin.IsRecordID(ra.RuleID) {
+		if automated && evidencerepin.IsRecordID(ra.RuleID) {
 			for _, c := range ra.Citations {
 				if c.Baseline != evidencerepin.BaselineOwnerChoice {
 					continue
