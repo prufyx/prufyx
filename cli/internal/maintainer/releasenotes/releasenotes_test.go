@@ -198,7 +198,7 @@ func TestReadSnapshotContentBoundFileFailsClosed(t *testing.T) {
 		"no item for the name": `{"record":{"decision":"approve","bundle":[{"changeDigest":"sha256:` + strings.Repeat("cd", 32) + `","projects":[]}]}}`,
 		"empty bundle":         `{"record":{"decision":"approve","bundle":[]}}`,
 		"bad json":             `{`,
-		"two items for the name": `{"record":{"decision":"approve","bundle":[{"changeDigest":"sha256:` + own + `","projects":[]},{"changeDigest":"sha256:` + own + `","projects":[]}]}}`,
+		"two items for name":    `{"record":{"decision":"approve","bundle":[{"changeDigest":"sha256:` + own + `","projects":[]},{"changeDigest":"sha256:` + own + `","projects":[]}]}}`,
 	} {
 		if _, err := ReadSnapshot(DirTree{writeTree(t, map[string]string{name: body})}); err == nil {
 			t.Errorf("%s: no error", label)
@@ -216,10 +216,8 @@ func TestReadSnapshotContentBoundFileFailsClosed(t *testing.T) {
 		}
 	}
 	// A content-bound file beside a legacy batch file reads both.
-	both := map[string]string{
-		name:                       good,
-		onboardingDir + "/ob-9.json": `{"record":{"batchId":"ob-9","decision":"approve","projects":[]}}`,
-	}
+	both := map[string]string{name: good}
+	both[onboardingDir+"/ob-9.json"] = `{"record":{"batchId":"ob-9","decision":"approve","projects":[]}}`
 	s, err := ReadSnapshot(DirTree{writeTree(t, both)})
 	if err != nil {
 		t.Fatalf("both kinds: %v", err)
