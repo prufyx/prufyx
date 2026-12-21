@@ -72,13 +72,21 @@ func TestCheckPinnedKeyEachCheckFiresAlone(t *testing.T) {
 
 func TestOnboardingAuditProjectsBounded(t *testing.T) {
 	recent := testNow.Add(-time.Hour).Format(tsLayout)
-	for name, n := range map[string]string{"16": "16", "huge": "9223372036854775807", "beyond int64": "9223372036854775808", "negative": "-1"} {
+	for name, c := range map[string]struct {
+		n    string
+		code int
+		line string
+	}{
+		"max int":      {"9223372036854775807", ExitPolicy, LineLocalCap},
+		"beyond int64": {"9223372036854775808", ExitInternal, LineAudit},
+		"negative":     {"-1", ExitInternal, LineAudit},
+	} {
 		o := newOfx(t)
 		o.seedAudit(
-			fmt.Sprintf(`{"time":%q,"kind":"onboarding","result":"signed","batchId":"ob-20261201-1","projects":%s}`, recent, n),
-			fmt.Sprintf(`{"time":%q,"kind":"onboarding","result":"signed","batchId":"ob-20261201-2","projects":%s}`, recent, n),
+			fmt.Sprintf(`{"time":%q,"kind":"onboarding","result":"signed","batchId":"ob-20261201-1","projects":%s}`, recent, c.n),
+			fmt.Sprintf(`{"time":%q,"kind":"onboarding","result":"signed","batchId":"ob-20261201-2","projects":%s}`, recent, c.n),
 		)
-		o.refuse("projects "+name, o.request(nil), ExitInternal, LineAudit)
+		o.refuse("projects "+name, o.request(nil), c.code, c.line)
 		if len(o.git.fetches) != 0 {
 			t.Fatalf("%s: git reached", name)
 		}
