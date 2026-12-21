@@ -198,7 +198,7 @@ func TestReadSnapshotContentBoundFileFailsClosed(t *testing.T) {
 		"no item for the name": `{"record":{"decision":"approve","bundle":[{"changeDigest":"sha256:` + strings.Repeat("cd", 32) + `","projects":[]}]}}`,
 		"empty bundle":         `{"record":{"decision":"approve","bundle":[]}}`,
 		"bad json":             `{`,
-		"two items for name":    `{"record":{"decision":"approve","bundle":[{"changeDigest":"sha256:` + own + `","projects":[]},{"changeDigest":"sha256:` + own + `","projects":[]}]}}`,
+		"two items for name":   `{"record":{"decision":"approve","bundle":[{"changeDigest":"sha256:` + own + `","projects":[]},{"changeDigest":"sha256:` + own + `","projects":[]}]}}`,
 	} {
 		if _, err := ReadSnapshot(DirTree{writeTree(t, map[string]string{name: body})}); err == nil {
 			t.Errorf("%s: no error", label)
