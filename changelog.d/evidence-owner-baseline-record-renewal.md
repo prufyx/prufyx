@@ -1,0 +1,3 @@
+### Changed
+
+- Evidence renewal: an automated statement may now renew a path-policy record (not a rule, a line attestation or a served-API list) whose only source is a repository with no rankable latest release, on a baseline the owner chose and signed. The owner entry must name the record, and the entry must already be merged. The cited file must be byte-identical at the chosen tag and at the pinned commit, the chosen tag must be at or ahead of the pinned commit, and one entry backs one renewal. The lease is capped at 90 days from the owner decision, and a record whose capped lease would be too short is not renewed. Human statements and every other kind of renewal on an owner baseline are unchanged. See cli/docs/evidence-reattestation.md.
