@@ -129,8 +129,11 @@ def freeze(src, head, base, run_id, extra_projects=()):
             raise ValueError("UNSUPPORTED_SCOPE: onboarding envelope is not added")
         oid, raw = blob(src, HEAD_REF, path)
         envelope = parse(raw)
-        if not isinstance(envelope, dict) or envelope.get("schema") != "prufyx.io/knowledge-onboarding-batch/v2":
-            raise ValueError("UNSUPPORTED_SCOPE: onboarding schema requires v2")
+        # v1 is the owner-signed envelope, v2 the bot-signed one; both carry the same project records. The signature is
+        # verified by the knowledge gate, this reader only freezes the scope, so any other schema still stops here.
+        if not isinstance(envelope, dict) or envelope.get("schema") not in (
+                "prufyx.io/knowledge-onboarding-batch/v1", "prufyx.io/knowledge-onboarding-batch/v2"):
+            raise ValueError("UNSUPPORTED_SCOPE: onboarding schema requires v1 or v2")
         declared = envelope["record"]["projects"]
         if not isinstance(declared, list) or not 1 <= len(declared) <= 15:
             raise ValueError("SCOPE_INVALID: project list empty or over limit")
