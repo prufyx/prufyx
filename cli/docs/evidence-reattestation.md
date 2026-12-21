@@ -327,14 +327,14 @@ The owner may choose its baseline in `cli/knowledge/repin-baselines.json`;
 pending citations with the chosen tag (`baseline: owner_choice`, only while the
 tag resolves to the recorded commit).
 
-A rule is renewed on an owner baseline only by a **human** statement, and only
+A rule is renewed on an owner baseline by a **human** statement, and only
 if `prepare --baselines FILE` finds the exact entry in the owner's file (same
 repository, tag, commit and entry digest) and the worklist's repository
 resolution carries the same verified choice. Otherwise the rule is listed with
-`OWNER_BASELINE_UNVERIFIED`. An automated statement never renews on it
-(`OWNER_BASELINE_NOT_AUTOMATABLE`). The statement's citation carries
-`baseline: "owner_choice"`, `comparedTag`, `comparedCommit` and
-`baselineEntryDigest`.
+`OWNER_BASELINE_UNVERIFIED`. An automated statement never renews a rule or a
+line attestation on it (`OWNER_BASELINE_NOT_AUTOMATABLE`). The statement's
+citation carries `baseline: "owner_choice"`, `comparedTag`, `comparedCommit`
+and `baselineEntryDigest`.
 
 `verify` re-derives it: V3 reruns `prepare` with the same file (`--baselines`),
 V9 requires the independent worklist (the CI job's own `evidence repin`, run
@@ -344,6 +344,52 @@ an owner baseline is rejected without `--baselines` and `--rerun-worklist`. The
 gate reads the file from the **base**, so the entry must be admitted and merged
 before a statement relies on it; adding the entry and the statement in one
 change fails V9/V12.
+
+#### An automated statement renews a path-policy record on an owner baseline
+
+One exception to "an automated statement never renews on it": an automated
+statement may renew a **path-policy record** (not a rule, a line attestation
+or a served-API list) whose citation is compared with an owner-chosen
+baseline. It exists for a record whose only source is a repository with no
+rankable latest release. Every one of these must hold, in `prepare` and again
+in `verify` and the gate; none of them is a flag that can be relaxed:
+
+- The owner's entry names the record: the entry carries the optional member
+  `automatedRecords` (sorted, unique record ids, at most 16). An entry without
+  it admits no automated use, and its canonical form and digest are what they
+  were before the member existed. The entry is admitted by an owner approval
+  like any other entry and merged before the statement.
+- The entry is the one for the repository the record's own source URL cites
+  (the statement's repository is bound to the prior pack, not only to "some
+  entry with that digest"), and its `decidedAt` is not after `attestedAt`.
+- The citation is `FILE_IDENTICAL`: the whole cited file at the chosen tag is
+  byte-equal to the file at the pinned commit. `SPAN_IDENTICAL`, `SPAN_MOVED`
+  and `NO_NEW_RELEASE` are not accepted on this route.
+- The chosen tag's commit is ahead of the pinned commit (or the same commit),
+  decided by sha with the compare API in `evidence repin`. A tag behind the
+  pin, diverged from it, or whose ancestry cannot be read leaves the citation
+  pending. A result on an owner choice is never resumed from a stored state.
+- The record is not mechanical, not withdrawn, and the statement is
+  automated (a human statement still cannot renew a record, V8).
+- One entry backs one renewal of a record: a later statement on the same
+  entry digest is refused (`OWNER_BASELINE_ENTRY_ALREADY_USED`, V5 in the
+  chain check). The next cycle needs a new, strictly later owner entry.
+- The lease is the earlier of the record's stagger slot and the entry's
+  `decidedAt` plus 90 days. If that is not after `attestedAt` the record is
+  listed with `OWNER_BASELINE_TOO_OLD`. A lease so capped can be shorter than
+  the usual 42-day minimum automated lease.
+- The two-cycle cap (`consecutiveBatchCycles`, at most 2) is unchanged.
+- The gate additionally requires `repin-baselines.json` to be byte-equal in
+  the base and the head whenever the statement has an owner-baseline row, so
+  an entry cannot be removed or swapped in the same change as the statement.
+  A source that cannot answer the compare request (the mirror is not known to
+  serve it) leaves the owner-choice citation pending, so the run fails closed;
+  the first such renewal is expected to need the public GitHub source.
+
+What it shows: at the time of the run the cited file is byte-identical to the
+file at the tag the owner chose, and that tag is a descendant of the pinned
+commit. It does not show that nothing newer changes the rule: the lease is
+capped for that reason, and a changed file expires the record.
 
 ### Reviewing the sample: `review-record new`
 
@@ -694,8 +740,11 @@ item next to the rules:
   review and no review of a record can be recorded yet (see below); V8
   refuses a human statement that renews a record. Automated mode renews a
   record only when every one of its citations is compared on its own
-  release line, so a record citing a repository without releases (such as a
-  documentation site) is not renewed at all and expires.
+  release line, or (a path-policy record only) on an owner-chosen baseline
+  whose entry names the record, see
+  [An automated statement renews a path-policy record on an owner baseline](#an-automated-statement-renews-a-path-policy-record-on-an-owner-baseline).
+  A record citing a repository without releases and without such an entry
+  (such as a documentation site) is not renewed at all and expires.
 - **Rules that apply.** E1–E7, `NOT_LATER_THAN_CURRENT`, `NOT_YET_DUE`, the
   stagger cap, the two-cycle cap and the statement chain apply to records
   exactly as to rules, and records count toward the pack size the stagger
@@ -803,9 +852,10 @@ the first violation it finds:
   reviewed (not mechanical), active rule with no `range`, and is listed
   with exactly one citation per evidence source, each pinned to the
   source's own revision and classified `NO_NEW_RELEASE`, `FILE_IDENTICAL`
-  or `SPAN_IDENTICAL` against the latest release, its release line or (a
-  human statement only) the owner-chosen baseline of its repository (an
-  automated statement: its own release line only); its
+  or `SPAN_IDENTICAL` against the latest release, its release line or the
+  owner-chosen baseline of its repository (an automated statement: its own
+  release line only, except a path-policy record on an owner baseline, which
+  must be `FILE_IDENTICAL` and named by the entry's `automatedRecords`); its
   `consecutiveBatchCycles` is between 1 and 2; a human statement has a
   wave, no per-rule `validUntil`, and a sample whenever it renews anything;
   an automated statement has no wave, no sample, and a `validUntil` on
@@ -837,7 +887,10 @@ the first violation it finds:
   from the base) with exactly that digest, tag and commit; the statement is
   rejected without the file, and without an independent worklist. A baseline
   digest on a citation that is not an owner-choice citation is rejected, and
-  V8 refuses an automated statement that uses one.
+  V8 refuses an automated statement that uses one, except for a path-policy
+  record named by the entry (`automatedRecords`), whose entry must be for the
+  repository its source URL cites and which no earlier statement of the chain
+  renewed on the same entry.
 
 `verify` also requires a valid signature under a pinned trust root whenever
 the statement renews at least one rule or records an individual review
