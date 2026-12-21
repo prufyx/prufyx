@@ -94,7 +94,7 @@ func ParseOnboardingRequest(raw []byte) (OnboardingRequest, error) {
 	}
 	e := r.Export
 	ok := r.Kind == kindOnboarding && r.PR >= 1 && r.PR <= maxPR && hash40RE.MatchString(r.Base) && hash40RE.MatchString(r.Head) &&
-		r.Branch != "" && r.Draft != "" && hash40RE.MatchString(e.ExportLineHash) && hash40RE.MatchString(e.PublicLineHash)
+		r.Draft != "" && hash40RE.MatchString(e.ExportLineHash) && hash40RE.MatchString(e.PublicLineHash)
 	for _, d := range []string{e.PlanDigest, e.ManifestDigest, e.DraftDigest, e.FactsDigest, e.BundleDigest} {
 		ok = ok && sha256RE.MatchString(d)
 	}
