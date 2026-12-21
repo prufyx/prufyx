@@ -82,8 +82,14 @@ func TestContentPauseFlagOnTheCommandLine(t *testing.T) {
 		}
 	}
 	for _, args := range [][]string{{"--content-pause", ""}, {"--content-pause=false"}} {
-		if c := onboardingCheck(t, args...); !c.OK {
-			t.Fatalf("%q: %+v", args, c)
+		// The command line has no counting upstream source, so the dry run still
+		// refuses the change; what must hold is that the pause is not the reason.
+		c := onboardingCheck(t, args...)
+		if strings.Contains(c.Detail, "pause variable") || strings.Contains(c.Detail, "paused") {
+			t.Fatalf("%q: refused by the pause: %+v", args, c)
+		}
+		if !c.OK && !strings.Contains(c.Detail, "no upstream source that counts its requests") {
+			t.Fatalf("%q: refused, but not by the dry run: %+v", args, c)
 		}
 	}
 }
