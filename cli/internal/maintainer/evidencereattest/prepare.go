@@ -1042,6 +1042,14 @@ func ownerEntryLeaseEnd(entry repinbaselines.Entry) (time.Time, bool) {
 	return decided.AddDate(0, 0, ownerLeaseDays), true
 }
 
+// ownerEntryBacksLease reports whether the entry's lease end is later than
+// attestedAt plus automatedMinLease: a capped renewal is never shorter than the
+// shortest lease an automated statement may grant.
+func ownerEntryBacksLease(entry repinbaselines.Entry, attestedAt time.Time) bool {
+	end, ok := ownerEntryLeaseEnd(entry)
+	return ok && end.After(attestedAt.Add(automatedMinLease))
+}
+
 // automatedOwnerReason is the automated-only part of an owner-baseline
 // citation's eligibility, applied after ownerBaselineVerified: the entry is
 // the one for the very repository the record's source URL cites, it names the
@@ -1065,7 +1073,7 @@ func automatedOwnerReason(recordID string, citation evidencerepin.ClassResult, s
 	if err != nil || decided.After(attestedAt) {
 		return reasonOwnerBaselineUnverified
 	}
-	if end, ok := ownerEntryLeaseEnd(entry); !ok || !end.After(attestedAt) {
+	if !ownerEntryBacksLease(entry, attestedAt) {
 		return reasonOwnerBaselineTooOld
 	}
 	return ""
@@ -1279,8 +1287,8 @@ func slotPreference(ruleID string, n int) int {
 // caps holds, for an item renewed on an owner baseline, the latest validUntil
 // its entry allows (decidedAt plus 90 days): the item's validUntil is the
 // earlier of the slot and its cap, and the stagger weeks are counted on that
-// value. An item whose cap is not later than its current validUntil is
-// notLater.
+// value. An item whose cap is not later than its current validUntil, or not
+// later than attestedAt plus automatedMinLease, is notLater.
 func scheduleAutomated(candidates []ruleCandidate, eligibleIDs []string, attestedAt time.Time, maxRules int, caps map[string]time.Time) (chosen map[string]time.Time, notLater, notDue, deferred []string, err error) {
 	slots := AutomatedSlots(attestedAt)
 	if len(slots) == 0 {
@@ -1303,6 +1311,11 @@ func scheduleAutomated(candidates []ruleCandidate, eligibleIDs []string, atteste
 		case !slots[len(slots)-1].After(current[id]):
 			notLater = append(notLater, id)
 		case hasCap(caps, id) && !caps[id].After(current[id]):
+			notLater = append(notLater, id)
+		case hasCap(caps, id) && !caps[id].After(attestedAt.Add(automatedMinLease)):
+			// A capped lease shorter than the shortest automated lease is
+			// never granted (automatedOwnerReason refuses such an entry
+			// first; this keeps the scheduler closed on its own).
 			notLater = append(notLater, id)
 		case current[id].Sub(attestedAt) > renewalWindow:
 			notDue = append(notDue, id)

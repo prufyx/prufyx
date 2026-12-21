@@ -373,11 +373,12 @@ in `verify` and the gate; none of them is a flag that can be relaxed:
   automated (a human statement still cannot renew a record, V8).
 - One entry backs one renewal of a record: a later statement on the same
   entry digest is refused (`OWNER_BASELINE_ENTRY_ALREADY_USED`, V5 in the
-  chain check). The next cycle needs a new, strictly later owner entry.
+  chain check, counted over automated statements only). The next cycle needs a new, strictly later owner entry.
 - The lease is the earlier of the record's stagger slot and the entry's
-  `decidedAt` plus 90 days. If that is not after `attestedAt` the record is
-  listed with `OWNER_BASELINE_TOO_OLD`. A lease so capped can be shorter than
-  the usual 42-day minimum automated lease.
+  `decidedAt` plus 90 days. If that end is not later than `attestedAt` plus
+  the 42-day minimum automated lease, the record is listed with
+  `OWNER_BASELINE_TOO_OLD` and is not renewed, so a capped lease is never
+  shorter than the minimum (`verify` refuses such an entry in V12).
 - The two-cycle cap (`consecutiveBatchCycles`, at most 2) is unchanged.
 - The gate additionally requires `repin-baselines.json` to be byte-equal in
   the base and the head whenever the statement has an owner-baseline row, so
@@ -385,6 +386,9 @@ in `verify` and the gate; none of them is a flag that can be relaxed:
   A source that cannot answer the compare request (the mirror is not known to
   serve it) leaves the owner-choice citation pending, so the run fails closed;
   the first such renewal is expected to need the public GitHub source.
+- V9 reads the owner baseline from the independent worklist's
+  `repos[].ownerBaseline`. A mirror-based run serves no compare request, so an
+  `owner_choice` citation through the mirror is not served and fails closed.
 
 What it shows: at the time of the run the cited file is byte-identical to the
 file at the tag the owner chose, and that tag is a descendant of the pinned
