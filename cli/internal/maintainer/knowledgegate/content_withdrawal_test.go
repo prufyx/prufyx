@@ -3,6 +3,7 @@
 package knowledgegate
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,13 +42,48 @@ func TestContentPauseVariableRefuses(t *testing.T) {
 
 // The command line carries the value: --content-pause takes the raw value of
 // the variable, the empty value included, and a run without the flag has not
-// read the variable.
+// read the variable. The runs go through mainWith on a content-bound change,
+// so the wiring of the flag into the gate options is what is pinned: a run
+// without the flag refuses by the missing statement, a paused value refuses by
+// the pause, and an empty value (the variable set to nothing) passes.
 func TestContentPauseFlagOnTheCommandLine(t *testing.T) {
 	t.Parallel()
-	for _, args := range [][]string{{"--content-pause", ""}, {"--content-pause=false"}, {"--content-pause", "true"}, {"--content-pause=garbage"}} {
-		code, report, stderr := verifyCLI(t, append([]string{"--base-is-tip"}, args...)...)
-		if report == "" {
-			t.Fatalf("%q: exit %d, no report: %s", args, code, stderr)
+	f, _, _ := newContentFixture(t)
+	seedBaseline(t, Options{Layout: DefaultLayout(), Base: f.base, Head: f.head})
+	keys := mustRead(t, filepath.Join(f.base.Root, filepath.FromSlash(DefaultLayout().ApprovalKeysPath)))
+	onboardingCheck := func(t *testing.T, extra ...string) Check {
+		t.Helper()
+		report := filepath.Join(t.TempDir(), "report.json")
+		args := append([]string{"verify", "--base", f.base.Root, "--head", f.head.Root, "--now", gateNow.Format("2006-01-02T15:04:05Z"),
+			"--approval-keys-digest", pinnedDigest(keys), "--report", report, "--source", "fixture:" + f.upstream,
+			"--author", obOwner, "--sender", obOwner, "--base-is-tip", "--base-sha", contentBaseSHA}, extra...)
+		var stdout, stderr strings.Builder
+		code := mainWith(args, func(string) string { return "" }, &stdout, &stderr, DefaultLayout())
+		raw, err := os.ReadFile(report)
+		if err != nil {
+			t.Fatalf("%q: exit %d, no report: %s", extra, code, stderr.String())
+		}
+		var r Report
+		if err := json.Unmarshal(raw, &r); err != nil {
+			t.Fatal(err)
+		}
+		c, ok := check(&r, CheckOnboarding)
+		if !ok {
+			t.Fatalf("%q: no onboarding check in the report", extra)
+		}
+		return c
+	}
+	if c := onboardingCheck(t); c.OK || !strings.Contains(c.Detail, "pause variable") {
+		t.Fatalf("no flag: %+v", c)
+	}
+	for _, args := range [][]string{{"--content-pause", "true"}, {"--content-pause=garbage"}} {
+		if c := onboardingCheck(t, args...); c.OK || !strings.Contains(c.Detail, "paused") || strings.Contains(c.Detail, "pause variable") {
+			t.Fatalf("%q: %+v", args, c)
+		}
+	}
+	for _, args := range [][]string{{"--content-pause", ""}, {"--content-pause=false"}} {
+		if c := onboardingCheck(t, args...); !c.OK {
+			t.Fatalf("%q: %+v", args, c)
 		}
 	}
 }
@@ -90,19 +126,17 @@ func TestContentRevokedDigestRefuses(t *testing.T) {
 	requirePass(t, f.gateContent(t, f.base, f.head))
 	writeFile(t, filepath.Join(f.base.Root, filepath.FromSlash(revokedPath(item.ChangeDigest))), []byte("revoked\n"))
 	writeFile(t, filepath.Join(f.head.Root, filepath.FromSlash(revokedPath(item.ChangeDigest))), []byte("revoked\n"))
-	requireContentFail(t, f.gateContent(t, f.base, f.head), "revoked")
+	requireContentFail(t, f.gateContent(t, f.base, f.head), "is revoked")
 	// The head drops the revocation: the base still holds it and still refuses.
 	if err := os.Remove(filepath.Join(f.head.Root, filepath.FromSlash(revokedPath(item.ChangeDigest)))); err != nil {
 		t.Fatal(err)
 	}
-	requireContentFail(t, f.gateContent(t, f.base, f.head), "revoked")
+	requireContentFail(t, f.gateContent(t, f.base, f.head), "is revoked")
 	// A change that carries the revocation of its own change digest is refused
 	// too: the two cannot both be meant.
 	f2, item2, _ := newContentFixture(t)
 	writeFile(t, filepath.Join(f2.head.Root, filepath.FromSlash(revokedPath(item2.ChangeDigest))), []byte("revoked\n"))
-	if r := f2.gateContent(t, f2.base, f2.head); r.Passed() {
-		t.Fatal("a change that adds the revocation of itself passed")
-	}
+	requireContentFail(t, f2.gateContent(t, f2.base, f2.head), "is revoked")
 }
 
 // Revocation files are append-only and need no signature (condition 26).
@@ -123,6 +157,8 @@ func TestContentRevocationFilesAppendOnly(t *testing.T) {
 	if c := onlyRecords(f.base, head); !c.OK {
 		t.Fatalf("a revocation file is refused: %+v", c)
 	}
+	// The route is usable: the whole gate passes on a revocation-only change.
+	requirePass(t, runGate(t, Options{Base: f.base, Head: head, Author: obOwner, Sender: obOwner}))
 	for label, p := range map[string]string{
 		"short name": DefaultLayout().Onboarding.Dir + "/" + ContentRevokedDir + "/abc.revoked",
 		"no suffix":  DefaultLayout().Onboarding.Dir + "/" + ContentRevokedDir + "/" + strings.Repeat("3", 64),
@@ -195,8 +231,8 @@ func TestHistoryBatchCountSkipsOnlyRevokedDir(t *testing.T) {
 			t.Errorf("%s: counted %d, want %d", label, got, c.want)
 		}
 	}
-	// A plain file named like the directory is read as a file by the reader, so
-	// it is no revocation directory.
+	// A revocation directory beside the batch files adds no batch file to the
+	// listing.
 	f, item, _ := newContentFixture(t)
 	dir := filepath.Join(f.base.Root, filepath.FromSlash(DefaultLayout().Onboarding.Dir))
 	files, err := onboardingDirFiles(f.base, DefaultLayout().Onboarding.Dir)
@@ -331,18 +367,35 @@ func TestContentOwnedPathMustBeThePlainSignedFile(t *testing.T) {
 	})
 }
 
+// requireOnboardingReason wants the onboarding check itself to fail with a
+// detail that names want (not only a failed gate).
+func requireOnboardingReason(t *testing.T, r *Report, want string) {
+	t.Helper()
+	c, ok := check(r, CheckOnboarding)
+	if !ok || c.OK || !strings.Contains(c.Detail, want) {
+		t.Fatalf("the onboarding check must fail with %q: %+v (found %v)", want, c, ok)
+	}
+}
+
 // M2: an approval-bot key and a key of an unknown tier refuse for a
 // content-bound file, as the onboarding-bot key does.
 func TestContentOtherTiersRefuse(t *testing.T) {
 	t.Parallel()
-	for _, tier := range []string{"approval-bot", "mystery-tier"} {
+	t.Run("approval-bot", func(t *testing.T) {
 		f := newOnboardingFixture(t)
 		other := newApprovalKey(t)
 		keys := tieredKeys(f.key, other, rfc(gateNow.Add(30*24*time.Hour)))
-		keys.Keys[1].Tier = tier
+		keys.Keys[1].Tier = ApprovalTierApprovalBot
 		keys.Keys[1].Identity = botLogin
-		if tier == "approval-bot" {
-			keys.Keys[1].Kinds = []string{BotKindRule}
+		keys.Keys[1].Kinds = []string{BotKindRule}
+		// Control: the edited key file parses, so the refusal below is the tier
+		// rule and not a broken file.
+		raw, err := json.Marshal(keys)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ParseApprovalKeysAt(raw, gateNow); err != nil {
+			t.Fatalf("the edited key file does not parse: %v", err)
 		}
 		pinKeys(t, keys, f.base, f.head)
 		item := f.contentItem(t, f.base, f.head, f.draft.Projects)
@@ -350,9 +403,35 @@ func TestContentOtherTiersRefuse(t *testing.T) {
 		for _, identity := range []string{obOwner, botLogin} {
 			rec.Identity = identity
 			f.writeContent(t, f.head, item.ChangeDigest, other.signContent(t, rec))
-			if r := f.gateContent(t, f.base, f.head); r.Passed() {
-				t.Fatalf("a content-bound file under a %s key as %s passed", tier, identity)
-			}
+			requireOnboardingReason(t, f.gateContent(t, f.base, f.head), "not an owner key")
 		}
-	}
+		// The owner key under a bot identity refuses by the identity rule.
+		rec.Identity = botLogin
+		f.writeContent(t, f.head, item.ChangeDigest, f.key.signContent(t, rec))
+		requireOnboardingReason(t, f.gateContent(t, f.base, f.head), "is a bot identity")
+	})
+	t.Run("unknown tier", func(t *testing.T) {
+		// The key file loader refuses an unknown tier, so the tier rule is
+		// called with an in-memory key set that holds one.
+		f := newOnboardingFixture(t)
+		other := newApprovalKey(t)
+		keys := tieredKeys(f.key, other, rfc(gateNow.Add(30*24*time.Hour)))
+		item := f.contentItem(t, f.base, f.head, f.draft.Projects)
+		rec := f.contentRecord(item)
+		env, err := decodeContent(other.signContent(t, rec))
+		if err != nil {
+			t.Fatal(err)
+		}
+		view := contentOnboardingView(env, 0)
+		// Control: the same key with no tier is an owner key and verifies.
+		keys.Keys[1].Tier = ""
+		if err := verifyContentSignature(view, keys, gateNow); err != nil {
+			t.Fatalf("control: an owner-tier key does not verify: %v", err)
+		}
+		keys.Keys[1].Tier = "mystery-tier"
+		err = verifyContentSignature(view, keys, gateNow)
+		if err == nil || !strings.Contains(err.Error(), "not an owner key") {
+			t.Fatalf("an unknown tier: %v", err)
+		}
+	})
 }
