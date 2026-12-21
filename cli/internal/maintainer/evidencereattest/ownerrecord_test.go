@@ -124,6 +124,16 @@ func orApply(t *testing.T, st Statement, choices []orChoice) Statement {
 			}
 		}
 	}
+	// A real statement lists, per repository, the tags its rows were compared
+	// with (upstreamReleasesSincePrior); a row on an owner baseline compares
+	// with the owner's tag, so the repository's list carries that tag.
+	for _, ch := range choices {
+		for i := range out.UpstreamReleasesSincePrior {
+			if strings.EqualFold(out.UpstreamReleasesSincePrior[i].Repo, ch.entry.Repository) {
+				out.UpstreamReleasesSincePrior[i].Tags = []string{ch.entry.Tag}
+			}
+		}
+	}
 	return out
 }
 
