@@ -4,8 +4,7 @@ package botsigner
 
 // Kind "onboarding" of the helper: request types, the closed refusal list and
 // the seams the supervisor (A2) plugs into. Frozen interface: orchestration
-// note "Frozen A/B interface". This file holds the types only; the checks are
-// not written yet.
+// note "Frozen A/B interface". The checks are in onboarding_impl.go.
 
 import "errors"
 
@@ -89,11 +88,6 @@ type OnboardingRequest struct {
 	Daily  []OnboardingDaily `json:"daily"`
 }
 
-// ParseOnboardingRequest reads the request strictly (shape only).
-func ParseOnboardingRequest(raw []byte) (OnboardingRequest, error) {
-	return OnboardingRequest{}, errors.New("not written")
-}
-
 // OnboardingConfig is root-owned configuration; none of it comes from the caller.
 type OnboardingConfig struct {
 	OnboardingKeyDir string
@@ -168,9 +162,4 @@ type OnboardingResult struct {
 	Out  []byte
 	Code int
 	Line string
-}
-
-// SignOnboarding handles one request of the kind.
-func (e Env) SignOnboarding(cfg OnboardingConfig, d OnboardingDeps, raw []byte) OnboardingResult {
-	return OnboardingResult{Code: ExitInternal, Line: LineInternal}
 }
