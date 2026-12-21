@@ -86,8 +86,8 @@ type ruleFields struct {
 	// automated statement may renew on an owner-chosen baseline.
 	pathPolicy bool
 	ID         string          `json:"id"`
-	Range    json.RawMessage `json:"range"`
-	Evidence struct {
+	Range      json.RawMessage `json:"range"`
+	Evidence   struct {
 		State      string                      `json:"state"`
 		Basis      string                      `json:"basis"`
 		Lease      string                      `json:"lease"`
