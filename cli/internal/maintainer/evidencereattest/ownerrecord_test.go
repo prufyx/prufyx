@@ -74,7 +74,9 @@ func orPolicyEntry(decided time.Time) repinbaselines.Entry {
 func orFile(t *testing.T, entries ...repinbaselines.Entry) []byte {
 	t.Helper()
 	sorted := append([]repinbaselines.Entry(nil), entries...)
-	sort.Slice(sorted, func(i, j int) bool { return repinbaselines.Key(sorted[i].Repository) < repinbaselines.Key(sorted[j].Repository) })
+	sort.Slice(sorted, func(i, j int) bool {
+		return repinbaselines.Key(sorted[i].Repository) < repinbaselines.Key(sorted[j].Repository)
+	})
 	raw, err := repinbaselines.File{Schema: repinbaselines.Schema, Entries: sorted}.Marshal()
 	if err != nil {
 		t.Fatal(err)
@@ -190,7 +192,9 @@ func newORCase(t *testing.T, prior []byte) *orCase {
 	return &orCase{t: t, f: newRoleFixture(t), prior: prior, at: baseNow}
 }
 
-func policyChoice(e repinbaselines.Entry) orChoice { return orChoice{entry: e, ruleID: reviewedPolicyID} }
+func policyChoice(e repinbaselines.Entry) orChoice {
+	return orChoice{entry: e, ruleID: reviewedPolicyID}
+}
 
 // worklist is a fresh worklist over the pack in which every citation is on
 // its release line except the chosen ones, which compare with the owner
