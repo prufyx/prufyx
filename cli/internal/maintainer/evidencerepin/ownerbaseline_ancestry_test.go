@@ -11,7 +11,7 @@ import (
 
 // An owner-chosen baseline is a valid comparison for a renewal only if the
 // chosen tag commit is AHEAD of the commit the citation is pinned at,
-// decided by sha (design A2, B3): a tag older than the pin gives a
+// decided by sha: a tag older than the pin gives a
 // FILE_IDENTICAL that proves nothing, and a diverged commit proves nothing
 // either. The tests assume the ancestry is read from the GitHub compare
 // endpoint, /repos/<owner>/<repo>/compare/<pinned>...<tag commit>, whose
@@ -56,7 +56,7 @@ func ownerRun(t *testing.T, f *lineFixture, st *State, entry repinbaselines.Entr
 	return f.runWith(t, BaselineModeReleaseLine, st, BuildOptions{Baselines: baselineFile(entry)}, c)
 }
 
-// B3, control: the tag commit is ahead of the pin by sha, and repin asked
+// Control: the tag commit is ahead of the pin by sha, and repin asked
 // the compare endpoint for it.
 func TestOwnerBaselineTagAheadOfThePinIsComparedBySha(t *testing.T) {
 	f, _ := ambiguousFixture()
@@ -71,7 +71,7 @@ func TestOwnerBaselineTagAheadOfThePinIsComparedBySha(t *testing.T) {
 	}
 }
 
-// B3: a tag commit BEHIND the pin, or DIVERGED from it, is not a baseline
+// A tag commit BEHIND the pin, or DIVERGED from it, is not a baseline
 // for a FILE_IDENTICAL claim.
 func TestOwnerBaselineTagBehindOrDivergedFromThePinIsRefused(t *testing.T) {
 	// Both pins sit on line 1.2, which two tag prefixes make ambiguous, so
@@ -95,7 +95,7 @@ func TestOwnerBaselineTagBehindOrDivergedFromThePinIsRefused(t *testing.T) {
 	}
 }
 
-// B3, fail closed: when the compare endpoint cannot say (not found, server
+// Fail closed: when the compare endpoint cannot say (not found, server
 // error, an unknown status), the owner baseline is not used.
 func TestOwnerBaselineWithAnUnreadableAncestryIsRefused(t *testing.T) {
 	cases := map[string]func(f *lineFixture, from, to string){
@@ -115,7 +115,7 @@ func TestOwnerBaselineWithAnUnreadableAncestryIsRefused(t *testing.T) {
 	}
 }
 
-// B3: an annotated tag is dereferenced to its commit; the entry records the
+// An annotated tag is dereferenced to its commit; the entry records the
 // commit, and the ancestry is read for that commit, not for the tag object.
 func TestOwnerBaselineAnnotatedTagIsComparedAtItsCommit(t *testing.T) {
 	f, _ := ambiguousFixture()
@@ -154,7 +154,7 @@ func TestOwnerBaselineAnnotatedTagIsComparedAtItsCommit(t *testing.T) {
 	}
 }
 
-// A2: a stored owner-choice result is never resumed: a later run that finds
+// A stored owner-choice result is never resumed: a later run that finds
 // the tag no longer ahead of the pin does not report the earlier result.
 func TestOwnerBaselineResultIsNeverResumedFromState(t *testing.T) {
 	f, _ := ambiguousFixture()

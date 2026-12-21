@@ -19,7 +19,7 @@ import (
 )
 
 // Desired behavior of the gate for an AUTOMATED statement that renews a
-// path-policy record on an owner baseline (design A2). The gate inherits
+// path-policy record on an owner baseline. The gate inherits
 // evidencereattest.Verify (reattest.go) and reads the owner baseline file from
 // the BASE only, so the changes below are the ones a statement may travel
 // with.
@@ -174,7 +174,7 @@ func TestGateAdmitsAnAutomatedPathPolicyRenewalOnAnOwnerBaseline(t *testing.T) {
 	}
 }
 
-// B1: a change that removes the owner baseline file, or the entry the
+// A change that removes the owner baseline file, or the entry the
 // statement renews on, and appends the statement is refused: the file must be
 // byte-equal in the base and the head whenever the statement has an
 // owner-baseline row (removal itself needs no approval).
@@ -197,16 +197,14 @@ func TestGateRefusesAnOwnerBaselineRenewalWhenTheEntryIsRemovedInTheSameChange(t
 		f := newOwnerRecordGate(t, ownerGateRepo)
 		mutate(t, f)
 		r := runGate(t, f.opts())
-		if r.Passed() {
-			t.Fatalf("%s: the gate passed a renewal whose owner entry the head no longer holds", name)
-		}
+		requireFail(t, r, "byte-equal")
 		if c := change(t, r, reviewedPolicyID); c.OK {
 			t.Fatalf("%s: the policy renewal was admitted: %+v", name, c)
 		}
 	}
 }
 
-// B1/V12: an entry that exists only in the head (added with the statement)
+// An entry that exists only in the head (added with the statement)
 // does not back the renewal; the base is the only trusted source.
 func TestGateRefusesAnOwnerBaselineRenewalOnAnEntryAddedInTheSameChange(t *testing.T) {
 	t.Parallel()
@@ -222,7 +220,7 @@ func TestGateRefusesAnOwnerBaselineRenewalOnAnEntryAddedInTheSameChange(t *testi
 	}
 }
 
-// B2: the base holds the entry of another repository only; the statement's
+// The base holds the entry of another repository only; the statement's
 // owner baseline of kubernetes/website has no entry of its own there.
 func TestGateRefusesAnOwnerBaselineRenewalOnTheEntryOfAnotherRepository(t *testing.T) {
 	t.Parallel()
