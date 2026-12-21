@@ -64,7 +64,7 @@ func TestOwnerBaselineRecordChecksBindOnlyAnAutomatedStatement(t *testing.T) {
 // record on the owner baseline entry digest, as role.
 func ownerChainStatement(role string, at time.Time, previous *string, cycles int, digest string) Statement {
 	row := RuleAttestation{
-		RuleID: reviewedPolicyID, ConsecutiveBatchCycles: cycles, LastIndividualReviewAt: "2026-01-01T00:00:00Z",
+		RuleID: reviewedPolicyID, ConsecutiveBatchCycles: cycles,
 		Citations: []CitationAttestation{{SourceID: "skew-policy", Baseline: evidencerepin.BaselineOwnerChoice, BaselineEntryDigest: digest}},
 	}
 	if role == RoleAutomation {
