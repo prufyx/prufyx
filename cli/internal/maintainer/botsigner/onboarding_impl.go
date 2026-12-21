@@ -166,7 +166,7 @@ func (e Env) readAudit(path string, now time.Time) ([]auditEntry, error) {
 		ent.at = t
 		if ent.kind == kindOnboarding {
 			if json.Unmarshal(m["result"], &ent.result) != nil || json.Unmarshal(m["batchId"], &ent.batch) != nil ||
-				json.Unmarshal(m["projects"], &ent.projects) != nil || ent.projects < 0 || ent.projects > maxProjects || ent.batch == "" {
+				json.Unmarshal(m["projects"], &ent.projects) != nil || ent.projects < 0 || ent.batch == "" {
 				return nil, errBadReq
 			}
 		}
@@ -289,7 +289,12 @@ func (e Env) SignOnboarding(cfg OnboardingConfig, d OnboardingDeps, raw []byte) 
 		}
 		if a.result == "signed" && a.at.After(now.Add(-auditWindow)) {
 			batches++
-			projects += a.projects
+			// Saturate: two huge values in the log must not wrap the sum.
+			if a.projects > maxProjectsWeek+1-projects {
+				projects = maxProjectsWeek + 1
+			} else {
+				projects += a.projects
+			}
 		}
 	}
 	if batches+1 > maxBatchesWeek || projects+len(df.Projects) > maxProjectsWeek {
