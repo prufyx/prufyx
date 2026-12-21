@@ -50,7 +50,9 @@ func TestCheckPinnedKeyEachCheckFiresAlone(t *testing.T) {
 		}, cfg, kid, true, false},
 		{"entry carries kinds (parser refuses)", func(k *knowledgegate.ApprovalKeys) { k.Keys[0].Kinds = []string{"onboarding"} }, cfg, kid, false, false},
 		{"same key id, different public key (parser refuses)", func(k *knowledgegate.ApprovalKeys) { k.Keys[0].PublicKey = otherBotKey(far).PublicKey }, cfg, kid, false, false},
-		{"bot key valid over 90 days (parser refuses)", func(k *knowledgegate.ApprovalKeys) { k.Keys[0].NotAfter = testNow.Add(91 * 24 * time.Hour).Format(tsLayout) }, cfg, kid, false, false},
+		{"bot key valid over 90 days (parser refuses)", func(k *knowledgegate.ApprovalKeys) {
+			k.Keys[0].NotAfter = testNow.Add(91 * 24 * time.Hour).Format(tsLayout)
+		}, cfg, kid, false, false},
 	}
 	for _, c := range cases {
 		file := onbKeysFile(c.edit)
