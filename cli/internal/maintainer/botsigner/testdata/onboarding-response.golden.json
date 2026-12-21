@@ -1,0 +1,221 @@
+{
+  "schema": "prufyx.io/knowledge-onboarding-batch/v2",
+  "record": {
+    "admissionBinding": {
+      "profile": {
+        "schema": "prufyx.io/published-gate-admission-profile/v1",
+        "repository": "prufyx/prufyx",
+        "baseCommit": "1111111111111111111111111111111111111111",
+        "baseTree": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "keysDigest": "sha256:9acae78a2af020fc6be1e1c2babf9275a344a7ac1d8ce06aede71cc7ab32c7f5",
+        "identity": "prufyx-onboarder",
+        "keyId": "sha256:1fa804141a7cb6027ae92de632a8f40c42dc42f50a0a8395f80e6b5cb0243fb7",
+        "keyNotAfter": "2027-01-19T10:00:00Z",
+        "tier": "onboarding-bot",
+        "kind": "new",
+        "maxProjects": 15,
+        "maxBatchesWindow": 14,
+        "maxProjectsWindow": 210,
+        "windowSeconds": 604800,
+        "maxValiditySeconds": 259200,
+        "keyMarginSeconds": 345600,
+        "automationLogin": "",
+        "maxLoosening": 0,
+        "maxWithdrawPercent": 0,
+        "maxWithdrawProject": 0,
+        "maxDailyLoosening": 0,
+        "restBudget": 0,
+        "pauseRequiredFalse": true
+      },
+      "export": {
+        "planDigest": "sha256:64879f7d6b960a01909762d911a32d4582c20010c5641ee90278b644a9e3b525",
+        "manifestDigest": "sha256:05b3abf2579a5eb66403cd78be557fd860633a1fe2103c7642030defe32c657f",
+        "draftDigest": "sha256:9065f073e3ca85ba1a5fb7ceda196e307a14c2f10dd0bdba932eeff3472867c8",
+        "factsDigest": "sha256:0694aacb66d62e742a92e8d5f1e82bd9d2a8ca1be88744201fbe63d0f5007502",
+        "bundleDigest": "sha256:1e6ed65d77d6364eeaed5a745ba5c4985ae2b700dd85d7cf7f027bdf294a33fc",
+        "exportLineHash": "5555555555555555555555555555555555555555",
+        "publicLineHash": "6666666666666666666666666666666666666666"
+      },
+      "unsignedCommit": "2222222222222222222222222222222222222222",
+      "unsignedTree": "cccccccccccccccccccccccccccccccccccccccc",
+      "changes": [
+        {
+          "path": "cli/knowledge/proj-01/a.json",
+          "status": "A",
+          "base": {
+            "mode": "",
+            "blob": "",
+            "digest": ""
+          },
+          "head": {
+            "mode": "100644",
+            "blob": "dddddddddddddddddddddddddddddddddddddddd",
+            "digest": "sha256:ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
+          }
+        }
+      ],
+      "observedAt": "2026-12-20T10:00:00Z",
+      "dailyCommits": [],
+      "dailyCount": 0,
+      "historyDigest": "sha256:259aa8ef98a8b91de574cd904138ef643240c23080cf24da4793a6f10a43fa9d"
+    },
+    "base": {
+      "packRevision": "pack.1",
+      "registryDigest": "sha256:454349e422f05297191ead13e21d3db520e5abef52055e4964b82fb213f593a1",
+      "tableDigest": "sha256:e3b98a4da31a127d4bde6e43033f66ba274cab0eb7eb1c70ec41402bf6273dd8",
+      "targetsDigest": "sha256:cd0aa9856147b6c5b4ff2b7dfee5da20aa38253099ef1b4a64aced233c9afe29"
+    },
+    "batchId": "ob-20261220-2",
+    "candidateId": "pr-1035",
+    "changeSetDigest": "sha256:d0b4ba2311b3e84977dc4bb320fe72cd85426f5cf14b487a4c5352ae3ad8cb37",
+    "decidedAt": "2026-12-20T10:00:00Z",
+    "decision": "approve",
+    "head": {
+      "packRevision": "pack.1",
+      "registryDigest": "sha256:454349e422f05297191ead13e21d3db520e5abef52055e4964b82fb213f593a1",
+      "tableDigest": "sha256:e3b98a4da31a127d4bde6e43033f66ba274cab0eb7eb1c70ec41402bf6273dd8",
+      "targetsDigest": "sha256:cd0aa9856147b6c5b4ff2b7dfee5da20aa38253099ef1b4a64aced233c9afe29"
+    },
+    "identity": "prufyx-onboarder",
+    "nonce": "abababababababababababababababab",
+    "notAfter": "2026-12-23T10:00:00Z",
+    "projects": [
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:486c7037f1c8c065e7410dc3ce36021fe1b7e4df84f11ca6a1ea1037419147d1",
+            "path": "cli/knowledge/proj-01/a.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.proj01.custom_resource_versions_set"
+        ],
+        "groups": [
+          "example.com"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 0,
+            "ledger": "sha256:521c98aa6fdc81cb5c6d6710d9467c3128823ee7773259c920e1d7f624f4e39c",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "fromTag": "v1.0.0",
+            "toCommit": "ffffffffffffffffffffffffffffffffffffffff",
+            "toTag": "v1.1.0"
+          },
+          "scan": []
+        },
+        "slug": "proj-01"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:a1531b1bd74f8f2fa872868a0b1e6654bcc5036132648f13cc33c0379356620f",
+            "path": "cli/knowledge/proj-02/a.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.proj02.custom_resource_versions_set"
+        ],
+        "groups": [
+          "example.com"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 0,
+            "ledger": "sha256:d758140e57bb3a1420c4c11e0640d6f5ee89564bb5ba7424d7750dd60fa556fd",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "fromTag": "v1.0.0",
+            "toCommit": "ffffffffffffffffffffffffffffffffffffffff",
+            "toTag": "v1.1.0"
+          },
+          "scan": []
+        },
+        "slug": "proj-02"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:2a4a6b2c7bfee2326416d736e85481a3d696f7000f277a9ed1eb52dd9abf7390",
+            "path": "cli/knowledge/proj-03/a.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.proj03.custom_resource_versions_set"
+        ],
+        "groups": [
+          "example.com"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 0,
+            "ledger": "sha256:af1ffc95ed90b9b711c2c412d26893e904e44a7e5d9665b5564fa4b610d862b3",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "fromTag": "v1.0.0",
+            "toCommit": "ffffffffffffffffffffffffffffffffffffffff",
+            "toTag": "v1.1.0"
+          },
+          "scan": []
+        },
+        "slug": "proj-03"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:0c323b5c4cb5622fa226ee700476181139b8521275792ebba558b05ed0215847",
+            "path": "cli/knowledge/proj-04/a.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.proj04.custom_resource_versions_set"
+        ],
+        "groups": [
+          "example.com"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 0,
+            "ledger": "sha256:1603a674e64cc22556dd16766f182f5b83222af3c7e55db6dc4598f2eb431a08",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "fromTag": "v1.0.0",
+            "toCommit": "ffffffffffffffffffffffffffffffffffffffff",
+            "toTag": "v1.1.0"
+          },
+          "scan": []
+        },
+        "slug": "proj-04"
+      }
+    ],
+    "sample": [
+      0,
+      1,
+      2
+    ],
+    "summaryDigest": "sha256:761b7ad8ad439b2855fcbb611331c646ef0870b0631247bba3f3025cb6df5a53"
+  },
+  "keyId": "sha256:1fa804141a7cb6027ae92de632a8f40c42dc42f50a0a8395f80e6b5cb0243fb7",
+  "signature": "O6c9idMGzPn+KQO8AQ4OEoyCr2a7WC+OO7aRmC+A80C1nICr8EkpWBFtmd0wJtAmlvgBpOX/Kmkq6x7KgVCwBA=="
+}
