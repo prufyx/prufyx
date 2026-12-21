@@ -166,7 +166,7 @@ func (e Env) readAudit(path string, now time.Time) ([]auditEntry, error) {
 		ent.at = t
 		if ent.kind == kindOnboarding {
 			if json.Unmarshal(m["result"], &ent.result) != nil || json.Unmarshal(m["batchId"], &ent.batch) != nil ||
-				json.Unmarshal(m["projects"], &ent.projects) != nil || ent.projects < 0 || ent.batch == "" {
+				json.Unmarshal(m["projects"], &ent.projects) != nil || ent.projects < 0 || ent.projects > maxProjects || ent.batch == "" {
 				return nil, errBadReq
 			}
 		}
@@ -309,6 +309,12 @@ func (e Env) SignOnboarding(cfg OnboardingConfig, d OnboardingDeps, raw []byte) 
 		return policy(LineKey)
 	}
 
+	// The pause list is read before the network is touched and again just
+	// before the supervisor.
+	if p, err := e.paused(cfg.PauseKindsFile, kindOnboarding); p || err != nil {
+		return policy(LinePaused)
+	}
+
 	f, err := d.Git.Fetch(req.Branch)
 	if err != nil {
 		return fail(ExitInternal, LineFetch)
@@ -339,6 +345,13 @@ func (e Env) SignOnboarding(cfg OnboardingConfig, d OnboardingDeps, raw []byte) 
 		return policy(LineBuild)
 	}
 
+	// The audit log is opened and checked before the supervisor runs, so an
+	// open failure cannot happen after a signature exists.
+	audit, err := e.openAudit(cfg.AuditLog)
+	if err != nil {
+		return fail(ExitInternal, LineAudit)
+	}
+	defer audit.Close()
 	if p, err := e.paused(cfg.PauseKindsFile, kindOnboarding); p || err != nil {
 		return policy(LinePaused)
 	}
@@ -372,11 +385,8 @@ func (e Env) SignOnboarding(cfg OnboardingConfig, d OnboardingDeps, raw []byte) 
 		return fail(ExitInternal, LineAudit)
 	}
 	line = append(line, '\n')
-	audit, err := e.openAudit(cfg.AuditLog)
-	if err != nil {
-		return fail(ExitInternal, LineAudit)
-	}
-	defer audit.Close()
+	// A short write leaves a line without its final newline; every later run
+	// then fails closed with the audit line until the owner repairs the log.
 	write := e.WriteAudit
 	if write == nil {
 		write = func(w io.Writer, b []byte) (int, error) { return w.Write(b) }

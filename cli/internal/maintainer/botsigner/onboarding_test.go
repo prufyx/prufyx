@@ -95,10 +95,14 @@ type fakeGit struct {
 	eqErr     error
 	blobCalls [][]string
 	blobRevs  [][2]string
+	onFetch   func()
 }
 
 func (g *fakeGit) Fetch(branch string) (Fetched, error) {
 	g.fetches = append(g.fetches, branch)
+	if g.onFetch != nil {
+		g.onFetch()
+	}
 	return g.f, g.fetchErr
 }
 
