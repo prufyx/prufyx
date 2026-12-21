@@ -189,12 +189,20 @@ func readContentFile(name, digest string, raw []byte) (string, string, []batchPr
 	if err := json.Unmarshal(raw, &c); err != nil {
 		return "", "", nil, fmt.Errorf("%s: %w", name, err)
 	}
-	for _, ch := range c.Record.Bundle {
-		if ch.ChangeDigest == "sha256:"+digest {
-			return "cb-" + digest[:12], c.Record.Decision, ch.Projects, nil
+	found := -1
+	for i, ch := range c.Record.Bundle {
+		if ch.ChangeDigest != "sha256:"+digest {
+			continue
 		}
+		if found >= 0 {
+			return "", "", nil, fmt.Errorf("%s: two changes in the bundle for the file name", name)
+		}
+		found = i
 	}
-	return "", "", nil, fmt.Errorf("%s: no change in the bundle for the file name", name)
+	if found < 0 {
+		return "", "", nil, fmt.Errorf("%s: no change in the bundle for the file name", name)
+	}
+	return "cb-" + digest[:12], c.Record.Decision, c.Record.Bundle[found].Projects, nil
 }
 
 // ReadSnapshot reads one tree. A data file the tree does not have (an older

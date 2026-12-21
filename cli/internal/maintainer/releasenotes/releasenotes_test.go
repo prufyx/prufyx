@@ -198,10 +198,34 @@ func TestReadSnapshotContentBoundFileFailsClosed(t *testing.T) {
 		"no item for the name": `{"record":{"decision":"approve","bundle":[{"changeDigest":"sha256:` + strings.Repeat("cd", 32) + `","projects":[]}]}}`,
 		"empty bundle":         `{"record":{"decision":"approve","bundle":[]}}`,
 		"bad json":             `{`,
+		"two items for the name": `{"record":{"decision":"approve","bundle":[{"changeDigest":"sha256:` + own + `","projects":[]},{"changeDigest":"sha256:` + own + `","projects":[]}]}}`,
 	} {
 		if _, err := ReadSnapshot(DirTree{writeTree(t, map[string]string{name: body})}); err == nil {
 			t.Errorf("%s: no error", label)
 		}
+	}
+	// A name that is not exactly cb-<64 lower-case hex>.json keeps the strict
+	// batchId rule, so a near-miss never reads as a content-bound file.
+	good := `{"record":{"decision":"approve","bundle":[{"changeDigest":"sha256:` + own + `","projects":[]}]}}`
+	for label, n := range map[string]string{
+		"upper-case hex": onboardingDir + "/cb-" + strings.ToUpper(own) + ".json",
+		"short digest":   onboardingDir + "/cb-" + own[:62] + ".json",
+	} {
+		if _, err := ReadSnapshot(DirTree{writeTree(t, map[string]string{n: good})}); err == nil {
+			t.Errorf("%s: no error", label)
+		}
+	}
+	// A content-bound file beside a legacy batch file reads both.
+	both := map[string]string{
+		name:                       good,
+		onboardingDir + "/ob-9.json": `{"record":{"batchId":"ob-9","decision":"approve","projects":[]}}`,
+	}
+	s, err := ReadSnapshot(DirTree{writeTree(t, both)})
+	if err != nil {
+		t.Fatalf("both kinds: %v", err)
+	}
+	if _, ok := s.Decisions["cb-"+own[:12]]; !ok || s.Decisions["ob-9"] != "approve" {
+		t.Errorf("decisions = %v", s.Decisions)
 	}
 }
 
