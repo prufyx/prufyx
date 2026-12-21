@@ -43,6 +43,8 @@ const (
 	// MaxEntries bounds the number of entries.
 	MaxEntries = 512
 	maxReason  = 500
+	// MaxAutomatedRecords bounds the record ids one entry may name.
+	MaxAutomatedRecords = 16
 )
 
 // Entry is one repository's baseline choice. Field order is the order of
@@ -51,6 +53,11 @@ type Entry struct {
 	// Approval is the candidate id of the owner approval that admitted the
 	// entry (for example "pr-15").
 	Approval string `json:"approval"`
+	// AutomatedRecords names the path-policy record ids an automated
+	// reattestation statement may renew on this entry's tag. Optional: an
+	// entry without it admits no automated use, and keeps the canonical form
+	// and digest it had before the field existed.
+	AutomatedRecords []string `json:"automatedRecords,omitempty"`
 	// Commit is the exact commit SHA the tag must resolve to.
 	Commit    string `json:"commit"`
 	DecidedAt string `json:"decidedAt"`
@@ -73,6 +80,7 @@ var (
 	commitRE   = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	timeRE     = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$`)
 	approvalRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
+	recordIDRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
 )
 
 // SplitRepository splits owner/repo and checks both parts.
@@ -133,16 +141,42 @@ func (e Entry) Validate() error {
 			return fmt.Errorf("%s: reason holds a control character", clip(e.Repository))
 		}
 	}
+	if len(e.AutomatedRecords) > MaxAutomatedRecords {
+		return fmt.Errorf("%s: too many automated records", clip(e.Repository))
+	}
+	for i, id := range e.AutomatedRecords {
+		if !recordIDRE.MatchString(id) {
+			return fmt.Errorf("%s: automated record id %q is out of range", clip(e.Repository), clip(id))
+		}
+		if i > 0 && e.AutomatedRecords[i-1] >= id {
+			return fmt.Errorf("%s: automated record ids are not sorted and unique", clip(e.Repository))
+		}
+	}
 	return nil
+}
+
+// AdmitsAutomatedRecord reports whether the entry names the record id for
+// automated use.
+func (e Entry) AdmitsAutomatedRecord(id string) bool {
+	for _, r := range e.AutomatedRecords {
+		if r == id {
+			return true
+		}
+	}
+	return false
 }
 
 // Canonical is the entry's canonical JSON: keys sorted, two-space indent,
 // one final newline. This is what an owner approval binds.
 func (e Entry) Canonical() []byte {
-	raw, err := json.MarshalIndent(map[string]string{
+	m := map[string]any{
 		"approval": e.Approval, "commit": e.Commit, "decidedAt": e.DecidedAt,
 		"reason": e.Reason, "repository": e.Repository, "tag": e.Tag,
-	}, "", "  ")
+	}
+	if len(e.AutomatedRecords) > 0 {
+		m["automatedRecords"] = e.AutomatedRecords
+	}
+	raw, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return nil
 	}
