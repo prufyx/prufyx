@@ -290,11 +290,9 @@ func (s *chainState) apply(statement Statement) error {
 		}
 	}
 
-	role, err := statementRole(statement)
-	if err != nil {
-		return fmt.Errorf("%w: V5: statement role", ErrRejected)
-	}
-	automated := role == RoleAutomation
+	// Only a v2 statement signed as automation counts (the role itself is
+	// checked by V8 and the signature checks, not here).
+	automated := statement.Schema == StatementSchema && statement.SignerRole == RoleAutomation
 	for _, ra := range statement.Rules {
 		_, reviewedNow := reviewed[ra.RuleID]
 		if ra.ConsecutiveBatchCycles < 1 {
