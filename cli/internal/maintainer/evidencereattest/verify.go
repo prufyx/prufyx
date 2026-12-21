@@ -916,11 +916,11 @@ func checkSignerWorklistAgrees(statement Statement, packPath string, signerRaw, 
 // commit. Without the file, or (when the statement renews on an owner
 // baseline) without an independent worklist, the statement is rejected.
 //
-// The entry is also bound to the repository the prior pack's own source URL
-// of that citation cites (an entry of another repository whose digest, tag
-// and commit the statement names does not back it), and, for a record, must
-// name the record for automated use and still have a lease end after the
-// statement's attestedAt. The base-side file is the only file consulted.
+// For a record the entry is also bound to the repository the prior pack's own
+// source URL of that citation cites (an entry of another repository whose
+// digest, tag and commit the statement names does not back it), must name the
+// record for automated use and still have a lease end after the statement's
+// attestedAt. The base-side file is the only file consulted.
 func checkOwnerBaselines(statement Statement, baselinesRaw []byte, haveIndependent bool, prior map[string]ruleCandidate) error {
 	type usedRow struct {
 		c      CitationAttestation
@@ -976,11 +976,11 @@ func checkOwnerBaselines(statement Statement, baselinesRaw []byte, haveIndepende
 				source, hasSource = s, true
 			}
 		}
-		owner, repo, _, _, parsed := evidencerepin.ParseCitationURL(source.URL)
-		if !hasSource || !parsed || repinbaselines.Key(entry.Repository) != repinbaselines.Key(owner+"/"+repo) {
-			return fmt.Errorf("%w: V12: citation %s names an owner baseline entry of another repository than its source's", ErrRejected, c.SourceID)
-		}
 		if candidate.Fields.record {
+			owner, repo, _, _, parsed := evidencerepin.ParseCitationURL(source.URL)
+			if !hasSource || !parsed || repinbaselines.Key(entry.Repository) != repinbaselines.Key(owner+"/"+repo) {
+				return fmt.Errorf("%w: V12: citation %s names an owner baseline entry of another repository than its source's", ErrRejected, c.SourceID)
+			}
 			if !candidate.Fields.pathPolicy || !entry.AdmitsAutomatedRecord(u.ruleID) {
 				return fmt.Errorf("%w: V12: the owner baseline entry for %s does not name record %s for automated use", ErrRejected, entry.Repository, u.ruleID)
 			}
