@@ -767,6 +767,7 @@ func TestOnboardingLocalCounter(t *testing.T) {
 	o.seedAudit(fill(13, recent, 1)...)
 	o.mustSign("14th batch", o.request(nil))
 	o.git.f.HeadBatchFiles = []string{"ob-20261219-1.json"}
+	o.sup.calls = 0
 	o.refuse("15th batch with the next id", o.request(func(r *OnboardingRequest) {
 		r.Branch = "factory/onboarding/ob-20261220-3"
 		d := onbDraftFile(4)
