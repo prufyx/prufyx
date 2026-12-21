@@ -303,7 +303,7 @@ type pubEntry struct {
 // the private key and its public entry, after checking that the entry is the
 // key's own, unexpired, of tier approval-bot, and that its kinds are within
 // allowed and include kind.
-func (e Env) loadKey(dir string, allowed []string, kind string) (ed25519.PrivateKey, pubEntry, error) {
+func (e Env) loadKey(dir string, allowed []string, kind, tier string) (ed25519.PrivateKey, pubEntry, error) {
 	var none pubEntry
 	if err := e.checkAncestors(dir, "key directory"); err != nil {
 		return nil, none, err
@@ -353,7 +353,7 @@ func (e Env) loadKey(dir string, allowed []string, kind string) (ed25519.Private
 	pub := key.Public().(ed25519.PublicKey)
 	notAfter, terr := time.Parse(time.RFC3339, pe.NotAfter)
 	switch {
-	case pe.Tier != tierBot:
+	case pe.Tier != tier:
 		return fail("public entry: not an approval-bot entry")
 	case pe.KeyID != knowledgegate.ApprovalKeyID(pub) || pe.PublicKey != hex.EncodeToString(pub):
 		return fail("public entry: does not belong to the key")
@@ -468,7 +468,7 @@ func (e Env) Sign(cfg Config, raw []byte) ([]byte, error) {
 	}
 	defer audit.Close()
 
-	key, pe, err := e.loadKey(dir, allowed, req.Kind)
+	key, pe, err := e.loadKey(dir, allowed, req.Kind, tierBot)
 	if err != nil {
 		return nil, err
 	}
