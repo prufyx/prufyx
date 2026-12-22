@@ -24,6 +24,43 @@ evidence does not decide the question, the answer is `UNKNOWN`, not a guess.
 > embedded knowledge. Results are scoped findings, not a guarantee that a whole
 > upgrade is safe.
 
+## See it in a minute
+
+Install the `v0.1.0-beta.2` release for Linux amd64 (the tag is pinned; the
+checksum is verified before anything is unpacked), then scan the example:
+
+```sh
+v=v0.1.0-beta.2; f=prufyx_${v}_linux_amd64.tar.gz; u=https://github.com/prufyx/prufyx/releases/download/$v; curl -fsSLO $u/$f && curl -fsSL $u/SHA256SUMS | grep " $f\$" | sha256sum -c - && tar xzf $f && mkdir -p ~/.local/bin && install prufyx_${v}_linux_amd64/prufyx ~/.local/bin/
+export PATH="$HOME/.local/bin:$PATH"
+git clone --depth 1 https://github.com/prufyx/prufyx.git
+cd prufyx/examples/cronjob && chmod 600 prufyx.yaml rendered.yaml
+prufyx scan
+```
+
+`prufyx scan` refuses input files that other users can write, hence the
+`chmod`. On a clean container the install took 5 seconds. Real output (exit
+`10`; the last line, with a timestamp and digests, is left out):
+
+```
+BLOCKED: 1 problem must be fixed; 1 area was not checked
+
+kubernetes 1.24.0 -> 1.25.0: 1 hop (path policy sequential_minor)
+  1.24.0 -> 1.25.0   Kubernetes 1.25 stops serving CronJob through batch/v1beta1
+                     rendered.yaml:1  CronJob nightly-report
+                     fix: Migrate the named CronJob manifests to batch/v1. Reassess the complete target apply set. Validate admission, CRDs, stored objects, runtime clients, and API-server configuration separately.
+
+NOT CHECKED (1)
+  kubernetes   1 manifest(s) use API versions not in the Kubernetes 1.25 served list, stable (GA) versions only - check those API versions against the Kubernetes 1.25 API reference by hand
+
+Read 1 document over 1 hop; 1 of 1 component has rules (partially evaluated). 6 checks passed (--show-passes).
+Scope limits: node and kubelet version skew not evaluated; Kubernetes: only API versions in the supplied manifests are evaluated; live cluster objects, CRDs, stored versions, admission and component configuration are not.
+Evidence: every finding cites pinned upstream source (--verbose). No network used.
+```
+
+`prufyx.yaml` is your own scan file (the versions and declarations you state, never filled in by Prufyx), not a file for project maintainers.
+
+Coverage is partial: only some catalogued projects have rules, and a project without rules answers `UNKNOWN` (`prufyx catalog cncf` lists which).
+
 ## Try it and tell us
 
 Tried Prufyx on a real upgrade plan, or want to? Open a
