@@ -21,7 +21,7 @@ that may be committed or placed in repository variables.
 | --- | --- | --- | --- | --- |
 | [Knowledge package roles](#knowledge-package-roles-root-targets-snapshot-timestamp): `root`, `targets`, `snapshot`, `timestamp` | Ed25519 (TUF) | encrypted file per role, held by the operator | the operator's own process: the initial root file plus its SHA-256, passed as `--bootstrap-root` and `--bootstrap-root-digest` | `cncf-projects` only: the initial root is pinned in the build. |
 | [Release statement key](#release-statement-key) | Ed25519 | one encrypted file, held offline by the release owner | the release trust root digest, passed to `release verify-signature` | No. No release has been signed. |
-| [Artifact attestation](#artifact-attestation) | keyless (GitHub-issued) | none held by the project | the workflow identity (repository, workflow file, source revision) | Workflow exists; no tagged release has been published. |
+| [Artifact attestation](#artifact-attestation) | keyless (GitHub-issued) | none held by the project | the workflow identity (repository, workflow file, source revision) | Yes, by workflow identity. The archives and packages of the published betas are attested. |
 | [Re-attestation keys](#re-attestation-keys-human-and-automation): `human`, `automation` | Ed25519 | encrypted file per key | the trust root file, pinned by the repository variable `REATTEST_TRUST_ROOT_DIGEST` | No. No trust root file or digest is recorded in this repository. |
 | [Owner-approval key](#owner-approval-key) (`web-approval`) | Ed25519 | held by the owner, outside this repository | the key file, pinned by the repository variable `WEB_APPROVAL_KEYS_DIGEST` | No. No key file or digest is recorded in this repository. |
 | [Build identity `trustRootDigest`](#build-identity-trustrootdigest) | digest field | none | the binary's build identity | `UNPINNED` |
@@ -216,8 +216,7 @@ There is nothing to rotate, lose or revoke in the repository. If the workflow
 file or the repository identity changes, users must change the identity they pass
 to `gh attestation verify`. A compromised repository or workflow can produce a
 valid attestation for malicious content, so the independently reviewed source
-commit is part of the check. No tagged release has been published, so there is
-nothing yet for a user to verify.
+commit is part of the check.
 
 ## Re-attestation keys (human and automation)
 

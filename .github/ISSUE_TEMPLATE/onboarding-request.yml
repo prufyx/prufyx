@@ -52,6 +52,7 @@ body:
     id: license-disposition
     attributes:
       label: License declaration
+      description: Leave NOT_REVIEWED. It means that Prufyx has not reviewed the license of the project yet.
       options:
         - NOT_REVIEWED
         - DECLARED_UNKNOWN
