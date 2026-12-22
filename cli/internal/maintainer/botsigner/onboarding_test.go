@@ -941,6 +941,7 @@ func TestOnboardingSignedPathAuditAndSupervisorInput(t *testing.T) {
 		"pr": fmt.Sprint(onbPR), "base": onbBase, "head": onbHead, "draftDigest": digestOf(o.draft),
 		"requestDigest": "sha256:" + hex.EncodeToString(sum[:]), "projects": "4",
 		"keyId": knowledgegate.ApprovalKeyID(onbKey().Public().(ed25519.PublicKey)), "buildRevision": onbBuild, "executableSha256": onbExec,
+		"outputDigest": digestOf(o.sup.out),
 	}
 	for k, v := range want {
 		if fmt.Sprint(l[k]) != v {
