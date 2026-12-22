@@ -47,7 +47,7 @@
       "slug": "kube-state-metrics",
       "repositoryURL": "https://github.com/kubernetes/kube-state-metrics",
       "source": "tree-file",
-      "sourceDigest": "sha256:cc2cb0036efd942a69b52518cc4250b4ae76590911cd1b2113daa5ae4fa6f352"
+      "sourceDigest": "sha256:06cc74be18d5e16c27230fa343d5a247fc9d8f022fab34d987693b4ecada855e"
     },
     {
       "slug": "kueue",

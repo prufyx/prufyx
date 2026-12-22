@@ -371,7 +371,7 @@ for the token and a bot row may not carry it. The files of the current rows:
 | cluster-api, eck-operator, gateway-api, kong-ingress-controller, kueue, mongodb-kubernetes, node-feature-discovery, percona-postgresql-operator, prometheus-operator, rancher | `cli/internal/extract/crdversions/target-<slug>.json` |
 | fluent-bit, grafana, loki | `cli/internal/projectcheck/data/projects.json` |
 | external-dns | `cli/internal/cncfcheck/data/cncf-subprojects.json` |
-| kube-state-metrics | `cli/internal/tools/kindval/scenarios/kube-state-metrics/2.19-to-2.20.json` |
+| kube-state-metrics | `cli/internal/imageidentity/data/image-sources.json` |
 | metrics-server | `cli/internal/tools/kindval/scenarios/metrics-server/0.8-to-0.9.json` |
 
 Rows of the `project-registry` token are held to one more rule, applied to every
