@@ -5,10 +5,119 @@
 package botsigner
 
 import (
+	"crypto/ed25519"
 	"os"
 	"runtime/debug"
+	"sync"
 	"time"
 )
+
+// callState is what one call holds on the host, shared by the work, by the stop
+// at the call limit and by the cleanup.
+type callState struct {
+	mu       sync.Mutex
+	stopped  bool
+	unlock   func() // set while this call holds the lock
+	returned bool   // the work under the lock has ended
+	spool    func() // removes the spool
+}
+
+// tryLock takes the lock for the work. The function it returns marks the end of
+// the work; the lock itself is held until the cleanup.
+func (c *callState) tryLock(e Env, path string) (func(), bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.stopped {
+		return nil, true
+	}
+	release, busy, err := acquireLock(e, path)
+	switch {
+	case busy:
+		return nil, false
+	case err != nil:
+		return nil, true
+	}
+	c.unlock = release
+	return func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.returned = true
+	}, true
+}
+
+// start runs f unless the call was stopped. A stop waits for a running start,
+// so the sweep that follows it sees what f started.
+func (c *callState) start(f func() error) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.stopped {
+		return errProd
+	}
+	return f()
+}
+
+func (c *callState) spawner(spawn func(ChildSpec) (ChildProc, error)) func(ChildSpec) (ChildProc, error) {
+	return func(spec ChildSpec) (child ChildProc, err error) {
+		err = c.start(func() (serr error) {
+			child, serr = spawn(spec)
+			return serr
+		})
+		return child, err
+	}
+}
+
+func (c *callState) spoolMaker(mk func() (string, func(), error)) func() (string, func(), error) {
+	return func() (dir string, remove func(), err error) {
+		err = c.start(func() (serr error) {
+			if dir, remove, serr = mk(); serr == nil {
+				c.spool = remove
+			}
+			return serr
+		})
+		return dir, remove, err
+	}
+}
+
+func (c *callState) keyLoader(load func(string) (ed25519.PrivateKey, string, error)) func(string) (ed25519.PrivateKey, string, error) {
+	return func(dir string) (key ed25519.PrivateKey, keyID string, err error) {
+		err = c.start(func() (serr error) {
+			key, keyID, serr = load(dir)
+			return serr
+		})
+		return key, keyID, err
+	}
+}
+
+// stop ends the starting of anything new and, for the holder of the lock, kills
+// the processes of the dropped uid.
+func (c *callState) stop(sweep func() error) {
+	c.mu.Lock()
+	c.stopped = true
+	held := c.unlock != nil
+	c.mu.Unlock()
+	if held {
+		_ = sweep() // the cleanup sweeps once more
+	}
+}
+
+// cleanup sweeps and removes what the call made. Only the holder of the lock
+// sweeps: without it, the processes of the dropped uid belong to the call that
+// holds it. Work that has not ended keeps the lock until the process exits.
+func (c *callState) cleanup(sweep, closeStore func() error) {
+	c.mu.Lock()
+	unlock, returned, spool := c.unlock, c.returned, c.spool
+	c.mu.Unlock()
+	if unlock != nil {
+		_ = sweep()
+	}
+	_ = closeStore()
+	if spool != nil {
+		spool()
+	}
+	if unlock != nil && returned {
+		unlock()
+	}
+}
 
 // The process list and the kill of the sweep; tests replace them.
 var (
@@ -47,41 +156,21 @@ func makeProduction(env Env) func(OnboardingFlags) (OnboardingConfig, Onboarding
 		})
 		sweep := procSweeper{Proc: sweepProc, Uid: f.Uid, Kill: sweepKill,Rounds: 20, Wait: 100 * time.Millisecond}
 		exporter := treeExporter{Image: image, DropUID: true, Uid: f.Uid, Gid: f.Gid, Timeout: exportLimit}
-		var unlock func()
+		call := &callState{}
 		deps := OnboardingDeps{
 			Git: git,
 			Sup: &SupervisorImpl{
-				Spawn: SpawnPTY, Now: time.Now, Pause: env.pauseReader(cfg), Sweep: sweep.Sweep,
-				NewSpool: newSpoolMaker(env, f.SpoolRoot, f.Uid, f.Gid, os.Chown), ExportTrees: exporter.Export,
-				CheckEntry: env.entryChecker(cfg), LoadKey: env.keyLoader(cfg),
+				Spawn: call.spawner(SpawnPTY), Now:time.Now, Pause: env.pauseReader(cfg), Sweep: sweep.Sweep,
+				NewSpool: call.spoolMaker(newSpoolMaker(env, f.SpoolRoot, f.Uid, f.Gid, os.Chown)),ExportTrees: exporter.Export,
+				CheckEntry: env.entryChecker(cfg), LoadKey: call.keyLoader(env.keyLoader(cfg)),
 				Executable: "/proc/self/exe", Image: image, Token: token,
 				DropUID: true, Uid: f.Uid, Gid: f.Gid, CallDeadline: time.Now().Add(WholeCallLimit),
 			},
 			Build: buildInfoFrom(bi, ok, image),
 			// The lock is held until the cleanup, after the output is written.
-			TryLock: func() (func(), bool) {
-				release, busy, err := acquireLock(env, f.LockFile)
-				switch {
-				case busy:
-					return nil, false
-				case err != nil:
-					return nil, true
-				}
-				unlock = release
-				return func() {}, true
-			},
+			TryLock: func() (func(), bool) { return call.tryLock(env, f.LockFile) },
+			Stop:    func() { call.stop(sweep.Sweep) },
 		}
-		cleanup := func() {
-			// Only the holder of the lock sweeps: without it, the processes of
-			// the dropped uid belong to the call that holds it.
-			if unlock != nil {
-				_ = sweep.Sweep()
-			}
-			_ = git.Close()
-			if unlock != nil {
-				unlock()
-			}
-		}
-		return cfg, deps, cleanup, nil
+		return cfg, deps, func() { call.cleanup(sweep.Sweep, git.Close) }, nil
 	}
 }
