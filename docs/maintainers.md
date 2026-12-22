@@ -101,11 +101,16 @@ published without that review and the Prufyx maintainers' signature on the
 knowledge bundle. Passing validation, a merge of your bundle, or a status of
 "validated" is not a compatibility claim.
 
-Licence and consent: submit only public projects whose licence lets us
-redistribute the facts. BUSL, ELv2, SSPL and proprietary or unlicensed
-projects are not accepted. Pull request authors sign the
-[CLA](../CLA.md); the issue form requires a consent checkbox that the
-repository is public and no private or personal data is included.
+Licence and consent: submit only public projects. Projects under BUSL, SSPL
+or the Elastic licence are accepted; proprietary or unlicensed projects are
+not. The licence is shown as a label, and only facts, versions, paths and
+links are published, never the project's code. The offline bundle validator
+does not accept BUSL, SSPL or Elastic licence identifiers yet, so a bundle for
+such a project does not pass it today (see the
+[licence rules](../contrib/onboard-bundles/README.md#licence-and-cla)). Pull
+request authors sign the [CLA](../CLA.md); the issue form requires a consent
+checkbox that the repository is public and no private or personal data is
+included.
 
 Never collected: secrets, credentials, cluster data or any customer data. The
 tools above read public repositories only; do not put such data in a bundle,
