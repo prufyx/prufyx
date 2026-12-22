@@ -391,10 +391,12 @@ func newSupFx(t *testing.T) *supFx {
 			}
 			return onbKey(), id, nil
 		},
-		Executable:   "/proc/self/fd/4",
+		Executable:   "/proc/self/exe",
+		Image:        supImage,
 		Token:        "tok-test-throwaway",
 		ChildLimit:   3 * time.Second,
 		FrameEOFWait: 300 * time.Millisecond,
+		CallDeadline: testNow.Add(time.Hour),
 	}
 	return x
 }
@@ -429,7 +431,7 @@ func (x *supFx) setProjects(n int, mut func(i int, p *knowledgegate.OnboardingPr
 	x.req = req
 	x.in = SupervisorInput{
 		Request: req, Draft: x.ofx.draft, Fetched: x.git.f, KeyDir: x.ocfg.OnboardingKeyDir, KeyID: x.kid, Pin: x.ocfg.KeysPin,
-		Identity: idOB, BuildRevision: onbBuild, ExecSHA256: onbExec, GitDir: "/spool/store/git",
+		Identity: idOB, BuildRevision: onbBuild, ExecSHA256: "sha256:" + hexSum(supImage), GitDir: "/spool/store/git",
 	}
 	x.beh = x.good()
 }
@@ -718,6 +720,9 @@ func TestSupervisorChildArgumentsAndEnvironment(t *testing.T) {
 		t.Fatalf("want one child, got %d", len(x.children))
 	}
 	s := x.children[0].spec
+	if !bytes.Equal(s.Image, supImage) {
+		t.Fatal("the child must be started from exactly the bytes whose digest is the executable binding")
+	}
 	if len(s.Args) < 2 || s.Args[0] != "approval" || s.Args[1] != "sign-supervised" {
 		t.Fatalf("child must run approval sign-supervised, args %q", s.Args)
 	}
@@ -759,7 +764,7 @@ func TestSupervisorChildArgumentsAndEnvironment(t *testing.T) {
 			t.Fatalf("%s is not the raw sha256 of the frozen bytes", hashFlags[i])
 		}
 	}
-	if got, _ := flagVal(s.Args, "--admission-executable-sha256"); got != strings.TrimPrefix(onbExec, "sha256:") {
+	if got, _ := flagVal(s.Args, "--admission-executable-sha256"); got != hexSum(supImage) {
 		t.Fatalf("--admission-executable-sha256 %q is not the executable digest", got)
 	}
 	wantEnv := map[string]bool{"PATH=/usr/bin:/bin": true, tokenEnv + "=" + x.sup.Token: true}
