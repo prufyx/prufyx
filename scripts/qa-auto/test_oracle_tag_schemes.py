@@ -81,7 +81,7 @@ class TwinTags(unittest.TestCase):
 
     def test_a_twin_above_the_ceiling_is_listed_once(self):
         commits = {"2.1.0": "a" * 40, "v2.1.0": "a" * 40}
-        with twin_world(("1.8.0", "2.1.0", "v2.1.0"), commits, tagPrefixes=["", "v"]):
+        with twin_world(("1.7.0", "1.8.0", "2.1.0", "v2.1.0"), commits, tagPrefixes=["", "v"]):
             plan = prepared()
         self.assertEqual(plan["ceiling_unknown"]["releases"], ["2.1.0"])
         self.assertEqual(probes(plan), [("1.8.0", "2.1.0")])
