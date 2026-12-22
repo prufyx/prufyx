@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -344,41 +345,85 @@ func editPack(t *testing.T, tr Tree, rel string, edit func(p *packDoc)) {
 	regenerate(t, tr)
 }
 
+// The derivation is done once for each tree content; every tree with that
+// content receives its own copy of the same files.
 func regenerate(t *testing.T, tr Tree) {
 	t.Helper()
+	key, ok := treeKey(tr)
+	if !ok {
+		if _, err := derive(tr); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	computed := false
+	files, err := regenerateMemo.get(key, func() ([]derivedFile, error) {
+		computed = true
+		return derive(tr)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if computed {
+		return
+	}
+	for _, f := range files {
+		writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(f.path)), []byte(f.content))
+	}
+}
+
+// derivedFile is one file derived from a tree. The content is a string so
+// that a kept result cannot be changed.
+type derivedFile struct{ path, content string }
+
+// derive writes the files derived from the tree into it and returns them in
+// the order written.
+func derive(tr Tree) ([]derivedFile, error) {
+	var out []derivedFile
+	write := func(rel string, raw []byte) error {
+		path := filepath.Join(tr.Root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		out = append(out, derivedFile{rel, string(raw)})
+		return os.WriteFile(path, raw, 0o644)
+	}
 	layout := DefaultLayout()
 	for _, spec := range layout.Packs {
 		raw, err := spec.Attest(tr)
 		if err != nil {
-			t.Fatalf("regenerate %s attestation: %v", spec.Name, err)
+			return nil, fmt.Errorf("regenerate %s attestation: %w", spec.Name, err)
 		}
-		writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(spec.AttestationPath)), raw)
+		if err := write(spec.AttestationPath, raw); err != nil {
+			return nil, err
+		}
 	}
 	for _, g := range layout.Generated {
 		j, md, err := g.Generate(tr)
 		if err != nil {
-			t.Fatalf("regenerate %s: %v", g.JSONPath, err)
+			return nil, fmt.Errorf("regenerate %s: %w", g.JSONPath, err)
 		}
-		writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(g.JSONPath)), j)
-		writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(g.MarkdownPath)), []byte(md))
+		if err := write(g.JSONPath, j); err != nil {
+			return nil, err
+		}
+		if err := write(g.MarkdownPath, []byte(md)); err != nil {
+			return nil, err
+		}
 	}
-	regenerateBlocks(t, tr)
-}
-
-// regenerateBlocks rewrites the generated blocks of a tree from its data.
-func regenerateBlocks(t *testing.T, tr Tree) {
-	t.Helper()
-	for _, g := range DefaultLayout().GeneratedBlocks {
+	for _, g := range layout.GeneratedBlocks {
 		want, err := g.Want(tr, tr, defaultOnboardingLayout())
 		if err != nil {
-			t.Fatalf("regenerate %s: %v", g.Path, err)
+			return nil, fmt.Errorf("regenerate %s: %w", g.Path, err)
 		}
-		writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(g.Path)), want)
+		if err := write(g.Path, want); err != nil {
+			return nil, err
+		}
 	}
+	return out, nil
 }
 
-// regenerateBlocksLoose is regenerateBlocks for fixtures that may hold a pack
-// or targets that do not load: the block is then left as it is.
+// regenerateBlocksLoose rewrites the generated blocks of fixtures that may
+// hold a pack or targets that do not load: the block is then left as it is.
 func regenerateBlocksLoose(tr Tree) {
 	for _, g := range DefaultLayout().GeneratedBlocks {
 		want, err := g.Want(tr, tr, defaultOnboardingLayout())
@@ -540,7 +585,7 @@ func seedBaseline(t *testing.T, opts Options) {
 	t.Helper()
 	path := filepath.Join(opts.Base.Root, filepath.FromSlash(coveragereport.BaselinePath))
 	if _, err := os.Stat(path); err != nil {
-		raw, err := floorOf(opts.Base)
+		raw, err := floorOfShared(opts.Base)
 		if err != nil {
 			return
 		}

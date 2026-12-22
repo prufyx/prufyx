@@ -343,7 +343,7 @@ func shippedSlice(t *testing.T) Tree {
 	}
 	// The slice is stripped of the repository's additions, so the repository's
 	// floors do not describe it: its baseline is made of its own numbers.
-	floor, err := floorOf(tr)
+	floor, err := floorOfShared(tr)
 	if err != nil {
 		t.Fatal(err)
 	}

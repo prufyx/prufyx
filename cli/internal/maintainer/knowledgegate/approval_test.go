@@ -85,12 +85,7 @@ func approvalTrees(t *testing.T) (Tree, Tree, string, string) {
 		p.entries = append(p.entries, added)
 		p.sortByID()
 	})
-	cls, err := Classify(DefaultLayout(), base, head)
-	if err != nil {
-		t.Fatal(err)
-	}
-	e := cls.head["cncf"].Entries[newID]
-	return base, head, newID, CandidateDigest(e.Canonical)
+	return base, head, newID, candidateDigestShared(t, base, head, "cncf", newID)
 }
 
 func approvalPath(head Tree, id string) string {
