@@ -449,6 +449,9 @@ func (f *fakeCluster) runner(ctx context.Context, name string, args []string, st
 		}
 		return nil, nil, 0
 	case "get":
+		if rest[1] == "--raw" {
+			return f.resourceList(rest[2])
+		}
 		var items []map[string]any
 		for _, name := range rest[4:] {
 			d, ok := f.crds[name]
@@ -475,6 +478,24 @@ func (f *fakeCluster) runner(ctx context.Context, name string, args []string, st
 		return nil, []byte(fmt.Sprintf(`error: resource mapping not found for name: "x" namespace: "" from "STDIN": no matches for kind %q in version %q`, kind, apiVersion)), 1
 	}
 	return nil, []byte("unexpected kubectl " + strings.Join(rest, " ")), 1
+}
+
+// resourceList answers GET /apis/<group>/<version> with the Kinds served
+// there, NotFound when there is none.
+func (f *fakeCluster) resourceList(path string) ([]byte, []byte, int) {
+	var resources []map[string]string
+	for _, d := range f.crds {
+		for _, v := range d.Versions {
+			if v.Served && path == "/apis/"+d.Group+"/"+v.Name {
+				resources = append(resources, map[string]string{"name": strings.ToLower(d.Kind) + "s", "kind": d.Kind})
+			}
+		}
+	}
+	if resources == nil {
+		return nil, []byte("Error from server (NotFound): the server could not find the requested resource"), 1
+	}
+	out, _ := json.Marshal(map[string]any{"kind": "APIResourceList", "resources": resources})
+	return out, nil, 0
 }
 
 func hasVersion(d CRDDef, name string) bool {
