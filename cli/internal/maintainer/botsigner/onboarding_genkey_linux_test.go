@@ -276,6 +276,12 @@ func TestGenOnboardingKeyRefusals(t *testing.T) {
 		{name: "digest differs", flags: map[string]string{"--current-digest": "sha256:" + strings.Repeat("0", 64)}, want: "digest"},
 		{name: "active bot key", edit: withActive, want: "--replace-keyid"},
 		{name: "wrong replaced key", edit: withActive, flags: map[string]string{"--replace-keyid": "sha256:" + strings.Repeat("0", 64)}, want: "--replace-keyid"},
+		{name: "two active bot keys", edit: func(k *knowledgegate.ApprovalKeys) {
+			second := genOwnerKey()
+			second.Tier = knowledgegate.ApprovalTierOnboardingBot
+			k.Keys[0] = genBotKey(20 * 24 * time.Hour)
+			k.Keys = append(k.Keys, second)
+		}, flags: map[string]string{"--replace-keyid": active.KeyID + " " + genOwnerKey().KeyID}, want: "more than one"},
 		{name: "nothing to replace", flags: map[string]string{"--replace-keyid": "sha256:" + strings.Repeat("0", 64)}, want: "--replace-keyid"},
 		{name: "unknown argument", flags: map[string]string{"--kinds": "onboarding"}, want: "unknown argument"},
 	}

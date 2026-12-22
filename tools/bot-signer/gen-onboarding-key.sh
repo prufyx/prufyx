@@ -125,7 +125,7 @@ base="$(
 base="${base%x}"
 [ "$(digest_of <(printf '%s' "$base"))" = "$current_digest" ] ||
   die "--current-keys does not match --current-digest"
-jq -e --arg i "$identity" '.schema == "prufyx.io/web-approval-keys/v1" and .role == "web-approval"
+jq -e '.schema == "prufyx.io/web-approval-keys/v1" and .role == "web-approval"
   and (.owners | type) == "array" and (.keys | type) == "array"' <<<"$base" >/dev/null ||
   die "--current-keys is not an approval key file"
 jq -e --arg i "$identity" '((.bots // []) | index($i)) != null and (.owners | index($i)) == null' <<<"$base" >/dev/null ||
@@ -134,6 +134,7 @@ jq -e --arg i "$identity" '((.bots // []) | index($i)) != null and (.owners | in
 # Exactly one onboarding-bot key may be active. An unreadable time stops here.
 active="$(jq -r '[.keys[] | select(.tier == "onboarding-bot" and (.notAfter | fromdateiso8601) > now) | .keyId] | join(" ")' <<<"$base")" ||
   die "cannot read the onboarding-bot entries of --current-keys"
+[[ $active != *" "* ]] || die "more than one onboarding-bot key is active: ${active}"
 if [ -n "$active" ]; then
   [ "$replace" = "$active" ] || die "--replace-keyid must name the one active onboarding-bot key: ${active}"
 else
