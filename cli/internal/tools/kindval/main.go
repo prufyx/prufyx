@@ -376,6 +376,12 @@ func cmdCRD(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	// Every cited file is pinned in the claims, or nothing runs.
+	pins, err := claims.ManifestPins()
+	if err != nil {
+		return err
+	}
+	fetch := pinnedFetcher(httpFetcher, pins)
 	k := kube{run: execRunner, kubeconfig: *kubeconfig}
 	cr := CRDRun{Schema: CRDRunSchema, Line: *line, Image: *image, ObservedImageDigests: splitDigests(*observed), Pairs: []CRDPairResult{}}
 	for _, pair := range claims.Pairs() {
@@ -383,14 +389,14 @@ func cmdCRD(ctx context.Context, args []string) error {
 			continue
 		}
 		fmt.Fprintf(os.Stderr, "kindval crd: %s %s -> %s\n", pair.Project, pair.From.Tag, pair.To.Tag)
-		res, fields := runPairFields(ctx, k, httpFetcher, pair)
+		res, fields := runPairFields(ctx, k, fetch, pair)
 		cr.Pairs = append(cr.Pairs, res)
 		cr.Fields = append(cr.Fields, fields...)
 	}
 	if *only == "" {
 		for _, single := range claims.Singles() {
 			fmt.Fprintf(os.Stderr, "kindval crd: %s %s on its own\n", single.Project, single.Release.Tag)
-			cr.Releases = append(cr.Releases, runSingle(ctx, k, httpFetcher, single))
+			cr.Releases = append(cr.Releases, runSingle(ctx, k, fetch, single))
 		}
 	}
 	return writeJSON(*out, cr)
