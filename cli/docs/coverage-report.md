@@ -361,11 +361,19 @@ named synthetic. The token and the digest say where a row was taken from and
 nothing about the project: no text calls a row or its project reviewed, tested
 or decided.
 
-A row of the `crd-target-file` token is an owner-approved row whose repository
-is the upstream that the project's custom resource target file names
-(`cli/internal/extract/crdversions/target-<slug>.json`). Its preimage is the
+A row of the `tree-file` token is an owner-approved row taken from one file of
+this repository that names the project's upstream. Its preimage is the whole
 bytes of that file as they were when the row was written. The gate has no rule
-for the token and a bot row may not carry it.
+for the token and a bot row may not carry it. The files of the current rows:
+
+| Rows | File |
+| --- | --- |
+| cluster-api, eck-operator, gateway-api, kong-ingress-controller, kueue, mongodb-kubernetes, node-feature-discovery, percona-postgresql-operator, prometheus-operator, rancher | `cli/internal/extract/crdversions/target-<slug>.json` |
+| fluent-bit, grafana, loki | `cli/internal/projectcheck/data/projects.json` |
+| external-dns | `cli/internal/cncfcheck/data/cncf-subprojects.json` |
+| kube-state-metrics | `cli/internal/tools/kindval/scenarios/kube-state-metrics/2.19-to-2.20.json` |
+| metrics-server | `cli/internal/tools/kindval/scenarios/metrics-server/0.8-to-0.9.json` |
+| calico | `cli/contrib/rules/calico-upgrade-notes-predicates-3-30-0-to-3-33-0.json` |
 
 Rows of the `project-registry` token are held to one more rule, applied to every
 signer, the owner included, because the rows are made by an export command and
