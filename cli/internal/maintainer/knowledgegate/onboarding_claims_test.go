@@ -177,6 +177,86 @@ func TestOnboardingV2ClaimsRequired(t *testing.T) {
 	}
 }
 
+// The content-bound signer refuses a draft that breaks the rule: nothing is
+// confirmed, no key is read and no approval is written.
+func TestOnboardingContentSignerClaimsRule(t *testing.T) {
+	t.Parallel()
+	f := newOnboardingFixture(t)
+	setClaims(&f.draft.Projects[0], 0, 4, 0)
+	dir := t.TempDir()
+	draftPath := filepath.Join(dir, "draft.json")
+	writeFile(t, draftPath, mustJSON(t, f.draft))
+	keysPath := filepath.Join(f.base.Root, filepath.FromSlash(DefaultLayout().ApprovalKeysPath))
+	keysRaw := mustRead(t, keysPath)
+	confirms, keyReads := 0, 0
+	env := signerEnv(t, f, func(string) (string, error) { confirms++; return "", nil })
+	env.checkStdin = func(io.Reader) error { keyReads++; return nil }
+	keyReader := env.stdin.(*bytes.Reader)
+	full := int64(keyReader.Len())
+	output := filepath.Join(f.head.Root, filepath.FromSlash(DefaultLayout().Onboarding.Dir))
+	before, err := filepath.Glob(filepath.Join(output, "*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut strings.Builder
+	code := approvalMain(contentSignCLI(f, draftPath, keysPath, keysRaw, obOwner, "--schema", ContentSchemaFlag), env, DefaultLayout(), &out, &errOut)
+	if code != 2 || confirms != 0 || keyReads != 0 || int64(keyReader.Len()) != full {
+		t.Fatalf("sign: code=%d confirms=%d key reads=%d key bytes left=%d of %d %s", code, confirms, keyReads, keyReader.Len(), full, errOut.String())
+	}
+	for _, want := range []string{"1 problems", "no confirmed claim"} {
+		if !strings.Contains(errOut.String(), want) {
+			t.Fatalf("sign refusal lacks %q: %s", want, errOut.String())
+		}
+	}
+	after, err := filepath.Glob(filepath.Join(output, "*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(after, ",") != strings.Join(before, ",") {
+		t.Fatalf("a refused draft changed the onboarding directory: %v to %v", before, after)
+	}
+}
+
+// The content gate refuses the same change signed anyway.
+func TestOnboardingContentGateClaimsRule(t *testing.T) {
+	t.Parallel()
+	f := newOnboardingFixture(t)
+	setClaims(&f.draft.Projects[0], 3, 0, 1)
+	item := f.contentItem(t, f.base, f.head, f.draft.Projects)
+	f.signedContent(t, f.head, item)
+	r := f.gateContent(t, f.base, f.head)
+	requireContentFail(t, r, "1 problems")
+	requireContentFail(t, r, "reports 1 refuted claims")
+}
+
+// `approval verify` refuses a validly signed batch with bad counts, and the
+// counts are its only problem.
+func TestOnboardingVerifyClaimsRule(t *testing.T) {
+	t.Parallel()
+	f := newOnboardingFixture(t)
+	setClaims(&f.draft.Projects[0], 0, 4, 0)
+	rec, ok := f.tryRecord(t)
+	if ok {
+		t.Fatal("the offline checks accept the batch")
+	}
+	f.sign(t, rec)
+	ol := DefaultLayout().Onboarding
+	batch := filepath.Join(f.head.Root, filepath.FromSlash(ol.Dir), f.draft.BatchID+".json")
+	keysPath := filepath.Join(f.base.Root, filepath.FromSlash(DefaultLayout().ApprovalKeysPath))
+	env := signerEnv(t, f, func(string) (string, error) { t.Error("confirmation reached"); return "", nil })
+	env.checkStdin = func(io.Reader) error { t.Error("key read"); return nil }
+	var out, errOut strings.Builder
+	code := approvalMain([]string{"verify", "--onboarding", batch, "--base", f.base.Root, "--head", f.head.Root, "--keys", keysPath, "--keys-digest", pinnedDigest(mustRead(t, keysPath)), "--now", gateNow.Format(time.RFC3339)}, env, DefaultLayout(), &out, &errOut)
+	if code != 1 {
+		t.Fatalf("verify: code=%d %s %s", code, out.String(), errOut.String())
+	}
+	for _, want := range []string{"onboarding batch REFUSED", "1 problems", "no confirmed claim"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("verify refusal lacks %q: %s", want, out.String())
+		}
+	}
+}
+
 // Merged batches with a project that has no confirmed claim keep loading, and
 // as base history they do not stop a new batch on either signature route.
 func TestOnboardingClaimsHistoryUnaffected(t *testing.T) {

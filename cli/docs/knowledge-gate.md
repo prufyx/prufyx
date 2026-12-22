@@ -1426,8 +1426,9 @@ target, table row with its cited sources, dry-run pair, scan findings and
 claims), asks for the batch id on the terminal and signs. Sign with a binary
 built from the base revision: the gate recomputes every digest with the base's
 code. `verify` runs the same offline checks; the dry run needs upstream and is
-run by the gate only. The claims counts are the proposal's and are shown, not
-checked.
+run by the gate only. The signer and the gate require at least one confirmed
+and no refuted claim per project; the counts are the proposal's own and are not
+re-derived.
 
 ### Bot onboarding v2 admission
 
