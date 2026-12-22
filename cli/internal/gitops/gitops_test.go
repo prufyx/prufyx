@@ -117,7 +117,7 @@ func TestArgoEnvironments(t *testing.T) {
 }
 
 func TestChartAndKustomization(t *testing.T) {
-	ws, root := openFixture(t, "aux")
+	ws, root := openFixture(t, "auxiliary")
 	repo := Analyze(ws, Options{Root: root})
 	if len(repo.Environments) != 1 {
 		t.Fatalf("environments = %v", envNames(repo))
