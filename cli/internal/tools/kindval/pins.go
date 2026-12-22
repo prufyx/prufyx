@@ -155,6 +155,9 @@ func (c Claims) ManifestPins() (manifestPins, error) {
 		if releases == nil {
 			continue
 		}
+		// A control's own evidence is ignored: checkControls (Validate)
+		// guarantees the claim equals the reviewed control, so its pins
+		// are those of the controls file.
 		pins := controls
 		isControl := cl.Control != ""
 		if !isControl {

@@ -1177,8 +1177,10 @@ release at a time). The result is recorded in the optional `releases` member
 of the crd run; the run schema is unchanged. The claim is then decided as it
 is for a pair's release. It stays `undetermined`, with the reason in
 `detail`, only when the cited files were fetched but hold no definitions or
-cannot be read; a failed fetch (network, HTTP status), install or cleanup is
-`error`, never confirmed. With
+cannot be read; a failed install or cleanup is `error`, never confirmed. A
+failed fetch (network, HTTP status) or a digest that differs from the pin
+refuses the whole run before the first cluster call, with no per-pair record;
+`kind-val.sh` runs under `set -e`, so the refusal aborts the line it runs. With
 `--pair ID` only that pair is run.
 
 ## Limits

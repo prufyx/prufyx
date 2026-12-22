@@ -3,7 +3,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -76,4 +78,73 @@ func TestControlWithAFileOutsideTheControlsIsRefused(t *testing.T) {
 		return
 	}
 	t.Skip("no crd-pair control")
+}
+
+// A claim of the file may not pin a file a control cites to another digest,
+// whichever comes first.
+func TestClaimAndControlPinningOneFileToTwoDigestsIsRefused(t *testing.T) {
+	controls := generatedCRDControls(t, ClaimsSchemaV2)
+	rels, err := citedReleases(controls[0])
+	if err != nil || len(rels) == 0 {
+		t.Fatalf("%v, %v", rels, err)
+	}
+	rel := rels[0]
+	var pins []string
+	for _, file := range rel.Files {
+		pins = append(pins, `{"tag":"`+rel.Tag+`","path":"`+file+`","sha256":"sha256:`+strings.Repeat("1", 64)+`"}`)
+	}
+	user := Claim{
+		ID: "user", Kind: KindCRDVersion,
+		Subject:  Subject{Project: "user", Repo: controls[0].Subject.Repo, Release: &rel},
+		Evidence: []byte(`{"manifestPins":[` + strings.Join(pins, ",") + `]}`),
+	}
+	for name, order := range map[string][]Claim{
+		"claim first":   append([]Claim{user}, controls...),
+		"control first": append(append([]Claim(nil), controls...), user),
+	} {
+		_, err := (Claims{Schema: ClaimsSchemaV2, Claims: order}).ManifestPins()
+		if err == nil || !strings.Contains(err.Error(), "two digests") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestControlPinsRefuseWhatIsNotExact(t *testing.T) {
+	var base controlsFile
+	if err := json.Unmarshal(controlsJSON, &base); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := controlPins(base); err != nil {
+		t.Fatalf("embedded controls refused: %v", err)
+	}
+	with := func(edit func(p []controlPin) []controlPin) controlsFile {
+		f := base
+		f.ManifestPins = edit(append([]controlPin(nil), base.ManifestPins...))
+		return f
+	}
+	for name, f := range map[string]controlsFile{
+		"duplicate":   with(func(p []controlPin) []controlPin { return append(p, p[0]) }),
+		"short":       with(func(p []controlPin) []controlPin { p[0].SHA256 = "sha256:00"; return p }),
+		"upper case":  with(func(p []controlPin) []controlPin { p[0].SHA256 = "sha256:" + strings.Repeat("A", 64); return p }),
+		"empty tag":   with(func(p []controlPin) []controlPin { p[0].Tag = ""; return p }),
+		"empty path":  with(func(p []controlPin) []controlPin { p[0].Path = ""; return p }),
+		"uncited pin": with(func(p []controlPin) []controlPin { return append(p, controlPin{"v9.9.9", "x.yaml", p[0].SHA256}) }),
+		"cited file without a pin": with(func(p []controlPin) []controlPin { return p[1:] }),
+	} {
+		if _, err := controlPins(f); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestLoadControlsRunsTheControlPinChecks(t *testing.T) {
+	saved := controlsJSON
+	defer func() { controlsJSON = saved }()
+	controlsJSON = bytes.Replace(saved, []byte("sha256:750709567d9c767248daa5a5e550d7c09d9f2fcd05b75f83b256a0781fc130c3"), []byte("sha256:00"), 1)
+	if bytes.Equal(controlsJSON, saved) {
+		t.Fatal("digest to break not found")
+	}
+	if _, err := loadControls(); err == nil {
+		t.Fatal("controls with a malformed pin loaded")
+	}
 }
