@@ -235,7 +235,9 @@ func (s *SupervisorImpl) Run(in SupervisorInput) (out []byte, err error) {
 		return kerr
 	}
 	defer func() {
-		if e := end(); e != nil && err == nil {
+		// A survivor replaces any earlier error: it is never hidden behind
+		// another failure of the same run.
+		if e := end(); e != nil && (err == nil || errors.Is(e, ErrSupSurvivor)) {
 			out, err = nil, e
 		}
 	}()
