@@ -370,7 +370,7 @@ for the token and a bot row may not carry it. The files of the current rows:
 | --- | --- |
 | cluster-api, eck-operator, gateway-api, kong-ingress-controller, kueue, mongodb-kubernetes, node-feature-discovery, percona-postgresql-operator, prometheus-operator, rancher | `cli/internal/extract/crdversions/target-<slug>.json` |
 | fluent-bit, grafana, loki | `cli/internal/projectcheck/data/projects.json` |
-| external-dns | `cli/internal/cncfcheck/data/cncf-subprojects.json` |
+| external-dns | the CNCF subprojects overlay under `cli/internal/cncfcheck/data/` |
 | kube-state-metrics | `cli/internal/imageidentity/data/image-sources.json` |
 | metrics-server | `cli/internal/tools/kindval/scenarios/metrics-server/0.8-to-0.9.json` |
 
