@@ -71,6 +71,7 @@ var PinnedGateBlobs = []string{
 	"cli/internal/maintainer/botsigner/owner_unix.go",
 	"cli/internal/maintainer/botsigner/production_linux.go",
 	"cli/internal/maintainer/botsigner/production_other.go",
+	"cli/internal/maintainer/botsigner/production_wire_linux.go",
 	"cli/internal/maintainer/botsigner/signer.go",
 	"cli/internal/maintainer/botsigner/supervisor.go",
 	"cli/internal/maintainer/botsigner/supervisor_spawn_linux.go",

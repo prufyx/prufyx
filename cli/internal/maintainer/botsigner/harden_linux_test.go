@@ -33,7 +33,11 @@ func TestHardenDisablesCoreDumps(t *testing.T) {
 func TestNoNewPrivsOnEveryThread(t *testing.T) {
 	err := NoNewPrivs()
 	if errors.Is(err, syscall.ENOTSUP) {
-		t.Skip("this build links the C runtime: the flag cannot be set on every thread and the command does not start")
+		// A build that links the C runtime must refuse, and say how to fix it.
+		if !strings.Contains(err.Error(), "CGO_ENABLED=0") {
+			t.Fatalf("the refusal does not name the fix: %v", err)
+		}
+		return
 	}
 	if err != nil {
 		t.Fatal(err)
