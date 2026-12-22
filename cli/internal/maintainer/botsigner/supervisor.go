@@ -11,14 +11,15 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/maintainer/knowledgegate"
@@ -51,8 +52,6 @@ var (
 	ErrSupKey      = errors.New("key refused")
 	ErrSupSurvivor = errors.New("a process of the dropped uid survived")
 	ErrSupInput    = errors.New("supervisor input incomplete")
-
-	errSupNotImplemented = errors.New("supervisor: not implemented")
 )
 
 // ChildSpec is one start of the gate child.
@@ -110,7 +109,7 @@ func parseDraft(raw []byte) (draftFields, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if strictjson.Check(raw) != nil || dec.Decode(&d) != nil || dec.More() || !batchIDRE.MatchString(d.BatchID) ||
-		len(d.Projects) < 1 || len(d.Projects) > knowledgegate.MaxBotOnboardingProjects {
+		len(d.Projects) < 1 {
 		return draftFields{}, ErrSupInput
 	}
 	return d, nil
@@ -133,15 +132,15 @@ func (s *SupervisorImpl) mkdir(path string) error {
 }
 
 // drain reads the pty to its end, discards it and counts it; past the bound it
-// sets over and stops.
-func drain(r io.Reader, over *atomic.Bool) {
+// reports on over and stops.
+func drain(r io.Reader, over chan<- struct{}) {
 	buf := make([]byte, 32<<10)
 	total := 0
 	for {
 		n, err := r.Read(buf)
 		total += n
 		if total > MaxPTYBytes {
-			over.Store(true)
+			over <- struct{}{}
 			return
 		}
 		if err != nil {
@@ -200,6 +199,7 @@ func (s *SupervisorImpl) Run(in SupervisorInput) (out []byte, err error) {
 		return nil, ErrSupPaused
 	}
 	obs := s.Now().UTC()
+	outFile := filepath.Join(outDir, draft.BatchID+".json")
 	spec := ChildSpec{
 		Path: s.Executable, Dir: home, DropUID: s.DropUID, Uid: s.Uid, Gid: s.Gid, Controlling: true,
 		Env:    []string{"PATH=/usr/bin:/bin", "HOME=" + home, "TMPDIR=" + tmp, tokenEnv + "=" + s.Token},
@@ -212,7 +212,7 @@ func (s *SupervisorImpl) Run(in SupervisorInput) (out []byte, err error) {
 			"--admission-draft-sha256", hexSum(in.Draft), "--admission-keys-sha256", hexSum(in.Fetched.KeysFile),
 			"--admission-export-sha256", hexSum(exportJSON), "--admission-daily-sha256", hexSum(daily),
 			"--admission-executable-sha256", strings.TrimPrefix(in.ExecSHA256, "sha256:"),
-			"--output", filepath.Join(outDir, draft.BatchID+".json"), "--valid-for", "72h",
+			"--output", outFile, "--valid-for", "72h",
 		},
 	}
 	child, err := s.Spawn(spec)
@@ -241,10 +241,226 @@ func (s *SupervisorImpl) Run(in SupervisorInput) (out []byte, err error) {
 	}()
 
 	// The batch id is typed once, at the start; the pty is drained and dropped.
-	var over atomic.Bool
-	go drain(child.Terminal(), &over)
+	over := make(chan struct{}, 1)
+	go drain(child.Terminal(), over)
 	if _, werr := io.WriteString(child.Terminal(), draft.BatchID+"\n"); werr != nil {
 		return nil, ErrSupChild
 	}
-	return nil, errSupNotImplemented
+
+	// The frame is read at the same time as the pty is drained.
+	limit, eofWait := s.ChildLimit, s.FrameEOFWait
+	if limit <= 0 {
+		limit = DefaultChildLimit
+	}
+	if eofWait <= 0 {
+		eofWait = DefaultFrameEOFWait
+	}
+	first, res := make(chan struct{}), make(chan frameRead, 1)
+	go func() { res <- readFrame(child.Frame(), first) }()
+	limitTimer := time.NewTimer(limit)
+	defer limitTimer.Stop()
+	var eofTimer <-chan time.Time
+	var fr frameRead
+wait:
+	for {
+		select {
+		case <-first:
+			first = nil
+			t := time.NewTimer(eofWait)
+			defer t.Stop()
+			eofTimer = t.C
+		case fr = <-res:
+			break wait
+		case <-eofTimer:
+			return nil, ErrSupFrame
+		case <-limitTimer.C:
+			return nil, ErrSupTimeout
+		case <-over:
+			return nil, ErrSupChild
+		}
+	}
+	frameAt := s.Now()
+	stale := frameAt.Sub(obs) > ObservationBudget
+	switch {
+	case fr.over || fr.err != nil:
+		return nil, ErrSupFrame
+	case len(fr.raw) == 0 && stale:
+		return nil, ErrSupStale
+	case len(fr.raw) == 0:
+		return nil, ErrSupAdmission
+	case stale:
+		return nil, ErrSupStale
+	}
+	f, err := decodeFrame(fr.raw)
+	if err != nil || !frameOK(f, in, draft, obs, frameAt) {
+		return nil, ErrSupFrame
+	}
+
+	// Pause and key entry are read again, then the child and every process of its
+	// uid are gone, and only then is the key opened.
+	if p, perr := s.Pause(); p || perr != nil {
+		return nil, ErrSupPaused
+	}
+	if s.CheckEntry(in.KeyDir, in.KeyID) != nil {
+		return nil, ErrSupKey
+	}
+	if e := end(); e != nil {
+		return nil, e
+	}
+	select {
+	case <-over:
+		return nil, ErrSupChild
+	default:
+	}
+	if s.Now().Sub(obs) > ObservationBudget {
+		return nil, ErrSupStale
+	}
+	if _, serr := os.Lstat(outFile); !errors.Is(serr, os.ErrNotExist) {
+		return nil, ErrSupChild
+	}
+	return s.sign(in, f, draft.BatchID)
+}
+
+// frameRead is what the readiness pipe gave: the bytes, and whether it ran past
+// its bound or failed before its end.
+type frameRead struct {
+	raw  []byte
+	over bool
+	err  error
+}
+
+// readFrame reads to the end of the pipe and never more than one byte past the
+// bound. first is closed at the first byte.
+func readFrame(r io.Reader, first chan<- struct{}) frameRead {
+	var raw []byte
+	buf := make([]byte, 32<<10)
+	seen := false
+	for {
+		want := min(len(buf), MaxReadyFrameBytes+1-len(raw))
+		n, err := r.Read(buf[:want])
+		raw = append(raw, buf[:n]...)
+		if n > 0 && !seen {
+			seen = true
+			close(first)
+		}
+		switch {
+		case len(raw) > MaxReadyFrameBytes:
+			return frameRead{raw: raw, over: true}
+		case err == io.EOF:
+			return frameRead{raw: raw}
+		case err != nil:
+			return frameRead{raw: raw, err: err}
+		}
+	}
+}
+
+// decodeFrame accepts exactly one canonical line: the compact JSON of the
+// readiness type, with no unknown or repeated member, and one newline.
+func decodeFrame(raw []byte) (f knowledgegate.OnboardingReadiness, err error) {
+	n := len(raw)
+	if n < 2 || raw[n-1] != '\n' || bytes.IndexByte(raw[:n-1], '\n') >= 0 {
+		return f, ErrSupFrame
+	}
+	body := raw[:n-1]
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.DisallowUnknownFields()
+	if strictjson.Check(body) != nil || dec.Decode(&f) != nil || dec.More() {
+		return knowledgegate.OnboardingReadiness{}, ErrSupFrame
+	}
+	if again, merr := json.Marshal(f); merr != nil || !bytes.Equal(again, body) {
+		return knowledgegate.OnboardingReadiness{}, ErrSupFrame
+	}
+	return f, nil
+}
+
+// frameOK holds every check that needs no git: the frame is the batch the
+// request, the draft and the root configuration describe, decided inside the
+// window of this run for exactly 72 hours.
+func frameOK(f knowledgegate.OnboardingReadiness, in SupervisorInput, d draftFields, obs, frameAt time.Time) bool {
+	r := f.Request
+	b := r.AdmissionBinding
+	p := b.Profile
+	e := in.Request.Export
+	msg, err := knowledgegate.SignedOnboardingV2Bytes(r)
+	if err != nil || f.RequestDigest != knowledgegate.CandidateDigest(msg) {
+		return false
+	}
+	want := knowledgegate.OnboardingExportBinding{
+		PlanDigest: e.PlanDigest, ManifestDigest: e.ManifestDigest, DraftDigest: e.DraftDigest, FactsDigest: e.FactsDigest,
+		BundleDigest: e.BundleDigest, ExportLineHash: e.ExportLineHash, PublicLineHash: e.PublicLineHash,
+	}
+	decided, derr := time.Parse(timeLayout, r.DecidedAt)
+	notAfter, nerr := time.Parse(timeLayout, r.NotAfter)
+	ok := derr == nil && nerr == nil && r.DecidedAt == b.ObservedAt &&
+		!decided.Before(obs.Truncate(time.Second)) && !decided.After(frameAt) && notAfter.Sub(decided) == knowledgegate.MaxOnboardingValidity
+	ok = ok && f.Schema == readySchema && f.KeyID == in.KeyID && p.KeyID == in.KeyID && p.Repository == repositoryName &&
+		r.BatchID == d.BatchID && r.CandidateID == d.CandidateID && r.CandidateID == "pr-"+strconv.Itoa(in.Request.PR) &&
+		p.BaseCommit == in.Request.Base && b.UnsignedCommit == in.Request.Head && b.Export == want &&
+		r.Identity == in.Identity && p.Identity == in.Identity && r.Decision == knowledgegate.ApprovalDecisionApprove &&
+		p.Tier == knowledgegate.ApprovalTierOnboardingBot && p.Kind == knowledgegate.OnboardingKindNew && p.KeysDigest == in.Pin &&
+		p.MaxProjects == knowledgegate.MaxBotOnboardingProjects && p.MaxBatchesWindow == knowledgegate.MaxBotBatchesWeek &&
+		p.MaxProjectsWindow == knowledgegate.MaxBotProjectsWeek &&
+		len(r.Projects) >= 1 && len(r.Projects) <= knowledgegate.MaxBotOnboardingProjects && len(r.Projects) == len(d.Projects)
+	for i := 0; ok && i < len(r.Projects); i++ {
+		a, aerr := json.Marshal(r.Projects[i])
+		c, cerr := json.Marshal(d.Projects[i])
+		ok = aerr == nil && cerr == nil && bytes.Equal(a, c) && r.Projects[i].Kind == knowledgegate.OnboardingKindNew
+	}
+	return ok
+}
+
+// pinnedPublic is the public key of the one onboarding-bot entry of the base
+// key file that has the frame's key id.
+func pinnedPublic(keysFile []byte, keyID string, now time.Time) (ed25519.PublicKey, error) {
+	keys, err := knowledgegate.ParseApprovalKeysAt(keysFile, now)
+	if err != nil {
+		return nil, ErrSupKey
+	}
+	var pub ed25519.PublicKey
+	for _, k := range keys.Keys {
+		if k.KeyID != keyID || k.Tier != knowledgegate.ApprovalTierOnboardingBot {
+			continue
+		}
+		until, terr := time.Parse(time.RFC3339, k.NotAfter)
+		raw, herr := hex.DecodeString(k.PublicKey)
+		if pub != nil || terr != nil || !now.Before(until) || herr != nil || len(raw) != ed25519.PublicKeySize {
+			return nil, ErrSupKey
+		}
+		pub = raw
+	}
+	if pub == nil {
+		return nil, ErrSupKey
+	}
+	return pub, nil
+}
+
+// sign opens the key, signs the validated record in this process, checks the
+// signature with the public key of the pinned entry and returns the batch file.
+func (s *SupervisorImpl) sign(in SupervisorInput, f knowledgegate.OnboardingReadiness, batchID string) ([]byte, error) {
+	pub, err := pinnedPublic(in.Fetched.KeysFile, f.KeyID, s.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	msg, err := knowledgegate.SignedOnboardingV2Bytes(f.Request)
+	if err != nil {
+		return nil, ErrSupFrame
+	}
+	key, keyID, err := s.LoadKey(in.KeyDir)
+	defer wipe(key)
+	if err != nil || len(key) != ed25519.PrivateKeySize || keyID != f.KeyID || keyID != in.KeyID ||
+		knowledgegate.ApprovalKeyID(key.Public().(ed25519.PublicKey)) != f.KeyID {
+		return nil, ErrSupKey
+	}
+	sig := ed25519.Sign(key, msg)
+	if !ed25519.Verify(pub, msg, sig) || f.Request.BatchID != batchID {
+		return nil, ErrSupKey
+	}
+	env := knowledgegate.OnboardingEnvelopeV2{
+		Schema: knowledgegate.OnboardingSchemaV2, Record: f.Request, KeyID: f.KeyID, Signature: base64.StdEncoding.EncodeToString(sig),
+	}
+	out, err := json.MarshalIndent(env, "", "  ")
+	if err != nil {
+		return nil, ErrSupFrame
+	}
+	return append(out, '\n'), nil
 }
