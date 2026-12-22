@@ -16,19 +16,30 @@ import "github.com/prufyx/prufyx/cli/internal/customresources"
 type CatalogSet struct {
 	rows      map[string]bool
 	community map[string]bool
+	// component is the component of each community row.
+	component map[string]string
 }
 
 // NewCatalogSet builds the set of a table's projects. The result is never
 // nil, also for no projects.
 func NewCatalogSet(projects []customresources.Project) *CatalogSet {
-	c := &CatalogSet{rows: map[string]bool{}, community: map[string]bool{}}
+	c := &CatalogSet{rows: map[string]bool{}, community: map[string]bool{}, component: map[string]string{}}
 	for _, p := range projects {
 		c.rows[p.Slug] = true
 		if p.Community() {
 			c.community[p.Slug] = true
+			c.component[p.Slug] = p.Component
 		}
 	}
 	return c
+}
+
+// communityComponents maps each community row of the set to its component.
+func (c *CatalogSet) communityComponents() map[string]string {
+	if c == nil {
+		return NewCatalogSet(customresources.Projects()).component
+	}
+	return c.component
 }
 
 // Community reports whether slug is a community project of the set.

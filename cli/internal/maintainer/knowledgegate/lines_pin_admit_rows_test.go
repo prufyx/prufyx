@@ -3,6 +3,7 @@
 package knowledgegate
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -131,7 +132,9 @@ func TestLinesPinAdmitsRowByAuthorityAndEvidence(t *testing.T) {
 	rule := rowPack(rowRule(rowOwn))
 	cases := []rowCase{
 		{name: "rule in the CNCF pack", cncf: rule},
-		{name: "rule in the community pack", community: rule},
+		{name: "rule in the community pack only", community: rule, want: refused},
+		{name: "listed project with a rule", noTable: true, cncf: rule, landscape: admitLandscape([2]string{"delta", "https://github.com/o"})},
+		{name: "listed project with an attestation nothing attributes", repo: rowMemberRepo, noTable: true, cncf: rowAttestation("pkg:github/"+rowMemberRepo, crd, rowLater), landscape: admitLandscape([2]string{"delta", "https://github.com/o"}), want: refused},
 		{name: "current attestation", repo: rowMemberRepo, cncf: rowAttestation("pkg:github/"+rowMemberRepo, crd, rowLater)},
 		{name: "table and target only", noAuthority: true, target: true, cncf: rule, want: refused},
 		{name: "authority row without evidence", want: refused},
@@ -175,11 +178,30 @@ func TestRepinLinesAdmitsRowByAuthorityAndEvidence(t *testing.T) {
 			t.Fatal(err)
 		}
 		writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(defaultTablePath)), raw)
-		pack := rowPack()
-		if evidence {
-			pack = rowPack(rowRule(rowOwn))
+		if !evidence {
+			return tr
 		}
-		writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(commRulesPath)), []byte(pack))
+		// The shipped CNCF pack with one more rule.
+		old, err := tr.Read(cncfRulesPath, MaxFileBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc map[string]json.RawMessage
+		var entries []json.RawMessage
+		if err := json.Unmarshal(old, &doc); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(doc["entries"], &entries); err != nil {
+			t.Fatal(err)
+		}
+		if doc["entries"], err = json.Marshal(append(entries, json.RawMessage(rowRule(rowOwn)))); err != nil {
+			t.Fatal(err)
+		}
+		pack, err := json.Marshal(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(cncfRulesPath)), pack)
 		return tr
 	}
 	got, err := RepinLines(tree(t, false), produceListings(), pinNew)

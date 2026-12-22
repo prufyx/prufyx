@@ -588,6 +588,18 @@ func Compute(in Input) (Report, error) {
 		}
 		componentProject[c] = project
 	}
+	// A community row of the table gives its component to its own snapshot
+	// entry, only when no entry, rule or target names either of them.
+	for project, c := range in.Catalog.communityComponents() {
+		entry, inSnapshot := linesFile.Projects[project]
+		_, targeted := attributable[project]
+		if !inSnapshot || c == "" || entry.Component != "" || targeted || len(claimants[c]) > 0 || len(components[project]) > 0 {
+			continue
+		}
+		if _, owned := componentProject[c]; !owned {
+			componentProject[c] = project
+		}
+	}
 	attsByProject := map[string][]lineattest.LineAttestation{}
 	expiringAtt := map[string]int{}
 	validAtt := map[string]int{}
