@@ -132,18 +132,22 @@ func TestStaticHelperUnsafeClosureWithholdsPair(t *testing.T) {
 	if p.Status != extract.PairWithheld || len(out.Entries) != 0 || (proof.Completeness != nil && proof.Completeness.Attestable) {
 		t.Fatalf("unsafe helper yielded facts: pair=%+v entries=%d completeness=%+v", p, len(out.Entries), proof.Completeness)
 	}
-	for _, inv := range []*Inventory{proof.From, proof.To} {
-		if inv == nil || inv.Scan == nil {
-			t.Fatal("withheld pair lacks its source scan")
+	// A withheld pair carries only the later inventory: a proof with both
+	// sides is usable by the claims feeder (rule in the table test).
+	if proof.From != nil {
+		t.Fatalf("withheld pair carries the earlier inventory: %+v", proof.From)
+	}
+	inv := proof.To
+	if inv == nil || inv.Scan == nil {
+		t.Fatal("withheld pair lacks its source scan")
+	}
+	found := false
+	for _, f := range inv.Scan.Findings {
+		if f.Path == helper && f.Class == ClassUnsupported && f.Reason == ReasonSourceTemplate && f.blocks() {
+			found = true
 		}
-		found := false
-		for _, f := range inv.Scan.Findings {
-			if f.Path == helper && f.Class == ClassUnsupported && f.Reason == ReasonSourceTemplate && f.blocks() {
-				found = true
-			}
-		}
-		if !found {
-			t.Fatalf("pair withheld without the expected helper refusal: %+v", inv.Scan.Findings)
-		}
+	}
+	if !found {
+		t.Fatalf("pair withheld without the expected helper refusal: %+v", inv.Scan.Findings)
 	}
 }
