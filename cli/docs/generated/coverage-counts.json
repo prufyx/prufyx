@@ -2,12 +2,12 @@
   "schema": "prufyx.io/coverage-readme-counts/v2",
   "report": {
     "schema": "prufyx.io/coverage-report/v1",
-    "now": "2026-12-22T10:00:51Z",
+    "now": "2026-12-22T17:10:48Z",
     "window": 6,
     "pack": {
       "revision": "cncf-2026-09-13.8",
       "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:bbc59a0966d4a3f45eea2ef7f1429b8eb18b37e50df09f73ff7985ac12cb5f32"
+      "digest": "sha256:2e52ec85625ee23993147b6e0702988fa9da2a1b08939a37b150021e9723d85b"
     },
     "lines": {
       "capturedOn": "2026-12-19",
@@ -18,23 +18,23 @@
       "entries": 9,
       "clockOn": "2026-12-19"
     },
-    "clockAttestedAt": "2026-12-22T10:00:51Z",
-    "packProjectsCovered": 74,
+    "clockAttestedAt": "2026-12-22T17:10:48Z",
+    "packProjectsCovered": 75,
     "crdVersionProjects": 109,
-    "crdPublishedProjects": 43,
+    "crdPublishedProjects": 44,
     "fleet": {
       "projects": 258,
       "pairs": 1216,
-      "a": 84,
+      "a": 89,
       "b": 16,
       "s": 33,
-      "g": 1083,
+      "g": 1078,
       "listedChangelog": 16,
-      "c1": 64,
-      "c3": 20,
-      "c5": 11,
-      "vcPairs": 0.0822,
-      "vcMean": 0.0794,
+      "c1": 65,
+      "c3": 21,
+      "c5": 12,
+      "vcPairs": 0.0863,
+      "vcMean": 0.0833,
       "sPairs": 0.0271,
       "rulesInWindow": 149
     },
@@ -72,7 +72,7 @@
     "families": [
       {
         "family": "crd.custom_resource_versions",
-        "a": 79,
+        "a": 84,
         "b": 3
       },
       {
@@ -10639,36 +10639,51 @@
           {
             "from": "1.4",
             "to": "1.5",
-            "status": "G"
+            "status": "A",
+            "families": [
+              "crd.custom_resource_versions"
+            ]
           },
           {
             "from": "1.5",
             "to": "1.6",
-            "status": "G"
+            "status": "A",
+            "families": [
+              "crd.custom_resource_versions"
+            ]
           },
           {
             "from": "1.6",
             "to": "1.7",
-            "status": "G"
+            "status": "A",
+            "families": [
+              "crd.custom_resource_versions"
+            ]
           },
           {
             "from": "1.7",
             "to": "1.8",
-            "status": "G"
+            "status": "A",
+            "families": [
+              "crd.custom_resource_versions"
+            ]
           },
           {
             "from": "1.8",
             "to": "1.9",
-            "status": "G"
+            "status": "A",
+            "families": [
+              "crd.custom_resource_versions"
+            ]
           }
         ],
-        "a": 0,
+        "a": 5,
         "b": 0,
         "s": 0,
-        "g": 5,
-        "vc": 0,
-        "vcA": 0,
-        "covered": false,
+        "g": 0,
+        "vc": 1,
+        "vcA": 1,
+        "covered": true,
         "validRules": 0,
         "rulesInWindow": 0,
         "expiring14d": 0
@@ -16537,12 +16552,11 @@
         "project": "openkruise",
         "group": "fleet",
         "pairs": 5,
-        "ab": 0,
+        "ab": 5,
         "k8s": 0,
         "s": 0,
         "l": 0,
-        "g": 5,
-        "gapReason": "NO_RULE_OR_ATTESTATION"
+        "g": 0
       },
       {
         "project": "openmetrics",
@@ -17326,12 +17340,12 @@
     "fleet": {
       "projects": 258,
       "pairs": 1216,
-      "projectsWithAnswer": 53,
-      "ab": 95,
+      "projectsWithAnswer": 54,
+      "ab": 100,
       "k8s": 5,
       "s": 33,
       "l": 16,
-      "g": 1067
+      "g": 1062
     },
     "community": {
       "projects": 18,
@@ -17344,5 +17358,5 @@
       "g": 44
     }
   },
-  "readmeBlockSha256": "201f6eebdf743d822e340ab496421251dfb5f212d72f889750094964c277449c"
+  "readmeBlockSha256": "bcd954cea05ad74f11c05965a6bd1082ca6e50139a60050dffe596ba7b2e47f0"
 }
