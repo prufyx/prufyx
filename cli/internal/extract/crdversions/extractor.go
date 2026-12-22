@@ -1138,7 +1138,14 @@ func (x *Extractor) Extract(ctx context.Context, r extract.PinnedReader, pair ex
 	proof := PairProof{Target: x.target.Project, FactID: x.target.FactID(), Removals: []Removal{}, StorageChanges: []StorageChange{}, DefinitionsRemoved: []DefinitionRemoval{}, StorageHistory: []StorageHistory{}, UnlistedRemovals: []UnlistedRemoval{}}
 	withhold := func(err error) (extract.Extraction, error) {
 		if p, ok := asProblem(err); ok {
-			return extract.Extraction{}, &extract.Withheld{Reason: p.msg, Proof: proof}
+			// A withheld pair writes one side only (the later-tag inventory
+			// with its findings when it was read): its proof is never a
+			// usable two-sided read.
+			shown := proof
+			if shown.To != nil {
+				shown.From = nil
+			}
+			return extract.Extraction{}, &extract.Withheld{Reason: p.msg, Proof: shown}
 		}
 		return extract.Extraction{}, err
 	}
