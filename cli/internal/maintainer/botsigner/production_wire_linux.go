@@ -160,7 +160,7 @@ func makeProduction(env Env) func(OnboardingFlags) (OnboardingConfig, Onboarding
 		deps := OnboardingDeps{
 			Git: git,
 			Sup: &SupervisorImpl{
-				Spawn: call.spawner(SpawnPTY), Now: time.Now,Pause: env.pauseReader(cfg), Sweep: sweep.Sweep,
+				Spawn: call.spawner(SpawnPTY), Now: time.Now, Pause: env.pauseReader(cfg), Sweep: sweep.Sweep,
 				NewSpool: call.spoolMaker(newSpoolMaker(env, f.SpoolRoot, f.Uid, f.Gid, os.Chown)), ExportTrees: exporter.Export,
 				CheckEntry: env.entryChecker(cfg), LoadKey: call.keyLoader(env.keyLoader(cfg)),
 				Executable: "/proc/self/exe", Image: image, Token: token,
