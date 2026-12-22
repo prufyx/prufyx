@@ -17,9 +17,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -32,6 +34,7 @@ type genFx struct {
 	t    *testing.T
 	root string
 	keys string // current approval key file
+	copy string // the copy of the script that run executes
 }
 
 // genOwnerKey is a throwaway owner entry of the current key file.
@@ -68,7 +71,30 @@ func newGenFx(t *testing.T, edit func(*knowledgegate.ApprovalKeys)) *genFx {
 	if err := os.WriteFile(g.keys, append(raw, '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	g.copy = g.script("gen-onboarding-key.sh", 0o755, nil)
 	return g
+}
+
+// script puts a copy of the script, after edit, into the fixture: the script is
+// only ever run as an installed copy.
+func (g *genFx) script(name string, perm os.FileMode, edit func(string) string) string {
+	g.t.Helper()
+	raw, err := os.ReadFile(genScript)
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	body := string(raw)
+	if edit != nil {
+		body = edit(body)
+	}
+	p := filepath.Join(g.root, name)
+	if err := os.WriteFile(p, []byte(body), perm); err != nil {
+		g.t.Fatal(err)
+	}
+	if err := os.Chmod(p, perm); err != nil {
+		g.t.Fatal(err)
+	}
+	return p
 }
 
 func (g *genFx) digest() string {
@@ -79,18 +105,28 @@ func (g *genFx) digest() string {
 	return knowledgegate.ApprovalKeysDigest(raw)
 }
 
-// run runs the script in test mode; extra flags replace the defaults.
-func (g *genFx) run(flags map[string]string) (string, error) {
+// args are the test mode arguments; extra flags replace the defaults.
+func (g *genFx) args(flags map[string]string) []string {
 	g.t.Helper()
 	v := map[string]string{"--dir": filepath.Join(g.root, "onboarding"), "--name": "bot", "--identity": idOB, "--current-keys": g.keys, "--current-digest": g.digest()}
 	for k, x := range flags {
 		v[k] = x
 	}
-	args := []string{genScript, "--test-no-root"}
+	args := []string{"--test-no-root"}
 	for k, x := range v {
 		args = append(args, k, x)
 	}
-	out, err := exec.Command("bash", args...).CombinedOutput()
+	return args
+}
+
+// run runs the installed copy in test mode. As root the script refuses that
+// mode, so these tests skip.
+func (g *genFx) run(flags map[string]string) (string, error) {
+	g.t.Helper()
+	if os.Getuid() == 0 {
+		g.t.Skip("running as root: --test-no-root is refused")
+	}
+	out, err := exec.Command("/bin/bash", append([]string{"-p", g.copy}, g.args(flags)...)...).CombinedOutput()
 	return string(out), err
 }
 
@@ -157,6 +193,9 @@ func (g *genFx) check(out string, days int) {
 	body := strings.Split(string(priv), "\n")[1]
 	if strings.Contains(out, body) || strings.Contains(out, "PRIVATE KEY") {
 		g.t.Fatal("the private key reached the output")
+	}
+	if low := strings.ToLower(out); strings.Contains(low, "password") || strings.Contains(low, "store a copy") {
+		g.t.Fatalf("the output asks to take the private key off the host: %s", out)
 	}
 	merged, err := os.ReadFile(filepath.Join(dir, "bot.web-approval-keys.json"))
 	if err != nil {
@@ -340,5 +379,248 @@ func TestGenOnboardingKeyReplace(t *testing.T) {
 	merged, _ = os.ReadFile(filepath.Join(g.root, "onboarding", "bot.web-approval-keys.json"))
 	if !strings.Contains(string(merged), expired.KeyID) {
 		t.Fatal("an expired entry was removed")
+	}
+}
+
+// genKey is one more throwaway entry, distinct per label.
+func genKey(label, tier string, left time.Duration) knowledgegate.ApprovalKey {
+	seed := sha256.Sum256([]byte("gen-onboarding-key test: " + label))
+	pub := ed25519.NewKeyFromSeed(seed[:]).Public().(ed25519.PublicKey)
+	return knowledgegate.ApprovalKey{KeyID: knowledgegate.ApprovalKeyID(pub), PublicKey: hex.EncodeToString(pub), NotAfter: time.Now().Add(left).UTC().Format("2006-01-02T15:04:05Z"), Tier: tier}
+}
+
+func readJSON(t *testing.T, p string) map[string]any {
+	t.Helper()
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := map[string]any{}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// The merged file is the current file, minus the replaced key, plus the new one.
+func TestGenOnboardingKeyKeepsEverythingElse(t *testing.T) {
+	old := genBotKey(30 * 24 * time.Hour)
+	expired := genKey("expired bot", knowledgegate.ApprovalTierOnboardingBot, -time.Hour)
+	for name, replaced := range map[string]string{"first key": "", "rotation": old.KeyID} {
+		t.Run(name, func(t *testing.T) {
+			g := newGenFx(t, func(k *knowledgegate.ApprovalKeys) {
+				k.Owners = append(k.Owners, "second-owner")
+				k.Bots = append(k.Bots, "other-bot")
+				k.Keys = append(k.Keys, expired, genKey("second owner", "", time.Hour))
+				if replaced != "" {
+					k.Keys = append(k.Keys, old)
+				}
+			})
+			flags := map[string]string{}
+			if replaced != "" {
+				flags["--replace-keyid"] = replaced
+			}
+			if out, err := g.run(flags); err != nil {
+				t.Fatalf("%v: %s", err, out)
+			}
+			want := readJSON(t, g.keys)
+			got := readJSON(t, filepath.Join(g.root, "onboarding", "bot.web-approval-keys.json"))
+			entry := readJSON(t, filepath.Join(g.root, "onboarding", "bot.pub.json"))
+			delete(entry, "kinds")
+			var keys []any
+			for _, k := range want["keys"].([]any) {
+				if replaced == "" || k.(map[string]any)["keyId"] != replaced {
+					keys = append(keys, k)
+				}
+			}
+			want["keys"] = append(keys, entry)
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("merged file:\n%v\nwant:\n%v", got, want)
+			}
+		})
+	}
+}
+
+// gone wants a refusal with the given text and no output directory.
+func (g *genFx) gone(out string, err error, want string) {
+	g.t.Helper()
+	if err == nil || !strings.Contains(out, want) {
+		g.t.Fatalf("want a refusal with %q: %v: %s", want, err, out)
+	}
+	if _, e := os.Lstat(filepath.Join(g.root, "onboarding")); !os.IsNotExist(e) {
+		g.t.Fatal("the output directory was left behind")
+	}
+}
+
+// A failure after the key exists removes everything the run made: here the
+// merged file is larger than the limit.
+func TestGenOnboardingKeyCleanupAfterKeyExists(t *testing.T) {
+	const limit = 65536
+	size := func(g *genFx) int {
+		fi, err := os.Stat(g.keys)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return int(fi.Size())
+	}
+	pad := limit - 64 - size(newGenFx(t, nil)) - 16
+	g := newGenFx(t, func(k *knowledgegate.ApprovalKeys) { k.Owners = append(k.Owners, strings.Repeat("o", pad)) })
+	if n := size(g); n > limit || n < limit-200 {
+		t.Fatalf("current file size %d", n)
+	}
+	out, err := g.run(nil)
+	g.gone(out, err, "merged key file is too large")
+}
+
+// withTool makes run use a copy whose PATH has a stand-in for one tool first.
+func (g *genFx) withTool(tool, body string) {
+	g.t.Helper()
+	bin := filepath.Join(g.root, "bin")
+	if err := os.Mkdir(bin, 0o700); err != nil {
+		g.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, tool), []byte("#!/bin/sh\n"+body), 0o700); err != nil {
+		g.t.Fatal(err)
+	}
+	const line = "\nPATH=/usr/sbin:/usr/bin:/sbin:/bin\n"
+	g.copy = g.script("with-tool.sh", 0o755, func(s string) string {
+		if strings.Count(s, line) != 1 {
+			g.t.Fatal("the PATH line of the script changed")
+		}
+		return strings.Replace(s, line, "\nPATH="+bin+":/usr/sbin:/usr/bin:/sbin:/bin\n", 1)
+	})
+}
+
+// A file that cannot be read gives no digest, and a failed sync no success.
+func TestGenOnboardingKeyFailedTools(t *testing.T) {
+	cases := []struct{ name, tool, body, want string }{
+		{"current file unreadable", "cat", "case \"$*\" in *current.json) exit 1 ;; esac\nexec /bin/cat \"$@\"\n", "cannot read --current-keys"},
+		{"merged file unreadable", "cat", "case \"$*\" in *.web-approval-keys.json) exit 1 ;; esac\nexec /bin/cat \"$@\"\n", "cannot digest"},
+		{"sync fails", "sync", "exit 1\n", "sync failed"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			g := newGenFx(t, nil)
+			g.withTool(c.tool, c.body)
+			out, err := g.run(nil)
+			g.gone(out, err, c.want)
+			if strings.Contains(out, "WEB_APPROVAL_KEYS_DIGEST") {
+				t.Fatalf("a digest was printed: %s", out)
+			}
+		})
+	}
+}
+
+// Success is reported only after the files and their directories are synced.
+func TestGenOnboardingKeySyncs(t *testing.T) {
+	g := newGenFx(t, nil)
+	log := filepath.Join(g.root, "sync.log")
+	g.withTool("sync", "printf '%s\\n' \"$@\" >>'"+log+"'\nexec /bin/sync \"$@\"\n")
+	if out, err := g.run(nil); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	raw, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal("sync was not called")
+	}
+	dir := filepath.Join(g.root, "onboarding")
+	for _, p := range []string{filepath.Join(dir, "bot"), filepath.Join(dir, "bot.pub.json"), filepath.Join(dir, "bot.web-approval-keys.json"), dir, g.root} {
+		if !strings.Contains("\n"+string(raw), "\n"+p+"\n") {
+			t.Fatalf("%s was not synced: %s", p, raw)
+		}
+	}
+}
+
+// No core dump can hold the key.
+func TestGenOnboardingKeyNoCoreDump(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("running as root: --test-no-root is refused")
+	}
+	var lim syscall.Rlimit
+	if err := syscall.Getrlimit(syscall.RLIMIT_CORE, &lim); err != nil {
+		t.Fatal(err)
+	}
+	if lim.Max == 0 {
+		t.Skip("the hard core limit is already 0")
+	}
+	g := newGenFx(t, nil)
+	log := filepath.Join(g.root, "core.log")
+	g.withTool("openssl", "echo \"$(ulimit -S -c) $(ulimit -H -c)\" >>'"+log+"'\nexec /usr/bin/openssl \"$@\"\n")
+	args := append([]string{"-c", `ulimit -S -c "$(ulimit -H -c)" && exec /bin/bash -p "$@"`, "bash", g.copy}, g.args(nil)...)
+	if out, err := exec.Command("/bin/bash", args...).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	raw, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		if l != "0 0" {
+			t.Fatalf("core limit while the key is used: %q", l)
+		}
+	}
+}
+
+// The test mode is refused as root. Without root, a user namespace stands in.
+func TestGenOnboardingKeyTestFlagRefusedAsRoot(t *testing.T) {
+	g := newGenFx(t, nil)
+	argv := append([]string{"/bin/bash", "-p", g.copy}, g.args(nil)...)
+	if os.Getuid() != 0 {
+		ns := []string{"unshare", "--user", "--map-root-user"}
+		if out, err := exec.Command(ns[0], append(ns[1:], "true")...).CombinedOutput(); err != nil {
+			t.Skipf("no user namespace here: %v: %s", err, out)
+		}
+		argv = append([]string{"unshare", "--user", "--map-root-user"}, argv...)
+	}
+	out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput()
+	g.gone(string(out), err, "--test-no-root is refused as root")
+}
+
+// The script runs only as a copy closed to others, started by its own first
+// line or by bash -p.
+func TestGenOnboardingKeyRunsOnlyAsItsOwnClosedCopy(t *testing.T) {
+	cases := map[string]func(g *genFx) []string{
+		"without -p":      func(g *genFx) []string { return []string{g.copy} },
+		"group writable":  func(g *genFx) []string { return []string{"-p", g.script("g.sh", 0o775, nil)} },
+		"others writable": func(g *genFx) []string { return []string{"-p", g.script("o.sh", 0o757, nil)} },
+		"a link": func(g *genFx) []string {
+			p := filepath.Join(g.root, "l.sh")
+			if err := os.Symlink(g.copy, p); err != nil {
+				g.t.Fatal(err)
+			}
+			return []string{"-p", p}
+		},
+	}
+	for name, start := range cases {
+		t.Run(name, func(t *testing.T) {
+			if os.Getuid() == 0 {
+				t.Skip("running as root: --test-no-root is refused")
+			}
+			g := newGenFx(t, nil)
+			out, err := exec.Command("/bin/bash", append(start(g), g.args(nil)...)...).CombinedOutput()
+			g.gone(string(out), err, "installed copy")
+		})
+	}
+}
+
+// Started by its first line, the script reads no startup file and imports no
+// function from the environment.
+func TestGenOnboardingKeyIgnoresBashStartup(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("running as root")
+	}
+	dir := t.TempDir()
+	mark, rc := filepath.Join(dir, "ran"), filepath.Join(dir, "rc")
+	if err := os.WriteFile(rc, []byte(": >'"+mark+"'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(genScript, "--dir", "/var/lib/gen-key-none", "--name", "bot", "--identity", idOB, "--current-keys", "/dev/null", "--current-digest", "x")
+	cmd.Env = append(os.Environ(), "BASH_ENV="+rc, "BASH_FUNC_id%%=() { echo 0; }")
+	out, err := cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "must run as root") {
+		t.Fatalf("not refused as a plain user: %v: %s", err, out)
+	}
+	if _, err := os.Lstat(mark); !os.IsNotExist(err) {
+		t.Fatal("the BASH_ENV file ran")
 	}
 }
