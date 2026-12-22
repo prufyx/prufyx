@@ -204,6 +204,24 @@ whole key file unreadable for the gate. Exactly one onboarding key may be
 active, with more than 4 days left. The three key directories (onboarding,
 approval, gate paths) are different.
 
+`gen-onboarding-key.sh` makes the key, the local entry and the key file with
+the new key pinned. The owner runs it as root, once at the key ceremony and
+again at each rotation:
+
+```
+gen-onboarding-key.sh --dir /var/lib/prufyx-bot-signer/keys/onboarding \
+  --name NAME --identity BOT_LOGIN --current-keys FILE --current-digest DIGEST
+```
+
+`FILE` is the approval key file of the main branch and `DIGEST` the value pinned
+for it today. The directory must not exist and its parents must be root-owned
+and closed to group and others. It never prints the private key. The lifetime
+is 89 days unless `--days` says otherwise (5 to 90). While an onboarding-bot
+key is active the script stops unless `--replace-keyid` names it; that key is
+then removed from the new key file. At rotation move the old key directory away
+first. From the moment the pin changes until the new key file is on main, the
+gate refuses approvals.
+
 ### Lock
 
 `--lock-file` is an existing root-owned file with mode 0600. The command takes a
