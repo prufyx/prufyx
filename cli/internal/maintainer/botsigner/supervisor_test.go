@@ -1228,6 +1228,24 @@ func TestSupervisorChildOutcomesMapToExitCodes(t *testing.T) {
 			x.beh.frame, x.beh.hold, x.sup.ChildLimit = nil, true, 200*time.Millisecond
 		}, ExitInternal, LineTimeout},
 		{"survivor", func(x *supFx) { x.sweepErrs[2] = errors.New("survived") }, ExitInternal, LineInternal},
+		{"survivor and no frame, child ended in time", func(x *supFx) {
+			x.beh.frame, x.beh.hold, x.beh.advance, x.beh.exitCode = nil, false, 5*time.Second, 1
+			x.sweepErrs[2] = errors.New("survived")
+		}, ExitInternal, LineInternal},
+		{"survivor and no frame after 5 minutes", func(x *supFx) {
+			x.beh.frame, x.beh.hold, x.beh.advance, x.beh.exitCode = nil, false, ObservationBudget+time.Second, 1
+			x.sweepErrs[2] = errors.New("survived")
+		}, ExitInternal, LineInternal},
+		{"survivor and silent child past the limit", func(x *supFx) {
+			x.beh.frame, x.beh.hold, x.sup.ChildLimit = nil, true, 200*time.Millisecond
+			x.sweepErrs[2] = errors.New("survived")
+		}, ExitInternal, LineInternal},
+		{"survivor and frame refused", func(x *supFx) {
+			f := x.validFrame()
+			f.Request.Decision = "reject"
+			x.beh.frame = rawFrame(f)
+			x.sweepErrs[2] = errors.New("survived")
+		}, ExitInternal, LineInternal},
 		{"paused after the frame", func(x *supFx) { x.pauseAt[2] = true }, ExitPolicy, LinePaused},
 		{"key entry changed", func(x *supFx) { x.entryErr = errors.New("changed") }, ExitPolicy, LineKey},
 	}
