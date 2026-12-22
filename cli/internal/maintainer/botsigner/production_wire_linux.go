@@ -10,6 +10,12 @@ import (
 	"time"
 )
 
+// The process list and the kill of the sweep; tests replace them.
+var (
+	sweepProc = "/proc"
+	sweepKill = killPID
+)
+
 // makeProduction wires one call on a real host: the files the command line
 // names, this executable as the image, git under the dropped uid, and the
 // cleanup that stops its processes and releases the lock.
@@ -39,7 +45,7 @@ func makeProduction(env Env) func(OnboardingFlags) (OnboardingConfig, Onboarding
 			URL: RepositoryURL, Git: gitProgram, SpoolRoot: f.SpoolRoot, KeysPath: approvalKeysPath, OnboardingDir: onboardingBatchDir,
 			DropUID: true, Uid: f.Uid, Gid: f.Gid,
 		})
-		sweep := procSweeper{Proc: "/proc", Uid: f.Uid, Kill: killPID, Rounds: 20, Wait: 100 * time.Millisecond}
+		sweep := procSweeper{Proc: sweepProc, Uid: f.Uid, Kill: sweepKill,Rounds: 20, Wait: 100 * time.Millisecond}
 		exporter := treeExporter{Image: image, DropUID: true, Uid: f.Uid, Gid: f.Gid, Timeout: exportLimit}
 		var unlock func()
 		deps := OnboardingDeps{
