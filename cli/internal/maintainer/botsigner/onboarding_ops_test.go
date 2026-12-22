@@ -109,9 +109,9 @@ func TestPauseReaderReadsTheOnboardingKindFresh(t *testing.T) {
 	if p, err := pause(); !p && err == nil {
 		t.Error("a missing pause file is not a pause")
 	}
-	o.write("pause", "", 0o644)
+	o.write("pause", "", 0o666)
 	if p, err := pause(); !p && err == nil {
-		t.Error("a pause file of mode 0644 was read")
+		t.Error("a pause file writable by others was read")
 	}
 }
 

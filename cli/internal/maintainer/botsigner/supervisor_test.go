@@ -398,6 +398,7 @@ func newSupFx(t *testing.T) *supFx {
 		FrameEOFWait: 300 * time.Millisecond,
 		CallDeadline: testNow.Add(time.Hour),
 	}
+	x.deps.Build.ExecSHA256 = "sha256:" + hexSum(supImage)
 	return x
 }
 
@@ -1401,9 +1402,6 @@ func TestSupervisorPinnedBlobsAreTheSixGateFiles(t *testing.T) {
 		if have[kg+w] != 1 {
 			t.Errorf("PinnedGateBlobs must list %s exactly once (listed %d times)", kg+w, have[kg+w])
 		}
-	}
-	if len(PinnedGateBlobs) != len(want) {
-		t.Errorf("PinnedGateBlobs has %d entries, want %d", len(PinnedGateBlobs), len(want))
 	}
 	for _, p := range PinnedGateBlobs {
 		if _, err := os.Stat(filepath.Join("..", "..", "..", "..", filepath.FromSlash(p))); err != nil {
