@@ -46,6 +46,29 @@ class UnlistedGroupProjects(unittest.TestCase):
         r = run([TABLE], {TABLE: (table(), table(row("alpha")))}, SLUGS)
         self.assertEqual(r["mode"], "full")
 
+    def test_no_reason_line_when_no_group_is_added(self):
+        new = table(); new["projects"][1]["upstream"]["license"] = "MIT"
+        r = run([TABLE], {TABLE: (table(), new)}, SLUGS)
+        self.assertFalse(any("serve groups no row lists" in x for x in r["reasons"]), r["reasons"])
+
+    def test_a_group_added_to_two_rows_in_one_diff_selects_both_rows_and_the_listed_ones_once(self):
+        new = table(row("alpha", "alpha.example.io", "alpha.more.io"), row("beta", "beta.example.io", "beta.more.io"))
+        r = run([TABLE], {TABLE: (table(), new)}, SLUGS)
+        self.assertEqual((r["mode"], r["projects"]), ("incremental", ["alpha", "beta", "percona-postgresql-operator", "rook"]))
+
+    def test_a_new_row_without_any_group_adds_nothing(self):
+        empty = row("other"); empty["groups"] = []
+        r = run([TABLE], {TABLE: (table(), table(row("alpha"), row("beta"), empty))}, SLUGS)
+        self.assertEqual((r["mode"], r["projects"]), ("incremental", ["other"]))
+
+    def test_the_unlisted_and_untargeted_out_parameters(self):
+        old = json.dumps(table()).encode()
+        new = json.dumps(table(row("alpha"), row("beta"), row("kube"))).encode()
+        unlisted, untargeted = set(), set()
+        got = select_projects.table_projects(old, new, SLUGS, untargeted, unlisted)
+        self.assertEqual((sorted(got), sorted(unlisted), sorted(untargeted)),
+                         (["percona-postgresql-operator", "rook"], ["percona-postgresql-operator", "rook"], ["kube"]))
+
     def test_the_reason_names_the_listed_projects(self):
         r = run([TABLE], {TABLE: (table(), table(row("alpha"), row("beta"), row("other")))}, SLUGS)
         self.assertTrue(any("serve groups no row lists" in x for x in r["reasons"]), r["reasons"])
