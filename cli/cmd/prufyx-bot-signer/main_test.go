@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -49,6 +50,21 @@ func TestRunSendsEverythingElseToTheHelper(t *testing.T) {
 	}
 	if g.seen != 2 {
 		t.Fatalf("the gate was asked %d times, want once per call", g.seen)
+	}
+}
+
+// A process that cannot be hardened ends the kind with its internal line and
+// code; every other command keeps its refusal.
+func TestRefuseStart(t *testing.T) {
+	var errb bytes.Buffer
+	if code := refuseStart([]string{"onboarding", "--request", "-"}, &errb, errors.New("cannot harden")); code != 13 || errb.String() != "failed: internal\n" {
+		t.Fatalf("onboarding: exit %d stderr %q", code, errb.String())
+	}
+	for _, args := range [][]string{nil, {"--request", "-"}, {"export-tree"}, {"x", "onboarding"}} {
+		errb.Reset()
+		if code := refuseStart(args, &errb, errors.New("cannot harden")); code != 1 || errb.String() != "prufyx-bot-signer: refused: cannot harden\n" {
+			t.Fatalf("%q: exit %d stderr %q", args, code, errb.String())
+		}
 	}
 }
 
