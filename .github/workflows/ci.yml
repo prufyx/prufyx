@@ -310,15 +310,15 @@ jobs:
     # The package is slow on its own, so its tests are spread over SHARDS jobs
     # by scripts/ci-test-shard.sh (every test is in exactly one shard;
     # TestCIShardsAreComplete keeps the matrix and SHARDS in step).
-    name: Test (knowledgegate ${{ matrix.shard }}/4)
+    name: Test (knowledgegate ${{ matrix.shard }}/8)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
-      SHARDS: "4"
+      SHARDS: "8"
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -398,16 +398,16 @@ jobs:
           go test -timeout 60m -tags prufyx_synthetic_knowledge ./internal/extract/extractpack/ ./internal/scanrun/ ./internal/maintainer/knowledgetargets/ ./internal/maintainer/knowledgerelease/
 
   test-synthetic-knowledgegate:
-    name: Test (synthetic knowledge, knowledgegate ${{ matrix.shard }}/3)
+    name: Test (synthetic knowledge, knowledgegate ${{ matrix.shard }}/6)
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     if: github.event_name != 'pull_request' || vars.CI_FAST_PR != 'true'
     env:
-      SHARDS: "3"
+      SHARDS: "6"
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
