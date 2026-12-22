@@ -228,16 +228,29 @@ func (g *GitRefSource) batchNames(root, rev string) ([]string, error) {
 	return names, nil
 }
 
+// lchown is the ownership change of a hand-over; it never follows a link.
+var lchown = os.Lchown
+
+// handOver gives the request directory and its home to the dropped uid. The
+// inner directory goes first: while root is still owned by the caller, no
+// process of the dropped uid can swap a link in below it.
+func handOver(root, home string, uid, gid int) error {
+	for _, d := range []string{home, root} {
+		if err := lchown(d, uid, gid); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (g *GitRefSource) fetchInto(root, branch string) (Fetched, error) {
 	home, store := filepath.Join(root, "home"), filepath.Join(root, "git")
 	if err := os.Mkdir(home, 0o700); err != nil {
 		return Fetched{}, errGit
 	}
 	if g.cfg.DropUID {
-		for _, d := range []string{root, home} {
-			if os.Chown(d, int(g.cfg.Uid), int(g.cfg.Gid)) != nil {
-				return Fetched{}, errGit
-			}
+		if handOver(root, home, int(g.cfg.Uid), int(g.cfg.Gid)) != nil {
+			return Fetched{}, errGit
 		}
 	}
 	if _, err := g.git(root, 1<<16, "init", "--bare", "--quiet", "--template=", store); err != nil {
