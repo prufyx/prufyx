@@ -1218,6 +1218,169 @@ def classify_pair(code, report, removed, whole_crd, component, later_groups=None
     return False, False, [], statuses, design, "UNOWNED_UNKNOWN"
 
 
+# A rule withdrawn on purpose answers UNKNOWN, not a finding. The oracle excuses that answer only on an authority OUTSIDE the
+# checkout under test: one commit named by QA_WITHDRAWN_AUTH (run.sh sets it, never inherited), whose rule table is read as a git
+# blob, holds exactly one rule covering the pair, withdrawn; the checkout carries the very same rule; and the hand-kept accepted
+# file (QA_WITHDRAWN_ACCEPTED, never written by a run) lists that rule id with the sha256 of its canonical form. Every other case
+# keeps its expected finding. A pair or rule named by a FLOOR_WITHDRAWN record never takes this route.
+RULE_WITHDRAWN_STATUS = "RULE_WITHDRAWN_UNKNOWN"
+RULES_PATH = "cli/internal/cncfcheck/data/rules.json"
+MAX_RULES_BYTES = 16 << 20
+SHA40 = re.compile(r"[0-9a-f]{40}")
+SHA64 = re.compile(r"[0-9a-f]{64}")
+
+
+def _canon(value):
+    """Canonical text of a JSON value: 1, 1.0 and true are three different texts."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+
+
+def rule_digest(entry):
+    return hashlib.sha256(_canon(entry).encode("ascii")).hexdigest()
+
+
+def _strict_load(text):
+    """json.loads that refuses a repeated key anywhere."""
+    def pairs(items):
+        keys = [k for k, _ in items]
+        if len(keys) != len(set(keys)):
+            raise ValueError("repeated key")
+        return dict(items)
+    return json.loads(text, object_pairs_hook=pairs)
+
+
+def floor_record_names(rule_id):
+    return any(r["rule"] == rule_id for r in FLOOR_WITHDRAWN)
+
+
+def _entries(doc):
+    entries = doc["entries"]
+    if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+        raise ValueError("entries")
+    return entries
+
+
+def _authority_entries():
+    """Rule entries of the authority commit, read as a blob (never the work tree); ValueError/OSError when there is none."""
+    sha = os.environ.get("QA_WITHDRAWN_AUTH", "")
+    if not SHA40.fullmatch(sha):
+        raise ValueError("no authority commit")
+    r = subprocess.run(["git", "-C", SRC, "show", "%s:%s" % (sha, RULES_PATH)], capture_output=True, timeout=60)
+    if r.returncode != 0 or len(r.stdout) > MAX_RULES_BYTES:
+        raise ValueError("authority rule table unreadable")
+    return _entries(_strict_load(r.stdout.decode("utf-8")))
+
+
+def _head_entries():
+    path = os.path.join(SRC, RULES_PATH)
+    if os.path.getsize(path) > MAX_RULES_BYTES:
+        raise ValueError("rule table too large")
+    with open(path, encoding="utf-8") as handle:
+        return _entries(_strict_load(handle.read()))
+
+
+def _bound_ok(version, window):
+    """version (strict x.y.z, no prefix) lies in the window {gte, lt}; both bounds must be strict x.y.z."""
+    v, lo, hi = (re.fullmatch(r"(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})", s, re.A)
+                 for s in (version, window["gte"], window["lt"]))
+    if not (v and lo and hi):
+        raise ValueError("not a strict version")
+    key = lambda m: tuple(int(x) for x in m.groups())
+    return key(lo) <= key(v) < key(hi)
+
+
+def _covering(entries, project, want, versions):
+    """Entries of this project, forbid_set_member, whose members overlap the expected removal set and whose range or exact
+    subject contains the pair. A range key on both rule and subject, or a malformed window, raises (fail closed)."""
+    found = []
+    for e in entries:
+        rule = e["rule"]
+        if e.get("project") != project or rule.get("operator") != "forbid_set_member":
+            continue
+        members = rule["setCondition"]["members"]
+        if not isinstance(members, list) or not set(want) & {m for m in members if isinstance(m, str)}:
+            continue
+        subject = rule["subject"]
+        if "range" in rule and "range" in subject:
+            raise ValueError("range on both sides")
+        if "range" in rule or "range" in subject:
+            window = rule["range"] if "range" in rule else subject["range"]
+            inside = _bound_ok(versions[0], window["from"]) and _bound_ok(versions[1], window["to"])
+        else:
+            inside = (subject["from"], subject["to"]) == tuple(versions)
+        if inside:
+            found.append(e)
+    return found
+
+
+def _accepted(rule_id, digest):
+    """True when the hand-kept accepted file lists exactly one row for this id and its digest equals `digest`."""
+    path = os.environ.get("QA_WITHDRAWN_ACCEPTED", "")
+    if not path or os.path.getsize(path) > (1 << 20):
+        return False
+    with open(path, encoding="utf-8") as handle:
+        rows = _strict_load(handle.read())["accepted"]
+    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+        return False
+    mine = [r for r in rows if r.get("id") == rule_id]
+    return len(mine) == 1 and isinstance(mine[0].get("digest"), str) and SHA64.fullmatch(mine[0]["digest"]) is not None and mine[0]["digest"] == digest
+
+
+def withdrawn_unknown_shape(code, report, component, rule_id, versions):
+    """True only for the exact scan answer to a withdrawn rule on one hop: UNKNOWN (exit 11), no finding, nothing omitted or
+    unsupported, no blocker or pass, the design gap, the one gap naming the rule as withdrawn on this hop, and one PARTIAL hop
+    of this component with only those two reasons and no family. Anything else, including anything unreadable, is False."""
+    try:
+        if code != 11 or report["verdict"] != "UNKNOWN" or is_pass(code, report):
+            return False
+        if report["findings"] != [] or report["unsupported"] != [] or report["omitted"] != []:
+            return False
+        if any(type(report["summary"][k]) is not int or report["summary"][k] for k in ("blockers", "passes")):
+            return False
+        reasons = ("COMPONENT_NOT_COVERED", "EVIDENCE_EXPIRED")
+        gaps = report["gaps"]
+        if sorted(g["reason"] for g in gaps) != list(reasons) or any(g["component"] != component for g in gaps):
+            return False
+        gap = next(g for g in gaps if g["reason"] == "EVIDENCE_EXPIRED")
+        if (gap["detail"] != "the review of rule %s is not current (withdrawn)" % rule_id
+                or (gap["hop"]["from"], gap["hop"]["to"]) != tuple(versions)):
+            return False
+        path, = report["paths"]
+        hop, = path["hops"]
+        return (path["component"] == component and hop["status"] == "PARTIAL" and sorted(hop["reasons"]) == list(reasons)
+                and not hop.get("families")
+                and (hop["from"]["version"], hop["to"]["version"]) == tuple(versions))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, StopIteration):
+        return False
+
+
+def rule_withdrawn_pair(code, report, removed, component, versions):
+    """True only when the authority commit's rule table holds exactly one rule covering this pair (forbid_set_member, proposed
+    side, the component's own fact, members exactly the expected removal set, evidence state exactly "withdrawn"), the checkout
+    carries the same rule and no other covering rule, the accepted file lists its id with its digest, no FLOOR_WITHDRAWN record
+    names it, and the scan is the exact answer to a withdrawn rule. Anything else, anything unreadable, is False."""
+    try:
+        if not removed or not isinstance(versions, tuple) or len(versions) != 2:
+            return False
+        want = sorted("/".join(x) for x in removed)
+        base = _covering(_authority_entries(), component, want, versions)
+        head = _covering(_head_entries(), component, want, versions)
+        if len(base) != 1 or len(head) != 1 or _canon(base[0]) != _canon(head[0]):
+            return False
+        entry = base[0]
+        rule = entry["rule"]
+        cond = rule["setCondition"]
+        if (sorted(cond["members"]) != want or rule["evidence"]["state"] != "withdrawn" or cond["side"] != "proposed"
+                or cond["factId"] != "component.%s.custom_resource_versions_set" % component
+                or cond["component"] != rule["subject"]["component"] or not isinstance(rule["id"], str) or not rule["id"]):
+            return False
+        if floor_record_names(rule["id"]) or not _accepted(rule["id"], rule_digest(entry)):
+            return False
+        return withdrawn_unknown_shape(code, report, component, rule["id"], versions)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, StopIteration, subprocess.SubprocessError):
+        return False
+
+
 def classify_owned(code, report, removed, whole_crd, component, later_groups=None, served=None, listed=None, major_change=False, versions=None):
     """classify_pair for removals the reviewed table owns."""
     whole_set = set(whole_crd) & set(removed)
@@ -1245,6 +1408,10 @@ def classify_owned(code, report, removed, whole_crd, component, later_groups=Non
             # the anchor itself, withdrawn for the recorded source floor: UNKNOWN naming the withdrawn rule is the only
             # accepted answer, never a pass
             return False, False, [], statuses, False, WITHDRAWN_STATUS
+        if mm and not wp and versions and rule_withdrawn_pair(code, report, removed, component, versions):
+            # the pair's own removal rule was withdrawn on purpose, on the authority commit and in the accepted file:
+            # UNKNOWN naming it is the expected answer, counted under its own status, never a pass
+            return False, False, [], statuses, False, RULE_WITHDRAWN_STATUS
         return wp, mm, missing, statuses, False, "NO_WHOLE"
     if is_pass(code, report) or "PASS" in statuses:
         return True, False, missing, statuses, False, "PASS"
