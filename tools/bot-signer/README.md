@@ -49,8 +49,10 @@ entry. A key is read into a buffer sized from the file and wiped after use.
 | `--approval-key-dir` | `rule`, `lineAttestation`, `member`, `repinBaseline` |
 | `--gatepaths-key-dir` | `gatePaths` |
 
-Every other kind (`pathPolicy`, `batch`, onboarding, automation) is refused,
-whatever a key file says. Only the directory a request needs is read.
+Every other kind (`pathPolicy`, `batch`, `automation`) is refused, whatever a
+key file says, and `onboarding` is refused on this command line: that kind has
+its own command, its own key directory and its own log (see "The kind
+`onboarding`"). Only the directory a request needs is read.
 
 ### Request
 
@@ -121,3 +123,111 @@ bytes. If the line cannot be written, nothing is printed.
 
 0 signed, 1 refused (reason on standard error), 2 usage. Standard output holds
 the approval file and nothing else.
+
+## The kind `onboarding`
+
+`prufyx-bot-signer onboarding ...` signs the approval of one batch of new
+projects. It runs the gate's own admission program as a child under an
+unprivileged uid, reads that program's one readiness frame, checks every member
+of it against the request and the root configuration, and signs in its own
+process; the child never holds the key. The build must be unmodified, built
+from a commit that is an ancestor of the fetched main branch, and every file
+listed in `PinnedGateBlobs` (six gate files, every non-test source file of the
+package and of the command) must be identical at that commit and at main. A
+helper built before a fix in any of them signs nothing.
+
+Build with `CGO_ENABLED=0` in a clean clone. The command sets no_new_privs on
+every thread, which the runtime can only do without the C runtime; a build that
+links it refuses to start. Never a build that is stamped modified.
+
+```
+prufyx-bot-signer onboarding \
+  --onboarding-key-dir DIR --approval-key-dir DIR --gatepaths-key-dir DIR \
+  --pause-kinds-file FILE --audit-log FILE --lock-file FILE --spool-root DIR \
+  --keys-pin-file FILE --token-file FILE --identity LOGIN --uid N --gid N --request -
+```
+
+All thirteen flags are required, each once. The nine paths are absolute, clean
+and all different; `--uid` and `--gid` are the numeric ids of the dropped
+account, never 0. The request (members, 2 MiB cap, exit codes) is the interface
+the caller is written against; at most 2 MiB plus one byte is read.
+
+### Exit codes and lines
+
+Standard output holds the batch file and nothing else. Every other outcome is
+empty standard output and exactly one line on standard error:
+
+| Code | Line |
+|---|---|
+| 0 | none: signed |
+| 10 | `refused: busy` |
+| 11 | `refused: stale observation` |
+| 12 | `refused: request`, `branch pattern`, `batch id`, `batch id reused`, `candidate id`, `draft digest`, `projects`, `ref moved`, `keys pin`, `key`, `paused`, `build revision`, `local cap` |
+| 13 | `failed: fetch`, `child`, `frame`, `timeout`, `audit`, `internal` |
+| 14 | `refused: admission` |
+
+A bad command line, a failed setup, a panic and a failed write of the output
+are 13 `failed: internal`; no stack text is printed. The limits are 180 s for
+the fetch, 330 s for the child from the pause observation and 600 s for the
+whole call. The caller treats its own timeout at 660 s as exit 13.
+
+### Keys
+
+The onboarding key has its own directory (root, 0700). Its public entry
+`<name>.pub.json` is of tier `onboarding-bot`, names the configured identity,
+and lists `"kinds": ["onboarding"]`. The entry pinned in the approval key file
+of the repository is a different thing: it is of the same tier and carries no
+`kinds` member. Copying the local entry into the pinned key file makes the
+whole key file unreadable for the gate. Exactly one onboarding key may be
+active, with more than 4 days left. The three key directories (onboarding,
+approval, gate paths) are different.
+
+### Lock
+
+`--lock-file` is an existing root-owned file with mode 0600. The command takes a
+non-blocking lock on it before the request is judged and holds it until the
+output is written; a held lock is exit 10. The approval command line takes no
+lock: the lock is not shared with it.
+
+### Audit log
+
+`--audit-log` is its own file, never the log of the approval kinds, created at
+install and never by the helper: a missing log is `failed: audit`. One JSON
+object per line, strictly read: a line that does not decode, with a missing or
+null member, an unknown kind or result, `signed` with no project, or a time in
+the future fails the call. The signed line holds the time, batch id, pull
+request, base and head commits, draft digest, request digest, output digest,
+project count, key id, build revision and executable digest. After the line is
+written the path must still be the file that was read and appended to.
+
+The owner archives the log by hand and keeps every line of the last 7 days and
+every batch id ever used: the counters (14 batches and 210 projects in 7 days)
+and the refusal of a reused id are read from it.
+
+### Root install
+
+Nothing here is done by a change of the code; the owner does it.
+
+1. Build with `CGO_ENABLED=0` from a clean clone of a commit that is on main;
+   install the file as `/usr/local/sbin/prufyx-bot-signer`, root, mode 0755.
+2. Create the root-only directories, mode 0700, each under root-owned parents
+   that group and others cannot write: the three key directories, and the
+   directory of the pause file and the logs. Create the spool root, root-owned,
+   mode 0711, that nobody else can write.
+3. Create the files, root, mode 0600: the pause file (empty means nothing is
+   paused), the audit log (empty), the lock file (empty), the token file (the
+   read-only token, one line). Create the pin file, root, mode 0644: the digest
+   `sha256:` and 64 hex digits of the approval key file without its final
+   newline, one line. This is a root-owned value; it is not read from the
+   repository.
+4. Create the unprivileged account used only for this: a numeric uid and gid,
+   no login, no supplementary group, no other use.
+5. Add a sudoers rule that allows the caller's account to run exactly this
+   command with exactly this argument list and no other argument, with the
+   environment reset:
+   `caller ALL=(root) NOPASSWD: /usr/local/sbin/prufyx-bot-signer onboarding --onboarding-key-dir /var/lib/prufyx-bot-signer/keys/onboarding --approval-key-dir /var/lib/prufyx-bot-signer/keys/approval --gatepaths-key-dir /var/lib/prufyx-bot-signer/keys/gatepaths --pause-kinds-file /var/lib/prufyx-bot-signer/state/pause --audit-log /var/lib/prufyx-bot-signer/state/onboarding-audit.log --lock-file /var/lib/prufyx-bot-signer/state/onboarding.lock --spool-root /var/lib/prufyx-bot-signer/spool --keys-pin-file /var/lib/prufyx-bot-signer/state/keys-pin --token-file /var/lib/prufyx-bot-signer/state/token --identity BOT_LOGIN --uid UID --gid GID --request -`
+6. After every change of the signer's source or of the pinned gate files,
+   rebuild and install again: the old build is refused by its own check.
+
+The pause file holds the pause list as for the other kinds; the kind pauses
+when it lists `onboarding`.
