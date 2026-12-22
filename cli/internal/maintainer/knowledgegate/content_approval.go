@@ -43,12 +43,18 @@ const (
 	// one side. No content hashes to it.
 	ContentAbsent = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 	// MaxContentBundle bounds the changes one signature covers; MaxContentEntries
-	// bounds the entries of one change. They are constants, not settings.
-	MaxContentBundle  = 8
-	MaxContentEntries = 512
+	// bounds the entries of one change; MaxContentBundleEntries bounds the
+	// entries of the whole file. They are constants, not settings.
+	MaxContentBundle        = 8
+	MaxContentEntries       = 512
+	MaxContentBundleEntries = 512
 	// ContentSignerValidity is the window the signer signs for unless told
 	// otherwise; MaxOnboardingValidity (72 hours) is the cap the gate holds.
 	ContentSignerValidity = 24 * time.Hour
+
+	// ContentRevokedDir is the directory, inside the onboarding directory, of
+	// the revocation files (content_gate.go).
+	ContentRevokedDir = "revoked"
 
 	// The classes of a signed entry. The class of a path is decided by the
 	// gate, never by the signer; the format admits exactly these three.
@@ -58,12 +64,16 @@ const (
 
 	contentRegularMode  = "100644"
 	contentChangeDomain = "prufyx.approval.content.v1/change\x00"
+	contentEntryDomain  = "prufyx.approval.content.v1/entry\x00"
 	contentSampleDomain = "prufyx.approval.content.v1/sample\x00"
 )
 
 var (
-	contentFileRE = regexp.MustCompile(`^cb-([0-9a-f]{64})\.json$`)
-	contentKeyRE  = regexp.MustCompile(`^(row|reserved|addition):[a-z0-9][a-z0-9.-]{0,252}$`)
+	contentFileRE    = regexp.MustCompile(`^cb-([0-9a-f]{64})\.json$`)
+	contentRevokedRE = regexp.MustCompile(`^[0-9a-f]{64}\.revoked$`)
+	contentKeyRE     = regexp.MustCompile(`^(row|reserved|addition):[a-z0-9][a-z0-9.-]{0,252}$`)
+	// contentBaseSHARE is the form of the base commit a run reports.
+	contentBaseSHARE = regexp.MustCompile(`^[0-9a-f]{40}$`)
 )
 
 // ContentEntry is one thing a change makes: a file it owns, or one entry of a
@@ -192,9 +202,13 @@ func (e ContentEntry) validate() error {
 			return fmt.Errorf("content entry %s: an entry of a shared file is out of range", logSafe(e.Path))
 		}
 	case ContentClassDependency:
-		// A dependency is checked for staleness and changes nothing.
+		// A dependency is checked for staleness and changes nothing, and it
+		// pins something: a dependency of absent to absent names nothing.
 		if !contentKeyRE.MatchString(e.Key) || e.BaseMode != "" || e.HeadMode != "" || e.Base != e.Head {
 			return fmt.Errorf("content entry %s: a dependency must not change", logSafe(e.Path))
+		}
+		if e.Base == ContentAbsent {
+			return fmt.Errorf("content entry %s: a dependency pins nothing (absent to absent)", logSafe(e.Path))
 		}
 	default:
 		return fmt.Errorf("content entry class %q is not admitted", logSafe(e.Class))
@@ -218,6 +232,15 @@ func (c ContentChange) validate() error {
 		}
 		if i > 0 && !contentEntryLess(c.Entries[i-1], e) {
 			return errors.New("content entries are not strictly sorted by path and key")
+		}
+	}
+	// A path has one class: an owned file is the whole file, an entry or a
+	// dependency is one thing in a shared file, and the class table decides a
+	// path once. (Entries of one path are adjacent: the list is sorted.)
+	for i := 1; i < len(c.Entries); i++ {
+		a, b := c.Entries[i-1], c.Entries[i]
+		if a.Path == b.Path && (a.Class == ContentClassOwned) != (b.Class == ContentClassOwned) {
+			return fmt.Errorf("content entry %s: a path holds one class, not an owned file beside entries of it", logSafe(a.Path))
 		}
 	}
 	if digest, err := ContentChangeDigest(c.Entries); err != nil || digest != c.ChangeDigest {
@@ -257,6 +280,18 @@ func (r ContentRecord) validate() error {
 	}
 	if len(r.Bundle) < 1 || len(r.Bundle) > MaxContentBundle {
 		return fmt.Errorf("a content-bound bundle holds 1 to %d changes, this one %d", MaxContentBundle, len(r.Bundle))
+	}
+	// The whole file holds at most MaxContentBundleEntries entries: the entries
+	// of a file at its limits fit the size the readers accept
+	// (maxOnboardingBytes). The projects and their scan findings may not (eight
+	// changes of fifty projects can exceed it); such a file fails closed, in the
+	// signer and in every reader, which refuse a file over that size.
+	total := 0
+	for _, c := range r.Bundle {
+		total += len(c.Entries)
+	}
+	if total > MaxContentBundleEntries {
+		return fmt.Errorf("a content-bound file holds at most %d entries in all, this one %d", MaxContentBundleEntries, total)
 	}
 	for i, c := range r.Bundle {
 		if err := c.validate(); err != nil {

@@ -564,7 +564,7 @@ func checkBotAdmission(ctx context.Context, e OnboardingEnvelope, keys ApprovalK
 	if err != nil && len(baseFiles) != 0 {
 		return errors.New("cannot authenticate BASE history")
 	}
-	if len(strings.Fields(string(history))) != len(baseFiles) {
+	if historyBatchCount(history) != len(baseFiles) {
 		return errors.New("BASE history incomplete")
 	}
 	hash, err := domainDigest(OnboardingSchemaV2+"/history\x00", baseFiles)

@@ -68,7 +68,7 @@ func TestV2BotHistoryFailsClosedOnBadContentFile(t *testing.T) {
 		t.Run(label, func(t *testing.T) {
 			t.Parallel()
 			err := botHistoryError(t, func(f *onboardingFixture) {
-				item := f.contentItem(t)
+				item := f.syntheticContentItem(t)
 				name, raw := build(contentFileName(item.ChangeDigest), f.key.signContent(t, f.contentRecord(item)))
 				for _, tr := range []Tree{f.base, f.head} {
 					writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(DefaultLayout().Onboarding.Dir), name), raw)
@@ -94,7 +94,7 @@ func TestContentTrustMaterialCountsBotAndUnpinnedKeys(t *testing.T) {
 			if label == "unpinned key" {
 				signer, identity = newApprovalKey(t), obOwner
 			}
-			item := f.contentItem(t)
+			item := f.syntheticContentItem(t)
 			rec := f.contentRecord(item)
 			rec.Identity = identity
 			writeContent(t, f.head, item.ChangeDigest, signer.signContent(t, rec))
@@ -113,7 +113,7 @@ func TestContentTrustMaterialCountsBotAndUnpinnedKeys(t *testing.T) {
 func TestUnknownContentSchemaThroughTheReaders(t *testing.T) {
 	t.Parallel()
 	f := newOnboardingFixture(t)
-	item := f.contentItem(t)
+	item := f.syntheticContentItem(t)
 	name := contentFileName(item.ChangeDigest)
 	unknown := func(raw []byte) []byte {
 		return bytes.Replace(raw, []byte(ContentSchema), []byte(contentUnknownSchema), 1)
@@ -159,7 +159,7 @@ func TestUnknownContentSchemaThroughTheReaders(t *testing.T) {
 func TestUnknownContentSchemaHistoryAndTrustMaterial(t *testing.T) {
 	t.Parallel()
 	err := botHistoryError(t, func(f *onboardingFixture) {
-		item := f.contentItem(t)
+		item := f.syntheticContentItem(t)
 		raw := bytes.Replace(f.key.signContent(t, f.contentRecord(item)), []byte(ContentSchema), []byte(contentUnknownSchema), 1)
 		for _, tr := range []Tree{f.base, f.head} {
 			writeContent(t, tr, item.ChangeDigest, raw)
@@ -169,7 +169,7 @@ func TestUnknownContentSchemaHistoryAndTrustMaterial(t *testing.T) {
 		t.Fatalf("an unknown-schema base file did not fail the bot history closed: %v", err)
 	}
 	f := newOnboardingFixture(t)
-	item := f.contentItem(t)
+	item := f.syntheticContentItem(t)
 	writeContent(t, f.head, item.ChangeDigest, bytes.Replace(f.key.signContent(t, f.contentRecord(item)), []byte(ContentSchema), []byte(contentUnknownSchema), 1))
 	keysPath := filepath.Join(f.head.Root, filepath.FromSlash(DefaultLayout().ApprovalKeysPath))
 	writeFile(t, keysPath, append(mustRead(t, keysPath), '\n'))
@@ -183,7 +183,7 @@ func TestUnknownContentSchemaHistoryAndTrustMaterial(t *testing.T) {
 func TestContentSampleMustBeTheDraw(t *testing.T) {
 	t.Parallel()
 	f := newOnboardingFixture(t)
-	item := f.contentItem(t)
+	item := f.syntheticContentItem(t)
 	item.Projects = nil
 	for i := 0; i < 25; i++ {
 		p := f.draft.Projects[0]
@@ -216,7 +216,7 @@ func TestContentSampleMustBeTheDraw(t *testing.T) {
 		t.Fatalf("a well-formed sample that is not the draw: %v", err)
 	}
 	// The same sample under another change digest is not the draw either.
-	moved := f.numberedContentItem(t, f.contentItem(t), 1)
+	moved := f.numberedContentItem(t, f.syntheticContentItem(t), 1)
 	other := item
 	other.ChangeDigest, other.Entries, other.EntryCount = moved.ChangeDigest, moved.Entries, moved.EntryCount
 	if _, err := SignedContentBytes(f.contentRecord(other)); err == nil {

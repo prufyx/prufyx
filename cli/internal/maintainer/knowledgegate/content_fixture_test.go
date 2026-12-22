@@ -21,8 +21,10 @@ import (
 // entries with made-up digests: this revision decides nothing about a tree, so
 // the entries need not match one.
 
-// contentItem is a valid content-bound change for the fixture's own project.
-func (f *onboardingFixture) contentItem(t *testing.T) ContentChange {
+// syntheticContentItem is a format-valid content-bound change for the
+// fixture's own project whose digests are made up: it matches no tree.
+// contentItem (content_gate_fixture_test.go) computes the real one.
+func (f *onboardingFixture) syntheticContentItem(t *testing.T) ContentChange {
 	t.Helper()
 	ol := DefaultLayout().Onboarding
 	entries := []ContentEntry{
@@ -71,7 +73,7 @@ func (k testApprovalKey) signContent(t *testing.T, r ContentRecord) []byte {
 func signedFile(t *testing.T) (*onboardingFixture, ContentChange, []byte) {
 	t.Helper()
 	f := newOnboardingFixture(t)
-	item := f.contentItem(t)
+	item := f.syntheticContentItem(t)
 	return f, item, f.key.signContent(t, f.contentRecord(item))
 }
 
