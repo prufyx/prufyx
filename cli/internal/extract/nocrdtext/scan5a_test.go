@@ -423,7 +423,7 @@ func TestEachAddedTokenAloneStops(t *testing.T) {
 // pinnedScannerDigests maps a scanner version to the digest of its code, token
 // list, harmless list, archive list and bounds. A byte change without a new
 // version fails the test. 5a phase 2 fills the entry.
-var pinnedScannerDigests = map[string]string{ScannerVersion: ""}
+var pinnedScannerDigests = map[string]string{ScannerVersion: "unset"}
 
 func TestScannerVersionPinsCodeAndLists(t *testing.T) {
 	p := CurrentParams()
