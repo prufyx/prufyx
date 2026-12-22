@@ -5,6 +5,8 @@ usage: select_projects.py --changed FILE --src DIR     (FILE: git diff --name-on
 prints {"db": bool (db-related path changed: run the db suite), "mode": "full|incremental|none", "projects": [...], "relevant": bool, "reasons": [...]}
   target-<p>.json            -> project p
   knowledge / data / lines   -> projects whose slug is in the path, else full
+  customresources/table.json -> the projects of the rows it adds or changes (any other change to the file: full)
+  one added onboarding envelope, with diff objects -> bound by the batch scope, not a reason for a full run
   any other cli/** or scripts/qa-auto/** -> full (the scanner or this harness changed)
   docs, tests, changelog ... -> ignored
 """
@@ -18,6 +20,9 @@ AGGREGATE = (RULES, ATTEST, PRULES, PATTEST)
 RULES_OF = {RULES: RULES, ATTEST: RULES, PRULES: PRULES, PATTEST: PRULES}
 RULE_FILES = (RULES, PRULES)
 APPROVAL = re.compile(r"cli/knowledge/approvals/community/([^/]+)\.json")
+TABLE = "cli/internal/customresources/table.json"
+# one added onboarding envelope: qa_batch_scope.freeze reads it (exactly one, added, every project bound to its target and proof pair)
+ENVELOPE = re.compile(r"cli/knowledge/onboarding/ob-[0-9]{8}-[1-9][0-9]{0,2}\.json")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 RULES_META = {"revision", "policyDigest", "landscapeFileDigest", "registryDigest"}
@@ -172,6 +177,49 @@ def aggregate_projects(path, old_raw, new_raw, slugs, rules_pair=None, trusted=N
     return found & set(slugs)
 
 
+def _table_rows(doc):
+    rows = doc.get("projects")
+    _need(isinstance(rows, list), "table projects not a list")
+    out, owner = {}, {}
+    for r in rows:
+        _need(isinstance(r, dict) and isinstance(r.get("slug"), str) and SLUG.fullmatch(r["slug"]), "table row shape")
+        _need(r["slug"] not in out, "table row repeated")
+        groups = r.get("groups")
+        _need(isinstance(groups, list), "table groups shape")
+        names = set()
+        for g in groups:
+            _need(isinstance(g, dict) and isinstance(g.get("name"), str) and g["name"], "table group shape")
+            _need(g["name"] not in names and g["name"] not in owner, "table group named twice")
+            names.add(g["name"])
+            owner[g["name"]] = r["slug"]
+        out[r["slug"]] = (r, names)
+    return out, owner
+
+
+def table_projects(old_raw, new_raw, slugs, untargeted=None):
+    """Projects of the rows a custom-resource table diff adds or changes; raises Unattributable (=> full) for any other change.
+    The oracle reads the table as a whole (the groups it lists), so a row group named by any other row, before or after, is full."""
+    old, new = _load(old_raw), _load(new_raw)
+    _need(isinstance(old, dict) and isinstance(new, dict), "table shape")
+    for k in set(old) | set(new):
+        if k != "projects":
+            _need(k in old and k in new and _canon(old[k]) == _canon(new[k]), "table section changed: " + str(k)[:40])
+    rows_old, owner_old = _table_rows(old)
+    rows_new, owner_new = _table_rows(new)
+    _need(set(rows_old) <= set(rows_new), "table row removed")
+    changed = {s for s, (r, _) in rows_new.items() if s not in rows_old or _canon(r) != _canon(rows_old[s][0])}
+    _need(changed, "table rows unchanged")
+    for s in changed:
+        names_new = rows_new[s][1]
+        names_old = rows_old[s][1] if s in rows_old else set()
+        _need(names_old <= names_new, "table group dropped from " + s)
+        for name in names_new | names_old:
+            _need(owner_new.get(name, s) == s and owner_old.get(name, s) == s, "table group shared with another row: " + name[:60])
+    if untargeted is not None:
+        untargeted.update(changed - set(slugs))
+    return changed & set(slugs)
+
+
 def approval_projects(path, new_raw, rules_pair, slugs, untargeted=None):
     """Project of one added/updated community approval record, via the rule id it names; raises Unattributable (=> full)."""
     _need(new_raw is not None, "approval absent at head")
@@ -206,6 +254,16 @@ def selection(changed, slugs, reader=None, trusted=None):
         m = re.fullmatch(r"cli/internal/extract/crdversions/target-(.+)\.json", p)
         if m:
             projects.add(m.group(1)); reasons.append("target " + m.group(1)); continue
+        if ENVELOPE.fullmatch(p) and reader is not None:
+            # with diff objects the run is a batch gate: qa_batch_scope.freeze binds this envelope's projects, targets and proof pairs
+            reasons.append("onboarding envelope " + p + " (scope frozen by the batch scope)"); continue
+        if p == TABLE and reader is not None:
+            try:
+                old, new = reader(p)
+                got = table_projects(old, new, slugs, untargeted)
+            except (Unattributable, OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as e:
+                full = True; reasons.append("table rows unattributable (%s) %s" % (e, p)); continue
+            projects.update(got); reasons.append("table rows %s -> %s" % (p, sorted(got))); continue
         if re.search(r"coveragereport/testdata/lines-.*\.json$", p) or re.search(r"(^|/)(knowledge|data)/", p):
             hit = [s for s in slugs if s in p]
             if p.startswith("cli/knowledge/approvals/") and not APPROVAL.fullmatch(p):
