@@ -2,7 +2,7 @@
 
 package botsigner
 
-// The checks of kind "onboarding" that run before the supervisor (A1). Every
+// The checks of kind "onboarding" that run before the supervisor. Every
 // unknown state refuses or fails; no text of the input or of a file is echoed.
 
 import (
