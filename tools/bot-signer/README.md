@@ -6,8 +6,10 @@ Tools for the approval-bot signing key.
 
 A small command that runs as root. It reads one request from standard input,
 checks it against fixed rules, signs one approval record and prints the
-approval file the knowledge gate expects to be committed. It uses no network
-and no GitHub access, and it never prints, logs or returns key material: every
+approval file the knowledge gate expects to be committed. For the approval
+kinds it uses no network and no GitHub access. The kind `onboarding` does: it
+fetches from the public repository, and its gate child is given a read-only
+GitHub token. The command never prints, logs or returns key material: every
 error is a fixed text that carries no input and no file content. At start it
 sets the core file limit to 0 and clears the dumpable flag.
 
@@ -133,8 +135,9 @@ of it against the request and the root configuration, and signs in its own
 process; the child never holds the key. The build must be unmodified, built
 from a commit that is an ancestor of the fetched main branch, and every file
 listed in `PinnedGateBlobs` (six gate files, every non-test source file of the
-package and of the command) must be identical at that commit and at main. A
-helper built before a fix in any of them signs nothing.
+package, of the strict JSON reader and of the command) must be identical at
+that commit and at main. A helper built before a fix in any of them signs
+nothing.
 
 Build with `CGO_ENABLED=0` in a clean clone. The command sets no_new_privs on
 every thread, which the runtime can only do without the C runtime; a build that
@@ -151,6 +154,21 @@ All thirteen flags are required, each once. The nine paths are absolute, clean
 and all different; `--uid` and `--gid` are the numeric ids of the dropped
 account, never 0. The request (members, 2 MiB cap, exit codes) is the interface
 the caller is written against; at most 2 MiB plus one byte is read.
+
+### Request members
+
+One JSON object with exactly these members; a missing, unknown or repeated
+member, or a name that differs only in letter case, is refused:
+
+| Member | Meaning |
+|---|---|
+| `kind` | `onboarding` |
+| `pr` | pull request number |
+| `branch` | `factory/onboarding/<batch id>` |
+| `base`, `head` | the commits of main and of the branch, 40 lowercase hex digits |
+| `draft` | the draft of the batch in canonical standard base64 (no line breaks), at most 1 MiB decoded |
+| `export` | object with exactly `planDigest`, `manifestDigest`, `draftDigest`, `factsDigest`, `bundleDigest` (`sha256:` digests) and `exportLineHash`, `publicLineHash` (40 lowercase hex digits) |
+| `daily` | array, at most 300, of objects with exactly `sha` (40 hex), `parent` (40 hex or null) and `author` (login or null) |
 
 ### Exit codes and lines
 
@@ -169,7 +187,10 @@ empty standard output and exactly one line on standard error:
 A bad command line, a failed setup, a panic and a failed write of the output
 are 13 `failed: internal`; no stack text is printed. The limits are 180 s for
 the fetch, 330 s for the child from the pause observation and 600 s for the
-whole call. The caller treats its own timeout at 660 s as exit 13.
+whole call. The caller treats its own timeout at 660 s as exit 13. At the call
+limit the command starts nothing new, kills the processes of the dropped
+account if it holds the lock, and waits at most 30 s for its work to end. Work
+that does not end keeps the lock until the process exits.
 
 ### Keys
 
@@ -207,6 +228,16 @@ and the refusal of a reused id are read from it.
 ### Root install
 
 Nothing here is done by a change of the code; the owner does it.
+
+The host needs git at `/usr/bin/git`, `/proc`, `/dev/ptmx`, and Linux 6.3 or
+newer: the command starts programs from memory files made with `memfd_create`
+and `MFD_EXEC`, so `vm.memfd_noexec` must not be 2.
+
+git and the gate child run as the unprivileged account below the spool root, so
+that account must be able to pass through every directory above it, up to `/`
+(the search bit for others). With the paths of the sudoers line below,
+`/var/lib/prufyx-bot-signer` is root-owned with mode 0711 and `keys` and `state`
+inside it stay 0700.
 
 1. Build with `CGO_ENABLED=0` from a clean clone of a commit that is on main;
    install the file as `/usr/local/sbin/prufyx-bot-signer`, root, mode 0755.
