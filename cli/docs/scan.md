@@ -144,9 +144,8 @@ saved report (`--replay-report`) and runs with `--knowledge-db` keep their
 recorded time and get no warning.
 
 Example commands in these docs pin `--now`. Once the embedded knowledge
-expires (the first rules end on 2026-12-07 at the current data), a command
-with an earlier pinned `--now` warns and answers UNKNOWN; change the date in
-the example to the current time, or drop `--now`.
+expires, a command with an earlier pinned `--now` warns and answers UNKNOWN;
+change the date in the example to the current time, or drop `--now`.
 
 A component version is `X.Y.Z` with no prefix, suffix or leading zeros. An
 unknown component name is refused and the three closest names are listed.
@@ -705,6 +704,21 @@ mode, so the policy does not apply to it. `prufyx.yaml` is read under the same
 policy.
 
 ## Helm chart values
+
+**`scan` has no chart values rule yet.** The reviewed chart-source table ties
+some charts to their projects, and the mechanism below is in the program, but
+the knowledge that `scan` reads holds no rule about a chart's values or the
+Kubernetes version a chart needs. A declared chart hop therefore answers
+`UNKNOWN` (exit `11`, `COMPONENT_NOT_COVERED`) today. This section describes
+what the mechanism does once such a rule exists.
+
+One narrow chart values check is shipped outside `scan`:
+`check cert-manager-values --from 1.20.3 --to 1.21.1 --values values.json`.
+It looks for three values keys that the 1.21.1 chart removed and answers
+`BLOCKED` (exit `10`) when one is present. It answers for that step of that
+chart only, and it is not a full check of the values file or of the upgrade.
+`scan --chart cert-manager=cert-manager` over the same step and the same values
+answers `UNKNOWN`.
 
 A project installed with a Helm chart can be scanned as a chart upgrade:
 `--chart keda=keda --from keda=2.15.0 --to keda=2.16.0` reads the two
