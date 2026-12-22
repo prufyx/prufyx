@@ -1361,16 +1361,14 @@ func TestSupervisorPanicMapsToInternal(t *testing.T) {
 
 // ---- pinned blobs and the object store ----
 
-func TestSupervisorPinnedBlobsIncludeFrameReaderAndSupervisedFiles(t *testing.T) {
-	// Decision: the design lists six files; the frame reader and the supervised
-	// platform files are added (ten). A file that does not compile on linux is
-	// inert in the child, but a drift in any of them is a change of the
-	// supervisor protocol, and a refusal costs nothing.
+func TestSupervisorPinnedBlobsAreTheSixGateFiles(t *testing.T) {
+	// Six files are pinned. The platform variants that do not compile into the
+	// linux child (the non-unix and other files of the frame reader and of the
+	// supervised check) are not pinned.
 	const kg = "cli/internal/maintainer/knowledgegate/"
 	want := []string{
 		"onboarding_binding.go", "onboarding_ready.go", "onboarding_bot.go", "onboarding_supervised.go",
 		"onboarding_supervised_linux.go", "onboarding_supervised_unix.go",
-		"onboarding_ready_unix.go", "onboarding_ready_other.go", "onboarding_supervised_nonunix.go", "onboarding_supervised_other.go",
 	}
 	have := map[string]int{}
 	for _, p := range PinnedGateBlobs {
