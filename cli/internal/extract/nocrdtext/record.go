@@ -145,6 +145,7 @@ type VoidContext struct {
 	NewestFinalTag  string
 	Source          Source
 	ScannerVersion  string
+	ScannerDigest   string
 	TokenListDigest string
 }
 

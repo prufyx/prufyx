@@ -44,6 +44,9 @@ const MaxListedEntries = 200000
 // MaxTotalBytes is the bound for the listed bytes of one tree.
 const MaxTotalBytes = 256 << 20
 
+// MaxTags is the bound for the number of tags of one scan.
+const MaxTags = 100
+
 // ErrMissingObject is what a Source returns for an object the store does not
 // hold (a partial or sparse store).
 var ErrMissingObject = errors.New("object missing from the store")
@@ -191,6 +194,8 @@ const (
 	StopTagNotCommit      StopReason = "tag-not-commit"
 	StopTagMoved          StopReason = "tag-moved-during-scan"
 	StopSubmoduleDeclared StopReason = "submodule-declared"
+	StopEmptyTree         StopReason = "tree-empty"
+	StopTagInvalid        StopReason = "tag-invalid"
 )
 
 // Stop is one named reason with the tag and up to MaxHitPaths paths.
