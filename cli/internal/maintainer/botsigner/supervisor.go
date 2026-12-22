@@ -126,7 +126,7 @@ func (s *SupervisorImpl) mkdir(path string) error {
 		return err
 	}
 	if s.DropUID {
-		return os.Chown(path, int(s.Uid), int(s.Gid))
+		return lchown(path, int(s.Uid), int(s.Gid))
 	}
 	return nil
 }
