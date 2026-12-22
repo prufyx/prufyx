@@ -4,7 +4,14 @@
 
 package botsigner
 
-import "io/fs"
+import (
+	"errors"
+	"io/fs"
+	"os/exec"
+)
+
+// setCredentials cannot drop the user on this platform, so it refuses.
+func setCredentials(*exec.Cmd, uint32, uint32) error { return errors.New("cannot drop the user here") }
 
 const noFollow = 0
 

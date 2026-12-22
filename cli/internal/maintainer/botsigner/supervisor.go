@@ -81,47 +81,16 @@ type SupervisorImpl struct {
 	FrameEOFWait time.Duration
 }
 
-// Run is not written yet.
+// Run refuses input without the object store of the fetch; the rest is not
+// written yet.
 func (s *SupervisorImpl) Run(in SupervisorInput) ([]byte, error) {
+	if in.GitDir == "" {
+		return nil, ErrSupInput
+	}
 	return nil, errSupNotImplemented
 }
 
 // SpawnPTY starts a real child with a pty (linux).
 func SpawnPTY(spec ChildSpec) (ChildProc, error) {
 	return nil, errSupNotImplemented
-}
-
-// GitRefConfig configures the real RefSource.
-type GitRefConfig struct {
-	URL           string // the constant public repo URL in production
-	Git           string // git executable
-	SpoolRoot     string // root-owned directory that holds the per-request stores
-	KeysPath      string // path of the approval key file in the tree
-	OnboardingDir string // directory of the batch files in the tree
-	DropUID       bool
-	Uid, Gid      uint32
-}
-
-// GitRefSource is the real RefSource: one fresh bare store per Fetch.
-type GitRefSource struct{ cfg GitRefConfig }
-
-// NewGitRefSource returns the source; nothing is fetched yet.
-func NewGitRefSource(cfg GitRefConfig) *GitRefSource { return &GitRefSource{cfg: cfg} }
-
-// GitDir is the object store of the last Fetch ("" before the first).
-func (g *GitRefSource) GitDir() string { return "" }
-
-// Close removes the store.
-func (g *GitRefSource) Close() error { return errSupNotImplemented }
-
-func (g *GitRefSource) Fetch(branch string) (Fetched, error) {
-	return Fetched{}, errSupNotImplemented
-}
-
-func (g *GitRefSource) IsAncestor(rev, of string) (bool, error) {
-	return false, errSupNotImplemented
-}
-
-func (g *GitRefSource) BlobsEqual(revA, revB string, paths []string) (bool, error) {
-	return false, errSupNotImplemented
 }
