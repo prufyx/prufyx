@@ -3,8 +3,9 @@
 package botsigner
 
 // Kind "onboarding" of the helper: request types, the closed refusal list and
-// the seams the supervisor (A2) plugs into. Frozen interface: orchestration
-// note "Frozen A/B interface". The checks are in onboarding_impl.go.
+// the seams the supervisor plugs into. The types and strings here are a fixed
+// interface between the checks and the supervisor. The checks are in
+// onboarding_impl.go.
 
 import "errors"
 
@@ -22,7 +23,7 @@ const (
 	ExitInternal  = 13
 	ExitAdmission = 14
 
-	// The closed stderr strings. A new one needs the design note changed.
+	// The closed stderr strings. Adding one changes the fixed interface.
 	LineBusy        = "refused: busy"
 	LineStale       = "refused: stale observation"
 	LineRequest     = "refused: request"
@@ -106,7 +107,7 @@ type Fetched struct {
 	HeadBatchFiles []string // names in cli/knowledge/onboarding at head
 }
 
-// RefSource is the git side. A1 tests use a fake; the real one runs git under
+// RefSource is the git side. The check tests use a fake; the real one runs git under
 // the dropped uid with a fixed environment.
 type RefSource interface {
 	Fetch(branch string) (Fetched, error)
@@ -114,7 +115,7 @@ type RefSource interface {
 	BlobsEqual(revA, revB string, paths []string) (bool, error)
 }
 
-// SupervisorInput is everything A2 needs; none of it is new request data.
+// SupervisorInput is everything the supervisor needs; none of it is new request data.
 type SupervisorInput struct {
 	Request       OnboardingRequest
 	Draft         []byte
