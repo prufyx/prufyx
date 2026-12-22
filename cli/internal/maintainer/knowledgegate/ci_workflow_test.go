@@ -248,12 +248,12 @@ func TestCIShardsAreComplete(t *testing.T) {
 		t.Error(p)
 	}
 	broken := map[string]string{
-		"dropped shard": strings.Replace(string(raw), "shard: [1, 2, 3, 4, 5, 6]", "shard: [1, 2, 3, 4, 5]", 1),
+		"dropped shard":                         strings.Replace(string(raw), "shard: [1, 2, 3, 4, 5, 6]", "shard: [1, 2, 3, 4, 5]", 1),
 		"last shard dropped from the wider job": strings.Replace(string(raw), "shard: [1, 2, 3, 4, 5, 6, 7, 8]", "shard: [1, 2, 3, 4, 5, 6, 7]", 1),
-		"total differs": strings.Replace(string(raw), `SHARDS: "6"`, `SHARDS: "7"`, 1),
-		"no shard env":  strings.Replace(string(raw), `"${SHARD}" "${SHARDS}"`, `"1" "6"`, 1),
-		"shard pinned":  strings.Replace(string(raw), "SHARD: ${{ matrix.shard }}", `SHARD: "1"`, 1),
-		"step SHARDS":   strings.Replace(string(raw), "SHARD: ${{ matrix.shard }}", "SHARD: ${{ matrix.shard }}\n          SHARDS: \"1\"", 1),
+		"total differs":                         strings.Replace(string(raw), `SHARDS: "6"`, `SHARDS: "7"`, 1),
+		"no shard env":                          strings.Replace(string(raw), `"${SHARD}" "${SHARDS}"`, `"1" "6"`, 1),
+		"shard pinned":                          strings.Replace(string(raw), "SHARD: ${{ matrix.shard }}", `SHARD: "1"`, 1),
+		"step SHARDS":                           strings.Replace(string(raw), "SHARD: ${{ matrix.shard }}", "SHARD: ${{ matrix.shard }}\n          SHARDS: \"1\"", 1),
 	}
 	for name, text := range broken {
 		if text == string(raw) {
