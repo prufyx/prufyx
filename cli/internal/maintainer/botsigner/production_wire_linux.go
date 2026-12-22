@@ -154,14 +154,14 @@ func makeProduction(env Env) func(OnboardingFlags) (OnboardingConfig, Onboarding
 			URL: RepositoryURL, Git: gitProgram, SpoolRoot: f.SpoolRoot, KeysPath: approvalKeysPath, OnboardingDir: onboardingBatchDir,
 			DropUID: true, Uid: f.Uid, Gid: f.Gid,
 		})
-		sweep := procSweeper{Proc: sweepProc, Uid: f.Uid, Kill: sweepKill,Rounds: 20, Wait: 100 * time.Millisecond}
+		sweep := procSweeper{Proc: sweepProc, Uid: f.Uid, Kill: sweepKill, Rounds: 20, Wait: 100 * time.Millisecond}
 		exporter := treeExporter{Image: image, DropUID: true, Uid: f.Uid, Gid: f.Gid, Timeout: exportLimit}
 		call := &callState{}
 		deps := OnboardingDeps{
 			Git: git,
 			Sup: &SupervisorImpl{
-				Spawn: call.spawner(SpawnPTY), Now:time.Now, Pause: env.pauseReader(cfg), Sweep: sweep.Sweep,
-				NewSpool: call.spoolMaker(newSpoolMaker(env, f.SpoolRoot, f.Uid, f.Gid, os.Chown)),ExportTrees: exporter.Export,
+				Spawn: call.spawner(SpawnPTY), Now: time.Now,Pause: env.pauseReader(cfg), Sweep: sweep.Sweep,
+				NewSpool: call.spoolMaker(newSpoolMaker(env, f.SpoolRoot, f.Uid, f.Gid, os.Chown)), ExportTrees: exporter.Export,
 				CheckEntry: env.entryChecker(cfg), LoadKey: call.keyLoader(env.keyLoader(cfg)),
 				Executable: "/proc/self/exe", Image: image, Token: token,
 				DropUID: true, Uid: f.Uid, Gid: f.Gid, CallDeadline: time.Now().Add(WholeCallLimit),
