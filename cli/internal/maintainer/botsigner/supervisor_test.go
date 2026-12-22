@@ -2,7 +2,7 @@
 
 package botsigner
 
-// Tests of the supervisor (car A2), written before the code. The gate child is
+// Tests of the supervisor, written before the code. The gate child is
 // a scripted fake that behaves as the gate does: it emits a frame only when it
 // has a controlling terminal and gets the batch id as the typed line. Every
 // negative test also checks that no key byte reached the child or any output,
@@ -929,7 +929,7 @@ func TestSupervisorOversizedFrameRefusedAndReadIsBounded(t *testing.T) {
 	}
 }
 
-// ---- frame checks (step 4), one per check ----
+// ---- frame checks, one per check ----
 
 func TestSupervisorFrameChecks(t *testing.T) {
 	other := otherBotKey(testNow.Add(30 * 24 * time.Hour)).KeyID
