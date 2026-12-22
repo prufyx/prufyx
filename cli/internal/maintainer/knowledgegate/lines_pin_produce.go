@@ -220,8 +220,8 @@ func floorOfPin(tree Tree, pin []byte) error {
 // bound to it (the entry's repository member); a pinned project bound to another
 // repository than the tree names now is kept, a first binding through an
 // authority row is kept when the entry has no release line or the listing lacks
-// a release line of the entry, and a project only an authority row names is not
-// added. Every other project keeps
+// a release line of the entry, and a project only an authority row names is
+// added only with the evidence admitRows asks for. Every other project keeps
 // its entry and capture date, and a listing the gate would refuse is reported in
 // Kept. A project that would decide fewer pairs with its listing than with its
 // entry is held (Held). When no project moves or is added, the pin returned is
@@ -270,6 +270,9 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 	if err != nil {
 		return none, fmt.Errorf("the repository authority or the landscape projects are unreadable or invalid: %w", err)
 	}
+	if err := admitRows(tree, repos, was, day); err != nil {
+		return none, err
+	}
 	adds, _, _, err := treeAdditions(tree)
 	if err != nil {
 		return none, fmt.Errorf("the additions file is unreadable or invalid: %w", err)
@@ -307,7 +310,7 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 			continue
 		}
 		bp, pinned := was.Projects[slug]
-		if !pinned && !repo.landscape {
+		if !pinned && !repo.landscape && !repo.admits {
 			out.Kept[slug] = "the landscape names no one GitHub repository for it; a repository authority row alone admits no project"
 			continue
 		}

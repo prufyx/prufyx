@@ -241,7 +241,8 @@ func onlyLags(base, want, entry coveragereport.ProjectLines) bool {
 //
 // The repository is the one the BASE names: its repository authority row, else
 // its landscape row (pinRepositories); a project the base does not resolve to
-// one repository can neither move nor be added. A project whose entry carries a
+// one repository can neither move nor be added. A project the landscape does not
+// resolve is added only when admitRows says so. A project whose entry carries a
 // repository (the member the first read binds) is read from that repository
 // only: the base must still name it ("repository changed" otherwise), and the
 // one way to another is a replacement from a base authority row, whose entry is
@@ -347,6 +348,9 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now t
 	repos, err := pinRepositories(base)
 	if err != nil {
 		return fmt.Errorf("the base branch's landscape projects or repository authority are unreadable: %w", err)
+	}
+	if err := admitRows(base, repos, was, now); err != nil {
+		return err
 	}
 	// Every repository is resolved, and every binding judged, before the first
 	// read.

@@ -54,6 +54,8 @@ type pinRepo struct {
 	authority bool
 	// landscape is set when the landscape has a valid row for the project.
 	landscape bool
+	// admits is set by admitRows: an authority row and evidence admit a new row.
+	admits bool
 }
 
 // short is the form a pinned entry's repository member holds: "owner/repo".
@@ -200,7 +202,7 @@ func judgeBinding(slug string, was map[string]coveragereport.ProjectLines, hp co
 		}
 		return false, fmt.Errorf("%s: the base branch names no one GitHub repository for it, so its entry and capture date must stay", name)
 	}
-	if !pinned && !r.landscape {
+	if !pinned && !r.landscape && !r.admits {
 		return false, fmt.Errorf("%s: added, but the base branch names no one GitHub repository for it in the landscape; an authority row alone admits no project", name)
 	}
 	switch {
