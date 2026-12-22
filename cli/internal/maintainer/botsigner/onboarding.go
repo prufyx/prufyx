@@ -50,9 +50,10 @@ const (
 
 // PinnedGateBlobs are the files whose blobs must be identical at the build
 // revision and at the fetched base: six gate files, and every non-test source
-// file of this package and of the command. A helper built before a fix in any
-// of them fails the build check and signs nothing. A new source file in this
-// package must be added here; a test lists the directory and fails otherwise.
+// file of this package, of the strict JSON reader it judges its input with and
+// of the command. A helper built before a fix in any of them fails the build
+// check and signs nothing. A new source file in one of these two packages must
+// be added here; a test lists the directories and fails otherwise.
 var PinnedGateBlobs = []string{
 	"cli/internal/maintainer/knowledgegate/onboarding_binding.go",
 	"cli/internal/maintainer/knowledgegate/onboarding_ready.go",
@@ -76,6 +77,7 @@ var PinnedGateBlobs = []string{
 	"cli/internal/maintainer/botsigner/supervisor.go",
 	"cli/internal/maintainer/botsigner/supervisor_spawn_linux.go",
 	"cli/internal/maintainer/botsigner/supervisor_spawn_other.go",
+	"cli/internal/strictjson/strictjson.go",
 	"cli/cmd/prufyx-bot-signer/main.go",
 }
 

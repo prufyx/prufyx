@@ -48,8 +48,24 @@ func TestPinnedBlobsCoverEveryHelperSource(t *testing.T) {
 	if have["cli/cmd/prufyx-bot-signer/main.go"] != 1 {
 		t.Error("the command's main.go must be pinned exactly once")
 	}
-	if want := 6 + n + 1; len(PinnedGateBlobs) != want {
-		t.Errorf("%d pinned paths, want %d (six gate files, %d helper files, main.go)", len(PinnedGateBlobs), want, n)
+	strict, err := filepath.Glob(filepath.Join("..", "..", "strictjson", "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := 0
+	for _, p := range strict {
+		if name := filepath.Base(p); !strings.HasSuffix(name, "_test.go") {
+			m++
+			if have["cli/internal/strictjson/"+name] != 1 {
+				t.Errorf("source file %s of strictjson must be pinned exactly once", name)
+			}
+		}
+	}
+	if m == 0 {
+		t.Error("no source file of strictjson was found")
+	}
+	if want := 6 + n + m + 1; len(PinnedGateBlobs) != want {
+		t.Errorf("%d pinned paths, want %d (six gate files, %d helper files, %d of strictjson, main.go)", len(PinnedGateBlobs), want, n, m)
 	}
 	for _, p := range PinnedGateBlobs {
 		if _, err := os.Stat(filepath.Join("..", "..", "..", "..", filepath.FromSlash(p))); err != nil {
