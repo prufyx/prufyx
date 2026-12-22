@@ -240,11 +240,8 @@ func onlyLags(base, want, entry coveragereport.ProjectLines) bool {
 //     capture date is not before the base snapshot's.
 //
 // The repository is the one the BASE names: its repository authority row, else
-// its landscape row, else, for a slug neither lists, its own target file or
-// community table row (pinRepositories); a project the base does not resolve to
-// one repository can neither move nor be added. A project outside the landscape
-// is added only when admitRows says so. The last source binds like an authority
-// row. A project whose entry carries a
+// its landscape row (pinRepositories); a project the base does not resolve to
+// one repository can neither move nor be added. A project whose entry carries a
 // repository (the member the first read binds) is read from that repository
 // only: the base must still name it ("repository changed" otherwise), and the
 // one way to another is a replacement from a base authority row, whose entry is
@@ -349,10 +346,7 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now t
 	}
 	repos, err := pinRepositories(base)
 	if err != nil {
-		return fmt.Errorf("the base branch's landscape projects, repository authority or project files are unreadable: %w", err)
-	}
-	if err := admitRows(base, repos, was, now); err != nil {
-		return err
+		return fmt.Errorf("the base branch's landscape projects or repository authority are unreadable: %w", err)
 	}
 	// Every repository is resolved, and every binding judged, before the first
 	// read.
@@ -437,13 +431,13 @@ func linesRepin(base Tree, baseRaw, headRaw []byte, src extract.TagSource, now t
 		// release line of the entry, where one shared line would let any
 		// repository pass. A bound entry is past it (the union rule stays), and
 		// a project the landscape alone names is no row's doing.
-		if bp.Repository == "" && (repo.authority || repo.own) {
+		if bp.Repository == "" && repo.authority {
 			if len(bp.Lines) == 0 {
-				refused.other = append(refused.other, fmt.Sprintf("%s: "+bindingText(repo, firstBindingNoLine), logSafe(slug), repo.Key))
+				refused.other = append(refused.other, fmt.Sprintf("%s: "+firstBindingNoLine, logSafe(slug), repo.Key))
 				continue
 			}
 			if lack := lackingLines(bp, live); len(lack) > 0 {
-				refused.other = append(refused.other, fmt.Sprintf("%s: "+bindingText(repo, firstBindingLacks),logSafe(slug), repo.Key, len(lack), len(bp.Lines), lackingLinesText(lack)))
+				refused.other = append(refused.other, fmt.Sprintf("%s: "+firstBindingLacks, logSafe(slug), repo.Key, len(lack), len(bp.Lines), lackingLinesText(lack)))
 				continue
 			}
 		}

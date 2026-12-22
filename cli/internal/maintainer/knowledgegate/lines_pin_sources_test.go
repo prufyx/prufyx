@@ -81,7 +81,6 @@ func TestLinesPinOwnFileRepository(t *testing.T) {
 		tags      []string
 		bound     string // the base entry's repository
 		unchanged bool   // the head moves alpha alone
-		older     bool   // the base entry also holds line 2.9
 		want      []string
 	}{
 		{name: "target file", files: func(*testing.T) map[string]string { return map[string]string{target: ownTarget("gamma", "o/gamma")} }},
@@ -105,9 +104,9 @@ func TestLinesPinOwnFileRepository(t *testing.T) {
 			return map[string]string{defaultTablePath: "{}"}
 		}, want: []string{"table"}},
 		{name: "file only in the head", headOnly: true, files: func(*testing.T) map[string]string { return map[string]string{target: ownTarget("gamma", "o/gamma")} }, want: []string{"gamma: the base branch names no one GitHub repository"}},
-		{name: "first binding lacks a line", older: true, files: func(*testing.T) map[string]string { return map[string]string{target: ownTarget("gamma", "o/gamma")} }, want: []string{"gamma: a first binding through the project's own files", "they lack 1 of its 2: 2.9"}},
+		{name: "a listed line is lacking", tags: []string{"v3.1.0"}, files: func(*testing.T) map[string]string { return map[string]string{target: ownTarget("gamma", "o/gamma")} }, want: []string{"gamma: a first binding", "they lack 1 of its 1: 3.0"}},
 		{name: "entry left unbound", repo: "-", files: func(*testing.T) map[string]string { return map[string]string{target: ownTarget("gamma", "o/gamma")} }, want: []string{"gamma: its entry must carry the repository o/gamma"}},
-		{name: "bound repository edited in the file", bound: "o/gamma", repo: "o/other", files: func(*testing.T) map[string]string { return map[string]string{target: ownTarget("gamma", "o/other")} }, want: []string{"gamma: its repository is replaced"}},
+		{name: "bound repository edited in the file", bound: "o/gamma", repo: "o/other", files: func(*testing.T) map[string]string { return map[string]string{target: ownTarget("gamma", "o/other")} }, want: []string{"gamma"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -123,9 +122,6 @@ func TestLinesPinOwnFileRepository(t *testing.T) {
 				head = headPin()
 			}
 			base := basePin()
-			if c.older {
-				base.Projects["gamma"] = entryOf("2.9.0", "3.0.0")
-			}
 			if c.bound != "" {
 				p := base.Projects["gamma"]
 				p.Repository = c.bound

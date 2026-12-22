@@ -10,7 +10,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/prufyx/prufyx/cli/internal/customresources"
 	"github.com/prufyx/prufyx/cli/internal/extract"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
 )
@@ -55,14 +54,6 @@ type pinRepo struct {
 	authority bool
 	// landscape is set when the landscape has a valid row for the project.
 	landscape bool
-	// own is set when only the project's own files name the repository. It
-	// binds like an authority row and replaces no bound repository.
-	own bool
-	// community is the project's community table row, when its upstream is
-	// this repository and the landscape does not list the slug.
-	community *customresources.Project
-	// admits is set by admitRows: the project may get a new row.
-	admits bool
 }
 
 // short is the form a pinned entry's repository member holds: "owner/repo".
@@ -209,17 +200,12 @@ func judgeBinding(slug string, was map[string]coveragereport.ProjectLines, hp co
 		}
 		return false, fmt.Errorf("%s: the base branch names no one GitHub repository for it, so its entry and capture date must stay", name)
 	}
-	if !pinned && !r.landscape && !r.admits {
-		if r.own {
-			return false, fmt.Errorf("%s: "+ownRefusal, name)
-		}
+	if !pinned && !r.landscape {
 		return false, fmt.Errorf("%s: added, but the base branch names no one GitHub repository for it in the landscape; an authority row alone admits no project", name)
 	}
 	switch {
 	case hp.Repository == short:
-	case hp.Repository == "" && !r.authority && !r.own:
-	case hp.Repository == "" && r.own:
-		return false, fmt.Errorf("%s: its entry must carry the repository %s the project's own files name", name, short)
+	case hp.Repository == "" && !r.authority:
 	case hp.Repository == "":
 		return false, fmt.Errorf("%s: its entry must carry the repository %s the base authority row names", name, short)
 	default:
@@ -229,17 +215,16 @@ func judgeBinding(slug string, was map[string]coveragereport.ProjectLines, hp co
 }
 
 // pinRepositories maps a project slug to the repository it is read from, from
-// the tree: the row of the repository authority file, else the landscape row,
-// else, for a slug neither lists, what the project's own files name
-// (addOwnRepositories). A landscape slug listed more than once, or with
-// anything but a plain GitHub repository URL, is left out. An authority file, a
-// target file or a table that is present and invalid is an error.
+// the tree: the row of the repository authority file, else the landscape row. A
+// landscape slug listed more than once, or with anything but a plain GitHub
+// repository URL, is left out. An authority file that is present and invalid is
+// an error: no row of it is used.
 func pinRepositories(t Tree) (map[string]pinRepo, error) {
 	authority, err := readRepositoryAuthority(t)
 	if err != nil {
 		return nil, err
 	}
-	landscape, listed, err := landscapeRepositories(t)
+	landscape, _, err := landscapeRepositories(t)
 	if err != nil {
 		return nil, err
 	}
@@ -250,9 +235,6 @@ func pinRepositories(t Tree) (map[string]pinRepo, error) {
 	// An authority row wins over the landscape row.
 	for slug, repo := range authority {
 		out[slug] = pinRepo{RepoRef: repo, authority: true, landscape: out[slug].landscape}
-	}
-	if err := addOwnRepositories(t, out, authority, listed); err != nil {
-		return nil, err
 	}
 	return out, nil
 }
