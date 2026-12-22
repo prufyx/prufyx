@@ -7,18 +7,28 @@ import (
 	"testing"
 )
 
-const undecidedMark = "Of those upgrades, "
+const undecidedMark = "Of all upgrades, "
 
 func TestDecidedSentence(t *testing.T) {
 	pairs := func(n int) []Pair { return make([]Pair, n) }
+	decided := func(a, g int) []Pair {
+		var ps []Pair
+		for i := 0; i < a; i++ {
+			ps = append(ps, Pair{Status: StatusA})
+		}
+		for i := 0; i < g; i++ {
+			ps = append(ps, Pair{Status: StatusG})
+		}
+		return ps
+	}
 	r := Report{Fleet: Totals{Pairs: 15, A: 3, B: 1}, Projects: []Project{
-		{Project: "decided", A: 3, B: 1, Pairs: pairs(5)},
+		{Project: "decided", A: 4, Pairs: decided(4, 1)},
 		{Project: "listed", Pairs: pairs(5)},
 		{Project: "exact-only", S: 1, Pairs: pairs(5)},
 		{Project: "one-line"},
 		{Project: "other", Catalog: CatalogCommunity, Pairs: pairs(5)},
 	}}
-	want := "Decided (A or B): 4 of 15 upgrades. Of those upgrades, 10 belong to 2 projects whose release list is known but that have no decided upgrade."
+	want := "Decided (A or B): 4 of 15 upgrades. Of all upgrades, 10 belong to 2 projects whose release list is known but that have no A/B decided upgrade."
 	got := decidedSentence(r)
 	if got != want {
 		t.Fatalf("got %q", got)
@@ -28,7 +38,7 @@ func TestDecidedSentence(t *testing.T) {
 		t.Fatalf("claims a change: %q", got)
 	}
 	// With every project decided there is nothing to say beside the counts.
-	all := Report{Fleet: Totals{Pairs: 5, A: 5}, Projects: []Project{{Project: "decided", A: 5, Pairs: pairs(5)}, {Project: "one-line"}}}
+	all := Report{Fleet: Totals{Pairs: 5, A: 5}, Projects: []Project{{Project: "decided", A: 5, Pairs: decided(5, 0)}, {Project: "one-line"}}}
 	if got := decidedSentence(all); got != "Decided (A or B): 5 of 5 upgrades." {
 		t.Fatalf("got %q", got)
 	}

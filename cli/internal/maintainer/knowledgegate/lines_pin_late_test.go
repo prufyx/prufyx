@@ -4,11 +4,13 @@ package knowledgegate
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/extract"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
@@ -207,11 +209,70 @@ func TestLinesPinCheckNamesEveryLateProjectInItsOutput(t *testing.T) {
 	}
 }
 
+// dropAttestationsAfter removes, from both packs of a shipped slice, the line
+// attestations derived or reviewed after at. A pack with none keeps its shipped
+// bytes.
+func dropAttestationsAfter(t *testing.T, tr Tree, at time.Time) {
+	t.Helper()
+	for _, rel := range []string{cncfRulesPath, commRulesPath} {
+		p := readPack(t, tr, rel)
+		raw, ok := p.fields["lineAttestations"]
+		if !ok {
+			continue
+		}
+		var atts []json.RawMessage
+		if err := json.Unmarshal(raw, &atts); err != nil {
+			t.Fatal(err)
+		}
+		kept := make([]json.RawMessage, 0, len(atts))
+		for _, a := range atts {
+			var doc struct {
+				Evidence struct {
+					DerivedAt  string `json:"derivedAt"`
+					ReviewedAt string `json:"reviewedAt"`
+				} `json:"evidence"`
+			}
+			if err := json.Unmarshal(a, &doc); err != nil {
+				t.Fatal(err)
+			}
+			late := false
+			for _, stamp := range []string{doc.Evidence.DerivedAt, doc.Evidence.ReviewedAt} {
+				if stamp == "" {
+					continue
+				}
+				when, err := time.Parse(time.RFC3339, stamp)
+				if err != nil {
+					t.Fatal(err)
+				}
+				late = late || when.After(at)
+			}
+			if !late {
+				kept = append(kept, a)
+			}
+		}
+		if len(kept) == len(atts) {
+			continue
+		}
+		out, err := json.Marshal(kept)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.fields["lineAttestations"] = out
+		// The floor check reads the packs, not the files derived from them,
+		// so nothing is regenerated.
+		p.write(t, tr, rel)
+	}
+}
+
 // An admitted re-pin states what it changed and names every added project; the
 // output cap cuts none of them off.
 func TestLinesPinCheckStatesAnAdmittedRepin(t *testing.T) {
 	t.Parallel()
 	base, head := shippedSlice(t), shippedSlice(t)
+	// The shipped packs gain attestations after this test's fixed clock; the
+	// floor check refuses those as future-dated, so the slices do not carry them.
+	dropAttestationsAfter(t, base, pinNow)
+	dropAttestationsAfter(t, head, pinNow)
 	writeFloor(t, base, coveragereport.Baseline{})
 	writeFloor(t, head, coveragereport.Baseline{})
 	source := &pinTags{tags: map[string][]string{"github.com/o/alpha": {"v1.0.0", "v1.1.0", "v1.1.1", "v1.1.2", "v1.2.0"}}}

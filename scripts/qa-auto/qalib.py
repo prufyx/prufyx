@@ -59,6 +59,14 @@ def write_private(path, text):
     os.chmod(path, 0o600)
 
 
+class Tail(str):
+    """The short printable tail of a run, keeping both whole streams for a check that needs them exactly."""
+    def __new__(cls, stdout, stderr):
+        self = super().__new__(cls, (stdout[:200] + stderr[:200]).replace("\n", " "))
+        self.stdout, self.stderr = stdout, stderr
+        return self
+
+
 def prufyx(cmd, path, frm, to, bin_=None):
     """Run `prufyx scan|plan`; returns (exit, parsed-json-or-None, stderr tail)."""
     args = [bin_ or BIN, cmd, path, "--from", frm, "--to", to] + SCAN_FLAGS
@@ -74,7 +82,7 @@ def prufyx(cmd, path, frm, to, bin_=None):
             j = None
     except Exception:
         j = None
-    return r.returncode, j, (r.stdout[:200] + r.stderr[:200]).replace("\n", " ")
+    return r.returncode, j, Tail(r.stdout, r.stderr)
 
 
 def is_pass(code, j):

@@ -201,6 +201,15 @@ def rules_metadata_is_non_kubernetes(before_raw, after_raw):
     slugs = set(slugs) | {"kubernetes"} | {e["project"] for e in oe.values()}
     # validates schema/top-level keys/unknown sections/metadata shape; raises Unattributable otherwise
     sp.aggregate_projects(sp.RULES, before_raw, after_raw, slugs, (old, new), trusted)
+    # A regenerated pack whose registry digest alone moved: every rule, keyed section, revision and policy digest is
+    # identical, so no Kubernetes entry can differ. Any second difference takes the path below.
+    def without_registry_digest(document):
+        return sp._canon({k: v for k, v in document.items() if k != "registryDigest"})
+    if without_registry_digest(old) == without_registry_digest(new):
+        digests = [document.get("registryDigest") for document in (old, new)]
+        sp._need(all(isinstance(d, str) and sp.DIGEST.fullmatch(d) for d in digests) and digests[0] != digests[1],
+                 "registry digest shape")
+        return
     for k in sp.RULES_META:
         if sp._canon(old.get(k)) != sp._canon(new.get(k)):
             raise ValueError("rule-pack revision/digest changed; effect on attestation activation not audited")
@@ -276,6 +285,22 @@ def project_check_change_is_non_kubernetes(path):
         if not projects or any(_kubernetes_like(p) for p in projects):
             raise ValueError("approval rule unresolved or Kubernetes-related")
 
+def onboarding_change_is_non_kubernetes(changed):
+    """An onboarding envelope may leave the Kubernetes singles unrequired only when it is the one added envelope of the
+    diff, every project in it is read by the batch scope's strict reader and none is Kubernetes. Raises on anything else
+    (the caller then requires every single)."""
+    import qa_batch_scope as batch
+    import select_projects as sp
+    base, head = ENV("QA_BASE"), ENV("QA_SHA")
+    envelopes = [p for p in changed if p.startswith(batch.BATCH_DIR)]
+    sp._need(len(envelopes) == 1 and sp.ENVELOPE.fullmatch(envelopes[0]), "exactly one added onboarding envelope required")
+    path = envelopes[0]
+    sp._need(not batch.git(SRC, "ls-tree", base, "--", path), "onboarding envelope is not added")
+    for binding in batch.envelope_bindings(SRC, head, path, batch.blob(SRC, head, path)[1]):
+        component = binding["target"]["spec"].get("component")
+        if _kubernetes_like(binding["slug"]) or (component is not None and _kubernetes_like(component)):
+            raise ValueError("onboarded project is Kubernetes")
+
 def date_only_change(before, after):
     """True only for a Kubernetes entry present on both sides that differs solely in rule.evidence.reviewedAt/validUntil
     and whose fact has no removal members: its verdict cannot move any single target. Anything else is False (or raises)."""
@@ -316,6 +341,7 @@ def required_single_targets(singles):
             if paths.returncode:
                 raise ValueError("changed paths unreadable")
             rule_path = "cli/internal/cncfcheck/data/rules.json"
+            from select_projects import ENVELOPE
             for path in paths.stdout.splitlines():
                 if path == rule_path:
                     before = sh("git", "-C", SRC, "show", f"{ENV('QA_BASE')}:{rule_path}")
@@ -352,6 +378,8 @@ def required_single_targets(singles):
                         raise ValueError("changed attestation touches Kubernetes")
                 elif path in (PC_RULES, PC_ATTEST) or PC_APPROVAL.fullmatch(path):
                     project_check_change_is_non_kubernetes(path)
+                elif ENVELOPE.fullmatch(path):
+                    onboarding_change_is_non_kubernetes(paths.stdout.splitlines())
                 elif path.startswith("cli/") and not (path.endswith(".md") or path.startswith("cli/docs/") or
                         path.startswith("cli/internal/extract/crdversions/target-") or path == "cli/internal/customresources/table.json"):
                     raise ValueError("changed data cannot be narrowed")
@@ -505,7 +533,8 @@ def main():
             overall_complete &= stage_complete
             if stage_complete:
                 executed.add(target)
-            cases.append(case("k8s-plan", f"1.{lo}->1.{h} stage {s['from']}->{s['to']}",
+            # keyed by the scope target's own spelling: the plan writes a hop end as a line or as a version
+            cases.append(case("k8s-plan", target.partition("|")[2],
                               wrongpass=wp, mismatch=mm,
                               error=not stage_complete, verdict=got, expectedBlocked=bool(exp),
                               missing=missing, families=statuses, completeInput=complete))
