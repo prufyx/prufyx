@@ -180,6 +180,10 @@ type OnboardingDeps struct {
 	Sup     Supervisor
 	Build   BuildInfo
 	TryLock func() (release func(), ok bool)
+	// Stop, when set, is for the end of the call limit while the work still
+	// runs: from then on nothing new starts and no key is opened, and the
+	// processes of this call are killed. It may be called again.
+	Stop func()
 }
 
 // OnboardingResult is the outcome: Out only with code 0, else one Line.

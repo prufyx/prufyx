@@ -232,6 +232,76 @@ func TestCallLimitKeepsTheLockWhileTheWorkStillRuns(t *testing.T) {
 	}
 }
 
+// After the stop nothing new starts and no key is opened; each of these works
+// before it.
+func TestStoppedCallStartsNothingAndOpensNoKey(t *testing.T) {
+	w := newWired(t)
+	deps, cleanup := w.make()
+	release, ok := deps.TryLock()
+	if !ok || release == nil {
+		t.Fatal("no lock")
+	}
+	sup := deps.Sup.(*SupervisorImpl)
+	dir := w.ocfg.OnboardingKeyDir
+	if key, _, err := sup.LoadKey(dir); err != nil {
+		t.Fatal(err)
+	} else {
+		wipe(key)
+	}
+	child, err := sup.Spawn(stubSpec(t, t.TempDir(), "/proc/self/exe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	child.Kill()
+	deps.Stop()
+	deps.Stop() // again is harmless
+	if len(w.proc.kills) != 1 {
+		t.Fatalf("the stop of the lock holder sweeps: kills %v", w.proc.kills)
+	}
+	if child, err := sup.Spawn(stubSpec(t, t.TempDir(), "/proc/self/exe")); !errors.Is(err, errProd) {
+		if child != nil {
+			child.Kill()
+		}
+		t.Fatalf("a child after the stop: %v", err)
+	}
+	if key, _, err := sup.LoadKey(dir); !errors.Is(err, errProd) || key != nil {
+		t.Fatalf("a key after the stop: %v", err)
+	}
+	if _, _, err := sup.NewSpool(); !errors.Is(err, errProd) {
+		t.Fatalf("a spool after the stop: %v", err)
+	}
+	release()
+	cleanup()
+}
+
+// A call stopped before it has the lock takes none and kills nothing.
+func TestStopWithoutTheLockKillsNothingAndTakesNoLock(t *testing.T) {
+	w := newWired(t)
+	deps, cleanup := w.make()
+	deps.Stop()
+	if r, ok := deps.TryLock(); r != nil || !ok {
+		t.Fatalf("lock after the stop: ok %v", ok)
+	}
+	cleanup()
+	if len(w.proc.kills) != 0 || w.lockHeld() {
+		t.Fatalf("kills %v, lock held %v", w.proc.kills, w.lockHeld())
+	}
+}
+
+// The cleanup removes the spool even when the work has not returned to do it.
+func TestCleanupRemovesTheSpoolOfStuckWork(t *testing.T) {
+	removed := 0
+	c := &callState{}
+	mk := c.spoolMaker(func() (string, func(), error) { return "spool", func() { removed++ }, nil })
+	if _, _, err := mk(); err != nil {
+		t.Fatal(err)
+	}
+	c.cleanup(func() error { return nil }, func() error { return nil })
+	if removed != 1 {
+		t.Fatalf("removed %d times", removed)
+	}
+}
+
 // Work that does not end keeps the lock until the process is gone.
 func TestCallLimitDoesNotReleaseTheLockOfStuckWork(t *testing.T) {
 	w := newWired(t)
