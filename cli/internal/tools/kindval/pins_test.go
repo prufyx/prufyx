@@ -14,7 +14,7 @@ const pinRepo = "github.com/fixture/fixture"
 
 var zeros = strings.Repeat("0", 64)
 
-func digestOf(b []byte) string {
+func pinDigest(b []byte) string {
 	sum := sha256.Sum256(b)
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
@@ -93,7 +93,7 @@ func TestManifestPinsRefusesTwoDigestsForOneFile(t *testing.T) {
 
 func TestPinnedFetcherPassesTheBytesThatMatch(t *testing.T) {
 	body := []byte("apiVersion: v1\nkind: ConfigMap\n")
-	pins := manifestPins{{pinRepo, strings.Repeat("b", 40), "a.yaml"}: digestOf(body)}
+	pins := manifestPins{{pinRepo, strings.Repeat("b", 40), "a.yaml"}: pinDigest(body)}
 	fetch := pinnedFetcher(func(context.Context, string, string, string) ([]byte, error) { return body, nil }, pins)
 	got, err := fetch(context.Background(), pinRepo, strings.Repeat("b", 40), "a.yaml")
 	if err != nil || string(got) != string(body) {
@@ -104,7 +104,7 @@ func TestPinnedFetcherPassesTheBytesThatMatch(t *testing.T) {
 func TestPinnedFetcherRefusesDifferentUnpinnedAndUnreadable(t *testing.T) {
 	body := []byte("apiVersion: v1\nkind: ConfigMap\n")
 	commit := strings.Repeat("b", 40)
-	pins := manifestPins{{pinRepo, commit, "a.yaml"}: digestOf(body)}
+	pins := manifestPins{{pinRepo, commit, "a.yaml"}: pinDigest(body)}
 	for name, c := range map[string]struct {
 		path string
 		data []byte
@@ -130,9 +130,9 @@ func TestPinMismatchRefusesTheReleaseBeforeAnyClusterWork(t *testing.T) {
 	if _, _, _, err := releaseManifest(context.Background(), fetch, pinRepo, rel); err == nil {
 		t.Fatal("release read although the file differs from its pin")
 	}
-	pins[manifestKey{pinRepo, rel.Commit, "a.yaml"}] = digestOf(body)
+	pins[manifestKey{pinRepo, rel.Commit, "a.yaml"}] = pinDigest(body)
 	_, _, files, err := releaseManifest(context.Background(), fetch, pinRepo, rel)
-	if err != nil || len(files) != 1 || files[0].SHA256 != digestOf(body) {
+	if err != nil || len(files) != 1 || files[0].SHA256 != pinDigest(body) {
 		t.Fatalf("files %+v, err %v", files, err)
 	}
 }
