@@ -166,6 +166,10 @@ func TestLinesPinLateWithAReadError(t *testing.T) {
 func TestLinesPinCheckNamesEveryLateProjectInItsOutput(t *testing.T) {
 	t.Parallel()
 	base, head := shippedSlice(t), shippedSlice(t)
+	// The shipped packs gain attestations after this test's fixed clock; the
+	// floor check refuses those as future-dated, so the slices do not carry them.
+	dropAttestationsAfter(t, base, pinNow)
+	dropAttestationsAfter(t, head, pinNow)
 	writeFloor(t, base, coveragereport.Baseline{})
 	writeFloor(t, head, coveragereport.Baseline{})
 	source := &pinTags{tags: map[string][]string{}}
