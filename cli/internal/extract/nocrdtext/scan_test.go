@@ -24,7 +24,7 @@ func TestDefinitionTextAnywhereIsNoPositive(t *testing.T) {
 		"examples": f("examples/foo/definition.yaml", crd),
 		"test":     f("test/data/definition.yaml", crd),
 		"tpl":      f("charts/x/templates/_helpers.tpl", "{{- define \"x.def\" -}}\n"+crd+"{{- end -}}\n"),
-		"heredoc": f("hack/install.sh", "#!/bin/sh\nkubectl apply -f - <<EOF\n"+crd+"EOF\n"),
+		"heredoc":  f("hack/install.sh", "#!/bin/sh\nkubectl apply -f - <<EOF\n"+crd+"EOF\n"),
 		"configmap": f("deploy/cm.yaml", "apiVersion: v1\nkind: ConfigMap\ndata:\n  def.yaml: |\n    "+
 			strings.ReplaceAll(crd, "\n", "\n    ")+"\n"),
 		"go literal": f("pkg/types/thing.go",
@@ -79,10 +79,7 @@ func TestEachTokenAloneStops(t *testing.T) {
 }
 
 func TestTokenListIsClosedAndVersioned(t *testing.T) {
-	want := []string{
-		"controller-gen", "crd-generator", "customresource", "customresourcedefinition",
-		"apiextensions", "groupname=", "kubebuilder:", "kubernetesentity",
-	}
+	want := allTokens()
 	got := make([]string, 0, len(Tokens))
 	for _, tok := range Tokens {
 		got = append(got, strings.ToLower(tok))

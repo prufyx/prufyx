@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 )
@@ -33,30 +34,72 @@ type fakeSource struct {
 	truncated map[string]bool
 	readErr   map[string]bool // tag whose commit cannot be read
 	blobs     map[string][]byte
+
+	// branches holds refs/heads/<name> -> commit. A bare-name lookup (the way
+	// a plain revision parser behaves) falls back to them; ResolveRef never
+	// does for a refs/tags/ name.
+	branches map[string]string
+	// tagKind overrides what a tag peels to (default: a commit).
+	tagKind map[string]ObjectKind
+	// reads counts ReadBlob calls; readLog holds the object ids read.
+	reads   int
+	readLog []string
+	// After moveAfter blob reads, ResolveRef answers a different commit for
+	// movedTag (a tag that moves while the scan runs).
+	movedTag  string
+	moveAfter int
 }
 
 func newFake() *fakeSource {
 	return &fakeSource{
 		tags: map[string]string{}, trees: map[string][]file{},
 		truncated: map[string]bool{}, readErr: map[string]bool{},
-		blobs: map[string][]byte{},
+		blobs: map[string][]byte{}, branches: map[string]string{},
+		tagKind: map[string]ObjectKind{},
 	}
 }
 
+// commitOf is the commit id the fake gives a tag name.
+func commitOf(name string) string { return hex40("commit:" + name) }
+
 // tag adds a tag whose commit holds the given files.
 func (s *fakeSource) tag(name string, files ...file) *fakeSource {
-	c := hex40("commit:" + name)
+	c := commitOf(name)
 	s.tags[name] = c
 	s.trees[c] = files
 	return s
 }
 
 func (s *fakeSource) ResolveTag(tag string) (string, error) {
-	c, ok := s.tags[tag]
-	if !ok {
-		return "", errors.New("tag does not resolve")
+	if c, ok := s.tags[tag]; ok {
+		return c, nil
 	}
-	return c, nil
+	if c, ok := s.branches[tag]; ok { // a bare name also finds a branch
+		return c, nil
+	}
+	return "", errors.New("tag does not resolve")
+}
+
+func (s *fakeSource) ResolveRef(ref string) (Ref, error) {
+	if name, ok := strings.CutPrefix(ref, "refs/tags/"); ok {
+		c, ok := s.tags[name]
+		if !ok {
+			return Ref{}, errors.New("tag does not resolve")
+		}
+		if name == s.movedTag && s.reads >= s.moveAfter {
+			c = hex40("moved:" + name)
+		}
+		if k, ok := s.tagKind[name]; ok {
+			return Ref{ObjectID: c, Kind: k}, nil
+		}
+		return Ref{ObjectID: c, Kind: KindCommit}, nil
+	}
+	if name, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
+		if c, ok := s.branches[name]; ok {
+			return Ref{ObjectID: c, Kind: KindCommit}, nil
+		}
+	}
+	return Ref{}, errors.New("ref does not resolve")
 }
 
 func (s *fakeSource) ListTree(commit string) (Listing, error) {
@@ -89,6 +132,8 @@ func (s *fakeSource) ListTree(commit string) (Listing, error) {
 }
 
 func (s *fakeSource) ReadBlob(id string) ([]byte, error) {
+	s.reads++
+	s.readLog = append(s.readLog, id)
 	b, ok := s.blobs[id]
 	if !ok {
 		return nil, errors.New("missing object")
@@ -128,6 +173,30 @@ func wantNoRecord(t *testing.T, r Result, reason StopReason) {
 	if !hasStop(r, reason) {
 		t.Fatalf("no stop %q in %+v", reason, r.Stops)
 	}
+}
+
+// hooked wraps the fake and lets a test change what the scanner sees, so a
+// fault (missing object, short read, padded listing) is built in memory.
+type hooked struct {
+	*fakeSource
+	list func(Listing) Listing
+	read func(id string, b []byte, err error) ([]byte, error)
+}
+
+func (h hooked) ListTree(commit string) (Listing, error) {
+	l, err := h.fakeSource.ListTree(commit)
+	if err == nil && h.list != nil {
+		l = h.list(l)
+	}
+	return l, err
+}
+
+func (h hooked) ReadBlob(id string) ([]byte, error) {
+	b, err := h.fakeSource.ReadBlob(id)
+	if h.read != nil {
+		return h.read(id, b, err)
+	}
+	return b, err
 }
 
 // cleanTree is a tree with no token.

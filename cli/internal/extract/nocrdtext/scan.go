@@ -10,7 +10,10 @@
 // answer on purpose, so the tests start red.
 package nocrdtext
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 // Scanner identity, recorded in every record.
 const (
@@ -23,6 +26,36 @@ const MaxBlobBytes = 5 << 20
 
 // MaxListedEntries is the bound for one recursive tree listing.
 const MaxListedEntries = 200000
+
+// MaxTotalBytes is the bound for the listed bytes of one tree.
+const MaxTotalBytes = 256 << 20
+
+// ErrMissingObject is what a Source returns for an object the store does not
+// hold (a partial or sparse store).
+var ErrMissingObject = errors.New("object missing from the store")
+
+// ArchiveExts is the closed list of archive or compressed file extensions
+// (5a phase 2 replaces this stub).
+var ArchiveExts []string
+
+// Params is everything the scanner version is pinned to.
+type Params struct {
+	CodeDigest       string
+	Tokens           []string
+	HarmlessExts     []string
+	ArchiveExts      []string
+	MaxBlobBytes     int64
+	MaxListedEntries int
+	MaxTotalBytes    int64
+}
+
+// CurrentParams returns the parameters of this build (5a phase 2 replaces
+// this stub).
+func CurrentParams() Params { return Params{} }
+
+// Digest is the digest of the canonical parameters (5a phase 2 replaces this
+// stub).
+func (p Params) Digest() string { return "" }
 
 // MaxHitPaths is the number of paths named in a token-hit stop.
 const MaxHitPaths = 5
@@ -66,10 +99,29 @@ type Listing struct {
 	Truncated bool
 }
 
+// ObjectKind is what a ref peels to.
+type ObjectKind string
+
+// Object kinds.
+const (
+	KindCommit ObjectKind = "commit"
+	KindTree   ObjectKind = "tree"
+	KindBlob   ObjectKind = "blob"
+)
+
+// Ref is the fully peeled target of a ref.
+type Ref struct {
+	ObjectID string
+	Kind     ObjectKind
+}
+
 // Source reads a git object store. Every error is a stop for the scan.
 type Source interface {
 	// ResolveTag returns the peeled commit (40 hex) of a tag.
 	ResolveTag(tag string) (string, error)
+	// ResolveRef resolves one full ref name (refs/tags/<name>) and peels it.
+	// The scanner asks for refs/tags/ names only.
+	ResolveRef(ref string) (Ref, error)
 	ListTree(commit string) (Listing, error)
 	ReadBlob(objectID string) ([]byte, error)
 }
@@ -93,6 +145,16 @@ const (
 	StopSymlinkUnclear   StopReason = "symlink-unresolved"
 	StopNoTags           StopReason = "no-tags"
 	StopTagCommitInvalid StopReason = "tag-commit-invalid"
+
+	// 5a phase 1 additions (trust read B2-B7, 3b).
+	StopSymlink           StopReason = "symlink"
+	StopUnknownMode       StopReason = "unknown-mode"
+	StopMissingObject     StopReason = "missing-object"
+	StopUnreadEntry       StopReason = "unread-entry"
+	StopOverTreeBound     StopReason = "tree-over-bound"
+	StopTagNotCommit      StopReason = "tag-not-commit"
+	StopTagMoved          StopReason = "tag-moved-during-scan"
+	StopSubmoduleDeclared StopReason = "submodule-declared"
 )
 
 // Stop is one named reason with the tag and up to MaxHitPaths paths.

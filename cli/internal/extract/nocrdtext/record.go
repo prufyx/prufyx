@@ -20,6 +20,10 @@ func ParseRecord(data []byte, now time.Time) (Record, error) { return Record{}, 
 // (stub: accepts everything).
 func ParseRenewal(old, replacement []byte, now time.Time) error { return nil }
 
+// CheckWindow refuses a record whose tag set is not exactly the report
+// window (stub: accepts everything; 5a phase 2 replaces this stub).
+func CheckWindow(r Record, window []string) error { return nil }
+
 // VoidReason names why a stored record no longer counts.
 type VoidReason string
 
