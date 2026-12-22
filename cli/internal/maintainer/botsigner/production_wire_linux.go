@@ -72,7 +72,11 @@ func makeProduction(env Env) func(OnboardingFlags) (OnboardingConfig, Onboarding
 			},
 		}
 		cleanup := func() {
-			_ = sweep.Sweep()
+			// Only the holder of the lock sweeps: without it, the processes of
+			// the dropped uid belong to the call that holds it.
+			if unlock != nil {
+				_ = sweep.Sweep()
+			}
 			_ = git.Close()
 			if unlock != nil {
 				unlock()
