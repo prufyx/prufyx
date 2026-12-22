@@ -41069,6 +41069,212 @@
       }
     },
     {
+      "component": "pkg:github/longhorn/longhorn",
+      "line": "1.11",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.10.0",
+            "commit": "92b8338c08f62342bfc1fff1452f3f6806b87283"
+          },
+          {
+            "version": "1.10.1",
+            "commit": "452bc55d68632da752f3bb262127b4019a6584d4"
+          },
+          {
+            "version": "1.10.2",
+            "commit": "c8648f5e335b01c3ea27a7f654600ec8aece84ca"
+          },
+          {
+            "version": "1.10.5",
+            "commit": "142989f021c7efd416845712c33e60fc347dff96"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.11.0",
+            "commit": "b8a3ced5a56da93e8d9d5ea6b2cede8dbddad50f"
+          },
+          {
+            "version": "1.11.1",
+            "commit": "eb3790253449e3577b4acb88b5620258cde6d747"
+          },
+          {
+            "version": "1.11.2",
+            "commit": "666fcb2f9b7d50b60936ba517f71c44df4e4d482"
+          },
+          {
+            "version": "1.11.3",
+            "commit": "79c39728c70dee0326cf2f647c874d01b798286b"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.longhorn",
+          "version": "2.21.0",
+          "codeDigest": "sha256:7e281510835364affaadf3b63db02fef361fc8511a98e2bc44fa88fc3b032123"
+        },
+        "derivedAt": "2026-12-22T21:39:34Z",
+        "reviewedAt": "2026-12-22T21:39:34Z",
+        "validUntil": "2027-03-22T21:39:34Z",
+        "sources": [
+          {
+            "id": "crds-1-10-0",
+            "url": "https://github.com/longhorn/longhorn/blob/92b8338c08f62342bfc1fff1452f3f6806b87283/deploy/longhorn.yaml",
+            "revision": "92b8338c08f62342bfc1fff1452f3f6806b87283",
+            "contentDigest": "sha256:07cdd083137acd61c340fc54f1eb4afc8a1af5f193e1c24c388152004ccf475b",
+            "startLine": 1,
+            "endLine": 4473
+          },
+          {
+            "id": "crds-1-11-0",
+            "url": "https://github.com/longhorn/longhorn/blob/b8a3ced5a56da93e8d9d5ea6b2cede8dbddad50f/deploy/longhorn.yaml",
+            "revision": "b8a3ced5a56da93e8d9d5ea6b2cede8dbddad50f",
+            "contentDigest": "sha256:40b24cf0b9bc118f16f40941e080baefac233365b551dfac4f09b2984cf4c6c1",
+            "startLine": 1,
+            "endLine": 4561
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/longhorn/longhorn",
+      "line": "1.12",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.11.0",
+            "commit": "b8a3ced5a56da93e8d9d5ea6b2cede8dbddad50f"
+          },
+          {
+            "version": "1.11.1",
+            "commit": "eb3790253449e3577b4acb88b5620258cde6d747"
+          },
+          {
+            "version": "1.11.2",
+            "commit": "666fcb2f9b7d50b60936ba517f71c44df4e4d482"
+          },
+          {
+            "version": "1.11.3",
+            "commit": "79c39728c70dee0326cf2f647c874d01b798286b"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.12.0",
+            "commit": "9990b6db0c5971d5b3bc58dd14095fcdc3c761b3"
+          },
+          {
+            "version": "1.12.1",
+            "commit": "f349c091c50700cb6cb8a4df8aaa29ea214bdd48"
+          },
+          {
+            "version": "1.12.2",
+            "commit": "6099725ee4067daec2f88ca8043b53308720c7b2"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.longhorn",
+          "version": "2.21.0",
+          "codeDigest": "sha256:7e281510835364affaadf3b63db02fef361fc8511a98e2bc44fa88fc3b032123"
+        },
+        "derivedAt": "2026-12-22T21:39:34Z",
+        "reviewedAt": "2026-12-22T21:39:34Z",
+        "validUntil": "2027-03-22T21:39:34Z",
+        "sources": [
+          {
+            "id": "crds-1-11-0",
+            "url": "https://github.com/longhorn/longhorn/blob/b8a3ced5a56da93e8d9d5ea6b2cede8dbddad50f/deploy/longhorn.yaml",
+            "revision": "b8a3ced5a56da93e8d9d5ea6b2cede8dbddad50f",
+            "contentDigest": "sha256:40b24cf0b9bc118f16f40941e080baefac233365b551dfac4f09b2984cf4c6c1",
+            "startLine": 1,
+            "endLine": 4561
+          },
+          {
+            "id": "crds-1-12-0",
+            "url": "https://github.com/longhorn/longhorn/blob/9990b6db0c5971d5b3bc58dd14095fcdc3c761b3/deploy/longhorn.yaml",
+            "revision": "9990b6db0c5971d5b3bc58dd14095fcdc3c761b3",
+            "contentDigest": "sha256:7923a570a6b59f8f4e3933ddac2352969d4ddb32fe180192cd2a49b02c81fa86",
+            "startLine": 1,
+            "endLine": 4977
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/longhorn/longhorn",
+      "line": "1.13",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.12.0",
+            "commit": "9990b6db0c5971d5b3bc58dd14095fcdc3c761b3"
+          },
+          {
+            "version": "1.12.1",
+            "commit": "f349c091c50700cb6cb8a4df8aaa29ea214bdd48"
+          },
+          {
+            "version": "1.12.2",
+            "commit": "6099725ee4067daec2f88ca8043b53308720c7b2"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.13.0",
+            "commit": "c3d88832bd8cec4f38dec65e79436984871dc313"
+          },
+          {
+            "version": "1.13.1",
+            "commit": "2a05e2f118607896feb8fa917e60a741b03cb650"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.longhorn",
+          "version": "2.21.0",
+          "codeDigest": "sha256:7e281510835364affaadf3b63db02fef361fc8511a98e2bc44fa88fc3b032123"
+        },
+        "derivedAt": "2026-12-22T21:39:34Z",
+        "reviewedAt": "2026-12-22T21:39:34Z",
+        "validUntil": "2027-03-22T21:39:34Z",
+        "sources": [
+          {
+            "id": "crds-1-12-0",
+            "url": "https://github.com/longhorn/longhorn/blob/9990b6db0c5971d5b3bc58dd14095fcdc3c761b3/deploy/longhorn.yaml",
+            "revision": "9990b6db0c5971d5b3bc58dd14095fcdc3c761b3",
+            "contentDigest": "sha256:7923a570a6b59f8f4e3933ddac2352969d4ddb32fe180192cd2a49b02c81fa86",
+            "startLine": 1,
+            "endLine": 4977
+          },
+          {
+            "id": "crds-1-13-0",
+            "url": "https://github.com/longhorn/longhorn/blob/c3d88832bd8cec4f38dec65e79436984871dc313/deploy/longhorn.yaml",
+            "revision": "c3d88832bd8cec4f38dec65e79436984871dc313",
+            "contentDigest": "sha256:d0f99488e7b2789312d45b0127ce7388df71a971e6fca2085e88635303cc0a1f",
+            "startLine": 1,
+            "endLine": 6705
+          }
+        ]
+      }
+    },
+    {
       "component": "pkg:github/mariadb-operator/mariadb-operator",
       "line": "0.35",
       "factFamily": "crd.custom_resource_versions",
