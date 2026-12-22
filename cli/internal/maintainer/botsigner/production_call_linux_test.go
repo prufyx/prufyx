@@ -232,8 +232,8 @@ func TestCallLimitKeepsTheLockWhileTheWorkStillRuns(t *testing.T) {
 	}
 }
 
-// After the stop nothing new starts and no key is opened; each of these works
-// before it.
+// After the stop no child starts, no spool is made and no key is opened; the
+// child and the key work before it.
 func TestStoppedCallStartsNothingAndOpensNoKey(t *testing.T) {
 	w := newWired(t)
 	deps, cleanup := w.make()
@@ -299,6 +299,26 @@ func TestCleanupRemovesTheSpoolOfStuckWork(t *testing.T) {
 	c.cleanup(func() error { return nil }, func() error { return nil })
 	if removed != 1 {
 		t.Fatalf("removed %d times", removed)
+	}
+}
+
+// A limit that passes during the setup leaves nothing to stop; the work must
+// then end before it asks for the lock.
+func TestCallLimitDuringTheSetupTakesNoLock(t *testing.T) {
+	m := newMainFx(t)
+	setup := m.rt.Make
+	const limit = 500 * time.Millisecond
+	m.rt.Limit = limit
+	m.rt.Make = func(f OnboardingFlags) (OnboardingConfig, OnboardingDeps, func(), error) {
+		time.Sleep(limit + 200*time.Millisecond)
+		return setup(f)
+	}
+	if code := m.run(m.args(nil), bytes.NewReader(m.request(nil))); code != ExitInternal {
+		t.Fatalf("code %d", code)
+	}
+	m.oneLine("limit during the setup", LineTimeout)
+	if m.locks != 0 || m.cleans != 1 || m.stdout.writes != 0 {
+		t.Fatalf("locks %d, cleanups %d, writes %d", m.locks, m.cleans, m.stdout.writes)
 	}
 }
 
