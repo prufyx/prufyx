@@ -613,6 +613,12 @@ type ObjectTry struct {
 	Member  string `json:"member"`
 	Outcome string `json:"outcome"`
 	Message string `json:"message,omitempty"`
+	// Listed is the result of the wait for the server's own resource list,
+	// set only when a version the definition serves was first answered "not
+	// served": "yes after Ns" (the list showed it, and the object was tried
+	// again) or "no after Ns" (still missing at the deadline: the refusal
+	// stands).
+	Listed string `json:"listed,omitempty"`
 }
 
 // InPlaceUpgrade records whether applying the To release's CRDs over the

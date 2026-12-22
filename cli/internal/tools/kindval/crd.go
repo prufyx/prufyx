@@ -14,6 +14,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -437,7 +438,23 @@ func probeObjects(ctx context.Context, k kube, defs []CRDDef) []ObjectTry {
 				b.WriteString("  namespace: default\n")
 			}
 			try := k.dryRunCreate(ctx, []byte(b.String()))
-			out = append(out, ObjectTry{Member: d.Group + "/" + v.Name + "/" + d.Kind, Outcome: try.Outcome, Message: try.Message})
+			listed := ""
+			if try.Outcome == ServerNotServed && v.Served {
+				// One answer right after Established is not proof that a served version
+				// is not served: wait for the server's own list of the group version
+				// (hard deadline), then ask once more. A version missing at the deadline
+				// stays refused; the list can only confirm what the server itself lists.
+				var ok bool
+				var waited time.Duration
+				ok, waited = k.awaitListed(ctx, d.Group, v.Name, d.Kind)
+				if ok {
+					listed = fmt.Sprintf("yes after %ds", int(waited/time.Second))
+					try = k.dryRunCreate(ctx, []byte(b.String()))
+				} else {
+					listed = fmt.Sprintf("no after %ds", int(waited/time.Second))
+				}
+			}
+			out = append(out, ObjectTry{Member: d.Group + "/" + v.Name + "/" + d.Kind, Outcome: try.Outcome, Message: try.Message, Listed: listed})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Member < out[j].Member })

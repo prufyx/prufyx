@@ -281,6 +281,59 @@ func (k kube) apply(ctx context.Context, manifest []byte) error {
 	return nil
 }
 
+// How long a version the definition serves may stay out of the server's own
+// resource list before "not served" counts, and how often the list is read.
+// servedSleep is a variable so a test does not wait.
+var (
+	servedWait  = 20 * time.Second
+	servedPoll  = time.Second
+	servedSleep = func(ctx context.Context, d time.Duration) {
+		select {
+		case <-ctx.Done():
+		case <-time.After(d):
+		}
+	}
+)
+
+// listsVersion reports whether the server's own list of one group version
+// (GET /apis/<group>/<version>) names the Kind.
+func (k kube) listsVersion(ctx context.Context, group, version, kind string) bool {
+	out, err := k.raw(ctx, "/apis/"+group+"/"+version)
+	if err != nil {
+		return false
+	}
+	var list struct {
+		Resources []struct {
+			Kind string `json:"kind"`
+		} `json:"resources"`
+	}
+	if json.Unmarshal(out, &list) != nil {
+		return false
+	}
+	for _, r := range list.Resources {
+		if r.Kind == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// awaitListed reads the server's list of the group version until it names
+// the Kind or servedWait has passed. waited is the time spent waiting (the
+// poll interval per unanswered read, so it does not depend on the clock).
+func (k kube) awaitListed(ctx context.Context, group, version, kind string) (listed bool, waited time.Duration) {
+	for {
+		if k.listsVersion(ctx, group, version, kind) {
+			return true, waited
+		}
+		if waited >= servedWait || ctx.Err() != nil {
+			return false, waited
+		}
+		servedSleep(ctx, servedPoll)
+		waited += servedPoll
+	}
+}
+
 // waitEstablished waits for the named CRDs to be established. A definition
 // applied a moment ago may have no status.conditions yet, which kubectl
 // wait reports as an accessor error instead of waiting; that is retried.
