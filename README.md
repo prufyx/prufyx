@@ -862,6 +862,7 @@ above takes real compute.
 
 | Component | Target | What it unlocks |
 |---|---|---|
+| GPU | 24 GB+ VRAM | Evaluate open-weight models locally for candidate discovery, so no upstream source has to leave the machine. |
 | CPU | 32+ cores | Run the full test suite and knowledge re-verification in parallel instead of in one queue |
 | Memory | 128 GB+ | Mirror and re-check upstream sources for many projects at once |
 | Storage | 2 TB NVMe | Pinned upstream source mirrors and reproducible builds |
