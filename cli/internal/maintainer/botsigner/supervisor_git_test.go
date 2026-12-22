@@ -16,8 +16,8 @@ import (
 
 const kgDir = "cli/internal/maintainer/knowledgegate/"
 
-// allPinned is the ten-file list the supervisor must pin; the fixture and the
-// calls use it so that the RefSource is tested apart from the list itself.
+// allPinned is a ten-file list for the fixture and the calls, so that the
+// RefSource is tested apart from the pinned list of the signer (which is six).
 var allPinned = []string{
 	kgDir + "onboarding_binding.go", kgDir + "onboarding_ready.go", kgDir + "onboarding_bot.go", kgDir + "onboarding_supervised.go",
 	kgDir + "onboarding_supervised_linux.go", kgDir + "onboarding_supervised_unix.go",
