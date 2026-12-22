@@ -5,11 +5,13 @@ Run: python3 -I scripts/intake_status_test.py   (the Go test cli/internal/mainta
 """
 import copy
 import datetime
+import http.client
 import importlib.util
 import json
 import os
 import sys
 import unittest
+import urllib.error
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -526,6 +528,131 @@ class Process(unittest.TestCase):
                 self.assert_issue_response({**self.api.issues[3], **change}, error=False)
 
 
+class Answer:
+    """A fake HTTP response: the bytes, or the exception its read raises."""
+
+    def __init__(self, data, status=200):
+        self.data, self.status = data, status
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self, limit=-1):
+        if isinstance(self.data, BaseException):
+            raise self.data
+        return self.data[:limit]
+
+
+class Wire:
+    """A fake opener for the real Api: answers by (method, issue number), everything else from a FakeApi."""
+
+    def __init__(self, fake, broken):
+        self.fake, self.broken = fake, broken
+
+    def open(self, req, timeout):
+        method, path = req.get_method(), req.full_url[len(S.API):]
+        outcome = self.broken.get((method, path))
+        if isinstance(outcome, urllib.error.HTTPError) or isinstance(outcome, http.client.BadStatusLine):
+            raise outcome
+        if outcome is not None:
+            return Answer(outcome, 201 if method == "POST" else 200)
+        st, obj = self.fake.request(method, path, None if req.data is None else json.loads(req.data))
+        if st >= 300:
+            raise http_error(st)
+        return Answer(json.dumps(obj).encode(), st)
+
+
+def http_error(status):
+    return urllib.error.HTTPError(S.API, status, "x", {}, None)
+
+
+DEEP = b"[" * 500000 + b"]" * 500000
+BROKEN = (("not json", b"{" + HOSTILE.encode()), ("not utf-8", b"\xff\xfe"), ("over-nested", DEEP),
+          ("incomplete read", http.client.IncompleteRead(b"x")), ("bad status line", http.client.BadStatusLine("x")))
+
+
+class Failures(unittest.TestCase):
+    """One issue's bad answer goes through the real Api.request: it must not stop the next issue."""
+
+    def setUp(self):
+        self.fake = FakeApi()
+        self.fake.add_issue(3, 30, 300)
+        self.fake.add_issue(4, 40, 400)
+        self.items = [item(3, 30, 300), item(4, 40, 400)]
+
+    def run_wire(self, broken):
+        with mock.patch.object(S, "_opener", return_value=Wire(self.fake, broken)), \
+                mock.patch("builtins.print") as printed:
+            code = S.main(env={"GITHUB_REPOSITORY": S.REPO, "GH_TOKEN": "t"}, fetch=lambda: raw(feed(self.items)),
+                          clock=lambda: NOW)
+        logs = "\n".join(c.args[0] for c in printed.call_args_list)
+        self.assertNotIn("PWNED", logs)
+        return code, logs
+
+    def written_to(self):
+        return [c[1].split("/")[5] for c in self.fake.writes()]
+
+    def test_gone_or_transferred_issue_is_skipped(self):
+        for status in (301, 404, 410):
+            with self.subTest(status=status):
+                self.setUp()
+                code, logs = self.run_wire({("GET", "/repos/prufyx/prufyx/issues/3"): http_error(status)})
+                self.assertEqual(code, 0)
+                self.assertIn("skip issue=3 why=issue-unreadable", logs)
+                self.assertIn("created=1 edited=0 errors=0 same=0 skipped=1", logs)
+                self.assertEqual(self.written_to(), ["4"])
+
+    def test_refused_or_failing_issue_read_stays_an_error(self):
+        for status in (302, 401, 403, 429, 500, 502, 503):
+            with self.subTest(status=status):
+                self.setUp()
+                code, logs = self.run_wire({("GET", "/repos/prufyx/prufyx/issues/3"): http_error(status)})
+                self.assertEqual(code, 1)
+                self.assertIn("created=1 edited=0 errors=1 same=0 skipped=0", logs)
+                self.assertEqual(self.written_to(), ["4"])
+
+    def test_bad_answer_on_a_read_does_not_stop_the_next_issue(self):
+        for path in ("/repos/prufyx/prufyx/issues/3", "/repos/prufyx/prufyx/issues/3/comments?per_page=100&page=1"):
+            for name, outcome in BROKEN:
+                with self.subTest(path=path, name=name):
+                    self.setUp()
+                    code, logs = self.run_wire({("GET", path): outcome})
+                    self.assertEqual(code, 1)
+                    self.assertIn("api-error issue=3 kind=OSError", logs)
+                    self.assertIn("created=1 edited=0 errors=1 same=0 skipped=0", logs)
+                    self.assertEqual(self.written_to(), ["4"])
+
+    def test_bad_answer_on_a_write_does_not_stop_the_next_issue(self):
+        for name, outcome in BROKEN:
+            with self.subTest(name=name):
+                self.setUp()
+                code, logs = self.run_wire({("POST", "/repos/prufyx/prufyx/issues/3/comments"): outcome})
+                self.assertEqual(code, 1)
+                self.assertIn("created=1 edited=0 errors=1 same=0 skipped=0", logs)
+                self.assertEqual(self.written_to(), ["4"])
+
+    def test_bad_feed_transport_is_unreachable(self):
+        for name, outcome in (("incomplete read", http.client.IncompleteRead(b"x")),
+                              ("bad status line", http.client.BadStatusLine("x")), ("value", ValueError(HOSTILE))):
+            with self.subTest(name=name):
+                opener = mock.Mock()
+                if name == "incomplete read":
+                    opener.open.return_value = Answer(outcome)
+                else:
+                    opener.open.side_effect = outcome
+                with mock.patch.object(S, "_opener", return_value=opener), mock.patch("builtins.print") as printed:
+                    code = S.main(env={"GITHUB_REPOSITORY": S.REPO, "GH_TOKEN": "t"}, api_factory=lambda t: self.fake,
+                                  clock=lambda: NOW)
+                self.assertEqual(code, 1)
+                logs = "\n".join(c.args[0] for c in printed.call_args_list)
+                self.assertIn("feed-unreachable kind=OSError", logs)
+                self.assertNotIn("PWNED", logs)
+                self.assertEqual(self.fake.calls, [])
+
+
 class Transport(unittest.TestCase):
     def test_api_paths_with_terminal_newlines_are_refused(self):
         for method, path in (("GET", "/repos/prufyx/prufyx/issues/3"),
@@ -549,7 +676,7 @@ class Transport(unittest.TestCase):
         with open(os.path.join(HERE, "intake-status.py"), encoding="utf-8") as fh:
             src = fh.read()
         mods = {l.split()[1].split(".")[0] for l in src.splitlines() if l.startswith(("import ", "from "))}
-        self.assertEqual(mods, {"datetime", "json", "os", "re", "sys", "urllib"})
+        self.assertEqual(mods, {"datetime", "http", "json", "os", "re", "sys", "urllib"})
         for banned in ("subprocess", "os.system", "eval(", "exec(", "__import__", "shell=True", "/labels", "event.issue", "GITHUB_EVENT"):
             self.assertNotIn(banned, src)
 
