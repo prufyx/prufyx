@@ -43471,6 +43471,424 @@
       }
     },
     {
+      "component": "pkg:github/openkruise/kruise",
+      "line": "1.5",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.4.0",
+            "commit": "914146d9a4a1a71e60789f7f9cee738b925b1996"
+          },
+          {
+            "version": "1.4.2",
+            "commit": "4aee7f6b58811ae3d80cfa33ec91e148099dcf16"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.5.0",
+            "commit": "a477df8066a49734bc71b9f3a1716897685a3d6f"
+          },
+          {
+            "version": "1.5.1",
+            "commit": "e82e40cd019ea8928da9a34f3f3374e2abbb8caf"
+          },
+          {
+            "version": "1.5.2",
+            "commit": "5421ee7c8e9e54ec38c1c1e20f4deb4a722f47a7"
+          },
+          {
+            "version": "1.5.3",
+            "commit": "86f2f3fa1cffd592ae5fd8bc38c2a56e42e8c1fc"
+          },
+          {
+            "version": "1.5.4",
+            "commit": "4693f8160528f2c17f9016be7746e409d3d7a9eb"
+          },
+          {
+            "version": "1.5.5",
+            "commit": "1dd887136422e7d9b6e8eaa04e0163351813d95f"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.openkruise",
+          "version": "2.21.0",
+          "codeDigest": "sha256:0889fda2ac7090ea0b9e3897dfd39733e29c4960b73af78d8e3f2c953346d0ce"
+        },
+        "derivedAt": "2026-12-22T17:10:48Z",
+        "reviewedAt": "2026-12-22T17:10:48Z",
+        "validUntil": "2027-03-22T17:10:48Z",
+        "sources": [
+          {
+            "id": "crds-1-4-0",
+            "url": "https://github.com/openkruise/kruise/blob/914146d9a4a1a71e60789f7f9cee738b925b1996/config/crd/bases/apps.kruise.io_advancedcronjobs.yaml",
+            "revision": "914146d9a4a1a71e60789f7f9cee738b925b1996",
+            "contentDigest": "sha256:fcbcaa0eecb3861fa0d1c8c4b02dad9ec707c4791866906b42aa64d4bb221401",
+            "startLine": 1,
+            "endLine": 277
+          },
+          {
+            "id": "crds-1-5-0",
+            "url": "https://github.com/openkruise/kruise/blob/a477df8066a49734bc71b9f3a1716897685a3d6f/config/crd/bases/apps.kruise.io_advancedcronjobs.yaml",
+            "revision": "a477df8066a49734bc71b9f3a1716897685a3d6f",
+            "contentDigest": "sha256:8683228fdb4744976a1b7a0d5585067a142aa3c4dde36e877b8442f81425239c",
+            "startLine": 1,
+            "endLine": 270
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/openkruise/kruise",
+      "line": "1.6",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.5.0",
+            "commit": "a477df8066a49734bc71b9f3a1716897685a3d6f"
+          },
+          {
+            "version": "1.5.1",
+            "commit": "e82e40cd019ea8928da9a34f3f3374e2abbb8caf"
+          },
+          {
+            "version": "1.5.2",
+            "commit": "5421ee7c8e9e54ec38c1c1e20f4deb4a722f47a7"
+          },
+          {
+            "version": "1.5.3",
+            "commit": "86f2f3fa1cffd592ae5fd8bc38c2a56e42e8c1fc"
+          },
+          {
+            "version": "1.5.4",
+            "commit": "4693f8160528f2c17f9016be7746e409d3d7a9eb"
+          },
+          {
+            "version": "1.5.5",
+            "commit": "1dd887136422e7d9b6e8eaa04e0163351813d95f"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.6.0",
+            "commit": "f0047b0833290e7f018bb4104bfe4cdfe8c0ffb1"
+          },
+          {
+            "version": "1.6.1",
+            "commit": "9410fbeb44ba9c3a5926f2209488b2d0b2b9931c"
+          },
+          {
+            "version": "1.6.2",
+            "commit": "99ca57c1809a138c3c5cbe39c8c470b0cd57c5ae"
+          },
+          {
+            "version": "1.6.3",
+            "commit": "1c07d4d22f64fae3520b27712c50f81b8bd85b33"
+          },
+          {
+            "version": "1.6.4",
+            "commit": "34dcd5536815a13fbde1cb96c4a30750a2827af6"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.openkruise",
+          "version": "2.21.0",
+          "codeDigest": "sha256:0889fda2ac7090ea0b9e3897dfd39733e29c4960b73af78d8e3f2c953346d0ce"
+        },
+        "derivedAt": "2026-12-22T17:10:48Z",
+        "reviewedAt": "2026-12-22T17:10:48Z",
+        "validUntil": "2027-03-22T17:10:48Z",
+        "sources": [
+          {
+            "id": "crds-1-5-0",
+            "url": "https://github.com/openkruise/kruise/blob/a477df8066a49734bc71b9f3a1716897685a3d6f/config/crd/bases/apps.kruise.io_advancedcronjobs.yaml",
+            "revision": "a477df8066a49734bc71b9f3a1716897685a3d6f",
+            "contentDigest": "sha256:8683228fdb4744976a1b7a0d5585067a142aa3c4dde36e877b8442f81425239c",
+            "startLine": 1,
+            "endLine": 270
+          },
+          {
+            "id": "crds-1-6-0",
+            "url": "https://github.com/openkruise/kruise/blob/f0047b0833290e7f018bb4104bfe4cdfe8c0ffb1/config/crd/bases/apps.kruise.io_advancedcronjobs.yaml",
+            "revision": "f0047b0833290e7f018bb4104bfe4cdfe8c0ffb1",
+            "contentDigest": "sha256:8683228fdb4744976a1b7a0d5585067a142aa3c4dde36e877b8442f81425239c",
+            "startLine": 1,
+            "endLine": 270
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/openkruise/kruise",
+      "line": "1.7",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.6.0",
+            "commit": "f0047b0833290e7f018bb4104bfe4cdfe8c0ffb1"
+          },
+          {
+            "version": "1.6.1",
+            "commit": "9410fbeb44ba9c3a5926f2209488b2d0b2b9931c"
+          },
+          {
+            "version": "1.6.2",
+            "commit": "99ca57c1809a138c3c5cbe39c8c470b0cd57c5ae"
+          },
+          {
+            "version": "1.6.3",
+            "commit": "1c07d4d22f64fae3520b27712c50f81b8bd85b33"
+          },
+          {
+            "version": "1.6.4",
+            "commit": "34dcd5536815a13fbde1cb96c4a30750a2827af6"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.7.0",
+            "commit": "2fe731cd691da91b8a8854432ecfd1544f520fee"
+          },
+          {
+            "version": "1.7.1",
+            "commit": "5762908feea14389a8c7c6a415e7053dfdadcf08"
+          },
+          {
+            "version": "1.7.2",
+            "commit": "535ba1bcec43a5fef1140176341a798edcfcf5c1"
+          },
+          {
+            "version": "1.7.3",
+            "commit": "34efc8d200c8b3d4021b355a73c49ad77eafc1c1"
+          },
+          {
+            "version": "1.7.4",
+            "commit": "5461ece592069f4adb932e90b6df4568605107a6"
+          },
+          {
+            "version": "1.7.5",
+            "commit": "34748d207595430c85dd3fa27607163e2a5b2ecd"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.openkruise",
+          "version": "2.21.0",
+          "codeDigest": "sha256:0889fda2ac7090ea0b9e3897dfd39733e29c4960b73af78d8e3f2c953346d0ce"
+        },
+        "derivedAt": "2026-12-22T17:10:48Z",
+        "reviewedAt": "2026-12-22T17:10:48Z",
+        "validUntil": "2027-03-22T17:10:48Z",
+        "sources": [
+          {
+            "id": "crds-1-6-0",
+            "url": "https://github.com/openkruise/kruise/blob/f0047b0833290e7f018bb4104bfe4cdfe8c0ffb1/config/crd/bases/apps.kruise.io_advancedcronjobs.yaml",
+            "revision": "f0047b0833290e7f018bb4104bfe4cdfe8c0ffb1",
+            "contentDigest": "sha256:8683228fdb4744976a1b7a0d5585067a142aa3c4dde36e877b8442f81425239c",
+            "startLine": 1,
+            "endLine": 270
+          },
+          {
+            "id": "crds-1-7-0",
+            "url": "https://github.com/openkruise/kruise/blob/2fe731cd691da91b8a8854432ecfd1544f520fee/config/crd/bases/apps.kruise.io_advancedcronjobs.yaml",
+            "revision": "2fe731cd691da91b8a8854432ecfd1544f520fee",
+            "contentDigest": "sha256:3f7fb15a00cd7a746771bb79279b85955fe208b9868cc7629bb87be15170bcd1",
+            "startLine": 1,
+            "endLine": 278
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/openkruise/kruise",
+      "line": "1.8",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.7.0",
+            "commit": "2fe731cd691da91b8a8854432ecfd1544f520fee"
+          },
+          {
+            "version": "1.7.1",
+            "commit": "5762908feea14389a8c7c6a415e7053dfdadcf08"
+          },
+          {
+            "version": "1.7.2",
+            "commit": "535ba1bcec43a5fef1140176341a798edcfcf5c1"
+          },
+          {
+            "version": "1.7.3",
+            "commit": "34efc8d200c8b3d4021b355a73c49ad77eafc1c1"
+          },
+          {
+            "version": "1.7.4",
+            "commit": "5461ece592069f4adb932e90b6df4568605107a6"
+          },
+          {
+            "version": "1.7.5",
+            "commit": "34748d207595430c85dd3fa27607163e2a5b2ecd"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.8.0",
+            "commit": "50c1e29ef1cb2e2485e87a9be68ab14ce91c9415"
+          },
+          {
+            "version": "1.8.1",
+            "commit": "13d62b89209280602a1230df734b96c62cd4afb8"
+          },
+          {
+            "version": "1.8.2",
+            "commit": "d8f74bf5cbbdfbea1f26f5bb1dd991dfdd45dac9"
+          },
+          {
+            "version": "1.8.3",
+            "commit": "34748d207595430c85dd3fa27607163e2a5b2ecd"
+          },
+          {
+            "version": "1.8.4",
+            "commit": "a081ad61e2202b06ec1731c37f8a600cf12e2f08"
+          },
+          {
+            "version": "1.8.5",
+            "commit": "76d1f993012bfcf3253ecc31c9d4969b4af8902f"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.openkruise",
+          "version": "2.21.0",
+          "codeDigest": "sha256:0889fda2ac7090ea0b9e3897dfd39733e29c4960b73af78d8e3f2c953346d0ce"
+        },
+        "derivedAt": "2026-12-22T17:10:48Z",
+        "reviewedAt": "2026-12-22T17:10:48Z",
+        "validUntil": "2027-03-22T17:10:48Z",
+        "sources": [
+          {
+            "id": "crds-1-7-0",
+            "url": "https://github.com/openkruise/kruise/blob/2fe731cd691da91b8a8854432ecfd1544f520fee/config/crd/bases/apps.kruise.io_advancedcronjobs.yaml",
+            "revision": "2fe731cd691da91b8a8854432ecfd1544f520fee",
+            "contentDigest": "sha256:3f7fb15a00cd7a746771bb79279b85955fe208b9868cc7629bb87be15170bcd1",
+            "startLine": 1,
+            "endLine": 278
+          },
+          {
+            "id": "crds-1-8-0",
+            "url": "https://github.com/openkruise/kruise/blob/50c1e29ef1cb2e2485e87a9be68ab14ce91c9415/config/crd/bases/apps.kruise.io_advancedcronjobs.yaml",
+            "revision": "50c1e29ef1cb2e2485e87a9be68ab14ce91c9415",
+            "contentDigest": "sha256:3f7fb15a00cd7a746771bb79279b85955fe208b9868cc7629bb87be15170bcd1",
+            "startLine": 1,
+            "endLine": 278
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/openkruise/kruise",
+      "line": "1.9",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.8.0",
+            "commit": "50c1e29ef1cb2e2485e87a9be68ab14ce91c9415"
+          },
+          {
+            "version": "1.8.1",
+            "commit": "13d62b89209280602a1230df734b96c62cd4afb8"
+          },
+          {
+            "version": "1.8.2",
+            "commit": "d8f74bf5cbbdfbea1f26f5bb1dd991dfdd45dac9"
+          },
+          {
+            "version": "1.8.3",
+            "commit": "34748d207595430c85dd3fa27607163e2a5b2ecd"
+          },
+          {
+            "version": "1.8.4",
+            "commit": "a081ad61e2202b06ec1731c37f8a600cf12e2f08"
+          },
+          {
+            "version": "1.8.5",
+            "commit": "76d1f993012bfcf3253ecc31c9d4969b4af8902f"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.9.0",
+            "commit": "b1e001a957ce62bf87894d0212f5e704a8e9c2b4"
+          },
+          {
+            "version": "1.9.1",
+            "commit": "828b8ca4c2c0176b76b2cd43284cb74010e10ad1"
+          },
+          {
+            "version": "1.9.2",
+            "commit": "03e157708c995c10ff9678e7a2c49ed63cd379d8"
+          },
+          {
+            "version": "1.9.3",
+            "commit": "9b4ab4d153fbb22375adb58c084014a3180d56b3"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.openkruise",
+          "version": "2.21.0",
+          "codeDigest": "sha256:0889fda2ac7090ea0b9e3897dfd39733e29c4960b73af78d8e3f2c953346d0ce"
+        },
+        "derivedAt": "2026-12-22T17:10:48Z",
+        "reviewedAt": "2026-12-22T17:10:48Z",
+        "validUntil": "2027-03-22T17:10:48Z",
+        "sources": [
+          {
+            "id": "crds-1-8-0",
+            "url": "https://github.com/openkruise/kruise/blob/50c1e29ef1cb2e2485e87a9be68ab14ce91c9415/config/crd/bases/apps.kruise.io_advancedcronjobs.yaml",
+            "revision": "50c1e29ef1cb2e2485e87a9be68ab14ce91c9415",
+            "contentDigest": "sha256:3f7fb15a00cd7a746771bb79279b85955fe208b9868cc7629bb87be15170bcd1",
+            "startLine": 1,
+            "endLine": 278
+          },
+          {
+            "id": "crds-1-9-0",
+            "url": "https://github.com/openkruise/kruise/blob/b1e001a957ce62bf87894d0212f5e704a8e9c2b4/config/crd/bases/apps.kruise.io_advancedcronjobs.yaml",
+            "revision": "b1e001a957ce62bf87894d0212f5e704a8e9c2b4",
+            "contentDigest": "sha256:566aa1893987752211c7c4721e821ea871b70cac22020ac3df0926a5019d6e80",
+            "startLine": 1,
+            "endLine": 713
+          }
+        ]
+      }
+    },
+    {
       "component": "pkg:github/openyurtio/openyurt",
       "line": "1.4",
       "factFamily": "crd.custom_resource_versions",
