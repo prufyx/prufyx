@@ -1,0 +1,50 @@
+name: Wrong row
+description: Correct one row of a Prufyx report or status page that is wrong, with public evidence.
+title: "[wrong row] "
+labels:
+  - bug
+  - wrong-row
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form when one row of a Prufyx report, or one line on a Prufyx status page, is wrong: a wrong version range, a wrong verdict, a wrong fix, or a count that does not match its source. For a whole scan result that is wrong, use the [beta wrong answer](https://github.com/prufyx/prufyx/issues/new?template=beta-wrong-answer.yml) form.
+
+        Give **versions and public links only**. Do **not** include cluster data, credentials, Secrets, customer configuration, private paths or logs. Report security issues privately, see SECURITY.md.
+  - type: input
+    id: project
+    attributes:
+      label: Project
+      description: Name of the open-source project the row is about.
+      placeholder: Example Operator
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: The from and to versions the row refers to.
+      placeholder: 1.2.3 to 1.3.0
+    validations:
+      required: true
+  - type: textarea
+    id: row
+    attributes:
+      label: The row, copied exactly
+      description: Paste the row or status line as shown, and where you saw it (report name or page address).
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it is wrong
+      description: What the row says, and what it should say.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Public evidence
+      description: Links to the exact release note, changelog, or source line that shows the right answer.
+    validations:
+      required: true
