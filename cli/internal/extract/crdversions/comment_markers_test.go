@@ -66,9 +66,9 @@ func TestCommentMarkersReadFileIsCompared(t *testing.T) {
 	alpha := crd("Alpha", "v1beta1", "v1")
 	from := map[string]string{commentPath: underSpec(alpha, commentNote)}
 	to := map[string]string{commentPath: underSpec(crd("Alpha", "v1"), commentNote)}
-	p, proof := classPair(t, alpha, alpha, from, to)
-	if f := findingOf(proof.To.Scan, commentPath); proof.Completeness.Attestable || f == nil || f.Class == ClassUnread {
-		t.Fatalf("%s %q %+v %+v", p.Status, p.Reason, f, proof.Completeness)
+	p, _ := classPair(t, alpha, alpha, from, to)
+	if p.Status != extract.PairWithheld || !strings.Contains(p.Reason, commentPath) || strings.Contains(p.Reason, "unread") {
+		t.Fatalf("%s %q", p.Status, p.Reason)
 	}
 }
 
