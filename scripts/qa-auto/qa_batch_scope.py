@@ -18,6 +18,33 @@ HEAD_REF = "refs/qa-batch/head"
 TARGET_DIR = "cli/internal/extract/crdversions/"
 BATCH_DIR = "cli/knowledge/onboarding/"
 SCHEMA = "prufyx.io/qa-batch-scope/v1"
+BATCH_FILE = re.compile(re.escape(BATCH_DIR) + r"ob-[0-9]{8}-[1-9][0-9]{0,2}\.json")
+# The content-bound file (knowledgegate contentFileRE): its name is the change digest it carries.
+CONTENT_FILE = re.compile(re.escape(BATCH_DIR) + r"cb-([0-9a-f]{64})\.json")
+BATCH_SCHEMAS = ("prufyx.io/knowledge-onboarding-batch/v1", "prufyx.io/knowledge-onboarding-batch/v2")
+CONTENT_SCHEMA = "prufyx.io/knowledge-approval/content-v1"
+
+
+def declared_projects(path, envelope):
+    """The project records a onboarding file declares; any other schema or name shape stops the scope.
+
+    A batch file (ob-) holds record.projects. A content-bound file (cb-<digest>) holds a bundle of changes, one per
+    pull request; only the one change whose digest is the file name belongs to this head."""
+    content = CONTENT_FILE.fullmatch(path)
+    schema = envelope.get("schema") if isinstance(envelope, dict) else None
+    if content:
+        if schema != CONTENT_SCHEMA:
+            raise ValueError("UNSUPPORTED_SCOPE: a content-bound file requires the content-v1 schema")
+        bundle = envelope["record"]["bundle"]
+        if not isinstance(bundle, list):
+            raise ValueError("SCOPE_INVALID: bundle is not a list")
+        named = [c for c in bundle if isinstance(c, dict) and c.get("changeDigest") == "sha256:" + content.group(1)]
+        if len(named) != 1:
+            raise ValueError("SCOPE_INVALID: exactly one change for the file name required")
+        return named[0]["projects"]
+    if schema not in BATCH_SCHEMAS:
+        raise ValueError("UNSUPPORTED_SCOPE: onboarding schema requires v1 or v2")
+    return envelope["record"]["projects"]
 
 
 def unique_object(pairs):
@@ -122,19 +149,17 @@ def freeze(src, head, base, run_id, extra_projects=()):
     batch_paths = [p for p in changed if p.startswith(BATCH_DIR)]
     envelopes = []
     if batch_paths:
-        if len(batch_paths) != 1 or not re.fullmatch(re.escape(BATCH_DIR) + r"ob-[0-9]{8}-[1-9][0-9]{0,2}\.json", batch_paths[0]):
+        if len(batch_paths) != 1 or not (BATCH_FILE.fullmatch(batch_paths[0]) or CONTENT_FILE.fullmatch(batch_paths[0])):
             raise ValueError("UNSUPPORTED_SCOPE: exactly one added onboarding envelope required")
         path = batch_paths[0]
         if git(src, "ls-tree", base, "--", path):
             raise ValueError("UNSUPPORTED_SCOPE: onboarding envelope is not added")
         oid, raw = blob(src, HEAD_REF, path)
         envelope = parse(raw)
-        # v1 is the owner-signed envelope, v2 the bot-signed one; both carry the same project records. The signature is
-        # verified by the knowledge gate, this reader only freezes the scope, so any other schema still stops here.
-        if not isinstance(envelope, dict) or envelope.get("schema") not in (
-                "prufyx.io/knowledge-onboarding-batch/v1", "prufyx.io/knowledge-onboarding-batch/v2"):
-            raise ValueError("UNSUPPORTED_SCOPE: onboarding schema requires v1 or v2")
-        declared = envelope["record"]["projects"]
+        # v1 is the owner-signed envelope, v2 the bot-signed one, content-v1 the content-bound one; all carry the same
+        # project records. The signature is verified by the knowledge gate, this reader only freezes the scope, so any
+        # other schema, or a schema that does not match the file name, still stops here.
+        declared = declared_projects(path, envelope)
         if not isinstance(declared, list) or not 1 <= len(declared) <= 15:
             raise ValueError("SCOPE_INVALID: project list empty or over limit")
         seen, bindings = set(), []

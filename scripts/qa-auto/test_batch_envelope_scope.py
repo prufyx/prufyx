@@ -153,8 +153,8 @@ class BatchScopeTests(unittest.TestCase):
         self.git("commit", "-qm", message)
         return self.git("rev-parse", "HEAD").strip()
 
-    def candidate(self, envelope=None):
-        self.write(BATCH, self.envelope if envelope is None else envelope)
+    def candidate(self, envelope=None, path=BATCH):
+        self.write(path, self.envelope if envelope is None else envelope)
         self.head = self.commit("Add envelope fixture")
         self.git("update-ref", HEAD_REF, self.head)
         self.changed = self.root / "changed"
@@ -293,6 +293,82 @@ class BatchScopeTests(unittest.TestCase):
                 result, _ = self.select()
                 self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
                 self.assertIn("UNSUPPORTED_SCOPE", result.stderr)
+
+    DIGEST = "ab" * 32
+
+    def content_envelope(self, digests=None):
+        """The content-bound form: schema content-v1, record.bundle[] of changes, no record.projects."""
+        change = {"changeDigest": "sha256:" + self.DIGEST, "projects": [copy.deepcopy(self.project)]}
+        other = {"changeDigest": "sha256:" + "cd" * 32, "projects": [dict(copy.deepcopy(self.project), slug="unrelated")]}
+        bundle = [other, change] if digests is None else [dict(change, changeDigest="sha256:" + d) for d in digests]
+        return {"schema": "prufyx.io/knowledge-approval/content-v1",
+                "record": {"decision": "approve", "kind": "onboarding", "bundle": bundle}}
+
+    def content_path(self, digest=None):
+        return "cli/knowledge/onboarding/cb-" + (digest or self.DIGEST) + ".json"
+
+    def test_content_bound_file_enters_frozen_scope_by_the_change_its_name_names(self):
+        self.candidate(self.content_envelope(), self.content_path())
+        result, selected = self.select()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("sample", selected["projects"])
+        self.assertNotIn("unrelated", selected["projects"], "another change of the bundle entered the scope")
+        contract = selected["batch_scope"]
+        self.assertEqual(contract["envelopes"][0]["projects"][0]["proof"]["pair"], self.project["proof"]["pair"])
+        self.assertEqual(contract["envelopes"][0]["path"], self.content_path())
+
+    def test_content_bound_file_fails_closed_on_every_mismatch(self):
+        cases = {
+            "no change for the name": (self.content_envelope(["cd" * 32]), self.content_path()),
+            "two changes for the name": (self.content_envelope([self.DIGEST, self.DIGEST]), self.content_path()),
+            "empty bundle": (self.content_envelope([]), self.content_path()),
+            "upper-case name": (self.content_envelope(), self.content_path(self.DIGEST.upper())),
+            "short name": (self.content_envelope(), self.content_path(self.DIGEST[:62])),
+            "bundle is not a list": (dict(self.content_envelope(), record={"bundle": {}}), self.content_path()),
+            "envelope is not an object": ([], self.content_path()),
+            "record is not an object": ({"schema": "prufyx.io/knowledge-approval/content-v1", "record": []}, self.content_path()),
+        }
+        # Each crossing envelope is valid in every way except that its schema does not belong to its file name,
+        # so only the name/schema agreement can stop it.
+        crossed_cb = self.content_envelope()
+        crossed_cb["schema"] = "prufyx.io/knowledge-onboarding-batch/v1"
+        crossed_cb["record"]["projects"] = [copy.deepcopy(self.project)]
+        crossed_ob = self.v1_envelope()
+        crossed_ob["schema"] = "prufyx.io/knowledge-approval/content-v1"
+        crossed_ob["record"]["bundle"] = self.content_envelope()["record"]["bundle"]
+        crossings = {"batch schema on a cb name": (crossed_cb, self.content_path()),
+                     "content schema on an ob name": (crossed_ob, BATCH)}
+        for label, (envelope, path) in {**cases, **crossings}.items():
+            with self.subTest(label=label):
+                # Every case starts from the base commit: a file left by the case before would be a second
+                # added envelope, and the one-file check would refuse first and hide the case's own reason.
+                self.git("reset", "-q", "--hard", self.base)
+                self.candidate(envelope, path)
+                self.assertEqual(self.changed.read_text().split(), [path])
+                result, _ = self.select()
+                self.assertEqual(result.returncode, 3, label + ": " + result.stdout + result.stderr)
+                if label in ("upper-case name", "short name"):
+                    self.assertIn("exactly one added onboarding envelope", result.stderr, label)
+                else:
+                    self.assertNotIn("exactly one added onboarding envelope", result.stderr, label)
+                if label in crossings:
+                    self.assertIn("UNSUPPORTED_SCOPE", result.stderr)
+                    self.assertIn("schema", result.stderr, label)
+
+    def test_content_bound_project_checks_are_the_same_as_for_a_batch(self):
+        for mode in ("kind", "digest", "pair"):
+            with self.subTest(mode=mode):
+                envelope = self.content_envelope()
+                project = envelope["record"]["bundle"][1]["projects"][0]
+                if mode == "kind":
+                    project["kind"] = "attest"
+                elif mode == "digest":
+                    project["artifacts"][0]["digest"] = "sha256:" + "0" * 64
+                else:
+                    project["proof"]["pair"]["fromCommit"] = "not-a-commit"
+                self.candidate(envelope, self.content_path())
+                result, _ = self.select()
+                self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
 
     def test_non_onboarding_diff_keeps_existing_target_selection(self):
         self.target["target"]["paths"] = [{"path": "deploy/other.yaml"}]

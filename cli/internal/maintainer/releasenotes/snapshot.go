@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"regexp"
 	"strings"
 )
@@ -145,22 +146,63 @@ type crdTableFile struct {
 	} `json:"projects"`
 }
 
+type batchProject struct {
+	Slug    string `json:"slug"`
+	Catalog string `json:"catalog"`
+	Kind    string `json:"kind"`
+	Proof   struct {
+		Pair struct {
+			FromTag string `json:"fromTag"`
+			ToTag   string `json:"toTag"`
+		} `json:"pair"`
+	} `json:"proof"`
+}
+
 type batchFile struct {
 	Record struct {
-		BatchID  string `json:"batchId"`
-		Decision string `json:"decision"`
-		Projects []struct {
-			Slug    string `json:"slug"`
-			Catalog string `json:"catalog"`
-			Kind    string `json:"kind"`
-			Proof   struct {
-				Pair struct {
-					FromTag string `json:"fromTag"`
-					ToTag   string `json:"toTag"`
-				} `json:"pair"`
-			} `json:"proof"`
-		} `json:"projects"`
+		BatchID  string         `json:"batchId"`
+		Decision string         `json:"decision"`
+		Projects []batchProject `json:"projects"`
 	} `json:"record"`
+}
+
+// contentFileRE names a content-bound onboarding file, cb-<change digest>.json
+// (knowledgegate.contentFileRE). Its record has no batchId: it holds a bundle
+// of changes, and the file name says which one belongs to the pull request.
+var contentFileRE = regexp.MustCompile(`^cb-([0-9a-f]{64})\.json$`)
+
+type contentFile struct {
+	Record struct {
+		Decision string `json:"decision"`
+		Bundle   []struct {
+			ChangeDigest string         `json:"changeDigest"`
+			Projects     []batchProject `json:"projects"`
+		} `json:"bundle"`
+	} `json:"record"`
+}
+
+// readContentFile returns the batch label, the decision and the projects of the
+// change a content-bound file name names. A file with no change for its name
+// is an error, never an empty batch.
+func readContentFile(name, digest string, raw []byte) (string, string, []batchProject, error) {
+	var c contentFile
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return "", "", nil, fmt.Errorf("%s: %w", name, err)
+	}
+	found := -1
+	for i, ch := range c.Record.Bundle {
+		if ch.ChangeDigest != "sha256:"+digest {
+			continue
+		}
+		if found >= 0 {
+			return "", "", nil, fmt.Errorf("%s: two changes in the bundle for the file name", name)
+		}
+		found = i
+	}
+	if found < 0 {
+		return "", "", nil, fmt.Errorf("%s: no change in the bundle for the file name", name)
+	}
+	return "cb-" + digest[:12], c.Record.Decision, c.Record.Bundle[found].Projects, nil
 }
 
 // ReadSnapshot reads one tree. A data file the tree does not have (an older
@@ -261,22 +303,32 @@ func ReadSnapshot(t Tree) (*Snapshot, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
-		var b batchFile
-		if err := json.Unmarshal(raw, &b); err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
+		var batchID, decision string
+		var projects []batchProject
+		if m := contentFileRE.FindStringSubmatch(path.Base(name)); m != nil {
+			batchID, decision, projects, err = readContentFile(name, m[1], raw)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			var b batchFile
+			if err := json.Unmarshal(raw, &b); err != nil {
+				return nil, fmt.Errorf("%s: %w", name, err)
+			}
+			if b.Record.BatchID == "" {
+				return nil, fmt.Errorf("%s: no batchId", name)
+			}
+			batchID, decision, projects = b.Record.BatchID, b.Record.Decision, b.Record.Projects
 		}
-		if b.Record.BatchID == "" {
-			return nil, fmt.Errorf("%s: no batchId", name)
-		}
-		s.Decisions[b.Record.BatchID] = b.Record.Decision
-		for _, p := range b.Record.Projects {
-			s.Onboarding[b.Record.BatchID] = append(s.Onboarding[b.Record.BatchID], OnboardedProject{
-				Batch: b.Record.BatchID, Slug: p.Slug, Catalog: p.Catalog, Kind: p.Kind,
-				FromTag: p.Proof.Pair.FromTag, ToTag: p.Proof.Pair.ToTag, Decision: b.Record.Decision,
+		s.Decisions[batchID] = decision
+		for _, p := range projects {
+			s.Onboarding[batchID] = append(s.Onboarding[batchID], OnboardedProject{
+				Batch: batchID, Slug: p.Slug, Catalog: p.Catalog, Kind: p.Kind,
+				FromTag: p.Proof.Pair.FromTag, ToTag: p.Proof.Pair.ToTag, Decision: decision,
 			})
 		}
-		if len(b.Record.Projects) == 0 {
-			s.Onboarding[b.Record.BatchID] = nil
+		if len(projects) == 0 {
+			s.Onboarding[batchID] = nil
 		}
 	}
 	// The table file is absent from older tags; report.go says so once, so it

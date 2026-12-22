@@ -168,6 +168,65 @@ func TestReadSnapshotRejectsBadData(t *testing.T) {
 	}
 }
 
+// A content-bound onboarding file (cb-<change digest>.json) holds a bundle and
+// has no batchId. The snapshot reads the change its name names, labelled
+// cb-<first 12 of the digest>, and no other change of the bundle.
+func TestReadSnapshotContentBoundFile(t *testing.T) {
+	own := strings.Repeat("ab", 32)
+	other := strings.Repeat("cd", 32)
+	name := onboardingDir + "/cb-" + own + ".json"
+	body := `{"schema":"prufyx.io/knowledge-approval/content-v1","record":{"decision":"approve","kind":"onboarding","bundle":[
+{"changeDigest":"sha256:` + other + `","projects":[{"slug":"zed","catalog":"cncf","kind":"new","proof":{"pair":{"fromTag":"v1","toTag":"v2"}}}]},
+{"changeDigest":"sha256:` + own + `","projects":[{"slug":"dex","catalog":"cncf","kind":"new","proof":{"pair":{"fromTag":"v2.45.0","toTag":"v2.46.0"}}}]}]}}`
+	s, err := ReadSnapshot(DirTree{writeTree(t, map[string]string{name: body})})
+	if err != nil {
+		t.Fatalf("content-bound file: %v", err)
+	}
+	got := s.Onboarding["cb-"+own[:12]]
+	if len(got) != 1 || got[0].Slug != "dex" || got[0].FromTag != "v2.45.0" || got[0].Decision != "approve" {
+		t.Errorf("onboarding = %+v", s.Onboarding)
+	}
+	if len(s.Onboarding) != 1 {
+		t.Errorf("only the named change is read, got %v", s.Onboarding)
+	}
+}
+
+func TestReadSnapshotContentBoundFileFailsClosed(t *testing.T) {
+	own := strings.Repeat("ab", 32)
+	name := onboardingDir + "/cb-" + own + ".json"
+	for label, body := range map[string]string{
+		"no item for the name": `{"record":{"decision":"approve","bundle":[{"changeDigest":"sha256:` + strings.Repeat("cd", 32) + `","projects":[]}]}}`,
+		"empty bundle":         `{"record":{"decision":"approve","bundle":[]}}`,
+		"bad json":             `{`,
+		"two items for name":   `{"record":{"decision":"approve","bundle":[{"changeDigest":"sha256:` + own + `","projects":[]},{"changeDigest":"sha256:` + own + `","projects":[]}]}}`,
+	} {
+		if _, err := ReadSnapshot(DirTree{writeTree(t, map[string]string{name: body})}); err == nil {
+			t.Errorf("%s: no error", label)
+		}
+	}
+	// A name that is not exactly cb-<64 lower-case hex>.json keeps the strict
+	// batchId rule, so a near-miss never reads as a content-bound file.
+	good := `{"record":{"decision":"approve","bundle":[{"changeDigest":"sha256:` + own + `","projects":[]}]}}`
+	for label, n := range map[string]string{
+		"upper-case hex": onboardingDir + "/cb-" + strings.ToUpper(own) + ".json",
+		"short digest":   onboardingDir + "/cb-" + own[:62] + ".json",
+	} {
+		if _, err := ReadSnapshot(DirTree{writeTree(t, map[string]string{n: good})}); err == nil {
+			t.Errorf("%s: no error", label)
+		}
+	}
+	// A content-bound file beside a legacy batch file reads both.
+	both := map[string]string{name: good}
+	both[onboardingDir+"/ob-9.json"] = `{"record":{"batchId":"ob-9","decision":"approve","projects":[]}}`
+	s, err := ReadSnapshot(DirTree{writeTree(t, both)})
+	if err != nil {
+		t.Fatalf("both kinds: %v", err)
+	}
+	if _, ok := s.Decisions["cb-"+own[:12]]; !ok || s.Decisions["ob-9"] != "approve" {
+		t.Errorf("decisions = %v", s.Decisions)
+	}
+}
+
 func TestLineOrder(t *testing.T) {
 	got := sortedLines(map[string]bool{"1.10": true, "1.9": true, "0.50": true, "1.2": true, "1.1": true})
 	if want := "0.50 1.1 1.2 1.9 1.10"; strings.Join(got, " ") != want {
