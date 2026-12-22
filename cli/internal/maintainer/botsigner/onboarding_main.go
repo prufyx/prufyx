@@ -29,6 +29,35 @@ import (
 // WholeCallLimit bounds one call of the kind, from the start of the command.
 const WholeCallLimit = 600 * time.Second
 
+// stopWait is the longest the command waits, after the call limit, for the work
+// to end; stopRound is how often it stops it again. The limit and the wait
+// stay below the caller's own 660 s.
+const (
+	stopWait  = 30 * time.Second
+	stopRound = 200 * time.Millisecond
+)
+
+// endWork stops what the work runs until the work has returned or the wait is
+// over. A process started just before a stop is caught by a later round.
+func endWork(stop func(), done <-chan OnboardingResult, wait time.Duration) {
+	deadline := time.NewTimer(wait)
+	defer deadline.Stop()
+	round := time.NewTicker(stopRound)
+	defer round.Stop()
+	for {
+		if stop != nil {
+			stop()
+		}
+		select {
+		case <-done:
+			return
+		case <-deadline.C:
+			return
+		case <-round.C:
+		}
+	}
+}
+
 // OnboardingFlags is the whole command line of the kind. Nothing else is read
 // from the caller but the request on standard input.
 type OnboardingFlags struct {
@@ -109,8 +138,8 @@ func OnboardingMain(args []string, stdin io.Reader, stdout, stderr io.Writer, rt
 		return r.Code
 	}
 	var mu sync.Mutex
-	var cleanup func()
-	cleaned := false
+	var cleanup, stop func()
+	cleaned, expired := false, false
 	runCleanup := func() {
 		mu.Lock()
 		defer mu.Unlock()
@@ -138,10 +167,15 @@ func OnboardingMain(args []string, stdin io.Reader, stdout, stderr io.Writer, rt
 		}
 		cfg, deps, clean, err := rt.Make(flags)
 		mu.Lock()
-		cleanup = clean
+		cleanup, stop = clean, deps.Stop
+		late := expired
 		mu.Unlock()
 		if err != nil {
 			return fail(ExitInternal, LineInternal)
+		}
+		// The limit passed during the setup: nothing could be stopped then.
+		if late {
+			return fail(ExitInternal, LineTimeout)
 		}
 		raw, err := io.ReadAll(io.LimitReader(stdin, MaxOnboardingRequestBytes+1))
 		if err != nil || len(raw) > MaxOnboardingRequestBytes {
@@ -159,6 +193,13 @@ func OnboardingMain(args []string, stdin io.Reader, stdout, stderr io.Writer, rt
 	select {
 	case res = <-done:
 	case <-time.After(limit):
+		mu.Lock()
+		expired = true
+		halt := stop
+		mu.Unlock()
+		// The cleanup comes after the work has ended, so that the lock is not
+		// given up while the work still starts or runs processes.
+		endWork(halt, done, min(limit, stopWait))
 		runCleanup()
 		res = fail(ExitInternal, LineTimeout)
 	}
