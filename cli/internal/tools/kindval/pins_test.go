@@ -38,7 +38,6 @@ var goodPins = `{"manifestPins":[` +
 	`{"tag":"v2","path":"a.yaml","sha256":"sha256:` + zeros + `"},` +
 	`{"tag":"v2","path":"b.yaml","sha256":"sha256:` + zeros + `"}]}`
 
-
 func TestManifestPinsAcceptsOnePinPerCitedFile(t *testing.T) {
 	if _, err := pinClaims(goodPins).ManifestPins(); err != nil {
 		t.Fatalf("complete pins refused: %v", err)
