@@ -6,8 +6,16 @@ package botsigner
 
 import (
 	"io/fs"
+	"os/exec"
 	"syscall"
 )
+
+// setCredentials makes the command run under the given numeric user and
+// group, with no supplementary groups.
+func setCredentials(cmd *exec.Cmd, uid, gid uint32) error {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uid, Gid: gid}}
+	return nil
+}
 
 // noFollow makes an open refuse a symbolic link as the last path element.
 const noFollow = syscall.O_NOFOLLOW
