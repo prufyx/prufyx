@@ -20,14 +20,24 @@ func main() {
 	// Before any key is read or any argument is looked at: no core file, not
 	// dumpable, no privilege gain by a program started later.
 	if err := botsigner.Harden(); err != nil {
-		fmt.Fprintln(os.Stderr, "prufyx-bot-signer: refused:", err)
-		os.Exit(1)
+		os.Exit(refuseStart(os.Args[1:], os.Stderr, err))
 	}
 	if err := botsigner.NoNewPrivs(); err != nil {
-		fmt.Fprintln(os.Stderr, "prufyx-bot-signer: refused:", err)
-		os.Exit(1)
+		os.Exit(refuseStart(os.Args[1:], os.Stderr, err))
 	}
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, knowledgegate.SupervisedApprovalMain))
+}
+
+// refuseStart reports a process that could not be hardened. The kind
+// "onboarding" has a closed list of lines and codes, in which a failed setup is
+// an internal failure.
+func refuseStart(args []string, stderr io.Writer, err error) int {
+	if len(args) > 0 && args[0] == "onboarding" {
+		fmt.Fprintln(stderr, botsigner.LineInternal)
+		return botsigner.ExitInternal
+	}
+	fmt.Fprintln(stderr, "prufyx-bot-signer: refused:", err)
+	return 1
 }
 
 // run dispatches on the first words. The supervisor starts this same program,
