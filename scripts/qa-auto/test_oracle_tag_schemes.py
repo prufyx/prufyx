@@ -1,17 +1,18 @@
 """CRD oracle: targets with two tag prefixes and targets with a release scheme.
 
 The extractor accepts one or two tag prefixes (or, instead, a releaseScheme; the two are mutually exclusive). The oracle
-must see a release under any listed prefix, strip that tag's own prefix, refuse a version that exists under both
-prefixes, and name (never pass, never error on) a calendar-line target it cannot read.
+must see a release under any listed prefix, strip that tag's own prefix, count a version that both prefixes spell on one
+commit once, refuse it when the two spellings are different commits, and name (never pass, never error on) a calendar-line target it cannot read.
 """
 import json, os, subprocess, sys, tempfile, unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
 import crd_oracle as crd
 import qalib
 import test_support
-from test_crd_release_ceiling import DOCS, jobs, prepared, target, world
+from test_crd_release_ceiling import DOCS, jobs, prepared, probes, target, world
 
 HERE = Path(__file__).resolve().parent
 UNSUPPORTED ="UNSUPPORTED_RELEASE_SCHEME"
@@ -41,12 +42,6 @@ class TwoPrefixes(unittest.TestCase):
         args = [call.args[2:] for call in scan.call_args_list]
         self.assertEqual(args, [("kbind=1.8.0", "kbind=1.9.0")])
 
-    def test_a_version_under_both_prefixes_is_an_error(self):
-        with world(target(tagPrefixes=["", "v"], maxBefore=...), tags=("1.8.0", "v1.8.0", "v1.9.0")):
-            with self.assertRaises(ValueError) as caught:
-                prepared()
-        self.assertIn("more than one tag prefix", str(caught.exception))
-
     def test_a_proof_tag_of_the_second_prefix_is_accepted_and_a_foreign_one_is_not(self):
         self.assertEqual(crd.release_tag(["", "v"], "v1.9.0"), ("v", "1.9.0"))
         self.assertEqual(crd.release_tag(["", "v"], "1.9.0"), ("", "1.9.0"))
@@ -54,6 +49,50 @@ class TwoPrefixes(unittest.TestCase):
         self.assertIsNone(crd.release_tag(["v"], "1.9.0"))
         self.assertIsNone(crd.release_tag(["v"], "v1.9.0-rc1"))
         self.assertEqual(crd.release_tag(["", "v"], "v2.0.0-rc.1", final=False), ("v", "2.0.0-rc.1"))
+
+
+@contextmanager
+def twin_world(tags, commits, **spec):
+    """world() in which the peeled commit of each named tag is the given one."""
+    with world(target(**spec), tags=tags):
+        stub = crd.sh
+
+        def sh(*args, **kwargs):
+            if "rev-parse" in args:
+                for tag, commit in commits.items():
+                    if args[-1] == f"refs/tags/{tag}^{{commit}}":
+                        return subprocess.CompletedProcess(args, 0, commit + "\n", "")
+                raise AssertionError(f"unexpected rev-parse {args[-1]}")
+            return stub(*args, **kwargs)
+
+        with patch.object(crd, "sh", side_effect=sh):
+            yield
+
+
+class TwinTags(unittest.TestCase):
+    def test_both_spellings_on_one_commit_are_one_release(self):
+        # grafana: 7.2.1 and v7.2.1 name the same commit; the earlier-listed prefix is kept
+        commits = {"7.2.1": "a" * 40, "v7.2.1": "a" * 40}
+        for prefixes, kept in ((["", "v"], "7.2.1"), (["v", ""], "v7.2.1")):
+            with self.subTest(prefixes=prefixes):
+                with twin_world(("7.1.0", "7.2.1", "v7.2.1"), commits, tagPrefixes=prefixes, maxBefore=...):
+                    plan = prepared()
+                self.assertEqual(jobs(plan), [(f"crd|kbind|7.1.0|{kept}", "7.1.0", kept)])
+
+    def test_a_twin_above_the_ceiling_is_listed_once(self):
+        commits = {"2.1.0": "a" * 40, "v2.1.0": "a" * 40}
+        with twin_world(("1.8.0", "2.1.0", "v2.1.0"), commits, tagPrefixes=["", "v"]):
+            plan = prepared()
+        self.assertEqual(plan["ceiling_unknown"]["releases"], ["2.1.0"])
+        self.assertEqual(probes(plan), [("1.8.0", "2.1.0")])
+
+    def test_both_spellings_on_different_commits_are_refused(self):
+        # soperator: 1.14.2 and v1.14.2 are two different commits
+        commits = {"1.14.2": "a" * 40, "v1.14.2": "b" * 40}
+        with twin_world(("1.13.0", "1.14.2", "v1.14.2"), commits, tagPrefixes=["", "v"], maxBefore=...):
+            with self.assertRaises(ValueError) as caught:
+                prepared()
+        self.assertIn("release 1.14.2 exists under more than one tag prefix: 1.14.2, v1.14.2", str(caught.exception))
 
 
 class OverlappingPrefixes(unittest.TestCase):
