@@ -196,9 +196,17 @@ def _table_rows(doc):
     return out, owner
 
 
-def table_projects(old_raw, new_raw, slugs, untargeted=None):
+# Projects known to serve groups that no table row lists (rook: csi.ceph.io; percona-postgresql-operator: the Crunchy Data group,
+# cli/internal/customresources/customresources.go). The oracle reads the table as a whole: when a diff gives some row a new group,
+# these projects' documents can change from unowned to owned, although their own rows did not change. So every diff that adds a group
+# also selects them (when they have a target). A reviewed list: add a project here when a full run shows unlisted groups for it.
+UNLISTED_GROUP_PROJECTS = ("percona-postgresql-operator", "rook")
+
+
+def table_projects(old_raw, new_raw, slugs, untargeted=None, unlisted=None):
     """Projects of the rows a custom-resource table diff adds or changes; raises Unattributable (=> full) for any other change.
-    The oracle reads the table as a whole (the groups it lists), so a row group named by any other row, before or after, is full."""
+    The oracle reads the table as a whole (the groups it lists), so a row group named by any other row, before or after, is full.
+    When the diff adds a group to any row the UNLISTED_GROUP_PROJECTS with a target join the selection (added to `unlisted` too)."""
     old, new = _load(old_raw), _load(new_raw)
     _need(isinstance(old, dict) and isinstance(new, dict), "table shape")
     for k in set(old) | set(new):
@@ -209,15 +217,20 @@ def table_projects(old_raw, new_raw, slugs, untargeted=None):
     _need(set(rows_old) <= set(rows_new), "table row removed")
     changed = {s for s, (r, _) in rows_new.items() if s not in rows_old or _canon(r) != _canon(rows_old[s][0])}
     _need(changed, "table rows unchanged")
+    added_group = False
     for s in changed:
         names_new = rows_new[s][1]
         names_old = rows_old[s][1] if s in rows_old else set()
         _need(names_old <= names_new, "table group dropped from " + s)
+        added_group = added_group or bool(names_new - names_old)
         for name in names_new | names_old:
             _need(owner_new.get(name, s) == s and owner_old.get(name, s) == s, "table group shared with another row: " + name[:60])
     if untargeted is not None:
         untargeted.update(changed - set(slugs))
-    return changed & set(slugs)
+    extra = (set(UNLISTED_GROUP_PROJECTS) & set(slugs)) - changed if added_group else set()
+    if unlisted is not None:
+        unlisted.update(extra)
+    return (changed & set(slugs)) | extra
 
 
 def approval_projects(path, new_raw, rules_pair, slugs, untargeted=None):
@@ -260,10 +273,14 @@ def selection(changed, slugs, reader=None, trusted=None):
         if p == TABLE and reader is not None:
             try:
                 old, new = reader(p)
-                got = table_projects(old, new, slugs, untargeted)
+                unlisted = set()
+                got = table_projects(old, new, slugs, untargeted, unlisted)
             except (Unattributable, OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as e:
                 full = True; reasons.append("table rows unattributable (%s) %s" % (e, p)); continue
-            projects.update(got); reasons.append("table rows %s -> %s" % (p, sorted(got))); continue
+            projects.update(got); reasons.append("table rows %s -> %s" % (p, sorted(got)))
+            if unlisted:
+                reasons.append("a table group was added: %s serve groups no row lists" % sorted(unlisted))
+            continue
         if re.search(r"coveragereport/testdata/lines-.*\.json$", p) or re.search(r"(^|/)(knowledge|data)/", p):
             hit = [s for s in slugs if s in p]
             if p.startswith("cli/knowledge/approvals/") and not APPROVAL.fullmatch(p):
