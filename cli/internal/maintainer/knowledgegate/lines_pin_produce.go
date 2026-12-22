@@ -268,7 +268,10 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 	}
 	repos, err := pinRepositories(tree)
 	if err != nil {
-		return none, fmt.Errorf("the repository authority or the landscape projects are unreadable or invalid: %w", err)
+		return none, fmt.Errorf("the repository authority, the landscape projects or the project files are unreadable or invalid: %w", err)
+	}
+	if err := admitRows(tree, repos, was, day); err != nil {
+		return none, err
 	}
 	adds, _, _, err := treeAdditions(tree)
 	if err != nil {
@@ -307,8 +310,11 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 			continue
 		}
 		bp, pinned := was.Projects[slug]
-		if !pinned && !repo.landscape {
+		if !pinned && !repo.landscape && !repo.admits {
 			out.Kept[slug] = "the landscape names no one GitHub repository for it; a repository authority row alone admits no project"
+			if repo.own {
+				out.Kept[slug] = ownRefusal
+			}
 			continue
 		}
 		if pinned && bp.Repository != "" && bp.Repository != repo.short() {
@@ -362,13 +368,13 @@ func repinLines(tree Tree, listings, newer map[string][]byte, capturedOn string)
 			// union rule stays), and a project the landscape alone names is no
 			// row's doing. The project keeps its entry, its capture date and
 			// its unbound state.
-			if bp.Repository == "" && repo.authority {
+			if bp.Repository == "" && (repo.authority || repo.own) {
 				if len(bp.Lines) == 0 {
-					out.Kept[slug] = fmt.Sprintf(firstBindingNoLine, repo.Key)
+					out.Kept[slug] = fmt.Sprintf(bindingText(repo, firstBindingNoLine), repo.Key)
 					continue
 				}
 				if lack := lackingLines(bp, live); len(lack) > 0 {
-					out.Kept[slug] = fmt.Sprintf(firstBindingLacks, repo.Key, len(lack), len(bp.Lines), lackingLinesText(lack))
+					out.Kept[slug] = fmt.Sprintf(bindingText(repo, firstBindingLacks),repo.Key, len(lack), len(bp.Lines), lackingLinesText(lack))
 					continue
 				}
 			}
