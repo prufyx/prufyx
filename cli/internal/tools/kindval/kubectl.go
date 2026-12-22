@@ -282,10 +282,11 @@ func (k kube) apply(ctx context.Context, manifest []byte) error {
 }
 
 // How long a version the definition serves may stay out of the server's own
-// resource list before "not served" counts, and how often the list is read.
-// servedSleep is a variable so a test does not wait.
+// resource list before "not served" counts, how often the list is read and how
+// long one read may take. servedSleep is a variable so a test does not wait.
 var (
 	servedWait  = 20 * time.Second
+	servedRead  = 10 * time.Second
 	servedPoll  = time.Second
 	servedSleep = func(ctx context.Context, d time.Duration) {
 		select {
@@ -296,41 +297,64 @@ var (
 )
 
 // listsVersion reports whether the server's own list of one group version
-// (GET /apis/<group>/<version>) names the Kind.
-func (k kube) listsVersion(ctx context.Context, group, version, kind string) bool {
-	out, err := k.raw(ctx, "/apis/"+group+"/"+version)
+// (GET /apis/<group>/<version>) names the Kind. Only NotFound says the list is
+// not there yet; a read without a usable answer is an error. Subresources (a
+// name with "/") are not APIs of their own.
+func (k kube) listsVersion(ctx context.Context, group, version, kind string) (bool, error) {
+	path := "/apis/" + group + "/" + version
+	out, err := k.raw(ctx, path)
 	if err != nil {
-		return false
+		if strings.Contains(err.Error(), "Error from server (NotFound)") {
+			return false, nil
+		}
+		return false, err
 	}
 	var list struct {
+		Kind      string `json:"kind"`
 		Resources []struct {
+			Name string `json:"name"`
 			Kind string `json:"kind"`
 		} `json:"resources"`
 	}
-	if json.Unmarshal(out, &list) != nil {
-		return false
+	if err := json.Unmarshal(out, &list); err != nil {
+		return false, fmt.Errorf("%s: %w", path, err)
+	}
+	if list.Kind != "APIResourceList" {
+		return false, fmt.Errorf("%s: not an APIResourceList", path)
 	}
 	for _, r := range list.Resources {
-		if r.Kind == kind {
-			return true
+		if r.Kind == kind && !strings.Contains(r.Name, "/") {
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }
 
 // awaitListed reads the server's list of the group version until it names
-// the Kind or servedWait has passed. waited is the time spent waiting (the
-// poll interval per unanswered read, so it does not depend on the clock).
-func (k kube) awaitListed(ctx context.Context, group, version, kind string) (listed bool, waited time.Duration) {
+// the Kind or servedWait has passed. That deadline is checked only between
+// reads, so it never cuts off a read; each read has its own servedRead limit,
+// and the wait ends within servedWait plus servedRead. A read that fails or
+// exceeds its limit is an error, as is a canceled run. waited is the poll
+// interval summed over the sleeps.
+func (k kube) awaitListed(ctx context.Context, group, version, kind string) (listed bool, waited time.Duration, err error) {
+	deadline, cancel := context.WithTimeout(ctx, servedWait)
+	defer cancel()
 	for {
-		if k.listsVersion(ctx, group, version, kind) {
-			return true, waited
+		read, done := context.WithTimeout(ctx, servedRead)
+		listed, err = k.listsVersion(read, group, version, kind)
+		done()
+		if err != nil || listed || waited >= servedWait {
+			return listed, waited, err
 		}
-		if waited >= servedWait || ctx.Err() != nil {
-			return false, waited
-		}
-		servedSleep(ctx, servedPoll)
+		servedSleep(deadline, servedPoll)
 		waited += servedPoll
+		if ctx.Err() != nil {
+			return false, waited, ctx.Err()
+		}
+		// The deadline passed between two answered reads: still not listed.
+		if deadline.Err() != nil {
+			return false, waited, nil
+		}
 	}
 }
 

@@ -614,10 +614,10 @@ type ObjectTry struct {
 	Outcome string `json:"outcome"`
 	Message string `json:"message,omitempty"`
 	// Listed is the result of the wait for the server's own resource list,
-	// set only when a version the definition serves was first answered "not
-	// served": "yes after Ns" (the list showed it, and the object was tried
-	// again) or "no after Ns" (still missing at the deadline: the refusal
-	// stands).
+	// set only when a version the installed definition serves was first answered
+	// "not served": "yes after Ns" (the list showed it, and the object was tried
+	// again), "no after Ns" (still missing at the deadline: the refusal stands)
+	// or "error after Ns" (the list could not be read: the outcome is error).
 	Listed string `json:"listed,omitempty"`
 }
 

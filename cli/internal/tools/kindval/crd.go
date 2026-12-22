@@ -444,14 +444,18 @@ func probeObjects(ctx context.Context, k kube, defs []CRDDef) []ObjectTry {
 				// is not served: wait for the server's own list of the group version
 				// (hard deadline), then ask once more. A version missing at the deadline
 				// stays refused; the list can only confirm what the server itself lists.
-				var ok bool
-				var waited time.Duration
-				ok, waited = k.awaitListed(ctx, d.Group, v.Name, d.Kind)
-				if ok {
-					listed = fmt.Sprintf("yes after %ds", int(waited/time.Second))
+				// A list that could not be read says nothing: an error.
+				ok, waited, err := k.awaitListed(ctx, d.Group, v.Name, d.Kind)
+				seconds := int(waited / time.Second)
+				switch {
+				case err != nil:
+					listed = fmt.Sprintf("error after %ds", seconds)
+					try = ServerTry{Outcome: ServerError, Message: firstLine(err.Error())}
+				case ok:
+					listed = fmt.Sprintf("yes after %ds", seconds)
 					try = k.dryRunCreate(ctx, []byte(b.String()))
-				} else {
-					listed = fmt.Sprintf("no after %ds", int(waited/time.Second))
+				default:
+					listed = fmt.Sprintf("no after %ds", seconds)
 				}
 			}
 			out = append(out, ObjectTry{Member: d.Group + "/" + v.Name + "/" + d.Kind, Outcome: try.Outcome, Message: try.Message, Listed: listed})
@@ -463,19 +467,20 @@ func probeObjects(ctx context.Context, k kube, defs []CRDDef) []ObjectTry {
 
 // unionDefs merges the declared versions of two definition lists by CRD
 // name, so a release can be probed for the versions another release
-// declared (the removed ones answer "not served").
+// declared (the removed ones answer "not served"). a is what is installed: a
+// version only b declares is not marked served in the result.
 func unionDefs(a, b []CRDDef) []CRDDef {
 	byName := map[string]*CRDDef{}
 	var order []string
-	for _, list := range [][]CRDDef{a, b} {
+	for i, list := range [][]CRDDef{a, b} {
 		for _, d := range list {
 			cur, ok := byName[d.Name]
 			if !ok {
 				copied := d
-				copied.Versions = append([]CRDVersion(nil), d.Versions...)
-				byName[d.Name] = &copied
+				copied.Versions = nil
+				cur = &copied
+				byName[d.Name] = cur
 				order = append(order, d.Name)
-				continue
 			}
 			for _, v := range d.Versions {
 				seen := false
@@ -483,6 +488,7 @@ func unionDefs(a, b []CRDDef) []CRDDef {
 					seen = seen || have.Name == v.Name
 				}
 				if !seen {
+					v.Served = v.Served && i == 0
 					cur.Versions = append(cur.Versions, v)
 				}
 			}
