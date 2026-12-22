@@ -29,7 +29,7 @@ import (
 // scanner digest and needs a new version (TestScannerVersionPinsCodeAndLists).
 const (
 	ScannerID      = "nocrdtext"
-	ScannerVersion = "2"
+	ScannerVersion = "3"
 )
 
 //go:embed scan.go
@@ -481,12 +481,12 @@ func scanTag(src Source, tag, commit string, ss *stopSet) TagEntry {
 
 // validTag allows the characters of a plain release tag name.
 func validTag(s string) bool {
-	if s == "" || len(s) > 128 || strings.Contains(s, "..") || strings.Contains(s, "//") ||
-		strings.ContainsAny(s[:1]+s[len(s)-1:], "/") || strings.ContainsAny(s[:1], "-.") {
+	if s == "" || len(s) > 128 || strings.Contains(s, "..") || strings.HasSuffix(s, ".lock") ||
+		strings.ContainsAny(s[:1], "-.") {
 		return false
 	}
 	for _, c := range []byte(s) {
-		if (c < '0' || c > '9') && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && !strings.ContainsRune("._+-/@", rune(c)) {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && !strings.ContainsRune("._+-", rune(c)) {
 			return false
 		}
 	}

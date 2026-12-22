@@ -61,7 +61,7 @@ func check(r Record) error {
 	if r.ProducedAt.IsZero() || !r.ValidUntil.After(r.ProducedAt) || r.ValidUntil.After(r.ProducedAt.Add(MaxValidity)) {
 		return errors.New("record validity window wrong")
 	}
-	if len(r.Tags) == 0 {
+	if len(r.Tags) == 0 || len(r.Tags) > MaxTags {
 		return errors.New("record names no tag")
 	}
 	seen := map[string]bool{}
@@ -71,7 +71,7 @@ func check(r Record) error {
 			return fmt.Errorf("tag entry %q invalid or duplicated", te.Tag)
 		case !isHex40(te.Commit) || !isHex40(te.RootTree):
 			return fmt.Errorf("tag %s: commit or root tree invalid", te.Tag)
-		case te.BlobsRead <= 0 || te.TreesWalked < 0 || te.BytesRead < 0 || te.EntriesListed > MaxListedEntries:
+		case te.BlobsRead <= 0 || te.TreesWalked < 0 || te.BytesRead < 0 || te.BytesRead > MaxTotalBytes || te.EntriesListed > MaxListedEntries:
 			return fmt.Errorf("tag %s: counts out of range", te.Tag)
 		case te.Unread != 0 || te.EntriesListed != te.BlobsRead+te.TreesWalked:
 			return fmt.Errorf("tag %s: entries are not all read", te.Tag)
