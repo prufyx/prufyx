@@ -89,8 +89,10 @@ func (s procSweeper) find() ([]int, error) {
 			continue
 		}
 		raw, err := os.ReadFile(filepath.Join(s.Proc, ent.Name(), "status"))
-		if errors.Is(err, os.ErrNotExist) {
-			continue // the process ended
+		// A process that ends after the listing has no file any more, or an open
+		// one that answers "no such process".
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ESRCH) {
+			continue
 		}
 		if err != nil {
 			return nil, errProd
