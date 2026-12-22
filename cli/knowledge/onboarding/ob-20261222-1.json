@@ -1,0 +1,685 @@
+{
+  "schema": "prufyx.io/knowledge-onboarding-batch/v1",
+  "record": {
+    "base": {
+      "packRevision": "cncf-2026-09-13.8",
+      "registryDigest": "sha256:fc5cba525295d0a96533e2362f4e554beb3577cca8f33379ed724232fb680e44",
+      "tableDigest": "sha256:ae0b627773b147143556fa82a259e582b4a7292dd6a28c0115409d335dc20881",
+      "targetsDigest": "sha256:7f35561dd902adbb8e8ed5f15144817f37e05db928846aacda4b06a9ee8f5251"
+    },
+    "batchId": "ob-20261222-1",
+    "candidateId": "pr-1042",
+    "changeSetDigest": "sha256:85c6800a253e628daada68aad9216633b31a7599e43f0e148b0d3595675dc13e",
+    "decidedAt": "2026-12-22T10:13:06Z",
+    "decision": "approve",
+    "head": {
+      "packRevision": "cncf-2026-09-13.8",
+      "registryDigest": "sha256:086af6686aa789bd714e3322afa66e20082e97fd38a407f656797bb8eaa7464f",
+      "tableDigest": "sha256:7ef8bbd775be1f92cad31439962eef417fc839e63423ab7225dbebf2cfe3aa22",
+      "targetsDigest": "sha256:7c20ba6ad9b10d57e406d26b351d6e18864d5cefc508f1751c302246e5ba70df"
+    },
+    "identity": "airstand",
+    "nonce": "c2d8b1f4e34be12789bb057414301e91",
+    "notAfter": "2026-12-25T10:13:06Z",
+    "projects": [
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:ec3ba4ea17b8b651a4507843b1dcacad750eaabe5ea3491a0d1a2d6ab8e3c26b",
+            "path": "cli/internal/extract/crdversions/target-multigres-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.multigres_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "multigres.com"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 83,
+            "ledger": "sha256:6e5d44a993e25b705e2509253f6a712e0578221c0f6d749f0a661596502dfa00",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "c511692cff36eb6a5cc5daec3f178005c5277ea8",
+            "fromTag": "v0.10.0",
+            "toCommit": "0ada04877567bc6ad5e5548d0f1ba378009fab6a",
+            "toTag": "v0.11.0"
+          },
+          "scan": [
+            {
+              "class": "reference",
+              "path": "config/certmanager/kustomizeconfig.yaml",
+              "sha256": "sha256:7f79084e9aab2d3dbcd061c8931c01c35b4979fed38fed41e8df893a24b575a7"
+            }
+          ]
+        },
+        "slug": "multigres-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:c9ca1ed34c0253346bf07ce6353b2a3d183b709005a1ef5e39ab7854b95bb57a",
+            "path": "cli/internal/extract/crdversions/target-namespace-configuration-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.namespace_configuration_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "redhatcop.redhat.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 11,
+            "ledger": "sha256:fb0e2950ea457937b846a0f6b92e50877315409d87e8688eb02de7200031093b",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "a1aff1ab70676149a114e3187ea3f802b8cb3d04",
+            "fromTag": "v1.1.0",
+            "toCommit": "84b10314ed8ebb6cde16e4f08a2c59fcca66b801",
+            "toTag": "v1.2.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_groupconfigs.yaml",
+              "sha256": "sha256:edfdb5303dba37cd5b3ecfa54e4cc85177273fc150f826a92459e4088f0acfae"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_namespaceconfigs.yaml",
+              "sha256": "sha256:968621728feb385f11785f91e7ff0cdbb155e5026517b7cf0d505fb2fdf97945"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_userconfigs.yaml",
+              "sha256": "sha256:78e1f0b2ec1c2dcade8261623f111dd9f62f1e9946ee2eaac36f5fdd4b151e2c"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_groupconfigs.yaml",
+              "sha256": "sha256:8148d93b3ec9775d74d07f7a678dfa8e948555e995e2b4a83ee68b949cd6ee0b"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_namespaceconfigs.yaml",
+              "sha256": "sha256:67a742a5303a816e4d4104c8795ee3c57585c62d79242559d033ca520da9eff4"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_userconfigs.yaml",
+              "sha256": "sha256:0a0ba38d4dd39e64286b889ed178619554097e6ab0813c61b42a83d12a8b839a"
+            }
+          ]
+        },
+        "slug": "namespace-configuration-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:93cfc55a6658bfe81f280b36f35d27d2c4156b93ed58a5d95d7df32925d7f71c",
+            "path": "cli/internal/extract/crdversions/target-node-healthcheck-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.node_healthcheck_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "remediation.medik8s.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 11,
+            "ledger": "sha256:bb303c6747d836eda8773ad9e715e21c093cd59e0be218981cf94dc4fc53ea7f",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "a49ec14c47c5c1f0e5b81c68bf2880ff17ec4a5f",
+            "fromTag": "v0.12.0",
+            "toCommit": "13a855792f55b6b75891d8500730e89a5db5c728",
+            "toTag": "v5.8.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_nodehealthchecks.yaml",
+              "sha256": "sha256:0322a5f4638d3ae44fd43a6a3a8a2789343c8e150b08fa66c9826613f1eceeaa"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_nodehealthchecks.yaml",
+              "sha256": "sha256:f7d2f462d7d6cf69425d7a54961b1487793d6e7114d92c2a6ff99533e944f30e"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/console/v1/zz_generated.crd-manifests/00_consoleclidownloads.crd.yaml",
+              "sha256": "sha256:83ea45e565906f90cefef7227ec8003a0c1d438ea227bf60a13c4b958622b0b7"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/console/v1/zz_generated.crd-manifests/00_consoleexternalloglinks.crd.yaml",
+              "sha256": "sha256:741cac5d2aeb357e5876b3710c3062d7903cb9b9af160b9a6a3b5dcf1660b457"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/console/v1/zz_generated.crd-manifests/00_consolelinks.crd.yaml",
+              "sha256": "sha256:4d7f75f1abf06da2acbd614317f3c22a09e4dadfba8e20fa382c7b75d2ed481b"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/console/v1/zz_generated.crd-manifests/00_consolenotifications.crd.yaml",
+              "sha256": "sha256:367950b1ca860af92b4417327e41a8fc1d4e560dbc16829a26f4f25eb24a28d7"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/console/v1/zz_generated.crd-manifests/00_consolequickstarts.crd.yaml",
+              "sha256": "sha256:2440fee6692c470108ec879482748641ef7877ae6d7343d5da33b4f2217bf2f7"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/console/v1/zz_generated.crd-manifests/00_consolequickstarts.crd.yaml",
+              "sha256": "sha256:9232be135857e4b080f10804dc582a1dacefaaf077bc074ec19aedaa33c9dfda"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/console/v1/zz_generated.crd-manifests/00_consolesamples.crd.yaml",
+              "sha256": "sha256:e9920790f0dd7a58247c9d73b8aa78df838783b10bc0b9853d2f6fa690d33a47"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/console/v1/zz_generated.crd-manifests/00_consoleyamlsamples.crd.yaml",
+              "sha256": "sha256:4e037d4cd93beb1319cf047744f88b2e9ee5f59a5ac761ee70faf7c85fd5a760"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/console/v1/zz_generated.crd-manifests/90_consoleplugins.crd.yaml",
+              "sha256": "sha256:3f48b2253368f11c32878de0dec449124bcc8f77e88781f9306aad2c74db9115"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/machine/v1beta1/zz_generated.crd-manifests/0000_10_machine-api_01_machinehealthchecks.crd.yaml",
+              "sha256": "sha256:46f66fac97d977dd184f57949f9ad12ce23ae0e4811f976b2f9c36ad124c2436"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/machine/v1beta1/zz_generated.crd-manifests/0000_10_machine-api_01_machines-CustomNoUpgrade.crd.yaml",
+              "sha256": "sha256:c9ebff9bf2c366a6dd03029a559cd43084cf9e68e129983c2afcf92c10e514f8"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/machine/v1beta1/zz_generated.crd-manifests/0000_10_machine-api_01_machines-Default.crd.yaml",
+              "sha256": "sha256:24518f94871ea76f7a40abb523617716388f2c6e4a7edefd6f10a5af58e61efb"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/machine/v1beta1/zz_generated.crd-manifests/0000_10_machine-api_01_machines-DevPreviewNoUpgrade.crd.yaml",
+              "sha256": "sha256:9a67e77ac667e23fa1a4290d69c4befc0f4df5ea3b2eeb3399f5c10a774f004e"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/machine/v1beta1/zz_generated.crd-manifests/0000_10_machine-api_01_machines-OKD.crd.yaml",
+              "sha256": "sha256:34750de24ba0f7d544244a47d5f770de1848c8ddc9b967fa02e10a4deaf51374"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/machine/v1beta1/zz_generated.crd-manifests/0000_10_machine-api_01_machines-TechPreviewNoUpgrade.crd.yaml",
+              "sha256": "sha256:2430dff95ccfcd6648b5455c9364886966cbb06fb25205184c9aa9833341ff23"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/machine/v1beta1/zz_generated.crd-manifests/0000_10_machine-api_01_machinesets-CustomNoUpgrade.crd.yaml",
+              "sha256": "sha256:61a1a8154b80b80109d4e96ea932c0657d91634a20f26472619d5ab74d37177e"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/machine/v1beta1/zz_generated.crd-manifests/0000_10_machine-api_01_machinesets-CustomNoUpgrade.crd.yaml",
+              "sha256": "sha256:b42b22432bb80a6bd8a201fd52b0fe075dd3b09b6bdc0a475e04628b5baf1295"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/machine/v1beta1/zz_generated.crd-manifests/0000_10_machine-api_01_machinesets-Default.crd.yaml",
+              "sha256": "sha256:0c07b52acd1626c1c7a2e2b8c54b3842851b33b5de22e84829d2c01257da8054"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/machine/v1beta1/zz_generated.crd-manifests/0000_10_machine-api_01_machinesets-Default.crd.yaml",
+              "sha256": "sha256:5e8eb9c6cb23a7c64f2b970e2280d11e0b0e90dc3204a284fa10f8fa59010730"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/machine/v1beta1/zz_generated.crd-manifests/0000_10_machine-api_01_machinesets-DevPreviewNoUpgrade.crd.yaml",
+              "sha256": "sha256:8df3ddf602f17609c23d583643c0b1b62cac9bf357c946e30433794167598496"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/machine/v1beta1/zz_generated.crd-manifests/0000_10_machine-api_01_machinesets-DevPreviewNoUpgrade.crd.yaml",
+              "sha256": "sha256:9c705df366bffaa9a41b0befeeebce583f87c0c5c89d5d4b748e107f6e2b4865"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/machine/v1beta1/zz_generated.crd-manifests/0000_10_machine-api_01_machinesets-OKD.crd.yaml",
+              "sha256": "sha256:5eebc020c8b4cd255d3bde0d517ac5608d95d362495f41ef2fa90706b5d41dc6"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/machine/v1beta1/zz_generated.crd-manifests/0000_10_machine-api_01_machinesets-OKD.crd.yaml",
+              "sha256": "sha256:d353cb889e9677ee338cde59f62313b67e063256f86ea26ac2a1ed6e33639206"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/machine/v1beta1/zz_generated.crd-manifests/0000_10_machine-api_01_machinesets-TechPreviewNoUpgrade.crd.yaml",
+              "sha256": "sha256:3ab3295862d0f74e0fa39ae293c8b95af3d3f9445908698403536eb5f01aed68"
+            },
+            {
+              "class": "extra",
+              "path": "vendor/github.com/openshift/api/machine/v1beta1/zz_generated.crd-manifests/0000_10_machine-api_01_machinesets-TechPreviewNoUpgrade.crd.yaml",
+              "sha256": "sha256:c8c35b8a9a1bfa39e7c3981015f6d824355120f615d91914a9dc25f54c97b6ee"
+            }
+          ]
+        },
+        "slug": "node-healthcheck-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:0de8fa8fc88b91bd5f392801ce8777eab899dbb1419dc62717a9dca18ca76372",
+            "path": "cli/internal/extract/crdversions/target-open-feature-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.open_feature_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "core.openfeature.dev"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 49,
+            "ledger": "sha256:65640b7849119ac82c400ab8e3bad26fb965fa6e68725f17b4afec2488e8eae6",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "bcdafd29a0bd5a64f8de35bfe573566155021226",
+            "fromTag": "v0.8.0",
+            "toCommit": "43bcc65c22964e59e3f60b90402ab5fb95626808",
+            "toTag": "v0.9.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:1be9aa2fd2a19707b763994a378baf8729422c5d3f9fb9eed00be21f9c6079d0"
+            },
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_core_featureflags.yaml",
+              "sha256": "sha256:1e30ee5534394b5f31797a281435955d042b4b79e2e3892f892be12d74799a86"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_core_featureflagsources.yaml",
+              "sha256": "sha256:05908047de0955a954611307791108f21b0dab5bcfb646455248016dd317fe7d"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_core_flagds.yaml",
+              "sha256": "sha256:6e2ae2c4af3941a7fe673d258ae4c584a7c864768d6271cb0303be270317c633"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_core_inprocessconfigurations.yaml",
+              "sha256": "sha256:6d35616e11f252724322ca9ffb653b1ffb2bf137ee4f3bb9dda327a6088d4397"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_core_flagds.yaml",
+              "sha256": "sha256:c10d0ebd1b900d44c9e2cc614350ab37507a03d6fb2f04799b0925e270d22337"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_core_inprocessconfigurations.yaml",
+              "sha256": "sha256:9855b0668f4ca4ad479d1e6cabd8f177dd42d41131ed53ec2c2cea960da60173"
+            },
+            {
+              "class": "unread",
+              "path": "config/overlays/helm/kustomization.yaml",
+              "sha256": "sha256:8c552879e982a9844c61bb357685c04f31f0b913b790b9f5f05432e210f39b07"
+            },
+            {
+              "class": "unread",
+              "path": "config/overlays/helm/kustomization.yaml",
+              "sha256": "sha256:9c8edafbebb4748b408267fc29ae74245d4dddbe31ff28d81559fbe8bdcb7e98"
+            },
+            {
+              "class": "unread",
+              "path": "config/overlays/helm/kustomization.yaml",
+              "sha256": "sha256:d6127a9bdd58b54b73b7160c2745b2ddd22103910901c01fbd2b885bb16f733d"
+            }
+          ]
+        },
+        "slug": "open-feature-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:5fa9787238fc192d5b4c0df5901d7dfbf1e93941d93143c152712ce43ac4dc26",
+            "path": "cli/internal/extract/crdversions/target-provider-helm.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.provider_helm.custom_resource_versions_set"
+        ],
+        "groups": [
+          "helm.crossplane.io",
+          "helm.m.crossplane.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 65,
+            "ledger": "sha256:01472bf5026cd6de5a172f2002fab2b98cdcc1adb300dce1b0f768e22a078e72",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "3b8e155b2ab0919c6e2210e242e3bc3c71534ce9",
+            "fromTag": "v1.5.0",
+            "toCommit": "8a25300a057da92e8deafc38072c6ac5ff7b4876",
+            "toTag": "v1.6.0"
+          },
+          "scan": [
+            {
+              "class": "unread",
+              "path": "build",
+              "sha256": ""
+            },
+            {
+              "class": "reference",
+              "path": "package/kustomize/kustomization.yaml",
+              "sha256": "sha256:f70464f93b6e8b334a24439c72cb16a5b67c9b8c99c5cde6a384ac97a7a6ac71"
+            },
+            {
+              "class": "unread",
+              "path": "package/kustomize/webhook.yaml",
+              "sha256": "sha256:77ac1b05d591c4fae54840c6bfb013cb1e85b35d690447f36e81e0211492ab71"
+            }
+          ]
+        },
+        "slug": "provider-helm"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:5fab2d678eccf6265085bd5bc6b625d4632ee1bec3c2bc8192a0101345f8245f",
+            "path": "cli/internal/extract/crdversions/target-scylla-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.scylla_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "scylla.scylladb.com"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 53,
+            "ledger": "sha256:6ad831390f0681cc074f0b7f195c4057e78fc17353b54e6017ffb817be7cd136",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "8473052a829d5545aedad9e359bd1c82a48850c7",
+            "fromTag": "v1.23.0",
+            "toCommit": "66c9703724ce8a1582579b081ac5a5671973a7e5",
+            "toTag": "v1.24.0"
+          },
+          "scan": [
+            {
+              "class": "unread",
+              "path": "submodules/github.com/scylladb/scylla-monitoring",
+              "sha256": ""
+            }
+          ]
+        },
+        "slug": "scylla-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:f7abd7f0e1dc3f9005a1f4a08f813e78ea50e08a6f2b8aa2e40112d9cf293624",
+            "path": "cli/internal/extract/crdversions/target-spicedb-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.spicedb_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "authzed.com"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 11,
+            "ledger": "sha256:75f6da1e4b2ea8ce12bce179ee8068a7e7513b47fbb0a4800be37f27e02abae8",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "98cf06c6d551baacef72285ebb4e70cf27f91188",
+            "fromTag": "v1.26.0",
+            "toCommit": "7a4292b85f17cc3da531643dd4fe9d2c434efd3a",
+            "toTag": "v1.27.0"
+          },
+          "scan": [
+            {
+              "class": "reference",
+              "path": "pkg/config/testdata/swagger.1.26.3.json",
+              "sha256": "sha256:03906dde9555ab02cf0464727bc18b620189631bd13c72d971a69e203aa4fef3"
+            },
+            {
+              "class": "reference",
+              "path": "pkg/config/testdata/swagger.1.30.2.json",
+              "sha256": "sha256:f2bf56085e9d6fee438fc3b6e553bd5679e67ee5261cf864c9f3e2b98cc3f7b4"
+            }
+          ]
+        },
+        "slug": "spicedb-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:8d8b25d700ad45c8f31e99ef1931505d4d085d9cea13ebf3264b63dfd65e026a",
+            "path": "cli/internal/extract/crdversions/target-trickster.json"
+          }
+        ],
+        "catalog": "cncf",
+        "facts": [
+          "component.trickster.custom_resource_versions_set"
+        ],
+        "groups": [
+          "trickstercache.org"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 3,
+            "ledger": "sha256:519ffd176ef69ad0280b2a8cf90d50123647db5df6a0fcfd5947b336baf4f5d2",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "61809fbb3f4affcb1e916efc755dc857a21baf21",
+            "fromTag": "v2.1.0",
+            "toCommit": "7788e6dbacb461b8da009ed3d403286024c9a4cc",
+            "toTag": "v2.2.0"
+          },
+          "scan": []
+        },
+        "slug": "trickster"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:37ab10d37adc0c30407ca5de06395393b7abf8d893b2e2894d43cb3c0b87d1fe",
+            "path": "cli/internal/extract/crdversions/target-valkey-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.valkey_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "hyperspike.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 21,
+            "ledger": "sha256:ae5072ac2b4baa0bfd68e54dd4999426837544fda838624257e7314e51bf352a",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "fe50adb3a571ec09c250a219544c503ffc34f35b",
+            "fromTag": "v0.4.0",
+            "toCommit": "005aedfc2492dfcfef4dac7f4f64b8be334f1dea",
+            "toTag": "v0.5.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            }
+          ]
+        },
+        "slug": "valkey-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:b34173331e4fe2bb3e0be60367fd718d4e7abf83dd948c102ccc53c84ae71c00",
+            "path": "cli/internal/extract/crdversions/target-volsync.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.volsync.custom_resource_versions_set"
+        ],
+        "groups": [
+          "volsync.backube"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 53,
+            "ledger": "sha256:47031b8d326f059050b17a4798b098d9d261b4e389f61a0584e938837b2d73a2",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "22b97b0717c74f328853d92877151392ff5ecb42",
+            "fromTag": "v0.16.0",
+            "toCommit": "d0d27f4ac04653b1dbfe0cb79b3810c85e1b9b83",
+            "toTag": "v0.17.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_replicationdestinations.yaml",
+              "sha256": "sha256:1c460cdcd095d051cf3213d659d59bc83e20b77a33c349ce21a5da835c701cf3"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_replicationsources.yaml",
+              "sha256": "sha256:07a4860ffb5825c82013c95b3292239a14a18b2c9621549c592d3c915948c52d"
+            },
+            {
+              "class": "unread",
+              "path": "config/rbac/kustomization.yaml",
+              "sha256": "sha256:e751d6479c2556707a1ecb5751b84da28e96aaacc2a2e5c646521030daa96b22"
+            },
+            {
+              "class": "templated-copy",
+              "path": "helm/volsync/templates/volsync.backube_replicationdestinations.yaml",
+              "sha256": "sha256:e797e78a8157a43c8d74e3120ccfd10c1b8ea11eb4df37b40ab9d494554372df"
+            },
+            {
+              "class": "templated-copy",
+              "path": "helm/volsync/templates/volsync.backube_replicationdestinations.yaml",
+              "sha256": "sha256:ea4706dda83b2f669575bec22db1d7066b53b20859e9bbbabbcf32645f3e10e9"
+            },
+            {
+              "class": "templated-copy",
+              "path": "helm/volsync/templates/volsync.backube_replicationsources.yaml",
+              "sha256": "sha256:09dd6dac02657586f3a680eebdb341f7eecc3fa57db3e6dadeffa5093f281c59"
+            },
+            {
+              "class": "templated-copy",
+              "path": "helm/volsync/templates/volsync.backube_replicationsources.yaml",
+              "sha256": "sha256:9b7009f4970ee7dbaec1f311a042ae01743a818d3e239f9b666bcb8ae13fe141"
+            },
+            {
+              "class": "extra",
+              "path": "internal/controller/test/openshift-apiservers-crd.yml",
+              "sha256": "sha256:2fb49f3f50488187af47ce6961704e6e3bbcec1e6909cdd1889883a8ab240bdd"
+            },
+            {
+              "class": "extra",
+              "path": "internal/controller/test/scc-crd.yml",
+              "sha256": "sha256:4be29a923f2cfd707d31d7c700f3a538d545262ad2e80e1fd05f514da33f9cfc"
+            }
+          ]
+        },
+        "slug": "volsync"
+      }
+    ],
+    "sample": [
+      0,
+      2,
+      9
+    ],
+    "summaryDigest": "sha256:d160deff4cfba7b64c57366b3585ca202bf0649d9af14603a5790c64bf2b26ec"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "5tHINoOfiYu6VOyauffqiNo7/D/isgm4ayHPSu6V7zL3R21Hoc1GgW9Oa+042D04dL06P0EtZwAovaRRvfzkBA=="
+}
