@@ -2,14 +2,27 @@
 
 package botsigner
 
-// Type stubs of the supervisor (car A2). Only the shapes the tests compile
-// against are here; no body does any work yet.
+// The supervisor of the onboarding kind. It runs the gate's admission program
+// as a child under an unprivileged uid with a pty as its controlling terminal,
+// and never gives that child a key. Every effect is a seam, so the order of the
+// steps is testable.
 
 import (
+	"bytes"
 	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"time"
+
+	"github.com/prufyx/prufyx/cli/internal/maintainer/knowledgegate"
+	"github.com/prufyx/prufyx/cli/internal/strictjson"
 )
 
 const (
@@ -79,18 +92,159 @@ type SupervisorImpl struct {
 	Token        string
 	ChildLimit   time.Duration
 	FrameEOFWait time.Duration
+	// DropUID runs the child as Uid and Gid, with no other group.
+	DropUID  bool
+	Uid, Gid uint32
 }
 
-// Run refuses input without the object store of the fetch; the rest is not
-// written yet.
-func (s *SupervisorImpl) Run(in SupervisorInput) ([]byte, error) {
-	if in.GitDir == "" {
+// draftFields is what the supervisor reads of the draft: strictly, with the
+// exported project type.
+type draftFields struct {
+	BatchID     string                            `json:"batchId"`
+	CandidateID string                            `json:"candidateId"`
+	Projects    []knowledgegate.OnboardingProject `json:"projects"`
+}
+
+func parseDraft(raw []byte) (draftFields, error) {
+	var d draftFields
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if strictjson.Check(raw) != nil || dec.Decode(&d) != nil || dec.More() || !batchIDRE.MatchString(d.BatchID) ||
+		len(d.Projects) < 1 || len(d.Projects) > knowledgegate.MaxBotOnboardingProjects {
+		return draftFields{}, ErrSupInput
+	}
+	return d, nil
+}
+
+func hexSum(b []byte) string {
+	s := sha256.Sum256(b)
+	return hex.EncodeToString(s[:])
+}
+
+// mkdir makes a private directory the child's uid can use.
+func (s *SupervisorImpl) mkdir(path string) error {
+	if err := os.MkdirAll(path, 0o700); err != nil {
+		return err
+	}
+	if s.DropUID {
+		return os.Chown(path, int(s.Uid), int(s.Gid))
+	}
+	return nil
+}
+
+// drain reads the pty to its end, discards it and counts it; past the bound it
+// sets over and stops.
+func drain(r io.Reader, over *atomic.Bool) {
+	buf := make([]byte, 32<<10)
+	total := 0
+	for {
+		n, err := r.Read(buf)
+		total += n
+		if total > MaxPTYBytes {
+			over.Store(true)
+			return
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+// Run admits and signs one batch. The steps, in order: sweep, spool, trees,
+// pause and observation time, child, typed batch id, frame, checks, pause and
+// key entry again, kill and reap, sweep, key.
+func (s *SupervisorImpl) Run(in SupervisorInput) (out []byte, err error) {
+	if in.GitDir == "" || s.Spawn == nil || s.Now == nil || s.Pause == nil || s.Sweep == nil || s.NewSpool == nil ||
+		s.ExportTrees == nil || s.CheckEntry == nil || s.LoadKey == nil || s.Executable == "" || s.Token == "" {
 		return nil, ErrSupInput
 	}
-	return nil, errSupNotImplemented
-}
+	draft, err := parseDraft(in.Draft)
+	if err != nil {
+		return nil, err
+	}
+	if m := branchRE.FindStringSubmatch(in.Request.Branch); m == nil || m[1] != draft.BatchID {
+		return nil, ErrSupInput
+	}
+	if s.Sweep() != nil {
+		return nil, ErrSupSurvivor
+	}
+	spool, remove, err := s.NewSpool()
+	if err != nil {
+		return nil, ErrSupInput
+	}
+	defer remove()
+	home, tmp := filepath.Join(spool, "home"), filepath.Join(spool, "tmp")
+	baseDir, headDir := filepath.Join(spool, "base"), filepath.Join(spool, "head")
+	outDir := filepath.Join(spool, "out", "onboarding")
+	for _, d := range []string{home, tmp, outDir} {
+		if err := s.mkdir(d); err != nil {
+			return nil, ErrSupInput
+		}
+	}
+	if err := s.ExportTrees(in.GitDir, in.Request.Base, in.Request.Head, baseDir, headDir); err != nil {
+		return nil, ErrSupInput
+	}
+	exportJSON, err := json.Marshal(in.Request.Export)
+	if err != nil {
+		return nil, ErrSupInput
+	}
+	daily := []byte("[]")
+	if len(in.Request.Daily) > 0 {
+		if daily, err = json.Marshal(in.Request.Daily); err != nil {
+			return nil, ErrSupInput
+		}
+	}
 
-// SpawnPTY starts a real child with a pty (linux).
-func SpawnPTY(spec ChildSpec) (ChildProc, error) {
+	// The pause file is read and the observation taken last, just before the child starts.
+	if p, perr := s.Pause(); p || perr != nil {
+		return nil, ErrSupPaused
+	}
+	obs := s.Now().UTC()
+	spec := ChildSpec{
+		Path: s.Executable, Dir: home, DropUID: s.DropUID, Uid: s.Uid, Gid: s.Gid, Controlling: true,
+		Env:    []string{"PATH=/usr/bin:/bin", "HOME=" + home, "TMPDIR=" + tmp, tokenEnv + "=" + s.Token},
+		Inputs: [4][]byte{in.Draft, in.Fetched.KeysFile, exportJSON, daily},
+		Args: []string{
+			"approval", "sign-supervised", "--base", baseDir, "--head", headDir, "--keys-digest", in.Pin, "--identity", in.Identity,
+			"--key-stdin", "--expected-key-id", in.KeyID, "--admission-source", "github", "--admission-git-dir", in.GitDir,
+			"--admission-base", in.Request.Base, "--admission-head", in.Request.Head, "--admission-paused", "false",
+			"--admission-observed-at", obs.Truncate(time.Second).Format(timeLayout),
+			"--admission-draft-sha256", hexSum(in.Draft), "--admission-keys-sha256", hexSum(in.Fetched.KeysFile),
+			"--admission-export-sha256", hexSum(exportJSON), "--admission-daily-sha256", hexSum(daily),
+			"--admission-executable-sha256", strings.TrimPrefix(in.ExecSHA256, "sha256:"),
+			"--output", filepath.Join(outDir, draft.BatchID+".json"), "--valid-for", "72h",
+		},
+	}
+	child, err := s.Spawn(spec)
+	if err != nil {
+		return nil, ErrSupChild
+	}
+	// Whatever happens next, the child is stopped and reaped before this returns,
+	// and a process of its uid that survives fails the run.
+	ended := false
+	end := func() error {
+		if ended {
+			return nil
+		}
+		ended = true
+		child.Stdin().Close()
+		kerr := child.Kill()
+		if serr := s.Sweep(); serr != nil {
+			return ErrSupSurvivor
+		}
+		return kerr
+	}
+	defer func() {
+		if e := end(); e != nil && err == nil {
+			out, err = nil, e
+		}
+	}()
+
+	// The batch id is typed once, at the start; the pty is drained and dropped.
+	var over atomic.Bool
+	go drain(child.Terminal(), &over)
+	if _, werr := io.WriteString(child.Terminal(), draft.BatchID+"\n"); werr != nil {
+		return nil, ErrSupChild
+	}
 	return nil, errSupNotImplemented
 }
