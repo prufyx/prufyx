@@ -206,21 +206,49 @@ approval, gate paths) are different.
 
 `gen-onboarding-key.sh` makes the key, the local entry and the key file with
 the new key pinned. The owner runs it as root, once at the key ceremony and
-again at each rotation:
+again at each rotation.
+
+Run it only as a root-owned copy of the file from a commit you have checked,
+never from a checkout. `SHA` is that commit, on the main branch, and `CLONE` a
+clone that holds it:
 
 ```
-gen-onboarding-key.sh --dir /var/lib/prufyx-bot-signer/keys/onboarding \
+sudo install -d -o root -g root -m 0700 /root/prufyx-keygen
+git --no-replace-objects -C CLONE cat-file blob SHA:tools/bot-signer/gen-onboarding-key.sh \
+  | sudo tee /root/prufyx-keygen/gen-onboarding-key.sh >/dev/null
+sudo chown root:root /root/prufyx-keygen/gen-onboarding-key.sh
+sudo chmod 0755 /root/prufyx-keygen/gen-onboarding-key.sh
+sudo sha256sum /root/prufyx-keygen/gen-onboarding-key.sh
+```
+
+Compare that hash with the hash of the file you reviewed. Then run the copy by
+its path, so that its first line (`#!/bin/bash -p`) applies; do not put `bash`
+in front of it:
+
+```
+sudo /root/prufyx-keygen/gen-onboarding-key.sh \
+  --dir /var/lib/prufyx-bot-signer/keys/onboarding \
   --name NAME --identity BOT_LOGIN --current-keys FILE --current-digest DIGEST
 ```
 
 `FILE` is the approval key file of the main branch and `DIGEST` the value pinned
-for it today. The directory must not exist and its parents must be root-owned
-and closed to group and others. It never prints the private key. The lifetime
-is 89 days unless `--days` says otherwise (5 to 90). While an onboarding-bot
-key is active the script stops unless `--replace-keyid` names it; that key is
-then removed from the new key file. At rotation move the old key directory away
-first. From the moment the pin changes until the new key file is on main, the
-gate refuses approvals.
+for it today. The output directory must not exist; its parents must exist, be
+root-owned and be closed to group and others. The script never prints the
+private key. The lifetime is 89 days unless `--days` says otherwise (5 to 90).
+The helper signs nothing with a key that has 4 days or less left, so `--days 5`
+gives about one usable day. While an onboarding-bot key is active the script
+stops unless `--replace-keyid` names it; that key is then removed from the new
+key file.
+
+At rotation move the old key directory to a place only root can open before you
+run the script. Once the new key file is on main, delete the old private key.
+From the moment the pin changes until the new key file is on main, the gate
+refuses approvals.
+
+The private key never leaves the host that made it: do not copy it anywhere,
+not as a backup either. A lost key is not restored, it is replaced: make a new
+key, pin it, and withdraw the old one (`--replace-keyid` removes it from the key
+file). If the old directory is still there, move it away first.
 
 ### Lock
 
@@ -261,9 +289,11 @@ inside it stay 0700.
 1. Build with `CGO_ENABLED=0` from a clean clone of a commit that is on main;
    install the file as `/usr/local/sbin/prufyx-bot-signer`, root, mode 0755.
 2. Create the root-only directories, mode 0700, each under root-owned parents
-   that group and others cannot write: the three key directories, and the
-   directory of the pause file and the logs. Create the spool root, root-owned,
-   mode 0711, that nobody else can write.
+   that group and others cannot write: the approval and gate paths key
+   directories, and the directory of the pause file and the logs. Do not create
+   the onboarding key directory: `gen-onboarding-key.sh` makes it, under the
+   existing `keys` directory, and refuses one that exists. Create the spool
+   root, root-owned, mode 0711, that nobody else can write.
 3. Create the files, root, mode 0600: the pause file (empty means nothing is
    paused), the audit log (empty), the lock file (empty), the token file (the
    read-only token, one line). Create the pin file, root, mode 0644: the digest

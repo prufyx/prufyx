@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash -p
 # SPDX-License-Identifier: AGPL-3.0-only
 #
 # gen-onboarding-key.sh: generate one Ed25519 onboarding-bot signing key, the
@@ -21,10 +21,18 @@
 #   --replace-keyid     required at rotation: the one active onboarding-bot key
 #                       of FILE, which is removed. Only one may be active
 #   --test-no-root      test only: run without euid 0; DIR must then be below a
-#                       "gen-key-test.*" directory of the system temp dir
+#                       "gen-key-test.*" directory of the system temp dir.
+#                       Refused as root
+#
+# Run only an installed copy, taken from a checked commit and owned by root,
+# mode 0755 (README.md says how). Run it by its path, so that its first line
+# (bash -p) applies: no startup file is read and no function is imported from
+# the environment. The script refuses to run without -p, as a link, or from a
+# file that is not the running user's or is writable by group or others.
 #
 # Files written to DIR, mode 0600:
-#   NAME                          private key, PKCS #8 PEM; never printed
+#   NAME                          private key, PKCS #8 PEM; never printed, and
+#                                 it never leaves this host
 #   NAME.pub.json                 local entry, "kinds": ["onboarding"]
 #   NAME.web-approval-keys.json   FILE with the new key; no "kinds"
 #
@@ -47,6 +55,9 @@ die() {
   printf 'gen-onboarding-key: %s\n' "$*" >&2
   exit 1
 }
+
+# No core dump may hold the key.
+ulimit -c 0 || die "cannot turn off core dumps"
 
 dir="" name="" identity="" current="" current_digest="" replace="" days=89
 test_no_root=0
@@ -77,6 +88,11 @@ while [ $# -gt 0 ]; do
 done
 
 [ "$(id -u)" -eq 0 ] || [ "$test_no_root" -eq 1 ] || die "must run as root (euid 0)"
+[ "$test_no_root" -eq 0 ] || [ "$(id -u)" -ne 0 ] || die "--test-no-root is refused as root"
+self="${BASH_SOURCE[0]}"
+[[ -o privileged ]] && [ -f "$self" ] && [ ! -L "$self" ] &&
+  [ "$(stat -c %u -- "$self")" = "$(id -u)" ] && [ $((8#$(stat -c %a -- "$self") & 8#022)) -eq 0 ] ||
+  die "run an installed copy by its path: a plain file of the running user, closed to group and others (README.md)"
 [ -n "$dir" ] && [ -n "$name" ] && [ -n "$identity" ] && [ -n "$current" ] && [ -n "$current_digest" ] ||
   die "--dir, --name, --identity, --current-keys and --current-digest are required"
 [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ && $name != *.json ]] || die "bad --name"
@@ -105,23 +121,26 @@ done
 
 # The digest the gate pins: sha256 of the bytes without one final newline.
 digest_of() {
-  local body
+  local body hex
+  # errexit does not reach into $(...): every failure is passed on by hand.
   body="$(
-    cat -- "$1"
+    cat -- "$1" || exit 1
     printf x
-  )"
+  )" || return 1
   body="${body%x}"
   body="${body%$'\n'}"
-  printf 'sha256:%s' "$(printf '%s' "$body" | sha256sum | cut -d' ' -f1)"
+  hex="$(printf '%s' "$body" | sha256sum | cut -d' ' -f1)" || return 1
+  [[ $hex =~ ^[0-9a-f]{64}$ ]] || return 1
+  printf 'sha256:%s' "$hex"
 }
 
 [ -f "$current" ] && [ ! -L "$current" ] && [ -r "$current" ] || die "--current-keys is not a readable plain file"
 [ "$(stat -c %s -- "$current")" -le "$MAX_KEYS_FILE_BYTES" ] || die "--current-keys is too large"
 # One read: every later step uses these bytes. The x keeps the final newline.
 base="$(
-  cat -- "$current"
+  cat -- "$current" || exit 1
   printf x
-)"
+)" || die "cannot read --current-keys"
 base="${base%x}"
 [ "$(digest_of <(printf '%s' "$base"))" = "$current_digest" ] ||
   die "--current-keys does not match --current-digest"
@@ -184,12 +203,14 @@ jq --argjson e "$pinned" --arg old "$replace" '
   die "cannot write ${mergedfile}"
 [ "$(stat -c %s -- "$mergedfile")" -le "$MAX_KEYS_FILE_BYTES" ] || die "the merged key file is too large"
 chmod 0600 -- "$pubfile" "$mergedfile"
-digest="$(digest_of "$mergedfile")"
+digest="$(digest_of "$mergedfile")" || die "cannot digest ${mergedfile}"
+# Files and directory entries are on disk before success is reported.
+sync -- "$keyfile" "$pubfile" "$mergedfile" "$dir" "$(dirname -- "$dir")" || die "sync failed"
 
 done_ok=1
 printf 'keyId: %s\n' "$key_id"
 printf 'notAfter: %s\n' "$not_after"
-printf 'private key: %s (not shown; store a copy in the password manager)\n' "$keyfile"
+printf 'private key: %s (not shown; it stays on this host)\n' "$keyfile"
 printf 'merged key file: %s\n' "$mergedfile"
 printf 'WEB_APPROVAL_KEYS_DIGEST: %s\n' "$digest"
 printf 'Commit the merged file byte for byte as cli/knowledge/trust/web-approval-keys.json,\n'
