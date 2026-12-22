@@ -129,7 +129,7 @@ func TestControlPinsRefuseWhatIsNotExact(t *testing.T) {
 		"empty tag":   with(func(p []controlPin) []controlPin { p[0].Tag = ""; return p }),
 		"empty path":  with(func(p []controlPin) []controlPin { p[0].Path = ""; return p }),
 		"uncited pin": with(func(p []controlPin) []controlPin { return append(p, controlPin{"v9.9.9", "x.yaml", p[0].SHA256}) }),
-		"cited file without a pin": with(func(p []controlPin) []controlPin { return p[1:] }),
+		"missing pin": with(func(p []controlPin) []controlPin { return p[1:] }),
 	} {
 		if _, err := controlPins(f); err == nil {
 			t.Errorf("%s: accepted", name)
