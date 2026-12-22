@@ -1381,6 +1381,13 @@ def rule_withdrawn_pair(code, report, removed, component, versions):
         return False
 
 
+def withdrawn_rule_info(component, removed, versions):
+    """{"id", "digest"} of the authority rule behind an excused case (the case record carries both so a reader can tell which
+    rule was excused and that it is the one in the accepted file)."""
+    entry, = _covering(_authority_entries(), component, sorted("/".join(x) for x in removed), versions)
+    return {"id": entry["rule"]["id"], "digest": rule_digest(entry)}
+
+
 def classify_owned(code, report, removed, whole_crd, component, later_groups=None, served=None, listed=None, major_change=False, versions=None):
     """classify_pair for removals the reviewed table owns."""
     whole_set = set(whole_crd) & set(removed)
@@ -1490,6 +1497,8 @@ def execute(plan):
                         **({"wholeCrdRemoved": ["/".join(x) for x in whole_crd]} if design else {}),
                         **({"status": UNOWNED_STATUS, "unownedRemoved": ["/".join(x) for x in split_unowned(removed, listed_groups(), set(whole_crd))[1]]}
                            if clause == "UNOWNED_UNKNOWN" else ({"status": DESIGN_STATUS} if design else {})),
+                        **({"status": RULE_WITHDRAWN_STATUS, "withdrawnRule": withdrawn_rule_info(proj, removed, (split(f)[1], split(t)[1]))}
+                           if clause == RULE_WITHDRAWN_STATUS else {}),
                         clause=clause, verdict=j.get("verdict"), crd=crd, missing=missing, requested=len(sf),
                         executed=j.get("summary", {}).get("documentsRead"), expectRemoved=["/".join(x) for x in removed],
                         nExpect=len(removed), nFindings=len(j.get("findings", [])),

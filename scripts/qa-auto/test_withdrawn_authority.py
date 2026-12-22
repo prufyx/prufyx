@@ -95,6 +95,10 @@ class Authority(unittest.TestCase):
         r = self.classify()
         self.assertEqual((r[0], r[1], r[2], r[4], r[5]), (False, False, [], False, crd.RULE_WITHDRAWN_STATUS))
 
+    def test_the_case_record_names_the_excused_rule_and_its_digest(self):
+        info = crd.withdrawn_rule_info(P, [ITEM], VERSIONS)
+        self.assertEqual(info, {"id": RID, "digest": crd.rule_digest(entry())})
+
     def test_excused_case_is_never_a_pass(self):
         for code, verdict in ((0, "UNKNOWN"), (0, "PASS"), (11, "PASS"), (11, "SCOPE_COMPLETE_PASS")):
             r = self.classify(code, dict(report(), verdict=verdict))

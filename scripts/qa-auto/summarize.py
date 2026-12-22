@@ -174,6 +174,8 @@ oracle_digest = qalib.oracle_digest()
 design = sum(1 for c in cases if c.get("detail", {}).get("status") == "DESIGN_UNKNOWN_WHOLE_CRD_REMOVAL" and not c["error"])
 DESIGN_HARD_CAP = 80
 unowned_n = qalib.unowned_removals(cases)
+# cases excused as "the rule was withdrawn on purpose" (crd_oracle.rule_withdrawn_pair): counted on their own, never merged into a pass
+withdrawn_n = sum(1 for c in cases if c.get("detail", {}).get("status") == "RULE_WITHDRAWN_UNKNOWN" and not c["error"])
 UNOWNED_HARD_CAP = 20  # measured: 4 rook pairs x 5 csi.ceph.io CRDs; any growth past it is a scanner or table regression until proven otherwise
 try:
     with open(a.state + "/status.json") as prev_file:
@@ -229,7 +231,7 @@ summ = {"scopes": scopes, "run_id": os.environ.get("QA_RUN_ID", ""), "base": os.
         "mismatch": len(mm), "new_mismatch": len(new), "known_gap": len(known_gap), "known_gap_cases": [ckey(c) for c in known_gap], "known_gap_nosig": nosig,
         "resolved_gaps": resolved_gaps, "known_gap_registration_breach": gaps_breach, "errors": len(er),
         "fetch_retries": fetch_retries, "unsupported_community": unsupported, "unsupported_community_rise": rise, "unknown_earliest_served": unknown_floor, "unknown_above_ceiling": unknown_ceiling, "unsupported_release_scheme": unsupported_scheme,
-        "design_unknown_whole_crd_removal": design, "design_unknown_whole_crd_rise": design_rise, "design_unknown_whole_crd_cap_breach": cap_breach, "design_unknown_whole_crd_oracle_rise": oracle_rise, "design_unknown_whole_crd_drop": design_drop, "design_unknown_whole_crd_baseline": design_baseline, "unowned_removal_unknown": unowned_n, "unowned_removal_unknown_rise": unowned_rise, "unowned_removal_unknown_drop": unowned_drop, "unowned_removal_unknown_cap_breach": unowned_cap_breach, "unowned_removal_unknown_baseline": unowned_baseline, "cases": len(cases),
+        "design_unknown_whole_crd_removal": design, "design_unknown_whole_crd_rise": design_rise, "design_unknown_whole_crd_cap_breach": cap_breach, "design_unknown_whole_crd_oracle_rise": oracle_rise, "design_unknown_whole_crd_drop": design_drop, "design_unknown_whole_crd_baseline": design_baseline, "withdrawn_unknown": withdrawn_n, "unowned_removal_unknown": unowned_n, "unowned_removal_unknown_rise": unowned_rise, "unowned_removal_unknown_drop": unowned_drop, "unowned_removal_unknown_cap_breach": unowned_cap_breach, "unowned_removal_unknown_baseline": unowned_baseline, "cases": len(cases),
         "baseline_seeded": seeded, "seeded": seed_state, "skipped": skipped, "adhoc": a.adhoc, "note": a.note,
         "wrongpass_cases": wp[:50], "new_mismatch_cases": new[:50], "error_cases": er[:20]}
 json.dump(summ, open(a.dir + "/summary.json", "w"), indent=1)

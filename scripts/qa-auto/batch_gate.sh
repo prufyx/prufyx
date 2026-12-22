@@ -230,6 +230,8 @@ bad = [k for k in skipped if k not in ("rules(absent)", "kind")]
 line = f"GATE {head[:8]} WRONGPASS={s['wrongpass']} MISMATCH={m} ERR={s['errors']} cases={s['cases']}"
 if "rules(absent)" in info:
     line += " rules=absent"
+if type(s.get("withdrawn_unknown")) is int and s["withdrawn_unknown"] > 0:
+    line += f" WITHDRAWN_UNKNOWN={s['withdrawn_unknown']}"
 if bad:
     line += " SKIPPED=" + ",".join(bad)
 line += f" base={base[:8]} SEEDED={seed_text}"

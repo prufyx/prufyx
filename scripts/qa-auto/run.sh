@@ -55,6 +55,8 @@
 # Exit: 0 green, 2 alarm, 3 inconclusive (errors), 4 green-partial (a suite was skipped), 75 busy/load, 1 setup failure.
 # Ad-hoc runs (QA_PROJECTS, QA_SHA, QA_PRE_BUILD or QA_NO_KIND set) never update last_green/last_checked/last_full/status.json.
 set -uo pipefail
+# the withdrawn-rule authority is decided below by withdrawn_authority.py and nowhere else; an inherited value is never used
+unset QA_WITHDRAWN_AUTH QA_WITHDRAWN_ACCEPTED
 HERE=$(cd "$(dirname "$0")" && pwd)
 : "${QA_REPO_URL:=https://github.com/prufyx/prufyx.git}"
 : "${QA_WORK_ROOT:=${TMPDIR:-/tmp}/qa-auto}"
@@ -286,6 +288,19 @@ if [ "$SEEDED_OK" = 0 ]; then
     fi
   fi
   exit $rc
+fi
+
+# 1b. the withdrawn-rule authority (crd_oracle.rule_withdrawn_pair reads its rule table as a git blob): one commit, decided here only.
+# Gate mode: the base, only when it is main's tip right now. Plain run: the run's own commit, only when it is main's tip by default
+# (no QA_SHA, no QA_PRE_BUILD). Otherwise empty: nothing is excused. The accepted file is hand-kept in the state dir, never written by a run.
+main_tip=$(git ls-remote "$QA_REPO_URL" refs/heads/main | cut -f1)
+wa_args=(--sha "$sha" --base "$base_sha" --main-tip "$main_tip")
+[ -z "${QA_SHA:-}" ] || wa_args+=(--qa-sha-set)
+[ -z "${QA_PRE_BUILD:-}" ] || wa_args+=(--pre-build-set)
+auth=$(python3 -I "$HERE/withdrawn_authority.py" "${wa_args[@]}")
+if [ -n "$auth" ]; then
+  export QA_WITHDRAWN_AUTH=$auth
+  QA_WITHDRAWN_ACCEPTED="$QA_STATE/withdrawn-accepted.json"; export QA_WITHDRAWN_ACCEPTED
 fi
 
 # 2. build prufyx + helper in the devbox
