@@ -671,8 +671,8 @@ in Prufyx yet, a maintainer can bring it in faster with the
 [onboarding request issue](docs/maintainers.md#intake-is-for-project-maintainers).
 
 In plain terms: the rules are exact transitions, mostly for older
-releases. Only a minority of upgrades between two release lines are decided as a
-whole (see the table above).
+releases. Only a minority of upgrades between two release lines are decided, and
+only within the checked families (see the table above).
 Kubernetes API removals exist for upgrades to 1.22, 1.25-1.27, 1.29,
 1.32-1.34 and 1.37, plus the in-tree dockershim removal in 1.24.
 Each served-API removal rule covers every patch release of the previous line
@@ -687,8 +687,8 @@ X.509-SVID, CloudEvents and TiKV.
 
 CNCF projects with rules include Argo CD, Cilium, containerd, Contour (its one rule is withdrawn), CoreDNS,
 Cortex, CRI-O (its one rule is withdrawn), Crossplane, Envoy, etcd, Falco, Flux, Harbor, Helm, Istio,
-Jaeger, Karmada, KEDA, Knative, KubeEdge, KubeVirt, Kyverno, Linkerd, Longhorn,
-MetalLB, OPA, OpenTelemetry, Prometheus, Rook, SPIRE, Strimzi, Tekton, Thanos,
+Jaeger, Karmada, KEDA, Knative, KubeEdge, KubeVirt, Kyverno (its seven rules are
+withdrawn), Linkerd, Longhorn, MetalLB, OPA, OpenTelemetry, Prometheus, Rook, SPIRE, Strimzi, Tekton, Thanos,
 Velero and others.
 
 Every rule in the CNCF and community-project packs is time-limited.
@@ -709,18 +709,18 @@ documents every input contract.
 `prufyx scan` reads your rendered Kubernetes manifests and a target version and
 reports which API versions in them a Kubernetes release on the way to the
 target stops serving. It covers Kubernetes only; other projects are reported as
-not covered, with the `prufyx check cncf` command that does cover them. It does
-not look at a live cluster, stored versions, admission or component
+not covered, with the `prufyx check cncf` command, which covers them where a
+rule exists. It does not look at a live cluster, stored versions, admission or component
 configuration, or node version skew. Custom resources are evaluated only for
 the projects whose reviewed custom-resource version knowledge covers the
 upgrade (see [custom resources](cli/docs/custom-resources.md)); a custom
 resource of any other group is not evaluated.
 
 `scan` answers `PASS FOR THE DECLARED SCOPE` (exit `0`) only when every hop of
-the upgrade is decided by reviewed records: reviews that a release line has no
-other removed APIs, the reviewed Kubernetes upgrade-path policy that plans a
-jump across minor lines hop by hop, and a reviewed list of the API versions
-each target release serves. Anything the knowledge does not cover ends in
+the upgrade is decided by current records (reviewed or mechanical): line records
+that a release line has no other removed APIs, the reviewed Kubernetes
+upgrade-path policy that plans a jump across minor lines hop by hop, and a list
+of the API versions each target release serves. Anything the knowledge does not cover ends in
 `BLOCKED` (exit `10`) or "not every area checked" (exit `11`). See the
 [`scan` guide](cli/docs/scan.md). To run it in a workflow, see the
 [GitHub Action](cli/docs/github-action.md).

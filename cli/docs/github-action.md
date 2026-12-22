@@ -120,8 +120,8 @@ setting to the CLI. Outside the action, `prufyx scan --fail-on blocked|unknown|n
 gives a comparable control in any CI system, and like the action it keeps a
 failing exit code when manifests use an API version the target does not serve
 (`API_VERSION_NOT_SERVED`); see [scan.md](scan.md#answers-and-exit-codes).
-Note that the CLI default is `unknown` (fail on 10 and 11), while the action
-default is `blocked`.
+Note that the CLI default is `unknown` (fail on 10 and 11); the action default,
+`blocked,unknown`, fails on the same two.
 
 An input that is not valid is refused before `prufyx` runs, with a message that
 names the input and not its value.

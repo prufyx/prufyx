@@ -49,7 +49,7 @@ A project with a reviewed changelog row (`changelog.listed_entries`, see
 true`: every final release of the pair's target line has a listed changelog entry in
 the pack, read at the tag's own commit, and the releases the record names are exactly the snapshot's. Such a
 pair keeps status `G`. It is not decided: it is never counted in A or B, never
-in the decided figures, and it is a list, not a verdict, never a pass (no scan reads it yet). A pair a valid line-wide rule bounds stays B. A listed record of a
+in the decided figures, and it is a list, not a verdict, never a pass (`scan` and `plan` show a listed single-minor upgrade as ATTENTION). A pair a valid line-wide rule bounds stays B. A listed record of a
 component that has no reviewed row, or that is also a custom-resource member,
 counts nothing. The changelog row of the README block counts these pairs and
 gives a typed reason for every other pair of a member project.
