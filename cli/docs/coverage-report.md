@@ -373,7 +373,6 @@ for the token and a bot row may not carry it. The files of the current rows:
 | external-dns | `cli/internal/cncfcheck/data/cncf-subprojects.json` |
 | kube-state-metrics | `cli/internal/tools/kindval/scenarios/kube-state-metrics/2.19-to-2.20.json` |
 | metrics-server | `cli/internal/tools/kindval/scenarios/metrics-server/0.8-to-0.9.json` |
-| calico | `cli/contrib/rules/calico-upgrade-notes-predicates-3-30-0-to-3-33-0.json` |
 
 Rows of the `project-registry` token are held to one more rule, applied to every
 signer, the owner included, because the rows are made by an export command and

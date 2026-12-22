@@ -2,12 +2,6 @@
   "schema": "prufyx.io/repository-authority/v1",
   "rows": [
     {
-      "slug": "calico",
-      "repositoryURL": "https://github.com/projectcalico/calico",
-      "source": "tree-file",
-      "sourceDigest": "sha256:3121bbcdd46d6b1f9264d9578ca7ed7d47396d670d1fc9abda32c3a17a3a2035"
-    },
-    {
       "slug": "cluster-api",
       "repositoryURL": "https://github.com/kubernetes-sigs/cluster-api",
       "source": "tree-file",
