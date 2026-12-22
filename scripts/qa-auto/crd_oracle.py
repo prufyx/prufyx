@@ -572,8 +572,8 @@ def release_scheme_allowed(proj, scheme):
 
 def release_tag(prefs, tag, final=True):
     """(prefix, version) of a final release tag under any listed prefix, else None. The version is the tag without THAT
-    tag's own prefix. (The extractor prefers the earlier-listed spelling when a version exists under both; the oracle
-    does not choose: prepare() refuses such a version.) final=False also accepts a version with a suffix (proof tags)."""
+    tag's own prefix. (When a version exists under both, prepare() keeps the earlier-listed spelling, as the extractor
+    does, if both name one commit, and refuses it otherwise.) final=False also accepts a version with a suffix."""
     shape = r"\d+\.\d+\.\d+" if final else r"\d.*"
     hits = [(p, tag[len(p):]) for p in prefs if tag.startswith(p) and re.fullmatch(shape, tag[len(p):], re.S)]
     if len(hits) > 1:
@@ -794,11 +794,14 @@ def prepare(proj, cov, plan):
     for t in tags:
         hit = release_tag(prefs, t)
         if hit:
-            lines.setdefault(vkey(t)[:2], []).append(t)
-            by_version.setdefault(hit[1], []).append(t)
+            by_version.setdefault(hit[1], []).append((prefs.index(hit[0]), t))
     for version, spellings in sorted(by_version.items()):
-        if len(spellings) > 1:  # fail closed: never choose one spelling
-            raise ValueError(f"release {version} exists under more than one tag prefix: {', '.join(sorted(spellings))}")
+        names = [t for _, t in sorted(spellings)]
+        # fail closed: never choose between two commits
+        if len(names) > 1 and len({tag_commit(gd, t) for t in names}) > 1:
+            raise ValueError(f"release {version} exists under more than one tag prefix: {', '.join(sorted(names))}")
+        # one release: keep the spelling of the earlier-listed prefix, as the extractor does
+        lines.setdefault(vkey(names[0])[:2], []).append(names[0])
     for l in lines:
         lines[l].sort(key=vkey)
     cache = {}
