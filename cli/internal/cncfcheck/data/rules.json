@@ -25278,6 +25278,458 @@
       }
     },
     {
+      "component": "pkg:github/cloudnative-pg/cloudnative-pg",
+      "line": "1.26",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.25.0",
+            "commit": "bad5a251642655399eca392abf5d981668fbd8cc"
+          },
+          {
+            "version": "1.25.1",
+            "commit": "c56e00d462c3899ab305540953ec541dfe0f762a"
+          },
+          {
+            "version": "1.25.2",
+            "commit": "2aa4bd487e4bb39bc25ddcacb47e2ae190ff537d"
+          },
+          {
+            "version": "1.25.3",
+            "commit": "fee323ee1d2ece230bc67af0be3d6581d85c91d2"
+          },
+          {
+            "version": "1.25.4",
+            "commit": "f7b4ab966a3fdc265d6b1e0fade1f547968631c1"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.26.0",
+            "commit": "1535f3c1742525b93f4f8bbb7dd37e42e122f41f"
+          },
+          {
+            "version": "1.26.1",
+            "commit": "252497fc9092a8b48bac20356026899627d31c8f"
+          },
+          {
+            "version": "1.26.2",
+            "commit": "e88c344cc52924e8de646414a9026764441db812"
+          },
+          {
+            "version": "1.26.3",
+            "commit": "430706b9d969df6bdae5fec4cba9173de01fba65"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.cloudnativepg",
+          "version": "2.21.0",
+          "codeDigest": "sha256:57fa63a6118583ebf8e2a2be42e2dfddeb96d90a3c4dbbae86aeaf68a255dce9"
+        },
+        "derivedAt": "2026-12-22T09:45:26Z",
+        "reviewedAt": "2026-12-22T09:45:26Z",
+        "validUntil": "2027-03-22T09:45:26Z",
+        "sources": [
+          {
+            "id": "crds-1-25-0",
+            "url": "https://github.com/cloudnative-pg/cloudnative-pg/blob/bad5a251642655399eca392abf5d981668fbd8cc/config/crd/bases/postgresql.cnpg.io_backups.yaml",
+            "revision": "bad5a251642655399eca392abf5d981668fbd8cc",
+            "contentDigest": "sha256:f1a2e8ca80d4f871618d40600045562e32174fd7e6e7ec710910febc61c91d15",
+            "startLine": 1,
+            "endLine": 441
+          },
+          {
+            "id": "crds-1-26-0",
+            "url": "https://github.com/cloudnative-pg/cloudnative-pg/blob/1535f3c1742525b93f4f8bbb7dd37e42e122f41f/config/crd/bases/postgresql.cnpg.io_backups.yaml",
+            "revision": "1535f3c1742525b93f4f8bbb7dd37e42e122f41f",
+            "contentDigest": "sha256:ddcfa59fe91f2ace8db2799d7534fb910ab4fd4c823cd577fa8abeccd4a01ae0",
+            "startLine": 1,
+            "endLine": 442
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/cloudnative-pg/cloudnative-pg",
+      "line": "1.27",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.26.0",
+            "commit": "1535f3c1742525b93f4f8bbb7dd37e42e122f41f"
+          },
+          {
+            "version": "1.26.1",
+            "commit": "252497fc9092a8b48bac20356026899627d31c8f"
+          },
+          {
+            "version": "1.26.2",
+            "commit": "e88c344cc52924e8de646414a9026764441db812"
+          },
+          {
+            "version": "1.26.3",
+            "commit": "430706b9d969df6bdae5fec4cba9173de01fba65"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.27.0",
+            "commit": "8b442dcc3d2390e891ec4a53fe576fe9936dfa08"
+          },
+          {
+            "version": "1.27.1",
+            "commit": "9daa681325034a6b6548e347bbc4c0b54ea668db"
+          },
+          {
+            "version": "1.27.2",
+            "commit": "8f4702a296d7a6f1d0743f8f40f736fa5d5e6ba3"
+          },
+          {
+            "version": "1.27.3",
+            "commit": "fa83b1e18beec8f1c98436411527b6486d13bba4"
+          },
+          {
+            "version": "1.27.4",
+            "commit": "d36a9a5d50933771bc193d15d3009ce03ccace1c"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.cloudnativepg",
+          "version": "2.21.0",
+          "codeDigest": "sha256:57fa63a6118583ebf8e2a2be42e2dfddeb96d90a3c4dbbae86aeaf68a255dce9"
+        },
+        "derivedAt": "2026-12-22T09:45:26Z",
+        "reviewedAt": "2026-12-22T09:45:26Z",
+        "validUntil": "2027-03-22T09:45:26Z",
+        "sources": [
+          {
+            "id": "crds-1-26-0",
+            "url": "https://github.com/cloudnative-pg/cloudnative-pg/blob/1535f3c1742525b93f4f8bbb7dd37e42e122f41f/config/crd/bases/postgresql.cnpg.io_backups.yaml",
+            "revision": "1535f3c1742525b93f4f8bbb7dd37e42e122f41f",
+            "contentDigest": "sha256:ddcfa59fe91f2ace8db2799d7534fb910ab4fd4c823cd577fa8abeccd4a01ae0",
+            "startLine": 1,
+            "endLine": 442
+          },
+          {
+            "id": "crds-1-27-0",
+            "url": "https://github.com/cloudnative-pg/cloudnative-pg/blob/8b442dcc3d2390e891ec4a53fe576fe9936dfa08/config/crd/bases/postgresql.cnpg.io_backups.yaml",
+            "revision": "8b442dcc3d2390e891ec4a53fe576fe9936dfa08",
+            "contentDigest": "sha256:141f0dc028e5474071eb596b34f325efd6406879eb6d22d25d7e5ab68a98b7bd",
+            "startLine": 1,
+            "endLine": 445
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/cloudnative-pg/cloudnative-pg",
+      "line": "1.28",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.27.0",
+            "commit": "8b442dcc3d2390e891ec4a53fe576fe9936dfa08"
+          },
+          {
+            "version": "1.27.1",
+            "commit": "9daa681325034a6b6548e347bbc4c0b54ea668db"
+          },
+          {
+            "version": "1.27.2",
+            "commit": "8f4702a296d7a6f1d0743f8f40f736fa5d5e6ba3"
+          },
+          {
+            "version": "1.27.3",
+            "commit": "fa83b1e18beec8f1c98436411527b6486d13bba4"
+          },
+          {
+            "version": "1.27.4",
+            "commit": "d36a9a5d50933771bc193d15d3009ce03ccace1c"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.28.0",
+            "commit": "a9696201f760013182c6cdba7c4ed3c236a6423b"
+          },
+          {
+            "version": "1.28.1",
+            "commit": "1ecc48340a5fcc7243773bb8d84e59e24d6909a3"
+          },
+          {
+            "version": "1.28.2",
+            "commit": "8b59f39593c936d1936129fa2275cdfb1f42ab71"
+          },
+          {
+            "version": "1.28.3",
+            "commit": "d0ce8ac4a6e58154520e8614025bfb1f2aa216f1"
+          },
+          {
+            "version": "1.28.4",
+            "commit": "f74344b4d3a6d9fbe06748ba1747901f6077db2a"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.cloudnativepg",
+          "version": "2.21.0",
+          "codeDigest": "sha256:57fa63a6118583ebf8e2a2be42e2dfddeb96d90a3c4dbbae86aeaf68a255dce9"
+        },
+        "derivedAt": "2026-12-22T09:45:26Z",
+        "reviewedAt": "2026-12-22T09:45:26Z",
+        "validUntil": "2027-03-22T09:45:26Z",
+        "sources": [
+          {
+            "id": "crds-1-27-0",
+            "url": "https://github.com/cloudnative-pg/cloudnative-pg/blob/8b442dcc3d2390e891ec4a53fe576fe9936dfa08/config/crd/bases/postgresql.cnpg.io_backups.yaml",
+            "revision": "8b442dcc3d2390e891ec4a53fe576fe9936dfa08",
+            "contentDigest": "sha256:141f0dc028e5474071eb596b34f325efd6406879eb6d22d25d7e5ab68a98b7bd",
+            "startLine": 1,
+            "endLine": 445
+          },
+          {
+            "id": "crds-1-28-0",
+            "url": "https://github.com/cloudnative-pg/cloudnative-pg/blob/a9696201f760013182c6cdba7c4ed3c236a6423b/config/crd/bases/postgresql.cnpg.io_backups.yaml",
+            "revision": "a9696201f760013182c6cdba7c4ed3c236a6423b",
+            "contentDigest": "sha256:4a448983dc7a2ae0976c876c21c62a039e5d9e526ab5d3ea8ec8c3c4a40674eb",
+            "startLine": 1,
+            "endLine": 450
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/cloudnative-pg/cloudnative-pg",
+      "line": "1.29",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.28.0",
+            "commit": "a9696201f760013182c6cdba7c4ed3c236a6423b"
+          },
+          {
+            "version": "1.28.1",
+            "commit": "1ecc48340a5fcc7243773bb8d84e59e24d6909a3"
+          },
+          {
+            "version": "1.28.2",
+            "commit": "8b59f39593c936d1936129fa2275cdfb1f42ab71"
+          },
+          {
+            "version": "1.28.3",
+            "commit": "d0ce8ac4a6e58154520e8614025bfb1f2aa216f1"
+          },
+          {
+            "version": "1.28.4",
+            "commit": "f74344b4d3a6d9fbe06748ba1747901f6077db2a"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.29.0",
+            "commit": "23eae00cd7aad82978397798dd27b600eb25ae3d"
+          },
+          {
+            "version": "1.29.1",
+            "commit": "a4060c152630c9e8958e17d3d23f26b4eb30b69f"
+          },
+          {
+            "version": "1.29.2",
+            "commit": "94ee3117858765c77d0dbfde381a037944a48a64"
+          },
+          {
+            "version": "1.29.3",
+            "commit": "6887f9aeb7ec159ed4a7e5fce28441aafd26317c"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.cloudnativepg",
+          "version": "2.21.0",
+          "codeDigest": "sha256:57fa63a6118583ebf8e2a2be42e2dfddeb96d90a3c4dbbae86aeaf68a255dce9"
+        },
+        "derivedAt": "2026-12-22T09:45:26Z",
+        "reviewedAt": "2026-12-22T09:45:26Z",
+        "validUntil": "2027-03-22T09:45:26Z",
+        "sources": [
+          {
+            "id": "crds-1-28-0",
+            "url": "https://github.com/cloudnative-pg/cloudnative-pg/blob/a9696201f760013182c6cdba7c4ed3c236a6423b/config/crd/bases/postgresql.cnpg.io_backups.yaml",
+            "revision": "a9696201f760013182c6cdba7c4ed3c236a6423b",
+            "contentDigest": "sha256:4a448983dc7a2ae0976c876c21c62a039e5d9e526ab5d3ea8ec8c3c4a40674eb",
+            "startLine": 1,
+            "endLine": 450
+          },
+          {
+            "id": "crds-1-29-0",
+            "url": "https://github.com/cloudnative-pg/cloudnative-pg/blob/23eae00cd7aad82978397798dd27b600eb25ae3d/config/crd/bases/postgresql.cnpg.io_backups.yaml",
+            "revision": "23eae00cd7aad82978397798dd27b600eb25ae3d",
+            "contentDigest": "sha256:bc2a9e30e2489978257e48f4f304eba26022cd9fa06d1418cc9da94acd62b373",
+            "startLine": 1,
+            "endLine": 472
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/cloudnative-pg/cloudnative-pg",
+      "line": "1.30",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.29.0",
+            "commit": "23eae00cd7aad82978397798dd27b600eb25ae3d"
+          },
+          {
+            "version": "1.29.1",
+            "commit": "a4060c152630c9e8958e17d3d23f26b4eb30b69f"
+          },
+          {
+            "version": "1.29.2",
+            "commit": "94ee3117858765c77d0dbfde381a037944a48a64"
+          },
+          {
+            "version": "1.29.3",
+            "commit": "6887f9aeb7ec159ed4a7e5fce28441aafd26317c"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.30.0",
+            "commit": "4b5e244a7d031f67e025c83c1555e7726ecbbfa1"
+          },
+          {
+            "version": "1.30.1",
+            "commit": "2a35abb4628f209d149825ef3c38011e0701ff2f"
+          },
+          {
+            "version": "1.30.2",
+            "commit": "30cca36d32328a78dc96c51db966ce629d5b72db"
+          },
+          {
+            "version": "1.30.3",
+            "commit": "791a94109131d2ee44a13fb25a23a2ad9707545c"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.cloudnativepg",
+          "version": "2.21.0",
+          "codeDigest": "sha256:57fa63a6118583ebf8e2a2be42e2dfddeb96d90a3c4dbbae86aeaf68a255dce9"
+        },
+        "derivedAt": "2026-12-22T09:45:26Z",
+        "reviewedAt": "2026-12-22T09:45:26Z",
+        "validUntil": "2027-03-22T09:45:26Z",
+        "sources": [
+          {
+            "id": "crds-1-29-0",
+            "url": "https://github.com/cloudnative-pg/cloudnative-pg/blob/23eae00cd7aad82978397798dd27b600eb25ae3d/config/crd/bases/postgresql.cnpg.io_backups.yaml",
+            "revision": "23eae00cd7aad82978397798dd27b600eb25ae3d",
+            "contentDigest": "sha256:bc2a9e30e2489978257e48f4f304eba26022cd9fa06d1418cc9da94acd62b373",
+            "startLine": 1,
+            "endLine": 472
+          },
+          {
+            "id": "crds-1-30-0",
+            "url": "https://github.com/cloudnative-pg/cloudnative-pg/blob/4b5e244a7d031f67e025c83c1555e7726ecbbfa1/config/crd/bases/postgresql.cnpg.io_backups.yaml",
+            "revision": "4b5e244a7d031f67e025c83c1555e7726ecbbfa1",
+            "contentDigest": "sha256:694bafce2eda4603629657c2141a89189c15250c74215002a6987538d3d78ff5",
+            "startLine": 1,
+            "endLine": 472
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/cloudnative-pg/cloudnative-pg",
+      "line": "1.31",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.30.0",
+            "commit": "4b5e244a7d031f67e025c83c1555e7726ecbbfa1"
+          },
+          {
+            "version": "1.30.1",
+            "commit": "2a35abb4628f209d149825ef3c38011e0701ff2f"
+          },
+          {
+            "version": "1.30.2",
+            "commit": "30cca36d32328a78dc96c51db966ce629d5b72db"
+          },
+          {
+            "version": "1.30.3",
+            "commit": "791a94109131d2ee44a13fb25a23a2ad9707545c"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.31.0",
+            "commit": "54fbfc4b2140883a972342df6242966cdf62049e"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.cloudnativepg",
+          "version": "2.21.0",
+          "codeDigest": "sha256:57fa63a6118583ebf8e2a2be42e2dfddeb96d90a3c4dbbae86aeaf68a255dce9"
+        },
+        "derivedAt": "2026-12-22T09:45:26Z",
+        "reviewedAt": "2026-12-22T09:45:26Z",
+        "validUntil": "2027-03-22T09:45:26Z",
+        "sources": [
+          {
+            "id": "crds-1-30-0",
+            "url": "https://github.com/cloudnative-pg/cloudnative-pg/blob/4b5e244a7d031f67e025c83c1555e7726ecbbfa1/config/crd/bases/postgresql.cnpg.io_backups.yaml",
+            "revision": "4b5e244a7d031f67e025c83c1555e7726ecbbfa1",
+            "contentDigest": "sha256:694bafce2eda4603629657c2141a89189c15250c74215002a6987538d3d78ff5",
+            "startLine": 1,
+            "endLine": 472
+          },
+          {
+            "id": "crds-1-31-0",
+            "url": "https://github.com/cloudnative-pg/cloudnative-pg/blob/54fbfc4b2140883a972342df6242966cdf62049e/config/crd/bases/postgresql.cnpg.io_backups.yaml",
+            "revision": "54fbfc4b2140883a972342df6242966cdf62049e",
+            "contentDigest": "sha256:4355832ece2354e91d81d2df22dc10a8df5cd06b688038226a16fe7862820f9a",
+            "startLine": 1,
+            "endLine": 490
+          }
+        ]
+      }
+    },
+    {
       "component": "pkg:github/coredns/coredns",
       "line": "1.5",
       "factFamily": "changelog.listed_entries",
@@ -30268,6 +30720,462 @@
       }
     },
     {
+      "component": "pkg:github/istio/istio",
+      "line": "1.27",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.26.0",
+            "commit": "c2e9871f340c0e0b114bcd1b73208284f1d17c9e"
+          },
+          {
+            "version": "1.26.1",
+            "commit": "2ce3ad897b984a045d9d5f80a8c1bb8eefdf88f5"
+          },
+          {
+            "version": "1.26.2",
+            "commit": "455f269485eacc3c4a6cdb4993db5438589d3e2d"
+          },
+          {
+            "version": "1.26.3",
+            "commit": "d45b04f5c1dcd50cfcb2df3785c26a4a2838c20c"
+          },
+          {
+            "version": "1.26.4",
+            "commit": "a4817234aa4f36c25fd86a7358d6005a7467e43b"
+          },
+          {
+            "version": "1.26.5",
+            "commit": "e1f97ec6453c8541e810a185455b5bdd5f592449"
+          },
+          {
+            "version": "1.26.6",
+            "commit": "383fb0e3f774dbdce184c0444b949499a2af7925"
+          },
+          {
+            "version": "1.26.7",
+            "commit": "4f578be02c1495c71e79860b2884fc726b2d01ec"
+          },
+          {
+            "version": "1.26.8",
+            "commit": "4ea27a1efd955d5ed1db8b817d3c8dd70a7ae52a"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.27.0",
+            "commit": "7359d8be2504f2b191f7d94156af08e6590d2d1c"
+          },
+          {
+            "version": "1.27.1",
+            "commit": "4ac359928d0699a368218a600e8f68b4eccbd148"
+          },
+          {
+            "version": "1.27.2",
+            "commit": "9e5b7fbff90e5859b8182363c481415a0d061ad5"
+          },
+          {
+            "version": "1.27.3",
+            "commit": "df538c2279a633544e6c0961a03ab772729933be"
+          },
+          {
+            "version": "1.27.4",
+            "commit": "ffe4497cbd36250c914c7ab3f01e37e447f1726e"
+          },
+          {
+            "version": "1.27.5",
+            "commit": "4e291059a25d05161759d4d848308dd25251b3fe"
+          },
+          {
+            "version": "1.27.6",
+            "commit": "24bc7826a01a398e20642342aada30d26a8c2112"
+          },
+          {
+            "version": "1.27.7",
+            "commit": "044f05ec0a1c9ba4bf80a26d801a39f70b58af81"
+          },
+          {
+            "version": "1.27.8",
+            "commit": "4aee98e195c1af3f5e9385c637050db22d8c41d8"
+          },
+          {
+            "version": "1.27.9",
+            "commit": "b9159ca3e5d56b05f69f3a58d687b8767d5639dd"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.istio",
+          "version": "2.21.0",
+          "codeDigest": "sha256:298d11439c48231e95e150b2ccc426b69fe968facfe520bee05abd50d2399ddd"
+        },
+        "derivedAt": "2026-12-22T10:00:51Z",
+        "reviewedAt": "2026-12-22T10:00:51Z",
+        "validUntil": "2027-03-22T10:00:51Z",
+        "sources": [
+          {
+            "id": "crds-1-26-0",
+            "url": "https://github.com/istio/istio/blob/c2e9871f340c0e0b114bcd1b73208284f1d17c9e/manifests/charts/base/files/crd-all.gen.yaml",
+            "revision": "c2e9871f340c0e0b114bcd1b73208284f1d17c9e",
+            "contentDigest": "sha256:1e3625aa78418b4e150b0e0fb92ad33a2893b0e02eefa8784a12af08c69ba065",
+            "startLine": 1,
+            "endLine": 17425
+          },
+          {
+            "id": "crds-1-27-0",
+            "url": "https://github.com/istio/istio/blob/7359d8be2504f2b191f7d94156af08e6590d2d1c/manifests/charts/base/files/crd-all.gen.yaml",
+            "revision": "7359d8be2504f2b191f7d94156af08e6590d2d1c",
+            "contentDigest": "sha256:88ad815127f8d400fab07404630bc2cb2b2a8934e3396eea5972295bd36c354b",
+            "startLine": 1,
+            "endLine": 17536
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/istio/istio",
+      "line": "1.28",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.27.0",
+            "commit": "7359d8be2504f2b191f7d94156af08e6590d2d1c"
+          },
+          {
+            "version": "1.27.1",
+            "commit": "4ac359928d0699a368218a600e8f68b4eccbd148"
+          },
+          {
+            "version": "1.27.2",
+            "commit": "9e5b7fbff90e5859b8182363c481415a0d061ad5"
+          },
+          {
+            "version": "1.27.3",
+            "commit": "df538c2279a633544e6c0961a03ab772729933be"
+          },
+          {
+            "version": "1.27.4",
+            "commit": "ffe4497cbd36250c914c7ab3f01e37e447f1726e"
+          },
+          {
+            "version": "1.27.5",
+            "commit": "4e291059a25d05161759d4d848308dd25251b3fe"
+          },
+          {
+            "version": "1.27.6",
+            "commit": "24bc7826a01a398e20642342aada30d26a8c2112"
+          },
+          {
+            "version": "1.27.7",
+            "commit": "044f05ec0a1c9ba4bf80a26d801a39f70b58af81"
+          },
+          {
+            "version": "1.27.8",
+            "commit": "4aee98e195c1af3f5e9385c637050db22d8c41d8"
+          },
+          {
+            "version": "1.27.9",
+            "commit": "b9159ca3e5d56b05f69f3a58d687b8767d5639dd"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.28.0",
+            "commit": "b8d1df54465060428c2a2a38286e360beb85fb31"
+          },
+          {
+            "version": "1.28.1",
+            "commit": "6268e25f089a4b0f726082053cf630490c235cdc"
+          },
+          {
+            "version": "1.28.2",
+            "commit": "ab413ac6c1f40b2f7c69d97e0db4e712e4ef1ecc"
+          },
+          {
+            "version": "1.28.3",
+            "commit": "4c1f845d839e9086ee85ad9337f2647492322eb4"
+          },
+          {
+            "version": "1.28.4",
+            "commit": "0cc9a3e0b248766541f79f0256668e84b02d4bc8"
+          },
+          {
+            "version": "1.28.5",
+            "commit": "7da6662175184479cb9281f3d814d6994bf1009f"
+          },
+          {
+            "version": "1.28.6",
+            "commit": "db606cedf03cac76d91a05a4a5628fa47bd537f3"
+          },
+          {
+            "version": "1.28.7",
+            "commit": "643dcbd03cf4227a4062c2264be8f6b835e00288"
+          },
+          {
+            "version": "1.28.8",
+            "commit": "07e4afa45ead54de23687a30c0730f50a5261065"
+          },
+          {
+            "version": "1.28.9",
+            "commit": "4c6838d7f5b97e2e3bc80c7492e99e6707e61ca4"
+          },
+          {
+            "version": "1.28.10",
+            "commit": "ff49c1889ebad8d444b8f82425a2fd326c039e54"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.istio",
+          "version": "2.21.0",
+          "codeDigest": "sha256:298d11439c48231e95e150b2ccc426b69fe968facfe520bee05abd50d2399ddd"
+        },
+        "derivedAt": "2026-12-22T10:00:51Z",
+        "reviewedAt": "2026-12-22T10:00:51Z",
+        "validUntil": "2027-03-22T10:00:51Z",
+        "sources": [
+          {
+            "id": "crds-1-27-0",
+            "url": "https://github.com/istio/istio/blob/7359d8be2504f2b191f7d94156af08e6590d2d1c/manifests/charts/base/files/crd-all.gen.yaml",
+            "revision": "7359d8be2504f2b191f7d94156af08e6590d2d1c",
+            "contentDigest": "sha256:88ad815127f8d400fab07404630bc2cb2b2a8934e3396eea5972295bd36c354b",
+            "startLine": 1,
+            "endLine": 17536
+          },
+          {
+            "id": "crds-1-28-0",
+            "url": "https://github.com/istio/istio/blob/b8d1df54465060428c2a2a38286e360beb85fb31/manifests/charts/base/files/crd-all.gen.yaml",
+            "revision": "b8d1df54465060428c2a2a38286e360beb85fb31",
+            "contentDigest": "sha256:9b6971fdad8a2d9148d88e051407376f4a806f13d195493290ad960d329d4244",
+            "startLine": 1,
+            "endLine": 17765
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/istio/istio",
+      "line": "1.29",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.28.0",
+            "commit": "b8d1df54465060428c2a2a38286e360beb85fb31"
+          },
+          {
+            "version": "1.28.1",
+            "commit": "6268e25f089a4b0f726082053cf630490c235cdc"
+          },
+          {
+            "version": "1.28.2",
+            "commit": "ab413ac6c1f40b2f7c69d97e0db4e712e4ef1ecc"
+          },
+          {
+            "version": "1.28.3",
+            "commit": "4c1f845d839e9086ee85ad9337f2647492322eb4"
+          },
+          {
+            "version": "1.28.4",
+            "commit": "0cc9a3e0b248766541f79f0256668e84b02d4bc8"
+          },
+          {
+            "version": "1.28.5",
+            "commit": "7da6662175184479cb9281f3d814d6994bf1009f"
+          },
+          {
+            "version": "1.28.6",
+            "commit": "db606cedf03cac76d91a05a4a5628fa47bd537f3"
+          },
+          {
+            "version": "1.28.7",
+            "commit": "643dcbd03cf4227a4062c2264be8f6b835e00288"
+          },
+          {
+            "version": "1.28.8",
+            "commit": "07e4afa45ead54de23687a30c0730f50a5261065"
+          },
+          {
+            "version": "1.28.9",
+            "commit": "4c6838d7f5b97e2e3bc80c7492e99e6707e61ca4"
+          },
+          {
+            "version": "1.28.10",
+            "commit": "ff49c1889ebad8d444b8f82425a2fd326c039e54"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.29.0",
+            "commit": "2300e2458ab713c2c514a58da1ea8b03343ada7e"
+          },
+          {
+            "version": "1.29.1",
+            "commit": "6991a379e1fcfbe21e64da2eda5d56624a5547b4"
+          },
+          {
+            "version": "1.29.2",
+            "commit": "0c774325b938c4dbda4ea4ad4fb6156e80a12de8"
+          },
+          {
+            "version": "1.29.3",
+            "commit": "4a7da1efa3f7e80fd69587831a3df7ccc2bd7622"
+          },
+          {
+            "version": "1.29.4",
+            "commit": "e339c3903bcf276ba1dd83ea98ceebf049e3b385"
+          },
+          {
+            "version": "1.29.5",
+            "commit": "fe1d6ad986110a26ad4e8b4044589f2b112daac1"
+          },
+          {
+            "version": "1.29.6",
+            "commit": "7019d6d3608e4995e9a36d2977cfec3a341431cd"
+          },
+          {
+            "version": "1.29.7",
+            "commit": "f7dacc321aeb4a13962fba25d0cbab9cd2c02322"
+          },
+          {
+            "version": "1.29.8",
+            "commit": "a4698730500919a2c449b04a6743d5359f5fd775"
+          },
+          {
+            "version": "1.29.9",
+            "commit": "46c9beb3406813d1ef52fae1f6af266d3508acca"
+          },
+          {
+            "version": "1.29.10",
+            "commit": "cca610c61900bd48b5a7b3ee3d8af19ff265c495"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.istio",
+          "version": "2.21.0",
+          "codeDigest": "sha256:298d11439c48231e95e150b2ccc426b69fe968facfe520bee05abd50d2399ddd"
+        },
+        "derivedAt": "2026-12-22T10:00:51Z",
+        "reviewedAt": "2026-12-22T10:00:51Z",
+        "validUntil": "2027-03-22T10:00:51Z",
+        "sources": [
+          {
+            "id": "crds-1-28-0",
+            "url": "https://github.com/istio/istio/blob/b8d1df54465060428c2a2a38286e360beb85fb31/manifests/charts/base/files/crd-all.gen.yaml",
+            "revision": "b8d1df54465060428c2a2a38286e360beb85fb31",
+            "contentDigest": "sha256:9b6971fdad8a2d9148d88e051407376f4a806f13d195493290ad960d329d4244",
+            "startLine": 1,
+            "endLine": 17765
+          },
+          {
+            "id": "crds-1-29-0",
+            "url": "https://github.com/istio/istio/blob/2300e2458ab713c2c514a58da1ea8b03343ada7e/manifests/charts/base/files/crd-all.gen.yaml",
+            "revision": "2300e2458ab713c2c514a58da1ea8b03343ada7e",
+            "contentDigest": "sha256:126c195eaa38471f70e482f25a4e033fafeff01ff524a86e0a8de22dfb46db2f",
+            "startLine": 1,
+            "endLine": 17843
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/istio/istio",
+      "line": "1.32",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.31.0",
+            "commit": "eed52ebb66ade45214088877b0f82855d954060d"
+          },
+          {
+            "version": "1.31.1",
+            "commit": "190ae921b848ec010b8be4457533837ed8fce258"
+          },
+          {
+            "version": "1.31.2",
+            "commit": "e2f3a7949a358af7dd901a6f9ccd6ecdd7270271"
+          },
+          {
+            "version": "1.31.3",
+            "commit": "edd80bca5f71bd564711ef43ccd085acb545a6b4"
+          },
+          {
+            "version": "1.31.4",
+            "commit": "a079f649cbcb984cd8d9330699e165b89ff1f6a1"
+          },
+          {
+            "version": "1.31.5",
+            "commit": "410a6f8663ca5b037432b1bde1046247c7cb1b2b"
+          },
+          {
+            "version": "1.31.6",
+            "commit": "fa76aa31616dcb42dffe0f461095d33d32422ec3"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.32.0",
+            "commit": "19cc19624069db78ce5c6940b7be94c540eecfb0"
+          },
+          {
+            "version": "1.32.1",
+            "commit": "bb2b5b93fe0eb525c307b4f62fa98a01bc4dfd39"
+          },
+          {
+            "version": "1.32.2",
+            "commit": "6aa211025f72fd9e96f37d3b0b3a8502dedafacc"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.istio",
+          "version": "2.21.0",
+          "codeDigest": "sha256:298d11439c48231e95e150b2ccc426b69fe968facfe520bee05abd50d2399ddd"
+        },
+        "derivedAt": "2026-12-22T10:00:51Z",
+        "reviewedAt": "2026-12-22T10:00:51Z",
+        "validUntil": "2027-03-22T10:00:51Z",
+        "sources": [
+          {
+            "id": "crds-1-31-0",
+            "url": "https://github.com/istio/istio/blob/eed52ebb66ade45214088877b0f82855d954060d/manifests/charts/base/files/crd-all.gen.yaml",
+            "revision": "eed52ebb66ade45214088877b0f82855d954060d",
+            "contentDigest": "sha256:c0ad59e008658765412badb836e73a523a355e3d792a32ad3c0711a728be5aff",
+            "startLine": 1,
+            "endLine": 19263
+          },
+          {
+            "id": "crds-1-32-0",
+            "url": "https://github.com/istio/istio/blob/19cc19624069db78ce5c6940b7be94c540eecfb0/manifests/charts/base/files/crd-all.gen.yaml",
+            "revision": "19cc19624069db78ce5c6940b7be94c540eecfb0",
+            "contentDigest": "sha256:c65d3908ee5eefea7cb5f3baad2622455fd7b483e920ee428500b44da73f2601",
+            "startLine": 1,
+            "endLine": 19951
+          }
+        ]
+      }
+    },
+    {
       "component": "pkg:github/k8up-io/k8up",
       "line": "2.12",
       "factFamily": "crd.custom_resource_versions",
@@ -31941,6 +32849,276 @@
             "contentDigest": "sha256:7bb436ae48a9286ad1589aa5bdf2de63d455377c5e4ec262944c15bc62f29831",
             "startLine": 1,
             "endLine": 210
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/kuberhealthy/kuberhealthy",
+      "line": "2.7",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "2.6.0",
+            "commit": "7ac3262efad238fdc4f77b0f96cb7cb58b6b0b22"
+          }
+        ],
+        "to": [
+          {
+            "version": "2.7.0",
+            "commit": "45e156ade56d4e2c1911e48d6dae5c0ccaa86a71"
+          },
+          {
+            "version": "2.7.1",
+            "commit": "4b499809a9f1b42980134680c36cd7dc8c921c72"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.kuberhealthy",
+          "version": "2.21.0",
+          "codeDigest": "sha256:f28abb5ca9c2067314e603d78bbeed4e7a297ec293284993a09d079143f0757f"
+        },
+        "derivedAt": "2026-12-22T09:57:26Z",
+        "reviewedAt": "2026-12-22T09:57:26Z",
+        "validUntil": "2027-03-22T09:57:26Z",
+        "sources": [
+          {
+            "id": "crds-2-6-0",
+            "url": "https://github.com/kuberhealthy/kuberhealthy/blob/7ac3262efad238fdc4f77b0f96cb7cb58b6b0b22/deploy/helm/kuberhealthy/crds/comcast.github.io_khchecks.yaml",
+            "revision": "7ac3262efad238fdc4f77b0f96cb7cb58b6b0b22",
+            "contentDigest": "sha256:2b19ff9fab9433700658d3a69403b4f393015ae679202c3d939fad3d0cb5ce20",
+            "startLine": 1,
+            "endLine": 6073
+          },
+          {
+            "id": "crds-2-7-0",
+            "url": "https://github.com/kuberhealthy/kuberhealthy/blob/45e156ade56d4e2c1911e48d6dae5c0ccaa86a71/deploy/helm/kuberhealthy/crds/comcast.github.io_khchecks.yaml",
+            "revision": "45e156ade56d4e2c1911e48d6dae5c0ccaa86a71",
+            "contentDigest": "sha256:8462ba3eda3e8ab5bc7490785c8ef77305d0642f323a400aaf6cbb8e78d7c1db",
+            "startLine": 1,
+            "endLine": 6462
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/kuberhealthy/kuberhealthy",
+      "line": "3.1",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "3.0.0",
+            "commit": "42640eda49d092aacc7e412bc1b08578e540703b"
+          },
+          {
+            "version": "3.0.1",
+            "commit": "0410edbb26c5faa211afeb5f7a2e607b0cd4d16e"
+          },
+          {
+            "version": "3.0.2",
+            "commit": "0410edbb26c5faa211afeb5f7a2e607b0cd4d16e"
+          },
+          {
+            "version": "3.0.3",
+            "commit": "0aa710b1065a4ec9c0e2e7a96a1b1230a6d4c589"
+          },
+          {
+            "version": "3.0.4",
+            "commit": "05c30d70bb453fd0078f7192c9c436af98973005"
+          },
+          {
+            "version": "3.0.5",
+            "commit": "12c6d592b7fa8d05ef95a5da6f4bf36da92b97b4"
+          },
+          {
+            "version": "3.0.6",
+            "commit": "c1b8ac0a7b9abcc66bf9f465f63549827747293e"
+          },
+          {
+            "version": "3.0.7",
+            "commit": "d53c22d649e268e1280bc6ac3b9d2c19e7547a19"
+          },
+          {
+            "version": "3.0.8",
+            "commit": "741fe43fb0b78edef9858c80f17eb5c39b328a46"
+          },
+          {
+            "version": "3.0.9",
+            "commit": "d8b91dd4b7c02a4265acf4f74a7764ef60898faf"
+          },
+          {
+            "version": "3.0.10",
+            "commit": "c540cf3993f2d1b03242420ee4a96c6d3cd57c13"
+          },
+          {
+            "version": "3.0.11",
+            "commit": "eec27f19c75629f06dbd342bc88cd07f4aa95ddf"
+          },
+          {
+            "version": "3.0.12",
+            "commit": "facdbadfdf814382ffb0640c6c4bbc45c3f0ba7d"
+          },
+          {
+            "version": "3.0.13",
+            "commit": "e73a82d7979069a74e5dd59f9130adc0c43977b7"
+          },
+          {
+            "version": "3.0.14",
+            "commit": "31a960f7b6911271f323735a4e36c491b0dc9d4f"
+          },
+          {
+            "version": "3.0.15",
+            "commit": "2ef0b2f7d4a63841018946457105a44ca8b33c36"
+          },
+          {
+            "version": "3.0.16",
+            "commit": "243a71b7d9ab7b2079535f810d3af1d8272a0bc0"
+          },
+          {
+            "version": "3.0.17",
+            "commit": "ab3f163197f8350289c0f91baab9f42096632e05"
+          },
+          {
+            "version": "3.0.18",
+            "commit": "c0f8f3c7ea35d68accb2e0297ca1d50f1a4b54d8"
+          },
+          {
+            "version": "3.0.19",
+            "commit": "618f78db1a49876a294fe5152fbcbf8362a8858f"
+          },
+          {
+            "version": "3.0.20",
+            "commit": "fa9431434265daf9a5741bc27cac021eaf7101b1"
+          },
+          {
+            "version": "3.0.21",
+            "commit": "97f127056c204ec9a85566e25a0ab396458ce929"
+          },
+          {
+            "version": "3.0.22",
+            "commit": "5bb534edd1969cfd09ab8faaf61d3c03b1fa8a3a"
+          },
+          {
+            "version": "3.0.23",
+            "commit": "c0d1301ce75c4565021a491d9447ef0932269495"
+          },
+          {
+            "version": "3.0.33",
+            "commit": "2f5ba4731a2ac0667c71cc02cfbdb49a2d601011"
+          }
+        ],
+        "to": [
+          {
+            "version": "3.1.0",
+            "commit": "56a128abb1bd52134a552a4156fe04be3ecc21a3"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.kuberhealthy",
+          "version": "2.21.0",
+          "codeDigest": "sha256:f28abb5ca9c2067314e603d78bbeed4e7a297ec293284993a09d079143f0757f"
+        },
+        "derivedAt": "2026-12-22T09:57:26Z",
+        "reviewedAt": "2026-12-22T09:57:26Z",
+        "validUntil": "2027-03-22T09:57:26Z",
+        "sources": [
+          {
+            "id": "crds-3-0-0",
+            "url": "https://github.com/kuberhealthy/kuberhealthy/blob/42640eda49d092aacc7e412bc1b08578e540703b/deploy/helm/kuberhealthy/crds/healthchecks.kuberhealthy.github.io.yaml",
+            "revision": "42640eda49d092aacc7e412bc1b08578e540703b",
+            "contentDigest": "sha256:98889205a61fc7d20970ff664f84051dac8eac16c99000877048da704e8adc4f",
+            "startLine": 1,
+            "endLine": 3657
+          },
+          {
+            "id": "crds-3-1-0",
+            "url": "https://github.com/kuberhealthy/kuberhealthy/blob/56a128abb1bd52134a552a4156fe04be3ecc21a3/deploy/helm/kuberhealthy/crds/healthchecks.kuberhealthy.github.io.yaml",
+            "revision": "56a128abb1bd52134a552a4156fe04be3ecc21a3",
+            "contentDigest": "sha256:3f5244283de4a9adef90456d12971885835416e9f31763d30ef9f40ae94c881f",
+            "startLine": 1,
+            "endLine": 3716
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/kuberhealthy/kuberhealthy",
+      "line": "3.2",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "3.1.0",
+            "commit": "56a128abb1bd52134a552a4156fe04be3ecc21a3"
+          }
+        ],
+        "to": [
+          {
+            "version": "3.2.0",
+            "commit": "3a7e51711f85c60309313da3b7693359f34a25f0"
+          },
+          {
+            "version": "3.2.1",
+            "commit": "8baca7db8d0b5f3880f904b4692109f56b1ba302"
+          },
+          {
+            "version": "3.2.2",
+            "commit": "fe1aa5697a14ad5d4115aba7cfe05a7f8df4cc3a"
+          },
+          {
+            "version": "3.2.3",
+            "commit": "5b7b835b682b5ebc82b28a2452b7b6be6e5fb087"
+          },
+          {
+            "version": "3.2.4",
+            "commit": "5e51eefe8d39ffe0a634a0793f8bedbc65e69e31"
+          },
+          {
+            "version": "3.2.5",
+            "commit": "1e25fc5f17227601f29919d1b4168011f8453b4a"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.kuberhealthy",
+          "version": "2.21.0",
+          "codeDigest": "sha256:f28abb5ca9c2067314e603d78bbeed4e7a297ec293284993a09d079143f0757f"
+        },
+        "derivedAt": "2026-12-22T09:57:26Z",
+        "reviewedAt": "2026-12-22T09:57:26Z",
+        "validUntil": "2027-03-22T09:57:26Z",
+        "sources": [
+          {
+            "id": "crds-3-1-0",
+            "url": "https://github.com/kuberhealthy/kuberhealthy/blob/56a128abb1bd52134a552a4156fe04be3ecc21a3/deploy/helm/kuberhealthy/crds/healthchecks.kuberhealthy.github.io.yaml",
+            "revision": "56a128abb1bd52134a552a4156fe04be3ecc21a3",
+            "contentDigest": "sha256:3f5244283de4a9adef90456d12971885835416e9f31763d30ef9f40ae94c881f",
+            "startLine": 1,
+            "endLine": 3716
+          },
+          {
+            "id": "crds-3-2-0",
+            "url": "https://github.com/kuberhealthy/kuberhealthy/blob/3a7e51711f85c60309313da3b7693359f34a25f0/deploy/helm/kuberhealthy/crds/healthchecks.kuberhealthy.github.io.yaml",
+            "revision": "3a7e51711f85c60309313da3b7693359f34a25f0",
+            "contentDigest": "sha256:b0fd407debd1cde4b3a498d00c528420d70e3fbef8b2f553b3553e93b6eaaa46",
+            "startLine": 1,
+            "endLine": 3738
           }
         ]
       }

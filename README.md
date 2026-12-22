@@ -7,7 +7,7 @@ Prufyx checks a planned upgrade against upstream evidence and returns
 file, and line range it relies on, and says how it was established.
 
 <!-- basis-counts:begin -->
-Of the 308 active rules shipped today, 262 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 377 release-line attestations and served-API lists are separate records: 377 with basis `mechanical`.
+Of the 308 active rules shipped today, 262 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 390 release-line attestations and served-API lists are separate records: 390 with basis `mechanical`.
 <!-- basis-counts:end -->
 
 Each rule states which way it was established, and
@@ -351,23 +351,23 @@ test cluster and will not certify an upgrade of yours.
 ## Coverage
 
 <!-- coverage:begin -->
-Generated on 2026-12-19 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-19 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-19T15:15:00Z, the time of the newest line attestation or rule review, which is later than the date clock above.
+Generated on 2026-12-22 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-19 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-22T10:00:51Z, the time of the newest line attestation or rule review, which is later than the date clock above.
 
 | Executable rules | Count |
 | --- | --- |
 | CNCF source rules, active | 257 across 53 projects (15 withdrawn, not used) |
 | Rules for further, non-CNCF projects | 51 across 10 projects |
 | Projects with at least one executable check (a rule, a named check or a profile; says nothing about which upgrades it decides) | 67 |
-| Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below) | 49 of 258 |
+| Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below) | 51 of 258 |
 | Projects catalogued with retained public sources | 58 (12 of them source-only, no check) |
 | Projects with reviewed CRD targets (a reviewed `crd.custom_resource_versions` target) | 109 |
-| Projects with a published CRD rule or line attestation | 40 |
+| Projects with a published CRD rule or line attestation | 43 |
 
 Version-coverage by form, over the last five minor upgrades of each of the 258 CNCF-catalog projects of the snapshot (1216 upgrades between consecutive release lines). Each upgrade is counted once, under its strongest form, in this order: A/B decided, then k8s served-API, then S, then L, then G. Only A/B is called decided: a valid rule or attestation covers every version of both release lines. k8s served-API is an answer from the Kubernetes served-API family alone. S is a rule for one exact version pair only. L is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. G is a gap, with its reason. There is no total over the forms.
 
 Decided (A or B): 86 of 1216 upgrades. Of all upgrades, 1101 belong to 229 projects whose release list is known but that have no A/B decided upgrade. 5 of the 1216 upgrades are Kubernetes served-API checks, counted separately.
 
-Projects with an answer of any form (A/B, k8s served-API, S or L): 51 of 258 in the fleet; 10 of 18 in the community group, which is marked in the table and outside the release-line fleet.
+Projects with an answer of any form (A/B, k8s served-API, S or L): 53 of 258 in the fleet; 10 of 18 in the community group, which is marked in the table and outside the release-line fleet.
 
 <details>
 <summary>Per project: A/B decided, k8s served-API, S, L listed not judged, G gap with reason</summary>
@@ -406,7 +406,7 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 51 of 258 in 
 | cilium | release-line fleet | 5 | 2 | 0 | 0 | 0 | 3 | NOT_DECIDED_FOR_THIS_PAIR |
 | cloud-custodian | release-line fleet | 5 | 0 | 0 | 2 | 0 | 3 | NOT_DECIDED_FOR_THIS_PAIR |
 | cloudevents | release-line fleet | 0 | 0 | 0 | 0 | 0 | 0 | - |
-| cloudnativepg | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
+| cloudnativepg | release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
 | cluster-autoscaler | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | clusternet | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | clusterpedia | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
@@ -467,7 +467,7 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 51 of 258 in 
 | ingress-nginx | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | inspektor-gadget | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | interlink | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
-| istio | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NOT_DECIDED_FOR_THIS_PAIR |
+| istio | release-line fleet | 5 | 2 | 0 | 0 | 0 | 3 | NOT_DECIDED_FOR_THIS_PAIR |
 | jaeger | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
 | k0s | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | k3s | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
@@ -516,7 +516,7 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 51 of 258 in 
 | kubeelasti | release-line fleet | 0 | 0 | 0 | 0 | 0 | 0 | - |
 | kubefleet | release-line fleet | 3 | 0 | 0 | 0 | 0 | 3 | NO_RULE_OR_ATTESTATION |
 | kubeflow | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NOT_DECIDED_FOR_THIS_PAIR |
-| kuberhealthy | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
+| kuberhealthy | release-line fleet | 5 | 2 | 0 | 0 | 0 | 3 | NOT_DECIDED_FOR_THIS_PAIR |
 | kubernetes | release-line fleet | 5 | 0 | 5 | 0 | 0 | 0 | - |
 | kubescape | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | kubestellar | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
