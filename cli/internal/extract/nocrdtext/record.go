@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -31,10 +32,29 @@ func Digest(r Record) string {
 // Marshal returns the canonical bytes of a record.
 func Marshal(r Record) ([]byte, error) { return json.Marshal(canonical(r)) }
 
+// validRepo accepts owner/name with plain characters only.
+func validRepo(s string) bool {
+	owner, name, ok := strings.Cut(s, "/")
+	if !ok || len(s) > 200 {
+		return false
+	}
+	for _, part := range []string{owner, name} {
+		if part == "" || part == "." || part == ".." {
+			return false
+		}
+		for _, c := range []byte(part) {
+			if (c < '0' || c > '9') && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && !strings.ContainsRune("._-", rune(c)) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // check refuses a record that is incomplete, inconsistent or whose digest
 // does not match its content.
 func check(r Record) error {
-	if r.RepoID <= 0 || r.Repo == "" || r.ScannerID != ScannerID || r.ScannerVersion == "" ||
+	if r.RepoID <= 0 || !validRepo(r.Repo) || r.ScannerID != ScannerID || r.ScannerVersion == "" ||
 		r.ScannerDigest == "" || r.TokenListDigest == "" {
 		return errors.New("record identity incomplete")
 	}
@@ -47,10 +67,12 @@ func check(r Record) error {
 	seen := map[string]bool{}
 	for _, te := range r.Tags {
 		switch {
-		case te.Tag == "" || seen[te.Tag]:
-			return fmt.Errorf("tag entry %q empty or duplicated", te.Tag)
-		case !isHex40(te.Commit) || te.RootTree == "":
+		case !validTag(te.Tag) || seen[te.Tag]:
+			return fmt.Errorf("tag entry %q invalid or duplicated", te.Tag)
+		case !isHex40(te.Commit) || !isHex40(te.RootTree):
 			return fmt.Errorf("tag %s: commit or root tree invalid", te.Tag)
+		case te.BlobsRead <= 0 || te.TreesWalked < 0 || te.BytesRead < 0 || te.EntriesListed > MaxListedEntries:
+			return fmt.Errorf("tag %s: counts out of range", te.Tag)
 		case te.Unread != 0 || te.EntriesListed != te.BlobsRead+te.TreesWalked:
 			return fmt.Errorf("tag %s: entries are not all read", te.Tag)
 		}
@@ -171,21 +193,11 @@ func Voided(r Record, c VoidContext) []VoidReason {
 			break
 		}
 	}
-	if c.ScannerVersion != r.ScannerVersion {
+	if c.ScannerVersion != r.ScannerVersion || c.ScannerDigest != r.ScannerDigest {
 		out = append(out, VoidScannerChanged)
 	}
 	if c.TokenListDigest != r.TokenListDigest {
 		out = append(out, VoidTokensChanged)
 	}
 	return out
-}
-
-// Render returns the one sentence a valid record may produce.
-func Render(r Record) (string, error) {
-	if err := check(r); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("repository %s: no CRD definition text found at %d releases (%s..%s), scanned %s; "+
-		"not checked: other repositories, dependencies not in the tree, definitions fetched or registered at run time",
-		r.Repo, len(r.Tags), r.Tags[0].Tag, r.Tags[len(r.Tags)-1].Tag, r.ProducedAt.UTC().Format("2006-01-02")), nil
 }

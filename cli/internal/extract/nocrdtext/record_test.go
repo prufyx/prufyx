@@ -153,7 +153,7 @@ func hasVoid(got []VoidReason, want VoidReason) bool {
 func TestVoidClauses(t *testing.T) {
 	r := goodRecord(t)
 	base := VoidContext{Now: scanTime, NewestFinalTag: "v1.2.0", Source: sourceMatching(r),
-		ScannerVersion: r.ScannerVersion, TokenListDigest: r.TokenListDigest}
+		ScannerVersion: r.ScannerVersion, ScannerDigest: r.ScannerDigest, TokenListDigest: r.TokenListDigest}
 	if got := Voided(r, base); len(got) != 0 {
 		t.Fatalf("an unchanged record is void: %v", got)
 	}
@@ -203,47 +203,4 @@ func TestVoidClauses(t *testing.T) {
 			t.Fatalf("token list change not detected: %v", got)
 		}
 	})
-}
-
-const wantSentence = "repository acme/widget: no CRD definition text found at 3 releases " +
-	"(v1.0.0..v1.2.0), scanned 2026-12-20; not checked: other repositories, " +
-	"dependencies not in the tree, definitions fetched or registered at run time"
-
-func TestRenderIsExactlyTheOneSentence(t *testing.T) {
-	got, err := Render(goodRecord(t))
-	if err != nil {
-		t.Fatalf("Render: %v", err)
-	}
-	if got != wantSentence {
-		t.Fatalf("sentence differs:\n got: %q\nwant: %q", got, wantSentence)
-	}
-}
-
-func TestRenderRefusesAnInvalidRecord(t *testing.T) {
-	r := goodRecord(t)
-	r.Tags[0].BytesRead++ // digest no longer matches
-	if s, err := Render(r); err == nil {
-		t.Fatalf("an invalid record rendered: %q", s)
-	}
-}
-
-func TestRenderCannotProduceForbiddenWording(t *testing.T) {
-	forbidden := []string{"SAFE", "has no CRDs", "not applicable", "exempt"}
-	names := []string{"acme/widget", "owner/safe-repo", "o/exempt-things", "o/not-applicable"}
-	for _, n := range names {
-		r := goodRecord(t)
-		r.Repo = n
-		r.Digest = Digest(r)
-		got, err := Render(r)
-		if err != nil || got == "" {
-			t.Fatalf("Render(%s): %q, %v", n, got, err)
-		}
-		// The repository name is data; the fixed words around it are not.
-		fixed := strings.Replace(got, n, "", 1)
-		for _, w := range forbidden {
-			if strings.Contains(strings.ToLower(fixed), strings.ToLower(w)) {
-				t.Fatalf("rendered text contains %q: %q", w, got)
-			}
-		}
-	}
 }

@@ -29,7 +29,7 @@ import (
 // scanner digest and needs a new version (TestScannerVersionPinsCodeAndLists).
 const (
 	ScannerID      = "nocrdtext"
-	ScannerVersion = "1"
+	ScannerVersion = "2"
 )
 
 //go:embed scan.go
@@ -53,7 +53,7 @@ var ErrMissingObject = errors.New("object missing from the store")
 
 // ArchiveExts is the closed list of archive or compressed file extensions. An
 // archive is a stop and is never read inside.
-var ArchiveExts = []string{".gz", ".jar", ".tar", ".tar.gz", ".tgz", ".whl", ".xz", ".zip", ".zst"}
+var ArchiveExts = []string{".7z", ".bz2", ".gz", ".jar", ".lz4", ".rar", ".tar", ".tar.gz", ".tbz2", ".tgz", ".whl", ".xz", ".zip", ".zst"}
 
 // Params is everything the scanner version is pinned to.
 type Params struct {
@@ -156,8 +156,6 @@ type Ref struct {
 
 // Source reads a git object store. Every error is a stop for the scan.
 type Source interface {
-	// ResolveTag returns the peeled commit (40 hex) of a tag.
-	ResolveTag(tag string) (string, error)
 	// ResolveRef resolves one full ref name (refs/tags/<name>) and peels it.
 	// The scanner asks for refs/tags/ names only.
 	ResolveRef(ref string) (Ref, error)
@@ -181,7 +179,6 @@ const (
 	StopChartDependency  StopReason = "chart-dependency-repository"
 	StopKustomizeRemote  StopReason = "kustomize-remote-resource"
 	StopTagUnresolved    StopReason = "tag-unresolved"
-	StopSymlinkUnclear   StopReason = "symlink-unresolved"
 	StopNoTags           StopReason = "no-tags"
 	StopTagCommitInvalid StopReason = "tag-commit-invalid"
 
@@ -376,13 +373,18 @@ func scanBlob(tag string, e Entry, data []byte, ss *stopSet) {
 }
 
 // scanEntry searches the path, then reads and searches the blob.
-func scanEntry(src Source, tag string, e Entry, te *TagEntry, ss *stopSet) {
+// A tree entry counts as walked only when a child of it is listed too.
+func scanEntry(src Source, tag string, e Entry, dirs map[string]bool, te *TagEntry, ss *stopSet) {
 	if tok := hitToken([]byte(e.Path)); tok != "" {
 		ss.add(StopTokenHit, tag, tok, e.Path)
 	}
 	switch e.Mode {
 	case ModeTree:
-		te.TreesWalked++
+		if dirs[e.Path] {
+			te.TreesWalked++
+		} else {
+			ss.add(StopUnreadEntry, tag, "", e.Path)
+		}
 		return
 	case ModeSymlink:
 		ss.add(StopSymlink, tag, "", e.Path)
@@ -435,10 +437,6 @@ func scanTag(src Source, tag, commit string, ss *stopSet) TagEntry {
 	}
 	te.RootTree, te.EntriesListed = l.RootTree, len(l.Entries)
 	te.Unread = te.EntriesListed
-	var total int64
-	for _, e := range l.Entries {
-		total += e.Size
-	}
 	switch {
 	case l.RootTree == "":
 		ss.add(StopReadError, tag, "", "")
@@ -446,15 +444,53 @@ func scanTag(src Source, tag, commit string, ss *stopSet) TagEntry {
 	case l.Truncated:
 		ss.add(StopTruncated, tag, "", "")
 		return te
-	case len(l.Entries) > MaxListedEntries || total > MaxTotalBytes:
+	case len(l.Entries) == 0:
+		ss.add(StopEmptyTree, tag, "", "")
+		return te
+	case len(l.Entries) > MaxListedEntries:
+		ss.add(StopOverTreeBound, tag, "", "")
+		return te
+	}
+	var total int64
+	dirs := map[string]bool{}
+	for _, e := range l.Entries {
+		if e.Size < 0 {
+			ss.add(StopUnreadEntry, tag, "", e.Path)
+			return te
+		}
+		total += e.Size
+		for i := 0; i < len(e.Path); i++ {
+			if e.Path[i] == '/' {
+				dirs[e.Path[:i]] = true
+			}
+		}
+	}
+	if total > MaxTotalBytes {
 		ss.add(StopOverTreeBound, tag, "", "")
 		return te
 	}
 	for _, e := range l.Entries {
-		scanEntry(src, tag, e, &te, ss)
+		scanEntry(src, tag, e, dirs, &te, ss)
 	}
 	te.Unread = te.EntriesListed - te.BlobsRead - te.TreesWalked
+	if te.BlobsRead == 0 {
+		ss.add(StopEmptyTree, tag, "", "")
+	}
 	return te
+}
+
+// validTag allows the characters of a plain release tag name.
+func validTag(s string) bool {
+	if s == "" || len(s) > 128 || strings.Contains(s, "..") || strings.Contains(s, "//") ||
+		strings.ContainsAny(s[:1]+s[len(s)-1:], "/") || strings.ContainsAny(s[:1], "-.") {
+		return false
+	}
+	for _, c := range []byte(s) {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && !strings.ContainsRune("._+-/@", rune(c)) {
+			return false
+		}
+	}
+	return true
 }
 
 // Scan searches every blob and path at the peeled commit of every tag. Only
@@ -463,6 +499,16 @@ func Scan(src Source, repo RepoRef, tags []string, now time.Time) Result {
 	var ss stopSet
 	if len(tags) == 0 {
 		ss.add(StopNoTags, "", "", "")
+		return Result{Stops: ss.stops}
+	}
+	seen := map[string]bool{}
+	for _, tag := range tags {
+		if len(tags) > MaxTags || !validTag(tag) || seen[tag] {
+			ss.add(StopTagInvalid, tag, "", "")
+		}
+		seen[tag] = true
+	}
+	if len(ss.stops) > 0 {
 		return Result{Stops: ss.stops}
 	}
 	peeled := map[string]Ref{}
