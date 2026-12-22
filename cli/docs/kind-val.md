@@ -56,7 +56,10 @@ was never published.
      "kind": "crd-pair",
      "subject": {"project": "example", "repo": "github.com/example/example",
                  "from": {"tag": "v2.0.0", "commit": "<40 hex>", "files": ["config/crd/gadgets.yaml"]},
-                 "to":   {"tag": "v2.1.0", "commit": "<40 hex>", "files": ["config/crd/gadgets.yaml"]}}},
+                 "to":   {"tag": "v2.1.0", "commit": "<40 hex>", "files": ["config/crd/gadgets.yaml"]}},
+     "evidence": {"manifestPins": [
+       {"tag": "v2.0.0", "path": "config/crd/gadgets.yaml", "sha256": "sha256:<64 lowercase hex>"},
+       {"tag": "v2.1.0", "path": "config/crd/gadgets.yaml", "sha256": "sha256:<64 lowercase hex>"}]}},
     {"id": "some-rule", "kind": "addon-rule", "subject": {"project": "example", "ruleId": "example.rule"}}
   ]
 }
@@ -72,7 +75,14 @@ was never published.
 | `crd-field` | `project`, `repo`, `from`, `to` (releases), `crd`, `group`, `version`, `kind`, `path`, `change`, optional `value` | An object that sets only `path` is accepted by the `from` schema and refused by the `to` schema for the reason `change` names, as the API server's strict field validation reports it. See [crd-field](#crd-field). |
 | `addon-rule` | free (`project`, `ruleId`, `from`, `to`, ...) | Not evaluated here: outcome `undetermined`. Reserved so a ledger can carry every claim through one file. |
 
-`evidence` is free-form JSON, passed through to the output. Releases of one
+`evidence` is free-form JSON, passed through to the output, except on the
+`crd-*` kinds: there it is exactly `{"manifestPins": [...]}`, one
+`{tag, path, sha256}` per cited file (`sha256:` and 64 lowercase hex digits of
+the file at the release's commit), with exact member names and nothing else.
+`kindval crd` fetches every cited file once before the first cluster call and
+refuses the run when a file has no pin, another digest, or cannot be read. The
+reviewed controls are pinned by `controls.json`, not by their evidence.
+The remaining kinds keep free-form evidence. Releases of one
 project with the same `tag` must have the same `commit` and `files` across
 claims. Files are repository paths, fetched from
 `https://raw.githubusercontent.com/<owner>/<name>/<commit>/<path>`; only

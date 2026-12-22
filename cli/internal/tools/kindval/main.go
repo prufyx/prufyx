@@ -391,18 +391,59 @@ func runCRDClaims(ctx context.Context, k kube, fetch fetcher, claims Claims, onl
 	if err != nil {
 		return err
 	}
-	fetch = pinnedFetcher(fetch, pins)
+	// Every cited file is fetched once and checked here, before the first
+	// cluster call; the runs below are served these same bytes.
+	memo := map[manifestKey][]byte{}
+	pinned := pinnedFetcher(fetch, pins)
+	var pairs []CRDPair
 	for _, pair := range claims.Pairs() {
-		if only != "" && pair.ID != only {
-			continue
+		if only == "" || pair.ID == only {
+			pairs = append(pairs, pair)
 		}
+	}
+	var singles []CRDSingle
+	if only == "" {
+		singles = claims.Singles()
+	}
+	prefetch := func(repo string, rel CRDRelease) error {
+		for _, file := range rel.Files {
+			key := manifestKey{repo, rel.Commit, file}
+			if _, done := memo[key]; done {
+				continue
+			}
+			data, err := pinned(ctx, repo, rel.Commit, file)
+			if err != nil {
+				return fmt.Errorf("%s@%s %s: %w", repo, rel.Commit, file, err)
+			}
+			memo[key] = data
+		}
+		return nil
+	}
+	for _, pair := range pairs {
+		if err := errors.Join(prefetch(pair.Repo, pair.From), prefetch(pair.Repo, pair.To)); err != nil {
+			return err
+		}
+	}
+	for _, single := range singles {
+		if err := prefetch(single.Repo, single.Release); err != nil {
+			return err
+		}
+	}
+	fetch = func(_ context.Context, repo, commit, path string) ([]byte, error) {
+		data, ok := memo[manifestKey{repo, commit, path}]
+		if !ok {
+			return nil, errors.New("manifest file was not fetched before the run")
+		}
+		return data, nil
+	}
+	for _, pair := range pairs {
 		fmt.Fprintf(os.Stderr, "kindval crd: %s %s -> %s\n", pair.Project, pair.From.Tag, pair.To.Tag)
 		res, fields := runPairFields(ctx, k, fetch, pair)
 		cr.Pairs = append(cr.Pairs, res)
 		cr.Fields = append(cr.Fields, fields...)
 	}
 	if only == "" {
-		for _, single := range claims.Singles() {
+		for _, single := range singles {
 			fmt.Fprintf(os.Stderr, "kindval crd: %s %s on its own\n", single.Project, single.Release.Tag)
 			cr.Releases = append(cr.Releases, runSingle(ctx, k, fetch, single))
 		}
