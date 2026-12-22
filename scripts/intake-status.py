@@ -14,6 +14,7 @@ The closed sets (STATES, REASONS) repeat the ones the factory publishes; its tes
 Exit codes: 0 = done (including "no feed yet" and a stale feed), 1 = the feed was refused or an API error happened.
 """
 import datetime
+import http.client
 import json
 import os
 import re
@@ -229,6 +230,8 @@ def fetch_feed():
         if e.code == 404:
             return None
         raise OSError("feed http %d" % e.code)
+    except (http.client.HTTPException, ValueError):
+        raise OSError("feed response")
 
 
 class Api:
@@ -253,6 +256,9 @@ class Api:
                 return resp.status, json.loads(raw.decode("utf-8")) if raw else None
         except urllib.error.HTTPError as e:
             return e.code, None
+        except (http.client.HTTPException, ValueError, RecursionError):
+            # a broken or unparsable answer fails this request only, like any other transport error
+            raise OSError("api response")
 
 
 # --- per issue ----------------------------------------------------------------------------------------------------------------
@@ -260,7 +266,7 @@ class Api:
 def check_issue(api, item):
     """Return None when the live issue is the one the entry names, else a closed reason code. Only ids and flags are read."""
     st, obj = api.request("GET", "/repos/%s/issues/%d" % (REPO, item["issueNumber"]))
-    if st == 404:
+    if st in (301, 404, 410):  # transferred, missing, deleted
         return "issue-unreadable"
     if (st != 200 or not isinstance(obj, dict)
             or not _is_int(obj.get("number")) or not _is_int(obj.get("id"))):
