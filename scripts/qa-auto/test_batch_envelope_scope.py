@@ -340,11 +340,20 @@ class BatchScopeTests(unittest.TestCase):
                      "content schema on an ob name": (crossed_ob, BATCH)}
         for label, (envelope, path) in {**cases, **crossings}.items():
             with self.subTest(label=label):
+                # Every case starts from the base commit: a file left by the case before would be a second
+                # added envelope, and the one-file check would refuse first and hide the case's own reason.
+                self.git("reset", "-q", "--hard", self.base)
                 self.candidate(envelope, path)
+                self.assertEqual(self.changed.read_text().split(), [path])
                 result, _ = self.select()
                 self.assertEqual(result.returncode, 3, label + ": " + result.stdout + result.stderr)
+                if label in ("upper-case name", "short name"):
+                    self.assertIn("exactly one added onboarding envelope", result.stderr, label)
+                else:
+                    self.assertNotIn("exactly one added onboarding envelope", result.stderr, label)
                 if label in crossings:
                     self.assertIn("UNSUPPORTED_SCOPE", result.stderr)
+                    self.assertIn("schema", result.stderr, label)
 
     def test_content_bound_project_checks_are_the_same_as_for_a_batch(self):
         for mode in ("kind", "digest", "pair"):
