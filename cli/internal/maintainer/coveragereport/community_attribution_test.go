@@ -24,7 +24,7 @@ func TestCommunityTableComponentIsAttributed(t *testing.T) {
 		t.Fatal(err)
 	}
 	pack := []byte(`{"schema":"test","revision":"synthetic","entries":[],"lineAttestations":` + string(section) + `}`)
-	set := func(catalog string) *CatalogSet {
+	set := func(catalog customresources.Catalog) *CatalogSet {
 		return NewCatalogSet([]customresources.Project{{Slug: s.slug, Catalog: catalog, Component: s.component}})
 	}
 	community := set(customresources.CatalogCommunity)
