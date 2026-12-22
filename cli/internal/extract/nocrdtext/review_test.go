@@ -127,3 +127,36 @@ func TestVoidOnScannerDigestMismatch(t *testing.T) {
 		t.Fatalf("scanner digest change not detected: %v", got)
 	}
 }
+
+// Trust FINAL: a tag name never holds a slash or an at sign, and never ends in .lock.
+func TestScanStopsOnSlashAtLockTags(t *testing.T) {
+	for _, tg := range []string{"v1/./x", "a/b", "@", "v1@x", "v1.lock"} {
+		t.Run(tg, func(t *testing.T) {
+			wantNoRecord(t, Scan(withClean(), testRepo, []string{tg}, scanTime), StopTagInvalid)
+		})
+	}
+}
+
+// Trust FINAL: the record check bounds the tag count and the bytes of a tag.
+func TestRecordCheckRefusesOverBound(t *testing.T) {
+	t.Run("too many tags", func(t *testing.T) {
+		r := goodRecord(t)
+		for i := 0; len(r.Tags) <= MaxTags; i++ {
+			te := r.Tags[0]
+			te.Tag = fmt.Sprintf("w%d", i)
+			r.Tags = append(r.Tags, te)
+		}
+		r.Digest = Digest(r)
+		if _, err := ParseRecord(marshal(t, r), scanTime); err == nil {
+			t.Fatal("a record over the tag bound was accepted")
+		}
+	})
+	t.Run("too many bytes", func(t *testing.T) {
+		r := goodRecord(t)
+		r.Tags[0].BytesRead = MaxTotalBytes + 1
+		r.Digest = Digest(r)
+		if _, err := ParseRecord(marshal(t, r), scanTime); err == nil {
+			t.Fatal("a record over the byte bound was accepted")
+		}
+	})
+}
