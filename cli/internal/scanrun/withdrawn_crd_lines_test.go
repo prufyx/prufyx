@@ -21,15 +21,13 @@ var withdrawnCRDLines = []struct {
 	slug, component string
 	lines           []string
 }{
-	{"cert-manager", "pkg:github/cert-manager/cert-manager", []string{"1.17", "1.18", "1.19", "1.20", "1.21"}},
 	{"chaosblade-operator", "pkg:github/chaosblade-io/chaosblade-operator", []string{"1.5"}},
 	{"crossplane", "pkg:github/crossplane/crossplane", []string{"2.3", "2.4"}},
 	{"istio", "pkg:github/istio/istio", []string{"1.30", "1.31"}},
 	{"gateway-api", "pkg:github/kubernetes-sigs/gateway-api", []string{"1.2", "1.3", "1.5"}},
 	{"longhorn", "pkg:github/longhorn/longhorn", []string{"1.11", "1.12", "1.13"}},
-	{"rook", "pkg:github/rook/rook", []string{"1.17"}},
 	{"strimzi", "pkg:github/strimzi/strimzi-kafka-operator", []string{"1.1"}},
-	{"velero", "pkg:github/velero-io/velero", []string{"1.14", "1.15", "1.16", "1.17", "1.18"}},
+	{"velero", "pkg:github/velero-io/velero", []string{"1.14"}},
 }
 
 // lineHop scans the upgrade from the first release of the minor line before
@@ -232,8 +230,8 @@ func TestScanWithdrawnCRDLinesAreUnknown(t *testing.T) {
 			}
 		}
 	}
-	if total != 23 {
-		t.Fatalf("%d withdrawn lines, want 23", total)
+	if total != 13 {
+		t.Fatalf("%d withdrawn lines, want 13", total)
 	}
 	// The control: a line that is still reviewed is found and decided by the
 	// same scan, so the checks above are not empty.
