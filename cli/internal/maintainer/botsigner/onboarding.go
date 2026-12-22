@@ -126,6 +126,9 @@ type SupervisorInput struct {
 	Identity      string
 	BuildRevision string
 	ExecSHA256    string
+	// GitDir is the object store of the fetch that produced Fetched; the child,
+	// IsAncestor and BlobsEqual all use this one store.
+	GitDir string
 }
 
 // Supervisor runs admission and signing and returns the batch file bytes.
