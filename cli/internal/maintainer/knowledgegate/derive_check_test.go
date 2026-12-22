@@ -9,6 +9,7 @@ package knowledgegate
 // project: MATCHES, DIFFERS or NOT DERIVABLE with the reason.
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -28,6 +29,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/extract"
 	"github.com/prufyx/prufyx/cli/internal/extract/crdversions"
 	"github.com/prufyx/prufyx/cli/internal/extract/extractcli"
+	"github.com/prufyx/prufyx/cli/internal/maintainer/evidencerepin"
 )
 
 const (
@@ -413,22 +415,193 @@ func checkRecord(ctx context.Context, src Source, plan derivePlan, o *deriveOutc
 	}
 }
 
-func checkMechanical(ctx context.Context, src Source, plan derivePlan, o *deriveOutcome) {
-	rederive(ctx, src, extractcli.Catalog(), 4, DefaultLayout(), plan.changes)
-	equal := 0
-	for _, c := range plan.changes {
-		switch {
-		case c.OK:
-			equal++
-		case strings.HasPrefix(c.Detail, "re-derivation failed"):
-			o.unread = append(o.unread, c.RuleID+": "+logSafe(c.Detail))
-		default:
-			o.differs = append(o.differs, c.RuleID+": "+logSafe(c.Detail))
+// deriveLines keeps the pairs between the minor lines of the asked pair, so
+// that a run reads only what this pair needs.
+type deriveLines struct {
+	*crdversions.Extractor
+	from, to string
+}
+
+func sameLine(a, b string) bool {
+	line := func(v string) string {
+		parts := strings.SplitN(strings.TrimPrefix(v, "v"), ".", 3)
+		return strings.Join(parts[:min(len(parts), 2)], ".")
+	}
+	return line(a) == line(b)
+}
+
+func (n *deriveLines) Pairs(i extract.ReleaseIndex) []extract.VersionPair {
+	var out []extract.VersionPair
+	for _, p := range n.Extractor.Pairs(i) {
+		if sameLine(p.From, n.from) && sameLine(p.To, n.to) {
+			out = append(out, p)
 		}
 	}
-	if equal > 0 {
-		o.compared = append(o.compared, fmt.Sprintf("%d mechanical rule(s) or attestation(s) byte-identical", equal))
+	return out
+}
+
+const (
+	stampSame  = "byte-identical"
+	stampMoved = "equal apart from the extractor version and code digest"
+	stampOther = "different"
+)
+
+// compareStamped compares a published entry or record with the derived one.
+// Only the extractor's version and code digest may be set aside.
+func compareStamped(published, derived []byte) string {
+	if len(published) != 0 && bytes.Equal(published, derived) {
+		return stampSame
 	}
+	strip := func(raw []byte) []byte {
+		var doc map[string]any
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.UseNumber()
+		if dec.Decode(&doc) != nil {
+			return nil
+		}
+		holder := doc
+		if rule, ok := doc["rule"].(map[string]any); ok {
+			holder = rule
+		}
+		evidence, _ := holder["evidence"].(map[string]any)
+		extractor, _ := evidence["extractor"].(map[string]any)
+		if extractor == nil {
+			return nil
+		}
+		delete(extractor, "version")
+		delete(extractor, "codeDigest")
+		out, err := json.Marshal(doc)
+		if err != nil {
+			return nil
+		}
+		return out
+	}
+	a, b := strip(published), strip(derived)
+	if a == nil || b == nil || !bytes.Equal(a, b) {
+		return stampOther
+	}
+	return stampMoved
+}
+
+type deriveRunKey struct{ id, derivedAt, validUntil string }
+
+// checkMechanical runs the current extractor at each published derivation
+// time and lease and compares what it derives with what is published.
+func checkMechanical(ctx context.Context, src Source, it deriveItem, plan derivePlan, o *deriveOutcome) {
+	admit := map[string]func([]byte) (json.RawMessage, error){}
+	for _, spec := range DefaultLayout().Packs {
+		admit[spec.Name] = spec.Entry
+	}
+	groups := map[deriveRunKey][]*Change{}
+	var keys []deriveRunKey
+	for _, c := range plan.changes {
+		var k deriveRunKey
+		switch {
+		case c.rhead != nil && c.rhead.Extractor != nil:
+			k = deriveRunKey{c.rhead.Extractor.ID, c.rhead.DerivedAt, c.rhead.ValidUntil}
+		case c.head != nil && c.head.Evidence.Extractor != nil:
+			k = deriveRunKey{c.head.Evidence.Extractor.ID, c.head.Evidence.DerivedAt, c.head.Evidence.ValidUntil}
+		default:
+			o.unread = append(o.unread, c.RuleID+": names no extractor")
+			continue
+		}
+		if groups[k] == nil {
+			keys = append(keys, k)
+		}
+		groups[k] = append(groups[k], c)
+	}
+	same, moved := 0, 0
+	for _, k := range keys {
+		fail := func(why string) {
+			o.unread = append(o.unread, fmt.Sprintf("%s (%d rule(s) or attestation(s)): %s", k.id, len(groups[k]), logSafe(why)))
+		}
+		spec, ok := extractcli.Catalog()[k.id]
+		if !ok {
+			fail("unknown extractor")
+			continue
+		}
+		repo, err := extract.ParseRepo(spec.Repo)
+		derived, derr := time.Parse(time.RFC3339, k.derivedAt)
+		until, uerr := time.Parse(time.RFC3339, k.validUntil)
+		if err != nil || derr != nil || uerr != nil || !until.After(derived) {
+			fail("unreadable repository or times")
+			continue
+		}
+		ex := spec.New(4)
+		if crd, ok := ex.(*crdversions.Extractor); ok {
+			ex = &deriveLines{Extractor: crd, from: it.from, to: it.to}
+		}
+		run, err := extractcli.Derive(ctx, ex, src, src, extract.Options{Repo: repo, DerivedAt: derived, Lease: until.Sub(derived)})
+		if err != nil {
+			fail("the derivation failed: " + err.Error())
+			continue
+		}
+		attested := map[string][]byte{}
+		if run.Output != nil {
+			for _, a := range run.Output.Attestations {
+				raw, err := extract.Canonical(a)
+				if err != nil {
+					fail(err.Error())
+					continue
+				}
+				attested[evidencerepin.LineAttestationRecordID(a.Component, a.FactFamily, a.Line)] = raw
+			}
+		}
+		withheld := ""
+		for _, p := range run.Manifest.Pairs {
+			if p.Status != extract.PairDerived && withheld == "" {
+				withheld = fmt.Sprintf("%s -> %s %s: %s", p.FromTag, p.ToTag, p.Status, p.Reason)
+			}
+		}
+		if withheld == "" && len(run.Manifest.Pairs) == 0 {
+			withheld = "the target names no such pair"
+		}
+		for _, c := range groups[k] {
+			var published, got []byte
+			if c.rhead != nil {
+				published, got = c.rhead.Canonical, attested[c.RuleID]
+			} else {
+				published = c.head.Canonical
+				if raw, ok := run.Entries[c.RuleID]; ok {
+					if got, err = admittedCanonical(admit[c.Pack], raw); err != nil {
+						o.differs = append(o.differs, c.RuleID+": the derived entry is not admissible: "+logSafe(err.Error()))
+						continue
+					}
+				}
+			}
+			switch {
+			case got == nil && withheld != "":
+				o.unread = append(o.unread, c.RuleID+": not derived; "+logSafe(withheld))
+			case got == nil:
+				o.differs = append(o.differs, c.RuleID+": not derived from the pinned sources")
+			default:
+				switch compareStamped(published, got) {
+				case stampSame:
+					same++
+				case stampMoved:
+					moved++
+				default:
+					o.differs = append(o.differs, c.RuleID+": differs from what extractor "+run.Manifest.Extractor.ID+" "+run.Manifest.Extractor.Version+" derives")
+				}
+			}
+		}
+	}
+	if same > 0 {
+		o.compared = append(o.compared, fmt.Sprintf("%d mechanical rule(s) or attestation(s) %s", same, stampSame))
+	}
+	if moved > 0 {
+		o.compared = append(o.compared, fmt.Sprintf("%d mechanical rule(s) or attestation(s) %s", moved, stampMoved))
+	}
+}
+
+// deriveSeconds is the time limit per project: DERIVE_SECONDS, up to 780, for
+// a slow project run alone, else the default.
+func deriveSeconds() time.Duration {
+	n, err := strconv.Atoi(os.Getenv("DERIVE_SECONDS"))
+	if err != nil || n < 1 || n > 780 {
+		return deriveLimit
+	}
+	return time.Duration(n) * time.Second
 }
 
 // deriveOne returns the verdict of one project and its reason.
@@ -460,14 +633,14 @@ func deriveOne(it deriveItem) (verdict, reason string) {
 		}
 	}
 	src := &deriveReader{Source: gh}
-	ctx, cancel := context.WithTimeout(context.Background(), deriveLimit)
+	ctx, cancel := context.WithTimeout(context.Background(), deriveSeconds())
 	defer cancel()
 	o := deriveOutcome{hand: plan.hand}
 	if plan.record != nil {
 		checkRecord(ctx, src, plan, &o)
 	}
 	if len(plan.changes) > 0 {
-		checkMechanical(ctx, src, plan, &o)
+		checkMechanical(ctx, src, it, plan, &o)
 	}
 	verdict, reason = o.verdict()
 	if f := src.firstFailure(); verdict != deriveMatches && f != "" {
@@ -501,8 +674,8 @@ func TestDeriveCheck(t *testing.T) {
 		var a answer
 		select {
 		case a = <-done:
-		case <-time.After(deriveLimit):
-			a = answer{deriveNot, "over the time limit of " + deriveLimit.String()}
+		case <-time.After(deriveSeconds()):
+			a = answer{deriveNot, "over the time limit of " + deriveSeconds().String()}
 		}
 		if len(a.reason) > 900 {
 			a.reason = a.reason[:900] + " (cut)"
@@ -516,6 +689,29 @@ func TestDeriveCheck(t *testing.T) {
 
 // The cases below read no upstream.
 func TestDeriveCheckNeverMatchesWithoutProof(t *testing.T) {
+	doc := func(id, version, digest, source string) []byte {
+		return []byte(fmt.Sprintf(`{"rule":{"evidence":{"extractor":{"id":%q,"version":%q,"codeDigest":%q},"sources":[%q]}}}`, id, version, digest, source))
+	}
+	for name, c := range map[string]struct {
+		derived []byte
+		want    string
+	}{
+		"same":            {doc("e", "1", "d", "s"), stampSame},
+		"version moved":   {doc("e", "2", "f", "s"), stampMoved},
+		"source changed":  {doc("e", "1", "d", "t"), stampOther},
+		"moved and other": {doc("e", "2", "f", "t"), stampOther},
+		"other extractor": {doc("x", "1", "d", "s"), stampOther},
+		"no extractor":    {[]byte(`{"rule":{"evidence":{}}}`), stampOther},
+		"not JSON":        {[]byte(`x`), stampOther},
+		"nothing":         {nil, stampOther},
+	} {
+		if got := compareStamped(doc("e", "1", "d", "s"), c.derived); got != c.want {
+			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
+	}
+	if sameLine("1.8.0", "1.9.0") || !sameLine("v1.8.0", "1.8.3") {
+		t.Error("lines are not told apart")
+	}
 	base := recordView{tags: [4]string{"v1", "a", "v2", "b"}, scan: []string{"s"}, groups: []string{"g"}}
 	if d := recordDifferences(base, base); len(d) != 0 {
 		t.Fatalf("equal views differ: %v", d)
