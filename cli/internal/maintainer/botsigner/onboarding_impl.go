@@ -361,9 +361,15 @@ func (e Env) SignOnboarding(cfg OnboardingConfig, d OnboardingDeps, raw []byte) 
 		return policy(LinePaused)
 	}
 
+	// The supervisor and its child use the one store the fetch made; a source
+	// without a store hands over an empty one and the supervisor refuses.
+	gitDir := ""
+	if s, ok := d.Git.(interface{ GitDir() string }); ok {
+		gitDir = s.GitDir()
+	}
 	out, err := d.Sup.Run(SupervisorInput{
 		Request: req, Draft: draft, Fetched: f, KeyDir: cfg.OnboardingKeyDir, KeyID: pe.KeyID, Pin: cfg.KeysPin,
-		Identity: cfg.Identity, BuildRevision: b.Revision, ExecSHA256: b.ExecSHA256,
+		Identity: cfg.Identity, BuildRevision: b.Revision, ExecSHA256: b.ExecSHA256, GitDir: gitDir,
 	})
 	switch {
 	case errors.Is(err, ErrSupStale):
