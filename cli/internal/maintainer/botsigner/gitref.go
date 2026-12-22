@@ -27,6 +27,10 @@ const (
 	gitTimeout   = 2 * time.Minute
 	maxGitOutput = 4 << 20
 	maxKeysBlob  = 1 << 20
+
+	// DefaultFetchLimit bounds one whole Fetch: the store, the fetch and every
+	// read after it.
+	DefaultFetchLimit = 180 * time.Second
 )
 
 var (
@@ -36,11 +40,12 @@ var (
 
 // GitRefConfig configures the real RefSource.
 type GitRefConfig struct {
-	URL           string // RepositoryURL in production; a local repository path in tests
-	Git           string // git executable
-	SpoolRoot     string // root-owned directory that holds the per-request stores
-	KeysPath      string // path of the approval key file in the tree
-	OnboardingDir string // directory of the batch files in the tree
+	URL           string        // RepositoryURL in production; a local repository path in tests
+	Git           string        // git executable
+	SpoolRoot     string        // root-owned directory that holds the per-request stores
+	KeysPath      string        // path of the approval key file in the tree
+	OnboardingDir string        // directory of the batch files in the tree
+	FetchLimit    time.Duration // zero: DefaultFetchLimit
 	DropUID       bool
 	Uid, Gid      uint32
 }
@@ -50,6 +55,8 @@ type GitRefSource struct {
 	cfg  GitRefConfig
 	mu   sync.Mutex
 	root string // the directory of the current request, "" when there is no store
+	// fetchCtx bounds the commands of a running Fetch; it is nil otherwise.
+	fetchCtx context.Context
 }
 
 // NewGitRefSource returns the source; nothing is fetched yet.
@@ -136,9 +143,14 @@ func (g *GitRefSource) git(root string, limit int, args ...string) ([]byte, erro
 		"-c", "protocol." + proto + ".allow=always",
 	}
 	full = append(full, args...)
-	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
-	defer cancel()
+	ctx := g.fetchCtx
+	if ctx == nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(context.Background(), gitTimeout)
+		defer cancel()
+	}
 	cmd := exec.CommandContext(ctx, g.cfg.Git, full...)
+	cmd.WaitDelay = 2 * time.Second
 	cmd.Dir = home
 	cmd.Env = []string{
 		"PATH=/usr/local/bin:/usr/bin:/bin",
@@ -302,6 +314,14 @@ func (g *GitRefSource) Fetch(branch string) (Fetched, error) {
 	if err != nil {
 		return Fetched{}, errGit
 	}
+	limit := g.cfg.FetchLimit
+	if limit <= 0 {
+		limit = DefaultFetchLimit
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	g.fetchCtx = ctx
+	defer func() { g.fetchCtx = nil }()
 	f, err := g.fetchInto(root, branch)
 	if err != nil {
 		os.RemoveAll(root)
