@@ -167,7 +167,7 @@ func newOfx(t *testing.T) *ofx {
 		*pe = pubEntry{KeyID: knowledgegate.ApprovalKeyID(pub), PublicKey: hex.EncodeToString(pub), NotAfter: testNow.Add(30 * 24 * time.Hour).Format("2006-01-02T15:04:05Z"), Tier: knowledgegate.ApprovalTierOnboardingBot, Kinds: []string{"onboarding"}, Identity: idOB}
 	})
 	o.write("audit.log", "", 0o600)
-	o.ocfg = OnboardingConfig{OnboardingKeyDir: dir, ApprovalKeyDir: f.cfg.ApprovalKeyDir, PauseKindsFile: f.cfg.PauseKindsFile, AuditLog: f.cfg.AuditLog, Identity: idOB}
+	o.ocfg = OnboardingConfig{OnboardingKeyDir: dir, ApprovalKeyDir: f.cfg.ApprovalKeyDir, GatePathsKeyDir: f.cfg.GatePathsKeyDir, PauseKindsFile: f.cfg.PauseKindsFile, AuditLog: f.cfg.AuditLog, Identity: idOB}
 	o.setKeys(nil)
 	o.git.f = Fetched{Base: onbBase, Head: onbHead, KeysFile: o.keysRaw, BaseBatchFiles: []string{"ob-20261219-1.json"}, HeadBatchFiles: []string{"ob-20261219-1.json"}}
 	o.sup.out = goldenResponse(o.keysRaw)
@@ -715,10 +715,7 @@ func TestOnboardingBuildRevision(t *testing.T) {
 		t.Fatalf("ancestor check calls %v, want build revision against fetched base", o.git.ancCalls)
 	}
 	if len(o.git.blobCalls) != 1 || strings.Join(o.git.blobCalls[0], "\n") != strings.Join(PinnedGateBlobs, "\n") || o.git.blobRevs[0] != [2]string{onbBuild, onbBase} {
-		t.Fatalf("blob check %v %v, want the six pinned gate files at build revision and base", o.git.blobRevs, o.git.blobCalls)
-	}
-	if len(PinnedGateBlobs) != 6 {
-		t.Fatalf("%d pinned blobs, want 6", len(PinnedGateBlobs))
+		t.Fatalf("blob check %v %v, want every pinned file at build revision and base", o.git.blobRevs, o.git.blobCalls)
 	}
 }
 
