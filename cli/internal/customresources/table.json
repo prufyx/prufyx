@@ -1548,6 +1548,47 @@
       ]
     },
     {
+      "slug": "multigres-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "multigres-operator",
+        "repository": "https://github.com/multigres/multigres-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/multigres/multigres-operator/blob/0ada04877567bc6ad5e5548d0f1ba378009fab6a/LICENSE"
+      },
+      "factProject": "multigres_operator",
+      "component": "pkg:github/multigres/multigres-operator",
+      "groups": [
+        {
+          "name": "multigres.com",
+          "source": "https://github.com/multigres/multigres-operator/blob/0ada04877567bc6ad5e5548d0f1ba378009fab6a/config/crd/bases/multigres.com_toposervers.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "namespace-configuration-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "namespace-configuration-operator",
+        "repository": "https://github.com/redhat-cop/namespace-configuration-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/redhat-cop/namespace-configuration-operator/blob/84b10314ed8ebb6cde16e4f08a2c59fcca66b801/LICENSE"
+      },
+      "factProject": "namespace_configuration_operator",
+      "component": "pkg:github/redhat-cop/namespace-configuration-operator",
+      "groups": [
+        {
+          "name": "redhatcop.redhat.io",
+          "source": "https://github.com/redhat-cop/namespace-configuration-operator/blob/84b10314ed8ebb6cde16e4f08a2c59fcca66b801/config/crd/bases/redhatcop.redhat.io_userconfigs.yaml",
+          "kinds": [
+            "GroupConfig",
+            "NamespaceConfig",
+            "UserConfig"
+          ]
+        }
+      ]
+    },
+    {
       "slug": "node-feature-discovery",
       "catalog": "community",
       "upstream": {
@@ -1562,6 +1603,24 @@
         {
           "name": "nfd.k8s-sigs.io",
           "source": "https://github.com/kubernetes-sigs/node-feature-discovery/blob/45d276ed9d3f0f67fb642aa78969721df3034451/deployment/base/nfd-crds/nfd-api-crds.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "node-healthcheck-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "node-healthcheck-operator",
+        "repository": "https://github.com/medik8s/node-healthcheck-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/medik8s/node-healthcheck-operator/blob/13a855792f55b6b75891d8500730e89a5db5c728/LICENSE"
+      },
+      "factProject": "node_healthcheck_operator",
+      "component": "pkg:github/medik8s/node-healthcheck-operator",
+      "groups": [
+        {
+          "name": "remediation.medik8s.io",
+          "source": "https://github.com/medik8s/node-healthcheck-operator/blob/13a855792f55b6b75891d8500730e89a5db5c728/config/crd/bases/remediation.medik8s.io_nodehealthchecks.yaml"
         }
       ]
     },
@@ -1598,6 +1657,24 @@
         {
           "name": "onepassword.com",
           "source": "https://github.com/1password/onepassword-operator/blob/ac8c7fe59f850c3d1fa9c4d25aa33e5af07b42de/config/crd/bases/onepassword.com_onepassworditems.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "open-feature-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "open-feature-operator",
+        "repository": "https://github.com/open-feature/open-feature-operator",
+        "license": "NOASSERTION",
+        "licenseSource": "https://github.com/open-feature/open-feature-operator/blob/43bcc65c22964e59e3f60b90402ab5fb95626808/LICENSE"
+      },
+      "factProject": "open_feature_operator",
+      "component": "pkg:github/open-feature/open-feature-operator",
+      "groups": [
+        {
+          "name": "core.openfeature.dev",
+          "source": "https://github.com/open-feature/open-feature-operator/blob/43bcc65c22964e59e3f60b90402ab5fb95626808/config/crd/bases/core.openfeature.dev_inprocessconfigurations.yaml"
         }
       ]
     },
@@ -1764,6 +1841,28 @@
       ]
     },
     {
+      "slug": "provider-helm",
+      "catalog": "community",
+      "upstream": {
+        "name": "provider-helm",
+        "repository": "https://github.com/crossplane-contrib/provider-helm",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/crossplane-contrib/provider-helm/blob/8a25300a057da92e8deafc38072c6ac5ff7b4876/LICENSE"
+      },
+      "factProject": "provider_helm",
+      "component": "pkg:github/crossplane-contrib/provider-helm",
+      "groups": [
+        {
+          "name": "helm.crossplane.io",
+          "source": "https://github.com/crossplane-contrib/provider-helm/blob/8a25300a057da92e8deafc38072c6ac5ff7b4876/package/crds/helm.crossplane.io_releases.yaml"
+        },
+        {
+          "name": "helm.m.crossplane.io",
+          "source": "https://github.com/crossplane-contrib/provider-helm/blob/8a25300a057da92e8deafc38072c6ac5ff7b4876/package/crds/helm.m.crossplane.io_releases.yaml"
+        }
+      ]
+    },
+    {
       "slug": "radius",
       "catalog": "cncf",
       "factProject": "radius",
@@ -1898,6 +1997,24 @@
       ]
     },
     {
+      "slug": "scylla-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "scylla-operator",
+        "repository": "https://github.com/scylladb/scylla-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/scylladb/scylla-operator/blob/66c9703724ce8a1582579b081ac5a5671973a7e5/LICENSE"
+      },
+      "factProject": "scylla_operator",
+      "component": "pkg:github/scylladb/scylla-operator",
+      "groups": [
+        {
+          "name": "scylla.scylladb.com",
+          "source": "https://github.com/scylladb/scylla-operator/blob/66c9703724ce8a1582579b081ac5a5671973a7e5/bundle/manifests/scylla.scylladb.com_scyllaoperatorconfigs.yaml"
+        }
+      ]
+    },
+    {
       "slug": "sealed-secrets",
       "catalog": "community",
       "upstream": {
@@ -1912,6 +2029,24 @@
         {
           "name": "bitnami.com",
           "source": "https://github.com/bitnami/sealed-secrets/blob/6772bee54ff8c7ef27bdeeaf15ec329854796c69/helm/sealed-secrets/crds/bitnami.com_sealedsecrets.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "spicedb-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "spicedb-operator",
+        "repository": "https://github.com/authzed/spicedb-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/authzed/spicedb-operator/blob/7a4292b85f17cc3da531643dd4fe9d2c434efd3a/LICENSE"
+      },
+      "factProject": "spicedb_operator",
+      "component": "pkg:github/authzed/spicedb-operator",
+      "groups": [
+        {
+          "name": "authzed.com",
+          "source": "https://github.com/authzed/spicedb-operator/blob/7a4292b85f17cc3da531643dd4fe9d2c434efd3a/config/crds/authzed.com_spicedbclusters.yaml"
         }
       ]
     },
@@ -1978,6 +2113,18 @@
       ]
     },
     {
+      "slug": "trickster",
+      "catalog": "cncf",
+      "factProject": "trickster",
+      "component": "pkg:github/trickstercache/trickster",
+      "groups": [
+        {
+          "name": "trickstercache.org",
+          "source": "https://github.com/trickstercache/trickster/blob/7788e6dbacb461b8da009ed3d403286024c9a4cc/deploy/kube/crds/trickstercachepolicies.yaml"
+        }
+      ]
+    },
+    {
       "slug": "trivy-operator",
       "catalog": "community",
       "upstream": {
@@ -1992,6 +2139,24 @@
         {
           "name": "aquasecurity.github.io",
           "source": "https://github.com/aquasecurity/trivy-operator/blob/047f1d95f4f8355569aadbdad0f1c74550c6cbec/deploy/helm/crds/aquasecurity.github.io_vulnerabilityreports.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "valkey-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "valkey-operator",
+        "repository": "https://github.com/hyperspike/valkey-operator",
+        "license": "NOASSERTION",
+        "licenseSource": "https://github.com/hyperspike/valkey-operator/blob/005aedfc2492dfcfef4dac7f4f64b8be334f1dea/LICENSE.md"
+      },
+      "factProject": "valkey_operator",
+      "component": "pkg:github/hyperspike/valkey-operator",
+      "groups": [
+        {
+          "name": "hyperspike.io",
+          "source": "https://github.com/hyperspike/valkey-operator/blob/005aedfc2492dfcfef4dac7f4f64b8be334f1dea/config/crd/bases/hyperspike.io_valkeyusers.yaml"
         }
       ]
     },
@@ -2062,6 +2227,24 @@
         {
           "name": "topology.volcano.sh",
           "source": "https://github.com/volcano-sh/volcano/blob/8fc394c11e8db0d0ada5c17816b58bced9d7213d/config/crd/volcano/bases/topology.volcano.sh_hypernodes.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "volsync",
+      "catalog": "community",
+      "upstream": {
+        "name": "volsync",
+        "repository": "https://github.com/backube/volsync",
+        "license": "AGPL-3.0-only",
+        "licenseSource": "https://github.com/backube/volsync/blob/d0d27f4ac04653b1dbfe0cb79b3810c85e1b9b83/LICENSE"
+      },
+      "factProject": "volsync",
+      "component": "pkg:github/backube/volsync",
+      "groups": [
+        {
+          "name": "volsync.backube",
+          "source": "https://github.com/backube/volsync/blob/d0d27f4ac04653b1dbfe0cb79b3810c85e1b9b83/config/crd/bases/volsync.backube_replicationsources.yaml"
         }
       ]
     },

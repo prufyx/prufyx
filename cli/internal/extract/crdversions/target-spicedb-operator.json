@@ -1,0 +1,17 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "spicedb-operator",
+    "catalog": "community",
+    "name": "spicedb-operator",
+    "repo": "github.com/authzed/spicedb-operator",
+    "component": "pkg:github/authzed/spicedb-operator",
+    "factProject": "spicedb_operator",
+    "tagPrefixes": ["v"],
+    "minFrom": "1.22",
+    "paths": [
+      {"path": "config/crds/authzed.com_spicedbclusters.yaml"}
+    ],
+    "exclude": []
+  }
+}
