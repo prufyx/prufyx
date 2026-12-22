@@ -225,7 +225,13 @@ type onboardingAudit struct {
 }
 
 // SignOnboarding handles one request of the kind.
-func (e Env) SignOnboarding(cfg OnboardingConfig, d OnboardingDeps, raw []byte) OnboardingResult {
+func (e Env) SignOnboarding(cfg OnboardingConfig, d OnboardingDeps, raw []byte) (res OnboardingResult) {
+	// A panic anywhere below releases nothing and names nothing.
+	defer func() {
+		if recover() != nil {
+			res = fail(ExitInternal, LineInternal)
+		}
+	}()
 	if e.Now == nil || e.OwnerOf == nil || d.Git == nil || d.Sup == nil || d.TryLock == nil {
 		return fail(ExitInternal, LineInternal)
 	}
@@ -382,6 +388,10 @@ func (e Env) SignOnboarding(cfg OnboardingConfig, d OnboardingDeps, raw []byte) 
 		return fail(ExitInternal, LineFrame)
 	case errors.Is(err, ErrSupTimeout):
 		return fail(ExitInternal, LineTimeout)
+	case errors.Is(err, ErrSupPaused):
+		return policy(LinePaused)
+	case errors.Is(err, ErrSupKey):
+		return policy(LineKey)
 	case err != nil || len(out) == 0:
 		return fail(ExitInternal, LineInternal)
 	}
