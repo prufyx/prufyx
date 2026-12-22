@@ -22,6 +22,10 @@ paths are absolute and the request flag is the single character "-".
 // refusal texts only. The request is read from stdin only: a root process never
 // opens a path the caller names.
 func Main(args []string, stdin io.Reader, stdout, stderr io.Writer, env Env) int {
+	// The kind "onboarding" is chosen by the first argument, never by the request.
+	if len(args) > 0 && args[0] == kindOnboarding {
+		return OnboardingMain(args[1:], stdin, stdout, stderr, ProductionRuntime(env))
+	}
 	fs := flag.NewFlagSet("prufyx-bot-signer", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	var cfg Config
