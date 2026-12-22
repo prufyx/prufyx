@@ -1,6 +1,6 @@
 # Extractor `crd.version-removal`
 
-Version 2.22.0. Derives `forbid_set_member` rules for custom-resource
+Version 2.23.0. Derives `forbid_set_member` rules for custom-resource
 versions that a project's release line no longer serves, from the
 CustomResourceDefinition manifests the project ships in its repository. It is
 deterministic, reads only upstream source pinned by full commit SHA, and
@@ -472,6 +472,7 @@ Through the offline factory mirror (or a fixture tree), never the network.
   | `pre-patch` | the kustomization named by such an exclusion, when its rendering is accepted |
   | `conflict` | it defines a CRD of the inventory with other versions or `served` flags |
   | `extra` | it defines a CRD that is not in the inventory |
+  | `unattributed` | it defines a CRD that is not in the inventory and was read from a plain decoded YAML or JSON file (not a template, a spec include, a chart or kustomization file, a gzip literal in Go source, or a file holding a definition in a string or nested beside the ones read; an `apiextensions.k8s.io/v1beta1` definition only with a `spec.versions` list whose every entry states `served` and `storage`: the `spec.version`-only form, which the reader takes as served and stored, stays `extra`) that lies in the open tree or under a default-excluded directory that is not void; the inventory is complete and defines a group, the reviewed table lists a group for the target; and every definition left in the file has a group in lower case with two or more labels, no empty label and no trailing dot, related to none of the groups the release defines and none the table lists for the target for any kind (equal last two labels, or a dotted suffix of the other, in any letter case), a group no row of the table lists under the target or under two projects, a kind no definition of the release has, and the name `<plural>.<group>` of its own spec. A file with a definition of a group the table gives to another project, or of a reserved namespace left out beside the others, is `extra`; so are two such files of one release that define one name with other versions or `served` flags. Any other `extra` file stays `extra`, and its detail names the term that refused it. NOT COVERED: recorded and carried like an `extra` file, but covered by no rule, and the class says nothing of whose definition it is or whether the project installs it |
   | `reference` | it holds the kind as a value (a nested object, a field, a manifest embedded in a string) but defines none at the top level, and is not a schema-only kustomization; a file that only mentions the word in a comment or a description is not a finding |
   | `unread` | it is not strictly decodable or over the bounds and holds the kind as the value of a `kind` key (on the same line or the next); a templated file that holds the kind and whose rendered versions cannot be determined, or whose top-level `apiVersion` or `kind` is an expression; a templated file outside a declared copy that is read but is not a copy (the comparison is in the detail); or a submodule |
   | `unsupported` | a template, jsonnet or cue source that holds the word, or a packaged Helm chart |
@@ -504,6 +505,23 @@ Through the offline factory mirror (or a fixture tree), never the network.
   - every other class in the open tree or among declared copies, and every
     class but those six under a default-excluded directory:
     the pair is not attestable.
+  - `unattributed`: recorded and carried; the pair stays attestable. The
+    file is never a copy. A later release where no file outside the listed
+    paths carries one of its definitions, or where a file that still does
+    serves a version of it that no rule of the pair removes, refuses the
+    pair, and a version that files of the class served in the earlier line
+    and no file of the later line serves is an unlisted removal, which
+    keeps the pair from being attested. A carrier under a default-excluded
+    directory, a reviewed exclusion or a cleared tree never stands in for a
+    carrier in the open tree: the open-tree carriers of a later release
+    must together serve every member the open-tree carriers served at the
+    releases read before, unless a rule of the pair removes it. Under a
+    reviewed exclusion that holds, the file is `excluded` as any other; a
+    file of a tree the proof clears is recorded as `excluded` at the derived
+    location, exactly as while the class was `extra`. A table row added
+    later turns the class back: a row for the target makes the file `extra`
+    again, a row for another project leaves its definitions out as foreign
+    (the paragraph on the class below).
   - `no-definition`: recorded; the pair stays attestable, and the file does
     not keep a definition from being established as gone.
   - any class under a reviewed exclusion with `"defines": "none"` (location
@@ -982,6 +1000,31 @@ holds at a later release, or its absence there, is no loss. A file that serves
 other versions than the listed definition is a `conflict`, not a copy, and is
 compared.
 
+A definition of class `unattributed` (the class table above) is recorded,
+not attributed by the table or by the groups, and covered by no rule: it is
+NOT COVERED. The attestation says of it only that no served version of it
+left the files the scan read across the releases read. It says nothing about
+its schema, its owner, or whether it is installed. A proof that holds one
+lists the finding, with its class, at every release of the line that read
+it, so the record carries it per release. The oracle recomputes from those
+recorded findings that an attestable pair holds no such finding of a group
+equal or related to a group listed at any release read, loses no served
+member of one across the releases read, and forbids none of its members by a
+rule of the pair. The completeness account counts them as well: a release
+that read one has, among its reasons, the number of the definitions of the
+class it holds, once per release read. The result line of `extract run`
+reports the attestations of the run and, among them, the attested pairs that
+hold such a finding, in the open tree and under a default-excluded
+directory; it is a count of attestations, and no rule and no vector comes
+from such a finding. A table row added later can only turn the class back: a
+row that lists the group under the target makes the file `extra` again, which
+keeps the pair from being attested; a row that lists the group, for the
+kind of the definition, under another project makes the definition foreign,
+so the file is left out and not carried, and the comparison across releases
+no longer sees it. A row that lists the group under another project only for
+kinds that do not include the definition's kind does not do that: the file
+stays `unattributed` and is carried, and no loss is attested.
+
 These refusals only withhold an attestation; they change no rule. At most 16
 are named for each of these accounts, then a count of the rest.
 
@@ -1013,7 +1056,11 @@ complete for the repository's own files at every release of both lines, as the
 scan reads them: CRDs that come from other repositories (Helm chart
 dependencies, remote kustomize resources) make the pair not attestable when the
 scan sees them, and CRDs from release assets, from sources the scan does not
-read (`notRead`) or installed by code at run time are not established.
+read (`notRead`) or installed by code at run time are not established. An
+`unattributed` definition is recorded and does not keep the account from
+holding; of it the account says only what the paragraph on the class above
+states. A pair that holds an unlisted removal, of an `extra` or an
+`unattributed` definition, never has `completeness.attestable`.
 
 ## Line attestations
 
@@ -1082,6 +1129,10 @@ These field names are stable within major version 2.
   CRDs other than those under the listed paths.
 - Anything about the definitions of another repository: a Helm chart
   dependency or remote kustomize resource is found, never read.
+- Anything about an `unattributed` definition beyond this: that no served
+  version of it left the files the scan read across the releases read. No
+  rule covers it, and whether the project installs it, whose it is and what
+  its schema says are not established.
 - That a repository holds no other definition where the scan does not look:
   files of other kinds, Go sources whose path does not contain `crd` (or that
   build a definition in another way than a composite literal, or hold it as
@@ -1159,6 +1210,36 @@ version must come from a full run of that project's id with this build (which
 then carries the id's own digest), not from an edit of a record that carries
 the old shared digest. From then on, a change to one target only requires
 re-deriving the records of that target's id.
+
+## Changes from version 2.22.0
+
+Version 2.23.0 records a definition outside the listed paths that the
+inventory does not hold with the class `unattributed`, instead of `extra`,
+when it is read from a plain decoded file in the open tree or under a
+default-excluded directory that is not void and is related to nothing the
+target lists (the class table above). A v1beta1 definition takes the class
+only when the file states every version with its `served` flag and its
+storage version; the `spec.version`-only form stays `extra`. Such a file no
+longer keeps a line attestation away. It is carried and compared exactly as an `extra` file, and
+never a copy: a definition that vanishes, or a served version that a file
+drops in place, still refuses the pair; a dropped version is still recorded
+as an unlisted removal, and a pair that holds one is never attested (now an
+explicit term of `completeness.attestable`). The comparison by location is
+new: a carrier under a default-excluded directory, a reviewed exclusion or a
+cleared tree never stands in for a carrier in the open tree of such a
+definition. The oracle recomputes from the proof's own findings that an
+attested pair holds no such finding of a listed or related group, loses no
+served member of one and forbids none of its members. The class is decided
+after the tree proof, so a tree the proof clears records such a file as
+`excluded` with the bytes it always had. First-time onboarding keeps the
+class out of a proof: there a project whose newest pair holds such a file is
+admitted only once a reviewed exclusion covers it. The result line of
+`extract run` reports, for an extractor that attests lines, the attestations
+of the run and, among them, the attested pairs that hold such a finding, in
+the open tree and under a default-excluded directory.
+
+The measured landing of this version is stated in the pull request that
+carries it.
 
 ## Changes from version 2.21.0
 

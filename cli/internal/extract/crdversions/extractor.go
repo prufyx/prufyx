@@ -38,7 +38,7 @@ const (
 	// IDPrefix is followed by the project slug: one extractor id per
 	// project, since a run reads one repository.
 	IDPrefix = "crd.version-removal."
-	Version  = "2.22.0"
+	Version  = "2.23.0"
 	// SourceDir is this package's directory under the module's internal/.
 	SourceDir = "extract/crdversions"
 )
@@ -1016,7 +1016,9 @@ const (
 // definitions from other repositories (Helm chart dependencies, remote
 // kustomize resources), release assets and sources the scan does not read
 // (ScanRecord.NotRead) are not established, and a pair that has them is
-// not attestable when the scan sees them.
+// not attestable when the scan sees them. A definition of class unattributed
+// is established as carried only: an account that holds still counts them,
+// per release read, among its reasons.
 type Completeness struct {
 	// Declared: every listed path was read completely at every release of
 	// both lines.
@@ -1552,9 +1554,12 @@ func storageRecords(h map[string][]string) []StorageHistory {
 }
 
 // unlistedRemovals compares the definitions outside the listed paths that
-// the inventory does not hold (class extra, anywhere but a reviewed
-// exclusion): a version one of them serves in the earlier line that no
-// file of the later line serves.
+// the inventory does not hold (class extra or unattributed, anywhere but a
+// reviewed exclusion): a version one of them serves in the earlier line that
+// no file of the later line serves. A definition of class unattributed does
+// not block the scan, so its dropped versions are named here and in the
+// losses of unlisted.go, and either keeps the pair from being attested
+// (completeness).
 func unlistedRemovals(from, to []*tagState) []UnlistedRemoval {
 	later := map[string]bool{}
 	for _, st := range to {
@@ -1577,7 +1582,7 @@ func unlistedRemovals(from, to []*tagState) []UnlistedRemoval {
 			continue
 		}
 		for _, f := range st.scan.Findings {
-			if f.Class != ClassExtra {
+			if f.Class != ClassExtra && f.Class != ClassUnattributed {
 				continue
 			}
 			for _, m := range f.Served {
@@ -1982,6 +1987,18 @@ func completeness(component string, fromLine, toLine *releaseLine, from, to []*t
 			legacy = true
 			c.Reasons = append(c.Reasons, fmt.Sprintf("%s: %d %s %s: a line attestation names what the listed v1 definitions serve", st.tag.Name, n, crdAPIVersionV1beta1, legacyLeftOutText))
 		}
+		// The gap is written: a release whose scan recorded definitions of
+		// class unattributed counts them, once per release read, in the
+		// order of the releases. The count refuses nothing: the attestation
+		// speaks for the listed definitions only, and the record says how
+		// many it does not speak for.
+		if n := unattributedCount(st.scan); n > 0 {
+			noun, verb := "definitions", "are"
+			if n == 1 {
+				noun, verb = "definition", "is"
+			}
+			c.Reasons = append(c.Reasons, fmt.Sprintf("%s: %d %s outside the listed paths %s %s", st.tag.Name, n, noun, verb, unattributedCountText))
+		}
 	}
 	if !lines.LineWide {
 		c.Reasons = append(c.Reasons, "the rules hold for the anchor pair only")
@@ -2007,9 +2024,10 @@ func completeness(component string, fromLine, toLine *releaseLine, from, to []*t
 		c.Scan = false
 		c.Reasons = append(c.Reasons, problems...)
 	}
-	// An unlisted removal comes from an extra definition, which already
-	// keeps the scan from being clean.
-	c.Attestable = c.Declared && c.Scan && c.LineWide && c.Hop == HopPreviousMinor && len(defs) == 0 && !legacy
+	// A pair that holds an unlisted removal is never attestable. An extra
+	// definition already keeps the scan from being clean; an unattributed
+	// one does not block, so the removal is refused here, by its own term.
+	c.Attestable = c.Declared && c.Scan && c.LineWide && c.Hop == HopPreviousMinor && len(defs) == 0 && !legacy && len(unlisted) == 0
 	return c
 }
 
@@ -2017,6 +2035,54 @@ func completeness(component string, fromLine, toLine *releaseLine, from, to []*t
 // v1beta1 definitions a release read left out beside v1 ones. The oracle
 // knows the reason by it.
 const legacyLeftOutText = "definition(s) beside v1 definitions of the same name were left out"
+
+// unattributedCountText ends the completeness reason that counts, per release
+// read, the definitions the scan recorded with the class unattributed: the
+// words of the class, never one that says whose definitions they are or
+// whether they are installed.
+const unattributedCountText = "recorded, not attributed, and covered by no rule"
+
+// unattributedCount counts the definitions a release's scan recorded with the
+// class unattributed, by name: two files of one definition count once.
+func unattributedCount(scan *ScanRecord) int {
+	if scan == nil {
+		return 0
+	}
+	names := map[string]bool{}
+	for _, f := range scan.Findings {
+		if f.Class == ClassUnattributed {
+			for _, c := range f.CRDs {
+				names[c] = true
+			}
+		}
+	}
+	return len(names)
+}
+
+// UnattributedFindings reports whether the proof holds, at any release of
+// both lines, a finding of class unattributed in the open tree and under a
+// default-excluded directory. The result line counts an attested pair once
+// for each place: a count of attestations, never of covered definitions.
+func (p PairProof) UnattributedFindings() (openTree, defaultDir bool) {
+	if p.Lines == nil {
+		return
+	}
+	for _, line := range []LineRecord{p.Lines.From, p.Lines.To} {
+		for i := range line.Tags {
+			for _, f := range line.Tags[i].ScanFindings {
+				if f.Class != ClassUnattributed {
+					continue
+				}
+				if f.Location == "" {
+					openTree = true
+				} else if strings.HasPrefix(f.Location, "default: ") {
+					defaultDir = true
+				}
+			}
+		}
+	}
+	return
+}
 
 // supersededCount counts the v1beta1 definitions a complete release read
 // left out beside v1 definitions of the same name: the notes of the listed
