@@ -324,14 +324,27 @@ class BatchScopeTests(unittest.TestCase):
             "empty bundle": (self.content_envelope([]), self.content_path()),
             "upper-case name": (self.content_envelope(), self.content_path(self.DIGEST.upper())),
             "short name": (self.content_envelope(), self.content_path(self.DIGEST[:62])),
-            "batch schema on a cb name": (dict(self.v1_envelope()), self.content_path()),
-            "content schema on an ob name": (self.content_envelope(), BATCH),
+            "bundle is not a list": (dict(self.content_envelope(), record={"bundle": {}}), self.content_path()),
+            "envelope is not an object": ([], self.content_path()),
+            "record is not an object": ({"schema": "prufyx.io/knowledge-approval/content-v1", "record": []}, self.content_path()),
         }
-        for label, (envelope, path) in cases.items():
+        # Each crossing envelope is valid in every way except that its schema does not belong to its file name,
+        # so only the name/schema agreement can stop it.
+        crossed_cb = self.content_envelope()
+        crossed_cb["schema"] = "prufyx.io/knowledge-onboarding-batch/v1"
+        crossed_cb["record"]["projects"] = [copy.deepcopy(self.project)]
+        crossed_ob = self.v1_envelope()
+        crossed_ob["schema"] = "prufyx.io/knowledge-approval/content-v1"
+        crossed_ob["record"]["bundle"] = self.content_envelope()["record"]["bundle"]
+        crossings = {"batch schema on a cb name": (crossed_cb, self.content_path()),
+                     "content schema on an ob name": (crossed_ob, BATCH)}
+        for label, (envelope, path) in {**cases, **crossings}.items():
             with self.subTest(label=label):
                 self.candidate(envelope, path)
                 result, _ = self.select()
                 self.assertEqual(result.returncode, 3, label + ": " + result.stdout + result.stderr)
+                if label in crossings:
+                    self.assertIn("UNSUPPORTED_SCOPE", result.stderr)
 
     def test_content_bound_project_checks_are_the_same_as_for_a_batch(self):
         for mode in ("kind", "digest", "pair"):
