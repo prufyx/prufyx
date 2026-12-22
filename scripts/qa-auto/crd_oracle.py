@@ -1280,9 +1280,19 @@ def crd_verdict(code, report, removed, whole_crd, component, later_groups=None, 
     return classify_pair(code, report, removed, whole_crd, component, later_groups, served, listed)[:5]
 
 
-def community_refusal(catalog, tail):
-    """True only for a community-catalog target whose scan refused it with the documented usage message."""
-    return catalog == "community" and "is in the community catalog" in tail and "does not check community projects" in tail
+def refusal_expected(proj):
+    """True when the head's own data says scan must refuse this community project and, in gate mode (QA_BASE set), the
+    base held no data for it either. Undecidable is False: the run is then judged like any other project's, so a refusal
+    is an error."""
+    paths = (qa_batch_scope.TABLE_PATH, qa_batch_scope.RULES_PATH)
+    try:
+        base = None
+        if ENV("QA_BASE", ""):
+            base = tuple(qa_batch_scope.blob(SRC, ENV("QA_BASE"), path)[1] for path in paths)
+        with open(os.path.join(SRC, paths[0]), "rb") as table, open(os.path.join(SRC, paths[1]), "rb") as rules:
+            return qa_batch_scope.community_without_data(proj, table.read(), rules.read(), base)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return False
 
 
 def execute(plan):
@@ -1296,6 +1306,7 @@ def execute(plan):
         prefix, version = split(tag)
         return f"{proj}={scan_version(plan.get('gd'), prefix, version)}"
 
+    no_data = plan.get("catalog") == "community" and refusal_expected(proj)
     for n, (target, f, t, sf, removed, whole_crd) in enumerate(plan["jobs"]):
         docs = "---\n".join(doc(g, v, k) for (g, v, k) in sorted(sf))
         fn = f"{TMP}/crd/{proj}-{n}.yaml"
@@ -1306,10 +1317,17 @@ def execute(plan):
             os.remove(fn)
         executed.add(target)
         key = target if target.startswith("crd-proof|") else f"{proj}|{f}|{t}"
-        if j is None and community_refusal(plan.get("catalog"), tail):
-            # scan declares community-catalog projects unsupported: not a verdict, so nothing to compare.
-            # Still executed every night, so the first release whose scan accepts them is checked automatically.
-            out.append(case("crd", key, status="UNSUPPORTED_COMMUNITY", exit=code, why=tail))
+        if no_data:
+            # the head holds no data for this community project: the one right answer is the documented refusal
+            stdout, stderr = getattr(tail, "stdout", None), getattr(tail, "stderr", None)
+            if qa_batch_scope.exact_refusal(proj, code, stdout, stderr):
+                out.append(case("crd", key, status=qa_batch_scope.REFUSED_STATUS, exit=code, why=tail,
+                                stdout=stdout, stderr=stderr, requested=len(sf),
+                                **({"proof_pair": plan["proof_pairs"][target]} if target in plan.get("proof_pairs", {}) else {})))
+            else:
+                omitted.append(dict(target=target, reason="community project without data was not refused as documented"))
+                out.append(case("crd", key, wrongpass=is_pass(code, j), error=True, exit=code,
+                                why="community project without data was not refused as documented: " + tail))
             continue
         if j is None:
             omitted.append(dict(target=target, reason="candidate response unreadable; replay the full input"))
@@ -1330,8 +1348,9 @@ def execute(plan):
                         executed=j.get("summary", {}).get("documentsRead"), expectRemoved=["/".join(x) for x in removed],
                         nExpect=len(removed), nFindings=len(j.get("findings", [])),
                         **({"proof_pair": plan["proof_pairs"][target]} if target in plan.get("proof_pairs", {}) else {})))
+    # Ceiling probes take no refusal for an answer, with or without data: a refused probe stays an error (fail closed).
     for n, (target, f, t, sf) in enumerate(plan.get("probes", [])):
-        fn = f"{TMP}/crd/{proj}-probe-{n}.yaml"
+        fn =f"{TMP}/crd/{proj}-probe-{n}.yaml"
         write_private(fn, "---\n".join(doc(g, v, k) for (g, v, k) in sorted(sf)))
         try:
             code, j, tail = prufyx("scan", fn, scan_arg(f), scan_arg(t))

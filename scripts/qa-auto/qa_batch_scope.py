@@ -123,6 +123,103 @@ def proof_target(project, pair):
     return "crd-proof|" + "|".join([project] + [pair[k] for k in ("fromTag", "fromCommit", "toTag", "toCommit")])
 
 
+TABLE_PATH = "cli/internal/customresources/table.json"
+RULES_PATH = "cli/internal/cncfcheck/data/rules.json"
+REFUSED_STATUS = "UNSUPPORTED_COMMUNITY"
+# the whole stderr of `prufyx scan` for a community project without data (scanreport.UsageCommunityComponent)
+REFUSAL = ('prufyx: "%s" is in the community catalog (not in the embedded CNCF landscape catalog; no CNCF status asserted): '
+           'scan does not check community projects yet; see docs/custom-resources.md\n')
+
+
+def _holds_data(slug, components, pack):
+    """A rule entry of the project, or a line attestation, path policy or served-API record naming its component."""
+    import select_projects as sp
+    entries = pack["entries"]
+    sp._need(isinstance(entries, list) and all(isinstance(e, dict) and isinstance(e.get("project"), str) for e in entries),
+             "rule entries shape")
+    found = any(entry["project"] == slug for entry in entries)
+    for name in ("lineAttestations", "pathPolicies", "servedAPIs"):
+        section = pack.get(name, [])
+        sp._need(isinstance(section, list) and all(isinstance(i, dict) and isinstance(i.get("component"), str) for i in section),
+                 name + " shape")
+        found = found or any(item["component"] in components for item in section)
+    return found
+
+
+def community_without_data(slug, table_raw, rules_raw, base=None):
+    """True only for a community project of the table for which the pack holds no data, decided as the product decides it
+    (cncfcheck communityHasData). base is (table bytes, pack bytes) of the gate's base: a project the base holds data for
+    is never refused, so a diff that drops its records cannot turn its pairs into accepted refusals. Raises on unreadable
+    or unexpected data."""
+    import select_projects as sp
+    table, pack = sp._load(table_raw), sp._load(rules_raw)
+    rows = [row for row in table["projects"] if row["slug"] == slug]
+    if len(rows) != 1 or rows[0]["catalog"] != "community":
+        return False
+    base_table, base_pack = (sp._load(raw) for raw in base) if base is not None else (None, None)
+    if base_table is not None:
+        rows += [row for row in base_table["projects"] if row["slug"] == slug]
+    components = [row["component"] for row in rows]
+    sp._need(all(isinstance(c, str) and c for c in components), "table component")
+    if base_pack is not None and _holds_data(slug, components, base_pack):
+        return False
+    return not _holds_data(slug, components, pack)
+
+
+def exact_refusal(slug, code, stdout, stderr):
+    """The documented refusal and nothing else: exit 2, nothing on stdout, exactly that message on stderr. The message
+    names the project as the product's quote does, cut to 48 characters (a slug has nothing else to escape)."""
+    return type(code) is int and code == 2 and stdout == "" and stderr == REFUSAL % slug[:48]
+
+
+def refused_projects(cases):
+    """Projects with a pair the oracle ran and the candidate refused for lack of data; such a pair was not checked."""
+    found = set()
+    for case in cases:
+        if (case.get("suite") == "crd" and case.get("error") is False
+                and case.get("detail", {}).get("status") == REFUSED_STATUS):
+            parts = case["key"].split("|")
+            found.add(parts[1] if parts[0] == "crd-proof" else parts[0])
+    return sorted(found)
+
+
+def envelope_bindings(src, ref, path, raw):
+    """The one strict reader of an onboarding file's bytes against the objects at ref: yields one binding per
+    project and raises on anything unexpected. A caller that decides on the whole envelope must read it to the end."""
+    envelope = parse(raw)
+    # v1 is the owner-signed envelope, v2 the bot-signed one, content-v1 the content-bound one; all carry the same
+    # project records. The signature is verified by the knowledge gate, this reader only freezes the scope, so any
+    # other schema, or a schema that does not match the file name, still stops here.
+    declared = declared_projects(path, envelope)
+    if not isinstance(declared, list) or not 1 <= len(declared) <= 15:
+        raise ValueError("SCOPE_INVALID: project list empty or over limit")
+    seen = set()
+    for project in declared:
+        slug = project["slug"]
+        if (not isinstance(slug, str) or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", slug)
+                or len(slug) > 100 or slug in seen):
+            raise ValueError("SCOPE_INVALID: invalid or duplicate project")
+        seen.add(slug)
+        if project["kind"] != "new" or project["catalog"] not in ("cncf", "community"):
+            raise ValueError("UNSUPPORTED_SCOPE: project kind/catalog")
+        target_path = TARGET_DIR + "target-" + slug + ".json"
+        target_blob, target_raw = blob(src, ref, target_path)
+        expected_artifact = {"path": target_path, "digest": "sha256:" + hashlib.sha256(target_raw).hexdigest()}
+        if project["artifacts"] != [expected_artifact]:
+            raise ValueError("SCOPE_MISMATCH: target artifact differs")
+        target = parse_target(target_raw)
+        if target.get("schema") != "prufyx.io/crd-version-target/v1" or target["target"].get("project") != slug:
+            raise ValueError("UNSUPPORTED_SCOPE: target schema/project")
+        pair = project["proof"]["pair"]
+        if (set(pair) != {"fromTag", "fromCommit", "toTag", "toCommit"}
+                or any(not isinstance(pair[k], str) or not re.fullmatch(r"[0-9a-f]{40}", pair[k]) for k in ("fromCommit", "toCommit"))
+                or any(not isinstance(pair[k], str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,127}", pair[k]) for k in ("fromTag", "toTag"))):
+            raise ValueError("SCOPE_INVALID: exact proof pair required")
+        yield {"slug": slug, "kind": project["kind"], "catalog": project["catalog"],
+               "target": {"path": target_path, "blob": target_blob, "mode": "100644", "spec": target["target"], **expected_artifact},
+               "proof": {"pair": pair}}
+
+
 def freeze(src, head, base, run_id, extra_projects=()):
     from select_projects import selection
     if (not re.fullmatch(r"[0-9a-f]{40}", head) or not re.fullmatch(r"[0-9a-f]{40}", base)
@@ -155,39 +252,17 @@ def freeze(src, head, base, run_id, extra_projects=()):
         if git(src, "ls-tree", base, "--", path):
             raise ValueError("UNSUPPORTED_SCOPE: onboarding envelope is not added")
         oid, raw = blob(src, HEAD_REF, path)
-        envelope = parse(raw)
-        # v1 is the owner-signed envelope, v2 the bot-signed one, content-v1 the content-bound one; all carry the same
-        # project records. The signature is verified by the knowledge gate, this reader only freezes the scope, so any
-        # other schema, or a schema that does not match the file name, still stops here.
-        declared = declared_projects(path, envelope)
-        if not isinstance(declared, list) or not 1 <= len(declared) <= 15:
-            raise ValueError("SCOPE_INVALID: project list empty or over limit")
-        seen, bindings = set(), []
-        for project in declared:
-            slug = project["slug"]
-            if (not isinstance(slug, str) or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", slug)
-                    or len(slug) > 100 or slug in seen):
-                raise ValueError("SCOPE_INVALID: invalid or duplicate project")
-            seen.add(slug)
-            if project["kind"] != "new" or project["catalog"] not in ("cncf", "community"):
-                raise ValueError("UNSUPPORTED_SCOPE: project kind/catalog")
-            target_path = TARGET_DIR + "target-" + slug + ".json"
-            target_blob, target_raw = blob(src, HEAD_REF, target_path)
-            expected_artifact = {"path": target_path, "digest": "sha256:" + hashlib.sha256(target_raw).hexdigest()}
-            if project["artifacts"] != [expected_artifact]:
-                raise ValueError("SCOPE_MISMATCH: target artifact differs")
-            target = parse_target(target_raw)
-            if target.get("schema") != "prufyx.io/crd-version-target/v1" or target["target"].get("project") != slug:
-                raise ValueError("UNSUPPORTED_SCOPE: target schema/project")
-            pair = project["proof"]["pair"]
-            if (set(pair) != {"fromTag", "fromCommit", "toTag", "toCommit"}
-                    or any(not isinstance(pair[k], str) or not re.fullmatch(r"[0-9a-f]{40}", pair[k]) for k in ("fromCommit", "toCommit"))
-                    or any(not isinstance(pair[k], str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,127}", pair[k]) for k in ("fromTag", "toTag"))):
-                raise ValueError("SCOPE_INVALID: exact proof pair required")
-            bindings.append({"slug": slug, "kind": project["kind"], "catalog": project["catalog"],
-                             "target": {"path": target_path, "blob": target_blob, "mode": "100644", "spec": target["target"], **expected_artifact},
-                             "proof": {"pair": pair}})
-            projects.add(slug)
+        bindings = list(envelope_bindings(src, HEAD_REF, path, raw))
+        projects.update(binding["slug"] for binding in bindings)
+        for binding in bindings:
+            if binding["catalog"] != "community":
+                continue
+            try:
+                if community_without_data(binding["slug"], blob(src, HEAD_REF, TABLE_PATH)[1], blob(src, HEAD_REF, RULES_PATH)[1],
+                                          (blob(src, BASE_REF, TABLE_PATH)[1], blob(src, BASE_REF, RULES_PATH)[1])):
+                    binding["refusalExpected"] = True
+            except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
+                pass  # undecidable: the pair must then execute like any other project's
         envelopes.append({"path": path, "blob": oid, "mode": "100644", "digest": hashlib.sha256(raw).hexdigest(), "projects": bindings})
     if not projects <= set(slugs):
         raise ValueError("UNSUPPORTED_SCOPE: selected project target missing")
@@ -253,12 +328,21 @@ def validate(contract, scopes, cases, declarations):
         matching = [c for c in cases if c.get("suite") == suite and c.get("key") == key]
         if len(matching) != 1:
             errors.append("SCOPE_INCOMPLETE: Kubernetes scan case missing or duplicated " + target)
+    refusals = {p["slug"] for e in contract["envelopes"] for p in e["projects"] if p.get("refusalExpected") is True}
     for project, pair in required_pairs(contract):
         matching = [c for c in cases if c.get("suite") == "crd" and c.get("key") == proof_target(project, pair)]
         if len(matching) != 1:
             continue
         case = matching[0]
         detail = case.get("detail", {})
+        if project in refusals:
+            # a project without data: only the run that was refused exactly as documented, for this exact pair
+            if (detail.get("proof_pair") != pair or detail.get("status") != REFUSED_STATUS
+                    or not exact_refusal(project, detail.get("exit"), detail.get("stdout"), detail.get("stderr"))
+                    or type(detail.get("requested")) is not int or detail["requested"] <= 0
+                    or any(case.get(flag) is not False for flag in ("error", "wrongpass", "mismatch"))):
+                errors.append("SCOPE_INCOMPLETE: project without data was not refused exactly as documented")
+            continue
         if (detail.get("proof_pair") != pair or type(detail.get("requested")) is not int or detail["requested"] <= 0
                 or detail.get("executed") != detail["requested"] or case.get("error") is not False):
             errors.append("SCOPE_INCOMPLETE: exact proof pair did not execute completely")
