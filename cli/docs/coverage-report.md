@@ -361,6 +361,12 @@ named synthetic. The token and the digest say where a row was taken from and
 nothing about the project: no text calls a row or its project reviewed, tested
 or decided.
 
+A row of the `crd-target-file` token is an owner-approved row whose repository
+is the upstream that the project's custom resource target file names
+(`cli/internal/extract/crdversions/target-<slug>.json`). Its preimage is the
+bytes of that file as they were when the row was written. The gate has no rule
+for the token and a bot row may not carry it.
+
 Rows of the `project-registry` token are held to one more rule, applied to every
 signer, the owner included, because the rows are made by an export command and
 are never typed. The change touches this file and no other gate file, only

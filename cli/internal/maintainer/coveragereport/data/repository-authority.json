@@ -1,0 +1,65 @@
+{
+  "schema": "prufyx.io/repository-authority/v1",
+  "rows": [
+    {
+      "slug": "cluster-api",
+      "repositoryURL": "https://github.com/kubernetes-sigs/cluster-api",
+      "source": "crd-target-file",
+      "sourceDigest": "sha256:5b7101ffc43ad91ede59effdacd7aa80868998f66b3515605221113eb844188c"
+    },
+    {
+      "slug": "eck-operator",
+      "repositoryURL": "https://github.com/elastic/cloud-on-k8s",
+      "source": "crd-target-file",
+      "sourceDigest": "sha256:d1f8b4b6ce0f0597e8a31272d4f8785db053bf2cdb2ac7a90a9fb10ed74a34bb"
+    },
+    {
+      "slug": "gateway-api",
+      "repositoryURL": "https://github.com/kubernetes-sigs/gateway-api",
+      "source": "crd-target-file",
+      "sourceDigest": "sha256:469c71d6a781e5a20b8c2caec2d952ee1040f401c7d016681205ef6b985ecef2"
+    },
+    {
+      "slug": "kong-ingress-controller",
+      "repositoryURL": "https://github.com/kong/kubernetes-ingress-controller",
+      "source": "crd-target-file",
+      "sourceDigest": "sha256:14cea39067d135bba8f3c85552fececc6e345f1d069d2eab0e61ad59ef3720c3"
+    },
+    {
+      "slug": "kueue",
+      "repositoryURL": "https://github.com/kubernetes-sigs/kueue",
+      "source": "crd-target-file",
+      "sourceDigest": "sha256:4241b2a11db57bba7d95e1fc7fe7d95e8baff708fded388fd5a156f890748dee"
+    },
+    {
+      "slug": "mongodb-kubernetes",
+      "repositoryURL": "https://github.com/mongodb/mongodb-kubernetes",
+      "source": "crd-target-file",
+      "sourceDigest": "sha256:9e84662ee68b7d9f18cfe77b4daee7f321975540c5606e5b3a4535a23f103afc"
+    },
+    {
+      "slug": "node-feature-discovery",
+      "repositoryURL": "https://github.com/kubernetes-sigs/node-feature-discovery",
+      "source": "crd-target-file",
+      "sourceDigest": "sha256:f99c13f09ddba4f3535302734e5635e2e92465f455afa79a0edd04145f284476"
+    },
+    {
+      "slug": "percona-postgresql-operator",
+      "repositoryURL": "https://github.com/percona/percona-postgresql-operator",
+      "source": "crd-target-file",
+      "sourceDigest": "sha256:0675a964361aca4eae70f5fb08b4348234ef755f4991364f2e93adf4f3fcef74"
+    },
+    {
+      "slug": "prometheus-operator",
+      "repositoryURL": "https://github.com/prometheus-operator/prometheus-operator",
+      "source": "crd-target-file",
+      "sourceDigest": "sha256:61db44e492ba843d4ab427345feb42f2cc7e96858ebd519c0dfaed35fdc7f3ba"
+    },
+    {
+      "slug": "rancher",
+      "repositoryURL": "https://github.com/rancher/rancher",
+      "source": "crd-target-file",
+      "sourceDigest": "sha256:507fb9f5031f6aedaeebc0f61785aba7820cca755a78c5c99cd308103730e9bb"
+    }
+  ]
+}
