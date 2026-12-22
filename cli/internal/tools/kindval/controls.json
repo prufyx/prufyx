@@ -1,5 +1,23 @@
 {
   "schema": "prufyx.io/kind-val-controls/v1",
+  "manifestPins": [
+    {"tag": "v4.2.1", "path": "client/config/crd/snapshot.storage.k8s.io_volumesnapshotclasses.yaml", "sha256": "sha256:750709567d9c767248daa5a5e550d7c09d9f2fcd05b75f83b256a0781fc130c3"},
+    {"tag": "v4.2.1", "path": "client/config/crd/snapshot.storage.k8s.io_volumesnapshots.yaml", "sha256": "sha256:c6c608935f4b8a0d7c5252c72ff930206f3448c9a672e5eb8fb9ddd4569abb22"},
+    {"tag": "v5.0.1", "path": "client/config/crd/snapshot.storage.k8s.io_volumesnapshotclasses.yaml", "sha256": "sha256:d4cc6325a06ca2bad623986509c48d8c6a01657f0209d5d022a5972fb6f748a2"},
+    {"tag": "v5.0.1", "path": "client/config/crd/snapshot.storage.k8s.io_volumesnapshotcontents.yaml", "sha256": "sha256:88afcb1268c398cddba2cae8cac0d1dc9fcc0fe7a6033b2c17fc58e92e534280"},
+    {"tag": "v5.0.1", "path": "client/config/crd/snapshot.storage.k8s.io_volumesnapshots.yaml", "sha256": "sha256:c28d9376e19d98430e2ef0208b2dca92ecf923fe3891404790823c4a1f02260c"},
+    {"tag": "v6.0.0", "path": "client/config/crd/snapshot.storage.k8s.io_volumesnapshotclasses.yaml", "sha256": "sha256:0c454fcb456af461bc3a2bc1d0bd98ffc090043374af13c96e2497986372305b"},
+    {"tag": "v6.0.0", "path": "client/config/crd/snapshot.storage.k8s.io_volumesnapshotcontents.yaml", "sha256": "sha256:5e1a5f64cc28b4a19efe376d81f7b1f20041190c8504499d78b7f12461410e56"},
+    {"tag": "v6.0.0", "path": "client/config/crd/snapshot.storage.k8s.io_volumesnapshots.yaml", "sha256": "sha256:f003a5451ed12e139fbfe30b07ca81391e759250c2c03d24cbebef90a5c03198"},
+    {"tag": "v6.0.1", "path": "client/config/crd/snapshot.storage.k8s.io_volumesnapshotclasses.yaml", "sha256": "sha256:ad642f8cac4ef405b8173e70427f5f799fd127a7512fda803098fcbf12f23f0f"},
+    {"tag": "v6.0.1", "path": "client/config/crd/snapshot.storage.k8s.io_volumesnapshots.yaml", "sha256": "sha256:8092c38823e738e2d934820e0aec20835627dc9116783dec6c9de7a9ac6b705e"},
+    {"tag": "v7.0.0", "path": "client/config/crd/snapshot.storage.k8s.io_volumesnapshotclasses.yaml", "sha256": "sha256:f0d8262370625ee7c8ddeee5ddf25b982235686581564175c1096ff43fb551bf"},
+    {"tag": "v7.0.0", "path": "client/config/crd/snapshot.storage.k8s.io_volumesnapshotcontents.yaml", "sha256": "sha256:a107a614f2422dddcedbbf8c037189adf2e3b9066176e453083b9b1c82ee6300"},
+    {"tag": "v7.0.0", "path": "client/config/crd/snapshot.storage.k8s.io_volumesnapshots.yaml", "sha256": "sha256:c27366e71667924a07f78b78d5071e1e8e575d9eec45e41110e79e49b53ef99b"},
+    {"tag": "v8.0.0", "path": "client/config/crd/snapshot.storage.k8s.io_volumesnapshotclasses.yaml", "sha256": "sha256:75e6565aac2c0f2949ed13ea884bbaa388cb7be576b558b709cf1168e011828d"},
+    {"tag": "v8.0.0", "path": "client/config/crd/snapshot.storage.k8s.io_volumesnapshotcontents.yaml", "sha256": "sha256:895a3c1e73b60f06a0deb566dd123d01bdf1b2efc5d5ff5231ff8bbcf42dafc7"},
+    {"tag": "v8.0.0", "path": "client/config/crd/snapshot.storage.k8s.io_volumesnapshots.yaml", "sha256": "sha256:b032116e987fb1d7d93cec7d942833adeb9d95c9bdc7e00c10b280c2fe4a6c33"}
+  ],
   "controls": [
     {
       "id": "control.served.apps_v1_Deployment.served",

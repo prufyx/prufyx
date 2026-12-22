@@ -20,8 +20,66 @@ var controlsJSON []byte
 
 // controlsFile is prufyx.io/kind-val-controls/v1.
 type controlsFile struct {
-	Schema   string         `json:"schema"`
-	Controls []controlEntry `json:"controls"`
+	Schema string `json:"schema"`
+	// ManifestPins pin every manifest file the custom-resource controls cite
+	// (tag, path, sha256): the controls carry no pins of their own.
+	ManifestPins []controlPin   `json:"manifestPins"`
+	Controls     []controlEntry `json:"controls"`
+}
+
+// controlPin is one pin of the controls file.
+type controlPin struct {
+	Tag    string `json:"tag"`
+	Path   string `json:"path"`
+	SHA256 string `json:"sha256"`
+}
+
+// controlPins is the pins of the controls file by (tag, path): well formed,
+// one per file, and exactly the files the custom-resource controls cite.
+func controlPins(f controlsFile) (map[[2]string]string, error) {
+	pins := map[[2]string]string{}
+	for i, p := range f.ManifestPins {
+		key := [2]string{p.Tag, p.Path}
+		if p.Tag == "" || p.Path == "" || !validDigest(p.SHA256) {
+			return nil, fmt.Errorf("manifestPins %d is not a tag, a path and a sha256 digest", i)
+		}
+		if _, dup := pins[key]; dup {
+			return nil, fmt.Errorf("manifestPins %d: %s of %s is pinned twice", i, p.Path, p.Tag)
+		}
+		pins[key] = p.SHA256
+	}
+	cited := map[[2]string]bool{}
+	for _, e := range f.Controls {
+		rels, err := citedReleases(e.Claim)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %v", e.ID, err)
+		}
+		for _, r := range rels {
+			for _, file := range r.Files {
+				cited[[2]string{r.Tag, file}] = true
+			}
+		}
+	}
+	for key := range cited {
+		if _, ok := pins[key]; !ok {
+			return nil, fmt.Errorf("file %s of %s has no pin", key[1], key[0])
+		}
+	}
+	for key := range pins {
+		if !cited[key] {
+			return nil, fmt.Errorf("pin for %s of %s: no control cites the file", key[1], key[0])
+		}
+	}
+	return pins, nil
+}
+
+// reviewedControlPins are the pins of the embedded controls file.
+func reviewedControlPins() (map[[2]string]string, error) {
+	var f controlsFile
+	if err := json.Unmarshal(controlsJSON, &f); err != nil {
+		return nil, fmt.Errorf("controls.json: %w", err)
+	}
+	return controlPins(f)
 }
 
 // controlEntry is one reviewed control: an ordinary claim plus its expected
@@ -58,6 +116,9 @@ func loadControls() ([]controlEntry, error) {
 	}
 	if f.Schema != ControlsSchema {
 		return nil, fmt.Errorf("controls.json: schema %q is not %s", f.Schema, ControlsSchema)
+	}
+	if _, err := controlPins(f); err != nil {
+		return nil, fmt.Errorf("controls.json: %v", err)
 	}
 	ids := map[string]bool{}
 	for _, e := range f.Controls {

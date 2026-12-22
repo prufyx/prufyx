@@ -141,6 +141,12 @@ func citedReleases(cl Claim) ([]CRDRelease, error) {
 // digests: anything else refuses the whole file.
 func (c Claims) ManifestPins() (manifestPins, error) {
 	out := manifestPins{}
+	// A reviewed control is pinned by the controls file, not by its own
+	// evidence: the claims file holds exactly the reviewed controls.
+	controls, err := reviewedControlPins()
+	if err != nil {
+		return nil, err
+	}
 	for _, cl := range c.Claims {
 		releases, err := citedReleases(cl)
 		if err != nil {
@@ -149,9 +155,12 @@ func (c Claims) ManifestPins() (manifestPins, error) {
 		if releases == nil {
 			continue
 		}
-		pins, err := claimPins(cl.Evidence)
-		if err != nil {
-			return nil, fmt.Errorf("claim %s: %v", cl.ID, err)
+		pins := controls
+		isControl := cl.Control != ""
+		if !isControl {
+			if pins, err = claimPins(cl.Evidence); err != nil {
+				return nil, fmt.Errorf("claim %s: %v", cl.ID, err)
+			}
 		}
 		used := map[[2]string]bool{}
 		for _, rel := range releases {
@@ -170,7 +179,7 @@ func (c Claims) ManifestPins() (manifestPins, error) {
 			}
 		}
 		for key := range pins {
-			if !used[key] {
+			if !used[key] && !isControl {
 				return nil, fmt.Errorf("claim %s: pin for tag %q path %q cites no file of the claim", cl.ID, key[0], key[1])
 			}
 		}

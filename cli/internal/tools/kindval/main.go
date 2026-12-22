@@ -376,16 +376,24 @@ func cmdCRD(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	// Every cited file is pinned in the claims, or nothing runs.
+	k := kube{run: execRunner, kubeconfig: *kubeconfig}
+	cr := CRDRun{Schema: CRDRunSchema, Line: *line, Image: *image, ObservedImageDigests: splitDigests(*observed), Pairs: []CRDPairResult{}}
+	if err := runCRDClaims(ctx, k, httpFetcher, claims, *only, &cr); err != nil {
+		return err
+	}
+	return writeJSON(*out, cr)
+}
+
+// runCRDClaims decides the pairs and releases of the claims into cr. Every
+// cited file is pinned in the claims, or nothing runs.
+func runCRDClaims(ctx context.Context, k kube, fetch fetcher, claims Claims, only string, cr *CRDRun) error {
 	pins, err := claims.ManifestPins()
 	if err != nil {
 		return err
 	}
-	fetch := pinnedFetcher(httpFetcher, pins)
-	k := kube{run: execRunner, kubeconfig: *kubeconfig}
-	cr := CRDRun{Schema: CRDRunSchema, Line: *line, Image: *image, ObservedImageDigests: splitDigests(*observed), Pairs: []CRDPairResult{}}
+	fetch = pinnedFetcher(fetch, pins)
 	for _, pair := range claims.Pairs() {
-		if *only != "" && pair.ID != *only {
+		if only != "" && pair.ID != only {
 			continue
 		}
 		fmt.Fprintf(os.Stderr, "kindval crd: %s %s -> %s\n", pair.Project, pair.From.Tag, pair.To.Tag)
@@ -393,13 +401,13 @@ func cmdCRD(ctx context.Context, args []string) error {
 		cr.Pairs = append(cr.Pairs, res)
 		cr.Fields = append(cr.Fields, fields...)
 	}
-	if *only == "" {
+	if only == "" {
 		for _, single := range claims.Singles() {
 			fmt.Fprintf(os.Stderr, "kindval crd: %s %s on its own\n", single.Project, single.Release.Tag)
 			cr.Releases = append(cr.Releases, runSingle(ctx, k, fetch, single))
 		}
 	}
-	return writeJSON(*out, cr)
+	return nil
 }
 
 // loadRuns reads every snapshot, verdicts, crd and hop run file under dir
