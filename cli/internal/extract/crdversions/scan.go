@@ -643,6 +643,11 @@ type blobInfo struct {
 	// noDef is why bytes read as kindNoDef may define something ("" when
 	// definesNothing holds for them).
 	noDef string
+	// uncommented is the bytes read without the comments that hold template
+	// markers (nil when they are not read so); commentRead marks that
+	// summary (comment_markers.go).
+	uncommented *blobInfo
+	commentRead bool
 }
 
 // gzipRead is what the gzip-compressed string literals of one Go source
@@ -907,6 +912,7 @@ func (x *Extractor) scan(ctx context.Context, r extract.PinnedReader, repo extra
 		if errs[i] != nil {
 			return nil, errs[i]
 		}
+		infos[i] = infos[i].at(files[i].path)
 	}
 	defDirs := definitionDirs(files, infos, inv, tg)
 	// The files that templates of the spec-include shape include are read
@@ -1278,6 +1284,7 @@ func summarize(kind int, data []byte) *blobInfo {
 		if info.words > 0 && info.template == nil {
 			summarizeUnread(data, info)
 		}
+		info.uncommented = readUncommented(kind, data, info)
 		return info
 	}
 	for i := range crds {
@@ -2815,7 +2822,7 @@ func (x *Extractor) classifyFile(r extract.PinnedReader, repo extract.RepoRef, c
 	// Reserved namespaces apply only to plain v1 definitions read from a
 	// decoded file under a default-excluded directory that is not void: not
 	// a template, a legacy form, an include or a file that embeds a manifest.
-	reservedOK := f.at.kind == locDefault && !f.at.void && !fromTemplate && !viaInclude && info.legacy == nil && !info.embedded && !f.at.copies
+	reservedOK := f.at.kind == locDefault && !f.at.void && !fromTemplate && !viaInclude && info.legacy == nil && !info.embedded && !f.at.copies && !info.commentRead
 	fd = compareDefinitions(fd, crds, inv, x.attribution(), reservedOK)
 	if fd.Class == ClassExtra && (f.at.kind == locTree || f.at.kind == locDefault) {
 		// The rule for unattributed definitions is asked here, where the
@@ -2825,7 +2832,7 @@ func (x *Extractor) classifyFile(r extract.PinnedReader, repo extract.RepoRef, c
 		// A v1beta1 file is plain only when every version of it is stated:
 		// one that gives spec.version alone is read with a served and a
 		// storage flag the file does not have.
-		plain := f.kind == kindData && !fromTemplate && !viaInclude && !isKust && !isChart && !fd.nested && !info.heldInString()
+		plain := f.kind == kindData && !fromTemplate && !viaInclude && !isKust && !isChart && !fd.nested && !info.heldInString() && !info.commentRead
 		fd.asked = true
 		if info.legacy != nil && info.legacyImplied {
 			fd.refusal = "its apiextensions.k8s.io/v1beta1 definition states spec.version alone, which the reader takes as served and stored; the file does not say"
