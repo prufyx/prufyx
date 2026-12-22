@@ -183,8 +183,9 @@ type OnboardingDeps struct {
 	Build   BuildInfo
 	TryLock func() (release func(), ok bool)
 	// Stop, when set, is for the end of the call limit while the work still
-	// runs: from then on nothing new starts and no key is opened, and the
-	// processes of this call are killed. It may be called again.
+	// runs: from then on no gate child starts, no spool is made and no key is
+	// opened for signing, and the processes of this call are killed. It may be
+	// called again, and is, to catch a git process started in between.
 	Stop func()
 }
 

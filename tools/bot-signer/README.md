@@ -188,9 +188,10 @@ A bad command line, a failed setup, a panic and a failed write of the output
 are 13 `failed: internal`; no stack text is printed. The limits are 180 s for
 the fetch, 330 s for the child from the pause observation and 600 s for the
 whole call. The caller treats its own timeout at 660 s as exit 13. At the call
-limit the command starts nothing new, kills the processes of the dropped
-account if it holds the lock, and waits at most 30 s for its work to end. Work
-that does not end keeps the lock until the process exits.
+limit the command starts no more gate child and opens no key for signing, kills
+the processes of the dropped account if it holds the lock, and waits at most
+30 s for its work to end. Work that does not end keeps the lock until the
+process exits.
 
 ### Keys
 
