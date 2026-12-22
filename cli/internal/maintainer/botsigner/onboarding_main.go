@@ -15,10 +15,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/maintainer/knowledgegate"
@@ -91,6 +93,13 @@ func parseOnboardingFlags(args []string) (OnboardingFlags, error) {
 // file and nothing else; every other outcome is exactly one closed line on
 // standard error and its exit code. A panic is exit 13 without a trace.
 func OnboardingMain(args []string, stdin io.Reader, stdout, stderr io.Writer, rt OnboardingRuntime) (code int) {
+	// A closed standard output must be a failed write, with its line, its code
+	// and the cleanup, not the end of the process by SIGPIPE. Notify, unlike
+	// Ignore, is not passed on to the programs started from here.
+	pipe := make(chan os.Signal, 1)
+	signal.Notify(pipe, syscall.SIGPIPE)
+	defer signal.Stop(pipe)
+
 	printed := false
 	emit := func(r OnboardingResult) int {
 		if !printed {
