@@ -104,6 +104,9 @@ func ParseAdditions(raw []byte) (AdditionsFile, error) {
 	if f.Schema != AdditionsSchema {
 		return AdditionsFile{}, fmt.Errorf("%w: additions: unknown schema", ErrInvalid)
 	}
+	if err := noRepeatedMembers(raw); err != nil {
+		return AdditionsFile{}, fmt.Errorf("%w: additions: %v", ErrInvalid, err)
+	}
 	if f.Additions == nil {
 		return AdditionsFile{}, fmt.Errorf("%w: additions: the additions member is missing", ErrInvalid)
 	}

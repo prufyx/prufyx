@@ -121,6 +121,11 @@ Release notes and the site can render from that file; the same tree gives the
 same bytes. It works with and without `--check`; the file is written before
 the README, so an unwritable path changes nothing.
 
+The block opens its by-form part with one headline: the projects with a row
+and their decided upgrades in total, then the CNCF and the community part
+beside it. Decided is the A/B form only; Kubernetes served-API pairs are named
+apart. A project listed twice is refused.
+
 ### Lines snapshot
 
 ```json

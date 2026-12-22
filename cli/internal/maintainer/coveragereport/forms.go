@@ -52,7 +52,8 @@ type FormsRow struct {
 	GapReason string `json:"gapReason,omitempty"`
 }
 
-// FormsGroup totals one group per form. There is no total over the groups.
+// FormsGroup totals one group per form. The table has no total over the
+// groups; only the README headline adds them, and only their decided counts.
 type FormsGroup struct {
 	Projects           int `json:"projects"`
 	Pairs              int `json:"pairs"`
@@ -148,6 +149,51 @@ func FormsOf(r Report) (FormsTable, error) {
 		t.Rows = append(t.Rows, row)
 	}
 	return t, nil
+}
+
+// headlineSentence states the rows and decided upgrades of all projects, with
+// the CNCF and the community part beside the total. Decided is the A/B form
+// only: served-API pairs are named apart, S, L and G never count. It refuses a
+// project listed twice (it would be counted twice) and an unknown group (it
+// would be counted in neither part).
+func headlineSentence(t FormsTable) (string, error) {
+	type part struct{ projects, pairs, ab, k8s int }
+	var cncf, community part
+	seen := map[string]bool{}
+	for _, r := range t.Rows {
+		if seen[r.Project] {
+			return "", fmt.Errorf("headline: project %q is listed twice", r.Project)
+		}
+		seen[r.Project] = true
+		var p *part
+		switch r.Group {
+		case GroupFleet:
+			p = &cncf
+		case GroupCommunity:
+			p = &community
+		default:
+			return "", fmt.Errorf("headline: project %q has group %q", r.Project, r.Group)
+		}
+		p.projects++
+		p.pairs += r.Pairs
+		p.ab += r.AB
+		p.k8s += r.K8s
+	}
+	named := func(label string, p part) string {
+		noun := "projects"
+		if p.projects == 1 {
+			noun = "project"
+		}
+		s := fmt.Sprintf(" %s: %d %s, %d of %d upgrades decided", label, p.projects, noun, p.ab, p.pairs)
+		if p.k8s == 1 {
+			s += " (1 Kubernetes served-API check apart)"
+		} else if p.k8s > 1 {
+			s += fmt.Sprintf(" (%d Kubernetes served-API checks apart)", p.k8s)
+		}
+		return s + "."
+	}
+	return fmt.Sprintf("Projects with a row: %d, with %d of %d upgrades decided (A or B).", len(t.Rows), cncf.ab+community.ab, cncf.pairs+community.pairs) +
+		named("CNCF", cncf) + named("Community", community), nil
 }
 
 // renderFormsTable renders the per-project table: fleet rows first, then the

@@ -138,6 +138,11 @@ func RenderREADMEBlock(r Report, inventoryJSON []byte, now time.Time) (string, e
 	if forms.Fleet.Pairs != f.Pairs {
 		return "", fmt.Errorf("report: the forms table has %d fleet pairs, the fleet totals %d", forms.Fleet.Pairs, f.Pairs)
 	}
+	headline, err := headlineSentence(forms)
+	if err != nil {
+		return "", err
+	}
+	w("%s\n\n", headline)
 	w("Version-coverage by form, over the last five minor upgrades of each of the %d CNCF-catalog projects of the snapshot (%d upgrades between consecutive release lines). Each upgrade is counted once, under its strongest form, in this order: A/B decided, then k8s served-API, then S, then L, then G. Only A/B is called decided: a valid rule or attestation covers every version of both release lines. k8s served-API is an answer from the Kubernetes served-API family alone. S is a rule for one exact version pair only. L is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. G is a gap, with its reason. There is no total over the forms.\n\n", f.Projects, f.Pairs)
 	w("%s\n\n", decidedSentence(r))
 	w("Projects with an answer of any form (A/B, k8s served-API, S or L): %d of %d in the fleet", forms.Fleet.ProjectsWithAnswer, forms.Fleet.Projects)

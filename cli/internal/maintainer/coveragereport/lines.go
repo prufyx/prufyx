@@ -111,6 +111,9 @@ func ParseLines(raw []byte) (LinesFile, error) {
 	if f.Schema != LinesSchema {
 		return LinesFile{}, fmt.Errorf("%w: lines: unknown schema", ErrInvalid)
 	}
+	if err := noRepeatedMembers(raw); err != nil {
+		return LinesFile{}, fmt.Errorf("%w: lines: %v", ErrInvalid, err)
+	}
 	if f.CapturedOn != "" && !dateRE.MatchString(f.CapturedOn) {
 		return LinesFile{}, fmt.Errorf("%w: lines: capturedOn is not a date", ErrInvalid)
 	}
@@ -140,6 +143,46 @@ func ParseLines(raw []byte) (LinesFile, error) {
 		}
 	}
 	return f, nil
+}
+
+// noRepeatedMembers refuses an object that names a member twice: decoding would
+// keep one of the two entries, so a project listed twice would pass silently.
+// Names are compared without case, as the struct decoder matches them. raw
+// must already have decoded, which bounds its shape.
+func noRepeatedMembers(raw []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	var value func() error
+	value = func() error {
+		tok, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		open, ok := tok.(json.Delim)
+		if !ok {
+			return nil
+		}
+		seen := map[string]bool{}
+		for dec.More() {
+			if open == '{' {
+				key, err := dec.Token()
+				if err != nil {
+					return err
+				}
+				name, _ := key.(string)
+				folded := strings.ToLower(strings.ToUpper(name))
+				if seen[folded] {
+					return fmt.Errorf("member %q is repeated", name)
+				}
+				seen[folded] = true
+			}
+			if err := value(); err != nil {
+				return err
+			}
+		}
+		_, err = dec.Token() // the closing delimiter
+		return err
+	}
+	return value()
 }
 
 // validateProject checks one project's entry: slug, scheme, lines and the

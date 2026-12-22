@@ -134,7 +134,8 @@ func TestProjectOnlyListedHasAnAnswerOrNot(t *testing.T) {
 	}
 }
 
-// The block has one row per project, no total row and no summed headline.
+// The block has one row per project, no total row and no sum over the forms.
+// (The headline adds only the decided counts of the two groups.)
 func TestReadmeBlockHasNoSummedTotal(t *testing.T) {
 	t.Parallel()
 	block, err := readmeFixture(formsFixture())
