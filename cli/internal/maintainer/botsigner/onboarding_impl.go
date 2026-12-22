@@ -13,7 +13,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -104,10 +107,17 @@ func ParseOnboardingRequest(raw []byte) (OnboardingRequest, error) {
 	if !ok {
 		return OnboardingRequest{}, errBadReq
 	}
-	if _, err := base64.StdEncoding.Strict().DecodeString(r.Draft); err != nil {
+	if _, ok := decodeDraft(r.Draft); !ok {
 		return OnboardingRequest{}, errBadReq
 	}
 	return r, nil
+}
+
+// decodeDraft decodes the one canonical encoding of the draft: the decoder
+// skips line breaks, so the text must equal the encoding of what it decodes to.
+func decodeDraft(s string) ([]byte, bool) {
+	b, err := base64.StdEncoding.Strict().DecodeString(s)
+	return b, err == nil && base64.StdEncoding.EncodeToString(b) == s
 }
 
 func fail(code int, line string) OnboardingResult { return OnboardingResult{Code: code, Line: line} }
@@ -132,47 +142,115 @@ type auditEntry struct {
 	projects int
 }
 
+// member decodes one member that must be present and not null: a null or a
+// missing member would otherwise read as the zero value and undercount.
+func member[T any](m map[string]json.RawMessage, name string) (T, bool) {
+	var p *T
+	if json.Unmarshal(m[name], &p) != nil || p == nil {
+		var zero T
+		return zero, false
+	}
+	return *p, true
+}
+
 // readAudit reads the whole log under the checks of a root 0600 regular file;
-// any line that does not decode, or lies in the future, fails it.
-func (e Env) readAudit(path string, now time.Time) ([]auditEntry, error) {
+// any line that does not decode, or lies in the future, fails it. It returns
+// the identity of the file it read: the path must still be that file when the
+// log is appended to.
+func (e Env) readAudit(path string, now time.Time) ([]auditEntry, os.FileInfo, error) {
 	if err := e.checkAncestors(path, "audit log"); err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	before, err := os.Lstat(path)
+	if err != nil {
+		return nil, nil, errBadReq
 	}
 	raw, err := e.rootFile(path, "audit log", maxAuditBytes, true)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	after, err := os.Lstat(path)
+	if err != nil || !os.SameFile(before, after) {
+		return nil, nil, errBadReq
 	}
 	if len(raw) == 0 {
-		return nil, nil
+		return nil, after, nil
 	}
 	if raw[len(raw)-1] != '\n' {
-		return nil, errBadReq
+		return nil, nil, errBadReq
 	}
 	var out []auditEntry
 	for _, line := range strings.Split(string(raw[:len(raw)-1]), "\n") {
 		var m map[string]json.RawMessage
 		if strictjson.Check([]byte(line)) != nil || json.Unmarshal([]byte(line), &m) != nil || m == nil {
-			return nil, errBadReq
+			return nil, nil, errBadReq
 		}
-		var ent auditEntry
-		var ts string
-		if json.Unmarshal(m["time"], &ts) != nil || json.Unmarshal(m["kind"], &ent.kind) != nil {
-			return nil, errBadReq
+		ts, ok1 := member[string](m, "time")
+		kind, ok2 := member[string](m, "kind")
+		t, terr := time.Parse(timeLayout, ts)
+		if !ok1 || !ok2 || terr != nil || t.After(now) || !contains(pauseTokens, kind) {
+			return nil, nil, errBadReq
 		}
-		t, err := time.Parse(timeLayout, ts)
-		if err != nil || t.After(now) {
-			return nil, errBadReq
-		}
-		ent.at = t
-		if ent.kind == kindOnboarding {
-			if json.Unmarshal(m["result"], &ent.result) != nil || json.Unmarshal(m["batchId"], &ent.batch) != nil ||
-				json.Unmarshal(m["projects"], &ent.projects) != nil || ent.projects < 0 || ent.batch == "" {
-				return nil, errBadReq
+		ent := auditEntry{at: t, kind: kind}
+		if kind == kindOnboarding {
+			var ok3, ok4, ok5 bool
+			ent.result, ok3 = member[string](m, "result")
+			ent.batch, ok4 = member[string](m, "batchId")
+			ent.projects, ok5 = member[int](m, "projects")
+			signed := ent.result == "signed"
+			if !ok3 || !ok4 || !ok5 || !batchIDRE.MatchString(ent.batch) || (!signed && ent.result != "refused") ||
+				ent.projects < 0 || (signed && ent.projects < 1) {
+				return nil, nil, errBadReq
 			}
 		}
 		out = append(out, ent)
 	}
-	return out, nil
+	return out, after, nil
+}
+
+// buildInfoFrom reads the build stamp: a build without exactly one revision is
+// not stamped, and a missing or odd modified flag counts as modified.
+func buildInfoFrom(bi *debug.BuildInfo, ok bool, image []byte) BuildInfo {
+	b := BuildInfo{Modified: true}
+	if len(image) > 0 {
+		sum := sha256.Sum256(image)
+		b.ExecSHA256 = "sha256:" + hex.EncodeToString(sum[:])
+	}
+	if !ok || bi == nil {
+		return b
+	}
+	rev, modified, revs, mods := "", "", 0, 0
+	for _, s := range bi.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev, revs = s.Value, revs+1
+		case "vcs.modified":
+			modified, mods = s.Value, mods+1
+		}
+	}
+	if revs != 1 || rev == "" {
+		return b
+	}
+	b.Stamped, b.Revision, b.Modified = true, rev, mods != 1 || modified != "false"
+	return b
+}
+
+// sameFile reports whether path still names the open file.
+func sameFile(f *os.File, path string) bool {
+	have, err := f.Stat()
+	now, err2 := os.Lstat(path)
+	return err == nil && err2 == nil && os.SameFile(have, now)
+}
+
+// dirsOK holds the three key directories: absolute, clean and all different.
+func (c OnboardingConfig) dirsOK() bool {
+	dirs := []string{c.OnboardingKeyDir, c.ApprovalKeyDir, c.GatePathsKeyDir}
+	for i, d := range dirs {
+		if d == "" || !filepath.IsAbs(d) || filepath.Clean(d) != d || contains(dirs[:i], d) {
+			return false
+		}
+	}
+	return loginRE.MatchString(c.Identity)
 }
 
 // checkPinnedKey applies the key rules to the key file fetched at base.
@@ -218,6 +296,7 @@ type onboardingAudit struct {
 	Head             string `json:"head"`
 	DraftDigest      string `json:"draftDigest"`
 	RequestDigest    string `json:"requestDigest"`
+	OutputDigest     string `json:"outputDigest"`
 	Projects         int    `json:"projects"`
 	KeyID            string `json:"keyId"`
 	BuildRevision    string `json:"buildRevision"`
@@ -253,8 +332,8 @@ func (e Env) SignOnboarding(cfg OnboardingConfig, d OnboardingDeps, raw []byte) 
 	if m == nil {
 		return policy(LineBranch)
 	}
-	draft, err := base64.StdEncoding.Strict().DecodeString(req.Draft)
-	if err != nil || len(draft) > maxOnboardingDraft {
+	draft, ok := decodeDraft(req.Draft)
+	if !ok || len(draft) > maxOnboardingDraft {
 		return policy(LineRequest)
 	}
 	if sum := sha256.Sum256(draft); req.Export.DraftDigest != "sha256:"+hex.EncodeToString(sum[:]) {
@@ -281,7 +360,7 @@ func (e Env) SignOnboarding(cfg OnboardingConfig, d OnboardingDeps, raw []byte) 
 	}
 
 	// Local counter and reused id, before any fetch.
-	entries, err := e.readAudit(cfg.AuditLog, now)
+	entries, counted, err := e.readAudit(cfg.AuditLog, now)
 	if err != nil {
 		return fail(ExitInternal, LineAudit)
 	}
@@ -307,9 +386,15 @@ func (e Env) SignOnboarding(cfg OnboardingConfig, d OnboardingDeps, raw []byte) 
 		return policy(LineLocalCap)
 	}
 
-	// The onboarding key, in its own directory.
-	if cfg.OnboardingKeyDir == "" || cfg.OnboardingKeyDir == cfg.ApprovalKeyDir || !loginRE.MatchString(cfg.Identity) {
+	// The onboarding key, in its own directory, apart from both approval keys.
+	if !cfg.dirsOK() {
 		return policy(LineKey)
+	}
+
+	// The pause list is read before the key is opened and before the network
+	// is touched, and again just before the supervisor.
+	if p, err := e.paused(cfg.PauseKindsFile, kindOnboarding); p || err != nil {
+		return policy(LinePaused)
 	}
 	key, pe, err := e.loadKey(cfg.OnboardingKeyDir, []string{kindOnboarding}, kindOnboarding, knowledgegate.ApprovalTierOnboardingBot)
 	if err != nil {
@@ -318,12 +403,6 @@ func (e Env) SignOnboarding(cfg OnboardingConfig, d OnboardingDeps, raw []byte) 
 	wipe(key)
 	if pe.Identity != cfg.Identity {
 		return policy(LineKey)
-	}
-
-	// The pause list is read before the network is touched and again just
-	// before the supervisor.
-	if p, err := e.paused(cfg.PauseKindsFile, kindOnboarding); p || err != nil {
-		return policy(LinePaused)
 	}
 
 	f, err := d.Git.Fetch(req.Branch)
@@ -357,12 +436,16 @@ func (e Env) SignOnboarding(cfg OnboardingConfig, d OnboardingDeps, raw []byte) 
 	}
 
 	// The audit log is opened and checked before the supervisor runs, so an
-	// open failure cannot happen after a signature exists.
-	audit, err := e.openAudit(cfg.AuditLog)
+	// open failure cannot happen after a signature exists. It is never created
+	// here, and it must be the file that was counted.
+	audit, err := e.openAudit(cfg.AuditLog, false)
 	if err != nil {
 		return fail(ExitInternal, LineAudit)
 	}
 	defer audit.Close()
+	if have, serr := audit.Stat(); serr != nil || !os.SameFile(have, counted) {
+		return fail(ExitInternal, LineAudit)
+	}
 	if p, err := e.paused(cfg.PauseKindsFile, kindOnboarding); p || err != nil {
 		return policy(LinePaused)
 	}
@@ -396,11 +479,12 @@ func (e Env) SignOnboarding(cfg OnboardingConfig, d OnboardingDeps, raw []byte) 
 		return fail(ExitInternal, LineInternal)
 	}
 
-	sum := sha256.Sum256(raw)
+	sum, outSum := sha256.Sum256(raw), sha256.Sum256(out)
 	line, err := json.Marshal(onboardingAudit{
 		Time: e.Now().UTC().Truncate(time.Second).Format(timeLayout), Kind: kindOnboarding, Result: "signed", BatchID: df.BatchID,
 		PR: req.PR, Base: f.Base, Head: f.Head, DraftDigest: req.Export.DraftDigest, RequestDigest: "sha256:" + hex.EncodeToString(sum[:]),
-		Projects: len(df.Projects), KeyID: pe.KeyID, BuildRevision: b.Revision, ExecutableSHA256: b.ExecSHA256,
+		OutputDigest: "sha256:" + hex.EncodeToString(outSum[:]),
+		Projects:     len(df.Projects), KeyID: pe.KeyID, BuildRevision: b.Revision, ExecutableSHA256: b.ExecSHA256,
 	})
 	if err != nil {
 		return fail(ExitInternal, LineAudit)
@@ -413,6 +497,10 @@ func (e Env) SignOnboarding(cfg OnboardingConfig, d OnboardingDeps, raw []byte) 
 		write = func(w io.Writer, b []byte) (int, error) { return w.Write(b) }
 	}
 	if n, err := write(audit, line); err != nil || n != len(line) || audit.Sync() != nil {
+		return fail(ExitInternal, LineAudit)
+	}
+	// The line went to the open file: it counts only if the path still names it.
+	if !sameFile(audit, cfg.AuditLog) {
 		return fail(ExitInternal, LineAudit)
 	}
 	return OnboardingResult{Out: out}

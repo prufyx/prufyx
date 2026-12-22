@@ -298,44 +298,78 @@ type pubEntry struct {
 	Identity  string   `json:"identity"`
 }
 
-// loadKey checks the key directory and reads the one key in it. The key file
-// is <name>, named by the single <name>.pub.json in the directory. It returns
-// the private key and its public entry, after checking that the entry is the
-// key's own, unexpired, of tier approval-bot, and that its kinds are within
-// allowed and include kind.
-func (e Env) loadKey(dir string, allowed []string, kind, tier string) (ed25519.PrivateKey, pubEntry, error) {
+// readEntry checks the key directory and reads the one public entry in it: the
+// single <name>.pub.json names the key file <name>.
+func (e Env) readEntry(dir string) (string, pubEntry, error) {
 	var none pubEntry
 	if err := e.checkAncestors(dir, "key directory"); err != nil {
-		return nil, none, err
+		return "", none, err
 	}
 	if err := e.checkDir(dir, "key directory"); err != nil {
-		return nil, none, err
+		return "", none, err
 	}
 	ents, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, none, refuse("key directory: unreadable")
+		return "", none, refuse("key directory: unreadable")
 	}
 	name := ""
 	for _, ent := range ents {
 		if n, ok := strings.CutSuffix(ent.Name(), ".pub.json"); ok {
 			if name != "" {
-				return nil, none, refuse("key directory: more than one public entry")
+				return "", none, refuse("key directory: more than one public entry")
 			}
 			name = n
 		}
 	}
 	if !nameRE.MatchString(name) {
-		return nil, none, refuse("key directory: no valid public entry")
+		return "", none, refuse("key directory: no valid public entry")
 	}
 	pubRaw, err := e.rootFile(dir+"/"+name+".pub.json", "public entry", maxPubBytes, false)
 	if err != nil {
-		return nil, none, err
+		return "", none, err
 	}
 	var pe pubEntry
 	dec := json.NewDecoder(bytes.NewReader(pubRaw))
 	dec.DisallowUnknownFields()
 	if strictjson.Check(pubRaw) != nil || dec.Decode(&pe) != nil || dec.More() {
-		return nil, none, refuse("public entry: not valid")
+		return "", none, refuse("public entry: not valid")
+	}
+	return name, pe, nil
+}
+
+// entryProblem returns the reason a public entry is not the entry of pub for
+// kind and tier, or "" when it is: the entry must be the key's own, unexpired,
+// of the given tier, and its kinds must be within allowed and include kind.
+func (e Env) entryProblem(pe pubEntry, pub ed25519.PublicKey, allowed []string, kind, tier string) string {
+	notAfter, terr := time.Parse(time.RFC3339, pe.NotAfter)
+	switch {
+	case pe.Tier != tier:
+		return "public entry: wrong tier"
+	case pe.KeyID != knowledgegate.ApprovalKeyID(pub) || pe.PublicKey != hex.EncodeToString(pub):
+		return "public entry: does not belong to the key"
+	case !loginRE.MatchString(pe.Identity):
+		return "public entry: bad identity"
+	case terr != nil || !e.Now().UTC().Before(notAfter):
+		return "public entry: key expired"
+	case len(pe.Kinds) == 0 || !contains(pe.Kinds, kind):
+		return "public entry: kind not registered for this key"
+	}
+	for _, k := range pe.Kinds {
+		if !contains(allowed, k) {
+			return "public entry: names a kind this helper does not sign with this key"
+		}
+	}
+	return ""
+}
+
+// loadKey reads the one key of a key directory, after readEntry and entryProblem
+// are satisfied for the key's own public half. It returns the private key and
+// its public entry.
+func (e Env) loadKey(dir string, allowed []string, kind, tier string) (ed25519.PrivateKey, pubEntry, error) {
+	var none pubEntry
+	name, pe, err := e.readEntry(dir)
+	if err != nil {
+		return nil, none, err
 	}
 	keyRaw, err := e.rootFile(dir+"/"+name, "key file", knowledgegate.MaxApprovalKeyBytes, true)
 	if err != nil {
@@ -346,28 +380,9 @@ func (e Env) loadKey(dir string, allowed []string, kind, tier string) (ed25519.P
 	if err != nil {
 		return nil, none, refuse("key file: not one Ed25519 private key")
 	}
-	fail := func(msg string) (ed25519.PrivateKey, pubEntry, error) {
+	if msg := e.entryProblem(pe, key.Public().(ed25519.PublicKey), allowed, kind, tier); msg != "" {
 		wipe(key)
 		return nil, none, refuse(msg)
-	}
-	pub := key.Public().(ed25519.PublicKey)
-	notAfter, terr := time.Parse(time.RFC3339, pe.NotAfter)
-	switch {
-	case pe.Tier != tier:
-		return fail("public entry: not an approval-bot entry")
-	case pe.KeyID != knowledgegate.ApprovalKeyID(pub) || pe.PublicKey != hex.EncodeToString(pub):
-		return fail("public entry: does not belong to the key")
-	case !loginRE.MatchString(pe.Identity):
-		return fail("public entry: bad identity")
-	case terr != nil || !e.Now().UTC().Before(notAfter):
-		return fail("public entry: key expired")
-	case len(pe.Kinds) == 0 || !contains(pe.Kinds, kind):
-		return fail("public entry: kind not registered for this key")
-	}
-	for _, k := range pe.Kinds {
-		if !contains(allowed, k) {
-			return fail("public entry: names a kind this helper does not sign with this key")
-		}
 	}
 	return key, pe, nil
 }
@@ -387,13 +402,18 @@ type auditLine struct {
 	KeyID           string `json:"keyId"`
 }
 
-// openAudit opens the log append-only (created 0600 when missing), never
-// through a link, and checks the open file: plain, root, mode exactly 0600.
-func (e Env) openAudit(path string) (*os.File, error) {
+// openAudit opens the log append-only, never through a link, and checks the
+// open file: plain, root, mode exactly 0600. A missing log is created only
+// when create is set; the onboarding kind never creates its log.
+func (e Env) openAudit(path string, create bool) (*os.File, error) {
 	if err := e.checkAncestors(path, "audit log"); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE|noFollow, 0o600)
+	flags := os.O_WRONLY | os.O_APPEND | noFollow
+	if create {
+		flags |= os.O_CREATE
+	}
+	f, err := os.OpenFile(path, flags, 0o600)
 	if err != nil {
 		return nil, refuse("audit log: cannot be opened")
 	}
@@ -462,7 +482,7 @@ func (e Env) Sign(cfg Config, raw []byte) ([]byte, error) {
 		}
 		return nil, refuse("signing is paused for this kind")
 	}
-	audit, err := e.openAudit(cfg.AuditLog)
+	audit, err := e.openAudit(cfg.AuditLog, true)
 	if err != nil {
 		return nil, err
 	}

@@ -90,9 +90,19 @@ func openPTY() (master, slave *os.File, err error) {
 	return master, slave, nil
 }
 
-// sealedInput returns the bytes as a sealed memory file opened read-only.
-func sealedInput(name string, data []byte) (*os.File, error) {
-	fd, err := unix.MemfdCreate(name, unix.MFD_CLOEXEC|unix.MFD_ALLOW_SEALING)
+// memfdExec is MFD_EXEC: the memory file may be executed. A kernel that does
+// not know the flag, or a host that forbids executable memory files, refuses.
+const memfdExec = 0x10
+
+// sealedInput returns the bytes as a sealed memory file opened read-only. With
+// exe set the file can be executed. It is close-on-exec here; the child's slot
+// is a duplicate that is not.
+func sealedInput(name string, data []byte, exe bool) (*os.File, error) {
+	flags := unix.MFD_CLOEXEC | unix.MFD_ALLOW_SEALING
+	if exe {
+		flags |= memfdExec
+	}
+	fd, err := unix.MemfdCreate(name, flags)
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +120,7 @@ func sealedInput(name string, data []byte) (*os.File, error) {
 
 // SpawnPTY starts the child described by spec (linux).
 func SpawnPTY(spec ChildSpec) (ChildProc, error) {
-	if spec.Path == "" || spec.Dir == "" || (spec.DropUID && spec.Uid == 0) {
+	if spec.Path == "" || spec.Dir == "" || (spec.DropUID && spec.Uid == 0) || (spec.Image != nil && len(spec.Image) == 0) {
 		return nil, ErrSupInput
 	}
 	// A descriptor inherited without close-on-exec must not reach the child.
@@ -140,7 +150,16 @@ func SpawnPTY(spec ChildSpec) (ChildProc, error) {
 		return nil, err
 	}
 	theirs, mine = append(theirs, frameW), append(mine, frameR)
-	exe, err := os.Open(spec.Path)
+	// The child runs from fd 4, which is the file it is told to check: the sealed
+	// copy of Image when there is one, else the executable at Path.
+	execPath := spec.Path
+	var exe *os.File
+	if spec.Image != nil {
+		exe, err = sealedInput("image", spec.Image, true)
+		execPath = "/proc/self/fd/4"
+	} else {
+		exe, err = os.Open(spec.Path)
+	}
 	if err != nil {
 		closeAll()
 		return nil, err
@@ -148,7 +167,7 @@ func SpawnPTY(spec ChildSpec) (ChildProc, error) {
 	theirs = append(theirs, exe)
 	extra := []*os.File{frameW, exe}
 	for i, in := range spec.Inputs {
-		f, err := sealedInput("input"+strconv.Itoa(5+i), in)
+		f, err := sealedInput("input"+strconv.Itoa(5+i), in, false)
 		if err != nil {
 			closeAll()
 			return nil, err
@@ -160,7 +179,7 @@ func SpawnPTY(spec ChildSpec) (ChildProc, error) {
 		env = []string{}
 	}
 	cmd := &exec.Cmd{
-		Path: spec.Path, Args: append([]string{spec.Path}, spec.Args...), Env: env, Dir: spec.Dir,
+		Path: execPath, Args: append([]string{spec.Path}, spec.Args...), Env: env, Dir: spec.Dir,
 		Stdin: stdinR, Stdout: slave, Stderr: slave, ExtraFiles: extra,
 		SysProcAttr: &syscall.SysProcAttr{Setsid: true},
 	}

@@ -6,6 +6,7 @@ package botsigner
 
 import (
 	"errors"
+	"fmt"
 	"syscall"
 )
 
@@ -22,6 +23,21 @@ func Harden() error {
 	}
 	if _, _, errno := syscall.Syscall(syscall.SYS_PRCTL, prSetDumpable, 0, 0); errno != 0 {
 		return errors.New("cannot clear the dumpable flag")
+	}
+	return nil
+}
+
+// prSetNoNewPrivs is PR_SET_NO_NEW_PRIVS of prctl(2).
+const prSetNoNewPrivs = 38
+
+// NoNewPrivs sets no_new_privs on every thread, so that no program started
+// from any thread gains privilege through a setuid or file-capability binary.
+// The flag is per thread, so the call needs the runtime's all-threads call;
+// a build that links the C runtime cannot make it (ENOTSUP) and the command
+// refuses to start. Build the helper with CGO_ENABLED=0.
+func NoNewPrivs() error {
+	if _, _, errno := syscall.AllThreadsSyscall(syscall.SYS_PRCTL, prSetNoNewPrivs, 1, 0); errno != 0 {
+		return fmt.Errorf("cannot set no_new_privs on every thread: %w", errno)
 	}
 	return nil
 }

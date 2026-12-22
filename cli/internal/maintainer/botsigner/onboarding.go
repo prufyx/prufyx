@@ -48,8 +48,11 @@ const (
 	LineAdmission   = "refused: admission"
 )
 
-// PinnedGateBlobs are the gate files whose blobs must be identical at the
-// build revision and at the fetched base.
+// PinnedGateBlobs are the files whose blobs must be identical at the build
+// revision and at the fetched base: six gate files, and every non-test source
+// file of this package and of the command. A helper built before a fix in any
+// of them fails the build check and signs nothing. A new source file in this
+// package must be added here; a test lists the directory and fails otherwise.
 var PinnedGateBlobs = []string{
 	"cli/internal/maintainer/knowledgegate/onboarding_binding.go",
 	"cli/internal/maintainer/knowledgegate/onboarding_ready.go",
@@ -57,6 +60,22 @@ var PinnedGateBlobs = []string{
 	"cli/internal/maintainer/knowledgegate/onboarding_supervised.go",
 	"cli/internal/maintainer/knowledgegate/onboarding_supervised_linux.go",
 	"cli/internal/maintainer/knowledgegate/onboarding_supervised_unix.go",
+	"cli/internal/maintainer/botsigner/cli.go",
+	"cli/internal/maintainer/botsigner/gitref.go",
+	"cli/internal/maintainer/botsigner/harden_linux.go",
+	"cli/internal/maintainer/botsigner/harden_other.go",
+	"cli/internal/maintainer/botsigner/onboarding.go",
+	"cli/internal/maintainer/botsigner/onboarding_impl.go",
+	"cli/internal/maintainer/botsigner/onboarding_main.go",
+	"cli/internal/maintainer/botsigner/owner_other.go",
+	"cli/internal/maintainer/botsigner/owner_unix.go",
+	"cli/internal/maintainer/botsigner/production_linux.go",
+	"cli/internal/maintainer/botsigner/production_other.go",
+	"cli/internal/maintainer/botsigner/signer.go",
+	"cli/internal/maintainer/botsigner/supervisor.go",
+	"cli/internal/maintainer/botsigner/supervisor_spawn_linux.go",
+	"cli/internal/maintainer/botsigner/supervisor_spawn_other.go",
+	"cli/cmd/prufyx-bot-signer/main.go",
 }
 
 // OnboardingExport is the seven-member export object of the request.
@@ -93,6 +112,7 @@ type OnboardingRequest struct {
 type OnboardingConfig struct {
 	OnboardingKeyDir string
 	ApprovalKeyDir   string
+	GatePathsKeyDir  string
 	PauseKindsFile   string
 	AuditLog         string
 	KeysPin          string // sha256: digest of the pinned approval key file

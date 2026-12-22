@@ -19,7 +19,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/maintainer/knowledgegate"
@@ -56,7 +55,8 @@ var (
 
 // ChildSpec is one start of the gate child.
 type ChildSpec struct {
-	Path        string    // executable (the sealed memfd path in production)
+	Path        string    // argv[0]; the executable itself when Image is empty
+	Image       []byte    // when set: the exact bytes the child runs, from a sealed memory file at fd 4
 	Args        []string  // argv without the program name
 	Env         []string  // the whole environment, nothing inherited
 	Dir         string    // working directory (inside the spool)
@@ -87,10 +87,15 @@ type SupervisorImpl struct {
 	CheckEntry  func(dir, keyID string) error // public entry only, no private bytes
 	LoadKey     func(dir string) (key ed25519.PrivateKey, keyID string, err error)
 
+	// Executable is argv[0] of the child; Image holds the bytes it runs. The
+	// executable digest the child is told is the digest of Image.
 	Executable   string
+	Image        []byte
 	Token        string
 	ChildLimit   time.Duration
 	FrameEOFWait time.Duration
+	// CallDeadline ends the whole call; the child's limit never reaches past it.
+	CallDeadline time.Time
 	// DropUID runs the child as Uid and Gid, with no other group.
 	DropUID  bool
 	Uid, Gid uint32
@@ -154,8 +159,12 @@ func drain(r io.Reader, over chan<- struct{}) {
 // key entry again, kill and reap, sweep, key.
 func (s *SupervisorImpl) Run(in SupervisorInput) (out []byte, err error) {
 	if in.GitDir == "" || s.Spawn == nil || s.Now == nil || s.Pause == nil || s.Sweep == nil || s.NewSpool == nil ||
-		s.ExportTrees == nil || s.CheckEntry == nil || s.LoadKey == nil || s.Executable == "" || s.Token == "" {
+		s.ExportTrees == nil || s.CheckEntry == nil || s.LoadKey == nil || s.Executable == "" || s.Token == "" ||
+		len(s.Image) == 0 || s.CallDeadline.IsZero() || in.ExecSHA256 != "sha256:"+hexSum(s.Image) {
 		return nil, ErrSupInput
+	}
+	if !s.Now().Before(s.CallDeadline) {
+		return nil, ErrSupTimeout
 	}
 	draft, err := parseDraft(in.Draft)
 	if err != nil {
@@ -201,7 +210,7 @@ func (s *SupervisorImpl) Run(in SupervisorInput) (out []byte, err error) {
 	obs := s.Now().UTC()
 	outFile := filepath.Join(outDir, draft.BatchID+".json")
 	spec := ChildSpec{
-		Path: s.Executable, Dir: home, DropUID: s.DropUID, Uid: s.Uid, Gid: s.Gid, Controlling: true,
+		Path: s.Executable, Image: s.Image, Dir: home, DropUID: s.DropUID, Uid: s.Uid, Gid: s.Gid, Controlling: true,
 		Env:    []string{"PATH=/usr/bin:/bin", "HOME=" + home, "TMPDIR=" + tmp, tokenEnv + "=" + s.Token},
 		Inputs: [4][]byte{in.Draft, in.Fetched.KeysFile, exportJSON, daily},
 		Args: []string{
@@ -211,7 +220,7 @@ func (s *SupervisorImpl) Run(in SupervisorInput) (out []byte, err error) {
 			"--admission-observed-at", obs.Truncate(time.Second).Format(timeLayout),
 			"--admission-draft-sha256", hexSum(in.Draft), "--admission-keys-sha256", hexSum(in.Fetched.KeysFile),
 			"--admission-export-sha256", hexSum(exportJSON), "--admission-daily-sha256", hexSum(daily),
-			"--admission-executable-sha256", strings.TrimPrefix(in.ExecSHA256, "sha256:"),
+			"--admission-executable-sha256", hexSum(s.Image),
 			"--output", outFile, "--valid-for", "72h",
 		},
 	}
@@ -256,6 +265,9 @@ func (s *SupervisorImpl) Run(in SupervisorInput) (out []byte, err error) {
 	}
 	if eofWait <= 0 {
 		eofWait = DefaultFrameEOFWait
+	}
+	if rest := s.CallDeadline.Sub(s.Now()); rest < limit {
+		limit = rest
 	}
 	first, res := make(chan struct{}), make(chan frameRead, 1)
 	go func() { res <- readFrame(child.Frame(), first) }()
@@ -313,6 +325,9 @@ wait:
 	case <-over:
 		return nil, ErrSupChild
 	default:
+	}
+	if !s.Now().Before(s.CallDeadline) {
+		return nil, ErrSupTimeout
 	}
 	if s.Now().Sub(obs) > ObservationBudget {
 		return nil, ErrSupStale
