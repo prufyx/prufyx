@@ -6,20 +6,34 @@
 // tags; it is not a statement about the project and it never feeds an
 // applicability exemption, the engine, a rule or an attestation.
 //
-// Phase 1 skeleton: every function below is a stub that gives the wrong
-// answer on purpose, so the tests start red.
+// The scanner classifies and searches the bytes itself; it never relies on a
+// tool or an attribute file of the scanned repository. Anything it cannot
+// read, classify or account for is a named stop, never a pass.
 package nocrdtext
 
 import (
+	"bytes"
+	"crypto/sha256"
+	_ "embed" // scanner source, pinned in the version digest
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"path"
+	"slices"
+	"strings"
 	"time"
 )
 
-// Scanner identity, recorded in every record.
+// Scanner identity, recorded in every record. Any byte change of this file,
+// the token list, the harmless list, the archive list or a bound changes the
+// scanner digest and needs a new version (TestScannerVersionPinsCodeAndLists).
 const (
 	ScannerID      = "nocrdtext"
-	ScannerVersion = "0"
+	ScannerVersion = "1"
 )
+
+//go:embed scan.go
+var scannerSource string
 
 // MaxBlobBytes is the read bound for one blob.
 const MaxBlobBytes = 5 << 20
@@ -34,9 +48,9 @@ const MaxTotalBytes = 256 << 20
 // hold (a partial or sparse store).
 var ErrMissingObject = errors.New("object missing from the store")
 
-// ArchiveExts is the closed list of archive or compressed file extensions
-// (5a phase 2 replaces this stub).
-var ArchiveExts []string
+// ArchiveExts is the closed list of archive or compressed file extensions. An
+// archive is a stop and is never read inside.
+var ArchiveExts = []string{".gz", ".jar", ".tar", ".tar.gz", ".tgz", ".whl", ".xz", ".zip", ".zst"}
 
 // Params is everything the scanner version is pinned to.
 type Params struct {
@@ -49,35 +63,57 @@ type Params struct {
 	MaxTotalBytes    int64
 }
 
-// CurrentParams returns the parameters of this build (5a phase 2 replaces
-// this stub).
-func CurrentParams() Params { return Params{} }
+// CurrentParams returns the parameters of this build.
+func CurrentParams() Params {
+	sum := sha256.Sum256([]byte(scannerSource))
+	return Params{
+		CodeDigest: hex.EncodeToString(sum[:]), Tokens: Tokens, HarmlessExts: HarmlessBinaryExts,
+		ArchiveExts: ArchiveExts, MaxBlobBytes: MaxBlobBytes, MaxListedEntries: MaxListedEntries,
+		MaxTotalBytes: MaxTotalBytes,
+	}
+}
 
-// Digest is the digest of the canonical parameters (5a phase 2 replaces this
-// stub).
-func (p Params) Digest() string { return "" }
+func jsonDigest(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// Digest is the digest of the canonical parameters.
+func (p Params) Digest() string { return jsonDigest(p) }
 
 // MaxHitPaths is the number of paths named in a token-hit stop.
 const MaxHitPaths = 5
 
-// Tokens is the closed, versioned token list (case-insensitive byte search).
-var Tokens []string
+// Tokens is the closed, versioned token list: lower case, searched as an
+// ASCII case-folded byte string in every blob and every tree path.
+var Tokens = []string{
+	"customresourcedefinition", "apiextensions", "customresource", "kubebuilder:",
+	"controller-gen", "crd-generator", "kubernetesentity", "groupname=",
+	"crd", "openapiv3schema", "x-kubernetes-", "+groupname", "+genclient",
+	"deepcopy-gen", "schemegroupversion", "constrainttemplate", "resourcegraphdefinition",
+}
 
 // TokenListDigest is the digest of the canonical token list.
-func TokenListDigest() string { return "" }
+func TokenListDigest() string { return jsonDigest(Tokens) }
 
-// ScannerDigest is the digest of the scanner code.
-func ScannerDigest() string { return "" }
+// ScannerDigest is the digest of the scanner code, token list, harmless list,
+// archive list and bounds.
+func ScannerDigest() string { return CurrentParams().Digest() }
 
 // HarmlessBinaryExts is the closed list of binary file extensions that do
-// not stop a scan.
-var HarmlessBinaryExts []string
+// not stop a scan, each only with the matching magic bytes.
+var HarmlessBinaryExts = []string{".gif", ".jpeg", ".jpg", ".png"}
 
 // Mode is the git file mode of a tree entry.
 type Mode string
 
 // Git modes.
 const (
+	ModeTree    Mode = "040000"
 	ModeFile    Mode = "100644"
 	ModeExec    Mode = "100755"
 	ModeSymlink Mode = "120000"
@@ -172,6 +208,7 @@ type TagEntry struct {
 	RootTree      string
 	EntriesListed int
 	BlobsRead     int
+	TreesWalked   int
 	BytesRead     int64
 	Unread        int
 }
@@ -203,8 +240,257 @@ type Result struct {
 	Record   Record
 }
 
-// Scan searches every blob at the peeled commit of every tag. Stub: always
-// positive with an empty record.
+type stopSet struct{ stops []Stop }
+
+// add records a stop; stops with the same reason, tag and token share one
+// entry that names up to MaxHitPaths paths.
+func (s *stopSet) add(reason StopReason, tag, token, p string) {
+	for i := range s.stops {
+		st := &s.stops[i]
+		if st.Reason == reason && st.Tag == tag && st.Token == token {
+			if p != "" && len(st.Paths) < MaxHitPaths && !slices.Contains(st.Paths, p) {
+				st.Paths = append(st.Paths, p)
+			}
+			return
+		}
+	}
+	st := Stop{Reason: reason, Tag: tag, Token: token}
+	if p != "" {
+		st.Paths = []string{p}
+	}
+	s.stops = append(s.stops, st)
+}
+
+func readStop(err error) StopReason {
+	if errors.Is(err, ErrMissingObject) {
+		return StopMissingObject
+	}
+	return StopReadError
+}
+
+func isHex40(s string) bool {
+	if len(s) != 40 {
+		return false
+	}
+	for _, c := range []byte(s) {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// hitToken returns the first listed token found in b (ASCII case folded).
+func hitToken(b []byte) string {
+	low := make([]byte, len(b))
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		low[i] = c
+	}
+	for _, tok := range Tokens {
+		if bytes.Contains(low, []byte(tok)) {
+			return tok
+		}
+	}
+	return ""
+}
+
+// harmless reports whether a binary blob has a listed extension AND the
+// matching magic bytes. It lifts the binary stop only, never the search.
+func harmless(p string, data []byte) bool {
+	var magic string
+	switch strings.ToLower(path.Ext(p)) {
+	case ".png":
+		magic = "\x89PNG\r\n\x1a\n"
+	case ".gif":
+		magic = "GIF8"
+	case ".jpg", ".jpeg":
+		magic = "\xff\xd8\xff"
+	default:
+		return false
+	}
+	return bytes.HasPrefix(data, []byte(magic))
+}
+
+// chartRepository reports a dependency that names a repository (any value).
+func chartRepository(data []byte) bool {
+	text := strings.NewReplacer("\"", "", "'", "").Replace(strings.ToLower(string(data)))
+	for _, line := range strings.Split(text, "\n") {
+		if _, v, ok := strings.Cut(line, "repository:"); ok && strings.Trim(v, " \t\r,}]") != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// kustomizeRemote reports a remote resource, base, component, chart or
+// generator reference (an upper bound: it stops on any remote-looking line).
+func kustomizeRemote(data []byte) bool {
+	for _, line := range strings.Split(strings.ToLower(string(data)), "\n") {
+		t := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "- "))
+		if strings.HasPrefix(t, "#") {
+			continue
+		}
+		for _, pat := range []string{"://", "git@", "git::", "?ref=", "github.com/"} {
+			if strings.Contains(t, pat) {
+				return true
+			}
+		}
+		if v, ok := strings.CutPrefix(t, "repo:"); ok && strings.Trim(v, " \t\r\"'") != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// scanBlob classifies and searches one blob that was read in full.
+func scanBlob(tag string, e Entry, data []byte, ss *stopSet) {
+	if tok := hitToken(data); tok != "" {
+		ss.add(StopTokenHit, tag, tok, e.Path)
+	}
+	if bytes.HasPrefix(data, []byte("version https://git-lfs.github.com/spec/v1")) {
+		ss.add(StopLFS, tag, "", e.Path)
+	}
+	if bytes.IndexByte(data, 0) >= 0 && !harmless(e.Path, data) {
+		ss.add(StopBinary, tag, "", e.Path)
+	}
+	switch strings.ToLower(path.Base(e.Path)) {
+	case ".gitmodules":
+		ss.add(StopSubmoduleDeclared, tag, "", e.Path)
+	case "chart.yaml", "requirements.yaml":
+		if chartRepository(data) {
+			ss.add(StopChartDependency, tag, "", e.Path)
+		}
+	case "kustomization.yaml", "kustomization.yml", "kustomization":
+		if kustomizeRemote(data) {
+			ss.add(StopKustomizeRemote, tag, "", e.Path)
+		}
+	}
+}
+
+// scanEntry searches the path, then reads and searches the blob.
+func scanEntry(src Source, tag string, e Entry, te *TagEntry, ss *stopSet) {
+	if tok := hitToken([]byte(e.Path)); tok != "" {
+		ss.add(StopTokenHit, tag, tok, e.Path)
+	}
+	switch e.Mode {
+	case ModeTree:
+		te.TreesWalked++
+		return
+	case ModeSymlink:
+		ss.add(StopSymlink, tag, "", e.Path)
+		return
+	case ModeGitlink:
+		ss.add(StopGitlink, tag, "", e.Path)
+		return
+	case ModeFile, ModeExec:
+	default:
+		ss.add(StopUnknownMode, tag, "", e.Path)
+		return
+	}
+	low := strings.ToLower(e.Path)
+	for _, ext := range ArchiveExts {
+		if strings.HasSuffix(low, ext) {
+			ss.add(StopArchive, tag, "", e.Path)
+			return
+		}
+	}
+	if e.Size > MaxBlobBytes {
+		ss.add(StopOverBound, tag, "", e.Path)
+		return
+	}
+	if e.ObjectID == "" {
+		ss.add(StopUnreadEntry, tag, "", e.Path)
+		return
+	}
+	data, err := src.ReadBlob(e.ObjectID)
+	if err != nil {
+		ss.add(readStop(err), tag, "", e.Path)
+		return
+	}
+	if int64(len(data)) != e.Size {
+		ss.add(StopUnreadEntry, tag, "", e.Path)
+		return
+	}
+	te.BlobsRead++
+	te.BytesRead += int64(len(data))
+	scanBlob(tag, e, data, ss)
+}
+
+// scanTag lists the tree of one commit and accounts for every entry:
+// listed = blobs read + trees walked + unread.
+func scanTag(src Source, tag, commit string, ss *stopSet) TagEntry {
+	te := TagEntry{Tag: tag, Commit: commit}
+	l, err := src.ListTree(commit)
+	if err != nil {
+		ss.add(readStop(err), tag, "", "")
+		return te
+	}
+	te.RootTree, te.EntriesListed = l.RootTree, len(l.Entries)
+	te.Unread = te.EntriesListed
+	var total int64
+	for _, e := range l.Entries {
+		total += e.Size
+	}
+	switch {
+	case l.RootTree == "":
+		ss.add(StopReadError, tag, "", "")
+		return te
+	case l.Truncated:
+		ss.add(StopTruncated, tag, "", "")
+		return te
+	case len(l.Entries) > MaxListedEntries || total > MaxTotalBytes:
+		ss.add(StopOverTreeBound, tag, "", "")
+		return te
+	}
+	for _, e := range l.Entries {
+		scanEntry(src, tag, e, &te, ss)
+	}
+	te.Unread = te.EntriesListed - te.BlobsRead - te.TreesWalked
+	return te
+}
+
+// Scan searches every blob and path at the peeled commit of every tag. Only
+// refs/tags/<name> is resolved; every tag is peeled again after the last read.
 func Scan(src Source, repo RepoRef, tags []string, now time.Time) Result {
-	return Result{Positive: true}
+	var ss stopSet
+	if len(tags) == 0 {
+		ss.add(StopNoTags, "", "", "")
+		return Result{Stops: ss.stops}
+	}
+	peeled := map[string]Ref{}
+	var entries []TagEntry
+	for _, tag := range tags {
+		ref, err := src.ResolveRef("refs/tags/" + tag)
+		switch {
+		case err != nil:
+			ss.add(StopTagUnresolved, tag, "", "")
+		case ref.Kind != KindCommit:
+			ss.add(StopTagNotCommit, tag, "", "")
+		case !isHex40(ref.ObjectID):
+			ss.add(StopTagCommitInvalid, tag, "", "")
+		default:
+			peeled[tag] = ref
+			entries = append(entries, scanTag(src, tag, ref.ObjectID, &ss))
+		}
+	}
+	for _, tag := range tags {
+		if first, ok := peeled[tag]; ok {
+			if again, err := src.ResolveRef("refs/tags/" + tag); err != nil || again != first {
+				ss.add(StopTagMoved, tag, "", "")
+			}
+		}
+	}
+	if len(ss.stops) > 0 {
+		return Result{Stops: ss.stops}
+	}
+	rec := Record{
+		RepoID: repo.ID, Repo: repo.Name, ScannerID: ScannerID, ScannerVersion: ScannerVersion,
+		ScannerDigest: ScannerDigest(), TokenListDigest: TokenListDigest(),
+		ProducedAt: now.UTC(), ValidUntil: now.UTC().Add(MaxValidity), Tags: entries,
+	}
+	rec.Digest = Digest(rec)
+	return Result{Positive: true, Record: rec}
 }
