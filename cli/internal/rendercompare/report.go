@@ -58,9 +58,6 @@ type Finding struct {
 	// Old and New are nil when the render does not hold the object.
 	Old *Place `json:"old,omitempty"`
 	New *Place `json:"new,omitempty"`
-	// Places are places in a chart package or a values file, which have no
-	// place in a render.
-	Places []string `json:"places,omitempty"`
 	// Template is the file a document says it was written from.
 	Template string `json:"template,omitempty"`
 	Source   string `json:"source,omitempty"`
@@ -78,9 +75,8 @@ type Image struct {
 
 // States of a check.
 const (
-	StateDone     = "done"
-	StateNotDone  = "not done"
-	StateNotAsked = "not asked"
+	StateDone    = "done"
+	StateNotDone = "not done"
 	// StateNothing is the application check when no container changes.
 	StateNothing = "nothing to ask"
 )
@@ -99,10 +95,13 @@ type Check struct {
 	Notes []string `json:"notes,omitempty"`
 }
 
-// notDone records why a check could not be done.
-func (c *Check) notDone(format string, args ...any) {
+// nextMark stands between a reason and its next step.
+const nextMark = "\nnext: "
+
+// notDone records why a check could not be done and what the user does next.
+func (c *Check) notDone(next, format string, args ...any) {
 	c.Done = false
-	c.Reasons = append(c.Reasons, fmt.Sprintf(format, args...))
+	c.Reasons = append(c.Reasons, fmt.Sprintf(format, args...)+nextMark+next)
 }
 
 // KindCount is the custom resources of one kind.
@@ -125,7 +124,6 @@ type Declared struct {
 	To                 string   `json:"to"`
 	ClusterMatchesOld  bool     `json:"clusterMatchesOld"`
 	PlainFiles         bool     `json:"plainFiles"`
-	HelmValuesComplete bool     `json:"helmValuesComplete"`
 	Components         []string `json:"components,omitempty"`
 	RenderedFor        string   `json:"renderedFor,omitempty"`
 	RendersIncludeCRDs bool     `json:"rendersIncludeCRDs"`
@@ -154,12 +152,9 @@ type Report struct {
 // Blocked reports whether a finding is BLOCKED.
 func (r Report) Blocked() bool { return r.Verdict == VerdictBlocked }
 
-// The checks counted as manifests and as chart. The list of images is
+// manifestChecks are the checks counted as manifests. The list of images is
 // information and is not counted.
-var (
-	manifestChecks = []string{"fixed-fields", "api-versions", "definitions"}
-	chartChecks    = []string{"kube-version", "values-schema", "dropped-values"}
-)
+var manifestChecks = []string{"fixed-fields", "api-versions", "definitions"}
 
 // conclude sets the verdict, the first line and the count line from the checks.
 func (r *Report) conclude(c *comparison) {
@@ -184,10 +179,6 @@ func (r *Report) conclude(c *comparison) {
 		return of
 	}
 	manifests := fmt.Sprintf("manifests %d of %d", count(manifestChecks), len(manifestChecks))
-	chart := "chart not asked"
-	if c.in.Charts != nil {
-		chart = fmt.Sprintf("chart %d of %d", count(chartChecks), len(chartChecks))
-	}
 	noun := "images"
 	if c.appAsked == 1 {
 		noun = "image"
@@ -199,7 +190,7 @@ func (r *Report) conclude(c *comparison) {
 	case c.appAsked == 0:
 		applications = "application: " + c.nothingToAsk()
 	}
-	r.ChecksDone = "Checks done: " + manifests + ", " + chart + ", " + applications + "."
+	r.ChecksDone = "Checks done: " + manifests + ", " + applications + "."
 	r.Verdict = VerdictUnknown
 	switch {
 	case len(blocked) > 0:
@@ -207,14 +198,12 @@ func (r *Report) conclude(c *comparison) {
 		switch {
 		case blocked["fixed-fields"] || blocked["api-versions"]:
 			r.Headline = "BLOCKED: this step is refused by the API server."
-		case blocked["kube-version"] || blocked["values-schema"]:
-			r.Headline = "BLOCKED: Helm refuses this step."
 		default:
 			r.Headline = "BLOCKED: a reviewed rule stops this step."
 		}
 	case findings > 0:
 		r.Headline = fmt.Sprintf("UNKNOWN: findings: %d, none BLOCKED.", findings)
-	case count(manifestChecks)+count(chartChecks)+c.appDone == 0:
+	case count(manifestChecks)+c.appDone == 0:
 		r.Headline = "UNKNOWN: no check could be done."
 	default:
 		r.Headline = "UNKNOWN: nothing found in the checks that were done."
