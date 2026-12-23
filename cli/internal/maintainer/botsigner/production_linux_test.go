@@ -33,6 +33,10 @@ func init() {
 		}
 		os.Exit(ExportTreeMain(os.Args[2:], os.Stderr))
 	}
+	// The child of the kill step, which only ever starts under another uid.
+	if len(os.Args) > 2 && os.Args[1] == killCommand {
+		os.Exit(KillUIDMain(os.Args[2:], os.Stderr))
+	}
 	if os.Getenv("PRUFYX_SUP_IMG") != "" {
 		os.Exit(runImageProbe())
 	}
@@ -183,7 +187,191 @@ func (p *fakeProc) kill(pid int) error {
 }
 
 func (p *fakeProc) sweeper(uid uint32) procSweeper {
-	return procSweeper{Proc: p.root, Uid: uid, Kill: p.kill, Rounds: 3, Wait: time.Millisecond}
+	return procSweeper{Proc: p.root, Uid: uid, Kill: p.kill, Rounds: 3, Wait: time.Millisecond, KillAll: func() error { return nil }}
+}
+
+// The kill step ends every process of the uid at once; it runs before the first
+// look at the process list, which stays as the proof.
+func TestSweepRunsTheKillStepBeforeTheLooks(t *testing.T) {
+	p := newFakeProc(t)
+	p.add(100, "S (sleeping)", 64001, 64001, 64001, 64001)
+	s := p.sweeper(64001)
+	var killedBefore []int
+	s.KillAll = func() error { killedBefore = append(killedBefore, len(p.kills)); return nil }
+	if err := s.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	if len(killedBefore) != killRounds || killedBefore[killRounds-1] != 0 || len(p.kills) != 1 {
+		t.Fatalf("kill step ran %v, kills %v", killedBefore, p.kills)
+	}
+}
+
+func TestSweepFailsWhenTheKillStepFails(t *testing.T) {
+	// Nothing is left to see, and the sweep still fails: the looks alone can
+	// miss a process that keeps forking.
+	p := newFakeProc(t)
+	s := p.sweeper(64001)
+	s.KillAll = func() error { return syscall.EAGAIN }
+	if err := s.Sweep(); err == nil {
+		t.Fatal("a failed kill step was ignored")
+	}
+	// What the looks find is still killed.
+	p.add(100, "S (sleeping)", 64001, 64001, 64001, 64001)
+	if err := s.Sweep(); err == nil || len(p.kills) != 1 {
+		t.Fatalf("err %v, kills %v", err, p.kills)
+	}
+	// A failure of a later run fails too.
+	n := 0
+	s.KillAll = func() error {
+		if n++; n == killRounds {
+			return syscall.EAGAIN
+		}
+		return nil
+	}
+	if err := s.Sweep(); err == nil {
+		t.Fatal("a failed later run of the kill step was ignored")
+	}
+	s.KillAll = nil
+	if err := s.Sweep(); err == nil {
+		t.Fatal("a sweep without a kill step passed")
+	}
+	// Uid 0 never reaches the step.
+	s, ran := p.sweeper(0), false
+	s.KillAll = func() error { ran = true; return nil }
+	if err := s.Sweep(); err == nil || ran {
+		t.Fatalf("uid 0: err %v, step ran %v", err, ran)
+	}
+}
+
+// fakeKill replaces the identity and the kill of the kill command and counts
+// the kills.
+func fakeKill(t *testing.T, r, e, s int, answer error) *int {
+	t.Helper()
+	oldIDs, oldKill := ownUIDs, killEveryProcess
+	t.Cleanup(func() { ownUIDs, killEveryProcess = oldIDs, oldKill })
+	n := 0
+	ownUIDs = func() (int, int, int) { return r, e, s }
+	killEveryProcess = func() error { n++; return answer }
+	return &n
+}
+
+func TestKillUIDMainKillsOnlyAsThatUnprivilegedUID(t *testing.T) {
+	for name, answer := range map[string]error{"signalled": nil, "nothing to signal": syscall.ESRCH} {
+		n := fakeKill(t, 64001, 64001, 64001, answer)
+		var errb bytes.Buffer
+		if code := KillUIDMain([]string{"64001"}, &errb); code != 0 || *n != 1 || errb.Len() != 0 {
+			t.Errorf("%s: exit %d, %d kills, %q", name, code, *n, errb.String())
+		}
+	}
+	for name, c := range map[string]struct {
+		r, e, s int
+		args    []string
+	}{
+		"effective uid 0":    {64001, 0, 64001, []string{"64001"}},
+		"real uid 0":         {0, 64001, 64001, []string{"64001"}},
+		"saved uid 0":        {64001, 64001, 0, []string{"64001"}},
+		"all uid 0":          {0, 0, 0, []string{"0"}},
+		"another uid":        {64002, 64002, 64002, []string{"64001"}},
+		"effective differs":  {64001, 64002, 64001, []string{"64001"}},
+		"no argument":        {64001, 64001, 64001, nil},
+		"two arguments":      {64001, 64001, 64001, []string{"64001", "64001"}},
+		"not a number":       {64001, 64001, 64001, []string{"nobody"}},
+		"more than 32 bits":  {64001, 64001, 64001, []string{"4295031297"}},
+		"negative uid":       {64001, 64001, 64001, []string{"-1"}},
+	} {
+		n := fakeKill(t, c.r, c.e, c.s, nil)
+		var errb bytes.Buffer
+		if code := KillUIDMain(c.args, &errb); code == 0 || *n != 0 || strings.Count(errb.String(), "\n") != 1 {
+			t.Errorf("%s: exit %d, %d kills, %q", name, code, *n, errb.String())
+		}
+	}
+	n := fakeKill(t, 64001, 64001, 64001, syscall.EPERM)
+	var errb bytes.Buffer
+	if code := KillUIDMain([]string{"64001"}, &errb); code == 0 || *n != 1 {
+		t.Errorf("a failed kill: exit %d, %d kills", code, *n)
+	}
+}
+
+func TestKillStepRefusesWhatItCannotDrop(t *testing.T) {
+	image := ownImage(t)
+	for name, k := range map[string]*uidKiller{
+		"uid 0":     {Image: image, Uid: 0, Timeout: time.Second},
+		"own uid":   {Image: image, Uid: uint32(os.Getuid()), Timeout: time.Second},
+		"no image":  {Uid: 64001, Gid: 64001, Timeout: time.Second},
+		"no limit":  {Image: image, Uid: 64001, Gid: 64001},
+	} {
+		if err := k.run(); err == nil {
+			t.Errorf("%s: the step passed", name)
+		}
+	}
+	if os.Geteuid() != 0 {
+		if err := (&uidKiller{Image: image, Uid: 64001, Gid: 64001, Timeout: time.Minute}).run(); err == nil {
+			t.Error("the step passed although the uid could not be dropped")
+		}
+	}
+}
+
+// A real program that only forks and lets the parent end, under an unprivileged
+// uid, against the real kill step. It needs root and /usr/bin/perl; run it in a
+// throwaway container:
+//
+//	CGO_ENABLED=0 go test -c -o /tmp/bs.test ./internal/maintainer/botsigner/
+//	docker run --rm -v /tmp/bs.test:/bs.test:ro debian:stable-slim /bs.test -test.run ForkChainAsRoot -test.v
+func TestSweepEndsAForkChainAsRoot(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root to drop to an unprivileged uid; run in a throwaway container (see the comment above this test)")
+	}
+	const uid = 64999 // an id nothing else on the host has
+	dir, err := os.MkdirTemp("", "bs-chain-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	if err := os.Chmod(dir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := Harden(); err != nil {
+		t.Fatal(err)
+	}
+	beat := filepath.Join(dir, "beat")
+	// Every link forks and ends; the chain ends by itself after two minutes.
+	script := `my $end = time + 120; my $n = 0;
+while (time < $end) { exit 0 if fork; if (++$n % 50 == 0) { open(my $f, ">>", $ARGV[0]) or next; print $f "."; close $f } }`
+	cmd := exec.Command("/usr/bin/perl", "-e", script, beat)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uid, Gid: uid}}
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("start of the chain: %v", err)
+	}
+	size := func() int64 {
+		fi, err := os.Stat(beat)
+		if err != nil {
+			return 0
+		}
+		return fi.Size()
+	}
+	growing := func() bool {
+		before := size()
+		time.Sleep(time.Second)
+		return size() > before
+	}
+	if !growing() {
+		t.Fatal("the chain is not running")
+	}
+	k := &uidKiller{Image: ownImage(t), Uid: uid, Gid: uid, Timeout: time.Minute}
+	s := procSweeper{Proc: "/proc", Uid: uid, Kill: killPID, Rounds: 20, Wait: 100 * time.Millisecond, KillAll: k.run}
+	empty := 0
+	for i := 0; i < 50; i++ {
+		if pids, err := s.find(); err == nil && len(pids) == 0 {
+			empty++
+		}
+	}
+	t.Logf("%d of 50 looks at the process list missed the running chain", empty)
+	if err := s.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	if growing() {
+		t.Fatal("the chain survived the sweep")
+	}
 }
 
 func TestSweepKillsEveryProcessOfTheDroppedUIDAndNoOther(t *testing.T) {

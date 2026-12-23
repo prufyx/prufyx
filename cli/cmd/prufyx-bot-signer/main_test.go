@@ -68,6 +68,18 @@ func TestRefuseStart(t *testing.T) {
 	}
 }
 
+// The kill command reaches its own code and never the helper's flags. Only
+// refused calls are made here: an accepted one would end the test's own user.
+func TestRunKillUIDMode(t *testing.T) {
+	for _, args := range [][]string{{"kill-uid"}, {"kill-uid", "0"}} {
+		g := &gateCall{}
+		var out, errb bytes.Buffer
+		if code := run(args, strings.NewReader(""), &out, &errb, g.fn); code != 1 || errb.String() != "kill-uid: refused\n" || out.Len() != 0 {
+			t.Fatalf("%q: exit %d stderr %q", args, code, errb.String())
+		}
+	}
+}
+
 // The tree export runs only with its three arguments; a wrong call is an error
 // on one line and never reaches the helper's own flags.
 func TestRunExportTreeMode(t *testing.T) {

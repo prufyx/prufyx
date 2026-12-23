@@ -55,10 +55,56 @@ func TestProductionSweepsBeforeTheFetch(t *testing.T) {
 	if len(w.git.fetches) != 0 {
 		t.Fatal("the fetch ran beside a surviving process")
 	}
+	// The same line would come from a wiring without any sweep: the kill shows
+	// that the sweep ran.
+	if len(w.proc.kills) == 0 || w.proc.kills[0] != 4000 {
+		t.Fatalf("kills %v, want 4000", w.proc.kills)
+	}
 	deps, cleanup := w.make()
 	defer cleanup()
 	if deps.Sup.(*SupervisorImpl).Harden == nil {
 		t.Fatal("the production supervisor has no hardening")
+	}
+}
+
+// Every sweep of the production wiring runs the kill step under the configured
+// account with this program's image, and fails when the step fails.
+func TestProductionSweepRunsTheKillStep(t *testing.T) {
+	w := newWired(t)
+	var seen []*uidKiller
+	var answer error
+	sweepKillAll = func(k *uidKiller) error { seen = append(seen, k); return answer }
+	deps, cleanup := w.make()
+	defer cleanup()
+	sup := deps.Sup.(*SupervisorImpl)
+	for name, sweep := range map[string]func() error{"before the fetch": deps.Sweep, "supervisor": sup.Sweep} {
+		seen, answer = nil, nil
+		if err := sweep(); err != nil || len(seen) != killRounds {
+			t.Fatalf("%s: err %v, %d runs", name, err, len(seen))
+		}
+		if k := seen[0]; k.Uid != 64001 || k.Uid != sup.Uid || k.Gid != sup.Gid || len(k.Image) == 0 || k.Timeout <= 0 {
+			t.Fatalf("%s: uid %d gid %d, %d image bytes, limit %v", name, k.Uid, k.Gid, len(k.Image), k.Timeout)
+		}
+		answer = errProd
+		if sweep() == nil {
+			t.Fatalf("%s: a failed kill step passed", name)
+		}
+	}
+}
+
+// Without a test's replacement the step is the real one, which fails where the
+// uid cannot be dropped.
+func TestProductionKillStepFailsWithoutRoot(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can drop the uid")
+	}
+	real := sweepKillAll
+	w := newWired(t)
+	sweepKillAll = real
+	deps, cleanup := w.make()
+	defer cleanup()
+	if deps.Sweep() == nil {
+		t.Fatal("a sweep passed although the kill step cannot run")
 	}
 }
 
@@ -133,8 +179,8 @@ func runSignalChild(t *testing.T, mode, ready string) {
 	os.Exit(OnboardingMain(w.args(nil), bytes.NewReader(w.request(nil)), stdout, os.Stderr, rt))
 }
 
-// A call ended by SIGTERM, SIGINT or SIGHUP stops its processes, removes its
-// spool, prints one line and exits 13.
+// A call ended by SIGTERM, SIGINT, SIGHUP or SIGQUIT stops its processes,
+// removes its spool, prints one line and exits 13.
 func TestOnboardingMainEndedBySignalCleansUp(t *testing.T) {
 	if v := os.Getenv(signalChildEnv); v != "" {
 		mode, ready, _ := strings.Cut(v, ":")
@@ -148,6 +194,7 @@ func TestOnboardingMainEndedBySignalCleansUp(t *testing.T) {
 		"term":               {"child", syscall.SIGTERM},
 		"interrupt":          {"child", syscall.SIGINT},
 		"hangup":             {"child", syscall.SIGHUP},
+		"quit":               {"child", syscall.SIGQUIT},
 		"term during output": {"output", syscall.SIGTERM},
 	} {
 		t.Run(name, func(t *testing.T) {

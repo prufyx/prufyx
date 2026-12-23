@@ -33,9 +33,10 @@ type wired struct {
 func newWired(t *testing.T) *wired {
 	t.Helper()
 	w := &wired{mainFx: newMainFx(t), proc: newFakeProc(t)}
-	oldProc, oldKill := sweepProc, sweepKill
+	oldProc, oldKill, oldKillAll := sweepProc, sweepKill, sweepKillAll
 	sweepProc, sweepKill = w.proc.root, w.proc.kill
-	t.Cleanup(func() { sweepProc, sweepKill = oldProc, oldKill })
+	sweepKillAll = func(*uidKiller) error { return nil }
+	t.Cleanup(func() { sweepProc, sweepKill, sweepKillAll = oldProc, oldKill, oldKillAll })
 	w.proc.add(4000, "S (sleeping)", 64001, 64001, 64001, 64001)
 	w.lock = w.write("lock", "", 0o600)
 	w.write("pin", w.ocfg.KeysPin+"\n", 0o600)
