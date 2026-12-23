@@ -1,0 +1,125 @@
+{
+ "schema": "prufyx.io/kind-step-steps/v1",
+ "steps": [
+  {"id": "own.wf.3.4-3.5", "project": "argo-workflows", "repo": "github.com/argoproj/argo-workflows", "answer": "observe", "answerSource": "own manifests, compared with no answer", "line": "1.33", "release": "argo-workflows", "namespace": "argo", "timeoutSeconds": 900, "settleSeconds": 180,
+   "from": {"appVersion": "v3.4.18", "manifestUrl": [
+    "https://github.com/argoproj/argo-workflows/releases/download/v3.4.18/install.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/workflow-controller-configmap.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/postgres.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/workloads-3.4.18.yaml"]},
+   "to": {"appVersion": "v3.5.15", "manifestUrl": [
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.5.15/manifests/base/crds/full/argoproj.io_clusterworkflowtemplates.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.5.15/manifests/base/crds/full/argoproj.io_cronworkflows.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.5.15/manifests/base/crds/full/argoproj.io_workflowartifactgctasks.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.5.15/manifests/base/crds/full/argoproj.io_workfloweventbindings.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.5.15/manifests/base/crds/full/argoproj.io_workflows.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.5.15/manifests/base/crds/full/argoproj.io_workflowtaskresults.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.5.15/manifests/base/crds/full/argoproj.io_workflowtasksets.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.5.15/manifests/base/crds/full/argoproj.io_workflowtemplates.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/workflow-controller-configmap.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/workloads-3.5.15.yaml"]}},
+  {"id": "own.wf.3.5-3.6", "project": "argo-workflows", "repo": "github.com/argoproj/argo-workflows", "answer": "observe", "answerSource": "own manifests, compared with no answer", "line": "1.33", "release": "argo-workflows", "namespace": "argo", "timeoutSeconds": 900, "settleSeconds": 180,
+   "from": {"appVersion": "v3.5.15", "manifestUrl": [
+    "https://github.com/argoproj/argo-workflows/releases/download/v3.5.15/install.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/workflow-controller-configmap.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/postgres.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/workloads-3.5.15.yaml"]},
+   "to": {"appVersion": "v3.6.19", "manifestUrl": [
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.6.19/manifests/base/crds/full/argoproj.io_clusterworkflowtemplates.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.6.19/manifests/base/crds/full/argoproj.io_cronworkflows.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.6.19/manifests/base/crds/full/argoproj.io_workflowartifactgctasks.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.6.19/manifests/base/crds/full/argoproj.io_workfloweventbindings.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.6.19/manifests/base/crds/full/argoproj.io_workflows.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.6.19/manifests/base/crds/full/argoproj.io_workflowtaskresults.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.6.19/manifests/base/crds/full/argoproj.io_workflowtasksets.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.6.19/manifests/base/crds/full/argoproj.io_workflowtemplates.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/workflow-controller-configmap.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/workloads-3.6.19.yaml"]}},
+  {"id": "own.wf.3.6-3.7", "project": "argo-workflows", "repo": "github.com/argoproj/argo-workflows", "answer": "observe", "answerSource": "own manifests, compared with no answer", "line": "1.33", "release": "argo-workflows", "namespace": "argo", "timeoutSeconds": 900, "settleSeconds": 180,
+   "from": {"appVersion": "v3.6.19", "manifestUrl": [
+    "https://github.com/argoproj/argo-workflows/releases/download/v3.6.19/install.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/workflow-controller-configmap.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/postgres.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/workloads-3.6.19.yaml"]},
+   "to": {"appVersion": "v3.7.18", "manifestUrl": [
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.7.18/manifests/base/crds/full/argoproj.io_clusterworkflowtemplates.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.7.18/manifests/base/crds/full/argoproj.io_cronworkflows.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.7.18/manifests/base/crds/full/argoproj.io_workflowartifactgctasks.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.7.18/manifests/base/crds/full/argoproj.io_workfloweventbindings.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.7.18/manifests/base/crds/full/argoproj.io_workflows.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.7.18/manifests/base/crds/full/argoproj.io_workflowtaskresults.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.7.18/manifests/base/crds/full/argoproj.io_workflowtasksets.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v3.7.18/manifests/base/crds/full/argoproj.io_workflowtemplates.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/workflow-controller-configmap.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/workloads-3.7.18.yaml"]}},
+  {"id": "own.wf.3.7-4.0", "project": "argo-workflows", "repo": "github.com/argoproj/argo-workflows", "answer": "observe", "answerSource": "own manifests, compared with no answer", "line": "1.33", "release": "argo-workflows", "namespace": "argo", "timeoutSeconds": 900, "settleSeconds": 180,
+   "from": {"appVersion": "v3.7.18", "manifestUrl": [
+    "https://github.com/argoproj/argo-workflows/releases/download/v3.7.18/install.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/workflow-controller-configmap.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/postgres.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/workloads-3.7.18.yaml"]},
+   "to": {"appVersion": "v4.0.17", "manifestUrl": [
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v4.0.17/manifests/base/crds/full/argoproj.io_clusterworkflowtemplates.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v4.0.17/manifests/base/crds/full/argoproj.io_cronworkflows.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v4.0.17/manifests/base/crds/full/argoproj.io_workflowartifactgctasks.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v4.0.17/manifests/base/crds/full/argoproj.io_workfloweventbindings.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v4.0.17/manifests/base/crds/full/argoproj.io_workflows.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v4.0.17/manifests/base/crds/full/argoproj.io_workflowtaskresults.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v4.0.17/manifests/base/crds/full/argoproj.io_workflowtasksets.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v4.0.17/manifests/base/crds/full/argoproj.io_workflowtemplates.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/workflow-controller-configmap.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/workloads-4.0.17.yaml"]}},
+  {"id": "own.wf.4.0-4.1", "project": "argo-workflows", "repo": "github.com/argoproj/argo-workflows", "answer": "observe", "answerSource": "own manifests, compared with no answer", "line": "1.33", "release": "argo-workflows", "namespace": "argo", "timeoutSeconds": 900, "settleSeconds": 180,
+   "from": {"appVersion": "v4.0.17", "manifestUrl": [
+    "https://github.com/argoproj/argo-workflows/releases/download/v4.0.17/install.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/workflow-controller-configmap.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/postgres.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/workloads-4.0.17.yaml"]},
+   "to": {"appVersion": "v4.1.8", "manifestUrl": [
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v4.1.8/manifests/base/crds/full/argoproj.io_clusterworkflowtemplates.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v4.1.8/manifests/base/crds/full/argoproj.io_cronworkflows.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v4.1.8/manifests/base/crds/full/argoproj.io_workflowartifactgctasks.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v4.1.8/manifests/base/crds/full/argoproj.io_workfloweventbindings.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v4.1.8/manifests/base/crds/full/argoproj.io_workflows.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v4.1.8/manifests/base/crds/full/argoproj.io_workflowtaskresults.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v4.1.8/manifests/base/crds/full/argoproj.io_workflowtasksets.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-workflows/v4.1.8/manifests/base/crds/full/argoproj.io_workflowtemplates.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/workflow-controller-configmap.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/argo-workflows/workloads-4.1.8.yaml"]}},
+  {"id": "own.vault.1.19-1.20", "project": "vault", "repo": "github.com/hashicorp/vault", "answer": "observe", "answerSource": "own manifests, compared with no answer", "line": "1.33", "release": "vault", "namespace": "vault", "timeoutSeconds": 600, "settleSeconds": 90,
+   "from": {"appVersion": "1.19.5", "manifestUrl": [
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/common.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/statefulset-1.19.5.yaml"]},
+   "to": {"appVersion": "1.20.4", "manifestUrl": [
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/common.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/statefulset-1.20.4.yaml"]}},
+  {"id": "own.vault.1.20-1.21", "project": "vault", "repo": "github.com/hashicorp/vault", "answer": "observe", "answerSource": "own manifests, compared with no answer", "line": "1.33", "release": "vault", "namespace": "vault", "timeoutSeconds": 600, "settleSeconds": 90,
+   "from": {"appVersion": "1.20.4", "manifestUrl": [
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/common.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/statefulset-1.20.4.yaml"]},
+   "to": {"appVersion": "1.21.4", "manifestUrl": [
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/common.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/statefulset-1.21.4.yaml"]}},
+  {"id": "own.vault.1.21-2.0", "project": "vault", "repo": "github.com/hashicorp/vault", "answer": "observe", "answerSource": "own manifests, compared with no answer", "line": "1.33", "release": "vault", "namespace": "vault", "timeoutSeconds": 600, "settleSeconds": 90,
+   "from": {"appVersion": "1.21.4", "manifestUrl": [
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/common.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/statefulset-1.21.4.yaml"]},
+   "to": {"appVersion": "2.0.4", "manifestUrl": [
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/common.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/statefulset-2.0.4.yaml"]}},
+  {"id": "own.vault.2.0-2.1", "project": "vault", "repo": "github.com/hashicorp/vault", "answer": "observe", "answerSource": "own manifests, compared with no answer", "line": "1.33", "release": "vault", "namespace": "vault", "timeoutSeconds": 600, "settleSeconds": 90,
+   "from": {"appVersion": "2.0.4", "manifestUrl": [
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/common.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/statefulset-2.0.4.yaml"]},
+   "to": {"appVersion": "2.1.2", "manifestUrl": [
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/common.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/statefulset-2.1.2.yaml"]}},
+  {"id": "own.vault.2.1-2.2", "project": "vault", "repo": "github.com/hashicorp/vault", "answer": "observe", "answerSource": "own manifests, compared with no answer", "line": "1.33", "release": "vault", "namespace": "vault", "timeoutSeconds": 600, "settleSeconds": 90,
+   "from": {"appVersion": "2.1.2", "manifestUrl": [
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/common.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/statefulset-2.1.2.yaml"]},
+   "to": {"appVersion": "2.2.3", "manifestUrl": [
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/common.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/statefulset-2.2.3.yaml"]}}
+ ]
+}
