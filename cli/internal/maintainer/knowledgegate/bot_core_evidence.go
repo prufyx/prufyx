@@ -157,7 +157,7 @@ func botOnlyGateOpenControl(ev *BotCoreEvidence, baseSHA string) error {
 			OK *bool `json:"ok"`
 		} `json:"changes"`
 	}
-	if len(ev.GateReport) == 0 || json.Unmarshal(ev.GateReport, &rep) != nil {
+	if len(ev.GateReport) == 0 || string(ev.GateReport) == "null" || json.Unmarshal(ev.GateReport, &rep) != nil {
 		return errors.New("the gate report of the unsigned head is missing or unreadable")
 	}
 	if rep.Schema != ReportSchema || rep.Result != "fail" || rep.HeadSHA != ev.Head || !shaRE.MatchString(baseSHA) || rep.BaseSHA != baseSHA {
