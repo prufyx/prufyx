@@ -24,18 +24,19 @@ func TestScanConfigDocumentOmission(t *testing.T) {
 		fixtures []string
 		exit     int
 		omitted  int
-		// unread expects the gap for an items array that was not read.
-		unread bool
+		// gap, when set, must be among the gaps with its own text: the gap for
+		// another configuration alone would also give UNKNOWN.
+		gap scanreport.GapKey
 		// chosen names the fixture passed as --config.
 		chosen string
 	}{
-		{"control", []string{"control.yaml"}, scanreport.ExitPass, 0, false, ""},
-		{"chosen configuration among the inputs", []string{"control.yaml", "settings.yaml"}, scanreport.ExitPass, 1, false, "settings.yaml"},
-		{"configuration that was not chosen", []string{"control.yaml", "settings.yaml"}, scanreport.ExitUnknown, 1, false, ""},
-		{"items in its own file", []string{"control.yaml", "hidden-document.yaml"}, scanreport.ExitUnknown, 0, true, ""},
-		{"items after a separator", []string{"hidden-stream.yaml"}, scanreport.ExitUnknown, 0, true, ""},
-		{"items in a list item", []string{"hidden-list.yaml"}, scanreport.ExitUnknown, 0, true, ""},
-		{"item of a paginated list", []string{"control.yaml", "paginated-list.yaml"}, scanreport.ExitUnknown, 0, false, ""},
+		{"control", []string{"control.yaml"}, scanreport.ExitPass, 0, "", ""},
+		{"chosen configuration among the inputs", []string{"control.yaml", "settings.yaml"}, scanreport.ExitPass, 1, "", "settings.yaml"},
+		{"configuration that was not chosen", []string{"control.yaml", "settings.yaml"}, scanreport.ExitUnknown, 1, "", ""},
+		{"items in its own file", []string{"control.yaml", "hidden-document.yaml"}, scanreport.ExitUnknown, 0, scanreport.GapDocumentsUnresolved, ""},
+		{"items after a separator", []string{"hidden-stream.yaml"}, scanreport.ExitUnknown, 0, scanreport.GapDocumentsUnresolved, ""},
+		{"items in a list item", []string{"hidden-list.yaml"}, scanreport.ExitUnknown, 0, scanreport.GapDocumentsUnresolved, ""},
+		{"item of a paginated list", []string{"control.yaml", "paginated-list.yaml"}, scanreport.ExitUnknown, 0, scanreport.GapDocumentsPaginated, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			contents := map[string]string{}
@@ -55,9 +56,11 @@ func TestScanConfigDocumentOmission(t *testing.T) {
 			if result.Exit != tc.exit || len(result.Report.Omitted) != tc.omitted {
 				t.Fatalf("exit %d, want %d; omitted %+v; gaps %v", result.Exit, tc.exit, result.Report.Omitted, gapReasons(result.Report))
 			}
-			unresolved := scanreport.NewGap(kubernetesSlug, nil, scanreport.GapDocumentsUnresolved).Reason
-			if got := slices.Contains(gapReasons(result.Report), unresolved); tc.unread && !got {
-				t.Fatalf("unresolved documents gap %v; gaps %v", got, gapReasons(result.Report))
+			if tc.gap != "" {
+				detail := scanreport.NewGap(kubernetesSlug, nil, tc.gap).Detail
+				if !slices.ContainsFunc(result.Report.Gaps, func(gap scanreport.Gap) bool { return gap.Detail == detail }) {
+					t.Fatalf("no %s gap; gaps %+v", tc.gap, result.Report.Gaps)
+				}
 			}
 		})
 	}
