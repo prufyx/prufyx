@@ -20,15 +20,19 @@ import (
 const (
 	// ownAction marks a command or a step that changes a cluster.
 	ownAction = "your own upgrade action, it changes the cluster"
-	// dryRun is the one command named where compare did not check.
+	// dryRun is the one command named where compare did not check, with the
+	// limits seen when it was run.
 	dryRun = "ask your cluster: kubectl apply --dry-run=server -f NEWFILE (NEWFILE is your new render; " +
-		"it changes nothing only with --dry-run=server, never leave that off. It needs the definitions installed, " +
-		"else it says \"no matches for kind\"; very large objects give false errors; it checks against the version " +
-		"the cluster runs now). This does not make the check done"
+		"it changes nothing only with --dry-run=server, never leave that off. On a Helm release a warning about a " +
+		"missing last-applied annotation for each object is normal, and \"configured\" does not mean changed. " +
+		"\"no matches for kind\" says that the definition is not installed, not that the object is wrong; a very large " +
+		"definition can be refused with \"Too long\", a limit of this command itself; a test pod of the chart is " +
+		"treated as a real pod and can be refused. It checks against the version the cluster runs now and does not " +
+		"catch everything the new version refuses). This does not make the check done"
 	deprecationGuide = "https://kubernetes.io/docs/reference/using-api/deprecation-guide/"
 	// refusedIsPartial is said where a refusal is certain without a step by the
 	// user.
-	refusedIsPartial = "do it before the upgrade: a refused upgrade is partly applied, other objects are already changed"
+	refusedIsPartial = "do it before the upgrade: a refused upgrade can be partly applied, other objects may already be changed"
 )
 
 var (
@@ -138,7 +142,7 @@ func (c *comparison) mustChange(f fixedfields.Finding) string {
 		if f.Rule == "statefulset.selector" {
 			text += ". Look first whether persistentVolumeClaimRetentionPolicy deletes the claims with it, and back up the data"
 		}
-		return text
+		return c.selected(f) + "\n" + text
 	case "statefulset.volumeClaimTemplates":
 		return c.claimSteps(f)
 	case "statefulset.serviceName", "statefulset.podManagementPolicy", "statefulset.revisionHistoryLimit":
@@ -166,6 +170,67 @@ func (c *comparison) mustChange(f fixedfields.Finding) string {
 		return "STOP: do not remove the definition, every object of its kind goes with it. Read the project's own migration guide"
 	}
 	return ""
+}
+
+// selected names what goes with a selector: the labels of the pod template and
+// the Services that select the pods of the old render.
+func (c *comparison) selected(f fixedfields.Finding) string {
+	match := func(d intake.Document) bool {
+		return d.Kind == f.Object.Kind && d.Name == f.Object.Name && d.Namespace == f.Object.Namespace
+	}
+	labelsOf := func(r render, path ...string) map[string]any {
+		found, _ := r.byIdentity(match)
+		for _, d := range found {
+			node := d.Value
+			for _, step := range path {
+				node, _ = node[step].(map[string]any)
+			}
+			return node
+		}
+		return nil
+	}
+	was := labelsOf(c.old, "spec", "selector", "matchLabels")
+	is := labelsOf(c.next, "spec", "selector", "matchLabels")
+	var changed []string
+	for key, value := range was {
+		if !reflect.DeepEqual(value, is[key]) {
+			changed = append(changed, c.private(key))
+		}
+	}
+	for key := range is {
+		if _, found := was[key]; !found {
+			changed = append(changed, c.private(key))
+		}
+	}
+	text := "with it, put back the labels of the pod template"
+	if len(changed) > 0 && !c.in.Redact {
+		text += " (" + named(changed) + ")"
+	}
+	pods := labelsOf(c.old, "spec", "template", "metadata", "labels")
+	var services []string
+	for _, r := range []render{c.old, c.next} {
+		for _, d := range r.documents {
+			if d.Kind != "Service" || groupOf(d.APIVersion) != "" || d.Namespace != f.Object.Namespace {
+				continue
+			}
+			spec, _ := d.Value["spec"].(map[string]any)
+			selector, _ := spec["selector"].(map[string]any)
+			selects := len(selector) > 0
+			for key, value := range selector {
+				selects = selects && reflect.DeepEqual(pods[key], value)
+			}
+			if selects {
+				services = append(services, c.objectOf(d).String())
+			}
+		}
+	}
+	if len(services) > 0 {
+		text += ", and the selectors of the Services that select these pods: " + named(services) +
+			". A refused upgrade can already have changed a Service; it then has no endpoints"
+	} else {
+		text += ", and the selector of any Service, outside these renders too, that selects these pods"
+	}
+	return text
 }
 
 // claimSteps are the steps for a larger volume claim template of a

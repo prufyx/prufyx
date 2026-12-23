@@ -110,8 +110,10 @@ type comparison struct {
 	old, next render
 	again     *render
 	// customs are the custom resources of the renders.
-	customs   map[identity]Object
-	scan      scanrun.Result
+	customs map[identity]Object
+	// notRead are the objects of built-in kinds the fields tables do not know.
+	notRead   map[identity]Object
+	scan     scanrun.Result
 	notServed bool
 	// The containers the application check asks about, those it answers and
 	// those that do not change; appUnread says that not all were seen.
@@ -205,9 +207,10 @@ func Compare(in Input) (Result, error) {
 		report.Checks = append(report.Checks, check)
 	}
 	report.NotCovered = countByKind(c.customs)
+	report.NotRead = countByKind(c.notRead)
 	if in.Redact {
 		// The order of the names must not show how the hidden names sort.
-		for _, kind := range report.NotCovered {
+		for _, kind := range append(slices.Clone(report.NotCovered), report.NotRead...) {
 			slices.Sort(kind.Names)
 		}
 	}

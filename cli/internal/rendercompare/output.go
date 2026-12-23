@@ -16,16 +16,30 @@ const (
 	FormatJSON     = "json"
 )
 
-// notCoveredLine counts the custom resources by kind.
+// notCoveredLine counts, by kind, the objects no check of fields read.
+// "nothing" is said only when every application was checked too.
 func (r Report) notCoveredLine() string {
-	if len(r.NotCovered) == 0 {
+	counted := func(kinds []KindCount) string {
+		counts := make([]string, 0, len(kinds))
+		for _, kind := range kinds {
+			counts = append(counts, fmt.Sprintf("%d %s", kind.Count, kind.Kind))
+		}
+		return strings.Join(counts, ", ")
+	}
+	var parts []string
+	if len(r.NotRead) > 0 {
+		parts = append(parts, counted(r.NotRead)+" (kinds the check of fields that may not change does not know: not checked)")
+	}
+	if len(r.NotCovered) > 0 {
+		parts = append(parts, counted(r.NotCovered)+" (custom resources: fields that may not change and API versions are checked for built-in kinds only)")
+	}
+	if len(parts) == 0 {
+		if r.Unchecked != "" {
+			return "Not covered: the applications that were not checked (see the first line)."
+		}
 		return "Not covered: nothing."
 	}
-	counts := make([]string, 0, len(r.NotCovered))
-	for _, kind := range r.NotCovered {
-		counts = append(counts, fmt.Sprintf("%d %s", kind.Count, kind.Kind))
-	}
-	return "Not covered: " + strings.Join(counts, ", ") + " (custom resources: fields that may not change and API versions are checked for built-in kinds only)."
+	return "Not covered: " + strings.Join(parts, "; ") + "."
 }
 
 func place(p *Place) string {
@@ -76,6 +90,9 @@ func Render(r Report, format string) ([]byte, error) {
 		line("")
 	}
 	line("%s", r.ChecksDone)
+	if r.PartlyApplied != "" {
+		line("\n%s", r.PartlyApplied)
+	}
 	for _, note := range r.Notes {
 		line("\nNote: %s.", note)
 	}
@@ -121,8 +138,11 @@ func Render(r Report, format string) ([]byte, error) {
 	heading("Checks")
 	var open []string
 	for _, check := range r.Checks {
-		if check.State == StateNotDone {
+		switch check.State {
+		case StateNotDone:
 			open = append(open, check.Name)
+		case StatePart:
+			open = append(open, check.Name+" (in part)")
 		}
 		line("- %s: %s", check.Name, check.State)
 		for _, reason := range check.Reasons {
@@ -142,7 +162,11 @@ func Render(r Report, format string) ([]byte, error) {
 		}
 	}
 	notDone := strings.Join(open, "; ")
-	if notDone == "" {
+	switch {
+	case notDone != "":
+	case r.Unchecked != "":
+		notDone = "the applications that were not checked"
+	default:
 		notDone = "nothing"
 	}
 	line("\nNot done: %s.", notDone)

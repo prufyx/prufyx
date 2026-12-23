@@ -20,11 +20,13 @@ type Change struct {
 
 // summarize sets the lines at the top of the report from the checks.
 func (r *Report) summarize(c *comparison) {
-	var full, part []string
+	var full, part, some []string
 	for _, check := range r.Checks {
 		for _, id := range manifestChecks {
 			switch {
 			case check.ID != id:
+			case check.State == StatePart:
+				some = append(some, check.Name)
 			case check.Done:
 				full = append(full, check.Name)
 			default:
@@ -35,6 +37,9 @@ func (r *Report) summarize(c *comparison) {
 	var lines []string
 	if len(full) > 0 {
 		lines = append(lines, "Checked: "+strings.Join(full, "; ")+".")
+	}
+	if len(some) > 0 {
+		lines = append(lines, "Checked in part: "+strings.Join(some, "; ")+" (the kinds under Not covered were not read).")
 	}
 	if len(part) > 0 {
 		lines = append(lines, "Not checked in full: "+strings.Join(part, "; ")+" (why, and the next step, under Checks).")

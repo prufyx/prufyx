@@ -125,7 +125,7 @@ func apiVersions(c *comparison) (Check, error) {
 		evaluated = evaluated || path.Component == kubernetes
 	}
 	lookUp := "check the apiVersion of each object of the new render against Kubernetes " + c.in.Target + " (" + deprecationGuide +
-		"); on a test cluster of that version, kubectl apply --dry-run=server -f NEWFILE refuses a version that is not served (changes nothing only with --dry-run=server)"
+		"); on a test cluster of that version, " + dryRun
 	switch {
 	case builtIn == 0:
 		check.notDone("give the whole release as --new, not only its custom resources", "the new render holds no built-in object")

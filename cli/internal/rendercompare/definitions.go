@@ -14,10 +14,10 @@ import (
 // crdsFolder matches a file of the crds/ folder of a chart or of a subchart.
 var crdsFolder = regexp.MustCompile(`^[^/]+(/charts/[^/]+)*/crds/`)
 
-// applyCommand applies the definitions of a chart version. The user names the
-// chart and the version: the renders do not say them for certain.
-const applyCommand = "helm show crds CHART --version NEW_CHART_VERSION | kubectl apply --server-side -f - " +
-	"(with the chart and version you render from; if it reports conflicts, stop and read them)"
+// noApplyCommand is why no command is printed for a definition of crds/: the
+// plain server-side apply is refused with a conflict after an ordinary install.
+const noApplyCommand = "the way the project's upgrade notes for that version say (no command is given here: " +
+	"a plain server-side apply can be refused with a conflict after an ordinary Helm install)"
 
 func isDefinition(d intake.Document) bool {
 	return d.Kind == "CustomResourceDefinition" && groupOf(d.APIVersion) == "apiextensions.k8s.io"
@@ -107,7 +107,7 @@ func definitions(c *comparison) (Check, error) {
 			applied = "apply the definition with your files (" + ownAction + ")"
 		case newFile == "":
 		case crdsFolder.MatchString(newFile):
-			applied = "written from crds/: helm upgrade does not install or update it, so apply it yourself (" + ownAction + "): " + applyCommand
+			applied = "written from crds/: helm upgrade does not install or update it, so update it yourself (" + ownAction + "), " + noApplyCommand
 		default:
 			applied = "written from templates: helm upgrade applies it with the release"
 		}
