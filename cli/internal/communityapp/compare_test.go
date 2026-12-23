@@ -345,7 +345,9 @@ func TestCompareText(t *testing.T) {
 	code, stdout, stderr := compareRun(t, append([]string{"--old", renderFile(t, "old.yaml", old), "--old-again", renderFile(t, "again.yaml", old),
 		"--new", renderFile(t, "new.yaml", next)}, compareDeclared...)...)
 	t.Log(code, "\n"+stdout)
-	want := "BLOCKED: 3 of 4 checks done; 1 could not be done: API versions the target serves; findings: 2, of which BLOCKED: 1.\n\n" +
+	// A changed list of versions of a definition may be refused depending on
+	// the cluster, so the check of fixed fields is not done either.
+	want := "BLOCKED: 2 of 4 checks done; 2 could not be done: fields that may not change, API versions the target serves; findings: 2, of which BLOCKED: 1.\n\n" +
 		"Not covered: 2 Widget (custom resources:"
 	if code != ExitBlocked || !strings.HasPrefix(stdout, want) || !strings.Contains(stdout, "- BLOCKED: Deployment shop/web, spec.selector") {
 		t.Fatalf("%d\n%s\n%s", code, stdout, stderr)
