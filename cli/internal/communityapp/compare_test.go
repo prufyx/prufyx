@@ -336,6 +336,22 @@ func TestCompareAPIVersionsWithoutAList(t *testing.T) {
 	}
 }
 
+// TestCompareText: the text of a report with a BLOCKED finding, a lost version
+// and custom resources.
+func TestCompareText(t *testing.T) {
+	switchCompare(t)
+	old := compareDeployment + compareCRD("crds", compareOldVersion) + compareWidgets
+	next := compareChanged() + compareCRD("crds", "") + compareWidgets
+	code, stdout, stderr := compareRun(t, append([]string{"--old", renderFile(t, "old.yaml", old), "--old-again", renderFile(t, "again.yaml", old),
+		"--new", renderFile(t, "new.yaml", next)}, compareDeclared...)...)
+	t.Log(code, "\n"+stdout)
+	want := "BLOCKED: 3 of 4 checks done; 1 could not be done: API versions the target serves; findings: 2, of which BLOCKED: 1.\n\n" +
+		"Not covered: 2 Widget (custom resources:"
+	if code != ExitBlocked || !strings.HasPrefix(stdout, want) || !strings.Contains(stdout, "- BLOCKED: Deployment shop/web, spec.selector") {
+		t.Fatalf("%d\n%s\n%s", code, stdout, stderr)
+	}
+}
+
 // TestCompareOldRendersDiffer: what two renders of the installed version write
 // differently leaves the check over it not done.
 func TestCompareOldRendersDiffer(t *testing.T) {
