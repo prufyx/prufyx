@@ -81,6 +81,12 @@ func TestCompareOptionsNothingAfterAStrayWordBlocks(t *testing.T) {
 			t.Fatalf("%s: %d done=%v %v\n%s", name, got.code, got.done, got.blocked, got.out)
 		}
 	}
+	// A variable before the subcommand is skipped when the subcommand is read,
+	// and still ends the options.
+	early := demoRender(t, map[string]any{"image": "registry.example/demo:v2.0.0", "args": []any{"$(EXTRA)", "serve", "--gone=1"}})
+	if got := runOptions(t, usual, oldDemo(t), early); got.done || got.code != ExitUnknown || slices.Contains(got.blocked, true) {
+		t.Fatalf("a variable before the subcommand: %d\n%s", got.code, got.out)
+	}
 	// What stands before the word, and what follows a value, still blocks.
 	for name, args := range map[string][]any{
 		"before the word":      {"--gone=1", "x"},

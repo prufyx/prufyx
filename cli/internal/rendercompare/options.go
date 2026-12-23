@@ -173,7 +173,7 @@ func ofImage(records []*optionsrecord.Record, line scanrun.OptionLine) []*option
 			continue
 		}
 		repository, ok := scanrun.ImageRepository(r.Repository)
-		if ok && line.Repository == repository && (line.Tag == r.Release || line.Tag == "v"+r.Release) {
+		if ok && line.Repository == repository && optionsrecord.Version(line.Tag) == optionsrecord.Version(r.Release) {
 			out = append(out, r)
 		}
 	}
@@ -187,8 +187,9 @@ func mountedOver(line scanrun.OptionLine, file string) bool {
 }
 
 // startsProgram reports that the container starts the recorded program itself:
-// its command is the program or the image's entrypoint, or it has none and the
-// image's entrypoint is the program alone.
+// its command is the program, or the image's entrypoint is the program alone
+// and the command is that entrypoint or none is written. A launcher is not the
+// program.
 func startsProgram(line scanrun.OptionLine, r *optionsrecord.Record) bool {
 	entry := ""
 	if len(r.Entrypoint) > 0 {
@@ -197,10 +198,11 @@ func startsProgram(line scanrun.OptionLine, r *optionsrecord.Record) bool {
 	if entry != "" && mountedOver(line, entry) || line.Command != "" && mountedOver(line, line.Command) {
 		return false
 	}
+	alone := len(r.Entrypoint) == 1 && path.Base(entry) == r.Program
 	if line.Command != "" {
-		return line.Command == r.Program || line.Command == entry
+		return line.Command == r.Program || alone && line.Command == entry
 	}
-	return len(r.Entrypoint) == 1 && path.Base(entry) == r.Program
+	return alone
 }
 
 // containerOptions answers for one container of a recorded program.
@@ -266,11 +268,44 @@ func (c *comparison) containerOptions(check *Check, records []*optionsrecord.Rec
 		check.Notes = append(check.Notes, where+": no record of the old version's program: nothing here can be BLOCKED")
 	}
 	seen := map[string]bool{}
+	// ended is set once the program may have stopped reading options: what
+	// follows never blocks and is not decided.
+	ended := false
 	for _, option := range line.Options {
-		if c.oneOption(check, where, one, option, x, y, seen) {
+		ended = ended || option.AfterStray
+		if c.oneOption(check, where, one, option, x, y, ended, seen) {
 			decided++
 		}
+		// The word after an option ends them unless the new program is known to
+		// take it as the value of that option.
+		ended = ended || option.Word && (mayBeValue(line, option, x, y) || !takesNextWord(option, y))
 	}
+}
+
+// mayBeValue reports a word that starts with a dash and may be the value of the
+// option written before it.
+func mayBeValue(line scanrun.OptionLine, option scanrun.LineOption, x, y *optionsrecord.Record) bool {
+	if option.AfterBare < 0 {
+		return false
+	}
+	takes, bare := arity(line.Options[option.AfterBare].Name, x, y)
+	return takes || !bare
+}
+
+// spellingTaken reports that the record does not leave open whether the program
+// takes this many dashes.
+func spellingTaken(option scanrun.LineOption, y *optionsrecord.Record) bool {
+	if option.Dashes == 1 && len(option.Name) > 1 && !flagIs(y.Forms.OneDash, true) {
+		return false
+	}
+	return option.Dashes != 2 || !flagIs(y.Forms.TwoDashes, false)
+}
+
+// takesNextWord reports that the program of y is known to read the next word as
+// the value of the option.
+func takesNextWord(option scanrun.LineOption, y *optionsrecord.Record) bool {
+	a, ok := y.Accepted(option.Name)
+	return ok && a.TakesValue != nil && *a.TakesValue && flagIs(y.Forms.SeparateValue, true) && spellingTaken(option, y)
 }
 
 // arity is what the records say about an option taking a value: whether one of
@@ -303,8 +338,8 @@ func known(name string, records ...*optionsrecord.Record) bool {
 func flagIs(flag *bool, value bool) bool { return flag != nil && *flag == value }
 
 // oneOption answers for one option and reports whether it was decided: accepted
-// or refused in the new version.
-func (c *comparison) oneOption(check *Check, where string, one oneContainer, option scanrun.LineOption, x, y *optionsrecord.Record, seen map[string]bool) bool {
+// or refused in the new version. After ended it is never decided.
+func (c *comparison) oneOption(check *Check, where string, one oneContainer, option scanrun.LineOption, x, y *optionsrecord.Record, ended bool, seen map[string]bool) bool {
 	line := one.line
 	const byHand = "write each option as --name=value, then run again, or check it by hand"
 	notDone := func(next, format string, args ...any) {
@@ -316,11 +351,9 @@ func (c *comparison) oneOption(check *Check, where string, one oneContainer, opt
 		notDone(byHand, "a word of the line is not an option name")
 		return false
 	}
-	if option.AfterBare >= 0 {
-		if takes, bare := arity(line.Options[option.AfterBare].Name, x, y); takes || !bare {
-			notDone(byHand, "a word that starts with a dash follows an option written without = and may be its value")
-			return false
-		}
+	if mayBeValue(line, option, x, y) {
+		notDone(byHand, "a word that starts with a dash follows an option written without = and may be its value")
+		return false
 	}
 	name := option.Name
 	if option.Dashes == 1 && len(name) > 1 && !flagIs(y.Forms.OneDash, true) {
@@ -335,11 +368,11 @@ func (c *comparison) oneOption(check *Check, where string, one oneContainer, opt
 		notDone(byHand, "the record says the program does not take the spelling of %s", shown)
 		return false
 	}
-	if option.Word {
-		takes, _ := arity(name, x, y)
-		if !takes || !flagIs(y.Forms.SeparateValue, true) {
-			notDone(byHand, "the command line was not read in full: the word after %s may not be its value", shown)
-		}
+	if option.Word && !takesNextWord(option, y) {
+		notDone(byHand, "the command line was not read in full: the word after %s may not be its value", shown)
+	}
+	if ended {
+		notDone(byHand, "not done for the option %s: a word before it is not known to be a value, and the program may stop reading options there", shown)
 	}
 	_, decided := y.Accepted(name)
 	newName, refused := y.Refused(name)
@@ -350,7 +383,7 @@ func (c *comparison) oneOption(check *Check, where string, one oneContainer, opt
 		}
 	}
 	if seen[name] {
-		return decided || refused
+		return !ended && (decided || refused)
 	}
 	seen[name] = true
 	field := fmt.Sprintf("container %s, option %s", one.name, shown)
@@ -369,20 +402,26 @@ func (c *comparison) oneOption(check *Check, where string, one oneContainer, opt
 		if x != nil {
 			_, was = x.Accepted(name)
 		}
-		if was {
+		switch {
+		case ended:
+			finding(false, fmt.Sprintf("%s %s does not take this option, but it may never be read: a word before it may end the options", y.Project, y.Release),
+				"check how the program reads this line; "+takeOut)
+		case was:
+			// A BLOCKED rests on both records.
+			source += fmt.Sprintf("; the old version: option record of %s %s (%s), not signed", x.Project, x.Release, x.SHA256)
 			finding(true, fmt.Sprintf("%s %s does not start with this option; %s, the old version, takes it", y.Project, y.Release, x.Release), takeOut)
-		} else {
+		default:
 			finding(false, fmt.Sprintf("%s %s does not start with this option, and the old version is not known to take it: is --old the version you run?", y.Project, y.Release),
 				"check which version you run; "+takeOut)
 		}
-		return true
+		return !ended
 	case y.Deprecated(name):
 		finding(false, fmt.Sprintf("%s %s marks this option as deprecated", y.Project, y.Release), "plan to stop setting "+shown)
 	}
 	if !decided {
 		notDone(c.tryIt(line, y, option, shown), "not done for the option %s: the record of %s %s has it neither as accepted nor as refused", shown, y.Project, y.Release)
 	}
-	return decided
+	return decided && !ended
 }
 
 // tryIt is the command with which the user tries one option name on the image.

@@ -39,7 +39,7 @@ var ErrRecord = errors.New("option record not accepted")
 var (
 	optionName  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 	projectName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
-	releaseName = regexp.MustCompile(`^[0-9][0-9A-Za-z.+-]{0,63}$`)
+	releaseName = regexp.MustCompile(`^v?[0-9][0-9A-Za-z.+-]{0,63}$`)
 	programName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 	subcommands = regexp.MustCompile(`^$|^[a-z0-9][a-z0-9_-]{0,63}( [a-z0-9][a-z0-9_-]{0,63}){0,3}$`)
 	repository  = regexp.MustCompile(`^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9]+([._-]+[a-z0-9]+)*)+$`)
@@ -50,6 +50,10 @@ var (
 
 // ValidOptionName reports a name, without dashes, that may be an option.
 func ValidOptionName(name string) bool { return optionName.MatchString(name) }
+
+// Version is a release or a tag without its one leading v: a record keeps the
+// release as its tag, and "v1.2.3" and "1.2.3" are one release.
+func Version(release string) string { return strings.TrimPrefix(release, "v") }
 
 // Accepted is an option the program takes. TakesValue and Default are nil when
 // not known; Allowed is nil when no values are listed.
