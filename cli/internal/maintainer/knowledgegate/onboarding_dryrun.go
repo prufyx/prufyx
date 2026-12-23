@@ -54,21 +54,61 @@ type budgetSource struct {
 	reads int
 	lists int
 	over  bool
+	// ranOut names the limit that stopped the project first, with its count.
+	ranOut string
+	// refused is the first tree the source refused (errTreeRefused). It
+	// refuses the project even if the caller of that read went on.
+	refused error
 }
 
-func (b *budgetSource) spend() error { return b.spendIn(&b.reads, OnboardingReadBudget) }
+// commitPrimer is a source that can fetch a commit's whole tree in one call.
+type commitPrimer interface {
+	primeCommit(repo extract.RepoRef, commit string) error
+}
 
-// spendIn counts one call against counter n, whose limit is limit; the REST
-// limit applies to every kind of call.
-func (b *budgetSource) spendIn(n *int, limit int) error {
+func (b *budgetSource) spend() error {
+	return b.spendIn(&b.reads, OnboardingReadBudget, "file reads")
+}
+
+// spendIn counts one call against counter n, whose limit is limit and whose
+// name is what; the REST limit applies to every kind of call.
+func (b *budgetSource) spendIn(n *int, limit int, what string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.over || *n >= limit || b.stats.Stats().APIRequests-b.start >= OnboardingRESTBudget {
-		b.over = true
+	if !b.over {
+		if used := b.stats.Stats().APIRequests - b.start; used >= OnboardingRESTBudget {
+			b.over, b.ranOut = true, fmt.Sprintf("%d GitHub REST requests used, the limit is %d", used, OnboardingRESTBudget)
+		} else if *n >= limit {
+			b.over, b.ranOut = true, fmt.Sprintf("%d %s used, the limit is %d", *n, what, limit)
+		}
+	}
+	if b.over {
 		return errOnboardingBudget
 	}
 	*n++
 	return nil
+}
+
+// note keeps the first refused tree.
+func (b *budgetSource) note(err error) error {
+	if errors.Is(err, errTreeRefused) {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		if b.refused == nil {
+			b.refused = err
+		}
+	}
+	return err
+}
+
+// prime makes the first use of a commit in a dry run the one-call read of its
+// whole tree, before any path walk caches the root one level only.
+func (b *budgetSource) prime(repo extract.RepoRef, commit string) error {
+	p, ok := b.src.(commitPrimer)
+	if !ok {
+		return nil
+	}
+	return b.note(p.primeCommit(repo, commit))
 }
 
 func (b *budgetSource) used() int64 { return b.stats.Stats().APIRequests - b.start }
@@ -77,14 +117,22 @@ func (b *budgetSource) Read(repo extract.RepoRef, commit, p string) ([]byte, err
 	if err := b.spend(); err != nil {
 		return nil, err
 	}
-	return b.src.Read(repo, commit, p)
+	if err := b.prime(repo, commit); err != nil {
+		return nil, err
+	}
+	data, err := b.src.Read(repo, commit, p)
+	return data, b.note(err)
 }
 
 func (b *budgetSource) List(repo extract.RepoRef, commit, dir string) ([]extract.TreeEntry, error) {
-	if err := b.spendIn(&b.lists, OnboardingListBudget); err != nil {
+	if err := b.spendIn(&b.lists, OnboardingListBudget, "directory listings"); err != nil {
 		return nil, err
 	}
-	return b.src.List(repo, commit, dir)
+	if err := b.prime(repo, commit); err != nil {
+		return nil, err
+	}
+	entries, err := b.src.List(repo, commit, dir)
+	return entries, b.note(err)
 }
 
 func (b *budgetSource) Tags(repo extract.RepoRef) ([]extract.Tag, error) {
@@ -94,27 +142,24 @@ func (b *budgetSource) Tags(repo extract.RepoRef) ([]extract.Tag, error) {
 	return b.src.Tags(repo)
 }
 
-// newestPairOnly is a target's extractor that names only the newest pair
-// of those the extractor names: the greatest later version, then the
-// greatest earlier one.
-type newestPairOnly struct {
+// oneChosenPair is a target's extractor that names only one pair of those the
+// extractor names, the one choosePair picks under rule.
+type oneChosenPair struct {
 	*crdversions.Extractor
+	signed OnboardingPair
+	rule   pairRule
 	chosen *extract.VersionPair
+	// newer is set when the signed pair was chosen over a newer one.
+	newer *extract.VersionPair
 }
 
-func (n *newestPairOnly) Pairs(index extract.ReleaseIndex) []extract.VersionPair {
-	pairs := n.Extractor.Pairs(index)
-	if len(pairs) == 0 {
+func (n *oneChosenPair) Pairs(index extract.ReleaseIndex) []extract.VersionPair {
+	chosen, newer, ok := choosePair(n.Extractor.Pairs(index), n.signed, n.rule)
+	if !ok {
 		return nil
 	}
-	best := pairs[0]
-	for _, p := range pairs[1:] {
-		if c := compareVersions(p.To, best.To); c > 0 || (c == 0 && compareVersions(p.From, best.From) > 0) {
-			best = p
-		}
-	}
-	n.chosen = &best
-	return []extract.VersionPair{best}
+	n.chosen, n.newer = &chosen, newer
+	return []extract.VersionPair{chosen}
 }
 
 // compareVersions orders dotted numeric versions; a part that is not a
@@ -152,29 +197,37 @@ func compareVersions(a, b string) int {
 var groupSourceRE = regexp.MustCompile(`^https://github\.com/([A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*)/blob/([0-9a-f]{40})/(.+)$`)
 
 // onboardingDryRun runs O6 for one project and returns the REST requests it
-// used.
-func onboardingDryRun(ctx context.Context, src Source, concurrency int, target crdversions.Target, index customresources.Index, row customresources.Project, p OnboardingProject, now time.Time) (int64, error) {
+// used and, when the signed pair was derived although a newer pair exists,
+// that newer pair. rule applies to kind new only; every other kind keeps the
+// newest pair.
+func onboardingDryRun(ctx context.Context, src Source, concurrency int, target crdversions.Target, index customresources.Index, row customresources.Project, p OnboardingProject, now time.Time, rule pairRule) (int64, *extract.VersionPair, error) {
 	stats, ok := src.(statsSource)
 	if src == nil || !ok {
-		return 0, errors.New("no upstream source that counts its requests is configured (use --source github); an onboarding batch is admitted only on the gate's own dry run")
+		return 0, nil, errors.New("no upstream source that counts its requests is configured (use --source github); an onboarding batch is admitted only on the gate's own dry run")
+	}
+	if p.Kind != OnboardingKindNew {
+		rule = pairNewestOnly
 	}
 	b := &budgetSource{src: src, stats: stats, start: stats.Stats().APIRequests}
-	used, err := dryRun(ctx, b, concurrency, target, index, row, p, now)
+	ex := &oneChosenPair{Extractor: crdversions.NewConcurrent(target, max(concurrency, 1)).WithIndex(index), signed: p.Proof.Pair, rule: rule}
+	used, err := dryRun(ctx, b, ex, target, row, p, now)
 	if err == nil && b.used() > OnboardingRESTBudget {
 		err = fmt.Errorf("the dry run used %d GitHub REST requests, over the budget of %d", b.used(), OnboardingRESTBudget)
 	}
-	if errors.Is(err, errOnboardingBudget) || b.over {
-		err = fmt.Errorf("the dry run's budget of %d GitHub REST requests, %d reads and %d listings ran out: refused, never admitted on a partial run", OnboardingRESTBudget, OnboardingReadBudget, OnboardingListBudget)
+	if b.over {
+		err = fmt.Errorf("the dry run's budget for this project ran out: %s (limits: %d GitHub REST requests, %d file reads, %d directory listings): refused, never admitted on a partial run", b.ranOut, OnboardingRESTBudget, OnboardingReadBudget, OnboardingListBudget)
 	}
-	return used, err
+	if b.refused != nil {
+		err = fmt.Errorf("the dry run read a tree that is refused: %v", logSafe(b.refused.Error()))
+	}
+	return used, ex.newer, err
 }
 
-func dryRun(ctx context.Context, b *budgetSource, concurrency int, target crdversions.Target, index customresources.Index, row customresources.Project, p OnboardingProject, now time.Time) (int64, error) {
+func dryRun(ctx context.Context, b *budgetSource, ex *oneChosenPair, target crdversions.Target, row customresources.Project, p OnboardingProject, now time.Time) (int64, error) {
 	repo, err := extract.ParseRepo(target.Repo)
 	if err != nil {
 		return 0, err
 	}
-	ex := &newestPairOnly{Extractor: crdversions.NewConcurrent(target, max(concurrency, 1)).WithIndex(index)}
 	out, err := extract.Run(ctx, ex, crdversions.ReleaseTags(ex, b), b, extract.Options{Repo: repo, DerivedAt: now.UTC().Truncate(time.Second)})
 	if err != nil {
 		return b.used(), fmt.Errorf("the dry run failed: %v", logSafe(err.Error()))
@@ -188,7 +241,11 @@ func dryRun(ctx context.Context, b *budgetSource, concurrency int, target crdver
 		return b.used(), fmt.Errorf("the newest pair is %s (%s) -> %s (%s), not the pair the proposal was made on", logSafe(pr.FromTag), pr.FromCommit, logSafe(pr.ToTag), pr.ToCommit)
 	}
 	if pr.Status != extract.PairDerived {
-		return b.used(), fmt.Errorf("the newest pair is %s: %s", pr.Status, logSafe(pr.Reason))
+		which := "newest"
+		if ex.newer != nil {
+			which = "signed"
+		}
+		return b.used(), fmt.Errorf("the %s pair is %s: %s", which, pr.Status, logSafe(pr.Reason))
 	}
 	var proof crdversions.PairProof
 	raw, err := json.Marshal(pr.Proof)

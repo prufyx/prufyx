@@ -28,14 +28,15 @@ import (
 
 // fakeGitHub serves a fixture tree the way GitHub's git API and
 // raw.githubusercontent.com serve a repository: commits, tree objects by id
-// and raw files by commit and path. Tree ids are synthetic; blob ids are
-// the real git ids of the bytes.
+// and raw files by commit and path. Tree and blob ids are the real git ids.
 type fakeGitHub struct {
 	fixture  extract.FixtureReader
 	mu       sync.Mutex
 	trees    map[string][2]string // tree id -> commit, dir
 	tamper   map[string][]byte    // path -> bytes served instead
 	truncate bool
+	// alter changes a tree answer (its entries) before it is sent.
+	alter func(recursive bool, entries []map[string]string) []map[string]string
 	// truncateRecursive truncates only ?recursive=1 listings.
 	truncateRecursive bool
 	requests          int // every request
@@ -48,9 +49,16 @@ func newFakeGitHub(root string) *fakeGitHub {
 	return &fakeGitHub{fixture: extract.FixtureReader{Root: root}, trees: map[string][2]string{}, tamper: map[string][]byte{}}
 }
 
-func fakeTreeID(commit, dir string) string {
-	sum := sha1.Sum([]byte("tree\x00" + commit + "\x00" + dir)) //nolint:gosec // test ids only
-	return hex.EncodeToString(sum[:])
+func (f *fakeGitHub) rootTreeID(repo extract.RepoRef, commit string) (string, error) {
+	entries, err := f.fixture.List(repo, commit, "")
+	if err != nil {
+		return "", err
+	}
+	id, ok := treeObjectID(entries)
+	if !ok {
+		return "", fmt.Errorf("the fixture tree of %s has no git id", commit)
+	}
+	return id, nil
 }
 
 func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -71,11 +79,11 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case len(parts) == 6 && parts[0] == "repos" && parts[3] == "git" && parts[4] == "commits":
 		repo, _ := extract.ParseRepo("github.com/" + parts[1] + "/" + parts[2])
 		commit := parts[5]
-		if _, err := f.fixture.List(repo, commit, ""); err != nil {
+		id, err := f.rootTreeID(repo, commit)
+		if err != nil {
 			http.NotFound(w, r)
 			return
 		}
-		id := fakeTreeID(commit, "")
 		f.mu.Lock()
 		f.trees[id] = [2]string{commit, ""}
 		f.mu.Unlock()
@@ -121,6 +129,9 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if err := emit(loc, "", entries); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
+		}
+		if f.alter != nil {
+			out = f.alter(rec, out)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"sha": parts[5], "tree": out, "truncated": trunc})
 	case len(parts) >= 5 && parts[0] == "raw":

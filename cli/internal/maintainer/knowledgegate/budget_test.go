@@ -350,9 +350,8 @@ func TestGateUsesTheDiskCacheAcrossRuns(t *testing.T) {
 	requirePass(t, r1)
 	r2, f2 := run()
 	requirePass(t, r2)
-	// Only trees that hash to their own id are cached (the fake's root
-	// tree ids are synthetic and are not), so the second run is cheaper
-	// but not free, and it must reach the same verdict.
+	// Commits are not cached on disk, so the second run is cheaper but not
+	// free, and it must reach the same verdict.
 	if f2.rest >= f1.rest || r2.Upstream.DiskTreeHits == 0 {
 		t.Fatalf("requests %d then %d; disk tree hits %d", f1.rest, f2.rest, r2.Upstream.DiskTreeHits)
 	}

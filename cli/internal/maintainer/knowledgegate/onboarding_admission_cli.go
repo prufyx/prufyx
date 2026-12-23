@@ -167,7 +167,9 @@ func prepareBotAdmission(ctx context.Context, opts Options, keys ApprovalKeys, r
 		if err != nil {
 			return OnboardingEnvelope{}, err
 		}
-		if _, err := onboardingDryRun(ctx, opts.Source, opts.Concurrency, target, index, rows[p.Slug], p, opts.Now); err != nil {
+		// Always the newest pair, whatever opts says: nothing is signed on an
+		// older one.
+		if _, _, err := onboardingDryRun(ctx, opts.Source, opts.Concurrency, target, index, rows[p.Slug], p, opts.Now, pairNewestOnly); err != nil {
 			return OnboardingEnvelope{}, fmt.Errorf("pre-key dry run %s: %w", p.Slug, err)
 		}
 	}

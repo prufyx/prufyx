@@ -115,7 +115,8 @@ func DryRunDraft(ctx context.Context, layout Layout, base, head Tree, draft Onbo
 			continue
 		}
 		// The dry run's own errors are already log-safe: the gate prints them as they are.
-		res.RESTRequests, err = onboardingDryRun(ctx, src, concurrency, target, index, row, p, now)
+		// Always the newest pair: a draft is what gets signed.
+		res.RESTRequests, _, err = onboardingDryRun(ctx, src, concurrency, target, index, row, p, now, pairNewestOnly)
 		if err != nil {
 			fail(err.Error())
 			continue

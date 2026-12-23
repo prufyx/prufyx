@@ -38,6 +38,9 @@ type onboardingResult struct {
 	recipeFiles int
 	// adm is what the admission decision reads about the batch.
 	adm admissionFacts
+	// grace lists the projects whose signed pair was derived although a newer
+	// pair exists (see onboarding_pair.go).
+	grace []SignedPairGraceUse
 }
 
 // admitsMember reports whether the batch admitted a change of a pack member.
@@ -176,8 +179,11 @@ func runOnboarding(ctx context.Context, opts Options, cls *Classification, chang
 		if err != nil {
 			return fail("O6: %s: %s", logSafe(p.Slug), logSafe(err.Error()))
 		}
-		used, err := onboardingDryRun(ctx, opts.Source, opts.Concurrency, target, index, rows[p.Slug], p, opts.Now)
+		used, newer, err := onboardingDryRun(ctx, opts.Source, opts.Concurrency, target, index, rows[p.Slug], p, opts.Now, opts.pairRule())
 		res.restRequests[p.Slug] = used
+		if newer != nil {
+			res.grace = append(res.grace, signedPairGraceUse(p.Slug, p.Proof.Pair, *newer))
+		}
 		if err != nil {
 			return fail("O6: %s: %s", logSafe(p.Slug), err.Error())
 		}
