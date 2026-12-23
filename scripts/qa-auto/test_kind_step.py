@@ -33,8 +33,13 @@ if [ "$verb" = create ]; then
 fi
 if [ "$verb" = delete ]; then exit "${FAKE_KIND_DELETE_RC:-0}"; fi
 """,
-    "kubectl": HEAD + 'while [ $# -gt 0 ]; do case "$1" in --kubeconfig) cat "$2";; esac; shift; done\n',
-    "helm": HEAD + """version=""; dest=""
+    "kubectl": HEAD + 'if [ "$1" = label ]; then cat "$FAKE_DIR/rendered.json"; exit 0; fi\n'
+               'while [ $# -gt 0 ]; do case "$1" in --kubeconfig) cat "$2";; esac; shift; done\n',
+    "helm": HEAD + """if [ "$1" = template ]; then
+  [ -z "$FAKE_RENDER_RC" ] || { echo "cannot render" >&2; exit 1; }
+  echo "rendered ${FAKE_RENDER_UNSTABLE:+$$}"; exit 0
+fi
+version=""; dest=""
 while [ $# -gt 0 ]; do case "$1" in --version) version="$2";; --destination) dest="$2";; esac; shift; done
 [ -z "$dest" ] || cp "$FAKE_DIR/demo-$version.tgz" "$dest/"
 [ -z "$FAKE_HELM_ERR" ] || [ -n "$dest" ] || { echo "$FAKE_HELM_ERR" >&2; exit 1; }
@@ -82,6 +87,11 @@ def flag(call, name):
     return words[words.index(name) + 1] if name in words[:-1] else ""
 
 
+def definition(name, *versions):
+    return {"kind": "CustomResourceDefinition", "metadata": {"name": name},
+            "spec": {"versions": [{"name": v, "served": True} for v in versions]}}
+
+
 class Run:
     def __init__(self, root):
         self.dir = Path(root)
@@ -112,6 +122,9 @@ class Run:
         crds = [{"name": "widgets.demo.io", "versions": ["v1"]}] if self.crds else []
         (self.dir / "hop.json").write_text(json.dumps({"hops": [{"id": "step." + STEP, "crds": {
             "from": crds, "to": crds, "removed": self.removed, "leftover": []}}]}))
+        rendered = self.dir / "rendered.json"
+        if not rendered.exists():
+            rendered.write_text(json.dumps(definition("widgets.demo.io", "v1")))
         claims = [{"id": "step." + STEP,"kind": "addon-hop", "outcome": self.outcome, "reason": self.reason}] if self.outcome else []
         (self.dir / "results.json").write_text(json.dumps({"schema": "prufyx.io/kind-val-results/v4", "claims": claims}))
         env = {"PATH": str(self.bin), "HOME": str(self.dir), "TMPDIR": str(self.dir / "tmp"), "KUBECONFIG": INHERITED,
@@ -154,6 +167,10 @@ class Base(unittest.TestCase):
             self.assertNotIn(INHERITED, call)
             if words[0] == "curl" or (words[0] == "helm" and words[2] == "pull"):
                 continue  # a fetch: names no cluster
+            if (words[0] == "helm" and words[2] == "template") or "--local" in words:
+                self.assertNotEqual(flag(call, "--kubeconfig"), kubeconfig, "rendering must not reach the cluster")
+                self.assertTrue(flag(call, "--kubeconfig").startswith(str(run.dir / "tmp") + "/"), call)
+                continue
             if words[0] == "docker":
                 self.assertTrue(call.endswith(name + "-control-plane") or "RepoDigests" in call
                                 or (words[2] == "exec" and words[3] == name + "-control-plane"), call)
@@ -258,7 +275,9 @@ with open(os.environ["FAKE_LOG"], "a") as f:
     f.write("kubectl KUBECONFIG=%s %s\\n" % (kc, " ".join(a)))
 marker = os.environ["FAKE_DIR"] + "/upgraded"
 crd = {"kind": "CustomResourceDefinition", "metadata": {"name": "widgets.demo.io"}}
-if "current-context" in a:
+if "label" in a:
+    print(open(os.environ["FAKE_DIR"] + "/rendered.json").read())
+elif "current-context" in a:
     print(open(kc).read())
 elif "view" in a:
     name = os.environ.get("FAKE_CONTEXT", open(kc).read().strip())
@@ -386,6 +405,57 @@ class Shared(Base):
             run, (code, out) = self.run_in(**kwargs)
             self.assertEqual(code, 2, out)
             self.assertEqual(run.calls(), [])
+
+
+class Render(Base):
+    """The chart is rendered twice before the install; what it says is recorded beside the result, never judged."""
+
+    def record(self, rendered=None, **env):
+        run = self.new_run()
+        if rendered is not None:
+            (run.dir / "rendered.json").write_text(rendered)
+        run.env = env
+        self.assert_verdict(run.run(), 0, "agree")
+        self.assert_own_cluster(run)
+        return run, json.loads((run.dir / "out" / "render.json").read_text())
+
+    def test_twice_before_the_install(self):
+        run, got = self.record()
+        calls = run.calls()
+        templates = [i for i, c in enumerate(calls) if c.split()[0] == "helm" and c.split()[2] == "template"]
+        self.assertEqual(len(templates), 2)
+        self.assertLess(templates[-1], calls.index(run.find("kind", "create")))
+        self.assertIn("--include-crds", calls[templates[0]])
+        self.assertEqual(flag(calls[templates[0]], "--kube-version"), "1.30.0")
+        self.assertEqual(got["schema"], "prufyx.io/kind-step-render/v1")
+        self.assertEqual(got["renders"], ["sha256:" + hashlib.sha256(b"rendered \n").hexdigest()] * 2)
+        self.assertTrue(got["equal"])
+        self.assertEqual((got["onlyInRender"], got["onlyInServer"], got["error"]), ([], [], None))
+
+    def test_both_directions_and_unequal_renders(self):
+        rendered = json.dumps(definition("widgets.demo.io", "v2")) + "\n" + json.dumps(definition("others.demo.io", "v1"))
+        _, got = self.record(rendered, FAKE_RENDER_UNSTABLE="1")
+        self.assertFalse(got["equal"])
+        self.assertEqual(got["onlyInRender"], ["others.demo.io v1", "widgets.demo.io v2"])
+        self.assertEqual(got["onlyInServer"], ["widgets.demo.io v1"])
+
+    def test_a_failed_render_changes_no_verdict(self):
+        for name, args in (("helm fails", {"FAKE_RENDER_RC": "1"}), ("unreadable render", {"rendered": "not json"})):
+            with self.subTest(name):
+                _, got = self.record(**args)
+                self.assertTrue(got["error"], got)
+                self.assertEqual((got["onlyInRender"], got["onlyInServer"]), (None, None))
+
+    def test_shared_cluster(self):
+        run = self.new_run()
+        run.executable("kubectl", KUBECTL_MANIFEST)
+        given = run.dir / "queue.kubeconfig"
+        given.write_text("kind-kind-upgrade-shared1")
+        self.assert_verdict(run.run(STEP, "--namespace", "step-demo", "--cluster-kubeconfig", str(given)), 0, "agree")
+        got = json.loads((run.dir / "out" / "render.json").read_text())
+        # other releases stand in the same API server: what is only there cannot be attributed
+        self.assertEqual(got["onlyInServer"], None)
+        self.assertEqual(got["onlyInRender"], [])
 
 
 class Verdicts(Base):
