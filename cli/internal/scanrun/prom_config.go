@@ -130,7 +130,7 @@ func promConfigScan(knowledge Knowledge, now time.Time, report *scanreport.Repor
 		switch {
 		case status == "BLOCKED":
 			report.Findings = append(report.Findings, promFinding(item.rule, claims[0], ref, config.locations))
-		case len(workspace.Omissions) > 0:
+		case promIncomplete(workspace):
 			// A pass needs every candidate to have been read.
 			gap(scanreport.GapRuleNotDecided, id, promWhyOmitted)
 			continue
@@ -149,6 +149,24 @@ func promConfigScan(knowledge Knowledge, now time.Time, report *scanreport.Repor
 		report.TrustPolicy.ExcludedRules += excluded
 	}
 	return nil
+}
+
+// promIncomplete reports whether part of the manifests was not read: an omitted
+// document, a list with more items elsewhere, or an object holding unflattened
+// items.
+func promIncomplete(workspace intake.Workspace) bool {
+	if len(workspace.Omissions) > 0 {
+		return true
+	}
+	for _, document := range workspace.Documents {
+		if _, items := document.Value["items"].([]any); items {
+			return true
+		}
+		if document.Source.Item >= 0 && cncfprepare.ListMayBeIncomplete(document.ListMetadata) {
+			return true
+		}
+	}
+	return false
 }
 
 // promInputs are the prepared engine inputs of every candidate the fact has,

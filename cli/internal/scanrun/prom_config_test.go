@@ -232,6 +232,15 @@ func TestPromConfigOmittedDocumentStopsPassNotBlock(t *testing.T) {
 	}
 }
 
+func TestPromConfigIncompleteListStopsPass(t *testing.T) {
+	list := "apiVersion: v1\nkind: List\nmetadata: {continue: next}\nitems:\n- {apiVersion: v1, kind: Service, metadata: {name: s, namespace: mon}}\n"
+	manifest := promDefaultManifest("2.55.1")
+	manifest.extra = list
+	promUndecided(t, promScan(t, manifest.yaml(promNewJob), "2.55.1", "3.14.0"), "not read")
+	manifest.extra = "apiVersion: example.com/v1\nkind: Bundle\nmetadata: {name: b}\nitems: []\n"
+	promUndecided(t, promScan(t, manifest.yaml(promNewJob), "2.55.1", "3.14.0"), "not read")
+}
+
 func TestPromConfigUnreviewedPairReadsNothing(t *testing.T) {
 	result := promScan(t, promDefaultManifest("3.8.0").yaml(promOldJob), "3.8.0", "3.14.0")
 	if result.Exit != scanreport.ExitUnknown || len(result.Report.Findings)+len(result.Report.Passes) != 0 {
