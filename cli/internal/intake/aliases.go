@@ -34,9 +34,9 @@ var (
 	ErrAliasExpansion = fmt.Errorf("%w: YAML aliases that expand past the bounds", ErrDecode)
 )
 
-// renderedRefusal returns the named refusal of the rendered reader in err, or
+// RenderedRefusal returns the named refusal of the rendered reader in err, or
 // ErrDecode.
-func renderedRefusal(err error) error {
+func RenderedRefusal(err error) error {
 	var named *DecodeError
 	if errors.As(err, &named) {
 		switch named.What {
