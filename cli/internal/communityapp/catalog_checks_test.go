@@ -328,8 +328,8 @@ func hasEmittedRuleID(value any, ruleID string) bool {
 func TestCatalogNativeBindingsRejectWrongPairAndCrossMode(t *testing.T) {
 	t.Parallel()
 	alert := writeCNCFFile(t, "alert-wrong-pair.yml", []byte("api_version: v1\nscheme: http\n"), 0o600)
-	code, stdout, stderr := runCNCFCLI(t, "check", "cncf", "--project", "prometheus", "--alertmanager-config", alert, "--alertmanager-config-complete", "--alertmanager-config-precedence-resolved", "--from", "2.55.1", "--to", "3.14.0", "--now", "2026-09-12T09:03:00Z", "--format", "json")
-	if code != ExitUnknown || stderr != "" || strings.Contains(stdout, `"selectedRuleId":"prometheus.alertmanager-api-v1-removed.3-1"`) {
+	code, stdout, stderr := runCNCFCLI(t, "check", "cncf", "--project", "prometheus", "--alertmanager-config", alert, "--alertmanager-config-complete", "--alertmanager-config-precedence-resolved", "--from", "3.8.0", "--to", "3.14.0", "--now", "2026-09-12T09:03:00Z", "--format", "json")
+	if code != ExitUnknown || stderr != "" || strings.Contains(stdout, `"selectedRuleId"`) || strings.Contains(stdout, `"status":"BLOCKED"`) || strings.Contains(stdout, `"status":"PASS"`) {
 		t.Fatalf("wrong alert pair=(%d,%q,%q)", code, stdout, stderr)
 	}
 	bootstrap := writeCNCFFile(t, "envoy-cross-mode.json", []byte(`{"dynamic_resources":{"ads_config":{"api_type":"GRPC","transport_api_version":"V2"}}}`), 0o600)
