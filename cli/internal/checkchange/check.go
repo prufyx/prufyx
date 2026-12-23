@@ -248,21 +248,21 @@ func comparedNext(o Options, compared rendercompare.Report) string {
 	return "check by hand what the lines Not done and Not checked name"
 }
 
-// bounded keeps the first limit bytes and remembers that more came.
+// bounded keeps the first limit bytes and remembers that more came. The buffer
+// is no embedded field: its ReadFrom would let a copy pass the limit by.
 type bounded struct {
-	bytes.Buffer
+	kept  bytes.Buffer
 	limit int
 	over  bool
 }
 
 func (b *bounded) Write(p []byte) (int, error) {
-	if room := b.limit - b.Len(); len(p) > room {
-		b.over = true
-		b.Buffer.Write(p[:room])
-	} else {
-		b.Buffer.Write(p)
+	n := len(p)
+	if room := b.limit - b.kept.Len(); n > room {
+		b.over, p = true, p[:room]
 	}
-	return len(p), nil
+	b.kept.Write(p)
+	return n, nil
 }
 
 // renders runs the user's helm: the old side twice and the new side once. It
@@ -312,7 +312,7 @@ func renders(ctx context.Context, plan updaterender.Plan, dirs map[string]string
 		if limited.Err() != nil {
 			return nil, false, &refusal{"helm ran over the time limit", "render both versions yourself and give them to prufyx compare"}
 		}
-		return stdout.Bytes(), stdout.over, err
+		return stdout.kept.Bytes(), stdout.over, err
 	}
 	for i, args := range [][]string{plan.Old, plan.Old, plan.New} {
 		raw, over, err := run(maxRenderBytes, args)
