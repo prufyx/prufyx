@@ -547,13 +547,16 @@ def gh_owner_repo(url):
 def parse_hints(text):
     """Hints: `key=value` separated by whitespace or ';'. Keys: chart_repo,
     chart (name), oci, repo (owner/repo), manifest (url, {version} {tag})."""
-    h = {"chart_repo": [], "chart": [], "oci": [], "repo": [], "manifest": []}
+    h = {"chart_repo": [], "chart": [], "oci": [], "repo": [], "manifest": [],
+         "chart_dir": [], "asset": [], "tag_shape": []}
     for part in re.split(r"[;\s]+", (text or "").strip()):
         if "=" not in part:
             continue
         k, _, v = part.partition("=")
         if k in h and v:
-            h[k].append(v)
+            for x in v.split(","):
+                if x and x not in h[k]:
+                    h[k].append(x)
     return h
 
 
@@ -606,7 +609,23 @@ class Finder:
                 for u in p.hints["oci"]:
                     p.charts.append({"kind": "oci", "ref": u, "src": "hint"})
                 for r in p.hints["repo"]:
-                    p.gh.append(gh_owner_repo(r) or r)
+                    g = gh_owner_repo(r) or (r if re.match(r"^[\w.-]+/[\w.-]+$", r) else None)
+                    if g and g not in p.gh:
+                        p.gh.append(g)
+                if p.gh:
+                    # the repository is known from our own data: the registry
+                    # addresses under its owner are asked for too (guesses)
+                    owner, rname = p.gh[0].split("/")
+                    names = []
+                    for n in p.hints["chart"] + [name, rname]:
+                        if n not in names:
+                            names.append(n)
+                    for n in names[:3]:
+                        for path in ("%s/charts/%s" % (owner.lower(), n), "%s/%s" % (owner.lower(), n)):
+                            ref = "oci://ghcr.io/" + path
+                            if not any(c.get("ref") == ref for c in p.charts):
+                                p.charts.append({"kind": "oci", "ref": ref, "name": n,
+                                                 "src": "guess from the repository owner", "guess": True})
                 self._projects[name] = p
         return p
 
@@ -882,24 +901,27 @@ class Finder:
         host, path = m.group(1), m.group(2)
         if host == "docker.io":
             host = "registry-1.docker.io"
+        guess = bool(cand.get("guess"))
         tags, st = self.oci_tags(host, path, side)
         used = None
         how = ""
         if tags is None:
-            code = {"refused": "refused", "no_token": "no_registry_token",
-                    "unsupported": "no_index", "absent": "no_chart_name",
-                    "fetch_error": "fetch_error"}[st]
-            side.fail(code, "oci tag list %s/%s: %s" % (host, path, st))
+            if not guess:    # a guessed address that does not exist says nothing
+                code = {"refused": "refused", "no_token": "no_registry_token",
+                        "unsupported": "no_index", "absent": "no_chart_name",
+                        "fetch_error": "fetch_error"}[st]
+                side.fail(code, "oci tag list %s/%s: %s" % (host, path, st))
             return False
         exact = [t for t in tags if fits(t, version)]
         if exact:
             used = highest(exact, lambda t: norm(t))
             how = ("line %s: highest patch" % version) if is_line(version) else ("exact %s" % version)
         if not used:
-            side.fail("no_chart_for_version", "no OCI tag fits %s" % version)
-            near = nearest_entry([{"version": t} for t in tags], version)
-            if near:
-                proposals.append(("oci", cand, path, near[0], "version"))
+            if not guess:
+                side.fail("no_chart_for_version", "no OCI tag fits %s" % version)
+                near = nearest_entry([{"version": t} for t in tags], version)
+                if near:
+                    proposals.append(("oci", cand, path, near[0], "version"))
             return False
         dg, st = self.manifest_digest(host, path, used, side)
         side.kind = "oci_chart"
@@ -909,6 +931,8 @@ class Finder:
         side.chartVersion = used
         side.version_used = used
         side.version_why = "%s; tag read from the registry tag list" % how
+        if guess:
+            side.notes.append("registry address guessed from the repository owner; the registry confirms the tag")
         if dg:
             side.digest = dg
             side.digest_kind = "registry digest"
@@ -939,11 +963,16 @@ class Finder:
         except ValueError:
             return None, "fetch_error"
 
-    def asset_names(self, project, repo, ver, tag):
+    def asset_names(self, project, repo, ver, tag, hinted=()):
         rn = repo.split("/")[1]
-        names = ["install.yaml", "manifests.yaml", "crds.yaml", "%s.yaml" % project,
-                 "%s.yaml" % rn, "%s-%s.yaml" % (project, ver), "%s-%s.yaml" % (project, tag),
-                 "%s-%s.yaml" % (rn, ver)]
+        # the usual names, and the names the hand tables showed: manifests.yaml,
+        # <name>-components.yaml, standard-install.yaml, bundle.yaml, release.yaml
+        names = list(hinted) + [
+            "install.yaml", "manifests.yaml", "crds.yaml", "%s.yaml" % project,
+            "%s.yaml" % rn, "%s-%s.yaml" % (project, ver), "%s-%s.yaml" % (project, tag),
+            "%s-%s.yaml" % (rn, ver), "%s-components.yaml" % rn,
+            "%s-components.yaml" % project, "components.yaml", "standard-install.yaml",
+            "bundle.yaml", "release.yaml"]
         out = []
         for n in names:
             if n not in out:
@@ -960,7 +989,7 @@ class Finder:
         key = repo
         with self._cl:
             state = self._asset_tries.setdefault(key, {"pats": [], "misses": 0})
-        names = self.asset_names(p.name, repo, ver, tag)
+        names = self.asset_names(p.name, repo, ver, tag, p.hints["asset"])
         learned = []
         for pat in state["pats"]:
             n = pat.replace("{ver}", ver).replace("{tag}", tag)
@@ -1013,16 +1042,22 @@ class Finder:
         for n in (p.name, rn):
             if n not in names:
                 names.append(n)
-        charts = []
+        charts = ["%s/Chart.yaml" % d.strip("/") for d in p.hints["chart_dir"] if d.strip("/")]
         for n in names:
             charts += ["charts/%s/Chart.yaml" % n, "deploy/charts/%s/Chart.yaml" % n,
                        "deploy/helm/%s/Chart.yaml" % n, "helm/%s/Chart.yaml" % n,
                        "deployments/helm/%s/Chart.yaml" % n, "manifests/charts/%s/Chart.yaml" % n]
         charts += ["chart/Chart.yaml", "charts/Chart.yaml", "helm-chart/Chart.yaml",
                    "deploy/chart/Chart.yaml", "Chart.yaml"]
+        # paths of the hand tables: manifest/manifest.yaml, dist/install.yaml,
+        # bundle.yaml, deploy/bundle.yaml, installer/<name>-development.yaml
         manifests = ["deploy/install.yaml", "config/install.yaml", "install.yaml",
                      "manifests/install.yaml", "deploy/manifests.yaml",
-                     "deploy/operator.yaml", "deploy/static/install.yaml"]
+                     "deploy/operator.yaml", "deploy/static/install.yaml",
+                     "manifest/manifest.yaml", "dist/install.yaml", "bundle.yaml",
+                     "deploy/bundle.yaml"]
+        for n in names:
+            manifests.append("installer/%s-development.yaml" % n)
         olm = []
         for n in names:
             olm.append("bundle/manifests/%s.clusterserviceversion.yaml" % n)
@@ -1152,7 +1187,7 @@ class Finder:
             if p.ah_fail and not p.charts:
                 side.fail(p.ah_fail, "Artifact Hub: %s" % p.ah_fail)
         # strategies 3 and 4: chart index, OCI chart
-        for cand in p.charts[:4]:
+        for cand in p.charts[:8]:
             ok = (self.try_index(side, cand, version, proposals) if cand["kind"] == "index"
                   else self.try_oci(side, cand, version, proposals))
             if ok:

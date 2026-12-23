@@ -361,6 +361,66 @@ class GithubTests(unittest.TestCase):
         self.assertEqual((s.state, s.reason), ("none_found", "no_repo_known"))
 
 
+class HintTests(unittest.TestCase):
+    TAGS = refs([("v0.15.8", "1" * 40), ("v0.16.9", "2" * 40)])
+    TL = "https://github.com/acme/kueue.git/info/refs?service=git-upload-pack"
+
+    def test_hint_lists(self):
+        h = fs.parse_hints("repo=acme/kueue;chart=a,b;chart_dir=charts/kueue,deploy/x;asset=m.yaml;tag_shape=vX.Y.Z")
+        self.assertEqual(h["chart"], ["a", "b"])
+        self.assertEqual(h["chart_dir"], ["charts/kueue", "deploy/x"])
+        self.assertEqual(h["asset"], ["m.yaml"])
+
+    def test_repo_hint_skips_artifact_hub_and_namesake(self):
+        body = b"kind: Deployment\n"
+        f, web, *_ = make({
+            self.TL: (200, {}, self.TAGS),
+            "https://github.com/acme/kueue/releases/download/v0.15.8/manifests.yaml": (200, {}, body)})
+        s = f.find_side("kueue", "repo=acme/kueue", "0.15.8")
+        self.assertEqual((s.state, s.kind), ("found", "release_manifest"))
+        self.assertFalse(any("artifacthub.io" in c[1] for c in web.calls))
+        self.assertFalse(any("quenchworks" in c[1] for c in web.calls))
+
+    def test_oci_guess_under_the_owner_is_confirmed_by_the_registry(self):
+        dg = "sha256:" + "a" * 64
+        f, web, *_ = make({
+            self.TL: (404, {}, b""),
+            "https://ghcr.io/token?service=ghcr.io&scope=repository:acme/charts/kueue:pull": (200, {}, b'{"token": "t"}'),
+            "https://ghcr.io/v2/acme/charts/kueue/tags/list?n=1000": (200, {}, b'{"tags": ["0.15.8", "0.16.9"]}'),
+            "https://ghcr.io/v2/acme/charts/kueue/manifests/0.15.8": (200, {"Docker-Content-Digest": dg}, b"")})
+        s = f.find_side("kueue", "repo=acme/kueue", "0.15.8")
+        self.assertEqual((s.state, s.kind, s.digest), ("found", "oci_chart", dg))
+        self.assertTrue(any("guessed" in n for n in s.notes))
+
+    def test_missing_guess_is_silent_and_never_a_reason(self):
+        f, *_ = make({self.TL: (200, {}, self.TAGS),
+                      "https://ghcr.io/token?service=ghcr.io&scope=repository:acme/charts/kueue:pull": (403, {}, b"")})
+        s = f.find_side("kueue", "repo=acme/kueue", "0.15.8")
+        self.assertEqual((s.state, s.reason), ("none_found", "no_release"))
+
+    def test_chart_dir_hint_is_probed_first(self):
+        chart = b"apiVersion: v2\nname: kueue\nversion: 0.15.8\n"
+        f, web, *_ = make({
+            self.TL: (200, {}, self.TAGS),
+            "https://raw.githubusercontent.com/acme/kueue/v0.15.8/cmd/x/charts/kueue/Chart.yaml": (200, {}, chart)})
+        s = f.find_side("kueue", "repo=acme/kueue;chart_dir=cmd/x/charts/kueue", "0.15.8")
+        self.assertEqual((s.state, s.kind), ("found", "git_dir_at_tag"))
+        raws = [c[1] for c in web.calls if "raw.githubusercontent.com" in c[1]]
+        self.assertTrue(raws[0].endswith("cmd/x/charts/kueue/Chart.yaml"))
+
+    def test_asset_and_path_names_of_the_hand_tables(self):
+        for url, kind in (
+                ("https://github.com/acme/capi/releases/download/v1.0.0/capi-components.yaml", "release_manifest"),
+                ("https://github.com/acme/capi/releases/download/v1.0.0/standard-install.yaml", "release_manifest"),
+                ("https://raw.githubusercontent.com/acme/capi/v1.0.0/manifest/manifest.yaml", "git_dir_at_tag"),
+                ("https://raw.githubusercontent.com/acme/capi/v1.0.0/bundle.yaml", "git_dir_at_tag")):
+            f, web, *_ = make({
+                "https://github.com/acme/capi.git/info/refs?service=git-upload-pack": (200, {}, refs([("v1.0.0", "1" * 40)])),
+                url: (200, {}, b"kind: x\n")})
+            s = f.find_side("capi", "repo=acme/capi", "1.0.0")
+            self.assertEqual((s.state, s.kind), ("found", kind), url)
+
+
 class ArtifactHubTests(unittest.TestCase):
     def test_search_picks_name_match_and_reads_source_repo(self):
         search = {"packages": [
