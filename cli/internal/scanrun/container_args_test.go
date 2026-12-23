@@ -229,7 +229,7 @@ func TestContainerArgsSeveralWorkloads(t *testing.T) {
 	wantPass(t, argsThanos(t, store, receive), argsThanosRule)
 
 	query := argsWorkload("Deployment", "query", argsContainer("thanos", argsThanosImage, "query", "--log.level=info"))
-	wantUndecided(t, argsThanos(t, store, query), argsThanosRule, "prepare reads")
+	wantUndecided(t, argsThanos(t, store, query), argsThanosRule, "subcommand")
 
 	job := argsObject{"apiVersion": "batch/v1", "kind": "Job", "metadata": argsObject{"name": "once", "namespace": "monitoring"},
 		"spec": argsObject{"template": argsObject{"spec": argsObject{"containers": []any{argsContainer("thanos", argsThanosImage, "store")}}}}}
