@@ -100,8 +100,8 @@ func compareReport(t *testing.T, old, again, next string, args ...string) (int, 
 }
 
 var (
-	compareBase     = []string{"--target", "1.34", "--rendered-for", "1.34"}
-	compareDeclared = []string{"--target", "1.34", "--rendered-for", "1.34", "--cluster-holds-old-render",
+	compareBase     = []string{"--to", "kubernetes=1.34.0", "--rendered-for", "1.34"}
+	compareDeclared = []string{"--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--cluster-matches-old",
 		"--renders-include-crds", "--current-kubernetes", "1.33", "--distribution", "official_upstream"}
 )
 
@@ -202,7 +202,7 @@ spec:
 // otherwise the object is named and is not BLOCKED.
 func TestCompareAPIVersionsAreScan(t *testing.T) {
 	switchCompare(t)
-	now := []string{"--target", "1.25", "--rendered-for", "1.25"}
+	now := []string{"--to", "kubernetes=1.25.0", "--rendered-for", "1.25"}
 	code, report, stdout := compareReport(t, compareCronJob, compareCronJob, compareCronJob,
 		append([]string{"--current-kubernetes", "1.24", "--distribution", "official_upstream"}, now...)...)
 	check := report.Checks[checkOf(t, report, "api-versions")]
@@ -222,7 +222,7 @@ func TestCompareAPIVersionsAreScan(t *testing.T) {
 	}
 	// Renders made for another version decide nothing.
 	code, report, stdout = compareReport(t, compareCronJob, compareCronJob, compareCronJob,
-		"--target", "1.25", "--rendered-for", "1.24", "--current-kubernetes", "1.24", "--distribution", "official_upstream")
+		"--to", "kubernetes=1.25.0", "--rendered-for", "1.24", "--current-kubernetes", "1.24", "--distribution", "official_upstream")
 	check = report.Checks[checkOf(t, report, "api-versions")]
 	fixed := report.Checks[checkOf(t, report, "fixed-fields")]
 	if code != ExitUnknown || check.Done || fixed.Done || len(check.Findings) != 1 || check.Findings[0].Blocked {
@@ -299,21 +299,21 @@ func TestCompareDefinitions(t *testing.T) {
 func TestCompareWords(t *testing.T) {
 	switchCompare(t)
 	old, next := renderFile(t, "old.yaml", compareDeployment), renderFile(t, "new.yaml", compareDeployment)
-	for _, format := range []string{"text", "markdown", "json"} {
+	for _, format := range []string{"human", "markdown", "json"} {
 		args := append([]string{"--old", old, "--new", next, "--old-again", renderFile(t, "again.yaml", compareDeployment), "--format", format}, compareDeclared...)
 		code, stdout, stderr := compareRun(t, args...)
 		lower := strings.ToLower(stdout)
-		if code != ExitUnknown || !strings.Contains(stdout, "UNKNOWN: 4 of 4 checks done, nothing found in them.") ||
+		if code != ExitUnknown || !strings.Contains(stdout, "UNKNOWN: nothing found in the checks that were done.") ||
+			!strings.Contains(stdout, "Checks done: manifests 2 of 2, definitions 1 of 1, container images 1 of 1.") ||
 			strings.Contains(lower, "safe") || strings.Contains(lower, "no changes") || (!strings.Contains(lower, "not checked") && !strings.Contains(stdout, `"notChecked"`)) ||
 			!strings.Contains(stdout, "registry.example/web:1.0.0") {
 			t.Fatalf("%s: %d\n%s\n%s", format, code, stdout, stderr)
 		}
 	}
-	// With a check that could not be done the headline does not say that
-	// nothing was found.
+	// "Nothing found" never stands without the line of what was done.
 	code, stdout, _ := compareRun(t, append([]string{"--old", old, "--new", next}, compareBase...)...)
-	first := strings.SplitN(stdout, "\n", 2)[0]
-	if code != ExitUnknown || !strings.HasPrefix(first, "UNKNOWN: 2 of 4 checks done; 2 could not be done") || strings.Contains(first, "nothing found") {
+	if code != ExitUnknown || !strings.HasPrefix(stdout, "UNKNOWN: nothing found in the checks that were done.\nChecks done: manifests 1 of 2, definitions 0 of 1, container images 1 of 1.\n") ||
+		!strings.Contains(stdout, "\nNot done: fields that may not change; custom resource definitions.\n") {
 		t.Fatalf("%d\n%s", code, stdout)
 	}
 }
@@ -329,7 +329,7 @@ func TestCompareAPIVersionsWithoutAList(t *testing.T) {
 		"no list":    {"", "1.99"},
 	} {
 		render := compareDeployment + tc.extra
-		code, report, stdout := compareReport(t, render, render, render, "--target", tc.target, "--rendered-for", tc.target)
+		code, report, stdout := compareReport(t, render, render, render, "--to", "kubernetes="+tc.target+".0", "--rendered-for", tc.target)
 		if code != ExitUnknown || report.Checks[checkOf(t, report, "api-versions")].Done {
 			t.Errorf("%s: %d\n%s", name, code, stdout)
 		}
@@ -347,7 +347,7 @@ func TestCompareText(t *testing.T) {
 	t.Log(code, "\n"+stdout)
 	// A changed list of versions of a definition may be refused depending on
 	// the cluster, so the check of fixed fields is not done either.
-	want := "BLOCKED: 2 of 4 checks done; 2 could not be done: fields that may not change, API versions the target serves; findings: 2, of which BLOCKED: 1.\n\n" +
+	want := "BLOCKED: this step is refused by the API server.\nChecks done: manifests 0 of 2, definitions 1 of 1, container images 1 of 1.\n\n" +
 		"Not covered: 2 Widget (custom resources:"
 	if code != ExitBlocked || !strings.HasPrefix(stdout, want) || !strings.Contains(stdout, "- BLOCKED: Deployment shop/web, spec.selector") {
 		t.Fatalf("%d\n%s\n%s", code, stdout, stderr)
@@ -399,13 +399,9 @@ func TestCompareRefusesInput(t *testing.T) {
 		"nothing":           {},
 		"no new":            with("--old", good),
 		"no target":         {"--old", good, "--new", good, "--rendered-for", "1.34"},
-		"no rendered-for":   {"--old", good, "--new", good, "--target", "1.34"},
-		"patch target":      {"--old", good, "--new", good, "--target", "1.34.1", "--rendered-for", "1.34.1"},
-		"unknown flag":      with("--old", good, "--new", good, "--fail-on", "none"),
+		"unknown flag":      with("--old", good, "--new", good, "--verbose"),
 		"twice":             with("--old", good, "--old", good, "--new", good),
 		"argument":          with("--old", good, "--new", good, "extra"),
-		"format":            with("--old", good, "--new", good, "--format", "sarif"),
-		"same file twice":   with("--old", good, "--new", good, "--old-again", good),
 		"not YAML":          with("--old", good, "--new", bad),
 		"missing":           with("--old", good, "--new", good+".none"),
 		"newer than target": with("--old", good, "--new", good, "--current-kubernetes", "1.35"),
