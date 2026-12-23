@@ -148,6 +148,8 @@ func dropped(res *Result, old, proposed *pkg, user userValues, subcharts map[str
 				res.gap(rule, WholeObject, name, sideOld)
 			case old.tooMany:
 				res.gap(rule, TooManyReads, name, sideOld)
+			case old.inStrings.read(k.path).any():
+				res.gap(rule, ReadOnlyInString, name, sideOld)
 			case old.all.read(k.path).any():
 				res.gap(rule, Subchart, name, sideOld)
 			case old.badTemplate:

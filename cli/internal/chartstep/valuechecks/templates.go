@@ -155,21 +155,15 @@ type previous struct {
 
 // text is a string that is a template if the chart evaluates it.
 type text struct {
-	body string
-	file string
-	// line is where the string stands in file.
-	line  int
+	body  string
 	depth int
-	// Which reads it belongs to.
-	top, all, notes bool
+	// notes marks a string that stands in a notes file.
+	notes bool
 }
 
 type scanner struct {
-	p    *pkg
-	file string
-	// line, when set, is the place of every read: the text is a string
-	// inside the file.
-	line     int
+	p        *pkg
+	file     string
 	depth    int
 	newlines []int
 	dollar   context
@@ -181,7 +175,7 @@ type scanner struct {
 
 // scan returns what one template text reads and the strings in it that hold
 // template syntax.
-func (p *pkg) scan(file, body string, line, depth int, out *refs) ([]text, error) {
+func (p *pkg) scan(file, body string, depth int, out *refs) ([]text, error) {
 	tree := parse.New(file)
 	tree.Mode = parse.SkipFuncCheck
 	trees := map[string]*parse.Tree{}
@@ -206,7 +200,7 @@ func (p *pkg) scan(file, body string, line, depth int, out *refs) ([]text, error
 		if name == file {
 			dot = context{kind: dotRoot}
 		}
-		s := &scanner{p: p, file: file, line: line, depth: depth, newlines: newlines,
+		s := &scanner{p: p, file: file, depth: depth, newlines: newlines,
 			dollar: dot, vars: map[string]variable{}, out: out}
 		s.list(trees[name].Root, dot)
 		found = append(found, s.strings...)
@@ -215,9 +209,6 @@ func (p *pkg) scan(file, body string, line, depth int, out *refs) ([]text, error
 }
 
 func (s *scanner) lineAt(pos parse.Pos) int {
-	if s.line > 0 {
-		return s.line
-	}
 	before, _ := slices.BinarySearch(s.newlines, int(pos))
 	return before + 1
 }
@@ -389,7 +380,7 @@ func (s *scanner) built(node parse.Node) bool {
 // values, so that every string it can evaluate is one that is read here.
 func (s *scanner) written(node parse.Node, dot context) bool {
 	switch n := node.(type) {
-	case *parse.StringNode:
+	case *parse.StringNode, *parse.BoolNode, *parse.NumberNode, *parse.NilNode:
 		return true
 	case *parse.IdentifierNode:
 		return keepsText[n.Ident]
@@ -481,6 +472,12 @@ func (s *scanner) command(cmd *parse.CommandNode, dot context, as use, position 
 		if len(args) != 2 || position > 0 || !s.written(args[0], dot) {
 			s.p.builtAtRunTime = true
 		}
+	case "set":
+		if len(args) == 3 && !s.written(args[2], dot) {
+			if at := s.resolve(args[0], dot); at.kind == dotValues || at.kind == dotItem {
+				s.p.setsText = true
+			}
+		}
 	case "index", "get", "hasKey":
 		if len(args) > 1 {
 			if at := s.resolve(args[0], dot); at.kind == dotValues {
@@ -556,7 +553,7 @@ func (s *scanner) argument(node parse.Node, dot context, fn string, condition, p
 		case n.Text == "Values" && fn != "dict" && fn != "set" && fn != "merge":
 			s.add(nil, whole, n.Position())
 		case strings.Contains(n.Text, "{{"):
-			s.strings = append(s.strings, text{body: n.Text, file: s.file, line: s.lineAt(n.Position()), depth: s.depth + 1})
+			s.strings = append(s.strings, text{body: n.Text, depth: s.depth + 1})
 		}
 	}
 }
