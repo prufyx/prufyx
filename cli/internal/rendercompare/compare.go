@@ -111,10 +111,10 @@ type comparison struct {
 	old, next render
 	again     *render
 	// customs are the custom resources of the renders.
-	customs   map[identity]Object
+	customs map[identity]Object
 	// notRead are the objects of built-in kinds the fields tables do not know.
 	notRead   map[identity]Object
-	scan     scanrun.Result
+	scan      scanrun.Result
 	notServed bool
 	// The containers the application check asks about, those it answers and
 	// those that do not change; appUnread says that not all were seen.
