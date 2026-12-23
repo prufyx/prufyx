@@ -240,10 +240,10 @@ type Report struct {
 	ChainsChanged []string    `json:"chainsChanged"`
 	// CoreContentDigest names the change of core gate files, when there is
 	// one; the hosted job announces it.
-	CoreContentDigest string      `json:"coreContentDigest,omitempty"`
-	AutoMerge         AutoMerge   `json:"autoMerge"`
-	Author        string      `json:"author,omitempty"`
-	Sender        string      `json:"sender,omitempty"`
+	CoreContentDigest string    `json:"coreContentDigest,omitempty"`
+	AutoMerge         AutoMerge `json:"autoMerge"`
+	Author            string    `json:"author,omitempty"`
+	Sender            string    `json:"sender,omitempty"`
 	// HeadSHA is the head commit this result is for. A merge must be made
 	// with exactly this commit.
 	HeadSHA string `json:"headSha,omitempty"`
