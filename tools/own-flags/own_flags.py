@@ -1,0 +1,601 @@
+#!/usr/bin/env python3
+"""Ask a released program which flags it has, and compare two releases.
+
+Images are run by digest, without network, mounts or privileges. What a
+program prints is data: it is parsed, and names taken from it are only ever
+passed back to the same kind of locked-down container as single arguments.
+"""
+
+import argparse
+import csv
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
+
+OUTPUT_CAP = 1024 * 1024
+HELP_TIMEOUT = 60
+START_TIMEOUT = 15
+MAX_SUBCOMMANDS = 120
+MIN_FREE_BYTES = 30 * 1024 ** 3
+CONTAINER = "own-flags-run"
+
+SANDBOX = [
+    "--rm", "--pull", "never", "--network", "none", "--read-only",
+    "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+    "--user", "65534:65534", "--memory", "512m", "--memory-swap", "512m",
+    "--cpus", "1", "--pids-limit", "128", "--log-driver", "none",
+    "--hostname", "own-flags",
+]
+
+NAME = r"[A-Za-z0-9][A-Za-z0-9_.\-]*"
+FLAG_LINE = re.compile(
+    r"^(?P<indent> *)(?:-[A-Za-z0-9], )?(?P<dash>--?)(?P<no>\[no-\])?"
+    r"(?P<name>" + NAME + r")(?P<rest>(?:[= \t].*)?)$")
+WORD = re.compile(r"^[a-z0-9][a-z0-9\-]*$")
+
+
+class Stop(Exception):
+    """A condition that must end the run."""
+
+
+# ---------------------------------------------------------------- parsing
+
+def detect_style(text):
+    if re.search(r"^usage: ", text, re.M):
+        return "kingpin"
+    if re.search(r"^(Flags|Global Flags):\s*$", text, re.M) and re.search(r"^Usage:\s*$", text, re.M):
+        return "cobra"
+    if re.search(r"^\S.*Options:\s*$", text, re.M):
+        return "options"
+    if re.search(r"^  -" + NAME, text, re.M):
+        return "goflag"
+    return "unknown"
+
+
+def _split_rest(style, rest):
+    """Return (takes_value, inline_default, description)."""
+    if style == "kingpin":
+        m = re.match(r'^=("(?:[^"\\]|\\.)*"|\S+)(?:\s+\.\.\.)?\s*(.*)$', rest)
+        if not m:
+            return False, None, rest.strip()
+        value, desc = m.group(1), m.group(2)
+        if re.match(r"^(<.*>|[A-Z][A-Z0-9_\-.:<>\[\]]*(\.\.\.)?)$", value):
+            return True, None, desc
+        return True, value.strip('"'), desc
+    if style == "cobra":
+        m = re.match(r"^ (\S+)(?:\s{2,}(.*))?$", rest)
+        if m:
+            return True, None, m.group(2) or ""
+        return False, None, rest.strip()
+    if style == "goflag":
+        if rest.startswith("\t"):
+            return False, None, rest.strip()
+        m = re.match(r"^ (\S+)(?:\s+(.*))?$", rest)
+        if m:
+            return True, None, m.group(2) or ""
+        return False, None, rest.strip()
+    m = re.match(r"^=(<[^>]*>|\S+)\s*(.*)$", rest)
+    if m:
+        return True, None, m.group(2)
+    return False, None, rest.strip()
+
+
+def _default_from_description(style, desc):
+    if style in ("cobra", "goflag"):
+        m = re.search(r"\(default:? (.*)\)\s*$", desc)
+        if m:
+            return m.group(1).strip().strip('"')
+    if style == "options":
+        m = re.search(r'The default is "?(.*?)"?\.(?:\s|$)', desc)
+        if m:
+            return m.group(1).strip()
+    return None
+
+
+def parse_flags(text, style=None):
+    """Return {flag: {"default", "takes_value", "desc"}}; flag keeps its dashes."""
+    style = style or detect_style(text)
+    indents = (2, 6) if style in ("kingpin", "cobra") else (2,)
+    flags = {}
+    current = None
+    current_indent = 0
+    for line in text.splitlines():
+        m = FLAG_LINE.match(line)
+        if m and len(m.group("indent")) in indents:
+            name = m.group("name")
+            if style in ("goflag", "options"):
+                dash = "-"
+            else:
+                dash = m.group("dash")
+            takes, inline, desc = _split_rest(style, m.group("rest"))
+            key = dash + name
+            current = {"default": inline, "takes_value": takes, "desc": desc}
+            current_indent = len(m.group("indent"))
+            flags[key] = current
+            continue
+        stripped = line.strip()
+        if current is not None and stripped and len(line) - len(line.lstrip()) > current_indent:
+            current["desc"] = (current["desc"] + " " + stripped).strip()
+        else:
+            current = None
+    for info in flags.values():
+        if info["default"] is None:
+            info["default"] = _default_from_description(style, info["desc"])
+    return flags
+
+
+def parse_commands(text, style):
+    """Subcommand paths listed by a help text, as tuples of words."""
+    found = []
+    if style == "kingpin":
+        inside = False
+        for line in text.splitlines():
+            if line.startswith("Commands:"):
+                inside = True
+                continue
+            if inside and re.match(r"^  [a-z]", line):
+                words = []
+                for token in line.split():
+                    if not WORD.match(token):
+                        break
+                    words.append(token)
+                if words and words[0] != "help":
+                    found.append(tuple(words))
+    elif style == "cobra":
+        inside = False
+        for line in text.splitlines():
+            if re.match(r"^(Available|Additional)? ?Commands:", line):
+                inside = True
+                continue
+            if inside:
+                m = re.match(r"^  ([a-z0-9][a-z0-9\-]*)(\s|$)", line)
+                if m:
+                    if m.group(1) not in ("help", "completion"):
+                        found.append((m.group(1),))
+                elif not line.startswith(" "):
+                    inside = False
+    return found
+
+
+UNKNOWN_FLAG = [
+    r"unknown long flag '{dashed}'",
+    r"unknown short flag '{dashed}'",
+    r"unknown flag: {dashed}(?![\w.\-])",
+    r"flag provided but not defined: -{bare}(?![\w.\-])",
+]
+
+
+def classify_start(flag, exit_code, text):
+    """Return (result, line). Only REFUSED means the program rejects the flag."""
+    bare = flag.lstrip("-")
+    fields = {"dashed": re.escape(flag), "bare": re.escape(bare)}
+    lines = text.splitlines()
+    for line in lines:
+        for pattern in UNKNOWN_FLAG:
+            if re.search(pattern.format(**fields), line):
+                return "REFUSED", line.strip()
+    if exit_code in (125, 126, 127):
+        return "RUN-FAILED", (lines[0].strip() if lines else "")
+    named = re.compile(r"(?<![\w.\-])-{0,2}" + re.escape(bare) + r"(?![\w\-])")
+    for line in lines:
+        if named.search(line):
+            if exit_code not in (0, None) and re.search(r"removed|no longer|not supported", line, re.I):
+                return "REFUSED", line.strip()
+            return "NOT-REFUSED", line.strip()
+    return "NOT-REFUSED", ""
+
+
+# ---------------------------------------------------------------- containers
+
+def _drain(stream, sink):
+    total = 0
+    while True:
+        chunk = stream.read(65536)
+        if not chunk:
+            break
+        if total < OUTPUT_CAP:
+            sink.append(chunk[:OUTPUT_CAP - total])
+        total += len(chunk)
+
+
+def docker_run(image, entrypoint, args, timeout):
+    """Run once. Return (exit code or None on timeout, text)."""
+    cmd = ["docker", "run", "--name", CONTAINER] + SANDBOX
+    cmd += ["--entrypoint", entrypoint, image] + list(args)
+    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    out, err = [], []
+    readers = [threading.Thread(target=_drain, args=(proc.stdout, out)),
+               threading.Thread(target=_drain, args=(proc.stderr, err))]
+    for reader in readers:
+        reader.start()
+    try:
+        code = proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        subprocess.run(["docker", "rm", "-f", CONTAINER], capture_output=True)
+        proc.kill()
+        proc.wait()
+        code = None
+    for reader in readers:
+        reader.join(timeout=30)
+    text = (b"".join(out) + b"".join(err)).decode("utf-8", "replace")
+    return code, text
+
+
+def pull(ref):
+    """Pull by digest; return True if the image was not here before."""
+    if "@sha256:" not in ref:
+        raise Stop("refusing an image reference without a digest: " + ref)
+    had = subprocess.run(["docker", "image", "inspect", ref], capture_output=True).returncode == 0
+    if had:
+        return False
+    if shutil.disk_usage("/").free < MIN_FREE_BYTES:
+        raise Stop("free disk below the floor")
+    done = subprocess.run(["docker", "pull", "-q", ref], capture_output=True, text=True, timeout=900)
+    if done.returncode != 0:
+        if "toomanyrequests" in done.stderr or "429" in done.stderr:
+            raise Stop("registry rate limit: " + done.stderr.strip())
+        raise RuntimeError(done.stderr.strip())
+    return True
+
+
+# ---------------------------------------------------------------- network
+
+def fetch(url, headers=None):
+    request = urllib.request.Request(url, headers=dict(headers or {}, **{"User-Agent": "own-flags"}))
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return response.read(8 * OUTPUT_CAP), response.headers
+    except urllib.error.HTTPError as error:
+        if error.code == 429 or (error.code == 403 and error.headers.get("X-RateLimit-Remaining") == "0"):
+            raise Stop("rate limit at " + urllib.parse.urlsplit(url).netloc)
+        raise
+
+
+def resolve_digest(image, tag):
+    host, _, path = image.partition("/")
+    api = "registry-1.docker.io" if host == "docker.io" else host
+    url = "https://%s/v2/%s/manifests/%s" % (api, path, tag)
+    accept = ", ".join([
+        "application/vnd.oci.image.index.v1+json",
+        "application/vnd.docker.distribution.manifest.list.v2+json",
+        "application/vnd.oci.image.manifest.v1+json",
+        "application/vnd.docker.distribution.manifest.v2+json",
+    ])
+    headers = {"Accept": accept}
+    try:
+        _, got = fetch(url, headers)
+    except urllib.error.HTTPError as error:
+        if error.code != 401:
+            raise
+        challenge = dict(re.findall(r'(\w+)="([^"]*)"', error.headers.get("WWW-Authenticate", "")))
+        query = {k: v for k, v in challenge.items() if k in ("service", "scope")}
+        body, _ = fetch(challenge["realm"] + "?" + urllib.parse.urlencode(query))
+        data = json.loads(body)
+        headers["Authorization"] = "Bearer " + (data.get("token") or data["access_token"])
+        _, got = fetch(url, headers)
+    digest = got.get("Docker-Content-Digest", "")
+    if not re.match(r"^sha256:[0-9a-f]{64}$", digest):
+        raise RuntimeError("no digest for %s:%s" % (image, tag))
+    return digest
+
+
+def version_key(tag):
+    m = re.match(r"^v?(\d+)\.(\d+)\.(\d+)$", tag)
+    return tuple(int(g) for g in m.groups()) if m else None
+
+
+def newest_lines(tags, count):
+    """Newest final release of each of the newest `count` major.minor lines, oldest first."""
+    best = {}
+    for tag in tags:
+        key = version_key(tag)
+        if key and (key[:2] not in best or key > version_key(best[key[:2]])):
+            best[key[:2]] = tag
+    return [best[line] for line in sorted(best)[-count:]]
+
+
+def github_releases(repo, count):
+    releases = []
+    for page in range(1, 6):
+        body, _ = fetch("https://api.github.com/repos/%s/releases?per_page=100&page=%d" % (repo, page))
+        batch = json.loads(body)
+        releases += [r for r in batch if not r["draft"] and not r["prerelease"]]
+        lines = {version_key(r["tag_name"])[:2] for r in releases if version_key(r["tag_name"])}
+        if len(batch) < 100 or len(lines) > count:
+            break
+    return releases
+
+
+def line_sections(text, major, minor):
+    """Sections of a changelog whose heading names the given release line."""
+    wanted = re.compile(r"(?<![\d.])v?%d\.%d(?![\d])" % (major, minor))
+    kept, keep, depth = [], False, 0
+    for line in text.splitlines():
+        m = re.match(r"^(#{1,3}) ", line)
+        if m and (not keep or len(m.group(1)) <= depth):
+            keep = bool(wanted.search(line))
+            depth = len(m.group(1))
+        if keep:
+            kept.append(line)
+    return "\n".join(kept)
+
+
+def mentioned(flag, notes):
+    bare = re.escape(flag.lstrip("-"))
+    return re.search(r"(?:(?<![\w\-])-{1,2}|`)(?:\[no-\])?" + bare + r"(?![\w\-]|\.\w)", notes) is not None
+
+
+def notes_for(release, cache):
+    """Text of the release notes of one step, from the saved files."""
+    path = os.path.join(cache, "%s-%s.md" % (release["program"], release["version"]))
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
+    except FileNotFoundError:
+        return None
+
+
+# ---------------------------------------------------------------- tables
+
+def read_tsv(path):
+    with open(path, encoding="utf-8", newline="") as handle:
+        rows = csv.DictReader(handle, delimiter="\t", quoting=csv.QUOTE_NONE)
+        return [dict(r) for r in rows]
+
+
+def write_tsv(path, fields, rows):
+    def clean(value):
+        return re.sub(r"[\t\r\n]+", " ", "" if value is None else str(value))[:400]
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("\t".join(fields) + "\n")
+        for row in rows:
+            handle.write("\t".join(clean(row.get(f)) for f in fields) + "\n")
+
+
+RELEASE_FIELDS = ["program", "version", "image", "digest", "entrypoint", "start", "help", "recurse"]
+
+
+def cmd_resolve(args):
+    """programs.tsv -> releases.tsv plus saved release notes."""
+    os.makedirs(os.path.join(args.out, "notes"), exist_ok=True)
+    releases, cache = [], {}
+    for prog in read_tsv(args.programs):
+        repo = prog["github"]
+        if repo not in cache:
+            cache[repo] = github_releases(repo, args.lines)
+        bodies = {r["tag_name"]: r.get("body") or "" for r in cache[repo]}
+        tags = newest_lines(bodies, args.lines)
+        previous = None
+        for tag in tags:
+            major, minor, patch = version_key(tag)
+            image_tag = prog["tag"].format(tag=tag, version=tag.lstrip("v"))
+            releases.append({
+                "program": prog["program"], "version": tag, "image": prog["image"],
+                "digest": resolve_digest(prog["image"], image_tag), "entrypoint": prog["entrypoint"],
+                "start": prog["start"], "help": prog["help"], "recurse": prog["recurse"],
+            })
+            parts = [body for t, body in bodies.items()
+                     if version_key(t) and version_key(t)[:2] == (major, minor) and version_key(t)[2] <= patch]
+            for template in filter(None, (prog.get("notes") or "").split(" ")):
+                url = template.format(
+                    repo=repo, tag=tag, major=major, minor=minor,
+                    pmajor=version_key(previous)[0] if previous else 0,
+                    pminor=version_key(previous)[1] if previous else 0)
+                try:
+                    body = fetch(url)[0].decode("utf-8", "replace")
+                except urllib.error.HTTPError:
+                    continue
+                whole = template.endswith("#whole")
+                parts.append(body if whole else line_sections(body, major, minor))
+            with open(os.path.join(args.out, "notes", "%s-%s.md" % (prog["program"], tag)), "w",
+                      encoding="utf-8") as handle:
+                handle.write("\n".join(parts))
+            previous = tag
+    write_tsv(os.path.join(args.out, "releases.tsv"), RELEASE_FIELDS, releases)
+
+
+def collect_help(release, rawdir):
+    """Help of one release: {subcommand: (flags, same_twice, style)}."""
+    ref = "%s@%s" % (release["image"], release["digest"])
+    queue = [tuple(s.split()) for s in (release["start"] or "").split(";")]
+    seen, result = set(), {}
+    while queue and len(result) < MAX_SUBCOMMANDS:
+        sub = queue.pop(0)
+        if sub in seen:
+            continue
+        seen.add(sub)
+        argv = list(sub) + [release["help"]]
+        _, first = docker_run(ref, release["entrypoint"], argv, HELP_TIMEOUT)
+        _, second = docker_run(ref, release["entrypoint"], argv, HELP_TIMEOUT)
+        label = " ".join(sub)
+        name = "%s-%s-%s.txt" % (release["program"], release["version"], label.replace(" ", "_") or "root")
+        with open(os.path.join(rawdir, name), "w", encoding="utf-8") as handle:
+            handle.write(first)
+        if first != second:
+            with open(os.path.join(rawdir, name + ".second"), "w", encoding="utf-8") as handle:
+                handle.write(second)
+        style = detect_style(first)
+        result[label] = (parse_flags(first, style), first == second, style, first)
+        if release["recurse"] == "yes":
+            for child in parse_commands(first, style):
+                full = child if child[:len(sub)] == sub else sub + child
+                if style == "kingpin" and child[:len(sub)] != sub:
+                    full = child
+                queue.append(full)
+    return result
+
+
+def refusal(release, sub, flag, takes_value):
+    ref = "%s@%s" % (release["image"], release["digest"])
+    token = flag + "=1" if takes_value else flag
+    code, text = docker_run(ref, release["entrypoint"], sub.split() + [token], START_TIMEOUT)
+    result, line = classify_start(flag, code, text)
+    if code is None and result == "NOT-REFUSED" and not line:
+        line = "still running at timeout"
+    return result, line
+
+
+def diff_step(old, new):
+    """Differences between two {subcommand: flags}. Returns rows without start results."""
+    rows = []
+    for sub in sorted(old):
+        if sub not in new:
+            rows.append({"kind": "subcommand-gone", "subcommand": sub, "flag": ""})
+            continue
+        before, after = old[sub], new[sub]
+        gone = sorted(set(before) - set(after))
+        added = sorted(set(after) - set(before))
+        renamed = {}
+        for flag in gone:
+            desc = _norm(before[flag]["desc"])
+            twins = [a for a in added if desc and _norm(after[a]["desc"]) == desc]
+            rivals = [g for g in gone if desc and _norm(before[g]["desc"]) == desc]
+            if len(twins) == 1 and len(rivals) == 1:
+                renamed[flag] = twins[0]
+        for flag in gone:
+            if flag in renamed:
+                rows.append({"kind": "renamed", "subcommand": sub, "flag": flag, "new": renamed[flag],
+                             "how": "same help text, one gone and one new",
+                             "default_old": before[flag]["default"], "default_new": after[renamed[flag]]["default"]})
+            else:
+                rows.append({"kind": "gone", "subcommand": sub, "flag": flag,
+                             "default_old": before[flag]["default"]})
+        for flag in added:
+            if flag not in renamed.values():
+                rows.append({"kind": "new", "subcommand": sub, "flag": flag,
+                             "default_new": after[flag]["default"]})
+        for flag in sorted(set(before) & set(after)):
+            if before[flag]["default"] != after[flag]["default"]:
+                rows.append({"kind": "default", "subcommand": sub, "flag": flag,
+                             "default_old": before[flag]["default"], "default_new": after[flag]["default"]})
+    for sub in sorted(set(new) - set(old)):
+        rows.append({"kind": "subcommand-new", "subcommand": sub, "flag": ""})
+    return rows
+
+
+def _norm(desc):
+    desc = re.sub(r"\(default:? .*\)\s*$", "", desc)
+    return " ".join(desc.split()).lower()
+
+
+BOGUS = "zz-own-flags-bogus"
+STEP_FIELDS = ["program", "from", "to", "kind", "subcommand", "flag", "new", "how",
+               "default_old", "default_new", "start", "start_line", "old_start", "verdict", "notes"]
+FLAG_FIELDS = ["program", "version", "digest", "subcommand", "flag", "default"]
+SUMMARY_FIELDS = ["program", "version", "status", "subcommands", "flags", "twice_same", "style",
+                  "bogus_refused", "detail"]
+
+
+def check_row(row, previous, release, old_flags):
+    """Start the new release (and the old one) with a flag that disappeared."""
+    info = old_flags[row["subcommand"]][row["flag"]]
+    row["start"], row["start_line"] = refusal(release, row["subcommand"], row["flag"], info["takes_value"])
+    if row["start"] != "REFUSED":
+        row["verdict"] = "not blocked"
+        return
+    row["old_start"], _ = refusal(previous, row["subcommand"], row["flag"], info["takes_value"])
+    row["verdict"] = "BLOCKED" if row["old_start"] == "NOT-REFUSED" else "unclear"
+
+
+def cmd_run(args):
+    """releases.tsv -> FLAGS.tsv, STEPS.tsv, summary.tsv."""
+    rawdir = os.path.join(args.out, "help")
+    os.makedirs(rawdir, exist_ok=True)
+    flags_rows, steps, summary = [], [], []
+    programs = {}
+    for release in read_tsv(args.releases):
+        programs.setdefault(release["program"], []).append(release)
+    pulled = []
+
+    def save():
+        write_tsv(os.path.join(args.out, "FLAGS.tsv"), FLAG_FIELDS, flags_rows)
+        write_tsv(os.path.join(args.out, "STEPS.tsv"), STEP_FIELDS, steps)
+        write_tsv(os.path.join(args.out, "summary.tsv"), SUMMARY_FIELDS, summary)
+
+    try:
+        for program, releases in programs.items():
+            previous = None
+            for release in releases:
+                entry = {"program": program, "version": release["version"]}
+                summary.append(entry)
+                ref = "%s@%s" % (release["image"], release["digest"])
+                try:
+                    if pull(ref):
+                        pulled.append(ref)
+                    helped = collect_help(release, rawdir)
+                except Stop:
+                    raise
+                except (RuntimeError, subprocess.TimeoutExpired) as error:
+                    entry.update(status="failed", detail=str(error))
+                    previous = None
+                    continue
+                current = {s: v[0] for s, v in helped.items() if v[0]}
+                root = sorted(helped)[0]
+                entry.update(
+                    status="ok" if current else "no-flags", subcommands=len(helped),
+                    flags=sum(len(f) for f in current.values()),
+                    twice_same="yes" if all(v[1] for v in helped.values()) else "no",
+                    style=",".join(sorted({v[2] for v in helped.values()})))
+                if not current:
+                    entry["detail"] = helped[root][3].strip().splitlines()[:1]
+                    previous = None
+                    continue
+                probe = sorted(current)[0]
+                dash = "--" if any(f.startswith("--") for f in current[probe]) else "-"
+                entry["bogus_refused"] = refusal(release, probe, dash + BOGUS, False)[0]
+                for sub, found in current.items():
+                    for flag, info in sorted(found.items()):
+                        flags_rows.append({"program": program, "version": release["version"],
+                                           "digest": release["digest"], "subcommand": sub, "flag": flag,
+                                           "default": info["default"]})
+                if previous:
+                    old_release, old_flags = previous
+                    notes = notes_for(release, args.notes) if args.notes else None
+                    for row in diff_step(old_flags, current):
+                        row.update({"program": program, "from": old_release["version"], "to": release["version"]})
+                        if row["kind"] in ("gone", "renamed"):
+                            check_row(row, old_release, release, old_flags)
+                        if row["flag"] and notes is not None:
+                            row["notes"] = "found" if mentioned(row["flag"], notes) else "not mentioned"
+                        steps.append(row)
+                previous = (release, current)
+                save()
+    finally:
+        save()
+        if not args.keep_images:
+            for ref in pulled:
+                subprocess.run(["docker", "rmi", ref], capture_output=True)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    resolve = commands.add_parser("resolve")
+    resolve.add_argument("programs")
+    resolve.add_argument("out")
+    resolve.add_argument("--lines", type=int, default=6)
+    resolve.set_defaults(func=cmd_resolve)
+    run = commands.add_parser("run")
+    run.add_argument("releases")
+    run.add_argument("out")
+    run.add_argument("--notes", help="directory with <program>-<version>.md")
+    run.add_argument("--keep-images", action="store_true")
+    run.set_defaults(func=cmd_run)
+    args = parser.parse_args(argv)
+    try:
+        args.func(args)
+    except Stop as error:
+        print("STOP: %s" % error, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

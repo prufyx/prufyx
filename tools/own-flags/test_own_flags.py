@@ -1,0 +1,158 @@
+"""Fixture tests. The help texts here are written for the tests."""
+
+import unittest
+
+import own_flags as f
+
+KINGPIN = """usage: demo [<flags>] <command> [<args> ...]
+
+A demo program.
+
+Flags:
+  -h, --[no-]help            Show help.
+      --listen=0.0.0.0:80    Address to listen on.
+      --config=CONFIG        Path to the file.
+      --mode="slow and safe"
+                             How to work. --not-a-flag is mentioned here.
+
+Commands:
+help [<command>...]
+    Show help.
+
+  serve [<flags>]
+    Serve.
+
+  tools bucket check [<flags>] <name>
+    Check a bucket.
+"""
+
+COBRA = """A demo controller
+
+Usage:
+  demo [flags]
+  demo [command]
+
+Available Commands:
+  completion  Generate completion
+  version     Print version
+
+Flags:
+      --address string   Listen address (default "127.0.0.1")
+  -h, --help             help for demo
+      --insecure         Serve without TLS
+      --workers int      Number of workers (default 5)
+"""
+
+GOFLAG = """Usage of demo:
+  -target string
+    \tWhat to run. (default "all")
+  -v\tVerbose.
+  -limit.max int
+    \tLargest
+    \tvalue. (default 10)
+"""
+
+OPTIONS = """Usage: demo server [options]
+
+Command Options:
+
+  -address=<string>
+      Address of the server. The default is "http://127.0.0.1:80". More
+      text.
+
+  -dev
+      Development mode. The default is false.
+"""
+
+
+class ParseTest(unittest.TestCase):
+    def test_kingpin(self):
+        flags = f.parse_flags(KINGPIN)
+        self.assertEqual(sorted(flags), ["--config", "--help", "--listen", "--mode"])
+        self.assertEqual(flags["--listen"]["default"], "0.0.0.0:80")
+        self.assertIsNone(flags["--config"]["default"])
+        self.assertTrue(flags["--config"]["takes_value"])
+        self.assertEqual(flags["--mode"]["default"], "slow and safe")
+        self.assertFalse(flags["--help"]["takes_value"])
+        self.assertEqual(f.parse_commands(KINGPIN, "kingpin"), [("serve",), ("tools", "bucket", "check")])
+
+    def test_cobra(self):
+        flags = f.parse_flags(COBRA)
+        self.assertEqual(sorted(flags), ["--address", "--help", "--insecure", "--workers"])
+        self.assertEqual(flags["--address"]["default"], "127.0.0.1")
+        self.assertEqual(flags["--workers"]["default"], "5")
+        self.assertFalse(flags["--insecure"]["takes_value"])
+        self.assertEqual(f.parse_commands(COBRA, "cobra"), [("version",)])
+
+    def test_goflag(self):
+        flags = f.parse_flags(GOFLAG)
+        self.assertEqual(sorted(flags), ["-limit.max", "-target", "-v"])
+        self.assertEqual(flags["-target"]["default"], "all")
+        self.assertEqual(flags["-limit.max"]["default"], "10")
+
+    def test_options(self):
+        flags = f.parse_flags(OPTIONS)
+        self.assertEqual(sorted(flags), ["-address", "-dev"])
+        self.assertEqual(flags["-address"]["default"], "http://127.0.0.1:80")
+
+    def test_unknown_text_yields_nothing(self):
+        self.assertEqual(f.parse_flags("segmentation fault"), {})
+
+
+class StartTest(unittest.TestCase):
+    def test_refusals(self):
+        for flag, text in [
+                ("--old", "demo: error: unknown long flag '--old', try --help"),
+                ("--old", "Error: unknown flag: --old"),
+                ("-old", "flag provided but not defined: -old\nUsage of demo:")]:
+            self.assertEqual(f.classify_start(flag, 1, text)[0], "REFUSED", text)
+
+    def test_other_errors_are_not_refusals(self):
+        self.assertEqual(f.classify_start("--old", 1, "Error: unknown flag: --older")[0], "NOT-REFUSED")
+        self.assertEqual(f.classify_start("--old", 1, 'invalid argument "1" for "--old"')[0], "NOT-REFUSED")
+        self.assertEqual(f.classify_start("--old", 1, "open /etc/x: no such file")[0], "NOT-REFUSED")
+        self.assertEqual(f.classify_start("--old", 0, "--old was removed and is ignored")[0], "NOT-REFUSED")
+        self.assertEqual(f.classify_start("--old", None, "")[0], "NOT-REFUSED")
+        self.assertEqual(f.classify_start("--old", 127, "exec: not found")[0], "RUN-FAILED")
+
+
+class DiffTest(unittest.TestCase):
+    def flag(self, desc, default=None):
+        return {"desc": desc, "default": default, "takes_value": True}
+
+    def test_kinds(self):
+        old = {"": {"--a": self.flag("Size of x.", "1"), "--b": self.flag("Gone thing."),
+                    "--c": self.flag("Same.", "1")}, "x": {}}
+        new = {"": {"--a2": self.flag("Size of x.", "1"), "--c": self.flag("Same.", "2"),
+                    "--d": self.flag("Fresh.")}}
+        got = {(r["kind"], r["flag"], r.get("new")) for r in f.diff_step(old, new)}
+        self.assertEqual(got, {("renamed", "--a", "--a2"), ("gone", "--b", None), ("new", "--d", None),
+                               ("default", "--c", None), ("subcommand-gone", "", None)})
+
+
+class NotesTest(unittest.TestCase):
+    def test_lines_and_sections(self):
+        tags = ["v1.2.0", "v1.2.3", "v1.10.0", "v1.3.0-rc.1", "v1.1.9"]
+        self.assertEqual(f.newest_lines(tags, 2), ["v1.2.3", "v1.10.0"])
+        text = "## 1.3.0\nRemoved `--a`.\n### Detail\nmore\n## 1.2.0\nRemoved --b.\n"
+        section = f.line_sections(text, 1, 3)
+        self.assertIn("more", section)
+        self.assertNotIn("--b", section)
+        self.assertTrue(f.mentioned("--a", section))
+        self.assertFalse(f.mentioned("--b", section))
+        self.assertFalse(f.mentioned("--log", "the log --log.level changed"))
+
+
+class SafetyTest(unittest.TestCase):
+    def test_sandbox_has_no_mounts_or_environment(self):
+        for banned in ("-v", "--volume", "--mount", "-e", "--env", "--env-file", "--privileged"):
+            self.assertNotIn(banned, f.SANDBOX)
+        self.assertIn("--network", f.SANDBOX)
+
+    def test_tag_reference_is_refused(self):
+        with self.assertRaises(f.Stop):
+            f.pull("quay.io/x/y:v1")
+
+
+if __name__ == "__main__":
+    unittest.main()

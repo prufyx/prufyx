@@ -1,0 +1,12 @@
+program	github	image	tag	entrypoint	start	help	recurse	notes
+prometheus	prometheus/prometheus	quay.io/prometheus/prometheus	{tag}	/bin/prometheus		--help	no	https://raw.githubusercontent.com/{repo}/{tag}/CHANGELOG.md
+thanos	thanos-io/thanos	quay.io/thanos/thanos	{tag}	/bin/thanos		--help	yes	https://raw.githubusercontent.com/{repo}/{tag}/CHANGELOG.md
+cortex	cortexproject/cortex	quay.io/cortexproject/cortex	{tag}	/bin/cortex		-help	no	https://raw.githubusercontent.com/{repo}/{tag}/CHANGELOG.md
+argocd-server	argoproj/argo-cd	quay.io/argoproj/argocd	{tag}	argocd-server		--help	no	https://raw.githubusercontent.com/{repo}/{tag}/docs/operator-manual/upgrading/{pmajor}.{pminor}-{major}.{minor}.md#whole
+argocd-repo-server	argoproj/argo-cd	quay.io/argoproj/argocd	{tag}	argocd-repo-server		--help	no	https://raw.githubusercontent.com/{repo}/{tag}/docs/operator-manual/upgrading/{pmajor}.{pminor}-{major}.{minor}.md#whole
+argocd-application-controller	argoproj/argo-cd	quay.io/argoproj/argocd	{tag}	argocd-application-controller		--help	no	https://raw.githubusercontent.com/{repo}/{tag}/docs/operator-manual/upgrading/{pmajor}.{pminor}-{major}.{minor}.md#whole
+argocd-applicationset-controller	argoproj/argo-cd	quay.io/argoproj/argocd	{tag}	argocd-applicationset-controller		--help	no	https://raw.githubusercontent.com/{repo}/{tag}/docs/operator-manual/upgrading/{pmajor}.{pminor}-{major}.{minor}.md#whole
+argocd-notifications	argoproj/argo-cd	quay.io/argoproj/argocd	{tag}	argocd-notifications	controller	--help	no	https://raw.githubusercontent.com/{repo}/{tag}/docs/operator-manual/upgrading/{pmajor}.{pminor}-{major}.{minor}.md#whole
+workflow-controller	argoproj/argo-workflows	quay.io/argoproj/workflow-controller	{tag}	workflow-controller		--help	no	https://raw.githubusercontent.com/{repo}/{tag}/docs/upgrading.md
+argo-server	argoproj/argo-workflows	quay.io/argoproj/argocli	{tag}	argo	server	--help	no	https://raw.githubusercontent.com/{repo}/{tag}/docs/upgrading.md
+vault	hashicorp/vault	docker.io/hashicorp/vault	{version}	/bin/vault	server;agent;proxy	-help	no	https://raw.githubusercontent.com/{repo}/{tag}/CHANGELOG.md
