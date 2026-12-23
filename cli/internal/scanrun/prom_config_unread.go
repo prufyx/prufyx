@@ -174,9 +174,20 @@ func promWorkloadName(document intake.Document, redact bool) string {
 // recognised, and the containers that belong to no known project.
 func promScopeNotes(documents []intake.Document, candidates []promCandidate, ties ProjectImages, redact bool) []string {
 	var recognisedAs, unknown []string
+	declared := map[string]bool{}
 	for _, candidate := range candidates {
-		if name := promWorkloadName(candidate.document, redact); !candidate.suspect && !slices.Contains(recognisedAs, name) {
+		if candidate.suspect {
+			continue
+		}
+		name := promWorkloadName(candidate.document, redact)
+		if !slices.Contains(recognisedAs, name) {
 			recognisedAs = append(recognisedAs, name)
+		}
+		declared[name] = declared[name] || candidate.declared
+	}
+	for i, name := range recognisedAs {
+		if declared[name] {
+			recognisedAs[i] = name + " (declared)"
 		}
 	}
 	for _, document := range documents {
