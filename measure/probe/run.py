@@ -146,7 +146,9 @@ def thanos_docs():
         spec = d.get("spec", {}).get("template", {}).get("spec") if d.get("kind") != "Service" else None
         for c in (spec or {}).get("containers", []):
             if "args" in c:
-                c["args"] = [a for a in c["args"] if "<MEMCACHED_SERVICE>" not in a]
+                # rule refuses --alertmanagers.url together with its config file
+                c["args"] = [a for a in c["args"] if "<MEMCACHED_SERVICE>" not in a
+                             and not a.startswith("--alertmanagers.url=")]
     out.append({"apiVersion": "v1", "kind": "Secret",
                 "metadata": {"name": "thanos-objectstorage", "namespace": "thanos"},
                 "stringData": {"thanos.yaml": "type: FILESYSTEM\nconfig:\n  directory: /tmp/objstore\n"}})
