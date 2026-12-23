@@ -110,6 +110,7 @@ not documented for `pull_request_target`.
 | `require-basis` | no | Comma separated evidence bases, as for `--require-basis`. |
 | `knowledge-db` | no | A verified [knowledge database](scan.md#knowledge-database) directory. |
 | `fail-on` | no | When the step fails: `none`, `blocked`, or `unknown`, which means "unknown or worse" and also fails on BLOCKED (`blocked,unknown` is the same, and is the default). |
+| `update-pr` | no | `true` also answers an update pull request, see [update pull requests](#update-pull-requests). Off by default. |
 
 `blocked` is exit code `10` and `unknown` is exit code `11`, the answer
 `UNKNOWN`: no blocker in the checks that ran, but not every area was checked.
@@ -170,6 +171,7 @@ names the input and not its value.
 | `exit-code` | The exit code of `prufyx scan`. |
 | `verdict` | `pass`, `blocked`, `unknown`, `invalid-input`, `integrity-failure` or `error`. |
 | `report-file` | The report in the requested format. Empty when nothing was written. |
+| `update-verdict` | With `update-pr`, `pass`, `blocked` or `unknown`. Empty when `update-pr` is off or the check did not finish. |
 
 Use `if: ${{ !cancelled() }}` on steps that read the report, so they run when
 the scan step failed because of a blocker. When an input is refused, or `prufyx`
@@ -186,6 +188,30 @@ rules, so a `|` or a backtick cannot break a table (see
 [Markdown](scan.md#markdown)). With a `format` other than `markdown` the action
 runs the scan a second time to produce it. A summary over 900 KB is replaced by
 a short note. With `redact: "true"` the summary has digests, not paths.
+
+## Update pull requests
+
+`update-pr: "true"` adds a step after the scan. It is off by default. It reads
+which version the pull request moves from the diff, and asks `prufyx` about that
+step against the files of the base commit. **With the built-in knowledge the
+answer is usually `UNKNOWN`.** `UNKNOWN` means no answer was reached; it is not
+a pass.
+
+- The added step reads only the diff from the base commit to the pull request
+  head, and the base commit's files named by `paths` and `config` (both relative
+  to the repository root). Check out with `fetch-depth: 0`.
+- It never fails a step for `UNKNOWN` alone. A `blocked` answer fails it unless
+  `fail-on` is `none`. A refused input or an error fails it.
+- The scan step is unchanged: it still scans the checkout, still needs its own
+  inputs such as `to`, and applies `fail-on` to its own result. With the default
+  `fail-on`, an undecided scan still fails the job; `fail-on: blocked` changes
+  that.
+- It uses the built-in knowledge. Of the other inputs it takes only `paths`,
+  `config` and `fail-on`; `knowledge-db` and `redact` do not apply to it.
+- The answer goes to the log, the job summary and the `update-verdict` output.
+  Nothing is written to the pull request.
+- The step needs a `prufyx` that has the `update-pr` command; `version: source`
+  builds one from the action's ref.
 
 ## How the binary is installed
 
