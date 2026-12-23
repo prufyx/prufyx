@@ -316,7 +316,7 @@ func readContainerArgs(project argsProject, workspace intake.Workspace, images P
 		}
 		readable := workloadKinds[document.Kind] && document.APIVersion == "apps/v1"
 		var matched []map[string]any
-		for _, container := range containersOf(document) {
+		for _, container := range everyContainer(document) {
 			if container.value == nil {
 				refuse(argsHidden)
 				continue
