@@ -778,7 +778,7 @@ func TestRefusedInput(t *testing.T) {
 }
 
 func TestUnreadAndUnpaired(t *testing.T) {
-	templated := obj("v1", "ConfigMap", "c", "data:\n  a: x-{{ x }}\n")
+	templated := obj("v1", "ConfigMap", "c", "data:\n  a: ${X}\n")
 	r := run(t, compareCase{old: deployment("a") + "---\n" + templated, new: deployment("a")})
 	if got := gapKeys(r.NotChecked); !slices.Equal(got, []string{"  DOCUMENT_NOT_READ", "  DOCUMENT_NOT_READ"}) {
 		t.Fatalf("unread: %q", got)
