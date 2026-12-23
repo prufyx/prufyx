@@ -82,10 +82,10 @@ func TestPlanCommand(t *testing.T) {
 	if code != ExitUsage || stdout != "" || !strings.Contains(stderr, "no reviewed upgrade path policy for dapr: give an exact version with --to dapr=X.Y.Z") {
 		t.Fatalf("app newest-covered without policy %d\n%s\n%s", code, stdout, stderr)
 	}
-	// cert-manager's line reviews are withdrawn: it has no reviewed line left,
+	// crossplane's line reviews are withdrawn: it has no reviewed line left,
 	// so newest-covered is refused and no plan is printed.
-	code, stdout, stderr = runPlan(t, path, "--from", "cert-manager=1.14.0", "--to", "cert-manager=newest-covered", "--now", supersedeids.ClockString(), "--format", "json")
-	if code != ExitUsage || stdout != "" || !strings.Contains(stderr, "no current reviewed release line of cert-manager: --to cert-manager=newest-covered cannot be resolved") {
+	code, stdout, stderr = runPlan(t, path, "--from", "crossplane=2.2.0", "--to", "crossplane=newest-covered", "--now", supersedeids.ClockString(), "--format", "json")
+	if code != ExitUsage || stdout != "" || !strings.Contains(stderr, "no current reviewed release line of crossplane: --to crossplane=newest-covered cannot be resolved") {
 		t.Fatalf("app newest-covered with withdrawn lines %d\n%s\n%s", code, stdout, stderr)
 	}
 	// An explicit version without a policy stays: one hop, UNKNOWN, noted.
