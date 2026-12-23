@@ -241,6 +241,70 @@ func TestPromConfigIncompleteListStopsPass(t *testing.T) {
 	promUndecided(t, promScan(t, manifest.yaml(promNewJob), "2.55.1", "3.14.0"), "not read")
 }
 
+// A second document of the same object (an unrendered patch) leaves it open
+// which of the two is applied.
+func TestPromConfigSecondDocumentOfTheObject(t *testing.T) {
+	for name, extra := range map[string]string{
+		"workload patch":           "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: prometheus, namespace: mon}\nspec: {template: {spec: {volumes: [{name: cfg, configMap: {name: new}}]}}}\n",
+		"workload patch unplaced":  "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: prometheus}\nspec: {replicas: 2}\n",
+		"configmap patch unplaced": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: prom}\ndata: {prometheus.yml: \"\"}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			manifest := promDefaultManifest("2.55.1")
+			manifest.extra = extra
+			promUndecided(t, promScan(t, manifest.yaml(promOldJob), "2.55.1", "3.14.0"), "another document")
+		})
+	}
+	manifest := promDefaultManifest("2.55.1")
+	manifest.extra = "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: prometheus, namespace: elsewhere}\nspec: {replicas: 2}\n"
+	if result := promScan(t, manifest.yaml(promOldJob), "2.55.1", "3.14.0"); result.Exit != scanreport.ExitBlocked {
+		t.Fatalf("exit=%d gaps=%+v", result.Exit, result.Report.Gaps)
+	}
+}
+
+func TestPromConfigRestartingInitContainer(t *testing.T) {
+	pod := func(name, policy string) string {
+		return "apiVersion: v1\nkind: Pod\nmetadata: {name: " + name + ", namespace: mon}\nspec:\n  initContainers:\n  - {name: p, image: \"quay.io/prometheus/prometheus:v2.55.1\"" + policy + "}\n  containers:\n  - {name: app, image: \"nginx:1.27.0\"}\n"
+	}
+	manifest := promDefaultManifest("2.55.1")
+	manifest.extra = pod("second", ", restartPolicy: Always")
+	promUndecided(t, promScan(t, manifest.yaml(promOldJob), "2.55.1", "3.14.0"), "several Prometheus")
+	// An init container that runs to completion is not a candidate.
+	manifest.extra = pod("second", "")
+	if result := promScan(t, manifest.yaml(promOldJob), "2.55.1", "3.14.0"); result.Exit != scanreport.ExitBlocked {
+		t.Fatalf("exit=%d gaps=%+v", result.Exit, result.Report.Gaps)
+	}
+	// Alone it is a candidate that is not followed.
+	promUndecided(t, promScan(t, pod("only", ", restartPolicy: Always"), "2.55.1", "3.14.0"), "init container")
+}
+
+func TestPromConfigReasons(t *testing.T) {
+	manifest := promDefaultManifest("2.55.1")
+	const refused = "the reader does not support this entry"
+	for name, config := range map[string]string{
+		"scrape":     "scrape_configs:\n- job_name: a\n  scrape_classic_histograms: $X\n",
+		"neitherKey": "scrape_configs:\n- job_name: a\n",
+		"alert":      "alerting:\n  alertmanagers:\n  - api_version: v1\n    path_prefix: $P\n",
+		"remote":     promRWTrue + "  write_relabel_configs: [{replacement: $1}]\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			result := promScan(t, manifest.yaml(config), "2.55.1", "3.14.0")
+			promUndecided(t, result, refused)
+			for _, gap := range result.Report.Gaps {
+				if strings.Contains(gap.Detail, "same answer") || strings.Contains(gap.Detail, "HTTP/2 need") {
+					// Only a rule whose section is absent may say otherwise.
+					t.Fatalf("gap=%+v", gap)
+				}
+			}
+		})
+	}
+	omitted := strings.Replace(promRWTrue, "  enable_http2: true\n", "", 1)
+	promUndecided(t, promScan(t, manifest.yaml(omitted), "2.55.1", "3.14.0"),
+		"prufyx check cncf --project prometheus --prometheus-rule remote-write-http2-default --prometheus-remote-write-http2-required")
+	promUndecided(t, promScan(t, manifest.yaml(promOldJob+"- job_name: b\n  always_scrape_classic_histograms: true\n"), "2.55.1", "3.14.0"),
+		"prufyx check cncf --project prometheus --scrape-job")
+}
+
 func TestPromConfigUnreviewedPairReadsNothing(t *testing.T) {
 	result := promScan(t, promDefaultManifest("3.8.0").yaml(promOldJob), "3.8.0", "3.14.0")
 	if result.Exit != scanreport.ExitUnknown || len(result.Report.Findings)+len(result.Report.Passes) != 0 {
