@@ -50,8 +50,9 @@ type promCandidate struct {
 	upstream       bool
 	image          string
 	why            string
-	// suspect is a candidate that may only stop a pass.
-	suspect bool
+	// suspect is a candidate that may only stop a pass; declared is one
+	// recognised only through --project-image.
+	suspect, declared bool
 }
 
 type promMounted struct {
@@ -59,6 +60,15 @@ type promMounted struct {
 	locations []scanreport.Location
 	// unread says why no pass may be given; empty when nothing was left out.
 	unread string
+	// declared says the container is Prometheus on the user's word.
+	declared bool
+}
+
+// promDeclared reports that an image is read as Prometheus only because the
+// user tied it with --project-image.
+func promDeclared(ties ProjectImages, reference string) bool {
+	upstream, _ := promImage(nil, reference)
+	return !upstream && ties.Has(promConfigSlug, reference)
 }
 
 func promCandidates(documents []intake.Document, ties ProjectImages) []promCandidate {
@@ -80,7 +90,7 @@ func promCandidates(documents []intake.Document, ties ProjectImages) []promCandi
 				image, _ := container["image"].(string)
 				upstream, named := promImage(ties, image)
 				if upstream || named {
-					out = append(out, promCandidate{document: document, pod: pod, container: container, upstream: upstream, image: image})
+					out = append(out, promCandidate{document: document, pod: pod, container: container, upstream: upstream, image: image, declared: promDeclared(ties, image)})
 				}
 			}
 			// An init container that restarts runs beside the others.
@@ -89,14 +99,14 @@ func promCandidates(documents []intake.Document, ties ProjectImages) []promCandi
 				container, _ := item.(map[string]any)
 				image, _ := container["image"].(string)
 				if upstream, named := promImage(ties, image); container["restartPolicy"] == "Always" && (upstream || named) {
-					out = append(out, promCandidate{document: document, why: promWhyInit})
+					out = append(out, promCandidate{document: document, why: promWhyInit, declared: promDeclared(ties, image)})
 				}
 			}
 		}
 		spec, _ := document.Value["spec"].(map[string]any)
 		image, _ := spec["image"].(string)
 		if upstream, named := promImage(ties, image); upstream || named {
-			out = append(out, promCandidate{document: document, why: promWhyImage})
+			out = append(out, promCandidate{document: document, why: promWhyImage, declared: promDeclared(ties, image)})
 		}
 		if len(out) == before {
 			for _, labels := range labelSets(document) {
@@ -335,7 +345,7 @@ func promMountedConfig(documents []intake.Document, all []promCandidate, current
 	if binary, _ := maps[0].Value["binaryData"].(map[string]any); !ok || binary[key] != nil {
 		return none, promWhyKey
 	}
-	out := promMounted{raw: []byte(text)}
+	out := promMounted{raw: []byte(text), declared: candidate.declared}
 	switch {
 	case len(suspects) > 0:
 		out.unread = promWhyUnread

@@ -135,9 +135,15 @@ func promConfigScan(knowledge Knowledge, now time.Time, report *scanreport.Repor
 		if report.Provenance.EngineContractDigest == "" {
 			report.Provenance.EngineContractDigest = contract
 		}
+		evidence := ""
+		if config.declared {
+			evidence = promDeclaredImage
+		}
 		switch {
 		case status == "BLOCKED":
-			report.Findings = append(report.Findings, promFinding(item.rule, claims[0], ref, config.locations))
+			finding := promFinding(item.rule, claims[0], ref, config.locations)
+			finding.DeclaredEvidence = evidence
+			report.Findings = append(report.Findings, finding)
 		case promIncomplete(workspace):
 			// A pass needs every candidate to have been read.
 			gap(scanreport.GapRuleNotDecided, id, promWhyOmitted)
@@ -146,7 +152,7 @@ func promConfigScan(knowledge Knowledge, now time.Time, report *scanreport.Repor
 			gap(scanreport.GapRuleNotDecided, id, config.unread)
 			continue
 		default:
-			report.Passes = append(report.Passes, scanreport.Pass{RuleID: id, Component: slug, Hop: ref})
+			report.Passes = append(report.Passes, scanreport.Pass{RuleID: id, Component: slug, Hop: ref, DeclaredEvidence: evidence})
 		}
 		decided = true
 	}
