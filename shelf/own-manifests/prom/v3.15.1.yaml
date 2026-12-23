@@ -1,0 +1,34 @@
+apiVersion: v1
+kind: List
+items:
+  - apiVersion: apps/v1
+    kind: StatefulSet
+    metadata: {name: prometheus}
+    spec:
+      serviceName: prometheus
+      selector: {matchLabels: {app: prometheus}}
+      template:
+        metadata: {labels: {app: prometheus}}
+        spec:
+          containers:
+            - name: prometheus
+              image: &img quay.io/prometheus/prometheus:v3.15.1
+              args: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=15d, --storage.tsdb.retention.size=5GB, --storage.tsdb.min-block-duration=2h, --storage.tsdb.max-block-duration=2h, --storage.tsdb.wal-compression, --storage.remote.flush-deadline=1m, --storage.remote.read-concurrent-limit=10, "--web.listen-address=0.0.0.0:9090", --web.enable-lifecycle, --web.enable-admin-api, --web.enable-remote-write-receiver, --web.enable-otlp-receiver, "--web.external-url=http://prometheus:9090/", --web.route-prefix=/, --web.max-connections=512, --web.page-title=Demo, --web.cors.origin=.*, --web.console.templates=/usr/share/prometheus/consoles, --web.console.libraries=/usr/share/prometheus/console_libraries, --query.max-concurrency=20, --query.timeout=2m, --query.lookback-delta=5m, --query.max-samples=50000000, --rules.alert.for-outage-tolerance=1h, --rules.alert.resend-delay=1m, --alertmanager.notification-queue-capacity=10000, --auto-gomemlimit.ratio=0.9, --log.level=info, --log.format=logfmt, "--enable-feature=exemplar-storage,memory-snapshot-on-shutdown,extra-scrape-metrics,native-histograms", "--enable-feature=promql-experimental-functions,concurrent-rule-eval,created-timestamp-zero-ingestion,delayed-compaction", "--enable-feature=otlp-deltatocumulative,promql-duration-expr,promql-extended-range-selectors,promql-binop-fill-modifiers,type-and-unit-labels,xor2-encoding"]
+              readinessProbe: {httpGet: {path: /-/ready, port: 9090}, periodSeconds: 3}
+              volumeMounts: [{name: config, mountPath: /etc/prometheus}, {name: data, mountPath: /prometheus}]
+          volumes: [{name: config, configMap: {name: prometheus-config}}, {name: data, emptyDir: {}}]
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: prometheus-agent}
+    spec:
+      selector: {matchLabels: {app: prometheus-agent}}
+      template:
+        metadata: {labels: {app: prometheus-agent}}
+        spec:
+          containers:
+            - name: agent
+              image: *img
+              args: [--agent, --config.file=/etc/prometheus/agent.yml, --storage.agent.path=/data, --storage.agent.wal-compression, --storage.agent.retention.min-time=5m, --storage.agent.retention.max-time=4h, --storage.agent.no-lockfile, --web.enable-lifecycle, --log.level=info]
+              readinessProbe: {httpGet: {path: /-/ready, port: 9090}, periodSeconds: 3}
+              volumeMounts: [{name: config, mountPath: /etc/prometheus}, {name: data, mountPath: /data}]
+          volumes: [{name: config, configMap: {name: prometheus-config}}, {name: data, emptyDir: {}}]

@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Keys taken from docs/configuration/configuration.md, documentation/examples/prometheus.yml and
+# documentation/examples/prometheus-kubernetes.yml of prometheus/prometheus v3.12.0.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: prometheus-config}
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      scrape_timeout: 10s
+      evaluation_interval: 15s
+      scrape_protocols: [OpenMetricsText1.0.0, OpenMetricsText0.0.1, PrometheusText0.0.4]
+      external_labels: {cluster: demo, replica: a}
+    runtime:
+      gogc: 75
+    rule_files:
+      - /etc/prometheus/rules.yml
+    alerting:
+      alert_relabel_configs:
+        - {action: labeldrop, regex: replica}
+      alertmanagers:
+        - api_version: v2
+          timeout: 10s
+          static_configs:
+            - targets: ['alertmanager:9093']
+    scrape_configs:
+      - job_name: prometheus
+        honor_labels: true
+        sample_limit: 50000
+        label_limit: 64
+        static_configs:
+          - targets: ['localhost:9090']
+        metric_relabel_configs:
+          - {source_labels: [__name__], regex: 'go_gc_.*', action: drop}
+      - job_name: pods
+        kubernetes_sd_configs:
+          - {role: pod, namespaces: {own_namespace: true}}
+        relabel_configs:
+          - {source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape], action: keep, regex: "true"}
+          - {action: labelmap, regex: __meta_kubernetes_pod_label_(.+)}
+    remote_write:
+      - url: http://localhost:9090/api/v1/write
+        name: self
+        send_exemplars: true
+        send_native_histograms: true
+        write_relabel_configs:
+          - {source_labels: [__name__], regex: 'up|prometheus_.*', action: keep}
+        queue_config: {capacity: 10000, max_shards: 30, min_shards: 1, max_samples_per_send: 2000, batch_send_deadline: 5s, min_backoff: 30ms, max_backoff: 5s, retry_on_http_429: true}
+        metadata_config: {send: true, send_interval: 1m}
+    remote_read:
+      - url: http://localhost:9090/api/v1/read
+        read_recent: false
+    storage:
+      tsdb:
+        out_of_order_time_window: 30m
+      exemplars:
+        max_exemplars: 100000
+    otlp:
+      promote_resource_attributes: [service.name, service.namespace, k8s.namespace.name]
+      translation_strategy: UnderscoreEscapingWithSuffixes
+  agent.yml: |
+    global:
+      scrape_interval: 15s
+      external_labels: {cluster: demo}
+    scrape_configs:
+      - job_name: agent
+        static_configs:
+          - targets: ['localhost:9090']
+    remote_write:
+      - url: http://prometheus:9090/api/v1/write
+        queue_config: {max_samples_per_send: 1000}
+  rules.yml: |
+    groups:
+      - name: demo
+        interval: 30s
+        rules:
+          - {record: "job:up:sum", expr: sum by (job) (up)}
+          - {alert: Down, expr: up == 0, for: 5m, keep_firing_for: 5m, labels: {severity: page}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: prometheus}
+spec:
+  selector: {app: prometheus}
+  ports: [{name: web, port: 9090}]
