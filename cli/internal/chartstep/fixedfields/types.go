@@ -31,8 +31,8 @@ var (
 type Input struct {
 	// Old is the render of the installed version.
 	Old []byte
-	// OldAgain is a second render of the installed version, or nil. Objects
-	// that differ between Old and OldAgain are not compared.
+	// OldAgain is a second render of the installed version, or nil. A field
+	// that differs between Old and OldAgain is not compared.
 	OldAgain []byte
 	// New is the render of the proposed version.
 	New []byte
