@@ -5,19 +5,25 @@
       "id": "cert-manager.1.19-to-1.20",
       "project": "cert-manager",
       "repo": "github.com/cert-manager/cert-manager",
-      "answer": "",
-      "answerSource": "",
-      "line": "1.30",
-      "nodeImages": {"amd64": "kindest/node:v1.30.13@sha256:397209b3d947d154f6641f2d0ce8d473732bd91c87d9575ade99049aa33cd648", "arm64": ""},
+      "answer": "ready",
+      "answerSource": "the step's decided answer: comes ready, no served custom-resource version removed",
+      "line": "1.34",
+      "nodeImages": {"amd64": "kindest/node:v1.34.11@sha256:44e222ee2132dab25ff87301682f89eb82c7880ea3a1bf543bfe9708fd08d67d", "arm64": ""},
       "release": "cert-manager",
       "namespace": "cert-manager",
       "timeoutSeconds": 600,
-      "values": {"installCRDs": true},
-      "from": {"chartRepository": "https://charts.jetstack.io", "chartName": "cert-manager", "chartVersion": "v1.19.6", "chartSha256": "", "appVersion": "1.19.6"},
-      "to": {"chartRepository": "https://charts.jetstack.io", "chartName": "cert-manager", "chartVersion": "v1.20.5", "chartSha256": "", "appVersion": "1.20.5"},
+      "values": {"crds": {"enabled": true}},
+      "from": {"chartRepository": "https://charts.jetstack.io", "chartName": "cert-manager", "chartVersion": "v1.19.6", "chartSha256": "sha256:da30bd46705092fdc086571f1dfa18bd626872966eb70cd99fc7bf8f1165a850", "appVersion": "v1.19.6"},
+      "to": {"chartRepository": "https://charts.jetstack.io", "chartName": "cert-manager", "chartVersion": "v1.20.5", "chartSha256": "sha256:1cd093ea8b069bd136acfdc8d20002096e880ce0944854e78b4448cfb7aa8a15", "appVersion": "v1.20.5"},
       "seed": [
         {"apiVersion": "cert-manager.io/v1", "kind": "Issuer", "metadata": {"name": "kind-step-issuer"}, "spec": {"selfSigned": {}}},
-        {"apiVersion": "cert-manager.io/v1", "kind": "Certificate", "metadata": {"name": "kind-step-cert"}, "spec": {"secretName": "kind-step-tls", "dnsNames": ["kind-step.example.test"], "issuerRef": {"name": "kind-step-issuer", "kind": "Issuer"}}}
+        {"apiVersion": "cert-manager.io/v1", "kind": "Certificate", "metadata": {"name": "kind-step-cert"}, "spec": {"secretName": "kind-step-tls", "dnsNames": ["kind-step.example.test"], "issuerRef": {"name": "kind-step-issuer", "kind": "Issuer"}}},
+        {"apiVersion": "cert-manager.io/v1", "kind": "Certificate", "metadata": {"name": "kind-step-cert-after"}, "after": true, "spec": {"secretName": "kind-step-tls-after", "dnsNames": ["after.kind-step.example.test"], "issuerRef": {"name": "kind-step-issuer", "kind": "Issuer"}}}
+      ],
+      "conditions": [
+        {"apiVersion": "cert-manager.io/v1", "kind": "Certificate", "name": "kind-step-cert", "type": "Ready", "when": "from", "timeoutSeconds": 300},
+        {"apiVersion": "cert-manager.io/v1", "kind": "CertificateRequest", "name": "kind-step-cert-1", "type": "Ready", "when": "after", "timeoutSeconds": 300},
+        {"apiVersion": "cert-manager.io/v1", "kind": "Certificate", "name": "kind-step-cert-after", "type": "Ready", "when": "after", "timeoutSeconds": 300}
       ]
     },
     {
