@@ -25,6 +25,11 @@ import (
 
 const promConfigSlug = "prometheus"
 
+// promDeclaredImage labels a result that rests on the user tying an image to
+// Prometheus: scan did not recognise the image itself. Its text is the one the
+// container-args reader uses.
+const promDeclaredImage = "rests on your --project-image declaration, not on a recognised image"
+
 const (
 	promWhyParse     = "prometheus.yml is not one plain YAML mapping (aliases, anchors and repeated keys are not read)"
 	promWhyScrape    = "not every scrape job gives the same answer; name yours: prufyx check cncf --project prometheus --scrape-job. Job files are not followed"
