@@ -34,6 +34,9 @@ VERSION = re.compile(r"\d+(\.\d+)+")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 NAMESPACE = re.compile(r"[a-z0-9]([a-z0-9-]{0,51}[a-z0-9])?")  # also a helm release name
 FLOATING = ("latest", "main", "master", "dev", "nightly", "edge")
+# hosts where the first part of the path names the publisher
+SHARED_HOSTS = ("ghcr.io", "quay.io", "docker.io", "registry-1.docker.io", "github.com", "raw.githubusercontent.com")
+SHARED_OWNERS = {"kubernetes"}  # an organisation of many projects: it ties nothing by itself
 
 
 class Left(Exception):
@@ -113,17 +116,23 @@ def end_of(step, side):
         (file.replace(tag, "{tag}").replace(app, "{version}"), kind)
 
 
-def plain_name(text):
-    return re.sub(r"[^a-z0-9]", "", str(text).lower())
+def organisation(repository):
+    """Who publishes at an address: the account of a pages site or of a shared registry, else the domain's own name."""
+    url = urllib.parse.urlsplit(repository)
+    host = (url.hostname or "").lower()
+    if host.endswith((".github.io", ".gitlab.io")):
+        return host.split(".")[0]
+    if host in SHARED_HOSTS:
+        return url.path.strip("/").split("/")[0].lower()
+    return host.split(".")[-2] if "." in host else ""
 
 
 def of_the_project(step, repository, known):
-    """A chart of the right name and version may be other software: its repository must carry the owner's or the
-    repository's name, or be one a hand-written entry of the project installs from."""
-    owner, _, name = step["repo"][len("github.com/"):].partition("/")
-    where = plain_name(repository.partition("://")[2])
-    return (step["project"], repository.rstrip("/")) in known \
-        or any(plain_name(word) and plain_name(word) in where for word in (owner, name))
+    """A chart of the right name and version may be other software: its publisher must be the project's name or the
+    organisation of its repository, exactly, or the address one a hand-written entry of the project installs from."""
+    owner = step["repo"][len("github.com/"):].partition("/")[0].lower()
+    names = {step["project"].lower()} | ({owner} - SHARED_OWNERS)
+    return (step["project"], repository.rstrip("/")) in known or organisation(repository) in names
 
 
 def step_of(by_hop, record):

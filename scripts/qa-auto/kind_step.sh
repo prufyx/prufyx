@@ -74,6 +74,7 @@ done
 
 final="could not run (stopped early)"
 answer=""; cluster=""; tmp=""; kubeconfig=""; log=/dev/null
+pull_refused='toomanyrequests|too many requests|pull rate limit|failed to pull'
 finish() {
   set +e
   trap - EXIT
@@ -84,6 +85,14 @@ finish() {
   # beside the result, never part of it: whatever happens here leaves the verdict as it is
   [ -z "$tmp" ] || [ ! -e "$tmp/render-state" ] || render_record 2>>"$log" || echo "render: not recorded"
   [ -z "$tmp" ] || rm -rf "$tmp"
+  # a registry that refused a fetch or a pull says nothing about the upgrade: the reason names it
+  case "$final" in
+    "could not run (image pull failed"*) ;;
+    "could not run ("*)
+      shopt -s nocasematch
+      [ -f "$log" ] && [[ "$(<"$log")" =~ $pull_refused ]] && final="could not run (image pull failed: ${final#could not run (}"
+      shopt -u nocasematch ;;
+  esac
   case "$answer" in
     "") ;;
     observe) echo "no published answer; this run: ${final%% (*}" ;;
@@ -372,7 +381,7 @@ PY
 # kubectl and helm call names this run's kubeconfig. The last line is the verdict.
 judge_hop() {
   python3 -I - "$tmp" "$kubeconfig" "$log" "$method" "$given_ns" <<'PY'
-import glob, json, subprocess, sys, time
+import glob, json, re, subprocess, sys, time
 
 tmp, kubeconfig, log_path, method, shared = sys.argv[1:6]
 step = json.load(open(tmp + "/step.json"))
@@ -380,7 +389,31 @@ seed = step.get("seed", [])
 budget = step["timeoutSeconds"]
 log = open(log_path, "a")
 
+PULL = re.compile(r"toomanyrequests|too many requests|pull rate limit|failed to pull|ErrImagePull|ImagePullBackOff", re.I)
+
+# what says that an image could not be pulled: the words of an error, or a container that waits for its image
+def pull_failure(why):
+    said = PULL.search(why)
+    if said:
+        return said.group(0)
+    try:
+        r = subprocess.run(["kubectl", "--kubeconfig", kubeconfig, "get", "pods", "-A", "-o", "json"],
+                           capture_output=True, text=True, timeout=60)
+        for pod in json.loads(r.stdout)["items"]:
+            status = pod.get("status", {})
+            for c in status.get("initContainerStatuses", []) + status.get("containerStatuses", []):
+                reason = c.get("state", {}).get("waiting", {}).get("reason")
+                if reason in ("ErrImagePull", "ImagePullBackOff"):
+                    return "%s %s" % (reason, c.get("image", ""))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired):
+        pass
+    return ""
+
 def end(word, why=""):
+    if word in ("could not run", "observed-failed"):  # a failed pull is never something seen of the upgrade
+        pull = pull_failure(str(why))
+        if pull:
+            word, why = "could not run", "image pull failed: %s; %s" % (pull, why)
     print("verdict: " + word + (" (%s)" % " ".join(str(why).split())[:300] if why else ""))
     sys.exit(0)
 

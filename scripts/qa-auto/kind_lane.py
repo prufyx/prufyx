@@ -21,8 +21,10 @@ A test has a key: project, from, to, the digests of the install sources, the Kub
 answer and the version of the step script. A change of any part makes it due.
 Order: a disagreement (run once more, alone), answers never confirmed, new releases and rows, the rest, then the
 steps we do not decide. A step that could not run is tried three more times at growing distance, then only listed.
-When nothing else is due, steps with a result are run again, the longest ago first and not within an hour; a repeat
-that could not run leaves the earlier result standing, and one that ends differently is marked in the table.
+When nothing else is due, steps with a result are run again, two at most at a time, the longest ago first and not
+within six hours, and none for six hours after a run that could not pull an image; a repeat that could not run leaves
+the earlier result standing, and one that ends differently is marked in the table. Of the disagreements of one test the
+first and the latest are kept.
 The history in the database is only ever added to. A step that did not end has no result.
 
 A kind result says what happened on one throwaway kind cluster. It is not proof for production.
@@ -57,7 +59,11 @@ BACKOFF = (600, 3600, 6 * 3600)  # seconds before the first, second and third re
 AGREED = ("agree", "agree-definitions-only")
 FINAL = AGREED + kq.OBSERVED + ("disagree",)  # what a run saw; the other results say no run got that far
 REPEAT = 5  # the rank of a repeat: behind everything else
-REPEAT_AFTER = 3600  # seconds since a step's last run before it is repeated
+REPEAT_AFTER = 6 * 3600  # seconds since a step's last run before it is repeated
+REPEATS_AT_ONCE = 2
+PULL_PAUSE = 6 * 3600  # no repeat starts this long after a run that could not pull: the pulls go to new work
+PULL = re.compile(r"pull fail|toomanyrequests|too many requests|pull rate limit|failed to pull|ErrImagePull|"
+                  r"ImagePullBackOff", re.I)
 CODE = ("kind_lane.py", "kind_queue.py", "kind_found.py")
 RUNNING = {name: (HERE / name).read_bytes() for name in CODE}  # as started: a checkout may change the files
 PIN_SUPPORT = b"kind-lane-pin-1"  # a commit whose program lacks this mark would follow a branch again: never pinned
@@ -69,7 +75,7 @@ FRESH, FRESH_FAILED = 24 * 3600, 3600  # seconds a source digest is believed, an
 KEEP_LOGS = 7 * 24 * 3600
 COLUMNS = ("step", "key", "result", "reason_type", "reason", "project", "from_version", "to_version", "from_digest",
            "to_digest", "kubernetes", "answer", "lane", "inputs", "started", "finished", "ran", "log", "record")
-REASONS = (("no known chart or manifest source", "no-source"), ("time limit", "time-limit"),
+REASONS = (("pull fail", "image-pull"), ("no known chart or manifest source", "no-source"), ("time limit", "time-limit"),
            ("no verdict", "no-verdict"), ("outside the releases", "outside-releases"), ("hash mismatch", "hash-mismatch"),
            ("install failed", "install-failed"), ("crds/", "definitions"), ("definitions", "definitions"),
            ("upgrade", "upgrade-failed"), ("fetch", "fetch-failed"), ("cluster", "cluster"), ("node", "node-image"),
@@ -110,6 +116,8 @@ def due(answer, key, history, now, new):
         ended = [r["result"] for r in mine if r["result"] in FINAL]
         if last["result"] == "rerun":
             alone = True
+            if ended and not str(last["reason"]).startswith("disagree"):  # a repeat that has to run alone
+                return (REPEAT, True) if rested else None
         elif last["result"] == "disagree":
             if len(ended) < 2 or ended[-2] != "disagree":
                 return (0, True)
@@ -137,6 +145,26 @@ def due(answer, key, history, now, new):
     else:
         rank = 2 if new else 3
     return rank, alone
+
+
+def pull_paused(history, now):
+    return any(r["result"] in ("could-not-run", "rerun", "not-attempted", "observed-failed")
+               and PULL.search(str(r["reason"])) and now - seconds(r["finished"]) < PULL_PAUSE
+               for rows in history.values() for r in rows)
+
+
+def disagreed(history):
+    """(the disagreements to keep: the first and the latest of each step and key, the ones between them)."""
+    kept, between = [], []
+    for rows in history.values():
+        same = collections.defaultdict(list)
+        for r in rows:
+            if r["result"] == "disagree":
+                same[r["key"]].append(r)
+        for runs in same.values():
+            kept += runs[:1] + runs[1:][-1:]
+            between += runs[1:-1]
+    return kept, between
 
 
 class State:
@@ -396,6 +424,7 @@ class Lane:
         self.state = State(self.dir / "state.db")
         self.plan, self.queue, self.revision, self.upgrade = None, None, None, None
         self.read_at, self.found_said = 0, ""
+        self.repeating = set()  # the step ids the last look offered as repeats
         self.pool = concurrent.futures.ThreadPoolExecutor(4)
         self.resolving = {}  # address to future
 
@@ -465,7 +494,7 @@ class Lane:
 
     def clean(self, tree):
         """Old logs and old trees go; the database stays."""
-        keep = {row["log"] for rows in self.state.history().values() for row in rows if row["result"] == "disagree"}
+        keep = {row["log"] for row in disagreed(self.state.history())[0]}
         old = time.time() - KEEP_LOGS
         for run_dir in (self.dir / "out").glob("steps/*/*"):
             if (run_dir / "done").exists() and run_dir.stat().st_mtime < old and str(run_dir / "queue.log") not in keep:
@@ -502,7 +531,20 @@ class Lane:
         digests = self.digests(entry) or ("", "")
         return {"key": key_of(step, entry, digests, self.plan.lane), "from_digest": digests[0],
                 "to_digest": digests[1], "kubernetes": (entry or {}).get("line", ""), "answer": step["answer"],
-                "lane": self.plan.lane}
+                "lane": self.plan.lane, "repeat": step["id"] in self.repeating}  # repeat: no column, not kept
+
+    def keep_disagreements(self):
+        """DISAGREE.txt and the run directories hold the first and the latest of each step and key."""
+        kept, between = disagreed(self.state.history())
+        logs, steps = {r["log"] for r in kept}, self.dir / "out" / "steps"
+        for r in between:
+            run_dir = Path(r["log"] or ".").parent
+            if r["log"] not in logs and steps in run_dir.parents and (run_dir / "done").exists():
+                shutil.rmtree(run_dir, ignore_errors=True)
+        part = self.dir / "DISAGREE.txt.part"
+        part.write_text("".join("%s %s %s\n" % (r["finished"], r["step"], r["reason"])
+                                for r in sorted(kept, key=lambda r: r["finished"])))
+        part.replace(self.dir / "DISAGREE.txt")
 
     def on_result(self, stamp, step, record):
         seen = fetched(record["log"])
@@ -511,10 +553,9 @@ class Lane:
             row[side + "_digest"] = seen.get(side, row[side + "_digest"])
         self.state.add(row)
         if record["result"] == "disagree":
-            with open(self.dir / "DISAGREE.txt", "a") as f:
-                f.write("%s %s %s\n" % (record["finished"], record["step"], record["reason"]))
+            self.keep_disagreements()
 
-    def candidates(self, running=()):
+    def candidates(self, running=(), repeats=0):
         """((step, entry) in order, the ids that run alone)."""
         self.harvest()
         history, now, ranked, alone, waiting = self.state.history(), time.time(), [], set(), 0
@@ -536,10 +577,13 @@ class Lane:
                 ranked.append((found[0], order, step, entry))
                 if found[1]:
                     alone.add(step_id)
+        ranked.sort(key=lambda item: item[:2])
         if any(item[0] < REPEAT for item in ranked):
             ranked = [item for item in ranked if item[0] < REPEAT]
-            alone &= {item[2]["id"] for item in ranked}
-        ranked.sort(key=lambda item: item[:2])
+        else:  # repeats only: a few, and none while pulls are refused
+            ranked = [] if pull_paused(history, now) else ranked[:max(0, REPEATS_AT_ONCE - repeats)]
+        self.repeating = {item[2]["id"] for item in ranked if item[0] == REPEAT}
+        alone &= {item[2]["id"] for item in ranked}
         self.state.set_meta("summary", json.dumps({"due": len(ranked), "waitingForDigest": waiting, "at": kq.now(),
                                                    "running": sorted(running), "revision": self.revision}))
         return [(step, entry) for _, _, step, entry in ranked], alone
@@ -550,7 +594,8 @@ class Lane:
         if self.upgrade:  # a new program: what runs ends first, nothing new starts
             queue.pending = []
             return
-        queue.pending, alone = self.candidates({one["step"]["id"] for one in queue.running})
+        queue.pending, alone = self.candidates({one["step"]["id"] for one in queue.running},
+                                               sum(one["stamp"]["repeat"] for one in queue.running))
         queue.alone_now |= alone
 
     def serve(self):
