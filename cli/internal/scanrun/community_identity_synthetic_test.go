@@ -237,9 +237,10 @@ func TestScanListedRowWithoutDataIsAnUnknownProject(t *testing.T) {
 // catalog that serves the database route names it before the database is open.
 //
 // Both layouts. The fixture holds the listed project and an ordinary project
-// with rules, as a real database does: a single-target fixture that holds only
-// the listed project (records, no rule at all) is refused as a knowledge
-// integrity failure.
+// with rules, as a real database does. A single-target fixture that held only
+// the listed project (records, no rule at all) imported but did not open: it
+// failed with a knowledge integrity failure. Which check refuses it is not
+// established.
 func TestScanListedProjectFromADatabaseIsAttention(t *testing.T) {
 	for _, layout := range storeLayouts {
 		t.Run(layout, func(t *testing.T) {
