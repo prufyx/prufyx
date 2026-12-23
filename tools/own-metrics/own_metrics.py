@@ -472,7 +472,7 @@ def write_table(path, fields, rows):
 
 def cmd_report(args):
     """Pages -> METRICS.tsv (every difference) and steps.tsv."""
-    rows, steps = [], []
+    rows, steps, pulls = [], [], puller(args)
     for program in load(args):
         for before, after in zip(program["releases"], program["releases"][1:]):
             base = {"project": program["project"], "program": program["program"],
@@ -491,8 +491,10 @@ def cmd_report(args):
             found = None
             if needles:
                 ref = after["image"] + "@" + after["digest"]
+                pulls.get(after["image"], after["digest"])
                 path = program.get("binary") or own_flags.image_command(own_flags.declared_by(ref))[0]
-                if path and path.startswith("/"):
+                # Another user of the machine may have removed the image since the run.
+                if path and path.startswith("/") and not pulls.get(after["image"], after["digest"]):
                     found = in_binary(ref, path, needles)
             for name in diff["gone"]:
                 lines = note_lines(name, notes)
