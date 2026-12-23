@@ -416,6 +416,46 @@ func TestPromConfigAnswerNamesWorkloads(t *testing.T) {
 	promNoted(t, result, "1 container not recognised: Deployment mon/prometheus (srv)")
 }
 
+// --project-image ties a mirror or a renamed build to Prometheus; nothing else
+// about the container is assumed, and its tag must still agree.
+func TestPromConfigProjectImage(t *testing.T) {
+	const tie = "prometheus=reg.corp/obs/prom-server"
+	manifest := promDefaultManifest("2.55.1")
+	manifest.image = "reg.corp/obs/prom-server:v2.55.1"
+	blocked := promScan(t, manifest.yaml(promOldJob), "2.55.1", "3.14.0", "--project-image", tie)
+	if blocked.Exit != scanreport.ExitBlocked {
+		t.Fatalf("exit=%d gaps=%+v", blocked.Exit, blocked.Report.Gaps)
+	}
+	promNoted(t, blocked, "for the workloads recognised as Prometheus: Deployment mon/prometheus")
+	if passed := promScan(t, manifest.yaml(promNewJob), "2.55.1", "3.14.0", "--project-image", tie); len(passed.Report.Passes) != 1 {
+		t.Fatalf("passes=%v gaps=%+v", promPasses(passed.Report), passed.Report.Gaps)
+	}
+	for _, other := range []string{"prometheus=reg.corp/obs/other", "thanos=reg.corp/obs/prom-server"} {
+		promUndecided(t, promScan(t, manifest.yaml(promOldJob), "2.55.1", "3.14.0", "--project-image", other), "--project-image prometheus=")
+	}
+	manifest.image = "reg.corp/obs/prom-server:v2.54.0"
+	promUndecided(t, promScan(t, manifest.yaml(promOldJob), "2.55.1", "3.14.0", "--project-image", tie), "does not agree")
+
+	// The absence of the option is named as the next step, and an image tied to
+	// another component is no longer counted as unrecognised.
+	manifest = promDefaultManifest("2.55.1")
+	manifest.extra = "apiVersion: v1\nkind: Pod\nmetadata: {name: tools, namespace: mon}\nspec:\n  containers:\n  - {name: a, image: \"reg.corp/a:1\"}\n"
+	result := promScan(t, manifest.yaml(promNewJob), "2.55.1", "3.14.0")
+	promNoted(t, result, "--project-image COMPONENT=REPOSITORY")
+	for _, note := range promScan(t, manifest.yaml(promNewJob), "2.55.1", "3.14.0", "--project-image", "thanos=reg.corp/a").Report.Notes {
+		if strings.Contains(note, "not recognised") {
+			t.Fatalf("note=%q", note)
+		}
+	}
+}
+
+// An image given as repository and tag is seen too.
+func TestPromConfigSplitImageStopsPass(t *testing.T) {
+	manifest := promDefaultManifest("2.55.1")
+	manifest.extra = "apiVersion: example.com/v1\nkind: Stack\nmetadata: {name: p2, namespace: mon}\nspec: {server: {image: {repository: quay.io/prometheus/prometheus, tag: v2.55.1}}}\n"
+	promUndecided(t, promScan(t, manifest.yaml(promNewJob), "2.55.1", "3.14.0"), "no pass")
+}
+
 func TestPromConfigUnreviewedPairReadsNothing(t *testing.T) {
 	result := promScan(t, promDefaultManifest("3.8.0").yaml(promOldJob), "3.8.0", "3.14.0")
 	if result.Exit != scanreport.ExitUnknown || len(result.Report.Findings)+len(result.Report.Passes) != 0 {
