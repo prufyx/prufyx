@@ -210,7 +210,7 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (Report, error) {
 		return none(stderr, "the new render does not use the new tag", "find the value the chart takes this image from, and compare your own renders with prufyx compare")
 	}
 	if bytes.Equal(oldRaw, newRaw) {
-		return none(stderr,"the two renders are the same bytes, so there is nothing to compare", "check that the changed version is the one your values select")
+		return none(stderr, "the two renders are the same bytes, so there is nothing to compare", "check that the changed version is the one your values select")
 	}
 	if os.WriteFile(old, oldRaw, 0o600) != nil || os.WriteFile(next, newRaw, 0o600) != nil {
 		return fail(errWork)
