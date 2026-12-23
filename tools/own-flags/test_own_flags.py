@@ -247,6 +247,11 @@ class SafetyTest(unittest.TestCase):
             self.assertNotIn(banned, f.SANDBOX)
         self.assertIn("--network", f.SANDBOX)
 
+    def test_rate_limit_wordings(self):
+        self.assertTrue(f.rate_limited("error from registry: You have reached your unauthenticated pull rate limit."))
+        self.assertTrue(f.rate_limited("toomanyrequests: slow down"))
+        self.assertFalse(f.rate_limited("sha256:429abc: not found"))
+
     def test_tag_reference_is_refused(self):
         with self.assertRaises(f.Stop):
             f.pull("quay.io/x/y:v1")

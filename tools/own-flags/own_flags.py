@@ -252,6 +252,11 @@ def docker_run(image, entrypoint, args, timeout):
     return code, text
 
 
+def rate_limited(message):
+    """Whether a registry says that too much was asked of it."""
+    return re.search(r"toomanyrequests|429 Too Many|pull rate limit", message, re.I) is not None
+
+
 def pull(ref):
     """Pull by digest; return True if the image was not here before."""
     if "@sha256:" not in ref:
@@ -267,7 +272,7 @@ def pull(ref):
         if done.returncode == 0 or "failed commit on ref" not in done.stderr:
             break
     if done.returncode != 0:
-        if re.search(r"toomanyrequests|429 Too Many", done.stderr):
+        if rate_limited(done.stderr):
             raise Stop("registry rate limit: " + done.stderr.strip())
         raise RuntimeError(done.stderr.strip())
     return True
