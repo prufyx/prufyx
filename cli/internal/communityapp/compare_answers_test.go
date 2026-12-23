@@ -125,7 +125,7 @@ func TestCompareNamesConfigMapsOfOneSide(t *testing.T) {
 // --redact hides the names in field paths too.
 func TestCompareRedactFieldPaths(t *testing.T) {
 	switchCompare(t)
-	configMap := func(value, extra string) string {
+	configMap := func(value string) string {
 		return compareDeployment + `---
 apiVersion: v1
 kind: ConfigMap
@@ -136,25 +136,24 @@ metadata:
     privatelabel: ` + value + `
   annotations:
     private.example/owner: ` + value + `
-` + extra + `data:
+data:
   privatekey: ` + value + "\n"
 	}
-	differing := []string{
-		"--old", renderFile(t, "old.yaml", configMap("a", "")), "--old-again", renderFile(t, "again.yaml", configMap("b", "")),
-		"--new", renderFile(t, "new.yaml", configMap("c", "")), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34",
+	args := []string{
+		"--old", renderFile(t, "old.yaml", configMap("a")), "--old-again", renderFile(t, "again.yaml", configMap("b")),
+		"--new", renderFile(t, "new.yaml", configMap("c")), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34",
 	}
-	immutable := stepArgs(t, configMap("a", "immutable: true\n"), configMap("b", "immutable: true\n"))
-	for name, args := range map[string][]string{"old renders differ": differing, "finding": immutable} {
-		_, plain, _ := compareRun(t, args...)
-		if !strings.Contains(plain, "data.privatekey") {
-			t.Fatalf("%s does not reach a field path:\n%s", name, plain)
+	_, plain, _ := compareRun(t, args...)
+	for _, want := range []string{"data.privatekey", "metadata.labels.privatelabel", "private.example/owner"} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("the field path %s is not reached:\n%s", want, plain)
 		}
-		for _, format := range []string{"human", "markdown", "json"} {
-			_, stdout, _ := compareRun(t, append(args, "--redact", "--format", format)...)
-			for _, hidden := range []string{"privatekey", "privatelabel", "private.example"} {
-				if strings.Contains(stdout, hidden) {
-					t.Errorf("%s, %s prints %q:\n%s", name, format, hidden, stdout)
-				}
+	}
+	for _, format := range []string{"human", "markdown", "json"} {
+		_, stdout, _ := compareRun(t, append(args, "--redact", "--format", format)...)
+		for _, hidden := range []string{"privatekey", "privatelabel", "private.example"} {
+			if strings.Contains(stdout, hidden) {
+				t.Errorf("%s prints %q:\n%s", format, hidden, stdout)
 			}
 		}
 	}

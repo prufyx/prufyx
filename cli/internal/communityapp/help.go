@@ -34,6 +34,7 @@ var helpGroups = []helpGroup{
 	{"Check an upgrade:", []helpEntry{
 		{"scan", "Scan manifests and configs for known upgrade risks"},
 		{"plan", "Plan a multi-hop upgrade: ordered stages with blockers and gaps"},
+		{compareCommand, "Compare the manifests of two versions for what would break"},
 		{"check", "Evaluate one scoped rule route (cncf, project, batch, ...)"},
 		{"assess", "Read-only triage of live clusters; suggests which checks to run"},
 	}},
@@ -105,6 +106,9 @@ func (r runtime) rootHelp() int {
 	for _, g := range helpGroups {
 		fmt.Fprintf(w, "\n%s\n", p.bold(g.title))
 		for _, e := range g.entries {
+			if e.name == compareCommand && !compareEnabled {
+				continue
+			}
 			pad := strings.Repeat(" ", 20-len(e.name))
 			fmt.Fprintf(w, "  %s%s%s\n", p.cmd(e.name), pad, e.summary)
 		}
@@ -143,6 +147,11 @@ func (r runtime) commandHelp(name string) int {
 		body = "Usage: prufyx version [--format human|json]\nPrints the build identity (version, commit, release state) as JSON, or as one line of words with --format human."
 	case "help":
 		return r.rootHelp()
+	case compareCommand:
+		if !compareEnabled {
+			return r.usage("unknown command " + name + "; use prufyx help")
+		}
+		body = compareHelp
 	default:
 		return r.usage("unknown command " + name + "; use prufyx help")
 	}
@@ -180,6 +189,8 @@ func isCommand(name string) bool {
 	switch name {
 	case "scan", "plan", "assess", "prepare", "check", "catalog", "db", "version", "community-preview", "project-file":
 		return true
+	case compareCommand:
+		return compareEnabled
 	}
 	return false
 }

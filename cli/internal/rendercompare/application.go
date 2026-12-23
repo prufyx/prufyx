@@ -4,6 +4,7 @@ package rendercompare
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -20,6 +21,145 @@ import (
 // container arguments and configuration files against each container whose
 // image or options change. The scan decides; this file chooses what to ask it
 // and names what it could not answer.
+
+// containersListed reports whether every container of a workload can be seen:
+// the pod specification is there and each list of containers in it is a list of
+// containers with names of their own.
+func containersListed(d intake.Document) bool {
+	body := d.Value
+	for _, step := range podPath(d) {
+		body, _ = body[step].(map[string]any)
+	}
+	if body == nil {
+		return false
+	}
+	for _, list := range []string{"initContainers", "containers", "ephemeralContainers"} {
+		entries, ok := body[list].([]any)
+		if !ok && body[list] != nil {
+			return false
+		}
+		names := map[string]bool{}
+		for _, entry := range entries {
+			value, _ := entry.(map[string]any)
+			name, _ := value["name"].(string)
+			if name == "" || names[name] {
+				return false
+			}
+			names[name] = true
+		}
+	}
+	return true
+}
+
+// stepped reports that a project has a step, so that a container of it written
+// the same way on both sides is still asked about: a mutable tag may name
+// another program.
+func (c *comparison) stepped(slug string, versions [2]map[string]string) bool {
+	from, to := versions[0][slug], versions[1][slug]
+	if from != "" && to != "" {
+		order, comparable := constraintengine.CompareVersions(from, to)
+		return !comparable || order != 0
+	}
+	return c.in.FromComponents[slug] != "" || c.in.ToComponents[slug] != ""
+}
+
+// releaseTag matches a tag that is a version, with or without a suffix.
+var releaseTag = regexp.MustCompile(`^:v?([0-9]+(?:\.[0-9]+){1,2})(?:$|[-+_.])`)
+
+// tagNamesOther reports that the tag of an image is a version and not version.
+func tagNamesOther(image, version string) bool {
+	name, _, _ := strings.Cut(image, "@")
+	match := releaseTag.FindStringSubmatch(tagOf(name))
+	if match == nil {
+		return false
+	}
+	rest, found := strings.CutPrefix(version, match[1])
+	return !found || rest != "" && !strings.ContainsRune(".-+", rune(rest[0]))
+}
+
+// versionFields collects the members that name an image or a version.
+func versionFields(node any, path string, out map[string]any) {
+	switch value := node.(type) {
+	case map[string]any:
+		for key, item := range value {
+			here, lower := path+"."+key, strings.ToLower(key)
+			if key != "apiVersion" && (strings.Contains(lower, "image") && !strings.Contains(lower, "imagepull") ||
+				strings.HasSuffix(lower, "version") || lower == "tag" || lower == "digest") {
+				out[here] = item
+				continue
+			}
+			versionFields(item, here, out)
+		}
+	case []any:
+		for index, item := range value {
+			versionFields(item, fmt.Sprintf("%s[%d]", path, index), out)
+		}
+	}
+}
+
+// holdsContainers reports a pod template anywhere under node.
+func holdsContainers(node any) bool {
+	switch value := node.(type) {
+	case map[string]any:
+		for key, item := range value {
+			if key == "containers" || key == "initContainers" || holdsContainers(item) {
+				return true
+			}
+		}
+	case []any:
+		return slices.ContainsFunc(value, holdsContainers)
+	}
+	return false
+}
+
+// customWorkloads records the custom resources that change and may run a
+// program: no rule is asked about what an operator makes from them.
+func (c *comparison) customWorkloads(check *Check) {
+	before, unpairedOld := c.old.byIdentity(custom)
+	after, unpairedNew := c.next.byIdentity(custom)
+	// content is a resource without what only describes it.
+	content := func(d intake.Document) map[string]any {
+		out := maps.Clone(d.Value)
+		delete(out, "metadata")
+		delete(out, "status")
+		return out
+	}
+	var reasons []string
+	if unpairedOld || unpairedNew {
+		reasons = append(reasons, "a render writes a custom resource twice or without a name")
+	}
+	for _, key := range keys(after, nil) {
+		next := after[key]
+		old, existed := before[key]
+		var was map[string]any
+		if existed {
+			was = content(old)
+		}
+		is := content(next)
+		if existed && reflect.DeepEqual(was, is) {
+			continue
+		}
+		oldFields, newFields := map[string]any{}, map[string]any{}
+		versionFields(was, "", oldFields)
+		versionFields(is, "", newFields)
+		switch {
+		case !reflect.DeepEqual(oldFields, newFields):
+			reasons = append(reasons, fmt.Sprintf("%s: an image or version field of this custom resource is new or changes, and no rule is asked about it", c.objectOf(next)))
+		case holdsContainers(was) || holdsContainers(is):
+			reasons = append(reasons, fmt.Sprintf("%s: this custom resource holds a pod template and changes, and no rule is asked about it", c.objectOf(next)))
+		}
+	}
+	if len(reasons) == 0 {
+		return
+	}
+	c.appUnread = true
+	if more := len(reasons) - maxNamed; more > 0 {
+		reasons = append(reasons[:maxNamed], fmt.Sprintf("and %d more custom resources", more))
+	}
+	for _, reason := range reasons {
+		check.notDone("%s", reason)
+	}
+}
 
 // podContainer is one container of a built-in workload.
 type podContainer struct {
@@ -121,6 +261,17 @@ func application(c *comparison) (Check, error) {
 	if c.onlyAgain(before, isWorkload) {
 		check.notDone("two renders of the old version write different sets of workloads")
 	}
+	for _, key := range keys(before, after) {
+		old, inOld := before[key]
+		next, inNew := after[key]
+		if inOld && !containersListed(old) || inNew && !containersListed(next) {
+			shown := next
+			if !inNew {
+				shown = old
+			}
+			check.notDone("the containers of %s are not written as a list of containers with names of their own", c.objectOf(shown))
+		}
+	}
 	c.appUnread = !check.Done
 	old, next := podContainers(before), podContainers(after)
 	var again map[containerID]podContainer
@@ -151,7 +302,13 @@ func application(c *comparison) (Check, error) {
 	for _, id := range ids {
 		is := next[id]
 		was, existed := old[id]
-		if existed && imageOf(was.value) == imageOf(is.value) && sameOptions(was.value, is.value) {
+		slug, known := scanrun.ContainerProject(is.value)
+		if !known && existed {
+			slug, known = scanrun.ContainerProject(was.value)
+		}
+		// The text of the image is compared, not what can be read of it.
+		sameImage := existed && reflect.DeepEqual(was.value["image"], is.value["image"])
+		if sameImage && sameOptions(was.value, is.value) && !(known && c.stepped(slug, versions)) {
 			c.appSame++
 			continue
 		}
@@ -162,17 +319,17 @@ func application(c *comparison) (Check, error) {
 			check.notDone("%s: new in the new render, so there is no step to compare", who)
 			continue
 		}
+		if !sameImage && (imageOf(was.value) == notAReference || imageOf(is.value) == notAReference) {
+			check.notDone("%s: the image is written differently on the two sides and at least one of them is not an image reference", who)
+			continue
+		}
 		step := fmt.Sprintf("image %s to %s", c.shownImage(imageOf(was.value)), c.shownImage(imageOf(is.value)))
 		if tagOf(imageOf(was.value)) == tagOf(imageOf(is.value)) {
 			step += ", same tag"
 		}
-		if first, found := again[id]; c.again != nil && (!found || imageOf(first.value) != imageOf(was.value) || !sameOptions(first.value, was.value)) {
+		if first, found := again[id]; c.again != nil && (!found || !reflect.DeepEqual(first.value["image"], was.value["image"]) || !sameOptions(first.value, was.value)) {
 			check.notDone("%s: two renders of the old version write it differently", who)
 			continue
-		}
-		slug, known := scanrun.ContainerProject(is.value)
-		if !known {
-			slug, known = scanrun.ContainerProject(was.value)
 		}
 		if !known {
 			check.notDone("%s: %s: no record", who, step)
@@ -181,6 +338,10 @@ func application(c *comparison) (Check, error) {
 		from, to := versions[0][slug], versions[1][slug]
 		if from == "" || to == "" {
 			check.notDone("%s: %s: the version of %s is not known from the manifests; declare it with --from %s=X.Y.Z and --to %s=X.Y.Z", who, step, slug, slug, slug)
+			continue
+		}
+		if slug != installedReader && tagNamesOther(imageOf(was.value), from) {
+			check.notDone("%s: %s: the tag of the old image names another version than %s %s, which the step is asked from", who, step, slug, clean(from))
 			continue
 		}
 		// No step: there is nothing to ask a rule about. Whether a rule applies
@@ -209,6 +370,7 @@ func application(c *comparison) (Check, error) {
 		}
 		check.notDone("%s: %s: %s", who, step, strings.Join(answer.reasons, "; "))
 	}
+	c.customWorkloads(&check)
 	if c.appUnread {
 		check.Done = false
 	}
@@ -414,11 +576,16 @@ func (c *comparison) configuration() []string {
 	isMap := func(d intake.Document) bool { return d.APIVersion == "v1" && d.Kind == "ConfigMap" }
 	before, _ := c.old.byIdentity(isMap)
 	after, _ := c.next.byIdentity(isMap)
-	var out []string
+	var out, alone []string
 	for _, key := range keys(before, after) {
 		old, inOld := before[key]
 		next, inNew := after[key]
-		if !inOld || !inNew {
+		if !inOld {
+			alone = append(alone, fmt.Sprintf("ConfigMap written by the new render only: %s", c.objectOf(next)))
+			continue
+		}
+		if !inNew {
+			alone = append(alone, fmt.Sprintf("ConfigMap written by the old render only: %s", c.objectOf(old)))
 			continue
 		}
 		var changed []string
@@ -443,7 +610,10 @@ func (c *comparison) configuration() []string {
 	if len(out) > maxNamed {
 		out = append(out[:maxNamed], fmt.Sprintf("configuration that changes in %d more ConfigMaps", len(out)-maxNamed))
 	}
-	return out
+	if len(alone) > maxNamed {
+		alone = append(alone[:maxNamed], fmt.Sprintf("%d more ConfigMaps written by one render only", len(alone)-maxNamed))
+	}
+	return append(out, alone...)
 }
 
 // customImages returns the image references written in a custom resource, keyed

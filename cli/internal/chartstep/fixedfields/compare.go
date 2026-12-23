@@ -115,6 +115,9 @@ func recreated(document intake.Document) bool {
 	if _, found := annotations["argocd.argoproj.io/hook"]; found {
 		return true
 	}
+	if force, _ := annotations["kustomize.toolkit.fluxcd.io/force"].(string); strings.EqualFold(force, "enabled") {
+		return true
+	}
 	options, _ := annotations["argocd.argoproj.io/sync-options"].(string)
 	for _, option := range strings.Split(options, ",") {
 		if option = strings.TrimSpace(option); option == "Force=true" || option == "Replace=true" {

@@ -12,6 +12,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/prufyx/prufyx/cli/internal/chartstep/chartarchive"
 )
 
 const (
@@ -327,6 +329,12 @@ func load(c Chart, userStrings []text) *pkg {
 				continue
 			}
 			parsed[same] = true
+			// The string is decoded here, so the bound on the nesting of the
+			// files has not seen it; the parser recurses with it.
+			if chartarchive.TooDeep([]byte(s.body)) {
+				p.badString = true
+				continue
+			}
 			var read refs
 			nested, err := p.scan("string", s.body, s.depth, &read)
 			if err != nil || s.depth > maxNesting {

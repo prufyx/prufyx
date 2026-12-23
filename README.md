@@ -776,6 +776,14 @@ Run `prufyx catalog checks --project PROJECT` (for example `kubernetes`) to
 list a project's embedded rules and the exact command and input each one reads. The [community checks reference](cli/docs/community-checks.md)
 documents every input contract.
 
+## Comparing two renders with `compare`
+
+`prufyx compare --old old.yaml --new new.yaml --to kubernetes=X.Y.Z` reads the
+manifests of the installed and of the proposed version and names what its checks
+find the step would break. The answer is `BLOCKED` or `UNKNOWN`; a finding
+covers only what its check read. What to declare and what is not checked:
+[render-compare.md](cli/docs/render-compare.md).
+
 ## What `scan` covers today
 
 `prufyx scan` reads your rendered Kubernetes manifests and a target version and
@@ -787,8 +795,10 @@ Cortex and Thanos it also reads the
 names other things a release removed that it finds in the manifests, such as
 volume types or component options; it never decides them (see
 [removed things](cli/docs/scan.md#removed-things-other-than-api-versions)). It
-does not look at a live cluster, stored versions or admission behaviour, and it
-reads component configuration only in the places that guide lists. Node
+does not look at a live cluster, stored versions or admission behaviour. Of
+component configuration it reads only the places that guide lists, those flags
+and the reviewed Prometheus configuration keys in a mounted `prometheus.yml`
+([what is not checked](cli/docs/scan.md#what-is-not-checked)). Node
 version skew is not observed: `scan` applies the kubelet version-skew policy
 only to the kubelet versions you declare with `--kubelet-version-min` (see
 [declared kubelet versions](cli/docs/scan.md#declared-kubelet-versions)), and

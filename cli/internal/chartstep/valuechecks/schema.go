@@ -69,8 +69,13 @@ func (s valuesSchema) resolve(node any) any {
 	return nil
 }
 
-// verdict says whether the schema admits the names of a key path.
-func (s valuesSchema) verdict(path []string) verdict {
+// maxPatterns bounds the different patterns of one schema that are compiled.
+const maxPatterns = 100
+
+// verdict says whether the schema admits the names of a key path. compiled
+// keeps the patterns of the schema between calls; a pattern that does not
+// compile is kept as nil.
+func (s valuesSchema) verdict(path []string, compiled map[string]*regexp.Regexp) verdict {
 	var node any = map[string]any(s)
 	for depth, part := range path {
 		node = s.resolve(node)
@@ -101,6 +106,9 @@ func (s valuesSchema) verdict(path []string) verdict {
 		if !ok {
 			return unclear
 		}
+		if len(patterns) > maxPatterns {
+			return unclear
+		}
 		names := make([]string, 0, len(patterns))
 		for name := range patterns {
 			names = append(names, name)
@@ -108,8 +116,15 @@ func (s valuesSchema) verdict(path []string) verdict {
 		slices.Sort(names)
 		matched := false
 		for _, name := range names {
-			pattern, err := regexp.Compile(name)
-			if err != nil {
+			pattern, seen := compiled[name]
+			if !seen {
+				if len(compiled) >= maxPatterns {
+					return unclear
+				}
+				pattern, _ = regexp.Compile(name)
+				compiled[name] = pattern
+			}
+			if pattern == nil {
 				return unclear
 			}
 			if pattern.MatchString(part) {
