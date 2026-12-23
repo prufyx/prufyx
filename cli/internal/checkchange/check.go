@@ -131,7 +131,14 @@ func none(stderr io.Writer, reason, next string) (Report, error) {
 
 var errWork = errors.New("the work files cannot be written")
 
-func answer(ctx context.Context, o Options, stderr io.Writer) (Report, error) {
+func skipped(report Report, line string) Report {
+	if line != "" {
+		report.Step = append(report.Step, line)
+	}
+	return report
+}
+
+func answer(ctx context.Context, o Options, stderr io.Writer) (result Report, _ error) {
 	fail := func(err error) (Report, error) {
 		var refused *refusal
 		if errors.As(err, &refused) {
@@ -185,11 +192,18 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (Report, error) {
 	})
 	var unplanned *updaterender.Unknown
 	if errors.As(err, &unplanned) {
-		return none(stderr, unplanned.Reason, updaterender.NextStep(unplanned.Reason))
+		report, err := none(stderr, unplanned.Reason, updaterender.NextStep(unplanned.Reason))
+		return skipped(report, unplanned.Skipped), err
 	}
 	if err != nil {
 		return fail(errWork)
 	}
+	// What the plan left out is said also when nothing is compared.
+	defer func() {
+		if !result.Compared && result.Schema != "" {
+			result = skipped(result, plan.Skipped)
+		}
+	}()
 
 	old, next := filepath.Join(work, "old.yaml"), filepath.Join(work, "new.yaml")
 	sidesArgs := []string{"--old", old, "--new", next}
@@ -449,6 +463,12 @@ func render(r Report, format string) ([]byte, error) {
 	out.WriteString(title + "\n")
 	if r.Comparison == nil {
 		out.WriteString("\n" + notComparedText + "\n")
+		for _, note := range r.Step {
+			if markdown {
+				note = "- " + note
+			}
+			out.WriteString("\n" + note + "\n")
+		}
 	} else {
 		inner := rendercompare.FormatHuman
 		if markdown {
