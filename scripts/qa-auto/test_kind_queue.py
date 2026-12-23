@@ -156,7 +156,8 @@ class Base(unittest.TestCase):
         return [sys.executable, str(QUEUE), "--out", str(self.out), "--queue", str(self.dir / "queue.json"),
                 "--base-inputs", "none", "--inputs", str(self.dir / "inputs.json"), "--kind-step",
                 str(self.bin / "step.sh"), "--slot-cmd", "slot-tool --status", "--meminfo", str(self.dir / "meminfo"),
-                "--cpus", "32", "--poll", "0.1", "--grace", "3", "--warmup", "0", "--rows", "none",
+                "--cpus", "32", "--poll", "0.1", "--grace", "3", "--warmup", "0", "--rows", "none", "--public-inputs",
+                "none",
                 "--inotify-file", str(self.dir / "inotify"), "--loadavg", str(self.dir / "loadavg"), *extra]
 
     def environment(self):
@@ -379,6 +380,59 @@ class DefinitionsOnly(Base):
         self.assertIn("run 2, agree 1, agree definitions only 1, disagree 0, could not run 0", out)
 
 
+class NotAttempted(Base):
+    def test_what_was_never_tried_is_counted_apart(self):
+        self.queue([entry("demo.0"), entry("demo.1"), entry("demo.2"), entry("demo.3")])
+        self.give([inputs("demo.0"), inputs("demo.1", app_to="1.1.7")])
+        self.behave("demo.0", "garbage")
+        # a line written before this count existed
+        self.out.mkdir()
+        (self.out / "results.jsonl").write_text(json.dumps({"step": "old.0", "project": "demo", "ran": False,
+            "result": "could-not-run", "reason": "no known chart or manifest source", "inputs": ""}) + "\n")
+        code, out = self.run_queue()
+        self.assertEqual(code, 0, out)
+        got = {k: r["result"] for k, r in self.records().items()}
+        self.assertEqual((got["demo.0"], got["demo.1"], got["demo.2"]),
+                         ("could-not-run", "not-attempted", "not-attempted"))
+        code, out = self.run_queue("--table")
+        self.assertIn("total: run 1, agree 0, agree definitions only 0, disagree 0, could not run 1; "
+                      "no install source, not attempted 3; refused before a run, not attempted 1", out)
+
+
+class PublicInputs(Base):
+    def test_objects_from_the_public_file_reach_the_step(self):
+        self.queue([entry("demo.0")])
+        self.give([])
+        public = self.dir / "public.json"
+        public.write_text(json.dumps({"schema": "prufyx.io/kind-step-steps/v1", "steps": [inputs("demo.0")]}))
+        code, out = self.run_queue("--public-inputs", str(public))
+        self.assertEqual(code, 0, out)
+        seen, = json.loads((self.dir / "seen-demo.0.json").read_text())["steps"]
+        self.assertEqual(seen["seed"][0]["kind"], "Widget")
+
+    def test_the_committed_objects_are_plain_manifests(self):
+        sys.path.insert(0, str(HERE))
+        import kind_queue
+        text = (HERE / "kind_queue_inputs.json").read_text()
+        for private in ("/home/", "/opt/", "/Users/", "orchestration", "password", "BEGIN ", "kubeconfig"):
+            self.assertNotIn(private, text)
+        queue = kind_queue.read_queue(COMMITTED)
+        _, rows = kind_queue.apply_rows(queue, kind_queue.read_rows(HERE / "kind_queue_rows.json"))
+        entries = kind_queue.read_inputs(queue, "none", [str(HERE / "kind_queue_inputs.json")], rows)
+        given = json.loads(text)["steps"]
+        self.assertGreaterEqual(len(given), 20)
+        for one in given:
+            self.assertTrue(one["seed"], one["id"])
+            self.assertTrue(kind_queue.has_source(entries[one["id"]]), one["id"])
+            self.assertTrue(kind_queue.versions(queue.get(one["id"]) or {"from": {"line": ""}, "to": {"line": ""}},
+                                                entries[one["id"]])[1] or one["id"] not in queue, one["id"])
+            for o in one["seed"]:
+                self.assertTrue(o["apiVersion"] and o["kind"] and o["metadata"]["name"], one["id"])
+                self.assertNotIn("namespace", o["metadata"])
+                self.assertFalse({"data", "stringData"} & set(o), one["id"])
+                self.assertNotEqual(o["kind"], "Secret")
+
+
 class Comparison(Base):
     def test_each_line_says_how_it_compares_with_our_answer(self):
         attested = "line attestation pkg:github/demo/demo 1.1"
@@ -540,7 +594,7 @@ class OwnClustersOnly(Base):
         (self.dir / "clusters" / "kind-upgrade-demo-0").touch()
         code, out = self.run_queue()
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.records()["demo.0"]["result"], "could-not-run")
+        self.assertEqual(self.records()["demo.0"]["result"], "not-attempted")
         self.assertEqual(self.clusters(), sorted(self.OTHERS + ["kind-upgrade-demo-0"]))
 
     def held(self):
@@ -624,7 +678,7 @@ class Input(Base):
         self.give([inputs("demo.0", app_to="1.1.7")])
         code, out = self.run_queue()
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.records()["demo.0"]["result"], "could-not-run")
+        self.assertEqual(self.records()["demo.0"]["result"], "not-attempted")
         self.assertEqual(self.started(), [])
 
     def test_unknown_input_is_refused_before_anything_runs(self):
@@ -782,7 +836,7 @@ class RealStepScript(Base):
         code, out = self.run_queue("--kind-step", str(HERE / "kind_step.sh"))
         self.assertEqual(code, 0, out)
         got = self.records()["demo.0"]
-        self.assertEqual(got["result"], "could-not-run")
+        self.assertEqual(got["result"], "not-attempted")
         self.assertIn("namespace", got["reason"])
         self.assertNotIn("kind create", self.calls())
 
