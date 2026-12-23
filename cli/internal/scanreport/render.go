@@ -518,10 +518,11 @@ func RedactValue(value string) string {
 }
 
 // Redact replaces every file path, object name and namespace in the report,
-// and the knowledge database path, with its digest. Gaps, notes and
-// omissions never carry them. Locations and omitted documents are then
-// ordered again by their redacted values, so their order does not reveal how
-// the hidden paths sort. Ties keep their earlier order, which never depended
+// and the knowledge database path, with its digest. Notes and omissions never
+// carry them. A gap that names a file (another scan configuration in the
+// input) is redacted where it is made, not here. Locations and omitted
+// documents are then ordered again by their redacted values, so their order
+// does not reveal how the hidden paths sort. Ties keep their earlier order, which never depended
 // on a redacted value: the sort keys are the file, document, item and reason,
 // and equal digests mean equal paths.
 func Redact(report *Report) {

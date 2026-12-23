@@ -795,10 +795,12 @@ Not detected yet: image tags, custom resource group names, and GitOps objects
 
 See [scan-config.md](scan-config.md). A `ScanConfig` document found among the
 inputs (for example `prufyx.yaml` inside the scanned directory) is listed as
-omitted with reason `CONFIG_DOCUMENT` and never evaluated as a manifest. If it
-is not the file the scan reads (by content), a `DOCUMENTS_NOT_EVALUATED` gap
-names it. A document with other top-level keys, or one that is a List item, is
-not omitted.
+omitted with reason `CONFIG_DOCUMENT` and never evaluated as a manifest. A
+document with other top-level keys, or one that is a List item, is not omitted
+but read like any other. In both cases, if it is not the file the scan reads (by
+content), a `DOCUMENTS_NOT_EVALUATED` gap names it and its settings are not
+applied. So `scan .` with a second `ScanConfig` in the input, or `--config`
+naming one file while another is in the input, exits non-zero (11 by default).
 
 ## Served-API lists
 

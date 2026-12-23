@@ -14,7 +14,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 ### Fixed
 
 - Wrong answer fixed: `scan` could report PASS while part of its input had been dropped. A document with the `ScanConfig` apiVersion and kind was left out even when it held other top-level keys, for example an `items` array with an object of a removed API. The released 0.1.0-beta.2 has this fault. Such a document is now omitted only when all its top-level keys belong to the configuration format and it is not a List item; otherwise it is read like any other, so unread `items` and a paginated List give UNKNOWN.
-- Wrong answer fixed: a second `ScanConfig` among the inputs (for example one with its own target beside the chosen `prufyx.yaml`) was left out without a word, and `scan` could report PASS. Every `ScanConfig` other than the one the scan reads is now named in a gap, so the answer is not PASS. The released 0.1.0-beta.2 has this fault. A file with the same bytes as the chosen one raises no gap.
+- Wrong answer fixed: a second `ScanConfig` among the inputs (for example one with its own target beside the chosen `prufyx.yaml`) was left out without a word, and `scan` could report PASS. Every `ScanConfig` other than the one the scan reads, omitted or not, is now named in a gap, so the answer is not PASS. The released 0.1.0-beta.2 has this fault. A file with the same bytes as the chosen one raises no gap.
+- This changes exit codes: `scan .` with a second `ScanConfig` in the input, or `--config` naming one file while another is in the input, now exits non-zero (11 by default) where it exited 0.
 
 ## [0.1.0-beta.2] - 2026-12-18
 
