@@ -242,7 +242,9 @@ func TestSupportInventory_ReadsEveryPackSchemaLevel(t *testing.T) {
 		{name: "set rule", edit: addSetRule, want: schemas[2]},
 		{name: "line attestations", edit: func(p map[string]any) { p["lineAttestations"] = levelAttestations() }, want: schemas[3], unchanged: true},
 		{name: "path policies", edit: func(p map[string]any) { p["pathPolicies"] = levelPolicies() }, want: schemas[4], unchanged: true},
-		{name: "release notes records", edit: func(p map[string]any) { p["releaseNotes"] = []any{map[string]any{"component": "pkg:github/example-owner/example-repo"}} }, want: schemas[15], unchanged: true},
+		{name: "release notes records", edit: func(p map[string]any) {
+			p["releaseNotes"] = []any{map[string]any{"component": "pkg:github/example-owner/example-repo"}}
+		}, want: schemas[15], unchanged: true},
 		{name: "attestations and policies", edit: func(p map[string]any) {
 			p["lineAttestations"], p["pathPolicies"] = levelAttestations(), levelPolicies()
 		}, want: schemas[4], unchanged: true},

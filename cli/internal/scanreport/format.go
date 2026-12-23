@@ -51,8 +51,8 @@ func renderOnlyBlocked(report Report, format string, options RenderOptions) ([]b
 		}
 	}
 	gaps := len(report.Gaps) - len(kept)
-	other := len(report.Notices) + len(report.Unsupported) + len(report.Leads)
-	report.Gaps, report.Notices, report.Unsupported, report.Leads, report.Passes = kept, nil, nil, nil, nil
+	other := len(report.Notices) + len(report.Unsupported) + len(report.Leads) + len(report.ReleaseNotes)
+	report.Gaps, report.Notices, report.Unsupported, report.Leads, report.Passes, report.ReleaseNotes = kept, nil, nil, nil, nil, nil
 	var body []byte
 	if format == "markdown" {
 		body = Markdown(report, MarkdownOptions{Verbose: options.Verbose})

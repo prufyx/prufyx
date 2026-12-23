@@ -14,6 +14,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/knowledgeage"
 	"github.com/prufyx/prufyx/cli/internal/knowledgeauto"
 	"github.com/prufyx/prufyx/cli/internal/lineattest"
+	"github.com/prufyx/prufyx/cli/internal/relnotes"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 	"github.com/prufyx/prufyx/cli/internal/upgradepath"
 )
@@ -256,6 +257,12 @@ func (k *Store) PathPolicyFor(component string, now time.Time) upgradepath.Statu
 // document is a named gap, as with the embedded knowledge.
 func (k *Store) ServedAPIs(component, line string, now time.Time) ServedStatus {
 	return servedStatus(k.snapshot, component, line, now)
+}
+
+// ReleaseNotesFor returns the database's release notes address record for the
+// component: only the opened target of the component's project may hold one.
+func (k *Store) ReleaseNotesFor(component string) (relnotes.Record, bool) {
+	return k.snapshot.ReleaseNotesFor(component)
 }
 
 // KnowledgeAge is the end dates of the active rules of the opened targets.

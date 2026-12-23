@@ -82,6 +82,11 @@ type Report struct {
 	// typed reason and the next bounded action. It never carries a pass and
 	// is never part of the verdict, the headline or the exit code.
 	CustomResources []CustomResource `json:"customResources,omitempty"`
+	// ReleaseNotes names the upstream release pages inside the step of a
+	// project Prufyx holds no definitions and no change list for. It is
+	// absent when there is none, and never part of the verdict, the headline,
+	// the exit code or any count. SARIF and CSV do not carry it.
+	ReleaseNotes []ReleaseNotes `json:"releaseNotes,omitempty"`
 	// Omissions are standing statements of what a scan never checks.
 	Omissions []string `json:"omissions"`
 	// Notes are informational lines about the input (permission notice).
@@ -644,6 +649,7 @@ func Exit(report Report) int {
 func sortReport(report *Report) {
 	sort.SliceStable(report.Inventory, func(i, j int) bool { return report.Inventory[i].Name < report.Inventory[j].Name })
 	sort.SliceStable(report.Paths, func(i, j int) bool { return report.Paths[i].Component < report.Paths[j].Component })
+	sort.SliceStable(report.ReleaseNotes, func(i, j int) bool { return report.ReleaseNotes[i].Component < report.ReleaseNotes[j].Component })
 	for p := range report.Paths {
 		hops := report.Paths[p].Hops
 		sort.SliceStable(hops, func(i, j int) bool { return hops[i].Index < hops[j].Index })

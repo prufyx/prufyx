@@ -813,6 +813,13 @@ func skewComputed(line, target, declaredMin, declaredMax string) string {
 // so no hop can be blocked or pass and the path adds no verdict: the
 // component's own gap already holds.
 func notCoveredPath(slug, component, from, to string) (scanreport.Path, bool) {
+	return notCoveredPathFor(scanreport.GapComponentNotCovered, slug, component, from, to)
+}
+
+// notCoveredPathFor is notCoveredPath with the gap that names the reason and
+// the next action of every hop: the project's own gap, so a path never says
+// something its gap does not.
+func notCoveredPathFor(key scanreport.GapKey, slug, component, from, to string) (scanreport.Path, bool) {
 	if from == "" || to == "" {
 		return scanreport.Path{}, false
 	}
@@ -829,7 +836,7 @@ func notCoveredPath(slug, component, from, to string) (scanreport.Path, bool) {
 	path := scanreport.Path{Component: slug, From: from, To: to, Hops: []scanreport.Hop{}}
 	var hops []scanreport.JumpHop
 	actions := map[int]string{}
-	gap := scanreport.NewGap(slug, nil, scanreport.GapComponentNotCovered, slug)
+	gap := scanreport.NewGap(slug, nil, key, slug)
 	for _, planned := range plan.Hops {
 		hop := scanreport.Hop{
 			Index:   planned.Index,

@@ -131,6 +131,15 @@ func Markdown(report Report, options MarkdownOptions) []byte {
 		}
 	}
 
+	for _, notes := range report.ReleaseNotes {
+		line("")
+		line("## Release notes %s", mdText(notes.Component))
+		line("")
+		for _, text := range NotesLines(notes) {
+			line("- %s", mdText(strings.TrimSpace(text)))
+		}
+	}
+
 	if len(report.Gaps) > 0 {
 		line("")
 		line("## "+labelNotChecked, len(report.Gaps))
