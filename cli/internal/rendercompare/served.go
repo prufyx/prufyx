@@ -26,8 +26,8 @@ func scanRequest(in Input) scanrun.Request {
 		ResourceScopeComplete: &declared, TargetApplyRequired: &declared,
 		Redact: in.Redact,
 	}
-	if in.CurrentKubernetes != "" {
-		request.From = map[string]string{kubernetes: in.CurrentKubernetes + ".0"}
+	if in.From != "" {
+		request.From = map[string]string{kubernetes: in.From}
 	}
 	if in.Distribution != "" {
 		request.Distribution = &in.Distribution
@@ -47,8 +47,12 @@ func apiVersions(c *comparison) (Check, error) {
 		return Check{}, err
 	}
 	c.scan = result
-	renderedForTarget := c.renderedFor() == c.in.Target
-	if !renderedForTarget {
+	renderedForTarget := c.renderedForTarget()
+	switch {
+	case renderedForTarget:
+	case c.in.RenderedFor == "":
+		check.notDone("it is not declared which Kubernetes version the sides were rendered for (--rendered-for X.Y, or --plain-files)")
+	default:
 		check.notDone("the renders were made for Kubernetes %s, not for the target %s", c.renderedFor(), c.in.Target)
 	}
 
@@ -92,8 +96,8 @@ func apiVersions(c *comparison) (Check, error) {
 			continue
 		}
 		action := "write the object at a served API version before the upgrade"
-		if c.in.CurrentKubernetes == "" || c.in.Distribution == "" {
-			action += "; with --current-kubernetes and --distribution official_upstream a reviewed rule can decide it"
+		if c.in.From == "" || c.in.Distribution == "" {
+			action += "; with --from kubernetes=X.Y.Z and --distribution official_upstream a reviewed rule can decide it"
 		}
 		check.Findings = append(check.Findings, Finding{
 			Object: c.objectOf(d), Field: "apiVersion", New: placeOf(d), Action: action,

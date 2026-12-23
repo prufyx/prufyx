@@ -166,6 +166,16 @@ func custom(d intake.Document) bool {
 
 var sourceComment = regexp.MustCompile(`^# Source: (\S+)\s*$`)
 
+// carriesSource reports a "# Source:" comment anywhere in the render.
+func (r render) carriesSource() bool {
+	for _, line := range strings.Split(string(r.raw), "\n") {
+		if sourceComment.MatchString(line) {
+			return true
+		}
+	}
+	return false
+}
+
 // sourceFile is the file a document says it was written from: the last
 // "# Source:" comment of the render before the document's apiVersion line, as
 // Helm writes it; "" when there is none.

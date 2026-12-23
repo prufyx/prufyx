@@ -93,7 +93,14 @@ func Render(r Report, format string) ([]byte, error) {
 			}
 			line("- %s%s, %s", mark, f.Object, f.Field)
 			line("  %s", f.Message)
-			line("  old render: %s; new render: %s", place(f.Old), place(f.New))
+			if len(f.Places) > 0 {
+				line("  %s", strings.Join(f.Places, "; "))
+			} else {
+				line("  old render: %s; new render: %s", place(f.Old), place(f.New))
+			}
+			if f.Template != "" {
+				line("  template: %s", f.Template)
+			}
 			if f.Source != "" {
 				line("  source: %s", f.Source)
 			}
@@ -105,12 +112,10 @@ func Render(r Report, format string) ([]byte, error) {
 	heading("Checks")
 	var open []string
 	for _, check := range r.Checks {
-		state := "done"
-		if !check.Done {
-			state = "not done"
+		if check.State == StateNotDone {
 			open = append(open, check.Name)
 		}
-		line("- %s: %s", check.Name, state)
+		line("- %s: %s", check.Name, check.State)
 		for _, reason := range check.Reasons {
 			line("  - %s", reason)
 		}
