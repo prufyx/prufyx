@@ -92,7 +92,29 @@ func (l *botLab) ctxKeys(opts Options) ApprovalKeys {
 }
 
 func (l *botLab) rec(pack, id string, at time.Time, identity string) ApprovalRecord {
-	return ApprovalRecord{BaseDigest: ApprovalBaseAbsent, CandidateDigest: l.candidateDigest, CandidateID: "cand-1", DecidedAt: rfc(at), Decision: "approve", Identity: identity, Pack: pack, RuleID: id}
+	return ApprovalRecord{BaseDigest: ApprovalBaseAbsent, CandidateDigest: l.candidateDigest, CandidateID: "pr-42-" + testParentSHA, DecidedAt: rfc(at), Decision: "approve", Identity: identity, Pack: pack, RuleID: id}
+}
+
+// headBound tells the run what git would say of an approval commit of pull
+// request 42: one parent, and the approval and ledger files that differ.
+func (l *botLab) headBound(opts *Options) {
+	l.t.Helper()
+	changed, err := ChangedPaths(l.base, l.head)
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	c := &HeadCommit{SHA: testHeadSHA, Parents: []string{testParentSHA}}
+	for _, p := range changed {
+		if !strings.HasPrefix(p, l.layout.ApprovalDir+"/") {
+			continue
+		}
+		status := "A"
+		if _, err := os.Lstat(filepath.Join(l.base.Root, filepath.FromSlash(p))); err == nil {
+			status = "M"
+		}
+		c.Changes = append(c.Changes, HeadCommitChange{Status: status, Mode: "100644", Path: p})
+	}
+	opts.CandidateID, opts.HeadSHA, opts.HeadCommit = "pr-42", testHeadSHA, c
 }
 
 // approve writes a signed approval at the path its record names.
@@ -171,6 +193,7 @@ func (l *botLab) seed(tr Tree, n int, kind string, at time.Time) {
 func (l *botLab) check(mut func(*Options)) Check {
 	l.t.Helper()
 	opts := Options{Layout: l.layout, Base: l.base, Head: l.head, Now: gateNow, BotBaseIsTip: true}
+	l.headBound(&opts)
 	if mut != nil {
 		mut(&opts)
 	}
@@ -225,9 +248,16 @@ func (f botRuleRun) record(identity string) ApprovalRecord {
 	return r
 }
 
+// options is the run of the approval commit as the workflow gives it.
+func (f botRuleRun) options() Options {
+	opts := Options{Base: f.base, Head: f.head, BotBaseIsTip: true}
+	f.headBound(&opts)
+	return opts
+}
+
 func (f botRuleRun) run(t *testing.T, mut func(*Options)) *Report {
 	t.Helper()
-	opts := Options{Base: f.base, Head: f.head, BotBaseIsTip: true}
+	opts := f.options()
 	if mut != nil {
 		mut(&opts)
 	}
@@ -369,14 +399,17 @@ func TestBotGatePathsAllowList(t *testing.T) {
 		if mut != nil {
 			mut(f, l)
 		}
-		return runGate(t, Options{Base: l.base, Head: l.head, CandidateID: "pr-42", BotBaseIsTip: true})
+		return runGate(t, Options{Base: l.base, Head: l.head, CandidateID: "pr-42", BotBaseIsTip: true, EventName: "pull_request_target"})
 	}
+	// A core file needs every binding check (bot_core_test.go); this run has
+	// none of what they read.
+	const coreRefusal = "could not read the head commit"
 	t.Run("allow-listed data file only is admitted", func(t *testing.T) {
 		requirePass(t, gateRun(t, dataFile, nil))
 	})
 	t.Run("one core file touched", func(t *testing.T) {
 		for _, file := range []string{".github/workflows/ci.yml", "scripts/merge-policy-queue.sh", "cli/internal/maintainer/knowledgegate/gate.go", "cli/go.mod", ".github/CODEOWNERS", "cli/internal/cncfcheck/subprojects.go", "cli/internal/maintainer/coveragereport/render.go", "cli/internal/maintainer/knowledgepacket/classify.go"} {
-			requireFail(t, gateRun(t, file, nil), "a bot-tier approval may cover allow-listed data files only, not "+file)
+			requireFail(t, gateRun(t, file, nil), coreRefusal)
 		}
 	})
 	t.Run("all allow-listed at signing, a core file added after", func(t *testing.T) {
@@ -385,7 +418,7 @@ func TestBotGatePathsAllowList(t *testing.T) {
 			other.file = ".github/workflows/ci.yml"
 			other.write(t, l.head, "name: added after signing\n")
 		})
-		requireFail(t, r, "a bot-tier approval may cover allow-listed data files only, not .github/workflows/ci.yml")
+		requireFail(t, r, coreRefusal)
 	})
 	t.Run("gatePaths key signing another kind", func(t *testing.T) {
 		f := newBotRuleRun(t)
