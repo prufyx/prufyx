@@ -378,7 +378,7 @@ func (c *completer) attested(slug string, r registration, pl ProjectLines, from,
 		return false
 	}
 	for _, a := range c.atts {
-		if a.Component != r.component || a.FactFamily != r.family || !sameLine(a.Line, to) || a.Completeness != lineattest.Completeness {
+		if a.Component != r.component || a.FactFamily != r.family || !sameLine(a.Line, to) || a.Completeness != lineattest.Completeness || !answersUserInput(a) {
 			continue
 		}
 		if !a.HopFrom(from) {

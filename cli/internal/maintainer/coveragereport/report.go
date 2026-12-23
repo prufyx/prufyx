@@ -1031,6 +1031,14 @@ func exactPairRule(project, fromLine, toLine string, rules []*ruleRec) bool {
 	return false
 }
 
+// answersUserInput reports whether the program can answer from this
+// attestation with what a user has: manifests and the release's published
+// install file. An attestation with install profiles answers only when the
+// input holds the exact upstream CRD source files of one profile, byte for
+// byte, so it decides no upgrade in any count. The condition is the one under
+// which the scan asks for a profile match.
+func answersUserInput(a lineattest.LineAttestation) bool { return a.InstallProfiles == nil }
+
 // attestedFamilies returns the families with a current attestation for the
 // target line whose hop is exactly fromLine->toLine and whose listed rules are all
 // valid and line-wide for that line. For a release-scoped family the releases
@@ -1041,7 +1049,7 @@ func exactPairRule(project, fromLine, toLine string, rules []*ruleRec) bool {
 func attestedFamilies(fromLine, toLine string, atts []lineattest.LineAttestation, byID map[string]*ruleRec, releases map[string][]string) (families []string, listed bool) {
 	set := map[string]bool{}
 	for _, a := range atts {
-		if a.Line != toLine || a.Completeness != lineattest.Completeness {
+		if a.Line != toLine || a.Completeness != lineattest.Completeness || !answersUserInput(a) {
 			continue
 		}
 		if !a.HopFrom(fromLine) {

@@ -20,6 +20,16 @@ status, the strongest that applies:
 | S (spot) | Only a rule for an exact pair of versions, with `from` in `L(i)` and `to` in `L(i+1)`. It decides those versions only. |
 | G (gap) | None of the above. |
 
+A pair counts only when `scan` or `check` answers it with what a user has:
+manifests, the release's published install file and the ordinary declarations.
+A line attestation with install profiles answers only when the input holds the
+exact upstream CRD source files of one profile, byte for byte; the published
+install file does not match them. Such an attestation decides no pair here, in
+the pair statuses or in the complete predicate, until the program answers from
+the published install file. It stays in the pack and the program's answers do
+not change. A test asks the program about every A and B pair with user inputs
+only and fails when one gets no PASS or BLOCKED.
+
 A rule or attestation is valid when its state is active and the evaluation time
 lies in `[reviewedAt, validUntil)`. Verdict-neutral rules (notices and leads)
 never count. The matching uses the engine's own helpers (`CoversLine`,
