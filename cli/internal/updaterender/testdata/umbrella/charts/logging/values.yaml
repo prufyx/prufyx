@@ -1,0 +1,7 @@
+global:
+  clusterDomain: cluster.local
+loki:
+  enabled: true
+  replicas: 3
+other:
+  untouched: true
