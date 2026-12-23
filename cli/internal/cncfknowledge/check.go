@@ -286,7 +286,7 @@ func selectedBundle(project string, selected knowledge.VerifiedRevision) (cncfch
 		return bundle, admission, &ProjectTargetBinding{Project: project, Status: "absent_from_index"}, nil
 	}
 	bundle, err := cncfcheck.AdmitExternalProjectTarget(index, project, target.Bytes())
-	if errors.Is(err, cncfcheck.ErrUnreadableTarget) && index.Compat() {
+	if errors.Is(err, cncfcheck.ErrUnreadableTarget) && (index.Compat() || index.UnknownCommunityProject(project)) {
 		bundle, err = index.UnreadableExternalBundle(project, target.Bytes())
 		if err != nil {
 			return cncfcheck.ExternalBundle{}, cncfcheck.ExternalAdmission{}, nil, ErrIntegrity

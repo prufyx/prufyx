@@ -770,6 +770,39 @@ computed from the repository, and a knowledge package delivers the records only
 to clients from the floor release on. A release that holds the family also has
 the records of its own commit built in.
 
+**Community project targets.** A client older than `cncfcheck.CommunityTargetFloor`
+refuses the whole package, as an integrity failure, when `targets.json` holds a
+community project target outside its own compiled table. From the floor on, a
+client accepts such a target by the shape of its path (in `targets.json` and in
+the index, also at an equal engine capability), keeps the signed bytes, never
+evaluates or answers for that project, and reports how many projects it does not
+know. Length, hash, signatures, path shape, limits and duplicates are checked for
+every target, and a CNCF slug under the community prefix, or the reverse, is still
+refused. Until the oldest supported client is at the floor, the publisher leaves
+out the target and the index entry of every community project that client does not
+know (`--oldest-client`, shared with `export-knowledge`) and writes the number and
+the slugs to the publish receipt (`communityProjectsExcluded`,
+`communityProjectsLeftOut`); the data stays in the repository knowledge. What a
+release knows comes from a reviewed list in the source (`communityKnownByClient`),
+not from a guess: each row is checked against the custom-resource table of the
+release tag, and the row of the pinned client against its pinned source tree
+(`TestOldestClientRefusesListedFamilyTooNewCommunityRow`). An oldest client that
+is not a version, or a release below the floor without a row, is refused before
+anything is signed, so the pin cannot move without its row. A targets
+directory that was not written by the publisher is held to the same rule: every
+command that reads `--targets-dir` (`prepare-targets`, `prepare-snapshot`,
+`prepare-timestamp`, `finalize-package`, `finalize-rotated-package`) takes
+`--oldest-client` and refuses a directory that lists a community project the
+oldest supported client does not know. The flag is only read when the directory
+lists a community project; given, it is also held against the projects listed
+under the CNCF path. A project that moved from the community table to the
+landscape must not stay there: a client below the floor refuses a CNCF path
+entry for a slug it knows as a community project, so the publisher leaves such
+a project out and counts it like a community project the client does not know,
+and a directory that lists one is refused. A pull request shows
+which projects the package would leave out for the pin
+(`TestCommunityProjectsLeftOutForThePin`, a report that never fails on a count).
+
 Until the first beta tag exists, `ref` is a commit of `main`. After the
 `v0.1.0-beta.0` cut, a PR sets `ref` to that tag.
 
