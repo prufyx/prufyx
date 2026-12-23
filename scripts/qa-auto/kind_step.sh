@@ -68,6 +68,8 @@ finish() {
     echo "cluster $cluster was not deleted: delete it by hand"
     case "$final" in agree*) final="could not run (cluster $cluster was not deleted)" ;; esac
   fi
+  # beside the result, never part of it: whatever happens here leaves the verdict as it is
+  [ -z "$tmp" ] || [ ! -e "$tmp/render-state" ] || render_record 2>>"$log" || echo "render: not recorded"
   [ -z "$tmp" ] || rm -rf "$tmp"
   [ -z "$answer" ] || echo "our answer: $answer; this run: ${final%% (*}"
   echo "verdict: $final"
@@ -488,6 +490,12 @@ try:
     if shared:
         owned.update(shipped_by("from"))
     stable("at from")
+    if shared and method == "chart":  # for render.json: every definition standing after the install
+        r = kubectl("get", "crd", "-o", "json")
+        if not r.returncode:
+            with open(tmp + "/server-crds.json", "w") as f:
+                json.dump({o["metadata"]["name"]: [v["name"] for v in o["spec"]["versions"] if v.get("served")]
+                           for o in json.loads(r.stdout)["items"]}, f)
     before = served()
     if not before:
         end("could not run", "the run saw no custom-resource definitions")
@@ -524,6 +532,81 @@ try:
     end("agree")
 except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
     end("could not run", "the manifest run failed: %s" % type(e).__name__)
+PY
+}
+
+# render_twice: before the install, the old chart is rendered twice with the step's values, away from any cluster (an
+# empty kubeconfig of the run); the second call reads the definitions out of the first render, also without a cluster.
+# A failure is only noted.
+render_twice() {
+  local empty="$tmp/render.kubeconfig" version release ns n
+  : >"$empty"
+  version=${image#kindest/node:v}; version=${version%%@*}
+  { read -r release; read -r ns; } < <(python3 -I -c 'import json,sys
+s=json.load(open(sys.argv[1]));print(s["release"]);print(sys.argv[2] or s["namespace"])
+json.dump(s.get("values",{}),open(sys.argv[3],"w"))' "$tmp/step.json" "$given_ns" "$tmp/render-values.json")
+  for n in 1 2; do
+    timeout -k 10 120 helm template "$release" "$tmp"/chart-from/*.tgz --namespace "$ns" --values "$tmp/render-values.json" \
+      --include-crds --kube-version "$version" --kubeconfig "$empty" >"$tmp/render-$n" 2>>"$log" || { echo "helm template failed" >"$tmp/render-state"; return 0; }
+  done
+  timeout -k 10 120 kubectl label --local -f "$tmp/render-1" -o json prufyx.io/render=1 --kubeconfig "$empty" >"$tmp/render-objects" 2>>"$log" ||
+    { echo "the render cannot be read" >"$tmp/render-state"; return 0; }
+  : >"$tmp/render-state"
+}
+
+# render_record: OUT/render.json, {schema, chart "from", renders [sha256, sha256], equal, error, onlyInRender,
+# onlyInServer}: the served definition versions ("name version") of the render against those in the API server after the
+# install. A list that could not be observed is null (in a shared cluster onlyInServer always is).
+render_record() {
+  python3 -I - "$tmp" "$out" "$claim" "${given:+shared}" <<'PY'
+import hashlib, json, os, sys
+
+tmp, out, claim, shared = sys.argv[1:5]
+record = {"schema": "prufyx.io/kind-step-render/v1", "chart": "from", "renders": None, "equal": None,
+          "error": open(tmp + "/render-state").read().strip() or None, "onlyInRender": None, "onlyInServer": None}
+if all(os.path.exists(tmp + "/render-%d" % n) for n in (1, 2)) and record["error"] != "helm template failed":
+    record["renders"] = ["sha256:" + hashlib.sha256(open(tmp + "/render-%d" % n, "rb").read()).hexdigest() for n in (1, 2)]
+    record["equal"] = record["renders"][0] == record["renders"][1]
+
+def pairs(definitions):
+    return {"%s %s" % (name, v) for name, versions in definitions.items() for v in versions or ["(no version served)"]}
+
+rendered = server = None
+if not record["error"]:
+    try:
+        text, decoder, at, found = open(tmp + "/render-objects").read().strip(), json.JSONDecoder(), 0, []
+        while at < len(text):
+            o, at = decoder.raw_decode(text, at)
+            found += o["items"] if o.get("kind") == "List" else [o]
+            while at < len(text) and text[at].isspace():
+                at += 1
+        rendered = {o["metadata"]["name"]: [v["name"] for v in o["spec"]["versions"] if v.get("served")]
+                    for o in found if o.get("kind") == "CustomResourceDefinition"}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        record["error"] = "the render cannot be read"
+try:
+    if shared:
+        with open(tmp + "/server-crds.json") as f:
+            server = json.load(f)
+    else:
+        with open(out + "/runs/hop.json") as f:
+            hop, = [h for h in json.load(f)["hops"] if h["id"] == claim]
+        if hop.get("stages", {}).get("install", "installed") != "installed":
+            raise ValueError("not installed")
+        server = {c["name"]: c["versions"] for c in hop["crds"]["from"]}
+except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    server = None
+if rendered is not None and server is not None:
+    record["onlyInRender"] = sorted(pairs(rendered) - pairs(server))
+    record["onlyInServer"] = None if shared else sorted(pairs(server) - pairs(rendered))
+elif not record["error"]:
+    record["error"] = "the definitions after the install were not observed"
+with open(out + "/render.json", "w") as f:
+    json.dump(record, f, indent=1)
+count = lambda key: "?" if record[key] is None else len(record[key])
+print("render: %s, %s definition versions only in the render, %s only in the server (%s/render.json)%s" % (
+    {True: "same twice", False: "differs between two runs", None: "not rendered"}[record["equal"]],
+    count("onlyInRender"), count("onlyInServer"), out, ": " + record["error"] if record["error"] else ""))
 PY
 }
 
@@ -613,6 +696,7 @@ for side in from to; do
 done
 pinned=$("${method}_pin" 2>>"$log") || stop "${pinned:-what was fetched cannot be read}"
 printf '%s\n' "$pinned" | tee -a "$log"
+[ "$method" != chart ] || render_twice || echo "the render failed" >"$tmp/render-state"
 
 if [ -n "$given" ]; then
   # someone else's cluster: a private copy of the kubeconfig, and only a kind cluster of ours on this machine
