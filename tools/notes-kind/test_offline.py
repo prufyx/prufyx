@@ -75,9 +75,25 @@ class Offline(unittest.TestCase):
 
     def test_normalisation(self):
         self.assertEqual(common.nname('`--Foo-Bar`'), 'foo-bar')
-        self.assertEqual(common.split_link('https://raw.githubusercontent.com/a/b/v1/C.md#L9 (line 9)'),
-                         ('https://raw.githubusercontent.com/a/b/v1/C.md', 9))
-        self.assertIsNone(common.split_link('https://github.com/a/b/blob/v1/C.md')[0])
+        raw = 'https://raw.githubusercontent.com/a/b/v1/C.md'
+        self.assertEqual(common.resolve_link('https://raw.githubusercontent.com/a/b/v1/C.md#L9 (line 9)'),
+                         (raw, 'raw', 9))
+        self.assertEqual(common.resolve_link('https://github.com/a/b/blob/v1/C.md'), (raw, 'raw', None))
+        rel = 'https://api.github.com/repos/a/b/releases/tags/v1.0'
+        self.assertEqual(common.resolve_link('https://github.com/a/b/releases/tag/v1.0#Changelog'), (rel, 'release', None))
+        self.assertEqual(common.resolve_link(rel), (rel, 'release', None))
+        self.assertIsNone(common.resolve_link('https://example.org/x.md')[0])
+        self.assertIsNone(common.resolve_link('some sentence')[0])
+
+    def test_lines(self):
+        self.assertEqual(common.table_line('/x/y/C.md:22 (line 22; original line 20)', None, 'raw', 'u/C.md'), 20)
+        self.assertEqual(common.table_line('/x/other.md:22', None, 'raw', 'u/C.md'), None)
+        self.assertEqual(common.table_line('/x/C.md:22', None, 'raw', 'u/C.md'), 22)
+        self.assertEqual(common.table_line('line 82 of saved file', None, 'raw', 'u/C.md'), 82)
+        self.assertEqual(common.table_line('x.json line 2 of saved file', None, 'release', 'u'), None)
+        lines = ['a', '', 'Remove the old flag, which', 'was deprecated long ago.', 'z']
+        self.assertEqual(common.locate(lines, 'Remove the old flag, which was deprecated', None), 3)
+        self.assertIsNone(common.locate(lines, 'text that is nowhere to be seen', None))
 
     def test_pipeline(self):
         with tempfile.TemporaryDirectory() as d:

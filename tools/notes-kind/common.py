@@ -19,34 +19,89 @@ def nname(s):
     return re.sub(r'^-+', '', s)
 
 
-def split_link(link):
-    """Return (url, anchor_line) from a link cell; url is None unless a plain raw address."""
+_BLOB = re.compile(r'^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/blob/([A-Za-z0-9_.+-]+)/([A-Za-z0-9_./+-]+)$')
+_REL = re.compile(r'^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/releases/tag/([A-Za-z0-9_.+-]+)$')
+_API = re.compile(r'^https://api\.github\.com/repos/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/releases/tags/([A-Za-z0-9_.+-]+)$')
+
+
+def resolve_link(link):
+    """Map a link cell to (url, kind, anchor_line). kind is 'raw' (a text file; a github blob address is
+    converted to the raw address of the same file at the same ref) or 'release' (the body of a release,
+    fetched through the release address). url is None for anything else (fail closed)."""
     parts = link.strip().split()
     if not parts:
-        return None, None
+        return None, None, None
     u = parts[0]
     anchor = None
     if '#' in u:
         u, frag = u.split('#', 1)
-        m = re.match(r'^L(\d+)$', frag)
+        m = re.match(r'^L(\d+)', frag)
         if m:
             anchor = int(m.group(1))
-    if not RAW_RE.match(u):
-        return None, anchor
-    return u, anchor
-
-
-def parse_line(saved, anchor):
-    """Line number of a row in the original text: an explicit original line, else the link anchor, else the saved line."""
-    m = re.search(r'original line (\d+)', saved)
+    if RAW_RE.match(u):
+        return u, 'raw', anchor
+    m = _BLOB.match(u)
     if m:
-        return int(m.group(1))
+        return 'https://raw.githubusercontent.com/%s/%s/%s/%s' % m.groups(), 'raw', anchor
+    m = _REL.match(u) or _API.match(u)
+    if m:
+        return 'https://api.github.com/repos/%s/%s/releases/tags/%s' % m.groups(), 'release', None
+    return None, None, anchor
+
+
+def parse_saved(saved):
+    """Parse the saved-file cell: (basename or None, line or None, original_line or None)."""
+    m = re.search(r'original line (\d+)', saved)
+    orig = int(m.group(1)) if m else None
+    m = re.search(r'(\S+?):(\d+)', saved)
+    if m:
+        return os.path.basename(m.group(1)), int(m.group(2)), orig
+    m = re.search(r'(\S+\.[A-Za-z0-9]+)\s+lines? (\d+)', saved)
+    if m:
+        return os.path.basename(m.group(1)), int(m.group(2)), orig
+    m = re.search(r'lines? (\d+)', saved)
+    if m:
+        return None, int(m.group(1)), orig
+    return None, None, orig
+
+
+def table_line(saved, anchor, url_kind, url):
+    """Line named by the table, only when it can refer to the fetched file: an explicit original line, a link
+    anchor, or a saved line whose file has the same base name as the fetched file (or names no file)."""
+    base, line, orig = parse_saved(saved)
+    if url_kind != 'raw':
+        return None
+    if orig:
+        return orig
     if anchor:
         return anchor
-    m = re.search(r':(\d+)', saved) or re.search(r'lines? (\d+)', saved)
-    if m:
-        return int(m.group(1))
+    if line and (base is None or base == url.rsplit('/', 1)[-1]):
+        return line
     return None
+
+
+def _squash(s):
+    return re.sub(r'[^a-z0-9]+', '', s.lower())
+
+
+def locate(lines, sentence, near):
+    """Line (1-based) of the sentence in the fetched text: the nearest match to `near` when given, else the
+    first. None when the sentence is not found (fail closed). Key: first 30 letters and digits."""
+    key = _squash(sentence)[:30]
+    if len(key) < 12:
+        return None
+    norm = [_squash(x) for x in lines]
+    hits = []
+    for i in range(len(norm)):
+        s = norm[i] + (norm[i + 1] if i + 1 < len(norm) else '')
+        k = s.find(key)
+        if norm[i] and k != -1 and k < len(norm[i]):
+            hits.append(i + 1)
+    if not hits:
+        return None
+    if near:
+        return min(hits, key=lambda h: (abs(h - near), h))
+    return hits[0]
 
 
 def load_table(path):
@@ -64,6 +119,13 @@ def load_table(path):
             if len(r) != len(hdr):
                 raise SystemExit('table %s has a row with %d cells, expected %d' % (path, len(r), len(hdr)))
             d = {n: r[ix[n]] for n in hdr}
+            if not d['link'].strip().startswith('http') and r[-1].startswith('http') and 'names_in_change' in ix:
+                # one known malformed shape: the names cell moved to position 11, the sentence and the link
+                # are the last two cells, the saved-file cell is missing. Keep the row, drop the saved cell.
+                d['names_in_change'] = r[11]
+                d['sentence'] = r[-2]
+                d['link'] = r[-1]
+                d['saved_file_and_line'] = ''
             rows.append(d)
     return rows
 

@@ -12,9 +12,11 @@ is counted in its own column).
 Steps, one program each, all take a work directory:
 
 1. `fetch_sources.py TABLES_DIR WORK` - fetches the raw files named by the link column, once per distinct
-   file, one request per second, stops at the first 403, 429, 5xx or network error. A project is measured
-   only if every one of its firm rows has a plain raw address (`https://raw.githubusercontent.com/...`);
-   other projects are printed and listed in `left-out.tsv`. Writes `rows.jsonl`.
+   file, one request per second, stops at the first 403, 429, 5xx or network error. A repository blob
+   address is converted to the raw address of the same file at the same ref; a release address gives the
+   release body. A project is left out when a firm row points to a file that cannot be fetched or only
+   excerpts were saved (printed, listed in `left-out.tsv`). The line of a row is the one the table names when
+   it can refer to the fetched file, else the line where the row's sentence is found. Writes `rows.jsonl`.
 2. `entries.py WORK` - splits the texts into entries (bullet, paragraph, table row; code fences skipped) with
    file, start and end line, section headings.
 3. `baseline_k.py WORK` - method K: keywords (removed, deprecated, renamed, replaced, no longer, default, now,
