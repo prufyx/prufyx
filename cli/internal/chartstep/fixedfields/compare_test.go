@@ -392,6 +392,60 @@ func TestCustomResources(t *testing.T) {
 	}
 }
 
+// unfixed writes one object of each kind that has no fixed field, in the
+// stable version of its group.
+func unfixed(v string) []string {
+	rules := "rules:\n- verbs: [" + v + "]\n"
+	hooks := "webhooks:\n- name: " + v + "\n"
+	return []string{
+		obj("rbac.authorization.k8s.io/v1", "ClusterRole", "cr", rules),
+		obj("rbac.authorization.k8s.io/v1", "Role", "ro", rules),
+		obj("admissionregistration.k8s.io/v1", "MutatingWebhookConfiguration", "mw", hooks),
+		obj("admissionregistration.k8s.io/v1", "ValidatingWebhookConfiguration", "vw", hooks),
+		obj("admissionregistration.k8s.io/v1", "ValidatingAdmissionPolicy", "vp", "spec:\n  failurePolicy: "+v+"\n"),
+		obj("admissionregistration.k8s.io/v1", "ValidatingAdmissionPolicyBinding", "vb", "spec:\n  policyName: "+v+"\n"),
+		obj("resource.k8s.io/v1", "DeviceClass", "dc", "spec:\n  selectors:\n  - cel:\n      expression: "+v+"\n"),
+	}
+}
+
+func TestKindsWithoutFixedFields(t *testing.T) {
+	old, next := strings.Join(unfixed("a"), "---\n"), strings.Join(unfixed("b"), "---\n")
+	for target, want := range map[string]int{"1.20": 4, "1.29": 4, "1.30": 6, "1.33": 6, "1.34": 7, "1.37": 7} {
+		t.Run(target, func(t *testing.T) {
+			r := run(t, compareCase{old: old, new: next, target: target})
+			if len(r.Checked) != want || len(r.NoFixedField) != want || len(r.Findings)+len(r.NotCovered) != 0 {
+				t.Fatalf("checked %d, without fixed field %d, want %d: %+v", len(r.Checked), len(r.NoFixedField), want, r)
+			}
+			// A version the source does not show at this minor stays unchecked.
+			if len(r.NotChecked) != 7-want {
+				t.Fatalf("not checked = %q", gapKeys(r.NotChecked))
+			}
+			for _, g := range r.NotChecked {
+				if g.Reason != APIVersionNotInTables {
+					t.Fatalf("not checked = %q", gapKeys(r.NotChecked))
+				}
+			}
+			for _, u := range r.NoFixedField {
+				if u.Evidence.File == "" || u.Evidence.Line == "" || len(u.Evidence.Commit) != 40 {
+					t.Fatalf("%s has no evidence: %+v", u.Object.Kind, u.Evidence)
+				}
+			}
+		})
+	}
+	// Other versions of these groups are not claimed.
+	for _, other := range [][2]string{
+		{"admissionregistration.k8s.io/v1beta1", "ValidatingAdmissionPolicy"},
+		{"resource.k8s.io/v1beta2", "DeviceClass"},
+		{"rbac.authorization.k8s.io/v1beta1", "Role"},
+	} {
+		body := obj(other[0], other[1], "x", "")
+		r := run(t, compareCase{old: body, new: body, target: "1.37"})
+		if got := gapKeys(r.NotChecked); len(r.Checked) != 0 || !slices.Equal(got, []string{other[1] + "  API_VERSION_NOT_IN_TABLES"}) {
+			t.Errorf("%s: %q %+v", other[0], got, r.Checked)
+		}
+	}
+}
+
 func TestObjectsOnOneSide(t *testing.T) {
 	renamed := strings.Replace(deployment("b"), "name: web", "name: web2", 1)
 	r := run(t, compareCase{old: deployment("a"), new: renamed})
@@ -514,6 +568,7 @@ func TestEvidenceAtEveryMinor(t *testing.T) {
 		deployment("a"),
 		selector("DaemonSet", "ds"),
 		selector("ReplicaSet", "rs"),
+		strings.Join(unfixed("kept"), "---\n"),
 		obj("v1", "PersistentVolumeClaim", "annotated", "  annotations:\n    volume.beta.kubernetes.io/storage-class: a\n"),
 		statefulSet("  serviceName: a\n  podManagementPolicy: Parallel\n  revisionHistoryLimit: 1\n  selector:\n    matchLabels:\n      a: x\n" + claims("1Gi", "")),
 		job("  completions: 2\n  completionMode: Indexed\n  podFailurePolicy: a\n  backoffLimitPerIndex: 1\n  managedBy: a\n  successPolicy: a\n  selector:\n    matchLabels:\n      a: x\n"),
@@ -555,6 +610,13 @@ func TestEvidenceAtEveryMinor(t *testing.T) {
 			reported[f.Rule] = true
 			if got, want := f.Evidence.File+":"+f.Evidence.Line, golden[minor][f.Rule]; got != want {
 				t.Errorf("1.%d: %s cites %s, want %q", minor, f.Rule, got, want)
+			}
+		}
+		for _, u := range r.NoFixedField {
+			rule := "nofixed." + u.Object.Kind
+			reported[rule] = true
+			if got, want := u.Evidence.File+":"+u.Evidence.Line, golden[minor][rule]; got != want {
+				t.Errorf("1.%d: %s cites %s, want %q", minor, rule, got, want)
 			}
 		}
 		for rule := range golden[minor] {
