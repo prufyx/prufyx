@@ -7,8 +7,9 @@
 #   kind_step.sh --step ID --dry-run [--steps FILE]   (prints the plan; no cluster tool is needed or called)
 #
 # Steps file (stable): {"schema": "prufyx.io/kind-step-steps/v1", "steps": [STEP, ...]}. STEP members:
-#   required  id, project, repo (github.com/o/n), answer ("ready"), answerSource, line ("1.33"), release, namespace,
-#             timeoutSeconds (60..1800), from, to
+#   required  id, project, repo (github.com/o/n), answer ("ready", or "observe": we have no answer, see OBSERVE),
+#             answerSource (may be empty with "observe"), line ("1.33"), release, namespace, timeoutSeconds (60..1800),
+#             from, to
 #   from, to  both a chart {chartRepository (https:// or oci://), chartName, chartVersion, appVersion, chartSha256?},
 #             both a chart package {chartArchive (https://), appVersion, chartSha256?} (judged by this script, without
 #             the harness controls)
@@ -30,14 +31,21 @@
 # at. The caller must keep two steps of one project, and any project with a webhook over all kinds, out of one cluster,
 # and run a step that did not agree ALONE before calling it anything.
 #
+# OBSERVE (answer "observe"): the step is installed, seeded and upgraded like any other, judged by this script without
+# the harness controls, and only says what happened: objects kept or lost, controller ready or not, served versions
+# removed, the error. It compares with nothing, so it is never "agree" or "disagree". What stops before the upgrade is
+# "could not run" as for any step.
+#
 # A chart step runs `kindval hop` (install, sample objects, `helm upgrade`, probes, controls) and `kindval evaluate`;
 # kind_step_compare.sh reads that outcome. A manifest step is server-side applied, old then new, and judged here.
 # Needs python3, kind, kubectl, docker, timeout; a chart step helm and kindval (cli: go build ./internal/tools/kindval);
 # a manifest step curl.
 #
 #   last line  "verdict: agree" | "verdict: agree-definitions-only (why)" | "verdict: disagree (why)"
-#              | "verdict: could not run (why)"
-#   exit       0 agree (or a dry run), 4 agree-definitions-only, 1 disagree, 3 could not run, 2 usage
+#              | "verdict: could not run (why)"; with "observe" only "verdict: observed-ok (what)",
+#              "verdict: observed-failed (what)" or "could not run"
+#   exit       0 agree (or a dry run), 4 agree-definitions-only, 1 disagree, 3 could not run, 2 usage,
+#              5 observed-ok, 6 observed-failed
 # Anything unknown is "could not run". The only cluster touched is the one this run creates, through its own kubeconfig;
 # the EXIT trap deletes it, also on failure.
 set -euo pipefail
@@ -71,14 +79,21 @@ finish() {
   trap - EXIT
   if [ -n "$cluster" ] && ! timeout -k 30 300 kind delete cluster --name "$cluster" --kubeconfig "$kubeconfig" >>"$log" 2>&1; then
     echo "cluster $cluster was not deleted: delete it by hand"
-    case "$final" in agree*) final="could not run (cluster $cluster was not deleted)" ;; esac
+    case "$final" in agree*|observed-ok*) final="could not run (cluster $cluster was not deleted)" ;; esac
   fi
   # beside the result, never part of it: whatever happens here leaves the verdict as it is
   [ -z "$tmp" ] || [ ! -e "$tmp/render-state" ] || render_record 2>>"$log" || echo "render: not recorded"
   [ -z "$tmp" ] || rm -rf "$tmp"
-  [ -z "$answer" ] || echo "our answer: $answer; this run: ${final%% (*}"
+  case "$answer" in
+    "") ;;
+    observe) echo "no published answer; this run: ${final%% (*}" ;;
+    *) echo "our answer: $answer; this run: ${final%% (*}" ;;
+  esac
   echo "verdict: $final"
-  case "$final" in agree) exit 0 ;; agree-definitions-only*) exit 4 ;; disagree*) exit 1 ;; *) exit 3 ;; esac
+  case "$final" in
+    agree) exit 0 ;; agree-definitions-only*) exit 4 ;; disagree*) exit 1 ;;
+    observed-ok*) exit 5 ;; observed-failed*) exit 6 ;; *) exit 3 ;;
+  esac
 }
 stop() { final="could not run ($1)"; exit 3; }
 
@@ -133,10 +148,12 @@ need = text + ["timeoutSeconds", "from", "to"]
 optional = ["values", "seed", "conditions", "nodePackages", "nodeImages", "definitionsBy", "definitionsApply"]
 bad += ["missing field " + k for k in need if k not in s]
 bad += ["unknown field " + k for k in sorted(s) if k not in need + optional]
-bad += ["empty field " + k for k in text if k in s and not (isinstance(s[k], str) and s[k])]
+observe = s.get("answer") == "observe"
+bad += ["empty field " + k for k in text
+        if k in s and not (isinstance(s[k], str) and (s[k] or observe and k == "answerSource"))]
 if s.get("id") and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", str(s["id"])):
     bad.append("field id is not a file name")
-if s.get("answer") and s["answer"] != "ready":
+if s.get("answer") and s["answer"] not in ("ready", "observe"):
     bad.append("answer %s is not one this script compares" % s["answer"])
 if s.get("repo") and not str(s["repo"]).startswith("github.com/"):
     bad.append("field repo is not github.com/<owner>/<name>")
@@ -234,7 +251,10 @@ if mode == "plan":
     def get(side, k):
         end = s.get(side)
         return (end.get(k) if isinstance(end, dict) else "") or "<empty>"
-    print("step %s: our answer for the upgrade is %s (%s)" % (step_id, s.get("answer") or "<empty>", s.get("answerSource") or "<empty>"))
+    if observe:
+        print("step %s: no published answer; observe only" % step_id)
+    else:
+        print("step %s: our answer for the upgrade is %s (%s)" % (step_id, s.get("answer") or "<empty>", s.get("answerSource") or "<empty>"))
     print("kind create cluster --name kind-upgrade-<run id> --image %s --kubeconfig <own file>" % (image or "<no digest for %s>" % arch))
     for side, verb in (("from", "install"), ("to", "upgrade in place to")):
         if method == "manifest":
@@ -248,7 +268,8 @@ if mode == "plan":
             print("sample object %s %s %s" % (o.get("apiVersion"), o.get("kind"), (o.get("metadata") or {}).get("name")))
     if not seed:
         print("no sample object: the best result is agree-definitions-only")
-    print("compare with our answer, then: kind delete cluster (also on failure)")
+    print("%s, then: kind delete cluster (also on failure)" % ("record what happened" if observe else
+                                                              "compare with our answer"))
     print("a real run now: " + ("could not run (%s)" % "; ".join(bad) if bad else "has every value it needs"))
     sys.exit(0)
 
@@ -280,8 +301,8 @@ with open(out + "/facts", "w") as f:
     f.write("%s\n%s\n%s\n%s\n%s\n%s\n%s\n" % (s["line"], image, "step." + s["id"]," ".join(packages), "manifest" if method == "manifest" else "chart",
                                              "objects" if seed else "none",
                                              # the harness takes a chart only by repository and leaves crds/ to helm
-                                             "here" if by_hand or method == "archive" else "harness"))
-    f.write("%s (%s)\n" % (s["answer"], " ".join(s["answerSource"].split())))
+                                             "here" if by_hand or method == "archive" or observe else "harness"))
+    f.write("observe\n" if observe else "%s (%s)\n" % (s["answer"], " ".join(s["answerSource"].split())))
 PY
 }
 
@@ -471,6 +492,13 @@ def ready():
     return ok, count
 
 def stable(what):
+    count = settled()
+    if count is None:
+        end("could not run", "the release is not ready " + what)
+    return count
+
+# the number of workloads once they are ready twice in a row, or None when the step's time runs out
+def settled():
     deadline, seen = time.monotonic() + budget, 0
     while time.monotonic() < deadline:
         ok, count = ready()
@@ -478,7 +506,7 @@ def stable(what):
         if seen == 2:
             return count
         time.sleep(5)
-    end("could not run", "the release is not ready " + what)
+    return None
 
 def served():
     r = kubectl("get", "crd", "-o", "json")
@@ -492,7 +520,53 @@ def resource(o):
     name = o["metadata"]["name"] if "metadata" in o else o["name"]
     return ("%s.%s.%s" % (o["kind"], version, group) if group else o["kind"]) + "/" + name
 
-def create(wanted, what):
+# what happened in a step we have no answer for, from the upgrade on: facts only, nothing compared
+def observed(error, shipped, before):
+    if error:  # nothing to wait for: the workloads as they stand
+        ok, count = ready()
+        if not ok and not count:
+            end("could not run", "the workloads cannot be read")
+    else:
+        count = settled()
+        ok = count is not None
+    after = served()
+    removed = ["%s %s" % (n, v) for n, versions in sorted(before.items()) for v in versions if v not in after.get(n, [])]
+    dropped = sorted(set(before) - shipped)
+    if dropped and not removed and not error:
+        end("could not run", "definitions not in the new release: " + ", ".join(dropped))
+    wrong = []
+    wanted = [o for o in seed if not o.get("after")]
+    if not error:
+        refused = create([o for o in seed if o.get("after")], "after the upgrade", False)
+        if refused:
+            wrong.append(refused)
+        else:
+            wanted = seed
+    lost, unread = [], []
+    for o in wanted:
+        r = kubectl("get", resource(o), "-o", "name")
+        if r.returncode:
+            (lost if "NotFound" in r.stderr else unread).append(resource(o))
+    if not error:
+        refused = conditions("after", False)
+        if refused:
+            wrong.append(refused)
+    failed = bool(error or wrong or removed or lost or not ok)
+    if unread:
+        if not failed:
+            end("could not run", "sample object not read: " + ", ".join(unread))
+        wrong.append("not read: " + ", ".join(unread))
+    if not before and not wanted and ok and not count and not error:
+        end("could not run", "the run saw nothing to observe")
+    kept = len(wanted) - len(lost) - len(unread)
+    facts = ["objects kept %d of %d%s" % (kept, len(wanted), ", lost " + ", ".join(lost) if lost else "")
+             if wanted else "no object tested",
+             "controller not ready" if not ok else "controller ready" if count else "no controller in the release",
+             "served versions removed: " + ", ".join(removed) if removed else
+             "no served version removed" if before else "no custom-resource definitions seen", *wrong]
+    end("observed-failed" if failed else "observed-ok", "; ".join(facts + ([error] if error else [])))
+
+def create(wanted, what, fatal=True):
     for o in wanted:
         with open(tmp + "/object.json", "w") as f:
             json.dump({k: v for k, v in o.items() if k != "after"}, f)
@@ -502,17 +576,24 @@ def create(wanted, what):
                 break
             time.sleep(10)
         if r.returncode:
-            end("could not run", "sample object refused %s: %s" % (what, r.stderr))
+            why = "sample object refused %s: %s" % (what, " ".join(r.stderr.split()))
+            if fatal:
+                end("could not run", why)
+            return why
 
-def conditions(when):
+def conditions(when, fatal=True):
     for c in step.get("conditions", []):
         if c["when"] == when:
             r = kubectl("wait", "--for=condition=" + c["type"], resource(c), "--timeout=%ds" % c["timeoutSeconds"],
                         seconds=c["timeoutSeconds"] + 30)
             if r.returncode:
-                end("could not run", "condition %s of %s not met %s" % (c["type"], resource(c), when))
+                why = "condition %s of %s not met %s" % (c["type"], resource(c), when)
+                if fatal:
+                    end("could not run", why)
+                return why
 
 ns, spaces, owned = shared or step["namespace"], set(), set()
+observe = step["answer"] == "observe"
 spaces.add(ns)
 try:
     with open(tmp + "/values.json", "w") as f:
@@ -535,20 +616,25 @@ try:
                 json.dump({o["metadata"]["name"]: [v["name"] for v in o["spec"]["versions"] if v.get("served")]
                            for o in json.loads(r.stdout)["items"]}, f)
     before = served()
-    if not before:
+    if not before and not observe:
         end("could not run", "the run saw no custom-resource definitions")
     create([o for o in seed if not o.get("after")], "at from")
     conditions("from")
     shipped = shipped_by("to") if method == "manifest" else set()
     r = install("to")
-    if r.returncode:
+    error = ""
+    if r.returncode and observe:
+        error = "upgrade refused: " + (" ".join(r.stderr.split()) or "no message")
+    elif r.returncode:
         if "storedVersions" in r.stderr:
             end("disagree", "a definition with a removed stored version was refused: " + r.stderr)
         end("could not run", "upgrade apply refused: " + r.stderr)
-    if method == "chart":
+    if method == "chart" and not error:
         shipped = shipped_by("to")
-    if shipped:
+    if shipped and not error:
         kubectl("wait", "--for=condition=Established", "crd", *sorted(shipped), "--timeout=120s")
+    if observe:
+        observed(error, shipped, before)
     workloads = stable("after the upgrade")
     after = served()
     removed = ["%s %s" % (n, v) for n, versions in sorted(before.items()) for v in versions if v not in after.get(n, [])]
@@ -784,8 +870,13 @@ if [ -n "$given" ] || [ "$method" = manifest ] || [ "$definitions" = here ]; the
   [ -z "$given" ] || echo "ran in a shared cluster, without harness controls" | tee -a "$log"
   [ -n "$given" ] || [ "$definitions" != here ] || echo "judged without harness controls" | tee -a "$log"
   last="${compared##*$'\n'}"
-  case "$last" in
-    "verdict: agree"*|"verdict: disagree"*|"verdict: could not run"*) final="${last#verdict: }" ;;
+  # a step we have no answer for can only be observed, and only such a step can
+  case "$answer:$last" in
+    "observe:verdict: observed-ok "*|"observe:verdict: observed-failed "*) final="${last#verdict: }" ;;
+    observe:"verdict: agree"*|observe:"verdict: disagree"*) stop "the run gave no verdict, see $log" ;;
+    *:"verdict: could not run"*) final="${last#verdict: }" ;;
+    observe:*) stop "the run gave no verdict, see $log" ;;
+    *:"verdict: agree"*|*:"verdict: disagree"*) final="${last#verdict: }" ;;
     *) stop "the run gave no verdict, see $log" ;;
   esac
   exit 0

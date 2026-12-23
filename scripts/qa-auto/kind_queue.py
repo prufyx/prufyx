@@ -13,6 +13,8 @@ install addresses and Kubernetes line.
 A step's install inputs come, later ones winning, from its row, from kind_step.json and from every --inputs file, in the
 kind-step-steps/v1 form, matched by step id. Only the id and the install fields are needed: the project, the repository
 and our answer come from the queue. A step with no chart or manifest source is recorded as could not run.
+A step with no decided answer is observed only: it runs like any other and is recorded as "observed-ok" or
+"observed-failed" with what happened, is compared with nothing and is counted apart.
 
 Eight clusters at once, at most ten. When kind_step.sh takes --cluster-kubeconfig and --namespace, several projects
 share one of them, each in its own namespace: the same Kubernetes line, never one project twice. A project whose
@@ -49,13 +51,16 @@ INPUTS_SCHEMA = "prufyx.io/kind-step-steps/v1"
 PREFIX = "kind-upgrade-"  # the names kind_step.sh gives its clusters
 NOTE = "kind results are tests on throwaway kind clusters, not proof for production"
 STEP_KEYS = {"id", "project", "repo", "group", "answer", "answerSource", "from", "to", "source"}
-ANSWERS = {"ready": "ready", "blocked": "blocked", "unknown": ""}  # queue word to the step's answer field
+OBSERVE = "observe"  # no decided answer: the step is run and what happens is recorded, compared with nothing
+ANSWERS = {"ready": "ready", "blocked": "blocked", "unknown": OBSERVE}  # queue word to the step's answer field
 ROWS_SCHEMA = "prufyx.io/kind-queue-rows/v1"
 DEFINITIONS_SCHEMA = "prufyx.io/kind-queue-definitions/v1"
 DEFINITIONS_KEYS = {"definitionsBy", "definitionsApply"}
 # the second: no object was tested; "rerun" is no result yet
-RESULTS = ("agree", "agree-definitions-only", "disagree", "could-not-run", "rerun", "not-attempted")
-EXIT_OF = {"agree": 0, "agree-definitions-only": 4, "disagree": 1, "could not run": 3}  # as kind_step.sh exits
+OBSERVED = ("observed-ok", "observed-failed")  # never counted as agreeing or disagreeing
+RESULTS = ("agree", "agree-definitions-only", "disagree", "could-not-run", "rerun", "not-attempted") + OBSERVED
+EXIT_OF = {"agree": 0, "agree-definitions-only": 4, "disagree": 1, "could not run": 3,  # as kind_step.sh exits
+           "observed-ok": 5, "observed-failed": 6}
 ROW_KEYS = {"project", "repository", "from", "to", "kubernetesLine", "install"}
 # what a public row may hold, value by value
 ROW_VALUES = {"project": r"[a-z0-9][a-z0-9._-]*", "repository": r"[\w.-]+/[\w.-]+", "from": r"v?\d+\.\d+[\w.+-]*",
@@ -346,6 +351,8 @@ def published(public, repo, releases):
 def comparison(answer, result):
     """What a result says about a published answer. It never claims more than the run saw."""
     words, kind = answer
+    if result in OBSERVED:
+        return words + "; observed only, nothing confirmed"
     if not kind:
         return words + "; nothing confirmed"
     says = {"agree": "confirms that served versions stay; sample objects kept",
@@ -396,6 +403,8 @@ def table(out, public, steps):
         if r["ran"] and r["result"] != "not-attempted":
             answer = published(public, steps.get(step_id, {}).get("repo", ""), r["versions"])
             result = "waiting to run alone" if r["result"] == "rerun" else r["result"]
+            if result in OBSERVED:  # what happened is the whole of such a result
+                result = "%s (%s)" % (result, " ".join(str(r.get("reason", "")).split()).replace("|", "/"))
             # a step that ran alone has the ledger of its own cluster beside its log
             where = "alone" if Path(r["log"]).with_name("clusters").exists() else "shared, no harness controls"
             if r.get("definitionsApplied"):  # judged by the step script itself, also when the cluster was its own
@@ -417,12 +426,13 @@ def table(out, public, steps):
         rows.setdefault(r["project"], []).append(kind)
 
     def counts(kinds):
-        run = [k for k in kinds if k in RESULTS[:4]]
+        run = [k for k in kinds if k in RESULTS[:4] + OBSERVED]
         text = "run %d, agree %d, agree definitions only %d, disagree %d, could not run %d; " % (
             (len(run),) + tuple(run.count(k) for k in RESULTS[:4]))
         text += "no install source, not attempted %d; refused before a run, not attempted %d" % (
             kinds.count("no-source"), kinds.count("refused"))
         waiting = kinds.count("rerun")
+        text += "; observed ok %d, observed failed %d" % tuple(kinds.count(k) for k in OBSERVED)
         return text + ("; waiting to run alone %d" % waiting if waiting else "")
     for project in sorted(ran):
         say("%s: %s" % (project, counts(rows[project])))
@@ -750,12 +760,13 @@ class Queue:
         result, reason = "could-not-run", "no verdict from the step, exit %s" % code
         if one["late"]:
             reason = "time limit"
-        elif match and EXIT_OF[match.group(1)] == code:
+        elif match and EXIT_OF[match.group(1)] == code and (match.group(1) == "could not run" or
+                (match.group(1) in OBSERVED) == ((one["entry"] or {}).get("answer") == OBSERVE)):
             result, reason = match.group(1).replace("could not run", "could-not-run"), match.group(2) or ""
             why = one["dir"] / "why"
             if result == "could-not-run" and why.exists():
                 reason = why.read_text()
-        if cluster and result in ("disagree", "could-not-run"):
+        if cluster and result in ("disagree", "could-not-run", "observed-failed"):
             # a neighbour may be the cause: nothing is recorded as the step's result until it has run alone
             result, reason = "rerun", "%s in a shared cluster: %s" % (result, reason)
             self.alone_now.add(step["id"])
@@ -954,12 +965,16 @@ def arguments(argv):
 
 def due(recorded, entry, script):
     """A recorded step runs again only to finish a rerun, when it could not run and its inputs or the step script have
-    changed since, or when it was judged on definitions alone and sample objects have arrived."""
+    changed since, when it was judged or seen without sample objects and they have arrived, or when it was only
+    observed and there is an answer to compare with now."""
     if not recorded or recorded["result"] == "rerun":
         return True
     if recorded["result"] in ("could-not-run", "not-attempted"):
         return recorded["inputs"] != digest(entry, script)
-    return recorded["result"] == "agree-definitions-only" and not recorded.get("objects") and objects(entry) > 0
+    if recorded["result"] in OBSERVED and (entry or {}).get("answer") == "ready":
+        return True
+    return recorded["result"] in ("agree-definitions-only", "observed-ok") and not recorded.get("objects") \
+        and objects(entry) > 0
 
 
 def main(argv):
