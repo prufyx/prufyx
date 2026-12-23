@@ -62,14 +62,14 @@ spec:
       containers:
         # an S3 stand-in, not measured; the service keeps the name "minio"
         - name: s3
-          image: adobe/s3mock:3.12.0
-          env: [{name: initialBuckets, value: thanos}]
-          readinessProbe: {tcpSocket: {port: 9090}, periodSeconds: 3}
+          image: chrislusf/seaweedfs:3.80
+          command: [/bin/sh, -c, "(sleep 12; echo 's3.bucket.create -name thanos' | weed shell -master=127.0.0.1:9333 -filer=127.0.0.1:8888) & exec weed server -dir=/tmp -s3 -ip=127.0.0.1 -ip.bind=0.0.0.0"]
+          readinessProbe: {tcpSocket: {port: 8333}, initialDelaySeconds: 20, periodSeconds: 3}
 ---
 apiVersion: v1
 kind: Service
 metadata: {name: minio}
-spec: {selector: {app: minio}, ports: [{port: 9000, targetPort: 9090}]}
+spec: {selector: {app: minio}, ports: [{port: 9000, targetPort: 8333}]}
 ---
 apiVersion: v1
 kind: Service
