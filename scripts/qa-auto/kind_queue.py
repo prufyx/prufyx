@@ -332,6 +332,23 @@ def comparison(answer, result):
     return "%s; %s" % (words, says or "not compared")
 
 
+def render_facts(log):
+    """From the step's render.json: did two renders match, and how many definition versions were only in the render or
+    only in the server. None for whatever was not observed, or when the record has no known form."""
+    facts = {"rendersEqual": None, "definitionsOnlyInRender": None, "definitionsOnlyInServer": None}
+    try:
+        doc = json.loads((Path(log).parent / "run" / "render.json").read_text()) if log else {}
+        if doc.get("schema") == "prufyx.io/kind-step-render/v1":
+            if type(doc["equal"]) is bool:
+                facts["rendersEqual"] = doc["equal"]
+            for side in ("Render", "Server"):
+                if isinstance(doc["onlyIn" + side], list):
+                    facts["definitionsOnlyIn" + side] = len(doc["onlyIn" + side])
+    except (OSError, ValueError, KeyError, AttributeError):
+        pass
+    return facts
+
+
 def record(out, public, step, entry, inputs, result, reason, started, log, ran):
     if result == "could-not-run" and not ran:
         result = "not-attempted"  # "could not run" is only for a run that was tried
@@ -339,7 +356,7 @@ def record(out, public, step, entry, inputs, result, reason, started, log, ran):
     line = json.dumps({"step": step["id"], "project": step["project"], "versions": releases,
                        "answer": step["answer"], "answerSource": step["answerSource"], "result": result,
                        "comparison": comparison(published(public, step["repo"], releases), result), "reason": reason,
-                       "objects": objects(entry),
+                       "objects": objects(entry), **render_facts(log),
                        "started": started, "finished": now(), "log": log, "ran": ran, "inputs": inputs}) + "\n"
     with open(out / "results.jsonl", "ab") as f:
         f.write(line.encode())
@@ -350,15 +367,20 @@ def record(out, public, step, entry, inputs, result, reason, started, log, ran):
 def table(out, public, steps):
     latest = read_results(out / "results.jsonl")
     # one row per step that was run, its answer looked up afresh: an older line may carry older words
-    say("project | from | to | result | compared with | cluster")
+    say("project | from | to | result | compared with | cluster | renders equal | "
+        "definitions differing (render only / server only)")
     for step_id, r in latest.items():
         if r["ran"] and r["result"] != "not-attempted":
             answer = published(public, steps.get(step_id, {}).get("repo", ""), r["versions"])
             result = "waiting to run alone" if r["result"] == "rerun" else r["result"]
             # a step that ran alone has the ledger of its own cluster beside its log
             where = "alone" if Path(r["log"]).with_name("clusters").exists() else "shared, no harness controls"
-            say("%s | %s | %s | %s | %s | %s" % (r["project"], r["versions"]["from"], r["versions"]["to"], result,
-                                                 comparison(answer, r["result"]), where))
+            equal = {True: "yes", False: "no"}.get(r.get("rendersEqual"), "not observed")
+            differ = ["null" if r.get(k) is None else str(r[k])
+                      for k in ("definitionsOnlyInRender", "definitionsOnlyInServer")]
+            say("%s | %s | %s | %s | %s | %s | %s | %s / %s" % (
+                r["project"], r["versions"]["from"], r["versions"]["to"], result, comparison(answer, r["result"]), where,
+                equal, *differ))
     rows, ran = {}, set()
     for r in latest.values():
         kind = r["result"]
