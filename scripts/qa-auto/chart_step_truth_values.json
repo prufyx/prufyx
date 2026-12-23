@@ -9,5 +9,6 @@
   "immich_0.13.4_0.14.0@values": {"values": {"immich": {"persistence": {"library": {"existingClaim": "library"}}}}},
   "opentelemetry-collector_0.184.3_0.185.0@values": {"values": {"mode": "deployment", "image": {"repository": "otel/opentelemetry-collector-k8s"}}},
   "velero_11.4.0_12.2.6@why": {"timeout": "12m"},
-  "velero_11.4.0_12.2.6@line133": {"timeout": "12m", "kube": "1.33"}
+  "velero_11.4.0_12.2.6@line133": {"timeout": "12m", "kube": "1.33"},
+  "velero_11.4.0_12.2.6@values": {"values": {"backupsEnabled": false, "snapshotsEnabled": false}, "timeout": "12m", "kube": "1.33"}
 }
