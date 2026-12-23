@@ -321,6 +321,7 @@ func TestRefusals(t *testing.T) {
 		"argo escape":        {"argo", argo("$values/values/grafana.yaml", "$values/../../etc/passwd"), argoBump, "values file"},
 		"argo oci":           {"argo", argo("https://charts.example.com/grafana", "registry.example.com/charts"), argoBump, "https"},
 		"argo values change": {"argo", nil, and(argoBump, edit{"values/grafana.yaml", "true", "false"}), "changes more"},
+		"argo both sources":  {"argo", argo("  sources:\n", "  source:\n    path: x\n  sources:\n"), argoBump, "plain chart source"},
 
 		"umbrella alias repo": {"umbrella", []edit{{"charts/logging/Chart.yaml", "https://charts.example.com/loki", "\"@loki\""}}, umbrellaBump, "https"},
 		"umbrella off":        {"umbrella", []edit{{"charts/logging/values.yaml", "enabled: true", "enabled: false"}}, umbrellaBump, "switched off"},
