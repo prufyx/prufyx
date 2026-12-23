@@ -1,0 +1,3 @@
+schema: prufyx.io/factory-registry/v1
+repos:
+  - github.com/kubernetes-sigs/gateway-api

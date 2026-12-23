@@ -1,0 +1,3 @@
+schema: prufyx.io/factory-registry/v1
+repos:
+  - github.com/elastic/cloud-on-k8s
