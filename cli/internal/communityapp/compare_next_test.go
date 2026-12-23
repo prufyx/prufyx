@@ -358,9 +358,9 @@ spec:
 		next, first string
 		want        []string
 	}{
-		"changed selector": {render("5.0.0", "zorblat-v2", "b"), "BLOCKED: this step is refused by the API server.",
+		"changed selector": {render("5.0.0", "zorblat-v2", "b"), "BLOCKED: this step is refused by the API server. 1 of 1 application NOT checked.",
 			[]string{"- BLOCKED: Deployment quux/zorblat, spec.selector", "do: put back in NEW (line "}},
-		"same selector": {render("5.0.0", "zorblat", "b"), "UNKNOWN: nothing found in the checks that were done.",
+		"same selector": {render("5.0.0", "zorblat", "b"), "UNKNOWN: 1 of 1 application NOT checked.",
 			[]string{"frobnicator:4.1.0 -> registry.zorblat.example/frobnicator:5.0.0\n  next: read the program's release notes",
 				"- entries of ConfigMap quux/zorblat-settings: frob.ini\n  next: ",
 				"kubectl apply --dry-run=server -f NEWFILE", "it changes nothing only with --dry-run=server"}},

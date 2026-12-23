@@ -220,6 +220,9 @@ func (r *Report) conclude(c *comparison) {
 	switch open := c.appAsked - c.appDone; {
 	case c.appUnread:
 		r.Unchecked = "NOT every application checked (reasons under Checks)."
+	case c.appAsked == 0 && c.appSame == 0:
+		// No container seen at all is not "every image was checked".
+		r.Unchecked = "NOT every application checked (no container of a built-in workload is in the renders)."
 	case open > 0:
 		word := "applications"
 		if c.appAsked == 1 {

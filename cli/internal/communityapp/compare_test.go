@@ -279,7 +279,7 @@ func TestCompareDefinitions(t *testing.T) {
 	code, report, stdout := compareReport(t, old, old, next, compareDeclared...)
 	check := report.Checks[checkOf(t, report, "definitions")]
 	if code != ExitUnknown || !check.Done || len(check.Findings) != 1 || check.Findings[0].Blocked ||
-		check.Findings[0].Field != "spec.versions[v1beta1]" || !strings.Contains(check.Findings[0].Action, "helm show crds") {
+		check.Findings[0].Field != "spec.versions[v1beta1]" || !strings.Contains(check.Findings[0].Action, "helm upgrade does not install or update it") {
 		t.Fatalf("%d\n%s", code, stdout)
 	}
 	// Custom resources are listed by kind with counts.
@@ -354,9 +354,10 @@ func TestCompareText(t *testing.T) {
 	t.Log(code, "\n"+stdout)
 	// A changed list of versions of a definition may be refused depending on
 	// the cluster, so the check of fixed fields is not done either.
-	want := "BLOCKED: this step is refused by the API server.\nChecks done: manifests 1 of 3, application 0 of 1 image.\n\n" +
-		"Not covered: 2 Widget (custom resources:"
-	if code != ExitBlocked || !strings.HasPrefix(stdout, want) || !strings.Contains(stdout, "- BLOCKED: Deployment shop/web, spec.selector") {
+	want := "BLOCKED: this step is refused by the API server. 1 of 1 application NOT checked.\nChecks done: manifests 1 of 3, application 0 of 1 image.\n\n" +
+		"A refused upgrade can be partly applied"
+	if code != ExitBlocked || !strings.HasPrefix(stdout, want) || !strings.Contains(stdout, "\nNot covered: 2 Widget (custom resources:") ||
+		!strings.Contains(stdout, "- BLOCKED: Deployment shop/web, spec.selector") {
 		t.Fatalf("%d\n%s\n%s", code, stdout, stderr)
 	}
 }
