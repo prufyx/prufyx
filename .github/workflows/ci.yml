@@ -645,23 +645,27 @@ jobs:
           RACE_PACKAGE: ${{ matrix.package }}
           RACE_TIMEOUT: ${{ matrix.go_timeout }}
         # Published binaries stay CGO_ENABLED=0; only this job needs cgo for -race.
-        # knowledgegate is raced by the race-knowledgegate job below (nightly only).
+        # knowledgegate is raced by the race-knowledgegate job below (nightly
+        # and manual runs only).
         run: go test -race -timeout "${RACE_TIMEOUT}" "${RACE_PACKAGE}"
 
   race-knowledgegate:
-    # knowledgegate is too slow under -race for one job (it ran past 60 minutes)
-    # and for every commit, so the nightly run spreads it over SHARDS jobs by
-    # scripts/ci-test-shard.sh, like test-knowledgegate. Advisory, like race.
-    name: Race detector (./internal/maintainer/knowledgegate/ ${{ matrix.shard }}/4)
-    if: github.event_name == 'schedule'
+    # knowledgegate is too slow under -race for one job and for every commit,
+    # so the nightly run (and a manual run) spreads it over SHARDS jobs by
+    # scripts/ci-test-shard.sh, like test-knowledgegate. Four shards were not
+    # enough: every one reached the 60 minute go test timeout. max-parallel
+    # leaves hosted runners for pull requests. Advisory, like race.
+    name: Race detector (./internal/maintainer/knowledgegate/ ${{ matrix.shard }}/24)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 80
     env:
-      SHARDS: "4"
+      SHARDS: "24"
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
