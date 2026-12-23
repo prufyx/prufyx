@@ -94,6 +94,10 @@ func ContainerOptions(container map[string]any) OptionLine {
 	if n := len(program.Subcommand); n > len(line) || !slices.Equal(line[:n], program.Subcommand) {
 		strays(argsPosition)
 	}
+	// An empty word is no subcommand, and a program stops reading options at it.
+	if slices.Contains(program.Subcommand, "") {
+		strays(argsPosition)
+	}
 	for index := len(program.Subcommand); index < len(line); index++ {
 		word := line[index]
 		previous := bare
