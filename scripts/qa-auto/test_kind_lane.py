@@ -114,7 +114,8 @@ class State(unittest.TestCase):
     def test_reason_types(self):
         for reason, kind in (("install failed: x", "install-failed"), ("time limit", "time-limit"),
                              ("no known chart or manifest source", "no-source"),
-                             ("no verdict from the step, exit 7", "no-verdict"), ("something", "other")):
+                             ("no verdict from the step, exit 7", "no-verdict"), ("something", "other"),
+                             ("the chart ships definitions in crds/, which helm upgrade does not update", "definitions")):
             self.assertEqual(lane().reason_type(reason), kind)
 
 

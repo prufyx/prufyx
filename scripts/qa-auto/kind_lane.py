@@ -53,8 +53,8 @@ COLUMNS = ("step", "key", "result", "reason_type", "reason", "project", "from_ve
            "to_digest", "kubernetes", "answer", "lane", "inputs", "started", "finished", "ran", "log", "record")
 REASONS = (("no known chart or manifest source", "no-source"), ("time limit", "time-limit"),
            ("no verdict", "no-verdict"), ("outside the releases", "outside-releases"), ("hash mismatch", "hash-mismatch"),
-           ("install failed", "install-failed"), ("upgrade", "upgrade-failed"), ("crds/", "definitions"),
-           ("definitions", "definitions"), ("fetch", "fetch-failed"), ("cluster", "cluster"), ("node", "node-image"),
+           ("install failed", "install-failed"), ("crds/", "definitions"), ("definitions", "definitions"),
+           ("upgrade", "upgrade-failed"), ("fetch", "fetch-failed"), ("cluster", "cluster"), ("node", "node-image"),
            ("field ", "inputs"))
 
 
