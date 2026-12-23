@@ -35,7 +35,7 @@ type Side struct {
 func ReadSide(path string) (Side, error) {
 	options := intake.Options{Permissions: intake.RefuseWritable, Limits: intake.Limits{
 		FileBytes: fixedfields.MaxRenderBytes, TotalBytes: fixedfields.MaxRenderBytes,
-	}}
+	}, Rendered: true}
 	if info, err := os.Lstat(path); err != nil || !info.IsDir() {
 		record, raw, err := intake.ReadFile(path, options)
 		if err != nil {
@@ -45,6 +45,9 @@ func ReadSide(path string) (Side, error) {
 	}
 	workspace, err := intake.Open([]string{path}, options)
 	if err != nil {
+		if worded := decodeRefusal(intake.RenderedRefusal(err)); worded != ErrInput {
+			return Side{}, worded
+		}
 		return Side{}, err
 	}
 	side := Side{Folder: true}
@@ -99,9 +102,9 @@ func ReadSide(path string) (Side, error) {
 
 // documentsOf counts the non-empty documents of one file.
 func documentsOf(raw []byte) (int, error) {
-	workspace, err := intake.Decode("render", raw)
+	workspace, err := intake.DecodeRendered("render", raw)
 	if err != nil {
-		return 0, ErrInput
+		return 0, decodeRefusal(err)
 	}
 	count := 0
 	for _, document := range workspace.Documents {

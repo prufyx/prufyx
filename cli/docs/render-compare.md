@@ -96,6 +96,16 @@ namespaces, images, file names and entry names with digests;
 field paths stay, with the names you chose in them (map entries such as data,
 label and annotation keys) replaced too.
 
+## A program compare has no rule for
+
+The checks of fields, API versions and definitions do not depend on the program.
+The report names at the top what was checked, what no rule answered, and the
+images and ConfigMap entries that changed, each with a next step.
+
+When the two sides differ in nothing but version and chart labels and checksum
+annotations, and hold no Secret, the report says so in one sentence. It does not
+say that the upgrade works.
+
 ## Next steps
 
 Every finding has a "do:" line and every reason of a check that is not done has
@@ -117,7 +127,7 @@ now.
 | Fields that may not change, in built-in kinds | both sides and the second render | yes, with `--cluster-matches-old` |
 | API versions the target serves | the new side | yes, the answers of `prufyx scan` |
 | Custom resource definitions the renders hold | renders with `crds/` | no |
-| Reviewed rules on removed container arguments and configuration keys | both sides | yes, as the rule says |
+| Rules on removed container arguments and configuration keys | both sides | yes, as the rule says |
 
 The Prometheus configuration keys are read from the file of the installed
 version. The answer holds for the new side when the file, the way it is mounted
@@ -132,9 +142,9 @@ information and is not counted.
 - How the application itself behaves.
 - Whether your cluster holds what the old side shows.
 - Options, their values, defaults and start settings of an image, beyond the
-  reviewed rules for cortex, prometheus and thanos.
+  rules for cortex, prometheus and thanos.
 - Environment variables. Their names are listed; their values are not read.
-- Configuration files, beyond the reviewed Prometheus configuration keys. A
+- Configuration files, beyond the Prometheus configuration keys of the rules. A
   ConfigMap entry that changes is named, and so is a ConfigMap that only one
   side writes (a new name is one of each).
 - The command line an operator makes from a custom resource. An image named in a
@@ -148,6 +158,9 @@ information and is not counted.
 - Whether a definition that a release no longer holds is deleted by it.
 - Documents holding unrendered template text: they are not read, and the checks
   over that side are not done.
+
+YAML anchors and aliases are written out within the bounds a render without them
+has; an alias that refers to itself and merge keys (`<<:`) are refused.
 
 A side is at most 16 MiB, one document of it 8 MiB, and a render at most 256
 documents. Compare one release at a time.

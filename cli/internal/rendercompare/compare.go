@@ -227,7 +227,7 @@ func (c *comparison) notChecked() []string {
 	out := []string{
 		"how the application itself behaves",
 		"whether the cluster holds what the old render shows",
-		"options in container arguments and in configuration files beyond the reviewed rules for " + strings.Join(scanrun.ReaderComponents(), ", "),
+		"options in container arguments and in configuration files beyond the rules for " + strings.Join(scanrun.ReaderComponents(), ", "),
 		c.optionsNotChecked(),
 		"the application version that comes with a chart (not built yet)",
 		"values you set that a new version no longer reads",

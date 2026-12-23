@@ -136,8 +136,14 @@ type Report struct {
 	Schema  string `json:"schema"`
 	Verdict string `json:"verdict"`
 	// Headline is the first line, ChecksDone the line directly under it.
-	Headline   string      `json:"headline"`
-	ChecksDone string      `json:"checksDone"`
+	Headline   string `json:"headline"`
+	ChecksDone string `json:"checksDone"`
+	// Checked names what was checked, NotAnswered what no rule answered and
+	// Changes what differs without being a finding.
+	Checked     string      `json:"checked"`
+	NotAnswered string      `json:"notAnswered,omitempty"`
+	OnlyLabels  string      `json:"onlyLabels,omitempty"`
+	Changes     []Change    `json:"changes"`
 	Target     string      `json:"target"`
 	Notes      []string    `json:"notes"`
 	Inputs     []InputFile `json:"inputs"`
@@ -201,7 +207,7 @@ func (r *Report) conclude(c *comparison) {
 		case blocked[optionsID]:
 			r.Headline = "BLOCKED: a program does not start with an option you set."
 		default:
-			r.Headline = "BLOCKED: a reviewed rule stops this step."
+			r.Headline = "BLOCKED: a rule stops this step."
 		}
 	case findings > 0:
 		r.Headline = fmt.Sprintf("UNKNOWN: findings: %d, none BLOCKED.", findings)
@@ -210,6 +216,7 @@ func (r *Report) conclude(c *comparison) {
 	default:
 		r.Headline = "UNKNOWN: nothing found in the checks that were done."
 	}
+	r.summarize(c)
 }
 
 // maxShown bounds one string of the input in the report.
