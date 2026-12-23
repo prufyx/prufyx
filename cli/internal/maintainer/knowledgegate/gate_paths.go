@@ -63,6 +63,10 @@ func defaultGatePaths() []string {
 		"cli/internal/maintainer/knowledgegate/",
 		"cli/internal/maintainer/mergepolicy/",
 		"cli/internal/maintainer/releasedocs/",
+		// The signing bot: its code, its command and its root-side tools.
+		"cli/internal/maintainer/botsigner/",
+		"cli/cmd/prufyx-bot-signer/",
+		"tools/bot-signer/",
 		// The renderers behind the blocks and counts the gates compare.
 		// Their tests, testdata/ and data/ are left out on purpose: a data
 		// change is judged by the gate itself. A new code file there must be
@@ -117,6 +121,10 @@ func (l Layout) gatePath(rel string) bool {
 	// than one module), whatever the list says.
 	switch path.Base(rel) {
 	case "go.mod", "go.sum", "go.work", "go.work.sum", "action.yml", "action.yaml":
+		return true
+	}
+	// The code the gate is built from, whatever the list says (gate_build.go).
+	if gateBuildFile(rel) {
 		return true
 	}
 	for _, p := range l.GatePaths {
@@ -247,6 +255,13 @@ func (r *Report) gatePathCheck(opts Options, loadKeys func() (*ApprovalKeys, err
 		r.add(checkGatePaths, true, "0 gate files changed")
 		return
 	}
+	if botTouchesCore(touched) {
+		if files, err := gatePathFiles(opts.Layout, opts.Base, opts.Head, r.ChangedPaths); err == nil {
+			if d, err := gatePathsContentDigest(files); err == nil {
+				r.CoreContentDigest = d
+			}
+		}
+	}
 	fail := func(why string) {
 		r.add(checkGatePaths, false, "%d gate files changed%s; they need an owner approval of subject gatePaths bound to this change: %s", len(touched), listDetail(touched), why)
 	}
@@ -273,17 +288,13 @@ func (r *Report) gatePathCheck(opts Options, loadKeys func() (*ApprovalKeys, err
 		fail(logSafe(err.Error()))
 		return
 	}
-	// A bot gatePaths approval covers allow-listed data files only; every other
-	// gate file (core) needs an owner-tier signature.
+	// A bot gatePaths approval covers allow-listed data files as before; a core
+	// gate file only when every binding check of bot_core.go holds.
 	bot := false
 	var appended []authorityRow
 	if env, derr := decodeApproval(raw); derr == nil && approvalSignedByBot(keys, env.KeyID) {
 		bot = true
 		for _, p := range touched {
-			if !botGatePathAllowed(p) {
-				fail("a bot-tier approval may cover allow-listed data files only, not " + logSafe(p))
-				return
-			}
 			if p != RepositoryAuthorityPath {
 				continue
 			}
@@ -299,6 +310,7 @@ func (r *Report) gatePathCheck(opts Options, loadKeys func() (*ApprovalKeys, err
 			appended = rows
 		}
 	}
+	core := bot && botTouchesCore(touched)
 	for _, p := range touched {
 		if p != RepositoryAuthorityPath {
 			continue
@@ -308,6 +320,15 @@ func (r *Report) gatePathCheck(opts Options, loadKeys func() (*ApprovalKeys, err
 			fail("the repository authority file: " + logSafe(err.Error()))
 			return
 		}
+	}
+	if core {
+		detail, err := botCoreAdmission(opts, keys, r.ChangedPaths, raw)
+		if err != nil {
+			fail(logSafe(err.Error()))
+			return
+		}
+		r.add(checkGatePaths, true, "%d gate files changed%s%s", len(touched), listDetail(touched), detail)
+		return
 	}
 	if err := VerifyRecordApproval(raw, *keys, GatePathsPack, ApprovalSubjectGatePaths, opts.CandidateID, GatePathsScope, nil, statement, opts.Now); err != nil {
 		fail(logSafe(err.Error()))

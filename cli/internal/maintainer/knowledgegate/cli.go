@@ -43,7 +43,10 @@ const usage = `usage:
                                   [--max-withdraw-percent N] [--max-withdraw-project N]
                                   [--daily-loosening-count N] [--max-daily-loosening N] [--shadow]
                                   [--report FILE] [--summary FILE]
-                                  [--metrics FILE] [--alarms FILE] [--alarms-markdown FILE]`
+                                  [--metrics FILE] [--alarms FILE] [--alarms-markdown FILE]
+                                  [--head-git-dir DIR] [--event-name NAME] [--core-evidence FILE]
+  prufyx-maintainer gate paths-statement --base DIR --head DIR --head-commit SHA --candidate-id pr-N
+  prufyx-maintainer gate bot-ledger --approval FILE`
 
 // Main runs a "gate" subcommand (args exclude the word "gate"). getenv
 // supplies GITHUB_TOKEN or GH_TOKEN for the GitHub source. It returns 0
@@ -74,6 +77,10 @@ func mainWith(args []string, getenv func(string) string, stdout, stderr io.Write
 		code, err = cmdVerify(args[1:], layout, getenv, stdout)
 	case "queue-context":
 		code, err = cmdQueueContext(args[1:], stdout)
+	case "paths-statement":
+		code, err = cmdPathsStatement(args[1:], layout, stdout)
+	case "bot-ledger":
+		code, err = cmdBotLedger(args[1:], layout, stdout)
 	case "nightly":
 		code, err = cmdNightly(args[1:], stdout)
 	case "help", "-h", "--help":
@@ -280,7 +287,9 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 	var restBudget int64
 	var metricsFile, alarmsFile, alarmsMD string
 	var m monitorFlags
+	var bound botRunFlags
 	f := newFlags("gate verify", &t)
+	bound.register(f)
 	admission.register(f)
 	m.register(f)
 	f.StringVar(&onboardingAdmission, "onboarding-admission", "", "run-time lock of the onboarding admission: only the value inprocess turns it on (the compiled layout flag is the other lock); it carries no data and needs the complete authenticated admission context")
@@ -356,6 +365,7 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 		}
 	}
 	m.apply(&opts)
+	bound.apply(&opts)
 	if shardSpec != "" && !all {
 		return 2, errors.New("--shard needs --rederive-all")
 	}
