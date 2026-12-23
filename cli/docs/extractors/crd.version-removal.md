@@ -876,6 +876,52 @@ anchor pair only.
 Each rule's test vectors (blocked, pass-complete, unknown-incomplete) are
 evaluated through the engine before anything is written.
 
+### Rules for removed definitions (off by default)
+
+Implemented and tested, but no target turns it on, so no run emits these rules
+and nothing above changes.
+
+With the switch on, a definition that every release of the earlier line may
+serve and that no release of the later line ships can give one
+`forbid_set_member` rule: id
+`<project>.crd-definition-removal.<crd name>.<from>-to-<to>`, reason code
+`CRD_DEFINITION_NOT_SHIPPED`, members every `group/version/Kind` any earlier
+release served. The claim is only that the release ships no definition of the
+kind in the repository read. It says nothing about stored objects, conversion
+or the controller. The removal still counts against
+`completeness.attestable`: no line is attested over it, so a user without such
+objects gets no family verdict.
+
+No rule, with the reason recorded under `definitionRules`, unless all of these
+hold:
+
+- every release of the later line is read completely, has a clean scan and
+  establishes that the definition is gone;
+- at each of them the listed paths still hold another definition of the same
+  API group, attributed to the project, that the earlier line also held, and
+  none of the same kind;
+- no file the scan read at those releases serves one of the members;
+- no source file of those releases names the kind or the plural as a whole
+  word, and no gzip string literal in Go source holds the definition or cannot
+  be read (Go, Python, Java, Kotlin, Scala, Rust, TypeScript, JavaScript,
+  Ruby, C# and shell files; `_test.go` files and `test`, `tests`, `testdata`,
+  `_testdata`, `e2e`, `example` and `examples` directories are left out);
+- the group and kind are attributed uniquely to the project and do not change
+  within the earlier line;
+- the target has no `remote`, no channels, no calendar or published lines and
+  no accepted second sets;
+- the rule stays within 64 members, 8 sources and the id and next-action
+  length bounds.
+
+These checks narrow the risk of blocking objects that stay valid; they do not
+remove it. Not seen: a single kind moved to a repository or chart the trees do
+not reference while its group stays; code that creates the definition from a
+name joined from parts, from an encoded form other than gzip string literals,
+in another language, or from a module outside the repository.
+
+A pair with such a definition is also withheld when the later line's first
+release holds an unread or conflicting CRD source.
+
 ## Proof recorded in the manifest
 
 For every pair, `manifest.json` records under `pairs[].proof`:

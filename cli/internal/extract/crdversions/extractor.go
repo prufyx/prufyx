@@ -92,6 +92,9 @@ type Extractor struct {
 	// otherSets: accept second sets of the listed definitions (variants.go)
 	// and patch fragments wherever they lie. No target turns it on.
 	otherSets bool
+	// removedDefinitions: emit a rule for a definition the later line no
+	// longer ships (removeddefinitions.go). No target turns it on.
+	removedDefinitions bool
 }
 
 type inventoryResult struct {
@@ -960,6 +963,9 @@ type PairProof struct {
 	// Variants are the accepted second sets per release (variants.go);
 	// absent when there are none.
 	Variants []ReleaseVariants `json:"variants,omitempty"`
+	// DefinitionRules says, per definition of DefinitionsRemoved, which rule
+	// was emitted or why none was; absent while removedDefinitions is off.
+	DefinitionRules []DefinitionRuleDecision `json:"definitionRules,omitempty"`
 }
 
 // ChannelRetained is a member removed from the declared channel and still
@@ -1296,12 +1302,20 @@ func (x *Extractor) Extract(ctx context.Context, r extract.PinnedReader, pair ex
 		}
 		out = append(out, c)
 	}
+	if x.removedDefinitions {
+		defRules, decisions, err := x.removedDefinitionRules(ctx, r, pair, fromLine, toLine, fromTags, toTags, defsRemoved, lines.LineWide)
+		if err != nil {
+			return withhold(err)
+		}
+		out = append(out, defRules...)
+		proof.DefinitionRules = decisions
+	}
 	if err := uniqueIDs(out); err != nil {
 		return withhold(err)
 	}
 	// A rule must not forbid a version that an unread or templated CRD
 	// source at the later anchor may still serve.
-	if u := ta.scan.unreadable(); len(names) > 0 && len(u) > 0 {
+	if u := ta.scan.unreadable(); (len(names) > 0 || x.removedDefinitions && len(defsRemoved) > 0) && len(u) > 0 {
 		return withhold(problemf("at %s: %s is %s (%s): a version the rules forbid may still be served there", ta.tag.Name, u[0].Path, u[0].Class, u[0].Detail))
 	}
 	proof.Completeness = completeness(x.target.Component, fromLine, toLine, fromTags, toTags, lines, proof.DefinitionsRemoved, proof.UnlistedRemovals)
