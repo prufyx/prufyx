@@ -119,12 +119,13 @@ func (c *callState) cleanup(sweep, closeStore func() error) {
 	}
 }
 
-// The process list and the kill of the sweep, and the change of the owner of a
-// spool; tests replace them.
+// The process list, the kill step and the kill of the sweep, and the change of
+// the owner of a spool; tests replace them.
 var (
-	sweepProc  = "/proc"
-	sweepKill  = killPID
-	spoolChown = os.Chown
+	sweepProc    = "/proc"
+	sweepKill    = killPID
+	sweepKillAll = (*uidKiller).run
+	spoolChown   = os.Chown
 )
 
 // makeProduction wires one call on a real host: the files the command line

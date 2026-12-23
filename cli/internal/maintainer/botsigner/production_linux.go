@@ -73,7 +73,38 @@ type procSweeper struct {
 	Kill   func(pid int) error
 	Rounds int
 	Wait   time.Duration
+	// KillAll ends every process of the uid in one step, before any look.
+	KillAll func() error
 }
+
+// killCommand is the command of the helper that the kill step runs, and
+// killRounds is how often a sweep runs it.
+const (
+	killCommand = "kill-uid"
+	killRounds  = 3
+	killLimit   = 10 * time.Second
+)
+
+// uidKiller runs the kill step: this program, from a sealed copy, under the
+// dropped uid. It has no way to run it without dropping.
+type uidKiller struct {
+	Image    []byte
+	Uid, Gid uint32
+	Timeout  time.Duration
+	mu       sync.Mutex
+}
+
+func (k *uidKiller) run() error { return errProd }
+
+// The identity and the kill of the kill command; tests replace them, so that no
+// test signals the processes of its own user.
+var (
+	ownUIDs          = unix.Getresuid
+	killEveryProcess = func() error { return syscall.Kill(-1, syscall.SIGKILL) }
+)
+
+// KillUIDMain is the kill command.
+func KillUIDMain(args []string, stderr io.Writer) int { return 1 }
 
 // find lists the processes with the uid as real, effective, saved or file
 // system uid, except zombies of one thread, which cannot run. A zombie with

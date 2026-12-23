@@ -4,7 +4,17 @@
 
 package botsigner
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+	"io"
+)
+
+// KillUIDMain refuses off linux.
+func KillUIDMain(_ []string, stderr io.Writer) int {
+	fmt.Fprintln(stderr, "kill-uid: refused")
+	return 1
+}
 
 // makeProduction refuses off linux: the supervisor does not run there.
 func makeProduction(Env) func(OnboardingFlags) (OnboardingConfig, OnboardingDeps, func(), error) {
