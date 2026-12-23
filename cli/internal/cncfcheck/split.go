@@ -708,6 +708,12 @@ func (p *listedPolicy) floorValue() string {
 // without them.
 var ErrDistributionsNotPublishable = errors.New("distribution records have no knowledge target yet")
 
+// ErrPublicationClientInvalid is joined with ErrIntegrity when a publication is
+// built for an oldest supported client that is empty or not a version: the
+// index of a publication always names that client as its minClientVersion, so
+// without a value there is nothing to name.
+var ErrPublicationClientInvalid = errors.New("a publication needs the oldest supported client as a version")
+
 // ErrRecordWithoutOwner is joined with ErrIntegrity when a record names a
 // component that is not the subject of exactly one catalog project.
 var ErrRecordWithoutOwner = errors.New("a record names no single catalog project")
@@ -823,14 +829,26 @@ func buildExternalTargetsPolicy(base bundle, revision, purpose string, revisionF
 			return ExternalTarget{}, nil, 0, err
 		}
 	}
-	// A package that carries the listed family names the floor: an older
-	// client reports it as too new (exit 15) before it reads any target.
+	// A publication names its oldest supported client: an older client reports
+	// the package as too new (exit 15) before it reads any target. Without a
+	// version to name, nothing is published.
+	if listed != nil && listed.forClient {
+		if !buildidentity.ValidVersion(listed.oldestClient) {
+			return ExternalTarget{}, nil, 0, errors.Join(ErrIntegrity, ErrPublicationClientInvalid)
+		}
+		index.MinClientVersion = listed.oldestClient
+	}
+	// A package that carries the listed family names the floor, unless the
+	// publication already names a client (never below the floor: the family
+	// is left out below it).
 	for _, sections := range records {
 		if SectionCarriesListedFamily(sections.LineAttestations) {
 			if !buildidentity.ValidVersion(floorOf(listed)) {
 				return ExternalTarget{}, nil, 0, errors.Join(ErrIntegrity, ErrListedFloorInvalid)
 			}
-			index.MinClientVersion = floorOf(listed)
+			if index.MinClientVersion == "" {
+				index.MinClientVersion = floorOf(listed)
+			}
 			break
 		}
 	}
