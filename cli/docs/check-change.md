@@ -1,0 +1,118 @@
+# Checking a change of a repository
+
+`prufyx check-change` takes the repository as it was before a change and as it
+is after it, as two folders, and writes one report. The folders need no git.
+The GitHub step and the GitLab component only make the two folders and call this
+command.
+
+The answer is BLOCKED or UNKNOWN. It never says that an upgrade is fine. Every
+UNKNOWN line names one next step.
+
+The command is new, is not listed in `prufyx --help` and is not in a release:
+build prufyx from source to use it.
+
+## On your machine
+
+```sh
+prufyx check-change --before ./before --after ./after \
+  --to kubernetes=1.34.0 \
+  --repository-url https://git.example.com/team/gitops --branch main
+```
+
+| Flag | Meaning |
+|---|---|
+| `--to kubernetes=X.Y.Z` | the target Kubernetes version; may come from `--config` |
+| `--from kubernetes=X.Y.Z`, `--distribution` | what the cluster runs now |
+| `--config FILE` | a `prufyx.yaml`, relative to the before folder |
+| `--repository-url`, `--branch` | how an Argo CD source names this repository; without them a values file behind `$ref` is not read |
+| `--cluster-matches-old` | the cluster holds what the before folder renders; without it a changed fixed field is not BLOCKED |
+| `--redact` | names and paths are replaced |
+| `--format text\|markdown\|json` | the report; `text` is the default |
+| `--fail-on unknown\|blocked\|none` | which verdicts give a failing exit status; `unknown` is the default |
+
+The exit status is 10 for BLOCKED and 11 for UNKNOWN; 0 only where `--fail-on`
+lowers one of them; 2 for input that is not accepted and 3 for a knowledge
+integrity failure.
+
+## What it reads
+
+One version step per change, in files of the before folder:
+
+| Step | Read from |
+|---|---|
+| chart version of a Flux `HelmRelease` with a `HelmRepository` | the release, its values and the repository object |
+| chart version of an Argo CD `Application` | the application and its values files |
+| version of a chart dependency | `Chart.yaml` and the chart's `values.yaml` |
+| image tag in the values of a chart of your repository | that chart |
+| image of a `Deployment` or `StatefulSet` that no tool renders | the manifest itself, without rendering |
+
+Not handled, and answered UNKNOWN: an `ApplicationSet`, a version held in a Flux
+`Kustomization`, kustomize `images` and kustomize folders, a chart from a
+private or `oci://` repository, a change that moves more than one version or
+changes more than the version in files the render reads, and a renamed or binary
+file.
+
+## Helm
+
+For a chart, the command runs the `helm` on your `PATH`: the old side twice and
+the new side once, with an empty kubeconfig and environment. Helm downloads the
+chart from the address written in the before folder; there is no other network
+request. The chart's templates run on your machine.
+
+No template of the after folder is run. So a chart of your own repository is
+rendered from the before folder with only the new image tag set over it, and a
+change of its templates or values beyond that tag answers UNKNOWN.
+
+The two folders are not trusted: no link is followed, a file over 8 MiB is not
+read (a changed one gives no answer), and a folder holds at most 20000 files and
+256 MiB. `.git` is left out. The report holds no path of your machine and no
+time.
+
+## GitHub
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0
+- uses: prufyx/prufyx@REF
+  with:
+    version: source
+    paths: .
+    to: kubernetes=1.34.0
+    check-change: "true"
+```
+
+Replace `REF` by a commit that holds the input. The two folders are the merge
+base and the head of the pull request. The report is in the job summary and at
+the path of the `check-change-report` output. The other inputs of the step are
+`from`, `config`, `distribution`, `redact`,
+`check-change-cluster-matches-old`, `check-change-format` and
+`check-change-fail-on`.
+
+## GitLab
+
+The component is `templates/check-change.yml`. It needs an image holding bash,
+git, helm and a prufyx that has the command. **No such image is published yet:**
+build one, and give it as the input `image`.
+
+```yaml
+include:
+  - component: $CI_SERVER_FQDN/GROUP/PROJECT/check-change@REF
+    inputs:
+      image: registry.example.com/tools/prufyx:local
+      to: kubernetes=1.34.0
+```
+
+The component has to be in a project of your GitLab. The job runs in merge
+request pipelines. The two folders are the merge base and the source of the
+merge request. The report is an artifact of the job, linked from the merge
+request. The inputs are `to`, `from`, `config`, `distribution`,
+`cluster-matches-old`, `redact`, `format` and `fail-on`.
+
+The component has been run only as a script with the variables of a merge
+request pipeline set by a test, not on a GitLab server.
+
+## No comment on the request
+
+Neither step writes a comment or uses a write token. The report is in the job
+summary on GitHub and in the job artifact on GitLab.
