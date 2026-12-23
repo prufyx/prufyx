@@ -454,9 +454,9 @@ func (c *publishedContent) rights(version string) error {
 		}
 		for _, item := range rules {
 			rule, ok := item.(map[string]any)
-			groups, gok := stringList(rule["apiGroups"])
-			resources, rok := stringList(rule["resources"])
-			verbs, vok := stringList(rule["verbs"])
+			groups, gok := optionalStrings(rule["apiGroups"])
+			resources, rok := optionalStrings(rule["resources"])
+			verbs, vok := optionalStrings(rule["verbs"])
 			if !ok || !gok || !rok || !vok {
 				return withhold(PublishedRightsUnread, "%s: a rule of role %q is not lists of strings", version, name)
 			}
@@ -481,8 +481,8 @@ func (c *publishedContent) rights(version string) error {
 	return nil
 }
 
-// stringList reads an absent value or a list of strings.
-func stringList(v any) ([]string, bool) {
+// optionalStrings reads an absent value or a list of strings.
+func optionalStrings(v any) ([]string, bool) {
 	if v == nil {
 		return nil, true
 	}
