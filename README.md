@@ -741,6 +741,14 @@ Run `prufyx catalog checks --project PROJECT` (for example `kubernetes`) to
 list a project's embedded rules and the exact command and input each one reads. The [community checks reference](cli/docs/community-checks.md)
 documents every input contract.
 
+## Comparing two renders with `compare`
+
+`prufyx compare --old old.yaml --new new.yaml --to kubernetes=X.Y.Z` reads the
+manifests of the installed and of the proposed version and names what its checks
+find the step would break. The answer is `BLOCKED` or `UNKNOWN`; a finding
+covers only what its check read. What to declare and what is not checked:
+[render-compare.md](cli/docs/render-compare.md).
+
 ## What `scan` covers today
 
 `prufyx scan` reads your rendered Kubernetes manifests and a target version and
@@ -749,8 +757,10 @@ target stops serving. It covers Kubernetes only; other projects are reported as
 not covered, with the `prufyx check cncf` command that does cover them (for
 Cortex and Thanos it also reads the
 [removed flags in container args](cli/docs/scan.md#removed-flags-in-container-args-cortex-thanos)). It does
-not look at a live cluster, stored versions, admission or component
-configuration, or node version skew. Custom resources are evaluated only for
+not look at a live cluster, stored versions, admission or node version skew. Of
+component configuration it reads only those flags and the reviewed Prometheus
+configuration keys in a mounted `prometheus.yml`
+([what is not checked](cli/docs/scan.md#what-is-not-checked)). Custom resources are evaluated only for
 the projects whose reviewed custom-resource version knowledge covers the
 upgrade (see [custom resources](cli/docs/custom-resources.md)); a custom
 resource of any other group is not evaluated.
