@@ -317,7 +317,11 @@ func TestKillStepRefusesWhatItCannotDrop(t *testing.T) {
 // throwaway container:
 //
 //	CGO_ENABLED=0 go test -c -o /tmp/bs.test ./internal/maintainer/botsigner/
-//	docker run --rm -v /tmp/bs.test:/bs.test:ro debian:stable-slim /bs.test -test.run ForkChainAsRoot -test.v
+//	docker run --rm --init -v /tmp/bs.test:/bs.test:ro debian:stable-slim /bs.test -test.run ForkChainAsRoot -test.v
+//
+// --init is needed: something has to reap the ended links. Where the
+// container's AppArmor profile denies signals to a program run from a memory
+// file, the kill step fails with "permission denied", and so does this test.
 func TestSweepEndsAForkChainAsRoot(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("needs root to drop to an unprivileged uid; run in a throwaway container (see the comment above this test)")
