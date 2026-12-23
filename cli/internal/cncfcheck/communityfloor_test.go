@@ -354,8 +354,33 @@ func TestCheckCommunityTargetsForClient(t *testing.T) {
 	b := communityBundle(t)
 	index, _ := buildCommunityTargets(t, b)
 	const beta1, beta2 = "v0.1.0-beta.1", "v0.1.0-beta.2"
-	// The control package lists cluster-api, which both releases know.
-	for _, oldest := range []string{beta1, beta2, CommunityTargetFloor, "v1.0.0"} {
+	// The control package lists cluster-api and every community project with
+	// shipped data. A release below the floor accepts it only while it knows
+	// every listed community project: a project with data that a release does
+	// not know is the case the publisher leaves out, and the check names it.
+	for _, oldest := range []string{beta1, beta2} {
+		unknown := ""
+		for slug, entry := range indexProjects(t, index) {
+			if entry.Catalog != CatalogCommunity {
+				continue
+			}
+			ships, err := CommunityTargetShips(slug, oldest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !ships {
+				unknown = slug
+			}
+		}
+		err := CheckCommunityTargetsForClient(index.Bytes, oldest)
+		if unknown == "" && err != nil {
+			t.Errorf("oldest %s knows every listed community project: %v", oldest, err)
+		}
+		if unknown != "" && (!errors.Is(err, ErrCommunityTargetTooNew) || !errors.Is(err, ErrIntegrity)) {
+			t.Errorf("oldest %s does not know %s: %v", oldest, unknown, err)
+		}
+	}
+	for _, oldest := range []string{CommunityTargetFloor, "v1.0.0"} {
 		if err := CheckCommunityTargetsForClient(index.Bytes, oldest); err != nil {
 			t.Errorf("oldest %s: %v", oldest, err)
 		}
