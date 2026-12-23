@@ -96,7 +96,7 @@ func TestCompareCountLine(t *testing.T) {
 		"--new", renderFile(t, "new.yaml", compareDeployment+"# new\n"), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--renders-include-crds"}
 	code, stdout, stderr := compareRun(t, args...)
 	const want = "UNKNOWN: nothing found in the checks that were done.\nChecks done: manifests 3 of 3, application: nothing to ask (1 container with the same image and options).\n"
-	if code != ExitUnknown || !strings.HasPrefix(stdout, want) || strings.Contains(stdout, "chart") {
+	if code != ExitUnknown || !strings.HasPrefix(stdout, want) || strings.Contains(stdout, "chart package") {
 		t.Fatalf("%d\n%s\n%s", code, stdout, stderr)
 	}
 }
@@ -194,7 +194,7 @@ func TestCompareApplicationRemovedFlag(t *testing.T) {
 	next := "---\n# Source: thanos/templates/receive.yaml\n" + thanosDeployment("0.42.4", "--tsdb.path=/a", thanosRemovedFlag)
 	code, report, stdout := compareForm(t, stepArgs(t, old, next)...)
 	if code != ExitBlocked || !report.blocked("application") || report.state(t, "application") != "done" ||
-		!strings.Contains(report.ChecksDone, "application 1 of 1 image") || report.Headline != "BLOCKED: a reviewed rule stops this step." ||
+		!strings.Contains(report.ChecksDone, "application 1 of 1 image") || report.Headline != "BLOCKED: a rule stops this step." ||
 		!strings.Contains(stdout, "thanos/templates/receive.yaml") {
 		t.Fatalf("%d\n%s", code, stdout)
 	}

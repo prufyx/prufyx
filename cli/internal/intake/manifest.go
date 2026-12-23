@@ -173,7 +173,7 @@ func Decode(display string, raw []byte) (Workspace, error) {
 func DecodeRendered(display string, raw []byte) (Workspace, error) {
 	workspace, err := decodeFile(display, raw, decodeOptions{rendered: true})
 	if err != nil {
-		return Workspace{}, renderedRefusal(err)
+		return Workspace{}, RenderedRefusal(err)
 	}
 	return workspace, nil
 }
