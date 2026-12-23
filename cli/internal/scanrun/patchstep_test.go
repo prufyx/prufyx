@@ -207,12 +207,12 @@ func TestScanPatchStepRefusedByOverlappingRule(t *testing.T) {
 		change func(r *cncfcheck.ScanRule)
 		extra  []string
 	}{
-		"verdict rule":                  {patchRule, nil, nil},
-		"lead":                          {lead, nil, nil},
-		"lead the trust policy omits":   {lead, nil, []string{"--require-basis", "mechanical"}},
-		"notice":                        {patchRule, func(r *cncfcheck.ScanRule) { r.Notice = true }, nil},
-		"rule over another fact":        {patchRule, func(r *cncfcheck.ScanRule) { r.Facts = []string{"component.strimzi.other"} }, nil},
-		"rule of another component":     {patchRule, func(r *cncfcheck.ScanRule) { r.Scope.Component = "pkg:github/example/other" }, nil},
+		"verdict rule":                {patchRule, nil, nil},
+		"lead":                        {lead, nil, nil},
+		"lead the trust policy omits": {lead, nil, []string{"--require-basis", "mechanical"}},
+		"notice":                      {patchRule, func(r *cncfcheck.ScanRule) { r.Notice = true }, nil},
+		"rule over another fact":      {patchRule, func(r *cncfcheck.ScanRule) { r.Facts = []string{"component.strimzi.other"} }, nil},
+		"rule of another component":   {patchRule, func(r *cncfcheck.ScanRule) { r.Scope.Component = "pkg:github/example/other" }, nil},
 		"crossing inside the patch run": {patchRule, func(r *cncfcheck.ScanRule) {
 			r.Scope.Transition = constraintengine.RuleTransition{Component: crdComponent, From: "0.50.0", To: "0.52.0", Crossing: &constraintengine.CrossingSpec{
 				Change: constraintengine.CrossingChange{Version: "0.51.1"}, Horizon: constraintengine.CrossingHorizon{Lt: "0.53.0"}}}
@@ -264,6 +264,14 @@ type storeKnowledge struct {
 
 func (k storeKnowledge) Store() *StoreInfo { return &k.info }
 
+// scanStore is crdScan of a store: it takes no --now, the store's time stands.
+func scanStore(t *testing.T, knowledge storeKnowledge) Result {
+	t.Helper()
+	knowledge.info.EvaluatedAt = parseNow(t)
+	_, paths := files(t, map[string]string{"kafka.yaml": kafkaV1Doc})
+	return mustScan(t, knowledge, append(append([]string{}, paths...), patchArgs...)...)
+}
+
 // A rule this build cannot read may overlap the pair, so no line is given.
 func TestScanPatchStepRefusedWithUnreadRules(t *testing.T) {
 	t.Parallel()
@@ -273,7 +281,7 @@ func TestScanPatchStepRefusedWithUnreadRules(t *testing.T) {
 		"unreadable target": {Unreadable: map[string]bool{"strimzi": true}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			result := crdScan(t, storeKnowledge{newAttestedCRD(t, &att), info}, []string{kafkaV1Doc}, patchArgs...)
+			result := scanStore(t, storeKnowledge{newAttestedCRD(t, &att), info})
 			requireNoPatchStep(t, result)
 			if result.Exit != 11 {
 				t.Fatalf("exit %d", result.Exit)
@@ -281,7 +289,7 @@ func TestScanPatchStepRefusedWithUnreadRules(t *testing.T) {
 		})
 	}
 	// The same store with nothing missing gives the line.
-	result := crdScan(t, storeKnowledge{Knowledge: newAttestedCRD(t, &att)}, []string{kafkaV1Doc}, patchArgs...)
+	result := scanStore(t, storeKnowledge{Knowledge: newAttestedCRD(t, &att)})
 	if len(patchSteps(result.Report)) != 1 {
 		t.Fatalf("gaps %v", gapReasons(result.Report))
 	}
