@@ -217,10 +217,11 @@ func (a *asker) scan(t *testing.T, project, old, new string, families []string, 
 			}
 		}
 	}
+	t.Logf("%s %s -> %s: no PASS or BLOCKED: %.2000s", project, old, new, raw)
 	return false
 }
 
-var setMember = regexp.MustCompile(`"([a-z0-9.-]+)/(v[0-9][a-z0-9]*)/([A-Z][A-Za-z0-9]*)"`)
+var setMember= regexp.MustCompile(`"([a-z0-9.-]+)/(v[0-9][a-z0-9]*)/([A-Z][A-Za-z0-9]*)"`)
 
 // objects are the manifests of one custom resource of the project's own API
 // group: the first kind the table or its source file names, and each resource
