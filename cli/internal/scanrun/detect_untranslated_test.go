@@ -119,6 +119,11 @@ func TestScanOrdinaryInstallationHasNoVersionConflict(t *testing.T) {
 	if result.Report.Verdict == scanreport.VerdictPass {
 		t.Fatal("PASS")
 	}
+	out, err := scanreport.Render(result.Report, "human", scanreport.RenderOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("=== external-secrets, ordinary installation (exit %d)\n%s", result.Exit, out)
 }
 
 // The conflict of the base change stays: an image of another version still
