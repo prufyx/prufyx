@@ -6,10 +6,13 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/extract"
+	"github.com/prufyx/prufyx/cli/internal/maintainer/evidencereattest"
 	"github.com/prufyx/prufyx/cli/internal/relnotes"
 )
 
@@ -202,4 +205,53 @@ func TestGateReleaseNotesDecidedByGitAlone(t *testing.T) {
 			t.Fatalf("the matching notes admitted the policy: %+v", p)
 		}
 	})
+}
+
+// A verified automated statement that names a notes record as renewed does
+// not admit it: the record's basis is stated, and admitRecord refuses that
+// before it reads the statement. The same input with a reviewed record gets
+// past that check, so the statement itself is good.
+func TestAdmitRecordGivesAStatedNotesRecordNoHelpFromAStatement(t *testing.T) {
+	t.Parallel()
+	f := newRecordFixture(t, false)
+	o := f.opts()
+	o.Now = f.now
+	cls, err := Classify(o.Layout, f.base, f.head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var att *Change
+	for _, c := range cls.Changes {
+		if c.RuleID == reviewedAttestationID {
+			att = c
+		}
+	}
+	if att == nil || !att.renewal {
+		t.Fatalf("attestation change %+v", att)
+	}
+	stmt := statementResult{OK: true, Role: evidencereattest.RoleAutomation, Stem: "0001", Renewed: map[string]bool{reviewedAttestationID: true}, Statement: f.stmt}
+	noKeys := func() (*ApprovalKeys, error) { return nil, os.ErrNotExist }
+	noCheck := func(string, *record, bool) error { return nil }
+	run := func(edit func(c *Change)) *Change {
+		c := *att
+		edit(&c)
+		c.OK, c.Proof, c.Detail = false, "", ""
+		admitRecord(&c, stmt, noKeys, noCheck, &baseApprovals{opts: o}, nil, o)
+		return &c
+	}
+	// The comparison: the statement is good for a reviewed record.
+	if c := run(func(c *Change) {}); !c.OK || c.Proof != ProofReattestation {
+		t.Fatalf("the statement is not good for a reviewed record: %+v", c)
+	}
+	// A notes change with a stated record and the same statement.
+	c := run(func(c *Change) {
+		c.Section = sectionNotes
+		h := *c.rhead
+		h.Basis = "stated"
+		c.rhead = &h
+		c.renewal = true
+	})
+	if c.OK || c.Proof != "" || !strings.Contains(c.Detail, "not admitted here") {
+		t.Fatalf("a statement admitted or helped a stated notes record: %+v", c)
+	}
 }

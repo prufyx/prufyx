@@ -59,7 +59,10 @@ func Build(overlay []byte) (communityidentity.Taken, error) {
 
 // Complete adds the sub-project overlay and the project names of the image
 // table to a set that holds the catalogue sources. A nil set is an error; a
-// zero set is filled in place.
+// zero set is filled in place. The set must come from CatalogTaken (Build does
+// that): a zero set holds nothing but the overlay and the image projects, so
+// a clash with the landscape, the custom-resource table or the project
+// registry is not seen in it.
 func Complete(taken *communityidentity.Taken, overlay []byte, imageProjects []string) error {
 	if taken == nil {
 		return ErrSources
