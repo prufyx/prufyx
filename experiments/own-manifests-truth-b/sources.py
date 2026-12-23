@@ -56,29 +56,31 @@ OPTIONS = (
             "kubectl-parallelism-limit app-state-cache-expiration")
     + flags("argo-cd", CD + "server-commands/argocd-applicationset-controller.md",
             "loglevel logformat concurrent-reconciliations")
-    + flags("argo-cd", CD + "server-commands/argocd-notifications.md", "loglevel logformat")
+    + words("argo-cd", "cmd/argocd-notification/commands/controller.go", "loglevel logformat", '"%s"')
     + words("argo-cd", CD + "high_availability.md",
             "ARGOCD_ENABLE_GRPC_TIME_HISTOGRAM ARGOCD_EXEC_TIMEOUT ARGOCD_GIT_ATTEMPTS_COUNT "
             "ARGOCD_K8SCLIENT_RETRY_MAX ARGOCD_RECONCILIATION_JITTER")
     + keys("wf", "docs/workflow-controller-configmap.yaml",
-           "parallelism namespaceParallelism resourceRateLimit nodeEvents navColor links artifactRepository "
+           "parallelism namespaceParallelism resourceRateLimit nodeEvents links artifactRepository "
            "images mainContainer executor metricsConfig telemetryConfig persistence workflowDefaults")
+    + words("wf", "docs/workflow-controller-configmap.yaml", "navColor", "%s:")
+    + words("wf", "docs/cli/argo_server.md", "secure", "--%s")
     + words("wf", "cmd/workflow-controller/main.go",
             "configmap executor-image loglevel gloglevel log-format workflow-workers workflow-ttl-workers "
             "pod-cleanup-workers qps burst", '"%s"')
     + flags("wf", "docs/cli/argo_server.md",
-            "auth-mode secure x-frame-options api-rate-limit event-worker-count event-operation-queue-size "
+            "auth-mode x-frame-options api-rate-limit event-worker-count event-operation-queue-size "
             "log-format loglevel")
     + words("wf", "docs/environment-variables.md", "DEFAULT_REQUEUE_TIME WORKFLOW_GC_PERIOD ARGO_TRACE", "`%s`")
-    + words("vault", "command/server,internalshared/configutil",
+    + words("vault", "command/server,helper/serverconfig,internalshared/configutil",
             "ui cluster_name disable_mlock log_level log_format log_requests_level default_lease_ttl max_lease_ttl "
             "default_max_request_duration pid_file plugin_directory raw_storage_endpoint introspection_endpoint "
             "enable_response_header_hostname enable_response_header_raft_node_id", 'hcl:"%s')
-    + words("vault", "internalshared/configutil,command/server",
+    + words("vault", "internalshared/configutil,command/server,helper/serverconfig",
             "address cluster_address tls_disable max_request_size max_request_duration "
             "unauthenticated_metrics_access custom_response_headers prometheus_retention_time disable_hostname "
             "lockout_threshold lockout_duration lockout_counter_reset", '"%s')
-    + words("vault", "physical/raft,command/server",
+    + words("vault", "physical/raft,command/server,helper/serverconfig",
             "path performance_multiplier autopilot_reconcile_interval max_entry_size", '"%s"')
     + words("vault", "api,command,helper,serviceregistration,physical/raft,scripts,.release",
             "VAULT_ADDR VAULT_API_ADDR VAULT_CLUSTER_ADDR VAULT_LOG_LEVEL VAULT_RAFT_NODE_ID "
