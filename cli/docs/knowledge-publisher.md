@@ -563,14 +563,22 @@ see the recovery runbook below.
 ### Engine capability change
 
 The engine capability digest (engine contract, fact registry, policy, landscape)
-is compared for equality: a client reads a package only if the package was built
-for the capability the client compiles. Adding a project to
+is compared for equality: a client reads a package if the package was built
+for the capability the client compiles. The one exception is the base
+capability: the publisher writes `baseCapabilityDigest` into the index of every
+package (and refuses to build when it cannot compute it), and a client whose own
+base capability is equal reads the package although its engine capability
+differs. `v0.1.0-beta.1` and `v0.1.0-beta.2` do this; `v0.1.0-beta.0` does not
+and refuses with exit `15`. The base capability binds the engine contract, the
+policy and the admission rules, not the fact registry or the landscape, so a
+new fact or project does not stop these clients. A project they do not know is
+unknown for them. Adding a project to
 `cli/internal/customresources/table.json`, registering a fact or changing the
 engine moves it; so does regenerating `cli/internal/cncfcheck/data/**`. The push
 trigger watches these paths so that such a merge publishes at once.
 
-A package published before the change no longer parses under the new build. The
-workflow therefore handles it in three steps (steps 2 and 3 hold no secret or
+A package published before the change, without the base capability, no longer
+parses under the new build. The workflow therefore handles it in three steps (steps 2 and 3 hold no secret or
 token; step 1 holds only the read-only workflow token it always had):
 
 1. "Find and verify the previous state" verifies the previous package with the
@@ -589,8 +597,9 @@ token; step 1 holds only the read-only workflow token it always had):
    revision floors and TUF versions of existing clients keep advancing. The cron
    and the skip rule are unchanged; mode `capability` never skips.
 
-The oldest-supported-client gate then allows the pinned client to refuse the
-package, but only with exit `15` and the too-new text, and only if the same
+The oldest-supported-client gate then allows the pinned client to read the
+package (a client with an equal base capability does), or to refuse it, but only
+with exit `15` and the too-new text, and only if the same
 binary verifies the previous package. In this mode the gate proves the signature,
 role and metadata path of the pinned client; the content of the new package is
 covered by the self-verification of the signing step. The pin must therefore be
@@ -774,17 +783,20 @@ the records of its own commit built in.
 refuses the whole package, as an integrity failure, when `targets.json` holds a
 community project target outside its own compiled table. From the floor on, a
 client accepts such a target by the shape of its path (in `targets.json` and in
-the index, also at an equal engine capability), keeps the signed bytes, never
+the index), once it reads the package at all: its engine capability is equal, or
+the index carries a base capability equal to its own. A new project changes the
+engine capability, so the base capability decides then. The client keeps the signed bytes, never
 evaluates or answers for that project, and reports how many projects it does not
 know. Length, hash, signatures, path shape, limits and duplicates are checked for
-every target, and a CNCF slug under the community prefix, or the reverse, is still
+every target; the rule digest, records flag, evidence expiry and ownership of an
+unknown project are not compared. A CNCF slug under the community prefix, or the reverse, is still
 refused. Until the oldest supported client is at the floor, the publisher leaves
 out the target and the index entry of every community project that client does not
 know (`--oldest-client`, shared with `export-knowledge`) and writes the number and
 the slugs to the publish receipt (`communityProjectsExcluded`,
 `communityProjectsLeftOut`, which also count a project that moved from the
 community table into the landscape, see below); the data stays in the
-repository knowledge. What a
+repository knowledge. A left-out project is missing for newer clients too. What a
 release knows comes from a reviewed list in the source (`communityKnownByClient`),
 not from a guess: each row is checked against the custom-resource table of the
 release tag, and the row of the pinned client against its pinned source tree
