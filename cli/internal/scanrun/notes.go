@@ -15,6 +15,28 @@ type notesSource interface {
 	ReleaseNotesFor(component string) (relnotes.Record, bool)
 }
 
+// changeListHolds reports whether knowledge holds any change-list record for
+// any hop of the path (valid or not): then the project has a change list, and
+// no release page is named beside it. A path without a jump holds none. An
+// unreadable hop line counts as holding one (fail closed).
+func changeListHolds(knowledge Knowledge, now time.Time, component string, path scanreport.Path) bool {
+	if path.Jump == nil {
+		return false
+	}
+	for _, hop := range path.Hops {
+		line := hop.To.Line
+		if line == "" {
+			return true
+		}
+		for _, id := range changeListFamilies {
+			if len(knowledge.AttestationsFor(component, line, id, now)) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // releaseNotesSection builds the release notes section of one project the scan
 // does not evaluate: the recorded releases after the start and up to the end of
 // the step, each with its address, commit and the date it was read. It

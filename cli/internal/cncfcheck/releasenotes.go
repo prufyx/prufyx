@@ -51,24 +51,11 @@ func admitReleaseNotes(packRaw []byte, field json.RawMessage, projects []project
 		}
 	}
 	for _, record := range records {
-		if !subjects[record.Component] || taken[record.Component] || inAFamily(record.Component) {
+		if !subjects[record.Component] || taken[record.Component] {
 			return relnotes.Index{}, ErrIntegrity
 		}
 	}
 	return relnotes.NewIndex(records), nil
-}
-
-// inAFamily reports whether a change-list family admits the component (it has a
-// changelog row): its answers come from that family, and an address list never
-// stands beside them, whether or not a record exists yet. The components that
-// have records of definitions are the ones the pack's own records name.
-func inAFamily(component string) bool {
-	for _, id := range []string{lineattest.FamilyChangelogListedEntries, lineattest.FamilyChangelogAttestedEntries} {
-		if family, ok := lineattest.LookupFamily(id); ok && family.Admits(component) {
-			return true
-		}
-	}
-	return false
 }
 
 // notesOnlyEnd is the end date of a target that holds release notes records and

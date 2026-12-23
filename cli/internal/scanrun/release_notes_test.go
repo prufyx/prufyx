@@ -18,7 +18,7 @@ import (
 // stays UNKNOWN with exit 11.
 
 // The project of these tests is the first catalog project of github components
-// that has no custom-resource definitions and no change list: the scan holds
+// that has no custom-resource definitions: with no change-list record for it the scan holds
 // nothing else for it.
 var nSlug, nComponent, nRepo = freeProject()
 
@@ -35,13 +35,7 @@ func freeProject() (slug, component, repository string) {
 		if _, crd := customresources.ProjectFor(s); crd {
 			continue
 		}
-		listed := false
-		for _, id := range []string{lineattest.FamilyChangelogListedEntries, lineattest.FamilyChangelogAttestedEntries} {
-			if family, ok := lineattest.LookupFamily(id); ok && family.Admits(c) {
-				listed = true
-			}
-		}
-		if !listed && !strings.ContainsAny(s, "_.") {
+		if !strings.ContainsAny(s, "_.") {
 			return s, c, "https://github.com/" + strings.TrimPrefix(c, "pkg:github/")
 		}
 	}
@@ -188,8 +182,13 @@ func TestReleaseNotesStepAcrossThreeReleasesOneWithoutText(t *testing.T) {
 	}
 	// The addresses are never mixed with change-list entries.
 	for _, path := range report.Paths {
-		if path.Jump != nil {
-			t.Fatalf("a jump beside the addresses: %+v", path.Jump)
+		if path.Jump == nil {
+			continue
+		}
+		for _, hop := range path.Jump.Hops {
+			if len(hop.Entries) > 0 {
+				t.Fatalf("change-list entries beside the addresses: %+v", hop)
+			}
 		}
 	}
 }

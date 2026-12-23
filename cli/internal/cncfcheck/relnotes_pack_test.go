@@ -93,7 +93,6 @@ func TestReleaseNotesSectionRefusals(t *testing.T) {
 		section string
 	}{
 		{"component the catalog has no project for", strings.ReplaceAll(good, "aeraki-mesh/aeraki", "nobody/nothing")},
-		{"component a change-list family admits", string(notesSection(t, notesRecord("pkg:github/etcd-io/etcd", "2026-12-23", "2027-01-22", "3.6.0")))},
 		{"a text field smuggled into a record", strings.Replace(good, `"releases":`, `"text":"x","releases":`, 1)},
 		{"a title smuggled into a release", strings.Replace(good, `"text":"none"`, `"text":"none","title":"x"`, 1)},
 		{"an empty section", `[]`},

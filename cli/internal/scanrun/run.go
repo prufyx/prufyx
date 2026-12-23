@@ -511,7 +511,7 @@ func Run(request Request, options Options) (Result, error) {
 			// upstream release pages named (never mixed with change-list
 			// entries): the gap, and so the verdict, stay what they were.
 			gapKey := scanreport.GapComponentNotCovered
-			if !changeListed {
+			if !changeListed || !changeListHolds(knowledge, now, component.Component, changeListPath) {
 				if notes, ok := releaseNotesSection(knowledge, now, slug, component.Component, component.Current, component.Target); ok {
 					report.ReleaseNotes = append(report.ReleaseNotes, notes)
 					gapKey = scanreport.GapReleaseNotesOnly
