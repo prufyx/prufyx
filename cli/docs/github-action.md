@@ -247,8 +247,11 @@ charts.
   this repository; for a dependency, its section and `global` of the parent's
   `values.yaml`. A dependency is rendered as its own release named after the
   parent chart, in `default`.
-- The repository address must be `https`. OCI and private repositories give
-  `UNKNOWN`. So do values from a Secret or another ConfigMap, substitutions,
+- The repository address is `https`, or an OCI registry that is public: a Flux
+  `OCIRepository` (`ref.tag`, used by one `HelmRelease`), a `HelmRepository` of
+  type `oci` or an Argo CD `repoURL` without a scheme, under the bounds of
+  [check-change](check-change.md#helm). Private repositories give `UNKNOWN`. So
+  do values from a Secret or another ConfigMap, substitutions,
   post renderers, chart parameters, more than one step, and a pull request that
   changes other lines the render reads. Kustomize patches and settings made
   elsewhere (for example a second values file for an environment) are not
