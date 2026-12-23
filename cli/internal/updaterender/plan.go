@@ -69,14 +69,18 @@ type Plan struct {
 	Expect                  string
 	PlainOld, PlainNew      []byte
 	Build                   [2]string
+	// Skipped is the line of Note about files that could not be read.
+	Skipped string
 }
 
 // Unknown is a pull request that gets no plan. Reason is one line of fixed text.
-type Unknown struct{ Reason string }
+// Skipped, when set, says which files were left out before the plan failed.
+type Unknown struct{ Reason, Skipped string }
 
 func (u *Unknown) Error() string { return u.Reason }
 
 func unknown(reason string) error { return &Unknown{Reason: reason} }
+
 
 const (
 	reasonNoVersion  = "no version update the renderer knows is in the diff"
@@ -184,10 +188,11 @@ func changes(diff []byte, kustomize bool) ([]bump, map[string]bool, error) {
 // planner reads the base tree and remembers which of its files the render
 // depends on.
 type planner struct {
-	o     Options
-	reads []string
-	notes []string
-	files int
+	o       Options
+	reads   []string
+	notes   []string
+	skipped []string
+	files   int
 }
 
 // open returns the bytes of a regular file of the base tree. name is a slash
@@ -404,6 +409,34 @@ func (p *planner) namespace(value string) (string, error) {
 	return value, nil
 }
 
+// names says that the bytes give name as the value of a name key, in block or
+// flow style, quoted or not.
+func names(raw []byte, name string) bool {
+	return regexp.MustCompile(`name["']?[ \t]*:[ \t]*["']?` + regexp.QuoteMeta(name) + `["']?([ \t\r\n,}\]#]|$)`).Match(raw)
+}
+
+func (p *planner) skip(file string) {
+	if !slices.Contains(p.skipped, file) {
+		p.skipped = append(p.skipped, file)
+	}
+}
+
+// skippedLine says which files the lookup of a chart source left out, or "".
+func (p *planner) skippedLine() string {
+	const what = "skipped while looking for the chart source, not readable as plain YAML: "
+	const shown = 5
+	n := len(p.skipped)
+	switch {
+	case n == 0:
+		return ""
+	case p.o.Redact:
+		return what + strconv.Itoa(n) + " file(s)"
+	case n > shown:
+		return what + strings.Join(p.skipped[:shown], ", ") + " and " + strconv.Itoa(n-shown) + " more"
+	}
+	return what + strings.Join(p.skipped, ", ")
+}
+
 // declared hands every document of the base tree's YAML files that hold one of
 // the kinds to visit, to find the object of that name.
 func (p *planner) declared(kinds []string, name string, visit func(file string, n *yaml.Node) error) error {
@@ -429,6 +462,7 @@ func (p *planner) declared(kinds []string, name string, visit func(file string, 
 			return unknown(reasonRepository)
 		}
 		if info.Size() > maxFileBytes {
+			p.skip(filepath.ToSlash(relative))
 			return nil
 		}
 		if total += int(info.Size()); total > maxTreeBytes {
@@ -443,8 +477,13 @@ func (p *planner) declared(kinds []string, name string, visit func(file string, 
 		}
 		docs, err := documents(raw)
 		if err != nil {
-			// A file that may declare the object cannot be read.
-			return unknown(reasonRepository)
+			// One that names the object may declare it: there is then no
+			// answer. Any other unreadable file is left out and said.
+			if names(raw, name) {
+				return unknown(reasonRepository)
+			}
+			p.skip(filepath.ToSlash(relative))
+			return nil
 		}
 		for _, doc := range docs {
 			if err := visit(filepath.ToSlash(relative), doc.node); err != nil {
@@ -965,6 +1004,9 @@ func (p *planner) finish(plan Plan, note []string) Plan {
 	if !p.o.ClusterMatchesOld {
 		note = append(note, "not declared that the cluster holds the old render: a changed fixed field is not BLOCKED")
 	}
+	if plan.Skipped = p.skippedLine(); plan.Skipped != "" {
+		note = append(note, plan.Skipped)
+	}
 	plan.Note = note
 	return plan
 }
@@ -1099,6 +1141,10 @@ func Make(diff []byte, o Options) (Plan, error) {
 	p := &planner{o: o}
 	plan, err := p.plan(diff)
 	if err != nil {
+		var refused *Unknown
+		if errors.As(err, &refused) {
+			refused.Skipped = p.skippedLine()
+		}
 		return Plan{}, err
 	}
 	return plan, nil

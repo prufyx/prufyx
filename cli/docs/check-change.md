@@ -74,6 +74,11 @@ private repository, an `oci://` dependency of your own chart, a change that move
 changes more than the version in files the render reads, and a renamed or binary
 file.
 
+A Flux source is looked up in all YAML files of the repository. A file that
+cannot be read as plain YAML (a template, anchors, over 1 MiB) and does not give
+the source's name is skipped, and the report says which. One that gives the name
+answers UNKNOWN, as do two readable declarations that disagree.
+
 ## Helm
 
 For a chart, the command runs the `helm` on your `PATH`: the old side twice and
