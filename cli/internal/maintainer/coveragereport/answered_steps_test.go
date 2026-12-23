@@ -179,8 +179,30 @@ func writeInput(t *testing.T, dir, name, text string) string {
 	return path
 }
 
-// scan asks "scan" about the manifests and reports whether it gives PASS or
-// BLOCKED in one of the families that decide the step.
+// decidingRules are the ids of the project's rules in one of the families.
+func (a *asker) decidingRules(t *testing.T, project string, families []string) map[string]bool {
+	t.Helper()
+	out := map[string]bool{}
+	for _, entry := range a.rules[project] {
+		raw, err := json.Marshal(entry["rule"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		scope, err := lineattest.ScopeOf(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.ContainsFunc(scope.Families, func(f string) bool { return slices.Contains(families, f) }) {
+			out[scope.ID] = true
+		}
+	}
+	return out
+}
+
+// scan asks "scan" about the manifests and reports whether the step gets an
+// answer from what decides it: PASS or BLOCKED in one of the families, or a
+// pass or finding of a rule of one of them. For the served-API family alone
+// the hop itself must be COVERED or BLOCKED.
 func (a *asker) scan(t *testing.T, project, old, new string, families []string, manifests []string, declarations ...string) bool {
 	t.Helper()
 	dir := t.TempDir()
@@ -190,10 +212,17 @@ func (a *asker) scan(t *testing.T, project, old, new string, families []string, 
 	args := append([]string{"scan", dir, "--from", project + "=" + old, "--to", project + "=" + new,
 		"--resource-scope-complete", "--now", a.now, "--format", "json"}, declarations...)
 	doc := run(t, args)
+	type ruled struct {
+		Component string `json:"component"`
+		RuleID    string `json:"ruleId"`
+	}
 	var report struct {
-		Paths []struct {
+		Passes   []ruled `json:"passes"`
+		Findings []ruled `json:"findings"`
+		Paths    []struct {
 			Component string `json:"component"`
 			Hops      []struct {
+				Status   string `json:"status"`
 				Families []struct {
 					Family string `json:"family"`
 					Status string `json:"status"`
@@ -210,6 +239,9 @@ func (a *asker) scan(t *testing.T, project, old, new string, families []string, 
 			continue
 		}
 		for _, h := range p.Hops {
+			if slices.Equal(families, []string{coveragereport.FamilyServedAPI}) && (h.Status == "COVERED" || h.Status == "BLOCKED") {
+				return true
+			}
 			for _, f := range h.Families {
 				if slices.Contains(families, f.Family) && (f.Status == "PASS" || f.Status == "BLOCKED") {
 					return true
@@ -217,11 +249,19 @@ func (a *asker) scan(t *testing.T, project, old, new string, families []string, 
 			}
 		}
 	}
+	rules := a.decidingRules(t, project, families)
+	for _, r := range append(report.Passes, report.Findings...) {
+		if r.Component == project && rules[r.RuleID] {
+			return true
+		}
+	}
 	t.Logf("%s %s -> %s: no PASS or BLOCKED: %.2000s", project, old, new, raw)
 	return false
 }
 
-var setMember= regexp.MustCompile(`"([a-z0-9.-]+)/(v[0-9][a-z0-9]*)/([A-Z][A-Za-z0-9]*)"`)
+var setMember =regexp.MustCompile(`"([a-z0-9.-]+)/(v[0-9][a-z0-9]*)/([A-Z][A-Za-z0-9]*)"`)
+
+var sourcePlural = regexp.MustCompile(`_([a-z0-9]+)\.ya?ml`)
 
 // objects are the manifests of one custom resource of the project's own API
 // group: the first kind the table or its source file names, and each resource
@@ -233,8 +273,8 @@ func (a *asker) objects(t *testing.T, project string, p customresources.Project)
 	kind := "Example"
 	if len(group.Kinds) > 0 {
 		kind = group.Kinds[0]
-	} else if _, file, ok := strings.Cut(filepath.Base(group.Source), "_"); ok {
-		plural, _, _ := strings.Cut(file, ".")
+	} else if m := sourcePlural.FindStringSubmatch(group.Source); m != nil {
+		plural := m[1]
 		switch {
 		case strings.HasSuffix(plural, "ies"):
 			plural = strings.TrimSuffix(plural, "ies") + "y"
@@ -243,7 +283,7 @@ func (a *asker) objects(t *testing.T, project string, p customresources.Project)
 		default:
 			plural = strings.TrimSuffix(plural, "s")
 		}
-		if plural != "" {
+		if plural != "" && plural != "_" {
 			kind = strings.ToUpper(plural[:1]) + plural[1:]
 		}
 	}
