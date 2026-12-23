@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -219,9 +220,11 @@ func (a *asker) scan(t *testing.T, project, old, new string, families []string, 
 	return false
 }
 
+var setMember = regexp.MustCompile(`"([a-z0-9.-]+)/(v[0-9][a-z0-9]*)/([A-Z][A-Za-z0-9]*)"`)
+
 // objects are the manifests of one custom resource of the project's own API
-// group: the first kind the table or its source file names, and a resource a
-// rule of the project names.
+// group: the first kind the table or its source file names, and each resource
+// of the project's groups that a rule of the project names.
 func (a *asker) objects(t *testing.T, project string, p customresources.Project) []string {
 	t.Helper()
 	const plain = "apiVersion: %s/%s\nkind: %s\nmetadata:\n  name: example\n  namespace: default\n"
@@ -246,7 +249,20 @@ func (a *asker) objects(t *testing.T, project string, p customresources.Project)
 	if project == "gateway-api" {
 		kind = "HTTPRoute"
 	}
-	return []string{fmt.Sprintf(plain, group.Name, "v1", kind)}
+	out := []string{fmt.Sprintf(plain, group.Name, "v1", kind)}
+	rules, err := json.Marshal(a.rules[project])
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, m := range setMember.FindAllStringSubmatch(string(rules), -1) {
+		own := slices.ContainsFunc(p.Groups, func(g customresources.Group) bool { return g.Name == m[1] })
+		if own && !seen[m[0]] {
+			seen[m[0]] = true
+			out = append(out, fmt.Sprintf(plain, m[1], m[2], m[3]))
+		}
+	}
+	return out
 }
 
 // declared asks "check cncf" with the declaration a user writes for each rule
