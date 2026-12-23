@@ -24,6 +24,7 @@ var gapWords = map[fixedfields.Reason]string{
 	fixedfields.DuplicateObject:       "objects written twice in one render",
 	fixedfields.NameMissing:           "objects without metadata.name",
 	fixedfields.NamespaceOneSide:      "objects that state their namespace in one render only",
+	fixedfields.TemplateText:          "compared fields that hold template text, which is not taken as a value",
 }
 
 // maxExamples bounds the objects named per reason.

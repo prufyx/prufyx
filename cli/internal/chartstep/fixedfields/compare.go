@@ -260,11 +260,17 @@ func Compare(in Input) (Result, error) {
 			oldStream: before.stream, newStream: after.stream,
 			repeated: again != nil, result: &result,
 		}
+		from := len(result.Findings)
 		if again == nil || reflect.DeepEqual(old.Value, second.Value) {
 			p.check()
-			continue
+		} else {
+			p.checkRepeated(second)
 		}
-		p.checkRepeated(second)
+		if again == nil {
+			p.dropTemplated(nil, from)
+		} else {
+			p.dropTemplated(&second, from)
+		}
 	}
 	return result, nil
 }

@@ -48,6 +48,10 @@ type Options struct {
 	SkipUnknown bool
 	// Stdin is read for the path "-".
 	Stdin io.Reader
+	// RenderedInput says that the inputs are the output of a renderer (see
+	// intake.DecodeRendered). Only the comparison of two renders sets it: a
+	// scan of a user's files never does.
+	RenderedInput bool
 	// Knowledge, when nil, is the embedded knowledge.
 	Knowledge Knowledge
 	// Clock gives the current time when the request has no --now.
@@ -351,7 +355,7 @@ func Run(request Request, options Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	workspace, err := intake.Open(paths, intake.Options{Permissions: request.Permissions, Stdin: options.Stdin, Limits: inputLimits(request)})
+	workspace, err := intake.Open(paths, intake.Options{Permissions: request.Permissions, Stdin: options.Stdin, Limits: inputLimits(request), Rendered: options.RenderedInput})
 	if err != nil {
 		return Result{}, inputError(err, request)
 	}

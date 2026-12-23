@@ -20,13 +20,14 @@ type stream struct {
 	trees     []*yaml.Node
 }
 
-// read decodes one render with the reader that scan uses. A file the reader
-// could not parse at all is refused: its objects would all look removed.
+// read decodes one render with the reader that scan uses, in its mode for
+// rendered output. A file the reader could not parse at all is refused: its
+// objects would all look removed.
 func read(raw []byte) (stream, error) {
 	if len(raw) == 0 || len(raw) > MaxRenderBytes {
 		return stream{}, ErrInput
 	}
-	workspace, err := intake.Decode("render", raw)
+	workspace, err := intake.DecodeRendered("render", raw)
 	if err != nil {
 		return stream{}, ErrInput
 	}

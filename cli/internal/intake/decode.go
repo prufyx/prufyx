@@ -80,6 +80,9 @@ type decodeOptions struct {
 	// lines, when not nil, receives the apiVersion lines of every returned
 	// document, in the same order.
 	lines *[]documentLines
+	// rendered says that the bytes are the output of a renderer; see
+	// rendered.go. It needs lines.
+	rendered bool
 }
 
 // documentLines is where the apiVersion key of a document, and of each item
@@ -87,6 +90,9 @@ type decodeOptions struct {
 type documentLines struct {
 	root  int
 	items []int
+	// keepText is set in the rendered mode when every marker of the document
+	// stands where rendered text can hold it.
+	keepText bool
 }
 
 // apiVersionLine returns the line of the apiVersion key of a mapping node.
@@ -228,7 +234,9 @@ func decodeDocuments(raw []byte, opts decodeOptions) ([]any, error) {
 		}
 		documents = append(documents, value)
 		if opts.lines != nil {
-			*opts.lines = append(*opts.lines, linesOf(node.Content[0]))
+			found := linesOf(node.Content[0])
+			found.keepText = opts.rendered && !unrendered(node.Content[0])
+			*opts.lines = append(*opts.lines, found)
 		}
 		if len(documents) > maxDocuments {
 			return nil, limitReached{"documents"}

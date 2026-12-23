@@ -45,7 +45,7 @@ func TestCompareMeasure(t *testing.T) {
 				continue
 			}
 			documents, unread := -1, 0
-			if workspace, err := intake.Decode("render", raw); err == nil {
+			if workspace, err := intake.DecodeRendered("render", raw); err == nil {
 				documents, unread = len(workspace.Documents)+len(workspace.Omissions), len(workspace.Omissions)
 			}
 			sizes = append(sizes, fmt.Sprintf("%s=%dKiB/%ddocs/%dunread", name, len(raw)>>10, documents, unread))
