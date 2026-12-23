@@ -384,7 +384,7 @@ func Run(request Request, options Options) (Result, error) {
 		provenance.Projects = append([]scanreport.KnowledgeStoreProject(nil), store.Provenance.Projects...)
 		report.Provenance.KnowledgeStore = &provenance
 	}
-	manifests := splitConfigDocuments(workspace, &report)
+	manifests := splitConfigDocuments(workspace, &report, config.Digest, request.Redact)
 	report.Summary.DocumentsRead = len(manifests.Documents)
 	report.Summary.DocumentsAllowlistSkipped = workspace.AllowlistSkipped
 	readable := 0
@@ -845,15 +845,24 @@ const omittedConfigDocument = "CONFIG_DOCUMENT"
 // manifests and lists them, with every intake omission, as omitted. A
 // document that names itself a configuration but holds any other top-level
 // key is kept and read like any other, and so is one that is a List item:
-// the List's pagination mark is read from its kept items. The returned
-// workspace is the apply set the preparation reads.
-func splitConfigDocuments(workspace intake.Workspace, report *scanreport.Report) intake.Workspace {
+// the List's pagination mark is read from its kept items. An omitted
+// document other than the configuration this scan reads (the file with
+// configDigest) is named in a gap: what it declares is not used. The
+// returned workspace is the apply set the preparation reads.
+func splitConfigDocuments(workspace intake.Workspace, report *scanreport.Report, configDigest string, redact bool) intake.Workspace {
 	// Auxiliary documents (a chart's Chart.yaml) say which documents of a raw
 	// chart may not be rendered.
 	manifests := intake.Workspace{Omissions: workspace.Omissions, Auxiliary: workspace.Auxiliary, Digest: workspace.Digest}
 	for _, document := range workspace.Documents {
 		if document.Source.Item < 0 && scanconfig.IsConfigDocument(document.APIVersion, document.Kind) && scanconfig.HasOnlyConfigKeys(document.Value) {
 			report.Omitted = append(report.Omitted, omitted(document.Source, omittedConfigDocument))
+			if document.Source.Digest != configDigest {
+				name := document.Source.Display
+				if redact {
+					name = scanreport.RedactValue(name)
+				}
+				report.Gaps = append(report.Gaps, scanreport.NewGap("input", nil, scanreport.GapDocumentsOtherConfig, strconv.Quote(name)))
+			}
 			continue
 		}
 		manifests.Documents = append(manifests.Documents, document)
