@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
+	"github.com/prufyx/prufyx/cli/internal/cncfknowledge"
 	"github.com/prufyx/prufyx/cli/internal/communityidentity"
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/customresources"
@@ -235,8 +236,11 @@ func TestScanListedRowWithoutDataIsAnUnknownProject(t *testing.T) {
 // A database that holds data for the listed project answers for it, by
 // owner/repository (in any letter case), ATTENTION and exit 11; the compiled
 // catalog that serves the database route names it before the database is open.
+//
+// Only the per-project layout carries a listed project: the single-target
+// layout does not import one, which is fail-closed.
 func TestScanListedProjectFromADatabaseIsAttention(t *testing.T) {
-	for _, layout := range storeLayouts {
+	for _, layout := range []string{cncfknowledge.LayoutPerProject} {
 		t.Run(layout, func(t *testing.T) {
 			installIdentity(t, idRecords(t))
 			fixture := newStoreFixture(t, layout, idSlug)
@@ -250,7 +254,7 @@ func TestScanListedProjectFromADatabaseIsAttention(t *testing.T) {
 			moved.info.EvaluatedAt = instant
 			for _, typed := range []string{idName, "Acme-Labs/WIDGET"} {
 				_, paths := files(t, map[string]string{"cm.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: m}\n"})
-				result := mustScan(t, &moved, args(paths, "--from", typed+"=3.5.0", "--to", typed+"=3.6.0")...)
+				result := mustScan(t, &moved, storeArgs(paths, "--from", typed+"=3.5.0", "--to", typed+"=3.6.0")...)
 				if result.Exit != scanreport.ExitUnknown || result.Report.Verdict != scanreport.VerdictUnknown {
 					t.Fatalf("%s: exit %d verdict %s gaps %v", typed, result.Exit, result.Report.Verdict, gapReasons(result.Report))
 				}
