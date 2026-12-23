@@ -214,6 +214,7 @@ func (p *pair) check() {
 	case p.old.APIVersion != found.apiVersion || p.next.APIVersion != found.apiVersion:
 		p.gap(nil, "", APIVersionNotInTables)
 	default:
+		p.result.Checked = append(p.result.Checked, p.object)
 		// A uid the render writes is compared with the stored one.
 		p.gapIfDiffers(at("metadata", "uid"), "metadata.uid", LivingState)
 		found.check(p)
