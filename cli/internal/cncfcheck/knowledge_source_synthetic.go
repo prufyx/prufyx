@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/prufyx/prufyx/cli/internal/communityidentity"
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 )
 
@@ -187,6 +188,23 @@ func UseSyntheticCrossingReplacement(before, after Entry, records SyntheticRecor
 		return nil, ErrInvalid
 	}
 	return installSyntheticPack(pack, nil, records)
+}
+
+// UseSyntheticIdentities makes list the community identity list (the shipped
+// file holds no row) and installs the embedded pack with records, until the
+// returned function runs. The knowledge is loaded by the real loader, which
+// refuses a list whose row another identity source already holds.
+func UseSyntheticIdentities(list communityidentity.List, records SyntheticRecords) (func(), error) {
+	restoreList := communityidentity.Use(list)
+	restore, err := useSynthetic(nil, nil, records, false)
+	if err != nil {
+		restoreList()
+		return nil, err
+	}
+	return func() {
+		restore()
+		restoreList()
+	}, nil
 }
 
 func installSyntheticPack(pack rulePack, definitions []constraintengine.FactDefinition, records SyntheticRecords) (func(), error) {

@@ -27,6 +27,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/prufyx/prufyx/cli/internal/communityidentity"
 )
 
 // Group is one API group a project's CustomResourceDefinitions define, and
@@ -188,14 +190,18 @@ func CommunityProjects() []Project {
 	return copyProjects(out)
 }
 
-// IsCommunity reports whether a slug is a community project of the table.
+// IsCommunity is the one decision "this slug is a community project": a
+// community project of the table, or a project of the community identity list
+// (communityidentity), the second list beside the table. A slug of the table
+// is decided by the table alone. Path, label, pack schema, inventory and
+// coverage all ask this function.
 func IsCommunity(slug string) bool {
 	for _, p := range table {
 		if p.Slug == slug {
 			return p.Community()
 		}
 	}
-	return false
+	return communityidentity.IsListed(slug)
 }
 
 func copyProjects(in []Project) []Project {
