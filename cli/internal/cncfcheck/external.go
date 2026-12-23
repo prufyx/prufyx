@@ -715,6 +715,16 @@ func earliestExternalExpiry(pack rulePack) (string, error) {
 			earliest = value
 		}
 	}
+	// A release notes record carries no evidence block and never lowers the
+	// end date of a target that holds evidence. A target that holds nothing
+	// else still needs an end date in the index: it is the end of the day of
+	// its records' earliest validUntil.
+	if earliest.IsZero() && len(pack.ReleaseNotes) > 0 {
+		var err error
+		if earliest, err = notesOnlyEnd(pack.ReleaseNotes); err != nil {
+			return "", err
+		}
+	}
 	if earliest.IsZero() {
 		return "", ErrIntegrity
 	}

@@ -627,7 +627,7 @@ func buildForClient(base bundle, revision string, previousIndex []byte, policy *
 	if err != nil {
 		return ExternalTarget{}, nil, PublishExclusions{}, err
 	}
-	return index, targets, PublishExclusions{ListedAttestations: listed, CommunityProjects: policy.communityLeftOut}, nil
+	return index, targets, PublishExclusions{ListedAttestations: listed, CommunityProjects: policy.communityLeftOut, ReleaseNotes: policy.notesLeftOut}, nil
 }
 
 func buildPolicyFrom(base bundle, revision string, previousIndex []byte, policy *listedPolicy) (ExternalTarget, []ExternalTarget, int, error) {
@@ -687,6 +687,8 @@ type listedPolicy struct {
 	oldestClient string
 	floor        string // empty means ListedFamilyFloor; tests set another
 
+	notesFloor string // empty means ReleaseNotesFloor; tests set another
+
 	// forClient also applies the community rule (communityfloor.go): only a
 	// publication sets it.
 	forClient bool
@@ -702,6 +704,24 @@ type listedPolicy struct {
 	// Set by the build: the decision taken and the projects left out.
 	community        communityDecision
 	communityLeftOut []string
+	// notesLeftOut is the number of release notes records left out because
+	// the oldest supported client is below the notes floor, not counting the
+	// records of a project the community rule already left out.
+	notesLeftOut int
+}
+
+func (p *listedPolicy) notesFloorValue() string {
+	if p.notesFloor != "" {
+		return p.notesFloor
+	}
+	return ReleaseNotesFloor
+}
+
+func notesFloorOf(p *listedPolicy) string {
+	if p == nil {
+		return ReleaseNotesFloor
+	}
+	return p.notesFloorValue()
 }
 
 func (p *listedPolicy) floorValue() string {
@@ -793,6 +813,12 @@ func buildExternalTargetsPolicy(base bundle, revision, purpose string, revisionF
 			return ExternalTarget{}, nil, 0, err
 		}
 		base.pack.LineAttestations, excluded = kept, n
+		// The release notes section follows the same rule with its own floor.
+		// It is applied below, after the community rule, so that a project the
+		// community rule leaves out is left out once and counted once.
+		if _, _, err := excludeReleaseNotes(base.pack.ReleaseNotes, listed.oldestClient, listed.notesFloorValue()); err != nil {
+			return ExternalTarget{}, nil, 0, err
+		}
 	}
 	// byProject holds every embedded rule: a project whose rules are all
 	// crossing rules keeps its target, and encodeExternalEnvelopeWithRecords
@@ -818,6 +844,13 @@ func buildExternalTargetsPolicy(base bundle, revision, purpose string, revisionF
 			return ExternalTarget{}, nil, 0, err
 		}
 		listed.communityLeftOut = left
+	}
+	if listed != nil {
+		n, err := dropReleaseNotes(&base, byProject, records, listed.oldestClient, listed.notesFloorValue())
+		if err != nil {
+			return ExternalTarget{}, nil, 0, err
+		}
+		listed.notesLeftOut = n
 	}
 	projects := make([]string, 0, len(byProject))
 	for project := range byProject {
@@ -857,6 +890,20 @@ func buildExternalTargetsPolicy(base bundle, revision, purpose string, revisionF
 			}
 			if index.MinClientVersion == "" {
 				index.MinClientVersion = floorOf(listed)
+			}
+			break
+		}
+	}
+	// A package that carries release notes records names the notes floor, and
+	// the higher floor wins when both families are in.
+	for _, sections := range records {
+		if len(sections.ReleaseNotes) > 0 {
+			notesFloor := notesFloorOf(listed)
+			if !buildidentity.ValidVersion(notesFloor) {
+				return ExternalTarget{}, nil, 0, errors.Join(ErrIntegrity, ErrNotesFloorInvalid)
+			}
+			if index.MinClientVersion == "" || !buildidentity.AtLeast(index.MinClientVersion, notesFloor) {
+				index.MinClientVersion = notesFloor
 			}
 			break
 		}
@@ -947,7 +994,7 @@ func encodeExternalEnvelopeWithRecords(base bundle, revision, purpose string, en
 		entries = []Entry{}
 	}
 	pack := rulePack{Revision: revision, PolicyID: base.pack.PolicyID, PolicyDigest: base.pack.PolicyDigest, LandscapeFileDigest: base.pack.LandscapeFileDigest, RegistryDigest: base.pack.RegistryDigest, Entries: entries,
-		LineAttestations: records.LineAttestations, PathPolicies: records.PathPolicies, ServedAPIs: records.ServedAPIs}
+		LineAttestations: records.LineAttestations, PathPolicies: records.PathPolicies, ServedAPIs: records.ServedAPIs, ReleaseNotes: records.ReleaseNotes}
 	pack.Schema, err = requiredPackSchema(pack)
 	if err != nil {
 		return nil, ErrIntegrity
