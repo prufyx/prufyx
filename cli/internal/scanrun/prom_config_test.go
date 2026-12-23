@@ -336,6 +336,11 @@ func TestPromConfigUnreadStopsPassNotBlock(t *testing.T) {
 		"argo application": "apiVersion: argoproj.io/v1alpha1\nkind: Application\nmetadata: {name: monitoring, namespace: argocd}\nspec: {source: {repoURL: \"https://example.com/r\", path: monitoring}}\n",
 		"helm chart":       "apiVersion: helm.cattle.io/v1\nkind: HelmChart\nmetadata: {name: m, namespace: kube-system}\nspec: {chart: prometheus}\n",
 	}
+	// A wrapper in front of the server, and containers inside a list that the
+	// candidate search does not descend.
+	signals["exec wrapper"] = "name: app, " + image + ", command: [\"/sbin/tini\", \"--\", \"prometheus\"]"
+	signals["wrapped path"] = "name: app, " + image + ", command: [\"/sbin/tini\", \"--\"], args: [\"/usr/local/bin/prometheus\"]"
+	extras["list in the path"] = "apiVersion: example.com/v1\nkind: Stack\nmetadata: {name: p2, namespace: mon}\nspec: [{containers: [{name: c, image: \"quay.io/prometheus/prometheus:v2.55.1\"}]}]\n"
 	for name, container := range signals {
 		extras[name] = pod(container)
 		extras["init "+name] = initPod(container)
