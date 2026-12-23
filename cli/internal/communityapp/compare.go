@@ -172,16 +172,23 @@ func (r runtime) compare(args []string) int {
 				return r.usage(compareInputMessage(chart.flag, err, in.Redact))
 			}
 			files, err := chartarchive.Read(raw)
-			if err != nil {
+			unread := ""
+			switch {
+			case errors.Is(err, chartarchive.ErrTooDeep):
+				unread = "the " + strings.TrimSuffix(strings.TrimPrefix(chart.flag, "--"), "-chart") + " chart package is not read: " + err.Error() + " (nested)"
+			case err != nil:
 				return r.usage(chart.flag + ": " + err.Error())
 			}
-			*chart.into = rendercompare.ChartPackage{SHA256: record.Digest, Files: files}
+			*chart.into = rendercompare.ChartPackage{SHA256: record.Digest, Files: files, Unread: unread}
 		}
 	}
 	for _, path := range valuesPaths {
 		record, raw, err := intake.ReadFile(path, compareFileOptions(valuechecks.MaxFileBytes))
 		if err != nil {
 			return r.usage(compareInputMessage("--helm-values", err, in.Redact))
+		}
+		if chartarchive.TooDeep(raw) {
+			return r.usage("--helm-values is not accepted: " + chartarchive.ErrTooDeep.Error() + " (nested)")
 		}
 		in.Values = append(in.Values, rendercompare.ValuesFile{Name: path, SHA256: record.Digest, Raw: raw})
 	}
@@ -226,15 +233,20 @@ func compareFileOptions(limit int64) intake.Options {
 // compareInputMessage words a side that cannot be read. Under --redact no path
 // and nothing of the file is printed.
 func compareInputMessage(name string, err error, redact bool) string {
+	const writable = "; run chmod go-w on that file"
 	if !redact {
-		return name + ": " + err.Error()
+		message := name + ": " + err.Error()
+		if errors.Is(err, intake.ErrPermissions) {
+			message += writable
+		}
+		return message
 	}
 	cause := "it cannot be read"
 	switch {
 	case errors.Is(err, intake.ErrLimit):
 		cause = "a size or count limit is exceeded"
 	case errors.Is(err, intake.ErrPermissions):
-		cause = "a file is writable by group or other"
+		cause = "a file is writable by group or other" + writable
 	}
 	return name + " is not accepted: " + cause
 }
