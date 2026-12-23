@@ -84,6 +84,9 @@ type Options struct {
 	// Rendered reads every input as the output of a renderer; see
 	// DecodeRendered.
 	Rendered bool
+	// Rewrite, when not nil, gives the bytes that are decoded instead of the
+	// bytes read. The record keeps the digest and size of the bytes read.
+	Rewrite func(display string, raw []byte) ([]byte, error)
 }
 
 // Errors returned by Open. Use errors.Is.
@@ -431,6 +434,11 @@ func (o *opener) consume(key, display string, reader io.Reader, size int64, perm
 	remaining := o.limits.Documents - o.docs
 	if remaining <= 0 {
 		remaining = -1 // no document may be added
+	}
+	if o.opts.Rewrite != nil {
+		if raw, err = o.opts.Rewrite(display, raw); err != nil {
+			return err
+		}
 	}
 	nodes := o.nodes
 	decoded, err := decodeFile(display, raw, decodeOptions{maxDocuments: remaining, nodes: &nodes, rendered: o.opts.Rendered})

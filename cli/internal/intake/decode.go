@@ -407,12 +407,12 @@ func (opts decodeOptions) yamlValue(node *yaml.Node, depth int, budget *int, ctx
 				return nil, refusal{key.Line, whatKey}
 			}
 			if _, duplicate := object[key.Value]; duplicate {
-				return nil, structural(key.Line, whatDup)
+				return nil, repeatedKey(key.Line, whatDup, key.Value)
 			}
 			if opts.foldKeys && ctx != ctxProps {
 				folded := strings.ToLower(key.Value)
 				if seen[folded] {
-					return nil, structural(key.Line, whatFold)
+					return nil, repeatedKey(key.Line, whatFold, key.Value)
 				}
 				seen[folded] = true
 			}
