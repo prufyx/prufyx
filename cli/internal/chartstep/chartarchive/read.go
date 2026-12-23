@@ -92,5 +92,10 @@ func Read(raw []byte) (map[string][]byte, error) {
 	if _, found := files["Chart.yaml"]; !found {
 		return nil, ErrRefused
 	}
+	for name, data := range files {
+		if parsed(name) && TooDeep(data) {
+			return nil, ErrTooDeep
+		}
+	}
 	return files, nil
 }

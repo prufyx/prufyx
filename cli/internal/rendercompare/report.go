@@ -207,7 +207,7 @@ func (r *Report) conclude(c *comparison) {
 		switch {
 		case blocked["fixed-fields"] || blocked["api-versions"]:
 			r.Headline = "BLOCKED: this step is refused by the API server."
-		case blocked["kube-version"]:
+		case blocked["kube-version"] || blocked["values-schema"]:
 			r.Headline = "BLOCKED: Helm refuses this step."
 		default:
 			r.Headline = "BLOCKED: a reviewed rule stops this step."
