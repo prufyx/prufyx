@@ -82,11 +82,11 @@ func TestPlanCommand(t *testing.T) {
 	if code != ExitUsage || stdout != "" || !strings.Contains(stderr, "no reviewed upgrade path policy for dapr: give an exact version with --to dapr=X.Y.Z") {
 		t.Fatalf("app newest-covered without policy %d\n%s\n%s", code, stdout, stderr)
 	}
-	// crossplane's line reviews are withdrawn: it has no reviewed line left,
-	// so newest-covered is refused and no plan is printed.
+	// crossplane has reviewed lines again, but no path policy: newest-covered
+	// is still refused and no plan is printed.
 	code, stdout, stderr = runPlan(t, path, "--from", "crossplane=2.2.0", "--to", "crossplane=newest-covered", "--now", supersedeids.ClockString(), "--format", "json")
-	if code != ExitUsage || stdout != "" || !strings.Contains(stderr, "no current reviewed release line of crossplane: --to crossplane=newest-covered cannot be resolved") {
-		t.Fatalf("app newest-covered with withdrawn lines %d\n%s\n%s", code, stdout, stderr)
+	if code != ExitUsage || stdout != "" || !strings.Contains(stderr, "no reviewed upgrade path policy for crossplane: give an exact version with --to crossplane=X.Y.Z") {
+		t.Fatalf("app newest-covered of crossplane without policy %d\n%s\n%s", code, stdout, stderr)
 	}
 	// An explicit version without a policy stays: one hop, UNKNOWN, noted.
 	code, stdout, stderr = runPlan(t, path, "--from", "cert-manager=1.20.0", "--to", "cert-manager=1.21.3", "--now", supersedeids.ClockString(), "--format", "json")
