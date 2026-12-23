@@ -346,6 +346,33 @@ class Pinned(base.Base):
         self.assertEqual(code, 0, out)
         self.assertEqual(len(self.pins()), 1)
 
+    def test_the_earlier_lane_takes_it_up_and_then_nothing_else(self):
+        """The real program that followed a branch, as the service starts it (no --ref), meets this one."""
+        old = subprocess.run(["git", "-C", str(HERE), "archive", "d22aceda3", "."], capture_output=True)
+        if old.returncode:
+            self.skipTest("the history of the earlier lane is not here")
+        here = self.origin / "scripts/qa-auto"
+        new = {name: (here / name).read_bytes() for name in ("kind_lane.py", "kind_queue.py")}
+        self.git(self.origin, "checkout", "-q", "-b", "shelf/kind-queue")
+        subprocess.run(["tar", "-x", "-C", str(here)], input=old.stdout, check=True)
+        earlier = self.commit()
+        self.git(self.clone, "fetch", "-q")
+        self.git(self.clone, "checkout", "-q", "--detach", earlier)
+        for name, data in new.items():
+            (here / name).write_bytes(data)
+        reviewed = self.commit()
+        code, out = self.run_lane()
+        self.assertEqual(code, 0, out)
+        self.assertEqual([p[:2] for p in self.pins()], [(reviewed, "kind lane")], out)
+        self.assertEqual(self.head(), reviewed)
+        self.assertEqual(len(self.started()), 5)
+        self.commit({"kind_lane.py": "# pushed later\n", "added": "x"})
+        code, out = self.run_lane()  # a restart of the service
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("starting", out)
+        self.assertEqual(self.head(), reviewed)
+        self.assertEqual(len(self.pins()), 1)
+
     def test_files_that_differ_from_the_commit_do_not_pin_it(self):
         self.git(self.clone, "fetch", "-q")
         program = self.laid_out(self.one)

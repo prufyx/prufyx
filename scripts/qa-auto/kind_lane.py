@@ -53,6 +53,7 @@ import kind_queue as kq  # noqa: E402  (the program beside this one, also under 
 BACKOFF = (600, 3600, 6 * 3600)  # seconds before the first, second and third retry of "could not run"
 AGREED = ("agree", "agree-definitions-only")
 CODE = ("kind_lane.py", "kind_queue.py")
+RUNNING = {name: (HERE / name).read_bytes() for name in CODE}  # as started: a checkout may change the files
 PIN_SUPPORT = b"kind-lane-pin-1"  # a commit whose program lacks this mark would follow a branch again: never pinned
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 ADDRESS = ("chartRepository", "chartName", "chartVersion", "chartArchive", "manifestUrl")
@@ -383,7 +384,7 @@ class Lane:
                 if revision != self.revision and tree != HERE and not self.loads(tree, rules):
                     raise kq.Refused("the pinned commit %s does not load" % revision[:12])
                 self.source.checkout(revision)
-                if any((tree / name).read_bytes() != (HERE / name).read_bytes() for name in CODE):
+                if any((tree / name).read_bytes() != RUNNING[name] for name in CODE):
                     self.upgrade = tree
                     return
                 self.plan = Plan(tree, rules, self.rest)
