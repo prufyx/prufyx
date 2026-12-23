@@ -3,11 +3,7 @@
 package communityapp
 
 import (
-	"archive/tar"
-	"bytes"
-	"compress/gzip"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -49,7 +45,6 @@ func TestComparePlainFiles(t *testing.T) {
 		"again":        {"--old-again", renderFile(t, "again.yaml", compareDeployment)},
 		"rendered for": {"--rendered-for", "1.34"},
 		"crds":         {"--renders-include-crds"},
-		"chart":        {"--old-chart", "a.tgz", "--new-chart", "b.tgz"},
 	} {
 		wantRefused(t, name, append(slices.Clone(base), extra...), "--plain-files")
 	}
@@ -100,15 +95,9 @@ func TestCompareCountLine(t *testing.T) {
 	args := []string{"--old", renderFile(t, "old.yaml", compareDeployment), "--old-again", renderFile(t, "again.yaml", compareDeployment),
 		"--new", renderFile(t, "new.yaml", compareDeployment+"# new\n"), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--renders-include-crds"}
 	code, stdout, stderr := compareRun(t, args...)
-	const want = "UNKNOWN: nothing found in the checks that were done.\nChecks done: manifests 3 of 3, chart not asked, application: nothing to ask (1 container with the same image and options).\n"
-	if code != ExitUnknown || !strings.HasPrefix(stdout, want) || !strings.Contains(stdout, "not asked: no chart package was given") {
+	const want = "UNKNOWN: nothing found in the checks that were done.\nChecks done: manifests 3 of 3, application: nothing to ask (1 container with the same image and options).\n"
+	if code != ExitUnknown || !strings.HasPrefix(stdout, want) || strings.Contains(stdout, "chart") {
 		t.Fatalf("%d\n%s\n%s", code, stdout, stderr)
-	}
-	_, report, out := compareForm(t, args...)
-	for _, id := range []string{"kube-version", "values-schema", "dropped-values"} {
-		if report.state(t, id) != "not asked" {
-			t.Errorf("%s: %s\n%s", id, report.state(t, id), out)
-		}
 	}
 }
 
@@ -139,228 +128,6 @@ func (r compareFormJSON) findings(id string) int {
 		}
 	}
 	return 0
-}
-
-// ---- the chart packages --------------------------------------------------------
-
-type tarEntry struct {
-	name, body string
-	kind       byte
-	link       string
-}
-
-func chartFile(t *testing.T, name string, entries []tarEntry) string {
-	t.Helper()
-	var out bytes.Buffer
-	zipped := gzip.NewWriter(&out)
-	archive := tar.NewWriter(zipped)
-	for _, entry := range entries {
-		header := &tar.Header{Name: entry.name, Mode: 0o644, Size: int64(len(entry.body)), Typeflag: tar.TypeReg, Linkname: entry.link}
-		if entry.kind != 0 {
-			header.Typeflag, header.Size = entry.kind, 0
-		}
-		if err := archive.WriteHeader(header); err != nil {
-			t.Fatal(err)
-		}
-		if entry.kind == 0 {
-			if _, err := archive.Write([]byte(entry.body)); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	if err := archive.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := zipped.Close(); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(t.TempDir(), name)
-	if err := os.WriteFile(path, out.Bytes(), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
-// demoChart is a chart whose one template reads .Values.<read>.
-func demoChart(t *testing.T, version, kubeVersion, read, schema string) string {
-	t.Helper()
-	meta := "apiVersion: v2\nname: demo\nversion: " + version + "\n"
-	if kubeVersion != "" {
-		meta += "kubeVersion: \"" + kubeVersion + "\"\n"
-	}
-	entries := []tarEntry{
-		{name: "demo/Chart.yaml", body: meta},
-		{name: "demo/values.yaml", body: read + ": default\n"},
-		{name: "demo/templates/a.yaml", body: "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\ndata:\n  x: {{ .Values." + read + " }}\n"},
-	}
-	if schema != "" {
-		entries = append(entries, tarEntry{name: "demo/values.schema.json", body: schema})
-	}
-	return chartFile(t, "demo-"+version+".tgz", entries)
-}
-
-func chartSides(t *testing.T, oldChart, newChart string) []string {
-	t.Helper()
-	return append(sides(t), append(compareTo(), "--old-chart", oldChart, "--new-chart", newChart)...)
-}
-
-func TestCompareChartKubeVersion(t *testing.T) {
-	switchCompare(t)
-	old := demoChart(t, "1.0.0", "", "foo", "")
-	code, report, stdout := compareForm(t, chartSides(t, old, demoChart(t, "2.0.0", ">=1.35.0-0", "foo", ""))...)
-	if code != ExitBlocked || !report.blocked("kube-version") || report.state(t, "kube-version") != "done" ||
-		report.Headline != "BLOCKED: Helm refuses this step." || !strings.Contains(report.ChecksDone, "chart 1 of 3") {
-		t.Fatalf("%d\n%s", code, stdout)
-	}
-	code, report, stdout = compareForm(t, chartSides(t, old, demoChart(t, "2.0.0", ">=1.20.0-0", "foo", ""))...)
-	if code != ExitUnknown || report.findings("kube-version") != 0 || report.state(t, "kube-version") != "done" {
-		t.Fatalf("admitted: %d\n%s", code, stdout)
-	}
-	// No constraint stated, or one that is not read: the check is not done.
-	for _, constraint := range []string{"", "<1.30.0"} {
-		code, report, stdout = compareForm(t, chartSides(t, old, demoChart(t, "2.0.0", constraint, "foo", ""))...)
-		if code != ExitUnknown || report.state(t, "kube-version") != "not done" {
-			t.Errorf("%q: %d\n%s", constraint, code, stdout)
-		}
-	}
-}
-
-func TestCompareChartValues(t *testing.T) {
-	switchCompare(t)
-	old := demoChart(t, "1.0.0", "", "foo", "")
-	next := demoChart(t, "2.0.0", "", "bar", `{"type":"object","additionalProperties":false,"properties":{"bar":{}}}`)
-	values := renderFile(t, "values.yaml", "foo: PRIVATE-VALUE\n")
-	args := append(chartSides(t, old, next), "--helm-values", values, "--helm-values-complete")
-	code, report, stdout := compareForm(t, args...)
-	for _, id := range []string{"dropped-values", "values-schema"} {
-		// Never a done check: the chart is read as text.
-		if report.findings(id) != 1 || report.state(t, id) != "not done" {
-			t.Errorf("%s: %d %q\n%s", id, report.findings(id), report.state(t, id), stdout)
-		}
-	}
-	// A refused key blocks only when the values are declared complete; a value
-	// no longer read never blocks.
-	if report.blocked("dropped-values") || !report.blocked("values-schema") || report.Headline != "BLOCKED: Helm refuses this step." {
-		t.Errorf("complete:\n%s", stdout)
-	}
-	for name, extra := range map[string][]string{
-		"not declared complete": {"--helm-values", values},
-		"two files":             {"--helm-values", values, "--helm-values", renderFile(t, "two.yaml", "bar: 1\n"), "--helm-values-complete"},
-	} {
-		code, other, out := compareForm(t, append(chartSides(t, old, next), extra...)...)
-		if code != ExitUnknown || other.blocked("values-schema") || other.findings("values-schema") != 1 {
-			t.Errorf("%s: %d\n%s", name, code, out)
-		}
-	}
-	if code != ExitBlocked || strings.Contains(stdout, "PRIVATE-VALUE") || !strings.Contains(stdout, "foo") || report.Declared["helmValuesComplete"] != true {
-		t.Fatalf("%d\n%s", code, stdout)
-	}
-	// The inputs carry the digest of both packages and of the values.
-	var sidesSeen []string
-	for _, input := range report.Inputs {
-		sidesSeen = append(sidesSeen, input.Side)
-	}
-	for _, side := range []string{"old-chart", "new-chart", "helm-values"} {
-		if !slices.Contains(sidesSeen, side) {
-			t.Errorf("no input %s: %v", side, sidesSeen)
-		}
-	}
-	_, report, stdout = compareForm(t, chartSides(t, old, next)...)
-
-	for _, id := range []string{"dropped-values", "values-schema"} {
-		if report.state(t, id) != "not done" || !strings.Contains(report.reasons(id), "--helm-values") || report.findings(id) != 0 {
-			t.Errorf("no values, %s:\n%s", id, stdout)
-		}
-	}
-	// A second values file is read by itself.
-	second := renderFile(t, "more.yaml", "other: 1\n")
-	_, report, stdout = compareForm(t, append(args, "--helm-values", second)...)
-	if report.findings("dropped-values") != 1 {
-		t.Errorf("two files:\n%s", stdout)
-	}
-}
-
-func TestCompareChartRedact(t *testing.T) {
-	switchCompare(t)
-	old := demoChart(t, "1.0.0", "", "privatekey", "")
-	next := demoChart(t, "2.0.0", "", "bar", "")
-	values := renderFile(t, "private-values.yaml", "privatekey: PRIVATE-VALUE\n")
-	for _, format := range []string{"human", "markdown", "json"} {
-		code, stdout, stderr := compareRun(t, append(chartSides(t, old, next), "--helm-values", values, "--redact", "--format", format)...)
-		if code != ExitUnknown || strings.Contains(stdout, "privatekey") || strings.Contains(stdout, "private-values") || strings.Contains(stdout, "PRIVATE-VALUE") {
-			t.Errorf("%s: %d\n%s\n%s", format, code, stdout, stderr)
-		}
-	}
-}
-
-func TestCompareChartRefusesInput(t *testing.T) {
-	switchCompare(t)
-	good := demoChart(t, "1.0.0", "", "foo", "")
-	values := renderFile(t, "values.yaml", "foo: 1\n")
-	with := func(extra ...string) []string { return append(sides(t), append(compareTo(), extra...)...) }
-	pair := func(bad string) []string { return with("--old-chart", good, "--new-chart", bad) }
-	meta := tarEntry{name: "demo/Chart.yaml", body: "apiVersion: v2\nname: demo\nversion: 1.0.0\n"}
-	writable := demoChart(t, "3.0.0", "", "foo", "")
-	if err := os.Chmod(writable, 0o666); err != nil {
-		t.Fatal(err)
-	}
-	link := filepath.Join(t.TempDir(), "link.tgz")
-	if err := os.Symlink(good, link); err != nil {
-		t.Fatal(err)
-	}
-	for name, args := range map[string][]string{
-		"old only":        with("--old-chart", good),
-		"new only":        with("--new-chart", good),
-		"values alone":    with("--helm-values", values),
-		"complete alone":  with("--helm-values-complete"),
-		"complete, none":  with("--old-chart", good, "--new-chart", good, "--helm-values-complete"),
-		"not an archive":  pair(renderFile(t, "x.tgz", "text")),
-		"missing":         pair(good + ".none"),
-		"writable":        pair(writable),
-		"symlink":         pair(link),
-		"no Chart.yaml":   pair(chartFile(t, "a.tgz", []tarEntry{{name: "demo/values.yaml", body: "a: 1\n"}})),
-		"symlink entry":   pair(chartFile(t, "b.tgz", []tarEntry{meta, {name: "demo/x", kind: tar.TypeSymlink, link: "/etc/passwd"}})),
-		"hard link":       pair(chartFile(t, "c.tgz", []tarEntry{meta, {name: "demo/x", kind: tar.TypeLink, link: "demo/Chart.yaml"}})),
-		"climbing path":   pair(chartFile(t, "d.tgz", []tarEntry{meta, {name: "demo/../../x", body: "a"}})),
-		"two directories": pair(chartFile(t, "e.tgz", []tarEntry{meta, {name: "other/x", body: "a"}})),
-		"twice":           pair(chartFile(t, "f.tgz", []tarEntry{meta, meta})),
-		"no values file":  with("--old-chart", good, "--new-chart", good, "--helm-values", values+".none"),
-	} {
-		code, stdout, stderr := compareRun(t, args...)
-		if code != ExitUsage || stdout != "" || stderr == "" {
-			t.Errorf("%s: %d %q %q", name, code, stdout, stderr)
-		}
-	}
-}
-
-// A chart nested too deep for the parsers is not read: its checks are not
-// done, and the manifest checks still answer.
-func TestCompareChartTooDeep(t *testing.T) {
-	switchCompare(t)
-	good := demoChart(t, "1.0.0", "", "foo", "")
-	meta := tarEntry{name: "demo/Chart.yaml", body: "apiVersion: v2\nname: demo\nversion: 2.0.0\nkubeVersion: \">=1.35.0\"\n"}
-	for name, entry := range map[string]tarEntry{
-		"template blocks":  {name: "demo/templates/a.yaml", body: strings.Repeat("{{ if .Values.a }}", 200) + strings.Repeat("{{ end }}", 200)},
-		"template parens":  {name: "demo/templates/a.yaml", body: "{{ " + strings.Repeat("(", 200) + ".Values.a" + strings.Repeat(")", 200) + " }}"},
-		"else chain":       {name: "demo/templates/a.yaml", body: "{{ if .Values.a }}" + strings.Repeat("{{ else if .Values.a }}", 200) + "{{ end }}"},
-		"values flow":      {name: "demo/values.yaml", body: "a: " + strings.Repeat("[", 200) + strings.Repeat("]", 200) + "\n"},
-		"values one line":  {name: "demo/values.yaml", body: strings.Repeat("- ", 400) + "a\n"},
-		"schema":           {name: "demo/values.schema.json", body: strings.Repeat("{\"a\":", 200) + "1" + strings.Repeat("}", 200)},
-		"subchart depends": {name: "demo/charts/x/templates/a.yaml", body: strings.Repeat("{{ with .Values.a }}", 200)},
-	} {
-		deep := chartFile(t, "deep.tgz", []tarEntry{meta, entry})
-		code, report, stdout := compareForm(t, chartSides(t, good, deep)...)
-		for _, id := range []string{"kube-version", "values-schema", "dropped-values"} {
-			if report.state(t, id) != "not done" || report.findings(id) != 0 || !strings.Contains(report.reasons(id), "nested") {
-				t.Errorf("%s, %s:\n%s", name, id, stdout)
-			}
-		}
-		if code != ExitUnknown || report.state(t, "api-versions") != "done" {
-			t.Errorf("%s: %d\n%s", name, code, stdout)
-		}
-	}
-	values := renderFile(t, "values.yaml", "a: "+strings.Repeat("[", 200)+strings.Repeat("]", 200)+"\n")
-	wantRefused(t, "deep values", append(chartSides(t, good, good), "--helm-values", values), "nested")
 }
 
 func TestCompareInputMessagesNameTheFile(t *testing.T) {

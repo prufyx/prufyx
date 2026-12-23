@@ -15,6 +15,17 @@ import (
 // configuration keys the scan reads from manifests.
 func ReaderComponents() []string { return []string{"cortex", "prometheus", "thanos"} }
 
+// RemovedFlags are the flags the container args reader of slug looks for.
+func RemovedFlags(slug string) []string {
+	var out []string
+	for _, reader := range argsReaders {
+		if reader.slug == slug {
+			out = append(out, reader.removedFlags...)
+		}
+	}
+	return out
+}
+
 // ContainerProject is the reader component a container may run, by the test
 // the readers recognise a container with.
 func ContainerProject(container map[string]any) (string, bool) {
