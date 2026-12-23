@@ -320,7 +320,7 @@ var gapMessages = map[GapKey]gapMessage{
 		"scan each minor upgrade of %[1]s separately", 3},
 	GapCustomResourceLineSameLine: {"%[1]s %[2]s -> %[3]s stays within one minor line; no patch-step answer is given",
 		"diff the CRDs of %[1]s %[2]s and %[3]s by hand", 3},
-	GapCustomResourcePatchRemoved: {"%[1]s %[2]s no longer serves %[3]s, which your manifests use; no patch-step answer is given",
+	GapCustomResourcePatchRemoved: {"%[1]s %[2]s no longer serves %[3]s, which your manifests use; no patch-step answer",
 		"move those objects to a served version, then diff the %[1]s %[2]s CRDs by hand", 3},
 	GapCustomResourceLineRelease: {"the custom-resource review of %[1]s %[2]s did not read release %[3]s",
 		"use knowledge reviewed after %[1]s %[3]s, or check its CRDs by hand", 3},
