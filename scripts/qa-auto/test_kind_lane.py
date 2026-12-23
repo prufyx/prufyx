@@ -255,32 +255,208 @@ class Lane(base.Base):
         self.assertIn("agree 1", r.stdout)
         self.assertIn("agree definitions only 1", r.stdout)
 
-    def test_the_clone_is_followed(self):
-        """New files on the followed branch arrive without anyone; a tree that does not load is not taken."""
-        origin, clone = self.dir / "origin", self.dir / "clone"
-        rules = origin / "cli/internal/cncfcheck/data"
-        rules.mkdir(parents=True)
-        (rules / "rules.json").write_text('{"lineAttestations": [], "entries": []}')
-        shutil.copytree(HERE, origin / "scripts/qa-auto", ignore=shutil.ignore_patterns("__pycache__", "testdata"))
 
-        def git(where, *args):
-            subprocess.run(["git", "-C", str(where), "-c", "user.name=t", "-c", "user.email=t@example.org", *args],
-                           check=True, capture_output=True)
-        git(origin, "init", "-q", "-b", "main")
-        git(origin, "add", "-A")
-        git(origin, "commit", "-qm", "one")
-        subprocess.run(["git", "clone", "-q", str(origin), str(clone)], check=True, capture_output=True)
-        source = lane().Source(clone, "main", "main", self.state)
-        self.state.mkdir()
-        first = source.fetch()
-        self.assertTrue((first[1] / "kind_queue.py").exists())
-        self.assertEqual(json.loads(first[2].read_text())["entries"], [])
-        (origin / "scripts/qa-auto/added").write_text("x")
-        git(origin, "add", "-A")
-        git(origin, "commit", "-qm", "two")
-        second = source.fetch()
-        self.assertNotEqual(second[0], first[0])
-        self.assertTrue((second[1] / "added").exists())
+class Pinned(base.Base):
+    """With a clone the lane runs code, step script and rows from one pinned commit and from nothing else."""
+
+    def setUp(self):
+        super().setUp()
+        self.state = self.dir / "state"
+        for tool in ("git", "tar"):
+            os.symlink(shutil.which(tool), self.bin / tool)
+        self.origin, self.clone = self.dir / "origin", self.dir / "clone"
+        self.data = self.origin / "cli/internal/cncfcheck/data/rules.json"
+        self.data.parent.mkdir(parents=True)
+        self.data.write_text('{"lineAttestations": [], "entries": []}')
+        shutil.copytree(HERE, self.origin / "scripts/qa-auto",
+                        ignore=shutil.ignore_patterns("__pycache__", "testdata"))
+        self.git(self.origin, "init", "-q", "-b", "main")
+        self.one = self.commit()
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(self.clone)], check=True, capture_output=True)
+
+    def git(self, where, *args):
+        r = subprocess.run(["git", "-C", str(where), "-c", "user.name=t", "-c", "user.email=t@example.org", *args],
+                           check=True, capture_output=True, text=True)
+        return r.stdout.strip()
+
+    def commit(self, append=None):
+        """A new commit of the origin: {file under scripts/qa-auto: text added at its end}."""
+        for name, text in (append or {}).items():
+            with open(self.origin / "scripts/qa-auto" / name, "a") as f:
+                f.write(text)
+        self.git(self.origin, "add", "-A")
+        self.git(self.origin, "commit", "-qm", "c", "--allow-empty")
+        return self.git(self.origin, "rev-parse", "HEAD")
+
+    def head(self):
+        return self.git(self.clone, "rev-parse", "HEAD")
+
+    def lane_call(self, *args, program=None):
+        program = program or self.clone / "scripts/qa-auto/kind_lane.py"
+        r = subprocess.run([sys.executable, str(program), *args], env=self.environment(), capture_output=True,
+                           text=True, timeout=120, stdin=subprocess.DEVNULL)
+        return r.returncode, r.stdout + r.stderr
+
+    def run_lane(self, program=None, command="run", extra=()):
+        rest = self.command()[4:]  # the queue options of the harness, without its --out
+        rules = rest.index("--rules")
+        del rest[rules:rules + 2]  # the rules are the main branch's
+        return self.lane_call(command, "--state", str(self.state), "--repo", str(self.clone), "--once", *extra,
+                              *rest, program=program)
+
+    def pin(self, commit, by="operator", review="reviewed"):
+        return self.lane_call("pin", commit, "--state", str(self.state), "--repo", str(self.clone), "--by", by,
+                              "--review", review, program=LANE)
+
+    def pins(self):
+        if not (self.state / "state.db").exists():
+            return []
+        with sqlite3.connect(self.state / "state.db") as db:
+            return db.execute("SELECT commit_id, by, review FROM pins ORDER BY id").fetchall()
+
+    def laid_out(self, commit, root=None):
+        """What the follower before the pin did with a new head: lays its files out and starts its program."""
+        tree = (root or self.state / "trees") / commit
+        tree.mkdir(parents=True)
+        archive = subprocess.run(["git", "-C", str(self.clone), "archive", commit, "scripts/qa-auto"], check=True,
+                                 capture_output=True).stdout
+        subprocess.run(["tar", "-x", "-C", str(tree)], input=archive, check=True)
+        return tree / "scripts/qa-auto/kind_lane.py"
+
+    def refused(self, got, words):
+        code, out = got
+        self.assertEqual(code, 2, out)
+        self.assertIn(words, out)
+        self.assertEqual(self.started(), [])
+        self.assertEqual(self.pins(), [])
+
+    def test_without_a_pin_nothing_runs(self):
+        self.refused(self.run_lane(), "no commit is pinned")
+
+    def test_taken_up_by_the_follower_it_pins_itself_once(self):
+        self.commit({"added": "x"})
+        self.git(self.clone, "fetch", "-q")
+        two = self.git(self.clone, "rev-parse", "origin/main")
+        code, out = self.run_lane(program=self.laid_out(two))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len(self.started()), 5)
+        self.assertEqual([p[:2] for p in self.pins()], [(two, "kind lane")])
+        self.assertEqual(self.head(), two)  # a restart of the service starts the pinned program
+        code, out = self.run_lane()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len(self.pins()), 1)
+
+    def test_files_that_differ_from_the_commit_do_not_pin_it(self):
+        self.git(self.clone, "fetch", "-q")
+        program = self.laid_out(self.one)
+        with open(program, "a") as f:
+            f.write("# changed\n")
+        self.refused(self.run_lane(program=program), "no commit is pinned")
+
+    def test_a_tree_that_is_not_the_lanes_own_does_not_pin(self):
+        self.refused(self.run_lane(program=self.laid_out(self.one, root=self.dir / "elsewhere")),
+                     "no commit is pinned")
+        self.refused(self.run_lane(program=self.laid_out(self.one).parents[2].rename(
+            self.state / "trees" / ("0" * 40)) / "scripts/qa-auto/kind_lane.py"), "no commit is pinned")
+
+    def test_an_import_does_not_pin(self):
+        old = self.dir / "results.jsonl"
+        old.write_text("")
+        program = self.laid_out(self.one)
+        self.refused(self.run_lane(program=program, command="import", extra=("--results", str(old))),
+                     "no commit is pinned")
+
+    def test_a_changed_clone_is_not_pinned(self):
+        with open(self.clone / "scripts/qa-auto/kind_step.sh", "a") as f:
+            f.write("# by hand\n")
+        self.refused(self.run_lane(program=self.laid_out(self.one)), "cannot be put on")
+
+    def test_a_fetched_branch_never_moves_the_pin(self):
+        code, out = self.pin(self.one)
+        self.assertEqual(code, 0, out)
+        self.data.write_text('{"lineAttestations": [], "entries": [], "note": "main moved"}')
+        two = self.commit({"kind_lane.py": "# new program\n", "kind_step.sh": "# new step\n",
+                           "kind_queue_rows.json": "\n", "added": "x"})
+        code, out = self.run_lane()
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("starting", out)
+        self.assertEqual(self.head(), self.one)
+        self.assertEqual([p[0] for p in self.pins()], [self.one])
+        with sqlite3.connect(self.state / "state.db") as db:
+            summary = json.loads(db.execute("SELECT value FROM meta WHERE name='summary'").fetchone()[0])
+        self.assertEqual(summary["revision"], self.one)
+        self.assertEqual(sorted(p.name for p in (self.state / "trees").iterdir()), [self.one])
+        self.assertIn("main moved", (self.state / "rules.json").read_text())  # our answers are still main's
+        self.assertEqual(self.git(self.clone, "rev-parse", "origin/main"), two)  # it was fetched
+
+    def test_only_the_pin_command_moves_it(self):
+        self.pin(self.one)
+        two = self.commit({"kind_lane.py": "# new program\n"})
+        code, out = self.pin(two, by="someone", review="second review")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.head(), self.one)  # the lane takes it, not the command
+        code, out = self.run_lane()
+        self.assertEqual(code, 0, out)
+        self.assertIn("starting", out)
+        self.assertEqual(self.head(), two)
+        self.assertEqual(self.pins(), [(self.one, "operator", "reviewed"), (two, "someone", "second review")])
+
+    def test_what_cannot_be_pinned(self):
+        for commit in (self.one[:12], "main", "origin/main", "f" * 40):
+            self.refused(self.pin(commit), "refused")
+        self.refused(self.pin(self.one, by=" "), "refused")
+        self.refused(self.pin(self.one, review=""), "refused")
+        lane_file = self.origin / "scripts/qa-auto/kind_lane.py"
+        text = lane_file.read_text()
+        lane_file.write_text(text.replace("kind-lane-pin-1", "gone"))
+        self.refused(self.pin(self.commit()), "knows no pin")
+        lane_file.write_text(text)
+        (self.origin / "scripts/qa-auto/kind_queue.json").write_text("{")
+        self.refused(self.pin(self.commit()), "does not load")
+
+    def test_the_record_of_pins_is_only_added_to(self):
+        self.pin(self.one)
+        db = lane().State(self.state / "state.db")
+        for text in ("UPDATE pins SET commit_id='x'", "DELETE FROM pins",
+                     "INSERT OR REPLACE INTO pins (id, commit_id) VALUES (1, 'x')"):
+            with self.assertRaises(sqlite3.DatabaseError):
+                db.db.execute(text)
+        self.assertEqual(db.pin(), self.one)
+
+
+class Dump(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+
+    def dump(self):
+        return subprocess.run([sys.executable, str(LANE), "dump", "--state", str(self.dir)], capture_output=True,
+                              text=True, timeout=60)
+
+    def test_the_state_comes_out_whole_while_the_lane_holds_it(self):
+        import base64
+        import hashlib
+        held = lane().State(self.dir / "state.db")
+        held.add({"step": "a", "result": "disagree", "finished": "2026-12-23T10:00:00Z"})
+        r = self.dump()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        lines = r.stdout.splitlines()
+        magic, version, size, digest = lines[0].split()
+        self.assertEqual((magic, version, lines[-1]), ("kind-lane-dump", "1", "kind-lane-dump end"))
+        data = base64.b64decode("".join(lines[1:-1]), validate=True)
+        self.assertEqual((len(data), hashlib.sha256(data).hexdigest()), (int(size), digest))
+        (self.dir / "copy.db").write_bytes(data)
+        with sqlite3.connect(self.dir / "copy.db") as db:
+            self.assertEqual(db.execute("SELECT step, result FROM runs").fetchall(), [("a", "disagree")])
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchone(), ("ok",))
+
+    def test_no_state_is_no_dump(self):
+        r = self.dump()
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertNotIn("kind-lane-dump", r.stdout)
+        self.assertEqual(list(self.dir.iterdir()), [])
 
 
 if __name__ == "__main__":
