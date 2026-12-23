@@ -89,21 +89,24 @@ func parsePack(spec PackSpec, raw []byte) (*loadedPack, error) {
 type packView func(raw []byte) (map[string]json.RawMessage, []json.RawMessage, error)
 
 // packReaders checks raw and returns how its view and member sections are
-// read. Without a memo every reader checks the bytes itself.
+// read. Without a memo every reader checks the bytes itself. With one, the
+// readers read the checked copy of exactly these bytes and do not check again.
 func packReaders(m *verifyMemo, spec PackSpec, raw []byte) (packView, packMembers, error) {
 	if m == nil {
 		return spec.View, lineattest.PackMemberSection, strictjson.Check(raw)
 	}
-	if _, err := m.checkPack(raw); err != nil {
+	checked, err := m.checkPack(raw)
+	if err != nil {
 		return nil, nil, err
 	}
-	view := func(raw []byte) (map[string]json.RawMessage, []json.RawMessage, error) {
-		m.note(workPackCheck)
-		return spec.View(raw)
+	view := packView(spec.View)
+	if spec.ViewChecked != nil {
+		view = func([]byte) (map[string]json.RawMessage, []json.RawMessage, error) {
+			return spec.ViewChecked(checked)
+		}
 	}
-	members := func(raw []byte, member string) (json.RawMessage, bool, error) {
-		m.note(workPackCheck)
-		return lineattest.PackMemberSection(raw, member)
+	members := func(_ []byte, member string) (json.RawMessage, bool, error) {
+		return checked.Member(member)
 	}
 	return view, members, nil
 }
