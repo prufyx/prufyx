@@ -426,9 +426,27 @@ func TestPromConfigProjectImage(t *testing.T) {
 	if blocked.Exit != scanreport.ExitBlocked {
 		t.Fatalf("exit=%d gaps=%+v", blocked.Exit, blocked.Report.Gaps)
 	}
-	promNoted(t, blocked, "for the workloads recognised as Prometheus: Deployment mon/prometheus")
-	if passed := promScan(t, manifest.yaml(promNewJob), "2.55.1", "3.14.0", "--project-image", tie); len(passed.Report.Passes) != 1 {
-		t.Fatalf("passes=%v gaps=%+v", promPasses(passed.Report), passed.Report.Gaps)
+	// What rests on the declaration is marked, and only that.
+	promNoted(t, blocked, "for the workloads recognised as Prometheus: Deployment mon/prometheus (declared)")
+	if blocked.Report.Findings[0].DeclaredEvidence != promDeclaredImage {
+		t.Fatalf("finding=%+v", blocked.Report.Findings[0])
+	}
+	passed := promScan(t, manifest.yaml(promNewJob), "2.55.1", "3.14.0", "--project-image", tie)
+	if len(passed.Report.Passes) != 1 || passed.Report.Passes[0].DeclaredEvidence != promDeclaredImage {
+		t.Fatalf("passes=%+v gaps=%+v", passed.Report.Passes, passed.Report.Gaps)
+	}
+	upstream := promScan(t, promDefaultManifest("2.55.1").yaml(promOldJob), "2.55.1", "3.14.0", "--project-image", "prometheus=quay.io/prometheus/prometheus")
+	if upstream.Report.Findings[0].DeclaredEvidence != "" {
+		t.Fatalf("finding=%+v", upstream.Report.Findings[0])
+	}
+	for _, note := range upstream.Report.Notes {
+		if strings.Contains(note, "(declared)") {
+			t.Fatalf("note=%q", note)
+		}
+	}
+	// A component no reader takes is refused.
+	if _, err := scan(t, nil, "-", "--to", "prometheus=3.14.0", "--project-image", "grafana=reg.corp/a"); !isUsage(err) {
+		t.Fatalf("err=%v", err)
 	}
 	for _, other := range []string{"prometheus=reg.corp/obs/other", "thanos=reg.corp/obs/prom-server"} {
 		promUndecided(t, promScan(t, manifest.yaml(promOldJob), "2.55.1", "3.14.0", "--project-image", other), "--project-image prometheus=")
