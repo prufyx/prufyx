@@ -43,7 +43,7 @@ type promRule struct {
 	fact string
 }
 
-func promConfigScan(knowledge Knowledge, now time.Time, report *scanreport.Report, workspace intake.Workspace, slug, component, from, to string, policy cncfcheck.TrustPolicy) error {
+func promConfigScan(knowledge Knowledge, now time.Time, report *scanreport.Report, workspace intake.Workspace, slug, component, from, to string, policy cncfcheck.TrustPolicy, redact bool) error {
 	if slug != promConfigSlug || from == "" || to == "" {
 		return nil
 	}
@@ -64,7 +64,9 @@ func promConfigScan(knowledge Knowledge, now time.Time, report *scanreport.Repor
 		return nil
 	}
 	ref := scanreport.HopRef{From: from, To: to, WholeUpgrade: true}
-	config, why := promMountedConfig(workspace.Documents, from)
+	candidates := promCandidates(workspace.Documents)
+	report.Notes = append(report.Notes, promScopeNotes(workspace.Documents, candidates, redact)...)
+	config, why := promMountedConfig(workspace.Documents, candidates, from)
 	var sections cncfprepare.PrometheusSections
 	if why == "" {
 		var ok bool
@@ -134,6 +136,9 @@ func promConfigScan(knowledge Knowledge, now time.Time, report *scanreport.Repor
 		case promIncomplete(workspace):
 			// A pass needs every candidate to have been read.
 			gap(scanreport.GapRuleNotDecided, id, promWhyOmitted)
+			continue
+		case config.unread != "":
+			gap(scanreport.GapRuleNotDecided, id, config.unread)
 			continue
 		default:
 			report.Passes = append(report.Passes, scanreport.Pass{RuleID: id, Component: slug, Hop: ref})
