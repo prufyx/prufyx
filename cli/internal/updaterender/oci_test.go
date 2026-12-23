@@ -234,7 +234,7 @@ func TestUnreadableFileNamingTheSource(t *testing.T) {
 		})
 	}
 	// Two readable declarations that disagree stay UNKNOWN beside a skipped file.
-	second := "apiVersion: source.toolkit.fluxcd.io/v1\nkind: HelmRepository\nmetadata:\n  name: podinfo\n  namespace: flux-system\nspec:\n  url: https://other.example.com/podinfo\n"
+	second := "apiVersion: source.toolkit.fluxcd.io/v1\nkind: HelmRepository\nmetadata:\n  name: podinfo\nspec:\n  url: https://other.example.com/podinfo\n"
 	diff, root := pull(t, "flux", []edit{{file: "boilerplate/helm.yaml", new: template}, {file: "a.yaml", new: second}, {file: "b.yaml", new: strings.Replace(second, "other.", "third.", 1)}}, fluxBump)
 	if _, err := Make(diff, options(t, root)); err == nil {
 		t.Error("two addresses were planned")
