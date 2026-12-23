@@ -8,6 +8,7 @@
     "factProject": "clusterpedia",
     "tagPrefixes": ["v"],
     "minFrom": "0.8",
+    "attest": true,
     "paths": [
       {"path": "kustomize/crds/cluster.clusterpedia.io_clustersyncresources.yaml"},
       {"path": "kustomize/crds/cluster.clusterpedia.io_pediaclusters.yaml"},
