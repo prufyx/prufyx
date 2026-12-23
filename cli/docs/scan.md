@@ -154,9 +154,10 @@ A component version is `X.Y.Z` with no prefix, suffix or leading zeros.
 A component name that Prufyx lists but that `scan` has no knowledge for does
 not refuse the call. Prufyx lists a name when it is in one of four lists that
 are compiled in: the CNCF catalogue, the projects of the custom-resource table
-(the ones that are not in the catalogue are its community projects), the projects of `prufyx check project`, and the other
-projects of the README coverage table (a list generated from the coverage data
-of that table). Such a component is reported UNKNOWN with a
+(the ones that are not in the catalogue are its community projects), the
+projects of `prufyx check project`, and the other projects of the README
+coverage table (a list generated from the coverage data of that table). Such a
+component is reported UNKNOWN with a
 `COMPONENT_NOT_COVERED` gap that says nothing about its upgrade was checked and
 names its release notes as the next step; the inventory shows it as not
 covered. Every other component is evaluated exactly as without it, no finding
