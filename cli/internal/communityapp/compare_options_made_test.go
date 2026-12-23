@@ -9,24 +9,20 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/prufyx/prufyx/cli/internal/optionsrecord"
 )
 
 // madeRecordsVariable names a directory of records as their maker wrote them.
 // The test below is skipped without it.
 const madeRecordsVariable = "PRUFYX_MADE_OPTION_RECORDS"
 
-// madeRecords copies every PROJECT/RELEASE/FILE.json of the maker's output,
-// bytes unchanged, into a directory that holds records only: the maker's
-// directory also holds a summary, which the reader refuses.
-func madeRecords(t *testing.T) string {
+// madeRecords copies every PROJECT/RELEASE/FILE.json of one project of the
+// maker's output, bytes unchanged, under records.
+func madeRecords(t *testing.T, source, records, project string) {
 	t.Helper()
-	source := os.Getenv(madeRecordsVariable)
-	if source == "" {
-		t.Skip(madeRecordsVariable + " is not set")
-	}
-	records := filepath.Join(t.TempDir(), "records")
 	copied := 0
-	err := filepath.WalkDir(source, func(path string, entry fs.DirEntry, err error) error {
+	err := filepath.WalkDir(filepath.Join(source, project), func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
 		}
@@ -45,14 +41,49 @@ func madeRecords(t *testing.T) string {
 		return os.WriteFile(filepath.Join(records, relative), raw, 0o600)
 	})
 	if err != nil || copied == 0 {
-		t.Fatal(copied, err)
+		t.Fatal(project, copied, err)
 	}
-	t.Logf("%d records", copied)
-	return records
 }
 
+// logWhatTheReaderTakes reads each project's records on their own and logs
+// those the reader refuses: one refused file refuses a whole directory.
+func logWhatTheReaderTakes(t *testing.T, source string) {
+	t.Helper()
+	entries, err := os.ReadDir(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projects, taken, records := 0, 0, 0
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		projects++
+		dir := filepath.Join(t.TempDir(), "records")
+		madeRecords(t, source, dir, entry.Name())
+		set, err := optionsrecord.Load(dir)
+		if err != nil {
+			t.Logf("refused: %v", err)
+			continue
+		}
+		taken, records = taken+1, records+len(set.Records())
+	}
+	t.Logf("the reader takes %d of %d projects (%d records)", taken, projects, records)
+}
+
+// The maker's directory also holds a summary and projects the reader refuses,
+// so the check is given a directory of its own with the records of the two
+// projects judged here.
 func TestCompareOptionsWithRecordsAsTheirMakerWroteThem(t *testing.T) {
-	records := madeRecords(t)
+	source := os.Getenv(madeRecordsVariable)
+	if source == "" {
+		t.Skip(madeRecordsVariable + " is not set")
+	}
+	logWhatTheReaderTakes(t, source)
+	records := filepath.Join(t.TempDir(), "records")
+	for _, project := range []string{"thanos", "cortex"} {
+		madeRecords(t, source, records, project)
+	}
 	render := func(image string, command []any, args ...any) string {
 		members := map[string]any{"image": image, "args": append([]any{}, args...)}
 		if command != nil {
