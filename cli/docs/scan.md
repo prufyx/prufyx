@@ -147,8 +147,34 @@ Example commands in these docs pin `--now`. Once the embedded knowledge
 expires, a command with an earlier pinned `--now` warns and answers UNKNOWN;
 change the date in the example to the current time, or drop `--now`.
 
-A component version is `X.Y.Z` with no prefix, suffix or leading zeros. An
-unknown component name is refused and the three closest names are listed.
+A component version is `X.Y.Z` with no prefix, suffix or leading zeros.
+
+### Component names
+
+A component name that Prufyx lists but that `scan` has no knowledge for does
+not refuse the call. Prufyx lists a name when it is in one of four lists that
+are compiled in: the CNCF catalogue, the community projects of the
+custom-resource table, the projects of `prufyx check project`, and the other
+projects of the README coverage table (a list generated from the coverage data
+of that table). Such a component is reported UNKNOWN with a
+`COMPONENT_NOT_COVERED` gap that says nothing about its upgrade was checked and
+names its release notes as the next step; the inventory shows it as not
+covered. Every other component is evaluated exactly as without it, no finding
+and no pass ever comes from the name, and the call is never a PASS as a whole:
+the exit code is 11 unless another component is BLOCKED (10), in every output
+format, with the usual `--fail-on` rules. For a project that also has a
+`prufyx check project` route (for example `loki` or `grafana`), the next step
+names `prufyx check project --project NAME --help` as a separate check; it does
+not say that the check covers this upgrade.
+
+A name in none of these lists (a typing error such as `cillium`, or a project
+Prufyx does not list) is refused with exit 2, the whole call, and the three
+closest names are listed. A chart name such as `kube-prometheus-stack` is not a
+project name and is refused the same way.
+
+A custom resource whose owner is such a project says that `scan` has no
+knowledge about it; it does not ask you to pass versions that would end in the
+same gap.
 
 ### Kubernetes pre-releases
 
@@ -523,7 +549,7 @@ Every gap has a reason, a detail and an action.
 | `MAJOR_HOP_NOT_COVERED` | A jump crosses a major version. The change of major line is its own hop and no reviewed rule scoped to that transition decides it. It is never a pass by the absence of rules. | Read the project's upgrade guide for that major change, or request coverage. |
 | `LINES_NOT_LISTED` | A jump crosses a major and the client holds no list of the release lines after the last reviewed line of the old major. Each such line needs its own review; none is assumed. | Look up those release lines and request their review, or check their upgrade notes by hand. |
 | `DOWNGRADE_NOT_REVIEWED` | The target is older than the current version. | Prufyx checks upgrades only: see the project's docs on downgrades (the Kubernetes control plane has none), or swap `--from` and `--to`. |
-| `COMPONENT_NOT_COVERED` | A targeted project is not evaluated by `scan` yet, or (the 23 CNCF projects of the custom-resource table) only its custom-resource versions are, or it is a declared chart hop, where only the chart's values rules are. Also when a rule of the project that reads no fact requires an intermediate version and the planned route does not stop on that line: `scan` does not judge the rule, and the gap names it. | Run `prufyx check cncf --project NAME`, or verify the rest of its upgrade notes by hand. For the intermediate rule, plan the upgrade through that line first. |
+| `COMPONENT_NOT_COVERED` | A targeted project is not evaluated by `scan` yet, or `scan` has no knowledge about a name Prufyx lists (see Component names: nothing about the upgrade was checked), or (the 23 CNCF projects of the custom-resource table) only its custom-resource versions are, or it is a declared chart hop, where only the chart's values rules are. Also when a rule of the project that reads no fact requires an intermediate version and the planned route does not stop on that line: `scan` does not judge the rule, and the gap names it. | Run `prufyx check cncf --project NAME`, or verify the rest of its upgrade notes by hand. For the intermediate rule, plan the upgrade through that line first. |
 | `VERSION_SCHEME_UNSUPPORTED` | A version of a non-Kubernetes project is a well-formed token that is not `X.Y.Z` (for example linkerd `edge-24.11.8`). It is never compared; the project is not evaluated and the other projects are. | Name the stable `X.Y.Z` if you run one, or check the project by hand. |
 | `PROJECT_NOT_IN_KNOWLEDGE` | With `--knowledge-db`, the selected per-project index has no target for a targeted project, so nothing about it was checked. | Update the knowledge database to a revision that covers it, or check by hand. |
 | `VERSION_NOT_DETECTED` | No current version was declared and none was [detected in the manifests](#detected-versions). | Pass `--from kubernetes=VERSION` or set `current:` in `prufyx.yaml`. |
@@ -886,9 +912,15 @@ Rules:
   keeps its chart versions.
 - Two different versions, or a usable version beside an unusable signal
   (`latest`, a pre-release such as `1.2.0-rc1`, a two-part or non-version
-  tag, a chart version with no reviewed application version, a label no image
-  confirms), detect nothing and add a `VERSION_CONFLICT` gap. Only unusable
-  signals leave the version undeclared (`VERSION_NOT_DETECTED`).
+  tag, a label no image confirms), detect nothing and add a
+  `VERSION_CONFLICT` gap. Only unusable signals leave the version undeclared
+  (`VERSION_NOT_DETECTED`).
+- A `helm.sh/chart` label of a chart of the project whose version the reviewed
+  chart table cannot translate into an application version says nothing: it
+  neither confirms nor contradicts, so an ordinary installation whose
+  `app.kubernetes.io/version` label and image agree is not a conflict. A chart
+  label that is translated is judged as above, and an image or label that
+  disagrees is still a conflict.
 - A detected version is shown with `currentSource: "detected"` in the
   inventory, and a note names the signal that produced it, so you can check it
   by hand. It is never stronger than that evidence.
