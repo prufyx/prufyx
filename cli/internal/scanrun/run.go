@@ -32,6 +32,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/knowledgeage"
 	"github.com/prufyx/prufyx/cli/internal/knowledgeauto"
 	"github.com/prufyx/prufyx/cli/internal/knowledgepin"
+	"github.com/prufyx/prufyx/cli/internal/projectfile"
 	"github.com/prufyx/prufyx/cli/internal/scanconfig"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 	"github.com/prufyx/prufyx/cli/internal/validation"
@@ -842,15 +843,16 @@ func inputPaths(effective scanconfig.Effective, configDir string) ([]string, err
 // among the inputs is not evaluated.
 const omittedConfigDocument = "CONFIG_DOCUMENT"
 
-// splitConfigDocuments drops scan configuration documents from the
-// manifests and lists them, with every intake omission, as omitted. A
-// document that names itself a configuration but holds any other top-level
-// key is kept and read like any other, and so is one that is a List item:
-// the List's pagination mark is read from its kept items. Every document
-// that names itself a configuration, kept or omitted, is named in a gap,
-// unless it is omitted and is the configuration this scan reads (the file
-// with configDigest): its settings are not applied. The returned workspace
-// is the apply set the preparation reads.
+// splitConfigDocuments drops scan configuration documents, and a maintainer's
+// project file documents, from the manifests and lists them, with every intake
+// omission, as omitted. A document that names itself a configuration but holds
+// any other top-level key is kept and read like any other, and so is one that
+// is a List item: the List's pagination mark is read from its kept items.
+// Every document that names itself a configuration, kept or omitted, is named
+// in a gap, unless it is omitted and is the configuration this scan reads (the
+// file with configDigest): its settings are not applied. A project file
+// document is matched by itself, on its exact version and kind. The returned
+// workspace is the apply set the preparation reads.
 func splitConfigDocuments(workspace intake.Workspace, report *scanreport.Report, configDigest string, redact bool) intake.Workspace {
 	// Auxiliary documents (a chart's Chart.yaml) say which documents of a raw
 	// chart may not be rendered.
@@ -861,7 +863,7 @@ func splitConfigDocuments(workspace intake.Workspace, report *scanreport.Report,
 		if config && !(omit && document.Source.Digest == configDigest) {
 			report.Gaps = append(report.Gaps, otherConfigGap(document.Source.Display, redact))
 		}
-		if omit {
+		if omit || projectfile.IsDocument(document.APIVersion, document.Kind) {
 			report.Omitted = append(report.Omitted, omitted(document.Source, omittedConfigDocument))
 			continue
 		}
