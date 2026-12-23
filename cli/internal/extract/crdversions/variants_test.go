@@ -232,8 +232,11 @@ func TestImportWrapperRefused(t *testing.T) {
 		delete(lib, p)
 		return lib
 	}
+	yamlBase := library(synthWrapper, synthAdded, "v1")
+	yamlBase["lib/alphas-crd.json"] = crd("Alpha", "v1")
 	cases := map[string]map[string]string{
-		"the kind in a comment":          wrapper(replace("// Created first.", "// CustomResourceDefinition")),
+		"a base that is YAML":            yamlBase,
+		"the kind in a comment":wrapper(replace("// Created first.", "// CustomResourceDefinition")),
 		"the kind in a value":            wrapper(replace("kind: 'Service'", "kind: 'CustomResourceDefinition'")),
 		"an escaped kind in a value":     wrapper(replace("kind: 'Service'", "kind: '\\u0043ustomResourceDefinition'")),
 		"a definition built in place":    wrapper(replace("else {},", "else {},\n  otherCustomResourceDefinition: { spec: {} },")),

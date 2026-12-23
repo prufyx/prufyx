@@ -5,6 +5,7 @@ package crdversions
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"path"
 	"reflect"
@@ -324,8 +325,15 @@ func classifyWrappers(b setBuilder, blobs []extract.TreeEntry, rec *ScanRecord) 
 				why = w.base + " is not a copy of the listed paths"
 				break
 			}
-			if _, err := set.read(base); err != nil {
+			bdata, err := set.read(base)
+			if err != nil {
 				return err
+			}
+			// The scan reads data files as YAML; an import evaluates them
+			// as jsonnet. Only JSON says the same to both.
+			if !json.Valid(bdata) {
+				why = w.base + " is not JSON"
+				break
 			}
 			for _, n := range defined {
 				c := b.listed[n]
