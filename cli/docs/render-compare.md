@@ -18,12 +18,17 @@ helm template RELEASE CHART --version OLD --namespace NS -f values.yaml \
   --is-upgrade --include-crds --kube-version 1.34.0 > old-again.yaml
 helm template RELEASE CHART --version NEW --namespace NS -f values.yaml \
   --is-upgrade --include-crds --kube-version 1.34.0 > new.yaml
+chmod go-w old.yaml old-again.yaml new.yaml
 
 prufyx compare --old old.yaml --old-again old-again.yaml --new new.yaml \
   --to kubernetes=1.34.0 --rendered-for 1.34 --renders-include-crds \
   --from kubernetes=1.33.0 --distribution official_upstream \
   --cluster-matches-old
 ```
+
+A file that is writable by group or others is refused with exit 2, and with
+umask 002 a redirected file is; hence the `chmod go-w`. It applies to the values
+files and the `.tgz` packages too.
 
 Give `--api-versions` to Helm too if your chart chooses objects by the APIs the
 cluster serves.
@@ -36,6 +41,13 @@ helm pull CHART --version NEW
 prufyx compare ... --old-chart CHART-OLD.tgz --new-chart CHART-NEW.tgz \
   --helm-values values.yaml --helm-values-complete
 ```
+
+For a chart kept in your own git, `--version` is ignored for a directory and
+`helm pull` does not work on one. Check out the installed revision, render the
+directory (`helm template RELEASE ./chart ...`) and run
+`helm package ./chart -d old/`; do the same for the proposed revision with
+`new.yaml` and `-d new/`, and give the two `.tgz` files to `--old-chart` and
+`--new-chart`.
 
 ## Run it on plain files
 

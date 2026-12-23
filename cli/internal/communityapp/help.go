@@ -189,8 +189,6 @@ func isCommand(name string) bool {
 	switch name {
 	case "scan", "plan", "assess", "prepare", "check", "catalog", "db", "version", "community-preview", "project-file":
 		return true
-	case compareCommand:
-		return compareEnabled
 	}
 	return false
 }
