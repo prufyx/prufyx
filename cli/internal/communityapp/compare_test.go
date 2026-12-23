@@ -336,6 +336,25 @@ func TestCompareAPIVersionsWithoutAList(t *testing.T) {
 	}
 }
 
+// TestCompareOldRendersDiffer: what two renders of the installed version write
+// differently leaves the check over it not done.
+func TestCompareOldRendersDiffer(t *testing.T) {
+	switchCompare(t)
+	definition := compareCRD("crds", "")
+	for name, tc := range map[string]struct{ again, check string }{
+		"image":         {strings.Replace(compareDeployment, "web:1.0.0", "web:1.0.1", 1) + definition, "images"},
+		"definition":    {compareDeployment + compareCRD("crds", compareOldVersion), "definitions"},
+		"more objects":  {compareDeployment + definition + "---\napiVersion: v1\nkind: Pod\nmetadata:\n  name: extra\nspec:\n  containers:\n  - name: a\n    image: a:1\n", "images"},
+		"fewer objects": {compareDeployment, "definitions"},
+	} {
+		render := compareDeployment + definition
+		_, report, stdout := compareReport(t, render, tc.again, render, compareDeclared...)
+		if report.Checks[checkOf(t, report, tc.check)].Done {
+			t.Errorf("%s: done\n%s", name, stdout)
+		}
+	}
+}
+
 // TestCompareUnreadIsNotDone: a document the reader did not use leaves every
 // check over its render not done.
 func TestCompareUnreadIsNotDone(t *testing.T) {
