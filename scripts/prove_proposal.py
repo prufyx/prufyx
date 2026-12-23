@@ -8,7 +8,9 @@ applied: no rule, attestation or target of the repository changes.
 
 usage:
   prove_proposal.py --repo DIR --mirrors DIR [--mirrors DIR ...] --work DIR
-                    --image DOCKER_IMAGE [--bare] [--allow-fetch] < proposals.jsonl
+                    --image DOCKER_IMAGE [--bare] [--allow-fetch]
+                    [--input proposals.jsonl]      (default: standard input)
+  Examples of input lines: prove_proposal_examples.jsonl
 
   --repo     a checkout of this repository; its cli/ is copied into --work
   --mirrors  a directory that holds factory mirror states (state directories
@@ -328,8 +330,11 @@ def main():
     ap.add_argument("--image", required=True)
     ap.add_argument("--bare", action="store_true")
     ap.add_argument("--allow-fetch", action="store_true")
-    prover = Prover(ap.parse_args())
-    for number, raw in enumerate(sys.stdin, 1):
+    ap.add_argument("--input", help="read the proposals from this file instead of standard input")
+    args = ap.parse_args()
+    lines = pathlib.Path(args.input).read_text().splitlines() if args.input else sys.stdin
+    prover = Prover(args)
+    for number, raw in enumerate(lines, 1):
         if not raw.strip():
             continue
         result = {"project": None, "verdict": "not run", "reason_codes": [], "files": []}

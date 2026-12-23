@@ -1,0 +1,4 @@
+{"project": "cert-manager", "repository": "github.com/cert-manager/cert-manager", "tags": ["v1.20.0", "v1.21.0"], "paths": ["deploy/crds"]}
+{"project": "crossplane", "repository": "github.com/crossplane/crossplane", "tags": ["v2.3.0", "v2.4.0"], "paths": ["cluster/crds"]}
+{"project": "cert-manager", "repository": "github.com/cert-manager/cert-manager", "tags": ["v1.20.0", "v1.21.0"], "paths": ["deploy/no-such-directory"]}
+{"project": "crossplane", "repository": "github.com/crossplane/crossplane", "tags": ["v2.3.0", "v2.4.0"], "paths": ["cluster/meta"]}
