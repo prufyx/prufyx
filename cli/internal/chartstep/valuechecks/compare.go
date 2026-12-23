@@ -2,7 +2,10 @@
 
 package valuechecks
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 const (
 	sideOld    = "old"
@@ -191,6 +194,7 @@ func refused(res *Result, proposed *pkg, user userValues, subcharts map[string]b
 		res.gap(rule, DependencyNotRead, "", sideNew)
 	}
 	found := map[string]bool{}
+	compiled := map[string]*regexp.Regexp{}
 	for _, k := range user.keys {
 		if under(k.path, found) {
 			continue
@@ -204,7 +208,7 @@ func refused(res *Result, proposed *pkg, user userValues, subcharts map[string]b
 			res.gap(rule, NullValue, name, sideValues)
 			continue
 		}
-		switch schema.verdict(k.path) {
+		switch schema.verdict(k.path, compiled) {
 		case admits:
 			res.compared(rule, name)
 		case unclear:
