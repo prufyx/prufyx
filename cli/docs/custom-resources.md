@@ -55,8 +55,10 @@ which then has schema `v3`), and `check cncf --custom-resources` and `scan`
 accept it, labelled everywhere as the community catalog (a note in every scan
 output format, `catalog` in the JSON report and the inventory, a `catalog`
 line in the `check cncf` output). The embedded knowledge holds no rule of a
-community project yet; while it holds none, every route refuses the project
-with the message below, and nothing else changes. A community rule may be
+community project yet; while it holds none, `check cncf` refuses the project
+with the message below, and `prufyx scan` does not refuse the call: it reports
+the project as not checked (UNKNOWN with a `COMPONENT_NOT_COVERED` gap, see
+[scan.md](scan.md#component-names)). A community rule may be
 only a `forbid_set_member` rule over the project's own set fact; a community
 project is never in the CNCF catalogue, its counts or the corpus
 attestation. It can carry line reviews like a CNCF project: every row of the
