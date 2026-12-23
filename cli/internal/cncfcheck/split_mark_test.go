@@ -195,3 +195,67 @@ func TestMarkAdmitsOnlyAnEqualBaseCapability(t *testing.T) {
 		t.Fatalf("another engine capability without the mark: %v", err)
 	}
 }
+
+// At the next capability change the previous index carries the mark but another
+// engine capability, and may list a project this tree does not know. The tree
+// reads it in compat mode and the next publication goes through: the feed does
+// not stand still again.
+func TestNextPublicationAfterACapabilityChange(t *testing.T) {
+	t.Parallel()
+	base, err := load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, err := externalCapabilityDigest(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _, _, err := BuildEmbeddedExternalTargetsForClient("9", nil, CommunityTargetFloor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := indexDocumentOf(t, first.Bytes)
+	known := map[string]bool{}
+	for i := range previous.Projects {
+		known[previous.Projects[i].Project] = true
+		// The old targets carried the old capability: their bytes differ.
+		previous.Projects[i].Digest = TargetDigest([]byte("old " + previous.Projects[i].Project))
+	}
+	previous.EngineCapabilityDigest = "sha256:" + strings.Repeat("cd", 32)
+	const unknown = "zz-future-operator"
+	entry := previous.Projects[0]
+	entry.Project, entry.TargetPath, entry.Catalog = unknown, ExternalCommunityTargetPrefix+unknown+ExternalProjectTargetSuffix, CatalogCommunity
+	previous.Projects = append(previous.Projects, entry)
+	previous.Schema = ExternalIndexSchemaCommunity
+	raw, err := json.Marshal(previous)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := ParseExternalIndex(raw)
+	if err != nil || !parsed.Compat() {
+		t.Fatalf("the previous index is not read in compat mode: %v compat=%v", err, parsed.Compat())
+	}
+	index, _, _, err := BuildEmbeddedExternalTargetsForClient("10", raw, CommunityTargetFloor)
+	if err != nil {
+		t.Fatalf("the next publication after a capability change is refused: %v", err)
+	}
+	document := indexDocumentOf(t, index.Bytes)
+	if document.EngineCapabilityDigest != own || document.BaseCapabilityDigest == "" || document.Revision != "10" {
+		t.Fatalf("capability %q mark %q revision %q", document.EngineCapabilityDigest, document.BaseCapabilityDigest, document.Revision)
+	}
+	got := map[string]bool{}
+	for _, entry := range document.Projects {
+		got[entry.Project] = true
+		if entry.Revision != "10" {
+			t.Fatalf("%s keeps revision %s although its bytes changed", entry.Project, entry.Revision)
+		}
+	}
+	for project := range known {
+		if !got[project] {
+			t.Fatalf("%s is missing from the next publication", project)
+		}
+	}
+	if got[unknown] || len(got) != len(known) {
+		t.Fatalf("the project this tree does not know was carried over, or the set changed: %d of %d", len(got), len(known))
+	}
+}

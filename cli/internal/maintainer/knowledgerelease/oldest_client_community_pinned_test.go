@@ -11,9 +11,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
-	"github.com/prufyx/prufyx/cli/internal/knowledgefixture"
 )
 
 // pinnedProbeTest is written into a temporary copy of the pinned source tree
@@ -128,12 +125,14 @@ func TestPinnedClientProbe(t *testing.T) {
 //     project it does not know, and as ErrIntegrity with a community project
 //     it knows listed under the CNCF path. These are the two things the
 //     publisher leaves out.
-//  3. A package signed by this tree that also lists one community project the
-//     pinned client does not know, read by the pinned binary: an integrity
-//     failure (exit 3), not exit 15. The pinned client checks the signed
-//     targets role before it reads the index, and that role refuses the target
-//     of a project it does not know. So the publisher must leave such a
-//     project out, and the mark does not make it readable.
+//
+// What it does not show: a signed package that lists a community project the
+// pinned client does not know, read by the pinned binary. The release step
+// refuses to sign such a package, so it cannot be built here. By reading the
+// pinned source, its targets role is checked before the index is read, so
+// such a package would be an integrity failure (exit 3), not exit 15; the
+// probe in 2 shows the index parser alone. The mark does not make an unknown
+// project readable, which is why the publisher leaves it out.
 func TestOldestClientRefusesListedFamilyTooNewCommunityTargets(t *testing.T) {
 	src := os.Getenv(pinnedClientSourceEnv)
 	if src == "" {
@@ -163,42 +162,6 @@ func TestOldestClientRefusesListedFamilyTooNewCommunityTargets(t *testing.T) {
 	if got.code != 0 || !strings.Contains(got.stdout, "VERIFIED") {
 		t.Fatalf("pinned client on the publisher's package: exit %d, want 0 with VERIFIED; stdout=%q stderr=%q", got.code, got.stdout, got.stderr)
 	}
-
-	// 3. The same package with one community project the pinned client does not
-	// know: refused as an integrity failure, never as too new.
-	original := buildPinned
-	t.Cleanup(func() { buildPinned = original })
-	buildPinned = func(revision string, previous []byte, oldest string) (cncfcheck.ExternalTarget, []cncfcheck.ExternalTarget, cncfcheck.PublishExclusions, error) {
-		index, targets, left, err := original(revision, previous, oldest)
-		if err != nil {
-			return index, targets, left, err
-		}
-		set := map[string][]byte{cncfcheck.ExternalIndexTargetPath: index.Bytes}
-		for _, target := range targets {
-			set[target.Path] = target.Bytes
-		}
-		const slug = "zz-future-operator"
-		set, err = knowledgefixture.WithFutureCommunityProject(set, knowledgefixture.FutureCommunityOptions{Slug: slug})
-		if err != nil {
-			return index, targets, left, err
-		}
-		path := cncfcheck.ExternalCommunityTargetPrefix + slug + cncfcheck.ExternalProjectTargetSuffix
-		index.Bytes = set[cncfcheck.ExternalIndexTargetPath]
-		targets = append(append([]cncfcheck.ExternalTarget(nil), targets...), cncfcheck.ExternalTarget{Path: path, Bytes: set[path]})
-		return index, targets, left, nil
-	}
-	future := projectsFixture(t)
-	future.Now = now
-	future.OldestClient = pinVersion
-	if _, err := Run(future); err != nil {
-		t.Fatalf("a package with a project unknown to the pinned client is not signed: %v", err)
-	}
-	got = runVerify(t, pinned, filepath.Join(future.OutputDir, "cncf-projects-"+future.Revision+".tar"), future, future.Revision)
-	t.Logf("pinned %s on a package with an unknown community project: exit %d stderr=%q", pinVersion, got.code, strings.TrimSpace(got.stderr))
-	if got.code != 3 || strings.Contains(got.stderr, "upgrade prufyx to >=") || strings.Contains(got.stderr, "CAPABILITY MISMATCH") {
-		t.Fatalf("pinned client on a package with an unknown community project: exit %d, want 3 (integrity); stdout=%q stderr=%q", got.code, got.stdout, got.stderr)
-	}
-	buildPinned = original
 
 	// 2. The pinned parser, inside a copy of the pinned tree.
 	copyCLI := buildPinnedControl(t, pinCLI, pinVersion, filepath.Join(bin, "pinned-control"), now)
