@@ -237,6 +237,10 @@ func object(value any, path string, allowed ...string) (map[string]any, error) {
 }
 
 func build(root map[string]any) (Config, error) {
+	// The other file of ours is named as such, not as a list of unknown keys.
+	if v, _ := root["kind"].(string); v == "ProjectSources" {
+		return Config{}, fail("this is a maintainer's project file (kind ProjectSources), read by prufyx project-file check as .prufyx-project.yaml; the scan configuration is %s with kind %s", FileName, Kind)
+	}
 	m, err := object(root, "", topLevelKeys...)
 	if err != nil {
 		return Config{}, err
