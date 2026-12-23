@@ -176,8 +176,8 @@ func openFolder(dir string) (folder, error) {
 
 func (f folder) root() (*os.File, error) { return validation.OpenInputDirectory(f.path) }
 
-// list returns the names in dir.
-func list(dir *os.File) (map[string]bool, error) {
+// listNames returns the names in dir.
+func listNames(dir *os.File) (map[string]bool, error) {
 	names := map[string]bool{}
 	for {
 		batch, err := dir.Readdirnames(1024)
@@ -209,7 +209,7 @@ func (f folder) open(relative string) (*os.File, string, validation.EntryKind, e
 	}
 	segments := strings.Split(relative, "/")
 	for i, segment := range segments {
-		names, err := list(current)
+		names, err := listNames(current)
 		if err != nil {
 			return fail(err)
 		}
@@ -296,7 +296,7 @@ func walk(dir *os.File, level int, budget *int) (int, error) {
 	if level > maxLevels {
 		return 0, errTooMany
 	}
-	names, err := list(dir)
+	names, err := listNames(dir)
 	if err != nil {
 		return 0, err
 	}
@@ -364,7 +364,7 @@ func (f folder) projectFile() ([]byte, error) {
 func (f folder) noFile() error {
 	detail := "no project file found"
 	if root, err := f.root(); err == nil {
-		names, err := list(root)
+		names, err := listNames(root)
 		_ = root.Close()
 		if err == nil && (names[scanConfigName] || names[".prufyx.yaml"]) {
 			detail += "; its name is " + FileName
