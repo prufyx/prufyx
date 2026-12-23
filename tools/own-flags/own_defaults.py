@@ -59,7 +59,11 @@ def printed_prose(desc):
 def default_of(info):
     """(value or None, how it is printed) of one parsed flag."""
     value = info["default"]
-    formal = printed_formal(info["desc"], info.get("style") == "goflag")
+    # Beside the flag name itself ("--a=5", "--a '5'") the value is the
+    # default; "(default ...)" further down may speak of one listed choice.
+    if value is not None and info.get("style") in ("kingpin", "unknown", "options"):
+        return value, "formal"
+    formal =printed_formal(info["desc"], info.get("style") == "goflag")
     # The parser's own reading of "(default X)" is cruder than printed_formal.
     if formal is not None:
         return formal, "formal"

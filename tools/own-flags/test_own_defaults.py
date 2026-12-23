@@ -18,6 +18,10 @@ class PrintedDefaults(unittest.TestCase):
         self.assertEqual(od.printed_formal('[default: all]'), "all")
         self.assertIsNone(od.printed_formal("uses the default behaviour"))
 
+    def test_value_beside_the_name_wins(self):
+        info = {"default": "not-yet", "desc": "one of 'not-yet' (default in v3.5)", "style": "unknown"}
+        self.assertEqual(od.default_of(info), ("not-yet", "formal"))
+
     def test_default_of_something_else_in_go_help(self):
         text = "Set above the block range (default: 2h). 0s means all."
         self.assertIsNone(od.printed_formal(text, at_end=True))
