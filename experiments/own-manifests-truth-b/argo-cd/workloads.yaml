@@ -13,7 +13,7 @@ spec:
       serviceAccountName: argocd-server
       containers:
         - name: argocd-server
-          image: quay.io/argoproj/argocd:v3.2.12
+          image: quay.io/argoproj/argocd:v3.3.19
           args:
             - /usr/local/bin/argocd-server
             - --loglevel=info
@@ -66,13 +66,13 @@ spec:
       automountServiceAccountToken: false
       initContainers:
         - name: copyutil
-          image: quay.io/argoproj/argocd:v3.2.12
+          image: quay.io/argoproj/argocd:v3.3.19
           command: [/bin/cp, -n, /usr/local/bin/argocd, /var/run/argocd/argocd-cmp-server]
           securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
           volumeMounts: [{name: var-files, mountPath: /var/run/argocd}]
       containers:
         - name: argocd-repo-server
-          image: quay.io/argoproj/argocd:v3.2.12
+          image: quay.io/argoproj/argocd:v3.3.19
           args:
             - /usr/local/bin/argocd-repo-server
             - --loglevel=info
@@ -135,7 +135,7 @@ spec:
       serviceAccountName: argocd-application-controller
       containers:
         - name: argocd-application-controller
-          image: quay.io/argoproj/argocd:v3.2.12
+          image: quay.io/argoproj/argocd:v3.3.19
           workingDir: /home/argocd
           args:
             - /usr/local/bin/argocd-application-controller
@@ -189,7 +189,7 @@ spec:
       serviceAccountName: argocd-applicationset-controller
       containers:
         - name: argocd-applicationset-controller
-          image: quay.io/argoproj/argocd:v3.2.12
+          image: quay.io/argoproj/argocd:v3.3.19
           args:
             - /usr/local/bin/argocd-applicationset-controller
             - --loglevel=info
@@ -234,7 +234,7 @@ spec:
       securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: argocd-notifications-controller
-          image: quay.io/argoproj/argocd:v3.2.12
+          image: quay.io/argoproj/argocd:v3.3.19
           workingDir: /app
           args:
             - /usr/local/bin/argocd-notifications
@@ -267,7 +267,7 @@ spec:
       serviceAccountName: argocd-dex-server
       initContainers:
         - name: copyutil
-          image: quay.io/argoproj/argocd:v3.2.12
+          image: quay.io/argoproj/argocd:v3.3.19
           command: [/bin/cp, -n, /usr/local/bin/argocd, /shared/argocd-dex]
           securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
           volumeMounts: [{name: static-files, mountPath: /shared}, {name: dexconfig, mountPath: /tmp}]
