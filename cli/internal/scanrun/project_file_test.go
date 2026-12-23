@@ -10,7 +10,7 @@ import (
 
 const projectFileConfig = "apiVersion: prufyx.io/v1alpha1\nkind: ScanConfig\ninputs: [rendered/]\ncurrent: {kubernetes: 1.24.17}\ntarget: {kubernetes: 1.30.4}\ndeclarations:\n  kubernetes:\n    distribution: official_upstream\n    resourceScopeComplete: true\n    targetApplyRequired: true\n"
 
-const projectFileDocument = "apiVersion: prufyx.io/v1alpha1\nkind: ProjectSources\nrepository: example/operator\nproducts:\n  - name: operator\n    tagPrefix: v\n"
+const projectFileDocument = "apiVersion: prufyx.io/v1alpha1\nkind: ProjectSources\nrepository: example/operator\nproducts:\n  - name: operator\n    tagPrefix: v\notherTags: [nightly-]\n"
 
 // TestScanSkipsProjectFile: a maintainer's .prufyx-project.yaml found among
 // the inputs is listed as omitted and not evaluated. The match is per
@@ -52,6 +52,30 @@ func TestScanProjectFileHidesNothingElse(t *testing.T) {
 			t.Fatalf("exit %d gaps %v", result.Exit, gapReasons(result.Report))
 		}
 	})
+}
+
+// A document with a key outside the schema is not a project file: it is read,
+// and objects under its items are never passed over.
+func TestScanProjectFileIdentityHidesNoItems(t *testing.T) {
+	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
+	hidden := "apiVersion: prufyx.io/v1alpha1\nkind: ProjectSources\nitems:\n  - apiVersion: batch/v1beta1\n    kind: CronJob\n    metadata: {name: hidden, namespace: default}\n"
+	inList := "apiVersion: v1\nkind: List\nitems:\n  - apiVersion: prufyx.io/v1alpha1\n    kind: ProjectSources\n    items:\n      - apiVersion: batch/v1beta1\n        kind: CronJob\n        metadata: {name: hidden, namespace: default}\n"
+	for name, inputs := range map[string]map[string]string{
+		"its own file":           {"rendered/applyset.yaml": cronjobV1, "rendered/.prufyx-project.yaml": hidden},
+		"after a manifest":       {"rendered/applyset.yaml": cronjobV1 + "---\n" + hidden},
+		"an item of a core list": {"rendered/applyset.yaml": cronjobV1, "rendered/list.yaml": inList},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inputs["prufyx.yaml"] = projectFileConfig
+			dir, _ := files(t, inputs)
+			inDir(t, dir, func() {
+				result := mustScan(t, knowledge, "--now", testNow)
+				if result.Exit == scanreport.ExitPass || len(result.Report.Omitted) != 0 {
+					t.Fatalf("exit %d omitted %+v gaps %v", result.Exit, result.Report.Omitted, gapReasons(result.Report))
+				}
+			})
+		})
+	}
 }
 
 // Only that version and kind is skipped: any other identity is read as before.

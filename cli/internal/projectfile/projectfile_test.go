@@ -39,9 +39,6 @@ func TestParseMinimal(t *testing.T) {
 	if file.Repository != "example/operator" || len(file.Products) != 1 || file.Products[0].Name != "operator" || file.Products[0].TagPrefix != "v" {
 		t.Fatalf("%+v", file)
 	}
-	if !strings.HasPrefix(file.Digest, "sha256:") || len(file.Digest) != 71 {
-		t.Fatalf("digest %q", file.Digest)
-	}
 }
 
 func TestParseEveryField(t *testing.T) {
@@ -240,26 +237,53 @@ func TestParseErrorsDoNotRepeatContent(t *testing.T) {
 	}
 }
 
-func TestCheckRepository(t *testing.T) {
-	file, err := Parse([]byte(minimal))
-	if err != nil {
-		t.Fatal(err)
+// The non-specific tag "!" is a tag too, wherever it is written.
+func TestParseRefusesTheNonSpecificTag(t *testing.T) {
+	for _, raw := range []string{
+		replace("name: operator", "name: ! operator"),
+		replace("name: operator", "name: ! 'operator'"),
+		replace("name: operator", "! name: operator"),
+		replace("kind: ProjectSources", "kind: ! ProjectSources"),
+		strings.ReplaceAll(replace("name: operator", "name: ! operator"), "\n", "\r\n"),
+		"--- !\n" + minimal,
+		with("otherTags: ! [nightly-]\n"),
+		with("otherTags: [! nightly-]\n"),
+		with("otherTags: !\n  - nightly-\n"),
+	} {
+		_, err := Parse([]byte(raw))
+		wantCode(t, err, YAMLFeatureNotAllowed)
 	}
-	if err := file.CheckRepository("example/operator"); err != nil {
+	// "!" inside a quoted value or a comment is no tag.
+	if _, err := Parse([]byte(with("# ! note\n"))); err != nil {
 		t.Fatal(err)
-	}
-	for _, other := range []string{"fork/operator", "Example/Operator", "example/operator2", ""} {
-		wantCode(t, file.CheckRepository(other), RepositoryNotThisOne)
 	}
 }
 
+// GitHub names do not differ by letter case: such a chart is in this
+// repository.
+func TestParseChartRepositoryInAnotherLetterCase(t *testing.T) {
+	chart := "    chart: {repository: Example/Operator, path: charts/operator, tagPrefix: operator-}\n"
+	file, err := Parse([]byte(with(chart)))
+	if err != nil || file.Products[0].Chart.Repository != "" {
+		t.Fatal(file, err)
+	}
+	_, err = Parse([]byte(with(chart + "otherTags: [operator-]\n")))
+	wantCode(t, err, ValueNotAllowed)
+}
+
 func TestIsDocument(t *testing.T) {
-	if !IsDocument("prufyx.io/v1alpha1", "ProjectSources") {
+	whole := map[string]any{"apiVersion": APIVersion, "kind": Kind, "repository": "a/b", "products": []any{}, "otherTags": []any{}}
+	if !IsDocument(APIVersion, Kind, whole) {
 		t.Fatal("not recognised")
 	}
 	for _, id := range [][2]string{{"prufyx.io/v1beta1", "ProjectSources"}, {"prufyx.io/v1alpha1", "projectsources"}, {"example.io/v1alpha1", "ProjectSources"}, {"prufyx.io/v1alpha1", "ScanConfig"}, {"", "ProjectSources"}, {"prufyx.io/v1alpha1", ""}} {
-		if IsDocument(id[0], id[1]) {
+		if IsDocument(id[0], id[1], whole) {
 			t.Fatalf("recognised %v", id)
+		}
+	}
+	for _, key := range []string{"items", "metadata", "spec", "Repository"} {
+		if IsDocument(APIVersion, Kind, map[string]any{"apiVersion": APIVersion, "kind": Kind, key: []any{}}) {
+			t.Fatalf("recognised with %s", key)
 		}
 	}
 }
