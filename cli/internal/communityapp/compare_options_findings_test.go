@@ -114,6 +114,19 @@ func TestCompareOptionsNothingAfterAStrayWordBlocks(t *testing.T) {
 	if got := runOptions(t, usual, oldDemo(t), early); got.done || got.code != ExitUnknown || slices.Contains(got.blocked, true) {
 		t.Fatalf("a variable before the subcommand: %d\n%s", got.code, got.out)
 	}
+	// An empty word is no subcommand: the program stops there.
+	older, newer := oldRecord(), newRecord()
+	older["subcommand"], newer["subcommand"] = nil, nil
+	whole := writeRecords(t, older, newer)
+	line := func(args ...any) string {
+		return demoRender(t, map[string]any{"image": "registry.example/demo:v2.0.0", "command": []any{"demo"}, "args": args})
+	}
+	if got := runOptions(t, whole, oldDemo(t), line("--gone=1")); got.code != ExitBlocked {
+		t.Fatalf("no subcommand: %d\n%s", got.code, got.out)
+	}
+	if got := runOptions(t, whole, oldDemo(t), line("", "--gone=1")); got.done || got.code != ExitUnknown || slices.Contains(got.blocked, true) {
+		t.Fatalf("an empty word before the options: %d\n%s", got.code, got.out)
+	}
 	// What stands before the word, and what follows a value, still blocks.
 	for name, args := range map[string][]any{
 		"before the word":      {"--gone=1", "x"},
