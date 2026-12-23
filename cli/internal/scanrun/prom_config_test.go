@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package scanrun
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/prufyx/prufyx/cli/internal/scanreport"
+)
+
+const promTestNow = "2026-12-23T00:00:00Z"
+
+const (
+	promOldJob = "scrape_configs:\n- job_name: a\n  scrape_classic_histograms: true\n"
+	promNewJob = "scrape_configs:\n- job_name: a\n  always_scrape_classic_histograms: true\n"
+	promAMV1   = "alerting:\n  alertmanagers:\n  - api_version: v1\n    static_configs:\n    - targets: [am:9093]\n"
+	promAMNone = "alerting:\n  alertmanagers:\n  - static_configs:\n    - targets: [am:9093]\n"
+	promRWTrue = "remote_write:\n- name: a\n  url: https://r.example/w\n  enable_http2: true\n"
+)
+
+type promManifest struct {
+	image, args, command, mount, volume, extra, configName, namespace string
+}
+
+func promDefaultManifest(from string) promManifest {
+	return promManifest{
+		image:      "quay.io/prometheus/prometheus:v" + from,
+		args:       "[\"--config.file=/etc/prometheus/prometheus.yml\"]",
+		mount:      "{name: cfg, mountPath: /etc/prometheus}",
+		volume:     "{name: cfg, configMap: {name: prom}}",
+		configName: "prom",
+	}
+}
+
+func (m promManifest) yaml(config string) string {
+	deployment := "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: prometheus, namespace: mon}\nspec:\n  template:\n    spec:\n      containers:\n      - name: prometheus\n        image: " + m.image + "\n"
+	if m.args != "" {
+		deployment += "        args: " + m.args + "\n"
+	}
+	if m.command != "" {
+		deployment += "        command: " + m.command + "\n"
+	}
+	deployment += "        volumeMounts: [" + m.mount + "]\n      volumes: [" + m.volume + "]\n"
+	configMap := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: " + m.configName + ", namespace: mon}\ndata:\n  prometheus.yml: |\n    " +
+		strings.ReplaceAll(strings.TrimSuffix(config, "\n"), "\n", "\n    ") + "\n"
+	out := deployment + "---\n" + configMap
+	if m.extra != "" {
+		out += "---\n" + m.extra
+	}
+	return out
+}
+
+func promScan(t *testing.T, manifests, from, to string, extra ...string) Result {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "app.yaml")
+	if err := os.WriteFile(path, []byte(manifests), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return mustScan(t, nil, append([]string{path, "--from", "prometheus=" + from, "--to", "prometheus=" + to, "--now", promTestNow}, extra...)...)
+}
+
+func promFindings(report scanreport.Report) []string {
+	var ids []string
+	for _, finding := range report.Findings {
+		ids = append(ids, finding.RuleID)
+	}
+	return ids
+}
+
+func promPasses(report scanreport.Report) []string {
+	var ids []string
+	for _, pass := range report.Passes {
+		ids = append(ids, pass.RuleID)
+	}
+	return ids
+}
+
+// promUndecided fails unless nothing was decided, the exit is UNKNOWN and some
+// gap gives the reason.
+func promUndecided(t *testing.T, result Result, reason string) {
+	t.Helper()
+	if len(result.Report.Findings) != 0 || len(result.Report.Passes) != 0 || result.Exit != scanreport.ExitUnknown {
+		t.Fatalf("exit=%d findings=%v passes=%v", result.Exit, promFindings(result.Report), promPasses(result.Report))
+	}
+	for _, gap := range result.Report.Gaps {
+		if strings.Contains(gap.Detail, reason) {
+			return
+		}
+	}
+	t.Fatalf("no gap with %q: %+v", reason, result.Report.Gaps)
+}
+
+var promPairs = []struct{ from, to, scrape, alert string }{
+	{"2.55.1", "3.1.0", "prometheus.scrape-classic-histograms-key-renamed.3-1", "prometheus.alertmanager-api-v1-removed.3-1"},
+	{"2.55.1", "3.14.0", "prometheus.scrape-classic-histograms-key-renamed.2-55-1-to-3-14-0", "prometheus.alertmanager-api-v1-removed.2-55-1-to-3-14-0"},
+	{"3.9.1", "3.14.0", "prometheus.scrape-classic-histograms.target-config.3-9-1-to-3-14-0", "prometheus.alertmanager-api-v1.target-config.3-9-1-to-3-14-0"},
+	{"3.10.0", "3.14.0", "prometheus.scrape-classic-histograms.target-config.3-10-0-to-3-14-0", "prometheus.alertmanager-api-v1.target-config.3-10-0-to-3-14-0"},
+	{"3.11.3", "3.14.0", "prometheus.scrape-classic-histograms.target-config.3-11-3-to-3-14-0", "prometheus.alertmanager-api-v1.target-config.3-11-3-to-3-14-0"},
+	{"3.12.0", "3.14.0", "prometheus.scrape-classic-histograms.target-config.3-12-0-to-3-14-0", "prometheus.alertmanager-api-v1.target-config.3-12-0-to-3-14-0"},
+	{"3.13.3", "3.14.0", "prometheus.scrape-classic-histograms.target-config.3-13-3-to-3-14-0", "prometheus.alertmanager-api-v1.target-config.3-13-3-to-3-14-0"},
+}
+
+func TestPromConfigMountedKeysEveryPair(t *testing.T) {
+	for _, pair := range promPairs {
+		t.Run(pair.from+"-"+pair.to, func(t *testing.T) {
+			manifest := promDefaultManifest(pair.from)
+			for _, c := range []struct {
+				config, rule string
+				blocked      bool
+			}{
+				{promOldJob, pair.scrape, true}, {promNewJob, pair.scrape, false},
+				{promAMV1, pair.alert, true}, {promAMNone, pair.alert, false},
+			} {
+				result := promScan(t, manifest.yaml(c.config), pair.from, pair.to)
+				got, exit := promPasses(result.Report), scanreport.ExitUnknown
+				if c.blocked {
+					got, exit = promFindings(result.Report), scanreport.ExitBlocked
+				}
+				if result.Exit != exit || strings.Join(got, ",") != c.rule {
+					t.Fatalf("%q: exit=%d findings=%v passes=%v gaps=%+v", c.config, result.Exit, promFindings(result.Report), promPasses(result.Report), result.Report.Gaps)
+				}
+			}
+		})
+	}
+}
+
+func TestPromConfigRemoteWrite(t *testing.T) {
+	const rule = "prometheus.remote-write-http2-default.2-55-1-to-3-14-0"
+	manifest := promDefaultManifest("2.55.1")
+	result := promScan(t, manifest.yaml(promRWTrue), "2.55.1", "3.14.0")
+	if strings.Join(promPasses(result.Report), ",") != rule || result.Exit != scanreport.ExitUnknown {
+		t.Fatalf("passes=%v gaps=%+v", promPasses(result.Report), result.Report.Gaps)
+	}
+	omitted := strings.Replace(promRWTrue, "  enable_http2: true\n", "", 1)
+	for _, config := range []string{omitted, strings.Replace(promRWTrue, "http2: true", "http2: false", 1), promRWTrue + "- name: b\n  url: https://r2.example/w\n"} {
+		promUndecided(t, promScan(t, manifest.yaml(config), "2.55.1", "3.14.0"), "HTTP/2")
+	}
+}
+
+func TestPromConfigUnmountedConfigMapDoesNotBlock(t *testing.T) {
+	manifest := promDefaultManifest("2.55.1")
+	manifest.mount, manifest.volume = "", ""
+	promUndecided(t, promScan(t, manifest.yaml(promOldJob), "2.55.1", "3.14.0"), "not mounted")
+	// Another ConfigMap is mounted; the one with the old key is not.
+	manifest = promDefaultManifest("2.55.1")
+	manifest.volume = "{name: cfg, configMap: {name: other}}"
+	promUndecided(t, promScan(t, manifest.yaml(promOldJob), "2.55.1", "3.14.0"), "ConfigMap")
+}
+
+func TestPromConfigUnknownCases(t *testing.T) {
+	sidecar := func(m *promManifest) {
+		m.extra = "apiVersion: v1\nkind: Pod\nmetadata: {name: second, namespace: mon}\nspec:\n  containers:\n  - {name: p, image: \"quay.io/prometheus/prometheus:v2.55.1\"}\n"
+	}
+	cases := map[string]struct {
+		edit   func(*promManifest)
+		reason string
+	}{
+		"two containers": {sidecar, "several Prometheus"},
+		"operator object": {func(m *promManifest) {
+			m.extra = "apiVersion: monitoring.coreos.com/v1\nkind: Prometheus\nmetadata: {name: k, namespace: mon}\n"
+		}, "several Prometheus"},
+		"secret":          {func(m *promManifest) { m.volume = "{name: cfg, secret: {secretName: prom}}" }, "Secret"},
+		"emptyDir":        {func(m *promManifest) { m.volume = "{name: cfg, emptyDir: {}}" }, "emptyDir"},
+		"projected":       {func(m *promManifest) { m.volume = "{name: cfg, projected: {sources: [{configMap: {name: prom}}]}}" }, "projected"},
+		"subPath":         {func(m *promManifest) { m.mount = "{name: cfg, mountPath: /etc/prometheus/prometheus.yml, subPath: prometheus.yml}" }, "subPath"},
+		"env path":        {func(m *promManifest) { m.args = "[\"--config.file=$(CONFIG)\"]" }, "variable"},
+		"env argument":    {func(m *promManifest) { m.args = "[\"--config.file=/etc/prometheus/prometheus.yml\", \"$(EXTRA)\"]" }, "variable"},
+		"args file":       {func(m *promManifest) { m.args = "[\"--config.file=/etc/prometheus/prometheus.yml\", \"@/x\"]" }, "variable"},
+		"shell":           {func(m *promManifest) { m.command = "[\"/bin/sh\", \"-c\", \"prometheus\"]" }, "shell"},
+		"no config.file":  {func(m *promManifest) { m.args = "" }, "--config.file"},
+		"two config.file": {func(m *promManifest) { m.args = "[\"--config.file=/etc/prometheus/prometheus.yml\", \"--config.file=/x\"]" }, "--config.file"},
+		"other version":   {func(m *promManifest) { m.image = "quay.io/prometheus/prometheus:v2.54.0" }, "does not agree"},
+		"digest": {func(m *promManifest) {
+			m.image += "@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+		}, "does not agree"},
+		"mirror":          {func(m *promManifest) { m.image = "reg.corp/prometheus/prometheus:v2.55.1" }, "upstream"},
+		"no container":    {func(m *promManifest) { m.image = "nginx:1.27.0" }, "no Prometheus container"},
+		"other namespace": {func(m *promManifest) { m.configName = "elsewhere" }, "ConfigMap"},
+		"missing key":     {func(m *promManifest) { m.args = "[\"--config.file=/etc/prometheus/other.yml\"]" }, "key"},
+		"duplicate configmap": {func(m *promManifest) {
+			m.extra = "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: prom, namespace: mon}\ndata: {prometheus.yml: \"\"}\n"
+		}, "ConfigMap"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			manifest := promDefaultManifest("2.55.1")
+			c.edit(&manifest)
+			promUndecided(t, promScan(t, manifest.yaml(promOldJob), "2.55.1", "3.14.0"), c.reason)
+		})
+	}
+}
+
+func TestPromConfigContent(t *testing.T) {
+	manifest := promDefaultManifest("2.55.1")
+	for name, config := range map[string]string{
+		"jobs disagree":     promOldJob + "- job_name: b\n  always_scrape_classic_histograms: true\n",
+		"one job sets none": promOldJob + "- job_name: b\n",
+		"key absent":        "scrape_configs:\n- job_name: a\n",
+		"duplicate job":     promOldJob + "- job_name: a\n  scrape_classic_histograms: true\n",
+		"job files":         promOldJob + "scrape_config_files: [x.yml]\n",
+		"alias":             "x: &k {scrape_classic_histograms: true}\nscrape_configs:\n- job_name: a\n  <<: *k\n",
+		"duplicate section": promOldJob + promOldJob,
+		"two documents":     promOldJob + "---\n" + promOldJob,
+		"variable value":    "scrape_configs:\n- job_name: a\n  scrape_classic_histograms: $X\n",
+		"mappings disagree": promAMV1 + "  - api_version: v2\n    scheme: http\n",
+		"variable mapping":  "alerting:\n  alertmanagers:\n  - api_version: v1\n    path_prefix: $P\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			promUndecided(t, promScan(t, manifest.yaml(config), "2.55.1", "3.14.0"), "rule prometheus.")
+		})
+	}
+	// Jobs that agree decide.
+	both := promOldJob + "- job_name: b\n  scrape_classic_histograms: false\n"
+	if result := promScan(t, manifest.yaml(both), "2.55.1", "3.14.0"); result.Exit != scanreport.ExitBlocked {
+		t.Fatalf("exit=%d gaps=%+v", result.Exit, result.Report.Gaps)
+	}
+}
+
+func TestPromConfigOmittedDocumentStopsPassNotBlock(t *testing.T) {
+	manifest := promDefaultManifest("2.55.1")
+	manifest.extra = "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: t, namespace: mon}\ndata: {x: \"{{ .Values.x }}\"}\n"
+	promUndecided(t, promScan(t, manifest.yaml(promNewJob), "2.55.1", "3.14.0"), "not read")
+	if result := promScan(t, manifest.yaml(promOldJob), "2.55.1", "3.14.0"); result.Exit != scanreport.ExitBlocked {
+		t.Fatalf("exit=%d gaps=%+v", result.Exit, result.Report.Gaps)
+	}
+}
+
+func TestPromConfigUnreviewedPairReadsNothing(t *testing.T) {
+	result := promScan(t, promDefaultManifest("3.8.0").yaml(promOldJob), "3.8.0", "3.14.0")
+	if result.Exit != scanreport.ExitUnknown || len(result.Report.Findings)+len(result.Report.Passes) != 0 {
+		t.Fatalf("exit=%d report=%+v", result.Exit, result.Report)
+	}
+	for _, gap := range result.Report.Gaps {
+		if strings.Contains(gap.Detail, "rule prometheus.") {
+			t.Fatalf("gap=%+v", gap)
+		}
+	}
+}
+
+func TestPromConfigRedactHidesNames(t *testing.T) {
+	result := promScan(t, promDefaultManifest("2.55.1").yaml(promOldJob), "2.55.1", "3.14.0", "--redact")
+	if result.Exit != scanreport.ExitBlocked {
+		t.Fatalf("exit=%d", result.Exit)
+	}
+	for _, location := range result.Report.Findings[0].Locations {
+		if location.Name == "prom" || location.Name == "prometheus" || location.Namespace == "mon" {
+			t.Fatalf("location=%+v", location)
+		}
+	}
+}
