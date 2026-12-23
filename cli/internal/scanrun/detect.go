@@ -320,15 +320,10 @@ func detectVersions(documents []intake.Document, slugs []string, charts chartLoo
 // configuration file is never replaced, Kubernetes is never detected (its
 // version is the cluster's, not a label's), and a declared chart hop keeps
 // its chart versions. Each detection or ambiguity is stated in a note, and
-// an ambiguity is also a gap.
-func detectCurrent(effective *scanconfig.Effective, declaredCharts map[string]*chartDeclaration, documents []intake.Document, now time.Time, report *scanreport.Report, charts func() (chartLookup, error)) error {
-	return detectCurrentRedacted(effective, declaredCharts, documents, now, report, charts, false)
-}
-
-// detectCurrentRedacted is detectCurrent; with redact the note that says where
-// a version was read carries the digests of the file, namespace and name, as
+// an ambiguity is also a gap. With redact the note that says where a version
+// was read carries the digests of the file, namespace and name, as
 // scanreport.Redact leaves notes alone.
-func detectCurrentRedacted(effective *scanconfig.Effective, declaredCharts map[string]*chartDeclaration, documents []intake.Document, now time.Time, report *scanreport.Report, charts func() (chartLookup, error), redact bool) error {
+func detectCurrent(effective *scanconfig.Effective, declaredCharts map[string]*chartDeclaration, documents []intake.Document, now time.Time, report *scanreport.Report, charts func() (chartLookup, error), redact bool) error {
 	var slugs []string
 	for slug := range effective.Target {
 		if _, declared := effective.Current[slug]; declared || slug == kubernetesSlug || declaredCharts[slug] != nil {

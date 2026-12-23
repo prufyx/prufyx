@@ -68,7 +68,7 @@ func TestDetectOtherWorkloadContradicts(t *testing.T) {
 			}
 			effective := scanconfig.Effective{Target: map[string]scanconfig.Value[string]{"crossplane": {Value: "2.0.1", Set: true, Source: scanconfig.FromFlag}}}
 			report := &scanreport.Report{}
-			if err := detectCurrent(&effective, nil, docs, now, report, func() (chartLookup, error) { return fakeCharts{}, nil }); err != nil {
+			if err := detectCurrent(&effective, nil, docs, now, report, func() (chartLookup, error) { return fakeCharts{}, nil }, false); err != nil {
 				t.Fatal(err)
 			}
 			notes := strings.Join(report.Notes, "\n")
@@ -201,7 +201,7 @@ func TestDetectUnconfirmedLabelIsExplained(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			effective := scanconfig.Effective{Target: map[string]scanconfig.Value[string]{test.slug: {Value: "9.9.9", Set: true, Source: scanconfig.FromFlag}}}
 			report := &scanreport.Report{}
-			if err := detectCurrent(&effective, nil, test.docs, now, report, func() (chartLookup, error) { return fakeCharts{}, nil }); err != nil {
+			if err := detectCurrent(&effective, nil, test.docs, now, report, func() (chartLookup, error) { return fakeCharts{}, nil }, false); err != nil {
 				t.Fatal(err)
 			}
 			notes := strings.Join(report.Notes, "\n")
@@ -217,7 +217,7 @@ func TestDetectUnconfirmedLabelIsExplained(t *testing.T) {
 		effective := scanconfig.Effective{Target: map[string]scanconfig.Value[string]{"argo-cd": {Value: "9.9.9", Set: true, Source: scanconfig.FromFlag}}}
 		report := &scanreport.Report{}
 		docs := []intake.Document{podWorkload(appLabels("argo-cd", "latest"), nil, nil, nil)}
-		if err := detectCurrent(&effective, nil, docs, now, report, func() (chartLookup, error) { return fakeCharts{}, nil }); err != nil {
+		if err := detectCurrent(&effective, nil, docs, now, report, func() (chartLookup, error) { return fakeCharts{}, nil }, false); err != nil {
 			t.Fatal(err)
 		}
 		if len(report.Notes) != 0 {

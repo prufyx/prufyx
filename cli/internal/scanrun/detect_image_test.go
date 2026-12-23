@@ -22,7 +22,7 @@ func TestDetectCurrentImageDisagreement(t *testing.T) {
 	effective := scanconfig.Effective{Target: map[string]scanconfig.Value[string]{"argo-cd": {Value: "9.9.9", Set: true, Source: scanconfig.FromFlag}}}
 	report := &scanreport.Report{}
 	docs := []intake.Document{podWorkload(appLabels("argo-cd", "2.12.0"), nil, []string{"quay.io/example/argocd:2.13.0"}, nil)}
-	if err := detectCurrent(&effective, nil, docs, now, report, lookup); err != nil {
+	if err := detectCurrent(&effective, nil, docs, now, report, lookup, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := effective.Current["argo-cd"]; ok {
@@ -148,7 +148,7 @@ func runImageGuard(t *testing.T, slug string, cases []imageGuardCase, now time.T
 			}
 			effective := scanconfig.Effective{Target: map[string]scanconfig.Value[string]{slug: {Value: "9.9.9", Set: true, Source: scanconfig.FromFlag}}}
 			report := &scanreport.Report{}
-			if err := detectCurrent(&effective, nil, test.docs, now, report, func() (chartLookup, error) { return fakeCharts{}, nil }); err != nil {
+			if err := detectCurrent(&effective, nil, test.docs, now, report, func() (chartLookup, error) { return fakeCharts{}, nil }, false); err != nil {
 				t.Fatal(err)
 			}
 			notes := strings.Join(report.Notes, "\n")
