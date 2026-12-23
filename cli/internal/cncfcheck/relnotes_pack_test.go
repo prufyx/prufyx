@@ -534,10 +534,11 @@ func TestNotesOnlyMarkOnATargetThatHoldsRecordsIsRefused(t *testing.T) {
 	if raw, err = json.Marshal(doc); err != nil {
 		t.Fatal(err)
 	}
-	if parsed, err = parseExternalIndex(raw, &b); err == nil {
-		if _, err := AdmitExternalProjectTarget(parsed, marked, targets[marked]); err == nil {
-			t.Fatal("a target was admitted under a mark and a false end date")
-		}
+	if parsed, err = parseExternalIndex(raw, &b); err != nil {
+		t.Fatalf("the index with a false end date must parse, so the target is what refuses: %v", err)
+	}
+	if _, err := AdmitExternalProjectTarget(parsed, marked, targets[marked]); err == nil {
+		t.Fatal("a target was admitted under a mark and a false end date")
 	}
 }
 

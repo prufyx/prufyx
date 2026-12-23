@@ -148,17 +148,25 @@ func Markdown(report Report, options MarkdownOptions) []byte {
 		line("")
 		line("## Release notes %s", mdText(notes.Component))
 		line("")
-		for _, text := range NotesLines(notes) {
-			rendered := mdText(strings.TrimSpace(text))
-			// An address sits in a code span, not escaped text: an underscore
-			// or an at sign in a tag must stay as it is when the link is
-			// copied.
-			for _, release := range notes.Releases {
-				if release.Address != "" {
-					rendered = strings.Replace(rendered, mdText(release.Address), mdCode(release.Address), 1)
-				}
+		for _, item := range notesItems(notes) {
+			if item.release == nil {
+				line("- %s", mdText(strings.TrimSpace(Sanitize(item.text))))
+				continue
 			}
-			line("- %s", rendered)
+			// The address of this release sits in a code span, not escaped
+			// text: an underscore or an at sign in a tag must stay as it is
+			// when the link is copied. It is placed once, where the line is
+			// built, never found again in the finished line (the address of
+			// one release can be the start of the address of another).
+			r := item.release
+			parts := strings.SplitN(fmt.Sprintf(item.label, r.Version, "\x00", r.Commit, r.ReadAt), "\x00", 2)
+			if len(parts) != 2 {
+				line("- %s", mdText(strings.TrimSpace(Sanitize(fmt.Sprintf(item.label, r.Version, r.Address, r.Commit, r.ReadAt)))))
+				continue
+			}
+			before := strings.TrimLeft(Sanitize(parts[0]), " \t")
+			after := strings.TrimRight(Sanitize(parts[1]), " \t")
+			line("- %s%s%s", mdText(before), mdCode(Sanitize(r.Address)), mdText(after))
 		}
 	}
 

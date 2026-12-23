@@ -78,38 +78,58 @@ func releasesWord(n int) string {
 // NotesLines renders one section as plain lines for the human and Markdown
 // formats. The same section always renders to the same lines.
 func NotesLines(n ReleaseNotes) []string {
-	var out []string
-	out = append(out, fmt.Sprintf(labelNotesHead, n.Component, n.From, n.To))
+	items := notesItems(n)
+	out := make([]string, len(items))
+	for i, item := range items {
+		text := item.text
+		if item.release != nil {
+			text = fmt.Sprintf(item.label, item.release.Version, item.release.Address, item.release.Commit, item.release.ReadAt)
+		}
+		out[i] = Sanitize(text)
+	}
+	return out
+}
+
+// notesItem is one line of the notes lines: plain text, or the line of one
+// release, whose address a renderer may place itself.
+type notesItem struct {
+	text    string
+	release *NotesRelease
+	label   string
+}
+
+func notesItems(n ReleaseNotes) []notesItem {
+	var out []notesItem
+	add := func(text string) { out = append(out, notesItem{text: text}) }
+	add(fmt.Sprintf(labelNotesHead, n.Component, n.From, n.To))
 	inside, with := len(n.Releases), n.WithText()
 	switch {
 	case inside == 0:
-		out = append(out, labelNotesNoRelease)
+		add(labelNotesNoRelease)
 	case with == 0:
-		out = append(out, fmt.Sprintf(labelNotesNoText, inside, releasesWord(inside)))
+		add(fmt.Sprintf(labelNotesNoText, inside, releasesWord(inside)))
 	case with == inside:
-		out = append(out, fmt.Sprintf(labelNotesSome, with, releasesWord(with)))
+		add(fmt.Sprintf(labelNotesSome, with, releasesWord(with)))
 	default:
-		out = append(out, fmt.Sprintf(labelNotesSomeOf, with, inside))
+		add(fmt.Sprintf(labelNotesSomeOf, with, inside))
 	}
-	for _, r := range n.Releases {
+	for i := range n.Releases {
+		r := &n.Releases[i]
 		label := labelNotesRelease
 		if r.Text != "present" {
 			label = labelNotesNone
 		}
-		out = append(out, fmt.Sprintf(label, r.Version, r.Address, r.Commit, r.ReadAt))
+		out = append(out, notesItem{release: r, label: label})
 	}
 	if n.BeforeOldest != "" {
-		out = append(out, fmt.Sprintf(labelNotesBefore, n.BeforeOldest))
+		add(fmt.Sprintf(labelNotesBefore, n.BeforeOldest))
 	}
 	if n.AfterNewest != "" {
-		out = append(out, fmt.Sprintf(labelNotesAfter, n.AfterNewest))
+		add(fmt.Sprintf(labelNotesAfter, n.AfterNewest))
 	}
 	if n.NotReadAgain {
-		out = append(out, fmt.Sprintf(labelNotesStale, n.ReadAt, n.ValidUntil))
+		add(fmt.Sprintf(labelNotesStale, n.ReadAt, n.ValidUntil))
 	}
-	out = append(out, labelNotesNext)
-	for i := range out {
-		out[i] = Sanitize(out[i])
-	}
+	add(labelNotesNext)
 	return out
 }

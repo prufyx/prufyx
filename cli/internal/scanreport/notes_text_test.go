@@ -106,3 +106,36 @@ func TestReleaseNotesGapSentenceDoesNotPromiseAddressesEverywhere(t *testing.T) 
 		}
 	}
 }
+
+// The address of one release can be the start of the address of another
+// (v1.2.1 and v1.2.10): each line shows the whole address of its own release.
+func TestEveryReleaseLineShowsItsOwnWholeAddress(t *testing.T) {
+	base := "https://github.com/o/r/releases/tag/"
+	n := ReleaseNotes{Component: "proj", From: "1.0.0", To: "1.2.10", Repository: "https://github.com/o/r",
+		ReadAt: "2026-12-23", ValidUntil: "2027-01-22",
+		Releases: []NotesRelease{
+			{Version: "1.2.10", Address: base + "v1.2.10", Commit: strings.Repeat("b", 40), ReadAt: "2026-12-23", Text: "none"},
+			{Version: "1.2.1", Address: base + "v1.2.1", Commit: strings.Repeat("a", 40), ReadAt: "2026-12-23", Text: "none"},
+		}}
+	report := Report{ReleaseNotes: []ReleaseNotes{n}}
+	for _, line := range strings.Split(string(Markdown(report, MarkdownOptions{})), "\n") {
+		switch {
+		case strings.Contains(line, strings.Repeat("b", 40)):
+			if !strings.Contains(line, "`"+base+"v1.2.10`") {
+				t.Errorf("the line of 1.2.10 does not show its whole address in a code span: %s", line)
+			}
+		case strings.Contains(line, strings.Repeat("a", 40)):
+			if !strings.Contains(line, "`"+base+"v1.2.1`") || strings.Contains(line, "v1.2.10") {
+				t.Errorf("the line of 1.2.1 is wrong: %s", line)
+			}
+		}
+	}
+	for _, line := range strings.Split(string(Human(report, HumanOptions{})), "\n") {
+		if strings.Contains(line, strings.Repeat("b", 40)) && !strings.Contains(line, base+"v1.2.10") {
+			t.Errorf("the text line of 1.2.10 lacks its address: %s", line)
+		}
+		if strings.Contains(line, strings.Repeat("a", 40)) && !strings.Contains(line, base+"v1.2.1") {
+			t.Errorf("the text line of 1.2.1 lacks its address: %s", line)
+		}
+	}
+}
