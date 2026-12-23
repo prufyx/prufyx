@@ -695,6 +695,34 @@ message on either package, a previous package the client accepts, mode `first`
 or `recovery`) fails the run. Move the pin to a released client of the current
 capability to restore the full proof.
 
+**Before a merge.** The test `TestReleasedClientsAcceptTheTreePackage` asks the
+same question of a change before it is merged. It builds the package of the
+tree as the publisher builds it for the oldest supported client, signed with
+throwaway keys under a test root, and runs `db verify` with the oldest
+supported client and with every release tagged after it. Each program must
+first accept a package made by its own release code under the same test root;
+otherwise the result says `HARNESS, nothing is proven`. Every other answer than
+`VERIFIED` fails, with the program's exit code and message, and the refusal
+says whether the package needs a newer client, was refused on the engine
+capability (its content was then not examined) or was refused otherwise. There
+is no tolerated refusal here: a capability change stays red until the pin names
+a release that reads it. `TestReleasedClientsRefuseAnUnknownCommunityProject`
+shows that the check sees a content refusal: the released code signs one
+community project that the released program does not know.
+
+It proves nothing about the production root or the live feed. To run it (it
+needs the release tags and builds several programs):
+
+```bash
+cd cli
+PRUFYX_RELEASED_CLIENT_CHECK=1 go test -count=1 -v -run '^TestReleasedClients' ./internal/maintainer/knowledgerelease/
+```
+
+With `PRUFYX_RELEASED_CLIENT_BASE` set to a full commit id, the tests check
+nothing when the change since that commit touches no file of the publisher's
+packages, of `cli/knowledge/`, of the Go modules or of the CI workflow. An
+unreadable base checks.
+
 **Feed evolution constraint.** `minClientVersion` protects only the index and
 project-target content: a client below it reads the field first and reports the
 package as too new instead of failing. The TUF role shape (the roles and their
