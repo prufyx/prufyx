@@ -122,6 +122,11 @@ class StartTest(unittest.TestCase):
                 ("-old", "flag provided but not defined: -old\nUsage of demo:")]:
             self.assertEqual(f.classify_start(flag, 1, text)[0], "REFUSED", text)
 
+    def test_other_libraries(self):
+        self.assertEqual(f.classify_start("--old", 1, "unknown flag `old'")[0], "REFUSED")
+        self.assertEqual(f.classify_start("--old", 2, "error: unexpected argument '--old' found")[0], "REFUSED")
+        self.assertEqual(f.classify_start("-z", 1, "Error: unknown shorthand flag: 'z' in -z")[0], "REFUSED")
+
     def test_other_errors_are_not_refusals(self):
         self.assertEqual(f.classify_start("--old", 1, "Error: unknown flag: --older")[0], "NOT-REFUSED")
         self.assertEqual(f.classify_start("--old", 1, 'invalid argument "1" for "--old"')[0], "NOT-REFUSED")

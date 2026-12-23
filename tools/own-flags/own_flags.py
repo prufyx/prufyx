@@ -172,6 +172,9 @@ UNKNOWN_FLAG = [
     r"unknown short flag '{dashed}'",
     r"unknown flag: {dashed}(?![\w.\-])",
     r"flag provided but not defined: -{bare}(?![\w.\-])",
+    r"unknown flag `{bare}'",
+    r"unexpected argument '{dashed}' found",
+    r"unknown shorthand flag: '{bare}' in",
 ]
 
 
@@ -604,8 +607,9 @@ def cmd_run(args):
                 subprocess.run(["docker", "rmi", ref], capture_output=True)
 
 
-NAMES_FIELDS = ["project", "name", "kind", "from", "to", "expected", "subcommand", "in_old", "in_new",
-                "new_name", "start_new", "start_old", "verdict", "line", "note"]
+NAMES_FIELDS = ["project", "name", "kind", "from", "to", "subcommand", "in_old", "in_new", "new_name",
+                "help_old", "help_new", "twice_same", "invented_old", "invented_new", "start_new", "start_old",
+                "verdict", "line"]
 
 
 def command_paths(cell):
@@ -624,14 +628,20 @@ def command_paths(cell):
 
 
 def read_help(ref, binary, words, cache):
-    """(flags, style) of one subcommand; the fuller help where the program offers one."""
+    """One subcommand: flags, help twice alike, and whether an invented flag is refused."""
     key = (ref, binary, tuple(words))
     if key not in cache:
-        _, text = docker_run(ref, binary, words + ["--help"], HELP_TIMEOUT)
+        argument = "--help"
+        _, text = docker_run(ref, binary, words + [argument], HELP_TIMEOUT)
         if "help-all" in text:
-            _, text = docker_run(ref, binary, words + ["-help-all"], HELP_TIMEOUT)
-        style = detect_style(text)
-        cache[key] = (parse_flags(text, style), style)
+            argument = "-help-all"
+            _, text = docker_run(ref, binary, words + [argument], HELP_TIMEOUT)
+        _, again = docker_run(ref, binary, words + [argument], HELP_TIMEOUT)
+        flags = parse_flags(text, detect_style(text))
+        dash = "--" if not flags or any(f.startswith("--") for f in flags) else "-"
+        code, answer = docker_run(ref, binary, words + [dash + BOGUS], START_TIMEOUT)
+        cache[key] = (flags, untimed(text) == untimed(again),
+                      classify_start(dash + BOGUS, code, answer)[0] == "REFUSED")
     return cache[key]
 
 
@@ -646,9 +656,13 @@ def lookup(flags, name):
 
 def judge_name(old, new, binary_old, binary_new, name, words_old, words_new, cache):
     """What the two programs say about one flag of one subcommand."""
-    before, _ = read_help(old, binary_old, words_old, cache)
-    after, _ = read_help(new, binary_new, words_new, cache)
-    row = {"in_old": "yes" if lookup(before, name) else "no", "in_new": "yes" if lookup(after, name) else "no"}
+    before, same_old, control_old = read_help(old, binary_old, words_old, cache)
+    after, same_new, control_new = read_help(new, binary_new, words_new, cache)
+    row = {"in_old": "yes" if lookup(before, name) else "no", "in_new": "yes" if lookup(after, name) else "no",
+           "help_old": len(before), "help_new": len(after),
+           "twice_same": "yes" if same_old and same_new else "no",
+           "invented_old": "refused" if control_old else "accepted",
+           "invented_new": "refused" if control_new else "accepted"}
     if not before or not after:
         row["in_old"] = row["in_old"] if before else "unreadable"
         row["in_new"] = row["in_new"] if after else "unreadable"
@@ -662,7 +676,9 @@ def judge_name(old, new, binary_old, binary_new, name, words_old, words_new, cac
         flag = lookup(before, name)
         renamed = find_renames(before, after, sorted(set(before) - set(after)), sorted(set(after) - set(before)))
         row["new_name"] = renamed.get(flag, ("", ""))[0]
-    if row.get("start_old") == "NOT-REFUSED":
+    # An old program that does not even refuse an invented flag may have
+    # stopped before reading its flags, so its silence proves nothing.
+    if row.get("start_old") == "NOT-REFUSED" and control_old:
         row["verdict"] = "BLOCKED"
     elif gone:
         row["verdict"] = "GONE-NOT-REFUSED"
@@ -678,10 +694,8 @@ def cmd_names(args):
     cache, rows, pulled = {}, [], []
     try:
         for item in read_tsv(args.list):
-            note = item.get("note") or ""
-            expected = note.split(";")[1].strip() if note.count(";") else ""
             base = {"project": item["project"], "name": item["name"], "kind": item["kind"], "from": item["from"],
-                    "to": item["to"], "expected": expected, "note": note.split(";")[0]}
+                    "to": item["to"]}
             if item["kind"] != "flag":
                 rows.append(dict(base, verdict="NOT-A-FLAG"))
                 continue

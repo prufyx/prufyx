@@ -14,8 +14,8 @@ python3 -m unittest test_own_flags
 
 `python3 own_flags.py names LIST.tsv OUT.tsv` takes a list of flag names with
 two image digests each (columns `project name kind from to image digest_from
-digest_to binary subcommand note`) and says what the two programs show for
-each name.
+digest_to binary subcommand`) and says what the two programs show for each
+name. `testdata/flag-names.tsv` is such a list, made of public release facts.
 
 `resolve` takes the newest release of each of the last six release lines from
 the project's release list and records the image digest. `run` prints the help
