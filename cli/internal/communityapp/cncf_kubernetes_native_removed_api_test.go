@@ -73,7 +73,13 @@ func TestKubernetesNativeResource_ShapesOfInput(t *testing.T) {
 		{"multi-document with one removed", "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: a\n---\napiVersion: extensions/v1beta1\nkind: Ingress\nmetadata:\n  name: b\n", ExitUnknown, "extensions/v1beta1 Ingress"},
 		{"List with one removed", `{"apiVersion":"v1","kind":"List","items":[{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"a"}},{"apiVersion":"batch/v1beta1","kind":"CronJob","metadata":{"name":"b"}}]}`, ExitUnknown, "batch/v1beta1 CronJob"},
 		{"List all served", `{"apiVersion":"v1","kind":"List","items":[{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"a"}},{"apiVersion":"v1","kind":"Service","metadata":{"name":"b"}}]}`, ExitOK, ""},
-		{"custom resource passes", `{"apiVersion":"example.com/v1","kind":"Widget","metadata":{"name":"a"}}`, ExitOK, ""},
+		// This case expected exit 0 before. A custom resource alone leaves no
+		// object of the Kubernetes API groups to evaluate, so the pass was a
+		// pass over nothing: nothing evaluated is UNKNOWN (exit 11), the same
+		// rule as scan.
+		{"custom resource alone is unknown", `{"apiVersion":"example.com/v1","kind":"Widget","metadata":{"name":"a"}}`, ExitUnknown, noObjectsStep},
+		{"custom resources in a List are unknown", `{"apiVersion":"v1","kind":"List","items":[{"apiVersion":"example.com/v1","kind":"Widget","metadata":{"name":"a"}},{"apiVersion":"example.com/v1","kind":"Widget","metadata":{"name":"b"}}]}`, ExitUnknown, noObjectsStep},
+		{"custom resource beside a Deployment passes", "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: a\n---\napiVersion: example.com/v1\nkind: Widget\nmetadata:\n  name: b\n", ExitOK, ""},
 		{"uppercase group", `{"apiVersion":"Extensions/v1beta1","kind":"Ingress","metadata":{"name":"a"}}`, ExitUnknown, ""},
 		{"whitespace group", `{"apiVersion":" extensions/v1beta1","kind":"Ingress","metadata":{"name":"a"}}`, ExitUnknown, ""},
 	} {
@@ -87,6 +93,26 @@ func TestKubernetesNativeResource_ShapesOfInput(t *testing.T) {
 				t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 			}
 		})
+	}
+}
+
+const noObjectsStep = "no object of the Kubernetes API groups in the input; add the manifests of your workloads"
+
+// A custom resource alone is UNKNOWN in every format, with and without
+// --strict-exit: no PASS line is listed, also with --show-passes, and the
+// JSON report names the next step beside its unchanged claims.
+func TestKubernetesNativeResource_NothingEvaluated(t *testing.T) {
+	t.Parallel()
+	path := writeCNCFFile(t, "kubernetes.json", []byte(`{"apiVersion":"example.com/v1","kind":"Widget","metadata":{"name":"a"}}`), 0o600)
+	for _, extra := range [][]string{nil, {"--strict-exit"}, {"--show-passes"}, {"-v", "--show-passes"}} {
+		code, stdout, stderr := runCNCFCLI(t, kubernetesNativeAPIArgs(path, "1.31.0", "1.32.0", "human", extra...)...)
+		if code != ExitUnknown || !strings.HasPrefix(stdout, "UNKNOWN") || !strings.Contains(stdout, "Nothing was checked for Kubernetes") || !strings.Contains(stdout, noObjectsStep) || strings.Contains(stdout, "PASS") {
+			t.Fatalf("%v: code=%d stdout=%q stderr=%q", extra, code, stdout, stderr)
+		}
+	}
+	code, stdout, stderr := runCNCFCLI(t, kubernetesNativeAPIArgs(path, "1.31.0", "1.32.0", "json")...)
+	if code != ExitUnknown || !strings.Contains(stdout, `"apiVersionGaps":["`+noObjectsStep+`"]`) {
+		t.Fatalf("json: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }
 

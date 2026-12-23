@@ -15,6 +15,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/knowledge"
 	"github.com/prufyx/prufyx/cli/internal/knowledgeauto"
+	"github.com/prufyx/prufyx/cli/internal/scanrun"
 )
 
 func (r runtime) externalCNCF(req cncfknowledge.Request, replayPath, format string) int {
@@ -117,8 +118,12 @@ func (r runtime) externalCNCFGated(req cncfknowledge.Request, replayPath, format
 		if r.knowledgeSource != "" {
 			fmt.Fprintf(&output, "knowledge source: %s\n", r.knowledgeSource)
 		}
-		_ = writeBasisHeadline(&output, report.Check.Check.Claims, report.Check.TrustPolicy)
-		_ = writeExternalClaims(&output, report.Check.Check.Claims)
+		claims := report.Check.Check.Claims
+		if scanrun.NothingEvaluated(gaps) {
+			claims = withoutPasses(claims)
+		}
+		_ = writeBasisHeadline(&output, claims, report.Check.TrustPolicy)
+		_ = writeExternalClaims(&output, claims)
 		fmt.Fprintf(&output, "input digest: %s\nbundle digest: %s\ntrust receipt digest: %s\nevaluated at: %s\ncurrent non-revocation: not checked offline\nnetwork used: false\nnext action: %s\n", report.Check.InputFileDigest, report.Knowledge.BundleDigest, report.Knowledge.TrustReceiptDigest, report.Knowledge.EvaluatedAt, report.Check.NextAction)
 		if report.Knowledge.Purpose == "synthetic_test_only" {
 			fmt.Fprintln(&output, "authority: synthetic test knowledge only; no official Prufyx signing root or compatibility proof")

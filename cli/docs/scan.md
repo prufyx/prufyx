@@ -361,8 +361,12 @@ are always listed. A gap never hides a blocker, and it always prevents a pass.
 - for a Kubernetes upgrade, the input holds at least one object of a
   Kubernetes API group. An input of custom resources only was not evaluated
   for Kubernetes and is `11`, with the next step "no object of the Kubernetes
-  API groups in the input; add the manifests of your workloads". Other targeted
-  components keep their own results;
+  API groups in the input; add the manifests of your workloads". With a blocker
+  elsewhere in the same scan the exit is `10`. Its hops read `PARTIAL` (or
+  `BLOCKED`) and no Kubernetes rule is listed as passed. Other targeted
+  components keep their own results. `check cncf --project kubernetes
+  --native-resource` follows the same rule (see
+  [verdicts.md](verdicts.md));
 - for every hop, every rule that applies to any release of the hop covers the
   whole hop and reached a verdict, and a current review of the target line says
   these are all the rules for removed API versions on that line;

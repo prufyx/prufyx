@@ -43,7 +43,8 @@ then not checked (`11`), then pass.
   evaluated. They do not turn the answer into UNKNOWN when at least one object
   of a Kubernetes API group was evaluated. When the input holds none, a
   Kubernetes upgrade is `UNKNOWN` (exit `11`): "no object of the Kubernetes API
-  groups in the input; add the manifests of your workloads".
+  groups in the input; add the manifests of your workloads". With a blocker
+  elsewhere in the same scan the exit is `10`.
 - **Today:** with the knowledge built into this source tree `scan` cannot reach
   this answer yet (the reviewed records it needs are not shipped; see the
   [README](../../README.md#what-scan-covers-today)).
@@ -68,6 +69,13 @@ It can be a blocked or undecided scan; the report headline shows which.
   or without `--strict-exit`, and names the object types.
   - A valid `apps/v1` object also exits `11` when the target line has no
     current reviewed served-API list, as `prufyx scan` does.
+  - An input with no object of the Kubernetes API groups (custom resources
+    only, also inside a `List`) is not a scoped PASS either: nothing was
+    evaluated. The check exits `11` (it exited `0`, or `14` with
+    `--strict-exit`, before), lists no passed rule and names the next step "no
+    object of the Kubernetes API groups in the input; add the manifests of your
+    workloads". With a blocker the exit stays `10`. An input with at least one
+    Kubernetes object is unchanged.
   - `--format json` keeps the per-claim statuses, but the result is UNKNOWN:
     consumers must honour the exit code and the `apiVersionGaps` list, not
     only the claim statuses. The same holds for the `--knowledge-db` and

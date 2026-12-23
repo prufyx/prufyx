@@ -22,7 +22,8 @@ func TestNativeAPIVersionGaps(t *testing.T) {
 		want                       string // substring of the one gap line; empty means no gap
 	}{
 		{"served", "apps/v1", "Deployment", "1.32.0", clock, ""},
-		{"custom resource", "example.com/v1", "Widget", "1.32.0", clock, ""},
+		// Alone it was no gap; nothing evaluated is now UNKNOWN.
+		{"custom resource alone", "example.com/v1", "Widget", "1.32.0", clock, "no object of the Kubernetes API groups in the input; add the manifests of your workloads"},
 		{"removed", "extensions/v1beta1", "Ingress", "1.32.0", clock, "was removed in Kubernetes"},
 		{"alpha", "apps/v1alpha1", "Deployment", "1.32.0", clock, "alpha API version"},
 		{"not listed", "apps/v1", "Bogus", "1.32.0", clock, "not in the reviewed served-API list"},

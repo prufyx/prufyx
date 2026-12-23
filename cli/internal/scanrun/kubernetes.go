@@ -106,6 +106,9 @@ func (r *kubernetesRun) evaluate(from, to string) error {
 	jumpable := false
 	defer func() {
 		path.ServedList = r.apiVersionGaps(to, entered)
+		if gap, found := r.rootGaps[scanreport.GapNoKubernetesObjects]; found {
+			r.nothingEvaluated(&path, gap.Reason)
+		}
 		if jumpable {
 			r.composeJump(&path)
 		}
@@ -170,6 +173,23 @@ func (r *kubernetesRun) evaluate(from, to string) error {
 		jumpable = !unplanned && len(path.Hops) == len(plan.Hops)
 	}
 	return nil
+}
+
+// nothingEvaluated takes back what an upgrade over no Kubernetes object
+// appears to show: no hop reads COVERED and no Kubernetes rule is listed as
+// passed, those of the whole upgrade included. A BLOCKED hop stays.
+func (r *kubernetesRun) nothingEvaluated(path *scanreport.Path, reason string) {
+	for i := range path.Hops {
+		hop := &path.Hops[i]
+		if hop.Status == scanreport.HopBlocked {
+			continue
+		}
+		hop.Status = scanreport.HopPartial
+		hop.Reasons = uniqueStrings(append(hop.Reasons, reason))
+	}
+	r.report.Passes = slices.DeleteFunc(r.report.Passes, func(pass scanreport.Pass) bool {
+		return pass.Component == kubernetesSlug
+	})
 }
 
 // componentGaps are the gaps that hold for every hop: declarations, the
