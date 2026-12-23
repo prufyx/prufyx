@@ -48,12 +48,12 @@ class Unit:
 
     def changes(self):
         """(keys of shared maps this unit writes, whether one is not known)."""
-        keys, unknown = set(), False
+        keys, unknown = set(), ""
         for target, names in self.writes:
             if self.fresh.get(target):
                 continue
             if names is None:
-                unknown = True
+                unknown = target or "(an expression)"
             else:
                 keys |= names
         return keys, unknown
@@ -222,10 +222,15 @@ class Trace:
                 continue
             # A shared key written near a looked up value takes it to every reader of the key.
             keys = set()
-            for unit in self.near(reach):
+            order = list(self.defines.values()) + list(self.files.values()) + self.strings
+            near = self.near(reach)
+            for unit in [u for u in order if u in near]:
                 written_keys, unknown = unit.changes()
                 if unknown:
-                    return set(), "shared values are changed where a looked up value can be, under no known key"
+                    where = next((n for n, u in list(self.defines.items()) + list(self.files.items()) if u is unit),
+                                 "a string")
+                    return set(), "shared values are changed under no known key near a looked up value (%s in %s)" % (
+                        unknown, where)
                 keys |= written_keys
             more = {u for u in units if u not in reach and keys and (u.all_values or u.words & keys)}
             if not more:
