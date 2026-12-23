@@ -23,6 +23,7 @@ MAX_NEST = 4
 MAX_PATHS = 100000
 MAX_DEPTH = 40
 MAX_FILE = 4 * 1024 * 1024
+MAX_UNCLOSED = 50
 
 
 class LOADER(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
@@ -168,7 +169,7 @@ TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|`[^`]*`|/\*.*?\*/|:=|[()|,=]|[^\s()|,="`:
 
 def actions(text):
     """Yields the body of each {{ }}; None once for an unterminated one."""
-    i = 0
+    i = unclosed = 0
     while True:
         start = text.find("{{", i)
         if start < 0:
@@ -192,6 +193,10 @@ def actions(text):
             else:
                 j += 1
         if j >= n:
+            # Each one costs a pass over the rest of the text.
+            unclosed += 1
+            if unclosed > MAX_UNCLOSED:
+                raise Refused("too many unclosed template actions")
             yield None
             i = start + 2
             continue

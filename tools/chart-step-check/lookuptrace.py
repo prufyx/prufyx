@@ -44,8 +44,6 @@ BY_NAME = re.compile(r"§(\d+)")
 SUSPECT = re.compile(WORD % "lookup|include|template|tpl")
 MAX_FILE = 4 * 1024 * 1024
 MAX_STRINGS = 20000
-# Each `{{` that does not close costs one more pass over the rest of the text.
-MAX_UNCLOSED = 50
 # Something read or walked whole that may be the top map: `.` or `$` by itself.
 ROOT_USE = (r"(?<![.\w$])(?:toYaml|toJson|toPrettyJson|toRawJson|mustToJson|toToml|toString|deepCopy|keys|values|"
             r"pluck|printf|print|println|quote|squote)\s+%(top)s(?![\w.])|"
@@ -70,7 +68,7 @@ def actions(text):
             at = text.find("{{", match.end())
             continue
         unclosed += 1
-        if unclosed > MAX_UNCLOSED:
+        if unclosed > chartread.MAX_UNCLOSED:
             raise Unclosed("too many unclosed template actions")
         at = text.find("{{", at + 1)
 
