@@ -13,6 +13,9 @@ It is not part of the `prufyx` command and gives no verdict on an upgrade.
 
 Each check ends as `done-found`, `done-nothing` or `not-done` with a reason. Any doubt is `not-done`.
 
+Check 3 is about the built-in kinds. A changed custom resource is named in the same line as `not covered` and does
+not by itself make the check `not-done`; validation rules in its definition are not read.
+
 Needs Python 3 and PyYAML.
 
     python3 test_chart_step.py

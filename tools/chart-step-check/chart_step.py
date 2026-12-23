@@ -954,7 +954,29 @@ def unchanged(texts, gap):
     return len(was) == 1 and was == again == now
 
 
-def render_fixed_check(old, new, renders, texts, fixed, found, why):
+# The API groups Kubernetes itself serves. Check 3 is about these kinds; an
+# object of any other group is a custom resource.
+BUILTIN_GROUPS = frozenset(
+    ["", "apps", "batch", "autoscaling", "policy", "extensions"] + [name + ".k8s.io" for name in (
+        "admissionregistration", "apiextensions", "apiregistration", "authentication", "authorization",
+        "certificates", "coordination", "discovery", "events", "flowcontrol.apiserver", "internal.apiserver",
+        "networking", "node", "rbac.authorization", "resource", "scheduling", "storage", "storagemigration")])
+NOT_COVERED = "not covered: custom resource "
+
+
+def custom_resource(gap):
+    """The name of the custom resource a gap is about only for want of tables; else ""."""
+    target = gap.get("Object") or {}
+    version, kind, name = (str(target.get(k) or "") for k in ("APIVersion", "Kind", "Name"))
+    group, slash, release = version.partition("/")
+    if gap["Reason"] != "KIND_NOT_IN_TABLES" or not (group and slash and release and kind and name) \
+            or "/" in release or group in BUILTIN_GROUPS:
+        return ""
+    space = target.get("Namespace")
+    return re.sub("[;,]", "?", clean("%s.%s %s%s" % (kind, group, "%s/" % space if space else "", name)))
+
+
+def render_fixed_check(old, new, renders, texts, fixed, found, why, uncovered):
     found[:] = [f for f in found if f["kind"] != 3]
     why[3] = set()
     if fixed is None:
@@ -973,7 +995,11 @@ def render_fixed_check(old, new, renders, texts, fixed, found, why):
             "old render line %s; refused by %s:%s" % (
                 hit["Old"]["Line"], hit["Evidence"]["File"], hit["Evidence"]["Line"])))
     for gap in result.get("NotChecked") or []:
-        if not unchanged(texts, gap):
+        if unchanged(texts, gap):
+            continue
+        if custom_resource(gap):
+            uncovered.add(custom_resource(gap))
+        else:
             why[3].add("not compared: %s" % gap["Reason"])
     if reads_cluster(old) or reads_cluster(new):
         why[3].add("a template reads the live cluster (lookup)")
@@ -1002,7 +1028,7 @@ def user_values_check(old, new, renders, old_refs, found, why):
                              "old chart read: yes; new: no"))
 
 
-def apply_renders(old, new, renders, fixed, old_refs, found, why):
+def apply_renders(old, new, renders, fixed, old_refs, found, why, uncovered):
     errors = renders.get("error")
     if renders.get("user_values"):
         if renders.get("values"):
@@ -1029,7 +1055,7 @@ def apply_renders(old, new, renders, fixed, old_refs, found, why):
     again_docs, bad_again = read_render(renders["again"])
     new_docs, bad_new = read_render(renders["new"])
     texts = (old_docs, again_docs, new_docs, bad_old + bad_again + bad_new)
-    render_fixed_check(old, new, renders, texts, fixed, found, why)
+    render_fixed_check(old, new, renders, texts, fixed, found, why, uncovered)
     render_definitions_check(old, new, renders, texts, found, why)
     render_removed_check(renders, texts, found, why)
 
@@ -1039,7 +1065,7 @@ def apply_renders(old, new, renders, fixed, old_refs, found, why):
 
 def assess(old_dir, new_dir, renders=None, fixed=None):
     """(findings, {check: (state, reason)})."""
-    found, why = [], {k: set() for k in CHECKS}
+    found, why, uncovered = [], {k: set() for k in CHECKS}, set()
     with tempfile.TemporaryDirectory() as scratch:
         old, new = Package(old_dir, scratch), Package(new_dir, scratch)
         if old.missing or new.missing:
@@ -1057,7 +1083,7 @@ def assess(old_dir, new_dir, renders=None, fixed=None):
                 line = line_of(handle.read().split("\n"), r"^appVersion:")
             found.append(finding(7, "appVersion", "info", "%s -> %s" % (was, now), "new:Chart.yaml", line))
         if renders is not None:
-            apply_renders(old, new, renders, fixed, old_refs, found, why)
+            apply_renders(old, new, renders, fixed, old_refs, found, why, uncovered)
     states = {}
     for number in CHECKS:
         if why[number]:
@@ -1066,6 +1092,10 @@ def assess(old_dir, new_dir, renders=None, fixed=None):
             states[number] = ("done-found", "")
         else:
             states[number] = ("done-nothing", "")
+    if uncovered:
+        # Named in the line of check 3; they do not change its state.
+        state, reason = states[3]
+        states[3] = (state, "; ".join(filter(None, [reason, NOT_COVERED + ", ".join(sorted(uncovered))])))
     return found, states
 
 
@@ -1219,13 +1249,19 @@ def summarize(statuses, findings, apart=()):
             for s in group:
                 if s["c%d" % check] == "not-done":
                     for reason in s["why%d" % check].split("; "):
-                        reasons[reason] = reasons.get(reason, 0) + 1
+                        if not reason.startswith(NOT_COVERED):
+                            reasons[reason] = reasons.get(reason, 0) + 1
             lines.append("check %d %s: done-found %d, done-nothing %d, not done %d; rows %s in %d steps; %s" % (
                 check, name, sum(s["c%d" % check] == "done-found" for s in group),
                 sum(s["c%d" % check] == "done-nothing" for s in group),
                 sum(s["c%d" % check] == "not-done" for s in group),
                 " ".join("%s=%d" % x for x in sorted(answers.items())) or "0", len({f["step"] for f in rows}),
                 ", ".join("%s=%d" % x for x in sorted(reasons.items(), key=lambda x: -x[1]))))
+            listed = [s["why%d" % check].split(NOT_COVERED)[1].split(", ") for s in group
+                      if NOT_COVERED in s["why%d" % check]]
+            if listed:
+                lines[-1] += "; custom resources not covered: %d in %d steps" % (
+                    sum(map(len, listed)), len(listed))
     return "\n".join(lines) + "\n"
 
 
