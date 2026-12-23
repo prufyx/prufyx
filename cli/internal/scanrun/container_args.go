@@ -6,9 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path"
-	"regexp"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
@@ -58,9 +56,6 @@ const (
 	argsOtherImage = "the container image is not the target version"
 	argsTwo        = "two containers of one pod match it"
 	argsOtherKind  = "it also runs in a workload kind that is not read"
-	argsShell      = "the command is a shell line"
-	argsSecret     = "the args take a value from a Secret"
-	argsVariable   = "the args take a value from a variable"
 	argsNamespace  = "the workload has no metadata.namespace"
 	argsForm       = "its image, command or args are not in the literal form prepare reads"
 	argsUnread     = "some documents could not be read, and one of them may hold the flag"
@@ -288,7 +283,8 @@ func readContainerArgs(project argsProject, workspace intake.Workspace, slug, fr
 			refuse(argsTwo)
 			continue
 		}
-		raw, err := argsObjectJSON(document, matched[0], slug)
+		program := readProgram(matched[0])
+		raw, err := argsObjectJSON(document, program, slug)
 		if err != nil {
 			return argsFindings{}, ErrIntegrity
 		}
@@ -302,7 +298,7 @@ func readContainerArgs(project argsProject, workspace intake.Workspace, slug, fr
 		}
 		switch {
 		case !declared:
-			refuse(whyNotPrepared(document, matched[0], to))
+			refuse(whyNotPrepared(document, program, to))
 		case flag:
 			present = prepared.CanonicalInputJSON
 			out.present = append(out.present, scanreport.Location{File: document.Source.Display, Document: document.Source.Document, Item: document.Source.Item, Line: document.Source.Line, Kind: document.Kind, Namespace: document.Namespace, Name: document.Name})
@@ -378,12 +374,10 @@ func runsElsewhere(document intake.Document, slug string) bool {
 // argsObjectJSON is the workload the preparer reads: the workload's identity
 // and the one container found, with its image, command and args as written,
 // under the name the preparer selects.
-func argsObjectJSON(document intake.Document, container map[string]any, slug string) ([]byte, error) {
-	selected := map[string]any{"name": slug}
-	for _, key := range []string{"image", "command", "args"} {
-		if value, ok := container[key]; ok {
-			selected[key] = value
-		}
+func argsObjectJSON(document intake.Document, program containerProgram, slug string) ([]byte, error) {
+	selected := map[string]any{"name": slug, "image": program.Image}
+	for key, value := range program.written {
+		selected[key] = value
 	}
 	metadata := map[string]any{"name": document.Name}
 	if document.Namespace != "" {
@@ -421,66 +415,16 @@ func preparedFlag(canonical []byte, fact string) (value, declared bool) {
 	return false, false
 }
 
-var variableReference = regexp.MustCompile(`\$\(([^)]*)\)`)
-
 // whyNotPrepared names why the preparer read no flag fact. It only words the
 // gap: the preparer alone decides what is read.
-func whyNotPrepared(document intake.Document, container map[string]any, to string) string {
-	image, _ := container["image"].(string)
-	name, _, _ := strings.Cut(image, "@")
-	tag := ""
-	if colon := strings.LastIndexByte(name, ':'); colon > strings.LastIndexByte(name, '/') {
-		tag = name[colon+1:]
-	}
-	if tag != to && tag != "v"+to {
-		return argsOtherImage
-	}
-	command, _ := container["command"].([]any)
-	for _, word := range command {
-		if text, ok := word.(string); ok && slices.Contains([]string{"sh", "bash", "dash", "ash", "zsh"}, path.Base(text)) {
-			return argsShell
-		}
-	}
-	list, _ := container["args"].([]any)
-	variable := false
-	for _, word := range append(slices.Clone(command), list...) {
-		text, _ := word.(string)
-		if !strings.Contains(text, "$") {
-			continue
-		}
-		variable = true
-		for _, match := range variableReference.FindAllStringSubmatch(text, -1) {
-			if fromSecret(container, match[1]) {
-				return argsSecret
-			}
-		}
-	}
+func whyNotPrepared(document intake.Document, program containerProgram, to string) string {
 	switch {
-	case variable:
-		return argsVariable
+	case program.Tag != to && program.Tag != "v"+to:
+		return argsOtherImage
+	case program.Unreadable == argsShell, program.Unreadable == argsSecret, program.Unreadable == argsVariable:
+		return program.Unreadable
 	case document.Namespace == "":
 		return argsNamespace
 	}
 	return argsForm
-}
-
-// fromSecret reports a variable whose value may come from a Secret: its own
-// env entry names one, or it has none and the container imports a Secret.
-func fromSecret(container map[string]any, name string) bool {
-	env, _ := container["env"].([]any)
-	for _, item := range env {
-		entry, _ := item.(map[string]any)
-		if entry["name"] == name {
-			source, _ := entry["valueFrom"].(map[string]any)
-			return source["secretKeyRef"] != nil
-		}
-	}
-	imports, _ := container["envFrom"].([]any)
-	for _, item := range imports {
-		entry, _ := item.(map[string]any)
-		if entry["secretRef"] != nil {
-			return true
-		}
-	}
-	return false
 }
