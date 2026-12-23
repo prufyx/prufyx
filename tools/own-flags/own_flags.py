@@ -82,6 +82,9 @@ def _split_rest(style, rest):
         if m:
             return True, None, m.group(2) or ""
         return False, None, rest.strip()
+    m = re.match(r"^ '([^']*)'\s*(.*)$", rest)
+    if m:
+        return True, m.group(1), m.group(2)
     m = re.match(r"^=(<[^>]*>|\S+)\s*(.*)$", rest)
     if m:
         return True, None, m.group(2)
@@ -550,8 +553,10 @@ def cmd_run(args):
     os.makedirs(rawdir, exist_ok=True)
     flags_rows, steps, summary = [], [], []
     programs = {}
+    only = set(args.only.split(",")) if args.only else None
     for release in read_tsv(args.releases):
-        programs.setdefault(release["program"], []).append(release)
+        if only is None or release["program"] in only:
+            programs.setdefault(release["program"], []).append(release)
     pulled = []
 
     def save():
@@ -859,6 +864,7 @@ def main(argv=None):
     run.add_argument("out")
     run.add_argument("--notes", help="directory with <program>-<version>.md")
     run.add_argument("--keep-images", action="store_true")
+    run.add_argument("--only", help="program names, comma separated")
     run.set_defaults(func=cmd_run)
     names = commands.add_parser("names")
     names.add_argument("list")

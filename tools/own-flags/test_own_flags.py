@@ -110,6 +110,11 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(sorted(flags), ["-address", "-dev"])
         self.assertEqual(flags["-address"]["default"], "http://127.0.0.1:80")
 
+    def test_quoted_default(self):
+        flags = f.parse_flags("Member:\n  --name 'demo'\n    A name.\n  --data-dir ''\n    A path.\n")
+        self.assertEqual(flags["--name"]["default"], "demo")
+        self.assertEqual(flags["--data-dir"]["default"], "")
+
     def test_unknown_text_yields_nothing(self):
         self.assertEqual(f.parse_flags("segmentation fault"), {})
 
