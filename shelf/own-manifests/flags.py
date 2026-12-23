@@ -6,6 +6,7 @@ cluster run. Usage: flags.py"""
 import pathlib
 import re
 import subprocess
+import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 UNKNOWN = ("flag provided but not defined", "unknown long flag", "unknown flag")
@@ -37,7 +38,7 @@ def say(image, extra):
 
 
 def main():
-    for old, name, new in CORTEX:
+    for old, name, new in [] if "thanos" in sys.argv[1:] else CORTEX:
         image = "quay.io/cortexproject/cortex:v" + new
         args = next(arg_lists((HERE / "cortex" / (name + ".yaml")).read_text()))
         for flag in names(args):
@@ -57,7 +58,7 @@ def main():
                     if (sub, flag) in seen:
                         continue
                     seen.add((sub, flag))
-                    line = say(image, [sub, flag + "=1"])
+                    line = say(image, [sub, flag + "=1", "--version"])
                     if line:
                         print("thanos", old, new, sub, flag, line, sep="\t", flush=True)
         print("# done thanos", old, new, "flags asked", len(seen), flush=True)
