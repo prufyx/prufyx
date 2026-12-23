@@ -205,7 +205,7 @@ greater than the previous index revision. Building does not sign anything.
 The [publisher workflow](knowledge-publisher.md) builds, signs, packages and
 finalizes this layout too (`knowledge-publish release --profile cncf-projects`
 with the committed previous index, or the step-by-step commands with
-`--targets-dir`, and `package-knowledge --profile cncf-projects`), using the
+`--targets-dir` and `--oldest-client`, and `package-knowledge --profile cncf-projects`), using the
 same role keys. A pack that carries line attestations,
 upgrade-path policies or served-API lists splits with each record in its
 project's target (see below). A pack that carries distribution records cannot

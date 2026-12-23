@@ -75,12 +75,12 @@ func withListedPackAt(t *testing.T, now time.Time, edit func(index cncfcheck.Ext
 	pack := shiftEvidence(t, listedPack(t), now)
 	original := buildPinned
 	t.Cleanup(func() { buildPinned = original })
-	buildPinned = func(revision string, _ []byte, oldest string) (cncfcheck.ExternalTarget, []cncfcheck.ExternalTarget, int, error) {
+	buildPinned = func(revision string, _ []byte, oldest string) (cncfcheck.ExternalTarget, []cncfcheck.ExternalTarget, cncfcheck.PublishExclusions, error) {
 		index, targets, n, err := cncfcheck.BuildExternalTargetsFromPackPinned(pack, revision, oldest)
 		if err == nil && edit != nil {
 			index = edit(index)
 		}
-		return index, targets, n, err
+		return index, targets, cncfcheck.PublishExclusions{ListedAttestations: n}, err
 	}
 }
 
@@ -133,7 +133,7 @@ func main() {
 // buildPinnedControl copies the pinned cli module into a temporary
 // directory, shifts its embedded rule pack to the test clock now, adds the
 // control helper and builds it. The pinned source tree is never written.
-func buildPinnedControl(t *testing.T, pinCLI, version, out string, now time.Time) {
+func buildPinnedControl(t *testing.T, pinCLI, version, out string, now time.Time) string {
 	t.Helper()
 	copyCLI := filepath.Join(t.TempDir(), "cli")
 	if err := os.CopyFS(copyCLI, os.DirFS(pinCLI)); err != nil {
@@ -155,6 +155,7 @@ func buildPinnedControl(t *testing.T, pinCLI, version, out string, now time.Time
 		t.Fatal(err)
 	}
 	buildClient(t, copyCLI, "pinned-control", version, out)
+	return copyCLI
 }
 
 func pinFileVersion(t *testing.T) string {

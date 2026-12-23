@@ -588,7 +588,38 @@ func BuildEmbeddedExternalTargetsPinned(revision string, previousIndex []byte, o
 }
 
 func buildPinnedFrom(base bundle, revision string, previousIndex []byte, oldestClient string) (ExternalTarget, []ExternalTarget, int, error) {
-	policy := &listedPolicy{oldestClient: oldestClient}
+	return buildPolicyFrom(base, revision, previousIndex, &listedPolicy{oldestClient: oldestClient})
+}
+
+// BuildEmbeddedExternalTargetsForClient is BuildEmbeddedExternalTargetsPinned
+// for a publication, which also leaves out the target and the index entry of
+// every community project that the oldest supported client does not know (a
+// client below CommunityTargetFloor refuses the whole package that holds one).
+// The exclusions name both families. When the embedded knowledge holds a
+// community project, an oldestClient that is not a version, or that is below
+// CommunityTargetFloor without a reviewed list, is refused
+// (ErrCommunityClientUnknown). Without a community project the bytes are those
+// of BuildEmbeddedExternalTargetsPinned.
+func BuildEmbeddedExternalTargetsForClient(revision string, previousIndex []byte, oldestClient string) (ExternalTarget, []ExternalTarget, PublishExclusions, error) {
+	if !validExternalRevision(revision) {
+		return ExternalTarget{}, nil, PublishExclusions{}, ErrInvalid
+	}
+	base, err := load()
+	if err != nil {
+		return ExternalTarget{}, nil, PublishExclusions{}, err
+	}
+	return buildForClient(base, revision, previousIndex, &listedPolicy{oldestClient: oldestClient, forClient: true})
+}
+
+func buildForClient(base bundle, revision string, previousIndex []byte, policy *listedPolicy) (ExternalTarget, []ExternalTarget, PublishExclusions, error) {
+	index, targets, listed, err := buildPolicyFrom(base, revision, previousIndex, policy)
+	if err != nil {
+		return ExternalTarget{}, nil, PublishExclusions{}, err
+	}
+	return index, targets, PublishExclusions{ListedAttestations: listed, CommunityProjects: policy.communityLeftOut}, nil
+}
+
+func buildPolicyFrom(base bundle, revision string, previousIndex []byte, policy *listedPolicy) (ExternalTarget, []ExternalTarget, int, error) {
 	if previousIndex == nil {
 		return buildExternalTargetsPinned(base, revision, "operator_provided", func(string, func(string) ([]byte, error)) (string, error) { return revision, nil }, policy)
 	}
@@ -632,6 +663,15 @@ func floorOf(p *listedPolicy) string {
 type listedPolicy struct {
 	oldestClient string
 	floor        string // empty means ListedFamilyFloor; tests set another
+
+	// forClient also applies the community rule (communityfloor.go): only a
+	// publication sets it.
+	forClient      bool
+	communityFloor string              // empty means CommunityTargetFloor; tests set another
+	communityTable map[string][]string // nil means communityKnownByClient; tests set another
+	// Set by the build: the decision taken and the projects left out.
+	community        communityDecision
+	communityLeftOut []string
 }
 
 func (p *listedPolicy) floorValue() string {
@@ -734,6 +774,15 @@ func buildExternalTargetsPolicy(base bundle, revision, purpose string, revisionF
 			byProject[project] = nil
 		}
 	}
+	// Community exclusion runs before any target is encoded, so every target,
+	// index entry and digest below is computed from the shipped content.
+	if listed != nil && listed.forClient {
+		left, err := listed.applyCommunity(base, byProject, records)
+		if err != nil {
+			return ExternalTarget{}, nil, 0, err
+		}
+		listed.communityLeftOut = left
+	}
 	projects := make([]string, 0, len(byProject))
 	for project := range byProject {
 		projects = append(projects, project)
@@ -790,6 +839,11 @@ func buildExternalTargetsPolicy(base bundle, revision, purpose string, revisionF
 		}
 		index.Projects = append(index.Projects, ExternalIndexEntry{Project: project, TargetPath: ProjectTargetPath(project), Revision: projectRevision, Length: int64(len(raw)), Digest: digest(raw), RuleDigest: admission.RuleDigest, EvidenceExpiresAt: admission.EvidenceExpiresAt, Records: admission.HasRecords, Catalog: base.catalogOf(project)})
 		targets = append(targets, ExternalTarget{Path: ProjectTargetPath(project), Bytes: raw})
+	}
+	if listed != nil && listed.forClient {
+		if err := listed.checkCommunityShipped(base, index.Projects); err != nil {
+			return ExternalTarget{}, nil, 0, err
+		}
 	}
 	indexRaw, err := json.Marshal(index)
 	if err != nil {

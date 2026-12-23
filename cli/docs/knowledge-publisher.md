@@ -32,9 +32,16 @@ mkdir -m 700 /absolute/publisher
 prufyx-maintainer knowledge-publish prepare-targets \
   --root /absolute/root.json --root-digest sha256:<root> \
   --targets-dir /absolute/publisher/targets \
+  --oldest-client vX.Y.Z \
   --version 1 --expires 2026-12-01T00:00:00Z \
   --output /absolute/publisher/targets-step
 ```
+
+`--oldest-client` takes the same value as the release step: the `version=` line
+of `cli/knowledge/oldest-supported-client.txt`. The published package lists
+community projects, and a directory that lists one the oldest supported client
+does not know is refused without it, so every command below that reads
+`--targets-dir` is given the same value.
 
 The new step directory contains mode-`0600` files:
 
@@ -74,6 +81,7 @@ Prepare and externally finalize snapshot next:
 prufyx-maintainer knowledge-publish prepare-snapshot \
   --root /absolute/root.json --root-digest sha256:<root> \
   --targets-dir /absolute/publisher/targets \
+  --oldest-client vX.Y.Z \
   --targets /absolute/publisher/1.targets.json \
   --version 1 --expires 2026-11-15T00:00:00Z \
   --output /absolute/publisher/snapshot-step
@@ -91,6 +99,7 @@ Then prepare and externally finalize timestamp:
 prufyx-maintainer knowledge-publish prepare-timestamp \
   --root /absolute/root.json --root-digest sha256:<root> \
   --targets-dir /absolute/publisher/targets \
+  --oldest-client vX.Y.Z \
   --targets /absolute/publisher/1.targets.json \
   --snapshot /absolute/publisher/1.snapshot.json \
   --version 1 --expires 2026-10-01T00:00:00Z \
@@ -109,6 +118,7 @@ Close the package only after every role is finalized:
 prufyx-maintainer knowledge-publish finalize-package \
   --root /absolute/root.json --root-digest sha256:<root> \
   --targets-dir /absolute/publisher/targets \
+  --oldest-client vX.Y.Z \
   --targets /absolute/publisher/1.targets.json \
   --snapshot /absolute/publisher/1.snapshot.json \
   --timestamp /absolute/publisher/timestamp.json \
@@ -199,7 +209,9 @@ checks run before any key file is read; a refusal writes nothing.
 - The content digest is the sha256 of the sorted lines `<target path> <sha256 hex>\n`
   over the index and every project target; the index digest identifies the
   index. Both are keyless: `knowledge-publish content-digest --revision N
-  (--previous-index ABS | --first-release)` prints them. The JSON of `release`
+  --oldest-client vX.Y.Z (--previous-index ABS | --first-release)` prints them
+  (with the same `--oldest-client` as `release`, because the community projects
+  that client does not know are left out of both). The JSON of `release`
   carries `contentDigest`, `indexDigest`, `evidenceExpiresAt`, `packageDigest`, `timestampVersion`,
   `previousPackageDigest`, `expires` and `timestampExpires`. After signing, the
   verified target digest must still equal the expected index digest.
@@ -279,14 +291,14 @@ authorized signer, threshold or signature algorithm changes.
 
 ```sh
 # 1. The per-project targets of this source tree, or of the next revision.
-prufyx-maintainer export-knowledge --profile cncf-projects --revision 82 \
+prufyx-maintainer export-knowledge --profile cncf-projects --revision 82 --oldest-client vX.Y.Z \
   [--previous-index /absolute/committed-index.json] --output /absolute/publisher/targets
 
 # 2. The same prepare / sign / finalize steps, with --targets-dir instead of --target.
 prufyx-maintainer knowledge-publish prepare-targets --root ... --root-digest ... \
-  --targets-dir /absolute/publisher/targets --version 1 --expires ... --output ...
+  --targets-dir /absolute/publisher/targets --oldest-client vX.Y.Z --version 1 --expires ... --output ...
 prufyx-maintainer knowledge-publish finalize-package --root ... --root-digest ... \
-  --targets-dir /absolute/publisher/targets --targets ... --snapshot ... --timestamp ... \
+  --targets-dir /absolute/publisher/targets --oldest-client vX.Y.Z --targets ... --snapshot ... --timestamp ... \
   --output /absolute/publisher/cncf-projects-82.tar
 
 # 3. Package an already signed directory from the content-addressed members.
@@ -410,6 +422,7 @@ prufyx-maintainer knowledge-publish finalize-rotated-package \
   --initial-root /absolute/1.root.json --initial-root-digest sha256:<root-1> \
   --successor-root /absolute/2.root.json \
   --targets-dir /absolute/publisher/targets \
+  --oldest-client vX.Y.Z \
   --targets /absolute/publisher/1.targets.json \
   --snapshot /absolute/publisher/1.snapshot.json \
   --timestamp /absolute/publisher/timestamp.json \

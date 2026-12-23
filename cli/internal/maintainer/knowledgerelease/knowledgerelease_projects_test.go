@@ -137,8 +137,8 @@ func TestProjectsReleaseRejections(t *testing.T) {
 func TestProjectsReleaseRefusesDistributionRecords(t *testing.T) {
 	original := buildPinned
 	defer func() { buildPinned = original }()
-	buildPinned = func(string, []byte, string) (cncfcheck.ExternalTarget, []cncfcheck.ExternalTarget, int, error) {
-		return cncfcheck.ExternalTarget{}, nil, 0, errors.Join(cncfcheck.ErrIntegrity, cncfcheck.ErrDistributionsNotPublishable)
+	buildPinned = func(string, []byte, string) (cncfcheck.ExternalTarget, []cncfcheck.ExternalTarget, cncfcheck.PublishExclusions, error) {
+		return cncfcheck.ExternalTarget{}, nil, cncfcheck.PublishExclusions{}, errors.Join(cncfcheck.ErrIntegrity, cncfcheck.ErrDistributionsNotPublishable)
 	}
 	o := projectsFixture(t)
 	_, err := Run(o)
