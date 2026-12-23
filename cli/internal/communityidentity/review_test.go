@@ -76,3 +76,13 @@ func TestZeroTakenDoesNotPanic(t *testing.T) {
 		t.Fatalf("a held slug and component give %d clashes, want 2", len(clashes))
 	}
 }
+
+// The decoder folds names with Unicode simple folding: the long s and the
+// Kelvin sign are the same key as s and k.
+func TestKeysFoldedLikeTheDecoderAreRefused(t *testing.T) {
+	for _, second := range []string{"\u017flug", "SLUG"} {
+		row := `{"slug":"kube-state-metrics","` + second + `":"other","repository":"https://github.com/kube/state-metrics","repositoryId":11,"license":"Apache-2.0","licenseSource":"https://github.com/kube/state-metrics/blob/` + testCommit + `/LICENSE"}`
+		wantKind(t, fileOf(row), KindDuplicateKey)
+	}
+	wantKind(t, fileOf(`{"slug":"a","repository":"x","repositoryId":1,"license":"y","licenseSource":"z","`+kelvin+`":"1","k":"2"}`), KindDuplicateKey)
+}

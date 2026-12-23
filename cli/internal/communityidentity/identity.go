@@ -397,7 +397,7 @@ func walkValue(decoder *json.Decoder, depth int) error {
 	}
 	switch delim {
 	case '{':
-		seen := map[string]bool{}
+		var seen []string
 		for decoder.More() {
 			keyToken, err := decoder.Token()
 			if err != nil {
@@ -406,11 +406,15 @@ func walkValue(decoder *json.Decoder, depth int) error {
 			key, _ := keyToken.(string)
 			// The decoder matches a field name without regard to case and
 			// keeps the last of two: keys that differ only in case are one key.
-			folded := strings.ToLower(key)
-			if seen[folded] {
-				return errDuplicateKey
+			// The comparison is the decoder's own (Unicode simple folding), so
+			// "slug" beside a long s spelling, or "k" beside the Kelvin sign,
+			// is a duplicate.
+			for _, earlier := range seen {
+				if strings.EqualFold(earlier, key) {
+					return errDuplicateKey
+				}
 			}
-			seen[folded] = true
+			seen = append(seen, key)
 			if err := walkValue(decoder, depth+1); err != nil {
 				return err
 			}

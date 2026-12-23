@@ -51,15 +51,19 @@ func Build(overlay []byte) (communityidentity.Taken, error) {
 	for _, record := range table.Records {
 		images = append(images, record.Project)
 	}
-	if err := Complete(taken, overlay, images); err != nil {
+	if err := Complete(&taken, overlay, images); err != nil {
 		return communityidentity.Taken{}, err
 	}
 	return taken, nil
 }
 
 // Complete adds the sub-project overlay and the project names of the image
-// table to a set that holds the catalogue sources.
-func Complete(taken communityidentity.Taken, overlay []byte, imageProjects []string) error {
+// table to a set that holds the catalogue sources. A nil set is an error; a
+// zero set is filled in place.
+func Complete(taken *communityidentity.Taken, overlay []byte, imageProjects []string) error {
+	if taken == nil {
+		return ErrSources
+	}
 	if overlay != nil {
 		var doc struct {
 			Rows []struct {
