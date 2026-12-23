@@ -27,7 +27,7 @@ case "$format" in
   json) ext=json ;;
   *) die "input 'check-change-format' must be text, markdown or json" ;;
 esac
-fail_on="${PRUFYX_IN_CHECK_FAIL_ON:-unknown}"
+fail_on="${PRUFYX_IN_CHECK_FAIL_ON:-blocked}"
 case "$fail_on" in
   blocked | unknown | none) ;;
   *) die "input 'check-change-fail-on' must be blocked, unknown or none" ;;
