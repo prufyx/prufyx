@@ -124,8 +124,8 @@ inputs:
       "true", with update-pr, also renders both sides of the update with the
       runner's own helm and compares them: chart packages are downloaded from
       the address in the base commit and their templates run on the runner.
-      Needs a prufyx that has the compare command; a released one does not.
-      Off by default.
+      A raw manifest is compared without rendering. Needs a prufyx that has the
+      compare command. Off by default.
     required: false
     default: "false"
   update-render-cluster-matches-old:
