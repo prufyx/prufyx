@@ -71,7 +71,6 @@ func definitions(c *comparison) (Check, error) {
 		if !inNew {
 			shownObject = c.objectOf(old)
 		}
-		name := shownObject.Name
 		if inOld && c.again != nil && !c.sameAs(old, spec) {
 			check.notDone("compare your two renders of the old version (diff OLDFILE OLDAGAINFILE), fix the value the chart makes anew in your values and render again",
 				"two renders of the old version write %s differently", shownObject)
