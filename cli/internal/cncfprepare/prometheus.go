@@ -94,7 +94,7 @@ func prometheusReviewedTransition(from, to string) bool {
 		return false
 	}
 	switch from {
-	case PrometheusFrom, "3.9.1","3.10.0", "3.11.3", "3.12.0", "3.13.3":
+	case PrometheusFrom, "3.9.1", "3.10.0", "3.11.3", "3.12.0", "3.13.3":
 		return true
 	default:
 		return false
