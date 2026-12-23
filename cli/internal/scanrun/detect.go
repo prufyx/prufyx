@@ -111,6 +111,10 @@ type detection struct {
 	// Unconfirmed lists the labels with a usable version that no container
 	// image of the same pod template confirms.
 	Unconfirmed []Unconfirmed
+	// Read lists, in document order, the workloads with a confirmed signal
+	// (a workload once, however many of its label sets confirm). Set only
+	// when a version is detected.
+	Read []scanreport.Location
 }
 
 // Disagreement is a label whose version differs from the version the
@@ -190,6 +194,7 @@ func detectVersions(documents []intake.Document, slugs []string, charts chartLoo
 		var disagreements []Disagreement
 		var unconfirmed []Unconfirmed
 		confirmedRepos := map[string]bool{}
+		var read []scanreport.Location
 		// judge decides what the images of the pod template say about a
 		// version a label gives. Only a confirmed label is evidence; a
 		// contradicted one is recorded; anything else is an unusable signal
@@ -226,6 +231,7 @@ func detectVersions(documents []intake.Document, slugs []string, charts chartLoo
 				continue
 			}
 			images := regularImages(document)
+			foundBefore := len(found)
 			for _, labels := range documentSets {
 				before := len(found)
 				if labels[labelAppName] == slug {
@@ -262,6 +268,9 @@ func detectVersions(documents []intake.Document, slugs []string, charts chartLoo
 					sets++
 				}
 			}
+			if len(found) > foundBefore {
+				read = append(read, scanreport.Location{File: document.Source.Display, Namespace: document.Namespace, Name: document.Name, Kind: document.Kind})
+			}
 		}
 		versions := map[string]bool{}
 		signals := map[string]bool{}
@@ -295,6 +304,7 @@ func detectVersions(documents []intake.Document, slugs []string, charts chartLoo
 			for version := range versions {
 				result.Version = version
 			}
+			result.Read = read
 			for signal := range signals {
 				result.Signals = append(result.Signals, signal)
 			}
@@ -312,6 +322,13 @@ func detectVersions(documents []intake.Document, slugs []string, charts chartLoo
 // its chart versions. Each detection or ambiguity is stated in a note, and
 // an ambiguity is also a gap.
 func detectCurrent(effective *scanconfig.Effective, declaredCharts map[string]*chartDeclaration, documents []intake.Document, now time.Time, report *scanreport.Report, charts func() (chartLookup, error)) error {
+	return detectCurrentRedacted(effective, declaredCharts, documents, now, report, charts, false)
+}
+
+// detectCurrentRedacted is detectCurrent; with redact the note that says where
+// a version was read carries the digests of the file, namespace and name, as
+// scanreport.Redact leaves notes alone.
+func detectCurrentRedacted(effective *scanconfig.Effective, declaredCharts map[string]*chartDeclaration, documents []intake.Document, now time.Time, report *scanreport.Report, charts func() (chartLookup, error), redact bool) error {
 	var slugs []string
 	for slug := range effective.Target {
 		if _, declared := effective.Current[slug]; declared || slug == kubernetesSlug || declaredCharts[slug] != nil {
@@ -356,6 +373,15 @@ func detectCurrent(effective *scanconfig.Effective, declaredCharts map[string]*c
 			}
 			effective.Current[slug] = scanconfig.Value[string]{Value: result.Version, Set: true, Source: scanconfig.FromDetection}
 			report.Notes = append(report.Notes, scanreport.Text(scanreport.NoteVersionDetected, slug, result.Version, strings.Join(result.Signals, ", "), result.Seen, slug))
+			if len(result.Read) > 0 {
+				first := result.Read[0]
+				if redact {
+					first = scanreport.RedactLocation(first)
+				}
+				report.Notes = append(report.Notes,
+					scanreport.Text(scanreport.NoteVersionDetectedAt, slug, scanreport.WorkloadText(first, len(result.Read)-1)),
+					scanreport.Text(scanreport.NoteVersionOtherInstallations, slug))
+			}
 		}
 	}
 	return nil

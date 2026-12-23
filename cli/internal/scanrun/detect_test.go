@@ -175,7 +175,8 @@ func TestDetectCurrent(t *testing.T) {
 		if got.Value != "2.12.0" || got.Source != scanconfig.FromDetection || !got.Set {
 			t.Fatalf("current = %+v", got)
 		}
-		if len(report.Notes) != 1 || !strings.Contains(report.Notes[0], signalAppLabel) || !strings.Contains(report.Notes[0], "2.12.0") {
+		if len(report.Notes) != 3 || !strings.Contains(report.Notes[0], signalAppLabel) || !strings.Contains(report.Notes[0], "2.12.0") ||
+			!strings.Contains(report.Notes[1], "version was read from") || !strings.Contains(report.Notes[2], "is not compared") {
 			t.Fatalf("notes = %v", report.Notes)
 		}
 		if len(report.Gaps) != 0 {

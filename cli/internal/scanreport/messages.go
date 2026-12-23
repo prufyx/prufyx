@@ -711,14 +711,24 @@ const NoteVersionImageDisagrees = "note: the %[1]s says %[2]s is the current %[3
 // row names, a tag that is not a version). The label is not used.
 const NoteVersionUnconfirmed = "note: the %[1]s says %[2]s is the current %[3]s version, but the container images of the same workload do not confirm it; declare it with --from %[3]s=VERSION"
 
+// NoteVersionDetectedAt says where a detected version was read: the first
+// workload that confirmed it (see WorkloadText). The count stands before the
+// file, so a cut at the length bound can only hit the file name.
+const NoteVersionDetectedAt = "note: the %[1]s version was read from %[2]s"
+
+// NoteVersionOtherInstallations bounds what a detected version speaks of.
+// Installations scan recognises (an image of the project in any workload)
+// are compared and give a conflict; one it does not recognise is not.
+const NoteVersionOtherInstallations = "note: this answer speaks of the %[1]s installation read there; another installation of %[1]s that scan does not recognise in the input is not compared"
+
 // NoteVersionOtherImage is the note a report carries when another workload
 // of the manifests runs an image of the project at a version other than the
 // one a label gave and an image confirmed.
-const NoteVersionOtherImage = "note: the current %[1]s version is unknown, declare it with --from %[1]s=VERSION: the manifests give %[2]s, but another workload runs the image %[3]s at version %[4]s"
+const NoteVersionOtherImage = "note: the current %[1]s version is unknown, declare it with --from %[1]s=VERSION: the manifests give %[2]s, but another workload runs version %[4]s of the image %[3]s"
 
 // NoteVersionOtherImageUnreadable is the note a report carries when another
 // workload runs an image of the project whose version cannot be read.
-const NoteVersionOtherImageUnreadable = "note: the current %[1]s version is unknown, declare it with --from %[1]s=VERSION: the manifests give %[2]s, but another workload runs %[3]s with no readable version (digest, latest or no tag)"
+const NoteVersionOtherImageUnreadable = "note: the current %[1]s version is unknown, declare it with --from %[1]s=VERSION: the manifests give %[2]s, but another workload runs an image with no readable version (digest, latest or no tag): %[3]s"
 
 // NotePreRelease is the note a report carries for a pre-release Kubernetes
 // version it was given, in every output format.
