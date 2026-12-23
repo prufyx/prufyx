@@ -102,7 +102,7 @@ field paths stay.
 | API versions the target serves | the new side | yes, the answers of `prufyx scan` |
 | Custom resource definitions the renders hold | renders with `crds/` | no |
 | The Kubernetes version the new chart needs | both packages | yes |
-| Keys the new values schema does not allow | packages and values | no |
+| Keys the new values schema does not allow | packages and values | yes, with `--helm-values-complete` and one values file |
 | Values you set that the new chart no longer reads | packages and values | no |
 | Reviewed rules on removed container arguments and configuration keys | both sides | yes, as the rule says |
 
@@ -135,4 +135,5 @@ information and is not counted.
   over that side are not done.
 
 A render is at most 8 MiB and 256 documents. A chart package is at most 32 MiB,
-and a values file 1 MiB. Large charts can exceed the render limit.
+and a values file 1 MiB. Large charts can exceed the render limit. A chart with a
+file nested beyond the limits is not read: its chart checks are not done.
