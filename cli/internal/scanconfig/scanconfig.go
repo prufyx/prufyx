@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -95,6 +96,22 @@ type KubernetesDeclarations struct {
 // configuration file, so an intake of a directory can drop it.
 func IsConfigDocument(apiVersion, kind string) bool {
 	return apiVersion == APIVersion && kind == Kind
+}
+
+// topLevelKeys is the closed set of top-level keys of a configuration
+// document.
+var topLevelKeys = []string{"apiVersion", "kind", "inputs", "current", "target", "declarations"}
+
+// HasOnlyConfigKeys reports whether a document holds no top-level key outside
+// the configuration format. A document with any other key carries content
+// that must not be dropped.
+func HasOnlyConfigKeys(document map[string]any) bool {
+	for key := range document {
+		if !slices.Contains(topLevelKeys, key) {
+			return false
+		}
+	}
+	return true
 }
 
 // Digest returns sha256:<hex> of the raw file bytes.
@@ -220,7 +237,7 @@ func object(value any, path string, allowed ...string) (map[string]any, error) {
 }
 
 func build(root map[string]any) (Config, error) {
-	m, err := object(root, "", "apiVersion", "kind", "inputs", "current", "target", "declarations")
+	m, err := object(root, "", topLevelKeys...)
 	if err != nil {
 		return Config{}, err
 	}
