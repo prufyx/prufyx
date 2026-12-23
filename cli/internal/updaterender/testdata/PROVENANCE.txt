@@ -1,0 +1,8 @@
+These fixtures were written for the tests of this package. No file is copied
+from another repository. Their layout follows common public practice:
+
+flux/      a Flux HelmRelease with inline values beside its HelmRepository
+argo/      an Argo CD Application with a values file in the repository
+umbrella/  a chart of the repository's own that holds only a dependency
+ownchart/  a chart of the repository's own, with templates and an image tag
+renders/   two hand-written renders of one Deployment
