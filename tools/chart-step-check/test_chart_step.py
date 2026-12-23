@@ -322,7 +322,7 @@ class Rendered(unittest.TestCase):
         self.assertEqual(states[3][0], "done-nothing")
         texts = dict(self.same(text), **{"new.yaml": text.replace("{}", "{a: 1}")})
         _, states = self.assess({}, {}, texts, fixed)
-        self.assertEqual(states[3][0], "not-done")
+        self.assertEqual(states[3], ("done-nothing", "not covered: custom resource Monitor.m.io m"))
 
     def gaps(self, *objects, reason="KIND_NOT_IN_TABLES"):
         """Renders in which every given (apiVersion, kind, name) changes and is not in the tables."""
