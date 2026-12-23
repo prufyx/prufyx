@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package knowledgegate
+
+import (
+	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/prufyx/prufyx/cli/internal/extract"
+	"github.com/prufyx/prufyx/cli/internal/relnotes"
+)
+
+// These tests run the whole gate (Verify), not the helpers: a release notes
+// record is decided by git alone. A statement, an owner approval or a batch
+// never admits one, and a record in the same change as other records neither
+// helps them nor is helped by them.
+
+const notesVerifyComponent = "pkg:github/aeraki-mesh/aeraki"
+
+func notesVerifyRecord() relnotes.Record {
+	r := relnotes.Record{Component: notesVerifyComponent, Repository: "https://github.com/aeraki-mesh/aeraki", Derivation: relnotes.Derivation, ReadAt: "2026-10-03", ValidUntil: "2026-11-02"}
+	for i, v := range []string{"1.2.0", "1.3.0"} {
+		r.Releases = append(r.Releases, relnotes.Release{Version: v, Tag: "v" + v, Commit: notesSha(byte('a' + i)), Text: relnotes.TextNone})
+	}
+	return r
+}
+
+// withNotes puts the section into the head pack and moves its schema level.
+func withNotes(t *testing.T, head Tree, rec relnotes.Record) {
+	t.Helper()
+	section, err := relnotes.Marshal([]relnotes.Record{rec})
+	if err != nil {
+		t.Fatal(err)
+	}
+	editPack(t, head, cncfRulesPath, func(p *packDoc) {
+		p.fields[relnotes.PackMember] = json.RawMessage(section)
+		p.fields["schema"] = json.RawMessage(`"prufyx.io/cncf-source-rule-pack/v1alpha16"`)
+	})
+}
+
+func notesChangeOf(t *testing.T, r *Report) *Change {
+	t.Helper()
+	for _, c := range r.Changes {
+		if c.Section == sectionNotes {
+			return c
+		}
+	}
+	t.Fatalf("no release notes change among %d changes", len(r.Changes))
+	return nil
+}
+
+func gitTags(commitOfSecond string) *servedFake {
+	tags := notesTags("1.2.0", "1.3.0")
+	if commitOfSecond != "" {
+		tags[1].Commit = commitOfSecond
+	}
+	return &servedFake{tags: tags}
+}
+
+func TestGateReleaseNotesDecidedByGitAlone(t *testing.T) {
+	t.Parallel()
+	id := NotesRecordID(notesVerifyComponent)
+	run := func(t *testing.T, head, base Tree, src Source) *Report {
+		return runGate(t, Options{Base: base, Head: head, Source: src, Author: DefaultBotLogin})
+	}
+
+	t.Run("git matches: admitted by the tags", func(t *testing.T) {
+		base, head := trees(t)
+		withNotes(t, head, notesVerifyRecord())
+		c := notesChangeOf(t, run(t, head, base, gitTags("")))
+		if !c.OK || c.Proof != ProofGitTags || c.RuleID != id {
+			t.Fatalf("change %+v", c)
+		}
+	})
+
+	t.Run("git does not match: refused", func(t *testing.T) {
+		base, head := trees(t)
+		withNotes(t, head, notesVerifyRecord())
+		c := notesChangeOf(t, run(t, head, base, gitTags(notesSha('f'))))
+		if c.OK || c.Proof != "" {
+			t.Fatalf("a record git does not match was admitted: %+v", c)
+		}
+	})
+
+	t.Run("git does not match: an owner approval for it admits nothing", func(t *testing.T) {
+		key := newApprovalKey(t)
+		base, head := trees(t)
+		withNotes(t, head, notesVerifyRecord())
+		key.pinBoth(t, base, head, "airstand")
+		named := func(ruleID, subject, scope string) ApprovalRecord {
+			return ApprovalRecord{
+				BaseDigest: ApprovalBaseAbsent, CandidateDigest: recordDigest(t, head, id), CandidateID: "cand-1",
+				DecidedAt: gateNow.Add(-time.Hour).Format(time.RFC3339), Decision: "approve", Identity: "airstand", Pack: "cncf", RuleID: ruleID,
+				Subject: subject, Scope: scope,
+			}
+		}
+		// An approval that names the record's own id cannot be written: the
+		// format refuses it before any signature.
+		for _, subject := range []string{ApprovalSubjectPathPolicy, ApprovalSubjectLineAttestation, ""} {
+			if _, err := SignedApprovalBytes(named(id, subject, "")); err == nil {
+				t.Fatalf("subject %q: an approval naming %s has a valid form", subject, id)
+			}
+		}
+		// A forged file at the record's own approval path, signed by the
+		// pinned key over the exact id with the validation bypassed, admits
+		// nothing either.
+		forge := func(r ApprovalRecord) []byte {
+			raw, err := json.Marshal(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := json.MarshalIndent(ApprovalEnvelope{Schema: ApprovalSchema, Record: r, KeyID: ApprovalKeyID(key.public), Signature: base64.StdEncoding.EncodeToString(ed25519.Sign(key.private, append([]byte(ApprovalDomain), raw...)))}, "", "  ")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return append(out, '\n')
+		}
+		for _, r := range []ApprovalRecord{
+			named(id, "", ""),
+			named(id, ApprovalSubjectPathPolicy, notesVerifyComponent),
+			named(id, ApprovalSubjectLineAttestation, notesVerifyComponent),
+			named("release-notes-aeraki", ApprovalSubjectPathPolicy, notesVerifyComponent),
+		} {
+			writeFile(t, approvalPath(head, id), forge(r))
+			c := notesChangeOf(t, run(t, head, base, gitTags(notesSha('f'))))
+			if c.OK || c.Proof == ProofApproval {
+				t.Fatalf("%+v: an approval admitted a record git does not match: %+v", r, c)
+			}
+		}
+	})
+
+	t.Run("git does not match: a batch aimed at it admits nothing", func(t *testing.T) {
+		f := newBatchFixture(t, 1)
+		withNotes(t, f.head, notesVerifyRecord())
+		rec := f.record(t)
+		entry := rec.Entries[0]
+		entry.ID, entry.CandidateDigest = id, recordDigest(t, f.head, id)
+		rec.Entries = append(rec.Entries, entry)
+		sortEntries(rec.Entries)
+		f.reseal(t, &rec)
+		f.signAndWrite(t, rec)
+		r := run(t, f.head, f.base, gitTags(notesSha('f')))
+		if c := notesChangeOf(t, r); c.OK || c.Proof == ProofBatchApproval {
+			t.Fatalf("a batch admitted a record git does not match: %+v", c)
+		}
+		// The same batch beside matching tags changes nothing: git admits it.
+		if c := notesChangeOf(t, run(t, f.head, f.base, gitTags(""))); !c.OK || c.Proof != ProofGitTags {
+			t.Fatalf("matching tags beside a batch: %+v", c)
+		}
+	})
+
+	t.Run("git does not match: a source that cannot list the tags admits nothing", func(t *testing.T) {
+		base, head := trees(t)
+		withNotes(t, head, notesVerifyRecord())
+		for name, src := range map[string]Source{"no source": nil, "tags cannot be listed": &servedFake{tagsErr: extract.ErrNotFound}} {
+			if c := notesChangeOf(t, run(t, head, base, src)); c.OK {
+				t.Fatalf("%s: admitted %+v", name, c)
+			}
+		}
+	})
+
+	t.Run("beside a path policy: neither helps the other", func(t *testing.T) {
+		key := newApprovalKey(t)
+		policy := reviewedPolicyID
+		setup := func(t *testing.T) (Tree, Tree) {
+			base, head := policyTrees(t, "", "sequential_minor")
+			withNotes(t, head, notesVerifyRecord())
+			key.pinBoth(t, base, head, "airstand")
+			return base, head
+		}
+		change := func(r *Report, section string) *Change {
+			for _, c := range r.Changes {
+				if c.Section == section {
+					return c
+				}
+			}
+			t.Fatalf("no %s change", section)
+			return nil
+		}
+		// The policy has its owner approval; the notes do not match git. The
+		// policy is admitted, the notes are not.
+		base, head := setup(t)
+		writeFile(t, approvalPath(head, policy), key.sign(t, policyApproval(policy, recordComponent, ApprovalBaseAbsent, recordDigest(t, head, policy))))
+		r := run(t, head, base, gitTags(notesSha('f')))
+		if p := change(r, "pathPolicies"); !p.OK || p.Proof != ProofApproval {
+			t.Fatalf("the approved policy was held back by the notes: %+v", p)
+		}
+		if n := change(r, sectionNotes); n.OK {
+			t.Fatalf("the approved policy admitted the notes: %+v", n)
+		}
+		// The notes match git; the policy has no approval. The notes are
+		// admitted, the policy is not.
+		base, head = setup(t)
+		r = run(t, head, base, gitTags(""))
+		if n := change(r, sectionNotes); !n.OK || n.Proof != ProofGitTags {
+			t.Fatalf("the notes were held back by the policy: %+v", n)
+		}
+		if p := change(r, "pathPolicies"); p.OK {
+			t.Fatalf("the matching notes admitted the policy: %+v", p)
+		}
+	})
+}
