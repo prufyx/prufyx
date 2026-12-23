@@ -6,7 +6,7 @@ For each pair of packages this reports which definitions differ, how, and
 whether `helm show crds` yields them. Public charts only, no cluster access.
 Unknown or unreadable input is reported as such, never as "no difference".
 
-usage: crds_left_behind.py run|raw|show PAIRS.tsv WORKDIR HELM [ID ...]
+usage: crds_left_behind.py run|raw PAIRS.tsv WORKDIR HELM [ID ...]
 """
 import difflib
 import hashlib
@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import tempfile
 import urllib.request
 
 import yaml
@@ -465,6 +466,46 @@ def check_show(work, helm, repo, chart, version, new):
             "off_by_default": sorted(n for n in want if not want[n]["on"] and n in shown)}
 
 
+def check_pull(work, helm, repo, chart, version, new):
+    """the longer command for charts where `helm show crds` does not yield the definitions:
+    unpack the package and apply the crds/ directories of what is installed by default"""
+    want = {n: c for n, c in new["crds"].items() if c["on"]}
+    dirs = set()
+    for crd in want.values():
+        parts = crd["file"].split("/")
+        dirs.add("/".join(parts[:len(parts) - parts[::-1].index("crds")]))
+    dirs = sorted(dirs)
+    cmd = "helm pull %s --untar --untardir ./new-chart && kubectl apply --server-side --force-conflicts -R %s" % (
+        " ".join(ref_args(repo, chart, version)),
+        " ".join("-f ./new-chart/%s/%s/" % (new["chart"], d) for d in dirs))
+    with tempfile.TemporaryDirectory(dir=work) as tmp:
+        done = subprocess.run([helm, "pull", *ref_args(repo, chart, version), "--untar", "--untardir", tmp],
+                              env=helm_env(work), capture_output=True, text=True, timeout=300)
+        if done.returncode:
+            return {"ok": False, "command": cmd, "why": "helm pull failed: " + done.stderr.strip()[-200:]}
+        got, extra_kind = {}, 0
+        try:
+            for d in dirs:
+                top = os.path.join(tmp, new["chart"], d)
+                if not os.path.isdir(top):
+                    return {"ok": False, "command": cmd, "why": "no directory " + d}
+                for here, _, names in sorted(os.walk(top)):
+                    for name in sorted(n for n in names if n.endswith(MANIFEST)):
+                        with open(os.path.join(here, name), "rb") as fh:
+                            for obj in objects(fh.read(), name):
+                                if isinstance(obj, dict) and obj.get("kind") == "CustomResourceDefinition":
+                                    got.setdefault(obj["metadata"]["name"], obj)
+                                else:
+                                    extra_kind += 1
+        except Refused as err:
+            return {"ok": False, "command": cmd, "why": str(err)}
+    missing = sorted(set(want) - set(got))
+    differ = sorted(n for n in set(want) & set(got) if want[n]["obj"] != got[n])
+    return {"ok": not (missing or differ or extra_kind), "command": cmd, "found": len(got),
+            "missing": missing, "extra": sorted(set(got) - set(want)), "differ": differ,
+            "non_definitions": extra_kind}
+
+
 # ---------------------------------------------------------------- driver
 
 def load_pairs(path):
@@ -508,6 +549,9 @@ def analyse(work, helm, row):
     if res["class"] == "differs" and new["crds"]:
         rec["command"] = command(repo_b, chart_b, ver_b)
         rec["show"] = check_show(work, helm, repo_b, chart_b, ver_b, new)
+        if not rec["show"]["ok"] or rec["show"].get("off_by_default"):
+            rec["pull"] = check_pull(work, helm, repo_b, chart_b, ver_b, new)
+            rec["command"] = rec["pull"]["command"]
     return rec, old, new
 
 
