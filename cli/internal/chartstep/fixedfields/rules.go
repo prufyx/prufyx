@@ -220,13 +220,13 @@ var kinds = map[string]checker{
 	"scheduling.k8s.io/PriorityClass":               {"scheduling.k8s.io/v1", (*pair).priorityClass, 0},
 	"apiextensions.k8s.io/CustomResourceDefinition": {"apiextensions.k8s.io/v1", (*pair).definition, 0},
 
-	"rbac.authorization.k8s.io/Role":                                 {"rbac.authorization.k8s.io/v1", noFixedField(roleUpdate), 0},
-	"rbac.authorization.k8s.io/ClusterRole":                          {"rbac.authorization.k8s.io/v1", noFixedField(clusterRoleUpdate), 0},
-	"admissionregistration.k8s.io/MutatingWebhookConfiguration":      {"admissionregistration.k8s.io/v1", noFixedField(mutatingWebhookUpdate), 0},
-	"admissionregistration.k8s.io/ValidatingWebhookConfiguration":    {"admissionregistration.k8s.io/v1", noFixedField(validatingWebhookUpdate), 0},
-	"admissionregistration.k8s.io/ValidatingAdmissionPolicy":         {"admissionregistration.k8s.io/v1", noFixedField(admissionPolicyUpdate), 30},
+	"rbac.authorization.k8s.io/Role":                                {"rbac.authorization.k8s.io/v1", noFixedField(roleUpdate), 0},
+	"rbac.authorization.k8s.io/ClusterRole":                         {"rbac.authorization.k8s.io/v1", noFixedField(clusterRoleUpdate), 0},
+	"admissionregistration.k8s.io/MutatingWebhookConfiguration":     {"admissionregistration.k8s.io/v1", noFixedField(mutatingWebhookUpdate), 0},
+	"admissionregistration.k8s.io/ValidatingWebhookConfiguration":   {"admissionregistration.k8s.io/v1", noFixedField(validatingWebhookUpdate), 0},
+	"admissionregistration.k8s.io/ValidatingAdmissionPolicy":        {"admissionregistration.k8s.io/v1", noFixedField(admissionPolicyUpdate), 30},
 	"admissionregistration.k8s.io/ValidatingAdmissionPolicyBinding": {"admissionregistration.k8s.io/v1", noFixedField(admissionBindingUpdate), 30},
-	"resource.k8s.io/DeviceClass":                                    {"resource.k8s.io/v1", noFixedField(deviceClassUpdate), 34},
+	"resource.k8s.io/DeviceClass":                                   {"resource.k8s.io/v1", noFixedField(deviceClassUpdate), 34},
 }
 
 func (p *pair) check() {
@@ -366,7 +366,9 @@ func (p *pair) completions() {
 	}
 	// Indexed jobs may change completions together with parallelism.
 	oldMode, newMode := p.strings(at("spec", "completionMode"))
-	tandem := b != nil && scalar(false, b, parallelism) == same
+	// An indexed job always has completions, so a work queue on either side
+	// is not one.
+	tandem := a != nil && b != nil && scalar(false, b, parallelism) == same
 	switch {
 	case !tandem || p.minor < 27:
 		p.report(path, rule, jobCompletions)
