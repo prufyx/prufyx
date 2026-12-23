@@ -377,6 +377,17 @@ class ArtifactHubTests(unittest.TestCase):
         p = f.project("demo", "")
         self.assertEqual(p.charts[0]["repo"], "https://off.test/charts")   # official first
 
+    def test_oci_repository_url_is_not_given_the_name_twice(self):
+        search = {"packages": [
+            {"name": "demo", "repository": {"name": "r1", "url": "oci://ghcr.io/acme/charts/demo"}},
+            {"name": "demo", "repository": {"name": "r2", "url": "oci://ghcr.io/acme/charts"}}]}
+        f, *_ = make({
+            "https://artifacthub.io/api/v1/packages/search?ts_query_web=demo&kind=0&sort=relevance&limit=20&offset=0":
+                (200, {}, json.dumps(search).encode())})
+        f.find_side("demo", "", "1.0.0")
+        refs = [c["ref"] for c in f.project("demo", "").charts]
+        self.assertEqual(refs, ["oci://ghcr.io/acme/charts/demo"])
+
     def test_unknown_project_fails_closed(self):
         f, *_ = make({"https://artifacthub.io/api/v1/packages/search?ts_query_web=nope&kind=0&sort=relevance&limit=20&offset=0":
                       (200, {}, b'{"packages": []}')})
