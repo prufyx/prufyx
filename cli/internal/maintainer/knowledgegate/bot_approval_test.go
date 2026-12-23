@@ -806,7 +806,7 @@ func TestBotCapLedger(t *testing.T) {
 	})
 	t.Run("member and repinBaseline count together", func(t *testing.T) {
 		served := func(l *botLab) {
-			l.both(l.head, l.bot, ApprovalRecord{BaseDigest: ApprovalBaseAbsent, CandidateDigest: l.candidateDigest, CandidateID: "cand-1", DecidedAt: rfc(gateNow.Add(-time.Hour)), Decision: "approve", Identity: botA, Pack: "cncf", RuleID: ServedApprovalID, Scope: ServedApprovalScope, Subject: ApprovalSubjectServed})
+			l.both(l.head, l.bot, ApprovalRecord{BaseDigest: ApprovalBaseAbsent, CandidateDigest: l.candidateDigest, CandidateID: "pr-42-" + testParentSHA, DecidedAt: rfc(gateNow.Add(-time.Hour)), Decision: "approve", Identity: botA, Pack: "cncf", RuleID: ServedApprovalID, Scope: ServedApprovalScope, Subject: ApprovalSubjectServed})
 		}
 		l := newBotLab(t)
 		l.seed(l.base, 5, BotKindMember, gateNow.Add(-5*day))

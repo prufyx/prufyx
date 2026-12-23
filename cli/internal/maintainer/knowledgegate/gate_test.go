@@ -60,10 +60,13 @@ func TestGateTighteningOnlyPasses(t *testing.T) {
 	if r := runGate(t, Options{Base: base, Head: head, Author: "someone"}); !r.Passed() || r.AutoMerge.Eligible {
 		t.Fatalf("person-authored change: pass=%v eligible=%v", r.Passed(), r.AutoMerge.Eligible)
 	}
-	writeFile(t, filepath.Join(head.Root, "cli/internal/constraintengine/x.go"), []byte("package constraintengine\n"))
+	writeFile(t, filepath.Join(head.Root, "cli/internal/localcollector/x.go"), []byte("package localcollector\n"))
 	if r := runGate(t, Options{Base: base, Head: head, Author: DefaultBotLogin}); !r.Passed() || r.AutoMerge.Eligible || !strings.Contains(strings.Join(r.AutoMerge.Reasons, " "), "outside the knowledge files") {
 		t.Fatalf("code change: pass=%v eligible=%v %v", r.Passed(), r.AutoMerge.Eligible, r.AutoMerge.Reasons)
 	}
+	// Code the gate is built from is a gate file: it needs an approval.
+	writeFile(t, filepath.Join(head.Root, "cli/internal/constraintengine/x.go"), []byte("package constraintengine\n"))
+	requireFail(t, runGate(t, Options{Base: base, Head: head, Author: DefaultBotLogin}), "cli/internal/constraintengine/x.go")
 }
 
 // Loosening a reviewed rule without a proof fails: a renewal, a re-pin, a

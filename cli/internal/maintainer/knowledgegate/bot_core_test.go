@@ -507,8 +507,22 @@ func TestBotHeadBinding(t *testing.T) {
 		{"data beside the approval", "may add only the approval", func(o *Options) {
 			o.HeadCommit.Changes = append(o.HeadCommit.Changes, HeadCommitChange{Status: "M", Mode: "100644", Path: "cli/internal/cncfcheck/data/rules.json"})
 		}},
-		{"a ledger entry modified", "may add only the approval", func(o *Options) { o.HeadCommit.Changes[1].Status = "M" }},
-		{"approval from an earlier commit", "does not arrive in the approval commit", func(o *Options) { o.HeadCommit.Changes = o.HeadCommit.Changes[1:] }},
+		{"a ledger entry modified", "may add only the approval", func(o *Options) {
+			for i, c := range o.HeadCommit.Changes {
+				if strings.Contains(c.Path, "/"+BotLedgerDir+"/") {
+					o.HeadCommit.Changes[i].Status = "M"
+				}
+			}
+		}},
+		{"approval from an earlier commit", "does not arrive in the approval commit", func(o *Options) {
+			var kept []HeadCommitChange
+			for _, c := range o.HeadCommit.Changes {
+				if strings.Contains(c.Path, "/"+BotLedgerDir+"/") {
+					kept = append(kept, c)
+				}
+			}
+			o.HeadCommit.Changes = kept
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newBotRuleRun(t)
@@ -563,6 +577,7 @@ func TestReadHeadCommit(t *testing.T) {
 	if c, err = ReadHeadCommit(t.Context(), gitDir, second); err != nil || len(c.Parents) != 1 || c.Parents[0] != first {
 		t.Fatalf("with a replace ref: %+v, %v", c, err)
 	}
+	git("replace", "-d", second)
 	git("checkout", "-qb", "side", first)
 	write("s.txt", "s\n")
 	git("add", "-A")
