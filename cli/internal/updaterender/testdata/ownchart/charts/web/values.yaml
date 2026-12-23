@@ -1,0 +1,4 @@
+replicaCount: 1
+image:
+  repository: registry.example.com/team/web
+  tag: "2.1.0"
