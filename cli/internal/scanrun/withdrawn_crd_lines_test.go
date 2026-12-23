@@ -66,7 +66,7 @@ func packWithWithdrawnReviews(t *testing.T, reviewedAt time.Time) []byte {
 	}
 	var template lineattest.LineAttestation
 	for _, a := range atts {
-		if a.Component == "pkg:github/dapr/dapr" && a.Line == "1.15" && a.FactFamily == lineattest.FamilyCustomResourceVersions {
+		if a.Component == "pkg:github/dapr/dapr" && a.Line == "1.17" && a.FactFamily == lineattest.FamilyCustomResourceVersions {
 			template = a
 		}
 	}
@@ -190,7 +190,7 @@ func checkWithdrawnStore(t *testing.T, group []struct {
 				}
 				// The control: a review of another line of the same database
 				// is used.
-				if _, hop := scanHop("dapr", "1.15"); hop.Attestation == nil || len(hop.Families) != 1 || hop.Families[0].Status != scanreport.FamilyPass {
+				if _, hop := scanHop("dapr", "1.17"); hop.Attestation == nil || len(hop.Families) != 1 || hop.Families[0].Status != scanreport.FamilyPass {
 					t.Fatalf("control: hop %+v attestation %+v", hop, hop.Attestation)
 				}
 			})
@@ -234,7 +234,7 @@ func TestScanWithdrawnCRDLinesAreUnknown(t *testing.T) {
 	}
 	// The control: a line that is still reviewed is found and decided by the
 	// same scan, so the checks above are not empty.
-	if _, hop := lineHop(t, knowledge, "dapr", "1.15"); hop.Attestation == nil || len(hop.Families) != 1 || hop.Families[0].Status != scanreport.FamilyPass {
+	if _, hop := lineHop(t, knowledge, "dapr", "1.17"); hop.Attestation == nil || len(hop.Families) != 1 || hop.Families[0].Status != scanreport.FamilyPass {
 		t.Fatalf("control: hop %+v attestation %+v", hop, hop.Attestation)
 	}
 }
