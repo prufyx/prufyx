@@ -134,6 +134,32 @@ inputs:
       commit renders. Without it a changed fixed field is not BLOCKED.
     required: false
     default: "false"
+  check-change:
+    description: >-
+      "true" also runs `prufyx check-change` on a pull request: its merge base
+      and head are written into two folders and compared, with the runner's own
+      helm where a chart is rendered. The report goes to the job summary;
+      nothing is written to the pull request. It takes to, from, config,
+      distribution and redact from the inputs of those names (check out with
+      fetch-depth: 0). Needs a prufyx that has the command. Off by default.
+    required: false
+    default: "false"
+  check-change-cluster-matches-old:
+    description: >-
+      With check-change, "true" declares that the cluster holds what the base
+      renders. Without it a changed fixed field is not BLOCKED.
+    required: false
+    default: "false"
+  check-change-format:
+    description: With check-change, the report format, text, markdown or json.
+    required: false
+    default: text
+  check-change-fail-on:
+    description: >-
+      With check-change, when the step fails: unknown (on UNKNOWN and BLOCKED),
+      blocked or none. A green step is not a pass.
+    required: false
+    default: unknown
 
 outputs:
   exit-code:
@@ -151,6 +177,9 @@ outputs:
   update-render-verdict:
     description: With update-pr and update-render, blocked or unknown for the two renders; empty otherwise.
     value: ${{ steps.update-pr.outputs.update-render-verdict }}
+  check-change-report:
+    description: With check-change, the path of the report file; empty otherwise.
+    value: ${{ steps.check-change.outputs.check-change-report }}
 
 runs:
   using: composite
@@ -211,3 +240,21 @@ runs:
         PRUFYX_IN_REDACT: ${{ inputs.redact }}
         PRUFYX_ACTION_PATH: ${{ github.action_path }}
       run: bash "$PRUFYX_ACTION_PATH/scripts/action/update-pr.sh"
+
+    - name: Check the change
+      id: check-change
+      if: ${{ !cancelled() && inputs.check-change == 'true' }}
+      shell: bash
+      env:
+        PRUFYX_IN_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        PRUFYX_IN_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        PRUFYX_IN_TO: ${{ inputs.to }}
+        PRUFYX_IN_FROM: ${{ inputs.from }}
+        PRUFYX_IN_CONFIG: ${{ inputs.config }}
+        PRUFYX_IN_DISTRIBUTION: ${{ inputs.distribution }}
+        PRUFYX_IN_REDACT: ${{ inputs.redact }}
+        PRUFYX_IN_CLUSTER_MATCHES_OLD: ${{ inputs.check-change-cluster-matches-old }}
+        PRUFYX_IN_FORMAT: ${{ inputs.check-change-format }}
+        PRUFYX_IN_CHECK_FAIL_ON: ${{ inputs.check-change-fail-on }}
+        PRUFYX_ACTION_PATH: ${{ github.action_path }}
+      run: bash "$PRUFYX_ACTION_PATH/scripts/action/check-change.sh"
