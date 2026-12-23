@@ -173,7 +173,7 @@ func ofImage(records []*optionsrecord.Record, line scanrun.OptionLine) []*option
 			continue
 		}
 		repository, ok := scanrun.ImageRepository(r.Repository)
-		if ok && line.Repository == repository && optionsrecord.Version(line.Tag) == optionsrecord.Version(r.Release) {
+		if ok && line.Repository == repository && optionsrecord.Version(r.Project, line.Tag) == optionsrecord.Version(r.Project, r.Release) {
 			out = append(out, r)
 		}
 	}

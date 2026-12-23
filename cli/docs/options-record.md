@@ -44,9 +44,11 @@ used.
 `accepted` (`name`, `takesValue`, `default`, `allowed`, `proof`), `refused`
 (`name`, `newName`), `deprecated` (`name`), `forms`, `start` (`entrypoint`,
 `args`), `moving` and `tool` (`reader`, `version`). Names are written without
-dashes. `null` means not known. `release` is the release's tag; one leading `v`
-is allowed, in the record, the folder and the image tag, and makes no
-difference.
+dashes. `null` means not known. `release` is the release's published tag. It
+may carry the project's own name before the version (`mimir-2.11.0`,
+`PROJECT-v1.2.3`) and one `v`. An image tag matches when both name the same
+version with those taken off; nothing else is taken off. The folder is the
+release, with or without the `v`. A project name may hold `_`.
 
 Object keys and name lists are in ascending order, lines end in LF and the file
 ends in one newline. An unknown or missing field, a control character, a file

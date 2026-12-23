@@ -28,16 +28,21 @@ type Set struct{ records []*Record }
 func (s *Set) Records() []*Record { return slices.Clone(s.records) }
 
 // atItsPath reports that relative is where the record lies, the release folder
-// written with or without the v.
+// written with or without the v. The folder and the record carry the project's
+// name before the version alike.
 func atItsPath(record *Record, relative string) bool {
-	version := func(path string) []string {
+	withoutV := func(path string) []string {
 		parts := strings.Split(path, "/")
 		if len(parts) == 3 {
-			parts[1] = Version(parts[1])
+			version, named := strings.CutPrefix(parts[1], record.Project+"-")
+			parts[1] = strings.TrimPrefix(version, "v")
+			if named {
+				parts[1] = record.Project + "-" + parts[1]
+			}
 		}
 		return parts
 	}
-	return slices.Equal(version(relative), version(record.Path()))
+	return slices.Equal(withoutV(relative), withoutV(record.Path()))
 }
 
 // Load reads a directory laid out as
