@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
+	"github.com/prufyx/prufyx/cli/internal/communityidentity"
 	"github.com/prufyx/prufyx/cli/internal/intake"
 	"github.com/prufyx/prufyx/cli/internal/k8sversion"
 	"github.com/prufyx/prufyx/cli/internal/scanconfig"
@@ -467,6 +468,9 @@ func addVersion(target *map[string]string, flagName, value string) error {
 	if !validVersion(version) && !(component == kubernetesSlug && k8sPreRelease(version)) && !(component != kubernetesSlug && scanconfig.SchemeToken(version)) {
 		return usage(scanreport.UsageVersion, quote(version), quote(component))
 	}
+	// GitHub names are not case sensitive: a listed project is always held
+	// by the spelling of its row.
+	component = communityidentity.Canonical(component)
 	if *target == nil {
 		*target = map[string]string{}
 	}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/chartidentity"
+	"github.com/prufyx/prufyx/cli/internal/communityidentity"
 	"github.com/prufyx/prufyx/cli/internal/intake"
 	"github.com/prufyx/prufyx/cli/internal/scanconfig"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
@@ -232,6 +233,12 @@ func detectCurrent(effective *scanconfig.Effective, declaredCharts map[string]*c
 	var slugs []string
 	for slug := range effective.Target {
 		if _, declared := effective.Current[slug]; declared || slug == kubernetesSlug || declaredCharts[slug] != nil {
+			continue
+		}
+		// A project of the community identity list is never detected: a
+		// workload label neither selects it nor gives its version, so the user
+		// declares both.
+		if _, listed := communityidentity.SlugOf(slug); listed || communityidentity.IsListed(slug) {
 			continue
 		}
 		slugs = append(slugs, slug)
