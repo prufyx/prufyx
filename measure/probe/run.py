@@ -53,7 +53,8 @@ VALUES = {
              "chunksCache": {"enabled": False}, "resultsCache": {"enabled": False},
              "lokiCanary": {"enabled": False}, "test": {"enabled": False}},
     "vault": {"injector": {"enabled": False}},
-    "externaldns": {"provider": {"name": "inmemory"}},
+    # newer chart versions reject an empty policy; upsert-only is the older charts' default
+    "externaldns": {"provider": {"name": "inmemory"}, "policy": "upsert-only"},
     "otelcol": {"mode": "deployment", "image": {
         "repository": "ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-k8s"}},
     "grafana": {"testFramework": {"enabled": False}},
@@ -328,12 +329,14 @@ def one_start(cl, project, docs, x_decl, outdir):
     with open(path, "w") as f:
         f.write(text)
     result = {}
+    # cert-manager's file names every namespace itself and has objects in kube-system
+    into = [] if project == "certmanager" else ["-n", ns]
     try:
         cl.k("create", "namespace", ns)
-        rc, _, err = cl.k("apply", "--server-side", "--force-conflicts", "-n", ns, "-f", path)
+        rc, _, err = cl.k("apply", "--server-side", "--force-conflicts", *into, "-f", path)
         if rc:
             time.sleep(5)
-            rc, _, err = cl.k("apply", "--server-side", "--force-conflicts", "-n", ns, "-f", path)
+            rc, _, err = cl.k("apply", "--server-side", "--force-conflicts", *into, "-f", path)
         result["apply_error"] = err[-800:] if rc else ""
         result["ready"] = wait_started(cl, ns, project, 300)
         time.sleep(45)
@@ -355,7 +358,7 @@ def one_start(cl, project, docs, x_decl, outdir):
                     f.write(cl.k("logs", "-n", ns, pn, "-c", s["name"])[1])
         result["states"] = states
     finally:
-        cl.k("delete", "-f", path, "-n", ns, "--ignore-not-found", "--wait=true", "--timeout=150s", timeout=200)
+        cl.k("delete", "-f", path, *into, "--ignore-not-found", "--wait=true", "--timeout=150s", timeout=200)
         cl.k("delete", "namespace", ns, "--ignore-not-found", "--wait=true", "--timeout=150s", timeout=200)
     with open(os.path.join(outdir, "result.json"), "w") as f:
         json.dump(result, f, indent=1)
@@ -413,6 +416,9 @@ def main():
         os.execv(os.path.expanduser("~/bin/pf-slot"), ["pf-slot", sys.executable, __file__, WORK] + args)
     with open(os.path.join(WORK, "versions.json")) as f:
         versions = json.load(f)
+    for row in versions["alertmanager"]:
+        if row["tag"] == "v0.32.3":  # tagged in git, no image was published
+            row["tag"] = "v0.32.2"
     queue = [p for p in ORDER if not args or p in args]
     lock = threading.Lock()
     clusters = [Cluster("lq-probe-1"), Cluster("lq-probe-2")]
