@@ -71,7 +71,7 @@ const (
 
 var (
 	keyRE   = regexp.MustCompile(`^([A-Za-z0-9_./-]+|"[A-Za-z0-9_./-]+"|'[A-Za-z0-9_./-]+'):(?:[ \t]+(.*))?$`)
-	hunkRE  = regexp.MustCompile(`^@@ -[0-9]+(?:,([0-9]+))? \+[0-9]+(?:,([0-9]+))? @@`)
+	hunkRE  = regexp.MustCompile(`^@@ -([0-9]+)(?:,([0-9]+))? \+[0-9]+(?:,([0-9]+))? @@`)
 	nameRE  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 	imageRE = regexp.MustCompile(`^[a-z0-9][A-Za-z0-9._-]*(:[0-9]{1,5})?(/[a-z0-9._-]+)*$`)
 	tagRE   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}(@sha256:[0-9a-f]{64})?$`)
@@ -390,7 +390,7 @@ func (r *Reading) hunk(base string, body []string) error {
 // Read reads the version steps of a unified diff. Its error is always an
 // *Unreadable, and the reading is then empty.
 func Read(diff []byte) (Reading, error) {
-	reading, err := read(diff)
+	reading, err := read(diff, nil)
 	if err == nil && len(reading.Steps) == 0 {
 		err = refuse(reasonNoVersions)
 	}
@@ -407,7 +407,9 @@ func Read(diff []byte) (Reading, error) {
 	return reading, nil
 }
 
-func read(diff []byte) (Reading, error) {
+// read walks the diff. With visit, every hunk is handed to it and no step is
+// read.
+func read(diff []byte, visit func(oldName, newName string, oldStart int, body []string)) (Reading, error) {
 	var r Reading
 	if len(diff) > MaxDiffBytes {
 		return r, refuse(reasonTooLarge)
@@ -460,8 +462,9 @@ func read(diff []byte) (Reading, error) {
 				}
 				return n
 			}
-			oldLeft, newLeft := count(m[1]), count(m[2])
-			if oldLeft < 0 || newLeft < 0 {
+			oldStart, errStart := strconv.Atoi(m[1])
+			oldLeft, newLeft := count(m[2]), count(m[3])
+			if errStart != nil || oldLeft < 0 || newLeft < 0 {
 				return r, refuse(reasonMalformed)
 			}
 			var body []string
@@ -489,6 +492,10 @@ func read(diff []byte) (Reading, error) {
 			}
 			if oldLeft != 0 || newLeft != 0 {
 				return r, refuse(reasonMalformed)
+			}
+			if visit != nil {
+				visit(oldName, newName, oldStart, body)
+				continue
 			}
 			base := path.Base(strings.TrimSuffix(newName, "\t"))
 			yaml := strings.HasSuffix(base, ".yaml") || strings.HasSuffix(base, ".yml") || base == "Chart.lock"
