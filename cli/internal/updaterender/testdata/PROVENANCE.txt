@@ -1,5 +1,8 @@
-These fixtures were written for the tests of this package. No file is copied
-from another repository. Their layout follows common public practice:
+The folders real-community/, real-ownchart/ and real-raw/ are copies from
+public repositories; each has its own PROVENANCE.txt with repository, commit,
+paths and licence. The folders below were written for the tests of this package.
+No file in them is copied from another repository. Their layout follows common
+public practice:
 
 flux/      a Flux HelmRelease with inline values beside its HelmRepository
 argo/      an Argo CD Application with a values file in the repository
