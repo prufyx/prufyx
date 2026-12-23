@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -102,8 +103,19 @@ func TestWorkflowShape(t *testing.T) {
 	if !ok {
 		t.Fatal("no gate job")
 	}
-	if len(job.Permissions) != 0 {
-		t.Fatal("the job must not widen permissions")
+	// Read rights only, exactly these: the last three are for the evidence of
+	// a bot approval of a core gate file.
+	if want := map[string]string{"contents": "read", "pull-requests": "read", "checks": "read", "actions": "read"}; !reflect.DeepEqual(job.Permissions, want) {
+		t.Fatalf("gate job permissions %v, want %v", job.Permissions, want)
+	}
+	announce, ok := wf.Jobs["announce"]
+	if !ok || !reflect.DeepEqual(announce.Permissions, map[string]string{"pull-requests": "write"}) {
+		t.Fatalf("the announce job may only write pull request comments: %v", announce.Permissions)
+	}
+	for _, s := range announce.Steps {
+		if s.Uses != "" || strings.Contains(s.Run, "prufyx-maintainer") || strings.Contains(s.Run, "git ") {
+			t.Fatal("the announce job runs no action, no gate and no code of the change")
+		}
 	}
 	// In the gate job the App key reaches only the pinned token action,
 	// which mints a read-only token; no run step sees the key.
