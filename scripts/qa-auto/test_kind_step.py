@@ -1,11 +1,15 @@
 """The kind run behind a decided upgrade step. No cluster: every cluster tool is a fake, and PATH holds nothing but the
 fakes and a fixed list of shell utilities, so no real cluster tool can run."""
 # SPDX-License-Identifier: AGPL-3.0-only
+import gzip
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import unittest
 
@@ -30,7 +34,14 @@ fi
 if [ "$verb" = delete ]; then exit "${FAKE_KIND_DELETE_RC:-0}"; fi
 """,
     "kubectl": HEAD + 'while [ $# -gt 0 ]; do case "$1" in --kubeconfig) cat "$2";; esac; shift; done\n',
-    "helm": HEAD,
+    "helm": HEAD + """version=""; dest=""
+while [ $# -gt 0 ]; do case "$1" in --version) version="$2";; --destination) dest="$2";; esac; shift; done
+[ -z "$dest" ] || cp "$FAKE_DIR/demo-$version.tgz" "$dest/"
+""",
+    "curl": HEAD + """out=""; url=""
+while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift;; https://*) url="$1";; esac; shift; done
+echo "$url" > "$out"
+""",
     "docker": HEAD + 'if [ "$1" = inspect ]; then echo sha256:nodeimageid; else echo "kindest/node@' + DIGEST + '"; fi\n',
     "kindval": HEAD + """verb="$1"; out=""
 while [ $# -gt 0 ]; do case "$1" in --out) out="$2";; --crd) cp "$2" "$FAKE_DIR/claims-seen.json";; esac; shift; done
@@ -43,10 +54,21 @@ esac
 }
 
 
+def package(*names):
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w") as t:
+        for name in names:
+            t.addfile(tarfile.TarInfo(name), io.BytesIO())
+    return gzip.compress(raw.getvalue(), mtime=0)
+
+
+PACKAGE = package("demo/Chart.yaml", "demo/templates/crds/widget.yaml")
+
+
 def step():
     def end(chart, app):
         return {"chartRepository": "https://charts.example.org", "chartName": "demo", "chartVersion": chart,
-                "chartSha256": DIGEST, "appVersion": app}
+                "chartSha256": "sha256:" + hashlib.sha256(PACKAGE).hexdigest(), "appVersion": app}
     return {"id": STEP, "project": "demo", "repo": "github.com/demo/demo", "answer": "ready", "answerSource": "test",
             "line": "1.30", "nodeImages": {"amd64": "kindest/node:v1.30.0@" + DIGEST, "arm64": ""},
             "release": "demo", "namespace": "demo", "timeoutSeconds": 300, "values": {},
@@ -74,6 +96,8 @@ class Run:
         for name, body in FAKES.items():
             self.executable(name, body)
         self.executable("uname", '#!/bin/sh\necho "${FAKE_ARCH:-x86_64}"\n')
+        for version in ("1.0.0", "1.1.0"):
+            (self.dir / ("demo-%s.tgz" % version)).write_bytes(PACKAGE)
         self.steps_file(step())
 
     def executable(self, name, body):
@@ -127,6 +151,8 @@ class Base(unittest.TestCase):
         for call in run.calls():
             words = call.split()
             self.assertNotIn(INHERITED, call)
+            if words[0] == "curl" or (words[0] == "helm" and words[2] == "pull"):
+                continue  # a fetch: names no cluster
             if words[0] == "docker":
                 self.assertTrue(call.endswith(name + "-control-plane") or "RepoDigests" in call
                                 or (words[2] == "exec" and words[3] == name + "-control-plane"), call)
@@ -166,6 +192,94 @@ class Bounds(Base):
             "condition": {"type": "Ready", "status": "True", "timeoutSeconds": 60}})
         self.assertIn("--cpus 2 --memory 6g", run.find("docker", "update"))
         self.assertTrue(any(c.endswith("apt-get install -y open-iscsi") for c in run.calls()), run.calls())
+
+
+class Generic(Base):
+    def one(self, change):
+        run = self.new_run()
+        s = step()
+        change(s)
+        run.steps_file(s)
+        return run
+
+    def test_no_sample_object_is_never_agree(self):
+        run = self.one(lambda s: s.pop("seed"))
+        self.assert_verdict(run.run(), 4, "agree-definitions-only")
+        claim, = json.loads((run.dir / "claims-seen.json").read_text())["claims"]
+        self.assertEqual([o["kind"] for o in claim["subject"]["seed"]], ["ConfigMap"])
+
+    def test_line_pin_and_fetched_digest(self):
+        run = self.one(lambda s: (s.pop("nodeImages"), s["from"].pop("chartSha256")))
+        self.assert_verdict(run.run(), 0, "agree")
+        self.assertIn("kindest/node:v1.30.13@sha256:", run.find("kind", "create"))
+        self.assertIn(hashlib.sha256(PACKAGE).hexdigest(), (run.dir / "out" / "fetched.txt").read_text())
+
+    def test_wrong_pin_makes_no_cluster(self):
+        run = self.one(lambda s: s["to"].update(chartSha256=DIGEST))
+        self.assert_verdict(run.run(), 3, "could not run (hash mismatch")
+        self.assertEqual(run.find("kind", "create"), "")
+
+    def test_crds_folder_needs_a_stated_way(self):
+        run = self.one(lambda s: s["to"].pop("chartSha256"))
+        (run.dir / "demo-1.1.0.tgz").write_bytes(package("demo/crds/widget.yaml"))
+        self.assert_verdict(run.run(), 3, "could not run (the chart ships definitions in crds/")
+        self.assertEqual(run.find("kind", "create"), "")
+
+    def test_manifest_step_that_cannot_be_read_is_not_agree(self):
+        def manifests(s):
+            s.pop("seed")
+            s["from"] = {"manifestUrl": "https://example.org/1.yaml", "appVersion": "1.0.0"}
+            s["to"] = {"manifestUrl": "https://example.org/2.yaml", "appVersion": "1.1.0"}
+        run = self.one(manifests)
+        # the fake kubectl prints the context name for every call, so nothing about the cluster can be read
+        self.assert_verdict(run.run(), 3, "could not run")
+        self.assertIn("https://example.org/2.yaml", (run.dir / "out" / "fetched.txt").read_text())
+        self.assertEqual(run.find("kindval", "hop"), "")
+        self.assertTrue(run.find("kind", "delete"))
+
+
+KUBECTL_MANIFEST = """#!/usr/bin/env python3
+import json, os, sys
+a = sys.argv[1:]
+kc = a[a.index("--kubeconfig") + 1]
+with open(os.environ["FAKE_LOG"], "a") as f:
+    f.write("kubectl KUBECONFIG=%s %s\\n" % (kc, " ".join(a)))
+marker = os.environ["FAKE_DIR"] + "/upgraded"
+crd = {"kind": "CustomResourceDefinition", "metadata": {"name": "widgets.demo.io"}}
+if "current-context" in a:
+    print(open(kc).read())
+elif "apply" in a and a[-1].endswith("to.yaml"):
+    open(marker, "w").close()
+elif "--dry-run=client" in a:
+    print(json.dumps(crd))
+elif "crd" in a and "get" in a:
+    versions = [{"name": "v1", "served": True}]
+    if not (os.path.exists(marker) and os.environ.get("FAKE_REMOVE")):
+        versions.append({"name": "v1beta1", "served": True})
+    print(json.dumps({"items": [dict(crd, spec={"versions": versions})]}))
+elif "get" in a:
+    print(json.dumps({"items": []}))
+"""
+
+
+class Manifest(Base):
+    def check(self, code, want, seed, **env):
+        run = self.new_run()
+        one = step()
+        one["from"] = {"manifestUrl": "https://example.org/1.yaml", "appVersion": "1.0.0"}
+        one["to"] = {"manifestUrl": "https://example.org/2.yaml", "appVersion": "1.1.0"}
+        if not seed:
+            one.pop("seed")
+        run.steps_file(one)
+        run.executable("kubectl", KUBECTL_MANIFEST)
+        run.env = env
+        self.assert_verdict(run.run(), code, want)
+        self.assertTrue(run.find("kind", "delete"))
+
+    def test_verdicts(self):
+        self.check(4, "agree-definitions-only", seed=False)
+        self.check(0, "agree", seed=True)
+        self.check(1, "disagree (served version removed: widgets.demo.io v1beta1)", seed=True, FAKE_REMOVE="1")
 
 
 class Verdicts(Base):
@@ -227,14 +341,15 @@ class RefusedBeforeAnyCall(Base):
 
     def test_step_fields(self):
         for named, change in (
-            ("from.chartSha256", lambda s: s["from"].update(chartSha256="")),
+            ("installed the same way", lambda s: s.update(to={"manifestUrl": "https://example.org/a.yaml", "appVersion": "2"})),
             ("from.chartSha256", lambda s: s["from"].update(chartSha256="sha256:abc")),
             ("to.chartVersion", lambda s: s["to"].update(chartVersion="")),
             ("to.chartRepository", lambda s: s["to"].update(chartRepository="")),
             ("answer", lambda s: s.update(answer="")),
             ("answer", lambda s: s.update(answer="probably")),
             ("values", lambda s: s.update(values="")),
-            ("seed", lambda s: s.update(seed=[])),
+            ("seed", lambda s: s.update(seed=[{"kind": "Widget"}])),
+            ("node", lambda s: (s.pop("nodeImages"), s.update(line="1.23"))),
             ("condition", lambda s: s.update(conditions=[{"kind": "Widget"}])),
             ("namespace", lambda s: s.pop("namespace")),
             ("surprise", lambda s: s.update(surprise=1)),

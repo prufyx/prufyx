@@ -1,18 +1,30 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# One decided upgrade step on a kind cluster of its own: install the old chart, apply the sample objects, upgrade in
-# place to the new chart, compare each claim with our answer. Run by hand; nothing calls it, it publishes nothing.
+# One decided upgrade step on a kind cluster of its own: install the old release, apply the sample objects, upgrade in
+# place to the new release, compare with our answer. Run by hand or by a queue; it publishes nothing.
 #
 #   kind_step.sh --step ID --out DIR [--steps FILE] [--kindval BIN]
 #   kind_step.sh --step ID --dry-run [--steps FILE]   (prints the plan; no cluster tool is needed or called)
 #
-# Needs python3, kind, kubectl, helm, docker, timeout and kindval (cli: go build ./internal/tools/kindval).
-# The hop itself is `kindval hop`: it pulls only a chart package whose sha256 the steps file names, seeds the sample
-# objects, upgrades the release with the same values and probes them again. `kindval evaluate` decides each claim from
-# the run file and the hop controls; kind_step_compare.sh reads that outcome, never the exit code of the hop.
+# Steps file (stable): {"schema": "prufyx.io/kind-step-steps/v1", "steps": [STEP, ...]}. STEP members:
+#   required  id, project, repo (github.com/o/n), answer ("ready"), answerSource, line ("1.33"), release, namespace,
+#             timeoutSeconds (60..1800), from, to
+#   from, to  both a chart {chartRepository (https:// or oci://), chartName, chartVersion, appVersion, chartSha256?}
+#             or both a manifest {manifestUrl (https://), appVersion, manifestSha256?}. A digest given must match; the
+#             digest of what was fetched is always printed and written to OUT/fetched.txt.
+#   optional  values (object, chart only, the same for both), seed (objects; none: at best agree-definitions-only),
+#             conditions [{apiVersion, kind, name, type, when: from|after, timeoutSeconds}], nodePackages [names],
+#             nodeImages {amd64, arm64} (else the pin of the line below), definitionsBy (how the chart itself updates
+#             the definitions in its crds/ folder; without it such a chart is "could not run")
 #
-#   last line  "verdict: agree" | "verdict: disagree (why)" | "verdict: could not run (why)"
-#   exit       0 agree (or a dry run), 1 disagree, 3 could not run, 2 usage
+# A chart step runs `kindval hop` (install, sample objects, `helm upgrade`, probes, controls) and `kindval evaluate`;
+# kind_step_compare.sh reads that outcome. A manifest step is server-side applied, old then new, and judged here.
+# Needs python3, kind, kubectl, docker, timeout; a chart step helm and kindval (cli: go build ./internal/tools/kindval);
+# a manifest step curl.
+#
+#   last line  "verdict: agree" | "verdict: agree-definitions-only (why)" | "verdict: disagree (why)"
+#              | "verdict: could not run (why)"
+#   exit       0 agree (or a dry run), 4 agree-definitions-only, 1 disagree, 3 could not run, 2 usage
 # Anything unknown is "could not run". The only cluster touched is the one this run creates, through its own kubeconfig;
 # the EXIT trap deletes it, also on failure.
 set -euo pipefail
@@ -42,11 +54,11 @@ finish() {
   trap - EXIT
   if [ -n "$cluster" ] && ! timeout -k 30 300 kind delete cluster --name "$cluster" --kubeconfig "$kubeconfig" >>"$log" 2>&1; then
     echo "cluster $cluster was not deleted: delete it by hand"
-    [ "$final" != agree ] || final="could not run (cluster $cluster was not deleted)"
+    case "$final" in agree*) final="could not run (cluster $cluster was not deleted)" ;; esac
   fi
   [ -z "$tmp" ] || rm -rf "$tmp"
   echo "verdict: $final"
-  case "$final" in agree) exit 0 ;; disagree*) exit 1 ;; *) exit 3 ;; esac
+  case "$final" in agree) exit 0 ;; agree-definitions-only*) exit 4 ;; disagree*) exit 1 ;; *) exit 3 ;; esac
 }
 stop() { final="could not run ($1)"; exit 3; }
 
@@ -57,6 +69,23 @@ plan_or_write() {
 import json, re, sys
 
 steps_path, step_id, arch, mode = sys.argv[1:5]
+
+# node pins of cli/docs/kind-val.md (amd64)
+PINS = {image.split(":")[1][1:].rsplit(".", 1)[0]: image for image in ("kindest/node:" + pin.replace("@", "@sha256:") for pin in """
+v1.25.16@6110314339b3b44d10da7d27881849a87e092124afab5956f2e10ecdb463b025
+v1.26.15@c79602a44b4056d7e48dc20f7504350f1e87530fe953428b792def00bc1076dd
+v1.27.16@2d21a61643eafc439905e18705b8186f3296384750a835ad7a005dceb9546d20
+v1.28.15@a7c05c7ae043a0b8c818f5a06188bc2c4098f6cb59ca7d1856df00375d839251
+v1.29.14@8703bd94ee24e51b778d5556ae310c6c0fa67d761fae6379c8e0bb480e6fea29
+v1.30.13@397209b3d947d154f6641f2d0ce8d473732bd91c87d9575ade99049aa33cd648
+v1.31.14@6f86cf509dbb42767b6e79debc3f2c32e4ee01386f0489b3b2be24b0a55aac2b
+v1.32.11@5fc52d52a7b9574015299724bd68f183702956aa4a2116ae75a63cb574b35af8
+v1.33.12@3f5c8443c620245e4d355cfe09e96a91ead32ceaa569d3f1ca9edf0cb2fe2ff4
+v1.34.11@44e222ee2132dab25ff87301682f89eb82c7880ea3a1bf543bfe9708fd08d67d
+v1.35.8@07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0
+v1.36.4@099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+v1.37.0@a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+""".split())}
 
 def die(msg):
     print(msg)
@@ -76,14 +105,10 @@ s = found[0]
 
 bad = []
 text = ["id", "project", "repo", "answer", "answerSource", "line", "release", "namespace"]
-keys = text + ["nodeImages", "timeoutSeconds", "values", "from", "to", "seed"]
-bad += ["missing field " + k for k in keys if k not in s]
-bad += ["unknown field " + k for k in sorted(s) if k not in keys + ["conditions", "nodePackages"]]
-# optional: distribution packages the project documents as a node prerequisite
-packages = s.get("nodePackages", [])
-if not (isinstance(packages, list) and all(isinstance(p, str) and re.fullmatch(r"[a-z0-9][a-z0-9.+-]+", p) for p in packages)):
-    bad.append("field nodePackages is not a list of package names")
-    packages = []
+need = text + ["timeoutSeconds", "from", "to"]
+optional = ["values", "seed", "conditions", "nodePackages", "nodeImages", "definitionsBy"]
+bad += ["missing field " + k for k in need if k not in s]
+bad += ["unknown field " + k for k in sorted(s) if k not in need + optional]
 bad += ["empty field " + k for k in text if k in s and not (isinstance(s[k], str) and s[k])]
 if s.get("id") and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", str(s["id"])):
     bad.append("field id is not a file name")
@@ -93,52 +118,74 @@ if s.get("repo") and not str(s["repo"]).startswith("github.com/"):
     bad.append("field repo is not github.com/<owner>/<name>")
 if s.get("line") and not re.fullmatch(r"[0-9]+\.[0-9]+", str(s["line"])):
     bad.append("field line is not major.minor")
+if s.get("namespace") and not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?", str(s["namespace"])):
+    bad.append("field namespace is not a namespace name")
 timeout = s.get("timeoutSeconds")
 if not (type(timeout) is int and 60 <= timeout <= 1800):
     bad.append("field timeoutSeconds is not 60 to 1800")
 
-images = s.get("nodeImages")
+images = s.get("nodeImages", {"amd64": PINS.get(str(s.get("line")), "")})
 image = ""
 if not isinstance(images, dict) or set(images) - {"amd64", "arm64"}:
     bad.append("field nodeImages has no known form")
 else:
     image = images.get(arch) or ""
     if not image:
-        bad.append("no node digest for " + arch)
+        bad.append("no node digest for %s on line %s" % (arch, s.get("line")))
     elif not re.fullmatch(r"kindest/node:v[0-9.]+@sha256:[0-9a-f]{64}", str(image)):
         bad.append("node image for %s is not pinned by digest" % arch)
 
-if not isinstance(s.get("values"), dict):
-    bad.append("empty field values")
+values = s.get("values", {})
+if not isinstance(values, dict):
+    bad.append("field values is not an object")
 
-ends = ["chartRepository", "chartName", "chartVersion", "chartSha256", "appVersion"]
+forms = {"chart": ["chartRepository", "chartName", "chartVersion", "appVersion"], "manifest": ["manifestUrl", "appVersion"]}
+digests = {"chart": "chartSha256", "manifest": "manifestSha256"}
+methods = []
 for side in ("from", "to"):
     end = s.get(side)
     if not isinstance(end, dict):
         bad.append("empty field " + side)
         continue
-    bad += ["unknown field %s.%s" % (side, k) for k in sorted(end) if k not in ends]
-    for k in ends:
+    method = "manifest" if "manifestUrl" in end else "chart"
+    methods.append(method)
+    ends = forms[method]
+    bad += ["unknown field %s.%s" % (side, k) for k in sorted(end) if k not in ends + [digests[method]]]
+    for k in ends + [digests[method]]:
         v = end.get(k)
+        if k == digests[method] and v in (None, ""):
+            continue
         if not (isinstance(v, str) and v):
             bad.append("empty field %s.%s" % (side, k))
         elif v.startswith("-") or any(c.isspace() for c in v):
             bad.append("field %s.%s is not one argument" % (side, k))
-        elif k == "chartSha256" and not re.fullmatch(r"sha256:[0-9a-f]{64}", v):
+        elif k == digests[method] and not re.fullmatch(r"sha256:[0-9a-f]{64}", v):
             bad.append("field %s.%s is not sha256:<64 hex>" % (side, k))
         elif k == "chartRepository" and not v.startswith(("https://", "oci://")):
             bad.append("field %s.%s is not https:// or oci://" % (side, k))
+        elif k == "manifestUrl" and not v.startswith("https://"):
+            bad.append("field %s.%s is not https://" % (side, k))
+if len(set(methods)) > 1:
+    bad.append("from and to are not installed the same way")
+method = methods[0] if methods else "chart"
+if method == "manifest" and values:
+    bad.append("field values has no use with a manifest")
 
-seed = s.get("seed")
-if not (isinstance(seed, list) and seed):
-    bad.append("empty field seed (no sample object)")
+seed = s.get("seed", [])
+if not isinstance(seed, list):
+    bad.append("field seed is not a list")
     seed = []
 for o in seed:
     meta = o.get("metadata") if isinstance(o, dict) else None
     if not (isinstance(meta, dict) and o.get("apiVersion") and o.get("kind") and meta.get("name")):
         bad.append("a seed object lacks apiVersion, kind or metadata.name")
-    elif "namespace" in meta or "data" in o or "stringData" in o:
+    elif "namespace" in meta or "data" in o or "stringData" in o or o.get("kind") == "Secret":
         bad.append("a seed object names a namespace or carries data")
+
+packages = s.get("nodePackages", [])
+if not (isinstance(packages, list) and all(isinstance(p, str) and re.fullmatch(r"[a-z0-9][a-z0-9.+-]+", p) for p in packages)):
+    bad.append("field nodePackages is not a list of package names")
+    packages = []
 
 # optional: status conditions that must be True, before the upgrade ("from") or after it
 conditions = s.get("conditions", [])
@@ -148,7 +195,7 @@ if not isinstance(conditions, list):
     conditions = []
 for c in conditions:
     if not (isinstance(c, dict) and sorted(c) == sorted(want) and c["when"] in ("from", "after")
-            and all(isinstance(c[k], str) and c[k] for k in want if k != "timeoutSeconds")
+            and all(isinstance(c[k], str) and c[k] and not c[k].startswith("-") for k in want if k != "timeoutSeconds")
             and type(c["timeoutSeconds"]) is int and 1 <= c["timeoutSeconds"] <= 600):
         bad.append("a condition has no known form")
 
@@ -159,36 +206,263 @@ if mode == "plan":
     print("step %s: our answer for the upgrade is %s (%s)" % (step_id, s.get("answer") or "<empty>", s.get("answerSource") or "<empty>"))
     print("kind create cluster --name kind-upgrade-<run id> --image %s --kubeconfig <own file>" % (image or "<no digest for %s>" % arch))
     for side, verb in (("from", "install"), ("to", "upgrade in place to")):
-        print("%s %s %s %s from %s, %s" % (verb, get(side, "chartName"), get(side, "chartVersion"), get(side, "appVersion"), get(side, "chartRepository"), get(side, "chartSha256")))
+        if method == "manifest":
+            print("%s %s from %s, %s" % (verb, get(side, "appVersion"), get(side, "manifestUrl"), get(side, "manifestSha256")))
+        else:
+            print("%s %s %s %s from %s, %s" % (verb, get(side, "chartName"), get(side, "chartVersion"), get(side, "appVersion"), get(side, "chartRepository"), get(side, "chartSha256")))
     for o in seed:
         if isinstance(o, dict):
             print("sample object %s %s %s" % (o.get("apiVersion"), o.get("kind"), (o.get("metadata") or {}).get("name")))
-    print("compare each claim with our answer, then: kind delete cluster (also on failure)")
+    if not seed:
+        print("no sample object: the best result is agree-definitions-only")
+    print("compare with our answer, then: kind delete cluster (also on failure)")
     print("a real run now: " + ("could not run (%s)" % "; ".join(bad) if bad else "has every value it needs"))
     sys.exit(0)
 
 if bad:
     die("; ".join(bad))
 
-def hop_end(side):
-    e = s[side]
-    chart = {"repository": e["chartRepository"], "name": e["chartName"], "version": e["chartVersion"], "sha256": e["chartSha256"]}
-    return {"chart": chart, "appVersion": e["appVersion"]}
-
-probes = [{"probe": "readable", "apiVersion": o["apiVersion"], "kind": o["kind"], "name": o["metadata"]["name"]} for o in seed]
-probes += [{"probe": "condition", "when": c["when"], "apiVersion": c["apiVersion"], "kind": c["kind"], "name": c["name"],
-            "condition": {"type": c["type"], "status": "True", "timeoutSeconds": c["timeoutSeconds"]}} for c in conditions]
-claim = {"id": s["id"], "kind": "addon-hop", "expect": "ready", "subject": {
-    "project": s["project"], "repo": s["repo"], "component": "pkg:github/" + s["repo"][len("github.com/"):], "profile": "default",
-    "from": hop_end("from"), "to": hop_end("to"), "release": s["release"], "namespace": s["namespace"], "values": s["values"],
-    "timeoutSeconds": timeout, "seed": seed, "probes": probes}}
 out = sys.argv[5]
-with open(out + "/extra.claims.json", "w") as f:
-    json.dump({"schema": "prufyx.io/kind-val-claims/v4", "claims": [claim]}, f, indent=1)
+if method == "chart":
+    def hop_end(side):
+        e = s[side]
+        chart = {"repository": e["chartRepository"], "name": e["chartName"], "version": e["chartVersion"], "sha256": e.get("chartSha256", "")}
+        return {"chart": chart, "appVersion": e["appVersion"]}
+    # without a sample object a marker lets the harness decide "ready"; it is no sample of the project
+    used = seed or [{"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "kind-step-marker"}}]
+    probes = [{"probe": "readable", "apiVersion": o["apiVersion"], "kind": o["kind"], "name": o["metadata"]["name"]} for o in used]
+    probes += [{"probe": "condition", "when": c["when"], "apiVersion": c["apiVersion"], "kind": c["kind"], "name": c["name"],
+                "condition": {"type": c["type"], "status": "True", "timeoutSeconds": c["timeoutSeconds"]}} for c in conditions]
+    claim = {"id": s["id"], "kind": "addon-hop", "expect": "ready", "subject": {
+        "project": s["project"], "repo": s["repo"], "component": "pkg:github/" + s["repo"][len("github.com/"):], "profile": "default",
+        "from": hop_end("from"), "to": hop_end("to"), "release": s["release"], "namespace": s["namespace"], "values": values,
+        "timeoutSeconds": timeout, "seed": used, "probes": probes}}
+    with open(out + "/extra.claims.json", "w") as f:
+        json.dump({"schema": "prufyx.io/kind-val-claims/v4", "claims": [claim]}, f, indent=1)
+with open(out + "/step.json", "w") as f:
+    json.dump(s, f)
 with open(out + "/cluster.yaml", "w") as f:
     f.write("kind: Cluster\napiVersion: kind.x-k8s.io/v1alpha4\nnodes:\n  - role: control-plane\n")
 with open(out + "/facts", "w") as f:
-    f.write("%s\n%s\n%s\n%s\n" % (s["line"], image, s["id"], " ".join(packages)))
+    f.write("%s\n%s\n%s\n%s\n%s\n%s\n" % (s["line"], image, s["id"], " ".join(packages), method, "objects" if seed else "none"))
+PY
+}
+
+# chart_pin: the digest of each fetched package goes into the claim and OUT/fetched.txt; a given pin must match, and a
+# new chart with a crds/ folder needs definitionsBy, since `helm upgrade` leaves those definitions as they were.
+chart_pin() {
+  python3 -I - "$tmp" "$out" <<'PY'
+import glob, hashlib, json, re, sys, tarfile
+
+tmp, out = sys.argv[1:3]
+
+def die(msg):
+    print(msg)
+    sys.exit(1)
+
+step = json.load(open(tmp + "/step.json"))
+doc = json.load(open(tmp + "/extra.claims.json"))
+lines = []
+for side in ("from", "to"):
+    found = glob.glob(tmp + "/chart-" + side + "/*.tgz")
+    if len(found) != 1:
+        die("the %s chart was not fetched as one package" % side)
+    with open(found[0], "rb") as f:
+        digest = "sha256:" + hashlib.sha256(f.read()).hexdigest()
+    pin = step[side].get("chartSha256")
+    if pin and pin != digest:
+        die("hash mismatch: the %s chart is %s" % (side, digest))
+    doc["claims"][0]["subject"][side]["chart"]["sha256"] = digest
+    lines.append("fetched %s %s %s %s %s" % (side, digest, step[side]["chartRepository"], step[side]["chartName"], step[side]["chartVersion"]))
+    if side == "to" and not step.get("definitionsBy"):
+        try:
+            with tarfile.open(found[0]) as t:
+                names = t.getnames()
+        except (OSError, tarfile.TarError):
+            die("the new chart package cannot be read")
+        if any(re.match(r"[^/]+(/charts/[^/]+)*/crds/.+\.(ya?ml|json)$", n) for n in names):
+            die("the chart ships definitions in crds/, which helm upgrade does not update")
+json.dump(doc, open(tmp + "/extra.claims.json", "w"), indent=1)
+open(out + "/fetched.txt", "w").write("\n".join(lines) + "\n")
+print("\n".join(lines))
+PY
+}
+
+# manifest_pin: the same record for manifests.
+manifest_pin() {
+  python3 -I - "$tmp" "$out" <<'PY'
+import hashlib, json, sys
+
+tmp, out = sys.argv[1:3]
+step = json.load(open(tmp + "/step.json"))
+lines = []
+for side in ("from", "to"):
+    with open(tmp + "/" + side + ".yaml", "rb") as f:
+        digest = "sha256:" + hashlib.sha256(f.read()).hexdigest()
+    pin = step[side].get("manifestSha256")
+    if pin and pin != digest:
+        print("hash mismatch: the %s manifest is %s" % (side, digest))
+        sys.exit(1)
+    lines.append("fetched %s %s %s" % (side, digest, step[side]["manifestUrl"]))
+open(out + "/fetched.txt", "w").write("\n".join(lines) + "\n")
+print("\n".join(lines))
+PY
+}
+
+# manifest_hop: old manifest, sample objects, new manifest in place; every kubectl call names this run's kubeconfig.
+# The last line is the verdict.
+manifest_hop() {
+  python3 -I - "$tmp" "$kubeconfig" "$log" <<'PY'
+import json, subprocess, sys, time
+
+tmp, kubeconfig, log_path = sys.argv[1:4]
+step = json.load(open(tmp + "/step.json"))
+seed = step.get("seed", [])
+budget = step["timeoutSeconds"]
+log = open(log_path, "a")
+
+def end(word, why=""):
+    print("verdict: " + word + (" (%s)" % " ".join(str(why).split())[:300] if why else ""))
+    sys.exit(0)
+
+def kubectl(*args, seconds=180):
+    log.write("kubectl " + " ".join(args) + "\n")
+    try:
+        r = subprocess.run(["kubectl", "--kubeconfig", kubeconfig, *args], capture_output=True, text=True, timeout=seconds)
+    except subprocess.TimeoutExpired:
+        end("could not run", "timeout: kubectl " + args[0])
+    log.write((r.stderr or "")[-4000:])
+    log.flush()
+    return r
+
+def objects(text):
+    decoder, at, found = json.JSONDecoder(), 0, []
+    text = text.strip()
+    while at < len(text):
+        o, at = decoder.raw_decode(text, at)
+        found += o["items"] if o.get("kind") == "List" else [o]
+        while at < len(text) and text[at].isspace():
+            at += 1
+    return found
+
+def apply(path):
+    args = ("apply", "--server-side", "--force-conflicts", "-f", path)
+    r = kubectl(*args, seconds=600)
+    if r.returncode:  # a manifest may hold objects of a definition it has only just created
+        kubectl("wait", "--for=condition=Established", "crd", "--all", "--timeout=120s")
+        r = kubectl(*args, seconds=600)
+    return r
+
+def ready():
+    r = kubectl("get", "deployments,statefulsets,daemonsets", "-A", "-o", "json")
+    if r.returncode:
+        return False, 0
+    count, ok = 0, True
+    for o in json.loads(r.stdout)["items"]:
+        if o["metadata"]["namespace"] in ("kube-system", "local-path-storage"):
+            continue
+        count += 1
+        spec, st = o.get("spec", {}), o.get("status", {})
+        if st.get("observedGeneration", 0) < o["metadata"].get("generation", 0):
+            ok = False
+        elif o["kind"] == "DaemonSet":
+            want = st.get("desiredNumberScheduled", 0)
+            ok = ok and want == st.get("updatedNumberScheduled", 0) == st.get("numberAvailable", 0)
+        else:
+            want = spec.get("replicas", 1)
+            ok = ok and want == st.get("updatedReplicas", 0) == st.get("readyReplicas", 0) == st.get("replicas", 0)
+    return ok, count
+
+def stable(what):
+    deadline, seen = time.monotonic() + budget, 0
+    while time.monotonic() < deadline:
+        ok, count = ready()
+        seen = seen + 1 if ok else 0
+        if seen == 2:
+            return count
+        time.sleep(5)
+    end("could not run", "the release is not ready " + what)
+
+def served():
+    r = kubectl("get", "crd", "-o", "json")
+    if r.returncode:
+        end("could not run", "the definitions cannot be read")
+    return {o["metadata"]["name"]: sorted(v["name"] for v in o["spec"]["versions"] if v.get("served"))
+            for o in json.loads(r.stdout)["items"]}
+
+def resource(o):
+    group, _, version = o["apiVersion"].rpartition("/")
+    name = o["metadata"]["name"] if "metadata" in o else o["name"]
+    return ("%s.%s.%s" % (o["kind"], version, group) if group else o["kind"]) + "/" + name
+
+def create(wanted, what):
+    for o in wanted:
+        with open(tmp + "/object.json", "w") as f:
+            json.dump({k: v for k, v in o.items() if k != "after"}, f)
+        for attempt in range(6):  # a webhook may answer a little after its deployment is ready
+            r = kubectl("apply", "-f", tmp + "/object.json")
+            if not r.returncode:
+                break
+            time.sleep(10)
+        if r.returncode:
+            end("could not run", "sample object refused %s: %s" % (what, r.stderr))
+
+def conditions(when):
+    for c in step.get("conditions", []):
+        if c["when"] == when:
+            r = kubectl("wait", "--for=condition=" + c["type"], resource(c), "--timeout=%ds" % c["timeoutSeconds"],
+                        seconds=c["timeoutSeconds"] + 30)
+            if r.returncode:
+                end("could not run", "condition %s of %s not met %s" % (c["type"], resource(c), when))
+
+try:
+    ns = step["namespace"]
+    r = kubectl("create", "namespace", ns)
+    if r.returncode and "AlreadyExists" not in r.stderr:
+        end("could not run", "namespace not created")
+    if kubectl("config", "set-context", "--current", "--namespace", ns).returncode:
+        end("could not run", "namespace not set")
+    r = apply(tmp + "/from.yaml")
+    if r.returncode:
+        end("could not run", "install failed: " + r.stderr)
+    stable("at from")
+    before = served()
+    if not before:
+        end("could not run", "the run saw no custom-resource definitions")
+    create([o for o in seed if not o.get("after")], "at from")
+    conditions("from")
+    r = kubectl("create", "--dry-run=client", "-f", tmp + "/to.yaml", "-o", "json")
+    if r.returncode:
+        end("could not run", "the new manifest cannot be read: " + r.stderr)
+    shipped = {o["metadata"]["name"] for o in objects(r.stdout) if o.get("kind") == "CustomResourceDefinition"}
+    r = apply(tmp + "/to.yaml")
+    if r.returncode:
+        if "storedVersions" in r.stderr:
+            end("disagree", "a definition with a removed stored version was refused: " + r.stderr)
+        end("could not run", "upgrade apply refused: " + r.stderr)
+    if shipped:
+        kubectl("wait", "--for=condition=Established", "crd", *sorted(shipped), "--timeout=120s")
+    workloads = stable("after the upgrade")
+    after = served()
+    removed = ["%s %s" % (n, v) for n, versions in sorted(before.items()) for v in versions if v not in after.get(n, [])]
+    if removed:
+        end("disagree", "served version removed: " + ", ".join(removed))
+    dropped = sorted(set(before) - shipped)
+    if dropped:
+        end("could not run", "definitions not in the new release: " + ", ".join(dropped))
+    create([o for o in seed if o.get("after")], "after the upgrade")
+    for o in seed:
+        r = kubectl("get", resource(o), "-o", "name")
+        if r.returncode:
+            if "NotFound" in r.stderr:
+                end("disagree", "sample object gone after the upgrade: " + resource(o))
+            end("could not run", "sample object not read: " + r.stderr)
+    conditions("after")
+    if not seed:
+        end("agree-definitions-only", "served versions kept, %s, no object tested" % ("controller ready" if workloads else "no controller in the release"))
+    end("agree")
+except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+    end("could not run", "the manifest run failed: %s" % type(e).__name__)
 PY
 }
 
@@ -212,8 +486,9 @@ fi
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/kind-upgrade.XXXXXXXXXX") || stop "no temporary directory"
 why=$(plan_or_write write "$tmp") || stop "${why:-the step cannot be read}"
-{ read -r line; read -r image; read -r claim; read -ra packages; } < "$tmp/facts"
-for tool in kind kubectl helm docker timeout "$kindval"; do
+{ read -r line; read -r image; read -r claim; read -ra packages; read -r method; read -r sampled; } < "$tmp/facts"
+if [ "$method" = chart ]; then needed=(kind kubectl helm docker timeout "$kindval"); else needed=(kind kubectl docker timeout curl); fi
+for tool in "${needed[@]}"; do
   command -v "$tool" >/dev/null 2>&1 || stop "missing tool ${tool##*/}"
 done
 
@@ -247,6 +522,27 @@ check() {
     *) stop "$2, see $log" ;;
   esac
 }
+# member SIDE KEY: one string of the step, already checked to be one argument
+member() {
+  python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]][sys.argv[3]])' "$tmp/step.json" "$1" "$2"
+}
+
+# fetch before the cluster: an address that gives nothing costs no cluster
+for side in from to; do
+  if [ "$method" = chart ]; then
+    repository=$(member "$side" chartRepository); chart=$(member "$side" chartName); version=$(member "$side" chartVersion)
+    mkdir "$tmp/chart-$side"
+    case "$repository" in
+      oci://*) call 300 "$side chart not fetched" helm pull "${repository%/}/$chart" --version "$version" --destination "$tmp/chart-$side" ;;
+      *) call 300 "$side chart not fetched" helm pull "$chart" --repo "$repository" --version "$version" --destination "$tmp/chart-$side" ;;
+    esac
+  else
+    url=$(member "$side" manifestUrl)
+    call 300 "$side manifest not fetched" curl -fsSL --proto =https --proto-redir =https -o "$tmp/$side.yaml" "$url"
+  fi
+done
+pinned=$("${method}_pin" 2>>"$log") || stop "${pinned:-what was fetched cannot be read}"
+printf '%s\n' "$pinned" | tee -a "$log"
 
 cluster="$name" # set before the create: a half-made cluster is deleted too
 call 600 "cluster create failed" kind create cluster --name "$name" --image "$image" --config "$tmp/cluster.yaml" --kubeconfig "$kubeconfig" --wait 180s
@@ -262,18 +558,31 @@ capture 60 "node container not found" docker inspect --format '{{.Image}}' "$nam
 capture 60 "node image digest not observed" docker image inspect --format '{{range .RepoDigests}}{{.}} {{end}}' "$captured"
 observed="$captured"
 [ -n "$observed" ] || stop "node image digest not observed"
+
+if [ "$method" = manifest ]; then
+  compared=$(manifest_hop 2>>"$log") || stop "the manifest run gave no verdict, see $log"
+  printf '%s\n' "$compared" | tee -a "$log"
+  last="${compared##*$'\n'}"
+  case "$last" in
+    "verdict: agree"*|"verdict: disagree"*|"verdict: could not run"*) final="${last#verdict: }" ;;
+    *) stop "the manifest run gave no verdict, see $log" ;;
+  esac
+  exit 0
+fi
+
 call 120 "kindval claims failed" "$kindval" claims --lines "$line" --crd "$tmp/extra.claims.json" --schema v4 --out "$out/claims.json"
 # every add-on hop claim runs, the hop controls among them: without them evaluate decides nothing
 call 5400 "kindval hop failed" "$kindval" hop --kubeconfig "$kubeconfig" --line "$line" --image "$image" --observed-digests "$observed" \
   --cluster-config "$tmp/cluster.yaml" --claims "$out/claims.json" --out "$out/runs/hop.json"
 call 300 "kindval evaluate failed" "$kindval" evaluate --claims "$out/claims.json" --runs "$out/runs" --out "$out/results.json"
 
+only=(); [ "$sampled" = objects ] || only=(--definitions-only)
 rc=0
-compared=$(bash "$here/kind_step_compare.sh" "$out/results.json" "$out/runs/hop.json" "$claim" 2>>"$log") || rc=$?
+compared=$(bash "$here/kind_step_compare.sh" "$out/results.json" "$out/runs/hop.json" "$claim" ${only[@]+"${only[@]}"} 2>>"$log") || rc=$?
 printf '%s\n' "$compared" | tee -a "$log"
 last="${compared##*$'\n'}"
 case "$rc:$last" in
   "0:verdict: agree") final="agree" ;;
-  "1:verdict: disagree"*|"3:verdict: could not run"*) final="${last#verdict: }" ;;
+  "4:verdict: agree-definitions-only"*|"1:verdict: disagree"*|"3:verdict: could not run"*) final="${last#verdict: }" ;;
   *) stop "kind_step_compare.sh gave no verdict" ;;
 esac

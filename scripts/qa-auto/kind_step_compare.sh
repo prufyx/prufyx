@@ -3,13 +3,16 @@
 # Compares what one kind run showed with our answer for a step ("the upgrade comes ready and no served custom-resource
 # version is removed"). Reads two files only; no cluster.
 #
-#   kind_step_compare.sh RESULTS.json HOP-RUN.json CLAIM-ID
+#   kind_step_compare.sh RESULTS.json HOP-RUN.json CLAIM-ID [--definitions-only]
 #     RESULTS.json  `kindval evaluate` output: the per-claim outcome, with the hop controls applied
 #     HOP-RUN.json  `kindval hop` output: the definitions served at from and at to
+#     --definitions-only  the run had no sample object, so it can never say "agree"
 #
-#   last line  "verdict: agree" | "verdict: disagree (why)" | "verdict: could not run (why)"; exit 0 / 1 / 3, 2 on usage
+#   last line  "verdict: agree" | "verdict: agree-definitions-only (why)" | "verdict: disagree (why)"
+#              | "verdict: could not run (why)"; exit 0 / 4 / 1 / 3, 2 on usage
 set -euo pipefail
-[ $# -eq 3 ] || { echo "usage: kind_step_compare.sh RESULTS.json HOP-RUN.json CLAIM-ID" >&2; exit 2; }
+usage() { echo "usage: kind_step_compare.sh RESULTS.json HOP-RUN.json CLAIM-ID [--definitions-only]" >&2; exit 2; }
+[ $# -eq 3 ] || { [ $# -eq 4 ] && [ "$4" = --definitions-only ]; } || usage
 exec python3 -I - "$@" <<'PY'
 import json, sys
 
@@ -17,7 +20,7 @@ results_path, run_path, claim_id = sys.argv[1:4]
 
 def verdict(word, why=""):
     print("verdict: " + word + (" (%s)" % " ".join(str(why).split()) if why else ""))
-    sys.exit({"agree": 0, "disagree": 1, "could not run": 3}[word])
+    sys.exit({"agree": 0, "agree-definitions-only": 4, "disagree": 1, "could not run": 3}[word])
 
 try:
     with open(results_path) as f:
@@ -43,6 +46,8 @@ try:
         verdict("could not run", "the run saw no custom-resource definitions")
     if crds["removed"]:
         verdict("disagree", "served version removed: " + ", ".join(map(str, crds["removed"])))
+    if len(sys.argv) > 4:
+        verdict("agree-definitions-only", "served versions kept, controller ready, no object tested")
     verdict("agree")
 except (OSError, ValueError, KeyError, TypeError, AttributeError):
     verdict("could not run", "the results or the run file cannot be read")
