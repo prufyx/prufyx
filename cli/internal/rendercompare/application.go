@@ -126,7 +126,7 @@ func (c *comparison) customWorkloads(check *Check) {
 	}
 	var reasons []string
 	if unpairedOld || unpairedNew {
-		reasons = append(reasons, "a render writes a custom resource twice or without a name")
+		reasons = append(reasons, "a render writes a custom resource twice or without a name"+nextMark+"keep one of each name in each render, then run again")
 	}
 	for _, key := range keys(after, nil) {
 		next := after[key]
@@ -144,9 +144,9 @@ func (c *comparison) customWorkloads(check *Check) {
 		versionFields(is, "", newFields)
 		switch {
 		case !reflect.DeepEqual(oldFields, newFields):
-			reasons = append(reasons, fmt.Sprintf("%s: an image or version field of this custom resource is new or changes, and no rule is asked about it", c.objectOf(next)))
+			reasons = append(reasons, fmt.Sprintf("%s: an image or version field of this custom resource is new or changes, and no rule is asked about it", c.objectOf(next))+nextMark+operatorNotes)
 		case holdsContainers(was) || holdsContainers(is):
-			reasons = append(reasons, fmt.Sprintf("%s: this custom resource holds a pod template and changes, and no rule is asked about it", c.objectOf(next)))
+			reasons = append(reasons, fmt.Sprintf("%s: this custom resource holds a pod template and changes, and no rule is asked about it", c.objectOf(next))+nextMark+operatorNotes)
 		}
 	}
 	if len(reasons) == 0 {
@@ -154,12 +154,16 @@ func (c *comparison) customWorkloads(check *Check) {
 	}
 	c.appUnread = true
 	if more := len(reasons) - maxNamed; more > 0 {
-		reasons = append(reasons[:maxNamed], fmt.Sprintf("and %d more custom resources", more))
+		reasons = append(reasons[:maxNamed], fmt.Sprintf("and %d more custom resources", more)+nextMark+operatorNotes)
 	}
 	for _, reason := range reasons {
-		check.notDone("%s", reason)
+		what, next, _ := strings.Cut(reason, nextMark)
+		check.notDone(next, "%s", what)
 	}
 }
+
+// operatorNotes is the next step for what an operator makes.
+const operatorNotes = "read the operator's notes for that version: no rule here reads a custom resource"
 
 // podContainer is one container of a built-in workload.
 type podContainer struct {
@@ -247,7 +251,33 @@ func plainText(text string) string {
 // componentAnswer is what the scan said about one component's step.
 type componentAnswer struct {
 	decided bool
-	reasons []string
+	// reasons say why not, next what the user does.
+	reasons, next []string
+}
+
+// promtool is the program's own check of its configuration file.
+func promtool(to string) string {
+	return "check the configuration the new version will read with: promtool check config prometheus.yml, with promtool " + clean(to) +
+		" (the file may hold secrets: keep it on your machine)"
+}
+
+// forCompare rewrites what the scan says for itself: compare has no
+// --project-image, and it is not run again as a scan.
+var forCompare = strings.NewReplacer(
+	"; declare yours with --project-image prometheus=REPOSITORY", "",
+	"; if it is yours, declare --project-image prometheus=REPOSITORY", "",
+	"scan them one at a time", "compare one release at a time",
+)
+
+// scanStep is the action of a gap of the scan, in words that hold for compare.
+func scanStep(action string) string {
+	switch {
+	case strings.Contains(action, "--project-image"):
+		return "look in the args and the configuration of that workload for what the rule names, by hand; compare cannot be told that an image is this project's"
+	case action == "" || strings.Contains(action, "scan again") || strings.Contains(action, "--require-basis"):
+		return "check this change by hand against the project's release notes"
+	}
+	return plainText(action)
 }
 
 func application(c *comparison) (Check, error) {
@@ -256,10 +286,10 @@ func application(c *comparison) (Check, error) {
 	before, unpairedOld := c.old.byIdentity(isWorkload)
 	after, unpairedNew := c.next.byIdentity(isWorkload)
 	if unpairedOld || unpairedNew {
-		check.notDone("a render writes a workload twice or without a name")
+		check.notDone("keep one workload of each name in each render, then run again", "a render writes a workload twice or without a name")
 	}
 	if c.onlyAgain(before, isWorkload) {
-		check.notDone("two renders of the old version write different sets of workloads")
+		check.notDone("render the installed version twice with the same command, then run again", "two renders of the old version write different sets of workloads")
 	}
 	for _, key := range keys(before, after) {
 		old, inOld := before[key]
@@ -269,7 +299,8 @@ func application(c *comparison) (Check, error) {
 			if !inNew {
 				shown = old
 			}
-			check.notDone("the containers of %s are not written as a list of containers with names of their own", c.objectOf(shown))
+			check.notDone("write the containers as a list, each with a name of its own, then run again",
+				"the containers of %s are not written as a list of containers with names of their own", c.objectOf(shown))
 		}
 	}
 	c.appUnread = !check.Done
@@ -316,11 +347,13 @@ func application(c *comparison) (Check, error) {
 		object := c.objectOf(is.document)
 		who := fmt.Sprintf("%s, container %s", object, c.private(id.name))
 		if !existed {
-			check.notDone("%s: new in the new render, so there is no step to compare", who)
+			check.notDone("check its image and arguments against the project's notes for that version; if it replaces a removed container, compare the two",
+				"%s: new in the new render, so there is no step to compare", who)
 			continue
 		}
 		if !sameImage && (imageOf(was.value) == notAReference || imageOf(is.value) == notAReference) {
-			check.notDone("%s: the image is written differently on the two sides and at least one of them is not an image reference", who)
+			check.notDone("write both images as repository:tag or repository@sha256:DIGEST, then run again",
+				"%s: the image is written differently on the two sides and at least one of them is not an image reference", who)
 			continue
 		}
 		step := fmt.Sprintf("image %s to %s", c.shownImage(imageOf(was.value)), c.shownImage(imageOf(is.value)))
@@ -328,31 +361,35 @@ func application(c *comparison) (Check, error) {
 			step += ", same tag"
 		}
 		if first, found := again[id]; c.again != nil && (!found || !reflect.DeepEqual(first.value["image"], was.value["image"]) || !sameOptions(first.value, was.value)) {
-			check.notDone("%s: two renders of the old version write it differently", who)
+			check.notDone("compare your two renders of the old version (diff OLDFILE OLDAGAINFILE), fix the value the chart makes anew in your values and render again",
+				"%s: two renders of the old version write it differently", who)
 			continue
 		}
 		if !known {
-			check.notDone("%s: %s: no record", who, step)
+			check.notDone("no reviewed rule knows this image: read its release notes from the old tag to the new one", "%s: %s: no record", who, step)
 			continue
 		}
 		from, to := versions[0][slug], versions[1][slug]
 		if from == "" || to == "" {
-			check.notDone("%s: %s: the version of %s is not known from the manifests; declare it with --from %s=X.Y.Z and --to %s=X.Y.Z", who, step, slug, slug, slug)
+			check.notDone("add --from "+slug+"=X.Y.Z and --to "+slug+"=X.Y.Z with the versions of those two images",
+				"%s: %s: the version of %s is not known from the manifests; declare it with --from %s=X.Y.Z and --to %s=X.Y.Z", who, step, slug, slug, slug)
 			continue
 		}
 		if slug != installedReader && tagNamesOther(imageOf(was.value), from) {
-			check.notDone("%s: %s: the tag of the old image names another version than %s %s, which the step is asked from", who, step, slug, clean(from))
+			check.notDone("give --from "+slug+"=X.Y.Z with the version of the old image",
+				"%s: %s: the tag of the old image names another version than %s %s, which the step is asked from", who, step, slug, clean(from))
 			continue
 		}
 		// No step: there is nothing to ask a rule about. Whether a rule applies
 		// to a step is the scan's to say.
 		if order, comparable := constraintengine.CompareVersions(from, to); comparable && order == 0 {
-			check.notDone("%s: %s: %s is %s on both sides: no record for a change of options alone", who, step, slug, from)
+			check.notDone("check the changed arguments against the documentation of "+slug+" "+clean(from),
+				"%s: %s: %s is %s on both sides: no record for a change of options alone", who, step, slug, from)
 			continue
 		}
 		if slug == installedReader {
 			if reason := c.sameConfiguration(was, is, to); reason != "" {
-				check.notDone("%s: %s: %s", who, step, reason)
+				check.notDone(promtool(to), "%s: %s: %s", who, step, reason)
 				continue
 			}
 		}
@@ -368,7 +405,11 @@ func application(c *comparison) (Check, error) {
 			c.appDone++
 			continue
 		}
-		check.notDone("%s: %s: %s", who, step, strings.Join(answer.reasons, "; "))
+		next := strings.Join(answer.next, "; ")
+		if slug == installedReader {
+			next += "; " + promtool(to)
+		}
+		check.notDone(next, "%s: %s: %s", who, step, strings.Join(answer.reasons, "; "))
 	}
 	c.customWorkloads(&check)
 	if c.appUnread {
@@ -387,6 +428,27 @@ func (c *comparison) nothingToAsk() string {
 		noun = "container"
 	}
 	return fmt.Sprintf("nothing to ask (%d %s with the same image and options)", c.appSame, noun)
+}
+
+// removedFlags are the flags of the reviewed removed list that the containers
+// of the document write. The names are those of the list.
+func removedFlags(d intake.Document, slug string) []string {
+	var out []string
+	for _, container := range podContainers(map[identity]intake.Document{identityOf(d): d}) {
+		args, _ := container.value["args"].([]any)
+		command, _ := container.value["command"].([]any)
+		for _, word := range append(slices.Clone(command), args...) {
+			text, _ := word.(string)
+			for _, flag := range scanrun.RemovedFlags(slug) {
+				name, _, _ := strings.Cut(strings.TrimLeft(text, "-"), "=")
+				if strings.HasPrefix(text, "-") && name == flag && !slices.Contains(out, "--"+flag) {
+					out = append(out, "--"+flag)
+				}
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // installedReader is the component whose reader judges the configuration file
@@ -418,14 +480,7 @@ func (c *comparison) sameConfiguration(was, is podContainer, to string) string {
 	isMap := func(d intake.Document) bool { return d.APIVersion == "v1" && d.Kind == "ConfigMap" }
 	before, _ := c.old.byIdentity(isMap)
 	after, _ := c.next.byIdentity(isMap)
-	list, _ := volumes(is.document).([]any)
-	for _, entry := range list {
-		volume, _ := entry.(map[string]any)
-		source, _ := volume["configMap"].(map[string]any)
-		if source == nil {
-			continue
-		}
-		name, _ := source["name"].(string)
+	for _, name := range mountedConfigMaps(volumes(is.document)) {
 		key := identity{kind: "ConfigMap", namespace: is.document.Namespace, name: name}
 		old, inOld := before[key]
 		next, inNew := after[key]
@@ -437,6 +492,30 @@ func (c *comparison) sameConfiguration(was, is podContainer, to string) string {
 		}
 	}
 	return ""
+}
+
+// mountedConfigMaps names the ConfigMaps that the volumes mount, by themselves
+// or as a source of a projected volume.
+func mountedConfigMaps(volumes any) []string {
+	var out []string
+	add := func(source any) {
+		if value, found := source.(map[string]any); found {
+			name, _ := value["name"].(string)
+			out = append(out, name)
+		}
+	}
+	list, _ := volumes.([]any)
+	for _, entry := range list {
+		volume, _ := entry.(map[string]any)
+		add(volume["configMap"])
+		projected, _ := volume["projected"].(map[string]any)
+		sources, _ := projected["sources"].([]any)
+		for _, source := range sources {
+			value, _ := source.(map[string]any)
+			add(value["configMap"])
+		}
+	}
+	return out
 }
 
 // askScan runs the scan of the render that the component's reader takes, for
@@ -474,6 +553,9 @@ func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnsw
 			source += fmt.Sprintf("; %s lines %d-%d", citation.URL, citation.StartLine, citation.EndLine)
 		}
 		base := Finding{Blocked: c.renderedForTarget(), Field: "container arguments or configuration file", Message: f.Title, Source: source, Action: f.Fix}
+		if slug == installedReader {
+			base.Action = f.Fix + "\nmake this change in the configuration the new version reads; " + promtool(to)
+		}
 		if len(f.Locations) == 0 {
 			check.Findings = append(check.Findings, base)
 			continue
@@ -492,6 +574,14 @@ func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnsw
 				if template := read.sourceFile(d); template != "" {
 					finding.Template = c.private(template)
 				}
+				if flags := removedFlags(d, slug); len(flags) > 0 {
+					finding.Action += "\nremoved flags written in this object: " + strings.Join(flags, ", ")
+				}
+			}
+			if slug == installedReader {
+				finding.Action = "the line is in the installed version, OLD " + where(c.in.Old.place(finding.Old, c.private)) + "\n" + finding.Action
+			} else {
+				finding.Action = "NEW " + where(c.in.New.place(finding.New, c.private)) + ": " + finding.Action
 			}
 			check.Findings = append(check.Findings, finding)
 		}
@@ -513,7 +603,10 @@ func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnsw
 		// The component is never covered: the gap that says so is in every
 		// answer and is stated once under "Not checked".
 		if gap.Component == slug && gap.Reason != scanreport.ReasonComponentNotCovered {
-			open = append(open, plainText(gap.Detail))
+			open = append(open, forCompare.Replace(plainText(gap.Detail)))
+			if step := scanStep(gap.Action); !slices.Contains(answer.next, step) && len(answer.next) < maxExamples {
+				answer.next = append(answer.next, step)
+			}
 		}
 	}
 	switch {
@@ -521,6 +614,7 @@ func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnsw
 		answer.decided = true
 	case len(open) == 0:
 		answer.reasons = []string{"no reviewed rule about its arguments or configuration file applies to " + step}
+		answer.next = []string{"read the " + slug + " release notes from " + clean(from) + " to " + clean(to)}
 	default:
 		answer.reasons = open[:min(len(open), maxExamples)]
 		if len(open) > maxExamples {

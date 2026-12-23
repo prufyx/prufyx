@@ -355,7 +355,7 @@ func Run(request Request, options Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	workspace, err := intake.Open(paths, intake.Options{Permissions: request.Permissions, Stdin: options.Stdin, Limits: inputLimits(request), Rendered: options.RenderedInput})
+	workspace, err := intake.Open(paths, intake.Options{Permissions: request.Permissions, Stdin: options.Stdin, Limits: renderedLimits(inputLimits(request), options), Rendered: options.RenderedInput})
 	if err != nil {
 		return Result{}, inputError(err, request)
 	}
@@ -1179,6 +1179,19 @@ func inputLimits(request Request) intake.Limits {
 		return intake.SmallLimits()
 	}
 	return intake.Limits{}
+}
+
+// renderedStreamBytes bounds the one stream the comparison of two renders gives
+// to the scan.
+const renderedStreamBytes int64 = 16 << 20
+
+// renderedLimits raises the bound of one stream for rendered input only: a scan
+// of a user's files keeps its bounds.
+func renderedLimits(limits intake.Limits, options Options) intake.Limits {
+	if options.RenderedInput {
+		limits.FileBytes = renderedStreamBytes
+	}
+	return limits
 }
 
 // splitVersionScheme removes from effective every component whose declared

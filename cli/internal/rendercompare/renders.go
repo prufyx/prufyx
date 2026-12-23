@@ -3,6 +3,7 @@
 package rendercompare
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"regexp"
@@ -17,7 +18,8 @@ import (
 )
 
 // ErrInput reports a render that is missing, too large or cannot be read.
-var ErrInput = errors.New("a render cannot be read: it must be YAML or JSON of at most 8 MiB and 256 documents, without anchors, aliases or duplicate keys")
+var ErrInput = errors.New("a render cannot be read: it must be YAML or JSON of at most 16 MiB a side, 8 MiB a document and 256 documents, " +
+	"without anchors, aliases or duplicate keys; if it is larger, compare one release at a time")
 
 // refusal is an ErrInput with its own words.
 type refusal string
@@ -97,7 +99,7 @@ func readRender(name string, side Side, named bool) (render, error) {
 	if len(raw) == 0 {
 		return render{}, empty(0)
 	}
-	if len(raw) > fixedfields.MaxRenderBytes {
+	if len(raw) > fixedfields.MaxRenderBytes || documentTooLarge(raw) {
 		return render{}, ErrInput
 	}
 	workspace, err := intake.DecodeRendered("render", raw)
@@ -135,6 +137,26 @@ func readRender(name string, side Side, named bool) (render, error) {
 		out.unread += strconv.Itoa(side.Skipped) + " entries of the " + name + " folder were not read (only *.yaml, *.yml and *.json files are; no symlink or hidden folder)"
 	}
 	return out, nil
+}
+
+// documentTooLarge reports a document of the stream over the bound of one
+// document. A line that starts with "---" ends a document wherever it stands.
+func documentTooLarge(raw []byte) bool {
+	start := 0
+	for at := 0; at < len(raw); {
+		end := at + bytes.IndexByte(raw[at:], '\n') + 1
+		if end <= at {
+			end = len(raw)
+		}
+		if line := raw[at:end]; bytes.HasPrefix(line, []byte("---")) && (len(line) == 3 || line[3] == ' ' || line[3] == '\t' || line[3] == '\r' || line[3] == '\n') {
+			start = at
+		}
+		if int64(end-start) > intake.DefaultFileBytes {
+			return true
+		}
+		at = end
+	}
+	return false
 }
 
 // byIdentity indexes the named documents that match, and reports whether one

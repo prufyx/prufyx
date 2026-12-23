@@ -13,8 +13,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/prufyx/prufyx/cli/internal/chartstep/chartarchive"
-	"github.com/prufyx/prufyx/cli/internal/chartstep/valuechecks"
 	"github.com/prufyx/prufyx/cli/internal/intake"
 	"github.com/prufyx/prufyx/cli/internal/rendercompare"
 	"github.com/prufyx/prufyx/cli/internal/scanconfig"
@@ -24,7 +22,6 @@ import (
 const compareUsage = "Usage: prufyx " + compareCommand + " --old FILE|DIR --new FILE|DIR --to kubernetes=X.Y.Z\n" +
 	"  rendered files:  --old-again FILE|DIR --rendered-for X.Y [--renders-include-crds]\n" +
 	"  plain files:     --plain-files\n" +
-	"  chart packages:  --old-chart TGZ --new-chart TGZ [--helm-values FILE ...] [--helm-values-complete]\n" +
 	"  declarations:    [--cluster-matches-old] [--from kubernetes=X.Y.Z] [--distribution NAME]\n" +
 	"                   [--from COMPONENT=X.Y.Z] [--to COMPONENT=X.Y.Z] (" + compareComponents + ")\n" +
 	"  report:          [--format human|json|markdown] [--redact] [--fail-on blocked|unknown|none]"
@@ -36,9 +33,6 @@ const compareHelp = compareUsage + "\n\n" +
 
 // compareComponents are the names --from and --to take besides kubernetes.
 const compareComponents = "cortex, prometheus, thanos"
-
-// maxValuesFiles bounds the values files of one comparison.
-const maxValuesFiles = 8
 
 var (
 	kubernetesMinor = regexp.MustCompile(`^1\.(0|[1-9][0-9]?)$`)
@@ -58,7 +52,7 @@ func compareDuplicates(args []string) bool {
 	var rest []string
 	for _, arg := range args {
 		switch strings.SplitN(strings.TrimLeft(arg, "-"), "=", 2)[0] {
-		case "from", "to", "helm-values":
+		case "from", "to":
 			if strings.HasPrefix(arg, "-") {
 				continue
 			}
@@ -95,8 +89,8 @@ func componentVersions(values []string) (kubernetesVersionGiven string, componen
 // two into ExitOK, and says so on standard error.
 func (r runtime) compare(args []string) int {
 	var in rendercompare.Input
-	var oldPath, newPath, againPath, oldChart, newChart, format, failOn string
-	var from, to, valuesPaths repeated
+	var oldPath, newPath, againPath, format, failOn string
+	var from, to repeated
 	fs := flag.NewFlagSet(compareCommand, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&oldPath, "old", "", "render of the installed version")
@@ -104,10 +98,6 @@ func (r runtime) compare(args []string) int {
 	fs.StringVar(&againPath, "old-again", "", "second render of the installed version")
 	fs.Var(&to, "to", "kubernetes=X.Y.Z or COMPONENT=X.Y.Z")
 	fs.Var(&from, "from", "kubernetes=X.Y.Z or COMPONENT=X.Y.Z")
-	fs.Var(&valuesPaths, "helm-values", "a values file you set")
-	fs.StringVar(&oldChart, "old-chart", "", "package of the installed chart")
-	fs.StringVar(&newChart, "new-chart", "", "package of the proposed chart")
-	fs.BoolVar(&in.ValuesComplete, "helm-values-complete", false, "the values files are all the values you set")
 	fs.BoolVar(&in.PlainFiles, "plain-files", false, "no tool rendered these files")
 	fs.StringVar(&in.RenderedFor, "rendered-for", "", "Kubernetes minor the renders were made for")
 	fs.StringVar(&format, "format", rendercompare.FormatHuman, "human, json or markdown")
@@ -136,16 +126,8 @@ func (r runtime) compare(args []string) int {
 		return r.usage(compareUsage)
 	}
 	switch {
-	case in.PlainFiles && (againPath != "" || renderedForGiven || in.CRDsIncluded || oldChart != "" || newChart != ""):
-		return r.usage("--plain-files declares that no tool rendered the files: it takes no --old-again, --rendered-for, --renders-include-crds or chart package")
-	case (oldChart == "") != (newChart == ""):
-		return r.usage("--old-chart and --new-chart are given together")
-	case oldChart == "" && (len(valuesPaths) > 0 || in.ValuesComplete):
-		return r.usage("--helm-values and --helm-values-complete are read with --old-chart and --new-chart")
-	case in.ValuesComplete && len(valuesPaths) == 0:
-		return r.usage("--helm-values-complete needs the values files (--helm-values)")
-	case len(valuesPaths) > maxValuesFiles:
-		return r.usage(fmt.Sprintf("at most %d values files", maxValuesFiles))
+	case in.PlainFiles && (againPath != "" || renderedForGiven || in.CRDsIncluded):
+		return r.usage("--plain-files declares that no tool rendered the files: it takes no --old-again, --rendered-for or --renders-include-crds")
 	case againPath != "" && sameFile(oldPath, againPath):
 		return r.usage("--old-again is the same file or folder as --old: render the installed version a second time; for files no tool rendered, use --plain-files")
 	}
@@ -165,37 +147,6 @@ func (r runtime) compare(args []string) int {
 			return r.usage(compareInputMessage(input.flag, err, in.Redact))
 		}
 		input.into(side)
-	}
-	if oldChart != "" {
-		in.Charts = &rendercompare.Charts{}
-		for _, chart := range []struct {
-			flag, path string
-			into       *rendercompare.ChartPackage
-		}{{"--old-chart", oldChart, &in.Charts.Old}, {"--new-chart", newChart, &in.Charts.New}} {
-			record, raw, err := intake.ReadFile(chart.path, compareFileOptions(chartarchive.MaxArchiveBytes))
-			if err != nil {
-				return r.usage(compareInputMessage(chart.flag, err, in.Redact))
-			}
-			files, err := chartarchive.Read(raw)
-			unread := ""
-			switch {
-			case errors.Is(err, chartarchive.ErrTooDeep):
-				unread = "the " + strings.TrimSuffix(strings.TrimPrefix(chart.flag, "--"), "-chart") + " chart package is not read: " + err.Error() + " (nested)"
-			case err != nil:
-				return r.usage(chart.flag + ": " + err.Error())
-			}
-			*chart.into = rendercompare.ChartPackage{SHA256: record.Digest, Files: files, Unread: unread}
-		}
-	}
-	for _, path := range valuesPaths {
-		record, raw, err := intake.ReadFile(path, compareFileOptions(valuechecks.MaxFileBytes))
-		if err != nil {
-			return r.usage(compareInputMessage("--helm-values", err, in.Redact))
-		}
-		if chartarchive.TooDeep(raw) {
-			return r.usage("--helm-values is not accepted: " + chartarchive.ErrTooDeep.Error() + " (nested)")
-		}
-		in.Values = append(in.Values, rendercompare.ValuesFile{Name: path, SHA256: record.Digest, Raw: raw})
 	}
 	in.Scan = scanrun.Options{Clock: compareClock, AutoLocalDB: true, PinnedRoot: pinnedRootDigest, CompareEmbedded: scanCompareEmbedded, OpenStore: scanOpenStore, ExpiredRoot: scanExpiredRoot}
 	result, err := rendercompare.Compare(in)
@@ -230,16 +181,15 @@ func (r runtime) compare(args []string) int {
 	return ExitOK
 }
 
-// compareFileOptions are the input rules of scan for one file.
-func compareFileOptions(limit int64) intake.Options {
-	return intake.Options{Permissions: intake.RefuseWritable, Limits: intake.Limits{FileBytes: limit, TotalBytes: limit}}
-}
-
 // compareInputMessage words a side that cannot be read. Under --redact no path
 // and nothing of the file is printed.
 func compareInputMessage(name string, err error, redact bool) string {
 	const writable = "; run chmod go-w on that file"
+	const oneRelease = "a side is over the bound of 16 MiB, or of the files or documents read; compare one release at a time"
 	if !redact {
+		if errors.Is(err, intake.ErrLimit) {
+			return name + ": " + oneRelease
+		}
 		message := name + ": " + err.Error()
 		if errors.Is(err, intake.ErrPermissions) {
 			message += writable
@@ -249,7 +199,7 @@ func compareInputMessage(name string, err error, redact bool) string {
 	cause := "it cannot be read"
 	switch {
 	case errors.Is(err, intake.ErrLimit):
-		cause = "a size or count limit is exceeded"
+		cause = oneRelease
 	case errors.Is(err, intake.ErrPermissions):
 		cause = "a file is writable by group or other" + writable
 	}

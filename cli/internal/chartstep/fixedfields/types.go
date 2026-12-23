@@ -16,7 +16,7 @@ import "errors"
 
 // Bounds of one input stream. The document, node and depth bounds of the
 // manifest reader apply as well.
-const MaxRenderBytes = 8 << 20
+const MaxRenderBytes = 16 << 20
 
 var (
 	// ErrTarget reports a target minor that the tables do not cover.

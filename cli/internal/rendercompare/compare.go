@@ -39,12 +39,6 @@ type Input struct {
 	// FromComponents and ToComponents are declared versions of the components
 	// whose arguments or configuration files are read, as in scan.
 	FromComponents, ToComponents map[string]string
-	// Charts are the two chart packages, or nil when none was given. Values
-	// are the user's values files and ValuesComplete declares that they are all
-	// the values the user sets.
-	Charts         *Charts
-	Values         []ValuesFile
-	ValuesComplete bool
 	// Scan holds the options of the scan of the new render; its Stdin is
 	// replaced.
 	Scan scanrun.Options
@@ -108,12 +102,6 @@ func (c *comparison) inputs() []InputFile {
 		add("old-again", *c.in.OldAgain)
 	}
 	add("new", c.in.New)
-	if c.in.Charts != nil {
-		out = append(out, InputFile{Side: "old-chart", SHA256: c.in.Charts.Old.SHA256}, InputFile{Side: "new-chart", SHA256: c.in.Charts.New.SHA256})
-	}
-	for _, values := range c.in.Values {
-		out = append(out, InputFile{Side: "helm-values", SHA256: values.SHA256})
-	}
 	return out
 }
 
@@ -143,7 +131,8 @@ func (c *comparison) renders() []render {
 func unreadReasons(check *Check, renders ...render) {
 	for _, r := range renders {
 		if r.unread != "" {
-			check.notDone("%s", r.unread)
+			check.notDone("make every document of that render readable (render it with helm template, give a list the kind List, "+
+				"name each file *.yaml, *.yml or *.json and replace a symlink by the file), then run again", "%s", r.unread)
 		}
 	}
 }
@@ -151,7 +140,7 @@ func unreadReasons(check *Check, renders ...render) {
 // checks are the checks, in the order of the report. A further check is one
 // more function here: it reads the renders of the comparison and says in its
 // Check what it found and whether it could have found the break.
-var checks = []func(*comparison) (Check, error){fixedFields, apiVersions, definitions, kubeVersion, valuesSchema, droppedValues, application, images}
+var checks = []func(*comparison) (Check, error){fixedFields, apiVersions, definitions, application, images}
 
 // Compare runs every check over the renders of in. An error is ErrInput or an
 // error of the scan.
@@ -190,7 +179,7 @@ func Compare(in Input) (Result, error) {
 	report := Report{Schema: Schema, Target: in.To, Notes: []string{}, Inputs: c.inputs(), Declared: Declared{
 		To: kubernetes + "=" + in.To, ClusterMatchesOld: in.ClusterMatchesOld, RenderedFor: in.RenderedFor,
 		RendersIncludeCRDs: in.CRDsIncluded && !in.PlainFiles, Distribution: in.Distribution, PlainFiles: in.PlainFiles,
-		HelmValuesComplete: in.ValuesComplete, Components: declaredComponents(in),
+		Components: declaredComponents(in),
 	}}
 	if in.From != "" {
 		report.Declared.From = kubernetes + "=" + in.From
@@ -235,13 +224,9 @@ func (c *comparison) notChecked() []string {
 		"options in container arguments and in configuration files beyond the reviewed rules for " + strings.Join(scanrun.ReaderComponents(), ", "),
 		"options, their values, defaults and image start settings against a record of each program (not built yet)",
 		"the application version that comes with a chart (not built yet)",
+		"values you set that a new version no longer reads",
 		"fields that may not change and API versions of custom resources",
 		"images named anywhere but in a container of a built-in workload, or in a custom resource field called image",
-	}
-	if c.in.Charts == nil {
-		out = append(out, "values you set that a new version no longer reads, its values schema and the Kubernetes version it needs (not asked: no chart package was given)")
-	} else {
-		out = append(out, "that the two chart packages are the ones your renders were made from: that is your statement")
 	}
 	out = append(out, c.operatorImages()...)
 	out = append(out, c.environment()...)
