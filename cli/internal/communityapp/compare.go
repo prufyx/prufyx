@@ -197,7 +197,10 @@ func compareInputMessage(name string, err error, redact bool) string {
 		return message
 	}
 	cause := "it cannot be read"
+	var twice *intake.RepeatedKey
 	switch {
+	case errors.As(err, &twice):
+		cause = twice.What()
 	case errors.Is(err, intake.ErrLimit):
 		cause = oneRelease
 	case errors.Is(err, intake.ErrPermissions):
