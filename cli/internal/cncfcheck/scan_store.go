@@ -176,7 +176,14 @@ func (c *ScanCatalog) Projects() []string { return catalogProjects(c.b) }
 // Component returns the subject component of a catalog project. A community
 // project is named too: whether the knowledge holds data for it is known
 // only once the database is opened (ScanKnowledge.Component).
-func (c *ScanCatalog) Component(slug string) (string, bool) {
+func (c *ScanCatalog) Component(name string) (string, bool) {
+	slug, named := resolveName(name)
+	// A listed project is known only to knowledge that holds data for it; the
+	// compiled catalog alone does not name it, so a scan that reads a store
+	// answers for it as for an unknown project.
+	if !named || slug != name {
+		return "", false
+	}
 	if c.b.isCommunity(slug) {
 		return c.b.communityComponent(slug)
 	}

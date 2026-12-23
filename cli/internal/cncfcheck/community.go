@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"sort"
 
+	"github.com/prufyx/prufyx/cli/internal/communityidentity"
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/customresources"
 	"github.com/prufyx/prufyx/cli/internal/projectcheck"
@@ -47,9 +48,132 @@ const (
 	CatalogCommunity = "community"
 )
 
-// isCommunitySlug reports whether slug is a community project of the
-// reviewed table.
+// isCommunitySlug reports whether slug is a community project: of the
+// reviewed table or of the community identity list. It is the one decision
+// (customresources.IsCommunity) every caller of this package asks.
 func isCommunitySlug(slug string) bool { return customresources.IsCommunity(slug) }
+
+// Sources of identities a community identity must not collide with. The
+// sub-project overlay and the image table are not readable from this package
+// (the overlay is a repository file, the image table imports this package);
+// the identitysources package adds them.
+const (
+	SourceLandscape           = "CNCF landscape catalog"
+	SourceLandscapeComponents = "landscape extra components"
+	SourceTable               = "custom-resource table"
+	SourceRegistry            = "project registry"
+)
+
+type registryIdentity struct{ slug, component string }
+
+// registryIdentities lists the slug and component of every project of the
+// embedded project registry.
+func registryIdentities() ([]registryIdentity, error) {
+	slugs, err := projectcheck.Projects()
+	if err != nil {
+		return nil, ErrIntegrity
+	}
+	out := make([]registryIdentity, 0, len(slugs))
+	for _, slug := range slugs {
+		component, err := projectcheck.Component(slug)
+		if err != nil {
+			return nil, ErrIntegrity
+		}
+		out = append(out, registryIdentity{slug: slug, component: component})
+	}
+	return out, nil
+}
+
+// takenFrom is the set of slugs and components the landscape (with its extra
+// components), the custom-resource table and the project registry hold.
+func takenFrom(landscape []projectIdentity, table []customresources.Project, registry []registryIdentity) communityidentity.Taken {
+	taken := communityidentity.NewTaken()
+	for _, project := range landscape {
+		taken.AddSlug(SourceLandscape, project.Slug)
+		taken.AddComponent(SourceLandscape, subjectComponent(project.Slug, project.RepositoryURL))
+		for _, extra := range project.Components {
+			taken.AddComponent(SourceLandscapeComponents, extra)
+		}
+	}
+	for _, project := range table {
+		taken.AddSlug(SourceTable, project.Slug)
+		taken.AddComponent(SourceTable, project.Component)
+	}
+	for _, project := range registry {
+		taken.AddSlug(SourceRegistry, project.slug)
+		taken.AddComponent(SourceRegistry, project.component)
+	}
+	return taken
+}
+
+// CatalogTaken is the set of identities the embedded catalogue sources hold:
+// landscape with its extra components, custom-resource table and project
+// registry. The identitysources package completes it.
+func CatalogTaken() (communityidentity.Taken, error) {
+	b, err := load()
+	if err != nil {
+		return communityidentity.Taken{}, err
+	}
+	registry, err := registryIdentities()
+	if err != nil {
+		return communityidentity.Taken{}, err
+	}
+	return takenFrom(b.landscape.Projects, customresources.Projects(), registry), nil
+}
+
+// addListedIdentities adds the projects of the community identity list to the
+// community identities of a bundle. Any row whose slug or component another
+// source already holds refuses the whole bundle: the list is never the reason
+// a catalogue entry loses its name (a refresh drops the row, see
+// communityidentity.Drop). An empty list does nothing.
+func addListedIdentities(community map[string]projectIdentity, landscape []projectIdentity, table []customresources.Project) error {
+	listed := communityidentity.Active()
+	if listed.Len() == 0 {
+		return nil
+	}
+	registry, err := registryIdentities()
+	if err != nil {
+		return err
+	}
+	if len(listed.Clashes(takenFrom(landscape, table, registry))) > 0 {
+		return ErrIntegrity
+	}
+	for _, row := range listed.Identities() {
+		if _, held := community[row.Slug]; held || subjectComponent(row.Slug, row.Repository) != row.Component() {
+			return ErrIntegrity
+		}
+		community[row.Slug] = projectIdentity{Slug: row.Slug, Name: row.Display(), RepositoryURL: row.Repository}
+	}
+	return nil
+}
+
+// resolveName maps a project name a user typed to the project slug the
+// knowledge is keyed by. The owner/repository name of a listed project
+// resolves to its slug; the slug of a listed project is not a name and does
+// not resolve; any other name is its own slug.
+func resolveName(name string) (string, bool) {
+	if communityidentity.IsListed(name) {
+		return "", false
+	}
+	if slug, found := communityidentity.SlugOf(name); found {
+		return slug, true
+	}
+	return name, true
+}
+
+// IsCommunityInput reports whether a project name a user typed names a
+// community project: the slug of a community project of the reviewed table,
+// or the owner/repository name of a listed project. The slug of a listed
+// project is not a name.
+func IsCommunityInput(name string) bool {
+	if communityidentity.IsListed(name) {
+		return false
+	}
+	if _, found := communityidentity.SlugOf(name); found {
+		return true
+	}
+	return customresources.IsCommunity(name)
+}
 
 // communityIdentities derives the catalog identities of the community
 // projects of a reviewed table. It refuses a table whose community project
@@ -101,6 +225,11 @@ func (b bundle) isCommunity(slug string) bool {
 // project, or a community project the bundle holds data for. A community
 // project without data is refused exactly as an unknown project is.
 func (b bundle) hasCheckableProject(slug string) bool {
+	// A listed project has no rule a check route could run, and its slug is
+	// not an input name: it is refused exactly as an unknown project is.
+	if communityidentity.IsListed(slug) {
+		return false
+	}
 	return b.hasProject(slug) || (b.isCommunity(slug) && b.communityHasData(slug))
 }
 
@@ -222,7 +351,8 @@ func CommunityProjectHasData(slug string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return b.isCommunity(slug) && b.communityHasData(slug), nil
+	// The slug of a listed project is not an input name.
+	return b.isCommunity(slug) && !communityidentity.IsListed(slug) && b.communityHasData(slug), nil
 }
 
 // IsCommunityProject reports whether slug is a community project of the
