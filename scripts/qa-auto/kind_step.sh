@@ -5,6 +5,8 @@
 #
 #   kind_step.sh --step ID --out DIR [--steps FILE] [--kindval BIN]
 #   kind_step.sh --step ID --dry-run [--steps FILE]   (prints the plan; no cluster tool is needed or called)
+#   kind_step.sh --step ID --out DIR --observe        (kind_step_observe.py records what the cluster did, sample by
+#       sample, in observe.json; no kindval, a published answer may be missing, and the verdict is never agree)
 #
 # Needs python3, kind, kubectl, helm, docker, timeout and kindval (cli: go build ./internal/tools/kindval).
 # The hop itself is `kindval hop`: it pulls only a chart package whose sha256 the steps file names, seeds the sample
@@ -19,9 +21,9 @@ set -euo pipefail
 # nothing inherited may name a cluster or a container host
 unset KUBECONFIG KUBECONTEXT HELM_KUBECONTEXT HELM_KUBEAPISERVER HELM_KUBETOKEN DOCKER_HOST DOCKER_CONTEXT KIND_CLUSTER_NAME
 
-usage() { echo "usage: kind_step.sh --step ID (--out DIR | --dry-run) [--steps FILE] [--kindval BIN]" >&2; exit 2; }
+usage() { echo "usage: kind_step.sh --step ID (--out DIR [--observe] | --dry-run) [--steps FILE] [--kindval BIN]" >&2; exit 2; }
 here=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-step=""; out=""; steps="$here/kind_step.json"; kindval="kindval"; dry=0
+step=""; out=""; steps="$here/kind_step.json"; kindval="kindval"; dry=0; observe=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --step) [ $# -ge 2 ] || usage; step="$2"; shift 2 ;;
@@ -29,6 +31,7 @@ while [ $# -gt 0 ]; do
     --steps) [ $# -ge 2 ] || usage; steps="$2"; shift 2 ;;
     --kindval) [ $# -ge 2 ] || usage; kindval="$2"; shift 2 ;;
     --dry-run) dry=1; shift ;;
+    --observe) observe=1; shift ;;
     *) usage ;;
   esac
 done
@@ -53,10 +56,10 @@ stop() { final="could not run ($1)"; exit 3; }
 # plan_or_write MODE [DIR]: reads the step strictly. "plan" prints it; "write" refuses anything empty or unknown and
 # writes the claim, the cluster configuration and the facts of the run into DIR.
 plan_or_write() {
-  python3 -I - "$steps" "$step" "$arch" "$@" <<'PY'
+  python3 -I - "$steps" "$step" "$arch" "$observe" "$@" <<'PY'
 import json, re, sys
 
-steps_path, step_id, arch, mode = sys.argv[1:5]
+steps_path, step_id, arch, observe, mode = sys.argv[1:6]
 
 def die(msg):
     print(msg)
@@ -78,8 +81,15 @@ bad = []
 text = ["id", "project", "repo", "answer", "answerSource", "line", "release", "namespace"]
 keys = text + ["nodeImages", "timeoutSeconds", "values", "from", "to", "seed"]
 bad += ["missing field " + k for k in keys if k not in s]
-bad += ["unknown field " + k for k in sorted(s) if k not in keys]
-bad += ["empty field " + k for k in text if k in s and not (isinstance(s[k], str) and s[k])]
+bad += ["unknown field " + k for k in sorted(s) if k not in keys + ["nodeUnpack"]]
+# only an observation may lack a published answer
+optional = ["answer", "answerSource"] if observe == "1" else []
+bad += ["empty field " + k for k in text if k in s and not (isinstance(s[k], str) and (s[k] or k in optional))]
+unpack = s.get("nodeUnpack", [])
+if not (isinstance(unpack, list) and all(isinstance(p, str) and re.fullmatch(r"[a-z0-9][a-z0-9+.-]*", p) for p in unpack)):
+    bad.append("field nodeUnpack is not a list of package names")
+elif unpack and observe != "1" and mode != "plan":
+    bad.append("field nodeUnpack needs --observe")
 if s.get("id") and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", str(s["id"])):
     bad.append("field id is not a file name")
 if s.get("answer") and s["answer"] != "ready":
@@ -163,13 +173,15 @@ claim = {"id": s["id"], "kind": "addon-hop", "expect": "ready", "subject": {
     "project": s["project"], "repo": s["repo"], "component": "pkg:github/" + s["repo"][len("github.com/"):], "profile": "default",
     "from": hop_end("from"), "to": hop_end("to"), "release": s["release"], "namespace": s["namespace"], "values": s["values"],
     "timeoutSeconds": timeout, "seed": seed, "probes": probes}}
-out = sys.argv[5]
+out = sys.argv[6]
+with open(out + "/step.json", "w") as f:
+    json.dump(s, f)
 with open(out + "/extra.claims.json", "w") as f:
     json.dump({"schema": "prufyx.io/kind-val-claims/v4", "claims": [claim]}, f, indent=1)
 with open(out + "/cluster.yaml", "w") as f:
     f.write("kind: Cluster\napiVersion: kind.x-k8s.io/v1alpha4\nnodes:\n  - role: control-plane\n")
 with open(out + "/facts", "w") as f:
-    f.write("%s\n%s\n%s\n" % (s["line"], image, s["id"]))
+    f.write("%s\n%s\n%s\n%s\n" % (s["line"], image, s["id"], s["answer"]))
 PY
 }
 
@@ -193,8 +205,11 @@ fi
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/kind-upgrade.XXXXXXXXXX") || stop "no temporary directory"
 why=$(plan_or_write write "$tmp") || stop "${why:-the step cannot be read}"
-{ read -r line; read -r image; read -r claim; } < "$tmp/facts"
-for tool in kind kubectl helm docker timeout "$kindval"; do
+answer=""
+{ read -r line; read -r image; read -r claim; read -r answer || true; } < "$tmp/facts"
+tools=(kind kubectl helm docker timeout)
+[ "$observe" = 1 ] || tools+=("$kindval")
+for tool in "${tools[@]}"; do
   command -v "$tool" >/dev/null 2>&1 || stop "missing tool ${tool##*/}"
 done
 
@@ -204,7 +219,7 @@ out=$(CDPATH= cd -- "$out" && pwd -P)
 mkdir "$out/runs"
 log="$out/run.log"; : > "$log"
 suffix=$(printf '%s' "${tmp##*.}" | tr 'A-Z' 'a-z')
-name="kind-upgrade-$suffix"
+name="qa-kind-$suffix"
 kubeconfig=$(mktemp "$tmp/kubeconfig.XXXXXXXXXX")
 export KUBECONFIG="$kubeconfig"
 
@@ -233,10 +248,21 @@ cluster="$name" # set before the create: a half-made cluster is deleted too
 call 600 "cluster create failed" kind create cluster --name "$name" --image "$image" --config "$tmp/cluster.yaml" --kubeconfig "$kubeconfig" --wait 180s
 capture 60 "no current context" kubectl --kubeconfig "$kubeconfig" config current-context
 [ "$captured" = "kind-$name" ] || stop "the kubeconfig's context is not the cluster this run made"
+# other work on this machine goes first; a refusal here changes nothing but the priority
+docker update --cpu-shares 128 "$name-control-plane" >>"$log" 2>&1 || true
 capture 60 "node container not found" docker inspect --format '{{.Image}}' "$name-control-plane"
 capture 60 "node image digest not observed" docker image inspect --format '{{range .RepoDigests}}{{.}} {{end}}' "$captured"
 observed="$captured"
 [ -n "$observed" ] || stop "node image digest not observed"
+if [ "$observe" = 1 ]; then
+  rc=0
+  timeout -k 30 5400 python3 -I "$here/kind_step_observe.py" --kubeconfig "$kubeconfig" --step-json "$tmp/step.json" \
+    --out "$out" --work "$tmp" --node "$name-control-plane" >"$tmp/captured" 2>>"$log" || rc=$?
+  tee -a "$log" < "$tmp/captured"
+  check "$rc" "observation incomplete"
+  [ -z "$answer" ] || stop "observed only: --observe compares no answer"
+  stop "no published answer for this step; observed only"
+fi
 call 120 "kindval claims failed" "$kindval" claims --lines "$line" --crd "$tmp/extra.claims.json" --schema v4 --out "$out/claims.json"
 # every add-on hop claim runs, the hop controls among them: without them evaluate decides nothing
 call 5400 "kindval hop failed" "$kindval" hop --kubeconfig "$kubeconfig" --line "$line" --image "$image" --observed-digests "$observed" \

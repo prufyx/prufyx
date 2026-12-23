@@ -122,7 +122,7 @@ class Base(unittest.TestCase):
         self.assertTrue(create and delete, run.calls())
         kubeconfig, name = flag(create, "--kubeconfig"), flag(create, "--name")
         self.assertTrue(kubeconfig.startswith(str(run.dir / "tmp") + "/"), kubeconfig)
-        self.assertTrue(name.startswith("kind-upgrade-"), name)
+        self.assertTrue(name.startswith("qa-kind-"), name)
         self.assertEqual(flag(delete, "--name"), name)
         for call in run.calls():
             words = call.split()
@@ -233,6 +233,34 @@ class RefusedBeforeAnyCall(Base):
         for tool in CLUSTER_TOOLS:
             with self.subTest(tool):
                 self.check("missing tool " + tool, remove=tool)
+
+
+class Observe(Base):
+    """--observe records; whatever the cluster shows, it never says agree."""
+
+    def test_no_verdict_and_own_cluster(self):
+        # the fake helm fetches nothing: the observation stops, is written down and is incomplete
+        for answer in ("", "ready"):
+            with self.subTest(answer):
+                run = self.new_run()
+                one = step()
+                one["answer"], one["answerSource"] = answer, "test" if answer else ""
+                run.steps_file(one)
+                (run.bin / "kindval").unlink()
+                result = run.run(STEP, "--observe")
+                self.assert_verdict(result, 3, "could not run (observation incomplete")
+                self.assert_own_cluster(run)
+                record = json.loads((run.dir / "out" / "observe.json").read_text())
+                self.assertFalse(record["complete"])
+                self.assertTrue(record["stopped"])
+
+    def test_without_observe_a_missing_answer_runs_nothing(self):
+        run = self.new_run()
+        one = step()
+        one["answer"], one["answerSource"] = "", ""
+        run.steps_file(one)
+        self.assert_verdict(run.run(), 3, "could not run")
+        self.assertEqual(run.calls(), [])
 
 
 class DryRun(Base):
