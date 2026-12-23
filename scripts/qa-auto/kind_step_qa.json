@@ -1,0 +1,69 @@
+{
+  "schema": "prufyx.io/kind-step-steps/v1",
+  "steps": [
+    {
+      "id": "velero.1.16-to-1.17",
+      "project": "velero",
+      "repo": "github.com/velero-io/velero",
+      "answer": "ready",
+      "answerSource": "the step's decided answer: comes ready, no served custom-resource version removed",
+      "line": "1.33",
+      "release": "velero",
+      "namespace": "velero",
+      "timeoutSeconds": 600,
+      "values": {"backupsEnabled": false, "snapshotsEnabled": false},
+      "definitionsBy": "the chart's pre-upgrade hook job (upgradeCRDs, on by default)",
+      "from": {"chartRepository": "https://vmware-tanzu.github.io/helm-charts", "chartName": "velero", "chartVersion": "10.1.3", "chartSha256": "sha256:f647dc80d22b3334c9078b418beb3ff9b2369b265083a54f74869a00b081d157", "appVersion": "1.16.2"},
+      "to": {"chartRepository": "https://vmware-tanzu.github.io/helm-charts", "chartName": "velero", "chartVersion": "11.4.0", "chartSha256": "sha256:b15aca7e21bfc6bba68a37eb4026582d920c379ea1f376163c4319823cc3784a", "appVersion": "1.17.1"},
+      "seed": [
+        {"apiVersion": "velero.io/v1", "kind": "BackupStorageLocation", "metadata": {"name": "kind-step-bsl"}, "spec": {"provider": "aws", "objectStorage": {"bucket": "kind-step"}}},
+        {"apiVersion": "velero.io/v1", "kind": "VolumeSnapshotLocation", "metadata": {"name": "kind-step-vsl"}, "spec": {"provider": "aws"}},
+        {"apiVersion": "velero.io/v1", "kind": "Schedule", "metadata": {"name": "kind-step-schedule"}, "spec": {"schedule": "0 3 1 1 *", "template": {}}},
+        {"apiVersion": "velero.io/v1", "kind": "Backup", "metadata": {"name": "kind-step-backup"}, "spec": {"storageLocation": "kind-step-bsl"}},
+        {"apiVersion": "velero.io/v1", "kind": "BackupRepository", "metadata": {"name": "kind-step-repo"}, "spec": {"volumeNamespace": "default", "backupStorageLocation": "kind-step-bsl", "repositoryType": "kopia", "resticIdentifier": "", "maintenanceFrequency": "1h0m0s"}},
+        {"apiVersion": "velero.io/v1", "kind": "DeleteBackupRequest", "metadata": {"name": "kind-step-delete"}, "spec": {"backupName": "kind-step-absent"}},
+        {"apiVersion": "velero.io/v1", "kind": "PodVolumeBackup", "metadata": {"name": "kind-step-pvb"}, "spec": {"node": "kind-step-node", "pod": {}, "volume": "v", "backupStorageLocation": "kind-step-bsl", "repoIdentifier": "x"}},
+        {"apiVersion": "velero.io/v1", "kind": "PodVolumeRestore", "metadata": {"name": "kind-step-pvr"}, "spec": {"pod": {}, "volume": "v", "backupStorageLocation": "kind-step-bsl", "repoIdentifier": "x", "snapshotID": "x", "sourceNamespace": "default"}},
+        {"apiVersion": "velero.io/v2alpha1", "kind": "DataUpload", "metadata": {"name": "kind-step-upload"}, "spec": {"snapshotType": "CSI", "sourceNamespace": "default", "sourcePVC": "p", "backupStorageLocation": "kind-step-bsl", "operationTimeout": "10m"}},
+        {"apiVersion": "velero.io/v2alpha1", "kind": "DataDownload", "metadata": {"name": "kind-step-datadownload"}, "spec": {"snapshotID": "x", "sourceNamespace": "default", "targetVolume": {"namespace": "default", "pvc": "p", "pv": ""}, "backupStorageLocation": "kind-step-bsl", "operationTimeout": "10m"}}
+      ]
+    },
+    {
+      "id": "rook.1.16-to-1.17",
+      "project": "rook",
+      "repo": "github.com/rook/rook",
+      "answer": "ready",
+      "answerSource": "the step's decided answer: comes ready, no served custom-resource version removed",
+      "line": "1.32",
+      "release": "rook-ceph",
+      "namespace": "rook-ceph",
+      "timeoutSeconds": 900,
+      "values": {},
+      "from": {"chartRepository": "https://charts.rook.io/release", "chartName": "rook-ceph", "chartVersion": "v1.16.9", "chartSha256": "sha256:574c4fc7e74cac368bcd0549cd17fb8ce7c452c833e17c6a0ffeb54523cc5cc2", "appVersion": "v1.16.9"},
+      "to": {"chartRepository": "https://charts.rook.io/release", "chartName": "rook-ceph", "chartVersion": "v1.17.9", "chartSha256": "sha256:f1677e4f5d67f7db2732377c28572c024d3146863eb39618f0cb4ce8e5400242", "appVersion": "v1.17.9"},
+      "seed": [
+        {"apiVersion": "ceph.rook.io/v1", "kind": "CephRBDMirror", "metadata": {"name": "kind-step-rbd-mirror"}, "spec": {"count": 1}},
+        {"apiVersion": "ceph.rook.io/v1", "kind": "CephFilesystemMirror", "metadata": {"name": "kind-step-fs-mirror"}, "spec": {}}
+      ]
+    },
+    {
+      "id": "longhorn.1.11-to-1.12",
+      "project": "longhorn",
+      "repo": "github.com/longhorn/longhorn",
+      "answer": "ready",
+      "answerSource": "the step's decided answer: comes ready, no served custom-resource version removed",
+      "line": "1.34",
+      "release": "longhorn",
+      "namespace": "longhorn-system",
+      "timeoutSeconds": 900,
+      "nodePackages": ["open-iscsi"],
+      "values": {"defaultSettings": {"deletingConfirmationFlag": true}, "persistence": {"defaultClass": false, "defaultClassReplicaCount": 1}, "csi": {"attacherReplicaCount": 1, "provisionerReplicaCount": 1, "resizerReplicaCount": 1, "snapshotterReplicaCount": 1}, "longhornUI": {"replicas": 1}},
+      "from": {"chartRepository": "https://charts.longhorn.io", "chartName": "longhorn", "chartVersion": "1.11.0", "chartSha256": "sha256:7e905a8b0dc32742914350a8e406234ff5ae651d4b8c3f99aba84a83608a1bf6", "appVersion": "v1.11.0"},
+      "to": {"chartRepository": "https://charts.longhorn.io", "chartName": "longhorn", "chartVersion": "1.12.0", "chartSha256": "sha256:869bb20701b154473606f1e8967b27f34f2448a2dfe6eb8970f1cae6957384f5", "appVersion": "v1.12.0"},
+      "seed": [
+        {"apiVersion": "longhorn.io/v1beta2", "kind": "RecurringJob", "metadata": {"name": "kind-step-job"}, "spec": {"name": "kind-step-job", "task": "snapshot", "cron": "0 0 1 1 *", "retain": 1, "concurrency": 1}},
+        {"apiVersion": "longhorn.io/v1beta2", "kind": "BackupTarget", "metadata": {"name": "kind-step-target"}, "spec": {"backupTargetURL": ""}}
+      ]
+    }
+  ]
+}
