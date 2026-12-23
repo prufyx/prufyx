@@ -543,6 +543,9 @@ func Run(request Request, options Options) (Result, error) {
 			continue
 		}
 		if slug != kubernetesSlug {
+			if err := promConfigScan(knowledge, now, &report, manifests, slug, component.Component, component.Current, component.Target, request.TrustPolicy); err != nil {
+				return Result{}, err
+			}
 			changeListPath, changeListed := changeListJump(knowledge, now, &report, slug, component.Component, component.Current, component.Target, request.TrustPolicy)
 			// A project with no custom-resource table (etcd, Harbor) still
 			// has its upgrade order limit named.
