@@ -21,7 +21,8 @@ The same holds for two more kinds of object, each named as `not covered`:
 - everything rendered by a template file from which a `lookup` can be reached (in the file, in a helper at any depth,
   in an included file, through a name built at run time or an evaluated string). The check stays `not-done` when the
   text cannot be followed, when shared values are changed near the looked up value, or when a render does not say
-  which template wrote an object. A template that builds the words `lookup` or `include` from pieces is not traced.
+  which template wrote an object. Two things are not traced: a template that builds the words `lookup` or `include`
+  from pieces, and a merge that changes a map shared below the top of a new `dict`.
 - a rendered document that the manifest reader left out for template syntax in a string, when it names its kind and
   name and differs between the renders. Written the same three times, it is not mentioned: nothing is updated.
   Any other unread document keeps the check `not-done`.

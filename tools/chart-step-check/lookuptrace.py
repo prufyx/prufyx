@@ -23,7 +23,15 @@ LOOKUP = re.compile(WORD % "lookup")
 TPL = re.compile(WORD % "tpl")
 MUTATOR = re.compile(r"(?<![.\w$])(set|unset|merge|mergeOverwrite|mustMerge|mustMergeOverwrite)(?![\w])\s*")
 FRESH = r"\(?\s*(?:dict|deepCopy)(?![\w])"
-ASSIGN = re.compile(r"(\$\w+)\s*:?=(?!=)\s*(%s)?" % FRESH)
+ASSIGN = re.compile(r"(\$\w+)\s*:?=(?!=)\s*(.*)", re.S)
+# A value that shares nothing with what it was made from; `dict` is new only at its top.
+DEEP = re.compile(r"\(?\s*(?:deepCopy|fromYaml|fromJson|mustFromJson)(?![\w])|"
+                  r".*\|\s*(?:fromYaml|fromJson|mustFromJson)\s*$", re.S)
+SHALLOW = re.compile(r"\(?\s*dict(?![\w])")
+# A part of a new value: pick and omit of one are new too.
+PART_OF_DEEP = re.compile(r"\(\s*(?:pick|omit)\s*\([^()]*(?:\([^()]*\)[^()]*)*"
+                          r"(?<![.\w$])(?:deepCopy|fromYaml|fromJson|mustFromJson)(?![\w])")
+DEEP_LEVEL, SHALLOW_LEVEL, SHARED_LEVEL = 2, 1, 0
 FIELD = re.compile(r"\.(\w+)")
 ALL_VALUES = re.compile(r"\.Values(?![.\w])")
 BUILDER = re.compile(WORD % "printf|print|cat|replace|b64dec|join|nospace|repeat|substr")
@@ -43,14 +51,15 @@ class Unit:
         self.lookup = self.dynamic = self.tpl = self.built = self.all_values = False
         self.defines, self.paths = set(), set()
         self.words = set()  # field names and strings this unit may read by name
-        self.fresh = {}  # variable: every value it was given is a new map
+        self.fresh = {}  # variable: how new the least new value it was given is
         self.writes = []  # (target, keys of a shared change or None when not known)
 
     def changes(self):
         """(keys of shared maps this unit writes, whether one is not known)."""
         keys, unknown = set(), ""
         for target, names in self.writes:
-            if self.fresh.get(target):
+            name, dot, _ = target.partition(".")
+            if name.startswith("$") and self.fresh.get(name, SHARED_LEVEL) >= (DEEP_LEVEL if dot else SHALLOW_LEVEL):
                 continue
             if names is None:
                 unknown = target or "(an expression)"
@@ -62,6 +71,7 @@ class Unit:
 class Trace:
     def __init__(self):
         self.files, self.defines, self.strings = {}, {}, []
+        self.other = []  # files that are no templates; a template can only read them through .Files
         self.problems = set()
         self.queue = []
 
@@ -118,11 +128,12 @@ class Trace:
         unit.lookup |= bool(LOOKUP.search(code))
         unit.all_values |= bool(ALL_VALUES.search(code))
         unit.words.update(FIELD.findall(code), literals)
-        for name, fresh in ASSIGN.findall(code):
-            unit.fresh[name] = unit.fresh.get(name, True) and bool(fresh)
+        for name, value in ASSIGN.findall(code):
+            level = DEEP_LEVEL if DEEP.match(value) else SHALLOW_LEVEL if SHALLOW.match(value) else SHARED_LEVEL
+            unit.fresh[name] = min(unit.fresh.get(name, DEEP_LEVEL), level)
         for change in MUTATOR.finditer(code):
             rest = code[change.end():]
-            if re.match(FRESH, rest) or re.match(r"\(\s*set(?![\w])", rest):
+            if re.match(FRESH, rest) or PART_OF_DEEP.match(rest) or re.match(r"\(\s*set(?![\w])", rest):
                 continue  # a new map; for a chain of sets the inner one names the target
             target = re.match(r"[^\s()]*", rest).group(0)
             # Only a one key write to a named place says what else may see it.
@@ -189,8 +200,8 @@ class Trace:
                     unit = self.files[label] = Unit()
                     unit.rendered = not library and not name.startswith("_") and name != "NOTES.txt"
                     self.read(self.text_of(path), unit)
-                elif name not in ("README.md", "Chart.yaml", "values.yaml", "values.schema.json"):
-                    self.string(self.text_of(path))
+                elif name not in ("Chart.yaml", "values.yaml", "values.schema.json"):
+                    self.other.append(path)
 
     # ---- following -------------------------------------------------------
 
@@ -204,8 +215,14 @@ class Trace:
 
     def affected(self):
         """(labels of rendered files a lookup can reach, why they cannot be named or "")."""
+        code = list(self.files.values()) + list(self.defines.values())
+        if any("Files" in u.words for u in code):
+            for path in self.other:
+                self.string(self.text_of(path))
         while self.queue:
             self.string(self.queue.pop())
+        if not any(u.tpl for u in list(self.files.values()) + list(self.defines.values())):
+            self.strings = []  # a string is run only when a template evaluates it
         units = list(self.files.values()) + list(self.defines.values()) + self.strings
         if not any(u.lookup for u in units):
             # Nothing to follow; an unread part may still hide one.

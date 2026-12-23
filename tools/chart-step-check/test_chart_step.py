@@ -496,6 +496,19 @@ class Lookup(unittest.TestCase):
         files = self.files(a="x: %s%s\n" % (LOOK, code), b="y: {{ .Values.key }}\n")
         self.assertEqual(self.named_in(files), LOOKED + "templates/a.yaml (Deployment.apps a)")
 
+    def test_a_change_of_a_parsed_copy_is_not_shared(self):
+        code = ('{{ $m := include "x" . | fromYaml }}{{ $_ := set $m.a .Values.key 1 }}'
+                '{{ merge (pick (.Values.m | toYaml | fromYaml) "a") (dict "b" 1) }}')
+        self.named_in(self.files(a="x: %s%s\n" % (LOOK, code)))
+        for code in ('{{ $m := dict "v" .Values.m }}{{ $_ := set $m.v .Values.key 1 }}',
+                     '{{ $m := deepCopy .Values }}{{ $m = .Values.m }}{{ $_ := set $m .Values.key 1 }}'):
+            self.assertEqual(self.looked(self.files(a="x: %s%s\n" % (LOOK, code)), self.TWO)[1][0], "not-done", code)
+
+    def test_text_no_template_evaluates_is_not_followed(self):
+        helpers = '{{ define "deep" }}%s{{ end }}\n' % LOOK
+        files = dict(self.files(helpers=helpers), **{"CHANGES.md": '{{ set .Values .x 1 }}{{ include "deep" . }}\n'})
+        self.assertEqual(self.looked(files, self.TWO)[1], ("done-nothing", ""))
+
     def test_a_block_word_glued_to_a_bracket(self):
         files = self.files(a="{{ if(%s) }}\nx: 1\n{{ end }}\n" % LOOK.strip("{} "))
         self.assertIn("templates/a.yaml", self.named_in(files))
