@@ -368,10 +368,24 @@ marker = env["FAKE_DIR"] + "/upgraded"
 upgraded = os.path.exists(marker)
 broken = env.get("FAKE_BROKEN", "")
 down = broken == ("to" if upgraded else "from")
+kind = env.get("FAKE_KIND", "Deployment")
+renamed = env.get("FAKE_RENAMED")  # Y's workload is demo2; X's demo is left over, and fails
+named = "demo2" if renamed else env.get("FAKE_Y_NAME", "demo")
+# the how-many-th look at the workloads of the new release this is
+looks = env["FAKE_DIR"] + "/looks"
+look = int(open(looks).read()) if os.path.exists(looks) else 0
+if "deployments,statefulsets,daemonsets" in a and upgraded:
+    look += 1
+    open(looks, "w").write(str(look))
+late = env.get("FAKE_LATE", "") if look > 8 else ""
 
-def pod(name, uid, image, ready, restarts, state, code=2):
+def pod(name, uid, image, ready, restarts, state, code=2, owner="demo"):
     last = {"terminated": {"exitCode": code}} if restarts else {}
-    return {"metadata": {"name": name, "namespace": "demo", "uid": uid},
+    ref = {"kind": kind, "name": owner, "controller": True}
+    if kind == "Deployment":
+        ref = {"kind": "ReplicaSet", "name": owner + "-" + uid, "controller": True}
+    return {"metadata": {"name": name, "namespace": "demo", "uid": uid, "labels": {"pod-template-hash": uid},
+                         "ownerReferences": [ref]},
             "spec": {"initContainers": [{"name": "setup", "image": "init:1"}],
                      "containers": [{"name": "app", "image": image}]},
             "status": {"initContainerStatuses": [{"name": "setup", "ready": True, "restartCount": 0,
@@ -387,17 +401,23 @@ elif "apply" in a and a[-1].endswith("to.yaml"):
         sys.exit(1)
     open(marker, "w").close()
 elif "--dry-run=client" in a:
-    print(json.dumps({"kind": "Deployment", "metadata": {"name": "demo"}}))
+    workload = {"apiVersion": "apps/v1", "kind": kind, "metadata": {"name": named}}
+    print(json.dumps({"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "c"}}
+                     if env.get("FAKE_NO_WORKLOAD") else workload))
 elif "logs" in a:
     name = a[a.index("logs") + 1]
     if a[a.index("-c") + 1] == "setup":
         print("setup done")
+    elif name == "demo-new" and env.get("FAKE_LONG"):
+        print("starting\\n" + ("y" * 99 + "\\n") * 4000 + "fatal: the last line")
     elif name == "demo-new" and broken == "to":
         print("\\nError: unknown flag --old-option" if "--previous" in a else "second start")
         print("more about it")
     else:
         print("%s serving %s" % (name, "x" * int(env.get("FAKE_BIG", "0"))))
 elif "pods" in a:
+    if env.get("FAKE_NO_PODS") and upgraded:
+        sys.exit(1)
     up = {"running": {}}
     old = pod("demo-old", "u1", "demo:1", not down or upgraded, int(env.get("FAKE_RESTARTS", "0")), up)
     items = [old]
@@ -408,8 +428,27 @@ elif "pods" in a:
             items = [old, pod("demo-new", "u2", "demo:2", False, 3, crash)]
         elif broken == "pull":
             items = [old, pod("demo-new", "u2", "demo:2", False, 0, pull)]
+        elif broken == "config":
+            no_config = {"waiting": {"reason": "CreateContainerConfigError", "message": 'configmap "c" not found'}}
+            items = [old, pod("demo-new", "u2", "demo:2", False, 0, no_config)]
+        elif broken == "probe":
+            items = [old, pod("demo-new", "u2", "demo:2", False, 0, up)]
+        elif broken == "pending":
+            new = pod("demo-new", "u2", "demo:2", False, 0, {})
+            new["status"] = {"conditions": [{"type": "PodScheduled", "status": "False", "reason": "Unschedulable",
+                                             "message": "0/1 nodes are available: Insufficient cpu."}]}
+            items = [old, new]
+        elif broken == "kept":  # OnDelete or a partition: the old pod is not replaced
+            items = [old]
         else:
-            items = [pod("demo-new", "u2", "demo:2", True, int(env.get("FAKE_NEW_RESTARTS", "0")), up)]
+            restarts = int(env.get("FAKE_NEW_RESTARTS", "0")) + (1 if late in ("crash", "restart") else 0)
+            items = [pod("demo-new", "u2", "demo:2", late not in ("crash", "unready"), restarts, up)]
+        if renamed:  # the left-over restarts and stays unready; Y's own pod is what the cases above made of "demo-new"
+            for item in items:
+                if item["metadata"]["name"] == "demo-new":
+                    item["metadata"]["ownerReferences"][0]["name"] = "demo2-u2"
+            items = [p for p in items if p["metadata"]["name"] == "demo-new"]
+            items.append(pod("demo-old", "u1", "demo:1", False, 9, up))
     elif down:
         items = [pod("demo-old", "u1", "demo:1", False, 2, up, 7)]
     items.append({"metadata": {"name": "dns", "namespace": "kube-system", "uid": "k"},
@@ -421,11 +460,20 @@ elif "crd" in a and "get" in a:
 elif "deployments,statefulsets,daemonsets" in a:
     if env.get("FAKE_UNLISTED") and upgraded:
         sys.exit(1)
-    ready = 0 if down or (upgraded and broken == "pull") else 1
-    items = [] if env.get("FAKE_EMPTY") else [{"kind": "Deployment", "metadata": {"namespace": "demo", "generation": 1},
-        "spec": {"replicas": 1}, "status": {"observedGeneration": 1, "updatedReplicas": 1, "replicas": 1,
-                                            "readyReplicas": ready}}]
-    print(json.dumps({"items": items}))
+    def workload(name, ready, updated=1, want=1):
+        status = {"observedGeneration": 1, "updatedReplicas": updated, "replicas": want, "readyReplicas": ready}
+        if kind == "DaemonSet":
+            status = {"observedGeneration": 1, "desiredNumberScheduled": want, "updatedNumberScheduled": updated,
+                      "numberAvailable": ready}
+        return {"kind": kind, "metadata": {"namespace": "demo", "name": name, "generation": 1},
+                "spec": {"replicas": want}, "status": status}
+    failing = down or upgraded and (broken in ("pull", "config", "probe", "pending", "kept")
+                                    or late in ("crash", "unready"))
+    want = int(env.get("FAKE_WANT", "1")) if upgraded else 1
+    items = [workload("demo", 0 if failing or not want else 1, 0 if upgraded and broken == "kept" else want, want)]
+    if renamed and upgraded:
+        items = [workload("demo", 0), workload("demo2", 0 if failing else 1)]
+    print(json.dumps({"items": [] if env.get("FAKE_EMPTY") else items}))
 elif "get" in a:
     print(json.dumps({"items": []}))
 """
@@ -448,9 +496,12 @@ def own_step(answer="observe"):
 
 
 class OwnBase(Base):
-    def go(self, answer="observe", **env):
+    def go(self, answer="observe", settle=None, **env):
         run = self.new_run()
-        run.steps_file(own_step(answer))
+        one = own_step(answer)
+        if settle is not None:
+            one["settleSeconds"] = settle
+        run.steps_file(one)
         run.executable("kubectl", KUBECTL_OWN)
         (run.dir / "clock.py").write_text(CLOCK)
         (run.bin / "python3").unlink()
@@ -511,7 +562,17 @@ class PodLogs(OwnBase):
         text = self.kept(run, "to")["demo_demo-new_app.log"]
         self.assertLess(len(text), 270 * 1024)
         self.assertIn("cut here", text)
-        self.assertTrue(all("--limit-bytes=262144" in c for c in run.calls() if " logs " in c), run.calls())
+
+    def test_the_end_of_a_long_log_is_what_is_kept(self):
+        run, code, out = self.go(FAKE_BROKEN="to", FAKE_LONG="1")
+        text = self.kept(run, "to")["demo_demo-new_app.previous.log"]
+        self.assertTrue(text.endswith("fatal: the last line\n"), text[-200:])
+        self.assertNotIn("starting", text)
+        self.assertLess(len(text), 270 * 1024)
+        # a cut log has lost its first lines, so the refusal quotes its last one
+        self.assertIn("demo-new/app: exit 2: fatal: the last line)", self.last(out))
+        # asking the server for a byte limit would keep the start instead
+        self.assertFalse([c for c in run.calls() if "--limit-bytes" in c])
 
     def test_x_that_never_comes_up_keeps_its_logs(self):
         run, code, out = self.go(FAKE_BROKEN="from")
@@ -536,10 +597,66 @@ class Own(OwnBase):
                          "demo-new/app: exit 2: Error: unknown flag --old-option)", out)
         self.assert_own_cluster(run)
 
-    def test_a_program_that_never_ran(self):
-        _, code, out = self.go(FAKE_BROKEN="pull")
-        self.assertEqual(code, 5, out)
-        self.assertIn("demo-new/app: ImagePullBackOff: Back-off pulling image demo:2)", self.last(out))
+    def check(self, code, want, **env):
+        run, got, out = self.go(**env)
+        self.assertEqual(got, code, out)
+        self.assertTrue(self.last(out).startswith("verdict: " + want), out)
+        return run, self.last(out)
+
+    def test_only_ys_workloads_are_judged(self):
+        # apply removes nothing: X's healthy pods say nothing about Y
+        _, last = self.check(3, "could not run", FAKE_NO_WORKLOAD="1")
+        self.assertIn("name no deployment, stateful set or daemon set", last)
+        _, last = self.check(3, "could not run", FAKE_Y_NAME="elsewhere")
+        self.assertIn("Deployment demo/elsewhere is not there", last)
+        # and X's failing left-over says nothing against Y
+        _, last = self.check(0, "starts", FAKE_RENAMED="1")
+        self.assertEqual(last, "verdict: starts")
+        _, last = self.check(5, "does not start", FAKE_RENAMED="1", FAKE_BROKEN="to")
+        self.assertIn("demo-new/app", last)
+        self.check(3, "could not run", FAKE_RENAMED="1", FAKE_BROKEN="pull")
+
+    def test_a_workload_of_y_has_to_want_a_pod(self):
+        for kind in ("Deployment", "StatefulSet", "DaemonSet"):
+            with self.subTest(kind):
+                _, last = self.check(3, "could not run", FAKE_WANT="0", FAKE_KIND=kind)
+                self.assertIn("none of Y's workloads wants a running pod", last)
+                self.check(0, "starts", FAKE_KIND=kind)
+
+    def test_the_release_is_watched_before_it_starts(self):
+        for late, code, want in (("crash", 5, "does not start (not ready while watched: demo-new/app: exit 2"),
+                                 ("restart", 5, "does not start (restarted while watched: demo-new/app: exit 2"),
+                                 ("unready", 3, "could not run (not ready while watched: demo-new/app: running")):
+            with self.subTest(late):
+                self.check(code, want, FAKE_LATE=late)
+        # the window is the step's to set: a short one ends before the ninth look
+        self.check(0, "starts", FAKE_LATE="crash", settle=10)
+
+    def test_the_window_is_only_for_an_own_step_and_in_bounds(self):
+        for answer, value in (("observe", 0), ("observe", 601), ("observe", "60"), ("ready", 60)):
+            with self.subTest(value=value, answer=answer):
+                run, code, out = self.go(answer=answer, settle=value)
+                self.assertEqual(code, 3, out)
+                self.assertIn("field settleSeconds", out)
+                self.assertEqual(run.calls(), [])
+
+    def test_does_not_start_needs_a_program_that_failed(self):
+        _, last = self.check(5, "does not start", FAKE_BROKEN="config")
+        self.assertIn('demo-new/app: CreateContainerConfigError: configmap "c" not found', last)
+        for name, env, why in (
+            ("image not pulled", {"FAKE_BROKEN": "pull"},
+             "demo-new/app: ImagePullBackOff: Back-off pulling image demo:2"),
+            ("not scheduled", {"FAKE_BROKEN": "pending"}, "Unschedulable: 0/1 nodes are available"),
+            ("running, never ready", {"FAKE_BROKEN": "probe"}, "demo-new/app: running, not ready"),
+            ("old pods kept", {"FAKE_BROKEN": "kept", "FAKE_KIND": "StatefulSet"}, "no new pod of Y's workloads"),
+            ("daemon pods kept", {"FAKE_BROKEN": "kept", "FAKE_KIND": "DaemonSet"}, "no new pod of Y's workloads"),
+            ("pods not listed", {"FAKE_BROKEN": "pull", "FAKE_NO_PODS": "1"}, "the pods cannot be listed"),
+        ):
+            with self.subTest(name):
+                _, last = self.check(3, "could not run", **env)
+                self.assertIn(why, last)
+        _, last = self.check(3, "could not run", FAKE_NO_PODS="1")
+        self.assertIn("the pods cannot be listed", last)
 
     def test_never_agree_or_disagree(self):
         # the definition seen at X is gone at Y: a published-answer step would call that a disagreement
