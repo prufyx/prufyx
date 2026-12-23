@@ -20,17 +20,17 @@ status, the strongest that applies:
 | S (spot) | Only a rule for an exact pair of versions, with `from` in `L(i)` and `to` in `L(i+1)`. It decides those versions only. |
 | G (gap) | None of the above. |
 
-A pair counts only when `scan` or `check` answers it with what a user has:
-manifests, the release's published install file and the ordinary declarations.
 A line attestation with install profiles answers only when the input holds the
-exact upstream CRD source files of one profile, byte for byte; the published
-install file does not match them. Such an attestation decides no pair here, in
-the pair statuses or in the complete predicate, until the program answers from
-the published install file. It stays in the pack and the program's answers do
-not change. A test asks the program about every A and B pair and fails when one
-gets no PASS or BLOCKED from manifests and the `scan` declarations. Some pairs
-are answered only by `check cncf` with a fact the caller declares by hand; the
-test names each of them.
+CRD files of one profile with exactly the file digests of the upstream source
+files. That is not what a user normally has, so such an attestation decides no
+pair here, in the pair statuses or in the complete predicate. It stays in the
+pack and the program's answers do not change.
+
+A test asks the program about every A and B pair, with small manifests and the
+`scan` declarations, and fails when one gets no PASS or BLOCKED. It supplies no
+release's published install file. Some pairs are answered only by
+`check cncf` with a fact the caller declares by hand; the test names each of
+them.
 
 A rule or attestation is valid when its state is active and the evaluation time
 lies in `[reviewedAt, validUntil)`. Verdict-neutral rules (notices and leads)
