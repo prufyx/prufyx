@@ -46,7 +46,10 @@ func fixture(t *testing.T) Options {
 		Root: filepath.Join(keys, "root.json"), RootDigest: init.RootDigest,
 		TargetsKey: filepath.Join(keys, "targets.key.pem"), SnapshotKey: filepath.Join(keys, "snapshot.key.pem"), TimestampKey: filepath.Join(keys, "timestamp.key.pem"),
 		PassphraseFile: pass, FirstRelease: true,
-		OutputDir: filepath.Join(parent, "out"), Now: pinnedNow,
+		// A release below the community floor with a reviewed list of the
+		// community projects it knows; the empty value would be refused.
+		OldestClient: "v0.1.0-beta.1",
+		OutputDir:    filepath.Join(parent, "out"), Now: pinnedNow,
 	}
 }
 
