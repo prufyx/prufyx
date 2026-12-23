@@ -111,7 +111,7 @@ func promSuspects(document intake.Document, contents promContents, ties ProjectI
 	for _, container := range contents.containers {
 		image, _ := container.value["image"].(string)
 		upstream, named := promImage(ties, image)
-		init :=strings.HasSuffix(container.at, "initContainers")
+		init := strings.HasSuffix(container.at, "initContainers")
 		switch {
 		case promFollowed(container.at) && (upstream || named):
 			// A candidate already, or an init container that ran to completion.
