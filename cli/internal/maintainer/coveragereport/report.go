@@ -14,6 +14,7 @@ import (
 
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/lineattest"
+	"github.com/prufyx/prufyx/cli/internal/relnotes"
 )
 
 // CatalogCommunity marks the row of a project of the community catalog: a
@@ -223,6 +224,12 @@ type Report struct {
 	// counts. Emitted only when it is non-zero, so a report without extras
 	// is byte-identical.
 	ExtraComponents int `json:"extraComponents,omitempty"`
+	// NotesOnly counts the components of the pack's release notes section
+	// that no rule, attestation or line of the report names: projects Prufyx
+	// only points to the upstream release pages of. It is its own figure:
+	// no project row, no pair and no other count includes it. Emitted only
+	// when non-zero, so a pack without the section is byte-identical.
+	NotesOnly int `json:"notesOnly,omitempty"`
 	// CRDPublishedProjects is the number of those target projects that
 	// also have a valid rule or a current line attestation of the
 	// crd.custom_resource_versions family in the pack. A target alone
@@ -634,6 +641,11 @@ func Compute(in Input) (Report, error) {
 			report.ExtraComponents++
 		}
 	}
+	notesOnly, err := countNotesOnly(in.Pack, componentProject, atts)
+	if err != nil {
+		return Report{}, err
+	}
+	report.NotesOnly = notesOnly
 	report.Schema = Schema
 	report.Now = now.Format(time.RFC3339)
 	report.Window = window
@@ -1127,4 +1139,32 @@ type AdditionsInfo struct {
 	// ClockOn is the evaluation date: the later of the pinned snapshot's
 	// evaluation date and the capture date of every addition.
 	ClockOn string `json:"clockOn"`
+}
+
+// countNotesOnly counts the components of the release notes section that no
+// rule, attestation or line of the report owns. A pack without the section
+// counts none; a section that does not parse is an error.
+func countNotesOnly(pack []byte, owned map[string]string, atts []lineattest.LineAttestation) (int, error) {
+	section, present, err := lineattest.PackMemberSection(pack, relnotes.PackMember)
+	if err != nil {
+		return 0, fmt.Errorf("%w: pack: %v", ErrInvalid, err)
+	}
+	if !present {
+		return 0, nil
+	}
+	records, err := relnotes.Parse(section)
+	if err != nil {
+		return 0, fmt.Errorf("%w: pack release notes: %v", ErrInvalid, err)
+	}
+	named := map[string]bool{}
+	for _, a := range atts {
+		named[a.Component] = true
+	}
+	count := 0
+	for _, record := range records {
+		if _, ok := owned[record.Component]; !ok && !named[record.Component] {
+			count++
+		}
+	}
+	return count, nil
 }
