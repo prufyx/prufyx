@@ -29,6 +29,11 @@ const compareUsage = "Usage: prufyx " + compareCommand + " --old FILE|DIR --new 
 	"                   [--from COMPONENT=X.Y.Z] [--to COMPONENT=X.Y.Z] (" + compareComponents + ")\n" +
 	"  report:          [--format human|json|markdown] [--redact] [--fail-on blocked|unknown|none]"
 
+const compareHelp = compareUsage + "\n\n" +
+	"The answer is BLOCKED or UNKNOWN. A finding covers only what its check read.\n" +
+	"Exit status: 10 BLOCKED, 11 otherwise, 2 input not accepted, 3 knowledge integrity failure.\n" +
+	"Guide: " + docsURL + "/render-compare.md"
+
 // compareComponents are the names --from and --to take besides kubernetes.
 const compareComponents = "cortex, prometheus, thanos"
 
