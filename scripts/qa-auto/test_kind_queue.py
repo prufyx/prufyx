@@ -51,6 +51,7 @@ print('sha256:node' if A[0] == 'inspect' else 'kindest/node@""" + DIGEST + """')
 STEP_SCRIPT = """#!/usr/bin/env bash
 while [ $# -gt 0 ]; do case "$1" in --step) step="$2";; --out) out="$2";; --steps) steps="$2";; esac; shift; done
 mkdir -p "$out"; cp "$steps" "$FAKE_DIR/seen-$step.json"
+[ ! -e "$FAKE_DIR/render-$step" ] || cp "$FAKE_DIR/render-$step" "$out/render.json"
 behave=agree; [ ! -e "$FAKE_DIR/behave/$step" ] || behave=$(cat "$FAKE_DIR/behave/$step")
 name="kind-upgrade-${step//[^a-z0-9]/-}"
 [ "$behave" = stubborn ] && trap '' TERM
@@ -465,6 +466,22 @@ class Comparison(Base):
         self.assertIn("project | from | to | result | compared with", out)
         self.assertIn("demo | 1.0.0 | 1.1.0 | agree | " + got["demo.0"], out)
         self.assertEqual(len([x for x in out.splitlines() if x.startswith("demo | ")]), 5, out)
+
+    def test_each_line_and_row_carry_the_render_facts(self):
+        self.steps(3)
+        render = {"schema": "prufyx.io/kind-step-render/v1", "equal": False, "onlyInRender": ["a v1"],
+                  "onlyInServer": None}
+        (self.dir / "render-demo.0").write_text(json.dumps(render))
+        (self.dir / "render-demo.2").write_text(json.dumps(dict(render, schema="other")))
+        code, out = self.run_queue()
+        self.assertEqual(code, 0, out)
+        keys = ("rendersEqual", "definitionsOnlyInRender", "definitionsOnlyInServer")
+        got = {k: tuple(r[x] for x in keys) for k, r in self.records().items()}
+        self.assertEqual(got, {"demo.0": (False, 1, None), "demo.1": (None, None, None), "demo.2": (None, None, None)})
+        code, out = self.run_queue("--table")
+        self.assertIn("| renders equal | definitions differing (render only / server only)", out)
+        self.assertIn("| no | 1 / null", out)
+        self.assertIn("| not observed | null / null", out)
 
     def test_releases_the_review_does_not_name_have_no_published_answer(self):
         self.rules(lines=[{"component": "pkg:github/demo/demo", "line": "1.1",
