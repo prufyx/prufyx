@@ -38,6 +38,9 @@ func (r compareSteps) actions(id string) string {
 var (
 	deleteCommand  = regexp.MustCompile(`kubectl delete [a-z]+`)
 	applyCommandRE = regexp.MustCompile(`kubectl apply[^;|)]*-f NEWFILE`)
+	// claimsSafety matches the word; "safety" in a rule's own limit does not
+	// claim it.
+	claimsSafety = regexp.MustCompile(`(?i)\bsafe\b`)
 )
 
 // steps runs compare and holds the answer to the rules of every next step.
@@ -70,11 +73,8 @@ func steps(t *testing.T, args ...string) (compareSteps, string) {
 			t.Errorf("an apply command: %s", command)
 		}
 	}
-	lower := strings.ToLower(stdout)
-	for _, word := range []string{"safe", "--project-image"} {
-		if strings.Contains(lower, word) {
-			t.Errorf("prints %q:\n%s", word, stdout)
-		}
+	if found := claimsSafety.FindString(stdout); found != "" || strings.Contains(stdout, "--project-image") {
+		t.Errorf("prints %q or --project-image:\n%s", found, stdout)
 	}
 	return report, stdout
 }

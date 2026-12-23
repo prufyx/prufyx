@@ -95,7 +95,7 @@ func (c *comparison) changes(checks []Check) []Change {
 		}
 		if len(changed) > 0 {
 			out = append(out, Change{
-				What: fmt.Sprintf("entries of ConfigMap %s: %s", c.objectOf(next), named(changed)),
+				What: fmt.Sprintf("entries of %s: %s", c.objectOf(next), named(changed)),
 				Next: "compare the old and the new text of each entry, and read the program's release notes about it",
 			})
 		}
