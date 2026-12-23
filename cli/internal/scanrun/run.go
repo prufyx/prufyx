@@ -580,7 +580,7 @@ func Run(request Request, options Options) (Result, error) {
 				gap = scanreport.NewGap(slug, nil, scanreport.GapProjectChecksOnly, slug, spanOf(declared))
 			}
 			report.Gaps = slices.Insert(report.Gaps, at, gap)
-			if err := containerArgs(knowledge, now, &report, manifests, *component, changeListed, request.TrustPolicy); err != nil {
+			if err := containerArgs(knowledge, now, &report, manifests, *component, changeListed, request.TrustPolicy, request.ProjectImages, request.Redact); err != nil {
 				return Result{}, err
 			}
 			continue

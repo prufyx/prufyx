@@ -7,6 +7,8 @@ import (
 	"errors"
 	"path"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/chartidentity"
@@ -34,10 +36,11 @@ type argsProject struct {
 	// currentFlags is the fact of the rules about the flags set now.
 	currentFlags string
 	prepare      func(raw []byte, from, to string) (cncfprepare.Prepared, error)
-	// officialImage, with the target version appended, and probeCommands are
-	// what an unmatched container's args are tried beside ("" is no command).
+	// officialImage is the repository the preparer admits.
 	officialImage string
-	probeCommands []string
+	// removedFlags are the flags the preparer looks for. Scan only searches
+	// for their names, to refuse a pass.
+	removedFlags []string
 	// subcommands are the only ones the preparer reads; none for a program
 	// without subcommands.
 	subcommands []string
@@ -50,8 +53,8 @@ var argsProjects = map[string]argsProject{
 		currentFlags: "component.cortex.cli_flags_set",
 		prepare:      cncfprepare.PrepareCortex,
 
-		officialImage: "quay.io/cortexproject/cortex:v",
-		probeCommands: []string{""},
+		officialImage: "quay.io/cortexproject/cortex",
+		removedFlags:  []string{"querier.at-modifier-enabled"},
 	},
 	"thanos": {
 		fact:         cncfprepare.ThanosFact,
@@ -59,15 +62,18 @@ var argsProjects = map[string]argsProject{
 		currentFlags: "component.thanos.cli_flags_set",
 		prepare:      cncfprepare.PrepareThanos,
 
-		officialImage: "quay.io/thanos/thanos:v",
-		probeCommands: []string{"", "thanos"},
+		officialImage: "quay.io/thanos/thanos",
+		removedFlags:  []string{"shipper.ignore-unequal-block-size", "debug.advertise-compatibility-label"},
 		subcommands:   []string{"receive", "store"},
 	},
 }
 
 // Why a workload, or the manifests, decide no rule.
 const (
-	argsNoWorkload = "no supplied workload has a container of it"
+	argsNoWorkload = "no supplied workload is recognised as it"
+	argsHidden     = "a container's command or args cannot be followed, and it may run the project"
+	argsMention    = "the removed flag is written elsewhere in the manifests"
+	argsGenerator  = "a custom resource may create workloads of it that are not in the manifests"
 	argsOtherImage = "the container image is not the target version"
 	argsTwo        = "two containers of one pod match it"
 	argsOtherKind  = "it also runs in a workload kind that is not read"
@@ -92,12 +98,15 @@ type argsFindings struct {
 	why string
 	// read is true when the flags of some workload were read.
 	read bool
+	// recognised are the workloads that run the project; unrecognised are the
+	// containers of no known project.
+	recognised, unrecognised []string
 }
 
 // containerArgs adds what the container args of the manifests decide to the
 // report of a component that is otherwise not covered. It changes nothing
 // when no rule of the project about its flags applies to the pair.
-func containerArgs(knowledge Knowledge, now time.Time, report *scanreport.Report, workspace intake.Workspace, component scanreport.Component, changeListed bool, policy cncfcheck.TrustPolicy) error {
+func containerArgs(knowledge Knowledge, now time.Time, report *scanreport.Report, workspace intake.Workspace, component scanreport.Component, changeListed bool, policy cncfcheck.TrustPolicy, images ProjectImages, redact bool) error {
 	slug, from, to := component.Name, component.Current, component.Target
 	project, ok := argsProjects[slug]
 	if !ok || from == "" {
@@ -143,12 +152,9 @@ func containerArgs(knowledge Knowledge, now time.Time, report *scanreport.Report
 		reasons = append(reasons, gapOf(report, slug, &ref, key, args...))
 	}
 
-	found := argsFindings{why: argsNoWorkload}
-	if len(proposed) > 0 {
-		var err error
-		if found, err = readContainerArgs(project, workspace, slug, from, to); err != nil {
-			return err
-		}
+	found, err := readContainerArgs(project, workspace, images, slug, from, to, now)
+	if err != nil {
+		return err
 	}
 	claims := map[string]constraintengine.Claim{}
 	if found.input != nil {
@@ -188,6 +194,8 @@ func containerArgs(knowledge Knowledge, now time.Time, report *scanreport.Report
 		}
 		claim, decided := claims[rule.Scope.ID]
 		switch {
+		case found.why == argsNoWorkload:
+			gap(scanreport.GapContainerArgsNone, rule.Scope.ID, slug)
 		case found.why == argsSubcommand:
 			gap(scanreport.GapContainerArgsSubcommand, rule.Scope.ID, slug)
 		case found.why == argsFrom:
@@ -219,7 +227,10 @@ func containerArgs(knowledge Knowledge, now time.Time, report *scanreport.Report
 	report.Gaps = slices.DeleteFunc(report.Gaps, func(g scanreport.Gap) bool {
 		return g.Component == slug && g.Hop == nil && g.Detail == generic
 	})
-	only := gapOf(report, slug, nil, scanreport.GapContainerArgsOnly, slug)
+	only := gapOf(report, slug, nil, scanreport.GapContainerArgsOnly, slug, listed(found.recognised, redact))
+	if n := len(found.unrecognised); n > 0 {
+		gapOf(report, slug, nil, scanreport.GapContainerArgsUnrecognised, n, listed(found.unrecognised, redact), slug)
+	}
 	if excluded > 0 {
 		if report.TrustPolicy == nil {
 			report.TrustPolicy = &scanreport.TrustPolicy{RequiredBasis: policy.Bases()}
@@ -277,8 +288,9 @@ func argsFinding(slug string, rule cncfcheck.ScanRule, claim constraintengine.Cl
 	return finding
 }
 
-// readContainerArgs reads every place the manifests run the project.
-func readContainerArgs(project argsProject, workspace intake.Workspace, slug, from, to string) (argsFindings, error) {
+// readContainerArgs reads every place the manifests run the project, and
+// refuses the pass for every place it cannot show to be free of the flags.
+func readContainerArgs(project argsProject, workspace intake.Workspace, images ProjectImages, slug, from, to string, now time.Time) (argsFindings, error) {
 	var out argsFindings
 	var absent, present []byte
 	why := ""
@@ -293,61 +305,86 @@ func readContainerArgs(project argsProject, workspace intake.Workspace, slug, fr
 			next, _ := metadata["continue"].(string)
 			paginated = paginated || next != "" || metadata["remainingItemCount"] != nil
 		}
-		// Init containers, native sidecars included, are never read.
-		for _, container := range podContainers(document, "initContainers") {
-			if isProjectContainer(container, slug) || looksLikeProject(project, container, slug, from, to) {
-				refuse(argsInit)
+		workload := document.Name
+		if document.Namespace != "" {
+			workload = document.Namespace + "/" + document.Name
+		}
+		recognise := func() {
+			if !slices.Contains(out.recognised, workload) {
+				out.recognised = append(out.recognised, workload)
 			}
 		}
 		readable := workloadKinds[document.Kind] && document.APIVersion == "apps/v1"
-		if !readable {
-			if runsElsewhere(document, slug) {
-				refuse(argsOtherKind)
-			}
-			for _, container := range podContainers(document, "containers") {
-				if !isProjectContainer(container, slug) && looksLikeProject(project, container, slug, from, to) {
-					refuse(argsLooks)
-				}
-			}
-			continue
-		}
 		var matched []map[string]any
-		for _, container := range containersAt(document.Value, "spec", "template", "spec", "containers") {
-			switch {
-			case isProjectContainer(container, slug):
-				matched = append(matched, container)
-			case looksLikeProject(project, container, slug, from, to):
-				refuse(argsLooks)
+		for _, container := range containersOf(document) {
+			if container.value == nil {
+				refuse(argsHidden)
+				continue
 			}
+			image, _ := container.value["image"].(string)
+			if isProjectContainer(container.value, slug) || images.Has(slug, image) {
+				recognise()
+				switch {
+				case container.init:
+					refuse(argsInit)
+				case readable && container.template:
+					matched = append(matched, container.value)
+				default:
+					refuse(argsOtherKind)
+				}
+				continue
+			}
+			if !images.Tied(image) && !knownImage(image, now) {
+				name, _ := container.value["name"].(string)
+				out.unrecognised = append(out.unrecognised, workload+" ("+name+")")
+			}
+			switch {
+			case runsByName(project, container.value, slug):
+				refuse(argsLooks)
+			case unfollowed(container.value):
+				refuse(argsHidden)
+			}
+		}
+		spec, _ := document.Value["spec"].(map[string]any)
+		if image, _ := spec["image"].(string); isProjectImage(image, slug) || images.Has(slug, image) {
+			recognise()
+			refuse(argsOtherKind)
+		}
+		if mayGenerate(document, slug) {
+			refuse(argsGenerator)
 		}
 		switch {
-		case len(matched) == 0:
-			continue
 		case len(matched) > 1:
 			refuse(argsTwo)
-			continue
+		case len(matched) == 1:
+			program := readProgram(matched[0])
+			if images.Has(slug, program.Image) {
+				program.Image = tiedImage(project, program)
+			}
+			raw, err := argsObjectJSON(document, program, slug)
+			if err != nil {
+				return argsFindings{}, ErrIntegrity
+			}
+			prepared, err := project.prepare(raw, from, to)
+			if err != nil && !errors.Is(err, cncfprepare.ErrInvalid) {
+				return argsFindings{}, ErrIntegrity
+			}
+			flag, declared := false, false
+			if err == nil && prepared.State == cncfprepare.StatePrepared {
+				flag, declared = preparedFlag(prepared.CanonicalInputJSON, project.fact)
+			}
+			switch {
+			case !declared:
+				refuse(whyNotPrepared(document, project, program, prepared.Reason, to))
+			case flag:
+				present = prepared.CanonicalInputJSON
+				out.present = append(out.present, scanreport.Location{File: document.Source.Display, Document: document.Source.Document, Item: document.Source.Item, Line: document.Source.Line, Kind: document.Kind, Namespace: document.Namespace, Name: document.Name})
+			default:
+				absent = prepared.CanonicalInputJSON
+			}
 		}
-		program := readProgram(matched[0])
-		raw, err := argsObjectJSON(document, program, slug)
-		if err != nil {
-			return argsFindings{}, ErrIntegrity
-		}
-		prepared, err := project.prepare(raw, from, to)
-		if err != nil && !errors.Is(err, cncfprepare.ErrInvalid) {
-			return argsFindings{}, ErrIntegrity
-		}
-		flag, declared := false, false
-		if err == nil && prepared.State == cncfprepare.StatePrepared {
-			flag, declared = preparedFlag(prepared.CanonicalInputJSON, project.fact)
-		}
-		switch {
-		case !declared:
-			refuse(whyNotPrepared(document, project, program, prepared.Reason, to))
-		case flag:
-			present = prepared.CanonicalInputJSON
-			out.present = append(out.present, scanreport.Location{File: document.Source.Display, Document: document.Source.Document, Item: document.Source.Item, Line: document.Source.Line, Kind: document.Kind, Namespace: document.Namespace, Name: document.Name})
-		default:
-			absent = prepared.CanonicalInputJSON
+		if !isDefinition(document) && written(document.Value, func(text string) bool { return namesFlag(project, text) }) {
+			refuse(argsMention)
 		}
 	}
 	out.read = present != nil || absent != nil
@@ -367,54 +404,43 @@ func readContainerArgs(project argsProject, workspace intake.Workspace, slug, fr
 	return out, nil
 }
 
-// podContainers lists the containers of one list name ("containers" or
-// "initContainers") wherever a pod spec may hold it.
-func podContainers(document intake.Document, list string) []map[string]any {
-	var out []map[string]any
-	for _, keys := range [][]string{{"spec", "template", "spec"}, {"spec", "jobTemplate", "spec", "template", "spec"}, {"spec"}} {
-		out = append(out, containersAt(document.Value, append(keys, list)...)...)
+// tiedImage is the image the preparer is given for a repository the user tied
+// to the project: the official repository with the tag and digest as written.
+func tiedImage(project argsProject, program containerProgram) string {
+	image := project.officialImage
+	if program.Tag != "" {
+		image += ":" + program.Tag
+	}
+	if program.Digest != "" {
+		image += "@" + program.Digest
+	}
+	return image
+}
+
+// listed names the first entries of a list and counts the rest, as digests
+// under --redact. Entries are workload and container names only.
+func listed(entries []string, redact bool) string {
+	if len(entries) == 0 {
+		return "none"
+	}
+	const first = 3
+	var shown []string
+	for _, entry := range entries[:min(first, len(entries))] {
+		if redact {
+			entry = scanreport.RedactShort(entry)
+		}
+		shown = append(shown, entry)
+	}
+	out := strings.Join(shown, ", ")
+	if len(entries) > first {
+		out += " and " + strconv.Itoa(len(entries)-first) + " more"
 	}
 	return out
 }
 
-// looksLikeProject reports a container that runs the project by another sign
-// than its image or name: its program is named like the project, or the
-// preparer reads a removed flag in its args when they are put beside the
-// official target image. It only ever stops a pass.
-func looksLikeProject(project argsProject, container map[string]any, slug, from, to string) bool {
-	command, _ := container["command"].([]any)
-	if len(command) > 0 {
-		if first, ok := command[0].(string); ok && path.Base(first) == slug {
-			return true
-		}
-	}
-	args, ok := container["args"]
-	if !ok {
-		return false
-	}
-	for _, probe := range project.probeCommands {
-		program := containerProgram{Image: project.officialImage + to, written: map[string]any{"args": args}}
-		if probe != "" {
-			program.written["command"] = []any{probe}
-		}
-		raw, err := argsObjectJSON(intake.Document{APIVersion: "apps/v1", Kind: "Deployment", Name: "probe", Namespace: "probe"}, program, slug)
-		if err != nil {
-			return true
-		}
-		prepared, err := project.prepare(raw, from, to)
-		if err != nil || prepared.State != cncfprepare.StatePrepared {
-			continue
-		}
-		if flag, declared := preparedFlag(prepared.CanonicalInputJSON, project.fact); declared && flag {
-			return true
-		}
-	}
-	return false
-}
-
-// isProjectContainer reports a container that may be the project's: its image
+// isProjectContainer reports a container that may be the project\x27s: its image
 // repository ends in the project name (also on a mirror), or the container
-// carries the name. Whether it can be read is the preparer's decision.
+// carries the name. Whether it can be read is the preparer\x27s decision.
 func isProjectContainer(container map[string]any, slug string) bool {
 	if container["name"] == slug {
 		return true
@@ -426,39 +452,6 @@ func isProjectContainer(container map[string]any, slug string) bool {
 func isProjectImage(image, slug string) bool {
 	repo, ok := repositoryOf(image)
 	return image != "" && ok && path.Base(repo) == slug
-}
-
-func containersAt(root map[string]any, keys ...string) []map[string]any {
-	var node any = root
-	for _, key := range keys {
-		object, ok := node.(map[string]any)
-		if !ok {
-			return nil
-		}
-		node = object[key]
-	}
-	list, _ := node.([]any)
-	var out []map[string]any
-	for _, item := range list {
-		if container, ok := item.(map[string]any); ok {
-			out = append(out, container)
-		}
-	}
-	return out
-}
-
-// runsElsewhere reports the project in a document whose kind is not read.
-func runsElsewhere(document intake.Document, slug string) bool {
-	for _, keys := range [][]string{{"spec", "template", "spec", "containers"}, {"spec", "jobTemplate", "spec", "template", "spec", "containers"}, {"spec", "containers"}} {
-		for _, container := range containersAt(document.Value, keys...) {
-			if isProjectContainer(container, slug) {
-				return true
-			}
-		}
-	}
-	spec, _ := document.Value["spec"].(map[string]any)
-	image, _ := spec["image"].(string)
-	return isProjectImage(image, slug)
 }
 
 // argsObjectJSON is the workload the preparer reads: the workload's identity
