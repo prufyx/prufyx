@@ -500,7 +500,7 @@ func TestRawRefusals(t *testing.T) {
 		"arguments change too":  {nil, and(edit{rawFile, "--log.level=debug", "--log.level=info"}), "changes more"},
 		"substitution":          {base("--log.level=debug", "--log.level=${LEVEL}"), bump, "substitution"},
 		"old digest":            {base(image, image+"@sha256:"+strings.Repeat("a", 64)), head("v0.22.0@sha256:"+strings.Repeat("a", 64), "v0.30.2"), "digest"},
-		"new digest":            {nil, head("v0.22.0", "v0.30.2@sha256:"+strings.Repeat("b", 64)), "digest"},
+		"new digest":            {nil, head("thanos:v0.22.0", "thanos:v0.30.2@sha256:"+strings.Repeat("b", 64)), "digest"},
 		"other repository":      {nil, head("quay.io/thanos/thanos:v0.22.0", "quay.io/evil/thanos:v0.30.2"), "image reference"},
 		"tag flag":              {nil, head("thanos:v0.22.0", "thanos:-x"), "image reference"},
 		"no tag":                {nil, head("thanos/thanos:v0.22.0", "thanos/thanos"), "image reference"},
