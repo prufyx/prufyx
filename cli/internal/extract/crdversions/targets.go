@@ -107,6 +107,10 @@ type Target struct {
 	// project with one install.
 	DeclaredChannel string
 	Channels        []Channel
+	// Published names, per release, the artifacts the project publishes for
+	// installing it (published.go). Nil for every target that does not name
+	// any; nothing in the derivation reads it.
+	Published []PublishedRelease
 
 	// voided are the Exclude entries that do not hold at the release being
 	// scanned (see guard.go); set on a copy made for one scan.
@@ -402,6 +406,8 @@ type targetJSON struct {
 	// DeclaredChannel and Channels: see Target.
 	DeclaredChannel string        `json:"declaredChannel,omitempty"`
 	Channels        []channelJSON `json:"channels,omitempty"`
+	// Published: see Target.
+	Published []publishedJSON `json:"published,omitempty"`
 }
 
 type literalKustomizationJSON struct {
