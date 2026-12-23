@@ -352,6 +352,9 @@ func detectCurrent(effective *scanconfig.Effective, declaredCharts map[string]*c
 				report.Notes = append(report.Notes, scanreport.Text(scanreport.NoteVersionAmbiguous, slug, strings.Join(result.Versions, ", "), result.Unusable))
 			}
 			for _, d := range result.Disagreements {
+				if redact && d.Repo != "" {
+					d.Repo = scanreport.RedactShort(d.Repo)
+				}
 				switch {
 				case d.Repo == "":
 					report.Notes = append(report.Notes, scanreport.Text(scanreport.NoteVersionImageDisagrees, d.Signal, d.Label, slug, d.Image))

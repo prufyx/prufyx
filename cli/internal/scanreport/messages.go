@@ -708,7 +708,7 @@ const NoteVersionUnconfirmed = "note: the %[1]s says %[2]s is the current %[3]s 
 
 // NoteVersionDetectedAt says where a detected version was read: the first
 // workload that confirmed it (see WorkloadText). The count of workloads stands
-// before the workload, so a cut at the length bound can only hit the file name.
+// before the workload, and a long workload name is shortened there.
 const NoteVersionDetectedAt = "note: the %[1]s version was read from %[2]s"
 
 // NoteVersionOtherInstallations bounds what a detected version speaks of.
@@ -842,7 +842,8 @@ with where it is and how to fix it, and every area that was not checked.
                             10 blocked, 11 unknown); blocked exits 0 for unknown; none always
                             exits 0; usage (2) and integrity (3) errors and unserved API versions are never suppressed
   --verbose                 show hop status and cited sources (human, markdown)
-  --redact                  print digests instead of file paths, names and namespaces
+  --redact                  print digests instead of file paths, names, namespaces and the
+                            image repositories in version notes
                             (plain digests: short names can be recovered by guessing)
   --input-permissions strict|refuse-writable   default refuse-writable
   --max-memory-profile default|small   small lowers the input limits (32 MiB in all, 2048 files, 8192

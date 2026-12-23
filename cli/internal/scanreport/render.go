@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 )
@@ -471,14 +472,36 @@ func RedactLocation(location Location) Location {
 	return location
 }
 
+// RedactShort is the short form of the digest that replaces a value (the
+// first twelve hex characters), as the location lines print it.
+func RedactShort(value string) string { return short(RedactValue(value)) }
+
+// maxNameBytes bounds a workload name in WorkloadText.
+const maxNameBytes = 60
+
+// shortenName cuts a name longer than maxNameBytes to its first maxNameBytes
+// bytes, on a rune boundary, and adds "...". A digest is never cut.
+func shortenName(name string) string {
+	if len(name) <= maxNameBytes || strings.HasPrefix(name, digestPrefix) {
+		return name
+	}
+	cut := maxNameBytes
+	for cut > 0 && !utf8.RuneStart(name[cut]) {
+		cut--
+	}
+	return name[:cut] + "..."
+}
+
 // WorkloadText names the first of total workloads for a note: with one
 // workload "Kind namespace/name in file" (only the name without a namespace);
 // with several "N workloads, the first is Kind namespace/name in file", as the
-// others may be in other files. The count stands before the workload, so a
-// cut at the length bound can only hit the file name. Redacted values print
-// as the short digest prefix, as the location lines do.
+// others may be in other files. The count stands before the workload. A name
+// over 60 bytes is cut to its first 60 and "...", so that a namespace of up to
+// 63 bytes and a long name still leave the start of the file in a note bound
+// to MaxText. Redacted values print as the short digest prefix, as the
+// location lines do.
 func WorkloadText(location Location, total int) string {
-	name := short(location.Name)
+	name := shortenName(short(location.Name))
 	if name == "" {
 		name = labelNoName
 	}
