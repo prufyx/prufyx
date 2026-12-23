@@ -281,12 +281,12 @@ func ciRaceGateProblems(text string) []string {
 	}
 	raced := false
 	for _, st := range job.Steps {
-		if strings.Contains(st.Run, "./internal/maintainer/knowledgegate/ -- -race -timeout 60m") && st.Env["CGO_ENABLED"] == "1" {
+		if strings.Contains(st.Run, "./internal/maintainer/knowledgegate/ -- -race -timeout 90m") && st.Env["CGO_ENABLED"] == "1" {
 			raced = true
 		}
 	}
 	if !raced {
-		problems = append(problems, "no step races the knowledgegate package with -timeout 60m")
+		problems = append(problems, "no step races the knowledgegate package with -timeout 90m")
 	}
 	return problems
 }
@@ -298,7 +298,8 @@ func TestCIRaceGateShards(t *testing.T) {
 	}
 	broken := map[string]string{
 		"fewer shards": strings.Replace(text, `SHARDS: "24"`, `SHARDS: "4"`, 1),
-		"no race":      strings.Replace(text, "-- -race -timeout 60m", "-- -timeout 60m", 1),
+		"no race":      strings.Replace(text, "-- -race -timeout 90m", "-- -timeout 90m", 1),
+		"60 minutes":   strings.Replace(text, "-- -race -timeout 90m", "-- -race -timeout 60m", 1),
 		"nightly off":  strings.Replace(text, "    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'\n", "    if: github.event_name == 'workflow_dispatch'\n", 1),
 	}
 	for name, mutated := range broken {

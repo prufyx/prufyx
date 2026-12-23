@@ -653,12 +653,14 @@ jobs:
     # knowledgegate is too slow under -race for one job and for every commit,
     # so the nightly run (and a manual run) spreads it over SHARDS jobs by
     # scripts/ci-test-shard.sh, like test-knowledgegate. Four shards were not
-    # enough: every one reached the 60 minute go test timeout. max-parallel
-    # leaves hosted runners for pull requests. Advisory, like race.
+    # enough: every one reached the 60 minute go test timeout. With 24, the
+    # slowest shard measured on a hosted runner took 49 minutes of go test (the
+    # next 40), hence the 90 minute go test timeout. max-parallel leaves hosted
+    # runners for pull requests. Advisory, like race.
     name: Race detector (./internal/maintainer/knowledgegate/ ${{ matrix.shard }}/24)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 80
+    timeout-minutes: 100
     env:
       SHARDS: "24"
     strategy:
@@ -685,7 +687,7 @@ jobs:
         env:
           CGO_ENABLED: "1"
           SHARD: ${{ matrix.shard }}
-        run: ../scripts/ci-test-shard.sh "${SHARD}" "${SHARDS}" ./internal/maintainer/knowledgegate/ -- -race -timeout 60m
+        run: ../scripts/ci-test-shard.sh "${SHARD}" "${SHARDS}" ./internal/maintainer/knowledgegate/ -- -race -timeout 90m
 
   staticcheck:
     name: Staticcheck
