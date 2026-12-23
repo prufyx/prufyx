@@ -88,6 +88,7 @@ func TestLocalClone(t *testing.T) {
 	}
 	slices.SortFunc(index.Tags, func(a, b extract.Tag) int { return strings.Compare(a.Name, b.Name) })
 	x := NewConcurrent(tg, 4)
+	x.otherSets = os.Getenv("PRUFYX_CRD_OTHERSETS") == "1"
 	pairs := x.Pairs(index)
 	if len(pairs) == 0 {
 		t.Fatal("no pair")
@@ -108,6 +109,9 @@ func TestLocalClone(t *testing.T) {
 				continue
 			}
 			t.Logf("%s: %d listed definitions, scan complete %v", side[0], len(st.inv.CRDs), st.scan.Complete)
+			for _, v := range st.scan.Variants {
+				t.Logf("  second set %s: %d files, extra %v", v.Key, len(v.Files), v.Extra)
+			}
 			for i := range st.scan.Findings {
 				f := &st.scan.Findings[i]
 				if !f.blocks() {
