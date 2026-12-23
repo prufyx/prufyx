@@ -136,6 +136,9 @@ class Convert(unittest.TestCase):
                 ({"project": "demo"}, "unknown form")):
             self.assertIn(words, self.left(one), one)
 
+    def test_a_step_without_a_repository_is_left_out(self):
+        self.assertIn("no repository", self.left(record(), steps={"demo.1.0-to-1.1": dict(step(), repo="")}))
+
     def test_a_release_the_answer_does_not_cover_is_left_out(self):
         steps = {"demo.1.0-to-1.1": step(releases=["1.0.9", "1.1.0"])}
         self.assertIn("not cover", self.left(record(), steps=steps))

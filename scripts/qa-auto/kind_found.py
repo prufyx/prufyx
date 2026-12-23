@@ -145,6 +145,8 @@ def step_of(by_hop, record):
 
 
 def entry_of(step, record, line, known):
+    if not step["repo"].startswith("github.com/"):
+        raise Left("the step names no repository")
     ends = {}
     for side, old in (("from", "old"), ("to", "new")):
         got = record[old + "_side"]
