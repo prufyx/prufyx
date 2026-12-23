@@ -254,6 +254,28 @@ class Generic(Base):
         self.assert_verdict(run.run(), 3, "could not run (the chart ships definitions in crds/")
         self.assertEqual(run.find("kind", "create"), "")
 
+    def test_definitions_applied_by_hand_as_the_project_has_it(self):
+        for when in ("before", "after"):
+            run = self.one(lambda s: (s["to"].pop("chartSha256"), s.update(
+                definitionsApply={"when": when, "source": "https://example.org/upgrade"})))
+            (run.dir / "demo-1.1.0.tgz").write_bytes(package("demo/crds/widget.yaml"))
+            run.executable("kubectl", KUBECTL_MANIFEST)
+            run.executable("helm", FAKES["helm"] + '[ "$1" != show ] || echo "kind: CustomResourceDefinition"\n')
+            code, out = run.run()
+            self.assert_verdict((code, out), 0, "agree")
+            self.assertIn("definitions applied by hand %s the upgrade" % when, out)
+            self.assertEqual(run.find("kindval", "hop"), "", "the harness cannot apply definitions")
+            calls = run.calls()
+            upgrade = next(i for i, c in enumerate(calls) if c.startswith("helm ") and " upgrade " in c)
+            applied = next(i for i, c in enumerate(calls) if " apply " in c and c.endswith("new-crds.yaml"))
+            self.assertEqual(applied < upgrade, when == "before", calls)
+
+    def test_definitions_apply_of_an_unknown_form_runs_nothing(self):
+        for value in ({"when": "later", "source": "https://example.org"}, {"when": "before"}, "yes"):
+            run = self.one(lambda s: s.update(definitionsApply=value))
+            self.assert_verdict(run.run(), 3, "could not run (field definitionsApply")
+            self.assertEqual(run.find("kind", "create"), "")
+
     def test_manifest_step_that_cannot_be_read_is_not_agree(self):
         def manifests(s):
             s.pop("seed")

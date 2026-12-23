@@ -1,0 +1,10 @@
+{"schema": "prufyx.io/kind-queue-definitions/v1",
+ "note": "how a chart's crds/ definitions reach the new release, by project, from public charts and instructions",
+ "projects": {
+  "kubean": {"definitionsBy": "the chart's pre-upgrade hook job applies crds/ (templates/prehook-job.yml)"},
+  "kuma": {"definitionsBy": "the chart's pre-upgrade hook job installs the definitions (templates/pre-upgrade-install-crds-job.yaml, on by default)"},
+  "dapr": {"definitionsApply": {"when": "before", "source": "https://docs.dapr.io/operations/hosting/kubernetes/kubernetes-upgrade/"}},
+  "mongodb-kubernetes": {"definitionsApply": {"when": "before", "source": "https://www.mongodb.com/docs/kubernetes/current/tutorial/install-k8s-operator/"}},
+  "strimzi": {"definitionsApply": {"when": "after", "source": "https://github.com/strimzi/strimzi-kafka-operator/blob/1.2.0/helm-charts/helm3/strimzi-kafka-operator/README.md"}}
+ }
+}

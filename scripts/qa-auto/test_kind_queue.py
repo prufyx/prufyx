@@ -866,6 +866,27 @@ class Retry(Base):
         self.assertEqual(self.records()["demo.0"]["result"], "agree")
 
 
+class Definitions(Base):
+    def definitions(self, projects):
+        path = self.dir / "definitions.json"
+        path.write_text(json.dumps({"schema": "prufyx.io/kind-queue-definitions/v1", "projects": projects}))
+        return str(path)
+
+    def test_a_projects_chart_steps_say_how_definitions_are_updated(self):
+        self.steps(1)
+        how = {"definitionsApply": {"when": "before", "source": "https://example.org/upgrade"}}
+        code, out = self.run_queue("--definitions", self.definitions({"demo": how}))
+        self.assertEqual(code, 0, out)
+        seen, = json.loads((self.dir / "seen-demo.0.json").read_text())["steps"]
+        self.assertEqual(seen["definitionsApply"], how["definitionsApply"])
+        self.assertEqual(self.records()["demo.0"]["definitionsApplied"], "before")
+
+    def test_an_unknown_member_is_refused(self):
+        code, out = self.run_queue("--definitions", self.definitions({"demo": {"skip": True}}))
+        self.assertEqual(code, 2, out)
+        self.assertEqual(self.started(), [])
+
+
 class Detached(Base):
     def test_it_leaves_the_session_and_runs_by_itself(self):
         self.steps(2)

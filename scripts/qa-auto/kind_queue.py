@@ -51,6 +51,8 @@ NOTE = "kind results are tests on throwaway kind clusters, not proof for product
 STEP_KEYS = {"id", "project", "repo", "group", "answer", "answerSource", "from", "to", "source"}
 ANSWERS = {"ready": "ready", "blocked": "blocked", "unknown": ""}  # queue word to the step's answer field
 ROWS_SCHEMA = "prufyx.io/kind-queue-rows/v1"
+DEFINITIONS_SCHEMA = "prufyx.io/kind-queue-definitions/v1"
+DEFINITIONS_KEYS = {"definitionsBy", "definitionsApply"}
 # the second: no object was tested; "rerun" is no result yet
 RESULTS = ("agree", "agree-definitions-only", "disagree", "could-not-run", "rerun", "not-attempted")
 EXIT_OF = {"agree": 0, "agree-definitions-only": 4, "disagree": 1, "could not run": 3}  # as kind_step.sh exits
@@ -237,6 +239,23 @@ def read_inputs(queue, base, files, entries=None):
     return entries
 
 
+def add_definitions(path, entries):
+    """Says, for a project's chart steps, how the definitions in crds/ reach the new release. An entry that says so
+    itself is left as it is."""
+    try:
+        doc = json.loads(Path(path).read_text())
+        if set(doc) - {"note"} != {"schema", "projects"} or doc["schema"] != DEFINITIONS_SCHEMA \
+                or not all(len(say) == 1 and set(say) <= DEFINITIONS_KEYS for say in doc["projects"].values()):
+            raise Refused("%s: unknown schema or member" % path)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        raise Refused("%s cannot be read (%s)" % (path, type(e).__name__))
+    for entry in entries.values():
+        start = entry.get("from")
+        if isinstance(start, dict) and "chartName" in start and not DEFINITIONS_KEYS & set(entry):
+            entry.update(doc["projects"].get(entry["project"], {}))
+    return entries
+
+
 def has_source(entry):
     return bool(entry) and all(isinstance(end, dict) and (
         all(end.get(k) for k in ("chartRepository", "chartName", "chartVersion")) or end.get("chartArchive")
@@ -358,6 +377,7 @@ def record(out, public, step, entry, inputs, result, reason, started, log, ran):
                        "answer": step["answer"], "answerSource": step["answerSource"], "result": result,
                        "comparison": comparison(published(public, step["repo"], releases), result), "reason": reason,
                        "objects": objects(entry), **render_facts(log),
+                       "definitionsApplied": ((entry or {}).get("definitionsApply") or {}).get("when"),
                        "started": started, "finished": now(), "log": log, "ran": ran, "inputs": inputs}) + "\n"
     with open(out / "results.jsonl", "ab") as f:
         f.write(line.encode())
@@ -376,6 +396,9 @@ def table(out, public, steps):
             result = "waiting to run alone" if r["result"] == "rerun" else r["result"]
             # a step that ran alone has the ledger of its own cluster beside its log
             where = "alone" if Path(r["log"]).with_name("clusters").exists() else "shared, no harness controls"
+            if r.get("definitionsApplied"):  # judged by the step script itself, also when the cluster was its own
+                where = "%s, no harness controls, definitions applied by hand %s the upgrade" % (
+                    where.partition(",")[0], r["definitionsApplied"])
             equal = {True: "yes", False: "no"}.get(r.get("rendersEqual"), "not observed")
             differ = ["null" if r.get(k) is None else str(r[k])
                       for k in ("definitionsOnlyInRender", "definitionsOnlyInServer")]
@@ -891,6 +914,8 @@ def arguments(argv):
     p.add_argument("--rows", default=str(HERE / "kind_queue_rows.json"), help="public rows that run first, or 'none'")
     p.add_argument("--public-inputs", default=str(HERE / "kind_queue_inputs.json"),
                    help="sample objects and values for the rows, or 'none'")
+    p.add_argument("--definitions", default=str(HERE / "kind_queue_definitions.json"),
+                   help="how each project's crds/ definitions are updated, or 'none'")
     p.add_argument("--rules", default=str(HERE.parents[1] / "cli/internal/cncfcheck/data/rules.json"),
                    help="the public rule data results are compared with")
     p.add_argument("--detach", action="store_true", help="run by itself after the session ends")
@@ -962,6 +987,8 @@ def main(argv):
         if args.public_inputs != "none":  # sample objects and values for rows; kind_step.json and --inputs still win
             from_rows = read_inputs(steps, "none", [args.public_inputs], from_rows)
         entries = read_inputs(steps, args.base_inputs, args.inputs, from_rows)
+        if args.definitions != "none":
+            entries = add_definitions(args.definitions, entries)
         if args.tools:
             os.environ["PATH"] = str(Path(args.tools).resolve()) + os.pathsep + os.environ.get("PATH", "")
         for tool in ("bash", "python3", "kind", "kubectl", "helm", "docker", "curl", "timeout", args.kindval):

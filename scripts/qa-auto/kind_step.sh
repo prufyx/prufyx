@@ -15,7 +15,10 @@
 #   optional  values (object, chart only, the same for both), seed (objects; none: at best agree-definitions-only),
 #             conditions [{apiVersion, kind, name, type, when: from|after, timeoutSeconds}], nodePackages [names],
 #             nodeImages {amd64, arm64} (else the pin of the line below), definitionsBy (how the chart itself updates
-#             the definitions in its crds/ folder; without it such a chart is "could not run")
+#             the definitions in its crds/ folder; without it such a chart is "could not run"), or else definitionsApply
+#             {when: before|after, source (https:// address of the project's own upgrade instruction)}: the project has
+#             them applied by hand. This script then applies the new chart's definitions before or after `helm upgrade`
+#             and judges the step itself, as a manifest step, without the harness controls.
 #
 # SHARED mode (--cluster-kubeconfig FILE --namespace NS): the step runs inside a cluster the caller made and will delete.
 # FILE must be a kind cluster of our own (context kind-kind-upgrade-<id>, server on 127.0.0.1, no exec or auth plugin) of
@@ -85,8 +88,12 @@ import json, re, sys
 
 steps_path, step_id, arch, mode = sys.argv[1:5]
 
-# node pins of cli/docs/kind-val.md (amd64)
+# node pins of cli/docs/kind-val.md (amd64); 1.21 to 1.24 as kind's release notes of v0.20.0 and v0.22.0 give them
 PINS = {image.split(":")[1][1:].rsplit(".", 1)[0]: image for image in ("kindest/node:" + pin.replace("@", "@sha256:") for pin in """
+v1.21.14@8a4e9bb3f415d2bb81629ce33ef9c76ba514c14d707f9797a01e3216376ba093
+v1.22.17@f5b2e5698c6c9d6d0adc419c0deae21a425c07d81bbf3b6a6834042f25d4fba2
+v1.23.17@14d0a9a892b943866d7e6be119a06871291c517d279aedb816a4b4bc0ec0a5b3
+v1.24.17@bad10f9b98d54586cba05a7eaa1b61c6b90bfc4ee174fdc43a7b75ca75c95e51
 v1.25.16@6110314339b3b44d10da7d27881849a87e092124afab5956f2e10ecdb463b025
 v1.26.15@c79602a44b4056d7e48dc20f7504350f1e87530fe953428b792def00bc1076dd
 v1.27.16@2d21a61643eafc439905e18705b8186f3296384750a835ad7a005dceb9546d20
@@ -121,7 +128,7 @@ s = found[0]
 bad = []
 text = ["id", "project", "repo", "answer", "answerSource", "line", "release", "namespace"]
 need = text + ["timeoutSeconds", "from", "to"]
-optional = ["values", "seed", "conditions", "nodePackages", "nodeImages", "definitionsBy"]
+optional = ["values", "seed", "conditions", "nodePackages", "nodeImages", "definitionsBy", "definitionsApply"]
 bad += ["missing field " + k for k in need if k not in s]
 bad += ["unknown field " + k for k in sorted(s) if k not in need + optional]
 bad += ["empty field " + k for k in text if k in s and not (isinstance(s[k], str) and s[k])]
@@ -185,6 +192,12 @@ if len(set(methods)) > 1:
 method = methods[0] if methods else "chart"
 if method == "manifest" and values:
     bad.append("field values has no use with a manifest")
+by_hand = s.get("definitionsApply")
+if "definitionsApply" in s and not (isinstance(by_hand, dict) and sorted(by_hand) == ["source", "when"]
+        and by_hand["when"] in ("before", "after") and str(by_hand["source"]).startswith("https://")
+        and method == "chart" and "definitionsBy" not in s):
+    bad.append("field definitionsApply has no known form")
+    by_hand = None
 
 seed = s.get("seed", [])
 if not isinstance(seed, list):
@@ -259,7 +272,8 @@ with open(out + "/step.json", "w") as f:
 with open(out + "/cluster.yaml", "w") as f:
     f.write("kind: Cluster\napiVersion: kind.x-k8s.io/v1alpha4\nnodes:\n  - role: control-plane\n")
 with open(out + "/facts", "w") as f:
-    f.write("%s\n%s\n%s\n%s\n%s\n%s\n" % (s["line"], image, "step." + s["id"]," ".join(packages), method, "objects" if seed else "none"))
+    f.write("%s\n%s\n%s\n%s\n%s\n%s\n%s\n" % (s["line"], image, "step." + s["id"]," ".join(packages), method, "objects" if seed else "none",
+                                             "by-hand" if by_hand else "by-chart"))
     f.write("%s (%s)\n" % (s["answer"], " ".join(s["answerSource"].split())))
 PY
 }
@@ -290,7 +304,7 @@ for side in ("from", "to"):
         die("hash mismatch: the %s chart is %s" % (side, digest))
     doc["claims"][0]["subject"][side]["chart"]["sha256"] = digest
     lines.append("fetched %s %s %s %s %s" % (side, digest, step[side]["chartRepository"], step[side]["chartName"], step[side]["chartVersion"]))
-    if side == "to" and not step.get("definitionsBy"):
+    if side == "to" and not step.get("definitionsBy") and not step.get("definitionsApply"):
         try:
             with tarfile.open(found[0]) as t:
                 names = t.getnames()
@@ -408,8 +422,24 @@ def install(side):
         return apply(tmp + "/" + side + ".yaml")
     verb = ["install"] if side == "from" else ["upgrade"]
     create_ns = ["--create-namespace"] if side == "from" else []
-    return helm(*verb, step["release"], package(side), "--namespace", ns, *create_ns, "--values", tmp + "/values.json",
-                "--wait", "--timeout", "%ds" % budget)
+    def chart():
+        return helm(*verb, step["release"], package(side), "--namespace", ns, *create_ns, "--values",
+                    tmp + "/values.json", "--wait", "--timeout", "%ds" % budget)
+    by_hand = step.get("definitionsApply") if side == "to" else None
+    if not by_hand:
+        return chart()
+    if by_hand["when"] == "after":
+        r = chart()
+        if r.returncode:
+            return r
+    shown = helm("show", "crds", package(side))
+    if shown.returncode or not shown.stdout.strip():
+        end("could not run", "the new definitions cannot be read")
+    with open(tmp + "/new-crds.yaml", "w") as f:
+        f.write(shown.stdout)
+    applied = apply(tmp + "/new-crds.yaml")
+    print("definitions applied by hand %s the upgrade, as %s has it" % (by_hand["when"], by_hand["source"]))
+    return chart() if by_hand["when"] == "before" and not applied.returncode else applied
 
 def ready():
     r = kubectl("get", "deployments,statefulsets,daemonsets", "-A", "-o", "json")
@@ -630,11 +660,11 @@ fi
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/kind-upgrade.XXXXXXXXXX") || stop "no temporary directory"
 why=$(plan_or_write write "$tmp") || stop "${why:-the step cannot be read}"
-{ read -r line; read -r image; read -r claim; read -ra packages; read -r method; read -r sampled; read -r answer; } < "$tmp/facts"
+{ read -r line; read -r image; read -r claim; read -ra packages; read -r method; read -r sampled; read -r definitions; read -r answer; } < "$tmp/facts"
 if [ "$method" = chart ]; then needed=(kubectl helm timeout); else needed=(kubectl timeout curl); fi
 if [ -z "$given" ]; then
   needed+=(kind docker)
-  [ "$method" != chart ] || needed+=("$kindval")
+  [ "$method" != chart ] || [ "$definitions" = by-hand ] || needed+=("$kindval")
 else
   [ "${#packages[@]}" -eq 0 ] || needed+=(docker)
   [[ "$given_ns" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || stop "that namespace name is not allowed"
@@ -737,10 +767,11 @@ observed="$captured"
 [ -n "$observed" ] || stop "node image digest not observed"
 fi
 
-if [ -n "$given" ] || [ "$method" = manifest ]; then
+if [ -n "$given" ] || [ "$method" = manifest ] || [ "$definitions" = by-hand ]; then
   compared=$(judge_hop 2>>"$log") || stop "the run gave no verdict, see $log"
   printf '%s\n' "$compared" | tee -a "$log"
   [ -z "$given" ] || echo "ran in a shared cluster, without harness controls" | tee -a "$log"
+  [ -n "$given" ] || [ "$definitions" != by-hand ] || echo "judged without harness controls" | tee -a "$log"
   last="${compared##*$'\n'}"
   case "$last" in
     "verdict: agree"*|"verdict: disagree"*|"verdict: could not run"*) final="${last#verdict: }" ;;
