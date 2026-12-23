@@ -25,7 +25,7 @@ func detectedNotes(t *testing.T, redact bool, docs ...intake.Document) []string 
 	effective := scanconfig.Effective{Target: map[string]scanconfig.Value[string]{"crossplane": {Value: "9.9.9", Set: true, Source: scanconfig.FromFlag}}}
 	report := &scanreport.Report{}
 	lookup := func() (chartLookup, error) { return fakeCharts{}, nil }
-	if err := detectCurrentRedacted(&effective, nil, docs, namesNow, report, lookup, redact); err != nil {
+	if err := detectCurrent(&effective, nil, docs, namesNow, report, lookup, redact); err != nil {
 		t.Fatal(err)
 	}
 	return report.Notes
@@ -127,7 +127,7 @@ func TestDetectedVersionSaysWhereItWasRead(t *testing.T) {
 		}
 		report := &scanreport.Report{}
 		docs := []intake.Document{where(confirmedCrossplane(), "ns", "first", "a.yaml")}
-		if err := detectCurrent(&effective, nil, docs, namesNow, report, func() (chartLookup, error) { return fakeCharts{}, nil }); err != nil {
+		if err := detectCurrent(&effective, nil, docs, namesNow, report, func() (chartLookup, error) { return fakeCharts{}, nil }, false); err != nil {
 			t.Fatal(err)
 		}
 		if len(report.Notes) != 0 {

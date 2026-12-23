@@ -168,7 +168,7 @@ func TestDetectCurrent(t *testing.T) {
 	t.Run("detected and noted", func(t *testing.T) {
 		effective := scanconfig.Effective{Target: map[string]scanconfig.Value[string]{"argo-cd": target}}
 		report := &scanreport.Report{}
-		if err := detectCurrent(&effective, nil, docs, now, report, lookup); err != nil {
+		if err := detectCurrent(&effective, nil, docs, now, report, lookup, false); err != nil {
 			t.Fatal(err)
 		}
 		got := effective.Current["argo-cd"]
@@ -189,7 +189,7 @@ func TestDetectCurrent(t *testing.T) {
 			Target:  map[string]scanconfig.Value[string]{"argo-cd": target},
 		}
 		report := &scanreport.Report{}
-		if err := detectCurrent(&effective, nil, docs, now, report, lookup); err != nil {
+		if err := detectCurrent(&effective, nil, docs, now, report, lookup, false); err != nil {
 			t.Fatal(err)
 		}
 		if effective.Current["argo-cd"] != flag || len(report.Notes) != 0 {
@@ -199,7 +199,7 @@ func TestDetectCurrent(t *testing.T) {
 	t.Run("kubernetes is never detected", func(t *testing.T) {
 		effective := scanconfig.Effective{Target: map[string]scanconfig.Value[string]{"kubernetes": target}}
 		report := &scanreport.Report{}
-		if err := detectCurrent(&effective, nil, docs, now, report, lookup); err != nil {
+		if err := detectCurrent(&effective, nil, docs, now, report, lookup, false); err != nil {
 			t.Fatal(err)
 		}
 		if _, ok := effective.Current["kubernetes"]; ok || len(report.Notes) != 0 {
@@ -209,7 +209,7 @@ func TestDetectCurrent(t *testing.T) {
 	t.Run("declared chart hop is left alone", func(t *testing.T) {
 		effective := scanconfig.Effective{Target: map[string]scanconfig.Value[string]{"argo-cd": target}}
 		report := &scanreport.Report{}
-		if err := detectCurrent(&effective, map[string]*chartDeclaration{"argo-cd": {}}, docs, now, report, lookup); err != nil {
+		if err := detectCurrent(&effective, map[string]*chartDeclaration{"argo-cd": {}}, docs, now, report, lookup, false); err != nil {
 			t.Fatal(err)
 		}
 		if _, ok := effective.Current["argo-cd"]; ok {
@@ -220,7 +220,7 @@ func TestDetectCurrent(t *testing.T) {
 		effective := scanconfig.Effective{Target: map[string]scanconfig.Value[string]{"argo-cd": target}}
 		report := &scanreport.Report{}
 		conflicting := append([]intake.Document{imaged(workload(appLabels("argo-cd", "2.13.0"), nil), argoImage("2.13.0"))}, docs...)
-		if err := detectCurrent(&effective, nil, conflicting, now, report, lookup); err != nil {
+		if err := detectCurrent(&effective, nil, conflicting, now, report, lookup, false); err != nil {
 			t.Fatal(err)
 		}
 		if _, ok := effective.Current["argo-cd"]; ok {
@@ -234,7 +234,7 @@ func TestDetectCurrent(t *testing.T) {
 		effective := scanconfig.Effective{Target: map[string]scanconfig.Value[string]{"argo-cd": target}}
 		report := &scanreport.Report{}
 		latest := []intake.Document{workload(appLabels("argo-cd", "latest"), nil)}
-		if err := detectCurrent(&effective, nil, latest, now, report, lookup); err != nil {
+		if err := detectCurrent(&effective, nil, latest, now, report, lookup, false); err != nil {
 			t.Fatal(err)
 		}
 		if len(effective.Current) != 0 || len(report.Notes) != 0 || len(report.Gaps) != 0 {
