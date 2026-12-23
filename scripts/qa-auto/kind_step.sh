@@ -17,8 +17,9 @@
 #   from, to  both a chart {chartRepository (https:// or oci://), chartName, chartVersion, appVersion, chartSha256?},
 #             both a chart package {chartArchive (https://), appVersion, chartSha256?} (judged by this script, without
 #             the harness controls)
-#             or both a manifest {manifestUrl (https://), appVersion, manifestSha256?}. A digest given must match; the
-#             digest of what was fetched is always printed and written to OUT/fetched.txt.
+#             or both a manifest {manifestUrl (https://), appVersion, manifestSha256?}; manifestUrl may be a list of
+#             addresses, applied in that order, and manifestSha256 then a list of as many ("" for no pin). A digest given
+#             must match; the digest of what was fetched is always printed and written to OUT/fetched.txt.
 #   optional  values (object, chart only, the same for both), seed (objects; none: at best agree-definitions-only),
 #             conditions [{apiVersion, kind, name, type, when: from|after, timeoutSeconds}], nodePackages [names],
 #             nodeImages {amd64, arm64} (else the pin of the line below), definitionsBy (how the chart itself updates
@@ -182,20 +183,30 @@ for side in ("from", "to"):
     methods.append(method)
     ends = forms[method]
     bad += ["unknown field %s.%s" % (side, k) for k in sorted(end) if k not in ends + [digests[method]]]
+    several = method == "manifest" and isinstance(end.get("manifestUrl"), list)  # files applied in the order given
     for k in ends + [digests[method]]:
         v = end.get(k)
         if k == digests[method] and v in (None, ""):
             continue
-        if not (isinstance(v, str) and v):
-            bad.append("empty field %s.%s" % (side, k))
-        elif v.startswith("-") or any(c.isspace() for c in v):
-            bad.append("field %s.%s is not one argument" % (side, k))
-        elif k == digests[method] and not re.fullmatch(r"sha256:[0-9a-f]{64}", v):
-            bad.append("field %s.%s is not sha256:<64 hex>" % (side, k))
-        elif k == "chartRepository" and not v.startswith(("https://", "oci://")):
-            bad.append("field %s.%s is not https:// or oci://" % (side, k))
-        elif k in ("manifestUrl", "chartArchive") and not v.startswith("https://"):
-            bad.append("field %s.%s is not https://" % (side, k))
+        values_of = [v]
+        if several and k in ("manifestUrl", "manifestSha256"):
+            if k == "manifestSha256" and not (isinstance(v, list) and len(v) == len(end.get("manifestUrl") or [])):
+                bad.append("field %s.%s is not one digest, or \"\", for each manifestUrl" % (side, k))
+                continue
+            values_of = v or [""]
+        for v in values_of:
+            if k == digests[method] and v == "":
+                continue
+            if not (isinstance(v, str) and v):
+                bad.append("empty field %s.%s" % (side, k))
+            elif v.startswith("-") or any(c.isspace() for c in v):
+                bad.append("field %s.%s is not one argument" % (side, k))
+            elif k == digests[method] and not re.fullmatch(r"sha256:[0-9a-f]{64}", v):
+                bad.append("field %s.%s is not sha256:<64 hex>" % (side, k))
+            elif k == "chartRepository" and not v.startswith(("https://", "oci://")):
+                bad.append("field %s.%s is not https:// or oci://" % (side, k))
+            elif k in ("manifestUrl", "chartArchive") and not v.startswith("https://"):
+                bad.append("field %s.%s is not https://" % (side, k))
 if len(set(methods)) > 1:
     bad.append("from and to are not installed the same way")
 method = methods[0] if methods else "chart"
@@ -253,7 +264,10 @@ if mode == "plan":
     print("kind create cluster --name kind-upgrade-<run id> --image %s --kubeconfig <own file>" % (image or "<no digest for %s>" % arch))
     for side, verb in (("from", "install"), ("to", "upgrade in place to")):
         if method == "manifest":
-            print("%s %s from %s, %s" % (verb, get(side, "appVersion"), get(side, "manifestUrl"), get(side, "manifestSha256")))
+            url, pin = get(side, "manifestUrl"), get(side, "manifestSha256")
+            if isinstance(url, list):
+                url, pin = " then ".join(map(str, url)), " then ".join(str(p) or "<empty>" for p in pin) if isinstance(pin, list) else pin
+            print("%s %s from %s, %s" % (verb, get(side, "appVersion"), url, pin))
         elif method == "archive":
             print("%s %s from %s, %s" % (verb, get(side, "appVersion"), get(side, "chartArchive"), get(side, "chartSha256")))
         else:
@@ -350,13 +364,21 @@ tmp, out = sys.argv[1:3]
 step = json.load(open(tmp + "/step.json"))
 lines = []
 for side in ("from", "to"):
-    with open(tmp + "/" + side + ".yaml", "rb") as f:
-        digest = "sha256:" + hashlib.sha256(f.read()).hexdigest()
-    pin = step[side].get("manifestSha256")
-    if pin and pin != digest:
-        print("hash mismatch: the %s manifest is %s" % (side, digest))
-        sys.exit(1)
-    lines.append("fetched %s %s %s" % (side, digest, step[side]["manifestUrl"]))
+    url, pin = step[side]["manifestUrl"], step[side].get("manifestSha256")
+    urls = url if isinstance(url, list) else [url]
+    pins = pin if isinstance(pin, list) else [pin] * len(urls)
+    parts = []
+    for number, (url, pin) in enumerate(zip(urls, pins)):
+        with open("%s/%s.%d.part" % (tmp, side, number), "rb") as f:
+            parts.append(f.read())
+        digest = "sha256:" + hashlib.sha256(parts[-1]).hexdigest()
+        if pin and pin != digest:
+            print("hash mismatch: the %s manifest is %s" % (side, digest))
+            sys.exit(1)
+        lines.append("fetched %s %s %s" % (side, digest, url))
+    # one file as it came; several as documents of one, in the order given ("---" first: read as YAML, not as JSON)
+    with open(tmp + "/" + side + ".yaml", "wb") as f:
+        f.write(parts[0] if len(parts) == 1 else b"".join(b"---\n" + part + b"\n" for part in parts))
 open(out + "/fetched.txt", "w").write("\n".join(lines) + "\n")
 print("\n".join(lines))
 PY
@@ -875,8 +897,12 @@ for side in from to; do
       *) call 300 "$side chart not fetched" helm pull "$chart" --repo "$repository" --version "$version" --destination "$tmp/chart-$side" ;;
     esac
   else
-    url=$(member "$side" manifestUrl)
-    call 300 "$side manifest not fetched" curl -fsSL --proto =https --proto-redir =https -o "$tmp/$side.yaml" "$url"
+    mapfile -t urls < <(python3 -I -c 'import json,sys
+u=json.load(open(sys.argv[1]))[sys.argv[2]]["manifestUrl"];print("\n".join(u if isinstance(u,list) else [u]))' "$tmp/step.json" "$side")
+    [ "${#urls[@]}" -gt 0 ] || stop "$side manifest addresses cannot be read"
+    for number in "${!urls[@]}"; do
+      call 300 "$side manifest not fetched" curl -fsSL --proto =https --proto-redir =https -o "$tmp/$side.$number.part" "${urls[$number]}"
+    done
   fi
 done
 pinned=$("${method}_pin" 2>>"$log") || stop "${pinned:-what was fetched cannot be read}"
