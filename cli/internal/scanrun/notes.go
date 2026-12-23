@@ -5,6 +5,7 @@ package scanrun
 import (
 	"time"
 
+	"github.com/prufyx/prufyx/cli/internal/lineattest"
 	"github.com/prufyx/prufyx/cli/internal/relnotes"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
@@ -25,6 +26,9 @@ func changeListHolds(knowledge Knowledge, now time.Time, component string, path 
 	}
 	for _, hop := range path.Hops {
 		line := hop.To.Line
+		if line == "" {
+			line, _ = lineattest.LineOf(hop.To.Version)
+		}
 		if line == "" {
 			return true
 		}
