@@ -3,6 +3,7 @@
 package scanrun
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
@@ -27,6 +28,13 @@ func (p ProjectImages) Tied(reference string) bool {
 	return ok && reference != "" && p[repository] != ""
 }
 
+// projectImageComponents are the components whose reader takes the option. A
+// repository tied to any other name would drop out of the "not recognised"
+// count with nothing reading it, so such a name is refused.
+var projectImageComponents = []string{"cortex", "prometheus", "thanos"}
+
+const usageProjectImageComponent = "--project-image: unknown component %s; known: %s"
+
 // addProjectImage records COMPONENT=REPOSITORY. A repository carries no tag
 // and no digest, and belongs to one component.
 func addProjectImage(target *ProjectImages, value string) error {
@@ -34,6 +42,9 @@ func addProjectImage(target *ProjectImages, value string) error {
 	component, reference, ok := strings.Cut(value, "=")
 	if !ok || component == "" || len(component) > 128 || len(reference) > 512 || !printable(value) || strings.ContainsAny(value, " \t") {
 		return refused
+	}
+	if !slices.Contains(projectImageComponents, component) {
+		return usage(usageProjectImageComponent, quote(component), strings.Join(projectImageComponents, ", "))
 	}
 	// A colon after the last slash is a tag.
 	if strings.Contains(reference, "@") || strings.LastIndexByte(reference, ':') > strings.LastIndexByte(reference, '/') {
