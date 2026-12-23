@@ -61,6 +61,9 @@ func fixedFields(c *comparison) (Check, error) {
 			Source: fmt.Sprintf("Kubernetes %s, %s line %s, commit %s", f.Evidence.Tag, f.Evidence.File, f.Evidence.Line, f.Evidence.Commit),
 		}
 		switch {
+		case f.Repeated && c.in.ClusterMatchesOld && !c.renderedForTarget():
+			finding.Message = "this field may not change; it is not declared which Kubernetes version the sides were rendered for"
+			finding.Action = "declare it with --rendered-for"
 		case f.Repeated && c.in.ClusterMatchesOld:
 			finding.Blocked = true
 			finding.Message = "this field may not change: a normal update is refused"
@@ -101,6 +104,9 @@ func fixedFields(c *comparison) (Check, error) {
 		check.notDone("%s", text)
 	}
 	unreadReasons(&check, c.renders()...)
+	if !c.renderedForTarget() {
+		check.notDone("it is not declared which Kubernetes version the sides were rendered for (--rendered-for X.Y, or --plain-files)")
+	}
 	if len(result.Checked) == 0 {
 		check.notDone("no built-in object that the tables cover is written by both renders")
 	}
