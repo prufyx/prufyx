@@ -297,7 +297,8 @@ func TestCompareFormFolder(t *testing.T) {
 	if !found {
 		t.Fatalf("place:\n%s", stdout)
 	}
-	// An entry that is not read leaves the checks over that side not done.
+	// An entry that is not read leaves the checks over that side not done. The
+	// API versions check reads the new side only.
 	for name, add := range map[string]func(string) error{
 		"other name": func(dir string) error { return os.WriteFile(filepath.Join(dir, "c.tpl"), []byte("x"), 0o600) },
 		"symlink":    func(dir string) error { return os.Symlink("b.yaml", filepath.Join(dir, "d.yaml")) },
@@ -309,8 +310,14 @@ func TestCompareFormFolder(t *testing.T) {
 		}
 		_, report, stdout := compareForm(t, "--old", partial, "--old-again", partial, "--new", next, "--to", "kubernetes=1.34.0")
 		for _, check := range report.Checks {
-			if check.Done {
+			if check.Done && check.ID != "api-versions" {
 				t.Errorf("%s: %s done\n%s", name, check.ID, stdout)
+			}
+		}
+		_, report, stdout = compareForm(t, "--old", next, "--old-again", next, "--new", partial, "--to", "kubernetes=1.34.0")
+		for _, check := range report.Checks {
+			if check.Done {
+				t.Errorf("%s, new side: %s done\n%s", name, check.ID, stdout)
 			}
 		}
 	}

@@ -63,9 +63,9 @@ func definitions(c *comparison) (Check, error) {
 	for _, key := range keys(before, after) {
 		old, inOld := before[key]
 		next, inNew := after[key]
-		shownObject := objectOf(next)
+		shownObject := c.objectOf(next)
 		if !inNew {
-			shownObject = objectOf(old)
+			shownObject = c.objectOf(old)
 		}
 		name := shownObject.Name
 		if inOld && c.again != nil && !c.sameAs(old, spec) {
