@@ -67,10 +67,11 @@ func fixedFields(c *comparison) (Check, error) {
 	})
 	switch {
 	case errors.Is(err, fixedfields.ErrTarget):
-		check.notDone("the tables do not cover the target Kubernetes version %s", c.in.Target)
+		check.notDone("on a test cluster of Kubernetes "+c.in.Target+" that holds the old version ("+ownAction+"), "+dryRun,
+			"the tables do not cover the target Kubernetes version %s", c.in.Target)
 		return check, nil
 	case errors.Is(err, fixedfields.ErrRenderedFor):
-		check.notDone("the renders were made for Kubernetes %s, not for the target %s", c.in.RenderedFor, c.in.Target)
+		check.notDone(c.renderAgain(), "the renders were made for Kubernetes %s, not for the target %s", c.in.RenderedFor, c.in.Target)
 		return check, nil
 	case err != nil:
 		return Check{}, ErrInput
@@ -84,17 +85,15 @@ func fixedFields(c *comparison) (Check, error) {
 		switch {
 		case f.Repeated && c.in.ClusterMatchesOld && !c.renderedForTarget():
 			finding.Message = "this field may not change; it is not declared which Kubernetes version the sides were rendered for"
-			finding.Action = "declare it with --rendered-for"
 		case f.Repeated && c.in.ClusterMatchesOld:
 			finding.Blocked = true
 			finding.Message = "this field may not change: a normal update is refused"
 		case !f.Repeated:
 			finding.Message = "this field may not change, and no second render of the old version shows that it is stable"
-			finding.Action = "render the old version a second time and give it as --old-again"
 		default:
 			finding.Message = "this field may not change; the update is refused if the cluster holds what the old render shows"
-			finding.Action = "if it does, say so with --cluster-matches-old"
 		}
+		finding.Action = c.fixedStep(f, c.in.Old.place(finding.Old, c.private), c.in.New.place(finding.New, c.private))
 		check.Findings = append(check.Findings, finding)
 	}
 	var order []fixedfields.Reason
@@ -105,12 +104,18 @@ func fixedFields(c *comparison) (Check, error) {
 			order = append(order, gap.Reason)
 		}
 		count[gap.Reason]++
-		if gap.Object.Kind != "" && len(examples[gap.Reason]) < maxExamples {
+		if len(examples[gap.Reason]) >= maxExamples {
+			continue
+		}
+		switch {
+		case gap.Object.Kind != "":
 			example := c.shown(gap.Object).String()
 			if gap.Path != "" {
 				example += " " + c.fieldPath(gap.Path)
 			}
 			examples[gap.Reason] = append(examples[gap.Reason], example)
+		case gap.Side != "":
+			examples[gap.Reason] = append(examples[gap.Reason], fmt.Sprintf("%s render document %d", gap.Side, gap.Document+1))
 		}
 	}
 	for _, reason := range order {
@@ -122,14 +127,15 @@ func fixedFields(c *comparison) (Check, error) {
 		if len(examples[reason]) > 0 {
 			text += " (" + strings.Join(examples[reason], "; ") + ")"
 		}
-		check.notDone("%s", text)
+		check.notDone(c.gapStep(reason), "%s", text)
 	}
 	unreadReasons(&check, c.renders()...)
 	if !c.renderedForTarget() {
-		check.notDone("it is not declared which Kubernetes version the sides were rendered for (--rendered-for X.Y, or --plain-files)")
+		check.notDone(c.renderAgain(), "it is not declared which Kubernetes version the sides were rendered for (--rendered-for X.Y, or --plain-files)")
 	}
 	if len(result.Checked) == 0 {
-		check.notDone("no built-in object that the tables cover is written by both renders")
+		check.notDone("check that both sides are the whole release, rendered with the same release name and namespace, then run again",
+			"no built-in object that the tables cover is written by both renders")
 	}
 	for _, gap := range result.LeftOut {
 		check.Notes = append(check.Notes, "left out, because it is created anew and not updated: "+c.shown(gap.Object).String())
