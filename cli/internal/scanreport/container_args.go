@@ -24,9 +24,14 @@ const (
 	GapContainerArgsUnrecognised GapKey = ReasonComponentNotCovered + "/container-args-unrecognised"
 )
 
+// DeclaredEvidenceProjectImage labels a result that rests on the user tying an
+// image to the component: scan did not recognise the image itself.
+const DeclaredEvidenceProjectImage = "rests on your --project-image declaration, not on a recognised image"
+
+
 func init() {
-	gapMessages[GapContainerArgsOnly] = gapMessage{"only removed flags were checked, for the workloads recognised as %[1]s: %[2]s",
-		"verify the rest of the %[1]s upgrade notes by hand; other workloads are not covered", 2}
+	gapMessages[GapContainerArgsOnly] = gapMessage{"only removed flags, read in %[3]s, for the workloads recognised as %[1]s: %[2]s",
+		"verify the rest of the %[1]s upgrade notes by hand; other workloads are not covered", 3}
 	gapMessages[GapContainerArgsNone] = gapMessage{"rule %[1]s not decided: no supplied workload is recognised as %[2]s",
 		"give its rendered workloads, or tie their image with --project-image %[2]s=REPOSITORY", 2}
 	gapMessages[GapContainerArgsUnrecognised] = gapMessage{"%[1]d container(s) not recognised: %[2]s",
