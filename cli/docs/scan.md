@@ -838,10 +838,11 @@ only when the container images of the same workload agree with it:
   workload it came from; declare the version with `--from` when the manifests
   hold more than one installation.
 - When a version is detected, two notes follow the detection note: where it
-  was read (`the PROJECT version was read from KIND NAMESPACE/NAME in FILE`, the
-  first workload in document order with a confirmed label, with ` and N more
-  workload(s)` before the file when others confirmed the same version), and that
-  the answer speaks of that installation only, so another installation scan
+  was read (`the PROJECT version was read from KIND NAMESPACE/NAME in FILE` for
+  one workload with a confirmed label; for several, which may be in different
+  files, `... read from N workloads, the first is KIND NAMESPACE/NAME in FILE`,
+  the first in document order), and that the answer speaks of the installation
+  that version was read from only, so another installation scan
   does not recognise in the input is not compared. Both are in the human, JSON
   and Markdown output (SARIF and CSV carry no notes); with `--redact` the file,
   namespace and name are the same short digests the locations show. A declared
