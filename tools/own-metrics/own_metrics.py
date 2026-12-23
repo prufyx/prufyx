@@ -385,6 +385,9 @@ def cmd_run(args):
     """Start every release twice and keep the pages."""
     os.makedirs(os.path.join(args.out, "raw"), exist_ok=True)
     pulls, failures = puller(args), []
+    if args.hub_wait and pulls.hub_not_before:
+        while time.time() < pulls.hub_not_before:
+            time.sleep(min(60, pulls.hub_not_before - time.time() + 1))
     for program in load(args):
         volume = write_config(program, args.reader)
         for release in program["releases"]:
@@ -558,6 +561,7 @@ def main(argv=None):
             sub.add_argument("--settle", type=int, default=20)
             sub.add_argument("--hub-not-before", help="UTC time; without it nothing is pulled from Docker Hub")
             sub.add_argument("--hub-max", type=int, default=0)
+            sub.add_argument("--hub-wait", action="store_true", help="sleep until --hub-not-before first")
         else:
             sub.add_argument("--notes", action="append", default=[])
     clean = commands.add_parser("clean")
