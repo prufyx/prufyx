@@ -32,6 +32,33 @@ func TestCompareOptionsReleaseWrittenWithV(t *testing.T) {
 	}
 }
 
+// A release that carries the project's name matches the tag with or without it.
+// Another name before the version is not guessed at.
+func TestCompareOptionsReleaseWrittenWithTheProjectName(t *testing.T) {
+	older, newer := oldRecord(), newRecord()
+	older["release"], newer["release"] = "demo-1.0.0", "demo-v2.0.0"
+	records := writeRecords(t, older, newer)
+	render := func(tag string) string {
+		return demoRender(t, map[string]any{"image": "registry.example/demo:" + tag, "args": []any{"serve", "--gone=1"}})
+	}
+	for _, tags := range [][2]string{{"1.0.0", "2.0.0"}, {"v1.0.0", "v2.0.0"}, {"demo-1.0.0", "demo-2.0.0"}} {
+		got := runOptions(t, records, render(tags[0]), render(tags[1]))
+		if got.code != ExitBlocked || !got.done || !slices.Equal(got.blocked, []bool{true}) {
+			t.Fatalf("%v: %d\n%s", tags, got.code, got.out)
+		}
+	}
+	for _, tag := range []string{"other-2.0.0", "demo-demo-2.0.0", "vdemo-2.0.0", "demo_2.0.0", "demo-2.0.0-debug"} {
+		got := runOptions(t, records, oldDemo(t), render(tag))
+		if got.done || got.code != ExitUnknown || len(got.findings) != 0 {
+			t.Fatalf("%s: %d\n%s", tag, got.code, got.out)
+		}
+	}
+	got := runOptions(t, writeRecords(t, older, newer, newRecord()), oldDemo(t), render("2.0.0"))
+	if got.done || len(got.findings) != 0 || !strings.Contains(got.reasons, "more than one record matches") {
+		t.Fatalf("%d\n%s", got.code, got.out)
+	}
+}
+
 // One release written with and without the v is one release: two records of it
 // are one too many, and nothing is decided.
 func TestCompareOptionsOneReleaseTwiceIsNotDone(t *testing.T) {

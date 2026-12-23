@@ -84,6 +84,60 @@ func TestLoadTakesTheReleaseWithAndWithoutV(t *testing.T) {
 	}
 }
 
+// A release is the tag as published: it may carry the project's own name, and a
+// project's name may hold an underscore. Nothing else is taken.
+func TestLoadTakesAPublishedTag(t *testing.T) {
+	load := func(project, folder, release string) error {
+		dir := filepath.Join(t.TempDir(), "records")
+		full := filepath.Join(dir, project, folder, "demo.serve.linux-amd64.json")
+		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		raw := strings.Replace(good, `"release": "1.2.3"`, `"release": "`+release+`"`, 1)
+		raw = strings.Replace(raw, `"project": "demo"`, `"project": "`+project+`"`, 1)
+		if err := os.WriteFile(full, []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Load(dir)
+		return err
+	}
+	for _, test := range [][3]string{
+		{"mimir", "mimir-2.11.0", "mimir-2.11.0"},
+		{"mimir", "mimir-v2.11.0", "mimir-v2.11.0"},
+		{"mimir", "mimir-v2.11.0", "mimir-2.11.0"},
+		{"k8s-csi", "k8s-csi-1.0", "k8s-csi-1.0"},
+		{"mysqld_exporter", "v0.21.0", "v0.21.0"},
+		{"mysqld_exporter", "mysqld_exporter-0.21.0", "mysqld_exporter-0.21.0"},
+	} {
+		if err := load(test[0], test[1], test[2]); err != nil {
+			t.Errorf("%v: %v", test, err)
+		}
+	}
+	for _, release := range []string{"other-2.11.0", "mimir-", "mimir-v", "mimir-vv2", "mimir_2.11.0", "mimir2.11.0",
+		"mimir-mimir-2", "vmimir-2", "v-mimir-2", "Mimir-2", "mimir-rc-2"} {
+		if err := load("mimir", release, release); !errors.Is(err, ErrRecord) {
+			t.Errorf("release %s: %v", release, err)
+		}
+	}
+	// The folder and the content name the same prefix.
+	for _, pair := range [][2]string{{"2.11.0", "mimir-2.11.0"}, {"mimir-2.11.0", "2.11.0"}} {
+		if err := load("mimir", pair[0], pair[1]); !errors.Is(err, ErrRecord) {
+			t.Errorf("%v: %v", pair, err)
+		}
+	}
+	for _, project := range []string{"_demo", "Demo_x", "demo.x", "demo x"} {
+		if err := load(project, "1.2.3", "1.2.3"); !errors.Is(err, ErrRecord) {
+			t.Errorf("project %q: %v", project, err)
+		}
+	}
+	for _, project := range []string{"..", "a/b", "a_/../b"} {
+		raw := strings.Replace(good, `"project": "demo"`, `"project": "`+project+`"`, 1)
+		if record, err := Parse([]byte(raw)); record != nil || !errors.Is(err, ErrRecord) {
+			t.Errorf("project %q: %v %v", project, record, err)
+		}
+	}
+}
+
 // The refused file is named, quoted, so that its name cannot write a line.
 func TestLoadNamesTheRefusedFile(t *testing.T) {
 	for name, test := range map[string]struct{ path, content string }{
