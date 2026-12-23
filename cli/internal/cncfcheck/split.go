@@ -687,9 +687,10 @@ type listedPolicy struct {
 
 	// forClient also applies the community rule (communityfloor.go): only a
 	// publication sets it.
-	forClient      bool
-	communityFloor string              // empty means CommunityTargetFloor; tests set another
-	communityTable map[string][]string // nil means communityKnownByClient; tests set another
+	forClient        bool
+	publicationFloor string              // empty means PublicationClientFloor; tests set another
+	communityFloor   string              // empty means CommunityTargetFloor; tests set another
+	communityTable   map[string][]string // nil means communityKnownByClient; tests set another
 	// Set by the build: the decision taken and the projects left out.
 	community        communityDecision
 	communityLeftOut []string
@@ -833,8 +834,8 @@ func buildExternalTargetsPolicy(base bundle, revision, purpose string, revisionF
 	// the package as too new (exit 15) before it reads any target. Without a
 	// version to name, nothing is published.
 	if listed != nil && listed.forClient {
-		if !buildidentity.ValidVersion(listed.oldestClient) {
-			return ExternalTarget{}, nil, 0, errors.Join(ErrIntegrity, ErrPublicationClientInvalid)
+		if err := listed.checkPublicationClient(); err != nil {
+			return ExternalTarget{}, nil, 0, err
 		}
 		index.MinClientVersion = listed.oldestClient
 	}
