@@ -128,7 +128,8 @@ class Base(unittest.TestCase):
             words = call.split()
             self.assertNotIn(INHERITED, call)
             if words[0] == "docker":
-                self.assertTrue(call.endswith(name + "-control-plane") or "RepoDigests" in call, call)
+                self.assertTrue(call.endswith(name + "-control-plane") or "RepoDigests" in call
+                                or (words[2] == "exec" and words[3] == name + "-control-plane"), call)
             elif not (words[0] == "kindval" and words[2] in ("claims", "evaluate")):
                 self.assertEqual(flag(call, "--kubeconfig"), kubeconfig, call)
         self.assertFalse(Path(kubeconfig).exists(), "kubeconfig left behind")
@@ -154,7 +155,8 @@ class Bounds(Base):
     def test_conditions_become_probes_and_the_node_is_bounded(self):
         run = self.new_run()
         one = step()
-        one["conditions"] = [{"apiVersion": "demo.io/v1", "kind": "Widget", "name": "w", "type": "Ready",
+        one["nodePackages"] = ["open-iscsi"]
+        one["conditions"] =[{"apiVersion": "demo.io/v1", "kind": "Widget", "name": "w", "type": "Ready",
                               "when": "from", "timeoutSeconds": 60}]
         run.steps_file(one)
         self.assert_verdict(run.run(), 0, "agree")
@@ -163,6 +165,7 @@ class Bounds(Base):
             "probe": "condition", "when": "from", "apiVersion": "demo.io/v1", "kind": "Widget", "name": "w",
             "condition": {"type": "Ready", "status": "True", "timeoutSeconds": 60}})
         self.assertIn("--cpus 2 --memory 6g", run.find("docker", "update"))
+        self.assertTrue(any(c.endswith("apt-get install -y open-iscsi") for c in run.calls()), run.calls())
 
 
 class Verdicts(Base):
