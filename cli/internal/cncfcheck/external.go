@@ -178,6 +178,11 @@ type ExternalAdmission struct {
 	// EvidenceExpiresAt is the earliest validUntil over the target's rules
 	// and records.
 	EvidenceExpiresAt string
+	// NotesOnly is true when the target holds release notes records and
+	// nothing else. Its EvidenceExpiresAt is the end of its records, and an
+	// index never lets that end lower the expiry of the knowledge of the
+	// other targets: address records are not evidence of any rule.
+	NotesOnly bool `json:",omitempty"`
 }
 
 // ProfileRequirements contains copied scalar identities for constructing an
@@ -290,6 +295,8 @@ func parseExternalBundleWithProfile(raw []byte, base *bundle, profile *externalP
 			return ExternalBundle{}, ErrIntegrity
 		}
 	}
+	admission.NotesOnly = records && len(packValue.Entries) == 0 && len(packValue.ReleaseNotes) > 0 &&
+		len(packValue.LineAttestations) == 0 && len(packValue.PathPolicies) == 0 && len(packValue.ServedAPIs) == 0
 	if admission.HasRecords {
 		admission.RuleDigest, err = knowledgeContentDigest(admission.RuleDigest, packValue)
 		if err != nil {
