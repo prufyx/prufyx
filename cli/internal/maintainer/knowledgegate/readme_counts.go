@@ -14,7 +14,12 @@ func ReadmeCounts(root string) ([]byte, error) {
 
 // countsOfTree is ReadmeCounts of a tree with its table at tablePath.
 func countsOfTree(t Tree, tablePath string) ([]byte, error) {
-	report, inventory, now, err := coverageReportOf(t, tablePath)
+	return countsThrough(nil, t, tablePath)
+}
+
+// countsThrough is countsOfTree within the Verify call that owns m.
+func countsThrough(m *verifyMemo, t Tree, tablePath string) ([]byte, error) {
+	report, inventory, now, err := reportThrough(m, t, tablePath)
 	if err != nil {
 		return nil, err
 	}

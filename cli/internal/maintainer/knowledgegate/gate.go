@@ -175,6 +175,9 @@ type Options struct {
 	Excerpts *ExcerptStore
 	// derivers replaces the compiled provider derivers (tests only).
 	derivers map[string]ProviderDeriver
+	// workProbe is told each report computation and whole-pack strict check
+	// Verify makes (tests only).
+	workProbe func(work string)
 }
 
 // CitationChecker verifies citation items against upstream; the production
@@ -439,6 +442,8 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 		return nil, errors.New("the gate has no clock: Options.Now must be set, the host clock is never used for the admission verdict")
 	}
 	opts.defaults()
+	// opts is this call's own copy: the memo is dropped when Verify returns.
+	opts.Layout.Onboarding.memo = newVerifyMemo(opts.workProbe)
 	cls, err := Classify(opts.Layout, opts.Base, opts.Head)
 	if err != nil {
 		return nil, err

@@ -47,14 +47,58 @@ func PackSection(pack []byte) (section json.RawMessage, present bool, err error)
 // member; present is false when the pack has no such member. A member that
 // is not one of PackMembers is an error.
 func PackMemberSection(pack []byte, member string) (section json.RawMessage, present bool, err error) {
-	if !slices.Contains(PackMembers, member) {
-		return nil, false, fmt.Errorf("%w: %q is not a rule pack member", ErrInvalid, member)
+	if err := knownMember(member); err != nil {
+		return nil, false, err
 	}
 	// Below the top level the shared strict check applies, so every
 	// reader of any pack section reads the same values.
 	if err := strictjson.Check(pack); err != nil {
 		return nil, false, fmt.Errorf("%w: rule pack: %v", ErrInvalid, err)
 	}
+	return memberOf(pack, member)
+}
+
+// CheckedPack is a private copy of rule pack bytes that passed the shared
+// strict check. Only CheckPack makes one, and the zero value is refused. It
+// stands for that one check of those bytes and nothing else: the top level is
+// still checked by every Member call.
+type CheckedPack struct {
+	raw []byte
+}
+
+// CheckPack runs the shared strict check on pack. The error is the check's own.
+func CheckPack(pack []byte) (CheckedPack, error) {
+	if err := strictjson.Check(pack); err != nil {
+		return CheckedPack{}, err
+	}
+	return CheckedPack{raw: bytes.Clone(pack)}, nil
+}
+
+// Bytes returns a copy of the checked bytes; nil for the zero value.
+func (c CheckedPack) Bytes() []byte { return bytes.Clone(c.raw) }
+
+// Member is PackMemberSection of the checked bytes, without running the strict
+// check on them again.
+func (c CheckedPack) Member(member string) (section json.RawMessage, present bool, err error) {
+	if err := knownMember(member); err != nil {
+		return nil, false, err
+	}
+	if c.raw == nil {
+		return nil, false, fmt.Errorf("%w: rule pack: not checked", ErrInvalid)
+	}
+	return memberOf(c.raw, member)
+}
+
+func knownMember(member string) error {
+	if !slices.Contains(PackMembers, member) {
+		return fmt.Errorf("%w: %q is not a rule pack member", ErrInvalid, member)
+	}
+	return nil
+}
+
+// memberOf checks the top level of pack, which passed the strict check, and
+// returns the raw value of member.
+func memberOf(pack []byte, member string) (section json.RawMessage, present bool, err error) {
 	known := map[string]bool{}
 	for _, name := range PackMembers {
 		known[name] = true

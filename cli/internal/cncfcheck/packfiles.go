@@ -136,6 +136,20 @@ func AdmittedPackView(packRaw []byte) (map[string]json.RawMessage, []json.RawMes
 	if _, _, err := lineattest.PackSection(packRaw); err != nil {
 		return nil, nil, ErrIntegrity
 	}
+	return decodedPackView(packRaw)
+}
+
+// AdmittedCheckedPackView is AdmittedPackView of a pack that already passed
+// the strict check; the exact top-level names are still checked here.
+func AdmittedCheckedPackView(checked lineattest.CheckedPack) (map[string]json.RawMessage, []json.RawMessage, error) {
+	if _, _, err := checked.Member(lineattest.PackMember); err != nil {
+		return nil, nil, ErrIntegrity
+	}
+	return decodedPackView(checked.Bytes())
+}
+
+// decodedPackView is the view of a pack whose bytes the caller has checked.
+func decodedPackView(packRaw []byte) (map[string]json.RawMessage, []json.RawMessage, error) {
 	var pack rulePack
 	if strictJSON(packRaw, &pack) != nil {
 		return nil, nil, ErrIntegrity

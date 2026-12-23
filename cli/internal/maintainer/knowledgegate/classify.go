@@ -364,12 +364,13 @@ func (c Classification) Counts() (tightening, loosening int) {
 // every rule that differs.
 func Classify(layout Layout, base, head Tree) (*Classification, error) {
 	out := &Classification{base: map[string]*loadedPack{}, head: map[string]*loadedPack{}}
+	memo := layout.Onboarding.memo
 	for _, spec := range layout.Packs {
-		b, err := loadPack(base, spec)
+		b, err := loadPackThrough(memo, base, spec)
 		if err != nil {
 			return nil, err
 		}
-		h, err := loadPack(head, spec)
+		h, err := loadPackThrough(memo, head, spec)
 		if err != nil {
 			return nil, err
 		}

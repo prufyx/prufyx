@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
+	"github.com/prufyx/prufyx/cli/internal/lineattest"
 	"github.com/prufyx/prufyx/cli/internal/strictjson"
 )
 
@@ -63,6 +64,21 @@ func AdmittedPackView(packRaw []byte) (map[string]json.RawMessage, []json.RawMes
 	if strictjson.Check(packRaw) != nil {
 		return nil, nil, ErrIntegrity
 	}
+	return decodedPackView(packRaw)
+}
+
+// AdmittedCheckedPackView is AdmittedPackView of a pack that already passed
+// the strict check. A value that no check made is refused.
+func AdmittedCheckedPackView(checked lineattest.CheckedPack) (map[string]json.RawMessage, []json.RawMessage, error) {
+	packRaw := checked.Bytes()
+	if packRaw == nil {
+		return nil, nil, ErrIntegrity
+	}
+	return decodedPackView(packRaw)
+}
+
+// decodedPackView is the view of a pack whose bytes the caller has checked.
+func decodedPackView(packRaw []byte) (map[string]json.RawMessage, []json.RawMessage, error) {
 	var pack packDocument
 	if strict(packRaw, &pack) != nil {
 		return nil, nil, ErrIntegrity

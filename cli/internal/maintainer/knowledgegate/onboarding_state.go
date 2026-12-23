@@ -42,6 +42,9 @@ type OnboardingLayout struct {
 	// LandscapePath and PriorityPath are the CNCF catalog files the pack is
 	// admitted with.
 	LandscapePath, PriorityPath string
+	// memo is set only by Verify, on its own copy of the layout, and lives no
+	// longer than that call (verify_memo.go).
+	memo *verifyMemo
 }
 
 func defaultOnboardingLayout() OnboardingLayout {
@@ -298,7 +301,7 @@ func (st *onboardingState) countsProblem() string {
 	if err != nil {
 		return fmt.Sprintf("%s cannot be read from the head: %v", ol.CountsPath, logSafe(err.Error()))
 	}
-	want, err := countsOfTree(st.headTree, ol.TablePath)
+	want, err := countsThrough(ol.memo, st.headTree, ol.TablePath)
 	if err != nil {
 		return fmt.Sprintf("%s cannot be regenerated from the head: %v", ol.CountsPath, logSafe(err.Error()))
 	}

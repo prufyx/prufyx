@@ -174,7 +174,7 @@ func (r *Report) blockChecks(opts Options) {
 // snapshot's evaluation date (or the latest capture date of an addition) at
 // 12:00:00Z, so nothing depends on the clock.
 func coverageBlock(t Tree, ol OnboardingLayout) (string, error) {
-	report, inventory, now, err := coverageReportOf(t, ol.TablePath)
+	report, inventory, now, err := reportThrough(ol.memo, t, ol.TablePath)
 	if err != nil {
 		return "", err
 	}
@@ -184,7 +184,7 @@ func coverageBlock(t Tree, ol OnboardingLayout) (string, error) {
 // crdBlock renders the README sentence about the CRD version targets from
 // the same report.
 func crdBlock(t Tree, ol OnboardingLayout) (string, error) {
-	report, _, _, err := coverageReportOf(t, ol.TablePath)
+	report, _, _, err := reportThrough(ol.memo, t, ol.TablePath)
 	if err != nil {
 		return "", err
 	}
@@ -233,56 +233,97 @@ func evalClockWith(t Tree, linesRaw []byte) (time.Time, error) {
 // which is the base's and cannot know a row the change adds. A table that
 // cannot be read is an error; there is no fallback.
 func coverageReportOf(t Tree, tablePath string) (coveragereport.Report, []byte, time.Time, error) {
+	return reportThrough(nil, t, tablePath)
+}
+
+// reportThrough is coverageReportOf within the Verify call that owns m.
+func reportThrough(m *verifyMemo, t Tree, tablePath string) (coveragereport.Report, []byte, time.Time, error) {
 	linesRaw, err := t.Read(coveragereport.PinnedLinesPath, MaxFileBytes)
 	if err != nil {
 		return coveragereport.Report{}, nil, time.Time{}, err
 	}
-	return coverageReportWith(t, tablePath, linesRaw)
+	return m.report(readReportInputs(t, tablePath, linesRaw))
 }
 
 // coverageReportWith is coverageReportOf with linesRaw as the pinned snapshot:
 // the producer of a re-pin computes with it what the gate would compute for a
 // tree that carries that snapshot.
 func coverageReportWith(t Tree, tablePath string, linesRaw []byte) (coveragereport.Report, []byte, time.Time, error) {
-	pack, err := t.Read(cncfRulesPath, MaxFileBytes)
-	if err != nil {
-		return coveragereport.Report{}, nil, time.Time{}, err
-	}
-	inventory, err := t.Read(inventoryJSON, MaxFileBytes)
-	if err != nil {
-		return coveragereport.Report{}, nil, time.Time{}, err
-	}
-	community, err := t.Read(commRulesPath, MaxFileBytes)
-	if err != nil {
-		return coveragereport.Report{}, nil, time.Time{}, err
-	}
+	return (*verifyMemo)(nil).report(readReportInputs(t, tablePath, linesRaw))
+}
+
+// reportInputs is everything a coverage report is computed from: the bytes
+// read from one tree, and for each input the error of its read. compute takes
+// nothing else, so it cannot read an input that is not here.
+type reportInputs struct {
+	lines, pack, inventory, community, additions, changelog []byte
+	// targets are the CRD version target files, by name.
+	targets map[string][]byte
+	table   tableRead
+
+	packErr, inventoryErr, communityErr, additionsErr, targetsErr, changelogErr, tableErr error
+}
+
+// readReportInputs reads the inputs of a report once. A failed read is kept
+// and reported by compute, at the place that input is used.
+func readReportInputs(t Tree, tablePath string, linesRaw []byte) *reportInputs {
+	in := &reportInputs{lines: linesRaw}
+	in.pack, in.packErr = t.Read(cncfRulesPath, MaxFileBytes)
+	in.inventory, in.inventoryErr = t.Read(inventoryJSON, MaxFileBytes)
+	in.community, in.communityErr = t.Read(commRulesPath, MaxFileBytes)
 	// The additions file is optional: absent or empty is the empty set and the
 	// clock is the pinned one. Present but unreadable or invalid fails.
-	_, additionsRaw, _, err := treeAdditions(t)
-	if err != nil {
-		return coveragereport.Report{}, nil, time.Time{}, fmt.Errorf("the additions file: %w", err)
+	_, in.additions, _, in.additionsErr = treeAdditions(t)
+	in.targets, in.targetsErr = treeTargets(t, defaultOnboardingLayout().TargetsDir)
+	in.changelog, in.changelogErr = t.ReadOptional(changelogentries.TargetsPath, MaxFileBytes)
+	in.table, in.tableErr = readTableTree(t, tablePath)
+	return in
+}
+
+// compute computes the report and its evaluation time from the inputs alone.
+func (in *reportInputs) compute() (coveragereport.Report, time.Time, error) {
+	fail := func(err error) (coveragereport.Report, time.Time, error) {
+		return coveragereport.Report{}, time.Time{}, err
 	}
-	now, err := evalClockWith(t, linesRaw)
-	if err != nil {
-		return coveragereport.Report{}, nil, time.Time{}, err
+	for _, err := range []error{in.packErr, in.inventoryErr, in.communityErr} {
+		if err != nil {
+			return fail(err)
+		}
 	}
-	crd, err := crdProjectComponents(t)
-	if err != nil {
-		return coveragereport.Report{}, nil, time.Time{}, err
+	if in.additionsErr != nil {
+		return fail(fmt.Errorf("the additions file: %w", in.additionsErr))
 	}
-	changelog, err := changelogProjectComponents(t)
+	lines, err := coveragereport.ParseLines(in.lines)
 	if err != nil {
-		return coveragereport.Report{}, nil, time.Time{}, err
+		return fail(err)
 	}
-	table, err := readTableTree(t, tablePath)
+	additions, err := coveragereport.ParseAdditions(in.additions)
 	if err != nil {
-		return coveragereport.Report{}, nil, time.Time{}, err
+		return fail(fmt.Errorf("the additions file: %w", err))
 	}
-	report, err := coveragereport.Compute(coveragereport.Input{Pack: pack, Lines: linesRaw, Additions: additionsRaw, Now: now, CRDVersionProjects: len(crd), CRDTargetComponents: crd, ChangelogTargetComponents: changelog, CommunityPack: community, V2: true, Catalog: coveragereport.NewCatalogSet(table.projects)})
+	now, err := coveragereport.EvaluationClockFromPack(lines, additions, in.pack, in.community)
 	if err != nil {
-		return coveragereport.Report{}, nil, time.Time{}, err
+		return fail(err)
 	}
-	return report, inventory, now, nil
+	if in.targetsErr != nil {
+		return fail(in.targetsErr)
+	}
+	crd, err := crdComponentsOf(in.targets)
+	if err != nil {
+		return fail(err)
+	}
+	changelog, err := changelogComponentsOf(in.changelog, in.changelogErr)
+	if err != nil {
+		return fail(err)
+	}
+	if in.tableErr != nil {
+		return fail(in.tableErr)
+	}
+	report, err := coveragereport.Compute(coveragereport.Input{Pack: in.pack, Lines: in.lines, Additions: in.additions, Now: now, CRDVersionProjects: len(crd), CRDTargetComponents: crd, ChangelogTargetComponents: changelog, CommunityPack: in.community, V2: true, Catalog: coveragereport.NewCatalogSet(in.table.projects)})
+	if err != nil {
+		return fail(err)
+	}
+	return report, now, nil
 }
 
 // basisBlock and validityBlock render the README sentences about how the
@@ -325,13 +366,10 @@ func previewRegion(t Tree, render func([]byte) (string, error)) (string, error) 
 	return render(inventory)
 }
 
-// crdProjectComponents maps the projects among the CRD version targets of the
-// tree to their target components, loaded as the onboarding gate loads them.
-func crdProjectComponents(t Tree) (map[string]string, error) {
-	targets, err := treeTargets(t, defaultOnboardingLayout().TargetsDir)
-	if err != nil {
-		return nil, err
-	}
+// crdComponentsOf maps the projects among the CRD version targets (the target
+// files of a tree) to their target components, loaded as the onboarding gate
+// loads them.
+func crdComponentsOf(targets map[string][]byte) (map[string]string, error) {
 	fsys := fstest.MapFS{}
 	for name, raw := range targets {
 		fsys[name] = &fstest.MapFile{Data: raw}
@@ -353,7 +391,12 @@ func crdProjectComponents(t Tree) (map[string]string, error) {
 // read or does not satisfy the schema is an error; there is no fallback. A
 // tree without the file has no rows.
 func changelogProjectComponents(t Tree) (map[string]string, error) {
-	raw, err := t.ReadOptional(changelogentries.TargetsPath, MaxFileBytes)
+	return changelogComponentsOf(t.ReadOptional(changelogentries.TargetsPath, MaxFileBytes))
+}
+
+// changelogComponentsOf is changelogProjectComponents of the table's bytes and
+// the error of their read; nil bytes mean the tree has no table.
+func changelogComponentsOf(raw []byte, err error) (map[string]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the changelog targets: %w", err)
 	}

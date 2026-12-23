@@ -10,6 +10,7 @@ import (
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
+	"github.com/prufyx/prufyx/cli/internal/lineattest"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/corpusattest"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/evidencereattest"
@@ -48,6 +49,10 @@ type PackSpec struct {
 	// the engine's own types. Entry does the same for one entry.
 	View  func(raw []byte) (map[string]json.RawMessage, []json.RawMessage, error)
 	Entry func(raw []byte) (json.RawMessage, error)
+	// ViewChecked is View of bytes that already passed the shared strict
+	// check: it does not run that check again. Verify uses it; a spec
+	// without it is read with View.
+	ViewChecked func(pack lineattest.CheckedPack) (map[string]json.RawMessage, []json.RawMessage, error)
 	// AttestationPath is the committed corpus attestation; Attest
 	// regenerates it from the tree's files.
 	AttestationPath string
@@ -253,6 +258,7 @@ func DefaultLayout() Layout {
 					return attestCNCF(t, opts)
 				},
 				View: cncfcheck.AdmittedPackView, Entry: cncfcheck.AdmittedEntry,
+				ViewChecked:     cncfcheck.AdmittedCheckedPackView,
 				AttestationPath: cncfAttestPath,
 				Attest: func(t Tree) ([]byte, error) {
 					return corpusattest.DocumentFromFiles(corpusattest.PackCNCF, t.readUnder(cliDir))
@@ -276,6 +282,7 @@ func DefaultLayout() Layout {
 					return PackStats{Entries: r.Entries, TargetBytes: r.TargetBytes, MaxTargetBytes: r.MaxTargetBytes, RegistryFacts: r.RegistryFacts, MaxRegistryFacts: r.MaxRegistryFacts}, nil
 				},
 				View: projectcheck.AdmittedPackView, Entry: projectcheck.AdmittedEntry,
+				ViewChecked:     projectcheck.AdmittedCheckedPackView,
 				AttestationPath: commAttestPath,
 				Attest: func(t Tree) ([]byte, error) {
 					return corpusattest.DocumentFromFiles(corpusattest.PackCommunity, t.readUnder(cliDir))

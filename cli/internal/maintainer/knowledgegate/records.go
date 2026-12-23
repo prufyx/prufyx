@@ -132,6 +132,15 @@ func attestationScope(a lineattest.LineAttestation) string {
 // distribution); its applicability statements are not records (see
 // distributionResidue).
 func loadRecords(raw []byte) (map[string]*record, []string, error) {
+	return loadRecordsFrom(raw, lineattest.PackMemberSection)
+}
+
+// packMembers reads one member section of a pack's bytes, as
+// lineattest.PackMemberSection does.
+type packMembers func(pack []byte, member string) (json.RawMessage, bool, error)
+
+// loadRecordsFrom is loadRecords reading the sections with members.
+func loadRecordsFrom(raw []byte, members packMembers) (map[string]*record, []string, error) {
 	out := map[string]*record{}
 	var order []string
 	add := func(r *record) error {
@@ -149,7 +158,7 @@ func loadRecords(raw []byte) (map[string]*record, []string, error) {
 		order = append(order, r.ID)
 		return nil
 	}
-	section, present, err := lineattest.PackMemberSection(raw, sectionAttestations)
+	section, present, err := members(raw, sectionAttestations)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -175,7 +184,7 @@ func loadRecords(raw []byte) (map[string]*record, []string, error) {
 			}
 		}
 	}
-	section, present, err = lineattest.PackMemberSection(raw, sectionPolicies)
+	section, present, err = members(raw, sectionPolicies)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -201,7 +210,7 @@ func loadRecords(raw []byte) (map[string]*record, []string, error) {
 			}
 		}
 	}
-	section, present, err = lineattest.PackMemberSection(raw, sectionServed)
+	section, present, err = members(raw, sectionServed)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -227,7 +236,7 @@ func loadRecords(raw []byte) (map[string]*record, []string, error) {
 			}
 		}
 	}
-	section, present, err = lineattest.PackMemberSection(raw, sectionDistributions)
+	section, present, err = members(raw, sectionDistributions)
 	if err != nil {
 		return nil, nil, err
 	}

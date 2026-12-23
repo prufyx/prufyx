@@ -58,7 +58,7 @@ func (r *Report) coverageFloorCheck(opts Options) {
 		r.add(CheckCoverageFloor, false, "%s", logSafe(err.Error()))
 		return
 	}
-	if err := coverageFloor(opts.Base, opts.Head, opts.Layout.Onboarding.TablePath, opts.Source, opts.Now); err != nil {
+	if err := coverageFloorThrough(opts.Layout.Onboarding.memo, opts.Base, opts.Head, opts.Layout.Onboarding.TablePath, opts.Source, opts.Now); err != nil {
 		var refused *linesRefusal
 		if errors.As(err, &refused) {
 			refused.report(r)
@@ -83,6 +83,11 @@ func (r *Report) coverageFloorCheck(opts Options) {
 }
 
 func coverageFloor(base, head Tree, tablePath string, src extract.TagSource, now time.Time) error {
+	return coverageFloorThrough(nil, base, head, tablePath, src, now)
+}
+
+// coverageFloorThrough is coverageFloor within the Verify call that owns m.
+func coverageFloorThrough(m *verifyMemo, base, head Tree, tablePath string, src extract.TagSource, now time.Time) error {
 	// What the numbers are measured against is held first: the pinned
 	// snapshot unchanged or a re-pin the gate reproduces, the additions file
 	// append-only and regenerated from its tag files. Everything after it
@@ -127,7 +132,7 @@ func coverageFloor(base, head Tree, tablePath string, src extract.TagSource, now
 	if err := coveragereport.CheckBaselineMove(floor, proposed); err != nil {
 		return err
 	}
-	report, _, _, err := coverageReportOf(head, tablePath)
+	report, _, _, err := reportThrough(m, head, tablePath)
 	if err != nil {
 		return fmt.Errorf("cannot compute the published coverage numbers: %w", err)
 	}

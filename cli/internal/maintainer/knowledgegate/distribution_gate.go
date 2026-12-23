@@ -242,7 +242,13 @@ func providerClientFloor(opts Options) error {
 // section without its records: the applicability statements. A pack without
 // the section has the residue of the section with no statements.
 func distributionResidue(raw []byte) ([]byte, error) {
-	section, present, err := lineattest.PackMemberSection(raw, sectionDistributions)
+	return distributionResidueFrom(raw, lineattest.PackMemberSection)
+}
+
+// distributionResidueFrom is distributionResidue reading the section with
+// members.
+func distributionResidueFrom(raw []byte, members packMembers) ([]byte, error) {
+	section, present, err := members(raw, sectionDistributions)
 	if err != nil {
 		return nil, err
 	}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/extract"
+	"github.com/prufyx/prufyx/cli/internal/lineattest"
 	"github.com/prufyx/prufyx/cli/internal/strictjson"
 )
 
@@ -64,6 +65,11 @@ type loadedPack struct {
 // classifies exactly what the engine would admit, never a second reading
 // of the same bytes.
 func loadPack(t Tree, spec PackSpec) (*loadedPack, error) {
+	return loadPackThrough(nil, t, spec)
+}
+
+// loadPackThrough is loadPack within the Verify call that owns m.
+func loadPackThrough(m *verifyMemo, t Tree, spec PackSpec) (*loadedPack, error) {
 	raw, err := t.Read(spec.Path, MaxFileBytes)
 	if errors.Is(err, ErrMissing) {
 		return &loadedPack{Spec: spec, Members: map[string]json.RawMessage{}, Entries: map[string]*entry{}, Records: map[string]*record{}}, nil
@@ -71,24 +77,53 @@ func loadPack(t Tree, spec PackSpec) (*loadedPack, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parsePack(spec, raw)
+	return parsePackThrough(m, spec, raw)
 }
 
 // parsePack reads one pack file's bytes as loadPack does.
 func parsePack(spec PackSpec, raw []byte) (*loadedPack, error) {
-	if err := strictjson.Check(raw); err != nil {
+	return parsePackThrough(nil, spec, raw)
+}
+
+// packView is PackSpec.View.
+type packView func(raw []byte) (map[string]json.RawMessage, []json.RawMessage, error)
+
+// packReaders checks raw and returns how its view and member sections are
+// read. Without a memo every reader checks the bytes itself.
+func packReaders(m *verifyMemo, spec PackSpec, raw []byte) (packView, packMembers, error) {
+	if m == nil {
+		return spec.View, lineattest.PackMemberSection, strictjson.Check(raw)
+	}
+	if _, err := m.checkPack(raw); err != nil {
+		return nil, nil, err
+	}
+	view := func(raw []byte) (map[string]json.RawMessage, []json.RawMessage, error) {
+		m.note(workPackCheck)
+		return spec.View(raw)
+	}
+	members := func(raw []byte, member string) (json.RawMessage, bool, error) {
+		m.note(workPackCheck)
+		return lineattest.PackMemberSection(raw, member)
+	}
+	return view, members, nil
+}
+
+// parsePackThrough is parsePack within the Verify call that owns m.
+func parsePackThrough(m *verifyMemo, spec PackSpec, raw []byte) (*loadedPack, error) {
+	view, sections, err := packReaders(m, spec, raw)
+	if err != nil {
 		return nil, fmt.Errorf("%s: %w", spec.Path, err)
 	}
-	members, entries, err := spec.View(raw)
+	members, entries, err := view(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%s: the engine cannot read the pack: %w", spec.Path, err)
 	}
 	p := &loadedPack{Spec: spec, Present: true, Raw: raw, Members: members, Entries: map[string]*entry{}, Records: map[string]*record{}}
 	if spec.Records {
-		if p.Records, p.RecordOrder, err = loadRecords(raw); err != nil {
+		if p.Records, p.RecordOrder, err = loadRecordsFrom(raw, sections); err != nil {
 			return nil, fmt.Errorf("%s: the pack's records cannot be read: %w", spec.Path, err)
 		}
-		if p.DistResidue, err = distributionResidue(raw); err != nil {
+		if p.DistResidue, err = distributionResidueFrom(raw, sections); err != nil {
 			return nil, fmt.Errorf("%s: the pack's distributions section cannot be read: %w", spec.Path, err)
 		}
 	}
