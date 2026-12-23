@@ -544,11 +544,11 @@ func (p *planner) flux(h hit, file string) (target, error) {
 	if t.namespace, err = p.namespace(onto); err != nil {
 		return t, err
 	}
-	if from := child(spec, "valuesFrom"); from != nil {
-		if from.Kind != yaml.SequenceNode {
+	if refs := child(spec, "valuesFrom"); refs != nil {
+		if refs.Kind != yaml.SequenceNode {
 			return t, unknown(reasonYAML)
 		}
-		for _, ref := range from.Content {
+		for _, ref := range refs.Content {
 			if text(ref, "kind") != "ConfigMap" || child(ref, "targetPath") != nil || child(ref, "optional") != nil {
 				return t, unknown(reasonCluster)
 			}
@@ -865,12 +865,12 @@ func (p *planner) declarations() (string, []string, error) {
 	}
 	var extra []string
 	if current != "" {
-		from := kubeRE.FindStringSubmatch(current)
+		running := kubeRE.FindStringSubmatch(current)
 		minor := func(v string) int { n, _ := strconv.Atoi(strings.TrimPrefix(v, "1.")); return n }
-		if from == nil || minor(from[1]) > minor(step[1]) {
+		if running == nil || minor(running[1]) > minor(step[1]) {
 			return "", nil, unknown(reasonCurrent)
 		}
-		extra = append(extra, "--current-kubernetes", from[1])
+		extra = append(extra, "--current-kubernetes", running[1])
 	}
 	if distribution != "" {
 		if !scanconfig.ValidDistribution(distribution) {
