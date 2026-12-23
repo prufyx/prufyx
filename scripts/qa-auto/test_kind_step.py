@@ -416,7 +416,7 @@ elif "logs" in a:
     else:
         print("%s serving %s" % (name, "x" * int(env.get("FAKE_BIG", "0"))))
 elif "pods" in a:
-    if env.get("FAKE_NO_PODS") and upgraded:
+    if env.get("FAKE_NO_PODS") and upgraded or env.get("FAKE_NO_PODS_AT_X") and not upgraded:
         sys.exit(1)
     up = {"running": {}}
     old = pod("demo-old", "u1", "demo:1", not down or upgraded, int(env.get("FAKE_RESTARTS", "0")), up)
@@ -438,7 +438,7 @@ elif "pods" in a:
             new["status"] = {"conditions": [{"type": "PodScheduled", "status": "False", "reason": "Unschedulable",
                                              "message": "0/1 nodes are available: Insufficient cpu."}]}
             items = [old, new]
-        elif broken == "kept":  # OnDelete or a partition: the old pod is not replaced
+        elif broken in ("kept", "same"):  # OnDelete, a partition or an unchanged pod template: nothing is replaced
             items = [old]
         else:
             restarts = int(env.get("FAKE_NEW_RESTARTS", "0")) + (1 if late in ("crash", "restart") else 0)
@@ -615,6 +615,13 @@ class Own(OwnBase):
         _, last = self.check(5, "does not start", FAKE_RENAMED="1", FAKE_BROKEN="to")
         self.assertIn("demo-new/app", last)
         self.check(3, "could not run", FAKE_RENAMED="1", FAKE_BROKEN="pull")
+
+    def test_the_pods_of_x_are_not_a_start_of_y(self):
+        for name, env in (("unchanged pod template", {"FAKE_BROKEN": "same"}),
+                          ("pods at X not listed", {"FAKE_NO_PODS_AT_X": "1"})):
+            with self.subTest(name):
+                _, last = self.check(3, "could not run", **env)
+                self.assertEqual(last, "verdict: could not run (no new pod of Y's workloads)")
 
     def test_a_workload_of_y_has_to_want_a_pod(self):
         for kind in ("Deployment", "StatefulSet", "DaemonSet"):
