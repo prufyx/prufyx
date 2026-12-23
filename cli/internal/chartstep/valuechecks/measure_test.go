@@ -293,6 +293,17 @@ func firstBadString(c Chart, userStrings []text) string {
 	for _, s := range userStrings {
 		all = append(all, s.body)
 	}
+	for name, data := range c {
+		if _, rest := split(name); strings.HasPrefix(rest, "templates/") {
+			var out refs
+			literals, err := (&pkg{}).scan(name, string(data), 0, &out)
+			if err == nil {
+				for _, s := range literals {
+					all = append(all, s.body)
+				}
+			}
+		}
+	}
 	slices.Sort(all)
 	for _, body := range all {
 		tree := parse.New("string")
@@ -331,25 +342,76 @@ func tplCalls(c Chart) ([]string, []string) {
 		for _, n := range treeNames {
 			defined := n != name
 			walkTpl(trees[n].Root, false, map[string]bool{}, func(args []parse.Node, position int, dot bool, vars map[string]bool) {
-				kind := ""
-				switch {
-				case len(args) != 2 || position > 0:
-					kind = "piped-or-arity"
-				case takenAsWritten(args[0], dot, vars):
+				if len(args) == 2 && position == 0 && takenAsWritten(args[0], dot, vars) {
 					return
-				case defined:
+				}
+				has := map[string]bool{}
+				if len(args) > 0 {
+					sources(args[0], has)
+				}
+				kind := "other"
+				switch {
+				case has["files"]:
+					kind = "chart-file"
+				case defined && has["parameter"]:
 					kind = "helper-parameter"
-				default:
-					kind = "other"
+				case has["variable"]:
+					kind = "local-variable"
 				}
 				kinds = append(kinds, kind)
-				if len(examples) < 2 && len(args) > 0 {
-					examples = append(examples, fmt.Sprintf("%s:%.60q", name, "tpl "+args[0].String()))
+				if len(args) > 0 && !slices.ContainsFunc(examples, func(e string) bool { return strings.HasPrefix(e, kind+" ") }) {
+					examples = append(examples, fmt.Sprintf("%s %s:%.60q", kind, name, "tpl "+args[0].String()))
 				}
 			})
 		}
 	}
 	return kinds, examples
+}
+
+// sources says what a value is made of, the values apart.
+func sources(node parse.Node, out map[string]bool) {
+	switch n := node.(type) {
+	case *parse.DotNode:
+		out["parameter"] = true
+	case *parse.FieldNode:
+		switch {
+		case slices.Contains(n.Ident, "Files"):
+			out["files"] = true
+		case !slices.Contains(n.Ident, "Values"):
+			out["parameter"] = true
+		}
+	case *parse.VariableNode:
+		switch {
+		case slices.Contains(n.Ident, "Files"):
+			out["files"] = true
+		case !slices.Contains(n.Ident, "Values"):
+			out["variable"] = true
+		}
+	case *parse.ChainNode:
+		if slices.Contains(n.Field, "Files") {
+			out["files"] = true
+		}
+		sources(n.Node, out)
+	case *parse.PipeNode:
+		for _, cmd := range n.Cmds {
+			for _, arg := range cmd.Args {
+				sources(arg, out)
+			}
+		}
+	}
+}
+
+// oneValue reports a pipeline that is one reference under the values and nothing
+// else, the only form after which the package takes "." or a variable as values.
+func oneValue(pipe *parse.PipeNode, dot bool, vars map[string]bool) bool {
+	if pipe == nil || len(pipe.Cmds) != 1 || len(pipe.Cmds[0].Args) != 1 {
+		return false
+	}
+	switch pipe.Cmds[0].Args[0].(type) {
+	case *parse.DotNode, *parse.FieldNode, *parse.VariableNode:
+		return takenAsWritten(pipe.Cmds[0].Args[0], dot, vars)
+	}
+	return false
 }
 
 func takenAsWritten(node parse.Node, dot bool, vars map[string]bool) bool {
@@ -389,7 +451,7 @@ func walkTpl(node parse.Node, dot bool, vars map[string]bool, visit tplVisit) {
 		walkTpl(b.Pipe, dot, vars, visit)
 		inner := dot
 		if moves {
-			inner = takenAsWritten(b.Pipe, dot, vars)
+			inner = oneValue(b.Pipe, dot, vars)
 		}
 		list(b.List, inner)
 		list(b.ElseList, dot)
@@ -420,16 +482,8 @@ func walkTpl(node parse.Node, dot bool, vars map[string]bool, visit tplVisit) {
 				walkTpl(arg, dot, vars, visit)
 			}
 		}
-		if len(n.Cmds) > 0 {
-			written := true
-			for _, cmd := range n.Cmds {
-				for _, arg := range cmd.Args {
-					written = written && takenAsWritten(arg, dot, vars)
-				}
-			}
-			for _, v := range n.Decl {
-				vars[v.Ident[0]] = written
-			}
+		for _, v := range n.Decl {
+			vars[v.Ident[0]] = oneValue(n, dot, vars)
 		}
 	case *parse.ChainNode:
 		walkTpl(n.Node, dot, vars, visit)
