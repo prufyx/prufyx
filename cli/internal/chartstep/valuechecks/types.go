@@ -22,14 +22,15 @@ import "errors"
 
 // Bounds of the input.
 const (
-	// MaxFileBytes bounds one file of a chart and the user's values.
+	// MaxFileBytes bounds the user's values and one file of a chart. A larger
+	// chart file is not read, and the result says so.
 	MaxFileBytes = 1 << 20
 	// MaxChartBytes bounds all files of one chart.
 	MaxChartBytes = 32 << 20
 )
 
-// ErrInput reports an input over its bound. Anything else that cannot be read
-// is a gap, not an error.
+// ErrInput reports values or a whole chart over the bound. Anything else that
+// cannot be read is a gap, not an error.
 var ErrInput = errors.New("a chart or the values are over the size limit")
 
 // Chart is one unpacked chart package: slash separated paths relative to the

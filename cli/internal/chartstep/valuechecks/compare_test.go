@@ -234,6 +234,7 @@ func TestSubcharts(t *testing.T) {
 		c["charts/redis/values.yaml"] = []byte("port: 2\n")
 		c["charts/redis/templates/a.yaml"] = []byte("{{ .Values.port }}")
 	}
+	in.New["values.schema.json"] = []byte("{}")
 	res := run(t, in)
 	wantUnknown(t, res, RuleDroppedValue, Subchart, "redis.port")
 	wantUnknown(t, res, RuleDroppedValue, Subchart, "global.x")
