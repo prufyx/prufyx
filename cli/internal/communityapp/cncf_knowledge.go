@@ -53,9 +53,9 @@ func gateExit(gate apiGate, exit int, report []byte) (int, []string) {
 	}
 	gaps := gate(reportEvaluatedAt(report))
 	switch {
-	case exit != 0 && !scanrun.NothingEvaluated(gaps):
+	case len(gaps) == 0 || exit != 0 && !scanrun.NothingEvaluated(gaps):
 		return exit, nil
-	case exit == 0 && len(gaps) > 0:
+	case exit == 0:
 		return ExitUnknown, gaps
 	}
 	return exit, gaps
