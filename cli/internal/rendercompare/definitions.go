@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/prufyx/prufyx/cli/internal/intake"
 )
@@ -15,7 +16,8 @@ var crdsFolder = regexp.MustCompile(`^[^/]+(/charts/[^/]+)*/crds/`)
 
 // applyCommand applies the definitions of a chart version. The user names the
 // chart and the version: the renders do not say them for certain.
-const applyCommand = "helm show crds CHART --version NEW_CHART_VERSION | kubectl apply --server-side -f -"
+const applyCommand = "helm show crds CHART --version NEW_CHART_VERSION | kubectl apply --server-side -f - " +
+	"(with the chart and version you render from; if it reports conflicts, stop and read them)"
 
 func isDefinition(d intake.Document) bool {
 	return d.Kind == "CustomResourceDefinition" && groupOf(d.APIVersion) == "apiextensions.k8s.io"
@@ -49,16 +51,18 @@ func versions(d intake.Document) (map[string]bool, bool) {
 func definitions(c *comparison) (Check, error) {
 	check := Check{ID: "definitions", Name: "custom resource definitions", Done: true}
 	if !c.in.CRDsIncluded {
-		check.notDone("it is not declared that the renders hold the chart's crds/ folder (helm template --include-crds, then --renders-include-crds)")
+		check.notDone("render all sides with helm template --include-crds and add --renders-include-crds",
+			"it is not declared that the renders hold the chart's crds/ folder (helm template --include-crds, then --renders-include-crds)")
 	}
 	unreadReasons(&check, c.renders()...)
 	before, unpairedOld := c.old.byIdentity(isDefinition)
 	after, unpairedNew := c.next.byIdentity(isDefinition)
 	if unpairedOld || unpairedNew {
-		check.notDone("a render writes a definition twice or without a name")
+		check.notDone("keep one definition of each name in each render, then run again", "a render writes a definition twice or without a name")
 	}
 	if c.onlyAgain(before, isDefinition) {
-		check.notDone("two renders of the old version write different sets of definitions")
+		check.notDone("render the installed version twice with the same values, --kube-version and --api-versions, then run again",
+			"two renders of the old version write different sets of definitions")
 	}
 	for _, key := range keys(before, after) {
 		old, inOld := before[key]
@@ -69,7 +73,8 @@ func definitions(c *comparison) (Check, error) {
 		}
 		name := shownObject.Name
 		if inOld && c.again != nil && !c.sameAs(old, spec) {
-			check.notDone("two renders of the old version write %s differently", shownObject)
+			check.notDone("compare your two renders of the old version (diff OLDFILE OLDAGAINFILE), fix the value the chart makes anew in your values and render again",
+				"two renders of the old version write %s differently", shownObject)
 		}
 		if inOld && inNew && reflect.DeepEqual(spec(old.Value), spec(next.Value)) {
 			continue
@@ -79,22 +84,31 @@ func definitions(c *comparison) (Check, error) {
 		if inOld {
 			finding.Old, oldFile = placeOf(old), c.old.sourceFile(old)
 			if oldFile == "" && !c.in.PlainFiles {
-				check.notDone("the old render does not say which file %s was written from", shownObject)
+				check.notDone("render with helm template, which writes # Source: lines; if no tool renders these files, use --plain-files",
+					"the old render does not say which file %s was written from", shownObject)
 			}
 		}
 		if inNew {
 			finding.New, newFile = placeOf(next), c.next.sourceFile(next)
 			if newFile == "" && !c.in.PlainFiles {
-				check.notDone("the new render does not say which file %s was written from", shownObject)
+				check.notDone("render with helm template, which writes # Source: lines; if no tool renders these files, use --plain-files",
+					"the new render does not say which file %s was written from", shownObject)
 			}
 		}
-		applied := ""
+		// Under --redact, and for a text that is no name, no name is filled into
+		// a command.
+		raw := next.Name
+		if !inNew {
+			raw = old.Name
+		}
+		argument := c.nameArg(raw)
+		applied := "find out how this definition is installed and update it the same way (" + ownAction + ")"
 		switch {
 		case c.in.PlainFiles:
-			applied = "apply the definition with your files"
+			applied = "apply the definition with your files (" + ownAction + ")"
 		case newFile == "":
 		case crdsFolder.MatchString(newFile):
-			applied = "written from crds/: helm upgrade does not install or update it, so apply it yourself: " + applyCommand
+			applied = "written from crds/: helm upgrade does not install or update it, so apply it yourself (" + ownAction + "): " + applyCommand
 		default:
 			applied = "written from templates: helm upgrade applies it with the release"
 		}
@@ -105,23 +119,31 @@ func definitions(c *comparison) (Check, error) {
 			finding.Message = "the definition is written by the old render only"
 			switch {
 			case crdsFolder.MatchString(oldFile):
-				finding.Action = "it was written from crds/: helm upgrade leaves it in the cluster as it is"
+				finding.Action = "it was written from crds/: helm upgrade leaves it in the cluster as it is; check that the new version no longer needs it"
 			default:
-				finding.Action = "check before the upgrade whether the release would delete it, and with it every object of its kind: kubectl get crd " + name + " -o yaml"
+				finding.Action = "check before the upgrade whether the release would delete it, and with it every object of its kind (reads only): kubectl get crd " + argument + " -o yaml\n" +
+					"look for the annotation helm.sh/resource-policy: keep; without it, expect Helm to delete the definition: STOP and read the project's migration guide"
 			}
 		default:
 			oldVersions, oldRead := versions(old)
 			newVersions, newRead := versions(next)
 			if !oldRead || !newRead {
-				check.notDone("the versions of %s cannot be read", shownObject)
+				check.notDone("compare spec.versions of the two definitions by hand: a definition is read only as apiextensions.k8s.io/v1 with name and served for every version",
+					"the versions of %s cannot be read", shownObject)
 			}
-			var lost []string
+			var lost, kept []string
 			for version, served := range oldVersions {
 				if newRead && served && !newVersions[version] {
 					lost = append(lost, version)
 				}
 			}
+			for version, served := range newVersions {
+				if served {
+					kept = append(kept, clean(version))
+				}
+			}
 			slices.Sort(lost)
+			slices.Sort(kept)
 			if len(lost) == 0 {
 				finding.Message, finding.Action = "the definition is changed", applied
 				break
@@ -130,7 +152,12 @@ func definitions(c *comparison) (Check, error) {
 				each := finding
 				each.Field = "spec.versions[" + clean(version) + "]"
 				each.Message = "version " + clean(version) + " is served by the old definition and not by the new one"
-				each.Action = applied + "; first see which versions objects are stored at: kubectl get crd " + name + " -o jsonpath={.status.storedVersions}"
+				each.Action = "first see which versions objects are stored at (reads only): kubectl get crd " + argument + " -o jsonpath='{.status.storedVersions}'\n" +
+					"if " + clean(version) + " is listed, STOP and follow the project's migration guide before the upgrade\n"
+				if len(kept) > 0 {
+					each.Action += "write your own objects at a version the new definition serves (" + strings.Join(kept, ", ") + ")\n"
+				}
+				each.Action += "then: " + applied
 				check.Findings = append(check.Findings, each)
 			}
 			continue

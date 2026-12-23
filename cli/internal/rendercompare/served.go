@@ -4,6 +4,7 @@ package rendercompare
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/prufyx/prufyx/cli/internal/customresources"
 	"github.com/prufyx/prufyx/cli/internal/intake"
@@ -51,9 +52,9 @@ func apiVersions(c *comparison) (Check, error) {
 	switch {
 	case renderedForTarget:
 	case c.in.RenderedFor == "":
-		check.notDone("it is not declared which Kubernetes version the sides were rendered for (--rendered-for X.Y, or --plain-files)")
+		check.notDone(c.renderAgain(), "it is not declared which Kubernetes version the sides were rendered for (--rendered-for X.Y, or --plain-files)")
 	default:
-		check.notDone("the renders were made for Kubernetes %s, not for the target %s", c.renderedFor(), c.in.Target)
+		check.notDone(c.renderAgain(), "the renders were made for Kubernetes %s, not for the target %s", c.renderedFor(), c.in.Target)
 	}
 
 	type at struct{ document, item int }
@@ -80,6 +81,7 @@ func apiVersions(c *comparison) (Check, error) {
 			if d, found := documents[key]; found {
 				finding.Object = c.objectOf(d)
 			}
+			finding.Action = "NEW " + where(c.in.New.place(finding.New, c.private)) + ": " + base.Action
 			named[key] = true
 			check.Findings = append(check.Findings, finding)
 		}
@@ -95,7 +97,12 @@ func apiVersions(c *comparison) (Check, error) {
 		if !removed || named[at{d.Source.Document, d.Source.Item}] {
 			continue
 		}
-		action := "write the object at a served API version before the upgrade"
+		action := "NEW " + where(c.in.New.place(placeOf(d), c.private)) + ": "
+		if served := scanrun.ServedInstead(d.APIVersion, d.Kind, c.in.Target); len(served) > 0 {
+			action += "change apiVersion to " + strings.Join(served, " or ") + " before the upgrade, and check the fields of that version"
+		} else {
+			action += "write the object at a version Kubernetes " + c.in.Target + " serves before the upgrade; see " + deprecationGuide
+		}
 		if c.in.From == "" || c.in.Distribution == "" {
 			action += "; with --from kubernetes=X.Y.Z and --distribution official_upstream a reviewed rule can decide it"
 		}
@@ -117,23 +124,26 @@ func apiVersions(c *comparison) (Check, error) {
 	for _, path := range result.Report.Paths {
 		evaluated = evaluated || path.Component == kubernetes
 	}
+	lookUp := "check the apiVersion of each object of the new render against Kubernetes " + c.in.Target + " (" + deprecationGuide +
+		"); on a test cluster of that version, kubectl apply --dry-run=server -f NEWFILE refuses a version that is not served (changes nothing only with --dry-run=server)"
 	switch {
 	case builtIn == 0:
-		check.notDone("the new render holds no built-in object")
+		check.notDone("give the whole release as --new, not only its custom resources", "the new render holds no built-in object")
 	case !evaluated:
-		check.notDone("the scan did not evaluate the new render for Kubernetes %s", c.in.Target)
+		check.notDone(lookUp, "the scan did not evaluate the new render for Kubernetes %s", c.in.Target)
 	}
 	for _, gap := range result.Report.Gaps {
 		if gap.Reason == scanreport.ReasonAPIVersionNotReviewed || gap.Reason == scanreport.ReasonAlphaAPINotCovered {
-			check.notDone("%s", gap.Detail)
+			check.notDone(lookUp, "%s", gap.Detail)
 		}
 	}
 	if customs > 0 {
-		check.notDone("%d custom resources have no reviewed list of served versions", customs)
+		check.notDone("compare the apiVersion of each with the versions its new definition serves (in the new render if it holds it; "+
+			"the installed one, reads only: kubectl get crd NAME -o yaml)", "%d custom resources have no reviewed list of served versions", customs)
 	}
 	unreadReasons(&check, c.next)
 	if len(result.Report.Omitted) > 0 && c.next.unread == "" {
-		check.notDone("the scan left %d document(s) of the new render out", len(result.Report.Omitted))
+		check.notDone(lookUp, "the scan left %d document(s) of the new render out", len(result.Report.Omitted))
 	}
 	return check, nil
 }
