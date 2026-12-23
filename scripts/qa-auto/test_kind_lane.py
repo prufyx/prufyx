@@ -102,6 +102,16 @@ class Due(unittest.TestCase):
         self.assertIsNotNone(self.due(first * 3, now="2026-12-23T16:01:00Z"))
         self.assertIsNone(self.due(first * 4, now="2027-01-23T16:01:00Z"))
 
+    def test_a_failed_pull_is_retried_like_a_run_that_could_not(self):
+        first = [run("pull-failed")]
+        self.assertIsNone(self.due(first, now="2026-12-23T10:05:00Z"))
+        self.assertIsNotNone(self.due(first, now="2026-12-23T10:11:00Z"))
+        self.assertIsNone(self.due(first * 4, now="2027-01-23T16:01:00Z"))
+        self.assertEqual(self.due([run("agree"), run("pull-failed")], now="2026-12-23T16:00:00Z"), (5, False))
+        shown, note = lane().shown([dict(run("agree"), reason_type=""),
+                                    dict(run("pull-failed"), reason_type="image-pull")])
+        self.assertEqual((shown["result"], note), ("agree", "a later run could not run (image-pull)"))
+
     def test_a_disagreement_runs_once_more_alone(self):
         self.assertEqual(self.due([run("disagree")]), (0, True))
         self.assertEqual(self.due([run("disagree")] * 2), (5, True))
@@ -213,23 +223,43 @@ class Lane(base.Base):
         (self.dir / "started").unlink()
         return db
 
-    def test_at_most_two_repeats_at_once(self):
+    def test_one_repeat_at_a_time(self):
         ids = self.steps(4)
         self.aged(ids)
         for step_id in ids:
             self.behave(step_id, "hold")
         (self.dir / "held").touch()
         self.start("--once")
-        self.until(lambda: len(self.started()) >= 2)
+        self.until(lambda: self.started())
         time.sleep(2)
-        self.assertEqual(len(self.started()), 2)
+        self.assertEqual(len(self.started()), 1)
         (self.dir / "held").unlink()
         self.until(lambda: len(self.started()) == 4)
+
+    def test_at_most_six_repeats_start_in_an_hour_also_after_a_restart(self):
+        ids = self.steps(8)
+        self.aged(ids)
+        for _ in range(2):
+            code, out = self.run_queue("--once")
+            self.assertEqual(code, 0, out)
+        self.assertEqual(len(self.started()), 6)
+
+    def test_a_failed_pull_has_its_own_result_and_backs_off(self):
+        one = self.steps(1)[0]
+        self.behave(one, "pull")
+        for _ in range(2):
+            code, out = self.run_queue("--once")
+            self.assertEqual(code, 0, out)
+        self.assertEqual(self.rows(), [(one, "pull-failed")])
+        r = subprocess.run([sys.executable, str(LANE), "table", "--state", str(self.state)], env=self.environment(),
+                           capture_output=True, text=True, timeout=60)
+        self.assertIn("pull-failed | demo | 1.0.0 | 1.1.0 | image-pull", r.stdout)
+        self.assertIn("pull failed 1", r.stdout)
 
     def test_no_repeat_for_six_hours_after_a_failed_pull_but_new_work_runs(self):
         ids = self.steps(2)
         db = self.aged(ids)
-        db.add({"step": "elsewhere", "key": "k", "result": "could-not-run", "reason": "image pull failed: x",
+        db.add({"step": "elsewhere", "key": "k", "result": "pull-failed", "reason": "ImagePullBackOff x",
                 "finished": lane().kq.now()})
         more = self.steps(3)
         code, out = self.run_queue("--once")

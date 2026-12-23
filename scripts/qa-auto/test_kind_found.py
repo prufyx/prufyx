@@ -148,6 +148,11 @@ class Convert(unittest.TestCase):
             self.assertTrue(kind_found.complete(self.convert([one])[0]["demo.1.0-to-1.1"]))
 
 
+class Switch(unittest.TestCase):
+    def test_found_entries_are_off(self):
+        self.assertIs(kind_found.ON, False)  # the switch-on commit changes this line with the constant
+
+
 class Reviewed(unittest.TestCase):
     """The lane takes entries from the reviewed results file on its machine and from no other."""
 
@@ -161,9 +166,16 @@ class Reviewed(unittest.TestCase):
         (self.dir / "queue.json").write_text(json.dumps(
             {"schema": kind_queue.QUEUE_SCHEMA, "steps": [step()]}))
         digest = hashlib.sha256(self.results.read_bytes()).hexdigest()
-        patch = mock.patch.object(kind_found, "REVIEWED", digest)
-        patch.start()
-        self.addCleanup(patch.stop)
+        for name, value in (("REVIEWED", digest), ("ON", True)):
+            patch = mock.patch.object(kind_found, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_off_in_the_code_no_file_and_no_option_adds_an_entry(self):
+        with mock.patch.object(kind_found, "ON", False):
+            plan = self.plan(self.results)
+        self.assertEqual(plan.entries, {})
+        self.assertIn("off", plan.found_note)
 
     def plan(self, found, *extra):
         return kind_lane.Plan(HERE, self.dir / "rules.json", ["--queue", str(self.dir / "queue.json"), "--rows", "none",

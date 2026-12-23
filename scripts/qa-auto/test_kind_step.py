@@ -424,12 +424,19 @@ class Observe(Base):
     def test_a_failed_pull_is_never_an_observation(self):
         for env in ({"FAKE_PULL": "1", "FAKE_NOT_READY": "1"},
                     {"FAKE_UPGRADE_ERR": "toomanyrequests: You have reached your pull rate limit"}):
-            _, out = self.observe(3, "could not run (image pull failed", change=lambda s: s.update(timeoutSeconds=60),
-                                  **env)
-        # what a fetch before the cluster says
+            self.observe(7, "pull failed (", change=lambda s: s.update(timeoutSeconds=60), **env)
+        # a step with an answer of ours, and what a fetch before the cluster says
+        run = self.new_run()
+        one = step()
+        one["from"] = {"manifestUrl": "https://example.org/1.yaml", "appVersion": "1.0.0"}
+        one["to"] = {"manifestUrl": "https://example.org/2.yaml", "appVersion": "1.1.0"}
+        run.steps_file(one)
+        run.executable("kubectl", KUBECTL_MANIFEST)
+        run.env = {"FAKE_UPGRADE_ERR": "toomanyrequests: pull rate limit"}
+        self.assert_verdict(run.run(), 7, "pull failed (")
         run = self.new_run()
         run.executable("helm", HEAD + 'echo "429 toomanyrequests" >&2; exit 1\n')
-        self.assert_verdict(run.run(), 3, "could not run (image pull failed")
+        self.assert_verdict(run.run(), 7, "pull failed (")
 
     def test_an_upgrade_that_never_happened_is_not_observed(self):
         self.observe(3, "could not run (hash mismatch", change=lambda s: s["to"].update(manifestSha256=DIGEST))
@@ -614,7 +621,7 @@ class Verdicts(Base):
 
     def test_reasons_are_named(self):
         self.check(3, "could not run (hash mismatch)", outcome="error", reason="chart-digest-mismatch")
-        self.check(3, "could not run (pull failure)", outcome="error", reason="image-pull-failed")
+        self.check(7, "pull failed (pull failure)", outcome="error", reason="image-pull-failed")
         self.check(3, "could not run (install failed)", outcome="undetermined", reason="from-not-installed")
         self.check(3, "could not run (timeout", FAKE_HOP_RC="124")
 
