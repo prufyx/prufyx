@@ -11,7 +11,7 @@ helm is kept word for word, and after the upgrade the definitions standing in th
 new package brings (templates and crds/). No values are given. It publishes nothing.
 
 A steps file is a tab separated table with the columns component, chart_repo_index_url, old_chart_version,
-new_chart_version and, optionally, real (yes or no) or source (real-request or added-*). The files are read
+new_chart_version and, optionally, real (yes or no) or source (real-request or added-*); with neither the table says "?". The files are read
 again before each new step, so a file that appears or grows during a run is picked up.
 
 This runs beside kind_queue.py, not inside it: its clusters are named qa-chart-*, at most N (three) at once, one is
@@ -70,11 +70,11 @@ def read_steps(paths):
             one = dict(zip(lines[0], line))
             real = one.get("real")
             if real is None:  # a table that names the source of each step instead
-                source = one.get("source", "real-request")
-                if source != "real-request" and not source.startswith("added-"):
+                source = one.get("source")
+                if source is not None and source != "real-request" and not source.startswith("added-"):
                     raise Refused("%s line %d: unknown source" % (path, number))
-                real = "yes" if source == "real-request" else "no"
-            if real not in ("yes", "no"):
+                real = "?" if source is None else "yes" if source == "real-request" else "no"
+            elif real not in ("yes", "no"):
                 raise Refused("%s line %d: real is neither yes nor no" % (path, number))
             row = {"component": one["component"], "repository": one["chart_repo_index_url"],
                    "old": one["old_chart_version"], "new": one["new_chart_version"], "real": real}
