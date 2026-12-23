@@ -395,7 +395,7 @@ jobs:
       - name: Test command routes against synthetic knowledge
         working-directory: cli
         run: |
-          go test -timeout 60m -tags prufyx_synthetic_knowledge ./internal/extract/extractpack/ ./internal/scanrun/ ./internal/maintainer/knowledgetargets/ ./internal/maintainer/knowledgerelease/
+          go test -timeout 60m -tags prufyx_synthetic_knowledge ./internal/extract/extractpack/ ./internal/scanrun/ ./internal/maintainer/knowledgetargets/ ./internal/maintainer/knowledgerelease/ ./internal/communityidentity/ ./internal/maintainer/coveragereport/ ./internal/scanconfig/
 
   test-synthetic-knowledgegate:
     name: Test (synthetic knowledge, knowledgegate ${{ matrix.shard }}/3)
