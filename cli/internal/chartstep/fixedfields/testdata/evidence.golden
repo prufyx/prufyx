@@ -66,5 +66,14 @@ clusterrolebinding.roleRef|pkg/apis/rbac/validation/validation.go|37=206 26-36=2
 priorityclass.value|pkg/apis/scheduling/validation/validation.go|37=69 36=64 35=61 25-34=58 20-24=57
 priorityclass.preemptionPolicy|pkg/apis/scheduling/validation/validation.go|37=72 36=67 35=64 25-34=61 20-24=60
 
+# Kinds with no fixed field: the check of an update, for the stable version.
+nofixed.Role|pkg/apis/rbac/validation/validation.go|37=52-57 20-36=51-56
+nofixed.ClusterRole|pkg/apis/rbac/validation/validation.go|37=96-101 26-36=95-100 20-25=89-94
+nofixed.ValidatingWebhookConfiguration|pkg/apis/admissionregistration/validation/validation.go|35-37=728-738 32-34=733-744 31=687-698 30=686-697 28-29=681-691 27=625-634 26=564-571 24-25=501-507 23=499-505 20-22=500-506
+nofixed.MutatingWebhookConfiguration|pkg/apis/admissionregistration/validation/validation.go|35-37=741-751 32-34=747-758 31=701-712 30=700-711 28-29=694-704 27=637-646 26=574-581 24-25=510-516 23=508-514 20-22=509-515
+nofixed.ValidatingAdmissionPolicy|pkg/apis/admissionregistration/validation/validation.go|35-37=1239-1244 32-34=1254-1260 31=1208-1214 30=1207-1213
+nofixed.ValidatingAdmissionPolicyBinding|pkg/apis/admissionregistration/validation/validation.go|35-37=1252-1254 32-34=1268-1270 31=1222-1224 30=1221-1223
+nofixed.DeviceClass|pkg/apis/resource/validation/validation.go|37=712-721 36=561-570 35=558-567 34=527-531
+
 crd.group|staging/src/k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/validation/validation.go|37=661 35-36=659 33-34=628 31-32=627 30=610 29=581 28=541 27=478 26=476 25=475 24=476 23=461 20-22=464
 crd.plural|staging/src/k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/validation/validation.go|37=662 35-36=660 33-34=629 31-32=628 30=611 29=582 28=542 27=479 26=477 25=476 24=477 23=462 20-22=465
