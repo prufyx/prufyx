@@ -167,7 +167,7 @@ func TestDeclarations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "--to kubernetes=1.35.0 --rendered-for 1.35 --renders-include-crds --current-kubernetes 1.33 --distribution official_upstream --cluster-matches-old --redact"
+	want := "--to kubernetes=1.35.0 --rendered-for 1.35 --renders-include-crds --from kubernetes=1.33.2 --distribution official_upstream --cluster-matches-old --redact"
 	if got := strings.Join(plan.Compare, " "); got != want {
 		t.Errorf("compare: %s", got)
 	}
@@ -381,6 +381,159 @@ func TestRefusedOptions(t *testing.T) {
 	stale := strings.Replace(string(diff), `-      version: "6.5.0"`, `-      version: "6.4.0"`, 1)
 	if _, err := Make([]byte(stale), options(t, root)); !errors.As(err, &unknown) {
 		t.Errorf("stale: %v", err)
+	}
+}
+
+const rawFile = "examples/all/manifests/thanos-query-deployment.yaml"
+
+var rawBump = edit{rawFile, "thanos/thanos:v0.22.0", "thanos/thanos:v0.30.2"}
+
+// The three real repositories of testdata/real-*.
+func TestRealCommunityChart(t *testing.T) {
+	const chart = "add-ons/cert-manager/Chart.yaml"
+	diff, root := pull(t, "real-community", nil, edit{chart, "version: v1.8.0", "version: v1.22.0"})
+	plan, err := Make(diff, options(t, root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "template cert-manager cert-manager --repo https://charts.jetstack.io --version v1.22.0 --namespace default --is-upgrade --include-crds --kube-version 1.34.0"
+	if got := noValues(plan.New); got != want {
+		t.Errorf("new: %s", got)
+	}
+	if values := valuesOf(t, plan.New); len(values) != 1 || !strings.Contains(values[0], "installCRDs: true") || strings.Contains(values[0], "cert-manager:") {
+		t.Errorf("values: %q", values)
+	}
+}
+
+func TestRealOwnChart(t *testing.T) {
+	diff, root := pull(t, "real-ownchart", nil, edit{"charts/podinfo/values.yaml", "tag: 6.7.1", "tag: 7.1.0"})
+	plan, err := Make(diff, options(t, root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "template podinfo " + filepath.Join(root, "charts", "podinfo") + " --namespace default --is-upgrade --include-crds --kube-version 1.34.0"
+	if got := noValues(plan.New); got != want || plan.Expect != ":7.1.0" {
+		t.Errorf("new: %s expect %q", got, plan.Expect)
+	}
+	if values := valuesOf(t, plan.New); len(values) != 1 || values[0] != `{"image":{"tag":"7.1.0"}}` {
+		t.Errorf("override: %q", values)
+	}
+}
+
+func TestRawManifestImage(t *testing.T) {
+	diff, root := pull(t, "real-raw", nil, rawBump)
+	plan, err := Make(diff, options(t, root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, err := os.ReadFile(filepath.Join(root, rawFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Old)+len(plan.New) != 0 {
+		t.Errorf("a raw manifest takes no helm: %v %v", plan.Old, plan.New)
+	}
+	if string(plan.PlainOld) != string(base) {
+		t.Error("the old side is not the base file")
+	}
+	// Only the tag of the image differs; the version labels stay.
+	if want := strings.Replace(string(base), "thanos/thanos:v0.22.0", "thanos/thanos:v0.30.2", 1); string(plan.PlainNew) != want {
+		t.Errorf("new side:\n%s", plan.PlainNew)
+	}
+	if got := strings.Join(plan.Compare, " "); got != "--to kubernetes=1.34.0 --plain-files" {
+		t.Errorf("compare: %s", got)
+	}
+	if plan.Expect != ":v0.30.2" {
+		t.Errorf("expect: %q", plan.Expect)
+	}
+	note := strings.Join(plan.Note, "\n")
+	for _, part := range []string{rawFile, "quay.io/thanos/thanos:v0.22.0 -> quay.io/thanos/thanos:v0.30.2", "no tool rendered", "no second render", "only this file", "not BLOCKED"} {
+		if !strings.Contains(note, part) {
+			t.Errorf("note does not say %q:\n%s", part, note)
+		}
+	}
+	out := t.TempDir()
+	if err := plan.Write(out); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"plain-old.yaml": string(plan.PlainOld), "plain-new.yaml": string(plan.PlainNew), "helm-old": "", "helm-new": ""} {
+		if raw, err := os.ReadFile(filepath.Join(out, name)); err != nil || string(raw) != want {
+			t.Errorf("%s: %q %v", name, raw, err)
+		}
+	}
+
+	o := options(t, root)
+	o.From, o.Distribution, o.ClusterMatchesOld, o.Redact = "kubernetes=1.33.0", "official_upstream", true, true
+	plan, err = Make(diff, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(plan.Compare, " "); got != "--to kubernetes=1.34.0 --plain-files --from kubernetes=1.33.0 --distribution official_upstream --cluster-matches-old --redact" {
+		t.Errorf("compare: %s", got)
+	}
+	if note := strings.Join(plan.Note, "\n"); strings.Contains(note, "thanos") {
+		t.Errorf("note under redact: %s", note)
+	}
+}
+
+// Every way a raw manifest is not taken: no plan and one reason.
+func TestRawRefusals(t *testing.T) {
+	const dir = "examples/all/manifests/"
+	bump := []edit{rawBump}
+	and := func(b ...edit) []edit { return append(slices.Clone(bump), b...) }
+	base := func(old, new string) []edit { return []edit{{rawFile, old, new}} }
+	add := func(file, text string) []edit { return []edit{{file: file, new: text}} }
+	const image = "image: quay.io/thanos/thanos:v0.22.0"
+	head := func(old, new string) []edit { return []edit{{rawFile, old, new}} }
+	const sibling = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\ndata:\n  a: \"1\"\n"
+	for name, c := range map[string]struct {
+		base, head []edit
+		reason     string
+	}{
+		"kustomization beside":  {add(dir+"kustomization.yaml", "resources: []\n"), bump, "chart or a kustomization"},
+		"kustomization above":   {add("examples/kustomization.yml", "resources: []\n"), bump, "chart or a kustomization"},
+		"Kustomization at root": {add("Kustomization", "resources: []\n"), bump, "chart or a kustomization"},
+		"chart above":           {add("examples/Chart.yaml", "apiVersion: v2\nname: a\nversion: 1.0.0\n"), bump, "chart or a kustomization"},
+		"kustomization added":   {nil, append(slices.Clone(bump), add("examples/kustomization.yaml", "resources: []\n")...), "chart or a kustomization"},
+		"sibling changes too":   {add(dir+"a.yaml", sibling), and(edit{dir + "a.yaml", `"1"`, `"2"`}), "changes more"},
+		"sibling added":         {nil, and(edit{file: dir + "b.yaml", new: sibling}), "changes more"},
+		"arguments change too":  {nil, and(edit{rawFile, "--log.level=debug", "--log.level=info"}), "changes more"},
+		"substitution":          {base("--log.level=debug", "--log.level=${LEVEL}"), bump, "substitution"},
+		"old digest":            {base(image, image+"@sha256:"+strings.Repeat("a", 64)), head("v0.22.0@sha256:"+strings.Repeat("a", 64), "v0.30.2"), "digest"},
+		"new digest":            {nil, head("v0.22.0", "v0.30.2@sha256:"+strings.Repeat("b", 64)), "digest"},
+		"other repository":      {nil, head("quay.io/thanos/thanos:v0.22.0", "quay.io/evil/thanos:v0.30.2"), "image reference"},
+		"tag flag":              {nil, head("thanos:v0.22.0", "thanos:-x"), "image reference"},
+		"no tag":                {nil, head("thanos/thanos:v0.22.0", "thanos/thanos"), "image reference"},
+		"twice on the line":     {base(image, image+" # was quay.io/thanos/thanos:v0.22.0"), bump, "cannot be read"},
+		"not a workload":        {base("kind: Deployment", "kind: CronJob"), bump, "not a chart or image step"},
+		"daemon set":            {base("kind: Deployment", "kind: DaemonSet"), bump, "not a chart or image step"},
+		"another group":         {base("apiVersion: apps/v1", "apiVersion: example.com/v1"), bump, "not a chart or image step"},
+		"not a container":       {base("      containers:\n", "      sidecars:\n"), bump, "not a chart or image step"},
+		"two images":            {add(dir+"c.yaml", "image: a.example/b:1.0.0\n"), and(edit{dir + "c.yaml", "1.0.0", "1.1.0"}), "more than one"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			diff, root := pull(t, "real-raw", c.base, c.head...)
+			plan, err := Make(diff, options(t, root))
+			var unknown *Unknown
+			if !errors.As(err, &unknown) {
+				t.Fatalf("want UNKNOWN, got %v %+v", err, plan)
+			}
+			if !strings.Contains(unknown.Reason, c.reason) {
+				t.Errorf("reason %q, want %q", unknown.Reason, c.reason)
+			}
+			if len(plan.Old)+len(plan.New)+len(plan.Compare)+len(plan.PlainOld)+len(plan.PlainNew) != 0 {
+				t.Errorf("a refusal gave a plan: %+v", plan)
+			}
+		})
+	}
+}
+
+// A StatefulSet is read as a Deployment is.
+func TestRawStatefulSet(t *testing.T) {
+	diff, root := pull(t, "real-raw", []edit{{rawFile, "kind: Deployment", "kind: StatefulSet"}}, rawBump)
+	plan, err := Make(diff, options(t, root))
+	if err != nil || len(plan.PlainNew) == 0 {
+		t.Fatalf("%v %+v", err, plan)
 	}
 }
 

@@ -1,0 +1,14 @@
+A real public repository: a chart of its own, with templates, and an image step.
+
+repository: https://github.com/stefanprodan/podinfo
+commit:     6b7aab8a10d6ee8b895b0a5048f4ab0966ed29ff (tag 6.7.1)
+paths:      charts/podinfo/Chart.yaml
+            charts/podinfo/values.yaml
+            charts/podinfo/templates/_helpers.tpl
+            charts/podinfo/templates/deployment.yaml
+            charts/podinfo/templates/service.yaml
+licence:    Apache-2.0 (charts/podinfo/LICENSE; the text is in LICENSE here)
+
+The files are copied unchanged. The other templates of the chart are left out,
+so a render of this copy is not the whole render of the chart. The update tested
+on it raises image.tag 6.7.1 to 7.1.0.
