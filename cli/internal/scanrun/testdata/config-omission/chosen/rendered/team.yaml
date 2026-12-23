@@ -1,0 +1,4 @@
+apiVersion: prufyx.io/v1alpha1
+kind: ScanConfig
+current: {kubernetes: 1.24.17}
+target: {kubernetes: 1.32.0}
