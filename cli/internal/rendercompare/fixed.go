@@ -129,6 +129,23 @@ func fixedFields(c *comparison) (Check, error) {
 		}
 		check.notDone(c.gapStep(reason), "%s", text)
 	}
+	// A kind the tables do not know leaves the other objects checked: it is
+	// counted and named, and the check is never counted as done.
+	unread := map[identity]Object{}
+	others := 0
+	for _, gap := range result.NotChecked {
+		if (gap.Reason == fixedfields.KindNotInTables || gap.Reason == fixedfields.APIVersionNotInTables) && gap.Object.Kind != "" {
+			o := gap.Object
+			unread[identity{group: groupOf(o.APIVersion), kind: o.Kind, namespace: o.Namespace, name: o.Name}] = c.shown(o)
+		}
+	}
+	for _, reason := range order {
+		if reason != fixedfields.KindNotInTables && reason != fixedfields.APIVersionNotInTables {
+			others++
+		}
+	}
+	c.notRead = unread
+	before := len(check.Reasons)
 	unreadReasons(&check, c.renders()...)
 	if !c.renderedForTarget() {
 		check.notDone(c.renderAgain(), "it is not declared which Kubernetes version the sides were rendered for (--rendered-for X.Y, or --plain-files)")
@@ -136,6 +153,9 @@ func fixedFields(c *comparison) (Check, error) {
 	if len(result.Checked) == 0 {
 		check.notDone("check that both sides are the whole release, rendered with the same release name and namespace, then run again",
 			"no built-in object that the tables cover is written by both renders")
+	}
+	if len(unread) > 0 && others == 0 && len(check.Reasons) == before {
+		check.State = StatePart
 	}
 	for _, gap := range result.LeftOut {
 		check.Notes = append(check.Notes, "left out, because it is created anew and not updated: "+c.shown(gap.Object).String())

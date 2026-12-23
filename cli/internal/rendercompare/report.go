@@ -79,6 +79,9 @@ const (
 	StateNotDone = "not done"
 	// StateNothing is the application check when no container changes.
 	StateNothing = "nothing to ask"
+	// StatePart is a check that read every object but those of kinds it does
+	// not know. It is never counted as done.
+	StatePart = "done in part"
 )
 
 // Check is one check and what it could tell.
@@ -138,6 +141,14 @@ type Report struct {
 	// Headline is the first line, ChecksDone the line directly under it.
 	Headline   string `json:"headline"`
 	ChecksDone string `json:"checksDone"`
+	// Unchecked says how many applications were not checked, or is "" when
+	// every image of the input was.
+	Unchecked string `json:"unchecked,omitempty"`
+	// PartlyApplied is said where the API server refuses the step.
+	PartlyApplied string `json:"partlyApplied,omitempty"`
+	// NotRead counts the objects of built-in kinds that the check of fields
+	// does not know.
+	NotRead []KindCount `json:"notRead,omitempty"`
 	// Checked names what was checked, NotAnswered what no rule answered and
 	// Changes what differs without being a finding.
 	Checked     string      `json:"checked"`
@@ -196,7 +207,26 @@ func (r *Report) conclude(c *comparison) {
 	case c.appAsked == 0:
 		applications = "application: " + c.nothingToAsk()
 	}
+	part := 0
+	for _, check := range r.Checks {
+		if check.State == StatePart {
+			part++
+		}
+	}
+	if part > 0 {
+		manifests += fmt.Sprintf(" (%d in part)", part)
+	}
 	r.ChecksDone = "Checks done: " + manifests + ", " + applications + "."
+	switch open := c.appAsked - c.appDone; {
+	case c.appUnread:
+		r.Unchecked = "NOT every application checked (reasons under Checks)."
+	case open > 0:
+		word := "applications"
+		if c.appAsked == 1 {
+			word = "application"
+		}
+		r.Unchecked = fmt.Sprintf("%d of %d %s NOT checked.", open, c.appAsked, word)
+	}
 	r.Verdict = VerdictUnknown
 	switch {
 	case len(blocked) > 0:
@@ -209,10 +239,20 @@ func (r *Report) conclude(c *comparison) {
 		}
 	case findings > 0:
 		r.Headline = fmt.Sprintf("UNKNOWN: findings: %d, none BLOCKED.", findings)
-	case count(manifestChecks)+c.appDone == 0:
+	case count(manifestChecks)+part+c.appDone == 0:
 		r.Headline = "UNKNOWN: no check could be done."
+	case r.Unchecked != "":
+		r.Headline = "UNKNOWN:"
 	default:
 		r.Headline = "UNKNOWN: nothing found in the checks that were done."
+	}
+	if r.Unchecked != "" {
+		r.Headline += " " + r.Unchecked
+	}
+	// Removed API versions stop Helm before it applies anything; a field that
+	// may not change stops it in the middle.
+	if blocked["fixed-fields"] {
+		r.PartlyApplied = "A refused upgrade can be partly applied: other objects of the release, Services for one, may already be changed. Change the files before you upgrade."
 	}
 	r.summarize(c)
 }
