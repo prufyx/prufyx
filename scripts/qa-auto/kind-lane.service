@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # The kind lane as a user service. Install from a clone at ~/work/kind-lane/code, with kind, kubectl, helm and kindval
 # in ~/work/kind-tools/bin and the slot tool at ~/bin/slot-tool:
+# First name the reviewed commit it runs (nothing runs without one; no branch moves it afterwards):
+#   python3 ~/work/kind-lane/code/scripts/qa-auto/kind_lane.py pin <full sha> --state ~/work/kind-lane/state \
+#       --repo ~/work/kind-lane/code --by <who> --review <which review>
+# then:
 #   systemctl --user enable --now ~/work/kind-lane/code/scripts/qa-auto/kind-lane.service
 # and, so that it runs with nobody logged in and after a restart of the machine: loginctl enable-linger <user>
 # The machine is the last line of ExecStart: change it there for another box.

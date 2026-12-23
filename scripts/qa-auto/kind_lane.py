@@ -6,9 +6,16 @@
   kind_lane.py table --state DIR
   kind_lane.py import --state DIR (--repo CLONE | --tree DIR --rules FILE) --results results.jsonl
   kind_lane.py check --tree DIR --rules FILE
+  kind_lane.py pin   FULL-SHA --state DIR --repo CLONE --by WHO --review TEXT
+  kind_lane.py dump  --state DIR
 
-With --repo the lane fetches by itself: the rule data from the main branch (our answers, new releases), and the step
-script, the rows and this program from the followed branch. A tree that does not load is not taken.
+With --repo the lane fetches by itself the rule data of the main branch (our answers, new releases). The step script,
+the rows and this program come from one pinned commit: no fetched branch moves it, only the pin command does, and every
+pin is kept in the database. Without a pin nothing runs, with one exception: an earlier lane that followed a branch and
+lays this program out from a commit and starts it, makes that commit the first pin. The lane checks the pinned commit
+out in the clone, so that a restart of the service starts the pinned program.
+
+dump prints a consistent copy of the database: "kind-lane-dump 1 BYTES SHA256", base64 lines, "kind-lane-dump end".
 
 A test has a key: project, from, to, the digests of the install sources, the Kubernetes version, the values set, our
 answer and the version of the step script. A key with a valid result is not run again; a change of any part makes it
@@ -19,6 +26,7 @@ The history in the database is only ever added to. A step that did not end has n
 A kind result says what happened on one throwaway kind cluster. It is not proof for production.
 """
 import argparse
+import base64
 import collections
 import concurrent.futures
 import datetime
@@ -28,6 +36,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import sqlite3
@@ -44,6 +53,8 @@ import kind_queue as kq  # noqa: E402  (the program beside this one, also under 
 BACKOFF = (600, 3600, 6 * 3600)  # seconds before the first, second and third retry of "could not run"
 AGREED = ("agree", "agree-definitions-only")
 CODE = ("kind_lane.py", "kind_queue.py")
+PIN_SUPPORT = b"kind-lane-pin-1"  # a commit whose program lacks this mark would follow a branch again: never pinned
+COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 ADDRESS = ("chartRepository", "chartName", "chartVersion", "chartArchive", "manifestUrl")
 VALUES = ("release", "namespace", "values", "seed", "conditions", "nodePackages", "definitionsBy", "definitionsApply")
 UNFETCHABLE = "unfetchable"
@@ -115,11 +126,16 @@ class State:
         self.db = sqlite3.connect(str(path), timeout=60)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=FULL")
+        self.db.execute("PRAGMA recursive_triggers=ON")  # a REPLACE is a delete too
         with self.db:
             self.db.execute("CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY, %s)" % ", ".join(COLUMNS))
-            for act in ("UPDATE", "DELETE"):
-                self.db.execute("CREATE TRIGGER IF NOT EXISTS runs_%s BEFORE %s ON runs BEGIN SELECT RAISE(ABORT, "
-                                "'the history is only added to'); END" % (act.lower(), act))
+            self.db.execute("CREATE TABLE IF NOT EXISTS pins (id INTEGER PRIMARY KEY, commit_id TEXT, at TEXT, "
+                            "by TEXT, review TEXT)")
+            for table_name in ("runs", "pins"):
+                for act in ("UPDATE", "DELETE"):
+                    self.db.execute("CREATE TRIGGER IF NOT EXISTS %s_%s BEFORE %s ON %s BEGIN SELECT RAISE(ABORT, "
+                                    "'the history is only added to'); END" % (table_name, act.lower(), act,
+                                                                              table_name))
             self.db.execute("CREATE TABLE IF NOT EXISTS sources (address TEXT PRIMARY KEY, digest TEXT, checked REAL)")
             self.db.execute("CREATE TABLE IF NOT EXISTS meta (name TEXT PRIMARY KEY, value TEXT)")
 
@@ -127,6 +143,16 @@ class State:
         with self.db:
             self.db.execute("INSERT INTO runs (%s) VALUES (%s)" % (", ".join(COLUMNS), ", ".join("?" * len(COLUMNS))),
                             [run.get(c) for c in COLUMNS])
+
+    def pin(self):
+        """The commit the lane runs, or None."""
+        row = self.db.execute("SELECT commit_id FROM pins ORDER BY id DESC LIMIT 1").fetchone()
+        return row[0] if row else None
+
+    def add_pin(self, commit, by, review):
+        with self.db:
+            self.db.execute("INSERT INTO pins (commit_id, at, by, review) VALUES (?, ?, ?, ?)",
+                            (commit, kq.now(), by, review))
 
     def history(self):
         rows = collections.defaultdict(list)
@@ -205,37 +231,69 @@ def resolve(text):
 # ---- what to run ----
 
 class Source:
-    """The clone: fetched, and each revision of the followed branch laid out in a directory of its own, so that a
-    step that runs keeps the files it started with."""
+    """The clone: fetched, and each pinned revision laid out in a directory of its own, so that a step that runs keeps
+    the files it started with."""
 
-    def __init__(self, repo, ref, main_ref, state):
-        self.repo, self.ref, self.main_ref, self.state = Path(repo), ref, main_ref, Path(state)
+    def __init__(self, repo, main_ref, state):
+        self.repo, self.main_ref, self.state = Path(repo), main_ref, Path(state)
 
     def git(self, *args):
-        r = subprocess.run(["git", "-C", str(self.repo), *args], capture_output=True, timeout=600,
-                           stdin=subprocess.DEVNULL)
+        r = subprocess.run(["git", "--no-replace-objects", "-c", "core.hooksPath=/dev/null", "-C", str(self.repo),
+                            *args], capture_output=True, timeout=600, stdin=subprocess.DEVNULL)
         if r.returncode:
             raise kq.Refused("git %s failed: %.200s" % (args[0], r.stderr.decode(errors="replace")))
         return r.stdout
 
     def fetch(self):
-        """(revision, its qa-auto directory, the main branch's rule data). A failed fetch leaves what is there."""
+        """The file with the main branch's rule data. A failed fetch leaves what is there."""
         try:
             self.git("fetch", "--quiet", "origin")
         except (kq.Refused, subprocess.TimeoutExpired) as e:
             kq.say("not fetched: %s" % e)
-        revision = self.git("rev-parse", "origin/" + self.ref).decode().strip()
-        tree = self.state / "trees" / revision
-        if not tree.exists():
-            part = self.state / "trees" / (revision + ".part")
-            shutil.rmtree(part, ignore_errors=True)
-            part.mkdir(parents=True)
-            with tarfile.open(fileobj=io.BytesIO(self.git("archive", revision, "scripts/qa-auto"))) as tar:
+        data = self.git("show", "origin/%s:cli/internal/cncfcheck/data/rules.json" % self.main_ref)
+        self.state.mkdir(parents=True, exist_ok=True)
+        rules, part = self.state / "rules.json", self.state / ("rules.json.%d" % os.getpid())
+        part.write_bytes(data)
+        part.replace(rules)
+        return rules
+
+    def commit(self, text):
+        """The commit a full id names. A branch, a tag or a short id is not one."""
+        if not COMMIT.match(text) or self.git("rev-parse", "--verify", text + "^{commit}").decode().strip() != text:
+            raise kq.Refused("not the full id of a commit: %.60r" % text)
+        if PIN_SUPPORT not in self.git("show", text + ":scripts/qa-auto/kind_lane.py"):
+            raise kq.Refused("the program of commit %s knows no pin" % text[:12])
+        return text
+
+    def files(self, commit):
+        with tarfile.open(fileobj=io.BytesIO(self.git("archive", commit, "scripts/qa-auto"))) as tar:
+            return {one.name: tar.extractfile(one).read() for one in tar if one.isfile()}
+
+    def tree(self, commit):
+        """The qa-auto directory of a commit, laid out again when it is not what the commit holds."""
+        tree = self.state / "trees" / commit
+        try:
+            whole = all((tree / name).read_bytes() == data for name, data in self.files(commit).items())
+        except OSError:
+            whole = False
+        if not whole:
+            tree.parent.mkdir(parents=True, exist_ok=True)
+            part = Path(tempfile.mkdtemp(prefix=commit + ".part", dir=tree.parent))
+            with tarfile.open(fileobj=io.BytesIO(self.git("archive", commit, "scripts/qa-auto"))) as tar:
                 tar.extractall(part, filter="data")
+            shutil.rmtree(tree, ignore_errors=True)
             part.rename(tree)
-        rules = self.state / "rules.json"
-        rules.write_bytes(self.git("show", "origin/%s:cli/internal/cncfcheck/data/rules.json" % self.main_ref))
-        return revision, tree / "scripts" / "qa-auto", rules
+        return tree / "scripts" / "qa-auto"
+
+    def checkout(self, commit):
+        """Puts the clone on the commit, so that what starts from the clone is the pinned program."""
+        try:
+            if self.git("status", "--porcelain", "--untracked-files=no").strip():
+                raise kq.Refused("it has changes")
+            if self.git("rev-parse", "HEAD").decode().strip() != commit:
+                self.git("checkout", "--quiet", "--detach", commit)
+        except kq.Refused as e:
+            raise kq.Refused("the clone cannot be put on commit %s: %s" % (commit[:12], e))
 
 
 def derive(steps, entries, reviews):
@@ -305,9 +363,9 @@ class Lane:
         self.args, self.rest = args, rest
         self.dir = Path(args.state).resolve()
         self.dir.mkdir(parents=True, exist_ok=True)
-        self.source = Source(args.repo, args.ref, args.main_ref, self.dir) if args.repo else None
+        self.source = Source(args.repo, args.main_ref, self.dir) if args.repo else None
         self.state = State(self.dir / "state.db")
-        self.plan, self.queue, self.revision, self.upgrade, self.bad = None, None, None, None, None
+        self.plan, self.queue, self.revision, self.upgrade = None, None, None, None
         self.read_at = 0
         self.pool = concurrent.futures.ThreadPoolExecutor(4)
         self.resolving = {}  # address to future
@@ -319,15 +377,12 @@ class Lane:
             if not self.source:
                 self.plan = Plan(Path(self.args.tree).resolve(), Path(self.args.rules).resolve(), self.rest)
             else:
-                revision, tree, rules = self.source.fetch()
-                if revision == self.bad:
-                    return
+                rules = self.source.fetch()
+                revision = self.state.pin() or self.first_pin(rules)
+                tree = self.source.tree(self.source.commit(revision))
                 if revision != self.revision and tree != HERE and not self.loads(tree, rules):
-                    self.bad = revision
-                    kq.say("revision %s does not load; going on with what is there" % revision[:12])
-                    if self.plan:
-                        return
-                    revision, tree = self.revision, HERE
+                    raise kq.Refused("the pinned commit %s does not load" % revision[:12])
+                self.source.checkout(revision)
                 if any((tree / name).read_bytes() != (HERE / name).read_bytes() for name in CODE):
                     self.upgrade = tree
                     return
@@ -343,12 +398,28 @@ class Lane:
             self.adopt()
 
     def loads(self, tree, rules):
+        return loads(tree, rules)
+
+    def first_pin(self, rules):
+        """A lane that followed a branch laid this program out from a commit and started it: that commit is the pin.
+        Anything else waits for the pin command."""
+        commit = HERE.parents[1].name
+        refused = kq.Refused("no commit is pinned: kind_lane.py pin <full sha> --state DIR --repo CLONE --by WHO "
+                             "--review TEXT")
+        if self.args.command != "run" or not COMMIT.match(commit) \
+                or HERE != self.dir / "trees" / commit / "scripts" / "qa-auto":
+            raise refused
         try:
-            r = subprocess.run([sys.executable, "-I", str(tree / "kind_lane.py"), "check", "--tree", str(tree),
-                                "--rules", str(rules)], capture_output=True, timeout=300, stdin=subprocess.DEVNULL)
-        except (OSError, subprocess.TimeoutExpired):
-            return False
-        return r.returncode == 0
+            self.source.commit(commit)
+            if any((HERE / name).read_bytes() != self.source.git("show", "%s:scripts/qa-auto/%s" % (commit, name))
+                   for name in CODE):
+                raise refused
+        except kq.Refused:
+            raise refused
+        self.source.checkout(commit)  # first: a lane stopped between the two runs nothing, not a branch
+        self.state.add_pin(commit, "kind lane", "first taken up from the branch the earlier lane followed")
+        kq.say("pinned to %s" % commit)
+        return commit
 
     def adopt(self):
         """The running queue takes the new plan for the steps it starts from now on."""
@@ -507,7 +578,7 @@ class Lane:
         return 0
 
     def restart(self, held):
-        kq.say("a new program on the followed branch: starting it")
+        kq.say("the pinned commit has another program: starting it")
         sys.stdout.flush()
         held.close()
         os.execv(sys.executable, [sys.executable, str(self.upgrade / "kind_lane.py"), *self.args.argv])
@@ -560,6 +631,8 @@ def table(state):
     db = State(path)
     latest = {step: rows[-1] for step, rows in db.history().items()}
     total = db.db.execute("SELECT count(*), max(finished) FROM runs").fetchone()
+    pinned = db.db.execute("SELECT commit_id, by, at FROM pins ORDER BY id DESC LIMIT 1").fetchone()
+    kq.say("pinned: %s" % ("%s by %s at %s" % pinned if pinned else "nothing"))
     kq.say("result | project | from | to | reason type | finished | log")
     for r in sorted(latest.values(), key=lambda r: (r["result"] != "disagree", r["finished"])):
         if r["result"] != "not-attempted":
@@ -581,24 +654,76 @@ def table(state):
     kq.say(kq.NOTE)
 
 
+def loads(tree, rules):
+    try:
+        r = subprocess.run([sys.executable, "-I", str(tree / "kind_lane.py"), "check", "--tree", str(tree), "--rules",
+                            str(rules)], capture_output=True, timeout=300, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 0
+
+
+def pin(args):
+    """The operator's change of the pin, after a review. The running lane takes it at its next reading."""
+    if not args.by.strip() or not args.review.strip():
+        raise kq.Refused("--by and --review must say who and which review")
+    directory = Path(args.state).resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    source = Source(args.repo, args.main_ref, directory)
+    rules = source.fetch()
+    commit = source.commit(args.commit or "")
+    if not loads(source.tree(commit), rules):
+        raise kq.Refused("commit %s does not load" % commit[:12])
+    State(directory / "state.db").add_pin(commit, args.by.strip(), args.review.strip())
+    kq.say("pinned %s; a running lane takes it at its next reading" % commit)
+
+
+def dump(state):
+    """A consistent copy of the database on stdout; the database is only read."""
+    path = Path(state).resolve() / "state.db"
+    if not path.is_file():
+        raise kq.Refused("no state in %s" % state)
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "copy.db"
+        try:
+            source, copy = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=60), sqlite3.connect(out)
+            try:
+                source.backup(copy)
+                copy.execute("PRAGMA journal_mode=DELETE")
+            finally:
+                source.close()
+                copy.close()
+        except sqlite3.Error as e:
+            raise kq.Refused("the state cannot be copied: %s" % e)
+        data = out.read_bytes()
+    sys.stdout.write("kind-lane-dump 1 %d %s\n%skind-lane-dump end\n" %
+                     (len(data), hashlib.sha256(data).hexdigest(), base64.encodebytes(data).decode()))
+
+
 def arguments(argv):
     p = argparse.ArgumentParser(prog="kind_lane.py", description="The kind lane. " + kq.NOTE + ".",
                                 allow_abbrev=False)
-    p.add_argument("command", choices=("run", "table", "import", "check"))
+    p.add_argument("command", choices=("run", "table", "import", "check", "pin", "dump"))
     p.add_argument("--state", help="the database, the logs and the trees")
     p.add_argument("--repo", help="a clone of the public repository; it is fetched by the lane")
-    p.add_argument("--ref", default="shelf/kind-queue", help="the branch the lane's files are taken from")
     p.add_argument("--main-ref", default="main", help="the branch our answers are taken from")
     p.add_argument("--tree", help="a qa-auto directory, used instead of a clone")
     p.add_argument("--rules", help="the rule data, with --tree")
     p.add_argument("--refresh", type=float, default=600, help="seconds between two readings")
     p.add_argument("--once", action="store_true", help="end when nothing is due")
     p.add_argument("--results", help="with import: a results.jsonl of kind_queue.py")
+    p.add_argument("--by", default="", help="with pin: who pins")
+    p.add_argument("--review", default="", help="with pin: the review that passed the commit")
     args, rest = p.parse_known_args(argv)
+    args.commit = None
+    if args.command == "pin" and rest and not rest[0].startswith("-"):
+        args.commit, rest = rest[0], rest[1:]
     args.argv = list(argv)
     if args.command != "check" and not args.state:
         p.error("--state is needed")
-    if args.command != "table" and not (args.repo or args.tree and args.rules):
+    if args.command == "pin" and (not args.repo or not args.commit or rest):
+        p.error("pin takes one full commit id, with --state, --repo, --by and --review")
+    if args.command not in ("table", "dump", "pin") and not (args.repo or args.tree and args.rules):
         p.error("--repo, or --tree with --rules, is needed")
     if args.command == "import" and not args.results:
         p.error("--results is needed")
@@ -610,6 +735,10 @@ def main(argv):
     try:
         if args.command == "table":
             table(args.state)
+        elif args.command == "pin":
+            pin(args)
+        elif args.command == "dump":
+            dump(args.state)
         elif args.command == "check":
             tree = Path(args.tree).resolve()
             plan = Plan(tree, Path(args.rules).resolve(), rest)
