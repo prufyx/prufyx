@@ -295,8 +295,7 @@ func parseExternalBundleWithProfile(raw []byte, base *bundle, profile *externalP
 			return ExternalBundle{}, ErrIntegrity
 		}
 	}
-	admission.NotesOnly = records && len(packValue.Entries) == 0 && len(packValue.ReleaseNotes) > 0 &&
-		len(packValue.LineAttestations) == 0 && len(packValue.PathPolicies) == 0 && len(packValue.ServedAPIs) == 0
+	admission.NotesOnly = records && holdsOnlyReleaseNotes(packValue)
 	if admission.HasRecords {
 		admission.RuleDigest, err = knowledgeContentDigest(admission.RuleDigest, packValue)
 		if err != nil {
@@ -372,6 +371,9 @@ func ExportEmbeddedExternalBundle(revision string) ([]byte, error) {
 	}
 	pack, err := externalPack(base.pack)
 	if err != nil {
+		return nil, err
+	}
+	if pack, err = withoutReleaseNotes(pack); err != nil {
 		return nil, err
 	}
 	pack.Revision = revision
@@ -723,7 +725,7 @@ func earliestExternalExpiry(pack rulePack) (string, error) {
 	// end date of a target that holds evidence. A target that holds nothing
 	// else still needs an end date in the index: it is the end of the day of
 	// its records' earliest validUntil.
-	if earliest.IsZero() && len(pack.ReleaseNotes) > 0 {
+	if earliest.IsZero() && holdsOnlyReleaseNotes(pack) {
 		var err error
 		if earliest, err = notesOnlyEnd(pack.ReleaseNotes); err != nil {
 			return "", err

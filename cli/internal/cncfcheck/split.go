@@ -239,10 +239,16 @@ func parseExternalIndex(raw []byte, base *bundle) (ExternalIndex, error) {
 			if !entry.Records {
 				return ExternalIndex{}, ErrInvalid
 			}
-			if earliestNotes.IsZero() || expires.Before(earliestNotes) {
-				earliestNotes = expires
+			// The mark is trusted only for a project this build knows, where
+			// the target check compares it with the bytes. A project it does
+			// not know is never read, so its mark proves nothing: its end
+			// counts like that of any other target.
+			if base.hasKnowledgeProject(entry.Project) {
+				if earliestNotes.IsZero() || expires.Before(earliestNotes) {
+					earliestNotes = expires
+				}
+				continue
 			}
-			continue
 		}
 		if earliest.IsZero() || expires.Before(earliest) {
 			earliest = expires
@@ -839,12 +845,19 @@ func buildExternalTargetsPolicy(base bundle, revision, purpose string, revisionF
 		}
 		listed.communityLeftOut = left
 	}
+	// No policy means the oldest client is not known: the notes are left out
+	// there too, never shipped by exception. A caller that needs them names
+	// the client (a policy with an oldestClient at the floor).
+	notesOldest, notesFloor := "", ReleaseNotesFloor
 	if listed != nil {
-		n, err := dropReleaseNotes(&base, byProject, records, listed.oldestClient, listed.notesFloorValue())
-		if err != nil {
-			return ExternalTarget{}, nil, 0, err
-		}
-		listed.notesLeftOut = n
+		notesOldest, notesFloor = listed.oldestClient, listed.notesFloorValue()
+	}
+	notesLeft, err := dropReleaseNotes(&base, byProject, records, notesOldest, notesFloor)
+	if err != nil {
+		return ExternalTarget{}, nil, 0, err
+	}
+	if listed != nil {
+		listed.notesLeftOut = notesLeft
 	}
 	projects := make([]string, 0, len(byProject))
 	for project := range byProject {

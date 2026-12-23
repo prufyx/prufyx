@@ -53,6 +53,19 @@ func sectionsOf(pack rulePack) recordSections {
 	return recordSections{LineAttestations: pack.LineAttestations, PathPolicies: pack.PathPolicies, ServedAPIs: pack.ServedAPIs, ReleaseNotes: pack.ReleaseNotes}
 }
 
+// holdsOnlyReleaseNotes reports whether a pack carries release notes records
+// and nothing else that makes a target: no rule, no distribution and no other
+// record section. It is the one place that answers the question; a section
+// added to recordSections is covered by empty().
+func holdsOnlyReleaseNotes(pack rulePack) bool {
+	sections := sectionsOf(pack)
+	if len(sections.ReleaseNotes) == 0 {
+		return false
+	}
+	sections.ReleaseNotes = nil
+	return sections.empty() && len(pack.Entries) == 0 && len(pack.Distributions) == 0
+}
+
 // hasRecordSections reports whether the pack carries any record section an
 // external target may carry.
 func hasRecordSections(pack rulePack) bool { return !sectionsOf(pack).empty() }
