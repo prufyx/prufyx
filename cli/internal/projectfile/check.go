@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/prufyx/prufyx/cli/internal/validation"
@@ -307,7 +309,8 @@ func walk(dir *os.File, level int, budget *int) (int, error) {
 		return 0, errTooMany
 	}
 	files := 0
-	for name := range names {
+	// In name order, so that one folder always gives one refusal.
+	for _, name := range slices.Sorted(maps.Keys(names)) {
 		kind, err := validation.StatEntry(dir, name)
 		if err != nil {
 			return 0, err
