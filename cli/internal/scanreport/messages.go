@@ -699,6 +699,27 @@ const NoteVersionDetected = "note: current %s version %s was detected from the %
 // different or unusable version signals for one project.
 const NoteVersionAmbiguous = "note: the manifests give conflicting version signals for %s (usable versions: %s; unusable signals: %d); no version was detected"
 
+// NoteVersionImageDisagrees is the note a report carries when a label in the
+// manifests names one version of a project and the container image of the
+// same pod template names another. Neither is taken: the current version is
+// unknown until the user declares it.
+const NoteVersionImageDisagrees = "note: the %[1]s says %[2]s is the current %[3]s version, but its container image says %[4]s; the current version is unknown until you declare it with --from %[3]s=VERSION"
+
+// NoteVersionUnconfirmed is the note a report carries when a label names a
+// version of a project but the container images of the same workload neither
+// confirm nor contradict it (no container, a digest only, an image no table
+// row names, a tag that is not a version). The label is not used.
+const NoteVersionUnconfirmed = "note: the %[1]s says %[2]s is the current %[3]s version, but the container images of the same workload do not confirm it; declare it with --from %[3]s=VERSION"
+
+// NoteVersionOtherImage is the note a report carries when another workload
+// of the manifests runs an image of the project at a version other than the
+// one a label gave and an image confirmed.
+const NoteVersionOtherImage = "note: the manifests give %[1]s version %[2]s, but another workload runs the image %[3]s at version %[4]s; the current version is unknown until you declare it with --from %[1]s=VERSION"
+
+// NoteVersionOtherImageUnreadable is the note a report carries when another
+// workload runs an image of the project whose version cannot be read.
+const NoteVersionOtherImageUnreadable = "note: the manifests give %[1]s version %[2]s, but another workload runs the image %[3]s with no readable version (a digest, latest or no tag); the current version is unknown until you declare it with --from %[1]s=VERSION"
+
 // NotePreRelease is the note a report carries for a pre-release Kubernetes
 // version it was given, in every output format.
 const NotePreRelease = "Kubernetes %s is a pre-release; findings are provisional until the GA release"

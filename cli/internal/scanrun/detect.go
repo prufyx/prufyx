@@ -29,9 +29,16 @@ import (
 // and their pod templates) are read; a CRD, ConfigMap or Job label is not
 // evidence of what runs.
 //
-// Two different versions, or a usable version beside an unusable signal
-// (latest, a pre-release, an unmapped chart version), detect nothing and
-// leave a gap: a version is never guessed.
+// A label is only a claim, so it counts only when the regular containers of
+// the pod template of the same workload agree with it (see detect_image.go).
+// Labels of the object and of its pod template are both judged against that
+// pod template. Init containers are never read, and a version is never taken
+// from an image alone.
+//
+// Two different versions, a usable version beside an unusable signal
+// (latest, a pre-release, an unmapped chart version, a label no image
+// confirms), or a label an image contradicts, detect nothing and leave a gap:
+// a version is never guessed.
 const (
 	labelAppName    = "app.kubernetes.io/name"
 	labelAppVersion = "app.kubernetes.io/version"
@@ -96,8 +103,38 @@ type detection struct {
 	// Versions lists the distinct usable versions seen (conflict only).
 	Versions []string
 	// Unusable counts the signals that name the project but give no usable
-	// version.
+	// version, or whose version the container images do not confirm.
 	Unusable int
+	// Disagreements lists the labels the container image of the same pod
+	// template contradicts.
+	Disagreements []Disagreement
+	// Unconfirmed lists the labels with a usable version that no container
+	// image of the same pod template confirms.
+	Unconfirmed []Unconfirmed
+}
+
+// Disagreement is a label whose version differs from the version the
+// container images carry: those of the same pod template, or, when Repo is
+// set, an image of that repository in another workload.
+type Disagreement struct {
+	// Signal is the label that gave the version (empty for another workload).
+	Signal string
+	// Label is the version the label gives.
+	Label string
+	// Image is the version the image gives (several, joined, when they differ).
+	Image string
+	// Repo is the repository of an image in another workload.
+	Repo string
+	// Unreadable is true when that image has no readable version (a digest,
+	// latest or no tag).
+	Unreadable bool
+}
+
+// Unconfirmed is a label whose version the container images neither confirm
+// nor contradict.
+type Unconfirmed struct {
+	Signal string
+	Label  string
 }
 
 // workloadKinds are the kinds whose labels may carry a detection signal.
@@ -150,13 +187,51 @@ func detectVersions(documents []intake.Document, slugs []string, charts chartLoo
 		type seen struct{ version, signal string }
 		var found []seen
 		unusable := 0
+		var disagreements []Disagreement
+		var unconfirmed []Unconfirmed
+		confirmedRepos := map[string]bool{}
+		// judge decides what the images of the pod template say about a
+		// version a label gives. Only a confirmed label is evidence; a
+		// contradicted one is recorded; anything else is an unusable signal
+		// that is also recorded, so the report can say why.
+		judge := func(signal, version string, verdict labelJudgement) {
+			switch verdict.outcome {
+			case labelConfirmed:
+				found = append(found, seen{version, signal})
+				for _, repo := range verdict.repos {
+					confirmedRepos[repo] = true
+				}
+			case labelContradicted:
+				disagreement := Disagreement{Signal: signal, Label: version, Image: verdict.image}
+				for _, existing := range disagreements {
+					if existing == disagreement {
+						return
+					}
+				}
+				disagreements = append(disagreements, disagreement)
+			default:
+				unusable++
+				entry := Unconfirmed{Signal: signal, Label: version}
+				for _, existing := range unconfirmed {
+					if existing == entry {
+						return
+					}
+				}
+				unconfirmed = append(unconfirmed, entry)
+			}
+		}
 		for _, document := range documents {
-			for _, labels := range labelSets(document) {
+			documentSets := labelSets(document)
+			if len(documentSets) == 0 {
+				continue
+			}
+			images := regularImages(document)
+			for _, labels := range documentSets {
 				before := len(found)
 				if labels[labelAppName] == slug {
 					if text, present := labels[labelAppVersion]; present {
 						if version, ok := chartidentity.NormalizeVersion(text); ok {
-							found = append(found, seen{version, signalAppLabel})
+							judge(signalAppLabel, version, judgeAppLabel(slug, version, images, now))
 						} else {
 							unusable++
 						}
@@ -177,7 +252,7 @@ func detectVersions(documents []intake.Document, slugs []string, charts chartLoo
 						app, mapped = charts.AppVersion(component, name, rest, now)
 					}
 					if mapped {
-						found = append(found, seen{app, signalHelmChart})
+						judge(signalHelmChart, app, judgeChartLabel(slug, app, images, now))
 					} else {
 						unusable++
 					}
@@ -188,22 +263,30 @@ func detectVersions(documents []intake.Document, slugs []string, charts chartLoo
 				}
 			}
 		}
-		if len(found) == 0 && unusable == 0 {
-			continue
-		}
 		versions := map[string]bool{}
 		signals := map[string]bool{}
 		for _, item := range found {
 			versions[item.version] = true
 			signals[item.signal] = true
 		}
-		result := detection{Seen: sets, Unusable: unusable}
+		// A confirmed version is held against every workload of the manifests
+		// that runs an image of the project, labelled or not.
+		if len(versions) == 1 {
+			for version := range versions {
+				disagreements = append(disagreements, otherWorkloadImages(documents, slug, version, confirmedRepos, now)...)
+			}
+		}
+		if len(found) == 0 && unusable == 0 && len(disagreements) == 0 {
+			continue
+		}
+		result := detection{Seen: sets, Unusable: unusable, Unconfirmed: unconfirmed}
 		switch {
-		case len(found) == 0:
+		case len(found) == 0 && len(disagreements) == 0:
 			// Only unusable signals: nothing is detected and nothing is
 			// ambiguous; the version simply stays undeclared.
-		case len(versions) > 1 || unusable > 0:
+		case len(disagreements) > 0 || len(versions) > 1 || unusable > 0:
 			result.Conflict = true
+			result.Disagreements = disagreements
 			for version := range versions {
 				result.Versions = append(result.Versions, version)
 			}
@@ -247,10 +330,25 @@ func detectCurrent(effective *scanconfig.Effective, declaredCharts map[string]*c
 	detected := detectVersions(documents, slugs, lookup, now)
 	for _, slug := range slugs {
 		result, ok := detected[slug]
+		for _, u := range result.Unconfirmed {
+			report.Notes = append(report.Notes, scanreport.Text(scanreport.NoteVersionUnconfirmed, u.Signal, u.Label, slug))
+		}
 		switch {
 		case !ok:
 		case result.Conflict:
-			report.Notes = append(report.Notes, scanreport.Text(scanreport.NoteVersionAmbiguous, slug, strings.Join(result.Versions, ", "), result.Unusable))
+			if len(result.Versions) > 1 || result.Unusable > 0 {
+				report.Notes = append(report.Notes, scanreport.Text(scanreport.NoteVersionAmbiguous, slug, strings.Join(result.Versions, ", "), result.Unusable))
+			}
+			for _, d := range result.Disagreements {
+				switch {
+				case d.Repo == "":
+					report.Notes = append(report.Notes, scanreport.Text(scanreport.NoteVersionImageDisagrees, d.Signal, d.Label, slug, d.Image))
+				case d.Unreadable:
+					report.Notes = append(report.Notes, scanreport.Text(scanreport.NoteVersionOtherImageUnreadable, slug, d.Label, d.Repo))
+				default:
+					report.Notes = append(report.Notes, scanreport.Text(scanreport.NoteVersionOtherImage, slug, d.Label, d.Repo, d.Image))
+				}
+			}
 			report.Gaps = append(report.Gaps, scanreport.NewGap(slug, nil, scanreport.GapVersionConflict, slug))
 		case result.Version != "":
 			if effective.Current == nil {
