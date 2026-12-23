@@ -34,6 +34,13 @@ type argsProject struct {
 	// currentFlags is the fact of the rules about the flags set now.
 	currentFlags string
 	prepare      func(raw []byte, from, to string) (cncfprepare.Prepared, error)
+	// officialImage, with the target version appended, and probeCommands are
+	// what an unmatched container's args are tried beside ("" is no command).
+	officialImage string
+	probeCommands []string
+	// subcommands are the only ones the preparer reads; none for a program
+	// without subcommands.
+	subcommands []string
 }
 
 var argsProjects = map[string]argsProject{
@@ -42,12 +49,19 @@ var argsProjects = map[string]argsProject{
 		facts:        []string{cncfprepare.CortexDistributionFact, cncfprepare.CortexSurfaceFact, cncfprepare.CortexFact},
 		currentFlags: "component.cortex.cli_flags_set",
 		prepare:      cncfprepare.PrepareCortex,
+
+		officialImage: "quay.io/cortexproject/cortex:v",
+		probeCommands: []string{""},
 	},
 	"thanos": {
 		fact:         cncfprepare.ThanosFact,
 		facts:        []string{cncfprepare.ThanosFact},
 		currentFlags: "component.thanos.cli_flags_set",
 		prepare:      cncfprepare.PrepareThanos,
+
+		officialImage: "quay.io/thanos/thanos:v",
+		probeCommands: []string{"", "thanos"},
+		subcommands:   []string{"receive", "store"},
 	},
 }
 
@@ -60,6 +74,11 @@ const (
 	argsNamespace  = "the workload has no metadata.namespace"
 	argsForm       = "its image, command or args are not in the literal form prepare reads"
 	argsUnread     = "some documents could not be read, and one of them may hold the flag"
+	argsInit       = "it also runs in an init container, which is not read"
+	argsLooks      = "a container not matched by image or name looks like it runs the project"
+	// These two have their own gaps: literal args would not help.
+	argsSubcommand = "subcommand"
+	argsFrom       = "from"
 )
 
 // argsFindings is what the manifests say about the flags.
@@ -71,6 +90,8 @@ type argsFindings struct {
 	input []byte
 	// why says why no input can be evaluated.
 	why string
+	// read is true when the flags of some workload were read.
+	read bool
 }
 
 // containerArgs adds what the container args of the manifests decide to the
@@ -154,7 +175,7 @@ func containerArgs(knowledge Knowledge, now time.Time, report *scanreport.Report
 		}
 	}
 
-	blocked, excluded := false, 0
+	blocked, passed, excluded := false, false, 0
 	for _, rule := range proposed {
 		switch {
 		case !planned.CoveredBy(rule.Scope.Transition):
@@ -167,6 +188,10 @@ func containerArgs(knowledge Knowledge, now time.Time, report *scanreport.Report
 		}
 		claim, decided := claims[rule.Scope.ID]
 		switch {
+		case found.why == argsSubcommand:
+			gap(scanreport.GapContainerArgsSubcommand, rule.Scope.ID, slug)
+		case found.why == argsFrom:
+			gap(scanreport.GapContainerArgsFrom, rule.Scope.ID, slug)
 		case found.why != "":
 			gap(scanreport.GapContainerArgs, rule.Scope.ID, found.why, slug)
 		case !decided:
@@ -175,6 +200,7 @@ func containerArgs(knowledge Knowledge, now time.Time, report *scanreport.Report
 			blocked = true
 			report.Findings = append(report.Findings, argsFinding(slug, rule, claim, ref, found.present))
 		case claim.Status == "PASS" && len(found.present) == 0:
+			passed = true
 			report.Passes = append(report.Passes, scanreport.Pass{RuleID: rule.Scope.ID, Component: slug, Hop: ref})
 		case claim.Status == constraintengine.StatusNoKnownIssue:
 			gap(scanreport.GapRuleNoKnownIssue, rule.Scope.ID, rule.Basis)
@@ -201,9 +227,12 @@ func containerArgs(knowledge Knowledge, now time.Time, report *scanreport.Report
 		report.TrustPolicy.ExcludedRules += excluded
 	}
 
-	status := scanreport.HopPartial
-	if blocked {
+	status := scanreport.HopNoData
+	switch {
+	case blocked:
 		status = scanreport.HopBlocked
+	case passed || found.read:
+		status = scanreport.HopPartial
 	}
 	if ref.WholeUpgrade {
 		return nil
@@ -264,17 +293,31 @@ func readContainerArgs(project argsProject, workspace intake.Workspace, slug, fr
 			next, _ := metadata["continue"].(string)
 			paginated = paginated || next != "" || metadata["remainingItemCount"] != nil
 		}
+		// Init containers, native sidecars included, are never read.
+		for _, container := range podContainers(document, "initContainers") {
+			if isProjectContainer(container, slug) || looksLikeProject(project, container, slug, from, to) {
+				refuse(argsInit)
+			}
+		}
 		readable := workloadKinds[document.Kind] && document.APIVersion == "apps/v1"
 		if !readable {
 			if runsElsewhere(document, slug) {
 				refuse(argsOtherKind)
 			}
+			for _, container := range podContainers(document, "containers") {
+				if !isProjectContainer(container, slug) && looksLikeProject(project, container, slug, from, to) {
+					refuse(argsLooks)
+				}
+			}
 			continue
 		}
 		var matched []map[string]any
 		for _, container := range containersAt(document.Value, "spec", "template", "spec", "containers") {
-			if isProjectContainer(container, slug) {
+			switch {
+			case isProjectContainer(container, slug):
 				matched = append(matched, container)
+			case looksLikeProject(project, container, slug, from, to):
+				refuse(argsLooks)
 			}
 		}
 		switch {
@@ -299,7 +342,7 @@ func readContainerArgs(project argsProject, workspace intake.Workspace, slug, fr
 		}
 		switch {
 		case !declared:
-			refuse(whyNotPrepared(document, program, to))
+			refuse(whyNotPrepared(document, project, program, prepared.Reason, to))
 		case flag:
 			present = prepared.CanonicalInputJSON
 			out.present = append(out.present, scanreport.Location{File: document.Source.Display, Document: document.Source.Document, Item: document.Source.Item, Line: document.Source.Line, Kind: document.Kind, Namespace: document.Namespace, Name: document.Name})
@@ -307,6 +350,7 @@ func readContainerArgs(project argsProject, workspace intake.Workspace, slug, fr
 			absent = prepared.CanonicalInputJSON
 		}
 	}
+	out.read = present != nil || absent != nil
 	switch {
 	case present != nil:
 		// A flag that was read blocks, whatever else was not.
@@ -321,6 +365,51 @@ func readContainerArgs(project argsProject, workspace intake.Workspace, slug, fr
 		out.input = absent
 	}
 	return out, nil
+}
+
+// podContainers lists the containers of one list name ("containers" or
+// "initContainers") wherever a pod spec may hold it.
+func podContainers(document intake.Document, list string) []map[string]any {
+	var out []map[string]any
+	for _, keys := range [][]string{{"spec", "template", "spec"}, {"spec", "jobTemplate", "spec", "template", "spec"}, {"spec"}} {
+		out = append(out, containersAt(document.Value, append(keys, list)...)...)
+	}
+	return out
+}
+
+// looksLikeProject reports a container that runs the project by another sign
+// than its image or name: its program is named like the project, or the
+// preparer reads a removed flag in its args when they are put beside the
+// official target image. It only ever stops a pass.
+func looksLikeProject(project argsProject, container map[string]any, slug, from, to string) bool {
+	command, _ := container["command"].([]any)
+	if len(command) > 0 {
+		if first, ok := command[0].(string); ok && path.Base(first) == slug {
+			return true
+		}
+	}
+	args, ok := container["args"]
+	if !ok {
+		return false
+	}
+	for _, probe := range project.probeCommands {
+		program := containerProgram{Image: project.officialImage + to, written: map[string]any{"args": args}}
+		if probe != "" {
+			program.written["command"] = []any{probe}
+		}
+		raw, err := argsObjectJSON(intake.Document{APIVersion: "apps/v1", Kind: "Deployment", Name: "probe", Namespace: "probe"}, program, slug)
+		if err != nil {
+			return true
+		}
+		prepared, err := project.prepare(raw, from, to)
+		if err != nil || prepared.State != cncfprepare.StatePrepared {
+			continue
+		}
+		if flag, declared := preparedFlag(prepared.CanonicalInputJSON, project.fact); declared && flag {
+			return true
+		}
+	}
+	return false
 }
 
 // isProjectContainer reports a container that may be the project's: its image
@@ -418,15 +507,21 @@ func preparedFlag(canonical []byte, fact string) (value, declared bool) {
 
 // whyNotPrepared names why the preparer read no flag fact. It only words the
 // gap: the preparer alone decides what is read.
-func whyNotPrepared(document intake.Document, program containerProgram, to string) string {
+func whyNotPrepared(document intake.Document, project argsProject, program containerProgram, reason cncfprepare.Reason, to string) string {
 	// The tag is read as a version and ordered against the target; no rule is
 	// matched here.
 	version, versioned := chartidentity.NormalizeVersion(program.Tag)
 	order, comparable := constraintengine.CompareVersions(version, to)
 	switch {
+	case reason == cncfprepare.ReasonCortexTransitionUnsupported || reason == cncfprepare.ReasonThanosTransitionUnsupported:
+		return argsFrom
 	case !versioned || !comparable || order != 0:
 		return argsOtherImage
-	case program.Unreadable == argsShell, program.Unreadable == argsSecret, program.Unreadable == argsVariable:
+	case program.Unreadable == argsShell:
+		return argsShell
+	case len(project.subcommands) > 0 && len(program.Subcommand) > 0 && !slices.Contains(project.subcommands, program.Subcommand[0]):
+		return argsSubcommand
+	case program.Unreadable == argsSecret, program.Unreadable == argsVariable:
 		return program.Unreadable
 	case document.Namespace == "":
 		return argsNamespace
