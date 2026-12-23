@@ -906,8 +906,10 @@ which it names, and it counts and names the containers of no known project.
 
 A rule passes only when every recognised workload was read and none holds the
 flag, and it blocks when any one holds it. It stays undecided, with the reason,
-when nothing is recognised; when the project also runs in an init container, a
-workload kind that is not read or a custom resource that may create workloads;
+when nothing is recognised; when the project also runs in an init container or
+a workload kind that is not read; when the manifests hold a custom resource that
+may create workloads (every one except `cert-manager.io` certificates and
+issuers and the Prometheus operator's monitors, probes, rules and servers);
 when a document could not be read; when the removed flag is written anywhere
 else in the manifests; or when any container has a command or args that cannot
 be followed: a shell or a script, `-c`, a program from a mounted file, an
