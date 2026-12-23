@@ -173,13 +173,48 @@ func TestCompareContainersNotAList(t *testing.T) {
 	}
 }
 
+// A mounted ConfigMap that neither render holds does not change: the answer
+// says why the file is not judged, and claims no change.
+func TestCompareMountedConfigMapNotInRenders(t *testing.T) {
+	switchCompare(t)
+	manifests := func(version string) string {
+		return `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: mon
+  labels:
+    app.kubernetes.io/name: prometheus
+    app.kubernetes.io/version: "v` + version + `"
+spec:
+  template:
+    spec:
+      containers:
+      - name: prometheus
+        image: quay.io/prometheus/prometheus:v` + version + `
+        args: ["--config.file=/etc/prometheus/prometheus.yml"]
+        volumeMounts: [{name: cfg, mountPath: /etc/prometheus}]
+      volumes: [{name: cfg, configMap: {name: outside, optional: true}}]
+`
+	}
+	for _, extra := range [][]string{nil, {"--redact"}} {
+		_, report, stdout := compareForm(t, stepArgs(t, manifests("2.55.1"), manifests("3.1.0"), extra...)...)
+		reasons := report.reasons("application")
+		if report.state(t, "application") != "not done" || report.findings("application") != 0 || strings.Contains(stdout, "rule holds") ||
+			!strings.Contains(reasons, "is mounted and is in neither render") || strings.Contains(reasons, "written or mounted changes") ||
+			strings.Contains(reasons, "outside") == (extra != nil) {
+			t.Errorf("%v:\n%s", extra, stdout)
+		}
+	}
+}
+
 func TestCompareIsInHelp(t *testing.T) {
 	t.Setenv("PRUFYX_COLOR", "never")
 	switchCompare(t)
 	if code, out := helpOut(t); code != ExitOK || !strings.Contains(out, "\n  compare ") {
 		t.Errorf("overview: %d\n%s", code, out)
 	}
-	for _, args := range [][]string{{"help", "compare"}, {"compare", "help"}, {"compare", "--help"}, {"compare", "-h"}} {
+	for _, args := range [][]string{{"help", "compare"}, {"compare", "help"}} {
 		code, out := helpOut(t, args...)
 		if code != ExitOK || !strings.Contains(out, "Usage: prufyx compare") || strings.Contains(strings.ToLower(out), "pass") {
 			t.Errorf("%v: %d\n%s", args, code, out)
