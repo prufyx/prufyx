@@ -29,8 +29,8 @@ var gapWords = map[fixedfields.Reason]string{
 // maxExamples bounds the objects named per reason.
 const maxExamples = 3
 
-func shown(o fixedfields.Object) Object {
-	return Object{APIVersion: clean(o.APIVersion), Kind: clean(o.Kind), Namespace: clean(o.Namespace), Name: clean(o.Name)}
+func (c *comparison) shown(o fixedfields.Object) Object {
+	return c.object(o.APIVersion, o.Kind, o.Namespace, o.Name)
 }
 
 func fieldPlace(p fixedfields.Position) *Place {
@@ -41,7 +41,7 @@ func fieldPlace(p fixedfields.Position) *Place {
 func fixedFields(c *comparison) (Check, error) {
 	check := Check{ID: "fixed-fields", Name: "fields that may not change", Done: true}
 	result, err := fixedfields.Compare(fixedfields.Input{
-		Old: c.in.Old, OldAgain: c.in.OldAgain, New: c.in.New, Target: c.in.Target, RenderedFor: c.in.RenderedFor,
+		Old: c.old.raw, OldAgain: c.againRaw(), New: c.next.raw, Target: c.in.Target, RenderedFor: c.renderedFor(),
 	})
 	switch {
 	case errors.Is(err, fixedfields.ErrTarget):
@@ -55,12 +55,12 @@ func fixedFields(c *comparison) (Check, error) {
 	}
 	for _, f := range result.Findings {
 		finding := Finding{
-			Object: shown(f.Object), Field: clean(f.Path),
+			Object: c.shown(f.Object), Field: clean(f.Path),
 			Old: fieldPlace(f.Old), New: fieldPlace(f.New),
 			Source: fmt.Sprintf("Kubernetes %s, %s line %s, commit %s", f.Evidence.Tag, f.Evidence.File, f.Evidence.Line, f.Evidence.Commit),
 		}
 		switch {
-		case f.Repeated && c.in.ClusterHoldsOldRender:
+		case f.Repeated && c.in.ClusterMatchesOld:
 			finding.Blocked = true
 			finding.Message = "this field may not change: a normal update is refused"
 		case !f.Repeated:
@@ -68,7 +68,7 @@ func fixedFields(c *comparison) (Check, error) {
 			finding.Action = "render the old version a second time and give it as --old-again"
 		default:
 			finding.Message = "this field may not change; the update is refused if the cluster holds what the old render shows"
-			finding.Action = "if it does, say so with --cluster-holds-old-render"
+			finding.Action = "if it does, say so with --cluster-matches-old"
 		}
 		check.Findings = append(check.Findings, finding)
 	}
@@ -81,7 +81,7 @@ func fixedFields(c *comparison) (Check, error) {
 		}
 		count[gap.Reason]++
 		if gap.Object.Kind != "" && len(examples[gap.Reason]) < maxExamples {
-			example := shown(gap.Object).String()
+			example := c.shown(gap.Object).String()
 			if gap.Path != "" {
 				example += " " + clean(gap.Path)
 			}
@@ -104,16 +104,16 @@ func fixedFields(c *comparison) (Check, error) {
 		check.notDone("no built-in object that the tables cover is written by both renders")
 	}
 	for _, gap := range result.LeftOut {
-		check.Notes = append(check.Notes, "left out, because it is created anew and not updated: "+shown(gap.Object).String())
+		check.Notes = append(check.Notes, "left out, because it is created anew and not updated: "+c.shown(gap.Object).String())
 	}
 	for _, o := range result.Added {
-		check.Notes = append(check.Notes, "written by the new render only: "+shown(o).String())
+		check.Notes = append(check.Notes, "written by the new render only: "+c.shown(o).String())
 	}
 	for _, o := range result.Removed {
-		check.Notes = append(check.Notes, "written by the old render only: "+shown(o).String())
+		check.Notes = append(check.Notes, "written by the old render only: "+c.shown(o).String())
 	}
 	for _, o := range result.NotCovered {
-		c.customs[identity{group: groupOf(o.APIVersion), kind: o.Kind, namespace: o.Namespace, name: o.Name}] = shown(o)
+		c.customs[identity{group: groupOf(o.APIVersion), kind: o.Kind, namespace: o.Namespace, name: o.Name}] = c.shown(o)
 	}
 	return check, nil
 }

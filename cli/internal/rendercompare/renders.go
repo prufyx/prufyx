@@ -13,6 +13,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/chartstep/fixedfields"
 	"github.com/prufyx/prufyx/cli/internal/customresources"
 	"github.com/prufyx/prufyx/cli/internal/intake"
+	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
 
 // ErrInput reports a render that is missing, too large or cannot be read.
@@ -30,8 +31,21 @@ func identityOf(d intake.Document) identity {
 	return identity{group: customresources.GroupOf(d.APIVersion), kind: d.Kind, namespace: d.Namespace, name: d.Name}
 }
 
-func objectOf(d intake.Document) Object {
-	return Object{APIVersion: clean(d.APIVersion), Kind: clean(d.Kind), Namespace: clean(d.Namespace), Name: clean(d.Name)}
+// private shows a value that names something of the user: its digest under
+// --redact, as scan shows it.
+func (c *comparison) private(value string) string {
+	if c.in.Redact {
+		value = scanreport.RedactValue(value)
+	}
+	return clean(value)
+}
+
+func (c *comparison) object(apiVersion, kind, namespace, name string) Object {
+	return Object{APIVersion: clean(apiVersion), Kind: clean(kind), Namespace: c.private(namespace), Name: c.private(name)}
+}
+
+func (c *comparison) objectOf(d intake.Document) Object {
+	return c.object(d.APIVersion, d.Kind, d.Namespace, d.Name)
 }
 
 func placeOf(d intake.Document) *Place {
@@ -43,11 +57,14 @@ type render struct {
 	name      string
 	raw       []byte
 	documents []intake.Document
-	// unread says which documents were not read, or "".
+	// unread says which documents or entries were not read, or "".
 	unread string
+	// starts are the lines at which a file of a folder begins.
+	starts map[int]bool
 }
 
-func readRender(name string, raw []byte) (render, error) {
+func readRender(name string, side Side) (render, error) {
+	raw := side.Raw
 	if len(raw) == 0 || len(raw) > fixedfields.MaxRenderBytes {
 		return render{}, ErrInput
 	}
@@ -55,7 +72,7 @@ func readRender(name string, raw []byte) (render, error) {
 	if err != nil {
 		return render{}, ErrInput
 	}
-	out := render{name: name, raw: raw, documents: workspace.Documents}
+	out := render{name: name, raw: raw, documents: workspace.Documents, starts: side.starts()}
 	var numbers []string
 	for _, omission := range workspace.Omissions {
 		if omission.Reason == intake.ReasonUnparseable {
@@ -72,6 +89,15 @@ func readRender(name string, raw []byte) (render, error) {
 	if len(numbers) > 0 {
 		out.unread = strconv.Itoa(len(numbers)) + " document(s) of the " + name + " render were not read (numbers " +
 			strings.Join(numbers[:min(len(numbers), 10)], ", ") + "); unrendered template text is one cause"
+		if side.Folder {
+			out.unread += "; the numbers count over all files of that side"
+		}
+	}
+	if side.Skipped > 0 {
+		if out.unread != "" {
+			out.unread += "; "
+		}
+		out.unread += strconv.Itoa(side.Skipped) + " entries of the " + name + " folder were not read (only *.yaml, *.yml and *.json files are; no symlink or hidden folder)"
 	}
 	return out, nil
 }
@@ -122,6 +148,9 @@ func (r render) sourceFile(d intake.Document) string {
 	for number, line := range strings.Split(string(r.raw), "\n") {
 		if number+1 >= d.Source.Line {
 			break
+		}
+		if r.starts[number+1] {
+			found = ""
 		}
 		if match := sourceComment.FindStringSubmatch(line); match != nil {
 			found = match[1]
