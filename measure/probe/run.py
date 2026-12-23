@@ -416,9 +416,12 @@ def main():
         os.execv(os.path.expanduser("~/bin/pf-slot"), ["pf-slot", sys.executable, __file__, WORK] + args)
     with open(os.path.join(WORK, "versions.json")) as f:
         versions = json.load(f)
-    for row in versions["alertmanager"]:
-        if row["tag"] == "v0.32.3":  # tagged in git, no image was published
-            row["tag"] = "v0.32.2"
+    # tagged in git, no image was published: take the latest published one of the line
+    for project, tagged, published in (("alertmanager", "v0.32.3", "v0.32.2"),
+                                       ("externaldns", "v0.23.1", "v0.23.0")):
+        for row in versions[project]:
+            if row["tag"] == tagged:
+                row["tag"] = published
     queue = [p for p in ORDER if not args or p in args]
     lock = threading.Lock()
     clusters = [Cluster("lq-probe-1"), Cluster("lq-probe-2")]
