@@ -180,6 +180,20 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(f.command_paths("init (azurerm backend)"), [(["init"], ["init"])])
 
 
+class VerdictTest(unittest.TestCase):
+    def test_only_old_accepted_and_new_refused_blocks(self):
+        self.assertEqual(f.verdict("ACCEPTED", "REFUSED", False), "BLOCKED")
+        self.assertEqual(f.verdict("REFUSED", "REFUSED", False), "NOT-IN-OLD")
+        self.assertEqual(f.verdict("CANNOT-DECIDE", "REFUSED", True), "CANNOT-DECIDE")
+        self.assertEqual(f.verdict("ACCEPTED", "ACCEPTED", True), "GONE-NOT-REFUSED")
+        self.assertEqual(f.verdict("ACCEPTED", "CANNOT-DECIDE", True), "CANNOT-DECIDE")
+
+    def test_without_the_invented_flag_control_nothing_is_accepted(self):
+        self.assertEqual(f.started("--a", 0, "", False)[0], "CANNOT-DECIDE")
+        self.assertEqual(f.started("--a", None, "", True)[0], "ACCEPTED")
+        self.assertEqual(f.started("--a", 127, "not found", True)[0], "CANNOT-DECIDE")
+
+
 class SafetyTest(unittest.TestCase):
     def test_sandbox_has_no_mounts_or_environment(self):
         for banned in ("-v", "--volume", "--mount", "-e", "--env", "--env-file", "--privileged"):

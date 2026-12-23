@@ -23,7 +23,7 @@ OUTPUT_CAP = 1024 * 1024
 HELP_TIMEOUT = 60
 START_TIMEOUT = 15
 MAX_SUBCOMMANDS = 120
-MIN_FREE_BYTES = 30 * 1024 ** 3
+MIN_FREE_BYTES = 10 * 1024 ** 3
 CONTAINER = "own-flags-run"
 
 SANDBOX = [
@@ -241,7 +241,7 @@ def pull(ref):
     had = subprocess.run(["docker", "image", "inspect", ref], capture_output=True).returncode == 0
     if had:
         return False
-    if shutil.disk_usage("/").free < MIN_FREE_BYTES:
+    if shutil.disk_usage(".").free < MIN_FREE_BYTES:
         raise Stop("free disk below the floor")
     for _ in range(2):
         done = subprocess.run(["docker", "pull", "-q", ref], capture_output=True, text=True, timeout=900)
@@ -627,9 +627,12 @@ def command_paths(cell):
     return paths or [([], [])]
 
 
-def read_help(ref, binary, words, cache):
-    """One subcommand: flags, help twice alike, and whether an invented flag is refused."""
-    key = (ref, binary, tuple(words))
+def read_help(ref, binary, words, cache, dash):
+    """One subcommand: flags, help twice alike, and whether an invented flag is refused.
+
+    The invented flag is written with as many dashes as the name asked about.
+    """
+    key = (ref, binary, tuple(words), dash)
     if key not in cache:
         argument = "--help"
         _, text = docker_run(ref, binary, words + [argument], HELP_TIMEOUT)
@@ -638,7 +641,6 @@ def read_help(ref, binary, words, cache):
             _, text = docker_run(ref, binary, words + [argument], HELP_TIMEOUT)
         _, again = docker_run(ref, binary, words + [argument], HELP_TIMEOUT)
         flags = parse_flags(text, detect_style(text))
-        dash = "--" if not flags or any(f.startswith("--") for f in flags) else "-"
         code, answer = docker_run(ref, binary, words + [dash + BOGUS], START_TIMEOUT)
         cache[key] = (flags, untimed(text) == untimed(again),
                       classify_start(dash + BOGUS, code, answer)[0] == "REFUSED")
@@ -656,8 +658,9 @@ def lookup(flags, name):
 
 def judge_name(old, new, binary_old, binary_new, name, words_old, words_new, cache):
     """What the two programs say about one flag of one subcommand."""
-    before, same_old, control_old = read_help(old, binary_old, words_old, cache)
-    after, same_new, control_new = read_help(new, binary_new, words_new, cache)
+    dash = "--" if name.startswith("--") else "-"
+    before, same_old, control_old = read_help(old, binary_old, words_old, cache, dash)
+    after, same_new, control_new = read_help(new, binary_new, words_new, cache, dash)
     row = {"in_old": "yes" if lookup(before, name) else "no", "in_new": "yes" if lookup(after, name) else "no",
            "help_old": len(before), "help_new": len(after),
            "twice_same": "yes" if same_old and same_new else "no",
@@ -666,27 +669,41 @@ def judge_name(old, new, binary_old, binary_new, name, words_old, words_new, cac
     if not before or not after:
         row["in_old"] = row["in_old"] if before else "unreadable"
         row["in_new"] = row["in_new"] if after else "unreadable"
+    code, text = docker_run(old, binary_old, words_old + [name], START_TIMEOUT)
+    row["start_old"] = started(name, code, text, control_old)[0]
     code, text = docker_run(new, binary_new, words_new + [name], START_TIMEOUT)
-    row["start_new"], row["line"] = classify_start(name, code, text)
-    if row["start_new"] == "REFUSED":
-        code, text = docker_run(old, binary_old, words_old + [name], START_TIMEOUT)
-        row["start_old"] = classify_start(name, code, text)[0]
+    row["start_new"], row["line"] = started(name, code, text, control_new)
     gone = row["in_old"] == "yes" and row["in_new"] == "no"
     if gone:
         flag = lookup(before, name)
         renamed = find_renames(before, after, sorted(set(before) - set(after)), sorted(set(after) - set(before)))
         row["new_name"] = renamed.get(flag, ("", ""))[0]
-    # An old program that does not even refuse an invented flag may have
-    # stopped before reading its flags, so its silence proves nothing.
-    if row.get("start_old") == "NOT-REFUSED" and control_old:
-        row["verdict"] = "BLOCKED"
-    elif gone:
-        row["verdict"] = "GONE-NOT-REFUSED"
-    elif "unreadable" in (row["in_old"], row["in_new"]):
-        row["verdict"] = "UNREADABLE"
-    else:
-        row["verdict"] = "NOT-FOUND"
+    row["verdict"] = verdict(row["start_old"], row["start_new"], gone)
     return row
+
+
+def started(name, code, text, control):
+    """(ACCEPTED, REFUSED or CANNOT-DECIDE, line) for one start with a name.
+
+    A program that does not even refuse an invented flag may stop before it
+    reads its flags, so its silence about the name proves nothing.
+    """
+    result, line = classify_start(name, code, text)
+    if result == "REFUSED":
+        return result, line
+    if result == "RUN-FAILED" or not control:
+        return "CANNOT-DECIDE", line
+    return "ACCEPTED", line
+
+
+def verdict(old, new, gone):
+    if old == "REFUSED":
+        return "NOT-IN-OLD"
+    if old == "ACCEPTED" and new == "REFUSED":
+        return "BLOCKED"
+    if old == "ACCEPTED" and new == "ACCEPTED":
+        return "GONE-NOT-REFUSED" if gone else "ACCEPTED"
+    return "CANNOT-DECIDE"
 
 
 def cmd_names(args):
