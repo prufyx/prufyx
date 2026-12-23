@@ -361,6 +361,19 @@ named synthetic. The token and the digest say where a row was taken from and
 nothing about the project: no text calls a row or its project reviewed, tested
 or decided.
 
+A row of the `tree-file` token is an owner-approved row taken from one file of
+this repository that names the project's upstream. Its preimage is the whole
+bytes of that file as they were when the row was written. The gate has no rule
+for the token and a bot row may not carry it. The files of the current rows:
+
+| Rows | File |
+| --- | --- |
+| cluster-api, eck-operator, gateway-api, kong-ingress-controller, kueue, mongodb-kubernetes, node-feature-discovery, percona-postgresql-operator, prometheus-operator, rancher | `cli/internal/extract/crdversions/target-<slug>.json` |
+| fluent-bit, grafana, loki | `cli/internal/projectcheck/data/projects.json` |
+| external-dns | the CNCF subprojects overlay under `cli/internal/cncfcheck/data/` |
+| kube-state-metrics | `cli/internal/imageidentity/data/image-sources.json` |
+| metrics-server | `cli/internal/tools/kindval/scenarios/metrics-server/0.8-to-0.9.json` |
+
 Rows of the `project-registry` token are held to one more rule, applied to every
 signer, the owner included, because the rows are made by an export command and
 are never typed. The change touches this file and no other gate file, only
