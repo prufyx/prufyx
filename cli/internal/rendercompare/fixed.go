@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package rendercompare
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/prufyx/prufyx/cli/internal/chartstep/fixedfields"
+)
+
+var gapWords = map[fixedfields.Reason]string{
+	fixedfields.KindNotInTables:       "objects of a kind the tables do not cover",
+	fixedfields.APIVersionNotInTables: "objects at an apiVersion the tables do not cover",
+	fixedfields.FieldNotInTables:      "changed fields the tables say nothing about at this Kubernetes version",
+	fixedfields.DefaultNotCited:       "differences in what one render leaves out, with no cited default",
+	fixedfields.LivingState:           "changes that are refused depending on the object in the cluster",
+	fixedfields.FeatureGate:           "changes that are refused depending on a feature gate",
+	fixedfields.PayloadNotRead:        "Secret payloads, which are not read",
+	fixedfields.SelfDifference:        "fields or objects that two renders of the old version write differently",
+	fixedfields.NoSecondRender:        "no second render of the old version was given (--old-again)",
+	fixedfields.DocumentNotRead:       "documents that were not read",
+	fixedfields.DuplicateObject:       "objects written twice in one render",
+	fixedfields.NameMissing:           "objects without metadata.name",
+	fixedfields.NamespaceOneSide:      "objects that state their namespace in one render only",
+}
+
+// maxExamples bounds the objects named per reason.
+const maxExamples = 3
+
+func shown(o fixedfields.Object) Object {
+	return Object{APIVersion: clean(o.APIVersion), Kind: clean(o.Kind), Namespace: clean(o.Namespace), Name: clean(o.Name)}
+}
+
+func fieldPlace(p fixedfields.Position) *Place {
+	return &Place{Document: p.Document + 1, Line: p.Line}
+}
+
+// fixedFields is the check of fields that may not change, for built-in kinds.
+func fixedFields(c *comparison) (Check, error) {
+	check := Check{ID: "fixed-fields", Name: "fields that may not change", Done: true}
+	result, err := fixedfields.Compare(fixedfields.Input{
+		Old: c.in.Old, OldAgain: c.in.OldAgain, New: c.in.New, Target: c.in.Target, RenderedFor: c.in.RenderedFor,
+	})
+	switch {
+	case errors.Is(err, fixedfields.ErrTarget):
+		check.notDone("the tables do not cover the target Kubernetes version %s", c.in.Target)
+		return check, nil
+	case errors.Is(err, fixedfields.ErrRenderedFor):
+		check.notDone("the renders were made for Kubernetes %s, not for the target %s", c.in.RenderedFor, c.in.Target)
+		return check, nil
+	case err != nil:
+		return Check{}, ErrInput
+	}
+	for _, f := range result.Findings {
+		finding := Finding{
+			Object: shown(f.Object), Field: clean(f.Path),
+			Old: fieldPlace(f.Old), New: fieldPlace(f.New),
+			Source: fmt.Sprintf("Kubernetes %s, %s line %s, commit %s", f.Evidence.Tag, f.Evidence.File, f.Evidence.Line, f.Evidence.Commit),
+		}
+		switch {
+		case f.Repeated && c.in.ClusterHoldsOldRender:
+			finding.Blocked = true
+			finding.Message = "this field may not change: a normal update is refused"
+		case !f.Repeated:
+			finding.Message = "this field may not change, and no second render of the old version shows that it is stable"
+			finding.Action = "render the old version a second time and give it as --old-again"
+		default:
+			finding.Message = "this field may not change; the update is refused if the cluster holds what the old render shows"
+			finding.Action = "if it does, say so with --cluster-holds-old-render"
+		}
+		check.Findings = append(check.Findings, finding)
+	}
+	var order []fixedfields.Reason
+	count := map[fixedfields.Reason]int{}
+	examples := map[fixedfields.Reason][]string{}
+	for _, gap := range result.NotChecked {
+		if count[gap.Reason] == 0 {
+			order = append(order, gap.Reason)
+		}
+		count[gap.Reason]++
+		if gap.Object.Kind != "" && len(examples[gap.Reason]) < maxExamples {
+			example := shown(gap.Object).String()
+			if gap.Path != "" {
+				example += " " + clean(gap.Path)
+			}
+			examples[gap.Reason] = append(examples[gap.Reason], example)
+		}
+	}
+	for _, reason := range order {
+		words := gapWords[reason]
+		if words == "" {
+			words = string(reason)
+		}
+		text := fmt.Sprintf("%s: %d", words, count[reason])
+		if len(examples[reason]) > 0 {
+			text += " (" + strings.Join(examples[reason], "; ") + ")"
+		}
+		check.notDone("%s", text)
+	}
+	unreadReasons(&check, c.renders()...)
+	if len(result.Checked) == 0 {
+		check.notDone("no built-in object that the tables cover is written by both renders")
+	}
+	for _, gap := range result.LeftOut {
+		check.Notes = append(check.Notes, "left out, because it is created anew and not updated: "+shown(gap.Object).String())
+	}
+	for _, o := range result.Added {
+		check.Notes = append(check.Notes, "written by the new render only: "+shown(o).String())
+	}
+	for _, o := range result.Removed {
+		check.Notes = append(check.Notes, "written by the old render only: "+shown(o).String())
+	}
+	for _, o := range result.NotCovered {
+		c.customs[identity{group: groupOf(o.APIVersion), kind: o.Kind, namespace: o.Namespace, name: o.Name}] = shown(o)
+	}
+	return check, nil
+}
