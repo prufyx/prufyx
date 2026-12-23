@@ -37,7 +37,7 @@ be applied.
 
 ## The answer
 
-The first line says how many of the four checks were done. A check is done only
+The first line says how many of the four checks were done. A check counts as done
 when it could have found the break; otherwise the reason is given. The exit
 status is 10 with a BLOCKED finding and 11 otherwise. It is never 0. Usage and
 input errors exit 2.
@@ -45,7 +45,7 @@ input errors exit 2.
 The report names objects, field paths and line numbers. From your files it
 copies no value except image references.
 
-1. **Fields that may not change**: built-in kinds only, for a normal update.
+1. **Fields that may not change**: in built-in kinds, for a normal update.
 2. **API versions the target serves**: the answers of `prufyx scan` over
    `new.yaml`.
 3. **Custom resource definitions**: added, removed, changed, or a version that
