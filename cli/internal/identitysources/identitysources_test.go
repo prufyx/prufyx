@@ -100,14 +100,14 @@ func TestOneRefusalPerSource(t *testing.T) {
 	})
 	t.Run("image table project name", func(t *testing.T) {
 		synthetic := communityidentity.NewTaken()
-		if err := Complete(synthetic, nil, []string{"acme-widget"}); err != nil {
+		if err := Complete(&synthetic, nil, []string{"acme-widget"}); err != nil {
 			t.Fatal(err)
 		}
 		wantClash(t, rowOf(t, "acme", "widget"), synthetic, SourceImages)
 	})
 	t.Run("a slug of the image table is held", func(t *testing.T) {
 		table := communityidentity.NewTaken()
-		if err := Complete(table, nil, []string{"acme-widget"}); err != nil {
+		if err := Complete(&table, nil, []string{"acme-widget"}); err != nil {
 			t.Fatal(err)
 		}
 		if source, held := table.SlugSource("acme-widget"); !held || source != SourceImages {
@@ -144,7 +144,7 @@ func TestBuildNamesEveryRealSource(t *testing.T) {
 
 func TestSourceThatCannotBeReadRefuses(t *testing.T) {
 	for _, bad := range [][]byte{[]byte(`{`), []byte(`{"rows":[]}`), []byte(`{"rows":[{"slug":"a","repositoryURL":"https://example.com/x/y"}]}`)} {
-		if err := Complete(communityidentity.NewTaken(), bad, nil); !errors.Is(err, ErrSources) {
+		if err := Complete(&communityidentity.Taken{}, bad, nil); !errors.Is(err, ErrSources) {
 			t.Errorf("%s: %v", bad, err)
 		}
 	}
@@ -216,4 +216,18 @@ func rowFromComponent(t *testing.T, component string) communityidentity.Identity
 		t.Fatalf("%s is not a repository a row can name", component)
 	}
 	return row
+}
+
+// A zero set handed to Complete keeps what was added; nil is refused.
+func TestCompleteFillsAZeroSetAndRefusesNil(t *testing.T) {
+	var zero communityidentity.Taken
+	if err := Complete(&zero, nil, []string{"acme-widget"}); err != nil {
+		t.Fatal(err)
+	}
+	if source, held := zero.SlugSource("acme-widget"); !held || source != SourceImages {
+		t.Fatalf("a zero set lost what was added: %q %v", source, held)
+	}
+	if err := Complete(nil, nil, []string{"acme-widget"}); !errors.Is(err, ErrSources) {
+		t.Fatalf("nil set: %v", err)
+	}
 }
