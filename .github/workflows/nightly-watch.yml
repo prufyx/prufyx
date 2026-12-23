@@ -1,0 +1,97 @@
+name: Nightly watch
+
+# Reports a nightly run of CI that did not happen: the schedule disabled or
+# skipped, a run stuck or cancelled. The alarm job inside the nightly run
+# cannot see that, so this check runs apart from it, on every push to main and
+# on its own schedule. When the newest scheduled run of ci.yml on main that ran
+# to a result is older than 36 hours, or the answer cannot be read, it opens
+# the tracking issue of the nightly alarm or comments on the open one. It never
+# closes it (a green nightly does). It runs on no pull request and is not a
+# required check, so it blocks no merge.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '41 7,19 * * *'
+
+permissions: {}
+
+concurrency:
+  group: nightly-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: Nightly run is recent
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          # The commits since the last green run are read from the history.
+          fetch-depth: 0
+
+      - name: Check the age of the newest nightly run
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          title="Nightly CI run on main is red"
+          limit_hours=36
+          runs="repos/${GH_REPO}/actions/workflows/ci.yml/runs?branch=main&event=schedule"
+          # A run that was cancelled or skipped did not run: only a success or a
+          # failure counts. The start of the newest one, in seconds.
+          answer="$(gh api "${runs}&status=completed&per_page=100")" || answer=""
+          newest="$(printf '%s' "${answer}" | jq -r '[.workflow_runs[] | select(.event == "schedule" and .head_branch == "main" and .status == "completed" and (.conclusion == "success" or .conclusion == "failure")) | .created_at | fromdateiso8601] | max // "none"' 2>/dev/null)" || newest=""
+          if [[ "${newest}" =~ ^[0-9]+$ ]]; then
+            age=$(( $(date +%s) - newest ))
+            if [ "${age}" -ge -300 ] && [ "${age}" -le $(( limit_hours * 3600 )) ]; then
+              echo "The newest nightly run started $(( age / 3600 )) hours ago."
+              exit 0
+            fi
+            problem="The newest nightly run on main that ran started $(( age / 3600 )) hours ago (limit ${limit_hours})."
+          elif [ "${newest}" = "none" ]; then
+            problem="No nightly run on main that ran to a result was found."
+          else
+            problem="The nightly runs on main cannot be read."
+          fi
+
+          last="$(gh api "${runs}&status=success&per_page=20" \
+            --jq '[.workflow_runs[] | select(.conclusion == "success" and .event == "schedule" and .head_branch == "main")] | sort_by(.created_at) | last | .head_sha // empty')" || last=""
+          commits="The last green nightly run cannot be found, so the commits since then are not listed."
+          if [[ "${last}" =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "${last}" "${RUN_SHA}"; then
+            if total="$(git rev-list --count "${last}..${RUN_SHA}")" && log="$(git log --max-count=50 --format='%h %s' "${last}..${RUN_SHA}")"; then
+              if [ "${total}" = "0" ]; then
+                commits="No commit since the last green nightly run (${last:0:12})."
+              else
+                shown="${total}"
+                [ "${total}" -le 50 ] || shown=50
+                # An indented block: a subject cannot mention anyone or format the issue.
+                block="$(printf '%s\n' "${log}" | tr -d '\000-\011\013-\037\177' | cut -c1-160 | sed 's/^/    /')"
+                commits="Commits since the last green nightly run (${last:0:12}), newest first, ${shown} of ${total}:"$'\n\n'"${block}"
+              fi
+            fi
+          fi
+
+          body="${RUNNER_TEMP}/nightly-watch.md"
+          printf '%s\n\n%s\n\n%s\n' "${problem}" "Found by: ${RUN_URL}" "${commits}" > "${body}"
+          cat "${body}" >> "${GITHUB_STEP_SUMMARY}"
+          echo "::error::${problem}"
+          num="$(gh issue list --state open --limit 100 --author "app/github-actions" --json number,title \
+            --jq "[.[] | select(.title == \"${title}\")] | (first // empty) | .number")" || num=""
+          if [ -n "${num}" ] && gh issue comment "${num}" --body-file "${body}"; then
+            exit 0
+          fi
+          gh issue create --title "${title}" --body-file "${body}" || { echo "::error::the alarm issue could not be written"; exit 1; }

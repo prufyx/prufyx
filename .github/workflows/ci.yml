@@ -310,15 +310,15 @@ jobs:
     # The package is slow on its own, so its tests are spread over SHARDS jobs
     # by scripts/ci-test-shard.sh (every test is in exactly one shard;
     # TestCIShardsAreComplete keeps the matrix and SHARDS in step).
-    name: Test (knowledgegate ${{ matrix.shard }}/4)
+    name: Test (knowledgegate ${{ matrix.shard }}/8)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
-      SHARDS: "4"
+      SHARDS: "8"
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -398,16 +398,16 @@ jobs:
           go test -timeout 60m -tags prufyx_synthetic_knowledge ./internal/extract/extractpack/ ./internal/scanrun/ ./internal/maintainer/knowledgetargets/ ./internal/maintainer/knowledgerelease/
 
   test-synthetic-knowledgegate:
-    name: Test (synthetic knowledge, knowledgegate ${{ matrix.shard }}/3)
+    name: Test (synthetic knowledge, knowledgegate ${{ matrix.shard }}/6)
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     if: github.event_name != 'pull_request' || vars.CI_FAST_PR != 'true'
     env:
-      SHARDS: "3"
+      SHARDS: "6"
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -528,12 +528,16 @@ jobs:
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         # Pull requests and merge queue entries race only the packages whose
         # import closure (with tests) contains a changed file; push to main,
-        # nightly and manual runs race the full list, so every commit that
-        # reaches main is raced. A merge queue entry whose base cannot be read
-        # races everything (never fewer packages).
+        # nightly and manual runs race the full list. A merge queue entry whose
+        # base cannot be read races everything (never fewer packages). The
+        # packages in nightly_only take too long for every change: pull
+        # requests, merge queue entries and pushes leave them out, and the
+        # nightly run (and a manual run) races them. A red nightly run is
+        # reported by the nightly-alarm job below.
         run: |
           set -euo pipefail
           base_packages="./internal/scanreport/ ./internal/scanrun/ ./internal/cncfcheck/ ./internal/constraintengine/ ./internal/knowledge/ ./internal/maintainer/rulecheck/ ./internal/knowledgeauto/ ./internal/communityapp/"
+          nightly_only="./internal/communityapp/ ./internal/knowledge/ ./internal/scanrun/"
           root=$(pwd)
           cd cli
           selected=""
@@ -580,6 +584,20 @@ jobs:
             # push to main, schedule, workflow_dispatch: the full list.
             selected="${base_packages}"
           fi
+          # Only the events named here drop the nightly-only packages; any
+          # other event keeps them.
+          case "${EVENT_NAME}" in
+            pull_request|merge_group|push)
+              kept=""
+              for pkg in ${selected}; do
+                case " ${nightly_only} " in
+                  *" ${pkg} "*) echo "${pkg} is raced by the nightly run only" ;;
+                  *) kept="${kept} ${pkg}" ;;
+                esac
+              done
+              selected="${kept}"
+              ;;
+          esac
           matrix=$(for pkg in ${selected}; do
             # communityapp has the slowest end-to-end tests (one runs ~12 min under -race
             # on an idle 10-core host); it gets the same budget as the nightly package.
@@ -627,23 +645,29 @@ jobs:
           RACE_PACKAGE: ${{ matrix.package }}
           RACE_TIMEOUT: ${{ matrix.go_timeout }}
         # Published binaries stay CGO_ENABLED=0; only this job needs cgo for -race.
-        # knowledgegate is raced by the race-knowledgegate job below (nightly only).
+        # knowledgegate is raced by the race-knowledgegate job below (nightly
+        # and manual runs only).
         run: go test -race -timeout "${RACE_TIMEOUT}" "${RACE_PACKAGE}"
 
   race-knowledgegate:
-    # knowledgegate is too slow under -race for one job (it ran past 60 minutes)
-    # and for every commit, so the nightly run spreads it over SHARDS jobs by
-    # scripts/ci-test-shard.sh, like test-knowledgegate. Advisory, like race.
-    name: Race detector (./internal/maintainer/knowledgegate/ ${{ matrix.shard }}/4)
-    if: github.event_name == 'schedule'
+    # knowledgegate is too slow under -race for one job and for every commit,
+    # so the nightly run (and a manual run) spreads it over SHARDS jobs by
+    # scripts/ci-test-shard.sh, like test-knowledgegate. Four shards were not
+    # enough: every one reached the 60 minute go test timeout. With 24, the
+    # slowest shard measured on a hosted runner took 49 minutes of go test (the
+    # next 40), hence the 90 minute go test timeout. max-parallel leaves hosted
+    # runners for pull requests. Advisory, like race.
+    name: Race detector (./internal/maintainer/knowledgegate/ ${{ matrix.shard }}/24)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 80
+    timeout-minutes: 100
     env:
-      SHARDS: "4"
+      SHARDS: "24"
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -663,7 +687,7 @@ jobs:
         env:
           CGO_ENABLED: "1"
           SHARD: ${{ matrix.shard }}
-        run: ../scripts/ci-test-shard.sh "${SHARD}" "${SHARDS}" ./internal/maintainer/knowledgegate/ -- -race -timeout 60m
+        run: ../scripts/ci-test-shard.sh "${SHARD}" "${SHARDS}" ./internal/maintainer/knowledgegate/ -- -race -timeout 90m
 
   staticcheck:
     name: Staticcheck
@@ -769,6 +793,83 @@ jobs:
 
       - name: Scan working tree for secrets
         run: gitleaks dir .
+
+  nightly-alarm:
+    # The alarm of the nightly run. Unless every job it needs succeeded, it
+    # opens one tracking issue (or comments on the open one) that names the
+    # jobs and the commits since the last green nightly run; when everything
+    # succeeded it closes that issue. needs lists every job but this one and
+    # the watchdog (TestCINightlyAlarmIsPinned).
+    name: Nightly alarm
+    needs: [lint-build, test-core, test-knowledgegate, test-synthetic-a, test-synthetic-b, test-synthetic-knowledgegate, build-test, race-plan, race, race-knowledgegate, staticcheck, govulncheck, gitleaks]
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          # The commits since the last green run are read from the history.
+          fetch-depth: 0
+
+      - name: Report the nightly result
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NEEDS: ${{ toJSON(needs) }}
+          RUN_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          title="Nightly CI run on main is red"
+          open_issue() {
+            gh issue list --state open --limit 100 --author "app/github-actions" --json number,title \
+              --jq "[.[] | select(.title == \"${title}\")] | (first // empty) | .number"
+          }
+          # Green only when there are results and every one is success.
+          green="$(printf '%s' "${NEEDS}" | jq -r 'type == "object" and length > 0 and all(.[]; .result == "success")' 2>/dev/null)" || green=""
+          if [ "${green}" = "true" ]; then
+            num="$(open_issue)" || { echo "::error::the open issues cannot be listed"; exit 1; }
+            if [ -n "${num}" ]; then
+              gh issue close "${num}" --comment "The nightly run is green again: ${RUN_URL}" || exit 1
+            fi
+            exit 0
+          fi
+          failed="$(printf '%s' "${NEEDS}" | jq -r 'to_entries[] | select(.value.result != "success") | "    \(.key): \(.value.result)"' 2>/dev/null)" || failed=""
+          [ -n "${failed}" ] || failed="    (the job results cannot be read)"
+
+          last="$(gh api "repos/${GH_REPO}/actions/workflows/ci.yml/runs?branch=main&event=schedule&status=success&per_page=20" \
+            --jq '[.workflow_runs[] | select(.conclusion == "success" and .event == "schedule" and .head_branch == "main")] | sort_by(.created_at) | last | .head_sha // empty')" || last=""
+          commits="The last green nightly run cannot be found, so the commits since then are not listed."
+          if [[ "${last}" =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "${last}" "${RUN_SHA}"; then
+            if total="$(git rev-list --count "${last}..${RUN_SHA}")" && log="$(git log --max-count=50 --format='%h %s' "${last}..${RUN_SHA}")"; then
+              if [ "${total}" = "0" ]; then
+                commits="No commit since the last green nightly run (${last:0:12})."
+              else
+                shown="${total}"
+                [ "${total}" -le 50 ] || shown=50
+                # An indented block: a subject cannot mention anyone or format the issue.
+                block="$(printf '%s\n' "${log}" | tr -d '\000-\011\013-\037\177' | cut -c1-160 | sed 's/^/    /')"
+                commits="Commits since the last green nightly run (${last:0:12}), newest first, ${shown} of ${total}:"$'\n\n'"${block}"
+              fi
+            fi
+          fi
+
+          body="${RUNNER_TEMP}/nightly-alarm.md"
+          printf '%s\n\n%s\n\n%s\n\n%s\n' "The nightly run is not green: ${RUN_URL}" "Jobs that did not succeed:" "${failed}" "${commits}" > "${body}"
+          cat "${body}" >> "${GITHUB_STEP_SUMMARY}"
+          echo "::error::the nightly run on main is not green"
+          num="$(open_issue)" || num=""
+          if [ -n "${num}" ] && gh issue comment "${num}" --body-file "${body}"; then
+            exit 0
+          fi
+          gh issue create --title "${title}" --body-file "${body}" || { echo "::error::the alarm issue could not be written"; exit 1; }
 
   runner-watchdog:
     # Only when CI_RUNNER_LABELS is set. A job that waits for a self-hosted
