@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prufyx/prufyx/cli/internal/customresources"
 	"github.com/prufyx/prufyx/cli/internal/lineattest"
 	"github.com/prufyx/prufyx/cli/internal/relnotes"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
@@ -16,11 +17,36 @@ import (
 // upstream release pages inside the step by address, evaluates nothing, and
 // stays UNKNOWN with exit 11.
 
-const (
-	nSlug      = "aeraki-mesh"
-	nComponent = "pkg:github/aeraki-mesh/aeraki"
-	nRepo      = "https://github.com/aeraki-mesh/aeraki"
-)
+// The project of these tests is the first catalog project of github components
+// that has no custom-resource definitions and no change list: the scan holds
+// nothing else for it.
+var nSlug, nComponent, nRepo = freeProject()
+
+func freeProject() (slug, component, repository string) {
+	embedded, err := LoadEmbedded()
+	if err != nil {
+		panic(err)
+	}
+	for _, s := range embedded.Projects() {
+		c, ok := embedded.Component(s)
+		if !ok || !strings.HasPrefix(c, "pkg:github/") || strings.ToLower(c) != c || strings.Count(c, "/") != 2 || c == "pkg:github/kubernetes/kubernetes" {
+			continue
+		}
+		if _, crd := customresources.ProjectFor(s); crd {
+			continue
+		}
+		listed := false
+		for _, id := range []string{lineattest.FamilyChangelogListedEntries, lineattest.FamilyChangelogAttestedEntries} {
+			if family, ok := lineattest.LookupFamily(id); ok && family.Admits(c) {
+				listed = true
+			}
+		}
+		if !listed && !strings.ContainsAny(s, "_.") {
+			return s, c, "https://github.com/" + strings.TrimPrefix(c, "pkg:github/")
+		}
+	}
+	panic("no catalog project without definitions and change list")
+}
 
 type notesKnowledge struct {
 	Knowledge

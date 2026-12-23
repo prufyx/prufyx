@@ -58,12 +58,12 @@ func admitReleaseNotes(packRaw []byte, field json.RawMessage, projects []project
 	return relnotes.NewIndex(records), nil
 }
 
-// inAFamily reports whether any release-line fact family (a change list of a
-// component, the custom-resource definitions of a project, the served-API
-// lists) admits the component: its answers come from that family, and an
-// address list never stands beside them, whether or not a record exists yet.
+// inAFamily reports whether a change-list family admits the component (it has a
+// changelog row): its answers come from that family, and an address list never
+// stands beside them, whether or not a record exists yet. The components that
+// have records of definitions are the ones the pack's own records name.
 func inAFamily(component string) bool {
-	for _, id := range lineattest.FamilyIDs() {
+	for _, id := range []string{lineattest.FamilyChangelogListedEntries, lineattest.FamilyChangelogAttestedEntries} {
 		if family, ok := lineattest.LookupFamily(id); ok && family.Admits(component) {
 			return true
 		}
