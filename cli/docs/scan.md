@@ -793,9 +793,12 @@ Not detected yet: image tags, custom resource group names, and GitOps objects
 
 ## `prufyx.yaml`
 
-See [scan-config.md](scan-config.md). A `prufyx.yaml` found among the inputs
-(for example inside the scanned directory) is listed as omitted with reason
-`CONFIG_DOCUMENT` and never evaluated as a manifest.
+See [scan-config.md](scan-config.md). A `ScanConfig` document found among the
+inputs (for example `prufyx.yaml` inside the scanned directory) is listed as
+omitted with reason `CONFIG_DOCUMENT` and never evaluated as a manifest. If it
+is not the file the scan reads (by content), a `DOCUMENTS_NOT_EVALUATED` gap
+names it. A document with other top-level keys, or one that is a List item, is
+not omitted.
 
 ## Served-API lists
 

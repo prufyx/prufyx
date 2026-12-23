@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
@@ -24,13 +25,16 @@ func TestScanConfigDocumentOmission(t *testing.T) {
 		omitted  int
 		// unread expects the gap for an items array that was not read.
 		unread bool
+		// chosen names the fixture passed as --config.
+		chosen string
 	}{
-		{"control", []string{"control.yaml"}, scanreport.ExitPass, 0, false},
-		{"configuration", []string{"control.yaml", "settings.yaml"}, scanreport.ExitPass, 1, false},
-		{"items in its own file", []string{"control.yaml", "hidden-document.yaml"}, scanreport.ExitUnknown, 0, true},
-		{"items after a separator", []string{"hidden-stream.yaml"}, scanreport.ExitUnknown, 0, true},
-		{"items in a list item", []string{"hidden-list.yaml"}, scanreport.ExitUnknown, 0, true},
-		{"item of a paginated list", []string{"control.yaml", "paginated-list.yaml"}, scanreport.ExitUnknown, 0, false},
+		{"control", []string{"control.yaml"}, scanreport.ExitPass, 0, false, ""},
+		{"chosen configuration among the inputs", []string{"control.yaml", "settings.yaml"}, scanreport.ExitPass, 1, false, "settings.yaml"},
+		{"configuration that was not chosen", []string{"control.yaml", "settings.yaml"}, scanreport.ExitUnknown, 1, false, ""},
+		{"items in its own file", []string{"control.yaml", "hidden-document.yaml"}, scanreport.ExitUnknown, 0, true, ""},
+		{"items after a separator", []string{"hidden-stream.yaml"}, scanreport.ExitUnknown, 0, true, ""},
+		{"items in a list item", []string{"hidden-list.yaml"}, scanreport.ExitUnknown, 0, true, ""},
+		{"item of a paginated list", []string{"control.yaml", "paginated-list.yaml"}, scanreport.ExitUnknown, 0, false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			contents := map[string]string{}
@@ -41,8 +45,12 @@ func TestScanConfigDocumentOmission(t *testing.T) {
 				}
 				contents[name] = string(raw)
 			}
-			_, paths := files(t, contents)
-			result := mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4")...)
+			dir, paths := files(t, contents)
+			extra := []string{"--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4"}
+			if tc.chosen != "" {
+				extra = append(extra, "--config", filepath.Join(dir, tc.chosen))
+			}
+			result := mustScan(t, knowledge, args(paths, extra...)...)
 			if result.Exit != tc.exit || len(result.Report.Omitted) != tc.omitted {
 				t.Fatalf("exit %d, want %d; omitted %+v; gaps %v", result.Exit, tc.exit, result.Report.Omitted, gapReasons(result.Report))
 			}
@@ -52,4 +60,42 @@ func TestScanConfigDocumentOmission(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestScanSecondConfiguration: the chosen prufyx.yaml is omitted without a
+// gap, also when it lies inside the input; any other scan configuration found
+// there is named in a gap, so the scan does not pass.
+func TestScanSecondConfiguration(t *testing.T) {
+	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
+	read := func(name string) string {
+		raw, err := os.ReadFile(filepath.Join("testdata", "config-omission", "chosen", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	chosen := map[string]string{"prufyx.yaml": read("prufyx.yaml"), "rendered/app.yaml": read("rendered/app.yaml")}
+	for _, input := range [][]string{nil, {"."}} {
+		dir, _ := files(t, chosen)
+		inDir(t, dir, func() {
+			result := mustScan(t, knowledge, append([]string{"--now", testNow}, input...)...)
+			if result.Exit != scanreport.ExitPass {
+				t.Fatalf("chosen configuration, inputs %q: exit %d gaps %v", input, result.Exit, gapReasons(result.Report))
+			}
+		})
+	}
+	chosen["rendered/team.yaml"] = read("rendered/team.yaml")
+	dir, _ := files(t, chosen)
+	inDir(t, dir, func() {
+		for _, input := range [][]string{nil, {"."}} {
+			result := mustScan(t, knowledge, append([]string{"--now", testNow}, input...)...)
+			if result.Exit != scanreport.ExitUnknown || len(result.Report.Gaps) != 1 || !strings.Contains(result.Report.Gaps[0].Detail, "team.yaml") {
+				t.Fatalf("second configuration, inputs %q: exit %d gaps %+v", input, result.Exit, result.Report.Gaps)
+			}
+		}
+		redacted := mustScan(t, knowledge, "--now", testNow, "--redact")
+		if len(redacted.Report.Gaps) != 1 || strings.Contains(redacted.Report.Gaps[0].Detail, "team.yaml") {
+			t.Fatalf("redacted gap %+v", redacted.Report.Gaps)
+		}
+	})
 }
