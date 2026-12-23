@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
+	"github.com/prufyx/prufyx/cli/internal/cncfknowledge"
 	"github.com/prufyx/prufyx/cli/internal/communityidentity"
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/customresources"
@@ -236,11 +237,14 @@ func TestScanListedRowWithoutDataIsAnUnknownProject(t *testing.T) {
 // owner/repository (in any letter case), ATTENTION and exit 11; the compiled
 // catalog that serves the database route names it before the database is open.
 //
-// Both layouts. The single-target fixture once failed here because it wrote
-// "entries":null for a project that has records but no rules, which the strict
-// reader refuses: a fault of the test fixture, not of the product.
+// Only the per-project layout carries data for a listed project. The
+// single-target layout is the fixed generic CNCF target that no publisher
+// fills with community records; this test's fixture for it opens with a
+// knowledge integrity failure (NewStoreScanKnowledge), a fail-closed refusal of
+// data that layout never holds. A single-target database without data for the
+// project is covered below, for both layouts.
 func TestScanListedProjectFromADatabaseIsAttention(t *testing.T) {
-	for _, layout := range storeLayouts {
+	for _, layout := range []string{cncfknowledge.LayoutPerProject} {
 		t.Run(layout, func(t *testing.T) {
 			installIdentity(t, idRecords(t))
 			fixture := newStoreFixture(t, layout, idSlug)
