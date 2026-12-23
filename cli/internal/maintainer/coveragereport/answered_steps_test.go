@@ -259,7 +259,7 @@ func (a *asker) scan(t *testing.T, project, old, new string, families []string, 
 	return false
 }
 
-var setMember =regexp.MustCompile(`"([a-z0-9.-]+)/(v[0-9][a-z0-9]*)/([A-Z][A-Za-z0-9]*)"`)
+var setMember = regexp.MustCompile(`"([a-z0-9.-]+)/(v[0-9][a-z0-9]*)/([A-Z][A-Za-z0-9]*)"`)
 
 var sourcePlural = regexp.MustCompile(`_([a-z0-9]+)\.ya?ml`)
 
