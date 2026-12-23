@@ -140,7 +140,7 @@ func TestStatefulSet(t *testing.T) {
 	check(t, []compareCase{
 		{name: "serviceName", old: statefulSet(base), new: statefulSet("  serviceName: other\n"), findings: finding("serviceName", "serviceName")},
 		{name: "serviceName one side", old: statefulSet(base), new: statefulSet("  replicas: 1\n"), gaps: []string{"StatefulSet spec.serviceName DEFAULT_NOT_CITED"}},
-		{name: "selector", old: statefulSet("  selector:\n    matchLabels:\n      a: x\n"), new: statefulSet("  selector:\n    matchLabels:\n      a: y\n"), findings: finding("selector", "selector")},
+		{name: "selector", old: statefulSet("  selector:\n    matchLabels:\n      a: x\n"), new: statefulSet("  selector:\n    matchLabels:\n      a: z\n"), findings: finding("selector", "selector")},
 		{name: "claim size", old: statefulSet(claims("1Gi", "")), new: statefulSet(claims("2Gi", "")), findings: finding("volumeClaimTemplates", "volumeClaimTemplates")},
 		{name: "claim size spelled differently", old: statefulSet(claims("1Gi", "")), new: statefulSet(claims("1024Mi", ""))},
 		{name: "claim added", old: statefulSet(base), new: statefulSet(base + claims("1Gi", "")), findings: finding("volumeClaimTemplates", "volumeClaimTemplates")},
@@ -178,8 +178,8 @@ func TestJob(t *testing.T) {
 		{name: "tandem with no mode written", old: job("  completions: 2\n"), new: job("  completions: 3\n  parallelism: 3\n"), gaps: []string{"Job spec.completions DEFAULT_NOT_CITED"}},
 		{name: "completion mode", old: job("  completionMode: Indexed\n"), new: job("  completionMode: NonIndexed\n"), findings: finding("completionMode", "completionMode")},
 		{name: "completion mode 1.20", target: "1.20", old: job("  completionMode: Indexed\n"), new: job("  completionMode: NonIndexed\n"), gaps: []string{"Job spec.completionMode FIELD_NOT_IN_TABLES"}},
-		{name: "selector", old: job("  selector:\n    matchLabels:\n      a: x\n"), new: job("  selector:\n    matchLabels:\n      a: y\n"), findings: finding("selector", "selector")},
-		{name: "selector generated", old: job("  backoffLimit: 1\n"), new: job("  selector:\n    matchLabels:\n      a: y\n"), gaps: []string{"Job spec.selector DEFAULT_NOT_CITED"}},
+		{name: "selector", old: job("  selector:\n    matchLabels:\n      a: x\n"), new: job("  selector:\n    matchLabels:\n      a: z\n"), findings: finding("selector", "selector")},
+		{name: "selector generated", old: job("  backoffLimit: 1\n"), new: job("  selector:\n    matchLabels:\n      a: z\n"), gaps: []string{"Job spec.selector DEFAULT_NOT_CITED"}},
 		{name: "failure policy", old: job("  podFailurePolicy:\n    rules:\n    - action: Ignore\n"), new: job("  podFailurePolicy:\n    rules:\n    - action: FailJob\n"), findings: finding("podFailurePolicy", "podFailurePolicy")},
 		{name: "failure policy added", old: job("  backoffLimit: 1\n"), new: job("  podFailurePolicy:\n    rules: []\n"), gaps: []string{"Job spec.podFailurePolicy DEFAULT_NOT_CITED"}},
 		{name: "per index limit", old: job("  backoffLimitPerIndex: 1\n"), new: job("  backoffLimitPerIndex: 2\n"), findings: finding("backoffLimitPerIndex", "backoffLimitPerIndex")},
@@ -217,12 +217,14 @@ func TestService(t *testing.T) {
 }
 
 func TestVolumes(t *testing.T) {
-	claim := func(path, rule string) []string { return []string{"PersistentVolumeClaim spec." + path + " pvc." + rule} }
+	claim := func(path, rule string) []string {
+		return []string{"PersistentVolumeClaim spec." + path + " pvc." + rule}
+	}
 	volume := func(path, rule string) []string { return []string{"PersistentVolume spec." + path + " pv." + rule} }
 	size := func(v string) string { return "  resources:\n    requests:\n      storage: " + v + "\n" }
 	check(t, []compareCase{
 		{name: "access modes", old: pvc("  accessModes: [ReadWriteOnce]\n"), new: pvc("  accessModes: [ReadWriteMany]\n"), findings: claim("accessModes", "spec")},
-		{name: "claim selector", old: pvc("  selector:\n    matchLabels:\n      a: x\n"), new: pvc("  selector:\n    matchLabels:\n      a: y\n"), findings: claim("selector", "spec")},
+		{name: "claim selector", old: pvc("  selector:\n    matchLabels:\n      a: x\n"), new: pvc("  selector:\n    matchLabels:\n      a: z\n"), findings: claim("selector", "spec")},
 		{name: "storage class", old: pvc("  storageClassName: a\n"), new: pvc("  storageClassName: b\n"), findings: claim("storageClassName", "storageClassName")},
 		{name: "storage class removed", old: pvc("  storageClassName: a\n"), new: pvc("  accessModes: []\n"), findings: claim("storageClassName", "storageClassName")},
 		{name: "storage class set", old: pvc("  volumeName: v\n"), new: pvc("  volumeName: v\n  storageClassName: a\n"), gaps: []string{"PersistentVolumeClaim spec.storageClassName LIVING_STATE"}},
@@ -275,10 +277,10 @@ func TestConfigAndSecret(t *testing.T) {
 	cm := func(body string) string { return obj("v1", "ConfigMap", "c", body) }
 	sec := func(body string) string { return obj("v1", "Secret", "s", body) }
 	check(t, []compareCase{
-		{name: "mutable map", old: cm("data:\n  a: x\n"), new: cm("data:\n  a: y\n")},
-		{name: "immutable data", old: cm("immutable: true\ndata:\n  a: x\n"), new: cm("immutable: true\ndata:\n  a: y\n"), findings: []string{"ConfigMap data configmap.data"}},
+		{name: "mutable map", old: cm("data:\n  a: x\n"), new: cm("data:\n  a: z\n")},
+		{name: "immutable data", old: cm("immutable: true\ndata:\n  a: x\n"), new: cm("immutable: true\ndata:\n  a: z\n"), findings: []string{"ConfigMap data configmap.data"}},
 		{name: "immutable binary data", old: cm("immutable: true\n"), new: cm("immutable: true\nbinaryData:\n  a: eQ==\n"), findings: []string{"ConfigMap binaryData configmap.binaryData"}},
-		{name: "immutable only new", old: cm("data:\n  a: x\n"), new: cm("immutable: true\ndata:\n  a: y\n")},
+		{name: "immutable only new", old: cm("data:\n  a: x\n"), new: cm("immutable: true\ndata:\n  a: z\n")},
 		{name: "flag removed", old: cm("immutable: true\n"), new: cm("data: {}\n"), findings: []string{"ConfigMap immutable configmap.immutable"}},
 		{name: "secret type", old: sec("type: Opaque\n"), new: sec("type: kubernetes.io/tls\n"), findings: []string{"Secret type secret.type"}},
 		{name: "secret type one side", old: sec("data: {}\n"), new: sec("type: Opaque\n"), gaps: []string{"Secret type DEFAULT_NOT_CITED"}},
@@ -302,9 +304,9 @@ func TestClusterKinds(t *testing.T) {
 	v1 := "  - name: v1\n"
 	v2 := "  - name: v1\n  - name: v2\n"
 	check(t, []compareCase{
-		{name: "storage class", old: storageClass("provisioner: a\nreclaimPolicy: Delete\nvolumeBindingMode: Immediate\nparameters:\n  t: x\n"), new: storageClass("provisioner: b\nreclaimPolicy: Retain\nvolumeBindingMode: WaitForFirstConsumer\nparameters:\n  t: y\n"),
+		{name: "storage class", old: storageClass("provisioner: a\nreclaimPolicy: Delete\nvolumeBindingMode: Immediate\nparameters:\n  t: x\n"), new: storageClass("provisioner: b\nreclaimPolicy: Retain\nvolumeBindingMode: WaitForFirstConsumer\nparameters:\n  t: z\n"),
 			findings: []string{sc("provisioner", "provisioner"), sc("parameters", "parameters"), sc("reclaimPolicy", "reclaimPolicy"), sc("volumeBindingMode", "volumeBindingMode")}},
-		{name: "parameters added", old: storageClass("provisioner: a\n"), new: storageClass("provisioner: a\nparameters:\n  t: y\n"), findings: []string{sc("parameters", "parameters")}},
+		{name: "parameters added", old: storageClass("provisioner: a\n"), new: storageClass("provisioner: a\nparameters:\n  t: z\n"), findings: []string{sc("parameters", "parameters")}},
 		{name: "reclaim written out", old: storageClass("provisioner: a\n"), new: storageClass("provisioner: a\nreclaimPolicy: Delete\n"), gaps: []string{"StorageClass reclaimPolicy DEFAULT_NOT_CITED"}},
 		{name: "expansion may change", old: storageClass("provisioner: a\n"), new: storageClass("provisioner: a\nallowVolumeExpansion: true\n")},
 		{name: "attach required", old: csi("  attachRequired: true\n"), new: csi("  attachRequired: false\n"), findings: []string{"CSIDriver spec.attachRequired csidriver.attachRequired"}},
@@ -345,8 +347,8 @@ func TestObjectsOnOneSide(t *testing.T) {
 
 func TestLeftOut(t *testing.T) {
 	for name, annotation := range map[string]string{
-		"helm hook": "helm.sh/hook: pre-upgrade",
-		"argo hook": "argocd.argoproj.io/hook: PreSync",
+		"helm hook":  "helm.sh/hook: pre-upgrade",
+		"argo hook":  "argocd.argoproj.io/hook: PreSync",
 		"argo force": "argocd.argoproj.io/sync-options: Force=true,Replace=true",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -423,7 +425,7 @@ func TestEvidenceAtEveryMinor(t *testing.T) {
 	}, "---\n")
 	replacer := strings.NewReplacer(
 		"app: a", "app: b", "serviceName: a", "serviceName: b", "Parallel", "Other", "revisionHistoryLimit: 1", "revisionHistoryLimit: 2",
-		"a: x", "a: y", "storage: 1Gi", "storage: 2Gi", "completions: 2", "completions: 3", "completionMode: Indexed", "completionMode: NonIndexed",
+		"a: x", "a: z", "storage: 1Gi", "storage: 2Gi", "completions: 2", "completions: 3", "completionMode: Indexed", "completionMode: NonIndexed",
 		"podFailurePolicy: a", "podFailurePolicy: b", "backoffLimitPerIndex: 1", "backoffLimitPerIndex: 2", "managedBy: a", "managedBy: b",
 		"successPolicy: a", "successPolicy: b", "healthCheckNodePort: 1", "healthCheckNodePort: 2", "loadBalancerClass: a", "loadBalancerClass: b",
 		"10.0.0.1", "10.0.0.2", "[IPv4]", "[IPv6]", "path: /a", "path: /b", "volumeMode: Block", "volumeMode: Filesystem",
@@ -456,18 +458,18 @@ func TestRefusedInput(t *testing.T) {
 		in   Input
 		want error
 	}{
-		"minor below":       {Input{Old: good, New: good, Target: "1.19", RenderedFor: "1.19"}, ErrTarget},
-		"minor above":       {Input{Old: good, New: good, Target: "1.38", RenderedFor: "1.38"}, ErrTarget},
-		"patch version":     {Input{Old: good, New: good, Target: "1.33.1", RenderedFor: "1.33.1"}, ErrTarget},
-		"leading zero":      {Input{Old: good, New: good, Target: "1.033", RenderedFor: "1.033"}, ErrTarget},
-		"rendered not told": {Input{Old: good, New: good, Target: "1.33"}, ErrRenderedFor},
-		"rendered other":    {Input{Old: good, New: good, Target: "1.33", RenderedFor: "1.32"}, ErrRenderedFor},
-		"no old":            {Input{New: good, Target: "1.33", RenderedFor: "1.33"}, ErrInput},
-		"empty second":      {Input{Old: good, OldAgain: []byte{}, New: good, Target: "1.33", RenderedFor: "1.33"}, ErrInput},
-		"duplicate key":     {Input{Old: good, New: []byte("apiVersion: v1\nkind: ConfigMap\nkind: Secret\n"), Target: "1.33", RenderedFor: "1.33"}, ErrInput},
-		"alias":             {Input{Old: good, New: []byte("a: &x 1\nb: *x\n"), Target: "1.33", RenderedFor: "1.33"}, ErrInput},
-		"template source":   {Input{Old: good, New: []byte("a: {{ .Values.x }\n  - ["), Target: "1.33", RenderedFor: "1.33"}, ErrInput},
-		"too large":         {Input{Old: good, New: make([]byte, MaxRenderBytes+1), Target: "1.33", RenderedFor: "1.33"}, ErrInput},
+		"minor below":        {Input{Old: good, New: good, Target: "1.19", RenderedFor: "1.19"}, ErrTarget},
+		"minor above":        {Input{Old: good, New: good, Target: "1.38", RenderedFor: "1.38"}, ErrTarget},
+		"patch version":      {Input{Old: good, New: good, Target: "1.33.1", RenderedFor: "1.33.1"}, ErrTarget},
+		"leading zero":       {Input{Old: good, New: good, Target: "1.033", RenderedFor: "1.033"}, ErrTarget},
+		"rendered not told":  {Input{Old: good, New: good, Target: "1.33"}, ErrRenderedFor},
+		"rendered other":     {Input{Old: good, New: good, Target: "1.33", RenderedFor: "1.32"}, ErrRenderedFor},
+		"no old":             {Input{New: good, Target: "1.33", RenderedFor: "1.33"}, ErrInput},
+		"empty second":       {Input{Old: good, OldAgain: []byte{}, New: good, Target: "1.33", RenderedFor: "1.33"}, ErrInput},
+		"duplicate key":      {Input{Old: good, New: []byte("apiVersion: v1\nkind: ConfigMap\nkind: Secret\n"), Target: "1.33", RenderedFor: "1.33"}, ErrInput},
+		"alias":              {Input{Old: good, New: []byte("a: &x 1\nb: *x\n"), Target: "1.33", RenderedFor: "1.33"}, ErrInput},
+		"template source":    {Input{Old: good, New: []byte("a: {{ .Values.x }\n  - ["), Target: "1.33", RenderedFor: "1.33"}, ErrInput},
+		"too large":          {Input{Old: good, New: make([]byte, MaxRenderBytes+1), Target: "1.33", RenderedFor: "1.33"}, ErrInput},
 		"too many documents": {Input{Old: good, New: []byte(strings.Repeat("a: 1\n---\n", 300)), Target: "1.33", RenderedFor: "1.33"}, ErrInput},
 	} {
 		t.Run(name, func(t *testing.T) {
