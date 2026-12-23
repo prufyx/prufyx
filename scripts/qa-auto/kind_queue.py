@@ -517,7 +517,7 @@ class Queue:
         say("children run under nice 19 in a low-weight cgroup" if self.prefix else
             "no low-weight cgroup without root here: children run under nice 19 only")
 
-    def gate(self):
+    def gate(self, mind_load=True):
         try:
             command = shlex.split(self.args.slot_cmd)
             command[0] = os.path.expanduser(command[0])
@@ -529,6 +529,8 @@ class Queue:
             return "the slot tool's answer is not understood"
         if marker[0] != "absent":
             return "a gate is running"
+        if not mind_load:
+            return None
         try:
             load = float(Path(self.args.loadavg).read_text().split()[0])
         except (OSError, ValueError, IndexError):
@@ -554,7 +556,8 @@ class Queue:
         instances, nodes = self.room()
         if len(units) >= min(self.args.clusters, self.by_cores, nodes):
             return "full"
-        why = self.gate()
+        # the box's load never stops the only work of this queue: else others' load would stall it for good
+        why = self.gate(mind_load=bool(units))
         if why:
             return why
         have = clusters(self.kind)
@@ -575,7 +578,7 @@ class Queue:
 
     def no_new_member(self):
         """Why no further step may join a cluster now, or None."""
-        why = self.gate()
+        why = self.gate(mind_load=bool(self.running))
         if why:
             return why
         memory = self.memory()
