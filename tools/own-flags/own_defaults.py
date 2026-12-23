@@ -66,7 +66,7 @@ def default_of(info):
     return None, ""
 
 
-GATE = re.compile(r"(?<![\w])(?P<name>[A-Z][A-Za-z0-9]+)=true\|false \((?:[A-Z]+ - )?default=(?P<v>true|false)\)")
+GATE = re.compile(r"(?<![\w])(?P<name>[A-Z][A-Za-z0-9]*)=true\|false \((?:[A-Z]+ - )?default=(?P<v>true|false)\)")
 
 
 def feature_gates(flag, desc):
