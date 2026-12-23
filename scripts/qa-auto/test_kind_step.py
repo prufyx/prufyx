@@ -260,7 +260,8 @@ class Generic(Base):
                 definitionsApply={"when": when, "source": "https://example.org/upgrade"})))
             (run.dir / "demo-1.1.0.tgz").write_bytes(package("demo/crds/widget.yaml"))
             run.executable("kubectl", KUBECTL_MANIFEST)
-            run.executable("helm", FAKES["helm"] + '[ "$1" != show ] || echo "kind: CustomResourceDefinition"\n')
+            shows = HEAD + '[ "$1" != show ] || { echo "kind: CustomResourceDefinition"; exit 0; }\n'
+            run.executable("helm", FAKES["helm"].replace(HEAD, shows))
             code, out = run.run()
             self.assert_verdict((code, out), 0, "agree")
             self.assertIn("definitions applied by hand %s the upgrade" % when, out)
@@ -547,7 +548,7 @@ class RefusedBeforeAnyCall(Base):
             ("answer", lambda s: s.update(answer="probably")),
             ("values", lambda s: s.update(values="")),
             ("seed", lambda s: s.update(seed=[{"kind": "Widget"}])),
-            ("node", lambda s: (s.pop("nodeImages"), s.update(line="1.23"))),
+            ("node", lambda s: (s.pop("nodeImages"), s.update(line="1.20"))),
             ("condition", lambda s: s.update(conditions=[{"kind": "Widget"}])),
             ("namespace", lambda s: s.pop("namespace")),
             ("surprise", lambda s: s.update(surprise=1)),
