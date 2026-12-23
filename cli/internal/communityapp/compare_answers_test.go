@@ -94,7 +94,10 @@ func TestCompareWorkloadsInCustomResources(t *testing.T) {
 func TestCompareOldTagDiffersFromDeclaredVersion(t *testing.T) {
 	switchCompare(t)
 	next := thanosDeployment("0.42.4", thanosRemovedFlag)
-	for _, tag := range []string{"v0.39.0", "0.39.0-debian-12", "v0.39"} {
+	// A plain tag of a known image that names another version is refused.
+	wantRefused(t, "plain tag", stepArgs(t, thanosImage("quay.io/thanos/thanos:v0.39.0"), next,
+		"--from", thanosDeclaredFrom, "--to", thanosDeclaredTo), "image tag")
+	for _, tag := range []string{"0.39.0-debian-12", "v0.39"} {
 		_, report, stdout := compareForm(t, stepArgs(t, thanosImage("quay.io/thanos/thanos:"+tag), next,
 			"--from", thanosDeclaredFrom, "--to", thanosDeclaredTo)...)
 		if report.state(t, "application") != "not done" || report.findings("application") != 0 ||
