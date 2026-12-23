@@ -50,7 +50,7 @@ STEP_KEYS = {"id", "project", "repo", "group", "answer", "answerSource", "from",
 ANSWERS = {"ready": "ready", "blocked": "blocked", "unknown": ""}  # queue word to the step's answer field
 ROWS_SCHEMA = "prufyx.io/kind-queue-rows/v1"
 # the second: no object was tested; "rerun" is no result yet
-RESULTS = ("agree", "agree-definitions-only", "disagree", "could-not-run", "rerun")
+RESULTS = ("agree", "agree-definitions-only", "disagree", "could-not-run", "rerun", "not-attempted")
 EXIT_OF = {"agree": 0, "agree-definitions-only": 4, "disagree": 1, "could not run": 3}  # as kind_step.sh exits
 ROW_KEYS = {"project", "repository", "from", "to", "kubernetesLine", "install"}
 # what a public row may hold, value by value
@@ -290,7 +290,7 @@ def read_results(path):
 
 def comparison(step, result):
     """How a result compares with the answer the queue holds; says so when that answer is not a published one."""
-    if step["answer"] == "unknown" or result in ("could-not-run", "rerun"):
+    if step["answer"] == "unknown" or result in ("could-not-run", "rerun", "not-attempted"):
         return "not compared"
     published = step["answerSource"].startswith(("line attestation", "rule"))
     ours = "our published answer" if published else "the step file's answer"
@@ -301,6 +301,8 @@ def comparison(step, result):
 
 
 def record(out, step, entry, inputs, result, reason, started, log, ran):
+    if result == "could-not-run" and not ran:
+        result = "not-attempted"  # "could not run" is only for a run that was tried
     line = json.dumps({"step": step["id"], "project": step["project"], "versions": versions(step, entry)[0],
                        "answer": step["answer"], "answerSource": step["answerSource"], "result": result,
                        "comparison": comparison(step, result), "reason": reason, "objects": objects(entry),
@@ -315,16 +317,22 @@ def table(out):
     latest = read_results(out / "results.jsonl")
     rows = {}
     for r in latest.values():
-        rows.setdefault(r["project"], []).append(r["result"])
+        kind = r["result"]
+        if kind == "not-attempted" or kind == "could-not-run" and not r["ran"]:  # older lines say could-not-run
+            kind = "no-source" if r.get("reason") == NO_SOURCE else "refused"
+        rows.setdefault(r["project"], []).append(kind)
 
-    def counts(results):
-        final = [r for r in results if r != "rerun"]
-        text = "run %d, agree %d, agree definitions only %d, disagree %d, could not run %d" % (
-            (len(final),) + tuple(final.count(k) for k in RESULTS[:4]))
-        return text if len(final) == len(results) else "%s, waiting to run alone %d" % (text, len(results) - len(final))
+    def counts(kinds):
+        run = [k for k in kinds if k in RESULTS[:4]]
+        text = "run %d, agree %d, agree definitions only %d, disagree %d, could not run %d; " % (
+            (len(run),) + tuple(run.count(k) for k in RESULTS[:4]))
+        text += "no install source, not attempted %d; refused before a run, not attempted %d" % (
+            kinds.count("no-source"), kinds.count("refused"))
+        waiting = kinds.count("rerun")
+        return text + ("; waiting to run alone %d" % waiting if waiting else "")
     for project in sorted(rows):
         say("%s: %s" % (project, counts(rows[project])))
-    say("total: " + counts([r["result"] for r in latest.values()]))
+    say("total: " + counts([k for kinds in rows.values() for k in kinds]))
     say(NOTE)
 
 
@@ -835,6 +843,8 @@ def arguments(argv):
     p.add_argument("--kindval", default="kindval")
     p.add_argument("--slot-cmd", default="slot-tool --status", help="prints a line 'marker: absent' or 'marker: PRESENT'")
     p.add_argument("--rows", default=str(HERE / "kind_queue_rows.json"), help="public rows that run first, or 'none'")
+    p.add_argument("--public-inputs", default=str(HERE / "kind_queue_inputs.json"),
+                   help="sample objects and values for the rows, or 'none'")
     p.add_argument("--detach", action="store_true", help="run by itself after the session ends")
     p.add_argument("--tsv", action="append", help="a table of rows, used instead of --rows; may be repeated")
     p.add_argument("--export-rows", help="write the public values of --tsv here and stop")
@@ -871,7 +881,7 @@ def due(recorded, entry, script):
     changed since, or when it was judged on definitions alone and sample objects have arrived."""
     if not recorded or recorded["result"] == "rerun":
         return True
-    if recorded["result"] == "could-not-run":
+    if recorded["result"] in ("could-not-run", "not-attempted"):
         return recorded["inputs"] != digest(entry, script)
     return recorded["result"] == "agree-definitions-only" and not recorded.get("objects") and objects(entry) > 0
 
@@ -898,6 +908,8 @@ def main(argv):
             return 0
         rows = read_tsv(args.tsv) if args.tsv else [] if args.rows == "none" else read_rows(args.rows)
         steps, from_rows = apply_rows(read_queue(args.queue), rows)
+        if args.public_inputs != "none":  # sample objects and values for rows; kind_step.json and --inputs still win
+            from_rows = read_inputs(steps, "none", [args.public_inputs], from_rows)
         entries = read_inputs(steps, args.base_inputs, args.inputs, from_rows)
         if args.tools:
             os.environ["PATH"] = str(Path(args.tools).resolve()) + os.pathsep + os.environ.get("PATH", "")
