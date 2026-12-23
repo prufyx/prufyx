@@ -320,6 +320,10 @@ if upgraded and os.environ.get("FAKE_NOT_READY") and any(w.startswith("deploymen
     print(json.dumps({"items": [{"kind": "Deployment", "metadata": {"namespace": "demo"}, "spec": {"replicas": 1},
                                  "status": {}}]}))
     sys.exit(0)
+if "pods" in a and os.environ.get("FAKE_PULL"):
+    print(json.dumps({"items": [{"status": {"containerStatuses": [
+        {"image": "demo:1.1.0", "state": {"waiting": {"reason": "ImagePullBackOff"}}}]}}]}))
+    sys.exit(0)
 if "label" in a:
     print(open(os.environ["FAKE_DIR"] + "/rendered.json").read())
 elif "current-context" in a:
@@ -416,6 +420,16 @@ class Observe(Base):
         code, out = run.run()
         self.assert_verdict((code, out), 6, "observed-failed")
         self.assertIn("upgrade refused: boom", out)
+
+    def test_a_failed_pull_is_never_an_observation(self):
+        for env in ({"FAKE_PULL": "1", "FAKE_NOT_READY": "1"},
+                    {"FAKE_UPGRADE_ERR": "toomanyrequests: You have reached your pull rate limit"}):
+            _, out = self.observe(3, "could not run (image pull failed", change=lambda s: s.update(timeoutSeconds=60),
+                                  **env)
+        # what a fetch before the cluster says
+        run = self.new_run()
+        run.executable("helm", HEAD + 'echo "429 toomanyrequests" >&2; exit 1\n')
+        self.assert_verdict(run.run(), 3, "could not run (image pull failed")
 
     def test_an_upgrade_that_never_happened_is_not_observed(self):
         self.observe(3, "could not run (hash mismatch", change=lambda s: s["to"].update(manifestSha256=DIGEST))
