@@ -351,6 +351,9 @@ func Parse(raw []byte) (List, error) {
 		if errors.Is(err, errDuplicateKey) {
 			return List{}, refuse(KindDuplicateKey, "", "an object holds a key twice")
 		}
+		if errors.Is(err, errTooManyKeys) {
+			return List{}, refuse(KindDecode, "", "an object holds more than %d keys", maxObjectKeys)
+		}
 		return List{}, refuse(KindDecode, "", "the file is not one JSON document")
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -375,6 +378,13 @@ func Parse(raw []byte) (List, error) {
 }
 
 var errDuplicateKey = errors.New("duplicate key")
+
+// maxObjectKeys bounds the keys of one object. The format has at most a
+// handful per object; the cap keeps the comparison of keys (each against those
+// seen before it) small on a file of the largest size.
+const maxObjectKeys = 64
+
+var errTooManyKeys = errors.New("too many keys in one object")
 
 // rejectDuplicateKeys walks the first JSON value and refuses an object that
 // holds a key twice; encoding/json keeps the last one silently.
@@ -409,6 +419,9 @@ func walkValue(decoder *json.Decoder, depth int) error {
 			// The comparison is the decoder's own (Unicode simple folding), so
 			// "slug" beside a long s spelling, or "k" beside the Kelvin sign,
 			// is a duplicate.
+			if len(seen) >= maxObjectKeys {
+				return errTooManyKeys
+			}
 			for _, earlier := range seen {
 				if strings.EqualFold(earlier, key) {
 					return errDuplicateKey

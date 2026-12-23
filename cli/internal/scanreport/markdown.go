@@ -151,9 +151,15 @@ func Markdown(report Report, options MarkdownOptions) []byte {
 				line("- %s", mdText(strings.TrimSpace(Sanitize(fmt.Sprintf(item.label, r.Version, r.Address, r.Commit, r.ReadAt)))))
 				continue
 			}
-			before := strings.TrimLeft(Sanitize(parts[0]), " \t")
-			after := strings.TrimRight(Sanitize(parts[1]), " \t")
-			line("- %s%s%s", mdText(before), mdCode(Sanitize(r.Address)), mdText(after))
+			before := strings.TrimSpace(Sanitize(parts[0]))
+			after := strings.TrimSpace(Sanitize(parts[1]))
+			// One space on each side of the code span: the escaping of the
+			// text around it trims, and the address must not touch it.
+			rendered := mdText(before) + " " + mdCode(Sanitize(r.Address))
+			if after != "" {
+				rendered += " " + mdText(after)
+			}
+			line("- %s", rendered)
 		}
 	}
 

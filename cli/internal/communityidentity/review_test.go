@@ -4,6 +4,8 @@ package communityidentity
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -85,4 +87,23 @@ func TestKeysFoldedLikeTheDecoderAreRefused(t *testing.T) {
 		wantKind(t, fileOf(row), KindDuplicateKey)
 	}
 	wantKind(t, fileOf(`{"slug":"a","repository":"x","repositoryId":1,"license":"y","licenseSource":"z","`+kelvin+`":"1","k":"2"}`), KindDuplicateKey)
+}
+
+// An object with more keys than the format has is refused, so the comparison
+// of keys cannot be made long by a file of the largest size.
+func TestObjectWithTooManyKeysIsRefused(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(`{"schema":"x"`)
+	for i := 0; i <= maxObjectKeys; i++ {
+		fmt.Fprintf(&b, `,"k%d":1`, i)
+	}
+	b.WriteString(`,"projects":[]}`)
+	if _, err := Parse([]byte(b.String())); err == nil {
+		t.Fatal("an object with too many keys was accepted")
+	} else {
+		var refusal *Refusal
+		if !errors.As(err, &refusal) || refusal.Kind != KindDecode || !strings.Contains(refusal.Error(), "keys") {
+			t.Fatalf("refusal %v", err)
+		}
+	}
 }
