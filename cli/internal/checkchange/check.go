@@ -6,8 +6,9 @@
 //
 // It writes the difference of the two folders for the planner of updaterender,
 // runs the user's own helm or kustomize as that plan says, over files of the
-// before folder only,and hands the two sides to the compare command. The answer is BLOCKED
-// or UNKNOWN. The report holds no path of this machine and no time.
+// before folder only, and hands the two sides to the compare command. The
+// answer is BLOCKED or UNKNOWN. The report holds no path of this machine and no
+// time.
 package checkchange
 
 import (
