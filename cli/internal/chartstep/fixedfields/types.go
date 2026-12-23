@@ -82,7 +82,7 @@ type Finding struct {
 	New      Position
 	Evidence Evidence
 	// Repeated is true when a second render of the installed version was
-	// given and wrote this object the same way.
+	// given and wrote this field the same way.
 	Repeated bool
 }
 
