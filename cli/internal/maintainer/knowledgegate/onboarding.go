@@ -61,6 +61,9 @@ const (
 	// alarm every onboarding batch raises.
 	CheckOnboarding = "onboarding-batch"
 	AlarmOnboarding = "onboarding-batch"
+	// AlarmSignedPairGrace names a project whose signed release pair was
+	// accepted with a newer pair upstream that nothing checked.
+	AlarmSignedPairGrace = "onboarding-signed-pair"
 
 	maxOnboardingBytes = 1 << 20
 	// maxOnboardingFiles bounds the onboarding directory (base and head).

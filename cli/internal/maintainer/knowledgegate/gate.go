@@ -106,6 +106,12 @@ type Options struct {
 	// Shadow computes everything as usual but never makes the change
 	// eligible for automatic merging.
 	Shadow bool
+	// SignedPairGrace lets the gate's dry run of a new project of an added
+	// onboarding batch run on the signed release pair while one newer pair
+	// exists (onboarding_pair.go). The zero value is strict. It is set only by
+	// "gate verify --signed-pair-grace"; the pre-key admission and the draft
+	// dry run never read it.
+	SignedPairGrace bool
 	// BotSignerPaused refuses every onboarding batch signed with an
 	// onboarding-bot key (owner batches are unaffected).
 	BotSignerPaused bool
@@ -263,6 +269,9 @@ type Report struct {
 	// OnboardingAdmission is the admission decision, set only for a change
 	// that adds an onboarding batch. It never touches AutoMerge.
 	OnboardingAdmission *OnboardingAdmission `json:"onboardingAdmission,omitempty"`
+	// SignedPairGrace names every project whose signed release pair was
+	// accepted although a newer pair exists, which nothing checked.
+	SignedPairGrace []SignedPairGraceUse `json:"signedPairGrace,omitempty"`
 	// citationFindings are the findings of the citations check, by item.
 	citationFindings []rulecheck.CitationFinding
 
@@ -649,8 +658,12 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 		r.alarm(AlarmBatch, "the change carries a batch approval (%s): %s", map[bool]string{true: "admitted", false: "refused"}[batch.ok], batch.detail)
 	}
 	if onboarding != nil {
-		r.add(CheckOnboarding, onboarding.ok, "%s", onboarding.detail)
+		r.add(CheckOnboarding, onboarding.ok, "%s%s", onboarding.detail, signedPairGraceDetail(onboarding.grace))
 		r.alarm(AlarmOnboarding, "the change carries an onboarding batch (%s): %s", map[bool]string{true: "admitted", false: "refused"}[onboarding.ok], onboarding.detail)
+		r.SignedPairGrace = onboarding.grace
+		for _, u := range onboarding.grace {
+			r.alarm(AlarmSignedPairGrace, "%s", u.text())
+		}
 	}
 	rederive(ctx, opts.Source, opts.Catalog, opts.Concurrency, opts.Layout, mechanical)
 	for _, c := range cls.Changes {
