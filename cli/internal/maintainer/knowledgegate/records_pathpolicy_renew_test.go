@@ -145,15 +145,17 @@ func TestGatePathPolicyOwnerRenewal(t *testing.T) {
 		base, head policyEdit
 		want       string
 	}{
-		"policy changed":        {nil, func(r map[string]any) { r["policy"] = "direct" }, onlyRenewal},
-		"sources changed":       {nil, func(r map[string]any) { evidenceMember(r)["sources"].([]any)[0].(map[string]any)["contentDigest"] = "sha256:" + strings.Repeat("b", 64) }, onlyRenewal},
-		"basis written out":     {nil, setEvidence("basis", "reviewed"), onlyRenewal},
-		"only validUntil later": {nil, setEvidence("reviewedAt", at(-20*day)), onlyRenewal},
-		"only reviewedAt later": {nil, setEvidence("validUntil", at(10*day)), onlyRenewal},
-		"validUntil earlier":    {nil, setEvidence("validUntil", at(9*day)), onlyRenewal},
-		"reviewedAt earlier":    {nil, setEvidence("reviewedAt", at(-21*day)), onlyRenewal},
-		"withdrawn record reactivated": {setEvidence("state", "withdrawn"), nil, onlyRenewal},
-		"withdrawn with new dates":     {nil, setEvidence("state", "withdrawn"), onlyRenewal},
+		"policy changed": {nil, func(r map[string]any) { r["policy"] = "direct" }, onlyRenewal},
+		"sources changed": {nil, func(r map[string]any) {
+			evidenceMember(r)["sources"].([]any)[0].(map[string]any)["contentDigest"] = "sha256:" + strings.Repeat("b", 64)
+		}, onlyRenewal},
+		"basis written out":              {nil, setEvidence("basis", "reviewed"), onlyRenewal},
+		"only validUntil later":          {nil, setEvidence("reviewedAt", at(-20*day)), onlyRenewal},
+		"only reviewedAt later":          {nil, setEvidence("validUntil", at(10*day)), onlyRenewal},
+		"validUntil earlier":             {nil, setEvidence("validUntil", at(9*day)), onlyRenewal},
+		"reviewedAt earlier":             {nil, setEvidence("reviewedAt", at(-21*day)), onlyRenewal},
+		"withdrawn record reactivated":   {setEvidence("state", "withdrawn"), nil, onlyRenewal},
+		"withdrawn with new dates":       {nil, setEvidence("state", "withdrawn"), onlyRenewal},
 		"review later than the decision": {nil, setEvidence("reviewedAt", at(-30*time.Minute)), "after the owner's decision"},
 		"review in the future":           {nil, both(setEvidence("reviewedAt", at(30*day)), setEvidence("validUntil", at(100*day))), "after the owner's decision"},
 	}
