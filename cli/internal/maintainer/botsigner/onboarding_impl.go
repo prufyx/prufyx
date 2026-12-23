@@ -311,7 +311,7 @@ func (e Env) SignOnboarding(cfg OnboardingConfig, d OnboardingDeps, raw []byte) 
 			res = fail(ExitInternal, LineInternal)
 		}
 	}()
-	if e.Now == nil || e.OwnerOf == nil || d.Git == nil || d.Sup == nil || d.TryLock == nil {
+	if e.Now == nil || e.OwnerOf == nil || d.Git == nil || d.Sup == nil || d.TryLock == nil || d.Sweep == nil {
 		return fail(ExitInternal, LineInternal)
 	}
 	release, ok := d.TryLock()
@@ -396,15 +396,18 @@ func (e Env) SignOnboarding(cfg OnboardingConfig, d OnboardingDeps, raw []byte) 
 	if p, err := e.paused(cfg.PauseKindsFile, kindOnboarding); p || err != nil {
 		return policy(LinePaused)
 	}
-	key, pe, err := e.loadKey(cfg.OnboardingKeyDir, []string{kindOnboarding}, kindOnboarding, knowledgegate.ApprovalTierOnboardingBot)
+	// Only the public entry is read here, for the key id; the private key is
+	// opened once, to sign.
+	pe, err := e.publicEntry(cfg)
 	if err != nil {
 		return policy(LineKey)
 	}
-	wipe(key)
-	if pe.Identity != cfg.Identity {
-		return policy(LineKey)
-	}
 
+	// A process of the dropped uid left from an earlier call owns the store and
+	// could change what the checks below read: none may be alive.
+	if d.Sweep() != nil {
+		return fail(ExitInternal, LineInternal)
+	}
 	f, err := d.Git.Fetch(req.Branch)
 	if err != nil {
 		return fail(ExitInternal, LineFetch)

@@ -164,10 +164,11 @@ func makeProduction(env Env) func(OnboardingFlags) (OnboardingConfig, Onboarding
 			Sup: &SupervisorImpl{
 				Spawn: call.spawner(SpawnPTY), Now: time.Now, Pause: env.pauseReader(cfg), Sweep: sweep.Sweep,
 				NewSpool: call.spoolMaker(newSpoolMaker(env, f.SpoolRoot, f.Uid, f.Gid, spoolChown)), ExportTrees: exporter.Export,
-				CheckEntry: env.entryChecker(cfg), LoadKey: call.keyLoader(env.keyLoader(cfg)),
+				CheckEntry: env.entryChecker(cfg), LoadKey: call.keyLoader(env.keyLoader(cfg)), Harden: Harden,
 				Executable: "/proc/self/exe", Image: image, Token: token,
 				DropUID: true, Uid: f.Uid, Gid: f.Gid, CallDeadline: time.Now().Add(WholeCallLimit),
 			},
+			Sweep: sweep.Sweep,
 			Build: buildInfoFrom(bi, ok, image),
 			// The lock is held until the cleanup, after the output is written.
 			TryLock: func() (func(), bool) { return call.tryLock(env, f.LockFile) },

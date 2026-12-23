@@ -145,10 +145,10 @@ func TestOnboardingMainEndedBySignalCleansUp(t *testing.T) {
 		mode string
 		sig  syscall.Signal
 	}{
-		"term":                {"child", syscall.SIGTERM},
-		"interrupt":           {"child", syscall.SIGINT},
-		"hangup":              {"child", syscall.SIGHUP},
-		"term during output":  {"output", syscall.SIGTERM},
+		"term":               {"child", syscall.SIGTERM},
+		"interrupt":          {"child", syscall.SIGINT},
+		"hangup":             {"child", syscall.SIGHUP},
+		"term during output": {"output", syscall.SIGTERM},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()

@@ -76,7 +76,9 @@ type procSweeper struct {
 }
 
 // find lists the processes with the uid as real, effective, saved or file
-// system uid, except zombies, which cannot run.
+// system uid, except zombies of one thread, which cannot run. A zombie with
+// more threads, or with no thread count, is only a first thread that has ended:
+// its other threads still run.
 func (s procSweeper) find() ([]int, error) {
 	ents, err := os.ReadDir(s.Proc)
 	if err != nil {
@@ -97,10 +99,17 @@ func (s procSweeper) find() ([]int, error) {
 		if err != nil {
 			return nil, errProd
 		}
-		zombie, match, seenUID := false, false, false
+		zombie, match, seenUID, oneThread := false, false, false, false
 		for _, line := range strings.Split(string(raw), "\n") {
 			if rest, ok := strings.CutPrefix(line, "State:"); ok {
 				zombie = strings.HasPrefix(strings.TrimSpace(rest), "Z")
+			}
+			if rest, ok := strings.CutPrefix(line, "Threads:"); ok {
+				n, err := strconv.ParseUint(strings.TrimSpace(rest), 10, 32)
+				if err != nil {
+					return nil, errProd
+				}
+				oneThread = n <= 1
 			}
 			if rest, ok := strings.CutPrefix(line, "Uid:"); ok {
 				fields := strings.Fields(rest)
@@ -120,35 +129,38 @@ func (s procSweeper) find() ([]int, error) {
 		if !seenUID {
 			return nil, errProd
 		}
-		if match && !zombie {
+		if match && !(zombie && oneThread) {
 			pids = append(pids, pid)
 		}
 	}
 	return pids, nil
 }
 
-// Sweep kills and looks again until none is left or the rounds are used up.
+// Sweep kills and looks again until two looks in a row find none, or the rounds
+// are used up: a process that keeps forking can be missed by one look.
 func (s procSweeper) Sweep() error {
 	if s.Uid == 0 || s.Kill == nil || s.Rounds < 1 {
 		return errProd
 	}
-	for round := 0; round < s.Rounds; round++ {
+	empty := 0
+	for round := 0; round <= s.Rounds; round++ {
 		pids, err := s.find()
 		if err != nil {
 			return err
 		}
 		if len(pids) == 0 {
-			return nil
+			if empty++; empty == 2 {
+				return nil
+			}
+		} else {
+			empty = 0
 		}
 		for _, pid := range pids {
-			_ = s.Kill(pid) // whether it worked is judged by the next look
+			_ = s.Kill(pid) // whether it worked is judged by the next looks
 		}
 		time.Sleep(s.Wait)
 	}
-	if pids, err := s.find(); err != nil || len(pids) > 0 {
-		return errProd
-	}
-	return nil
+	return errProd
 }
 
 func killPID(pid int) error {
