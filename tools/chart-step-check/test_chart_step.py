@@ -475,15 +475,30 @@ class Lookup(unittest.TestCase):
         self.assertEqual(state, "not-done")
         self.assertIn("not traced", reason)
 
-    def test_shared_values_changed_near_a_lookup_cannot_be_traced(self):
-        for code in ('{{ $_ := set .Values "k" (%s) }}' % LOOK.strip("{} "),
-                     '%s{{ include "keep" . }}' % LOOK):
-            helpers = '{{ define "keep" }}{{ $_ := set .Values "k" 1 }}{{ end }}\n'
-            state, reason = self.looked(self.files(a="x: %s\n" % code, helpers=helpers), self.TWO)[1]
+    def test_a_shared_key_written_near_a_lookup_reaches_its_readers(self):
+        helpers = '{{ define "keep" }}{{ $_ := set .Values "kept" 1 }}{{ end }}\n'
+        for code in ('{{ $_ := set .Values "kept" (%s) }}' % LOOK.strip("{} "), '%s{{ include "keep" . }}' % LOOK,
+                     '%s{{ $v := .Values.m }}{{ $_ := set $v "kept" 1 }}' % LOOK):
+            files = self.files(a="x: %s\n" % code, b="y: {{ .Values.kept }}\n", helpers=helpers)
+            reason = self.named_in(files)
+            self.assertIn("templates/b.yaml (Deployment.apps b)", reason, code)
+
+    def test_a_shared_change_without_a_known_key_cannot_be_traced(self):
+        for code in ('{{ $_ := set .Values .Values.key 1 }}', '{{ $_ := merge .Values.m (dict "a" 1) }}',
+                     '{{ $v := .Values.m }}{{ $_ := set $v .Values.key 1 }}'):
+            state, reason = self.looked(self.files(a="x: %s%s\n" % (LOOK, code)), self.TWO)[1]
             self.assertEqual(state, "not-done", code)
             self.assertIn("not traced", reason)
-        files = self.files(a="x: %s\ny: {{ merge (dict) .Values.m }}\n" % LOOK)
-        self.named_in(files)
+
+    def test_a_change_of_a_new_map_is_not_shared(self):
+        code = ('{{ $m := dict }}{{ $_ := set $m .Values.key 1 }}{{ $c := deepCopy .Values }}'
+                '{{ $_ = merge $c $m }}{{ merge (dict) .Values.m }}')
+        files = self.files(a="x: %s%s\n" % (LOOK, code), b="y: {{ .Values.key }}\n")
+        self.assertEqual(self.named_in(files), LOOKED + "templates/a.yaml (Deployment.apps a)")
+
+    def test_a_block_word_glued_to_a_bracket(self):
+        files = self.files(a="{{ if(%s) }}\nx: 1\n{{ end }}\n" % LOOK.strip("{} "))
+        self.assertIn("templates/a.yaml", self.named_in(files))
 
     def test_no_finding_is_blocked_on_a_looked_up_object(self):
         def fixed(renders):

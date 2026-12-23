@@ -21,9 +21,11 @@ LITERAL = re.compile(r'"(?:\\.|[^"\\\n])*"|`[^`]*`|\'(?:\\.|[^\'\\\n])*\'|/\*.*?
 WORD = r"(?<![.\w$])(?:%s)(?![\w])"
 LOOKUP = re.compile(WORD % "lookup")
 TPL = re.compile(WORD % "tpl")
-# A change of a map that may be shared; a fresh map as the target is not one.
-MUTATOR = re.compile(WORD % "set|unset|merge|mergeOverwrite|mustMerge|mustMergeOverwrite"
-                     + r"(?!\s*\(\s*(?:dict|deepCopy)\b)")
+MUTATOR = re.compile(r"(?<![.\w$])(set|unset|merge|mergeOverwrite|mustMerge|mustMergeOverwrite)(?![\w])\s*")
+FRESH = r"\(?\s*(?:dict|deepCopy)(?![\w])"
+ASSIGN = re.compile(r"(\$\w+)\s*:?=(?!=)\s*(%s)?" % FRESH)
+FIELD = re.compile(r"\.(\w+)")
+ALL_VALUES = re.compile(r"\.Values(?![.\w])")
 BUILDER = re.compile(WORD % "printf|print|cat|replace|b64dec|join|nospace|repeat|substr")
 CALL = re.compile(r"(?<![.\w$])(include|template|block)(?![\w])\s*")
 BY_PATH = re.compile(r"\(\s*(?:print\s+\$?\.Template\.BasePath\s+§(\d+)|"
@@ -38,8 +40,23 @@ class Unit:
     """One define, one template file outside its defines, or one string."""
 
     def __init__(self):
-        self.lookup = self.dynamic = self.tpl = self.built = self.mutator = False
+        self.lookup = self.dynamic = self.tpl = self.built = self.all_values = False
         self.defines, self.paths = set(), set()
+        self.words = set()  # field names and strings this unit may read by name
+        self.fresh = {}  # variable: every value it was given is a new map
+        self.writes = []  # (target, keys of a shared change or None when not known)
+
+    def changes(self):
+        """(keys of shared maps this unit writes, whether one is not known)."""
+        keys, unknown = set(), False
+        for target, names in self.writes:
+            if self.fresh.get(target):
+                continue
+            if names is None:
+                unknown = True
+            else:
+                keys |= names
+        return keys, unknown
 
 
 class Trace:
@@ -68,7 +85,8 @@ class Trace:
                 return "§%d" % (len(literals) - 1)
 
             code = LITERAL.sub(keep, body)
-            word = code.split(None, 1)[0] if code.split() else ""
+            first = re.match(r"\w*", code)
+            word = first.group(0)
             if word in ("define", "block"):
                 name = literals[0] if literals else ""
                 if word == "block":
@@ -79,7 +97,8 @@ class Trace:
                 stack.append((word, None))
             elif word == "end":
                 if not stack:
-                    self.problems.add("a template does not balance")
+                    if not in_string:
+                        self.problems.add("a template does not balance")
                     continue
                 kind, before = stack.pop()
                 if kind in ("define", "block"):
@@ -97,7 +116,19 @@ class Trace:
 
     def action(self, code, literals, unit):
         unit.lookup |= bool(LOOKUP.search(code))
-        unit.mutator |= bool(MUTATOR.search(code))
+        unit.all_values |= bool(ALL_VALUES.search(code))
+        unit.words.update(FIELD.findall(code), literals)
+        for name, fresh in ASSIGN.findall(code):
+            unit.fresh[name] = unit.fresh.get(name, True) and bool(fresh)
+        for change in MUTATOR.finditer(code):
+            rest = code[change.end():]
+            if re.match(FRESH, rest) or re.match(r"\(\s*set(?![\w])", rest):
+                continue  # a new map; for a chain of sets the inner one names the target
+            target = re.match(r"[^\s()]*", rest).group(0)
+            # Only a one key write to a named place says what else may see it.
+            known = change.group(1) in ("set", "unset") and re.match(
+                r"(?:\$\w*|\.(?:Values(?:\.\w+)*)?|\$\.Values(?:\.\w+)*)\s+§\d", rest)
+            unit.writes.append((target, set(literals) if known else None))
         if TPL.search(code):
             unit.tpl = True
             unit.built |= bool(BUILDER.search(code))
@@ -186,10 +217,23 @@ class Trace:
             strings = any(u in reach for u in self.strings)
             more = {u for u in units if u not in reach and (
                 any(c in reach for c in self.called(u)) or u.tpl and (u.built or strings))}
+            if more:
+                reach |= more
+                continue
+            # A shared key written near a looked up value takes it to every reader of the key.
+            keys = set()
+            for unit in self.near(reach):
+                written_keys, unknown = unit.changes()
+                if unknown:
+                    return set(), "shared values are changed where a looked up value can be, under no known key"
+                keys |= written_keys
+            more = {u for u in units if u not in reach and keys and (u.all_values or u.words & keys)}
             if not more:
-                break
+                return {label for label, u in self.files.items() if u.rendered and u in reach}, ""
             reach |= more
-        # What a reaching unit calls may receive the looked up value.
+
+    def near(self, reach):
+        """The reaching units and what they call, which may receive the looked up value."""
         near, todo = set(), list(reach)
         while todo:
             unit = todo.pop()
@@ -201,9 +245,7 @@ class Trace:
                 todo += list(self.defines.values())
             if unit.tpl:
                 todo += [u for u in self.strings if u in reach]
-        if any(u.mutator for u in near):
-            return set(), "shared values are changed where a looked up value can be"
-        return {label for label, u in self.files.items() if u.rendered and u in reach}, ""
+        return near
 
 
 def affected(charts, user_values=None):
