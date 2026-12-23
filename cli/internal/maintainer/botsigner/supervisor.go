@@ -86,6 +86,9 @@ type SupervisorImpl struct {
 	ExportTrees func(gitDir, baseRev, headRev, baseDir, headDir string) error
 	CheckEntry  func(dir, keyID string) error // public entry only, no private bytes
 	LoadKey     func(dir string) (key ed25519.PrivateKey, keyID string, err error)
+	// Harden sets the process hardening again, after the last child and before
+	// the key: a child started under other credentials can change it.
+	Harden func() error
 
 	// Executable is argv[0] of the child; Image holds the bytes it runs. The
 	// executable digest the child is told is the digest of Image.

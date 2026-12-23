@@ -173,6 +173,7 @@ func newOfx(t *testing.T) *ofx {
 	o.sup.out = goldenResponse(o.keysRaw)
 	o.deps = OnboardingDeps{
 		Git: o.git, Sup: o.sup,
+		Sweep: func() error { return nil },
 		Build: BuildInfo{Stamped: true, Revision: onbBuild, ExecSHA256: onbExec},
 		TryLock: func() (func(), bool) {
 			if o.busy {
@@ -896,7 +897,8 @@ func TestOnboardingMissingSeamsFailClosed(t *testing.T) {
 	for name, edit := range map[string]func(d *OnboardingDeps){
 		"no git":  func(d *OnboardingDeps) { d.Git = nil },
 		"no sup":  func(d *OnboardingDeps) { d.Sup = nil },
-		"no lock": func(d *OnboardingDeps) { d.TryLock = nil },
+		"no lock":  func(d *OnboardingDeps) { d.TryLock = nil },
+		"no sweep": func(d *OnboardingDeps) { d.Sweep = nil },
 	} {
 		o := newOfx(t)
 		edit(&o.deps)

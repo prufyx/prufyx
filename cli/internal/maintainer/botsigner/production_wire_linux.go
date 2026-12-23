@@ -119,10 +119,12 @@ func (c *callState) cleanup(sweep, closeStore func() error) {
 	}
 }
 
-// The process list and the kill of the sweep; tests replace them.
+// The process list and the kill of the sweep, and the change of the owner of a
+// spool; tests replace them.
 var (
-	sweepProc = "/proc"
-	sweepKill = killPID
+	sweepProc  = "/proc"
+	sweepKill  = killPID
+	spoolChown = os.Chown
 )
 
 // makeProduction wires one call on a real host: the files the command line
@@ -161,7 +163,7 @@ func makeProduction(env Env) func(OnboardingFlags) (OnboardingConfig, Onboarding
 			Git: git,
 			Sup: &SupervisorImpl{
 				Spawn: call.spawner(SpawnPTY), Now: time.Now, Pause: env.pauseReader(cfg), Sweep: sweep.Sweep,
-				NewSpool: call.spoolMaker(newSpoolMaker(env, f.SpoolRoot, f.Uid, f.Gid, os.Chown)), ExportTrees: exporter.Export,
+				NewSpool: call.spoolMaker(newSpoolMaker(env, f.SpoolRoot, f.Uid, f.Gid, spoolChown)), ExportTrees: exporter.Export,
 				CheckEntry: env.entryChecker(cfg), LoadKey: call.keyLoader(env.keyLoader(cfg)),
 				Executable: "/proc/self/exe", Image: image, Token: token,
 				DropUID: true, Uid: f.Uid, Gid: f.Gid, CallDeadline: time.Now().Add(WholeCallLimit),
