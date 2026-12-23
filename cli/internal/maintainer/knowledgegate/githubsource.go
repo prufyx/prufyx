@@ -130,6 +130,7 @@ type GitHubSource struct {
 	blobs     map[string][]byte              // repo NUL blob id -> verified bytes (small files)
 	flights   map[string]*flight             // in-flight requests, by cache key
 	noRecurse map[string]bool                // repo NUL tree id -> GitHub truncated its recursive listing
+	whole     map[string]bool                // repo NUL tree id -> it and every tree below it are in trees
 
 	nCommit, nTree, nRecursive, nTruncated, nRaw, nRawBytes, nRawHit atomic.Int64
 	nAPI, nDiskTree, nDiskBlob                                       atomic.Int64
@@ -415,6 +416,7 @@ func (g *GitHubSource) init() {
 	if g.roots == nil {
 		g.roots, g.trees = map[string]string{}, map[string][]extract.TreeEntry{}
 		g.blobs, g.flights, g.noRecurse = map[string][]byte{}, map[string]*flight{}, map[string]bool{}
+		g.whole = map[string]bool{}
 	}
 }
 
@@ -731,16 +733,65 @@ var errTruncated = errors.New("listing truncated")
 var errTreeRefused = errors.New("tree refused")
 
 // primeCommit fetches the whole tree of a commit in one call, so that every
-// later listing or file lookup of that commit is answered from it. A truncated
-// answer is not used; the root is then read one level (see tree).
+// later listing or file lookup of that commit is answered from it. A root
+// listing already cached from a one-level read does not count: only the whole
+// tree does. A truncated answer is not used; the root is then read one level
+// (see tree).
 func (g *GitHubSource) primeCommit(repo extract.RepoRef, commit string) error {
 	ctx := context.Background()
 	id, err := g.rootTree(ctx, repo, commit)
 	if err != nil {
 		return err
 	}
-	_, err = g.tree(ctx, repo, id, true)
+	key := repo.Key + "\x00" + id
+	g.mu.Lock()
+	skip := g.noRecurse[key]
+	g.mu.Unlock()
+	if !skip {
+		if g.holdsWhole(repo, id) {
+			return nil
+		}
+		err = g.once("r\x00"+key, func() bool { return g.whole[key] }, func() error {
+			return g.fetchTree(ctx, repo, id, true)
+		})
+		if !errors.Is(err, errTruncated) {
+			return err
+		}
+	}
+	_, err = g.tree(ctx, repo, id, false)
 	return err
+}
+
+// holdsWhole reports whether tree id and every tree below it are at hand, in
+// memory or in the disk cache (both hold only listings that hash to their id),
+// without any request.
+func (g *GitHubSource) holdsWhole(repo extract.RepoRef, id string) bool {
+	key := repo.Key + "\x00" + id
+	g.mu.Lock()
+	done := g.whole[key]
+	entries, ok := g.trees[key]
+	g.mu.Unlock()
+	if done {
+		return true
+	}
+	if !ok {
+		if entries, ok = g.diskLoadTree(id); !ok {
+			return false
+		}
+		g.mu.Lock()
+		g.trees[key] = entries
+		g.mu.Unlock()
+		g.nDiskTree.Add(1)
+	}
+	for _, e := range entries {
+		if e.Type == "tree" && !g.holdsWhole(repo, e.SHA) {
+			return false
+		}
+	}
+	g.mu.Lock()
+	g.whole[key] = true
+	g.mu.Unlock()
+	return true
 }
 
 // gitOrder sorts tree entries the way git does: by name, a directory as if
@@ -871,6 +922,9 @@ func (g *GitHubSource) fetchTree(ctx context.Context, repo extract.RepoRef, id s
 	for dir, did := range dirIDs {
 		g.trees[repo.Key+"\x00"+did] = children[dir]
 		g.diskStoreTree(did, children[dir])
+		if recursive {
+			g.whole[repo.Key+"\x00"+did] = true
+		}
 	}
 	return nil
 }
