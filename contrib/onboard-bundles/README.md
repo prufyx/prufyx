@@ -128,7 +128,9 @@ merged, pairs decided n of m). Until then maintainers answer by hand.
 No time frame is promised.
 
 Never collected: secrets, credentials, cluster data. Nothing is published
-without maintainer review and the Prufyx maintainers' signature on the knowledge bundle.
+without our review process and the maintainer's signature on the knowledge bundle;
+the signature approves the exact content and does not say that every source was
+read by the signer.
 
 ## What happens next
 

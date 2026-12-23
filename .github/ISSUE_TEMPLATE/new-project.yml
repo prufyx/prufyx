@@ -11,7 +11,7 @@ body:
 
         Anyone can ask here. This does not onboard a project: onboarding is done by an invited maintainer of that project ([docs/maintainers.md](https://github.com/prufyx/prufyx/blob/main/docs/maintainers.md#intake-is-for-project-maintainers), Intake is for project maintainers).
 
-        This form starts a review conversation. It does not add a project, rule, or executable check.
+        This form starts a conversation about your project. It does not add a project, rule, or executable check.
   - type: dropdown
     id: support-kind
     attributes:

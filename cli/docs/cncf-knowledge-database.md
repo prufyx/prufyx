@@ -42,7 +42,7 @@ is no automatic startup update. Explicit
 from an operator-selected HTTPS URL before the same local verification.
 TUF verifies origin under the selected root, metadata expiry, target digests and
 rollback protection. A signature does not establish that source assertions are
-correct, maintainer-reviewed, or reproduced in a runtime environment.
+correct, read by a person, or reproduced in a runtime environment.
 
 The database can also be published as one target per project plus an index,
 using the `cncf-projects` profile; see [Per-project CNCF knowledge

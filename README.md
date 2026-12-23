@@ -6,13 +6,18 @@ Prufyx checks a planned upgrade against upstream evidence and returns
 `PASS`, `BLOCKED`, or `UNKNOWN`. Every rule cites the exact upstream commit,
 file, and line range it relies on, and says how it was established.
 
+The code, the rules and their sources are open. Every rule names the exact
+source lines it rests on, and programs check that those lines are there: before
+a change is accepted and again every night. One person, the maintainer, answers
+for the project. See [How rules are checked](#how-rules-are-checked).
+
 <!-- basis-counts:begin -->
 Of the 308 active rules shipped today, 262 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 409 release-line attestations and served-API lists are separate records: 409 with basis `mechanical`.
 <!-- basis-counts:end -->
 
 Each rule states which way it was established, and
 you can limit a `scan` to the ways you trust (by default `scan` uses every
-basis except `lead`; `--require-basis reviewed` keeps only rules a person
+basis except `lead`; `--require-basis reviewed` keeps only rules with the mark
 reviewed). Prufyx evaluates locally and offline, uploads nothing, and a
 deterministic engine computes every verdict: no model runs on your machine. When the
 evidence does not decide the question, the answer is `UNKNOWN`, not a guess.
@@ -363,6 +368,24 @@ that a scan reports a project whose target holds rules this build cannot
 evaluate with the gap `PROJECT_NOT_IN_KNOWLEDGE` instead of failing. The
 generated sentence above counts the community projects that hold CRD knowledge.
 
+## How rules are checked
+
+Each rule cites its source. For rules marked reviewed, the cited source was
+checked in our own process, mostly by automated programs; we cannot show for
+each rule that a person read it. For rules marked mechanical, a program derived
+the rule from the cited source, and the gate derives it again before the rule is
+accepted.
+
+The maintainer signs reviewed and onboarded changes; the signature approves the
+exact content and does not say that every source was read by the signer.
+Changes derived by a program, such as renewals of mechanical data, enter
+without a signature.
+
+Correction of 2026-12-23: until then this README and our first page said that a
+person read the evidence of every rule marked reviewed. Our records do not show
+that, so the words were changed. One sentence above is written by our own
+generator and still says the old thing; it changes with the next beta.
+
 ## How we verify
 
 Two sorts of evidence stand behind a rule. Only the first is part of any
@@ -370,7 +393,9 @@ verdict today.
 
 **Rules derived from upstream source.** Every rule cites the exact upstream
 commit, file and line range it comes from. Each rule also records its basis, how
-it was established. Basis `reviewed` means a person read the cited evidence.
+it was established. Basis `reviewed` means the cited source was checked in our
+own process, mostly by automated programs; we cannot show for each rule that a
+person read it.
 Basis `mechanical` means an extractor program derived the rule from the
 upstream source, and the extraction is re-run and checked. The counts at the
 top of this page say how many shipped rules carry each basis. A model never
@@ -911,7 +936,8 @@ by email at [hello@prufyx.com](mailto:hello@prufyx.com) or on
 [LinkedIn](https://www.linkedin.com/in/spasatanasov/). Hardware sponsors are
 acknowledged here and on [prufyx.com](https://prufyx.com) with their permission.
 We will publish what any support paid for. Sponsorship does not buy influence over
-verdicts: every rule still needs cited upstream evidence and review.
+verdicts: every rule still needs cited upstream evidence and has to pass our
+review process and the gate.
 
 ## Contributing
 

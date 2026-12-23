@@ -8,7 +8,7 @@ Run it from a source checkout containing the vendored dependency tree:
 prufyx community-preview example knowledge-cert-manager
 ```
 
-The same binary imports revision 1, whose complete knowledge bundle has no cert-manager rule, and reports `UNKNOWN` with exit 11. Revision 2 adds the existing reviewed `1.20.3` to `1.21.1` removed-monitor-values rule and reports `BLOCKED` with exit 10 for the same synthetic values. The runner then replays the exact revision 1 report after revision 2 is current and requires a historical `MATCH` with exit 11.
+The same binary imports revision 1, whose complete knowledge bundle has no cert-manager rule, and reports `UNKNOWN` with exit 11. Revision 2 adds the existing `1.20.3` to `1.21.1` removed-monitor-values rule and reports `BLOCKED` with exit 10 for the same synthetic values. The runner then replays the exact revision 1 report after revision 2 is current and requires a historical `MATCH` with exit 11.
 
 The generator also accepts `--profile cloudevents-structured-json` when run
 directly, producing empty revision 1 and active revisions 2 and 3 for the

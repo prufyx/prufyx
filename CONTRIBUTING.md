@@ -38,8 +38,9 @@ that upgrading one already-tracked component under a specific condition will
 break — see [contributing a rule](cli/docs/contributing-rules.md). It walks
 through the rule schema, the evidence-pinning discipline, and the offline
 `prufyx-maintainer rule validate` command that checks a candidate before you
-open a pull request. That validator never publishes anything; a maintainer
-still reviews and folds every accepted rule in by hand.
+open a pull request. That validator never publishes anything; the candidate
+is then checked in our review process and, if the rule is correct, folded
+into the published pack.
 
 If you only want to suggest a useful public project, start with the
 [public project source issue form](https://github.com/prufyx/prufyx/issues/new?template=project-knowledge.yml).
@@ -152,7 +153,7 @@ files with hints (repository, licence, CRD paths, release-note locations). Read
 [contrib/onboard-bundles/README.md](contrib/onboard-bundles/README.md) for the
 files, the limits (256 KiB per file, at most 12 files, one bundle per project)
 and the offline check `prufyx-maintainer onboard-bundle validate`, which CI also
-runs. A bundle is a hint only; maintainers verify everything against upstream.
+runs. A bundle is a hint only; everything is verified against upstream in our review process.
 
 The pull request needs the [CLA](CLA.md) like any other, and bundle data is
 licensed under CC BY-SA 4.0. The issue forms
@@ -168,7 +169,7 @@ Prufyx source code is licensed under the
 (rules, evidence records, review records, attestations) is licensed under
 [CC BY-SA 4.0](DATA-LICENSE.md).
 
-Before a pull request can be reviewed, every author must sign the
+Before a pull request can be checked, every author must sign the
 [Prufyx Contributor License Agreement](CLA.md). You keep the copyright in your
 work; the agreement lets the maintainer distribute it under the project's
 licenses, including future licensing of the project. The CLA check comments on

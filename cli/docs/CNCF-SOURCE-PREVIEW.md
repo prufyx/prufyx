@@ -91,7 +91,7 @@ prove policy, runtime, or whole-upgrade compatibility.
 The Linkerd preparation adapter accepts only a private regular `0600`
 `policy.linkerd.io/v1alpha1` `MeshTLSAuthentication` JSON object. Its `spec` may contain only `identities`
 or `identityRefs`; it validates both selector arrays before deciding whether
-exactly one is present. For the reviewed `2.13.7` to `2.14.0` pair, an empty
+exactly one is present. For the `2.13.7` to `2.14.0` pair, an empty
 selector with the other selector known absent derives
 `component.linkerd.mtls_identity_selector_empty=true`; a nonempty selector in
 that same arrangement derives `false`. Both selectors, neither selector,
@@ -693,7 +693,7 @@ input cannot prove that an intermediate upgrade happened, so those rules have
 no PASS vector for the direct pair. Test their blocked, missing and outside
 cases; evaluate each later hop separately against its own reviewed rules.
 Sources and tests accompany a contribution; the CLI never downloads those
-sources to authenticate a hash. Packaged maintainer review, operator
-declarations and runtime evidence are separate authorities.
+sources to authenticate a hash. Packaged source checks, operator
+declarations and runtime evidence are separate sources of evidence.
 
 Start a metadata proposal with the [upstream evidence packet workflow](upstream-contributions.md). Its offline receipt is a candidate consistency check; a separate rule contribution still needs the source and vector review above.

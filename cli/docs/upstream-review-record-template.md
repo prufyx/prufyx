@@ -105,7 +105,7 @@ until the surrounding process authenticates them.
 
 | Role | Identity | UTC time | Evidence path and SHA-256 | Decision / limits |
 | --- | --- | --- | --- | --- |
-| Independent source reviewer | `...` | `...` | `...` | `PASS / CHANGES / REJECT`; source limits |
+| Source reviewer (other than the author) | `...` | `...` | `...` | `PASS / CHANGES / REJECT`; source limits |
 | Builder or vector reviewer | `...` | `...` | `...` | `PASS / CHANGES / REJECT`; case limits |
 | Implementation reviewer | `...` | `...` | `...` | `PASS / CHANGES / REJECT`; code scope |
 | Maintainer technical acceptance | `...` | `...` | `...` | `ACCEPTED / PENDING / REJECTED`; exact scope |

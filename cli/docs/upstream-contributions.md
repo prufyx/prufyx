@@ -100,7 +100,7 @@ go run ./cmd/prufyx-maintainer contribution validate \
   --packet examples/contributions/karmada-1.18.3-to-1.19.0-candidate.json
 ```
 
-Keep the packet state `NOT_REVIEWED`/`CANDIDATE` until an independent reviewer
+Keep the packet state `NOT_REVIEWED`/`CANDIDATE` until a reviewer other than the author
 fetches the pinned upstream commits and tags, recomputes source bytes, full-file
 digests and spans, checks the license/attribution disposition, and evaluates
 the bounded claim. A submitted packet never executes contributor code, enters
@@ -230,7 +230,7 @@ exit `0`. The paired
 `examples/contributions/negative/karmada-source-commit-mismatch.json` deliberately
 changes the current source commit while retaining its current version; the same
 validator must reject it with exit `2`. These checks cover packet consistency
-only. An independent reviewer still retrieves the pinned commits and tags,
+only. A reviewer other than the author still retrieves the pinned commits and tags,
 recomputes the full-file digests and raw-LF spans, and separately decides whether
 the existing scoped rule remains justified.
 
@@ -252,12 +252,12 @@ go run ./cmd/prufyx-maintainer contribution validate \
 1. A contributor creates a packet with the selected submission kind and runs the
    offline validator. The packet remains `review.state: NOT_REVIEWED`; a
    successful local receipt reports `workflowState: CANDIDATE`.
-2. An independent reviewer uses the [review record
+2. A reviewer other than the author uses the [review record
    template](upstream-review-record-template.md), fetches primary sources
    separately, verifies the declared release/tag-to-commit bindings, source
    bytes/digest/spans, attribution, and the exact claimed limitation, and tests
    an appropriate bounded rule candidate where one is justified.
-3. A maintainer records technical acceptance for the reviewed candidate in the
+3. Technical acceptance for the candidate is recorded by the maintainer in the
    same record, with the implementation and test evidence identified there.
 4. Metadata-only rules can reuse existing canonical facts and admitted raw input
    formats after review; follow the [knowledge-update handoff](knowledge-updates.md#assemble-an-already-signed-package).
@@ -302,7 +302,7 @@ training, and customer configurations remain ineligible. The local client has
 no cloud or model dependency, and ordinary metadata updates do not require
 training.
 
-1. A maintainer approves a public-source corpus revision and its lineage for a
+1. The maintainer approves a public-source corpus revision and its lineage for a
    bounded research purpose.
 2. The experiment records the dataset hash, source-policy decision, model
    recipe, and project-and-release-separated evaluation split.

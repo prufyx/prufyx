@@ -13,6 +13,6 @@ go run ./cmd/prufyx-maintainer rule validate --file contrib/rules/<your-file>.js
 ```
 
 CI runs the same validator over every `*.json` file in this directory on
-every pull request. A maintainer reviews and, if accepted, folds the rule
-into the published pack; nothing in this directory is published
+every pull request. The candidate is then checked in our review process and, if the
+rule is correct, folded into the published pack; nothing in this directory is published
 automatically.

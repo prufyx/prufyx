@@ -7,10 +7,10 @@ version B breaks under condition Y" — for review. It is separate from the
 that a whole new project be tracked at all.
 
 Nothing you submit here is published automatically. A validator catches
-malformed submissions before a human ever looks at them; a maintainer still
-reviews and, if the rule is correct, folds it into the published pack by
-hand. The validator itself never writes to a `rules.json` file, and it never
-asserts a compatibility claim on its own.
+malformed submissions before the review process looks at them; the candidate is
+then checked and, if the rule is correct, folded into the published pack. The
+validator itself never writes to a `rules.json` file, and it never asserts a
+compatibility claim on its own.
 
 ## What a rule is
 
@@ -288,7 +288,7 @@ optional; they are parsed strictly and shown next to every finding. Only a
 
 | Field | Meaning |
 | --- | --- |
-| `basis` | `"reviewed"` (interpreted by a maintainer), `"mechanical"` (derived from pinned upstream source by a versioned extractor), `"empirical"` (reproduced with upstream artifacts), `"consensus"` (two independent model readings agree and every citation was verified; may block, never passes) or `"lead"` (one unverified model reading; never blocks or passes). Absent means `reviewed`. Any other value is rejected. |
+| `basis` | `"reviewed"` (checked in our own process, mostly by automated programs), `"mechanical"` (derived from pinned upstream source by a versioned extractor), `"empirical"` (reproduced with upstream artifacts), `"consensus"` (two separate automated readings agree and every citation was verified; may block, never passes) or `"lead"` (one unverified model reading; never blocks or passes). Absent means `reviewed`. Any other value is rejected. |
 | `extractor` | `{ "id", "version", "codeDigest" }`: the extractor id, a strict `major.minor.patch` version and the `sha256:<64 lowercase hex>` digest of the extractor's source. Required when `basis` is `mechanical`, and rejected otherwise. |
 | `derivedAt` | RFC 3339 UTC time the rule was produced. Required when `basis` is `mechanical`, `empirical`, `consensus` or `lead`, rejected otherwise, and earlier than `validUntil`. |
 
@@ -347,7 +347,8 @@ output a finding that comes from a mechanical rule carries `evidenceBasis`,
 its claim; a finding from any other declared basis carries `evidenceBasis`
 and `evidenceDerivedAt`. These fields are omitted for rules with no declared
 basis, so existing reports keep their exact bytes; an absent `evidenceBasis`
-means the rule was reviewed by a maintainer. A reviewed, mechanical or
+means the rule is of basis `reviewed`: checked in our own process, mostly by
+automated programs. A reviewed, mechanical or
 empirical basis never changes the exit code.
 
 ## Evidence discipline
@@ -623,7 +624,7 @@ A document holding a crossing rule carries rules schema `v1alpha7` and its own
 engine and scope contract digests; a pack holding one is pack level
 `v1alpha11`. External and project packs do not accept crossing rules. A
 crossing rule cannot be folded into the published pack without the
-maintainer's review and the owner's signature.
+review and the owner's signature.
 
 The tools that read rules know the crossing:
 
