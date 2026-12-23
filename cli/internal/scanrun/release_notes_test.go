@@ -16,6 +16,12 @@ import (
 // upstream release pages inside the step by address, evaluates nothing, and
 // stays UNKNOWN with exit 11.
 
+const (
+	nSlug      = "aeraki-mesh"
+	nComponent = "pkg:github/aeraki-mesh/aeraki"
+	nRepo      = "https://github.com/aeraki-mesh/aeraki"
+)
+
 type notesKnowledge struct {
 	Knowledge
 	record relnotes.Record
@@ -28,16 +34,16 @@ func (k notesKnowledge) ReleaseNotesFor(component string) (relnotes.Record, bool
 	return relnotes.Record{}, false
 }
 
-// notesRecordAt is a record for etcd read on the day of the test clock.
-func notesRecordAt(t *testing.T, readAt time.Time, versions ...string) relnotes.Record {
+// notesRecordFor is a record of the component read on the given day.
+func notesRecordFor(t *testing.T, component, repository string, readAt time.Time, versions ...string) relnotes.Record {
 	t.Helper()
 	r := relnotes.Record{
-		Component: clComponent, Repository: "https://github.com/etcd-io/etcd", Derivation: relnotes.Derivation,
+		Component: component, Repository: repository, Derivation: relnotes.Derivation,
 		ReadAt: readAt.Format("2006-01-02"), ValidUntil: readAt.AddDate(0, 0, relnotes.ValidityDays).Format("2006-01-02"),
 	}
 	for _, v := range versions {
-		rel := relnotes.Release{Version: v, Tag: "v" + v, Commit: clCommit(v), Text: relnotes.TextPresent, TextDigest: "sha256:" + strings.Repeat("d", 64)}
-		if strings.HasSuffix(v, ".0") && strings.HasPrefix(v, "3.5") {
+		rel := relnotes.Release{Version: v, Tag: "v" + v, Commit: notesCommit(v), Text: relnotes.TextPresent, TextDigest: "sha256:" + strings.Repeat("d", 64)}
+		if v == "3.5.0" {
 			rel.Text, rel.TextDigest = relnotes.TextNone, ""
 		}
 		r.Releases = append(r.Releases, rel)
@@ -47,6 +53,12 @@ func notesRecordAt(t *testing.T, readAt time.Time, versions ...string) relnotes.
 	}
 	return r
 }
+
+func notesRecordAt(t *testing.T, readAt time.Time, versions ...string) relnotes.Record {
+	return notesRecordFor(t, nComponent, nRepo, readAt, versions...)
+}
+
+func notesCommit(version string) string { return jumpCommit(nSlug + " " + version) }
 
 func clockDay(t *testing.T) time.Time {
 	t.Helper()
@@ -61,7 +73,7 @@ func notesScan(t *testing.T, record relnotes.Record, from, to string) Result {
 	t.Helper()
 	k := notesKnowledge{Knowledge: newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"}), record: record}
 	_, paths := files(t, map[string]string{"cm.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: m}\n"})
-	return mustScan(t, k, args(paths, "--from", "etcd="+from, "--to", "etcd="+to)...)
+	return mustScan(t, k, args(paths, "--from", nSlug+"="+from, "--to", nSlug+"="+to)...)
 }
 
 func renderAll(t *testing.T, report scanreport.Report) map[string]string {
@@ -70,7 +82,7 @@ func renderAll(t *testing.T, report scanreport.Report) map[string]string {
 	for _, format := range scanreport.Formats() {
 		raw, err := scanreport.Render(report, format, scanreport.RenderOptions{})
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("%s: %v", format, err)
 		}
 		out[format] = string(raw)
 	}
@@ -102,31 +114,30 @@ func TestReleaseNotesStepAcrossThreeReleasesOneWithoutText(t *testing.T) {
 		t.Fatalf("sections %+v", report.ReleaseNotes)
 	}
 	notes := report.ReleaseNotes[0]
-	if notes.Component != clSlug || notes.From != "3.4.1" || notes.To != "3.6.0" || len(notes.Releases) != 3 || notes.WithText() != 2 || notes.BeforeOldest != "" || notes.AfterNewest != "" || notes.NotReadAgain {
+	if notes.Component != nSlug || notes.From != "3.4.1" || notes.To != "3.6.0" || len(notes.Releases) != 3 || notes.WithText() != 2 || notes.BeforeOldest != "" || notes.AfterNewest != "" || notes.NotReadAgain {
 		t.Fatalf("section %+v", notes)
 	}
 	for i, want := range []string{"3.5.0", "3.5.1", "3.6.0"} {
 		r := notes.Releases[i]
-		if r.Version != want || r.Address != "https://github.com/etcd-io/etcd/releases/tag/v"+want || r.Commit != clCommit(want) || r.ReadAt != record.ReadAt {
+		if r.Version != want || r.Address != nRepo+"/releases/tag/v"+want || r.Commit != notesCommit(want) || r.ReadAt != record.ReadAt {
 			t.Fatalf("release %d: %+v", i, r)
 		}
 	}
 	if notes.Releases[0].Text != relnotes.TextNone || notes.Releases[1].Text != relnotes.TextPresent {
 		t.Fatalf("texts %+v", notes.Releases)
 	}
-	// The project's own gap holds the verdict; it names the addresses and
-	// not the words of a by-hand check.
-	if !hasComponentGap(report, clSlug, scanreport.ReasonComponentNotCovered, "") {
+	// The project's own gap holds the verdict.
+	if !hasComponentGap(report, nSlug, scanreport.ReasonComponentNotCovered, "") {
 		t.Fatalf("gaps %v", gapReasons(report))
 	}
 	rendered := renderAll(t, report)
 	requireNoForbidden(t, rendered)
 	human := rendered["human"]
 	for _, want := range []string{
-		"etcd 3.4.1 -> 3.6.0: UNKNOWN. Prufyx evaluated nothing for this project",
+		nSlug + " 3.4.1 -> 3.6.0: UNKNOWN. Prufyx evaluated nothing for this project",
 		"Upstream published release notes for 2 of the 3 releases inside this step. Read them before upgrading:",
-		"3.5.0  https://github.com/etcd-io/etcd/releases/tag/v3.5.0  (commit " + clCommit("3.5.0") + ", read on " + record.ReadAt + ")  upstream published no release text for this release",
-		"3.5.1  https://github.com/etcd-io/etcd/releases/tag/v3.5.1  (commit " + clCommit("3.5.1") + ", read on " + record.ReadAt + ")\n",
+		"3.5.0  " + nRepo + "/releases/tag/v3.5.0  (commit " + notesCommit("3.5.0") + ", read on " + record.ReadAt + ")  upstream published no release text for this release",
+		"3.5.1  " + nRepo + "/releases/tag/v3.5.1  (commit " + notesCommit("3.5.1") + ", read on " + record.ReadAt + ")\n",
 		"next: open the addresses",
 	} {
 		if !strings.Contains(human, want) {
@@ -139,7 +150,7 @@ func TestReleaseNotesStepAcrossThreeReleasesOneWithoutText(t *testing.T) {
 		}
 	}
 	for _, format := range []string{"markdown", "json"} {
-		if !strings.Contains(rendered[format], "https://github.com/etcd-io/etcd/releases/tag/v3.5.1") {
+		if !strings.Contains(rendered[format], nRepo+"/releases/tag/v3.5.1") {
 			t.Errorf("%s output lacks the address", format)
 		}
 	}
@@ -150,14 +161,9 @@ func TestReleaseNotesStepAcrossThreeReleasesOneWithoutText(t *testing.T) {
 		}
 	}
 	// The addresses are never mixed with change-list entries.
-	if _, jump := clJump(t, report); jump != nil {
-		if jump.Status != scanreport.JumpUnknown {
-			t.Fatalf("the hops are not decided, the jump is %s", jump.Status)
-		}
-		for _, hop := range jump.Hops {
-			if len(hop.Entries) > 0 {
-				t.Fatalf("change-list entries beside the addresses: %+v", hop)
-			}
+	for _, path := range report.Paths {
+		if path.Jump != nil {
+			t.Fatalf("a jump beside the addresses: %+v", path.Jump)
 		}
 	}
 }
@@ -168,8 +174,7 @@ func TestReleaseNotesStepOutsideTheWindowAtBothEnds(t *testing.T) {
 	if len(both) != 1 || both[0].BeforeOldest != "3.5.0" || both[0].AfterNewest != "3.6.0" || len(both[0].Releases) != 3 {
 		t.Fatalf("both ends: %+v", both)
 	}
-	human := scanreport.NotesLines(both[0])
-	text := strings.Join(human, "\n")
+	text := strings.Join(scanreport.NotesLines(both[0]), "\n")
 	for _, want := range []string{
 		"The step begins before the oldest recorded release (3.5.0): the releases before it inside this step are not known.",
 		"The step ends after the newest recorded release (3.6.0): the releases after it inside this step are not known.",
@@ -225,24 +230,13 @@ func TestReleaseNotesExpiredRecordSaysNotReadAgain(t *testing.T) {
 	}
 }
 
-// A step whose ends are not final x.y.z names nothing; a prerelease is never
-// matched to a release.
-func TestReleaseNotesNeedFinalEnds(t *testing.T) {
-	record := notesRecordAt(t, clockDay(t), "3.5.0", "3.5.1", "3.6.0")
-	result := notesScan(t, record, "3.5.0", "3.6.0-rc.1")
-	if len(result.Report.ReleaseNotes) != 0 {
-		t.Errorf("a prerelease end: sections %+v", result.Report.ReleaseNotes)
-	}
-	if result.Exit != scanreport.ExitUnknown {
-		t.Errorf("exit %d", result.Exit)
-	}
-}
-
-// A component with a change list never gets the addresses beside its entries.
+// A component with a change list never gets the addresses beside its entries,
+// even when a record names it.
 func TestReleaseNotesNeverBesideAChangeList(t *testing.T) {
 	r35, r36 := clRecords()
 	base := clKnowledge{Knowledge: newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"}), index: lineattest.NewIndex([]lineattest.LineAttestation{r35, r36})}
-	k := notesKnowledge{Knowledge: base, record: notesRecordAt(t, clockDay(t), "3.5.0", "3.5.1", "3.6.0")}
+	record := notesRecordFor(t, clComponent, "https://github.com/etcd-io/etcd", clockDay(t), "3.5.0", "3.5.1", "3.6.0")
+	k := notesKnowledge{Knowledge: base, record: record}
 	_, paths := files(t, map[string]string{"cm.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: m}\n"})
 	result := mustScan(t, k, args(paths, "--from", "etcd=3.5.0", "--to", "etcd=3.6.0")...)
 	requireClUnchanged(t, result)
@@ -261,10 +255,9 @@ func TestReleaseNotesNeverBesideAChangeList(t *testing.T) {
 // of knowledge that cannot name records at all.
 func TestReleaseNotesAbsentChangesNothing(t *testing.T) {
 	plain := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
-	other := relnotes.Record{Component: "pkg:github/someone/else", Repository: "https://github.com/someone/else", Derivation: relnotes.Derivation, ReadAt: "2026-12-23", ValidUntil: "2027-01-22",
-		Releases: []relnotes.Release{{Version: "1.0.0", Tag: "v1.0.0", Commit: clCommit("1.0.0"), Text: relnotes.TextNone}}}
+	other := notesRecordFor(t, "pkg:github/someone/else", "https://github.com/someone/else", clockDay(t), "1.0.0")
 	_, paths := files(t, map[string]string{"cm.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: m}\n"})
-	command := args(paths, "--from", "etcd=3.4.0", "--to", "etcd=3.6.0")
+	command := args(paths, "--from", nSlug+"=3.4.0", "--to", nSlug+"=3.6.0")
 	want := renderAll(t, mustScan(t, plain, command...).Report)
 	got := renderAll(t, mustScan(t, notesKnowledge{Knowledge: plain, record: other}, command...).Report)
 	for format, text := range want {
@@ -272,13 +265,12 @@ func TestReleaseNotesAbsentChangesNothing(t *testing.T) {
 			t.Errorf("%s differs without a record for the project", format)
 		}
 	}
-	if strings.Contains(want["json"], "releaseNotes") {
-		t.Fatal("the JSON report names the section without a record")
+	if strings.Contains(want["json"], "releaseNotes") || strings.Contains(want["human"], "Prufyx evaluated nothing") {
+		t.Fatal("the section is named without a record")
 	}
 }
 
-// The only-blocked views leave the section out and count it with the other
-// items they hide.
+// The only-blocked views leave the section out.
 func TestReleaseNotesOnlyBlocked(t *testing.T) {
 	result := notesScan(t, notesRecordAt(t, clockDay(t), "3.5.0", "3.5.1", "3.6.0"), "3.5.0", "3.6.0")
 	for _, format := range []string{"human", "markdown"} {

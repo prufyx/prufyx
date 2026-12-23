@@ -17,10 +17,10 @@ func TestCheckV10ReleaseNotesNeverChangeInARenewal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	section := func(readAt string) json.RawMessage {
+	section := func(readAt, validUntil string) json.RawMessage {
 		raw, err := relnotes.Marshal([]relnotes.Record{{
 			Component: "pkg:github/example/widget", Repository: "https://github.com/example/widget", Derivation: relnotes.Derivation,
-			ReadAt: readAt, ValidUntil: "2027-01-22",
+			ReadAt: readAt, ValidUntil: validUntil,
 			Releases: []relnotes.Release{{Version: "1.2.0", Tag: "v1.2.0", Commit: strings.Repeat("a", 40), Text: relnotes.TextNone}},
 		}})
 		if err != nil {
@@ -29,12 +29,12 @@ func TestCheckV10ReleaseNotesNeverChangeInARenewal(t *testing.T) {
 		return raw
 	}
 	with := priorDoc
-	with.ReleaseNotes = section("2026-12-23")
+	with.ReleaseNotes = section("2026-12-23", "2027-01-22")
 	if err := checkV10(with, with); err != nil {
 		t.Fatalf("an unchanged section: %v", err)
 	}
 	other := priorDoc
-	other.ReleaseNotes = section("2026-12-22")
+	other.ReleaseNotes = section("2026-12-22", "2027-01-21")
 	for name, pair := range map[string][2]packDocument{
 		"added":   {priorDoc, with},
 		"removed": {with, priorDoc},
