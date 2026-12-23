@@ -44,6 +44,7 @@ print('sha256:node' if A[0] == 'inspect' else 'kindest/node@""" + DIGEST + """')
     "kubectl": PY + "print(Path(flag('--kubeconfig')).read_text())\n",
     "helm": PY,
     "kindval": PY,
+    "curl": PY,
     "slot-tool": PY + "print((D / 'slot').read_text())\n",
 }
 # what a step does is in behave/<id>: agree, disagree, garbage, hang, stubborn, hold
@@ -64,7 +65,7 @@ rm -f "$FAKE_DIR/running/$step"
 kind delete cluster --name "$name" --kubeconfig "$out/kc"
 case "$behave" in
   disagree) echo "verdict: disagree (served version removed: w v1)"; exit 1 ;;
-  definitions) echo "verdict: agree-definitions-only"; exit 0 ;;
+  definitions) echo "verdict: agree-definitions-only (no object tested)"; exit 4 ;;
   garbage) echo "something else"; exit 7 ;;
   *) echo "verdict: agree"; exit 0 ;;
 esac
@@ -518,7 +519,7 @@ class Rows(Base):
         rows = json.loads(public.read_text())["rows"]
         self.assertEqual({k for r in rows for k in r},
                          {"project", "repository", "from", "to", "kubernetesLine", "install"})
-        self.assertEqual(rows[1]["install"]["from"], {"manifest": "https://example.org/1.1.0/all.yaml"})
+        self.assertEqual(rows[1]["install"]["from"], {"manifestUrl": "https://example.org/1.1.0/all.yaml"})
         self.assertEqual(rows[2]["install"], {})
         code, out = self.run_queue("--rows", str(public))
         self.assertEqual(code, 0, out)
@@ -563,15 +564,32 @@ class Retry(Base):
 class RealStepScript(Base):
     def test_an_incomplete_input_is_refused_by_kind_step_without_a_cluster(self):
         self.queue([entry("demo.0")])
-        one = inputs("demo.0")
-        one["from"]["chartSha256"] = ""
-        self.give([one])
+        self.give([inputs("demo.0", namespace="Not_A_Namespace")])
         code, out = self.run_queue("--kind-step", str(HERE / "kind_step.sh"))
         self.assertEqual(code, 0, out)
         got = self.records()["demo.0"]
         self.assertEqual(got["result"], "could-not-run")
-        self.assertIn("from.chartSha256", got["reason"])
+        self.assertIn("namespace", got["reason"])
         self.assertNotIn("kind create", self.calls())
+
+    def test_the_committed_rows_are_in_the_form_kind_step_reads(self):
+        sys.path.insert(0, str(HERE))
+        import kind_queue
+        rows = kind_queue.read_rows(HERE / "kind_queue_rows.json")
+        _, entries = kind_queue.apply_rows(kind_queue.read_queue(COMMITTED), rows, "none")
+        steps = self.dir / "entries.json"
+        steps.write_text(json.dumps({"schema": "prufyx.io/kind-step-steps/v1", "steps": list(entries.values())}))
+        complete = 0
+        for step_id, one in entries.items():
+            r = subprocess.run([str(self.bin / "bash"), str(HERE / "kind_step.sh"), "--step", step_id, "--dry-run",
+                                "--steps", str(steps)], env=self.environment(), capture_output=True, text=True,
+                               timeout=60)
+            last = r.stdout.strip().splitlines()[-1]
+            if last.endswith("has every value it needs"):
+                complete += 1
+            else:  # no pinned node for that line, or a chart archive the script cannot install
+                self.assertTrue("no node digest" in last or "chartArchive" in last or one["answer"] != "ready", last)
+        self.assertGreaterEqual(complete, 30)
 
 
 class Committed(Base):
