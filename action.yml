@@ -156,12 +156,12 @@ inputs:
     default: text
   check-change-fail-on:
     description: >-
-      With check-change, when the step fails: unknown (on UNKNOWN and BLOCKED),
-      blocked or none. It does not fail when nothing was compared, and it
+      With check-change, when the step fails: blocked (on BLOCKED), unknown (on
+      UNKNOWN too) or none. It does not fail when nothing was compared, and it
       always fails on an API version the target does not serve. A green step is
       not a pass.
     required: false
-    default: unknown
+    default: blocked
 
 outputs:
   exit-code:
