@@ -20,6 +20,7 @@ import tempfile
 import yaml
 
 import chartread
+import lookuptrace
 
 Refused = chartread.Refused
 CHECKS = {1: "values key gone and unread", 2: "new schema refuses old keys", 3: "immutable field changed",
@@ -246,9 +247,10 @@ class Package:
                 if dep.get("condition") or dep.get("tags"):
                     optional.add(chart.prefix + (str(dep.get("alias") or dep["name"]),))
         self.optional = {c.prefix for c in self.charts if any(c.prefix[:len(o)] == o for o in optional)}
-        self.templates, self.unread = [], []
+        self.templates, self.unread, self.traced = [], [], []
         for chart in self.charts:
             library = chartread.load_yaml_file(os.path.join(chart.root, "Chart.yaml")).get("type") == "library"
+            self.traced.append((chart.root, "".join("charts/%s/" % p for p in chart.prefix), library, chart.values))
             base = os.path.join(chart.root, "templates")
             for folder, dirs, files in os.walk(base):
                 dirs.sort()
@@ -834,7 +836,6 @@ def stack_of_raw(text, position):
 # the new one once, for one Kubernetes minor. A difference between the two old
 # renders marks what differs as unstable: never a finding, never "done".
 
-LOOKUP = re.compile(r"\blookup\s")
 MAX_RENDER = 8 << 20
 
 
@@ -922,18 +923,6 @@ def render_removed_check(renders, texts, found, why):
                 "removed in %s; render for %s" % (release, renders["minor"])))
 
 
-def reads_cluster(package):
-    """Does a workload, or a document of unknown kind, ask the live cluster?"""
-    for doc in package.documents:
-        if doc.kinds and not doc.kinds & (set(WORKLOADS) | {"CustomResourceDefinition"}):
-            continue
-        text = "\n".join(doc.raw)
-        text += "".join(b for bodies in includes(text, package, {}).values() for b in bodies)
-        if LOOKUP.search(text):
-            return True
-    return False
-
-
 def written(documents, target):
     """The documents of one render that write this object."""
     out = []
@@ -951,7 +940,18 @@ def unchanged(texts, gap):
             "KIND_NOT_IN_TABLES", "API_VERSION_NOT_IN_TABLES"):
         return False
     was, again, now = (written(documents, gap["Object"]) for documents in texts[:3])
-    return len(was) == 1 and was == again == now
+    return len(was) == len(again) == len(now) == 1 and same(was[0], again[0]) and same(was[0], now[0])
+
+
+def same(a, b):
+    """Equal as the server reads them: 1, 1.0 and true are three different values."""
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(same(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        return len(a) == len(b) and all(map(same, a, b))
+    return a == b
 
 
 # The API groups Kubernetes itself serves. Check 3 is about these kinds; an
@@ -961,16 +961,122 @@ BUILTIN_GROUPS = frozenset(
         "admissionregistration", "apiextensions", "apiregistration", "authentication", "authorization",
         "certificates", "coordination", "discovery", "events", "flowcontrol.apiserver", "internal.apiserver",
         "networking", "node", "rbac.authorization", "resource", "scheduling", "storage", "storagemigration")])
-NOT_COVERED = "not covered: custom resource "
+NOT_COVERED = "not covered: "
+# Why an object is not covered, in the order they are listed.
+CLASSES = ("custom resource", "lookup template", "unread document")
 # The parts of a comparison this program knows what to do with.
 RESULT_PARTS = {"Checked", "Findings", "NotCovered", "NotChecked", "LeftOut", "Added", "Removed"}
 
 
+def listed(text):
+    return re.sub("[;,]", "?", clean(text))
+
+
 def resource_name(target):
-    """One line naming an object, safe to put in a list; no name, no claim."""
+    """One line naming an object, safe to put in a list."""
     kind, name, space = (str(target.get(k) or "") for k in ("Kind", "Name", "Namespace"))
-    group = str(target.get("APIVersion") or "").partition("/")[0]
-    return re.sub("[;,]", "?", clean("%s.%s %s%s" % (kind, group, "%s/" % space if space else "", name)))
+    group, slash, _ = str(target.get("APIVersion") or "").partition("/")
+    return listed("%s%s %s%s" % (kind, "." + group if slash else "", "%s/" % space if space else "", name))
+
+
+def identity(target):
+    return tuple(str(target.get(k) or "") for k in ("APIVersion", "Kind", "Name", "Namespace"))
+
+
+def target_of(doc):
+    meta = doc.get("metadata") if isinstance(doc.get("metadata"), dict) else {}
+    return {"APIVersion": doc.get("apiVersion"), "Kind": doc.get("kind"), "Name": meta.get("name"),
+            "Namespace": meta.get("namespace")}
+
+
+def is_custom(version):
+    group, slash, release = str(version).partition("/")
+    return bool(slash and release and "/" not in release and "." in group and group not in BUILTIN_GROUPS)
+
+
+def source_of(rows):
+    """The template the renderer says a document comes from, without the chart name."""
+    for row in rows:
+        if row.startswith("# Source: "):
+            return row[len("# Source: "):].strip().partition("/")[2]
+        if row.strip() and not row.startswith("#"):
+            break
+    return ""
+
+
+def lookup_scope(old, new, renders, texts):
+    """({identity}, {template: {names}}, {why not}) of what a lookup can affect."""
+    reached, entries, problems = set(), {}, set()
+    traces = {id(p): lookuptrace.affected(p.traced, renders.get("values")) for p in (old, new)}
+    for package, documents in ((old, texts[0]), (old, texts[1]), (new, texts[2])):
+        labels, known, why_not = traces[id(package)]
+        if why_not:
+            problems.add(why_not)
+            continue
+        if not labels:
+            continue
+        if texts[3]:
+            problems.add("a render does not parse")
+        for label_ in labels:
+            entries.setdefault(label_, set())
+        for _, rows, doc in documents:
+            source = source_of(rows)
+            if source not in known:
+                problems.add("a rendered object has no known template")
+            elif source in labels:
+                items = doc.get("items") if isinstance(doc.get("items"), list) else []
+                for one in [doc] + [i for i in items if isinstance(i, dict)]:
+                    reached.add(identity(target_of(one)))
+                entries[source].add(resource_name(target_of(doc)))
+    return reached, entries, problems
+
+
+def read_stream(path):
+    """Every document of a render, counted as the reader of the comparer counts them; None if unreadable."""
+    try:
+        if os.path.getsize(path) > MAX_RENDER:
+            return None
+        with open(path, "rb") as handle:
+            return [d for d in yaml.load_all(handle.read(), Loader=chartread.LOADER) if d is not None]
+    except (OSError, yaml.YAMLError, ValueError, RecursionError, UnicodeError):
+        return None
+
+
+def template_syntax(value):
+    """The mark that makes the reader leave a document out, or ""."""
+    if isinstance(value, str):
+        return next((mark for mark in ("{{", "${") if mark in value), "")
+    if isinstance(value, dict):
+        value = list(value.keys()) + list(value.values())
+    if isinstance(value, list):
+        return next(filter(None, map(template_syntax, value)), "")
+    return ""
+
+
+def unread_object(gap, renders, texts, streams):
+    """(object, its apiVersion, mark, why it cannot be named) of one unread document."""
+    side, index = gap.get("Side"), gap.get("Document")
+    key = {"old": "old", "old-again": "again", "new": "new"}.get(side)
+    if key and key not in streams:
+        streams[key] = read_stream(renders[key])
+    stream = streams.get(key)
+    if stream is None or type(index) is not int or not 0 <= index < len(stream):
+        return None, "", "", "not located"
+    doc = stream[index]
+    if not isinstance(doc, dict):
+        return None, "", "", "no kind and name"
+    meta = doc.get("metadata")
+    version, kind = doc.get("apiVersion"), doc.get("kind")
+    name = meta.get("name") if isinstance(meta, dict) else None
+    if not all(isinstance(v, str) and v for v in (version, kind, name)) or kind.endswith("List") \
+            or not isinstance(meta.get("namespace") or "", str):
+        return None, "", "", "no kind and name"
+    mark = template_syntax(doc)
+    target = target_of(doc)
+    if not mark or not written(texts[{"old": 0, "again": 1, "new": 2}[key]], target):
+        # The reader would not have left this document out: the place is wrong.
+        return None, "", "", "not located"
+    return target, version, mark, ""
 
 
 def custom_resource(gap):
@@ -985,7 +1091,7 @@ def custom_resource(gap):
     return resource_name(target)
 
 
-def render_fixed_check(old, new, renders, texts, fixed, found, why, uncovered):
+def render_fixed_check(old, new, renders, texts, fixed, found, why, uncovered, detail):
     found[:] = [f for f in found if f["kind"] != 3]
     why[3] = set()
     if fixed is None:
@@ -998,23 +1104,56 @@ def render_fixed_check(old, new, renders, texts, fixed, found, why, uncovered):
         return
     for part in sorted(set(result) - RESULT_PARTS):
         why[3].add("field comparison has an unknown part: %s" % re.sub("[;,]", "?", clean(part))[:60])
-    uncovered.update(resource_name(target) for target in result.get("NotCovered") or [])
+    uncovered["custom resource"].update(resource_name(t) for t in result.get("NotCovered") or [])
+    looked, templates, untraced = lookup_scope(old, new, renders, texts)
+    if untraced:
+        why[3].add("a template reads the live cluster (lookup), not traced: %s" % listed(" and ".join(untraced)))
+    else:
+        uncovered["lookup template"].update(
+            listed(name) + " (%s)" % (" + ".join(sorted(objects)) or "no object rendered")
+            for name, objects in templates.items())
     for hit in result.get("Findings") or []:
         target = hit["Object"]
+        unsure = bool(untraced) or identity(target) in looked
         found.append(finding(
-            3, "%s %s" % (target["Kind"], hit["Path"]), "BLOCKED", "%s %s" % (target["Kind"], target["Name"]),
+            3, "%s %s" % (target["Kind"], hit["Path"]), "finding" if unsure else "BLOCKED",
+            "%s %s" % (target["Kind"], target["Name"]),
             "render:%s" % os.path.basename(renders["new"]), hit["New"]["Line"],
-            "old render line %s; refused by %s:%s" % (
-                hit["Old"]["Line"], hit["Evidence"]["File"], hit["Evidence"]["Line"])))
+            "old render line %s; refused by %s:%s%s" % (
+                hit["Old"]["Line"], hit["Evidence"]["File"], hit["Evidence"]["Line"],
+                "; a lookup can affect this object" if unsure else "")))
+    gaps, streams, named = [], {}, set(looked)
     for gap in result.get("NotChecked") or []:
-        if unchanged(texts, gap):
+        if gap["Reason"] != "DOCUMENT_NOT_READ":
+            gaps.append(gap)
+            continue
+        target, version, mark, bad = unread_object(gap, renders, texts, streams)
+        row = {"side": gap.get("Side"), "document": gap.get("Document"), "mark": mark, "outcome": bad}
+        detail["unread"].append(row)
+        if not bad:
+            row["object"] = resource_name(target)
+            was, again, now = (written(documents, target) for documents in texts[:3])
+            if max(len(was), len(again), len(now)) > 1:
+                bad = row["outcome"] = "written twice"
+        if bad:
+            why[3].add("not compared: DOCUMENT_NOT_READ, %s" % bad)
+            continue
+        named.add(identity(target))
+        if len(was) == len(again) == len(now) == 1 and same(was[0], again[0]) and same(was[0], now[0]):
+            row["outcome"] = "unchanged"
+        elif identity(target) in looked:
+            row["outcome"] = "lookup"
+        else:
+            row["outcome"] = "not covered"
+            uncovered["custom resource" if is_custom(version) else "unread document"].add(row["object"])
+    for gap in gaps:
+        if identity(gap.get("Object") or {}) in named or unchanged(texts, gap):
             continue
         if custom_resource(gap):
-            uncovered.add(custom_resource(gap))
+            uncovered["custom resource"].add(custom_resource(gap))
         else:
             why[3].add("not compared: %s" % gap["Reason"])
-    if reads_cluster(old) or reads_cluster(new):
-        why[3].add("a template reads the live cluster (lookup)")
+    detail["checked"] = sum(identity(t) not in looked for t in result.get("Checked") or [])
 
 
 def user_values_check(old, new, renders, old_refs, found, why):
@@ -1040,7 +1179,7 @@ def user_values_check(old, new, renders, old_refs, found, why):
                              "old chart read: yes; new: no"))
 
 
-def apply_renders(old, new, renders, fixed, old_refs, found, why, uncovered):
+def apply_renders(old, new, renders, fixed, old_refs, found, why, uncovered, detail):
     errors = renders.get("error")
     if renders.get("user_values"):
         if renders.get("values"):
@@ -1067,7 +1206,7 @@ def apply_renders(old, new, renders, fixed, old_refs, found, why, uncovered):
     again_docs, bad_again = read_render(renders["again"])
     new_docs, bad_new = read_render(renders["new"])
     texts = (old_docs, again_docs, new_docs, bad_old + bad_again + bad_new)
-    render_fixed_check(old, new, renders, texts, fixed, found, why, uncovered)
+    render_fixed_check(old, new, renders, texts, fixed, found, why, uncovered, detail)
     render_definitions_check(old, new, renders, texts, found, why)
     render_removed_check(renders, texts, found, why)
 
@@ -1075,9 +1214,11 @@ def apply_renders(old, new, renders, fixed, old_refs, found, why, uncovered):
 # ---- one step (files) --------------------------------------------------------
 
 
-def assess(old_dir, new_dir, renders=None, fixed=None):
-    """(findings, {check: (state, reason)})."""
-    found, why, uncovered = [], {k: set() for k in CHECKS}, set()
+def assess(old_dir, new_dir, renders=None, fixed=None, detail=None):
+    """(findings, {check: (state, reason)}); detail, when given, is filled with what check 3 set aside."""
+    found, why, uncovered = [], {k: set() for k in CHECKS}, {k: set() for k in CLASSES}
+    detail = {} if detail is None else detail
+    detail.update(unread=[], checked=0, uncovered=uncovered)
     with tempfile.TemporaryDirectory() as scratch:
         old, new = Package(old_dir, scratch), Package(new_dir, scratch)
         if old.missing or new.missing:
@@ -1095,7 +1236,7 @@ def assess(old_dir, new_dir, renders=None, fixed=None):
                 line = line_of(handle.read().split("\n"), r"^appVersion:")
             found.append(finding(7, "appVersion", "info", "%s -> %s" % (was, now), "new:Chart.yaml", line))
         if renders is not None:
-            apply_renders(old, new, renders, fixed, old_refs, found, why, uncovered)
+            apply_renders(old, new, renders, fixed, old_refs, found, why, uncovered, detail)
     states = {}
     for number in CHECKS:
         if why[number]:
@@ -1104,10 +1245,12 @@ def assess(old_dir, new_dir, renders=None, fixed=None):
             states[number] = ("done-found", "")
         else:
             states[number] = ("done-nothing", "")
-    if uncovered:
-        # Named in the line of check 3; they do not change its state.
-        state, reason = states[3]
-        states[3] = (state, "; ".join(filter(None, [reason, NOT_COVERED + ", ".join(sorted(uncovered))])))
+    # Named in the line of check 3; they do not change its state.
+    for title in CLASSES:
+        if uncovered[title]:
+            state, reason = states[3]
+            line = "%s%s %s" % (NOT_COVERED, title, ", ".join(sorted(uncovered[title])))
+            states[3] = (state, "; ".join(filter(None, [reason, line])))
     return found, states
 
 
@@ -1188,7 +1331,7 @@ def group_column(path):
 
 
 def run(steps, out, renders=None, minor="1.34", fixed=None, groups=None, refused=None, apart=()):
-    findings, statuses = [], []
+    findings, statuses, apart_objects, unread = [], [], [], []
     for name in sorted(os.listdir(steps)):
         if not NAME.fullmatch(name) or not os.path.isdir(os.path.join(steps, name)):
             continue
@@ -1197,25 +1340,33 @@ def run(steps, out, renders=None, minor="1.34", fixed=None, groups=None, refused
                   "render": "%s values, %s" % ("given" if given["user_values"] else "default", minor)
                   if given else "not rendered"}
         statuses.append(status)
+        detail = {}
         try:
             if name in (refused or {}):
                 raise Refused(refused[name])
             with tempfile.TemporaryDirectory() as scratch:
                 found, states = assess(package_dir(os.path.join(steps, name, "old"), scratch),
-                                       package_dir(os.path.join(steps, name, "new"), scratch), given, fixed)
+                                       package_dir(os.path.join(steps, name, "new"), scratch), given, fixed, detail)
         except Exception as err:  # one bad input must not stop the run
             reason = "chart refused: %s: %s" % (type(err).__name__, clean(err)[:160])
             found, states = [], {k: ("not-done", reason) for k in CHECKS}
             status["refused"] = reason
         for check, (state, why) in states.items():
             status["c%d" % check], status["why%d" % check] = state, why
+        status["c3checked"] = detail.get("checked", 0)
+        apart_objects += [{"step": name, "class": title, "name": entry}
+                          for title, entries in detail.get("uncovered", {}).items() for entry in sorted(entries)]
+        unread += [dict(row, step=name) for row in detail.get("unread", [])]
         findings += [dict(f, step=name, group=status["group"]) for f in found]
         print(name, " ".join("%d=%s" % (k, v[0]) for k, v in states.items()), status.get("refused", ""),
               flush=True)
     table(os.path.join(out, "FINDINGS.tsv"),
           ["step", "group", "kind", "sub", "answer", "subject", "file", "line", "note"], findings)
     table(os.path.join(out, "STATUS.tsv"),
-          ["step", "group", "render", "refused"] + [x for k in CHECKS for x in ("c%d" % k, "why%d" % k)], statuses)
+          ["step", "group", "render", "refused"] + [x for k in CHECKS for x in ("c%d" % k, "why%d" % k)]
+          + ["c3checked"], statuses)
+    table(os.path.join(out, "NOTCOVERED.tsv"), ["step", "class", "name"], apart_objects)
+    table(os.path.join(out, "UNREAD.tsv"), ["step", "side", "document", "mark", "outcome", "object"], unread)
     text = summarize(statuses, findings, apart)
     with open(os.path.join(out, "summary.txt"), "w", encoding="utf-8") as handle:
         handle.write(text)
@@ -1269,11 +1420,13 @@ def summarize(statuses, findings, apart=()):
                 sum(s["c%d" % check] == "not-done" for s in group),
                 " ".join("%s=%d" % x for x in sorted(answers.items())) or "0", len({f["step"] for f in rows}),
                 ", ".join("%s=%d" % x for x in sorted(reasons.items(), key=lambda x: -x[1]))))
-            listed = [s["why%d" % check].split(NOT_COVERED)[1].split(", ") for s in group
-                      if NOT_COVERED in s["why%d" % check]]
-            if listed:
-                lines[-1] += "; custom resources not covered: %d in %d steps" % (
-                    sum(map(len, listed)), len(listed))
+            for title in CLASSES:
+                start = NOT_COVERED + title + " "
+                named_ = [part[len(start):].split(", ") for s in group
+                          for part in s["why%d" % check].split("; ") if part.startswith(start)]
+                if named_:
+                    lines[-1] += "; not covered, %s: %d in %d steps" % (
+                        title, sum(map(len, named_)), len(named_))
     return "\n".join(lines) + "\n"
 
 

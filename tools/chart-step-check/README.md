@@ -16,6 +16,16 @@ Each check ends as `done-found`, `done-nothing` or `not-done` with a reason. Any
 Check 3 is about the built-in kinds. A changed custom resource is named in the same line as `not covered` and does
 not by itself make the check `not-done`; validation rules in its definition are not read.
 
+The same holds for two more kinds of object, each named as `not covered`:
+
+- everything rendered by a template file from which a `lookup` can be reached (in the file, in a helper at any depth,
+  in an included file, through a name built at run time or an evaluated string). The check stays `not-done` when the
+  text cannot be followed, when shared values are changed near the looked up value, or when a render does not say
+  which template wrote an object. A template that builds the words `lookup` or `include` from pieces is not traced.
+- a rendered document that the manifest reader left out for template syntax in a string, when it names its kind and
+  name and differs between the renders. Written the same three times, it is not mentioned: nothing is updated.
+  Any other unread document keeps the check `not-done`.
+
 Needs Python 3 and PyYAML.
 
     python3 test_chart_step.py
