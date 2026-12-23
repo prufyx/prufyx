@@ -709,10 +709,20 @@ def verdict(old, new, gone):
 def cmd_names(args):
     """A list of (image, two digests, flag name) -> what is found for each name."""
     cache, rows, pulled = {}, [], []
+    settled = {}
+    if args.previous:
+        # Keep what an earlier run of the same list already blocked.
+        for row in read_tsv(args.previous):
+            key = (row["project"], row["name"], row["from"], row["to"])
+            settled.setdefault(key, []).append(row)
+        settled = {k: v for k, v in settled.items() if any(r["verdict"] == "BLOCKED" for r in v)}
     try:
         for item in read_tsv(args.list):
             base = {"project": item["project"], "name": item["name"], "kind": item["kind"], "from": item["from"],
                     "to": item["to"]}
+            if (base["project"], base["name"], base["from"], base["to"]) in settled:
+                rows.extend(settled[(base["project"], base["name"], base["from"], base["to"])])
+                continue
             if item["kind"] != "flag":
                 rows.append(dict(base, verdict="NOT-A-FLAG"))
                 continue
@@ -846,6 +856,7 @@ def main(argv=None):
     names = commands.add_parser("names")
     names.add_argument("list")
     names.add_argument("out")
+    names.add_argument("--previous", help="earlier result of the same list; its blocked names are kept")
     names.set_defaults(func=cmd_names)
     start = commands.add_parser("start")
     start.add_argument("list")
