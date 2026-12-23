@@ -181,7 +181,7 @@ func TestPromConfigUnknownCases(t *testing.T) {
 			m.image += "@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 		}, "does not agree"},
 		"mirror":          {func(m *promManifest) { m.image = "reg.corp/prometheus/prometheus:v2.55.1" }, "upstream"},
-		"no container":    {func(m *promManifest) { m.image = "nginx:1.27.0" }, "no Prometheus container"},
+		"other image":     {func(m *promManifest) { m.image = "nginx:1.27.0" }, "upstream"},
 		"other namespace": {func(m *promManifest) { m.configName = "elsewhere" }, "ConfigMap"},
 		"missing key":     {func(m *promManifest) { m.args = "[\"--config.file=/etc/prometheus/other.yml\"]" }, "key"},
 		"duplicate configmap": {func(m *promManifest) {
