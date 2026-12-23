@@ -534,7 +534,10 @@ func Run(request Request, options Options) (Result, error) {
 			continue
 		}
 		if slug != kubernetesSlug {
-			changeListPath, changeListed := changeListJump(knowledge, now, &report, slug, component.Component, component.Current, component.Target, request.TrustPolicy)
+			if err := promConfigScan(knowledge, now, &report, manifests, slug, component.Component, component.Current, component.Target, request.TrustPolicy); err != nil {
+				return Result{}, err
+			}
+			changeListPath,changeListed := changeListJump(knowledge, now, &report, slug, component.Component, component.Current, component.Target, request.TrustPolicy)
 			if changeListed {
 				report.Paths = append(report.Paths, changeListPath)
 			}
