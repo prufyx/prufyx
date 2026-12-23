@@ -11,15 +11,15 @@ import (
 
 // Formats of a report.
 const (
-	FormatText     = "text"
+	FormatHuman    = "human"
 	FormatMarkdown = "markdown"
 	FormatJSON     = "json"
 )
 
-// notCoveredLine counts the custom resources by kind, or is "".
+// notCoveredLine counts the custom resources by kind.
 func (r Report) notCoveredLine() string {
 	if len(r.NotCovered) == 0 {
-		return ""
+		return "Not covered: nothing."
 	}
 	counts := make([]string, 0, len(r.NotCovered))
 	for _, kind := range r.NotCovered {
@@ -31,6 +31,9 @@ func (r Report) notCoveredLine() string {
 func place(p *Place) string {
 	if p == nil {
 		return "not written"
+	}
+	if p.File != "" {
+		return fmt.Sprintf("%s document %d line %d", p.File, p.Document, p.Line)
 	}
 	return fmt.Sprintf("document %d line %d", p.Document, p.Line)
 }
@@ -51,7 +54,7 @@ func Render(r Report, format string) ([]byte, error) {
 		}
 		return append(out, '\n'), nil
 	}
-	if format != FormatText && format != FormatMarkdown {
+	if format != FormatHuman && format != FormatMarkdown {
 		return nil, fmt.Errorf("unknown format")
 	}
 	markdown := format == FormatMarkdown
@@ -69,9 +72,14 @@ func Render(r Report, format string) ([]byte, error) {
 	} else {
 		line("%s", r.Headline)
 	}
-	if covered := r.notCoveredLine(); covered != "" {
-		line("\n%s", covered)
+	if markdown {
+		line("")
 	}
+	line("%s", r.ChecksDone)
+	for _, note := range r.Notes {
+		line("\nNote: %s.", note)
+	}
+	line("\n%s", r.notCoveredLine())
 	findings := false
 	for _, check := range r.Checks {
 		for _, f := range check.Findings {
@@ -95,13 +103,11 @@ func Render(r Report, format string) ([]byte, error) {
 		}
 	}
 	heading("Checks")
-	var done, open []string
+	var open []string
 	for _, check := range r.Checks {
 		state := "done"
-		if check.Done {
-			done = append(done, check.Name)
-		} else {
-			state = "could not be done"
+		if !check.Done {
+			state = "not done"
 			open = append(open, check.Name)
 		}
 		line("- %s: %s", check.Name, state)
@@ -121,11 +127,11 @@ func Render(r Report, format string) ([]byte, error) {
 			line("- %s (%s), %d: %s", kind.Kind, kind.Group, kind.Count, strings.Join(kind.Names, "; "))
 		}
 	}
-	checked := strings.Join(done, ", ")
-	if checked == "" {
-		checked = "nothing in full"
+	notDone := strings.Join(open, "; ")
+	if notDone == "" {
+		notDone = "nothing"
 	}
-	line("\nchecked: %s.", checked)
-	line("not checked: %s.", strings.Join(append(open, r.NotChecked...), "; "))
+	line("\nNot done: %s.", notDone)
+	line("\nNot checked: %s.", strings.Join(r.NotChecked, "; "))
 	return out.Bytes(), nil
 }
