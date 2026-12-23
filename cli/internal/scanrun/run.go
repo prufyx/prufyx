@@ -562,6 +562,9 @@ func Run(request Request, options Options) (Result, error) {
 			if path, ok := notCoveredPath(slug, component.Component, component.Current, component.Target); ok && !changeListed {
 				report.Paths = append(report.Paths, path)
 			}
+			if err := containerArgs(knowledge, now, &report, manifests, *component, changeListed, request.TrustPolicy); err != nil {
+				return Result{}, err
+			}
 			continue
 		}
 		if gap, unavailable := storeGap(store, slug); unavailable {
