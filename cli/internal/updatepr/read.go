@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/prufyx/prufyx/cli/internal/chartidentity"
+	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 )
 
 // Bounds on the diff.
@@ -398,7 +399,7 @@ func Read(diff []byte) (Reading, error) {
 	}
 	for i, a := range reading.Steps {
 		for _, b := range reading.Steps[:i] {
-			if a.Name == b.Name && a.Repo == b.Repo && (a.From != b.From || a.To != b.To) {
+			if a.Name == b.Name && a.Repo == b.Repo && (!constraintengine.SameVersion(a.From, b.From) || !constraintengine.SameVersion(a.To, b.To)) {
 				return Reading{}, refuse(reasonSteps)
 			}
 		}
