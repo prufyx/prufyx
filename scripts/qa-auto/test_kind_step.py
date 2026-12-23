@@ -311,6 +311,15 @@ with open(os.environ["FAKE_LOG"], "a") as f:
     f.write("kubectl KUBECONFIG=%s %s\\n" % (kc, " ".join(a)))
 marker = os.environ["FAKE_DIR"] + "/upgraded"
 crd = {"kind": "CustomResourceDefinition", "metadata": {"name": "widgets.demo.io"}}
+upgraded = os.path.exists(marker)
+if "apply" in a and a[-1].endswith("to.yaml") and os.environ.get("FAKE_UPGRADE_ERR"):
+    sys.exit(os.environ["FAKE_UPGRADE_ERR"])
+if upgraded and os.environ.get("FAKE_LOSE") and any(w.startswith("Widget.") for w in a):
+    sys.exit("Error from server (NotFound): widgets.demo.io \\"w\\" not found")
+if upgraded and os.environ.get("FAKE_NOT_READY") and any(w.startswith("deployments,") for w in a):
+    print(json.dumps({"items": [{"kind": "Deployment", "metadata": {"namespace": "demo"}, "spec": {"replicas": 1},
+                                 "status": {}}]}))
+    sys.exit(0)
 if "label" in a:
     print(open(os.environ["FAKE_DIR"] + "/rendered.json").read())
 elif "current-context" in a:
@@ -353,6 +362,72 @@ class Manifest(Base):
         self.check(4, "agree-definitions-only", seed=False)
         self.check(0, "agree", seed=True)
         self.check(1, "disagree (served version removed: widgets.demo.io v1beta1)", seed=True, FAKE_REMOVE="1")
+
+
+class Observe(Base):
+    """No answer of ours: the step is run like any other and only says what happened."""
+
+    def observe(self, code, want, manifest=True, seed=True, change=None, **env):
+        run = self.new_run()
+        one = step()
+        one["answer"], one["answerSource"] = "observe", ""
+        if manifest:
+            one["from"] = {"manifestUrl": "https://example.org/1.yaml", "appVersion": "1.0.0"}
+            one["to"] = {"manifestUrl": "https://example.org/2.yaml", "appVersion": "1.1.0"}
+        if not seed:
+            one.pop("seed")
+        if change:
+            change(one)
+        run.steps_file(one)
+        run.executable("kubectl", KUBECTL_MANIFEST)
+        run.env = env
+        got, out = run.run()
+        self.assert_verdict((got, out), code, want)
+        for word in ("verdict: agree", "verdict: disagree", "our answer"):
+            self.assertNotIn(word, out)
+        return run, out
+
+    def test_a_chart_step_is_run_and_judged_here(self):
+        run, out = self.observe(5, "observed-ok (objects kept 1 of 1; no controller in the release; no served version "
+                                   "removed)", manifest=False)
+        self.assertIn("no published answer; this run: observed-ok", out)
+        self.assertTrue(run.find("helm", "upgrade"))
+        self.assertEqual(run.find("kindval", "hop"), "")
+
+    def test_what_happened_is_named(self):
+        self.observe(5, "observed-ok (no object tested; ", seed=False)
+        self.observe(6, "observed-failed (objects kept 1 of 1; no controller in the release; served versions removed: "
+                        "widgets.demo.io v1beta1)", FAKE_REMOVE="1")
+        self.observe(6, "observed-failed (objects kept 0 of 1, lost Widget.v1.demo.io/w; ", FAKE_LOSE="1")
+        _, out = self.observe(6, "observed-failed (objects kept 1 of 1; ", FAKE_UPGRADE_ERR="boom")
+        self.assertIn("upgrade refused: boom", out.strip().splitlines()[-1])
+
+    def test_a_controller_that_does_not_come_ready(self):
+        self.observe(6, "observed-failed (objects kept 1 of 1; controller not ready; ",
+                     change=lambda s: s.update(timeoutSeconds=60), FAKE_NOT_READY="1")
+
+    def test_a_refused_helm_upgrade(self):
+        run = self.new_run()
+        one = step()
+        one["answer"], one["answerSource"] = "observe", ""
+        run.steps_file(one)
+        run.executable("kubectl", KUBECTL_MANIFEST)
+        run.executable("helm", FAKES["helm"].replace(HEAD, HEAD + '[ "$1" != upgrade ] || { echo boom >&2; exit 1; }\n'))
+        code, out = run.run()
+        self.assert_verdict((code, out), 6, "observed-failed")
+        self.assertIn("upgrade refused: boom", out)
+
+    def test_an_upgrade_that_never_happened_is_not_observed(self):
+        self.observe(3, "could not run (hash mismatch", change=lambda s: s["to"].update(manifestSha256=DIGEST))
+
+    def test_only_the_word_observe_is_taken(self):
+        for answer in ("", "unknown", "blocked"):
+            run = self.new_run()
+            one = step()
+            one["answer"], one["answerSource"] = answer, ""
+            run.steps_file(one)
+            self.assert_verdict(run.run(), 3, "could not run")
+            self.assertEqual(run.calls(), [])
 
 
 class LeftOver(Base):

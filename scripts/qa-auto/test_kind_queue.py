@@ -68,6 +68,8 @@ case "$behave" in
   disagree) echo "verdict: disagree (served version removed: w v1)"; exit 1 ;;
   definitions) echo "verdict: agree-definitions-only (no object tested)"; exit 4 ;;
   garbage) echo "something else"; exit 7 ;;
+  observed-ok) echo "verdict: observed-ok (objects kept 1 of 1; controller ready)"; exit 5 ;;
+  observed-failed) echo "verdict: observed-failed (objects kept 0 of 1 | lost w)"; exit 6 ;;
   *) echo "verdict: agree"; exit 0 ;;
 esac
 """
@@ -520,6 +522,78 @@ class Comparison(Base):
         self.assertEqual(self.records()["demo.0"]["result"], "agree")
 
 
+def undecided(step_id, **change):
+    return entry(step_id, answer="unknown", answerSource="", group="unknown", **change)
+
+
+class ObserveOnly(Base):
+    """A step with no decided answer is run and recorded, and counts for nothing."""
+    REVIEW = Comparison.REVIEW
+
+    def test_observed_results_are_counted_apart_and_confirm_nothing(self):
+        self.rules(lines=[{"component": "pkg:github/demo/demo", "line": "1.1",
+                           "factFamily": "crd.custom_resource_versions", "ruleIds": [],
+                           "releases": {"from": [{"version": "1.0.0"}], "to": [{"version": "1.1.0"}]},
+                           "evidence": {"validUntil": "2999-01-01T00:00:00Z"}}])
+        self.queue([undecided("demo.0"), undecided("demo.1")])
+        self.give([inputs("demo.0"), inputs("demo.1")])
+        self.behave("demo.0", "observed-ok")
+        self.behave("demo.1", "observed-failed")
+        code, out = self.run_queue()
+        self.assertEqual(code, 0, out)
+        seen, = json.loads((self.dir / "seen-demo.0.json").read_text())["steps"]
+        self.assertEqual(seen["answer"], "observe")
+        got = {k: (r["result"], r["comparison"]) for k, r in self.records().items()}
+        want = self.REVIEW + "; observed only, nothing confirmed"
+        self.assertEqual(got, {"demo.0": ("observed-ok", want), "demo.1": ("observed-failed", want)})
+        self.assertNotIn("DISAGREE", out)
+        code, out = self.run_queue("--table")
+        self.assertIn("demo | 1.0.0 | 1.1.0 | observed-ok (objects kept 1 of 1; controller ready) | ", out)
+        self.assertIn("observed-failed (objects kept 0 of 1 / lost w)", out)
+        self.assertIn("total: run 2, agree 0, agree definitions only 0, disagree 0, could not run 0; no install source, "
+                      "not attempted 0; refused before a run, not attempted 0; observed ok 1, observed failed 1", out)
+
+    def test_a_verdict_that_does_not_fit_the_step_counts_for_nothing(self):
+        self.queue([undecided("demo.0"), undecided("demo.1"), entry("demo.2"), entry("demo.3")])
+        self.give([inputs("demo.%d" % i) for i in range(4)])
+        self.behave("demo.1", "disagree")
+        self.behave("demo.2", "observed-ok")
+        self.behave("demo.3", "observed-failed")
+        code, out = self.run_queue()
+        self.assertEqual(code, 0, out)  # demo.0 says "agree"
+        self.assertEqual({r["result"] for r in self.records().values()}, {"could-not-run"}, out)
+        self.assertNotIn("DISAGREE", out)
+
+    def test_a_blocked_answer_is_not_observed(self):
+        self.queue([entry("demo.0", answer="blocked")])
+        self.give([inputs("demo.0")])
+        self.run_queue()
+        seen, = json.loads((self.dir / "seen-demo.0.json").read_text())["steps"]
+        self.assertEqual(seen["answer"], "blocked")
+
+    def test_an_answer_that_arrives_reruns_an_observed_step(self):
+        self.queue([undecided("demo.0")])
+        self.give([inputs("demo.0")])
+        self.behave("demo.0", "observed-ok")
+        self.run_queue()
+        self.run_queue()
+        self.assertEqual(len(self.started()), 1)
+        self.queue([entry("demo.0")])
+        self.behave("demo.0", "agree")
+        self.run_queue()
+        self.assertEqual(self.records()["demo.0"]["result"], "agree")
+
+    def test_a_failure_seen_in_a_shared_cluster_is_run_again_alone(self):
+        self.queue([undecided("a.0", project="a", repo="github.com/demo/a")])
+        self.give([inputs("a.0", namespace="a")])
+        self.executable("step.sh", SHARED_SCRIPT)
+        self.behave("a.0", "observed-failed")
+        code, out = self.run_queue()
+        self.assertEqual(code, 0, out)
+        lines = [json.loads(x)["result"] for x in (self.out / "results.jsonl").read_text().splitlines()]
+        self.assertEqual(lines, ["rerun", "observed-failed"], out)
+
+
 # a step script that offers to run in a given cluster: it then makes and deletes none
 SHARED_SCRIPT = """#!/usr/bin/env bash
 # usage: --step ID --out DIR [--cluster-kubeconfig FILE --namespace NS]
@@ -547,6 +621,7 @@ else
 fi
 case "$behave" in
   disagree|flaky) echo "verdict: disagree (served version removed: w v1)"; exit 1 ;;
+  observed-failed) echo "verdict: observed-failed (controller not ready)"; exit 6 ;;
   *) echo "verdict: agree"; exit 0 ;;
 esac
 """
@@ -841,7 +916,7 @@ class Rows(Base):
         code, out = self.run_queue("--tsv", self.tsv([row("2.0.0", "2.1.0")]))
         self.assertEqual(code, 0, out)
         seen, = json.loads((self.dir / "seen-demo.2.0-to-2.1.json").read_text())["steps"]
-        self.assertEqual(seen["answer"], "")
+        self.assertEqual(seen["answer"], "observe")
 
     def test_a_row_names_the_repository_the_queue_leaves_empty(self):
         self.queue([entry("demo.1.0-to-1.1", repo="", **{"from": {"line": "1.0"}, "to": {"line": "1.1"}})])
