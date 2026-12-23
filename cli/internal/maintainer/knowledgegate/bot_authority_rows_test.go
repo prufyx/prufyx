@@ -469,7 +469,7 @@ func TestBotRowsFileChangedWithACoreGateFileAfterSigning(t *testing.T) {
 		afterSign: func(t *testing.T, l *botLab) {
 			writeFile(t, filepath.Join(l.head.Root, ".github/workflows/ci.yml"), []byte("name: added after signing\n"))
 		},
-	}.mustFail(t, "allow-listed data files only")
+	}.mustFail(t, "authority file alone")
 }
 
 func TestBotRowsFileSignedTogetherWithACoreGateFile(t *testing.T) {
@@ -478,7 +478,7 @@ func TestBotRowsFileSignedTogetherWithACoreGateFile(t *testing.T) {
 	botRowsCase{
 		headAuth:    authFile(rowOf(f[0], "o/"+f[0])),
 		alsoChanged: ".github/workflows/ci.yml",
-	}.mustFail(t, "allow-listed data files only")
+	}.mustFail(t, "authority file alone")
 }
 
 func TestBotRowsFileSignedTogetherWithTheOtherAllowListedFile(t *testing.T) {
