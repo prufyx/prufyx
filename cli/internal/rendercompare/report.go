@@ -41,6 +41,9 @@ func (o Object) String() string {
 
 // Place is where something is written in one render.
 type Place struct {
+	// File is set when a folder was given; Document and Line are then those of
+	// that file.
+	File string `json:"file,omitempty"`
 	// Document is the 1-based number among the non-empty documents.
 	Document int `json:"document"`
 	Line     int `json:"line"`
@@ -95,13 +98,35 @@ type KindCount struct {
 	Names []string `json:"names"`
 }
 
+// InputFile is one file that was read.
+type InputFile struct {
+	Side   string `json:"side"`
+	File   string `json:"file,omitempty"`
+	SHA256 string `json:"sha256"`
+}
+
+// Declared is what the caller said and the files cannot show.
+type Declared struct {
+	To                 string `json:"to"`
+	ClusterMatchesOld  bool   `json:"clusterMatchesOld"`
+	RenderedFor        string `json:"renderedFor,omitempty"`
+	RendersIncludeCRDs bool   `json:"rendersIncludeCRDs"`
+	CurrentKubernetes  string `json:"currentKubernetes,omitempty"`
+	Distribution       string `json:"distribution,omitempty"`
+}
+
 // Report is the answer.
 type Report struct {
-	Schema   string  `json:"schema"`
-	Verdict  string  `json:"verdict"`
-	Headline string  `json:"headline"`
-	Target   string  `json:"target"`
-	Checks   []Check `json:"checks"`
+	Schema  string `json:"schema"`
+	Verdict string `json:"verdict"`
+	// Headline is the first line, ChecksDone the line directly under it.
+	Headline   string      `json:"headline"`
+	ChecksDone string      `json:"checksDone"`
+	Target     string      `json:"target"`
+	Notes      []string    `json:"notes"`
+	Inputs     []InputFile `json:"inputs"`
+	Declared   Declared    `json:"declared"`
+	Checks     []Check     `json:"checks"`
 	// NotCovered counts the custom resources, which the checks of built-in
 	// kinds do not read.
 	NotCovered []KindCount `json:"notCovered"`
@@ -111,15 +136,22 @@ type Report struct {
 // Blocked reports whether a finding is BLOCKED.
 func (r Report) Blocked() bool { return r.Verdict == VerdictBlocked }
 
-// conclude sets the verdict and the headline from the checks.
+// groups are the groups the checks are counted in, in the order of the line.
+var groups = []struct {
+	name string
+	ids  []string
+}{
+	{"manifests", []string{"fixed-fields", "api-versions"}},
+	{"definitions", []string{"definitions"}},
+	{"container images", []string{"images"}},
+}
+
+// conclude sets the verdict, the first line and the count line from the checks.
 func (r *Report) conclude() {
-	done, findings, blocked := 0, 0, 0
-	var open []string
+	done, findings, blocked := map[string]bool{}, 0, 0
 	for _, check := range r.Checks {
 		if check.Done {
-			done++
-		} else {
-			open = append(open, check.Name)
+			done[check.ID] = true
 		}
 		for _, finding := range check.Findings {
 			findings++
@@ -128,21 +160,29 @@ func (r *Report) conclude() {
 			}
 		}
 	}
+	counts := make([]string, 0, len(groups))
+	for _, group := range groups {
+		of := 0
+		for _, id := range group.ids {
+			if done[id] {
+				of++
+			}
+		}
+		counts = append(counts, fmt.Sprintf("%s %d of %d", group.name, of, len(group.ids)))
+	}
+	r.ChecksDone = "Checks done: " + strings.Join(counts, ", ") + "."
 	r.Verdict = VerdictUnknown
-	if blocked > 0 {
-		r.Verdict = VerdictBlocked
-	}
-	headline := fmt.Sprintf("%s: %d of %d checks done", r.Verdict, done, len(r.Checks))
-	if len(open) > 0 {
-		headline += fmt.Sprintf("; %d could not be done: %s", len(open), strings.Join(open, ", "))
-	}
 	switch {
+	case blocked > 0:
+		r.Verdict = VerdictBlocked
+		r.Headline = "BLOCKED: this step is refused by the API server."
 	case findings > 0:
-		headline += fmt.Sprintf("; findings: %d, of which BLOCKED: %d", findings, blocked)
-	case len(open) == 0:
-		headline += ", nothing found in them"
+		r.Headline = fmt.Sprintf("UNKNOWN: findings: %d, none BLOCKED.", findings)
+	case len(done) == 0:
+		r.Headline = "UNKNOWN: no check could be done."
+	default:
+		r.Headline = "UNKNOWN: nothing found in the checks that were done."
 	}
-	r.Headline = headline + "."
 }
 
 // maxShown bounds one string of the input in the report.
