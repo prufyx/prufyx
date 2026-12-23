@@ -223,6 +223,9 @@ func TestUnreadableFileNamingTheSource(t *testing.T) {
 		"block":  "kind: HelmRepository\nmetadata:\n  name: podinfo\n  x: {{ .y }}\n",
 		"quoted": "kind: HelmRepository\nmetadata:\n  \"name\": 'podinfo'\n  x: {{ .y }}\n",
 		"flow":   "kind: HelmRepository\nmetadata: {name: podinfo, x: {{ .y }}}\n",
+		"anchor": "kind: HelmRepository\nmetadata:\n  name: &app podinfo\n",
+		"alias":  "app: &app podinfo\nkind: HelmRepository\nmetadata:\n  name: *app\n",
+		"below":  "kind: HelmRepository\nmetadata:\n  name:\n    podinfo\n  x: {{ .y }}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			diff, root := pull(t, "flux", []edit{{file: "other/repository.yaml", new: text}}, fluxBump)
