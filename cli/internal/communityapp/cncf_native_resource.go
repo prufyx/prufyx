@@ -6,11 +6,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 	"github.com/prufyx/prufyx/cli/internal/cncfknowledge"
 	"github.com/prufyx/prufyx/cli/internal/cncfprepare"
+	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/intake"
 	"github.com/prufyx/prufyx/cli/internal/knowledge"
 	"github.com/prufyx/prufyx/cli/internal/scanrun"
@@ -349,6 +351,9 @@ func (r runtime) cncfNativeResourceCheck(project, nativePath, nativePin, current
 		}
 	} else {
 		claims := report.Check.Claims
+		if scanrun.NothingEvaluated(apiGaps) {
+			claims = withoutPasses(claims)
+		}
 		if project == "kubernetes" {
 			claims = withKubernetesDeclarationActions(claims, kubernetesDeclarationAction(prepared.Reason, resourceScopeComplete, targetAPIApplyRequired, kubernetesDistribution))
 		}
@@ -386,13 +391,29 @@ func kubernetesNativeAPIGaps(policy cncfcheck.TrustPolicy, raw []byte, to string
 	return scanrun.NativeAPIVersionGaps(policy, workspace.Documents, to, now)
 }
 
-const apiGapHeader = "API versions not shown served in the target (no pass; unknown):"
+const (
+	apiGapHeader = "API versions not shown served in the target (no pass; unknown):"
+	// nothingEvaluatedHeader heads the next step of an input with no object
+	// of the Kubernetes API groups.
+	nothingEvaluatedHeader = "Nothing was checked for Kubernetes (no pass; unknown):"
+)
+
+// withoutPasses drops the PASS claims from what the human report lists: a
+// pass over no object is no pass. The JSON report keeps every claim.
+func withoutPasses(claims []constraintengine.Claim) []constraintengine.Claim {
+	return slices.DeleteFunc(slices.Clone(claims), func(claim constraintengine.Claim) bool {
+		return claim.Status == "PASS"
+	})
+}
 
 func apiGapLines(gaps []string) []string {
 	if len(gaps) == 0 {
 		return nil
 	}
 	lines := []string{apiGapHeader}
+	if scanrun.NothingEvaluated(gaps) {
+		lines = []string{nothingEvaluatedHeader}
+	}
 	for _, gap := range gaps {
 		lines = append(lines, "  "+gap)
 	}
@@ -405,7 +426,11 @@ func apiGapHeadline(gaps []string) []string {
 	if len(gaps) == 0 {
 		return nil
 	}
-	return append([]string{"UNKNOWN  no pass: an API version is not shown served in the target"}, apiGapLines(gaps)...)
+	headline := "UNKNOWN  no pass: an API version is not shown served in the target"
+	if scanrun.NothingEvaluated(gaps) {
+		headline = "UNKNOWN  no pass: no Kubernetes object was evaluated"
+	}
+	return append([]string{headline}, apiGapLines(gaps)...)
 }
 
 // spliceAPIVersionGaps adds an "apiVersionGaps" member to the report object.
