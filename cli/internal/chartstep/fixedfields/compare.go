@@ -21,11 +21,11 @@ var clusterScoped = map[string]bool{
 	"networking.k8s.io/IngressClass": true, "rbac.authorization.k8s.io/ClusterRoleBinding": true,
 	"rbac.authorization.k8s.io/ClusterRole": true, "scheduling.k8s.io/PriorityClass": true,
 	"apiextensions.k8s.io/CustomResourceDefinition": true, "/Namespace": true,
-	"admissionregistration.k8s.io/MutatingWebhookConfiguration":      true,
-	"admissionregistration.k8s.io/ValidatingWebhookConfiguration":    true,
-	"admissionregistration.k8s.io/ValidatingAdmissionPolicy":         true,
+	"admissionregistration.k8s.io/MutatingWebhookConfiguration":     true,
+	"admissionregistration.k8s.io/ValidatingWebhookConfiguration":   true,
+	"admissionregistration.k8s.io/ValidatingAdmissionPolicy":        true,
 	"admissionregistration.k8s.io/ValidatingAdmissionPolicyBinding": true,
-	"resource.k8s.io/DeviceClass":                                    true,
+	"resource.k8s.io/DeviceClass":                                   true,
 }
 
 // builtinGroups are the API groups the Kubernetes project itself ships.
