@@ -34,7 +34,7 @@ func TestNotAttestedNamesEveryReason(t *testing.T) {
 	noRowOff.Attest = false
 	remoteOff := synthTarget()
 	// A line far above the releases: every release is still read here.
-	remoteOff.Remote = &Remote{From: [2]int{900, 0}}
+	remoteOff.Remote = &Remote{FromLine: [2]int{900, 0}}
 	channels := channelTarget()
 	app := func(versions ...string) string {
 		return strings.ReplaceAll(crd("Application", versions...), synthGroup, "argoproj.io")
