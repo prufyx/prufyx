@@ -47,7 +47,7 @@ echo "$url" > "$out"
     "kindval": HEAD + """verb="$1"; out=""
 while [ $# -gt 0 ]; do case "$1" in --out) out="$2";; --crd) cp "$2" "$FAKE_DIR/claims-seen.json";; esac; shift; done
 case "$verb" in
-  claims) echo '{"claims":[{"id":"control.addon-hop.ready"},{"id":"demo.1.0-to-1.1"}]}' > "$out" ;;
+  claims) echo '{}' > "$out" ;;
   hop) [ -z "$FAKE_HOP_RC" ] || exit "$FAKE_HOP_RC"; [ -z "$FAKE_HELM_ERR" ] || helm upgrade probe 2>"$FAKE_DIR/seen-err";cp "$FAKE_DIR/hop.json" "$out" ;;
   evaluate) [ -z "$FAKE_EVALUATE_RC" ] || exit "$FAKE_EVALUATE_RC"; cp "$FAKE_DIR/results.json" "$out" ;;
 esac
@@ -110,9 +110,9 @@ class Run:
 
     def run(self, step_id=STEP, *extra):
         crds = [{"name": "widgets.demo.io", "versions": ["v1"]}] if self.crds else []
-        (self.dir / "hop.json").write_text(json.dumps({"hops": [{"id": STEP, "crds": {
+        (self.dir / "hop.json").write_text(json.dumps({"hops": [{"id": "step." + STEP, "crds": {
             "from": crds, "to": crds, "removed": self.removed, "leftover": []}}]}))
-        claims = [{"id": STEP, "kind": "addon-hop", "outcome": self.outcome, "reason": self.reason}] if self.outcome else []
+        claims = [{"id": "step." + STEP,"kind": "addon-hop", "outcome": self.outcome, "reason": self.reason}] if self.outcome else []
         (self.dir / "results.json").write_text(json.dumps({"schema": "prufyx.io/kind-val-results/v4", "claims": claims}))
         env = {"PATH": str(self.bin), "HOME": str(self.dir), "TMPDIR": str(self.dir / "tmp"), "KUBECONFIG": INHERITED,
                "FAKE_LOG": str(self.log), "FAKE_DIR": str(self.dir), **self.env}
@@ -170,12 +170,13 @@ class Agree(Base):
         seen = json.loads((run.dir / "claims-seen.json").read_text())
         self.assertEqual(seen["schema"], "prufyx.io/kind-val-claims/v4")
         claim, = seen["claims"]
-        self.assertEqual((claim["id"], claim["kind"], claim["expect"]), (STEP, "addon-hop", "ready"))
+        self.assertEqual((claim["id"], claim["kind"], claim["expect"]), ("step." + STEP, "addon-hop", "ready"))
+        self.assertGreater(claim["id"], "control.addon-hop.zzz", "claims run in id order: the step after the controls")
         self.assertEqual(len(claim["subject"]["probes"]), 1, "one readable probe per sample object")
-        # the controls first, the step last
-        hops = [c for c in run.calls() if c.split()[0] == "kindval" and c.split()[2] == "hop"]
-        self.assertEqual([c.split("--id=")[1] for c in hops], ["control.addon-hop.ready", STEP])
-        self.assertNotEqual(flag(hops[0], "--observed-digests"), "")
+        # one hop for every claim, the hop controls among them: no --id
+        hop, = [c for c in run.calls() if c.split()[0] == "kindval" and c.split()[2] == "hop"]
+        self.assertEqual(flag(hop, "--id"), "")
+        self.assertNotEqual(flag(hop, "--observed-digests"), "")
 
 
 class Bounds(Base):
