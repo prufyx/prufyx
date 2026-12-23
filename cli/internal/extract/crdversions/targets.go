@@ -715,6 +715,9 @@ func (tj targetJSON) target() (Target, error) {
 		}
 		t.Remote = remote
 	}
+	if err := tj.published(&t); err != nil {
+		return t, fmt.Errorf("published: %w", err)
+	}
 	return t, nil
 }
 
