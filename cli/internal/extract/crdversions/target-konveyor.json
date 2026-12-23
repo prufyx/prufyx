@@ -8,7 +8,6 @@
     "factProject": "konveyor",
     "tagPrefixes": ["v"],
     "minFrom": "0.5",
-    "attest": true,
     "paths": [
       {"path": "bundle/manifests/konveyor.io_agentruns.yaml", "optional": true},
       {"path": "bundle/manifests/konveyor.io_agents.yaml", "optional": true},

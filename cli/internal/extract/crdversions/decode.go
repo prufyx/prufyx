@@ -11,6 +11,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// Measurement only: a comment that changes nothing.
+
 // The strict YAML subset of the component-configuration route (package
 // intake), with bounds sized for CustomResourceDefinition manifests: a
 // generated OpenAPI schema nests far deeper than a configuration file
