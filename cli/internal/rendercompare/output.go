@@ -80,7 +80,7 @@ func Render(r Report, format string) ([]byte, error) {
 		line("\nNote: %s.", note)
 	}
 	line("\n%s", r.notCoveredLine())
-	for _, text := range []string{r.Checked, r.NotAnswered} {
+	for _, text := range []string{r.Checked, r.NotAnswered, r.OnlyLabels} {
 		if text != "" {
 			line("%s", text)
 		}
