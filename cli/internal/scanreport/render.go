@@ -471,6 +471,28 @@ func RedactLocation(location Location) Location {
 	return location
 }
 
+// WorkloadText names a workload for a note: "Kind namespace/name" (only the
+// name without a namespace), then " and N more workload(s)" when more is
+// positive, then " in file". The count stands before the file. Redacted
+// values print as the short digest prefix, as the location lines do.
+func WorkloadText(location Location, more int) string {
+	name := short(location.Name)
+	if name == "" {
+		name = labelNoName
+	}
+	if location.Namespace != "" {
+		name = short(location.Namespace) + "/" + name
+	}
+	text := location.Kind + " " + name
+	switch {
+	case more == 1:
+		text += " and 1 more workload"
+	case more > 1:
+		text += " and " + strconv.Itoa(more) + " more workloads"
+	}
+	return text + " in " + short(location.File)
+}
+
 // SortLocations orders locations as a scan report lists them.
 func SortLocations(locations []Location) { sortLocations(locations) }
 

@@ -829,11 +829,23 @@ only when the container images of the same workload agree with it:
   one). A container beside the confirming one that merely carries the same tag
   links its repository in the same way, so this can only make scan ask you,
   never decide.
-- A mirror is looked at only through those rules. A mirror whose path has a
-  single segment (`mirror.local/keda:2.16.0`) shares no two path segments with
-  a listed repository, so beside a recognised `ghcr.io/kedacore/keda:2.17.0`
-  it is not looked at: scan does not guess from names. Declare the version
-  with `--from` when you mix mirrors.
+- Limits. A mirror is not compared when its last two path segments differ
+  from the original's, by a single segment (`mirror.local/keda:2.16.0`) or by
+  a renamed path (`reg.corp/infra/alertmanager`). An installation written
+  without one of the image fields above is not compared (an operator resource
+  that gives only `spec.version`, `spec.tag` or `spec.baseImage`; an OLM
+  ClusterServiceVersion). In these cases the detected version is that of the
+  workload it came from; declare the version with `--from` when the manifests
+  hold more than one installation.
+- When a version is detected, two notes follow the detection note: where it
+  was read (`the PROJECT version was read from KIND NAMESPACE/NAME in FILE`, the
+  first workload in document order with a confirmed label, with ` and N more
+  workload(s)` before the file when others confirmed the same version), and that
+  the answer speaks of that installation only, so another installation scan
+  does not recognise in the input is not compared. Both are in the human, JSON
+  and Markdown output (SARIF and CSV carry no notes); with `--redact` the file,
+  namespace and name are the same short digests the locations show. A declared
+  version, and a conflict, get neither note.
 - When a label names a usable version that no image confirms or contradicts, a
   note says that the label gives that version and that the container images of
   the workload do not confirm it, and names `--from PROJECT=VERSION`; the

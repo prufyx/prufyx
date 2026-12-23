@@ -405,7 +405,7 @@ func Run(request Request, options Options) (Result, error) {
 		report.Notes = append(report.Notes, scanreport.PermissionNote(readable))
 	}
 
-	if err := detectCurrent(&effective, declaredCharts, manifests.Documents, now, &report, func() (chartLookup, error) { return loadEmbeddedCharts() }); err != nil {
+	if err := detectCurrentRedacted(&effective, declaredCharts, manifests.Documents, now, &report, func() (chartLookup, error) { return loadEmbeddedCharts() }, request.Redact); err != nil {
 		return Result{}, err
 	}
 
