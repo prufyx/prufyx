@@ -557,7 +557,10 @@ again: a blocker may also be hidden inside them.
 
 A patch upgrade within one minor line (for example `1.30.4 -> 1.30.5`) is
 never covered by a line review and always names `LINE_NOT_ATTESTED`; check the
-patch release notes by hand.
+patch release notes by hand. For a project of the custom-resource table, a
+patch upgrade can instead get a [patch step](custom-resources.md#patch-step-inside-one-line),
+which says only that no served custom-resource version is lost between the two
+releases and does not judge your manifests.
 
 When the plan has more than one hop, the whole upgrade is also evaluated as one
 transition. For an upgrade across several lines that transition carries only
