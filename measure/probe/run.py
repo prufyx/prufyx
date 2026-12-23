@@ -140,9 +140,24 @@ def thanos_docs():
         if keep.match(name):
             with open(os.path.join(base, name)) as f:
                 out += docs_of(f.read())
+    # The examples are templates: an unfilled memcached placeholder stops the store,
+    # and the receive and rule pods mount objects the files do not contain.
+    for d in out:
+        spec = d.get("spec", {}).get("template", {}).get("spec") if d.get("kind") != "Service" else None
+        for c in (spec or {}).get("containers", []):
+            if "args" in c:
+                c["args"] = [a for a in c["args"] if "<MEMCACHED_SERVICE>" not in a]
     out.append({"apiVersion": "v1", "kind": "Secret",
                 "metadata": {"name": "thanos-objectstorage", "namespace": "thanos"},
                 "stringData": {"thanos.yaml": "type: FILESYSTEM\nconfig:\n  directory: /tmp/objstore\n"}})
+    ring = json.dumps([{"hashring": "default", "endpoints": ["127.0.0.1:10901"]}])
+    for name, data in (("hashring", {"hashrings.json": ring}),
+                       ("thanos-receive-generated", {"hashrings.json": ring}),
+                       ("test", {"test": "groups: []\n"}),
+                       ("thanos-ruler-config", {"config.yaml": "alertmanagers: []\n"}),
+                       ("thanos-stateless-ruler-config", {"rw-config.yaml": "remote_write: []\n"})):
+        out.append({"apiVersion": "v1", "kind": "ConfigMap",
+                    "metadata": {"name": name, "namespace": "thanos"}, "data": data})
     return out
 
 
@@ -348,6 +363,8 @@ def one_start(cl, project, docs, x_decl, outdir):
 def project_run(cl, project, rows):
     base = os.path.join(WORK, "out", project)
     os.makedirs(base, exist_ok=True)
+    # left over from a stopped run of this script, in this script's own cluster
+    cl.k("delete", "namespace", NAMESPACE.get(project, project), "--ignore-not-found", "--timeout=200s")
     for i in range(len(rows) - 1):
         x, y = rows[i]["tag"], rows[i + 1]["tag"]
         step = os.path.join(base, "%s__%s" % (x, y))
