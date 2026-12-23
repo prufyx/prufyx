@@ -12,7 +12,7 @@ StartLimitIntervalSec=0
 ExecStart=/usr/bin/python3 %h/work/kind-lane/code/scripts/qa-auto/kind_lane.py run \
   --state %h/work/kind-lane/state --repo %h/work/kind-lane/code \
   --tools %h/work/kind-tools/bin --slot-cmd "%h/bin/slot-tool --status" \
-  --clusters 10 --max-load 24 --mem-per-cluster-gb 3 --mem-per-step-gb 3 --reserve-mem-gb 9 --reserve-disk-gb 40
+  --clusters 10 --max-load 40 --mem-per-cluster-gb 3 --mem-per-step-gb 3 --reserve-mem-gb 9 --reserve-disk-gb 40
 Restart=always
 RestartSec=20
 # the lane ends its steps and deletes their clusters itself; what is left of a killed lane goes with it
