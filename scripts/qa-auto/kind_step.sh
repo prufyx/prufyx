@@ -803,6 +803,11 @@ try:
         if not wanted[0]:
             end("could not run", "none of Y's workloads wants a running pod")
         settle()
+        # ready is not yet Y: with an unchanged pod template, or the pods at X not listed, these may be X's pods
+        found = containers()
+        old = {uid for uid, _ in restarts.get("from", ())}
+        if "from" not in restarts or not any(c["owner"] in yours and c["key"][0] not in old for c in found or []):
+            end("could not run", "no new pod of Y's workloads")
         end("starts", restarted())
     if not before:
         end("could not run", "the run saw no custom-resource definitions")
