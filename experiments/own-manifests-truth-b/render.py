@@ -52,7 +52,7 @@ def argo_workflows(x, tag, out):
     with open(os.path.join(out, "args-controller.yaml"), "w") as h:
         h.write(args)
     body = "namespace: argo\nresources:\n- %s\n- postgres.yaml\n- workflow-rbac.yaml\n" % WF_URL.format(x=x)
-    body += "patches:\n- path: workflow-controller-configmap.yaml\n"
+    body += "- workflow-controller-configmap.yaml\npatches:\n"
     body += patch("Deployment", "workflow-controller", "args-controller.yaml")
     body += patch("Deployment", "argo-server", "args-server.yaml")
     body += "images:\n"
