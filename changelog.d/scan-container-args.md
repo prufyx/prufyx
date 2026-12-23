@@ -1,0 +1,3 @@
+### Added
+
+- `prufyx scan` reads the removed command-line flag rules of Cortex and Thanos from your rendered manifests: it finds the container by its image (which must carry the target version) and reads its command and args with the same reader as `prufyx check cncf`. A flag that is present blocks; the rule passes only when every workload that runs the project was read and none holds it. Variables, Secrets, shell lines, unread documents and workload kinds that are not read leave the rule undecided with the reason. The rules about the flags you run now stay undecided, and the upgrade as a whole is never reported as checked.

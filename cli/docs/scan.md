@@ -893,6 +893,21 @@ owned by another user and a file with several hard links. Standard input has no
 mode, so the policy does not apply to it. `prufyx.yaml` is read under the same
 policy.
 
+## Removed flags in container args (Cortex, Thanos)
+
+For Cortex and Thanos `scan` reads the rules about removed command-line flags
+from your manifests, with the same readers as `prufyx check cncf`. Pass the
+manifests rendered for the target version and declare `--from` and `--to`. The
+container is found by its image; the image must carry the target version. A
+rule passes only when every workload that runs the project was read and none
+holds the flag, and it blocks when any one holds it. The rule stays undecided,
+with the reason, when the args use a variable, a Secret or a shell line, when
+one pod has two containers of the project, when the project also runs in a
+workload kind that is not read, or when a document could not be read. The rules
+about flags you run now stay undecided: `scan` takes no render of the current
+installation. Nothing else about these upgrades is checked, so the answer is
+never `PASS`.
+
 ## Helm chart values
 
 **`scan` has no chart values rule yet.** The reviewed chart-source table ties

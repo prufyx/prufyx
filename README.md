@@ -781,7 +781,9 @@ documents every input contract.
 `prufyx scan` reads your rendered Kubernetes manifests and a target version and
 reports which API versions in them a Kubernetes release on the way to the
 target stops serving. It covers Kubernetes only; other projects are reported as
-not covered, with the `prufyx check cncf` command that does cover them. It also
+not covered, with the `prufyx check cncf` command that does cover them (for
+Cortex and Thanos it also reads the
+[removed flags in container args](cli/docs/scan.md#removed-flags-in-container-args-cortex-thanos)). It also
 names other things a release removed that it finds in the manifests, such as
 volume types or component options; it never decides them (see
 [removed things](cli/docs/scan.md#removed-things-other-than-api-versions)). It
