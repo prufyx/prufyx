@@ -91,6 +91,9 @@ func Human(report Report, options HumanOptions) []byte {
 		for _, text := range familyLines(path) {
 			line("%s", text)
 		}
+		for _, text := range patchStepStatements(path) {
+			line("  %s", text)
+		}
 		if path.Jump != nil {
 			for _, text := range JumpLines(path.Component, path.From, path.To, *path.Jump) {
 				line("%s", text)
@@ -319,6 +322,17 @@ func familyLines(path Path) []string {
 				continue
 			}
 			out = append(out, Sanitize(fmt.Sprintf(labelFamilyScope, f.Scope, path.Component)))
+		}
+	}
+	return out
+}
+
+// patchStepStatements state every patch step of a path.
+func patchStepStatements(path Path) []string {
+	var out []string
+	for _, hop := range path.Hops {
+		if hop.PatchStep != nil {
+			out = append(out, hop.PatchStep.Statement)
 		}
 	}
 	return out

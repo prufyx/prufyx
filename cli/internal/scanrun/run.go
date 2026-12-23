@@ -495,6 +495,7 @@ func Run(request Request, options Options) (Result, error) {
 				if store.Absent[slug] {
 					continue
 				}
+				run.rulesUnread = true
 			}
 			crRuns[slug] = run
 			if err := run.evaluate(component.Current, component.Target); err != nil {
