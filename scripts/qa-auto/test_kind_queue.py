@@ -958,7 +958,7 @@ class Committed(Base):
             self.assertTrue(not s["repo"] or s["repo"].startswith("github.com/"), s)
         public = json.loads((HERE / "kind_queue_rows.json").read_text())
         self.assertEqual(set(public), {"schema", "rows"})
-        self.assertEqual(len(public["rows"]), 193)
+        self.assertEqual(len(public["rows"]), 198)
         for r in public["rows"]:
             self.assertEqual(set(r), {"project", "repository", "from", "to", "kubernetesLine", "install"})
             self.assertIn(set(r["install"]), (set(), {"from", "to"}))
