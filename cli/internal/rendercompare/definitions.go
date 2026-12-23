@@ -78,18 +78,20 @@ func definitions(c *comparison) (Check, error) {
 		var oldFile, newFile string
 		if inOld {
 			finding.Old, oldFile = placeOf(old), c.old.sourceFile(old)
-			if oldFile == "" {
+			if oldFile == "" && !c.in.PlainFiles {
 				check.notDone("the old render does not say which file %s was written from", shownObject)
 			}
 		}
 		if inNew {
 			finding.New, newFile = placeOf(next), c.next.sourceFile(next)
-			if newFile == "" {
+			if newFile == "" && !c.in.PlainFiles {
 				check.notDone("the new render does not say which file %s was written from", shownObject)
 			}
 		}
 		applied := ""
 		switch {
+		case c.in.PlainFiles:
+			applied = "apply the definition with your files"
 		case newFile == "":
 		case crdsFolder.MatchString(newFile):
 			applied = "written from crds/: helm upgrade does not install or update it, so apply it yourself: " + applyCommand
