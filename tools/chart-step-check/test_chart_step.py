@@ -414,6 +414,10 @@ def source(*pairs):
     return "".join("---\n# Source: demo/%s\n%s" % pair for pair in pairs)
 
 
+def cm(name):
+    return deploy("v1", "ConfigMap", name)
+
+
 class Lookup(unittest.TestCase):
     """A lookup affects only what the templates that reach it render."""
 
@@ -424,11 +428,10 @@ class Lookup(unittest.TestCase):
         found, states = self.assess(dict(files), dict(files), texts, fixed)
         return found, states[3]
 
-    TWO = [("templates/a.yaml", deploy(name="a")), ("templates/b.yaml", deploy(name="b"))]
+    TWO = [("templates/a.yaml", cm("a")), ("templates/b.yaml", cm("b"))]
 
     def files(self, a="", b="", helpers=""):
-        return {"templates/a.yaml": deploy(name="a") + a, "templates/b.yaml": deploy(name="b") + b,
-                "templates/_h.tpl": helpers}
+        return {"templates/a.yaml": cm("a") + a, "templates/b.yaml": cm("b") + b, "templates/_h.tpl": helpers}
 
     def named_in(self, files, pairs=None, fixed=nothing_fixed):
         state, reason = self.looked(files, pairs or self.TWO, fixed)[1]
@@ -442,36 +445,88 @@ class Lookup(unittest.TestCase):
 
     def test_only_the_objects_of_that_template(self):
         self.assertEqual(self.named_in(self.files(a="x: %s\n" % LOOK)),
-                         LOOKED + "templates/a.yaml (Deployment.apps a)")
+                         LOOKED + "templates/a.yaml (ConfigMap a)")
 
     def test_a_helper_reached_through_another_helper(self):
         helpers = ('{{ define "deep" }}%s{{ end }}\n{{ define "mid" }}{{ include "deep" . }}{{ end }}\n' % LOOK)
         reason = self.named_in(self.files(b='x: {{ include "mid" . }}\n', helpers=helpers))
-        self.assertEqual(reason, LOOKED + "templates/b.yaml (Deployment.apps b)")
+        self.assertEqual(reason, LOOKED + "templates/b.yaml (ConfigMap b)")
 
     def test_a_template_included_by_its_path(self):
         files = self.files(a="x: %s\n" % LOOK,
                            b='x: {{ include (print $.Template.BasePath "/a.yaml") . | sha256sum }}\n')
         reason = self.named_in(files)
-        self.assertIn("templates/a.yaml (Deployment.apps a)", reason)
-        self.assertIn("templates/b.yaml (Deployment.apps b)", reason)
+        self.assertIn("templates/a.yaml (ConfigMap a)", reason)
+        self.assertIn("templates/b.yaml (ConfigMap b)", reason)
 
     def test_a_name_built_at_run_time_may_reach_it(self):
         helpers = '{{ define "deep" }}%s{{ end }}\n' % LOOK
         reason = self.named_in(self.files(b="x: {{ include .Values.which . }}\n", helpers=helpers))
-        self.assertEqual(reason, LOOKED + "templates/b.yaml (Deployment.apps b)")
+        self.assertEqual(reason, LOOKED + "templates/b.yaml (ConfigMap b)")
 
     def test_evaluated_values_may_reach_it(self):
         helpers = '{{ define "deep" }}%s{{ end }}\n' % LOOK
         files = self.files(b="x: {{ tpl .Values.extra . }}\n", helpers=helpers)
         self.assertEqual(self.looked(files, self.TWO)[1], ("done-nothing", ""))
         files["values.yaml"] = "extra: '{{ include \"deep\" . }}'\n"
-        self.assertEqual(self.named_in(files), LOOKED + "templates/b.yaml (Deployment.apps b)")
+        self.assertEqual(self.named_in(files), LOOKED + "templates/b.yaml (ConfigMap b)")
 
-    def test_a_template_that_renders_nothing_is_still_named(self):
+    def not_done(self, files, pairs=None):
+        state, reason = self.looked(files, pairs or self.TWO)[1]
+        self.assertEqual(state, "not-done", reason)
+        return reason
+
+    def test_a_template_that_renders_nothing_blocks(self):
         files = dict(self.files(), **{"templates/c.yaml": "{{ if %s }}\nkind: ConfigMap\n{{ end }}\n"
                                                           % LOOK.strip("{} ")})
-        self.assertEqual(self.named_in(files), LOOKED + "templates/c.yaml (no object rendered)")
+        self.assertIn("rendered no object: templates/c.yaml", self.not_done(files))
+
+    def test_a_workload_the_template_holds_but_did_not_render_blocks(self):
+        files = self.files(a="---\n{{ if %s }}\n%s{{ end }}\n" % (LOOK.strip("{} "), deploy(name="z")))
+        self.assertIn("did not render a workload", self.not_done(files))
+
+    def test_a_workload_set_aside_is_not_done(self):
+        files = self.files(a="x: %s\n" % LOOK)
+        files["templates/a.yaml"] = deploy(name="a") + "x: %s\n" % LOOK
+        pairs = [("templates/a.yaml", deploy(name="a")), self.TWO[1]]
+        reason = self.not_done(files, pairs)
+        self.assertIn("Deployment.apps a not compared (lookup); the other 0 objects compared", reason)
+
+    def test_readers_of_a_parent_of_a_written_key_are_reached(self):
+        write = '{{ $_ := set .Values.auth "password" (%s) }}' % LOOK.strip("{} ")
+        alias = '{{ $v := .Values.auth }}{{ $_ := set $v "password" (%s) }}' % LOOK.strip("{} ")
+        for code in (write, alias):
+            for read in ("{{ toYaml .Values.auth }}", "{{ toYaml .Values }}", '{{ index .Values "auth" }}',
+                         "{{ toYaml . }}", "{{ range $k, $v := $ }}{{ end }}"):
+                reason = self.named_in(self.files(a="x: %s\n" % code, b="y: %s\n" % read))
+                self.assertIn("templates/b.yaml", reason, code + read)
+
+    def test_a_parent_chart_reading_a_subchart_it_writes_is_reached(self):
+        sub = {"charts/sub/Chart.yaml": "apiVersion: v2\nname: sub\nversion: 1.0.0\n",
+               "charts/sub/templates/w.yaml": cm("w") + 'x: {{ $_ := set .Values "kept" (%s) }}\n' % LOOK.strip("{} ")}
+        files = dict(self.files(b="y: {{ toYaml .Values.sub }}\n"), **sub)
+        reason = self.named_in(files, self.TWO + [("charts/sub/templates/w.yaml", cm("w"))])
+        self.assertIn("templates/b.yaml", reason)
+
+    def test_a_write_to_a_map_whose_place_is_unknown_is_not_done(self):
+        for code in ('{{ $v := index .Values "auth" }}{{ $_ := set $v "p" 1 }}',
+                     '{{ with .Values.auth }}{{ $_ := set . "p" 1 }}{{ end }}',
+                     '{{ range .Values.list }}{{ $_ := set . "p" 1 }}{{ end }}',
+                     '{{ include "w" .Values.auth }}'):
+            helpers = '{{ define "w" }}{{ $_ := set . "p" 1 }}{{ end }}\n'
+            reason = self.not_done(self.files(a="x: %s%s\n" % (LOOK, code), helpers=helpers))
+            self.assertIn("not traced", reason, code)
+
+    def test_the_pipeline_of_a_block_is_read(self):
+        files = self.files(a='x: {{ block "n" (%s) }}y{{ end }}\n' % LOOK.strip("{} "))
+        self.assertIn("templates/a.yaml", self.named_in(files))
+
+    def test_a_variable_or_a_built_string_that_is_evaluated_may_reach_it(self):
+        helpers = '{{ define "deep" }}%s{{ end }}\n' % LOOK
+        for code in ("{{ $s := .Values.x }}{{ tpl $s . }}",
+                     '{{ $s := printf "%%s" .Values.x }}y: {{ tpl .Values.y . }}'):
+            reason = self.named_in(self.files(b="x: %s\n" % code.replace("%%", "%"), helpers=helpers))
+            self.assertIn("templates/b.yaml", reason, code)
 
     def test_a_render_without_sources_cannot_be_traced(self):
         state, reason = self.looked(self.files(a="x: %s\n" % LOOK), [("templates/a.yaml", deploy(name="a")),
@@ -485,7 +540,7 @@ class Lookup(unittest.TestCase):
                      '%s{{ $v := .Values.m }}{{ $_ := set $v "kept" 1 }}' % LOOK):
             files = self.files(a="x: %s\n" % code, b="y: {{ .Values.kept }}\n", helpers=helpers)
             reason = self.named_in(files)
-            self.assertIn("templates/b.yaml (Deployment.apps b)", reason, code)
+            self.assertIn("templates/b.yaml (ConfigMap b)", reason, code)
 
     def test_a_shared_change_without_a_known_key_cannot_be_traced(self):
         for code in ('{{ $_ := set .Values .Values.key 1 }}', '{{ $_ := merge .Values.m (dict "a" 1) }}',
@@ -498,7 +553,7 @@ class Lookup(unittest.TestCase):
         code = ('{{ $m := dict }}{{ $_ := set $m .Values.key 1 }}{{ $c := deepCopy .Values }}'
                 '{{ $_ = merge $c $m }}{{ merge (dict) .Values.m }}')
         files = self.files(a="x: %s%s\n" % (LOOK, code), b="y: {{ .Values.key }}\n")
-        self.assertEqual(self.named_in(files), LOOKED + "templates/a.yaml (Deployment.apps a)")
+        self.assertEqual(self.named_in(files), LOOKED + "templates/a.yaml (ConfigMap a)")
 
     def test_a_change_of_a_parsed_copy_is_not_shared(self):
         code = ('{{ $m := include "x" . | fromYaml }}{{ $_ := set $m.a .Values.key 1 }}'
@@ -519,7 +574,7 @@ class Lookup(unittest.TestCase):
 
     def test_no_finding_is_blocked_on_a_looked_up_object(self):
         def fixed(renders):
-            return {"Findings": [{"Object": {"APIVersion": "apps/v1", "Kind": "Deployment", "Name": "a"},
+            return {"Findings": [{"Object": {"APIVersion": "v1", "Kind": "ConfigMap", "Name": "a"},
                                   "Path": "spec.selector", "Rule": "D1", "Old": {"Line": 3}, "New": {"Line": 7},
                                   "Evidence": {"File": "apps.go", "Line": "707"}}], "NotChecked": []}
 
@@ -528,7 +583,7 @@ class Lookup(unittest.TestCase):
 
     def test_gaps_of_looked_up_objects_do_not_block_the_others(self):
         gap = {"Reason": "KIND_NOT_IN_TABLES",
-               "Object": {"APIVersion": "apps/v1", "Kind": "Deployment", "Namespace": "", "Name": "a"}}
+               "Object": {"APIVersion": "v1", "Kind": "ConfigMap", "Namespace": "", "Name": "a"}}
         reason = self.named_in(self.files(a="x: %s\n" % LOOK), fixed=lambda r: {"NotChecked": [gap]})
         self.assertNotIn("KIND_NOT_IN_TABLES", reason)
 
@@ -555,6 +610,22 @@ class Unread(unittest.TestCase):
     def test_an_unread_object_that_changes_is_named(self):
         self.assertEqual(self.unread(monitor("'{{ x }}'"), monitor("'{{ y }}'")),
                          ("done-nothing", "not covered: unread document ConfigMap c"))
+
+    def test_a_changed_unread_workload_is_not_done_and_static_findings_stay(self):
+        old, new = (source(("templates/s.yaml", sts(selector="app: %s" % v) + "\nnote: '{{ x }}'\n"))
+                    for v in ("x", "y"))
+        old, new = textwrap.dedent(old), textwrap.dedent(new)
+        rows = [{"Reason": "DOCUMENT_NOT_READ", "Side": side, "Document": 0} for side in ("old", "old-again", "new")]
+        found, states = self.assess({"templates/s.yaml": sts()}, {"templates/s.yaml": sts(selector="app: y")},
+                                    {"old.yaml": old, "again.yaml": old, "new.yaml": new},
+                                    lambda r: {"NotChecked": rows, "Checked": [{}, {}]})
+        self.assertEqual(states[3], ("not-done", "StatefulSet.apps x not compared (unread document); "
+                                     "the other 2 objects compared; not covered: unread document StatefulSet.apps x"))
+        self.assertEqual([f["answer"] for f in found if f["kind"] == 3], ["BLOCKED"])
+
+    def test_too_many_unclosed_actions_refuse_the_chart(self):
+        with self.assertRaises(cs.Refused):
+            self.assess({"templates/a.yaml": "{{ x " * 20000}, {}, {}, None)
 
     def test_an_unread_custom_resource_is_named_as_one(self):
         old, new = (monitor(v, "Rule", "m.io/v1") for v in ("'${a}'", "'${b}'"))
