@@ -13,7 +13,7 @@ const compareCommand = "compare"
 
 // compareReleased switches the command on in a released program. While it is
 // false the command does not exist.
-const compareReleased = false
+const compareReleased = true
 
 // compareEnabled is compareReleased; tests switch it on.
 var compareEnabled = compareReleased
