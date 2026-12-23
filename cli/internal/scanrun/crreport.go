@@ -73,8 +73,8 @@ func customResourceReport(workspace intake.Workspace, inventory map[string]*scan
 // byHand ends the next action of an undecided pair. Two releases of one line
 // have no minor upgrade between them to scan separately.
 func byHand(component *scanreport.Component) string {
-	from, ok := lineattest.LineOf(component.Current)
-	if to, okTo := lineattest.LineOf(component.Target); ok && okTo && from == to {
+	fromLine, ok := lineattest.LineOf(component.Current)
+	if toLine, okTo := lineattest.LineOf(component.Target); ok && okTo && fromLine == toLine {
 		return "; verify by hand"
 	}
 	return "; scan each minor upgrade separately or verify by hand"
