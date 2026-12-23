@@ -403,21 +403,21 @@ func TestCompareRefusesInput(t *testing.T) {
 		"help":              {"--help"},
 		"nothing":           {},
 		"no new":            with("--old", good),
-		"no target":         {"--old", good, "--new", good, "--rendered-for", "1.34"},
-		"unknown flag":      with("--old", good, "--new", good, "--verbose"),
-		"twice":             with("--old", good, "--old", good, "--new", good),
-		"argument":          with("--old", good, "--new", good, "extra"),
+		"no target":         {"--old", good, "--new", proposed, "--rendered-for", "1.34"},
+		"unknown flag":      with("--old", good, "--new", proposed, "--verbose"),
+		"twice":             with("--old", good, "--old", good, "--new", proposed),
+		"argument":          with("--old", good, "--new", proposed, "extra"),
 		"not YAML":          with("--old", good, "--new", bad),
 		"missing":           with("--old", good, "--new", good+".none"),
-		"newer than target": with("--old", good, "--new", good, "--current-kubernetes", "1.35"),
-		"distribution":      with("--old", good, "--new", good, "--distribution", "x y"),
+		"newer than target": with("--old", good, "--new", proposed, "--current-kubernetes", "1.35"),
+		"distribution":      with("--old", good, "--new", proposed, "--distribution", "x y"),
 	} {
 		code, stdout, stderr := compareRun(t, args...)
 		if code != ExitUsage || stdout != "" || stderr == "" {
 			t.Errorf("%s: %d %q %q", name, code, stdout, stderr)
 		}
 	}
-	code := Run(context.Background(), append([]string{"compare", "--old", good, "--new", good}, compareBase...), failedBatchWriter{}, &bytes.Buffer{}, "test")
+	code := Run(context.Background(), append([]string{"compare", "--old", good, "--new", proposed}, compareBase...), failedBatchWriter{}, &bytes.Buffer{}, "test")
 	if code != ExitIntegrity {
 		t.Errorf("write failure: %d", code)
 	}

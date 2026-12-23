@@ -158,7 +158,7 @@ func TestCompareFormRenderedFor(t *testing.T) {
 func TestCompareFormWords(t *testing.T) {
 	switchCompare(t)
 	same := []string{"--old", renderFile(t, "old.yaml", compareDeployment), "--old-again", renderFile(t, "again.yaml", compareDeployment),
-		"--new", renderFile(t, "new.yaml", compareDeployment), "--to", "kubernetes=1.34.0"}
+		"--new", renderFile(t, "new.yaml", compareDeployment+"# proposed\n"), "--to", "kubernetes=1.34.0"}
 	for _, tc := range []struct {
 		args          []string
 		first, second string
@@ -237,8 +237,9 @@ func TestCompareFormFailOn(t *testing.T) {
 	// An object the target does not serve keeps the verdict's exit code, as
 	// in scan; and no policy changes an input error.
 	cron := renderFile(t, "cron.yaml", compareCronJob)
+	proposed := renderFile(t, "proposed.yaml", compareCronJob+"# proposed\n")
 	for _, policy := range []string{"blocked", "none"} {
-		code, _, stderr := compareRun(t, "--old", cron, "--old-again", cron, "--new", cron, "--to", "kubernetes=1.25.0", "--fail-on", policy)
+		code, _, stderr := compareRun(t, "--old", cron, "--old-again", cron, "--new", proposed, "--to", "kubernetes=1.25.0", "--fail-on", policy)
 		if code != ExitUnknown || strings.Contains(stderr, "not a PASS") {
 			t.Errorf("not served, %s: %d %q", policy, code, stderr)
 		}
@@ -264,8 +265,9 @@ func TestCompareFormRedact(t *testing.T) {
 		}
 	}
 	folder := renderFolder(t, map[string]string{"private-name.yaml": compareDeployment})
-	_, stdout, _ := compareRun(t, "--old", folder, "--new", folder, "--to", "kubernetes=1.34.0", "--redact", "--format", "json")
-	if strings.Contains(stdout, "private-name") {
+	proposed := renderFolder(t, map[string]string{"private-name.yaml": compareChanged()})
+	_, stdout, _ := compareRun(t, "--old", folder, "--new", proposed, "--to", "kubernetes=1.34.0", "--redact", "--format", "json")
+	if stdout == "" || strings.Contains(stdout, "private-name") {
 		t.Errorf("a file name is printed:\n%s", stdout)
 	}
 	missing := filepath.Join(t.TempDir(), "private-missing.yaml")
