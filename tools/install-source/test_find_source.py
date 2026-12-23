@@ -1,0 +1,415 @@
+"""Offline tests for find_source.py (fixtures only, no network)."""
+import hashlib
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import find_source as fs  # noqa: E402
+
+
+INDEX = """apiVersion: v1
+entries:
+  demo:
+  - apiVersion: v2
+    appVersion: 1.4.2
+    created: "2026-01-01T00:00:00Z"
+    digest: aaaa1111
+    kubeVersion: '>=1.25.0-0'
+    name: demo
+    urls:
+    - charts/demo-0.9.1.tgz
+    version: 0.9.1
+  - apiVersion: v2
+    appVersion: v1.5.0
+    digest: bbbb2222
+    name: demo
+    urls:
+    - https://example.test/demo-0.10.0.tgz
+    version: 0.10.0
+  - apiVersion: v2
+    appVersion: 1.5.3
+    name: demo
+    urls:
+    - demo-0.10.3.tgz
+    version: 0.10.3
+  - apiVersion: v2
+    appVersion: 1.5.1-rc.1
+    digest: cccc3333
+    name: demo
+    urls:
+    - demo-0.10.1-rc.1.tgz
+    version: 0.10.1-rc.1
+  other:
+  - appVersion: 9.0.0
+    digest: dddd4444
+    name: other
+    urls:
+    - other-1.0.0.tgz
+    version: 1.0.0
+generated: "2026-01-02T00:00:00Z"
+"""
+
+
+def pkt(line):
+    b = line.encode()
+    return ("%04x" % (len(b) + 4)).encode() + b
+
+
+def refs(tags):
+    out = pkt("# service=git-upload-pack\n") + b"0000"
+    first = True
+    for t, sha in tags:
+        extra = "\0multi_ack side-band" if first else ""
+        out += pkt("%s refs/tags/%s%s\n" % (sha, t, extra))
+        first = False
+    return out + b"0000"
+
+
+class Web:
+    """Fake network: url -> (status, headers, body). Unknown -> 404."""
+
+    def __init__(self, routes=None):
+        self.routes = dict(routes or {})
+        self.calls = []
+
+    def __call__(self, method, url, headers, max_bytes):
+        self.calls.append((method, url))
+        r = self.routes.get(url)
+        if r is None:
+            return 404, {}, b"", False
+        if callable(r):
+            r = r(method, headers)
+        st, hd, body = r
+        if method == "HEAD":
+            body = b""
+        trunc = len(body) > max_bytes
+        return st, dict((k.lower(), v) for k, v in hd.items()), body[:max_bytes], trunc
+
+
+class Clock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def now(self):
+        return self.t
+
+    def sleep(self, s):
+        self.t += s
+
+
+def make(routes, pace=3.0):
+    web = Web(routes)
+    clk = Clock()
+    net = fs.Net(None, pace, web, clk.now, clk.sleep)
+    return fs.Finder(net), web, net, clk
+
+
+class ParseTests(unittest.TestCase):
+    def test_index_parse(self):
+        e = fs.parse_index(INDEX)
+        self.assertEqual(sorted(e), ["demo", "other"])
+        self.assertEqual(len(e["demo"]), 4)
+        self.assertEqual(e["demo"][0]["digest"], "aaaa1111")
+        self.assertEqual(e["demo"][0]["urls"], ["charts/demo-0.9.1.tgz"])
+        self.assertEqual(e["demo"][2].get("digest"), None)
+        self.assertEqual(e["other"][0]["version"], "1.0.0")
+
+    def test_index_nested_item_indent(self):
+        txt = "entries:\n  a:\n    - version: 1.0.0\n      appVersion: 2.0.0\n      urls:\n        - a-1.0.0.tgz\n"
+        e = fs.parse_index(txt)
+        self.assertEqual(e["a"][0]["urls"], ["a-1.0.0.tgz"])
+        self.assertEqual(e["a"][0]["appVersion"], "2.0.0")
+
+    def test_refs(self):
+        t = fs.parse_refs(refs([("v1.2.3", "a" * 40), ("v1.2.3^{}", "b" * 40), ("chart-1.0.0", "c" * 40)]))
+        self.assertEqual(sorted(t), ["chart-1.0.0", "v1.2.3"])
+        with self.assertRaises(ValueError):
+            fs.parse_refs(b"<html>not git</html>")
+
+    def test_versions(self):
+        self.assertTrue(fs.fits("v1.2.3", "1.2.3"))
+        self.assertTrue(fs.fits("1.2.9", "1.2"))
+        self.assertFalse(fs.fits("1.20.1", "1.2"))
+        self.assertFalse(fs.fits("1.2.1-rc.1", "1.2"))
+        self.assertFalse(fs.fits("1.2.3", "1.2.4"))
+
+    def test_select_tag(self):
+        tags = {"v1.2.0": "x", "v1.2.1": "x", "v1.2.1-rc.1": "x", "chart-1.2.5": "x", "v1.3.0": "x"}
+        self.assertEqual(fs.select_tag(tags, "1.2")[0], "v1.2.1")
+        self.assertEqual(fs.select_tag(tags, "1.2.0")[0], "v1.2.0")
+        self.assertEqual(fs.select_tag(tags, "1.3.1")[0], None)
+        only = {"chart-1.2.5": "x"}
+        tag, note = fs.select_tag(only, "1.2.5")
+        self.assertEqual(tag, "chart-1.2.5")
+        self.assertIn("prefix", note)
+
+    def test_select_entry(self):
+        e = fs.parse_index(INDEX)["demo"]
+        got, how, _ = fs.select_entry(e, "1.5.0")        # app v1.5.0 (v prefix)
+        self.assertEqual(got["version"], "0.10.0")
+        got, how, _ = fs.select_entry(e, "0.9.1")        # chart version, app differs
+        self.assertIsNone(got)                           # not taken: app 1.4.2 differs
+        got, how, _ = fs.select_entry(e, "1.5")          # line: highest patch by app
+        self.assertEqual(got["version"], "0.10.3")
+        self.assertEqual(how, "app_version")
+
+
+class IndexTests(unittest.TestCase):
+    def hints(self):
+        return "chart_repo=https://charts.test/repo chart=demo"
+
+    def test_found_with_digest_and_relative_url(self):
+        f, web, net, _ = make({"https://charts.test/repo/index.yaml": (200, {}, INDEX.encode())})
+        s = f.find_side("demo", self.hints(), "1.4.2")
+        self.assertEqual(s.state, "found")
+        self.assertEqual(s.kind, "chart_index")
+        self.assertEqual(s.digest, "sha256:aaaa1111")
+        self.assertEqual(s.digest_kind, "index field")
+        self.assertEqual(s.address, "https://charts.test/repo/charts/demo-0.9.1.tgz")
+        self.assertEqual((s.chartName, s.chartVersion), ("demo", "0.9.1"))
+        # same index for a second side: no second request
+        f.find_side("demo", self.hints(), "1.5.0")
+        self.assertEqual(sum(1 for c in web.calls if c[1].endswith("index.yaml")), 1)
+
+    def test_found_without_digest(self):
+        f, *_ = make({"https://charts.test/repo/index.yaml": (200, {}, INDEX.encode())})
+        s = f.find_side("demo", self.hints(), "1.5.3")
+        self.assertEqual(s.state, "found_without_digest")
+        self.assertEqual(s.digest, "")
+
+    def test_version_missing_gives_proposal_never_found(self):
+        f, *_ = make({"https://charts.test/repo/index.yaml": (200, {}, INDEX.encode())})
+        s = f.find_side("demo", self.hints(), "1.4.9")
+        self.assertEqual(s.state, "proposal")
+        self.assertEqual(s.reason, "no_chart_for_version")
+        self.assertIn("PROPOSAL", s.version_why)
+        self.assertEqual(s.version_used, "0.9.1")
+        step = fs.step_class(s.to_dict(), s.to_dict())
+        self.assertEqual(step, "proposal_only")
+
+    def test_unknown_chart_name_fails_closed(self):
+        f, *_ = make({"https://charts.test/repo/index.yaml": (200, {}, INDEX.encode())})
+        s = f.find_side("zzz", "chart_repo=https://charts.test/repo", "1.0.0")
+        self.assertEqual((s.state, s.reason), ("none_found", "no_chart_name"))
+
+    def test_403_index_uses_gh_pages_raw(self):
+        raw = "https://raw.githubusercontent.com/acme/charts/gh-pages/stable/index.yaml"
+        f, web, net, _ = make({
+            "https://acme.github.io/charts/stable/index.yaml": (403, {}, b"forbidden"),
+            raw: (200, {}, INDEX.encode())})
+        s = f.find_side("demo", "chart_repo=https://acme.github.io/charts/stable chart=demo", "1.4.2")
+        self.assertEqual(s.state, "found")
+        self.assertIn(raw, s.evidence)
+        self.assertTrue(any("gh-pages" in n for n in s.notes))
+        self.assertIn("acme.github.io", net.refused)
+
+    def test_refused_host_not_asked_again(self):
+        f, web, net, _ = make({"https://charts.test/repo/index.yaml": (403, {}, b"no")})
+        s1 = f.find_side("demo", self.hints(), "1.4.2")
+        n = len(web.calls)
+        s2 = f.find_side("demo", self.hints(), "1.5.0")
+        self.assertEqual(len(web.calls), n)
+        self.assertEqual((s1.state, s1.reason), ("none_found", "refused"))
+        self.assertEqual(s2.reason, "refused")
+        self.assertEqual(net.events[0][2], 403)
+
+    def test_429_stops_the_run(self):
+        f, web, net, _ = make({"https://charts.test/repo/index.yaml": (429, {}, b"slow down")})
+        with self.assertRaises(fs.StopRun):
+            f.find_side("demo", self.hints(), "1.4.2")
+        with self.assertRaises(fs.StopRun):
+            f.find_side("demo", self.hints(), "1.4.2")
+        self.assertEqual(len(web.calls), 1)
+
+    def test_secondary_limit_message_stops(self):
+        f, web, net, _ = make({"https://charts.test/repo/index.yaml": (200, {}, b"You have exceeded a secondary rate limit")})
+        with self.assertRaises(fs.StopRun):
+            f.find_side("demo", self.hints(), "1.4.2")
+
+    def test_pace_three_seconds_per_host(self):
+        f, web, net, clk = make({"https://charts.test/repo/index.yaml": (200, {}, INDEX.encode())})
+        t0 = clk.t
+        for u in ("a", "b", "c"):
+            net.request("GET", "https://charts.test/x/" + u)
+        self.assertGreaterEqual(clk.t - t0, 6.0)
+        t1 = clk.t
+        net.request("GET", "https://other.test/x")   # another host: no wait
+        self.assertEqual(clk.t, t1)
+
+
+class RegistryTests(unittest.TestCase):
+    def test_oci_chart_digest_by_anonymous_token(self):
+        dg = "sha256:" + "e" * 64
+
+        def manifest(method, headers):
+            if headers.get("Authorization") != "Bearer tok123":
+                return 401, {}, b""
+            return 200, {"Docker-Content-Digest": dg}, b""
+        f, web, *_ = make({
+            "https://ghcr.io/token?service=ghcr.io&scope=repository:acme/charts/demo:pull":
+                (200, {}, json.dumps({"token": "tok123"}).encode()),
+            "https://ghcr.io/v2/acme/charts/demo/tags/list?n=1000":
+                (200, {}, json.dumps({"tags": ["0.1.0", "0.2.0", "0.2.1"]}).encode()),
+            "https://ghcr.io/v2/acme/charts/demo/manifests/0.2.1": manifest})
+        s = f.find_side("demo", "oci=oci://ghcr.io/acme/charts/demo", "0.2")
+        self.assertEqual((s.state, s.kind), ("found", "oci_chart"))
+        self.assertEqual(s.digest, dg)
+        self.assertEqual(s.digest_kind, "registry digest")
+        self.assertEqual(s.version_used, "0.2.1")
+        self.assertIn("highest patch", s.version_why)
+
+    def test_oci_no_token_fails_closed(self):
+        f, *_ = make({"https://ghcr.io/token?service=ghcr.io&scope=repository:acme/demo:pull": (401, {}, b"")})
+        s = f.find_side("demo", "oci=oci://ghcr.io/acme/demo", "0.2.0")
+        self.assertEqual((s.state, s.reason), ("none_found", "no_registry_token"))
+
+
+class GithubTests(unittest.TestCase):
+    TAGS = refs([("v0.7.1", "1" * 40), ("v0.8.0", "2" * 40), ("v0.8.0-rc.1", "3" * 40)])
+    BODY = b"apiVersion: apps/v1\nkind: Deployment\nspec:\n  template:\n    spec:\n      containers:\n      - image: ghcr.io/acme/demo:v0.8.0\n      - image: quay.io/x/side@sha256:" + b"f" * 64 + b"\n"
+
+    def routes(self):
+        dg = "sha256:" + "9" * 64
+        return {
+            "https://github.com/acme/demo.git/info/refs?service=git-upload-pack": (200, {}, self.TAGS),
+            "https://github.com/acme/demo/releases/download/v0.8.0/install.yaml":
+                (302, {"Location": "https://objects.test/blob/1"}, b""),
+            "https://objects.test/blob/1": (200, {}, self.BODY),
+            "https://ghcr.io/token?service=ghcr.io&scope=repository:acme/demo:pull": (200, {}, b'{"token": "t"}'),
+            "https://ghcr.io/v2/acme/demo/manifests/v0.8.0": (200, {"Docker-Content-Digest": dg}, b""),
+        }
+
+    def test_v_prefix_tag_and_release_asset_hash(self):
+        f, web, *_ = make(self.routes())
+        s = f.find_side("demo", "repo=acme/demo", "0.8.0")
+        self.assertEqual((s.state, s.kind), ("found", "release_manifest"))
+        self.assertEqual(s.address, "https://github.com/acme/demo/releases/download/v0.8.0/install.yaml")
+        self.assertEqual(s.digest, "sha256:" + hashlib.sha256(self.BODY).hexdigest())
+        self.assertIn("computed sha256", s.digest_kind)
+        self.assertEqual(s.version_used, "v0.8.0")
+        imgs = dict((i["image"], i) for i in s.images)
+        self.assertEqual(imgs["ghcr.io/acme/demo:v0.8.0"]["digest"], "sha256:" + "9" * 64)
+        self.assertEqual(imgs["quay.io/x/side@sha256:" + "f" * 64]["digest_kind"], "pinned in the manifest")
+        self.assertFalse(any("api.github.com" in c[1] for c in web.calls))
+
+    def test_tag_missing(self):
+        f, *_ = make(self.routes())
+        s = f.find_side("demo", "repo=acme/demo", "0.9.0")
+        self.assertEqual((s.state, s.reason), ("none_found", "tag_missing"))
+
+    def test_line_takes_highest_patch_tag_not_rc(self):
+        f, *_ = make(self.routes())
+        s = f.find_side("demo", "repo=acme/demo", "0.8")
+        self.assertEqual(s.version_used, "v0.8.0")
+
+    def test_chart_directory_at_tag(self):
+        chart = b"apiVersion: v2\nname: demo\nversion: 1.0.0\nappVersion: main\n"
+        r = self.routes()
+        del r["https://github.com/acme/demo/releases/download/v0.8.0/install.yaml"]
+        r["https://raw.githubusercontent.com/acme/demo/v0.8.0/deploy/helm/demo/Chart.yaml"] = (200, {}, chart)
+        f, web, *_ = make(r)
+        s = f.find_side("demo", "repo=acme/demo", "0.8.0")
+        self.assertEqual((s.state, s.kind), ("found", "git_dir_at_tag"))
+        self.assertEqual(s.digest, "sha256:" + hashlib.sha256(chart).hexdigest())
+        self.assertEqual(s.chartName, "demo")
+        # the second side learns the path and does not probe the others again
+        n = len(web.calls)
+        r2 = f.find_side("demo", "repo=acme/demo", "0.7.1")
+        self.assertEqual(r2.state, "none_found")        # path absent at v0.7.1
+        self.assertLessEqual(len(web.calls) - n, 12)
+
+    def test_nothing_at_tag(self):
+        r = self.routes()
+        del r["https://github.com/acme/demo/releases/download/v0.8.0/install.yaml"]
+        f, *_ = make(r)
+        s = f.find_side("demo", "repo=acme/demo", "0.8.0")
+        self.assertEqual((s.state, s.reason), ("none_found", "no_release"))
+
+    def test_repo_without_tags_endpoint(self):
+        f, *_ = make({})
+        s = f.find_side("demo", "repo=acme/demo", "0.8.0")
+        self.assertEqual((s.state, s.reason), ("none_found", "no_repo_known"))
+
+
+class ArtifactHubTests(unittest.TestCase):
+    def test_search_picks_name_match_and_reads_source_repo(self):
+        search = {"packages": [
+            {"name": "demo-other", "repository": {"name": "x", "url": "https://x.test"}},
+            {"name": "demo", "stars": 1, "repository": {"name": "plain", "url": "https://plain.test/charts"}},
+            {"name": "demo", "stars": 0, "repository": {"name": "off", "url": "https://off.test/charts", "official": True}}]}
+        f, web, *_ = make({
+            "https://artifacthub.io/api/v1/packages/search?ts_query_web=demo&kind=0&sort=relevance&limit=20&offset=0":
+                (200, {}, json.dumps(search).encode()),
+            "https://off.test/charts/index.yaml": (200, {}, INDEX.encode()),
+            })
+        s = f.find_side("demo", "", "1.4.2")
+        self.assertEqual((s.state, s.chartRepository), ("found", "https://off.test/charts"))
+        p = f.project("demo", "")
+        self.assertEqual(p.charts[0]["repo"], "https://off.test/charts")   # official first
+
+    def test_unknown_project_fails_closed(self):
+        f, *_ = make({"https://artifacthub.io/api/v1/packages/search?ts_query_web=nope&kind=0&sort=relevance&limit=20&offset=0":
+                      (200, {}, b'{"packages": []}')})
+        s = f.find_side("nope", "", "1.0.0")
+        self.assertEqual((s.state, s.reason), ("none_found", "no_repo_known"))
+
+
+class RunTests(unittest.TestCase):
+    def test_run_and_resume(self):
+        routes = {"https://charts.test/repo/index.yaml": (200, {}, INDEX.encode())}
+        hint = "chart_repo=https://charts.test/repo chart=demo"
+        with tempfile.TemporaryDirectory() as d:
+            inp = os.path.join(d, "in.tsv")
+            with open(inp, "w") as f:
+                f.write("project\told\tnew\thints\n")
+                f.write("demo\t1.4.2\t1.5.0\t%s\n" % hint)
+                f.write("demo\t1.5.0\t1.5.3\t%s\n" % hint)
+            steps = fs.read_steps(inp)
+            out = os.path.join(d, "out")
+            web = Web(routes)
+            clk = Clock()
+            net = fs.Net(os.path.join(d, "calls.log"), 3.0, web, clk.now, clk.sleep)
+            stopped, done, _ = fs.run(steps, out, 3.0, 2, net=net, stop_after=1)
+            self.assertIn("stop-after", stopped)
+            n1 = len(fs.load_done(os.path.join(out, "results.jsonl")))
+            self.assertEqual(n1, 1)
+            web2 = Web(routes)
+            net2 = fs.Net(os.path.join(d, "calls.log"), 3.0, web2, clk.now, clk.sleep)
+            stopped, done, _ = fs.run(steps, out, 3.0, 2, net=net2)
+            self.assertEqual(stopped, "")
+            self.assertEqual(len(done), 2)
+            lines = open(os.path.join(out, "results.jsonl")).read().splitlines()
+            self.assertEqual(len(lines), 2)                   # nothing repeated
+            tsv = open(os.path.join(out, "results.tsv")).read().splitlines()
+            self.assertEqual(len(tsv), 3)
+            cols = tsv[0].split("\t")
+            row = dict(zip(cols, tsv[1].split("\t")))
+            self.assertEqual(row["step_class"], "found_with_digest")
+            self.assertEqual(row["digest_old"], "sha256:aaaa1111")
+            for c in ("install_method", "install_address_old", "install_address_new", "digest_old", "digest_new", "evidence"):
+                self.assertIn(c, cols)
+            log = open(os.path.join(d, "calls.log")).read()
+            self.assertIn("charts.test 200 GET", log)
+
+    def test_bad_input_fails_closed(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "in.tsv")
+            with open(p, "w") as f:
+                f.write("project\told\tnew\n../x\t1\t2\n")
+            with self.assertRaises(SystemExit):
+                fs.read_steps(p)
+            with open(p, "w") as f:
+                f.write("name\told\tnew\n")
+            with self.assertRaises(SystemExit):
+                fs.read_steps(p)
+
+    def test_pace_below_three_refused(self):
+        with self.assertRaises(SystemExit):
+            fs.main(["--input", "x", "--out", "y", "--pace", "1"])
+
+
+if __name__ == "__main__":
+    unittest.main()
