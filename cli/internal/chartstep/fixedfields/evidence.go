@@ -161,6 +161,23 @@ const (
 	definitionNameLines = "37=656/657/661/662 36=654/655/659/660 35=654/655/659/660 34=623/624/628/629 33=623/624/628/629 32=622/623/627/628 31=622/623/627/628 30=605/606/610/611 29=576/577/581/582 28=536/537/541/542 27=473/474/478/479 26=471/472/476/477 25=470/471/475/476 24=471/472/476/477 23=456/457/461/462 22=459/460/464/465 21=459/460/464/465 20=459/460/464/465"
 )
 
+const (
+	admissionValid = "pkg/apis/admissionregistration/validation/validation.go"
+	resourceValid  = "pkg/apis/resource/validation/validation.go"
+)
+
+// The update checks of the kinds in which no field is fixed: each validates
+// the new object and uses the old one for its metadata only.
+var (
+	roleUpdate              = table{file: rbacValid, lines: "37=52-57 36=51-56 35=51-56 34=51-56 33=51-56 32=51-56 31=51-56 30=51-56 29=51-56 28=51-56 27=51-56 26=51-56 25=51-56 24=51-56 23=51-56 22=51-56 21=51-56 20=51-56"}
+	clusterRoleUpdate       = table{file: rbacValid, lines: "37=96-101 36=95-100 35=95-100 34=95-100 33=95-100 32=95-100 31=95-100 30=95-100 29=95-100 28=95-100 27=95-100 26=95-100 25=89-94 24=89-94 23=89-94 22=89-94 21=89-94 20=89-94"}
+	validatingWebhookUpdate = table{file: admissionValid, lines: "37=728-738 36=728-738 35=728-738 34=733-744 33=733-744 32=733-744 31=687-698 30=686-697 29=681-691 28=681-691 27=625-634 26=564-571 25=501-507 24=501-507 23=499-505 22=500-506 21=500-506 20=500-506"}
+	mutatingWebhookUpdate   = table{file: admissionValid, lines: "37=741-751 36=741-751 35=741-751 34=747-758 33=747-758 32=747-758 31=701-712 30=700-711 29=694-704 28=694-704 27=637-646 26=574-581 25=510-516 24=510-516 23=508-514 22=509-515 21=509-515 20=509-515"}
+	admissionPolicyUpdate   = table{file: admissionValid, lines: "37=1239-1244 36=1239-1244 35=1239-1244 34=1254-1260 33=1254-1260 32=1254-1260 31=1208-1214 30=1207-1213"}
+	admissionBindingUpdate  = table{file: admissionValid, lines: "37=1252-1254 36=1252-1254 35=1252-1254 34=1268-1270 33=1268-1270 32=1268-1270 31=1222-1224 30=1221-1223"}
+	deviceClassUpdate       = table{file: resourceValid, lines: "37=712-721 36=561-570 35=558-567 34=527-531"}
+)
+
 // healthPortTable: the check is in the REST storage up to 1.22 and in the core
 // validation after it.
 func healthPortTable(minor int) table {
