@@ -775,7 +775,9 @@ documents every input contract.
 `prufyx scan` reads your rendered Kubernetes manifests and a target version and
 reports which API versions in them a Kubernetes release on the way to the
 target stops serving. It covers Kubernetes only; other projects are reported as
-not covered, with the `prufyx check cncf` command that does cover them. It does
+not covered, with the `prufyx check cncf` command that does cover them (for
+Cortex and Thanos it also reads the
+[removed flags in container args](cli/docs/scan.md#removed-flags-in-container-args-cortex-thanos)). It does
 not look at a live cluster, stored versions, admission or component
 configuration, or node version skew. Custom resources are evaluated only for
 the projects whose reviewed custom-resource version knowledge covers the
