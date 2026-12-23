@@ -57,6 +57,9 @@ def detect_style(text):
         return "cobra"
     if re.search(r"^\S.*Options:\s*$", text, re.M):
         return "options"
+    # Two-dash flags with their text on the same line, under any heading.
+    if re.search(r"^ {2,6}(-\w, )?--[\w][\w.\-]*(\[=true\|false\])?( [\w\[\]]+)? {2,}\S", text, re.M):
+        return "cobra"
     if re.search(r"^  -" + NAME, text, re.M):
         return "goflag"
     return "unknown"
@@ -184,7 +187,7 @@ def parse_commands(text, style):
 UNKNOWN_FLAG = [
     r"unknown long flag '{dashed}'",
     r"unknown short flag '{dashed}'",
-    r"unknown flag: {dashed}(?![\w.\-])",
+    r"unknown flag:? {dashed}(?![\w.\-])",
     r"flag provided but not defined: -{bare}(?![\w.\-])",
     r"unknown flag `{bare}'",
     r"unexpected argument '{dashed}' found",
@@ -441,6 +444,19 @@ INTERPRETERS = ("node", "python", "python3", "java", "php", "ruby", "npm", "yarn
                 "sh", "bash", "ash", "apache2-foreground")
 
 
+def unwrap(tokens):
+    """Drop a small init program and its own options from the front."""
+    while tokens and tokens[0].rsplit("/", 1)[-1] in WRAPPERS:
+        rest = tokens[1:]
+        if "--" in rest:
+            rest = rest[rest.index("--") + 1:]
+        else:
+            while rest and rest[0].startswith("-"):
+                rest = rest[1:]
+        tokens = rest
+    return tokens
+
+
 def image_command(declared):
     """(program, subcommand words) from ENTRYPOINT=[..] CMD=[..], or (None, why)."""
     parts = {}
@@ -453,13 +469,10 @@ def image_command(declared):
                 return None, "declared command unreadable"
     tokens = list(parts.get("ENTRYPOINT", []))
     command = list(parts.get("CMD", []))
-    while tokens and tokens[0].rsplit("/", 1)[-1] in WRAPPERS:
-        tokens.pop(0)
+    tokens = unwrap(tokens)
     # A start script hands over to the program named in CMD.
     if not tokens or tokens[0].endswith(".sh"):
-        tokens = command
-        while tokens and tokens[0].rsplit("/", 1)[-1] in WRAPPERS:
-            tokens.pop(0)
+        tokens = unwrap(command)
     if not tokens:
         return None, "image declares no program"
     base = tokens[0].rsplit("/", 1)[-1]

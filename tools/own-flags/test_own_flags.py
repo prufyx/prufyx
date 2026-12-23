@@ -216,6 +216,15 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(f.image_command('CMD=["./app"]'), ("./app", []))
         self.assertIsNone(f.image_command('ENTRYPOINT=["docker-entrypoint.sh"] CMD=["node", "s.js"]')[0])
         self.assertIsNone(f.image_command("")[0])
+        self.assertEqual(f.image_command('ENTRYPOINT=["tini", "-e", "143", "-g", "--"] CMD=["app"]'), ("app", []))
+        self.assertEqual(f.image_command('ENTRYPOINT=["tini", "-g", "--", "/x"]'), ("/x", []))
+
+    def test_two_dash_layouts_under_any_heading(self):
+        kong = "Usage: demo <command> [flags]\n\nFlags:\n  -h, --help       Show help.\n  -d, --debug      More.\n"
+        self.assertEqual(sorted(f.parse_flags(kong)), ["--debug", "--help"])
+        pflag = "Usage of default:\n      --port int        Port (default 9898)\n  -v, --version         Version\n"
+        self.assertEqual(sorted(f.parse_flags(pflag)), ["--port", "--version"])
+        self.assertEqual(f.classify_start("--zz", 1, "demo: error: unknown flag --zz")[0], "REFUSED")
 
 
 class VerdictTest(unittest.TestCase):
