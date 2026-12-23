@@ -1,0 +1,16 @@
+# Several products in one repository, each with its own tag prefix. All of them
+# are listed, also those without definitions, so that every version tag has a
+# place. The names are invented.
+apiVersion: prufyx.io/v1alpha1
+kind: ProjectSources
+repository: example/platform
+products:
+  - name: operator
+    tagPrefix: release/operator/v
+    definitions:
+      - path: k8s/operator/crd
+  - name: agent
+    tagPrefix: release/agent/v
+  - name: cli
+    tagPrefix: release/cli/v
+otherTags: [nightly-, docs-]

@@ -1,0 +1,14 @@
+# The chart is published from another repository of the project. The names are
+# invented. The other repository has to say the same in its own files before
+# anything there is attributed to this project.
+apiVersion: prufyx.io/v1alpha1
+kind: ProjectSources
+repository: example/monitor
+products:
+  - name: monitor
+    tagPrefix: v
+    changelog: CHANGELOG.md
+    chart:
+      repository: example/monitor-charts
+      path: charts/monitor
+      tagPrefix: monitor-
