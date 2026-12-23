@@ -583,10 +583,10 @@ class Queue:
             return "memory is short"
         return None
 
-    def environment(self, run_dir, limit):
+    def environment(self, run_dir, limit, cpus=2):  # two CPUs for a step alone, as kind_step.sh sets
         env = {k: v for k, v in os.environ.items() if k not in INHERITED}
         env.update(PATH="%s%s%s" % (self.out / "shim", os.pathsep, env.get("PATH", "")), KQ_KIND=self.kind,
-                   KQ_LEDGER=str(run_dir / "clusters"), KQ_CPUS=str(self.args.cpus_per_cluster), KQ_MEM="%dg" % limit)
+                   KQ_LEDGER=str(run_dir / "clusters"), KQ_CPUS=str(cpus), KQ_MEM="%dg" % limit)
         return env
 
     def run_dir(self, group, name):
@@ -622,7 +622,8 @@ class Queue:
         command = self.prefix + [sys.executable, "-I", str(Path(__file__).resolve()), "__kind", "create", "cluster",
                                  "--name", name, "--image", image, "--kubeconfig", str(run_dir / "kubeconfig"),
                                  "--wait", "180s"]
-        proc = spawn(command, run_dir, self.environment(run_dir, self.args.limit_per_cluster_gb))
+        proc = spawn(command, run_dir, self.environment(run_dir, self.args.limit_per_cluster_gb,
+                                                        self.args.cpus_per_cluster))
         cluster = {"name": name, "dir": run_dir, "line": entry["line"], "projects": set(), "spaces": set(), "used": 0,
                    "proc": proc,
                    "ready": False, "began": time.monotonic(), "mem": self.args.mem_per_cluster_gb,

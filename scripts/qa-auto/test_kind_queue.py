@@ -274,8 +274,8 @@ class Limits(Base):
         self.assertEqual(code, 2, out)
         self.assertEqual(self.started(), [])
 
-    def test_more_than_eight_is_refused(self):
-        code, out = self.run_queue("--max", "16")
+    def test_an_unknown_cap_is_refused(self):
+        code, out = self.run_queue("--max", "101")
         self.assertEqual(code, 2, out)
 
     def test_short_memory_waits(self):
