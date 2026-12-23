@@ -561,6 +561,25 @@ class Retry(Base):
         self.assertEqual(self.records()["demo.0"]["result"], "agree")
 
 
+class Detached(Base):
+    def test_it_leaves_the_session_and_runs_by_itself(self):
+        self.steps(2)
+        self.executable("loginctl", "#!/bin/sh\necho Linger=no\n")
+        self.executable("systemd-run", "#!/bin/sh\necho \"$@\" >> \"$FAKE_DIR/scopes\"\necho 1\n")
+        self.gate("PRESENT")
+        began = time.time()
+        code, out = self.run_queue("--detach")
+        self.assertEqual(code, 0, out)
+        self.assertLess(time.time() - began, 20)
+        self.assertIn("queue.out", out)
+        self.assertEqual(self.records(), {})
+        self.gate("absent")
+        self.until(lambda: len(self.records()) == 2)
+        self.until(lambda: "not proof for production" in (self.out / "queue.out").read_text())
+        self.assertIn("nice 19 only", (self.out / "queue.out").read_text())
+        self.assertFalse((self.dir / "scopes").exists(), "a user scope would end with the session")
+
+
 class RealStepScript(Base):
     def test_an_incomplete_input_is_refused_by_kind_step_without_a_cluster(self):
         self.queue([entry("demo.0")])
