@@ -74,7 +74,7 @@ func TestScanListedNameWithoutKnowledgeIsUnknown(t *testing.T) {
 		if result.Exit != scanreport.ExitUnknown || result.Report.Verdict != scanreport.VerdictUnknown {
 			t.Fatalf("%s: exit %d verdict %s", slug, result.Exit, result.Report.Verdict)
 		}
-		if !strings.Contains(gap.Detail, "scan has no knowledge about "+slug) || !strings.Contains(gap.Action, "1.0.1 to 1.0.2") {
+		if !strings.Contains(gap.Detail, "scan has no knowledge about "+slug) || !strings.Contains(gap.Detail, "from 1.0.1 to 1.0.2") || !strings.Contains(gap.Action, "release notes") {
 			t.Fatalf("%s: gap %+v", slug, gap)
 		}
 	}

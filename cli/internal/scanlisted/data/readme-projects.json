@@ -1,0 +1,14 @@
+{
+  "schema": "prufyx.io/scan-listed-projects/v1",
+  "source": "cli/internal/maintainer/coveragereport/data/coverage-lines.json",
+  "projects": [
+    "calico",
+    "cluster-autoscaler",
+    "elasticsearch",
+    "external-dns",
+    "ingress-nginx",
+    "kube-state-metrics",
+    "metrics-server",
+    "traefik"
+  ]
+}

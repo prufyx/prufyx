@@ -35,10 +35,13 @@ import (
 // pod template. Init containers are never read, and a version is never taken
 // from an image alone.
 //
+// A chart label that the reviewed table cannot translate into an application
+// version says nothing: it neither confirms nor contradicts, so an ordinary
+// installation whose labels and images agree is not a conflict.
+//
 // Two different versions, a usable version beside an unusable signal
-// (latest, a pre-release, an unmapped chart version, a label no image
-// confirms), or a label an image contradicts, detect nothing and leave a gap:
-// a version is never guessed.
+// (latest, a pre-release, a label no image confirms), or a label an image
+// contradicts, detect nothing and leave a gap: a version is never guessed.
 const (
 	labelAppName    = "app.kubernetes.io/name"
 	labelAppVersion = "app.kubernetes.io/version"
@@ -257,10 +260,11 @@ func detectVersions(documents []intake.Document, slugs []string, charts chartLoo
 					if resolved {
 						app, mapped = charts.AppVersion(component, name, rest, now)
 					}
+					// A chart label the reviewed table cannot translate says
+					// nothing: it neither confirms nor contradicts a version. A
+					// label that is translated is judged like any other.
 					if mapped {
 						judge(signalHelmChart, app, judgeChartLabel(slug, app, images, now))
-					} else {
-						unusable++
 					}
 					break
 				}

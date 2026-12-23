@@ -176,6 +176,12 @@ const (
 	// stop on its line. Scan does not judge that rule for the component; it
 	// names it, so that a blocker is never dropped.
 	GapIntermediateNotVisited GapKey = ReasonComponentNotCovered + "/intermediate-not-visited"
+	// GapNoScanKnowledge: Prufyx lists the name, and scan holds no knowledge
+	// about it, so nothing about the upgrade was checked.
+	GapNoScanKnowledge GapKey = ReasonComponentNotCovered + "/no-scan-knowledge"
+	// GapNoScanKnowledgeProjectCheck is the same for a project that has a
+	// separate `check project` route; the route is named as separate.
+	GapNoScanKnowledgeProjectCheck GapKey = ReasonComponentNotCovered + "/no-scan-knowledge-project-check"
 )
 
 // Reason is the gap reason of the key.
@@ -227,6 +233,12 @@ var gapMessages = map[GapKey]gapMessage{
 		"run prufyx check cncf --project %[1]s, or verify its upgrade notes by hand", 1},
 	GapIntermediateNotVisited: {"rule %[1]s needs a stop on line %[2]s that the planned route does not make",
 		"plan the upgrade through %[2]s.x first, or run prufyx check cncf --project %[3]s", 3},
+	// The second argument is the span of the upgrade, worded by the caller
+	// (" from X to Y"), or empty.
+	GapNoScanKnowledge: {"scan has no knowledge about %[1]s yet, so nothing about this upgrade%[2]s was checked",
+		"read its release notes by hand", 2},
+	GapNoScanKnowledgeProjectCheck: {"scan has no knowledge about %[1]s yet, so nothing about this upgrade%[2]s was checked",
+		"read its release notes by hand; a separate check exists, not for this upgrade: prufyx check project --project %[1]s --help", 2},
 	GapProjectNotInKnowledge: {"the selected knowledge database has no knowledge for %[1]s, so nothing about it was checked",
 		"update the knowledge database to a revision that covers %[1]s, or verify its upgrade notes by hand", 1},
 	GapProjectRulesDeferred: {"rules of %[1]s in the knowledge database need facts this prufyx does not know; supported findings remain scoped and incomplete",
