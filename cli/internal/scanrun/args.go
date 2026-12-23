@@ -33,6 +33,9 @@ type Request struct {
 	// Charts are the --chart PROJECT=NAME[@SOURCE] declarations; nil when
 	// none was given.
 	Charts map[string]string
+	// ProjectImages are the --project-image declarations; nil when none was
+	// given (see project_image.go).
+	ProjectImages ProjectImages
 	// NewestCovered lists the components whose target is the newest release
 	// line the knowledge has a current reviewed list for (--to C=newest-covered
 	// in prufyx plan); scan itself never sets it.
@@ -231,6 +234,14 @@ func ParseArgs(args []string) (Request, error) {
 				return Request{}, err
 			}
 			if err := addChart(&request.Charts, v); err != nil {
+				return Request{}, err
+			}
+		case "project-image":
+			v, err := next()
+			if err != nil {
+				return Request{}, err
+			}
+			if err := addProjectImage(&request.ProjectImages, v); err != nil {
 				return Request{}, err
 			}
 		case "helm-values", "helm-set":
