@@ -18,9 +18,9 @@ import (
 //
 //  1. every "{{" lies in a comment, and removing those comments leaves no
 //     "{{" and decodes, within the strict subset, to the same documents;
-//  2. every action of such a comment ends on its line and is not one that
-//     controls what else is rendered (if, else, end, range, with, define,
-//     block, template, break, continue);
+//  2. every action of such a comment is nothing but a plain field reference
+//     (such as {{ .ProjectName }}) that ends on its line: no trim marker,
+//     pipe, string, comment, variable or function;
 //  3. the file is under no "templates" directory, where a renderer evaluates
 //     comments.
 //
@@ -28,7 +28,10 @@ import (
 // pinned source references, is never no-definition by declaration, and never
 // takes the class unattributed or a reserved namespace.
 
-var controlActionRE = regexp.MustCompile(`^-?\s*(if|else|end|range|with|define|block|template|break|continue)\b`)
+// fieldActionRE is the only action text admitted between the markers. It holds
+// no quote, slash or brace, so the first "}}" after it is the one that closes
+// the action.
+var fieldActionRE = regexp.MustCompile(`^ *(\.[A-Za-z_][A-Za-z0-9_]*)+ *$`)
 
 // withoutMarkerComments returns data without the comments that hold "{{", or
 // false when the rule above does not hold for the bytes (conditions 1 and 2).
@@ -73,8 +76,8 @@ func withoutMarkerComments(data []byte) ([]byte, bool) {
 	return out, true
 }
 
-// inertActions reports a comment whose every action ends inside it and
-// controls nothing outside it.
+// inertActions reports a comment whose every action is a plain field reference
+// that ends inside it.
 func inertActions(comment string) bool {
 	for {
 		_, rest, found := strings.Cut(comment, templateMarker)
@@ -82,7 +85,7 @@ func inertActions(comment string) bool {
 			return true
 		}
 		action, after, ends := strings.Cut(rest, templateClose)
-		if !ends || strings.Contains(action, templateMarker) || controlActionRE.MatchString(action) {
+		if !ends || !fieldActionRE.MatchString(action) {
 			return false
 		}
 		comment = after

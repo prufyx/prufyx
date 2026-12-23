@@ -1241,10 +1241,11 @@ the open tree and under a default-excluded directory.
 Version 2.23.0 also reads a file of the full-tree scan that was unread only
 because of `{{` inside YAML comments, as the same file without those comments.
 Every `{{` must lie in a comment; without those comments no `{{` is left and
-the file decodes to the same documents; each action of such a comment ends on
-its line and is none of `if`, `else`, `end`, `range`, `with`, `define`,
-`block`, `template`, `break` and `continue`; and the file is under no
-`templates` directory, where a renderer evaluates comments. Such a file keeps
+the file decodes to the same documents; each action of such a comment is
+nothing but a plain field reference, such as `{{ .ProjectName }}`, that ends on
+its line (no trim marker, pipe, string, template comment, variable, function or
+control word); and the file is under no `templates` directory, where a renderer
+evaluates comments. Such a file keeps
 no pinned source references, is never no-definition by declaration and never
 takes the class `unattributed` or a reserved namespace. Listed files are read
 as before.
