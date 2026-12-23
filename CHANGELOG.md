@@ -11,6 +11,10 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 <!-- release-notes:end -->
 
+### Fixed
+
+- Wrong answer fixed: `scan` could report PASS while part of its input had been dropped. A document with the `ScanConfig` apiVersion and kind was left out even when it held other top-level keys, for example an `items` array with an object of a removed API. The released 0.1.0-beta.2 has this fault. Such a document is now omitted only when all its top-level keys belong to the configuration format and it is not a List item; otherwise it is read like any other, so unread `items` and a paginated List give UNKNOWN.
+
 ## [0.1.0-beta.2] - 2026-12-18
 
 <!-- release-notes:begin -->
