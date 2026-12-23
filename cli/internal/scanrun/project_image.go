@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package scanrun
+
+import (
+	"strings"
+
+	"github.com/prufyx/prufyx/cli/internal/scanreport"
+)
+
+// ProjectImages are the image repositories the user ties to a component with
+// --project-image COMPONENT=REPOSITORY: a mirror or a renamed build that scan
+// cannot recognise by itself. It is keyed by repository, spelled as
+// repositoryOf spells it.
+type ProjectImages map[string]string
+
+// Has reports that the user tied the repository of the image reference to the
+// component.
+func (p ProjectImages) Has(component, reference string) bool {
+	repository, ok := repositoryOf(reference)
+	return ok && reference != "" && p[repository] == component
+}
+
+// Tied reports that the user tied the image to some component.
+func (p ProjectImages) Tied(reference string) bool {
+	repository, ok := repositoryOf(reference)
+	return ok && reference != "" && p[repository] != ""
+}
+
+// addProjectImage records COMPONENT=REPOSITORY. A repository carries no tag
+// and no digest, and belongs to one component.
+func addProjectImage(target *ProjectImages, value string) error {
+	refused := usage(scanreport.UsageBadValue, "--project-image")
+	component, reference, ok := strings.Cut(value, "=")
+	if !ok || component == "" || len(component) > 128 || len(reference) > 512 || !printable(value) || strings.ContainsAny(value, " \t") {
+		return refused
+	}
+	// A colon after the last slash is a tag.
+	if strings.Contains(reference, "@") || strings.LastIndexByte(reference, ':') > strings.LastIndexByte(reference, '/') {
+		return refused
+	}
+	repository, ok := repositoryOf(reference)
+	if !ok || reference == "" {
+		return refused
+	}
+	if *target == nil {
+		*target = ProjectImages{}
+	}
+	if existing := (*target)[repository]; existing != "" && existing != component {
+		return usage(scanreport.UsageConflict, "--project-image", quote(component))
+	}
+	(*target)[repository] = component
+	return nil
+}
