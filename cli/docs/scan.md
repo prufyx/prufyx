@@ -153,8 +153,8 @@ A component version is `X.Y.Z` with no prefix, suffix or leading zeros.
 
 A component name that Prufyx lists but that `scan` has no knowledge for does
 not refuse the call. Prufyx lists a name when it is in one of four lists that
-are compiled in: the CNCF catalogue, the community projects of the
-custom-resource table, the projects of `prufyx check project`, and the other
+are compiled in: the CNCF catalogue, the projects of the custom-resource table
+(the ones that are not in the catalogue are its community projects), the projects of `prufyx check project`, and the other
 projects of the README coverage table (a list generated from the coverage data
 of that table). Such a component is reported UNKNOWN with a
 `COMPONENT_NOT_COVERED` gap that says nothing about its upgrade was checked and
@@ -162,7 +162,11 @@ names its release notes as the next step; the inventory shows it as not
 covered. Every other component is evaluated exactly as without it, no finding
 and no pass ever comes from the name, and the call is never a PASS as a whole:
 the exit code is 11 unless another component is BLOCKED (10), in every output
-format, with the usual `--fail-on` rules. For a project that also has a
+format, with the usual `--fail-on` rules. Such a call used to be refused; it is
+now UNKNOWN (exit 11), so `--fail-on blocked` or `--fail-on none` turns it into
+exit 0 like any other gap, and the standard error note says that this is not a
+PASS (the verdict stays UNKNOWN). A listed name given only with `--from` and no
+target at all is still refused, because no target was asked for. For a project that also has a
 `prufyx check project` route (for example `loki` or `grafana`), the next step
 names `prufyx check project --project NAME --help` as a separate check; it does
 not say that the check covers this upgrade.
