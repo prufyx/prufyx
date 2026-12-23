@@ -246,6 +246,8 @@ charts.
   changes other lines the render reads. Kustomize patches and settings made
   elsewhere (for example a second values file for an environment) are not
   applied and not detected.
+- A chart's `crds/` folder is rendered and compared even where your tool would
+  not apply it on an upgrade (Flux skips it by default).
 - The target Kubernetes comes from `to` (or `target` in `config`). `from` and
   `distribution` are passed to `compare`, as is `redact`.
 - `update-render-cluster-matches-old: "true"` declares that your cluster holds
