@@ -908,6 +908,14 @@ about flags you run now stay undecided: `scan` takes no render of the current
 installation. Nothing else about these upgrades is checked, so the answer is
 never `PASS`.
 
+A rule also does not pass when the project runs in an init container, native
+sidecars included, or when another container looks like it runs the project:
+its program is named like the project, or its args hold a removed flag. Neither
+blocks. One limit remains: a renamed mirror whose repository and container
+names differ from the project, whose command does not name it and whose args do
+not show the flag in a form `scan` reads, is not seen, and a pass does not
+cover it.
+
 ## Helm chart values
 
 **`scan` has no chart values rule yet.** The reviewed chart-source table ties
