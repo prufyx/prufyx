@@ -18,9 +18,11 @@ out in the clone, so that a restart of the service starts the pinned program.
 dump prints a consistent copy of the database: "kind-lane-dump 1 BYTES SHA256", base64 lines, "kind-lane-dump end".
 
 A test has a key: project, from, to, the digests of the install sources, the Kubernetes version, the values set, our
-answer and the version of the step script. A key with a valid result is not run again; a change of any part makes it
-due. Order: a disagreement (run once more, alone), answers never confirmed, new releases and rows, the rest, then the
+answer and the version of the step script. A change of any part makes it due.
+Order: a disagreement (run once more, alone), answers never confirmed, new releases and rows, the rest, then the
 steps we do not decide. A step that could not run is tried three more times at growing distance, then only listed.
+When nothing else is due, steps with a result are run again, the longest ago first and not within an hour; a repeat
+that could not run leaves the earlier result standing, and one that ends differently is marked in the table.
 The history in the database is only ever added to. A step that did not end has no result.
 
 A kind result says what happened on one throwaway kind cluster. It is not proof for production.
@@ -52,6 +54,9 @@ import kind_queue as kq  # noqa: E402  (the program beside this one, also under 
 
 BACKOFF = (600, 3600, 6 * 3600)  # seconds before the first, second and third retry of "could not run"
 AGREED = ("agree", "agree-definitions-only")
+FINAL = AGREED + kq.OBSERVED + ("disagree",)  # what a run saw; the other results say no run got that far
+REPEAT = 5  # the rank of a repeat: behind everything else
+REPEAT_AFTER = 3600  # seconds since a step's last run before it is repeated
 CODE = ("kind_lane.py", "kind_queue.py")
 RUNNING = {name: (HERE / name).read_bytes() for name in CODE}  # as started: a checkout may change the files
 PIN_SUPPORT = b"kind-lane-pin-1"  # a commit whose program lacks this mark would follow a branch again: never pinned
@@ -91,7 +96,8 @@ def key_of(step, entry, digests, lane):
 
 
 def due(answer, key, history, now, new):
-    """(rank, alone) when a step is to run, else None. history: its runs, the oldest first."""
+    """(rank, alone) when a step is to run, else None. history: its runs, the oldest first. A step with a result comes
+    again as a repeat (rank REPEAT): run only when nothing else is due."""
     latest = history[-1] if history else None
     differs = bool(latest) and (latest["result"] == "disagree" or latest["result"] == "rerun"
                                 and str(latest["reason"]).startswith("disagree"))
@@ -99,14 +105,26 @@ def due(answer, key, history, now, new):
     alone = differs
     if mine:
         last = mine[-1]
+        rested = now - seconds(last["finished"]) >= REPEAT_AFTER
+        ended = [r["result"] for r in mine if r["result"] in FINAL]
         if last["result"] == "rerun":
             alone = True
         elif last["result"] == "disagree":
-            return (0, True) if sum(r["result"] == "disagree" for r in mine) < 2 else None
+            if len(ended) < 2 or ended[-2] != "disagree":
+                return (0, True)
+            return (REPEAT, True) if rested else None
         elif last["result"] == "could-not-run":
-            tries = sum(r["result"] == "could-not-run" for r in mine)
+            since = mine
+            for number, r in enumerate(mine):
+                if r["result"] in FINAL:
+                    since = mine[number + 1:]
+            tries = sum(r["result"] == "could-not-run" for r in since)
             if tries > len(BACKOFF) or now - seconds(last["finished"]) < BACKOFF[tries - 1]:
                 return None
+            if ended:  # a repeat that could not run is tried again as a repeat
+                return (REPEAT, differs) if rested else None
+        elif last["result"] in FINAL:
+            return (REPEAT, False) if rested else None
         else:
             return None
     if differs:
@@ -345,11 +363,15 @@ class Plan:
     def __init__(self, tree, rules, rest):
         argv = ["--out", "unused", "--queue", str(tree / "kind_queue.json"), "--rows",
                 str(tree / "kind_queue_rows.json"), "--public-inputs", str(tree / "kind_queue_inputs.json"),
-                "--definitions", str(tree / "kind_queue_definitions.json"), "--base-inputs",
+                "--found-inputs", str(tree / "kind_queue_found.json"), "--definitions", str(tree / "kind_queue_definitions.json"), "--base-inputs",
                 str(tree / "kind_step.json"), "--kind-step", str(tree / "kind_step.sh"), "--rules", str(rules)]
         self.args = kq.arguments(argv + rest)
         self.public, self.steps, self.entries = kq.load(self.args)
         derive(self.steps, self.entries, self.public[0])
+        if self.args.found_inputs != "none":  # again: derive may have made steps and named releases
+            kq.add_found(self.args.found_inputs, self.steps, self.entries, self.args.hand)
+            if self.args.definitions != "none":
+                kq.add_definitions(self.args.definitions, self.entries)
         script = Path(self.args.kind_step)
         compare = script.with_name("kind_step_compare.sh")
         try:
@@ -498,10 +520,14 @@ class Lane:
             new = bool(past) and (past[-1]["from_version"], past[-1]["to_version"]) != (releases["from"],
                                                                                          releases["to"])
             found = due(step["answer"], key_of(step, entry, digests, self.plan.lane), past, now, new)
-            if found:
-                ranked.append((found[0], number, step, entry))
+            if found:  # repeats among themselves: the one finished longest ago first
+                order = (past[-1]["finished"], number) if found[0] == REPEAT else ("", number)
+                ranked.append((found[0], order, step, entry))
                 if found[1]:
                     alone.add(step_id)
+        if any(item[0] < REPEAT for item in ranked):
+            ranked = [item for item in ranked if item[0] < REPEAT]
+            alone &= {item[2]["id"] for item in ranked}
         ranked.sort(key=lambda item: item[:2])
         self.state.set_meta("summary", json.dumps({"due": len(ranked), "waitingForDigest": waiting, "at": kq.now(),
                                                    "running": sorted(running), "revision": self.revision}))
@@ -625,20 +651,41 @@ class Lane:
         kq.say("%d runs added" % added)
 
 
+def shown(rows):
+    """(the row the table shows for a step, a note). A later run that saw nothing does not take the place of an earlier
+    result of the same test; a test that ended differently before says so."""
+    row, note = rows[-1], []
+    ended = [r for r in rows if r["key"] == row["key"] and r["result"] in FINAL]
+    if row["result"] not in FINAL and ended:
+        note.append("a later run waits to run alone" if row["result"] == "rerun" else
+                    "a later run could not run (%s)" % row["reason_type"])
+        row = ended[-1]
+    other = collections.Counter(r["result"] for r in ended if r["result"] != row["result"])
+    if row["result"] in FINAL and other:
+        note.insert(0, "ended differently before: %s" % ", ".join("%s %d" % one for one in sorted(other.items())))
+    return row, "; ".join(note)
+
+
 def table(state):
     path = Path(state).resolve() / "state.db"
     if not path.exists():
         raise kq.Refused("no state in %s" % state)
     db = State(path)
-    latest = {step: rows[-1] for step, rows in db.history().items()}
+    seen = {step: shown(rows) for step, rows in db.history().items()}
+    latest = {step: row for step, (row, _) in seen.items()}
     total = db.db.execute("SELECT count(*), max(finished) FROM runs").fetchone()
     pinned = db.db.execute("SELECT commit_id, by, at FROM pins ORDER BY id DESC LIMIT 1").fetchone()
     kq.say("pinned: %s" % ("%s by %s at %s" % pinned if pinned else "nothing"))
-    kq.say("result | project | from | to | reason type | finished | log")
-    for r in sorted(latest.values(), key=lambda r: (r["result"] != "disagree", r["finished"])):
+    kq.say("result | project | from | to | reason type | finished | log | repeats")
+    differed = [note.startswith("ended differently") for _, note in seen.values()]
+    for r, note in sorted(seen.values(), key=lambda one: (one[0]["result"] != "disagree",
+                                                          not one[1].startswith("ended differently"),
+                                                          one[0]["finished"])):
         if r["result"] != "not-attempted":
-            kq.say("%s | %s | %s | %s | %s | %s | %s" % (r["result"], r["project"], r["from_version"],
-                                                         r["to_version"], r["reason_type"], r["finished"], r["log"]))
+            kq.say("%s | %s | %s | %s | %s | %s | %s | %s" % (r["result"], r["project"], r["from_version"],
+                                                              r["to_version"], r["reason_type"], r["finished"],
+                                                              r["log"], note))
+    kq.say("steps whose repeats ended differently: %d" % sum(differed))
     count = collections.Counter(r["result"] for r in latest.values())
     kq.say("steps by their latest result: agree %d, agree definitions only %d, observed ok %d, observed failed %d, "
            "disagree %d, could not run %d, waiting to run alone %d, not attempted %d" % tuple(

@@ -62,9 +62,25 @@ class Due(unittest.TestCase):
     def due(self, history, answer="ready", key="k", now="2026-12-24T10:00:00Z", new=False):
         return lane().due(answer, key, history, at(now), new)
 
-    def test_a_valid_result_is_not_run_again(self):
-        for result in ("agree", "agree-definitions-only", "observed-ok", "observed-failed", "not-attempted"):
-            self.assertIsNone(self.due([run(result)]), result)
+    def test_a_result_is_repeated_only_after_an_hour_and_at_the_lowest_priority(self):
+        for result in ("agree", "agree-definitions-only", "observed-ok", "observed-failed"):
+            self.assertIsNone(self.due([run(result)], now="2026-12-23T10:59:00Z"), result)
+            self.assertEqual(self.due([run(result)], now="2026-12-23T11:00:00Z"), (5, False), result)
+        self.assertIsNone(self.due([run("not-attempted")]))
+
+    def test_a_repeat_that_could_not_run_backs_off_and_stays_a_repeat(self):
+        failed = [run("agree"), run("could-not-run")]
+        self.assertIsNone(self.due(failed, now="2026-12-23T10:30:00Z"))
+        self.assertEqual(self.due(failed, now="2026-12-23T11:00:00Z"), (5, False))
+        self.assertIsNone(self.due(failed + [run("could-not-run")] * 3, now="2027-01-23T10:00:00Z"))
+        # the tries are counted since the last result, not for all time
+        again = [run("could-not-run")] * 3 + [run("agree"), run("could-not-run")]
+        self.assertIsNotNone(self.due(again))
+
+    def test_a_repeat_that_disagrees_is_run_once_more(self):
+        self.assertEqual(self.due([run("agree"), run("disagree")]), (0, True))
+        self.assertEqual(self.due([run("disagree"), run("disagree"), run("agree"), run("disagree")]), (0, True))
+        self.assertEqual(self.due([run("agree"), run("disagree"), run("disagree")]), (5, True))
 
     def test_a_changed_key_is_due(self):
         self.assertIsNotNone(self.due([run("agree", key="old")]))
@@ -81,7 +97,7 @@ class Due(unittest.TestCase):
 
     def test_a_disagreement_runs_once_more_alone(self):
         self.assertEqual(self.due([run("disagree")]), (0, True))
-        self.assertIsNone(self.due([run("disagree")] * 2))
+        self.assertEqual(self.due([run("disagree")] * 2), (5, True))
 
     def test_order(self):
         disagree = self.due([run("disagree", key="old")])[0]
@@ -110,6 +126,18 @@ class State(unittest.TestCase):
             with self.assertRaises(sqlite3.DatabaseError):
                 self.db.db.execute(text)
         self.assertEqual([r["result"] for r in self.db.history()["a"]], ["agree"])
+
+    def test_the_table_keeps_the_earlier_result_and_marks_a_different_one(self):
+        def row(result, key="k", reason_type=""):
+            return {"key": key, "result": result, "reason_type": reason_type}
+        shown = lane().shown
+        got, note = shown([row("agree"), row("could-not-run", reason_type="cluster")])
+        self.assertEqual((got["result"], note), ("agree", "a later run could not run (cluster)"))
+        self.assertEqual(shown([row("agree"), row("rerun")])[0]["result"], "agree")
+        got, note = shown([row("observed-ok"), row("observed-failed")])
+        self.assertEqual((got["result"], note), ("observed-failed", "ended differently before: observed-ok 1"))
+        self.assertEqual(shown([row("agree"), row("could-not-run", key="new")])[0]["result"], "could-not-run")
+        self.assertEqual(shown([row("agree"), row("agree")])[1], "")
 
     def test_reason_types(self):
         for reason, kind in (("install failed: x", "install-failed"), ("time limit", "time-limit"),
@@ -167,6 +195,20 @@ class Lane(base.Base):
         self.assertEqual(sorted(self.started()), ids)
         self.assertEqual(sorted(self.rows()), [(i, "agree") for i in ids])
 
+    def test_repeats_the_oldest_first_and_only_when_nothing_else_is_due(self):
+        ids = self.steps(3)
+        code, out = self.run_queue("--once")
+        self.assertEqual(code, 0, out)
+        self.state_db = lane().State(self.state / "state.db")
+        old = self.state_db.history()
+        for number, step_id in enumerate((ids[2], ids[0])):  # as if they ran long ago; ids[1] has just run
+            self.state_db.add(dict(old[step_id][-1], finished="2026-01-0%dT00:00:00Z" % (number + 1)))
+        (self.dir / "started").unlink()
+        code, out = self.run_queue("--once", "--max", "1")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.started(), [ids[2], ids[0]])
+        self.assertEqual(len(self.rows()), 7)
+
     def test_a_disagreement_is_run_again_alone_and_kept(self):
         one = self.steps(1)[0]
         self.behave(one, "disagree")
@@ -218,8 +260,9 @@ class Lane(base.Base):
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         code, out = self.run_queue("--once")
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.started(), [ids[1]])
-        self.assertEqual(self.rows(), [(ids[0], "agree"), (ids[1], "agree")])
+        # the step never run goes first; the imported result is old, so it is repeated when nothing else is due
+        self.assertEqual(self.started(), [ids[1], ids[0]])
+        self.assertEqual(self.rows(), [(ids[0], "agree"), (ids[1], "agree"), (ids[0], "agree")])
 
     def test_an_old_line_of_a_step_never_tried_is_not_a_run(self):
         self.steps(1)
