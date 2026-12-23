@@ -25,9 +25,9 @@ type foundContainer struct {
 	template bool
 }
 
-// containersOf lists every container a document holds, wherever it holds it.
+// everyContainer lists every container a document holds, wherever it holds it.
 // A custom resource definition runs nothing and has none.
-func containersOf(document intake.Document) []foundContainer {
+func everyContainer(document intake.Document) []foundContainer {
 	if isDefinition(document) {
 		return nil
 	}
