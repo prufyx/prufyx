@@ -782,7 +782,9 @@ refused. Until the oldest supported client is at the floor, the publisher leaves
 out the target and the index entry of every community project that client does not
 know (`--oldest-client`, shared with `export-knowledge`) and writes the number and
 the slugs to the publish receipt (`communityProjectsExcluded`,
-`communityProjectsLeftOut`); the data stays in the repository knowledge. What a
+`communityProjectsLeftOut`, which also count a project that moved from the
+community table into the landscape, see below); the data stays in the
+repository knowledge. What a
 release knows comes from a reviewed list in the source (`communityKnownByClient`),
 not from a guess: each row is checked against the custom-resource table of the
 release tag, and the row of the pinned client against its pinned source tree
@@ -799,7 +801,8 @@ under the CNCF path. A project that moved from the community table to the
 landscape must not stay there: a client below the floor refuses a CNCF path
 entry for a slug it knows as a community project, so the publisher leaves such
 a project out and counts it like a community project the client does not know,
-and a directory that lists one is refused. A pull request shows
+and a directory that lists one is refused. Without a community project in the
+pack and without a valid `--oldest-client`, a moved project is not checked. A pull request shows
 which projects the package would leave out for the pin
 (`TestCommunityProjectsLeftOutForThePin`, a report that never fails on a count).
 
