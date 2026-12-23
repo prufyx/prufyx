@@ -851,9 +851,9 @@ const omittedConfigDocument = "CONFIG_DOCUMENT"
 // Every document that names itself a configuration, kept or omitted, is named
 // in a gap, unless it is omitted and is the configuration this scan reads (the
 // file with configDigest): its settings are not applied. A project file
-// document is matched by itself, on its exact version and kind, and also holds
-// no key outside its schema. The returned workspace is the apply set the
-// preparation reads.
+// document is matched by itself, on its exact version and kind; it also holds
+// no key outside its schema and is not a List item. The returned workspace is
+// the apply set the preparation reads.
 func splitConfigDocuments(workspace intake.Workspace, report *scanreport.Report, configDigest string, redact bool) intake.Workspace {
 	// Auxiliary documents (a chart's Chart.yaml) say which documents of a raw
 	// chart may not be rendered.
@@ -864,7 +864,8 @@ func splitConfigDocuments(workspace intake.Workspace, report *scanreport.Report,
 		if config && !(omit && document.Source.Digest == configDigest) {
 			report.Gaps = append(report.Gaps, otherConfigGap(document.Source.Display, redact))
 		}
-		if omit || projectfile.IsDocument(document.APIVersion, document.Kind, document.Value) {
+		projectFile := document.Source.Item < 0 && projectfile.IsDocument(document.APIVersion, document.Kind, document.Value)
+		if omit || projectFile {
 			report.Omitted = append(report.Omitted, omitted(document.Source, omittedConfigDocument))
 			continue
 		}
