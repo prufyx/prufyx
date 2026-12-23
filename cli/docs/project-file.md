@@ -15,7 +15,8 @@ It is not `prufyx.yaml`. That is the [scan configuration](scan-config.md) of a
 user (`kind: ScanConfig`); this is the maintainer's file
 (`kind: ProjectSources`). `prufyx scan` lists a `ProjectSources` document of
 this version as omitted (`CONFIG_DOCUMENT`) and does not evaluate it; other
-documents of the same file are read as usual.
+documents of the same file are read as usual. A `ProjectSources` document with
+a key outside the schema, or inside a `List`, is read and not omitted.
 
 ## Example
 
