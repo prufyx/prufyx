@@ -83,6 +83,43 @@ var rowsAddedLater = []Target{
 		HeadingPattern:   headingStyles["version-v-prefixed"],
 		BoundaryPatterns: []string{boundaryStyles["main-unreleased-parenthesised"]},
 	},
+	{
+		Component: "opentofu", Repo: extract.RepoRef{Key: "github.com/opentofu/opentofu"},
+		Form: FormFile, Path: "CHANGELOG.md",
+		HeadingPattern:   headingStyles["version-plain"],
+		BoundaryPatterns: []string{boundaryStyles["unreleased"]},
+	},
+	{
+		Component: "oscal-compass", Repo: extract.RepoRef{Key: "github.com/oscal-compass/compliance-trestle"},
+		Form: FormFile, Path: "CHANGELOG.md",
+		HeadingPattern:   headingStyles["version-v-paren-date"],
+		BoundaryPatterns: []string{boundaryStyles["unreleased"]},
+	},
+	{
+		Component: "perses", Repo: extract.RepoRef{Key: "github.com/perses/perses"},
+		Form: FormFile, Path: "CHANGELOG.md",
+		HeadingPattern:   headingStyles["version-slash-date"],
+		BoundaryPatterns: []string{boundaryStyles["unreleased"]},
+	},
+	{
+		Component: "podman-container-tools", Repo: extract.RepoRef{Key: "github.com/podman-container-tools/podman"},
+		Form: FormFile, Path: "RELEASE_NOTES.md",
+		HeadingPattern:   headingStyles["version-plain"],
+		BoundaryPatterns: []string{boundaryStyles["unreleased"]},
+	},
+	{
+		Component: "sops", Repo: extract.RepoRef{Key: "github.com/getsops/sops"},
+		Form: FormFile, Path: "CHANGELOG.md",
+		HeadingPattern:   headingStyles["version-plain"],
+		BoundaryPatterns: []string{boundaryStyles["unreleased"]},
+		MinLocatedNewest: 7,
+	},
+	{
+		Component: "visual-studio-code-kubernetes-tools", Repo: extract.RepoRef{Key: "github.com/vscode-kubernetes-tools/vscode-kubernetes-tools"},
+		Form: FormFile, Path: "CHANGELOG.md",
+		HeadingPattern:   headingStyles["version-bracketed"],
+		BoundaryPatterns: []string{boundaryStyles["unreleased"]},
+	},
 }
 
 func TestShippedTableLoads(t *testing.T) {
@@ -142,6 +179,12 @@ func TestReviewedRows(t *testing.T) {
 						return "Release v" + v + " - " + strings.ReplaceAll(date, "-", "/")
 					case headingStyles["version-linked-paren-date"]:
 						return "[v" + v + "](https://" + row.Repo.Key + "/tree/v" + v + ") (" + date + ")"
+					case headingStyles["version-plain"]:
+						return v
+					case headingStyles["version-bracketed"]:
+						return "[" + v + "]"
+					case headingStyles["version-v-paren-date"]:
+						return "v" + v + " (" + date + ")"
 					}
 					t.Fatalf("no sample heading for %q", row.HeadingPattern)
 					return ""
@@ -157,6 +200,8 @@ func TestReviewedRows(t *testing.T) {
 					boundary = "main / (unreleased)"
 				case boundaryStyles["line-heading-v"]:
 					boundary = "v1.3"
+				case boundaryStyles["unreleased"]:
+					boundary = "Unreleased"
 				case boundaryStyles["prerelease-linked-paren-date"]:
 					boundary = "[v1.3.0-rc1](https://" + row.Repo.Key + "/tree/v1.3.0-rc1) (2026-02-01)"
 				default:
