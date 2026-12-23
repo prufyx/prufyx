@@ -109,6 +109,16 @@ inputs:
       fail the step.
     required: false
     default: blocked,unknown
+  update-pr:
+    description: >-
+      "true" also answers an update pull request: the version step is read from
+      the diff and checked against the base commit's files under `paths` and
+      `config` (check out with fetch-depth: 0). The answer goes to the job
+      summary and the update-verdict output; nothing is written to the pull
+      request. UNKNOWN never fails this step; BLOCKED does unless fail-on is
+      none. Off by default.
+    required: false
+    default: "false"
 
 outputs:
   exit-code:
@@ -120,6 +130,9 @@ outputs:
   report-file:
     description: Path of the report file in the requested format.
     value: ${{ steps.scan.outputs.report-file }}
+  update-verdict:
+    description: With update-pr, pass, blocked or unknown for the update; empty otherwise.
+    value: ${{ steps.update-pr.outputs.update-verdict }}
 
 runs:
   using: composite
@@ -161,3 +174,16 @@ runs:
         PRUFYX_IN_FAIL_ON: ${{ inputs.fail-on }}
         PRUFYX_ACTION_PATH: ${{ github.action_path }}
       run: bash "$PRUFYX_ACTION_PATH/scripts/action/run.sh"
+
+    - name: Check the update
+      id: update-pr
+      if: ${{ !cancelled() && inputs.update-pr == 'true' }}
+      shell: bash
+      env:
+        PRUFYX_IN_PATHS: ${{ inputs.paths }}
+        PRUFYX_IN_CONFIG: ${{ inputs.config }}
+        PRUFYX_IN_FAIL_ON: ${{ inputs.fail-on }}
+        PRUFYX_IN_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        PRUFYX_IN_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        PRUFYX_ACTION_PATH: ${{ github.action_path }}
+      run: bash "$PRUFYX_ACTION_PATH/scripts/action/update-pr.sh"

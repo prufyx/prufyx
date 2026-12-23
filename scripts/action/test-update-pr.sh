@@ -114,7 +114,7 @@ new_env; commit_pair; run_step PRUFYX_IN_CONFIG=../x
 
 # --- output is never a workflow command ---------------------------------------
 new_env; commit_pair; run_step FAKE_STDOUT=$'::set-output name=pwn::1'
-awk '/^::stop-commands::/ { t="::" substr($0, 19) "::"; inside=1; next } inside && $0==t { inside=0; next }
+awk '/^::stop-commands::/ { t="::" substr($0, 18) "::"; inside=1; next } inside && $0==t { inside=0; next }
   !inside && /^::/ && !/title=Prufyx/ { print }' "$root/w/log" >"$root/w/cmds"
 [ ! -s "$root/w/cmds" ] && ok "output is quoted" || bad "workflow command" "$(cat "$root/w/cmds")"
 
