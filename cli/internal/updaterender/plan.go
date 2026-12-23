@@ -81,7 +81,6 @@ func (u *Unknown) Error() string { return u.Reason }
 
 func unknown(reason string) error { return &Unknown{Reason: reason} }
 
-
 const (
 	reasonNoVersion  = "no version update the renderer knows is in the diff"
 	reasonSteps      = "the pull request updates more than one component or step"
@@ -761,7 +760,7 @@ func (p *planner) argo(h hit) (target, error) {
 	} else if t.repo, err = https(address); err != nil {
 		return t, err
 	}
-	if t.release =text(helm, "releaseName"); t.release == "" {
+	if t.release = text(helm, "releaseName"); t.release == "" {
 		t.release = text(h.doc, "metadata", "name")
 	}
 	namespace := text(helm, "namespace")
@@ -1187,7 +1186,7 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 			return p.kustomize(h, b, raw, entry, other)
 		}
 	}
-	if(kind == "Deployment" || kind == "StatefulSet") && api == "apps/v1" && b.key == "image" && containerImage(h.keys) {
+	if (kind == "Deployment" || kind == "StatefulSet") && api == "apps/v1" && b.key == "image" && containerImage(h.keys) {
 		return p.raw(b, raw, other)
 	}
 	kube, minor, declared, err := p.declarations()
