@@ -801,7 +801,12 @@ it stands.
   no gap does not mean nothing was removed.
 - Projects other than Kubernetes (reported as `COMPONENT_NOT_COVERED`); for
   the 23 CNCF projects of the custom-resource table only custom-resource versions are
-  checked.
+  checked. Prometheus stays `COMPONENT_NOT_COVERED`, but its reviewed
+  configuration-key rules are decided from the `prometheus.yml` of a ConfigMap
+  that the one upstream Prometheus container (image tag equal to the current
+  version) mounts and names with `--config.file`; anything that cannot be
+  followed, or candidates that answer differently, stays `UNKNOWN` with the
+  reason.
 - For a declared chart hop, anything but the chart's values rules and the
   Kubernetes version it needs.
 
