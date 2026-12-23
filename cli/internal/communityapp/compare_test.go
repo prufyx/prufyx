@@ -214,6 +214,12 @@ func TestCompareAPIVersionsAreScan(t *testing.T) {
 	if code != ExitUnknown || len(check.Findings) != 1 || check.Findings[0].Blocked || check.Findings[0].Object.Name != "nightly" {
 		t.Fatalf("no current version: %d\n%s", code, stdout)
 	}
+	// A chart step on a cluster that already runs the target answers too.
+	code, report, stdout = compareReport(t, compareCronJob, compareCronJob, compareCronJob,
+		append([]string{"--current-kubernetes", "1.25", "--distribution", "official_upstream"}, now...)...)
+	if check = report.Checks[checkOf(t, report, "api-versions")]; (code != ExitUnknown && code != ExitBlocked) || len(check.Findings) != 1 {
+		t.Fatalf("same version: %d\n%s", code, stdout)
+	}
 	// Renders made for another version decide nothing.
 	code, report, stdout = compareReport(t, compareCronJob, compareCronJob, compareCronJob,
 		"--target", "1.25", "--rendered-for", "1.24", "--current-kubernetes", "1.24", "--distribution", "official_upstream")
@@ -298,7 +304,7 @@ func TestCompareWords(t *testing.T) {
 		code, stdout, stderr := compareRun(t, args...)
 		lower := strings.ToLower(stdout)
 		if code != ExitUnknown || !strings.Contains(stdout, "UNKNOWN: 4 of 4 checks done, nothing found in them.") ||
-			strings.Contains(lower, "safe") || strings.Contains(lower, "no changes") || !strings.Contains(lower, "not checked") ||
+			strings.Contains(lower, "safe") || strings.Contains(lower, "no changes") || (!strings.Contains(lower, "not checked") && !strings.Contains(stdout, `"notChecked"`)) ||
 			!strings.Contains(stdout, "registry.example/web:1.0.0") {
 			t.Fatalf("%s: %d\n%s\n%s", format, code, stdout, stderr)
 		}

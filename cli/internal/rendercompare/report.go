@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// Package rendercompare answers what two rendered manifest streams of a user,
+// of the installed and of the proposed version, show about an upgrade. It
+// renders nothing, reads only the bytes it is given and never copies a value
+// of them into its answer, except image references.
+//
+// The answer is BLOCKED or UNKNOWN, never a pass. A check is done only when it
+// could have found the break it looks for.
+package rendercompare
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Schema names the JSON report.
+const Schema = "prufyx.io/render-compare/v1alpha1"
+
+// Verdicts.
+const (
+	VerdictBlocked = "BLOCKED"
+	VerdictUnknown = "UNKNOWN"
+)
+
+// Object identifies one object of a render.
+type Object struct {
+	APIVersion string `json:"apiVersion"`
+	Kind       string `json:"kind"`
+	Namespace  string `json:"namespace,omitempty"`
+	Name       string `json:"name"`
+}
+
+func (o Object) String() string {
+	name := o.Name
+	if o.Namespace != "" {
+		name = o.Namespace + "/" + name
+	}
+	return o.Kind + " " + name
+}
+
+// Place is where something is written in one render.
+type Place struct {
+	// Document is the 1-based number among the non-empty documents.
+	Document int `json:"document"`
+	Line     int `json:"line"`
+}
+
+// Finding is one thing a check found.
+type Finding struct {
+	Blocked bool   `json:"blocked"`
+	Object  Object `json:"object"`
+	Field   string `json:"field"`
+	Message string `json:"message"`
+	// Old and New are nil when the render does not hold the object.
+	Old    *Place `json:"old,omitempty"`
+	New    *Place `json:"new,omitempty"`
+	Source string `json:"source,omitempty"`
+	Action string `json:"action,omitempty"`
+}
+
+// Image is the image of one container in both renders; an empty side is a
+// container the render does not hold.
+type Image struct {
+	Object    Object `json:"object"`
+	Container string `json:"container"`
+	Before    string `json:"before,omitempty"`
+	After     string `json:"after,omitempty"`
+}
+
+// Check is one check and what it could tell.
+type Check struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Done is true only when the check could have found the break.
+	Done     bool      `json:"done"`
+	Reasons  []string  `json:"reasons,omitempty"`
+	Findings []Finding `json:"findings,omitempty"`
+	Images   []Image   `json:"images,omitempty"`
+	// Notes are facts of the renders that are no finding.
+	Notes []string `json:"notes,omitempty"`
+}
+
+// notDone records why a check could not be done.
+func (c *Check) notDone(format string, args ...any) {
+	c.Done = false
+	c.Reasons = append(c.Reasons, fmt.Sprintf(format, args...))
+}
+
+// KindCount is the custom resources of one kind.
+type KindCount struct {
+	Kind  string   `json:"kind"`
+	Group string   `json:"group"`
+	Count int      `json:"count"`
+	Names []string `json:"names"`
+}
+
+// Report is the answer.
+type Report struct {
+	Schema   string  `json:"schema"`
+	Verdict  string  `json:"verdict"`
+	Headline string  `json:"headline"`
+	Target   string  `json:"target"`
+	Checks   []Check `json:"checks"`
+	// NotCovered counts the custom resources, which the checks of built-in
+	// kinds do not read.
+	NotCovered []KindCount `json:"notCovered"`
+	NotChecked []string    `json:"notChecked"`
+}
+
+// Blocked reports whether a finding is BLOCKED.
+func (r Report) Blocked() bool { return r.Verdict == VerdictBlocked }
+
+// conclude sets the verdict and the headline from the checks.
+func (r *Report) conclude() {
+	done, findings, blocked := 0, 0, 0
+	var open []string
+	for _, check := range r.Checks {
+		if check.Done {
+			done++
+		} else {
+			open = append(open, check.Name)
+		}
+		for _, finding := range check.Findings {
+			findings++
+			if finding.Blocked {
+				blocked++
+			}
+		}
+	}
+	r.Verdict = VerdictUnknown
+	if blocked > 0 {
+		r.Verdict = VerdictBlocked
+	}
+	headline := fmt.Sprintf("%s: %d of %d checks done", r.Verdict, done, len(r.Checks))
+	if len(open) > 0 {
+		headline += fmt.Sprintf("; %d could not be done: %s", len(open), strings.Join(open, ", "))
+	}
+	switch {
+	case findings > 0:
+		headline += fmt.Sprintf("; findings: %d, of which BLOCKED: %d", findings, blocked)
+	case len(open) == 0:
+		headline += ", nothing found in them"
+	}
+	r.Headline = headline + "."
+}
+
+// maxShown bounds one string of the input in the report.
+const maxShown = 253
+
+// clean shows a name or a field path of the input: characters that no
+// Kubernetes name or field path needs are replaced, so that no text of the
+// input can shape a terminal or a Markdown page.
+func clean(text string) string {
+	if len(text) > maxShown {
+		text = text[:maxShown]
+	}
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', strings.ContainsRune("._-:/[]=", r):
+			return r
+		}
+		return '?'
+	}, text)
+}
