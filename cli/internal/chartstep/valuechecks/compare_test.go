@@ -187,17 +187,17 @@ func TestDroppedKeyUnknown(t *testing.T) {
 		new    string
 		reason Reason
 	}{
-		"toYaml of a parent":   {"{{ toYaml .Values.a }}", WholeObject},
-		"range over a parent":  {"{{ range .Values.a }}{{ . }}{{ end }}", WholeObject},
-		"dot inside with":      {"{{ with .Values.a }}{{ toYaml . }}{{ end }}", WholeObject},
-		"all values":           {"{{ toYaml .Values }}", WholeObject},
-		"root to a function":   {"{{ toYaml . }}", WholeObject},
-		"computed index":       {"{{ index .Values.a .Values.k }}", TemplatedKey},
-		"computed top index":   {"{{ $k := \"a\" }}{{ index .Values $k }}", TemplatedKey},
-		"built tpl":            {`{{ tpl (printf "{{ .Values.%s }}" "a.b") . }}`, TemplatedKey},
-		"tpl of a chart file":  {`{{ tpl (.Files.Get "c") . }}`, TemplatedKey},
-		"does not parse":       {"{{ if }}", TemplateUnreadable},
-		"unclosed action":      {"{{ .Values.x", TemplateUnreadable},
+		"toYaml of a parent":  {"{{ toYaml .Values.a }}", WholeObject},
+		"range over a parent": {"{{ range .Values.a }}{{ . }}{{ end }}", WholeObject},
+		"dot inside with":     {"{{ with .Values.a }}{{ toYaml . }}{{ end }}", WholeObject},
+		"all values":          {"{{ toYaml .Values }}", WholeObject},
+		"root to a function":  {"{{ toYaml . }}", WholeObject},
+		"computed index":      {"{{ index .Values.a .Values.k }}", TemplatedKey},
+		"computed top index":  {"{{ $k := \"a\" }}{{ index .Values $k }}", TemplatedKey},
+		"built tpl":           {`{{ tpl (printf "{{ .Values.%s }}" "a.b") . }}`, TemplatedKey},
+		"tpl of a chart file": {`{{ tpl (.Files.Get "c") . }}`, TemplatedKey},
+		"does not parse":      {"{{ if }}", TemplateUnreadable},
+		"unclosed action":     {"{{ .Values.x", TemplateUnreadable},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := run(t, pair(old, tc.new, "a:\n  b: 1\n"))
@@ -303,15 +303,15 @@ func TestSchemaUnknown(t *testing.T) {
 		reason         Reason
 		path           string
 	}{
-		"no schema":      {"<none>", "a: 1\n", SchemaAbsent, ""},
-		"empty file":     {"", "a: 1\n", SchemaUnreadable, ""},
-		"not json":       {"{", "a: 1\n", SchemaUnreadable, ""},
-		"not an object":  {"[]", "a: 1\n", SchemaUnreadable, ""},
-		"combination":    {`{"allOf": [], "additionalProperties": false}`, "a: 1\n", SchemaNotFollowed, "a"},
-		"remote ref":     {`{"$ref": "https://example.invalid/s.json"}`, "a: 1\n", SchemaNotFollowed, "a"},
-		"ref + sibling":  {`{"$ref": "#/d", "additionalProperties": false, "d": {}}`, "a: 1\n", SchemaNotFollowed, "a"},
-		"bad pattern":    {`{"patternProperties": {"(?!x)": {}}, "additionalProperties": false}`, "a: 1\n", SchemaNotFollowed, "a"},
-		"null value":     {closed, "a: null\n", NullValue, "a"},
+		"no schema":     {"<none>", "a: 1\n", SchemaAbsent, ""},
+		"empty file":    {"", "a: 1\n", SchemaUnreadable, ""},
+		"not json":      {"{", "a: 1\n", SchemaUnreadable, ""},
+		"not an object": {"[]", "a: 1\n", SchemaUnreadable, ""},
+		"combination":   {`{"allOf": [], "additionalProperties": false}`, "a: 1\n", SchemaNotFollowed, "a"},
+		"remote ref":    {`{"$ref": "https://example.invalid/s.json"}`, "a: 1\n", SchemaNotFollowed, "a"},
+		"ref + sibling": {`{"$ref": "#/d", "additionalProperties": false, "d": {}}`, "a: 1\n", SchemaNotFollowed, "a"},
+		"bad pattern":   {`{"patternProperties": {"(?!x)": {}}, "additionalProperties": false}`, "a: 1\n", SchemaNotFollowed, "a"},
+		"null value":    {closed, "a: null\n", NullValue, "a"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := run(t, schemaPair(tc.schema, tc.values))
