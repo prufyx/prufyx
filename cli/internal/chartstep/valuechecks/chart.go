@@ -16,6 +16,7 @@ import (
 const (
 	maxDepth   = 40
 	maxKeys    = 20000
+	maxNesting = 3
 	schemaFile = "values.schema.json"
 )
 
@@ -32,7 +33,7 @@ type userValues struct {
 	// keys are the key paths through mappings, a parent before its children.
 	keys []key
 	// strings are the string values that hold template syntax.
-	strings []string
+	strings []text
 }
 
 var errValues = errors.New("values are not one plain mapping")
@@ -77,7 +78,7 @@ func (u *userValues) walk(node *yaml.Node, prefix []string, depth int) error {
 				here = append(slices.Clone(prefix), name.Value)
 				u.keys = append(u.keys, key{path: here, line: name.Line,
 					null: value.Kind == yaml.ScalarNode && value.ShortTag() == "!!null"})
-				if len(u.keys) > maxKeys {
+				if len(u.keys) > maxKeys || len(joined(here)) > maxPathBytes {
 					return errValues
 				}
 			}
@@ -93,7 +94,7 @@ func (u *userValues) walk(node *yaml.Node, prefix []string, depth int) error {
 		}
 	case yaml.ScalarNode:
 		if strings.Contains(node.Value, "{{") {
-			u.strings = append(u.strings, node.Value)
+			u.strings = append(u.strings, text{body: node.Value, file: sideValues, line: node.Line, top: true, all: true})
 		}
 	default:
 		return errValues
@@ -120,14 +121,17 @@ type pkg struct {
 	kubeLine  int
 	// top holds what the top chart's own templates read, all what any
 	// template reads, notes what only a notes file reads.
-	top, all, notes refs
-	builtAtRunTime  bool
-	usesTpl         bool
-	badString       bool
+	top, all, notes index
+	// reads counts what is kept of them, tooMany that some was not kept.
+	reads          int
+	tooMany        bool
+	builtAtRunTime bool
+	usesTpl        bool
+	badString      bool
 }
 
 // opaque reports that the chart can read a key whose name is not in its text.
-func (p *pkg) opaque() bool { return p.builtAtRunTime || p.usesTpl && p.badString }
+func (p *pkg) opaque() bool { return p.builtAtRunTime || p.badString }
 
 type chartMeta struct {
 	Name         string `yaml:"name"`
@@ -163,7 +167,7 @@ func split(name string) (string, string) {
 	}
 }
 
-func load(c Chart, userStrings []string) *pkg {
+func load(c Chart, userStrings []text) *pkg {
 	p := &pkg{subcharts: map[string]bool{}}
 	meta, ok := readMeta(c["Chart.yaml"])
 	if !ok {
@@ -203,10 +207,12 @@ func load(c Chart, userStrings []string) *pkg {
 		carried[strings.TrimSuffix(prefix, "charts/"+path.Base(prefix)+"/")+"\x00"+sub.Name] = true
 		p.subchartKube = p.subchartKube || strings.TrimSpace(sub.KubeVersion) != ""
 	}
+	var top, all, noteReads refs
 	if data, ok := c["requirements.yaml"]; ok && meta.Dependencies == nil {
 		var requirements chartMeta
-		if yaml.Unmarshal(data, &requirements) != nil {
+		if len(data) > MaxFileBytes || yaml.Unmarshal(data, &requirements) != nil {
 			p.missingDependency = true
+			requirements = chartMeta{}
 		}
 		meta.Dependencies = requirements.Dependencies
 		charts[""] = meta
@@ -234,12 +240,13 @@ func load(c Chart, userStrings []string) *pkg {
 			}
 			for _, condition := range conditions {
 				r := ref{path: condition, kind: exact, file: "Chart.yaml"}
-				p.top = append(p.top, r)
-				p.all = append(p.all, r)
+				p.keep(&top, r)
+				p.keep(&all, r)
 			}
 		}
 	}
 
+	var later []text
 	for _, name := range names {
 		prefix, rest := split(name)
 		data := c[name]
@@ -253,11 +260,14 @@ func load(c Chart, userStrings []string) *pkg {
 			if prefix == "" {
 				p.defaults = values
 			}
-			for _, text := range templateStrings(values, 0) {
-				if prefix == "" {
-					p.readString(text, &p.top)
-				}
-				p.readString(text, &p.all)
+			var node yaml.Node
+			if yaml.Unmarshal(data, &node) != nil {
+				p.badDefaults = true
+				continue
+			}
+			for _, found := range p.templateStrings(&node, 0) {
+				found.file, found.top, found.all = name, prefix == "", true
+				later = append(later, found)
 			}
 		case prefix == "" && rest == schemaFile:
 			p.hasSchema, p.schema = true, data
@@ -270,47 +280,73 @@ func load(c Chart, userStrings []string) *pkg {
 				p.badTemplate = true
 				continue
 			}
-			found, err := p.readTemplate(name, string(data))
-			switch {
-			case err != nil:
+			var read refs
+			literals, err := p.scan(name, string(data), 0, 0, &read)
+			if err != nil {
 				p.badTemplate = true
+				continue
+			}
+			for _, found := range literals {
+				found.top, found.all, found.notes = prefix == "" && !notes, !notes, notes
+				later = append(later, found)
+			}
+			switch {
 			case notes:
-				p.notes = append(p.notes, found...)
+				noteReads = append(noteReads, read...)
 			default:
-				p.all = append(p.all, found...)
+				all = append(all, read...)
 				if prefix == "" {
-					p.top = append(p.top, found...)
+					top = append(top, read...)
 				}
 			}
 		}
 	}
-	for _, text := range userStrings {
-		p.readString(text, &p.top)
-		p.readString(text, &p.all)
+	// A string is a template only in a chart that evaluates strings.
+	if p.usesTpl {
+		later = append(later, userStrings...)
+		for i := 0; i < len(later); i++ {
+			s := later[i]
+			var read refs
+			nested, err := p.scan(s.file, s.body, s.line, s.depth, &read)
+			if err != nil || s.depth > maxNesting {
+				p.badString = true
+				continue
+			}
+			for _, found := range nested {
+				found.top, found.all, found.notes = s.top, s.all, s.notes
+				later = append(later, found)
+			}
+			if s.top {
+				top = append(top, read...)
+			}
+			if s.all {
+				all = append(all, read...)
+			}
+			if s.notes {
+				noteReads = append(noteReads, read...)
+			}
+		}
 	}
+	p.top, p.all, p.notes = newIndex(top), newIndex(all), newIndex(noteReads)
 	return p
 }
 
-// templateStrings are the string values that hold template syntax.
-func templateStrings(node any, depth int) []string {
-	var out []string
-	switch v := node.(type) {
-	case string:
-		if strings.Contains(v, "{{") {
-			out = append(out, v)
+// templateStrings are the string values that hold template syntax, with their
+// lines. An alias repeats a string that stands elsewhere.
+func (p *pkg) templateStrings(node *yaml.Node, depth int) []text {
+	if depth > maxDepth {
+		p.badString = true
+		return nil
+	}
+	if node.Kind == yaml.ScalarNode {
+		if strings.Contains(node.Value, "{{") {
+			return []text{{body: node.Value, line: node.Line}}
 		}
-	case map[string]any:
-		if depth < maxDepth {
-			for _, item := range v {
-				out = append(out, templateStrings(item, depth+1)...)
-			}
-		}
-	case []any:
-		if depth < maxDepth {
-			for _, item := range v {
-				out = append(out, templateStrings(item, depth+1)...)
-			}
-		}
+		return nil
+	}
+	var out []text
+	for _, item := range node.Content {
+		out = append(out, p.templateStrings(item, depth+1)...)
 	}
 	return out
 }
