@@ -554,6 +554,8 @@ func TestTextBuiltBehindATpl(t *testing.T) {
 		"dot over chart files": `{{ range .Files.Lines "t" }}{{ tpl . $ }}{{ end }}`,
 		"dot of a chart file":  `{{ with .Files.Get "t" }}{{ tpl . $ }}{{ end }}`,
 		"a helper's data":      `{{ define "x" }}{{ tpl . $ }}{{ end }}`,
+		"set then tpl":         `{{ $_ := set .Values.x "t" (printf "{{ .Values.%s }}" "a.b") }}{{ tpl .Values.x.t . }}`,
+		"set joined then tpl":  `{{ $_ := set .Values.x "t" (join "" .Values.parts) }}{{ tpl .Values.x.t . }}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := run(t, pair("{{ .Values.a.b }}", newTemplate, "a:\n  b: 1\n"))
@@ -575,29 +577,21 @@ func TestStringsCountOnlyWithTpl(t *testing.T) {
 	})
 }
 
-func oldPlace(t *testing.T, res Result, path, file string, line int) {
-	t.Helper()
-	for _, f := range res.Findings {
-		if f.Rule == RuleDroppedValue && f.Path == path {
-			if f.Old.File != file || f.Old.Line != line {
-				t.Fatalf("old place %s:%d, want %s:%d", f.Old.File, f.Old.Line, file, line)
-			}
-			return
-		}
+// A string is not seen to be evaluated, so a key that only a string of the old
+// chart names is never reported as dropped.
+func TestReadOnlyInAStringIsNotADrop(t *testing.T) {
+	const oldT, newT = "{{ tpl .Values.other . }}", "{{ .Values.other }}"
+	example := pair(oldT, newT, "x: 1\n")
+	example.Old["values.yaml"] = []byte("example: \"{{ .Values.x }}\"\n")
+	for name, in := range map[string]Input{
+		"default value":         example,
+		"user value":            pair(oldT, newT, "x: 1\nnote: \"{{ .Values.x }}\"\n"),
+		"literal in a template": pair("{{ tpl .Values.other . }}{{ fail \"set {{ .Values.x }}\" }}", newT, "x: 1\n"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			wantUnknown(t, run(t, in), RuleDroppedValue, Reason("READ_ONLY_IN_A_STRING"), "x")
+		})
 	}
-	t.Fatalf("no finding for %s: %+v", path, res)
-}
-
-func TestPlaceOfAReadInAString(t *testing.T) {
-	t.Run("literal in a template", func(t *testing.T) {
-		in := pair("x: 1\ny: 2\nz: {{ tpl \"{{ .Values.a }}\" . }}\n", "x: 1\n", "a: 1\n")
-		oldPlace(t, run(t, in), "a", "templates/a.yaml", 3)
-	})
-	t.Run("default value", func(t *testing.T) {
-		in := pair("{{ tpl .Values.t . }}", "x: 1\n", "a: 1\n")
-		in.Old["values.yaml"] = []byte("k: 1\nt: '{{ .Values.a }}'\n")
-		oldPlace(t, run(t, in), "a", "values.yaml", 2)
-	})
 }
 
 func TestOversizedRequirements(t *testing.T) {
