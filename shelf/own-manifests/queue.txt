@@ -1,6 +1,7 @@
 cortex.json cortex-121-122
 thanos.json thanos-037-038
 cortex.json cortex-121-122-r
+cortex.json cortex-121-122-r2
 prom.json prom-316-317
 thanos.json thanos-037-038-r
 cortex.json cortex-117-118
