@@ -1,0 +1,13 @@
+program	github	image	tag	entrypoint	start	help	recurse	notes
+alertmanager	prometheus/alertmanager	quay.io/prometheus/alertmanager	{tag}	-		--help	no	https://raw.githubusercontent.com/{repo}/{tag}/CHANGELOG.md
+grafana	grafana/grafana	docker.io/grafana/grafana	{number}	grafana	server	--help	no	https://raw.githubusercontent.com/{repo}/{tag}/CHANGELOG.md
+loki	grafana/loki	docker.io/grafana/loki	{number}	-		-help	no	https://raw.githubusercontent.com/{repo}/{tag}/CHANGELOG.md
+mimir	grafana/mimir	docker.io/grafana/mimir	{number}	-		-help-all	no	https://raw.githubusercontent.com/{repo}/{tag}/CHANGELOG.md
+tempo	grafana/tempo	docker.io/grafana/tempo	{number}	-		-help	no	https://raw.githubusercontent.com/{repo}/{tag}/CHANGELOG.md
+opentelemetry-collector	open-telemetry/opentelemetry-collector-releases	ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector	{number}	-		--help	no
+etcd	etcd-io/etcd	gcr.io/etcd-development/etcd	{tag}	/usr/local/bin/etcd		--help	no	https://raw.githubusercontent.com/{repo}/{tag}/CHANGELOG/CHANGELOG-{major}.{minor}.md#whole
+coredns	coredns/coredns	docker.io/coredns/coredns	{number}	-		-help	no
+external-dns	kubernetes-sigs/external-dns	registry.k8s.io/external-dns/external-dns	{tag}	-		--help	no
+cert-manager-controller	cert-manager/cert-manager	quay.io/jetstack/cert-manager-controller	{tag}	-		--help	no
+cert-manager-webhook	cert-manager/cert-manager	quay.io/jetstack/cert-manager-webhook	{tag}	-		--help	no
+cert-manager-cainjector	cert-manager/cert-manager	quay.io/jetstack/cert-manager-cainjector	{tag}	-		--help	no

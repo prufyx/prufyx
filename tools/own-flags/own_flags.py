@@ -214,7 +214,8 @@ def _drain(stream, sink):
 def docker_run(image, entrypoint, args, timeout):
     """Run once. Return (exit code or None on timeout, text)."""
     cmd = ["docker", "run", "--name", CONTAINER] + SANDBOX
-    cmd += ["--entrypoint", entrypoint, image] + list(args)
+    # "-" keeps the entry point the image declares.
+    cmd += ([] if entrypoint == "-" else ["--entrypoint", entrypoint]) + [image] + list(args)
     proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     out, err = [], []
     readers = [threading.Thread(target=_drain, args=(proc.stdout, out)),
@@ -297,7 +298,7 @@ def resolve_digest(image, tag):
 
 
 def version_key(tag):
-    m = re.match(r"^v?(\d+)\.(\d+)\.(\d+)$", tag)
+    m = re.match(r"^(?:[a-z]+-)?v?(\d+)\.(\d+)\.(\d+)$", tag)
     return tuple(int(g) for g in m.groups()) if m else None
 
 
@@ -385,7 +386,8 @@ def cmd_resolve(args):
         previous = None
         for tag in tags:
             major, minor, patch = version_key(tag)
-            image_tag = prog["tag"].format(tag=tag, version=tag.lstrip("v"))
+            image_tag = prog["tag"].format(tag=tag, version=tag.lstrip("v"),
+                                           number="%d.%d.%d" % (major, minor, patch))
             releases.append({
                 "program": prog["program"], "version": tag, "image": prog["image"],
                 "digest": resolve_digest(prog["image"], image_tag), "entrypoint": prog["entrypoint"],
