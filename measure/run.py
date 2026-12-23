@@ -96,6 +96,8 @@ def cr_objects(project):
                 plural = plural[:-1]
             kind = plural.capitalize()
     version = "v1"
+    if project == "gateway-api":
+        kind = "HTTPRoute"
     real = [m for m in set_members(project) if m.split("/")[0] in names]
     plain = "apiVersion: %s/%s\nkind: %s\nmetadata:\n  name: example\n  namespace: default\n"
     out = [plain % (group["name"], version, kind)]
