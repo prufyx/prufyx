@@ -40,7 +40,7 @@ func recordsPack(t *testing.T, sections recordSections) []byte {
 	if err := strictJSON(raw, &pack); err != nil {
 		t.Fatal(err)
 	}
-	pack.LineAttestations, pack.PathPolicies, pack.ServedAPIs = sections.LineAttestations, sections.PathPolicies, sections.ServedAPIs
+	pack.LineAttestations, pack.PathPolicies, pack.ServedAPIs, pack.ReleaseNotes = sections.LineAttestations, sections.PathPolicies, sections.ServedAPIs, sections.ReleaseNotes
 	if pack.Schema, err = requiredPackSchema(pack); err != nil {
 		t.Fatal(err)
 	}

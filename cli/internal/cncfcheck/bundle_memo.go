@@ -67,6 +67,7 @@ func (b bundle) clone() bundle {
 	out.pack.PathPolicies = cloneBytes(b.pack.PathPolicies)
 	out.pack.Distributions = cloneBytes(b.pack.Distributions)
 	out.pack.ServedAPIs = cloneBytes(b.pack.ServedAPIs)
+	out.pack.ReleaseNotes = cloneBytes(b.pack.ReleaseNotes)
 	if b.pack.Entries != nil {
 		out.pack.Entries = make([]Entry, len(b.pack.Entries))
 		for i, e := range b.pack.Entries {

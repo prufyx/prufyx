@@ -395,8 +395,11 @@ func rulesByID(doc packDocument) (map[string]json.RawMessage, error) {
 // records were parsed strictly and re-checked against its rules on load
 // (loadRecords).
 func checkV10(priorDoc, nextDoc packDocument) error {
-	if (priorDoc.LineAttestations == nil) != (nextDoc.LineAttestations == nil) || (priorDoc.PathPolicies == nil) != (nextDoc.PathPolicies == nil) || (priorDoc.ServedAPIs == nil) != (nextDoc.ServedAPIs == nil) {
+	if (priorDoc.LineAttestations == nil) != (nextDoc.LineAttestations == nil) || (priorDoc.PathPolicies == nil) != (nextDoc.PathPolicies == nil) || (priorDoc.ServedAPIs == nil) != (nextDoc.ServedAPIs == nil) || (priorDoc.ReleaseNotes == nil) != (nextDoc.ReleaseNotes == nil) {
 		return fmt.Errorf("%w: V10: a record section is present in only one of the prior and next packs", ErrRejected)
+	}
+	if !bytes.Equal(priorDoc.ReleaseNotes, nextDoc.ReleaseNotes) {
+		return fmt.Errorf("%w: V10: the release notes section changed; a renewal never changes it", ErrRejected)
 	}
 	if len(priorDoc.records) != len(nextDoc.records) {
 		return fmt.Errorf("%w: V10: the prior and next packs hold different numbers of records", ErrRejected)

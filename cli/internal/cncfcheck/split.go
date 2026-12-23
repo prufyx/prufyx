@@ -632,6 +632,21 @@ func floorOf(p *listedPolicy) string {
 type listedPolicy struct {
 	oldestClient string
 	floor        string // empty means ListedFamilyFloor; tests set another
+	notesFloor   string // empty means ReleaseNotesFloor; tests set another
+}
+
+func (p *listedPolicy) notesFloorValue() string {
+	if p.notesFloor != "" {
+		return p.notesFloor
+	}
+	return ReleaseNotesFloor
+}
+
+func notesFloorOf(p *listedPolicy) string {
+	if p == nil {
+		return ReleaseNotesFloor
+	}
+	return p.notesFloorValue()
 }
 
 func (p *listedPolicy) floorValue() string {
@@ -717,6 +732,12 @@ func buildExternalTargetsPolicy(base bundle, revision, purpose string, revisionF
 			return ExternalTarget{}, nil, 0, err
 		}
 		base.pack.LineAttestations, excluded = kept, n
+		// The release notes section follows the same rule with its own floor.
+		keptNotes, _, err := excludeReleaseNotes(base.pack.ReleaseNotes, listed.oldestClient, listed.notesFloorValue())
+		if err != nil {
+			return ExternalTarget{}, nil, 0, err
+		}
+		base.pack.ReleaseNotes = keptNotes
 	}
 	// byProject holds every embedded rule: a project whose rules are all
 	// crossing rules keeps its target, and encodeExternalEnvelopeWithRecords
@@ -751,6 +772,20 @@ func buildExternalTargetsPolicy(base bundle, revision, purpose string, revisionF
 				return ExternalTarget{}, nil, 0, errors.Join(ErrIntegrity, ErrListedFloorInvalid)
 			}
 			index.MinClientVersion = floorOf(listed)
+			break
+		}
+	}
+	// A package that carries release notes records names the notes floor, and
+	// the higher floor wins when both families are in.
+	for _, sections := range records {
+		if len(sections.ReleaseNotes) > 0 {
+			notesFloor := notesFloorOf(listed)
+			if !buildidentity.ValidVersion(notesFloor) {
+				return ExternalTarget{}, nil, 0, errors.Join(ErrIntegrity, ErrNotesFloorInvalid)
+			}
+			if index.MinClientVersion == "" || !buildidentity.AtLeast(index.MinClientVersion, notesFloor) {
+				index.MinClientVersion = notesFloor
+			}
 			break
 		}
 	}
@@ -828,7 +863,7 @@ func encodeExternalEnvelopeWithRecords(base bundle, revision, purpose string, en
 		entries = []Entry{}
 	}
 	pack := rulePack{Revision: revision, PolicyID: base.pack.PolicyID, PolicyDigest: base.pack.PolicyDigest, LandscapeFileDigest: base.pack.LandscapeFileDigest, RegistryDigest: base.pack.RegistryDigest, Entries: entries,
-		LineAttestations: records.LineAttestations, PathPolicies: records.PathPolicies, ServedAPIs: records.ServedAPIs}
+		LineAttestations: records.LineAttestations, PathPolicies: records.PathPolicies, ServedAPIs: records.ServedAPIs, ReleaseNotes: records.ReleaseNotes}
 	pack.Schema, err = requiredPackSchema(pack)
 	if err != nil {
 		return nil, ErrIntegrity

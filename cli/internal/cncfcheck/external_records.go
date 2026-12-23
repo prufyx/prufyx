@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 
 	"github.com/prufyx/prufyx/cli/internal/lineattest"
+	"github.com/prufyx/prufyx/cli/internal/relnotes"
 	"github.com/prufyx/prufyx/cli/internal/servedapis"
 	"github.com/prufyx/prufyx/cli/internal/upgradepath"
 )
@@ -30,7 +31,7 @@ import (
 
 // externalRecordMembers are the record sections a records envelope may
 // carry, in pack member order.
-var externalRecordMembers = []string{lineattest.PackMember, upgradepath.PackMember, servedapis.PackMember}
+var externalRecordMembers = []string{lineattest.PackMember, upgradepath.PackMember, servedapis.PackMember, relnotes.PackMember}
 
 // knowledgeContentSchema names the document whose digest binds a target's
 // rule digest and record digest together.
@@ -41,14 +42,15 @@ type recordSections struct {
 	LineAttestations json.RawMessage `json:"lineAttestations,omitempty"`
 	PathPolicies     json.RawMessage `json:"pathPolicies,omitempty"`
 	ServedAPIs       json.RawMessage `json:"servedAPIs,omitempty"`
+	ReleaseNotes     json.RawMessage `json:"releaseNotes,omitempty"`
 }
 
 func (r recordSections) empty() bool {
-	return len(r.LineAttestations) == 0 && len(r.PathPolicies) == 0 && len(r.ServedAPIs) == 0
+	return len(r.LineAttestations) == 0 && len(r.PathPolicies) == 0 && len(r.ServedAPIs) == 0 && len(r.ReleaseNotes) == 0
 }
 
 func sectionsOf(pack rulePack) recordSections {
-	return recordSections{LineAttestations: pack.LineAttestations, PathPolicies: pack.PathPolicies, ServedAPIs: pack.ServedAPIs}
+	return recordSections{LineAttestations: pack.LineAttestations, PathPolicies: pack.PathPolicies, ServedAPIs: pack.ServedAPIs, ReleaseNotes: pack.ReleaseNotes}
 }
 
 // hasRecordSections reports whether the pack carries any record section an
@@ -113,6 +115,9 @@ func admitExternalRecords(base bundle, packRaw json.RawMessage, pack rulePack) e
 		return ErrIntegrity
 	}
 	if _, err := admitServedAPIs(packRaw, pack.ServedAPIs, base.landscape.Projects); err != nil {
+		return ErrIntegrity
+	}
+	if _, err := admitReleaseNotes(packRaw, pack.ReleaseNotes, base.knowledgeProjects(), sectionsOf(pack)); err != nil {
 		return ErrIntegrity
 	}
 	return nil
@@ -204,7 +209,16 @@ func splitRecords(pack rulePack, projects []projectIdentity) (map[string]recordS
 	if err != nil {
 		return nil, err
 	}
+	notes, err := splitSection(pack.ReleaseNotes, owners)
+	if err != nil {
+		return nil, err
+	}
 	out := map[string]recordSections{}
+	for owner, raw := range notes {
+		r := out[owner]
+		r.ReleaseNotes = raw
+		out[owner] = r
+	}
 	for owner, raw := range attestations {
 		r := out[owner]
 		r.LineAttestations = raw
@@ -227,7 +241,7 @@ func splitRecords(pack rulePack, projects []projectIdentity) (map[string]recordS
 // subject component, and no other project's.
 func recordsOwnedBy(pack rulePack, project string, projects []projectIdentity) bool {
 	owners := recordOwners(projects)
-	for _, section := range []json.RawMessage{pack.LineAttestations, pack.PathPolicies, pack.ServedAPIs} {
+	for _, section := range []json.RawMessage{pack.LineAttestations, pack.PathPolicies, pack.ServedAPIs, pack.ReleaseNotes} {
 		if len(section) == 0 {
 			continue
 		}

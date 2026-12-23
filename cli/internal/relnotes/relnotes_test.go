@@ -93,7 +93,7 @@ func TestRefusals(t *testing.T) {
 		{"validUntil not a date", func(r *Record) { r.ValidUntil = "2027-02-30" }, ErrDate},
 		{"validUntil 29 days", func(r *Record) { r.ValidUntil = "2027-01-21" }, ErrWindow},
 		{"validUntil 31 days", func(r *Record) { r.ValidUntil = "2027-01-23" }, ErrWindow},
-		{"no releases", func(r *Record) { r.Releases = nil }, ErrCount},
+		{"no releases", func(r *Record) { r.Releases = []Release{} }, ErrCount},
 		{"21 releases", func(r *Record) {
 			r.Releases = nil
 			for i := 0; i < 21; i++ {

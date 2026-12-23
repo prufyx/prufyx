@@ -386,6 +386,16 @@ func (r Record) Current(now time.Time) bool {
 	return !today.After(until)
 }
 
+// End is the last second of validUntil in UTC, the end date an index names for
+// a target that holds no other evidence. ok is false for an unreadable date.
+func (r Record) End() (time.Time, bool) {
+	until, err := parseDate(r.ValidUntil)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return until.Add(24*time.Hour - time.Second), true
+}
+
 // Step is the part of a record that lies inside an upgrade step.
 type Step struct {
 	// Inside are the recorded releases after the start and up to the end of
