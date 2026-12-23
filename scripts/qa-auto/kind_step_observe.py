@@ -107,7 +107,10 @@ class Cluster:
                 state = c.get("state", {})
                 reason = (state.get("waiting") or state.get("terminated") or {}).get("reason", "")
                 if reason not in ("", "Completed") or c.get("restartCount", 0):
-                    bad.append("%s/%s %s restarts=%s" % (name, c["name"], reason, c.get("restartCount", 0)))
+                    last = c.get("lastState", {}).get("terminated") or state.get("terminated") or {}
+                    bad.append("%s/%s %s restarts=%s exit=%s %s %s" % (
+                        name, c["name"], reason, c.get("restartCount", 0), last.get("exitCode", ""),
+                        last.get("reason", ""), (last.get("message") or "")[-400:]))
             rc, out, lerr = run(self.kubectl + ["logs", "-n", namespace, name, "--all-containers", "--tail=2000"])
             (logdir / (name + ".log")).write_text(out + lerr)
             hits = [line for line in out.splitlines()
@@ -187,6 +190,19 @@ def observe(a, record):
     record["readyFromAfterSamples"] = cluster.await_ready(ns, 120)
     record["podsFrom"] = cluster.pods(ns, out / "logs-from")
 
+    if step.get("applyCrds"):
+        # the new release's definitions, applied by hand before the upgrade, as its upgrade guide says
+        unpacked = work / "to-crds"
+        with tarfile.open(packages["to"]) as t:
+            members = [m for m in t.getmembers() if m.isfile() and m.name.split("/")[1:2] == ["crds"]]
+            t.extractall(unpacked, members=members, filter="data")
+        files = sorted(str(p) for p in unpacked.rglob("*.y*ml"))
+        if not files:
+            raise Stop("the new chart has no crds folder to apply")
+        rc, text, err = run(cluster.kubectl + ["apply"] + [w for f in files for w in ("-f", f)], 300)
+        record["applyCrds"] = {"files": len(files), "rc": rc, "error": err.strip()[-900:] if rc else ""}
+        if rc != 0:
+            raise Stop("the new definitions were refused")
     rc, text, err = run(cluster.helm + ["upgrade", release, packages["to"], *helm_flags], secs + 60)
     (out / "helm-upgrade.log").write_text(text + err)
     record["upgrade"] = {"rc": rc, "error": err.strip()[-900:] if rc else ""}

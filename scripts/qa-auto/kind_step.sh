@@ -81,7 +81,11 @@ bad = []
 text = ["id", "project", "repo", "answer", "answerSource", "line", "release", "namespace"]
 keys = text + ["nodeImages", "timeoutSeconds", "values", "from", "to", "seed"]
 bad += ["missing field " + k for k in keys if k not in s]
-bad += ["unknown field " + k for k in sorted(s) if k not in keys + ["nodeUnpack"]]
+bad += ["unknown field " + k for k in sorted(s) if k not in keys + ["nodeUnpack", "applyCrds"]]
+if type(s.get("applyCrds", False)) is not bool:
+    bad.append("field applyCrds is not true or false")
+elif s.get("applyCrds") and observe != "1" and mode != "plan":
+    bad.append("field applyCrds needs --observe")
 # only an observation may lack a published answer
 optional = ["answer", "answerSource"] if observe == "1" else []
 bad += ["empty field " + k for k in text if k in s and not (isinstance(s[k], str) and (s[k] or k in optional))]

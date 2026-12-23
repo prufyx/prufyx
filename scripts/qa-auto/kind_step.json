@@ -31,7 +31,8 @@
       "release": "velero",
       "namespace": "velero",
       "timeoutSeconds": 600,
-      "values": {"credentials": {"useSecret": false}, "backupsEnabled": false, "snapshotsEnabled": false, "deployNodeAgent": false},
+      "values": {"credentials": {"useSecret": false}, "backupsEnabled": false, "snapshotsEnabled": false, "deployNodeAgent": false, "upgradeCRDs": false},
+      "applyCrds": true,
       "from": {"chartRepository": "https://vmware-tanzu.github.io/helm-charts", "chartName": "velero", "chartVersion": "10.1.3", "chartSha256": "sha256:f647dc80d22b3334c9078b418beb3ff9b2369b265083a54f74869a00b081d157", "appVersion": "1.16.2"},
       "to": {"chartRepository": "https://vmware-tanzu.github.io/helm-charts", "chartName": "velero", "chartVersion": "11.4.0", "chartSha256": "sha256:b15aca7e21bfc6bba68a37eb4026582d920c379ea1f376163c4319823cc3784a", "appVersion": "1.17.1"},
       "seed": [
