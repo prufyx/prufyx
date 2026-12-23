@@ -527,6 +527,8 @@ class Lane:
                     raise ValueError
                 if (record["step"], record["finished"], record["inputs"]) in have:
                     continue
+                if record["result"] == "could-not-run" and not record["ran"]:  # older lines: nothing was tried
+                    record = dict(record, result="not-attempted")
                 step = plan.steps.get(record["step"]) or {"project": record["project"]}
                 entry = plan.entries.get(record["step"])
                 seen = fetched(record["log"])

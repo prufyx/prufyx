@@ -209,6 +209,20 @@ class Lane(base.Base):
         self.assertEqual(self.started(), [ids[1]])
         self.assertEqual(self.rows(), [(ids[0], "agree"), (ids[1], "agree")])
 
+    def test_an_old_line_of_a_step_never_tried_is_not_a_run(self):
+        self.steps(1)
+        old = self.dir / "results.jsonl"
+        old.write_text(json.dumps({
+            "step": "demo.0", "project": "demo", "versions": {"from": "1.0.0", "to": "1.1.0"}, "answer": "ready",
+            "result": "could-not-run", "reason": "no known chart or manifest source", "ran": False, "log": "",
+            "started": "2026-12-23T10:00:00Z", "finished": "2026-12-23T10:00:00Z", "inputs": ""}) + "\n")
+        command = self.command()
+        command[2] = "import"
+        r = subprocess.run(command + ["--results", str(old)], env=self.environment(), capture_output=True, text=True,
+                           timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.rows(), [("demo.0", "not-attempted")])
+
     def test_a_new_line_review_on_main_makes_a_step_and_an_answer(self):
         self.steps(0)
         review = {"component": "pkg:github/Demo/Demo", "line": "2.0", "factFamily": "crd.custom_resource_versions",
