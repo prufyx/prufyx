@@ -82,7 +82,7 @@ decide:
 
 | Basis | Produced by | May block | May pass |
 | --- | --- | --- | --- |
-| `reviewed` (or none) | a maintainer read the cited source | yes | yes |
+| `reviewed` (or none) | checked in our own process, mostly by automated programs; an absent basis counts as reviewed | yes | yes |
 | `mechanical` | a versioned extractor over pinned upstream source | yes | yes |
 | `empirical` | the behaviour was reproduced with upstream artifacts | yes | yes |
 | `consensus` | two independent model readings agree, every citation verified | yes | no |

@@ -513,8 +513,8 @@ Trust material is everything under `cli/knowledge/trust/`, the reattestation
 trust root `cli/knowledge/reattestation/trust-root.json`, and any file named
 `trust-root*` or `*approval-keys*` anywhere. The gate reads it from the base
 only. A change that touches it fails the `trust-material` check unless all of
-these hold: the author is a person (not the automation account, and the run
-was not triggered by it), and the changed file is the trust root or the
+these hold: the author is not the automation account, and the run
+was not triggered by it, and the changed file is the trust root or the
 approval key file and matches the digest pinned in a repository variable
 (`REATTEST_TRUST_ROOT_DIGEST`, `WEB_APPROVAL_KEYS_DIGEST`: `sha256:` and the
 hex sha256 of the file without its final newline). Update the variable first,
@@ -606,8 +606,9 @@ repository root with those `--rules` paths.
 
 ## Owner approvals
 
-An owner approval admits one exact reviewed entry in place of one exact base
-state. The committed file is:
+An owner approval admits one exact entry of basis `reviewed` in place of one
+exact base state. The approval is a signature on the exact content; it does not
+record that anything was read. The committed file is:
 
 ```json
 {
@@ -627,6 +628,8 @@ state. The committed file is:
 }
 ```
 
+- `decision` and `identity`: `approve` and the owner account. The approval is
+  the owner's signature on the exact content of the entry.
 - `candidateDigest` is `sha256:` and the hex sha256 of the proposed entry's
   canonical JSON: the entry object (`project`, `description`,
   `requiredFacts`, `rule`) as the engine reads it, with object keys sorted,

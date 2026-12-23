@@ -96,9 +96,11 @@ scope, blocked with a reason, or out of scope (for example a project with no
 CRDs), draft target proposed, included in a batch pull request, merged, and
 release pairs decided (n of m).
 
-Review: maintainers review every submission and every batch. Nothing is
-published without that review and the Prufyx maintainers' signature on the
-knowledge bundle. Passing validation, a merge of your bundle, or a status of
+Review: every submission and every batch goes through our review process.
+Reviewed and onboarded changes are signed by the maintainer, and the knowledge
+bundle itself is signed before anything is published; a signature approves the
+exact content and does not say that every source was read by the signer.
+Passing validation, a merge of your bundle, or a status of
 "validated" is not a compatibility claim.
 
 Licence and consent: submit only public projects whose licence lets us

@@ -1,9 +1,9 @@
 # Community project checks
 
 `prufyx check project` defaults to a separate embedded source-rule preview for a
-small maintainer-reviewed registry separate from the bundled CNCF Landscape
-identity registry. It does not assert CNCF membership and does not use the
-CNCF knowledge profile or store by default.
+small registry of external projects, checked in our review process, separate
+from the bundled CNCF Landscape identity registry. It does not assert CNCF
+membership and does not use the CNCF knowledge profile or store by default.
 
 The exact MariaDB Operator `26.3.0` → `26.6.0` Galera prerequisite canary
 additionally accepts `--knowledge-db DIR` instead of `--now`. This selects the
@@ -189,7 +189,7 @@ default carried from the origin.
 
 The Loki check uses the same private-file and declaration boundary. From the
 repository root, copy the fixed public example into the private directory and
-check the exact reviewed transition:
+check the exact transition:
 
 ```sh
 umask 077
@@ -248,7 +248,7 @@ fact and do not enter the canonical input or report.
 The Argo Workflows `3.5.0` → `3.6.0` check and five target-revalidation checks
 from `3.4.18`, `3.5.15`, `3.6.19`, `3.7.18`, or `4.0.11` to `4.1.3` inspect
 one caller-supplied native Kubernetes Deployment. Each selects the unique
-`argo-server` container bound to the exact reviewed target image
+`argo-server` container bound to the exact target image
 (`quay.io/argoproj/argocli:v3.6.0` or `:v4.1.3`) and either explicit
 `command: ["argo"]` or that exact image's reviewed `ENTRYPOINT ["argo"]`
 default. A literal `server --basehref` option is BLOCKED because the reviewed
@@ -380,7 +380,7 @@ Project identity and rule evidence live in a closed data registry and rule
 pack, while all checks reuse the existing typed constraint evaluator. The
 pack can contain multiple uniquely identified rules for one project and exact
 transition. Evaluation selects only rules matching the requested project and
-endpoints, so another reviewed transition cannot turn a supported result into
+endpoints, so another transition cannot turn a supported result into
 UNKNOWN. An exact transition using one of the compiled Boolean facts can be
 added as reviewed embedded metadata. A new native setting, parser grammar, or
 fact type still requires a reviewed binary release. Signed external updates
@@ -458,7 +458,7 @@ false is BLOCKED because the retained 26.6.0 upgrade guide documents enabling
 the data-plane update before updating the operator. Missing, null, non-Boolean,
 wrong-type, incomplete, post-update, standalone, replication-only, and
 unreviewed version-pair inputs remain UNKNOWN or fail private-file admission.
-For the exact reviewed pair and resource identity, an unsupported field leaves
+For the exact pair and resource identity, an unsupported field leaves
 the independently known facts intact. For example, known Galera mode with a
 missing auto-update setting remains UNKNOWN and names the missing setting;
 absence, null, wrong types and case ambiguity never manufacture `false` for it.

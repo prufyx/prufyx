@@ -64,7 +64,7 @@ body:
     id: licensing
     attributes:
       label: License and attribution references
-      description: Link any LICENSE, NOTICE, or project licensing page you know about. Write "unknown" when you are unsure; the maintainer reviews licensing separately.
+      description: Link any LICENSE, NOTICE, or project licensing page you know about. Write "unknown" when you are unsure; licensing is checked separately.
       placeholder: https://github.com/owner/repository/blob/main/LICENSE
     validations:
       required: true
@@ -80,5 +80,5 @@ body:
       options:
         - label: I included only public repository information and no customer configuration, credentials, Secrets, private paths, logs, proprietary source, or production data.
           required: true
-        - label: I understand that source collection remains NOT_REVIEWED and NOT_ADMITTED until separate maintainer review, and does not create an executable rule or compatibility result.
+        - label: I understand that source collection remains NOT_REVIEWED and NOT_ADMITTED until a separate check, and does not create an executable rule or compatibility result.
           required: true

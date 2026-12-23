@@ -3,8 +3,8 @@
 `prufyx-maintainer evidence reattest prepare|sign|verify` renews the review
 lease on a batch of rules in one signed statement, when a fresh `evidence
 repin` run has mechanically confirmed that every one of their cited
-upstream spans is unchanged. A human maintainer signs a human-mode batch at
-a terminal; an automation key signs an automated-mode batch unattended (see
+upstream spans is unchanged. In human mode the batch is signed at a terminal
+with a passphrase prompt; in automated mode an automation key signs unattended (see
 [Modes and signer roles](#modes-and-signer-roles)). It renews exactly two
 fields per rule, `evidence.reviewedAt` and `evidence.validUntil`; it never
 re-derives, edits, or authors a compatibility claim, and it never decides
@@ -499,7 +499,7 @@ including the mechanical-rule exclusion, `NOT_YET_DUE` and
   again (`CONSECUTIVE_BATCH_CYCLE_CAP`). With no individual review, its
   lease then runs out and it evaluates as `UNKNOWN`.
 - **Review records are never counted.** A review record is a maintainer's
-  declaration; in a human statement the signing maintainer vouches for it,
+  declaration; in a human statement the signer vouches for it,
   but nobody signs an automated statement. An automated statement therefore
   counts no record at all: supplying records can never reset a rule's cycle
   count in automated mode, and an automated statement never lists
@@ -1001,9 +1001,9 @@ default, or redirected input), so an unattended or agent-driven shell can
 never reach a human key with a usable passphrase; it rejects
 `--key-env`, `--passphrase-file` and `--passphrase-env`. It additionally
 refuses a statement whose sampled rules are missing a recorded individual
-review (`sampledForFullReview[].reviewRecordDigest` empty): the maintainer
-must show they actually reviewed the seeded sample before their signature
-can cover the batch.
+review (`sampledForFullReview[].reviewRecordDigest` empty): the signer
+must declare that the seeded sample was reviewed before the signature
+can cover the batch; the declaration is not authenticated.
 
 `sign --role automation` is the unattended path, for automated statements
 only. It reads the encrypted key from `--key` (an absolute path to a file

@@ -800,7 +800,7 @@ updates require a separate reviewed capability and are unavailable here.
 [`proposed-argocd-cm.json`](proposed-argocd-cm.json) is a sanitized private
 `v1` ConfigMap containing only the `argocd-cm` name and the explicit Argo CD
 inheritance setting. It is an example input, not a live object, RBAC record, or
-runtime observation. The adapter supports only the reviewed `2.14.0` to
+runtime observation. The adapter supports only the `2.14.0` to
 `3.0.0` pair and requires an explicit access-intent declaration.
 
 The operator path reads this file once, prepares its two minimized facts in

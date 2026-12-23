@@ -55,9 +55,9 @@ derived for that line. It carries none for other components.
 | `ruleIds` | Rule ids in strictly ascending order, no repeats, at most 256. Required, and `[]` for a quiet line (never `null`). |
 | `releases` | Required for a release-scoped family (`crd.custom_resource_versions`), forbidden for any other. `from` and `to` each name 1 to 64 final releases, `{"version": "X.Y.Z", "commit": "<40 hex>"}`, of the previous minor line and of the line, in strictly ascending version order: every release the derivation read. |
 | `installProfiles` | Optional for `crd.custom_resource_versions` only. A complete, pinned source-profile census for every release in `releases`; using the record requires the target artifact join below. Older clients reject this member. |
-| `evidence.basis` | Required: `reviewed` (a maintainer read the sources) or `mechanical` (a versioned extractor derived it from pinned source). |
+| `evidence.basis` | Required: `reviewed` (checked in our own process, mostly by automated programs) or `mechanical` (a versioned extractor derived it from pinned source). |
 | `evidence.extractor`, `evidence.derivedAt` | Required for `mechanical`, forbidden for `reviewed`. A mechanical attestation's `reviewedAt` equals its `derivedAt`. |
-| `evidence.reviewedAt`, `evidence.validUntil` | UTC, `YYYY-MM-DDTHH:MM:SSZ`. `validUntil` is after `reviewedAt` and at most 90 days later, the same window as a rule. |
+| `evidence.reviewedAt`, `evidence.validUntil` | UTC, `YYYY-MM-DDTHH:MM:SSZ`. `reviewedAt` is the date the entry was last checked or renewed, by a program or by reading; it is not proof that a person read the source. `validUntil` is after `reviewedAt` and at most 90 days later, the same window as a rule. |
 | `evidence.sources` | One to eight sources, exactly as a rule's: ascending ids, a pinned 40-hex commit, an immutable GitHub URL at that commit, the whole file's `sha256`, and a line span. |
 
 Parsing is exact: every required member must be present, member names are
@@ -478,7 +478,7 @@ component, line and family; a set with two is an error.
 A tightening change can only turn a covered line back into a gap. A
 loosening change can make an answer rely on an attestation; for a mechanical
 attestation it is acceptable only with a reproducible derivation behind it,
-and for a reviewed one only after a person's review.
+and for a reviewed one only through a signed renewal statement.
 
 ## What an attestation never claims
 

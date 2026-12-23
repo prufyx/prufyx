@@ -27,7 +27,7 @@ Every `check cncf` route, with embedded or external knowledge, takes
 `reviewed,mechanical,empirical,consensus,lead` without spaces. Only rules
 whose evidence basis is listed are evaluated. The default is
 `reviewed,mechanical,empirical,consensus`. For example, to rely only on rules
-a maintainer reviewed:
+of basis reviewed:
 
 ```sh
 prufyx check cncf --project containerd --input input.json --now 2026-09-20T00:00:00Z --require-basis reviewed
@@ -130,9 +130,9 @@ declaration by shape without a separate `prepare` step.
 
 The native Fluentd route decides whether one caller-declared proposed
 distribution and proposed Ruby version target satisfy the reviewed minimum
-Ruby requirement. It covers the reviewed `1.16.0` to `1.17.0` transition
+Ruby requirement. It covers the `1.16.0` to `1.17.0` transition
 (Ruby `2.7.0` or newer) and, separately, the target-only `1.19.3` constraint
-(Ruby `3.2.0` or newer) from the five reviewed `1.14.6`, `1.15.3`, `1.16.11`,
+(Ruby `3.2.0` or newer) from the five `1.14.6`, `1.15.3`, `1.16.11`,
 `1.17.1`, and `1.18.0` origins. It is a local usability route for the
 existing `fluentd.ruby-minimum.1-16-to-1-17` and
 `fluentd.ruby-minimum-target.*` rules; it does not add a project, rule, or
@@ -203,7 +203,7 @@ See the private-copy walkthrough and BLOCKED, PASS, and UNKNOWN examples in
 ## CoreDNS direct federation directive
 
 The native Corefile route evaluates the presence of a direct, literal
-`federation` directive for only the reviewed `1.6.9` to `1.7.0` transition and
+`federation` directive for only the `1.6.9` to `1.7.0` transition and
 the `1.9.4`, `1.10.1`, `1.11.4`, `1.12.4`, or `1.13.2` to `1.14.7`
 transitions. It is a local usability route for the existing CoreDNS federation
 rule; it does not add a project, rule, or upgrade-pair claim.
@@ -248,7 +248,7 @@ BLOCKED, PASS, and UNKNOWN walkthrough in
 
 The native rendered-resource route evaluates one caller-selected JSON object,
 or one flat `v1` List of rendered resources, for a direct witness of a
-removed beta API version. It covers the reviewed `2.6.4` to `2.7.0`
+removed beta API version. It covers the `2.6.4` to `2.7.0`
 transition and, for the wider `2.8` and `2.9` removals, the `2.4.0`, `2.5.1`,
 `2.6.4`, `2.7.5`, or `2.8.8` to `2.9.5` transitions. It is a local usability
 route for the existing Flux `flux.beta-api-removal.2-7` and
@@ -281,7 +281,7 @@ reviewed `2.4.0`, `2.5.1`, `2.6.4`, `2.7.5`, and `2.8.8` origins.
 The native configuration route evaluates one caller-selected standalone
 JSON-like NATS configuration object for a literal ASCII space in the direct
 `server_name`, `cluster.name`, or `gateway.name` values. It covers the
-reviewed `2.10.0` to `2.11.0` transition and, for the later `2.11`
+`2.10.0` to `2.11.0` transition and, for the later `2.11`
 strictness, the `2.8.4`, `2.9.25`, `2.10.29`, `2.11.17`, or `2.12.15` to
 `2.14.6` transitions. It is a local usability route for the existing NATS
 `nats.names-with-ascii-spaces-rejected.*` rules; it does not add a project,
@@ -346,7 +346,7 @@ storage, tenancy, and runtime state stay outside the result.
 
 The native Kafka resource route evaluates which `kafka.strimzi.io` API version
 one caller-selected rendered `kind: Kafka` resource, or one flat `v1` `List` of
-rendered resources, literally uses. It covers only the reviewed `0.51.0` to
+rendered resources, literally uses. It covers only the `0.51.0` to
 `1.0.0` transition. It is a local usability route for the existing Strimzi
 `strimzi.kafka-v1beta2-api-removed.1-0` rule; it does not add a project, rule,
 or upgrade-pair claim.
@@ -408,7 +408,7 @@ upgrade). No such rule is shipped yet. See
 
 The native Falco argv route decides whether one caller-declared explicit
 effective Falco argv literally contains any of `-A`, `-b`, `--print-base64`,
-`-S`, or `--snaplen`. It covers only the reviewed `0.40.0` to `0.41.0` and
+`-S`, or `--snaplen`. It covers only the `0.40.0` to `0.41.0` and
 `0.40.0` to `0.42.0` transitions. It is a local usability route for the existing
 `falco.deprecated-cli-flags-removed` rules; it does not add a project, rule, or
 upgrade-pair claim.
@@ -449,7 +449,7 @@ source evidence for the existing rules is the Falco `CHANGELOG.md` and
 The native Kuma argv route decides whether one caller-declared explicit
 effective `kumactl install transparent-proxy` argv literally contains either
 `--exclude-outbound-tcp-ports-for-uids` or
-`--exclude-outbound-udp-ports-for-uids`. It covers only the reviewed `2.8.0` to
+`--exclude-outbound-udp-ports-for-uids`. It covers only the `2.8.0` to
 `2.9.0` transition. It is a local usability route for the existing Kuma
 `kuma.deprecated-exclude-uid-flags-removed.2-8-to-2-9` rule; it does not add a
 project, rule, or upgrade-pair claim.
@@ -489,7 +489,7 @@ at commits `1110a0305eec` and `948e6a439163` and `UPGRADE.md` at commit
 
 The native Composition route evaluates which mode one caller-selected rendered
 `kind: Composition` resource, or one flat `v1` `List` of rendered resources,
-literally declares in `spec.mode`. It covers only the reviewed `1.20.0` to
+literally declares in `spec.mode`. It covers only the `1.20.0` to
 `2.0.0` transition. It is a local usability route for the existing Crossplane
 `crossplane.composition-resources-mode-removed.1-20-2-0` rule; it does not add a
 project, rule, or upgrade-pair claim.
@@ -533,7 +533,7 @@ The native upgrade-plan route evaluates where the `velero.io` target
 `CustomResourceDefinition` documents sit relative to the Velero server
 `Deployment` in one caller-selected flat `v1` `List` of rendered documents whose
 item order the caller declares to be the apply order. It covers only the
-reviewed `1.17.0` to `1.18.0` and `1.16.2` to `1.18.0` transitions. It is a
+`1.17.0` to `1.18.0` and `1.16.2` to `1.18.0` transitions. It is a
 local usability route for the existing Velero
 `velero.crd-update-order.1-18` and `velero.intermediate-1-17.1-18` rules; it
 does not add a project, rule, or upgrade-pair claim.
@@ -564,7 +564,7 @@ object all remain `UNKNOWN` rather than a negative-presence PASS. Unrelated
 kinds inside the plan are ordinary install documents and do not disturb the
 observation.
 
-On the reviewed `1.16.2` to `1.18.0` pair the direct transition is `BLOCKED` by
+On the `1.16.2` to `1.18.0` pair the direct transition is `BLOCKED` by
 the mandatory `1.17.x` intermediate regardless of the supplied plan. That gate
 is not bypassable by any native input: the same plan that scores a scoped PASS
 at `1.17.0` to `1.18.0` still blocks here.
@@ -581,7 +581,7 @@ Whole-upgrade safety remains `UNKNOWN`.
 The native KEDA route derives the reviewed
 `keda.external-scaler-legacy-tls-transport.2-17` rule's facts from one
 caller-selected rendered `ScaledObject`, or one flat `v1` `List` of rendered
-resources. It covers only the reviewed `2.16.0` to `2.17.0` transition. It is a
+resources. It covers only the `2.16.0` to `2.17.0` transition. It is a
 local usability route for that existing rule; it does not add a project, rule,
 or upgrade-pair claim.
 
@@ -639,7 +639,7 @@ and `CHANGELOG.md` at commit `dafd9a883acc`. Whole-upgrade safety remains
 
 The native SPIRE argv route decides whether one caller-declared explicit
 effective `spire-server entry create` argv literally contains `-ttl` or
-`--ttl`. It covers only the reviewed `1.10.4` to `1.11.0` transition. It is a
+`--ttl`. It covers only the `1.10.4` to `1.11.0` transition. It is a
 local usability route for the existing
 `spire.removed-entry-ttl.1-11` rule; it does not add a project, rule, or
 upgrade-pair claim.
@@ -733,8 +733,8 @@ etcd 3.6 and 3.7 upgrade guides and `server/embed/config.go` at commit
 The native Kyverno route derives whether one caller-selected container's
 explicitly declared official-upstream bare literal `reports-controller`
 command literally contains the `reportsChunkSize` option. It covers the
-reviewed `1.12.5` to `1.13.0` removal and, separately, the target-only
-`1.19.1` constraint from the five reviewed `1.14.5`, `1.15.3`, `1.16.4`,
+`1.12.5` to `1.13.0` removal and, separately, the target-only
+`1.19.1` constraint from the five `1.14.5`, `1.15.3`, `1.16.4`,
 `1.17.2`, and `1.18.2` origins. It is a local usability route for the
 existing `kyverno.reports-chunk-size-removed.1-13` and
 `kyverno.reports-chunk-size-unsupported-at-1-19-1-from-*` rules; it does not
@@ -781,8 +781,8 @@ remains `UNKNOWN`.
 
 The native Jaeger route decides whether one caller-declared, direct Jaeger v2
 invocation JSON has exactly one known non-empty literal `--config=value`
-selection. It covers the reviewed `1.76.0` to `2.20.0` transition and,
-separately, the target-only `2.20.0` constraint from the five reviewed
+selection. It covers the `1.76.0` to `2.20.0` transition and,
+separately, the target-only `2.20.0` constraint from the five
 `2.15.1`, `2.16.0`, `2.17.0`, `2.18.0`, and `2.19.0` origins. It is a local
 usability route for the existing
 `jaeger.explicit-config-required-for-non-memory.1-76-2-20` and
@@ -821,9 +821,9 @@ at the same commit. Whole-upgrade safety remains `UNKNOWN`.
 
 The native Harbor route decides whether one caller-declared, complete,
 literal `make/install.sh` argv contains the removed docker-compose installer
-`--with-chartmuseum` option. It covers the reviewed `2.7.0` to `2.8.0`
+`--with-chartmuseum` option. It covers the `2.7.0` to `2.8.0`
 transition and, separately, the target-only `2.15.2` constraint from the
-three reviewed `2.12.4`, `2.13.5`, and `2.14.4` origins. The rules for the
+three `2.12.4`, `2.13.5`, and `2.14.4` origins. The rules for the
 `2.10.3` and `2.11.2` origins are withdrawn: the upstream 2.15 upgrade guide
 covers migration from `2.12.0` and later only and sends earlier installations
 to the guide of an earlier release. Those transitions always report `UNKNOWN`
@@ -863,9 +863,9 @@ Pinned source evidence is `make/install.sh` at commits `6113469a5676` and
 The native OpenCost route decides whether an enabled cloud-cost migration
 away from a complete, provider-derived current source selection has a
 complete target selection with a declared-present cloud-integration
-configuration source. It covers the reviewed `1.119.0` to `1.120.0`
+configuration source. It covers the `1.119.0` to `1.120.0`
 transition and, separately, the target-only `1.121.2` constraint from the
-five reviewed `1.116.0`, `1.117.6`, `1.118.0`, `1.119.2`, and `1.120.4`
+five `1.116.0`, `1.117.6`, `1.118.0`, `1.119.2`, and `1.120.4`
 origins. It is a local usability route for the existing
 `opencost.cloud-cost-source-migration.*` rules; it does not add a project,
 rule, or upgrade-pair claim. The `PrepareOpenCostCloudSource` adapter already
@@ -907,8 +907,8 @@ Whole-upgrade safety remains `UNKNOWN`.
 The native Cloud Custodian route decides whether one caller-selected,
 complete policy document containing exactly one `iam-access-key`-resource
 policy directly declares the removed `json-diff` revision filter. It covers
-the reviewed `0.9.50` to `0.9.51` transition and, separately, the
-target-only `0.9.52` constraint from the five reviewed `0.9.47`, `0.9.48`,
+the `0.9.50` to `0.9.51` transition and, separately, the
+target-only `0.9.52` constraint from the five `0.9.47`, `0.9.48`,
 `0.9.49`, `0.9.50`, and `0.9.51` origins. It is a local usability route for
 the existing `cloud-custodian.iam-access-key-json-diff-*` rules; it does not
 add a project, rule, or upgrade-pair claim. The `PrepareCloudCustodian`
@@ -986,7 +986,7 @@ safety remains `UNKNOWN`.
 
 The native Linkerd route derives whether a proposed
 `policy.linkerd.io/v1alpha1` `MeshTLSAuthentication` resource declares an
-empty `identities` or `identityRefs` selector for the reviewed `2.13.7` to
+empty `identities` or `identityRefs` selector for the `2.13.7` to
 `2.14.0` transition. It is a local usability route for the existing
 `linkerd.mtls-identity-selector-minitems.2-13-2-14` rule; it does not add a
 project, rule, or upgrade-pair claim. The `PrepareLinkerd` adapter already
@@ -1020,7 +1020,7 @@ Whole-upgrade safety remains `UNKNOWN`.
 The native Karmada route witnesses a removed legacy `purgeMode` value
 (`Immediately` or `Graciously`) at
 `spec.failover.application.purgeMode` on one proposed `PropagationPolicy` or
-`ClusterPropagationPolicy` resource for the reviewed `1.18.3` to `1.19.0`
+`ClusterPropagationPolicy` resource for the `1.18.3` to `1.19.0`
 transition. It is a local usability route for the existing
 `karmada.application-purge-mode-legacy-values-removed.1-19` rule; it does
 not add a project, rule, or upgrade-pair claim. The `PrepareKarmada` adapter
@@ -1126,7 +1126,7 @@ ConfigSource proto lines 25-75 and 182-227, and `utility.h` lines 138-155.
 
 ## OpenTelemetry Collector logging exporter and internal-metrics bind
 
-For the reviewed `0.110.0` to `0.111.0` transition, `check cncf --project
+For the `0.110.0` to `0.111.0` transition, `check cncf --project
 opentelemetry` has two native routes over the same complete,
 precedence-resolved Collector YAML with declared official distribution: the
 default route checks the selected `logging` exporter
@@ -1139,7 +1139,7 @@ and `--otel-metrics-remote-scrape-required` declarations
 
 ## Argo CD required RBAC inheritance and resource-exclusions visibility
 
-For the reviewed `2.14.0` to `3.0.0` transition, `check cncf --project
+For the `2.14.0` to `3.0.0` transition, `check cncf --project
 argo-cd` has two native routes: `--config-map FILE` checks the
 `server.rbac.disableApplicationFineGrainedRBACInheritance` setting against an
 explicit `--requires-inherited-application-permissions` intent
@@ -1300,7 +1300,7 @@ The new command exits 0 only when the agent-mode preservation claim is `PASS`;
 
 The native Tekton route decides whether one caller-selected proposed
 `config-observability` ConfigMap has exactly one functional
-`metrics-protocol` value of `prometheus`, for the reviewed `1.9.0` to
+`metrics-protocol` value of `prometheus`, for the `1.9.0` to
 `1.10.0` transition. It is a local usability route for the existing
 `tekton.metrics-protocol-prometheus.1-10` rule; it does not add a project,
 rule, or upgrade-pair claim. Each accepted outcome is established by the
@@ -1367,7 +1367,7 @@ Whole-upgrade safety remains `UNKNOWN`.
 
 The native KubeEdge route decides which of the two reviewed `keadm init`
 version-selector forms one caller-declared effective argv literally uses, for
-the reviewed `1.18.0` to `1.19.0` transition. It is a local usability route for
+the `1.18.0` to `1.19.0` transition. It is a local usability route for
 the existing `kubeedge.keadm-init-profile-version-selector.1-18-to-1-19` rule;
 it does not add a project, rule, or upgrade-pair claim. The reviewed rule's own
 fact description already states the whole accepted grammar, and each accepted
