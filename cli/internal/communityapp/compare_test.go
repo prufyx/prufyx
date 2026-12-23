@@ -87,6 +87,11 @@ type compareJSON struct {
 // returns the exit code and the JSON report. An empty again gives none.
 func compareReport(t *testing.T, old, again, next string, args ...string) (int, compareJSON, string) {
 	t.Helper()
+	// Two sides with the same bytes are refused; a trailing comment keeps the
+	// objects equal.
+	if next == old {
+		next += "# proposed\n"
+	}
 	full := []string{"--old", renderFile(t, "old.yaml", old), "--new", renderFile(t, "new.yaml", next), "--format", "json"}
 	if again != "" {
 		full = append(full, "--old-again", renderFile(t, "again.yaml", again))
@@ -298,7 +303,7 @@ func TestCompareDefinitions(t *testing.T) {
 
 func TestCompareWords(t *testing.T) {
 	switchCompare(t)
-	old, next := renderFile(t, "old.yaml", compareDeployment), renderFile(t, "new.yaml", compareDeployment)
+	old, next := renderFile(t, "old.yaml", compareDeployment), renderFile(t, "new.yaml", compareDeployment+"# proposed\n")
 	for _, format := range []string{"human", "markdown", "json"} {
 		args := append([]string{"--old", old, "--new", next, "--old-again", renderFile(t, "again.yaml", compareDeployment), "--format", format}, compareDeclared...)
 		code, stdout, stderr := compareRun(t, args...)
