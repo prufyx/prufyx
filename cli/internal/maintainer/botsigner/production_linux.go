@@ -9,6 +9,7 @@ package botsigner
 // executable and the wiring of all of it for one call.
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -120,11 +121,16 @@ func (k *uidKiller) run() error {
 	if setCredentials(cmd, k.Uid, k.Gid) != nil {
 		return errProd
 	}
+	var said bytes.Buffer // the command's one fixed line
+	cmd.Stderr = &said
 	err = cmd.Run()
 	// A child under other credentials can change the hardening, and a sweep
 	// also runs while or after the key is open.
-	if Harden() != nil || err != nil {
+	if herr := Harden(); herr != nil {
 		return errProd
+	}
+	if err != nil {
+		return fmt.Errorf("%w: kill step: %v: %.200q", errProd, err, said.String())
 	}
 	return nil
 }
