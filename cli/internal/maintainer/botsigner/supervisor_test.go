@@ -391,6 +391,10 @@ func newSupFx(t *testing.T) *supFx {
 			}
 			return onbKey(), id, nil
 		},
+		Harden: func() error {
+			x.log.add("harden")
+			return nil
+		},
 		Executable:   "/proc/self/exe",
 		Image:        supImage,
 		Token:        "tok-test-throwaway",
@@ -1199,6 +1203,32 @@ func TestSupervisorSweepsTheDroppedUIDBeforeTheSpoolAndAfterTheReap(t *testing.T
 	}
 }
 
+// The process is hardened again after the last child is gone and before the key
+// is opened; a failure opens no key.
+func TestSupervisorHardensAfterTheLastChildAndBeforeTheKey(t *testing.T) {
+	x := newSupFx(t)
+	out, err := x.run()
+	x.wantSigned("hardened", out, err)
+	h, sweep, key := x.log.first("harden"), x.log.last("sweep"), x.log.first("key-open")
+	if x.log.count("harden") != 1 || h < sweep || h > key {
+		t.Fatalf("want the last sweep, then harden, then the key: %s", x.log.all())
+	}
+
+	y := newSupFx(t)
+	y.sup.Harden = func() error { return errors.New("prctl failed") }
+	out, err = y.run()
+	if err == nil || len(out) != 0 || y.log.count("key-open") != 0 {
+		t.Fatalf("a failed hardening: err %v, %d bytes, events %s", err, len(out), y.log.all())
+	}
+
+	z := newSupFx(t)
+	z.sup.Harden = nil
+	out, err = z.run()
+	if !errors.Is(err, ErrSupInput) || len(out) != 0 || z.log.count("spawn") != 0 {
+		t.Fatalf("no hardening seam: err %v, events %s", err, z.log.all())
+	}
+}
+
 // ---- exit codes through the kind ----
 
 // storeGit gives the fake RefSource the object store of its fetch.
@@ -1232,6 +1262,13 @@ func TestSupervisorChildOutcomesMapToExitCodes(t *testing.T) {
 		}, ExitInternal, LineFrame},
 		{"silent child past the limit", func(x *supFx) {
 			x.beh.frame, x.beh.hold, x.sup.ChildLimit = nil, true, 200*time.Millisecond
+		}, ExitInternal, LineTimeout},
+		{"silent child past the limit and past 5 minutes: stale", func(x *supFx) {
+			x.beh.frame, x.beh.hold, x.beh.advance, x.sup.ChildLimit = nil, true, ObservationBudget+time.Second, 200*time.Millisecond
+		}, ExitStale, LineStale},
+		{"silent child past the end of the whole call and past 5 minutes: timeout", func(x *supFx) {
+			x.beh.frame, x.beh.hold, x.beh.advance = nil, true, ObservationBudget+time.Second
+			x.sup.CallDeadline = testNow.Add(500 * time.Millisecond)
 		}, ExitInternal, LineTimeout},
 		{"survivor", func(x *supFx) { x.sweepErrs[2] = errors.New("survived") }, ExitInternal, LineInternal},
 		{"survivor and no frame, child ended in time", func(x *supFx) {

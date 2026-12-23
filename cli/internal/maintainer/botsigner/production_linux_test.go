@@ -158,11 +158,17 @@ func newFakeProc(t *testing.T) *fakeProc {
 
 func (p *fakeProc) add(pid int, state string, uids ...int) {
 	p.t.Helper()
+	p.addThreads(pid, state, "Threads:\t1\n", uids...)
+}
+
+// addThreads is add with the given thread count line ("" for none).
+func (p *fakeProc) addThreads(pid int, state, threads string, uids ...int) {
+	p.t.Helper()
 	dir := filepath.Join(p.root, fmt.Sprint(pid))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		p.t.Fatal(err)
 	}
-	status := fmt.Sprintf("Name:\tx\nState:\t%s\nUid:\t%d\t%d\t%d\t%d\nGid:\t0\t0\t0\t0\n", state, uids[0], uids[1], uids[2], uids[3])
+	status := fmt.Sprintf("Name:\tx\nState:\t%s\nUid:\t%d\t%d\t%d\t%d\nGid:\t0\t0\t0\t0\n%s", state, uids[0], uids[1], uids[2], uids[3], threads)
 	if err := os.WriteFile(filepath.Join(dir, "status"), []byte(status), 0o644); err != nil {
 		p.t.Fatal(err)
 	}
@@ -237,6 +243,62 @@ func TestSweepFailsClosed(t *testing.T) {
 	s.Kill = func(int) error { return syscall.EPERM }
 	if err := s.Sweep(); err == nil {
 		t.Fatal("a failed kill was ignored")
+	}
+}
+
+// A first thread that has ended shows state Z while other threads still run:
+// only a zombie of one thread has ended.
+func TestSweepKillsAZombieLeaderWithLiveThreads(t *testing.T) {
+	for name, threads := range map[string]string{"three threads": "Threads:\t3\n", "no thread count": ""} {
+		p := newFakeProc(t)
+		p.addThreads(200, "Z (zombie)", threads, 64001, 64001, 64001, 64001)
+		if err := p.sweeper(64001).Sweep(); err != nil || len(p.kills) != 1 || p.kills[0] != 200 {
+			t.Errorf("%s: err %v, kills %v", name, err, p.kills)
+		}
+		p = newFakeProc(t)
+		p.addThreads(200, "Z (zombie)", threads, 64001, 64001, 64001, 64001)
+		p.stay[200] = true
+		if err := p.sweeper(64001).Sweep(); err == nil {
+			t.Errorf("%s: a survivor was not reported", name)
+		}
+	}
+	p := newFakeProc(t)
+	p.addThreads(200, "Z (zombie)", "Threads:\tmany\n", 64001, 64001, 64001, 64001)
+	if err := p.sweeper(64001).Sweep(); err == nil {
+		t.Error("an unreadable thread count was taken as ended")
+	}
+}
+
+// One empty look at the process list is not enough.
+func TestSweepNeedsTwoEmptyLooksInARow(t *testing.T) {
+	// A process that shows up after the first empty look is found and killed.
+	p := newFakeProc(t)
+	s := p.sweeper(64001)
+	s.Wait = 2 * time.Second
+	added := make(chan struct{})
+	go func() {
+		defer close(added)
+		time.Sleep(200 * time.Millisecond)
+		p.add(500, "S (sleeping)", 64001, 64001, 64001, 64001)
+	}()
+	err := s.Sweep()
+	<-added
+	if err != nil || len(p.kills) != 1 || p.kills[0] != 500 {
+		t.Fatalf("late process: err %v, kills %v", err, p.kills)
+	}
+	// The rounds end with only one empty look: not proven gone.
+	p = newFakeProc(t)
+	p.add(600, "S (sleeping)", 64001, 64001, 64001, 64001)
+	s = p.sweeper(64001)
+	s.Kill = func(pid int) error {
+		p.kills = append(p.kills, pid)
+		if len(p.kills) == s.Rounds {
+			return os.RemoveAll(filepath.Join(p.root, "600"))
+		}
+		return nil
+	}
+	if err := s.Sweep(); err == nil {
+		t.Fatal("one empty look was accepted")
 	}
 }
 

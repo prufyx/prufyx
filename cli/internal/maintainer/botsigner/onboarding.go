@@ -182,6 +182,9 @@ type OnboardingDeps struct {
 	Sup     Supervisor
 	Build   BuildInfo
 	TryLock func() (release func(), ok bool)
+	// Sweep kills every process of the dropped uid and fails if one survives.
+	// It runs under the lock, before anything trusts the store that uid owns.
+	Sweep func() error
 	// Stop, when set, is for the end of the call limit while the work still
 	// runs: from then on no gate child starts, no spool is made and no key is
 	// opened for signing, and the processes of this call are killed. It may be
