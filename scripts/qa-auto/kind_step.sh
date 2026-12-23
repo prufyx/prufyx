@@ -42,7 +42,8 @@
 # a manifest step curl.
 #
 #   last line  "verdict: agree" | "verdict: agree-definitions-only (why)" | "verdict: disagree (why)"
-#              | "verdict: could not run (why)"; with "observe" only "verdict: observed-ok (what)",
+#              | "verdict: could not run (why)" | "verdict: pull failed (why)" (exit 7: a registry refused or an image
+#              could not be pulled, so nothing was seen of the upgrade); with "observe" only "verdict: observed-ok (what)",
 #              "verdict: observed-failed (what)" or "could not run"
 #   exit       0 agree (or a dry run), 4 agree-definitions-only, 1 disagree, 3 could not run, 2 usage,
 #              5 observed-ok, 6 observed-failed
@@ -85,12 +86,11 @@ finish() {
   # beside the result, never part of it: whatever happens here leaves the verdict as it is
   [ -z "$tmp" ] || [ ! -e "$tmp/render-state" ] || render_record 2>>"$log" || echo "render: not recorded"
   [ -z "$tmp" ] || rm -rf "$tmp"
-  # a registry that refused a fetch or a pull says nothing about the upgrade: the reason names it
+  # a registry that refused a fetch or a pull says nothing about the upgrade: that is a result of its own
   case "$final" in
-    "could not run (image pull failed"*) ;;
     "could not run ("*)
       shopt -s nocasematch
-      [ -f "$log" ] && [[ "$(<"$log")" =~ $pull_refused ]] && final="could not run (image pull failed: ${final#could not run (}"
+      [ -f "$log" ] && [[ "$(<"$log")" =~ $pull_refused ]] && final="pull failed (${final#could not run (}"
       shopt -u nocasematch ;;
   esac
   case "$answer" in
@@ -101,7 +101,7 @@ finish() {
   echo "verdict: $final"
   case "$final" in
     agree) exit 0 ;; agree-definitions-only*) exit 4 ;; disagree*) exit 1 ;;
-    observed-ok*) exit 5 ;; observed-failed*) exit 6 ;; *) exit 3 ;;
+    observed-ok*) exit 5 ;; observed-failed*) exit 6 ;; "pull failed"*) exit 7 ;; *) exit 3 ;;
   esac
 }
 stop() { final="could not run ($1)"; exit 3; }
@@ -400,6 +400,9 @@ def pull_failure(why):
         r = subprocess.run(["kubectl", "--kubeconfig", kubeconfig, "get", "pods", "-A", "-o", "json"],
                            capture_output=True, text=True, timeout=60)
         for pod in json.loads(r.stdout)["items"]:
+            # in a shared cluster only the step's own namespaces: a neighbour's image says nothing here
+            if shared and pod.get("metadata", {}).get("namespace") not in spaces:
+                continue
             status = pod.get("status", {})
             for c in status.get("initContainerStatuses", []) + status.get("containerStatuses", []):
                 reason = c.get("state", {}).get("waiting", {}).get("reason")
@@ -413,7 +416,7 @@ def end(word, why=""):
     if word in ("could not run", "observed-failed"):  # a failed pull is never something seen of the upgrade
         pull = pull_failure(str(why))
         if pull:
-            word, why = "could not run", "image pull failed: %s; %s" % (pull, why)
+            word, why = "pull failed", "%s; %s" % (pull, why)
     print("verdict: " + word + (" (%s)" % " ".join(str(why).split())[:300] if why else ""))
     sys.exit(0)
 
@@ -907,7 +910,7 @@ if [ -n "$given" ] || [ "$method" = manifest ] || [ "$definitions" = here ]; the
   case "$answer:$last" in
     "observe:verdict: observed-ok "*|"observe:verdict: observed-failed "*) final="${last#verdict: }" ;;
     observe:"verdict: agree"*|observe:"verdict: disagree"*) stop "the run gave no verdict, see $log" ;;
-    *:"verdict: could not run"*) final="${last#verdict: }" ;;
+    *:"verdict: could not run"*|*:"verdict: pull failed"*) final="${last#verdict: }" ;;
     observe:*) stop "the run gave no verdict, see $log" ;;
     *:"verdict: agree"*|*:"verdict: disagree"*) final="${last#verdict: }" ;;
     *) stop "the run gave no verdict, see $log" ;;
@@ -938,5 +941,6 @@ last="${compared##*$'\n'}"
 case "$rc:$last" in
   "0:verdict: agree") final="agree" ;;
   "4:verdict: agree-definitions-only"*|"1:verdict: disagree"*|"3:verdict: could not run"*) final="${last#verdict: }" ;;
+  "7:verdict: pull failed"*) final="${last#verdict: }" ;;
   *) stop "kind_step_compare.sh gave no verdict" ;;
 esac

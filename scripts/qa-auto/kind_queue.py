@@ -58,9 +58,11 @@ DEFINITIONS_SCHEMA = "prufyx.io/kind-queue-definitions/v1"
 DEFINITIONS_KEYS = {"definitionsBy", "definitionsApply"}
 # the second: no object was tested; "rerun" is no result yet
 OBSERVED = ("observed-ok", "observed-failed")  # never counted as agreeing or disagreeing
-RESULTS = ("agree", "agree-definitions-only", "disagree", "could-not-run", "rerun", "not-attempted") + OBSERVED
+PULL_FAILED = "pull-failed"  # a registry refused or a pull failed: nothing was seen of the upgrade
+RESULTS = ("agree", "agree-definitions-only", "disagree", "could-not-run", "rerun", "not-attempted") + OBSERVED \
+    + (PULL_FAILED,)
 EXIT_OF = {"agree": 0, "agree-definitions-only": 4, "disagree": 1, "could not run": 3,  # as kind_step.sh exits
-           "observed-ok": 5, "observed-failed": 6}
+           "observed-ok": 5, "observed-failed": 6, "pull failed": 7}
 ROW_KEYS = {"project", "repository", "from", "to", "kubernetesLine", "install"}
 # what a public row may hold, value by value
 ROW_VALUES = {"project": r"[a-z0-9][a-z0-9._-]*", "repository": r"[\w.-]+/[\w.-]+", "from": r"v?\d+\.\d+[\w.+-]*",
@@ -434,6 +436,8 @@ def table(out, public, steps):
             kinds.count("no-source"), kinds.count("refused"))
         waiting = kinds.count("rerun")
         text += "; observed ok %d, observed failed %d" % tuple(kinds.count(k) for k in OBSERVED)
+        pulls = kinds.count(PULL_FAILED)
+        text += "; pull failed %d" % pulls if pulls else ""
         return text + ("; waiting to run alone %d" % waiting if waiting else "")
     for project in sorted(ran):
         say("%s: %s" % (project, counts(rows[project])))
@@ -767,9 +771,10 @@ class Queue:
         result, reason = "could-not-run", "no verdict from the step, exit %s" % code
         if one["late"]:
             reason = "time limit"
-        elif match and EXIT_OF[match.group(1)] == code and (match.group(1) == "could not run" or
+        elif match and EXIT_OF[match.group(1)] == code and (match.group(1) in ("could not run", "pull failed") or
                 (match.group(1) in OBSERVED) == ((one["entry"] or {}).get("answer") == OBSERVE)):
-            result, reason = match.group(1).replace("could not run", "could-not-run"), match.group(2) or ""
+            result = {"could not run": "could-not-run", "pull failed": PULL_FAILED}.get(match.group(1), match.group(1))
+            reason = match.group(2) or ""
             why = one["dir"] / "why"
             if result == "could-not-run" and why.exists():
                 reason = why.read_text()
@@ -986,7 +991,7 @@ def due(recorded, entry, script):
     observed and there is an answer to compare with now."""
     if not recorded or recorded["result"] == "rerun":
         return True
-    if recorded["result"] in ("could-not-run", "not-attempted"):
+    if recorded["result"] in ("could-not-run", "not-attempted", PULL_FAILED):
         return recorded["inputs"] != digest(entry, script)
     if recorded["result"] in OBSERVED and (entry or {}).get("answer") == "ready":
         return True
