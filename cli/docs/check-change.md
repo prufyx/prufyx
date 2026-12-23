@@ -41,8 +41,8 @@ the command:
 
 | `fail-on` | BLOCKED | UNKNOWN after a comparison | nothing was compared |
 |---|---|---|---|
-| `unknown` (default) | fails | fails | does not fail |
-| `blocked` | fails | does not fail | does not fail |
+| `blocked` (default) | fails | does not fail | does not fail |
+| `unknown` | fails | fails | does not fail |
 | `none` | does not fail | does not fail | does not fail |
 
 The job always fails when the new side uses an API version the target does not
