@@ -45,7 +45,7 @@ STEP_KEYS = {"id", "project", "repo", "group", "answer", "answerSource", "from",
 ANSWERS = {"ready": "ready", "blocked": "blocked", "unknown": ""}  # queue word to the step's answer field
 ROWS_SCHEMA = "prufyx.io/kind-queue-rows/v1"
 RESULTS = ("agree", "agree-definitions-only", "disagree", "could-not-run")  # the second: no object was tested
-EXIT_OF = {"agree": 0, "agree-definitions-only": 0, "disagree": 1, "could not run": 3}
+EXIT_OF = {"agree": 0, "agree-definitions-only": 4, "disagree": 1, "could not run": 3}  # as kind_step.sh exits
 ROW_KEYS = {"project", "repository", "from", "to", "kubernetesLine", "install"}
 # what a public row may hold, value by value
 ROW_VALUES = {"project": r"[a-z0-9][a-z0-9._-]*", "repository": r"[\w.-]+/[\w.-]+", "from": r"v?\d+\.\d+[\w.+-]*",
@@ -106,7 +106,7 @@ def address(text):
         return {"chartRepository": match.group(1), "chartName": match.group(2), "chartVersion": match.group(3)}
     match = re.fullmatch(r"(https://[^\s|]+\.(yaml|tgz)) \[checked[^\]]*\]", text)
     if match:
-        return {"manifest" if match.group(2) == "yaml" else "chartArchive": match.group(1)}
+        return {"manifestUrl" if match.group(2) == "yaml" else "chartArchive": match.group(1)}
     return None
 
 
@@ -144,7 +144,7 @@ def read_rows(path):
 
 
 def check_rows(rows):
-    known = {"chartRepository", "chartName", "chartVersion", "chartArchive", "manifest"}
+    known = {"chartRepository", "chartName", "chartVersion", "chartArchive", "manifestUrl"}
     for r in rows:
         if not (isinstance(r, dict) and set(r) == ROW_KEYS and all(
                 isinstance(r[k], str) and re.fullmatch(form, r[k]) for k, form in ROW_VALUES.items())
@@ -155,11 +155,8 @@ def check_rows(rows):
     return rows
 
 
-def apply_rows(queue, rows, base):
+def apply_rows(queue, rows):
     """The queue with the rows' steps first, in their order, and what each row says about installing."""
-    images = {}
-    if base != "none":
-        images = {s.get("line"): s.get("nodeImages") for s in read_steps(base, INPUTS_SCHEMA).values()}
     first, entries = {}, {}
     for r in check_rows(rows):
         lines = {side: ".".join(r[side].lstrip("v").split(".")[:2]) for side in ("from", "to")}
@@ -174,8 +171,8 @@ def apply_rows(queue, rows, base):
         if r["install"]:
             entry = {"id": step_id, "project": step["project"], "repo": step["repo"],
                      "answer": ANSWERS[step["answer"]], "answerSource": step["answerSource"],
-                     "line": r["kubernetesLine"], "nodeImages": images.get(r["kubernetesLine"], {}),
-                     "release": r["project"], "namespace": r["project"], "timeoutSeconds": 900, "values": {}, "seed": []}
+                     "line": r["kubernetesLine"], "release": r["project"], "namespace": r["project"],
+                     "timeoutSeconds": 900}  # no node image: the step script pins one per line; no sample object
             for side in ("from", "to"):
                 entry[side] = dict(r["install"][side], appVersion=r[side])
             entries[step_id] = entry
@@ -213,7 +210,7 @@ def read_inputs(queue, base, files, entries=None):
 def has_source(entry):
     return bool(entry) and all(isinstance(end, dict) and (
         all(end.get(k) for k in ("chartRepository", "chartName", "chartVersion")) or end.get("chartArchive")
-        or end.get("manifest")) for end in (entry.get("from"), entry.get("to")))
+        or end.get("manifestUrl")) for end in (entry.get("from"), entry.get("to")))
 
 
 def versions(step, entry):
@@ -628,11 +625,11 @@ def main(argv):
             say("%d rows, %d with install addresses" % (len(rows), sum(bool(r["install"]) for r in rows)))
             return 0
         rows = read_tsv(args.tsv) if args.tsv else [] if args.rows == "none" else read_rows(args.rows)
-        steps, from_rows = apply_rows(read_queue(args.queue), rows, args.base_inputs)
+        steps, from_rows = apply_rows(read_queue(args.queue), rows)
         entries = read_inputs(steps, args.base_inputs, args.inputs, from_rows)
         if args.tools:
             os.environ["PATH"] = str(Path(args.tools).resolve()) + os.pathsep + os.environ.get("PATH", "")
-        for tool in ("bash", "python3", "kind", "kubectl", "helm", "docker", "timeout", args.kindval):
+        for tool in ("bash", "python3", "kind", "kubectl", "helm", "docker", "curl", "timeout", args.kindval):
             if not shutil.which(tool):
                 raise Refused("missing tool " + tool)
         kind = shutil.which("kind")
