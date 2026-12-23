@@ -563,11 +563,11 @@ func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnsw
 		for _, location := range f.Locations {
 			finding := base
 			finding.Object = Object{Kind: clean(location.Kind), Namespace: clean(location.Namespace), Name: clean(location.Name)}
-			where := &Place{Document: location.Document + 1, Line: location.Line}
+			at := &Place{Document: location.Document + 1, Line: location.Line}
 			if slug == installedReader {
-				finding.Old = where
+				finding.Old = at
 			} else {
-				finding.New = where
+				finding.New = at
 			}
 			if d, ok := documents[at{location.Document, location.Item}]; ok {
 				finding.Object = c.objectOf(d)
