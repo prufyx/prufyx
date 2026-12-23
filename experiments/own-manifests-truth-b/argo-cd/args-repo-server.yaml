@@ -1,7 +1,0 @@
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --loglevel=info}
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --logformat=json}
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --parallelismlimit=5}
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --repo-cache-expiration=24h}
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --default-cache-expiration=24h}
-- {op: add, path: /spec/template/spec/containers/0/env/-, value: {name: ARGOCD_EXEC_TIMEOUT, value: 2m30s}}
-- {op: add, path: /spec/template/spec/containers/0/env/-, value: {name: ARGOCD_GIT_ATTEMPTS_COUNT, value: "3"}}

@@ -1,7 +1,0 @@
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --loglevel=info}
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --logformat=json}
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --enable-gzip=true}
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --repo-server-timeout-seconds=60}
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --x-frame-options=sameorigin}
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --connection-status-cache-expiration=1h}
-- {op: add, path: /spec/template/spec/containers/0/env/-, value: {name: ARGOCD_ENABLE_GRPC_TIME_HISTOGRAM, value: "false"}}

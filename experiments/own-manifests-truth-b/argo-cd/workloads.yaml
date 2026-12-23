@@ -1,0 +1,284 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argocd-server
+  labels: {app.kubernetes.io/component: server, app.kubernetes.io/name: argocd-server, app.kubernetes.io/part-of: argocd}
+spec:
+  selector:
+    matchLabels: {app.kubernetes.io/name: argocd-server}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: argocd-server}
+    spec:
+      serviceAccountName: argocd-server
+      containers:
+        - name: argocd-server
+          image: quay.io/argoproj/argocd:v3.1.16
+          args:
+            - /usr/local/bin/argocd-server
+            - --loglevel=info
+            - --logformat=json
+            - --enable-gzip=true
+            - --repo-server-timeout-seconds=60
+            - --x-frame-options=sameorigin
+            - --connection-status-cache-expiration=1h
+          env:
+            - {name: REDIS_PASSWORD, valueFrom: {secretKeyRef: {name: argocd-redis, key: auth}}}
+            - {name: ARGOCD_ENABLE_GRPC_TIME_HISTOGRAM, value: "false"}
+            - {name: ARGOCD_SERVER_INSECURE, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: server.insecure, optional: true}}}
+            - {name: ARGOCD_SERVER_ENABLE_PROXY_EXTENSION, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: server.enable.proxy.extension, optional: true}}}
+            - {name: ARGOCD_API_CONTENT_TYPES, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: server.api.content.types, optional: true}}}
+            - {name: ARGOCD_HYDRATOR_ENABLED, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: hydrator.enabled, optional: true}}}
+            - {name: REDIS_COMPRESSION, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: redis.compression, optional: true}}}
+            - {name: ARGOCD_SERVER_OTLP_INSECURE, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: otlp.insecure, optional: true}}}
+          ports: [{containerPort: 8080}, {containerPort: 8083}]
+          livenessProbe: {httpGet: {path: "/healthz?full=true", port: 8080}, initialDelaySeconds: 3, periodSeconds: 30, timeoutSeconds: 5}
+          readinessProbe: {httpGet: {path: /healthz, port: 8080}, initialDelaySeconds: 3, periodSeconds: 30}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+          volumeMounts:
+            - {name: ssh-known-hosts, mountPath: /app/config/ssh}
+            - {name: tls-certs, mountPath: /app/config/tls}
+            - {name: argocd-repo-server-tls, mountPath: /app/config/server/tls}
+            - {name: argocd-dex-server-tls, mountPath: /app/config/dex/tls}
+            - {name: plugins-home, mountPath: /home/argocd}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: plugins-home, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}
+        - {name: ssh-known-hosts, configMap: {name: argocd-ssh-known-hosts-cm}}
+        - {name: tls-certs, configMap: {name: argocd-tls-certs-cm}}
+        - {name: argocd-repo-server-tls, secret: {secretName: argocd-repo-server-tls, optional: true}}
+        - {name: argocd-dex-server-tls, secret: {secretName: argocd-dex-server-tls, optional: true}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argocd-repo-server
+  labels: {app.kubernetes.io/component: repo-server, app.kubernetes.io/name: argocd-repo-server, app.kubernetes.io/part-of: argocd}
+spec:
+  selector:
+    matchLabels: {app.kubernetes.io/name: argocd-repo-server}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: argocd-repo-server}
+    spec:
+      serviceAccountName: argocd-repo-server
+      automountServiceAccountToken: false
+      initContainers:
+        - name: copyutil
+          image: quay.io/argoproj/argocd:v3.1.16
+          command: [/bin/cp, -n, /usr/local/bin/argocd, /var/run/argocd/argocd-cmp-server]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+          volumeMounts: [{name: var-files, mountPath: /var/run/argocd}]
+      containers:
+        - name: argocd-repo-server
+          image: quay.io/argoproj/argocd:v3.1.16
+          args:
+            - /usr/local/bin/argocd-repo-server
+            - --loglevel=info
+            - --logformat=json
+            - --parallelismlimit=5
+            - --repo-cache-expiration=24h
+            - --default-cache-expiration=24h
+          env:
+            - {name: REDIS_PASSWORD, valueFrom: {secretKeyRef: {name: argocd-redis, key: auth}}}
+            - {name: ARGOCD_EXEC_TIMEOUT, value: 2m30s}
+            - {name: ARGOCD_GIT_ATTEMPTS_COUNT, value: "3"}
+            - {name: ARGOCD_RECONCILIATION_TIMEOUT, valueFrom: {configMapKeyRef: {name: argocd-cm, key: timeout.reconciliation, optional: true}}}
+            - {name: ARGOCD_LOG_FORMAT_TIMESTAMP, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: log.format.timestamp, optional: true}}}
+            - {name: REDIS_COMPRESSION, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: redis.compression, optional: true}}}
+            - {name: ARGOCD_REPO_SERVER_OTLP_INSECURE, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: otlp.insecure, optional: true}}}
+            - {name: ARGOCD_GIT_MODULES_ENABLED, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: reposerver.enable.git.submodule, optional: true}}}
+            - {name: ARGOCD_GIT_REQUEST_TIMEOUT, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: reposerver.git.request.timeout, optional: true}}}
+            - {name: ARGOCD_REPO_SERVER_MAX_COMBINED_DIRECTORY_MANIFESTS_SIZE, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: reposerver.max.combined.directory.manifests.size, optional: true}}}
+            - {name: HELM_CACHE_HOME, value: /helm-working-dir}
+            - {name: HELM_CONFIG_HOME, value: /helm-working-dir}
+            - {name: HELM_DATA_HOME, value: /helm-working-dir}
+          ports: [{containerPort: 8081}, {containerPort: 8084}]
+          livenessProbe: {httpGet: {path: "/healthz?full=true", port: 8084}, initialDelaySeconds: 30, periodSeconds: 30, timeoutSeconds: 5}
+          readinessProbe: {httpGet: {path: /healthz, port: 8084}, initialDelaySeconds: 5, periodSeconds: 10}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+          volumeMounts:
+            - {name: ssh-known-hosts, mountPath: /app/config/ssh}
+            - {name: tls-certs, mountPath: /app/config/tls}
+            - {name: gpg-keys, mountPath: /app/config/gpg/source}
+            - {name: gpg-keyring, mountPath: /app/config/gpg/keys}
+            - {name: argocd-repo-server-tls, mountPath: /app/config/reposerver/tls}
+            - {name: tmp, mountPath: /tmp}
+            - {name: helm-working-dir, mountPath: /helm-working-dir}
+            - {name: plugins, mountPath: /home/argocd/cmp-server/plugins}
+      volumes:
+        - {name: ssh-known-hosts, configMap: {name: argocd-ssh-known-hosts-cm}}
+        - {name: tls-certs, configMap: {name: argocd-tls-certs-cm}}
+        - {name: gpg-keys, configMap: {name: argocd-gpg-keys-cm}}
+        - {name: gpg-keyring, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}
+        - {name: helm-working-dir, emptyDir: {}}
+        - {name: argocd-repo-server-tls, secret: {secretName: argocd-repo-server-tls, optional: true}}
+        - {name: var-files, emptyDir: {}}
+        - {name: plugins, emptyDir: {}}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: argocd-application-controller
+  labels: {app.kubernetes.io/component: application-controller, app.kubernetes.io/name: argocd-application-controller, app.kubernetes.io/part-of: argocd}
+spec:
+  replicas: 1
+  serviceName: argocd-application-controller
+  selector:
+    matchLabels: {app.kubernetes.io/name: argocd-application-controller}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: argocd-application-controller}
+    spec:
+      serviceAccountName: argocd-application-controller
+      containers:
+        - name: argocd-application-controller
+          image: quay.io/argoproj/argocd:v3.1.16
+          workingDir: /home/argocd
+          args:
+            - /usr/local/bin/argocd-application-controller
+            - --loglevel=info
+            - --logformat=json
+            - --status-processors=20
+            - --operation-processors=10
+            - --app-resync=180
+            - --repo-server-timeout-seconds=60
+            - --kubectl-parallelism-limit=20
+            - --app-state-cache-expiration=1h
+          env:
+            - {name: REDIS_PASSWORD, valueFrom: {secretKeyRef: {name: argocd-redis, key: auth}}}
+            - {name: ARGOCD_CONTROLLER_REPLICAS, value: "1"}
+            - {name: ARGOCD_K8SCLIENT_RETRY_MAX, value: "3"}
+            - {name: ARGOCD_RECONCILIATION_JITTER, value: "60"}
+            - {name: ARGOCD_RECONCILIATION_TIMEOUT, valueFrom: {configMapKeyRef: {name: argocd-cm, key: timeout.reconciliation, optional: true}}}
+            - {name: ARGOCD_CONTROLLER_SHARDING_ALGORITHM, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: controller.sharding.algorithm, optional: true}}}
+            - {name: ARGOCD_APPLICATION_CONTROLLER_PERSIST_RESOURCE_HEALTH, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: controller.resource.health.persist, optional: true}}}
+            - {name: ARGOCD_APPLICATION_CONTROLLER_SERVER_SIDE_DIFF, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: controller.diff.server.side, optional: true}}}
+            - {name: ARGOCD_APPLICATION_CONTROLLER_SELF_HEAL_TIMEOUT_SECONDS, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: controller.self.heal.timeout.seconds, optional: true}}}
+            - {name: ARGOCD_HYDRATOR_ENABLED, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: hydrator.enabled, optional: true}}}
+            - {name: REDIS_COMPRESSION, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: redis.compression, optional: true}}}
+            - {name: ARGOCD_LOG_FORMAT_TIMESTAMP, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: log.format.timestamp, optional: true}}}
+            - {name: ARGOCD_APPLICATION_CONTROLLER_OTLP_INSECURE, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: otlp.insecure, optional: true}}}
+            - {name: KUBECACHEDIR, value: /tmp/kubecache}
+          ports: [{containerPort: 8082}]
+          readinessProbe: {httpGet: {path: /healthz, port: 8082}, initialDelaySeconds: 5, periodSeconds: 10}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+          volumeMounts:
+            - {name: argocd-repo-server-tls, mountPath: /app/config/controller/tls}
+            - {name: argocd-home, mountPath: /home/argocd}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: argocd-home, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}
+        - {name: argocd-repo-server-tls, secret: {secretName: argocd-repo-server-tls, optional: true}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argocd-applicationset-controller
+  labels: {app.kubernetes.io/component: applicationset-controller, app.kubernetes.io/name: argocd-applicationset-controller, app.kubernetes.io/part-of: argocd}
+spec:
+  selector:
+    matchLabels: {app.kubernetes.io/name: argocd-applicationset-controller}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: argocd-applicationset-controller}
+    spec:
+      serviceAccountName: argocd-applicationset-controller
+      containers:
+        - name: argocd-applicationset-controller
+          image: quay.io/argoproj/argocd:v3.1.16
+          args:
+            - /usr/local/bin/argocd-applicationset-controller
+            - --loglevel=info
+            - --logformat=json
+            - --concurrent-reconciliations=10
+          env:
+            - {name: NAMESPACE, valueFrom: {fieldRef: {fieldPath: metadata.namespace}}}
+            - {name: ARGOCD_APPLICATIONSET_CONTROLLER_POLICY, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: applicationsetcontroller.policy, optional: true}}}
+            - {name: ARGOCD_APPLICATIONSET_CONTROLLER_ENABLE_PROGRESSIVE_SYNCS, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: applicationsetcontroller.enable.progressive.syncs, optional: true}}}
+            - {name: ARGOCD_LOG_FORMAT_TIMESTAMP, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: log.format.timestamp, optional: true}}}
+          ports: [{name: webhook, containerPort: 7000}, {name: metrics, containerPort: 8080}]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+          volumeMounts:
+            - {name: ssh-known-hosts, mountPath: /app/config/ssh}
+            - {name: tls-certs, mountPath: /app/config/tls}
+            - {name: gpg-keys, mountPath: /app/config/gpg/source}
+            - {name: gpg-keyring, mountPath: /app/config/gpg/keys}
+            - {name: tmp, mountPath: /tmp}
+            - {name: argocd-repo-server-tls, mountPath: /app/config/reposerver/tls}
+      volumes:
+        - {name: ssh-known-hosts, configMap: {name: argocd-ssh-known-hosts-cm}}
+        - {name: tls-certs, configMap: {name: argocd-tls-certs-cm}}
+        - {name: gpg-keys, configMap: {name: argocd-gpg-keys-cm}}
+        - {name: gpg-keyring, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}
+        - {name: argocd-repo-server-tls, secret: {secretName: argocd-repo-server-tls, optional: true}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argocd-notifications-controller
+  labels: {app.kubernetes.io/component: notifications-controller, app.kubernetes.io/name: argocd-notifications-controller, app.kubernetes.io/part-of: argocd}
+spec:
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: argocd-notifications-controller}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: argocd-notifications-controller}
+    spec:
+      serviceAccountName: argocd-notifications-controller
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: argocd-notifications-controller
+          image: quay.io/argoproj/argocd:v3.1.16
+          workingDir: /app
+          args:
+            - /usr/local/bin/argocd-notifications
+            - --loglevel=info
+            - --logformat=json
+          env:
+            - {name: ARGOCD_NOTIFICATIONS_CONTROLLER_LOGLEVEL, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: notificationscontroller.log.level, optional: true}}}
+            - {name: ARGOCD_LOG_FORMAT_TIMESTAMP, valueFrom: {configMapKeyRef: {name: argocd-cmd-params-cm, key: log.format.timestamp, optional: true}}}
+          livenessProbe: {tcpSocket: {port: 9001}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true}
+          volumeMounts:
+            - {name: tls-certs, mountPath: /app/config/tls}
+            - {name: argocd-repo-server-tls, mountPath: /app/config/reposerver/tls}
+      volumes:
+        - {name: tls-certs, configMap: {name: argocd-tls-certs-cm}}
+        - {name: argocd-repo-server-tls, secret: {secretName: argocd-repo-server-tls, optional: true}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argocd-dex-server
+  labels: {app.kubernetes.io/component: dex-server, app.kubernetes.io/name: argocd-dex-server, app.kubernetes.io/part-of: argocd}
+spec:
+  selector:
+    matchLabels: {app.kubernetes.io/name: argocd-dex-server}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: argocd-dex-server}
+    spec:
+      serviceAccountName: argocd-dex-server
+      initContainers:
+        - name: copyutil
+          image: quay.io/argoproj/argocd:v3.1.16
+          command: [/bin/cp, -n, /usr/local/bin/argocd, /shared/argocd-dex]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+          volumeMounts: [{name: static-files, mountPath: /shared}, {name: dexconfig, mountPath: /tmp}]
+      containers:
+        - name: dex
+          image: ghcr.io/dexidp/dex:v2.43.0
+          command: [/shared/argocd-dex, rundex]
+          ports: [{containerPort: 5556}, {containerPort: 5557}, {containerPort: 5558}]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+          volumeMounts: [{name: static-files, mountPath: /shared}, {name: dexconfig, mountPath: /tmp}, {name: argocd-dex-server-tls, mountPath: /tls}]
+      volumes:
+        - {name: static-files, emptyDir: {}}
+        - {name: dexconfig, emptyDir: {}}
+        - {name: argocd-dex-server-tls, secret: {secretName: argocd-dex-server-tls, optional: true}}

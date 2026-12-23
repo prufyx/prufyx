@@ -1,2 +1,0 @@
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --loglevel=info}
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --logformat=json}
