@@ -186,6 +186,12 @@ func application(c *comparison) (Check, error) {
 			check.notDone("%s: %s: %s is %s on both sides: no record for a change of options alone", who, step, slug, from)
 			continue
 		}
+		if slug == installedReader {
+			if reason := c.sameConfiguration(was, is, to); reason != "" {
+				check.notDone("%s: %s: %s", who, step, reason)
+				continue
+			}
+		}
 		answer, asked := answers[slug]
 		if !asked {
 			var err error
@@ -218,12 +224,63 @@ func (c *comparison) nothingToAsk() string {
 	return fmt.Sprintf("nothing to ask (%d %s with the same image and options)", c.appSame, noun)
 }
 
-// askScan runs the scan of the new render for one component's step, adds its
-// findings and the rules that hold to the check, and reports whether every rule
-// that applies was decided.
+// installedReader is the component whose reader judges the configuration file
+// of the installed version: it takes a render whose image is that version. The
+// other readers take the render that would be applied.
+const installedReader = "prometheus"
+
+// sameConfiguration says why what the reader finds in the old render would not
+// hold for the new one, or "" when the new image is the target and the
+// container is started the same way with the same mounted ConfigMaps.
+func (c *comparison) sameConfiguration(was, is podContainer, to string) string {
+	const other = "how the configuration file is written or mounted changes, and the reader judges the file of the installed version alone"
+	if tag := tagOf(imageOf(is.value)); tag != ":v"+to && tag != ":"+to {
+		return "the tag of the new image does not name version " + clean(to)
+	}
+	if !sameOptions(was.value, is.value) || !reflect.DeepEqual(was.value["volumeMounts"], is.value["volumeMounts"]) {
+		return other
+	}
+	volumes := func(document intake.Document) any {
+		body := document.Value
+		for _, step := range podPath(document) {
+			body, _ = body[step].(map[string]any)
+		}
+		return body["volumes"]
+	}
+	if !reflect.DeepEqual(volumes(was.document), volumes(is.document)) {
+		return other
+	}
+	isMap := func(d intake.Document) bool { return d.APIVersion == "v1" && d.Kind == "ConfigMap" }
+	before, _ := c.old.byIdentity(isMap)
+	after, _ := c.next.byIdentity(isMap)
+	list, _ := volumes(is.document).([]any)
+	for _, entry := range list {
+		volume, _ := entry.(map[string]any)
+		source, _ := volume["configMap"].(map[string]any)
+		if source == nil {
+			continue
+		}
+		name, _ := source["name"].(string)
+		key := identity{kind: "ConfigMap", namespace: is.document.Namespace, name: name}
+		old, inOld := before[key]
+		next, inNew := after[key]
+		if !inOld || !inNew || !reflect.DeepEqual(old.Value["data"], next.Value["data"]) || !reflect.DeepEqual(old.Value["binaryData"], next.Value["binaryData"]) {
+			return other
+		}
+	}
+	return ""
+}
+
+// askScan runs the scan of the render that the component's reader takes, for
+// one step, adds its findings and the rules that hold to the check, and reports
+// whether every rule that applies was decided.
 func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnswer, error) {
+	read := c.next
+	if slug == installedReader {
+		read = c.old
+	}
 	options := c.in.Scan
-	options.Stdin, options.RenderedInput = stdin(c.next.raw), true
+	options.Stdin, options.RenderedInput = stdin(read.raw), true
 	request := scanRequest(c.in)
 	request.From, request.To = map[string]string{slug: from}, map[string]string{slug: to}
 	request.Distribution = nil
@@ -235,7 +292,7 @@ func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnsw
 	step := fmt.Sprintf("%s %s to %s", slug, clean(from), clean(to))
 	type at struct{ document, item int }
 	documents := map[at]intake.Document{}
-	for _, d := range c.next.documents {
+	for _, d := range read.documents {
 		documents[at{d.Source.Document, d.Source.Item}] = d
 	}
 	found := 0
@@ -256,10 +313,15 @@ func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnsw
 		for _, location := range f.Locations {
 			finding := base
 			finding.Object = Object{Kind: clean(location.Kind), Namespace: clean(location.Namespace), Name: clean(location.Name)}
-			finding.New = &Place{Document: location.Document + 1, Line: location.Line}
+			where := &Place{Document: location.Document + 1, Line: location.Line}
+			if slug == installedReader {
+				finding.Old = where
+			} else {
+				finding.New = where
+			}
 			if d, ok := documents[at{location.Document, location.Item}]; ok {
 				finding.Object = c.objectOf(d)
-				if template := c.next.sourceFile(d); template != "" {
+				if template := read.sourceFile(d); template != "" {
 					finding.Template = c.private(template)
 				}
 			}

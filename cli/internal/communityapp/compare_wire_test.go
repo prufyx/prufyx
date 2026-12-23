@@ -245,7 +245,7 @@ func TestCompareChartValues(t *testing.T) {
 	}
 	for name, extra := range map[string][]string{
 		"not declared complete": {"--helm-values", values},
-		"two files":             {"--helm-values", values, "--helm-values", renderFile(t, "two.yaml", "other: 1\n"), "--helm-values-complete"},
+		"two files":             {"--helm-values", values, "--helm-values", renderFile(t, "two.yaml", "bar: 1\n"), "--helm-values-complete"},
 	} {
 		code, other, out := compareForm(t, append(chartSides(t, old, next), extra...)...)
 		if code != ExitUnknown || other.blocked("values-schema") || other.findings("values-schema") != 1 {
@@ -413,7 +413,7 @@ spec:
 	return out
 }
 
-const thanosRemovedFlag = "--debug.advertise-compatibility-label=true"
+const thanosRemovedFlag = "--shipper.ignore-unequal-block-size"
 
 func stepArgs(t *testing.T, old, next string, extra ...string) []string {
 	t.Helper()
@@ -567,5 +567,19 @@ data:
 	code, report, stdout := compareForm(t, stepArgs(t, manifests("2.55.1", "scrape_classic_histograms"), manifests("3.1.0", "scrape_classic_histograms"))...)
 	if code != ExitBlocked || !report.blocked("application") {
 		t.Fatalf("%d\n%s", code, stdout)
+	}
+	// The reader judges the file of the installed version. When the new render
+	// writes another file, or mounts it another way, it says nothing about it.
+	old := manifests("2.55.1", "scrape_classic_histograms")
+	for name, tc := range map[string][2]string{
+		"fixed in the new file":      {old, manifests("3.1.0", "always_scrape_classic_histograms")},
+		"introduced in the new file": {manifests("2.55.1", "always_scrape_classic_histograms"), manifests("3.1.0", "scrape_classic_histograms")},
+		"other mount":                {old, strings.Replace(manifests("3.1.0", "scrape_classic_histograms"), "name: cfg, mountPath: /etc/prometheus", "name: cfg, mountPath: /etc/other", 1)},
+		"other volume":               {old, strings.Replace(manifests("3.1.0", "scrape_classic_histograms"), "configMap: {name: prom}", "configMap: {name: prom2}", 1)},
+	} {
+		code, report, stdout := compareForm(t, stepArgs(t, tc[0], tc[1])...)
+		if code != ExitUnknown || report.findings("application") != 0 || report.state(t, "application") != "not done" || strings.Contains(stdout, "rule holds") {
+			t.Errorf("%s: %d\n%s", name, code, stdout)
+		}
 	}
 }
