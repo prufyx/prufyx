@@ -156,15 +156,12 @@ func TestGatePathPolicyOwnerRenewal(t *testing.T) {
 		"withdrawn with new dates":     {nil, setEvidence("state", "withdrawn"), onlyRenewal},
 		"review later than the decision": {nil, setEvidence("reviewedAt", at(-30*time.Minute)), "after the owner's decision"},
 		"review in the future":           {nil, both(setEvidence("reviewedAt", at(30*day)), setEvidence("validUntil", at(100*day))), "after the owner's decision"},
-		"window over 90 days":            {nil, setEvidence("validUntil", at(100*day)), "validUntil"},
 	}
 	for name, tc := range records {
 		t.Run(name, func(t *testing.T) {
 			base, head := renewTrees(t, tc.base, tc.head)
 			key.pinBoth(t, base, head, "airstand")
-			if name != "window over 90 days" { // that head pack does not parse
-				writeFile(t, approvalPath(head, id), key.sign(t, renewApproval(t, base, head)))
-			}
+			writeFile(t, approvalPath(head, id), key.sign(t, renewApproval(t, base, head)))
 			r := runRenew(t, base, head)
 			requireFail(t, r, tc.want)
 			for _, c := range r.Changes {
@@ -415,6 +412,19 @@ func TestPathPolicyRenewalSubject(t *testing.T) {
 	sub, err := PathPolicyApprovalSubject(spec, raw(t, base), raw(t, head), reviewedPolicyID)
 	if err != nil || sub.Base == nil || sub.BaseDigest() != recordDigest(t, base, reviewedPolicyID) || CandidateDigest(sub.Candidate) != recordDigest(t, head, reviewedPolicyID) {
 		t.Fatalf("renewal: %+v, %v", sub, err)
+	}
+	// A renewal whose window is over 90 days does not read at all.
+	var doc map[string]any
+	if err := json.Unmarshal(raw(t, head), &doc); err != nil {
+		t.Fatal(err)
+	}
+	sectionRecord(doc, "pathPolicies", 0)["evidence"].(map[string]any)["validUntil"] = at(100 * day)
+	long, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PathPolicyApprovalSubject(spec, raw(t, base), long, reviewedPolicyID); err == nil || !strings.Contains(err.Error(), "validUntil") {
+		t.Fatalf("window over 90 days: %v", err)
 	}
 	for name, edit := range map[string]policyEdit{
 		"policy changed":        func(r map[string]any) { r["policy"] = "direct" },
