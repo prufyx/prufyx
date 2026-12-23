@@ -244,7 +244,14 @@ func TestDecideShippedKnowledge(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "m.yaml"), []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	answer, err := Decide(fixture(t, "image-manifest"), Options{Root: root, Now: testNow})
+	logged := func(request scanrun.Request, options scanrun.Options) (scanrun.Result, error) {
+		result, err := scanrun.Run(request, options)
+		for _, gap := range result.Report.Gaps {
+			t.Logf("gap %s: %s", gap.Reason, gap.Detail)
+		}
+		return result, err
+	}
+	answer, err := Decide(fixture(t, "image-manifest"), Options{Root: root, Now: testNow, Run: logged})
 	text := strings.Join(answer.Lines, "\n")
 	if err != nil || answer.Status != StatusBlocked || !strings.Contains(text, "kyverno 1.15.0 -> 1.16.0") || !strings.Contains(text, "source: https://github.com/kyverno/kyverno/") {
 		t.Fatalf("%s %v\n%s", answer.Status, err, text)
