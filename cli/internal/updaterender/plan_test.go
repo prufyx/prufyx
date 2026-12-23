@@ -319,7 +319,7 @@ func TestRefusals(t *testing.T) {
 		"argo other repo":    {"argo", argo("example-org/gitops.git", "someone-else/gitops.git"), argoBump, "values file"},
 		"argo other branch":  {"argo", argo("targetRevision: HEAD", "targetRevision: prod"), argoBump, "values file"},
 		"argo escape":        {"argo", argo("$values/values/grafana.yaml", "$values/../../etc/passwd"), argoBump, "values file"},
-		"argo oci":           {"argo", argo("https://charts.example.com/grafana", "registry.example.com/charts"), argoBump, "https"},
+		"argo oci":           {"argo", argo("https://charts.example.com/grafana", "registry.internal/charts"), argoBump, "OCI"},
 		"argo values change": {"argo", nil, and(argoBump, edit{"values/grafana.yaml", "true", "false"}), "changes more"},
 		"argo both sources":  {"argo", argo("  sources:\n", "  source:\n    path: x\n  sources:\n"), argoBump, "plain chart source"},
 
