@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/chartidentity"
+	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/imageidentity"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 	"github.com/prufyx/prufyx/cli/internal/scanrun"
@@ -98,7 +99,7 @@ func mapStep(step Step, now time.Time) (target, string) {
 		return target{slug: found.Project, chart: step.Name, source: step.Repo, from: step.From, to: step.To}, ""
 	}
 	before, after := imageidentity.Match(step.OldRef, now), imageidentity.Match(step.Ref, now)
-	if after.Kind != imageidentity.KindMatched || before.Project != after.Project || before.Version != step.From || after.Version != step.To {
+	if after.Kind != imageidentity.KindMatched || before.Project != after.Project || !constraintengine.SameVersion(before.Version, step.From) || !constraintengine.SameVersion(after.Version, step.To) {
 		return target{}, "the image and both tags are not identified by the reviewed image registry"
 	}
 	return target{slug: after.Project, from: step.From, to: step.To}, ""
@@ -191,7 +192,7 @@ func answer(kind string, t target, otherChanges bool, report scanreport.Report) 
 	// The report must be about this step: a configuration that declares the
 	// component as a chart turns application versions into chart versions.
 	asked := slices.ContainsFunc(report.Inventory, func(c scanreport.Component) bool {
-		return c.Name == t.slug && c.Target == t.to && c.Chart == t.chart
+		return c.Name == t.slug && constraintengine.SameVersion(c.Target, t.to) && c.Chart == t.chart
 	})
 	if !asked {
 		return unknownAnswer("%s: the scan did not evaluate this step", kind)
