@@ -149,8 +149,8 @@ class Convert(unittest.TestCase):
 
 
 class Switch(unittest.TestCase):
-    def test_found_entries_are_off(self):
-        self.assertIs(kind_found.ON, False)  # the switch-on commit changes this line with the constant
+    def test_found_entries_are_on(self):
+        self.assertIs(kind_found.ON, True)  # changed with the constant, after the trust review
 
 
 class Reviewed(unittest.TestCase):

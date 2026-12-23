@@ -26,8 +26,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import kind_queue as kq  # noqa: E402
 
-# Off until the trust review of these sources says yes. Only a commit turns it on: no option and no file on a machine.
-ON = False
+# Turned on after the trust review of these sources. Only a commit sets this: no option and no file on a machine.
+ON = True
 RESULTS = "~/work/kind-lane/sources/results.jsonl"  # where the lane looks on its own machine
 # the results file this was reviewed against: any other gives no entry until a reviewed commit names it
 REVIEWED = "3dc522ab4f42622e910d2ac809dfb246bb2a539f113dfb9838c2ff5c2c7cf4dc"
