@@ -44,7 +44,8 @@ PINS = [
 ]
 # charts whose own instructions install them into kube-system
 KUBE_SYSTEM = ("cilium", "rke2-multus")
-NEED_FREE_KB = 12 * 1024 * 1024  # a new node takes about 3 GB; 9 GB must stay free
+OWN_NETWORK = ("cilium",)
+NEED_FREE_KB =12 * 1024 * 1024  # a new node takes about 3 GB; 9 GB must stay free
 START_GAP = 45
 READY_SECONDS = 180
 
@@ -309,9 +310,15 @@ class Step:
         packages = [self.fetch("old"), self.fetch("new")]
         r["line"], image = self.pick_line(packages)
         release = self.row["component"]
+        config, wait = [], "180s"
+        if release in OWN_NETWORK:  # the chart is the cluster's network, so kind's own one is left out
+            path = self.dir / "cluster.yaml"
+            path.write_text("kind: Cluster\napiVersion: kind.x-k8s.io/v1alpha4\nnetworking:\n  disableDefaultCNI: true\n")
+            config, wait = ["--config", str(path)], "0s"  # the node is not ready before the chart is installed
+            r["note"] = "cluster without a network plugin"
         try:
             code, _, err = self.run("kind", "create", "cluster", "--name", self.name, "--image", "kindest/node:" + image,
-                                    "--kubeconfig", str(self.kubeconfig), "--wait", "180s", seconds=600,
+                                    "--kubeconfig", str(self.kubeconfig), "--wait", wait, *config, seconds=600,
                                     log="cluster.log")
             if code:
                 raise Refused("cluster create failed: " + first_error(err))

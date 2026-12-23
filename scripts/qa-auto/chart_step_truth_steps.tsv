@@ -44,6 +44,7 @@ home-assistant	http://pajikos.github.io/home-assistant-helm-chart	0.2.119	0.3.98
 external-secrets	https://charts.external-secrets.io	2.15.0	3.0.0
 loki	https://grafana-community.github.io/helm-charts	21.6.7	22.6.0
 authentik	https://charts.goauthentik.io	2025.12.4	2026.11.1
+loki	https://grafana.github.io/helm-charts	6.55.0	7.7.0
 cloudnative-pg	https://cloudnative-pg.github.io/charts	0.29.2	0.30.0
 prometheus	https://prometheus-community.github.io/helm-charts	30.0.1	31.3.1
 nextcloud	https://nextcloud.github.io/helm	8.9.1	9.4.7
