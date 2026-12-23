@@ -426,6 +426,85 @@ def untimed(text):
     return re.sub(r"\d{4}[-/]\d\d[-/]\d\d[T ]\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:?\d\d)?", "TIME", text)
 
 
+WRAPPERS = ("tini", "dumb-init", "--")
+INTERPRETERS = ("node", "python", "python3", "java", "php", "ruby", "npm", "yarn", "pnpm",
+                "sh", "bash", "ash", "apache2-foreground")
+
+
+def image_command(declared):
+    """(program, subcommand words) from ENTRYPOINT=[..] CMD=[..], or (None, why)."""
+    parts = {}
+    for key in ("ENTRYPOINT", "CMD"):
+        m = re.search(key + r"=(\[.*?\])(?=\s+CMD=|$)", declared)
+        if m:
+            try:
+                parts[key] = [str(t) for t in json.loads(m.group(1))]
+            except ValueError:
+                return None, "declared command unreadable"
+    tokens = list(parts.get("ENTRYPOINT", []))
+    command = list(parts.get("CMD", []))
+    while tokens and tokens[0].rsplit("/", 1)[-1] in WRAPPERS:
+        tokens.pop(0)
+    # A start script hands over to the program named in CMD.
+    if not tokens or tokens[0].endswith(".sh"):
+        tokens = command
+        while tokens and tokens[0].rsplit("/", 1)[-1] in WRAPPERS:
+            tokens.pop(0)
+    if not tokens:
+        return None, "image declares no program"
+    base = tokens[0].rsplit("/", 1)[-1]
+    if base in INTERPRETERS or base.endswith(".sh"):
+        return None, "starts a script or an interpreter"
+    words = []
+    for token in tokens[1:]:
+        if not WORD.match(token):
+            break
+        words.append(token)
+    return tokens[0], words
+
+
+def cmd_convert(args):
+    """An image list with declared commands -> releases.tsv and skipped.tsv."""
+    releases, skipped, seen = [], [], set()
+    for item in read_tsv(args.list):
+        label = item["project"] + "/" + item["chart_new"].rsplit(" ", 1)[0]
+        base = {"program": label, "image": item["image"]}
+        program, words = image_command(item.get("entrypoint") or "")
+        if not (item["image"] and item.get("digest_from") and item.get("digest_to")):
+            skipped.append(dict(base, why="no official image with both digests"))
+        elif item["digest_from"] == item["digest_to"]:
+            skipped.append(dict(base, why="same image in both"))
+        elif program is None:
+            skipped.append(dict(base, why=words))
+        elif (item["image"], item["digest_from"], item["digest_to"]) in seen:
+            skipped.append(dict(base, why="same image pair as an earlier row"))
+        else:
+            seen.add((item["image"], item["digest_from"], item["digest_to"]))
+            host = item["image"].split("/")[0]
+            hub = "." not in host or host.endswith("docker.io")
+            for side in ("from", "to"):
+                releases.append({"program": label, "version": item["tag_" + side], "image": item["image"],
+                                 "digest": item["digest_" + side], "entrypoint": program,
+                                 "start": " ".join(words), "help": "auto", "recurse": "no", "hub": hub})
+    # The registry with the tightest limit goes last.
+    releases.sort(key=lambda r: r["hub"])
+    write_tsv(args.releases, RELEASE_FIELDS, releases)
+    write_tsv(args.skipped, ["program", "image", "why"], skipped)
+
+
+def ask_help(ref, release, sub):
+    """(help argument, text) of one subcommand."""
+    choices = ["--help", "-help"] if release["help"] == "auto" else [release["help"]]
+    for argument in choices:
+        _, text = docker_run(ref, release["entrypoint"], list(sub) + [argument], HELP_TIMEOUT)
+        if release["help"] == "auto" and "help-all" in text:
+            argument = "-help-all"
+            _, text = docker_run(ref, release["entrypoint"], list(sub) + [argument], HELP_TIMEOUT)
+        if parse_flags(text):
+            break
+    return argument, text
+
+
 def collect_help(release, rawdir):
     """Help of one release: {subcommand: (flags, same_twice, style)}."""
     ref = "%s@%s" % (release["image"], release["digest"])
@@ -436,11 +515,12 @@ def collect_help(release, rawdir):
         if sub in seen:
             continue
         seen.add(sub)
-        argv = list(sub) + [release["help"]]
-        _, first = docker_run(ref, release["entrypoint"], argv, HELP_TIMEOUT)
+        argument, first = ask_help(ref, release, sub)
+        argv = list(sub) + [argument]
         _, second = docker_run(ref, release["entrypoint"], argv, HELP_TIMEOUT)
         label = " ".join(sub)
         name = "%s-%s-%s.txt" % (release["program"], release["version"], label.replace(" ", "_") or "root")
+        name = name.replace("/", "_")
         with open(os.path.join(rawdir, name), "w", encoding="utf-8") as handle:
             handle.write(first)
         if first != second:
@@ -549,6 +629,8 @@ def check_row(row, previous, release, old_flags):
 
 def cmd_run(args):
     """releases.tsv -> FLAGS.tsv, STEPS.tsv, summary.tsv."""
+    global HELP_TIMEOUT
+    HELP_TIMEOUT = args.help_timeout
     rawdir = os.path.join(args.out, "help")
     os.makedirs(rawdir, exist_ok=True)
     flags_rows, steps, summary = [], [], []
@@ -612,6 +694,10 @@ def cmd_run(args):
                         steps.append(row)
                 previous = (release, current)
                 save()
+            if not args.keep_images:
+                for ref in pulled:
+                    subprocess.run(["docker", "rmi", ref], capture_output=True)
+                pulled.clear()
     finally:
         save()
         if not args.keep_images:
@@ -865,12 +951,18 @@ def main(argv=None):
     run.add_argument("--notes", help="directory with <program>-<version>.md")
     run.add_argument("--keep-images", action="store_true")
     run.add_argument("--only", help="program names, comma separated")
+    run.add_argument("--help-timeout", type=int, default=HELP_TIMEOUT)
     run.set_defaults(func=cmd_run)
     names = commands.add_parser("names")
     names.add_argument("list")
     names.add_argument("out")
     names.add_argument("--previous", help="earlier result of the same list; its blocked names are kept")
     names.set_defaults(func=cmd_names)
+    convert = commands.add_parser("convert")
+    convert.add_argument("list")
+    convert.add_argument("releases")
+    convert.add_argument("skipped")
+    convert.set_defaults(func=cmd_convert)
     start = commands.add_parser("start")
     start.add_argument("list")
     start.add_argument("releases")

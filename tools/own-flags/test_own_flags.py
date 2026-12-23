@@ -198,6 +198,16 @@ class LineTest(unittest.TestCase):
         self.assertEqual(f.expand_name("-x", flags), ["-x"])
 
 
+class CommandTest(unittest.TestCase):
+    def test_declared_commands(self):
+        self.assertEqual(f.image_command('ENTRYPOINT=["/bin/x", "server", "--a=1"]'), ("/bin/x", ["server"]))
+        self.assertEqual(f.image_command('ENTRYPOINT=["tini", "--", "docker-entrypoint.sh"] CMD=["kv-server"]'),
+                         ("kv-server", []))
+        self.assertEqual(f.image_command('CMD=["./app"]'), ("./app", []))
+        self.assertIsNone(f.image_command('ENTRYPOINT=["docker-entrypoint.sh"] CMD=["node", "s.js"]')[0])
+        self.assertIsNone(f.image_command("")[0])
+
+
 class VerdictTest(unittest.TestCase):
     def test_only_old_accepted_and_new_refused_blocks(self):
         self.assertEqual(f.verdict("ACCEPTED", "REFUSED", False), "BLOCKED")
