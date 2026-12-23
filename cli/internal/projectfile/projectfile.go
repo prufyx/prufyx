@@ -13,12 +13,11 @@ package projectfile
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -60,7 +59,6 @@ const (
 	ValueNotAllowed       Code = "VALUE_NOT_ALLOWED"
 	FileTooLarge          Code = "FILE_TOO_LARGE"
 	YAMLFeatureNotAllowed Code = "YAML_FEATURE_NOT_ALLOWED"
-	RepositoryNotThisOne  Code = "REPOSITORY_NOT_THIS_ONE"
 	PathNotFound          Code = "PATH_NOT_FOUND"
 	TagNotPlaced          Code = "TAG_NOT_PLACED"
 )
@@ -99,8 +97,6 @@ func refuse(code Code, line int, field, detail string) *Error {
 
 // File is an accepted project file.
 type File struct {
-	// Digest is sha256:<hex> of the raw bytes.
-	Digest     string
 	Repository string
 	Products   []Product
 	OtherTags  []string
@@ -131,19 +127,23 @@ type Chart struct {
 	pathLine int
 }
 
-// IsDocument reports whether a document identity is that of a project file, so
-// that a scan of a folder can list it as omitted.
-func IsDocument(apiVersion, kind string) bool {
-	return apiVersion == APIVersion && kind == Kind
-}
+// topKeys is the closed set of keys of the document.
+var topKeys = []string{"apiVersion", "kind", "repository", "products", "otherTags"}
 
-// CheckRepository refuses a file that names another repository than the one it
-// was read from. The comparison is exact.
-func (f File) CheckRepository(repository string) error {
-	if repository == "" || f.Repository != repository {
-		return refuse(RepositoryNotThisOne, 0, "repository", "the file names another repository than the one it was read from")
+// IsDocument reports whether a document is that of a project file, so that a
+// scan of a folder can list it as omitted: the exact version and kind, and no
+// top-level key outside the schema. A document that holds anything else (an
+// items list, say) is not one.
+func IsDocument(apiVersion, kind string, document map[string]any) bool {
+	if apiVersion != APIVersion || kind != Kind {
+		return false
 	}
-	return nil
+	for key := range document {
+		if !slices.Contains(topKeys, key) {
+			return false
+		}
+	}
+	return true
 }
 
 // Parse reads the bytes of one project file.
@@ -156,8 +156,6 @@ func Parse(raw []byte) (File, error) {
 	if err != nil {
 		return File{}, err
 	}
-	sum := sha256.Sum256(raw)
-	file.Digest = "sha256:" + hex.EncodeToString(sum[:])
 	return file, nil
 }
 
@@ -177,7 +175,8 @@ func document(raw []byte) (root *yaml.Node, err error) {
 			return nil, refuse(ValueNotAllowed, line, "", "only printable ASCII is accepted (no tabs)")
 		}
 	}
-	for i, text := range bytes.Split(raw, []byte("\n")) {
+	lines := bytes.Split(raw, []byte("\n"))
+	for i, text := range lines {
 		if len(text) > 0 && text[0] == '%' {
 			return nil, refuse(YAMLFeatureNotAllowed, i+1, "", "YAML directives are not accepted")
 		}
@@ -205,7 +204,7 @@ func document(raw []byte) (root *yaml.Node, err error) {
 		return nil, invalid
 	}
 	root = first.Content[0]
-	if err := plain(root, "", 0); err != nil {
+	if err := plain(root, lines, "", 0); err != nil {
 		return nil, err
 	}
 	if root.Kind != yaml.MappingNode {
@@ -216,11 +215,11 @@ func document(raw []byte) (root *yaml.Node, err error) {
 
 // plain refuses every YAML feature beyond plain mappings, lists and scalars,
 // and repeated keys, at every depth.
-func plain(node *yaml.Node, path string, depth int) error {
+func plain(node *yaml.Node, lines [][]byte, path string, depth int) error {
 	switch {
 	case node.Anchor != "" || node.Alias != nil || node.Kind == yaml.AliasNode:
 		return refuse(YAMLFeatureNotAllowed, node.Line, "", "anchors and aliases are not accepted")
-	case node.Style&yaml.TaggedStyle != 0:
+	case node.Style&yaml.TaggedStyle != 0 || startsWithTag(node, lines):
 		return refuse(YAMLFeatureNotAllowed, node.Line, "", "tags are not accepted")
 	case depth > maxDepth:
 		return refuse(YAMLFeatureNotAllowed, node.Line, "", "nesting is too deep")
@@ -230,7 +229,7 @@ func plain(node *yaml.Node, path string, depth int) error {
 		seen := map[string]bool{}
 		for i := 0; i+1 < len(node.Content); i += 2 {
 			key, value := node.Content[i], node.Content[i+1]
-			if err := plain(key, path, depth+1); err != nil {
+			if err := plain(key, lines, path, depth+1); err != nil {
 				return err
 			}
 			if key.Kind != yaml.ScalarNode || key.ShortTag() != "!!str" {
@@ -241,13 +240,13 @@ func plain(node *yaml.Node, path string, depth int) error {
 				return refuse(FieldRepeated, key.Line, field, "")
 			}
 			seen[key.Value] = true
-			if err := plain(value, field, depth+1); err != nil {
+			if err := plain(value, lines, field, depth+1); err != nil {
 				return err
 			}
 		}
 	case yaml.SequenceNode:
 		for i, child := range node.Content {
-			if err := plain(child, fmt.Sprintf("%s[%d]", path, i), depth+1); err != nil {
+			if err := plain(child, lines, fmt.Sprintf("%s[%d]", path, i), depth+1); err != nil {
 				return err
 			}
 		}
@@ -256,6 +255,13 @@ func plain(node *yaml.Node, path string, depth int) error {
 		return refuse(YAMLFeatureNotAllowed, node.Line, "", "not a plain value")
 	}
 	return nil
+}
+
+// startsWithTag reports whether the source of node begins with "!". The parser
+// does not mark the non-specific tag "!", and no plain value may begin with it.
+func startsWithTag(node *yaml.Node, lines [][]byte) bool {
+	line, column := node.Line-1, node.Column-1
+	return line >= 0 && line < len(lines) && column >= 0 && column < len(lines[line]) && lines[line][column] == '!'
 }
 
 // shortName is the only form of file text a message may repeat.
@@ -393,7 +399,7 @@ func build(node *yaml.Node) (File, error) {
 	if value, err := text(kind, "kind"); err != nil || value != Kind {
 		return File{}, refuse(ValueNotAllowed, kind.Line, "kind", "must be "+Kind)
 	}
-	m, err := object(node, "", "apiVersion", "kind", "repository", "products", "otherTags")
+	m, err := object(node, "", topKeys...)
 	if err != nil {
 		return File{}, err
 	}
@@ -431,7 +437,8 @@ func build(node *yaml.Node) (File, error) {
 		names[product.Name], prefixes[product.TagPrefix] = true, true
 		local = append(local, product.TagPrefix)
 		if chart := product.Chart; chart != nil {
-			if chart.Repository == file.Repository {
+			// GitHub names do not differ by letter case.
+			if strings.EqualFold(chart.Repository, file.Repository) {
 				chart.Repository = ""
 			}
 			if chart.Repository != "" {

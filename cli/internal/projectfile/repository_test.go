@@ -100,6 +100,29 @@ func TestCheckDoesNotLookUpAnotherRepository(t *testing.T) {
 	dir = repo(t, with("    chart: {repository: example/operator, path: charts/operator}\n"))
 	_, err := Check(dir, "")
 	wantCode(t, err, PathNotFound)
+	// In any letter case.
+	dir = repo(t, with("    chart: {repository: Example/Operator, path: charts/operator}\n"))
+	_, err = Check(dir, "")
+	wantCode(t, err, PathNotFound)
+}
+
+// A folder with two reasons to refuse it gives the one of the first name, every
+// time.
+func TestCheckRefusalDoesNotDependOnListingOrder(t *testing.T) {
+	for _, c := range []struct {
+		link, nested string
+		code         Code
+	}{
+		{"crds/a-link", "crds/b-repo", ValueNotAllowed},
+		{"crds/b-link", "crds/a-repo", PathNotFound},
+	} {
+		dir := repo(t, with("    definitions: [{path: crds}]\n"), "crds/c.yaml", c.nested+"/.git", c.nested+"/a.yaml")
+		link(t, "c.yaml", filepath.Join(dir, c.link))
+		for range 64 {
+			_, err := Check(dir, "")
+			wantCode(t, err, c.code)
+		}
+	}
 }
 
 func TestCheckMissingPlaces(t *testing.T) {
