@@ -54,7 +54,7 @@ type Options struct {
 	// caller that has no owner/name on github.com.
 	RepositoryURL     string
 	ClusterMatchesOld bool
-	Redact                 bool
+	Redact            bool
 }
 
 // Plan is the two helm argument lists (without the program), the declarations
