@@ -19,6 +19,26 @@ import (
 // ErrInput reports a render that is missing, too large or cannot be read.
 var ErrInput = errors.New("a render cannot be read: it must be YAML or JSON of at most 8 MiB and 256 documents, without anchors, aliases or duplicate keys")
 
+// refusal is an ErrInput with its own words.
+type refusal string
+
+func (r refusal) Error() string        { return string(r) }
+func (r refusal) Is(target error) bool { return target == ErrInput }
+
+// sideFlags names the flag that gave each render.
+var sideFlags = map[string]string{"old": "--old", "new": "--new", "second old": "--old-again"}
+
+// emptySide refuses a render without one readable object: nothing could be
+// compared with it.
+func emptySide(name string, unread int) error {
+	text := sideFlags[name] + " holds no object that can be compared"
+	if unread > 0 {
+		text = sideFlags[name] + " holds no object that can be compared: " + strconv.Itoa(unread) +
+			" document(s) were not read; unrendered template text is one cause"
+	}
+	return refusal(text)
+}
+
 // identity pairs an object of one render with one of another.
 type identity struct{ group, kind, namespace, name string }
 
@@ -65,10 +85,13 @@ type render struct {
 
 func readRender(name string, side Side) (render, error) {
 	raw := side.Raw
-	if len(raw) == 0 || len(raw) > fixedfields.MaxRenderBytes {
+	if len(raw) == 0 {
+		return render{}, emptySide(name, 0)
+	}
+	if len(raw) > fixedfields.MaxRenderBytes {
 		return render{}, ErrInput
 	}
-	workspace, err := intake.Decode("render", raw)
+	workspace, err := intake.DecodeRendered("render", raw)
 	if err != nil {
 		return render{}, ErrInput
 	}
@@ -79,6 +102,9 @@ func readRender(name string, side Side) (render, error) {
 			return render{}, ErrInput
 		}
 		numbers = append(numbers, strconv.Itoa(omission.Source.Document+1))
+	}
+	if len(workspace.Documents) == 0 {
+		return render{}, emptySide(name, len(numbers))
 	}
 	for _, document := range workspace.Documents {
 		// The items of an object that is no List are never read.
