@@ -1,0 +1,10 @@
+- {op: add, path: /spec/template/spec/containers/0/args/-, value: --loglevel=info}
+- {op: add, path: /spec/template/spec/containers/0/args/-, value: --logformat=json}
+- {op: add, path: /spec/template/spec/containers/0/args/-, value: --status-processors=20}
+- {op: add, path: /spec/template/spec/containers/0/args/-, value: --operation-processors=10}
+- {op: add, path: /spec/template/spec/containers/0/args/-, value: --app-resync=180}
+- {op: add, path: /spec/template/spec/containers/0/args/-, value: --repo-server-timeout-seconds=60}
+- {op: add, path: /spec/template/spec/containers/0/args/-, value: --kubectl-parallelism-limit=20}
+- {op: add, path: /spec/template/spec/containers/0/args/-, value: --app-state-cache-expiration=1h}
+- {op: add, path: /spec/template/spec/containers/0/env/-, value: {name: ARGOCD_K8SCLIENT_RETRY_MAX, value: "3"}}
+- {op: add, path: /spec/template/spec/containers/0/env/-, value: {name: ARGOCD_RECONCILIATION_JITTER, value: "60"}}

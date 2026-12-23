@@ -1,0 +1,12 @@
+- {op: add, path: /spec/template/spec/containers/0/args/-, value: --configmap}
+- {op: add, path: /spec/template/spec/containers/0/args/-, value: workflow-controller-configmap}
+- {op: add, path: /spec/template/spec/containers/0/args/-, value: --loglevel=info}
+- {op: add, path: /spec/template/spec/containers/0/args/-, value: --gloglevel=0}
+- {op: add, path: /spec/template/spec/containers/0/args/-, value: --log-format=json}
+- {op: add, path: /spec/template/spec/containers/0/args/-, value: --workflow-workers=32}
+- {op: add, path: /spec/template/spec/containers/0/args/-, value: --workflow-ttl-workers=4}
+- {op: add, path: /spec/template/spec/containers/0/args/-, value: --pod-cleanup-workers=4}
+- {op: add, path: /spec/template/spec/containers/0/args/-, value: --qps=20}
+- {op: add, path: /spec/template/spec/containers/0/args/-, value: --burst=30}
+- {op: add, path: /spec/template/spec/containers/0/env/-, value: {name: DEFAULT_REQUEUE_TIME, value: 10s}}
+- {op: add, path: /spec/template/spec/containers/0/env/-, value: {name: WORKFLOW_GC_PERIOD, value: 5m}}

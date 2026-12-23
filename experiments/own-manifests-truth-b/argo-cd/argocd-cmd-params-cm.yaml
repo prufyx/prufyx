@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cmd-params-cm
+data:
+  server.insecure: "true"
+  redis.compression: gzip
+  log.format.timestamp: ""
+  hydrator.enabled: "false"
+  otlp.insecure: "true"
+  controller.sharding.algorithm: round-robin
+  controller.resource.health.persist: "false"
+  controller.diff.server.side: "false"
+  controller.self.heal.timeout.seconds: "2"
+  reposerver.enable.git.submodule: "true"
+  reposerver.git.request.timeout: "15s"
+  reposerver.max.combined.directory.manifests.size: "10M"
+  server.enable.proxy.extension: "false"
+  server.api.content.types: "application/json"
+  applicationsetcontroller.policy: sync
+  applicationsetcontroller.enable.progressive.syncs: "true"
+  notificationscontroller.log.level: "info"

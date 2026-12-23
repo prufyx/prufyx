@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-rbac-cm
+data:
+  policy.default: role:readonly
+  scopes: '[groups, email]'
+  policy.matchMode: glob
+  policy.csv: |
+    p, example-org:team-alpha, applications, sync, default/*, allow
+    g, example-org:team-beta, role:admin
+  policy.overlay.csv: |
+    p, role:tester, applications, *, */*, allow
+    g, example-org:team-qa, role:tester

@@ -1,0 +1,15 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: hello-
+  labels:
+    workflows.argoproj.io/archive-strategy: "always"
+spec:
+  serviceAccountName: workflow
+  entrypoint: hello
+  templates:
+    - name: hello
+      container:
+        image: argoproj/argosay:v2
+        command: [/argosay]
+        args: [echo, hello]

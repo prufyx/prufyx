@@ -1,0 +1,54 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cm
+data:
+  url: https://argocd.example.test
+  statusbadge.enabled: "true"
+  users.session.duration: "24h"
+  passwordPattern: "^.{8,32}$"
+  admin.enabled: "true"
+  accounts.alice: apiKey, login
+  timeout.reconciliation: 120s
+  timeout.reconciliation.jitter: 60s
+  application.instanceLabelKey: example.test/appname
+  application.resourceTrackingMethod: annotation
+  resource.exclusions: |
+    - apiGroups:
+      - repositories.stash.appscode.com
+      kinds:
+      - Snapshot
+      clusters:
+      - "*.local"
+  resource.customizations.ignoreDifferences.all: |
+    managedFieldsManagers:
+    - kube-controller-manager
+    jsonPointers:
+    - /spec/replicas
+  resource.customizations.health.cert-manager.io_Certificate: |
+    hs = {}
+    hs.status = "Healthy"
+    return hs
+  resource.compareoptions: |
+    ignoreAggregatedRoles: true
+  kustomize.buildOptions: --enable-helm
+  helm.valuesFileSchemes: http, https
+  exec.enabled: "false"
+  server.maxPodLogsToRender: "10"
+  ui.bannercontent: "Staging"
+  ui.bannerurl: "https://example.test"
+  help.chatUrl: "https://chat.example.test"
+  application.links: |
+    - url: https://logs.example.test?ns={{.spec.destination.namespace}}
+      title: Logs
+  dex.config: |
+    connectors:
+      - type: github
+        id: github
+        name: GitHub
+        config:
+          clientID: aabbccddeeff00112233
+          clientSecret: $dex.github.clientSecret
+          orgs:
+          - name: example-org
+  application.sync.impersonation.enabled: "false"
