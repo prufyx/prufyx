@@ -214,7 +214,7 @@ class Prover:
     def fetch(self, p, state, wants):
         registry = state.parent / "registry.yaml"
         registry.write_text("repos:\n  - %s\n" % p["repository"])
-        code, out, _ = self.docker(["/%s" % str(self.work / "pm").lstrip("/"), "factory", "mirror",
+        code, out, _ = self.docker([str(self.work / "pm"), "factory", "mirror",
                                     "--state", str(state), "--registry", str(registry),
                                     "--concurrency", "1", "--wants", str(wants)], network=True)
         try:
