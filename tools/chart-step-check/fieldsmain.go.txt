@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// A small front for the package of fields that may not change between two
+// renders. To build it, copy this file to cli/comparefields/main.go in a
+// checkout that has cli/internal/chartstep/fixedfields.
+//
+// usage: comparefields OLD OLD_AGAIN NEW MINOR
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+
+	"github.com/prufyx/prufyx/cli/internal/chartstep/fixedfields"
+)
+
+func main() {
+	if len(os.Args) != 5 {
+		fmt.Fprintln(os.Stderr, "usage: comparefields OLD OLD_AGAIN NEW MINOR")
+		os.Exit(2)
+	}
+	var streams [3][]byte
+	for i := range streams {
+		raw, err := os.ReadFile(os.Args[i+1])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "a render cannot be read")
+			os.Exit(1)
+		}
+		streams[i] = raw
+	}
+	result, err := fixedfields.Compare(fixedfields.Input{
+		Old: streams[0], OldAgain: streams[1], New: streams[2],
+		Target: os.Args[4], RenderedFor: os.Args[4],
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if err := json.NewEncoder(os.Stdout).Encode(result); err != nil {
+		os.Exit(1)
+	}
+}
