@@ -109,6 +109,7 @@ class Base(unittest.TestCase):
         self.gate("absent")
         self.memory(60)
         (self.dir / "inotify").write_text("100000\n")
+        (self.dir / "loadavg").write_text("0.50 0.50 0.50 1/100 1\n")
         self.steps(5)
         self.env = {}
         self.procs = []
@@ -156,7 +157,7 @@ class Base(unittest.TestCase):
                 "--base-inputs", "none", "--inputs", str(self.dir / "inputs.json"), "--kind-step",
                 str(self.bin / "step.sh"), "--slot-cmd", "slot-tool --status", "--meminfo", str(self.dir / "meminfo"),
                 "--cpus", "32", "--poll", "0.1", "--grace", "3", "--warmup", "0", "--rows", "none",
-                "--inotify-file", str(self.dir / "inotify"), *extra]
+                "--inotify-file", str(self.dir / "inotify"), "--loadavg", str(self.dir / "loadavg"), *extra]
 
     def environment(self):
         return {"PATH": str(self.bin), "HOME": str(self.dir), "TMPDIR": str(self.dir / "tmp"),
@@ -210,9 +211,40 @@ class Limits(Base):
     def test_cores_stay_free_for_a_gate(self):
         self.steps(7)
         self.env = {"FAKE_SECONDS": "1.5"}
-        code, out = self.run_queue("--cpus", "12")
+        code, out = self.run_queue("--cpus", "16", "--reserve-cores", "8")
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.most_at_once(), 2, "12 cores less 8 kept free, 2 per cluster")
+        self.assertEqual(self.most_at_once(), 2, "16 cores less 8 kept free, 4 per cluster")
+
+    def test_eight_clusters_at_once_and_at_most_ten(self):
+        self.steps(12)
+        self.memory(61)
+        self.env = {"FAKE_SECONDS": "2"}
+        code, out = self.run_queue("--cpus", "16")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.most_at_once(), 8)
+        code, out = self.run_queue("--clusters", "11")
+        self.assertEqual(code, 2, out)
+
+    def test_high_load_waits(self):
+        (self.dir / "loadavg").write_text("17.00 9.00 8.00 1/100 1\n")
+        p = self.start()
+        self.until(lambda: "slot-tool" in self.calls() or p.poll() is not None)
+        time.sleep(0.5)
+        self.assertEqual(self.started(), [])
+        (self.dir / "loadavg").write_text("3.00 9.00 8.00 1/100 1\n")
+        self.assertEqual(p.wait(60), 0)
+        self.assertEqual(len(self.records()), 5)
+
+    def test_an_empty_queue_keeps_watching_its_inputs(self):
+        self.queue([entry("demo.0")])
+        self.give([])
+        p = self.start("--watch", "0.5")
+        self.until(lambda: "demo.0" in self.records())
+        self.give([inputs("demo.0")])
+        self.until(lambda: self.records()["demo.0"]["result"] == "agree")
+        self.assertIsNone(p.poll())
+        p.terminate()
+        p.wait(30)
 
     def test_the_inotify_limit_leaves_room_for_three_clusters(self):
         self.steps(5)
@@ -247,7 +279,7 @@ class Limits(Base):
         self.assertEqual(code, 2, out)
 
     def test_short_memory_waits(self):
-        self.memory(14)  # 9 kept free and 6 for a step do not fit
+        self.memory(13)  # 9 kept free and 5 for a step do not fit
         p = self.start()
         self.until(lambda: "slot-tool" in self.calls() or p.poll() is not None)
         time.sleep(0.5)
@@ -380,11 +412,10 @@ class Comparison(Base):
 
 # a step script that offers to run in a given cluster: it then makes and deletes none
 SHARED_SCRIPT = """#!/usr/bin/env bash
-# usage: --step ID --out DIR [--cluster NAME --kubeconfig FILE --namespace NS]
+# usage: --step ID --out DIR [--cluster-kubeconfig FILE --namespace NS]
 cluster=""; dry=0
-while [ $# -gt 0 ]; do case "$1" in --step) step="$2";; --out) out="$2";; --cluster) cluster="$2";; --namespace) ns="$2";;
-  --kubeconfig) : ;; --dry-run) dry=1;; esac; shift; done
-[ -n "$step" ] || { echo "usage: --step ID [--cluster NAME --kubeconfig FILE --namespace NS]" >&2; exit 2; }
+while [ $# -gt 0 ]; do case "$1" in --step) step="$2";; --out) out="$2";; --namespace) ns="$2";;
+  --cluster-kubeconfig) cluster=$(cat "$2"); cluster=${cluster#kind-};; --dry-run) dry=1;; esac; shift; done
 if [ "$dry" = 1 ]; then
   echo "kind create cluster --name kind-upgrade-<run id> --image kindest/node:v1.30.0@""" + DIGEST + """ --kubeconfig <own file>"
   echo "a real run now: has every value it needs"; exit 0
@@ -437,7 +468,7 @@ class Shared(Base):
         self.projects(names)
         (self.dir / "inotify").write_text("128\n")
         self.env = {"FAKE_SECONDS": "3"}
-        code, out = self.run_queue()
+        code, out = self.run_queue("--clusters", "3")
         self.assertEqual(code, 0, out)
         self.assertEqual(len(self.creates()), 3)
         self.assertGreaterEqual(self.most_at_once(), 12)

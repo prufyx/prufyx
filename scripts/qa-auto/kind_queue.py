@@ -14,15 +14,15 @@ A step's install inputs come, later ones winning, from its row, from kind_step.j
 kind-step-steps/v1 form, matched by step id. Only the id and the install fields are needed: the project, the repository
 and our answer come from the queue. A step with no chart or manifest source is recorded as could not run.
 
-At most three clusters. When kind_step.sh takes --cluster, --kubeconfig and --namespace, several projects share one of
-them, each in its own namespace: the same Kubernetes line, never one project twice. A project whose webhooks or
-definitions reach everything gets a cluster alone. A step that disagrees or cannot run in a shared cluster is recorded
-as "rerun" and run again alone. Without those options every step has a cluster of its own.
+Eight clusters at once, at most ten. When kind_step.sh takes --cluster-kubeconfig and --namespace, several projects
+share one of them, each in its own namespace: the same Kubernetes line, never one project twice. A project whose
+webhooks or definitions reach everything gets a cluster alone. A step that disagrees or cannot run in a shared cluster
+is recorded as "rerun" and run again alone. Without those options every step has a cluster of its own.
 
-No new step starts while the slot tool shows a gate, or cannot be read, or while cores, memory or room for one more kind
-node (the machine's inotify instances) are short. Every cluster name is written down before the cluster is made, and
-only those clusters are ever deleted: when their steps end, on stop, by a guard process if this one dies, and at the
-next start.
+No new step starts while the slot tool shows a gate, or cannot be read, or while the load is high, or memory or room for
+one more kind node (the machine's inotify instances) is short. Every cluster name is written down before the cluster is
+made, and only those clusters are ever deleted: when their steps end, on stop, by a guard process if this one dies, and
+at the next start. With --watch the queue does not end when it is empty: it reads its files again and goes on.
 
 A kind result says what happened on one throwaway kind cluster. It is not proof for production.
 """
@@ -60,7 +60,8 @@ SLUG = {"cloudnativepg": "cloudnative-pg"}  # a table's name to the name the ste
 # policy engines, meshes, network and admission projects, and shared definitions: a cluster of their own
 ALONE = ("cilium,gatekeeper,gateway-api,istio,kmesh,koordinator,kubemod,kubewarden,kuma,kyverno,linkerd,opa,openkruise,"
          "openyurt,volcano")
-SHARED_OPTIONS = (b"--cluster)", b"--kubeconfig)", b"--namespace)")
+SHARED_OPTIONS = (b"--cluster-kubeconfig)", b"--namespace)")
+NODE_LIMIT_GB = 6  # a step alone; kind_step.sh sets the same on its node
 NO_SOURCE = "no known chart or manifest source"
 INHERITED = ("KUBECONFIG", "KUBECONTEXT", "HELM_KUBECONTEXT", "HELM_KUBEAPISERVER", "HELM_KUBETOKEN", "DOCKER_HOST",
              "DOCKER_CONTEXT", "KIND_CLUSTER_NAME")
@@ -470,7 +471,8 @@ class Queue:
         self.stopping = False
         self.alone = set(filter(None, args.alone.split(",")))
         cpus = args.cpus or len(os.sched_getaffinity(0))
-        self.by_cores = (cpus - args.reserve_cores) // args.cpus_per_cluster
+        # cores are only counted when some are to be kept free; otherwise the load decides
+        self.by_cores = (cpus - args.reserve_cores) // args.cpus_per_cluster if args.reserve_cores else args.clusters
         try:
             self.script = Path(args.kind_step).read_bytes()
         except OSError:
@@ -525,7 +527,13 @@ class Queue:
             return "the slot tool cannot be run"
         if r.returncode != 0 or len(marker) != 1 or marker[0] != "absent" and not marker[0].startswith("PRESENT"):
             return "the slot tool's answer is not understood"
-        return None if marker[0] == "absent" else "a gate is running"
+        if marker[0] != "absent":
+            return "a gate is running"
+        try:
+            load = float(Path(self.args.loadavg).read_text().split()[0])
+        except (OSError, ValueError, IndexError):
+            return "the load cannot be read"
+        return "the load is high" if load >= self.args.max_load else None
 
     def memory(self):
         """(total, available) in GB, or None."""
@@ -575,10 +583,10 @@ class Queue:
             return "memory is short"
         return None
 
-    def environment(self, run_dir, mem):
+    def environment(self, run_dir, limit):
         env = {k: v for k, v in os.environ.items() if k not in INHERITED}
         env.update(PATH="%s%s%s" % (self.out / "shim", os.pathsep, env.get("PATH", "")), KQ_KIND=self.kind,
-                   KQ_LEDGER=str(run_dir / "clusters"), KQ_CPUS=str(self.args.cpus_per_cluster), KQ_MEM="%dg" % mem)
+                   KQ_LEDGER=str(run_dir / "clusters"), KQ_CPUS=str(self.args.cpus_per_cluster), KQ_MEM="%dg" % limit)
         return env
 
     def run_dir(self, group, name):
@@ -614,8 +622,9 @@ class Queue:
         command = self.prefix + [sys.executable, "-I", str(Path(__file__).resolve()), "__kind", "create", "cluster",
                                  "--name", name, "--image", image, "--kubeconfig", str(run_dir / "kubeconfig"),
                                  "--wait", "180s"]
-        proc = spawn(command, run_dir, self.environment(run_dir, self.args.mem_per_cluster_gb))
-        cluster = {"name": name, "dir": run_dir, "line": entry["line"], "projects": set(), "used": 0, "proc": proc,
+        proc = spawn(command, run_dir, self.environment(run_dir, self.args.limit_per_cluster_gb))
+        cluster = {"name": name, "dir": run_dir, "line": entry["line"], "projects": set(), "spaces": set(), "used": 0,
+                   "proc": proc,
                    "ready": False, "began": time.monotonic(), "mem": self.args.mem_per_cluster_gb,
                    "for": step["id"]}
         self.shared.append(cluster)
@@ -633,11 +642,15 @@ class Queue:
         command = self.prefix + ["bash", self.args.kind_step, "--step", step["id"], "--out", str(run_dir / "run"),
                                  "--steps", self.steps_file(run_dir, entry), "--kindval", self.args.kindval]
         if cluster:
-            command += ["--cluster", cluster["name"], "--kubeconfig", str(cluster["dir"] / "kubeconfig"),
-                        "--namespace", entry["namespace"]]
+            # the step's own namespace, unless the script refuses it or a neighbour has it
+            space = str(entry.get("namespace", ""))
+            if not space or space in cluster["spaces"] or re.match(r"default$|kube-|local-path-storage$", space):
+                space = step["project"]
+            command += ["--cluster-kubeconfig", str(cluster["dir"] / "kubeconfig"), "--namespace", space]
             cluster["used"] += 1
             cluster["projects"].add(step["project"])
-        proc = spawn(command, run_dir, self.environment(run_dir, self.args.mem_per_step_gb))
+            cluster["spaces"].add(space)
+        proc = spawn(command, run_dir, self.environment(run_dir, NODE_LIMIT_GB))
         self.running.append({"step": step, "entry": entry, "dir": run_dir, "proc": proc, "started": now(),
                              "inputs": digest(entry, self.script), "began": time.monotonic(), "late": False,
                              "kill_at": None, "cluster": cluster, "mem": self.args.mem_per_step_gb})
@@ -822,19 +835,24 @@ def arguments(argv):
     p.add_argument("--tsv", action="append", help="a table of rows, used instead of --rows; may be repeated")
     p.add_argument("--export-rows", help="write the public values of --tsv here and stop")
     p.add_argument("--tools", help="directory of kind, kubectl, helm and kindval, searched first")
-    p.add_argument("--max", type=int, choices=range(1, 16), default=15, help="steps at once, at most")
-    p.add_argument("--clusters", type=int, choices=range(1, 4), default=3, help="clusters at once, at most")
-    p.add_argument("--per-cluster", type=int, choices=range(1, 6), default=5, help="steps one shared cluster serves")
+    p.add_argument("--max", type=int, choices=range(1, 101), default=50, metavar="N", help="steps at once, at most")
+    p.add_argument("--clusters", type=int, choices=range(1, 11), default=8, metavar="N", help="clusters at once, at most")
+    p.add_argument("--per-cluster", type=int, choices=range(1, 11), default=5, metavar="N",
+                   help="steps one shared cluster serves")
+    p.add_argument("--max-load", type=float, default=16, help="no new step at this one-minute load or above")
+    p.add_argument("--loadavg", default="/proc/loadavg")
+    p.add_argument("--watch", type=float, default=0, help="when nothing is left, look again after this many seconds")
     p.add_argument("--alone", default=ALONE, help="projects that get a cluster alone, comma separated")
     p.add_argument("--inotify-file", default="/proc/sys/fs/inotify/max_user_instances")
     p.add_argument("--inotify-per-node", type=int, choices=range(1, 1000), default=40, metavar="N",
                    help="inotify instances one kind node is counted for")
-    p.add_argument("--mem-per-step-gb", type=int, default=6, help="a step alone; the limit kind_step.sh sets")
-    p.add_argument("--mem-per-cluster-gb", type=int, default=16, help="a shared cluster")
+    p.add_argument("--mem-per-step-gb", type=int, default=5, help="memory counted for a step alone")
+    p.add_argument("--mem-per-cluster-gb", type=int, default=5, help="memory counted for a shared cluster")
+    p.add_argument("--limit-per-cluster-gb", type=int, default=16, help="memory limit of a shared cluster's node")
     p.add_argument("--mem-per-member-gb", type=int, default=2, help="free memory for one more step in a cluster")
-    p.add_argument("--cpus-per-cluster", type=int, choices=range(1, 65), default=2)
+    p.add_argument("--cpus-per-cluster", type=int, choices=range(1, 65), default=4, metavar="N")
     p.add_argument("--reserve-mem-gb", type=int, default=9, help="kept free for a gate")
-    p.add_argument("--reserve-cores", type=int, default=8, help="kept free for a gate")
+    p.add_argument("--reserve-cores", type=int, default=0, help="cores kept free; 0 leaves it to the load")
     p.add_argument("--cpus", type=int, help="cores of this machine, if not the ones seen")
     p.add_argument("--meminfo", default="/proc/meminfo")
     p.add_argument("--step-timeout", type=float, default=3600, help="seconds per step")
@@ -845,11 +863,11 @@ def arguments(argv):
 
 
 def due(recorded, entry, script):
-    """A recorded step runs again only to finish a rerun, when it never reached a cluster and its inputs changed, or
-    when it was judged on definitions alone and sample objects have arrived."""
+    """A recorded step runs again only to finish a rerun, when it could not run and its inputs or the step script have
+    changed since, or when it was judged on definitions alone and sample objects have arrived."""
     if not recorded or recorded["result"] == "rerun":
         return True
-    if not recorded["ran"]:
+    if recorded["result"] == "could-not-run":
         return recorded["inputs"] != digest(entry, script)
     return recorded["result"] == "agree-definitions-only" and not recorded.get("objects") and objects(entry) > 0
 
@@ -899,8 +917,9 @@ def main(argv):
         say("refused: %s" % e)
         return 2
 
-    if args.detach:
+    if args.detach and not os.environ.get("KQ_DETACHED"):
         detach(out)
+        os.environ["KQ_DETACHED"] = "1"
 
     def stop(*_):
         queue.stopping = True
@@ -917,10 +936,16 @@ def main(argv):
                "the step script takes no given cluster: one step per cluster"))
         queue.cgroup()
         queue.run(pending)
+        again = time.monotonic() + args.watch
+        while args.watch and not queue.stopping and time.monotonic() < again:
+            time.sleep(min(args.poll, 1))
     finally:
         held.close()
         watcher.stdin.close()
         watcher.wait()
+    if args.watch and not queue.stopping:  # start over: the rows, the inputs and the step script are read afresh
+        sys.stdout.flush()
+        os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve()), *argv])
     say(NOTE)
     return 130 if queue.stopping else 0
 
