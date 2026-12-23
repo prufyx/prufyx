@@ -26,6 +26,11 @@ func underSpec(doc, lines string) string {
 	return strings.Replace(doc, "  scope: Namespaced\n", lines+"  scope: Namespaced\n", 1)
 }
 
+// aroundScope puts one line before the scope line under spec and one after it.
+func aroundScope(doc, before, after string) string {
+	return strings.Replace(doc, "  scope: Namespaced\n", before+"  scope: Namespaced\n"+after, 1)
+}
+
 func TestCommentMarkersRead(t *testing.T) {
 	alpha := crd("Alpha", "v1beta1", "v1")
 	for name, file := range map[string]string{
@@ -34,6 +39,8 @@ func TestCommentMarkersRead(t *testing.T) {
 		"two on one line":     underSpec(alpha, "  # {{ .A }} and {{ .B }}\n"),
 		"a comment at column": underSpec(alpha, "# {{ .ProjectName }}\n"),
 		"CRLF line ends":      strings.ReplaceAll(underSpec(alpha, commentNote), "\n", "\r\n"),
+		"a dotted field":      underSpec(alpha, "  # {{ .Values.name }}\n"),
+		"no inner spaces":     underSpec(alpha, "  # {{.ProjectName}}\n"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			p, proof, f := quietPair(t, commentPath, file)
@@ -90,6 +97,20 @@ func TestCommentMarkersStayUnread(t *testing.T) {
 		"an unclosed action":           {commentPath, underSpec(alpha, "  # {{ .Name\n")},
 		"a templates directory":        {"charts/x/templates/a.yaml", noted},
 		"a nested templates directory": {"charts/x/templates/crds/a.yaml", noted},
+		// Only a plain field reference is admitted: each of these can stay
+		// open past its line, take the next line or render something else.
+		"a template comment held open": {commentPath, aroundScope(alpha, "  # {{/* }}\n", "  # */}}\n")},
+		"a raw string held open":       {commentPath, aroundScope(alpha, "  # {{ `}}\n", "  # ` }}\n")},
+		"a template comment":           {commentPath, underSpec(alpha, "  # {{/* note */}}\n")},
+		"a trim marker before":         {commentPath, underSpec(alpha, "  # {{- .ProjectName }}\n")},
+		"a trim marker after":          {commentPath, underSpec(alpha, "  # {{ .ProjectName -}}\n")},
+		"an include":                   {commentPath, underSpec(alpha, "  # {{ include \"x\" . }}\n")},
+		"a pipe":                       {commentPath, underSpec(alpha, "  # {{ toYaml .Values.x | nindent 4 }}\n")},
+		"a string":                     {commentPath, underSpec(alpha, "  # {{ \"x\" }}\n")},
+		"a variable":                   {commentPath, underSpec(alpha, "  # {{ $x }}\n")},
+		"a bare dot":                   {commentPath, underSpec(alpha, "  # {{ . }}\n")},
+		"two words":                    {commentPath, underSpec(alpha, "  # {{ .A .B }}\n")},
+		"one plain and one not":        {commentPath, underSpec(alpha, "  # {{ .A }} {{ .B | quote }}\n")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, proof, f := quietPair(t, tc.path, tc.file)
