@@ -604,6 +604,7 @@ class Committed(Base):
         import kind_queue
         queue = kind_queue.read_queue(COMMITTED)
         entries = kind_queue.read_inputs(queue, str(HERE / "kind_step.json"), [])
+        self.assertEqual(set(entries), {s["id"] for s in base}, "one was left out")
         for step_id, one in entries.items():
             if kind_queue.has_source(one):
                 self.assertTrue(kind_queue.versions(queue[step_id], one)[1], step_id)

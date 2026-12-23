@@ -2,16 +2,22 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Runs the upgrade steps of kind_queue.json through kind_step.sh, a few at once, until none is left.
 
-  kind_queue.py --out DIR [--inputs FILE ...] [--slot-cmd "slot-tool --status"] [--max 6]
+  kind_queue.py --out DIR [--tools DIR] [--inputs FILE ...] [--slot-cmd "slot-tool --status"] [--max 8]
   kind_queue.py --out DIR --table
+  kind_queue.py --out DIR --tsv FILE --export-rows FILE
 
-A step's install inputs (chart, version, digest, values, sample objects) come from kind_step.json and from every
---inputs file, in the kind-step-steps/v1 form, matched by step id. Only the id and the install fields are needed: the
-project, the repository and our answer come from the queue. A step with no chart source is recorded as could not run.
+The rows of kind_queue_rows.json (or of --tsv: its rows marked ready, in its order) run first, then the rest of the
+queue. --export-rows writes only the public values of a table: project, repository, versions, install addresses and
+Kubernetes line.
 
-No new step starts while the slot tool shows a gate, or cannot be read, or while cores or memory are short. Every
-cluster name is written down before the cluster is made, and only those clusters are ever deleted: after each step, on
-stop, by a guard process if this one dies, and at the next start.
+A step's install inputs come, later ones winning, from its row, from kind_step.json and from every --inputs file, in the
+kind-step-steps/v1 form, matched by step id. Only the id and the install fields are needed: the project, the repository
+and our answer come from the queue. A step with no chart or manifest source is recorded as could not run.
+
+No new step starts while the slot tool shows a gate, or cannot be read, or while cores, memory or room for one more kind
+node (the machine's inotify instances) are short. Every cluster name is written down before the cluster is made, and
+only those clusters are ever deleted: after each step, on stop, by a guard process if this one dies, and at the next
+start.
 
 A kind result says what happened on one throwaway kind cluster. It is not proof for production.
 """
@@ -37,7 +43,14 @@ PREFIX = "kind-upgrade-"  # the names kind_step.sh gives its clusters
 NOTE = "kind results are tests on throwaway kind clusters, not proof for production"
 STEP_KEYS = {"id", "project", "repo", "group", "answer", "answerSource", "from", "to", "source"}
 ANSWERS = {"ready": "ready", "blocked": "blocked", "unknown": ""}  # queue word to the step's answer field
-RESULTS = ("agree", "disagree", "could-not-run")
+ROWS_SCHEMA = "prufyx.io/kind-queue-rows/v1"
+RESULTS = ("agree", "agree-definitions-only", "disagree", "could-not-run")  # the second: no object was tested
+EXIT_OF = {"agree": 0, "agree-definitions-only": 0, "disagree": 1, "could not run": 3}
+ROW_KEYS = {"project", "repository", "from", "to", "kubernetesLine", "install"}
+# what a public row may hold, value by value
+ROW_VALUES = {"project": r"[a-z0-9][a-z0-9._-]*", "repository": r"[\w.-]+/[\w.-]+", "from": r"v?\d+\.\d+[\w.+-]*",
+              "to": r"v?\d+\.\d+[\w.+-]*", "kubernetesLine": r"(\d+\.\d+)?"}
+SLUG = {"cloudnativepg": "cloudnative-pg"}  # a table's name to the name the step ids use
 NO_SOURCE = "no known chart or manifest source"
 INHERITED = ("KUBECONFIG", "KUBECONTEXT", "HELM_KUBECONTEXT", "HELM_KUBEAPISERVER", "HELM_KUBETOKEN", "DOCKER_HOST",
              "DOCKER_CONTEXT", "KIND_CLUSTER_NAME")
@@ -85,9 +98,94 @@ def read_queue(path):
     return steps
 
 
-def read_inputs(queue, base, files):
+def address(text):
+    """One install address of a table as public fields, or None when its form is not known."""
+    match = re.fullmatch(r"(https://[^\s|]+) (?:\| )?(?:chart )?([A-Za-z0-9-]+) (?:\| )?(v?\d[\w.+-]*) "
+                         r"\[checked[^\]]*\](?: \([^()]*\))?", text)
+    if match:
+        return {"chartRepository": match.group(1), "chartName": match.group(2), "chartVersion": match.group(3)}
+    match = re.fullmatch(r"(https://[^\s|]+\.(yaml|tgz)) \[checked[^\]]*\]", text)
+    if match:
+        return {"manifest" if match.group(2) == "yaml" else "chartArchive": match.group(1)}
+    return None
+
+
+def read_tsv(path):
+    """The rows marked ready, in the file's order, keeping public values only."""
+    try:
+        lines = [line.split("\t") for line in Path(path).read_text().splitlines()]
+        header, rows = lines[0], []
+        for number, line in enumerate(lines[1:], 2):
+            one = dict(zip(header, line))
+            if len(line) != len(header) or one["ready"] not in ("yes", "no", "check-first"):
+                raise Refused("%s line %d has an unknown form" % (path, number))
+            if one["ready"] != "yes":
+                continue
+            ends = {side: address(one["install_address_" + age]) for side, age in (("from", "old"), ("to", "new"))}
+            kube = re.search(r"pick (\d+\.\d+)", one["kubernetes_line"]) or \
+                re.match(r"(?:floor )?(\d+\.\d+)", one["kubernetes_line"])
+            rows.append({"project": SLUG.get(one["project"], one["project"]), "repository": one["repository"],
+                         "from": one["old release"], "to": one["new release"],
+                         "kubernetesLine": kube.group(1) if kube else "",
+                         "install": ends if all(ends.values()) else {}})
+    except (OSError, ValueError, KeyError, IndexError) as e:
+        raise Refused("%s cannot be read (%s)" % (path, type(e).__name__))
+    return rows
+
+
+def read_rows(path):
+    try:
+        doc = json.loads(Path(path).read_text())
+        if set(doc) != {"schema", "rows"} or doc["schema"] != ROWS_SCHEMA:
+            raise Refused("%s: unknown schema or member" % path)
+        return doc["rows"]
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise Refused("%s cannot be read (%s)" % (path, type(e).__name__))
+
+
+def check_rows(rows):
+    known = {"chartRepository", "chartName", "chartVersion", "chartArchive", "manifest"}
+    for r in rows:
+        if not (isinstance(r, dict) and set(r) == ROW_KEYS and all(
+                isinstance(r[k], str) and re.fullmatch(form, r[k]) for k, form in ROW_VALUES.items())
+                and isinstance(r["install"], dict) and set(r["install"]) in (set(), {"from", "to"})
+                and all(set(end) <= known and all(isinstance(v, str) for v in end.values())
+                        for end in r["install"].values())):
+            raise Refused("a row has an unknown form: %.200s" % json.dumps(r))
+    return rows
+
+
+def apply_rows(queue, rows, base):
+    """The queue with the rows' steps first, in their order, and what each row says about installing."""
+    images = {}
+    if base != "none":
+        images = {s.get("line"): s.get("nodeImages") for s in read_steps(base, INPUTS_SCHEMA).values()}
+    first, entries = {}, {}
+    for r in check_rows(rows):
+        lines = {side: ".".join(r[side].lstrip("v").split(".")[:2]) for side in ("from", "to")}
+        step_id = "%s.%s-to-%s" % (r["project"], lines["from"], lines["to"])
+        repo = "github.com/" + r["repository"]
+        step = queue.get(step_id) or {
+            "id": step_id, "project": r["project"], "repo": repo, "group": "unknown", "answer": "unknown",
+            "answerSource": "", "from": {"line": lines["from"]}, "to": {"line": lines["to"]}, "source": ""}
+        if step_id in first or step["project"] != r["project"] or step["repo"].lower() != repo.lower():
+            raise Refused("row %s is repeated or names another repository than the queue" % step_id)
+        first[step_id] = step
+        if r["install"]:
+            entry = {"id": step_id, "project": step["project"], "repo": step["repo"],
+                     "answer": ANSWERS[step["answer"]], "answerSource": step["answerSource"],
+                     "line": r["kubernetesLine"], "nodeImages": images.get(r["kubernetesLine"], {}),
+                     "release": r["project"], "namespace": r["project"], "timeoutSeconds": 900, "values": {}, "seed": []}
+            for side in ("from", "to"):
+                entry[side] = dict(r["install"][side], appVersion=r[side])
+            entries[step_id] = entry
+    first.update((i, s) for i, s in queue.items() if i not in first)
+    return first, entries
+
+
+def read_inputs(queue, base, files, entries=None):
     """Step id to the entry kind_step.sh gets. A later file replaces an earlier entry for the same step."""
-    entries = {}
+    entries = dict(entries or {})
     for path, strict in ([(base, False)] if base != "none" else []) + [(f, True) for f in files]:
         for step_id, given in read_steps(path, INPUTS_SCHEMA).items():
             if step_id not in queue:
@@ -96,18 +194,26 @@ def read_inputs(queue, base, files):
                 say("%s: step %s is not in the queue, left out" % (path, step_id))
                 continue
             s, entry = queue[step_id], dict(given)
+            other = ""
             for key, ours in (("project", s["project"]), ("repo", s["repo"]), ("answer", ANSWERS[s["answer"]])):
                 if entry.get(key) not in (None, "", ours):
-                    raise Refused("%s: step %s gives another %s than the queue" % (path, step_id, key))
+                    other = "%s: step %s gives another %s than the queue" % (path, step_id, key)
                 entry[key] = ours
+            if other and strict:
+                raise Refused(other)
+            if other:  # not run from this entry, nor from a row's
+                say(other + ", left out")
+                entries.pop(step_id, None)
+                continue
             entry["answerSource"] = s["answerSource"]
             entries[step_id] = entry
     return entries
 
 
 def has_source(entry):
-    return bool(entry) and all(isinstance(entry.get(side), dict) and all(
-        entry[side].get(k) for k in ("chartRepository", "chartName", "chartVersion")) for side in ("from", "to"))
+    return bool(entry) and all(isinstance(end, dict) and (
+        all(end.get(k) for k in ("chartRepository", "chartName", "chartVersion")) or end.get("chartArchive")
+        or end.get("manifest")) for end in (entry.get("from"), entry.get("to")))
 
 
 def versions(step, entry):
@@ -118,14 +224,16 @@ def versions(step, entry):
         releases = end.get("releases") or []
         if has_source(entry):
             got[side] = str(entry[side].get("appVersion", ""))
-            covered &= got[side] in releases if releases else got[side].startswith(end["line"] + ".")
+            plain = got[side].lstrip("v")  # some charts write their version with a v
+            covered &= plain in releases if releases else plain.startswith(end["line"] + ".")
         else:
             got[side] = releases[-1] if releases else end["line"]
     return got, covered
 
 
-def digest(entry):
-    return hashlib.sha256(json.dumps(entry, sort_keys=True).encode()).hexdigest() if entry else ""
+def digest(entry, script):
+    """What would run: the step's inputs and the step script, so that either one changing is seen."""
+    return hashlib.sha256(script + json.dumps(entry, sort_keys=True).encode()).hexdigest() if entry else ""
 
 
 # ---- results ----
@@ -150,10 +258,10 @@ def read_results(path):
     return latest
 
 
-def record(out, step, entry, result, reason, started, log, ran):
+def record(out, step, entry, inputs, result, reason, started, log, ran):
     line = json.dumps({"step": step["id"], "project": step["project"], "versions": versions(step, entry)[0],
                        "answer": step["answer"], "result": result, "reason": reason, "started": started,
-                       "finished": now(), "log": log, "ran": ran, "inputs": digest(entry)}) + "\n"
+                       "finished": now(), "log": log, "ran": ran, "inputs": inputs}) + "\n"
     with open(out / "results.jsonl", "ab") as f:
         f.write(line.encode())
         f.flush()
@@ -167,7 +275,7 @@ def table(out):
         rows.setdefault(r["project"], []).append(r["result"])
 
     def counts(results):
-        return "run %d, agree %d, disagree %d, could not run %d" % (
+        return "run %d, agree %d, agree definitions only %d, disagree %d, could not run %d" % (
             (len(results),) + tuple(results.count(k) for k in RESULTS))
     for project in sorted(rows):
         say("%s: %s" % (project, counts(rows[project])))
@@ -304,9 +412,19 @@ class Queue:
         self.running = []  # dicts, one per step in progress
         self.stopping = False
         cpus = args.cpus or len(os.sched_getaffinity(0))
-        self.most = min(args.max, (cpus - args.reserve_cores) // args.cores_per_step)
+        self.by_cores = (cpus - args.reserve_cores) // args.cores_per_step
+        try:
+            self.instances = int(Path(args.inotify_file).read_text())
+            self.script = Path(args.kind_step).read_bytes()
+        except (OSError, ValueError):
+            raise Refused("the inotify limit or the step script cannot be read")
+        compare = Path(args.kind_step).with_name("kind_step_compare.sh")
+        self.script += compare.read_bytes() if compare.exists() else b""
+        self.nodes = self.instances // args.inotify_per_node
+        self.most = min(args.max, self.by_cores, self.nodes)
         if self.most < 1:
-            raise Refused("no room for a step: %d cores, %d kept free" % (cpus, args.reserve_cores))
+            raise Refused("no room for a step: %d cores, %d kept free; inotify max_user_instances=%d"
+                          % (cpus, args.reserve_cores, self.instances))
         self.prefix = []
 
     def cgroup(self):
@@ -335,6 +453,12 @@ class Queue:
             return "the slot tool's answer is not understood"
         if marker[0] != "absent":
             return "a gate is running"
+        have = clusters(self.kind)
+        if have is None:
+            return "kind clusters cannot be listed"
+        mine = {name for s in self.running for name in ledger(s["dir"] / "clusters")}
+        if len(self.running) + len(have - mine) >= self.nodes:
+            return "no room for another kind node"
         try:
             text = Path(self.args.meminfo).read_text()
             total, free = (int(re.search(r"^%s:\s+(\d+) kB$" % key, text, re.M).group(1)) / (1 << 20)
@@ -364,7 +488,8 @@ class Queue:
                                     preexec_fn=lambda: os.setpriority(os.PRIO_PROCESS, 0, 19))
         (run_dir / "process").write_text("%d %s" % (proc.pid, (stat(proc.pid) or (0, "-"))[1]))
         self.running.append({"step": step, "entry": entry, "dir": run_dir, "proc": proc, "started": now(),
-                             "began": time.monotonic(), "late": False, "kill_at": None})
+                             "inputs": digest(entry, self.script), "began": time.monotonic(), "late": False,
+                             "kill_at": None})
         say("start %s" % step["id"])
 
     def finish(self, one, keep=True):
@@ -376,16 +501,16 @@ class Queue:
         step, log = one["step"], one["dir"] / "queue.log"
         lines = log.read_text(errors="replace").strip().splitlines()
         last, code = lines[-1] if lines else "", one["proc"].returncode
-        match = re.fullmatch(r"verdict: (agree|disagree|could not run)(?: \((.*)\))?", last)
+        match = re.fullmatch(r"verdict: (%s)(?: \((.*)\))?" % "|".join(EXIT_OF), last)
         result, reason = "could-not-run", "no verdict from the step, exit %s" % code
         if one["late"]:
             reason = "time limit"
-        elif match and {"agree": 0, "disagree": 1, "could not run": 3}[match.group(1)] == code:
+        elif match and EXIT_OF[match.group(1)] == code:
             result, reason = match.group(1).replace("could not run", "could-not-run"), match.group(2) or ""
             why = one["dir"] / "why"
             if result == "could-not-run" and why.exists():
                 reason = why.read_text()
-        record(self.out, step, one["entry"], result, reason, one["started"], str(log),
+        record(self.out, step, one["entry"], one["inputs"], result, reason, one["started"], str(log),
                (one["dir"] / "clusters").exists())
         if result == "disagree":
             say("DISAGREE %s: %s (log %s)" % (step["id"], reason, log))
@@ -428,7 +553,8 @@ class Queue:
                     if not has_source(entry) or not covered:
                         reason = NO_SOURCE if not has_source(entry) else \
                             "input versions are outside the releases our answer covers"
-                        record(self.out, step, entry, "could-not-run", reason, now(), "", False)
+                        record(self.out, step, entry, digest(entry, self.script), "could-not-run", reason, now(), "",
+                               False)
                         without += not has_source(entry)
                         if has_source(entry):
                             say("done %s: could-not-run %s" % (step["id"], reason))
@@ -460,8 +586,15 @@ def arguments(argv):
     p.add_argument("--kind-step", default=str(HERE / "kind_step.sh"))
     p.add_argument("--kindval", default="kindval")
     p.add_argument("--slot-cmd", default="slot-tool --status", help="prints a line 'marker: absent' or 'marker: PRESENT'")
-    p.add_argument("--max", type=int, choices=range(1, 7), default=6, help="steps at once, at most")
-    p.add_argument("--mem-per-step-gb", type=int, default=5)
+    p.add_argument("--rows", default=str(HERE / "kind_queue_rows.json"), help="public rows that run first, or 'none'")
+    p.add_argument("--tsv", help="a table of rows; its ready rows are used instead of --rows")
+    p.add_argument("--export-rows", help="write the public values of --tsv here and stop")
+    p.add_argument("--tools", help="directory of kind, kubectl, helm and kindval, searched first")
+    p.add_argument("--max", type=int, choices=range(1, 9), default=8, help="steps at once, at most")
+    p.add_argument("--inotify-file", default="/proc/sys/fs/inotify/max_user_instances")
+    p.add_argument("--inotify-per-node", type=int, choices=range(1, 1000), default=40, metavar="N",
+                   help="inotify instances one kind node is counted for")
+    p.add_argument("--mem-per-step-gb", type=int, default=6, help="the limit kind_step.sh sets on its node")
     p.add_argument("--cores-per-step", type=int, choices=range(1, 65), default=2)
     p.add_argument("--reserve-mem-gb", type=int, default=9, help="kept free for a gate")
     p.add_argument("--reserve-cores", type=int, default=8, help="kept free for a gate")
@@ -486,8 +619,19 @@ def main(argv):
         if args.table:
             table(out)
             return 0
-        steps = read_queue(args.queue)
-        entries = read_inputs(steps, args.base_inputs, args.inputs)
+        if args.export_rows:
+            if not args.tsv:
+                raise Refused("--export-rows needs --tsv")
+            rows = check_rows(read_tsv(args.tsv))
+            Path(args.export_rows).write_text('{"schema": "%s", "rows": [\n %s\n]}\n' % (
+                ROWS_SCHEMA, ",\n ".join(json.dumps(r) for r in rows)))
+            say("%d rows, %d with install addresses" % (len(rows), sum(bool(r["install"]) for r in rows)))
+            return 0
+        rows = read_tsv(args.tsv) if args.tsv else [] if args.rows == "none" else read_rows(args.rows)
+        steps, from_rows = apply_rows(read_queue(args.queue), rows, args.base_inputs)
+        entries = read_inputs(steps, args.base_inputs, args.inputs, from_rows)
+        if args.tools:
+            os.environ["PATH"] = str(Path(args.tools).resolve()) + os.pathsep + os.environ.get("PATH", "")
         for tool in ("bash", "python3", "kind", "kubectl", "helm", "docker", "timeout", args.kindval):
             if not shutil.which(tool):
                 raise Refused("missing tool " + tool)
@@ -499,7 +643,7 @@ def main(argv):
         done = read_results(out / "results.jsonl")
         # recorded steps stay recorded; one that never reached a cluster runs again when its inputs change
         pending = [(s, entries.get(i)) for i, s in steps.items()
-                   if i not in done or not done[i]["ran"] and done[i]["inputs"] != digest(entries.get(i))]
+                   if i not in done or not done[i]["ran"] and done[i]["inputs"] != digest(entries.get(i), queue.script)]
         (out / "shim").mkdir(exist_ok=True)
         shim = out / "shim" / "kind"
         shim.write_text("#!/bin/sh\nexec %s -I %s __kind \"$@\"\n"
@@ -517,7 +661,9 @@ def main(argv):
         watcher = subprocess.Popen([sys.executable, "-I", str(Path(__file__).resolve()), "__guard", str(out), kind],
                                    stdin=subprocess.PIPE, stdout=log, stderr=log, start_new_session=True)
     try:
-        say("at most %d steps at once, %d already recorded" % (queue.most, len(steps) - len(pending)))
+        say("inotify max_user_instances=%d: room for about %d kind nodes" % (queue.instances, queue.nodes))
+        say("at most %d steps at once (limit %d, cores allow %d, kind nodes %d), %d already recorded"
+            % (queue.most, args.max, queue.by_cores, queue.nodes, len(steps) - len(pending)))
         queue.cgroup()
         queue.run(pending)
     finally:
