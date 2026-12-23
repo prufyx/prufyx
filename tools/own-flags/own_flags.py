@@ -49,6 +49,8 @@ class Stop(Exception):
 # ---------------------------------------------------------------- parsing
 
 def detect_style(text):
+    if re.search(r"^(GLOBAL )?OPTIONS:\s*$", text, re.M):
+        return "urfave"
     if re.search(r"^usage: ", text, re.M):
         return "kingpin"
     if re.search(r"^(Flags|Global Flags):\s*$", text, re.M) and re.search(r"^Usage:\s*$", text, re.M):
@@ -70,7 +72,7 @@ def _split_rest(style, rest):
         if re.match(r"^(<.*>|[A-Z][A-Z0-9_\-.:<>\[\]]*(\.\.\.)?)$", value):
             return True, None, desc
         return True, value.strip('"'), desc
-    if style == "cobra":
+    if style in ("cobra", "urfave"):
         m = re.match(r"^ (\S+)(?:\s{2,}(.*))?$", rest)
         if m:
             return True, None, m.group(2) or ""
@@ -109,7 +111,7 @@ def parse_flags(text, style=None):
     # Some old releases indent their flag lines with a tab.
     if style == "kingpin" and re.search(r"^\t--", text, re.M) and not re.search(r"^ +-", text, re.M):
         style, text = "unknown", text.replace("\t", "  ")
-    indents = (2, 6) if style in ("kingpin", "cobra", "options") else (2,)
+    indents = {"kingpin": (2, 6), "cobra": (2, 6), "options": (2, 6), "urfave": (3,)}.get(style, (2,))
     flags = {}
     current = None
     current_indent = 0

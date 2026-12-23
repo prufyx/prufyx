@@ -119,6 +119,12 @@ class ParseTest(unittest.TestCase):
         flags = f.parse_flags("usage: demo [flags]\nmember flags:\n\n\t--name 'demo'\n\t\ta name.\n")
         self.assertEqual(sorted(flags), ["--name"])
 
+    def test_urfave_options(self):
+        text = "NAME:\n   demo - a demo\n\nOPTIONS:\n   --config value, -c value  Path.\n   --quiet                   Say less.\n"
+        flags = f.parse_flags(text)
+        self.assertEqual(sorted(flags), ["--config", "--quiet"])
+        self.assertTrue(flags["--config"]["takes_value"])
+
     def test_unknown_text_yields_nothing(self):
         self.assertEqual(f.parse_flags("segmentation fault"), {})
 
