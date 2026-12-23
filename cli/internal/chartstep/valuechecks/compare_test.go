@@ -4,8 +4,10 @@ package valuechecks
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The fixtures follow the shapes of public charts (cert-manager, matrix-stack,
@@ -214,8 +216,8 @@ func TestDroppedKeyNotSeenBefore(t *testing.T) {
 func TestDroppedKeyNamedInValueString(t *testing.T) {
 	in := pair("{{ .Values.a }}", "{{ tpl .Values.t . }}", "a: 1\nt: '{{ .Values.a }}'\n")
 	res := run(t, in)
-	if found(res, RuleDroppedValue, "a") {
-		t.Fatalf("%+v", res.Findings)
+	if found(res, RuleDroppedValue, "a") || !checked(res, RuleDroppedValue, "a") {
+		t.Fatalf("%+v", res)
 	}
 }
 
@@ -510,9 +512,127 @@ func TestBounds(t *testing.T) {
 func TestNoValueIsCopied(t *testing.T) {
 	in := monitorPair()
 	in.Values = []byte("prometheus:\n  servicemonitor:\n    path: hunter2\n")
-	for _, f := range run(t, in).Findings {
+	findings := run(t, in).Findings
+	if len(findings) == 0 {
+		t.Fatal("no finding to look at")
+	}
+	for _, f := range findings {
 		if strings.Contains(f.Path+f.Old.File+f.New.File+f.Values.File, "hunter2") {
 			t.Fatalf("%+v", f)
 		}
+	}
+}
+
+// A range variable is an element, not the object it walks.
+func TestRangeVariableIsNotTheSource(t *testing.T) {
+	for name, newTemplate := range map[string]string{
+		"one variable":  "{{ range $s := .Values.sidecars }}{{ $s.image }}{{ end }}",
+		"two variables": "{{ range $k, $s := .Values.sidecars }}{{ $s.image }}{{ end }}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := pair("{{ .Values.sidecars.web.image }}", newTemplate, "sidecars:\n  web:\n    image: x\n")
+			res := run(t, in)
+			wantUnknown(t, res, RuleDroppedValue, WholeObject, "sidecars.web")
+			wantUnknown(t, res, RuleDroppedValue, WholeObject, "sidecars.web.image")
+		})
+	}
+}
+
+func TestWithVariableStillMovesTheDot(t *testing.T) {
+	res := run(t, pair("{{ .Values.a.b }}", "{{ with $x := .Values.a }}{{ .b }}{{ end }}", "a:\n  b: 1\n"))
+	if count(res, RuleDroppedValue) != 0 || !checked(res, RuleDroppedValue, "a.b") {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestTextBuiltBehindATpl(t *testing.T) {
+	for name, newTemplate := range map[string]string{
+		"assigned inside if":   `{{ $t := .Values.t }}{{ if .Values.c }}{{ $t = join "" .Values.parts }}{{ end }}{{ tpl $t . }}`,
+		"assigned inside with": `{{ $t := .Values.t }}{{ with .Values.c }}{{ $t = join "" . }}{{ end }}{{ tpl $t . }}`,
+		"dot over chart files": `{{ range .Files.Lines "t" }}{{ tpl . $ }}{{ end }}`,
+		"dot of a chart file":  `{{ with .Files.Get "t" }}{{ tpl . $ }}{{ end }}`,
+		"a helper's data":      `{{ define "x" }}{{ tpl . $ }}{{ end }}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := run(t, pair("{{ .Values.a.b }}", newTemplate, "a:\n  b: 1\n"))
+			wantUnknown(t, res, RuleDroppedValue, TemplatedKey, "a.b")
+		})
+	}
+}
+
+// A string with "{{" is text unless the chart evaluates strings.
+func TestStringsCountOnlyWithTpl(t *testing.T) {
+	t.Run("default value", func(t *testing.T) {
+		in := pair("x: 1\n", "x: 1\n", "a: 1\n")
+		in.Old["values.yaml"] = []byte("note: '{{ .Values.a }}'\n")
+		wantUnknown(t, run(t, in), RuleDroppedValue, NotReadByInstalled, "a")
+	})
+	t.Run("user value", func(t *testing.T) {
+		res := run(t, pair("x: 1\n", "x: 1\n", "a: 1\nt: '{{ .Values.a }}'\n"))
+		wantUnknown(t, res, RuleDroppedValue, NotReadByInstalled, "a")
+	})
+}
+
+func oldPlace(t *testing.T, res Result, path, file string, line int) {
+	t.Helper()
+	for _, f := range res.Findings {
+		if f.Rule == RuleDroppedValue && f.Path == path {
+			if f.Old.File != file || f.Old.Line != line {
+				t.Fatalf("old place %s:%d, want %s:%d", f.Old.File, f.Old.Line, file, line)
+			}
+			return
+		}
+	}
+	t.Fatalf("no finding for %s: %+v", path, res)
+}
+
+func TestPlaceOfAReadInAString(t *testing.T) {
+	t.Run("literal in a template", func(t *testing.T) {
+		in := pair("x: 1\ny: 2\nz: {{ tpl \"{{ .Values.a }}\" . }}\n", "x: 1\n", "a: 1\n")
+		oldPlace(t, run(t, in), "a", "templates/a.yaml", 3)
+	})
+	t.Run("default value", func(t *testing.T) {
+		in := pair("{{ tpl .Values.t . }}", "x: 1\n", "a: 1\n")
+		in.Old["values.yaml"] = []byte("k: 1\nt: '{{ .Values.a }}'\n")
+		oldPlace(t, run(t, in), "a", "values.yaml", 2)
+	})
+}
+
+func TestOversizedRequirements(t *testing.T) {
+	in := pair("{{ .Values.a }}", "x: 1\n", "a: 1\n")
+	in.New["requirements.yaml"] = []byte("# " + strings.Repeat("x", MaxFileBytes) + "\ndependencies: []\n")
+	wantUnknown(t, run(t, in), RuleDroppedValue, DependencyNotRead, "a")
+}
+
+func TestTooManyReads(t *testing.T) {
+	long := "{{ .Values" + strings.Repeat(".p", 100) + " }}"
+	for name, newTemplate := range map[string]string{
+		"many": strings.Repeat("{{.Values.z}}", 60000),
+		"deep": long,
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := run(t, pair("{{ .Values.a }}", newTemplate, "a: 1\n"))
+			wantUnknown(t, res, RuleDroppedValue, Reason("TOO_MANY_READS"), "a")
+		})
+	}
+}
+
+// A chart and values made to be slow are still read in bounded time.
+func TestHostileChartIsReadQuickly(t *testing.T) {
+	var values strings.Builder
+	for i := range 19000 {
+		fmt.Fprintf(&values, "k%d: 1\n", i)
+	}
+	in := pair("x: 1\n", "x: 1\n", values.String())
+	for i := range 8 {
+		in.New[fmt.Sprintf("templates/f%d.yaml", i)] = []byte(strings.Repeat("{{.Values.z}}\n", 70000))
+	}
+	start := time.Now()
+	res := run(t, in)
+	if took := time.Since(start); took > 10*time.Second {
+		t.Fatalf("took %s", took)
+	}
+	if count(res, RuleDroppedValue) != 0 {
+		t.Fatalf("%d findings", count(res, RuleDroppedValue))
 	}
 }
