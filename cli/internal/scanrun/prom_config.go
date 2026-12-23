@@ -43,7 +43,7 @@ type promRule struct {
 	fact string
 }
 
-func promConfigScan(knowledge Knowledge, now time.Time, report *scanreport.Report, workspace intake.Workspace, slug, component, from, to string, policy cncfcheck.TrustPolicy, redact bool) error {
+func promConfigScan(knowledge Knowledge, now time.Time, report *scanreport.Report, workspace intake.Workspace, slug, component, from, to string, policy cncfcheck.TrustPolicy, ties ProjectImages, redact bool) error {
 	if slug != promConfigSlug || from == "" || to == "" {
 		return nil
 	}
@@ -64,8 +64,8 @@ func promConfigScan(knowledge Knowledge, now time.Time, report *scanreport.Repor
 		return nil
 	}
 	ref := scanreport.HopRef{From: from, To: to, WholeUpgrade: true}
-	candidates := promCandidates(workspace.Documents)
-	report.Notes = append(report.Notes, promScopeNotes(workspace.Documents, candidates, redact)...)
+	candidates := promCandidates(workspace.Documents, ties)
+	report.Notes = append(report.Notes, promScopeNotes(workspace.Documents, candidates, ties, redact)...)
 	config, why := promMountedConfig(workspace.Documents, candidates, from)
 	var sections cncfprepare.PrometheusSections
 	if why == "" {
