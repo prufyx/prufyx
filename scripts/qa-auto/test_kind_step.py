@@ -1,0 +1,267 @@
+"""The kind run behind a decided upgrade step. No cluster: every cluster tool is a fake, and PATH holds nothing but the
+fakes and a fixed list of shell utilities, so no real cluster tool can run."""
+# SPDX-License-Identifier: AGPL-3.0-only
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+HERE = Path(__file__).resolve().parent
+RUN = HERE / "kind_step.sh"
+STEPS = HERE / "kind_step.json"
+DIGEST = "sha256:" + "a" * 64
+STEP = "demo.1.0-to-1.1"
+INHERITED = "/nonexistent/inherited-kubeconfig"
+CLUSTER_TOOLS = ("kind", "kubectl", "helm", "docker", "kindval")
+UTILITIES = ("bash", "sh", "env", "python3", "mktemp", "tr", "cat", "rm", "mkdir", "cp", "timeout", "dirname", "tee")
+
+# every fake appends "tool KUBECONFIG=... args" to calls.log
+HEAD = '#!/bin/sh\necho "${0##*/} KUBECONFIG=$KUBECONFIG $*" >> "$FAKE_LOG"\n'
+FAKES = {
+    "kind": HEAD + """name=""; kc=""; verb="$1"
+while [ $# -gt 0 ]; do case "$1" in --name) name="$2";; --kubeconfig) kc="$2";; esac; shift; done
+if [ "$verb" = create ]; then
+  [ -z "$FAKE_KIND_CREATE_RC" ] || exit "$FAKE_KIND_CREATE_RC"
+  echo "${FAKE_CONTEXT:-kind-$name}" > "$kc"
+fi
+if [ "$verb" = delete ]; then exit "${FAKE_KIND_DELETE_RC:-0}"; fi
+""",
+    "kubectl": HEAD + 'while [ $# -gt 0 ]; do case "$1" in --kubeconfig) cat "$2";; esac; shift; done\n',
+    "helm": HEAD,
+    "docker": HEAD + 'if [ "$1" = inspect ]; then echo sha256:nodeimageid; else echo "kindest/node@' + DIGEST + '"; fi\n',
+    "kindval": HEAD + """verb="$1"; out=""
+while [ $# -gt 0 ]; do case "$1" in --out) out="$2";; --crd) cp "$2" "$FAKE_DIR/claims-seen.json";; esac; shift; done
+case "$verb" in
+  claims) echo '{}' > "$out" ;;
+  hop) [ -z "$FAKE_HOP_RC" ] || exit "$FAKE_HOP_RC"; cp "$FAKE_DIR/hop.json" "$out" ;;
+  evaluate) [ -z "$FAKE_EVALUATE_RC" ] || exit "$FAKE_EVALUATE_RC"; cp "$FAKE_DIR/results.json" "$out" ;;
+esac
+""",
+}
+
+
+def step():
+    def end(chart, app):
+        return {"chartRepository": "https://charts.example.org", "chartName": "demo", "chartVersion": chart,
+                "chartSha256": DIGEST, "appVersion": app}
+    return {"id": STEP, "project": "demo", "repo": "github.com/demo/demo", "answer": "ready", "answerSource": "test",
+            "line": "1.30", "nodeImages": {"amd64": "kindest/node:v1.30.0@" + DIGEST, "arm64": ""},
+            "release": "demo", "namespace": "demo", "timeoutSeconds": 300, "values": {},
+            "from": end("1.0.0", "1.0.0"), "to": end("1.1.0", "1.1.0"),
+            "seed": [{"apiVersion": "demo.io/v1", "kind": "Widget", "metadata": {"name": "w"}, "spec": {}}]}
+
+
+def flag(call, name):
+    words = call.split()
+    return words[words.index(name) + 1] if name in words[:-1] else ""
+
+
+class Run:
+    def __init__(self, root):
+        self.dir = Path(root)
+        self.bin = self.dir / "bin"
+        self.log = self.dir / "calls.log"
+        self.steps = self.dir / "steps.json"
+        self.env = {}
+        self.outcome, self.reason, self.removed, self.crds = "confirmed", "", [], True
+        self.bin.mkdir()
+        (self.dir / "tmp").mkdir()
+        for tool in UTILITIES:
+            os.symlink(shutil.which(tool), self.bin / tool)
+        for name, body in FAKES.items():
+            self.executable(name, body)
+        self.executable("uname", '#!/bin/sh\necho "${FAKE_ARCH:-x86_64}"\n')
+        self.steps_file(step())
+
+    def executable(self, name, body):
+        (self.bin / name).write_text(body)
+        (self.bin / name).chmod(0o700)
+
+    def steps_file(self, one):
+        self.steps.write_text(json.dumps({"schema": "prufyx.io/kind-step-steps/v1", "steps": [one]}))
+
+    def run(self, step_id=STEP, *extra):
+        crds = [{"name": "widgets.demo.io", "versions": ["v1"]}] if self.crds else []
+        (self.dir / "hop.json").write_text(json.dumps({"hops": [{"id": STEP, "crds": {
+            "from": crds, "to": crds, "removed": self.removed, "leftover": []}}]}))
+        claims = [{"id": STEP, "kind": "addon-hop", "outcome": self.outcome, "reason": self.reason}] if self.outcome else []
+        (self.dir / "results.json").write_text(json.dumps({"schema": "prufyx.io/kind-val-results/v4", "claims": claims}))
+        env = {"PATH": str(self.bin), "HOME": str(self.dir), "TMPDIR": str(self.dir / "tmp"), "KUBECONFIG": INHERITED,
+               "FAKE_LOG": str(self.log), "FAKE_DIR": str(self.dir), **self.env}
+        r = subprocess.run([str(self.bin / "bash"), str(RUN), "--step", step_id, "--out", str(self.dir / "out"),
+                            "--steps", str(self.steps), *extra], env=env, capture_output=True, text=True, timeout=120,
+                           stdin=subprocess.DEVNULL)
+        return r.returncode, r.stdout + r.stderr
+
+    def calls(self):
+        return self.log.read_text().splitlines() if self.log.exists() else []
+
+    def find(self, tool, verb):
+        return next((c for c in self.calls() if c.split()[0] == tool and c.split()[2] == verb), "")
+
+
+class Base(unittest.TestCase):
+    def new_run(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return Run(tmp.name)
+
+    def assert_verdict(self, result, code, want):
+        got, out = result
+        last = out.strip().splitlines()[-1]
+        self.assertEqual(got, code, out)
+        self.assertTrue(last.startswith("verdict: " + want), out)
+
+    def assert_own_cluster(self, run):
+        """Every cluster call names the run's own kubeconfig, the cluster made is the one deleted, and nothing saw the
+        inherited KUBECONFIG."""
+        create, delete = run.find("kind", "create"), run.find("kind", "delete")
+        self.assertTrue(create and delete, run.calls())
+        kubeconfig, name = flag(create, "--kubeconfig"), flag(create, "--name")
+        self.assertTrue(kubeconfig.startswith(str(run.dir / "tmp") + "/"), kubeconfig)
+        self.assertTrue(name.startswith("kind-upgrade-"), name)
+        self.assertEqual(flag(delete, "--name"), name)
+        for call in run.calls():
+            words = call.split()
+            self.assertNotIn(INHERITED, call)
+            if words[0] == "docker":
+                self.assertTrue(call.endswith(name + "-control-plane") or "RepoDigests" in call, call)
+            elif not (words[0] == "kindval" and words[2] in ("claims", "evaluate")):
+                self.assertEqual(flag(call, "--kubeconfig"), kubeconfig, call)
+        self.assertFalse(Path(kubeconfig).exists(), "kubeconfig left behind")
+
+
+class Agree(Base):
+    def test_agree_and_the_claim_it_ran(self):
+        run = self.new_run()
+        self.assert_verdict(run.run(), 0, "agree")
+        self.assert_own_cluster(run)
+        seen = json.loads((run.dir / "claims-seen.json").read_text())
+        self.assertEqual(seen["schema"], "prufyx.io/kind-val-claims/v4")
+        claim, = seen["claims"]
+        self.assertEqual((claim["id"], claim["kind"], claim["expect"]), (STEP, "addon-hop", "ready"))
+        self.assertEqual(len(claim["subject"]["probes"]), 1, "one readable probe per sample object")
+        # every add-on hop claim runs, the hop controls among them: no --id
+        hop = run.find("kindval", "hop")
+        self.assertEqual(flag(hop, "--id"), "")
+        self.assertNotEqual(flag(hop, "--observed-digests"), "")
+
+
+class Verdicts(Base):
+    def check(self, want_code, want, outcome="confirmed", reason="", removed=(), crds=True, **env):
+        run = self.new_run()
+        run.outcome, run.reason, run.removed, run.crds, run.env = outcome, reason, list(removed), crds, env
+        self.assert_verdict(run.run(), want_code, want)
+        self.assert_own_cluster(run)  # also on failure: the trap deletes the cluster
+        return run
+
+    def test_blocked_claim_with_exit_0_is_disagree(self):
+        self.check(1, "disagree", outcome="refuted", reason="crash-loop")
+
+    def test_served_version_removed_is_disagree(self):
+        self.check(1, "disagree", removed=["widgets.demo.io v1alpha1"])
+
+    def test_nothing_unknown_is_agree(self):
+        for name, args in {
+            "no definitions seen": {"crds": False},
+            "undetermined": {"outcome": "undetermined", "reason": "possible-timing"},
+            "controls absent": {"outcome": "undetermined", "reason": "controls-absent"},
+            "unknown outcome word": {"outcome": "fine"},
+            "claim not in results": {"outcome": ""},
+            "cluster create fails": {"FAKE_KIND_CREATE_RC": "1"},
+            "hop fails": {"FAKE_HOP_RC": "1"},
+            "evaluate fails": {"FAKE_EVALUATE_RC": "1"},
+            "cluster not deleted": {"FAKE_KIND_DELETE_RC": "1"},
+        }.items():
+            with self.subTest(name):
+                self.check(3, "could not run", **args)
+
+    def test_reasons_are_named(self):
+        self.check(3, "could not run (hash mismatch)", outcome="error", reason="chart-digest-mismatch")
+        self.check(3, "could not run (pull failure)", outcome="error", reason="image-pull-failed")
+        self.check(3, "could not run (install failed)", outcome="undetermined", reason="from-not-installed")
+        self.check(3, "could not run (timeout", FAKE_HOP_RC="124")
+
+    def test_another_context_runs_nothing(self):
+        run = self.check(3, "could not run", FAKE_CONTEXT="production")
+        self.assertEqual(run.find("kindval", "hop"), "")
+
+
+class RefusedBeforeAnyCall(Base):
+    """Whatever cannot be known up front stops the run before any cluster tool is called."""
+
+    def check(self, named, change=None, step_id=STEP, remove=None, **env):
+        run = self.new_run()
+        one = step()
+        if change:
+            change(one)
+        run.steps_file(one)
+        run.env = env
+        if remove:
+            (run.bin / remove).unlink()
+        result = run.run(step_id)
+        self.assert_verdict(result, 3, "could not run")
+        self.assertIn(named, result[1])
+        self.assertEqual(run.calls(), [])
+
+    def test_step_fields(self):
+        for named, change in (
+            ("from.chartSha256", lambda s: s["from"].update(chartSha256="")),
+            ("from.chartSha256", lambda s: s["from"].update(chartSha256="sha256:abc")),
+            ("to.chartVersion", lambda s: s["to"].update(chartVersion="")),
+            ("to.chartRepository", lambda s: s["to"].update(chartRepository="")),
+            ("answer", lambda s: s.update(answer="")),
+            ("answer", lambda s: s.update(answer="probably")),
+            ("values", lambda s: s.update(values="")),
+            ("seed", lambda s: s.update(seed=[])),
+            ("namespace", lambda s: s.pop("namespace")),
+            ("surprise", lambda s: s.update(surprise=1)),
+            ("node", lambda s: s["nodeImages"].update(amd64="kindest/node:v1.30.0")),
+        ):
+            with self.subTest(named):
+                self.check(named, change)
+
+    def test_machine_and_step(self):
+        self.check("arm64", FAKE_ARCH="aarch64")
+        self.check("riscv64", FAKE_ARCH="riscv64")
+        self.check("nothing", step_id="nothing")
+
+    def test_missing_tool(self):
+        for tool in CLUSTER_TOOLS:
+            with self.subTest(tool):
+                self.check("missing tool " + tool, remove=tool)
+
+
+class DryRun(Base):
+    def test_dry_run_calls_no_tool(self):
+        run = self.new_run()
+        for tool in CLUSTER_TOOLS:
+            if tool != "helm":  # one fake stays: it must not be called either
+                (run.bin / tool).unlink()
+        code, out = run.run(STEP, "--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertIn("kind create cluster", out)
+        self.assertIn("kind delete cluster", out)
+        self.assertEqual(run.calls(), [])
+
+
+class CommittedSteps(Base):
+    def test_five_projects_and_no_run_while_a_value_is_unknown(self):
+        steps = json.loads(STEPS.read_text())["steps"]
+        self.assertEqual([s["project"] for s in steps], ["cert-manager", "velero", "rook", "longhorn", "cloudnative-pg"])
+        for one in steps:
+            with self.subTest(one["id"]):
+                run = self.new_run()
+                run.steps = STEPS
+                code, out = run.run(one["id"], "--dry-run")
+                self.assertEqual(code, 0, out)
+                if not (one["from"]["chartSha256"] and one["to"]["chartSha256"]):
+                    self.assert_verdict(run.run(one["id"]), 3, "could not run")
+                self.assertEqual(run.calls(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
