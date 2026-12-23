@@ -176,36 +176,57 @@ func (p *pair) since(first int, path place, rule string, source table) {
 type checker struct {
 	apiVersion string
 	check      func(*pair)
+	// first is the first minor whose source shows this apiVersion served by
+	// default, or zero when every covered minor does.
+	first int
 }
 
 func nothingFixed(*pair) {}
 
+// noFixedField records that the update check of a kind compares no field of
+// the old object.
+func noFixedField(source table) func(*pair) {
+	return func(p *pair) {
+		if evidence, ok := source.at(p.minor); ok {
+			p.result.NoFixedField = append(p.result.NoFixedField, Unfixed{Object: p.object, Evidence: evidence})
+		}
+	}
+}
+
 // kinds lists the group and kind of every kind the tables cover.
 var kinds = map[string]checker{
-	"apps/Deployment":  {"apps/v1", (*pair).deployment},
-	"apps/DaemonSet":   {"apps/v1", (*pair).daemonSet},
-	"apps/ReplicaSet":  {"apps/v1", (*pair).replicaSet},
-	"apps/StatefulSet": {"apps/v1", (*pair).statefulSet},
-	"batch/Job":        {"batch/v1", (*pair).job},
-	"batch/CronJob":    {"batch/v1", nothingFixed},
+	"apps/Deployment":  {"apps/v1", (*pair).deployment, 0},
+	"apps/DaemonSet":   {"apps/v1", (*pair).daemonSet, 0},
+	"apps/ReplicaSet":  {"apps/v1", (*pair).replicaSet, 0},
+	"apps/StatefulSet": {"apps/v1", (*pair).statefulSet, 0},
+	"batch/Job":        {"batch/v1", (*pair).job, 0},
+	"batch/CronJob":    {"batch/v1", nothingFixed, 0},
 
-	"/Service":               {"v1", (*pair).service},
-	"/PersistentVolume":      {"v1", (*pair).volume},
-	"/PersistentVolumeClaim": {"v1", (*pair).claim},
-	"/Pod":                   {"v1", (*pair).pod},
-	"/Secret":                {"v1", (*pair).secret},
-	"/ConfigMap":             {"v1", (*pair).configMap},
-	"/ServiceAccount":        {"v1", nothingFixed},
+	"/Service":               {"v1", (*pair).service, 0},
+	"/PersistentVolume":      {"v1", (*pair).volume, 0},
+	"/PersistentVolumeClaim": {"v1", (*pair).claim, 0},
+	"/Pod":                   {"v1", (*pair).pod, 0},
+	"/Secret":                {"v1", (*pair).secret, 0},
+	"/ConfigMap":             {"v1", (*pair).configMap, 0},
+	"/ServiceAccount":        {"v1", nothingFixed, 0},
 
-	"storage.k8s.io/StorageClass":                   {"storage.k8s.io/v1", (*pair).storageClass},
-	"storage.k8s.io/CSIDriver":                      {"storage.k8s.io/v1", (*pair).driver},
-	"networking.k8s.io/IngressClass":                {"networking.k8s.io/v1", (*pair).ingressClass},
-	"networking.k8s.io/Ingress":                     {"networking.k8s.io/v1", nothingFixed},
-	"policy/PodDisruptionBudget":                    {"policy/v1", nothingFixed},
-	"rbac.authorization.k8s.io/RoleBinding":         {"rbac.authorization.k8s.io/v1", (*pair).roleBinding},
-	"rbac.authorization.k8s.io/ClusterRoleBinding":  {"rbac.authorization.k8s.io/v1", (*pair).clusterRoleBinding},
-	"scheduling.k8s.io/PriorityClass":               {"scheduling.k8s.io/v1", (*pair).priorityClass},
-	"apiextensions.k8s.io/CustomResourceDefinition": {"apiextensions.k8s.io/v1", (*pair).definition},
+	"storage.k8s.io/StorageClass":                   {"storage.k8s.io/v1", (*pair).storageClass, 0},
+	"storage.k8s.io/CSIDriver":                      {"storage.k8s.io/v1", (*pair).driver, 0},
+	"networking.k8s.io/IngressClass":                {"networking.k8s.io/v1", (*pair).ingressClass, 0},
+	"networking.k8s.io/Ingress":                     {"networking.k8s.io/v1", nothingFixed, 0},
+	"policy/PodDisruptionBudget":                    {"policy/v1", nothingFixed, 0},
+	"rbac.authorization.k8s.io/RoleBinding":         {"rbac.authorization.k8s.io/v1", (*pair).roleBinding, 0},
+	"rbac.authorization.k8s.io/ClusterRoleBinding":  {"rbac.authorization.k8s.io/v1", (*pair).clusterRoleBinding, 0},
+	"scheduling.k8s.io/PriorityClass":               {"scheduling.k8s.io/v1", (*pair).priorityClass, 0},
+	"apiextensions.k8s.io/CustomResourceDefinition": {"apiextensions.k8s.io/v1", (*pair).definition, 0},
+
+	"rbac.authorization.k8s.io/Role":                                 {"rbac.authorization.k8s.io/v1", noFixedField(roleUpdate), 0},
+	"rbac.authorization.k8s.io/ClusterRole":                          {"rbac.authorization.k8s.io/v1", noFixedField(clusterRoleUpdate), 0},
+	"admissionregistration.k8s.io/MutatingWebhookConfiguration":      {"admissionregistration.k8s.io/v1", noFixedField(mutatingWebhookUpdate), 0},
+	"admissionregistration.k8s.io/ValidatingWebhookConfiguration":    {"admissionregistration.k8s.io/v1", noFixedField(validatingWebhookUpdate), 0},
+	"admissionregistration.k8s.io/ValidatingAdmissionPolicy":         {"admissionregistration.k8s.io/v1", noFixedField(admissionPolicyUpdate), 30},
+	"admissionregistration.k8s.io/ValidatingAdmissionPolicyBinding": {"admissionregistration.k8s.io/v1", noFixedField(admissionBindingUpdate), 30},
+	"resource.k8s.io/DeviceClass":                                    {"resource.k8s.io/v1", noFixedField(deviceClassUpdate), 34},
 }
 
 func (p *pair) check() {
@@ -213,7 +234,7 @@ func (p *pair) check() {
 	switch {
 	case !ok:
 		p.gap(nil, "", KindNotInTables)
-	case p.old.APIVersion != found.apiVersion || p.next.APIVersion != found.apiVersion:
+	case p.old.APIVersion != found.apiVersion || p.next.APIVersion != found.apiVersion || p.minor < found.first:
 		p.gap(nil, "", APIVersionNotInTables)
 	default:
 		p.result.Checked = append(p.result.Checked, p.object)
