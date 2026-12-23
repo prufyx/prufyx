@@ -15,14 +15,21 @@ import (
 type Input struct {
 	// Old and New are the renders of the installed and the proposed version.
 	// OldAgain is a second render of the installed version, or nil.
-	Old, OldAgain, New []byte
-	// Target is the Kubernetes minor of the cluster, RenderedFor the minor all
-	// renders were made for.
-	Target, RenderedFor string
-	// ClusterHoldsOldRender declares that the cluster holds what Old shows.
-	ClusterHoldsOldRender bool
+	Old, New Side
+	OldAgain *Side
+	// OldTwice says that OldAgain is the very file or folder given as Old.
+	OldTwice bool
+	// To is the Kubernetes version of the step, X.Y.Z, and Target its minor.
+	To, Target string
+	// RenderedFor is the minor all renders were made for, or "" when it is not
+	// declared: then, as scan does, the checks take the renders as they are.
+	RenderedFor string
+	// ClusterMatchesOld declares that the cluster holds what Old shows.
+	ClusterMatchesOld bool
 	// CRDsIncluded declares that the renders hold the chart's crds/ folder.
 	CRDsIncluded bool
+	// Redact replaces names, namespaces, images and file names with digests.
+	Redact bool
 	// CurrentKubernetes is the minor the cluster runs now and Distribution its
 	// distribution, or "". The scan's reviewed rules need both to block.
 	CurrentKubernetes, Distribution string
@@ -36,6 +43,46 @@ type Result struct {
 	Report Report
 	// Scan is the scan of the new render, for its knowledge notes.
 	Scan scanrun.Result
+	// NotServed says that the new side uses an API version the target does not
+	// serve and no BLOCKED finding says so: as in scan, --fail-on cannot turn
+	// that into exit 0.
+	NotServed bool
+}
+
+// renderedFor is the declared minor of the renders, or the target.
+func (c *comparison) renderedFor() string {
+	if c.in.RenderedFor == "" {
+		return c.in.Target
+	}
+	return c.in.RenderedFor
+}
+
+// againRaw is the second render of the installed version, or nil.
+func (c *comparison) againRaw() []byte {
+	if c.again == nil {
+		return nil
+	}
+	return c.again.raw
+}
+
+// inputs lists every file read, with its digest.
+func (c *comparison) inputs() []InputFile {
+	out := []InputFile{}
+	add := func(name string, side Side) {
+		for _, file := range side.Files {
+			each := InputFile{Side: name, SHA256: file.SHA256}
+			if side.Folder {
+				each.File = c.private(file.Name)
+			}
+			out = append(out, each)
+		}
+	}
+	add("old", c.in.Old)
+	if c.in.OldAgain != nil {
+		add("old-again", *c.in.OldAgain)
+	}
+	add("new", c.in.New)
+	return out
 }
 
 type comparison struct {
@@ -43,8 +90,9 @@ type comparison struct {
 	old, next render
 	again     *render
 	// customs are the custom resources of the renders.
-	customs map[identity]Object
-	scan    scanrun.Result
+	customs   map[identity]Object
+	scan      scanrun.Result
+	notServed bool
 }
 
 // renders are the streams given, the old ones first.
@@ -81,7 +129,7 @@ func Compare(in Input) (Result, error) {
 		return Result{}, err
 	}
 	if in.OldAgain != nil {
-		again, err := readRender("second old", in.OldAgain)
+		again, err := readRender("second old", *in.OldAgain)
 		if err != nil {
 			return Result{}, err
 		}
@@ -90,19 +138,38 @@ func Compare(in Input) (Result, error) {
 	for _, r := range []render{c.old, c.next} {
 		for _, document := range r.documents {
 			if custom(document) {
-				c.customs[identityOf(document)] = objectOf(document)
+				c.customs[identityOf(document)] = c.objectOf(document)
 			}
 		}
 	}
-	report := Report{Schema: Schema, Target: in.Target}
+	report := Report{Schema: Schema, Target: in.To, Notes: []string{}, Inputs: c.inputs(), Declared: Declared{
+		To: kubernetes + "=" + in.To, ClusterMatchesOld: in.ClusterMatchesOld, RenderedFor: in.RenderedFor,
+		RendersIncludeCRDs: in.CRDsIncluded, CurrentKubernetes: in.CurrentKubernetes, Distribution: in.Distribution,
+	}}
+	if in.OldTwice {
+		report.Notes = append(report.Notes, "the old side was given twice as the same file: this shows nothing about what a second rendering would write differently")
+	}
+	if in.RenderedFor == "" {
+		report.Notes = append(report.Notes, "the Kubernetes version these files were rendered for is not known")
+	}
 	for _, run := range checks {
 		check, err := run(c)
 		if err != nil {
 			return Result{}, err
 		}
+		for index := range check.Findings {
+			finding := &check.Findings[index]
+			finding.Old, finding.New = in.Old.place(finding.Old, c.private), in.New.place(finding.New, c.private)
+		}
 		report.Checks = append(report.Checks, check)
 	}
 	report.NotCovered = countByKind(c.customs)
+	if in.Redact {
+		// The order of the names must not show how the hidden names sort.
+		for _, kind := range report.NotCovered {
+			slices.Sort(kind.Names)
+		}
+	}
 	report.NotChecked = []string{
 		"how the application itself behaves",
 		"whether the cluster holds what the old render shows",
@@ -110,9 +177,10 @@ func Compare(in Input) (Result, error) {
 		"options in container arguments and in configuration files",
 		"fields that may not change and API versions of custom resources",
 		"images named anywhere but in a container of a built-in workload",
+		"what only the two chart packages would tell (not asked: no chart package is read)",
 	}
 	report.conclude()
-	return Result{Report: report, Scan: c.scan}, nil
+	return Result{Report: report, Scan: c.scan, NotServed: c.notServed}, nil
 }
 
 func countByKind(objects map[identity]Object) []KindCount {
