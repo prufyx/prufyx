@@ -159,12 +159,12 @@ func TestCheckChangeAnswers(t *testing.T) {
 			}
 			unknownLines(t, markdown)
 			encoded, _, code := c.check(t, append(args, "--format", "json")...)
-			if code != 11 || !strings.Contains(encoded, `"schema": "prufyx.io/check-change/v1alpha1"`) || !strings.Contains(encoded, `"verdict": "UNKNOWN"`) || !strings.Contains(encoded, `"nextStep": "`) {
+			if code != 11 || !strings.Contains(encoded, `"schema": "prufyx.io/check-change/v1alpha1"`) || !strings.Contains(encoded, `"verdict": "UNKNOWN"`) || !strings.Contains(encoded, `"nextStep": "`) || !strings.Contains(encoded, `"compared": true`) {
 				t.Errorf("json %d\n%s", code, encoded)
 			}
 			c.noTraces(t, markdown, encoded)
-			if _, note, code := c.check(t, append(args, "--fail-on", "blocked")...); code != 0 || !strings.Contains(note, "not a PASS") {
-				t.Errorf("fail-on blocked: %d %q", code, note)
+			if strings.Contains(stderr, "nothing was compared") || strings.Contains(stderr, "--fail-on") {
+				t.Errorf("notes: %q", stderr)
 			}
 		})
 	}
@@ -177,11 +177,6 @@ func TestCheckChangeBlocked(t *testing.T) {
 	if code != 10 || !strings.HasPrefix(report, "Prufyx change check: BLOCKED\n") {
 		t.Fatalf("exit %d\n%s\n%s", code, report, stderr)
 	}
-	for fail, want := range map[string]int{"blocked": 10, "unknown": 10, "none": 0} {
-		if _, _, code := c.check(t, append(declared(), "--cluster-matches-old", "--fail-on", fail)...); code != want {
-			t.Errorf("fail-on %s: exit %d, want %d", fail, code, want)
-		}
-	}
 	// Without the declaration the same folders are not BLOCKED.
 	if report, _, code := c.check(t, declared()...); code != 11 || strings.Contains(report, "change check: BLOCKED") {
 		t.Errorf("exit %d\n%s", code, report)
@@ -191,7 +186,8 @@ func TestCheckChangeBlocked(t *testing.T) {
 func (c change) unknown(t *testing.T, reason string, args ...string) string {
 	t.Helper()
 	report, stderr, code := c.check(t, args...)
-	if code != 11 || !strings.HasPrefix(report, "Prufyx change check: UNKNOWN: ") || !strings.Contains(report, reason) || strings.Contains(report, "Checks done:") {
+	if code != 11 || !strings.HasPrefix(report, "Prufyx change check: UNKNOWN: ") || !strings.Contains(report, reason) || strings.Contains(report, "Checks done:") ||
+		!strings.Contains(report, "Nothing was compared. This is not a pass") || !strings.Contains(stderr, "prufyx: nothing was compared\n") {
 		t.Errorf("exit %d, want %q\n%s\n%s", code, reason, report, stderr)
 	}
 	unknownLines(t, report)
@@ -204,11 +200,7 @@ func TestCheckChangeNoAnswer(t *testing.T) {
 		twoFolders(t, "flux", nil).unknown(t, "no version update", declared()...)
 	})
 	t.Run("no target", func(t *testing.T) {
-		c := twoFolders(t, "flux", fluxEdit)
-		c.unknown(t, "no target Kubernetes version")
-		if report, _, code := c.check(t, "--fail-on", "none"); code != 0 || !strings.Contains(report, "UNKNOWN") {
-			t.Errorf("fail-on none: %d %s", code, report)
-		}
+		twoFolders(t, "flux", fluxEdit).unknown(t, "no target Kubernetes version")
 	})
 	t.Run("argo values without the repository address", func(t *testing.T) {
 		c := twoFolders(t, "argo", argoEdit)
@@ -358,15 +350,18 @@ func TestCheckChangeUsage(t *testing.T) {
 	c := twoFolders(t, "flux", fluxEdit)
 	for _, args := range [][]string{
 		{"--format", "sarif"},
-		{"--fail-on", "never"},
+		{"--fail-on", "blocked"},
+		{"--fail-on", "none"},
+		{"--password=hunter2secret"},
+		{"--repository-url", "https://user:hunter2secret@example.com/a/b"},
 		{"--repository-url", "git@example.com:a/b"},
 		{"--repository-url", "https://user:pass@example.com/a/b"},
 		{"--unknown-flag"},
 		{"extra"},
 		{"--before", c.before},
 	} {
-		if report, _, code := c.check(t, append(declared(), args...)...); code != 2 || report != "" {
-			t.Errorf("%q: exit %d %q", args, code, report)
+		if report, note, code := c.check(t, append(declared(), args...)...); code != 2 || report != "" || strings.Contains(note, "hunter2secret") {
+			t.Errorf("%q: exit %d %q %q", args, code, report, note)
 		}
 	}
 	missing := change{dir: c.dir, before: c.before, after: filepath.Join(c.dir, "nothing")}
@@ -569,11 +564,12 @@ func TestCheckChangeSkinsAgree(t *testing.T) {
 		helm          string
 		cluster       bool
 		code          int
+		fails         bool
 	}{
-		{"argo", "argo", argoEdit, fakeHelm, false, 11},
-		{"flux blocked", "flux", fluxEdit, blockingHelm, true, 10},
-		{"raw manifest", "real-raw", rawEdit, fakeHelm, false, 11},
-		{"no answer", "flux", nil, fakeHelm, false, 11},
+		{"argo", "argo", argoEdit, fakeHelm, false, 11, true},
+		{"flux blocked", "flux", fluxEdit, blockingHelm, true, 10, true},
+		{"raw manifest", "real-raw", rawEdit, fakeHelm, false, 11, true},
+		{"nothing compared", "flux", nil, fakeHelm, false, 11, false},
 	} {
 		for _, format := range []string{"text", "markdown", "json"} {
 			t.Run(one.name+" "+format, func(t *testing.T) {
@@ -600,7 +596,11 @@ func TestCheckChangeSkinsAgree(t *testing.T) {
 				if gitlab.report != core {
 					t.Errorf("GitLab differs from the core:\n%q\n%q\n%s", gitlab.report, core, gitlab.log)
 				}
-				if github.code == 0 || gitlab.code != one.code {
+				want := 0
+				if one.fails {
+					want = one.code
+				}
+				if (github.code != 0) != one.fails || gitlab.code != want {
 					t.Errorf("exit: github %d, gitlab %d, core %d", github.code, gitlab.code, code)
 				}
 				if !strings.Contains(github.summary, strings.ReplaceAll(core, "`", "")) {
@@ -616,23 +616,75 @@ func TestCheckChangeSkinsAgree(t *testing.T) {
 	}
 }
 
+// removedAPIHelm renders an API version that the target does not serve.
+const removedAPIHelm = `#!/usr/bin/env bash
+if [ "$1" = version ]; then echo v3.99.0; exit 0; fi
+label=one
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = --version ] && [ "$2" = 6.6.0 ]; then label=two; fi
+  shift
+done
+printf 'apiVersion: policy/v1beta1\nkind: PodDisruptionBudget\nmetadata: {name: web, namespace: apps, labels: {v: %s}}\nspec: {minAvailable: 1}\n' "$label"
+`
+
+// The skins, not the command, decide whether a job fails.
 func TestCheckChangeSkinsFailOn(t *testing.T) {
-	c := twoFolders(t, "flux", fluxEdit)
-	repo, base, head := c.commitFolders(t)
 	for _, one := range []struct {
-		failOn string
-		fails  bool
-	}{{"", true}, {"unknown", true}, {"blocked", false}, {"none", false}} {
-		env := []string{}
-		inputs := map[string]string{}
-		if one.failOn != "" {
-			env, inputs["fail-on"] = []string{"PRUFYX_IN_CHECK_FAIL_ON=" + one.failOn}, one.failOn
+		name    string
+		edits   map[string][2]string
+		helm    string
+		cluster bool
+		fails   map[string]bool
+	}{
+		{"compared, unknown", fluxEdit, fakeHelm, false, map[string]bool{"": true, "unknown": true, "blocked": false, "none": false}},
+		{"blocked", fluxEdit, blockingHelm, true, map[string]bool{"": true, "unknown": true, "blocked": true, "none": false}},
+		{"API version not served", fluxEdit, removedAPIHelm, false, map[string]bool{"": true, "unknown": true, "blocked": true, "none": true}},
+		{"nothing compared", nil, fakeHelm, false, map[string]bool{"": false, "unknown": false, "blocked": false, "none": false}},
+	} {
+		t.Run(one.name, func(t *testing.T) {
+			c := twoFolders(t, "flux", one.edits)
+			writeFile(t, filepath.Join(c.dir, "path", "helm"), one.helm, 0o700)
+			repo, base, head := c.commitFolders(t)
+			for failOn, fails := range one.fails {
+				env := []string{}
+				inputs := map[string]string{}
+				if failOn != "" {
+					env, inputs["fail-on"] = []string{"PRUFYX_IN_CHECK_FAIL_ON=" + failOn}, failOn
+				}
+				if one.cluster {
+					env, inputs["cluster-matches-old"] = append(env, "PRUFYX_IN_CLUSTER_MATCHES_OLD=true"), "true"
+				}
+				github, gitlab := c.github(t, repo, base, head, env...), c.gitlab(t, repo, base, head, inputs)
+				if (github.code != 0) != fails || (gitlab.code != 0) != fails || github.report == "" || github.report != gitlab.report {
+					t.Errorf("fail-on %q: github %d, gitlab %d\n%s\n%s", failOn, github.code, gitlab.code, github.log, gitlab.log)
+				}
+			}
+		})
+	}
+}
+
+// A password in a container argument or in a Secret is printed nowhere.
+func TestCheckChangePrintsNoPassword(t *testing.T) {
+	c := twoFolders(t, "real-raw", rawEdit)
+	for _, side := range []string{c.before, c.after} {
+		path := filepath.Join(side, rawManifest)
+		raw, err := os.ReadFile(path)
+		if err != nil || !strings.Contains(string(raw), "- query\n") {
+			t.Fatalf("the fixture has changed: %v", err)
 		}
-		github, gitlab := c.github(t, repo, base, head, env...), c.gitlab(t, repo, base, head, inputs)
-		if (github.code != 0) != one.fails || (gitlab.code != 0) != one.fails || github.report == "" || github.report != gitlab.report {
-			t.Errorf("fail-on %q: github %d, gitlab %d\n%s\n%s", one.failOn, github.code, gitlab.code, github.log, gitlab.log)
+		writeFile(t, path, strings.Replace(string(raw), "- query\n", "- query\n        - --http.password=hunter2secret\n        - --log.level=hunter3secret\n", 1), 0o600)
+	}
+	for _, format := range []string{"text", "markdown", "json"} {
+		report, note, code := c.check(t, append(declared(), "--format", format)...)
+		if code != 11 || !strings.Contains(report, "raw manifest") || strings.Contains(report+note, "hunter2secret") || strings.Contains(report+note, "hunter3secret") {
+			t.Errorf("%s: %d\n%s%s", format, code, report, note)
 		}
 	}
+}
+
+func TestCheckChangeSkinsRefuse(t *testing.T) {
+	c := twoFolders(t, "flux", fluxEdit)
+	repo, base, head := c.commitFolders(t)
 	// What a skin does not accept, or cannot obtain, fails it.
 	for name, r := range map[string]skinRun{
 		"github fail-on": c.github(t, repo, base, head, "PRUFYX_IN_CHECK_FAIL_ON=never"),
