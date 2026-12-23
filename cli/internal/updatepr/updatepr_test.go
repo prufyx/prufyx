@@ -274,6 +274,9 @@ func TestAnswerFromRealBlockedReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, gap := range result.Report.Gaps {
+		t.Logf("gap %s: %s", gap.Reason, gap.Detail)
+	}
 	got := answer("strimzi 0.51.0 -> 1.0.0", target{slug: "strimzi", from: "0.51.0", to: "1.0.0"}, true, result.Report)
 	text := strings.Join(got.Lines, "\n")
 	if got.Status != StatusBlocked || got.ExitCode() != scanreport.ExitBlocked || !strings.Contains(text, "source: https://github.com/strimzi/strimzi-kafka-operator/") || !strings.Contains(text, baseNote) {
