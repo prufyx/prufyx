@@ -751,6 +751,12 @@ it stands.
   checked.
 - For a declared chart hop, anything but the chart's values rules and the
   Kubernetes version it needs.
+- Release notes. For a project that has no custom-resource definitions and no
+  change list in the knowledge, the text and Markdown reports and the JSON
+  `releaseNotes` list name the upstream release pages of the releases inside
+  your step, with the date the knowledge last read them. The verdict stays
+  `UNKNOWN` and nothing is evaluated: Prufyx states where upstream wrote
+  something, never what it says. SARIF and CSV carry the project's gap only.
 
 ## Declared kubelet versions
 

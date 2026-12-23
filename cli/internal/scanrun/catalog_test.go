@@ -428,6 +428,7 @@ func TestScanSchemaRequiredFields(t *testing.T) {
 		"citation": reflect.TypeOf(constraintengine.SourceEvidence{}), "crossingMatch": reflect.TypeOf(constraintengine.CrossingMatch{}), "build": reflect.TypeOf(testBuild),
 		"knowledgeStore": reflect.TypeOf(scanreport.KnowledgeStore{}), "knowledgeStoreProject": reflect.TypeOf(scanreport.KnowledgeStoreProject{}), "knowledgeSelection": reflect.TypeOf(scanreport.KnowledgeSelection{}),
 		"pathChart": reflect.TypeOf(scanreport.PathChart{}), "helmValues": reflect.TypeOf(scanreport.HelmValues{}), "helmValuesFile": reflect.TypeOf(scanreport.HelmValuesFile{}), "kubeletVersions": reflect.TypeOf(scanreport.KubeletVersions{}),
+		"releaseNotes": reflect.TypeOf(scanreport.ReleaseNotes{}), "notesRelease": reflect.TypeOf(scanreport.NotesRelease{}),
 	}
 	for name, typ := range types {
 		node := schema
