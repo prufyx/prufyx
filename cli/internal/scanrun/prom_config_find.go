@@ -32,6 +32,8 @@ const (
 	promWhyVolume      = "the mounted volume is not one ConfigMap volume of the pod"
 	promWhyConfigMap   = "not exactly one ConfigMap of the mounted name in the workload's namespace was read (templated ones are not)"
 	promWhyKey         = "the ConfigMap holds no text key for the file named by --config.file"
+	promWhyInit        = "Prometheus runs as a restarting init container, which is not followed"
+	promWhyTwice       = "another document has the workload's or ConfigMap's kind, name and namespace (a patch?), so which applies is not known"
 )
 
 // promUpstream are the repositories the Prometheus project publishes. The
@@ -73,6 +75,15 @@ func promCandidates(documents []intake.Document) []promCandidate {
 				upstream, named := promImage(image)
 				if upstream || named {
 					out = append(out, promCandidate{document: document, pod: pod, container: container, upstream: upstream, image: image})
+				}
+			}
+			// An init container that restarts runs beside the others.
+			sidecars, _ := pod["initContainers"].([]any)
+			for _, item := range sidecars {
+				container, _ := item.(map[string]any)
+				image, _ := container["image"].(string)
+				if upstream, named := promImage(image); container["restartPolicy"] == "Always" && (upstream || named) {
+					out = append(out, promCandidate{why: promWhyInit})
 				}
 			}
 		}
@@ -247,6 +258,19 @@ func promConfigMapKey(pod map[string]any, volume, relative string) (name, key, w
 	return name, key, ""
 }
 
+// promSameObject are the documents that may be the named object: the kind and
+// name agree, and the namespace agrees or one of the two states none (a patch
+// often leaves it out).
+func promSameObject(documents []intake.Document, kind, namespace, name string) []intake.Document {
+	var out []intake.Document
+	for _, document := range documents {
+		if document.Kind == kind && document.Name == name && (document.Namespace == namespace || document.Namespace == "" || namespace == "") {
+			out = append(out, document)
+		}
+	}
+	return out
+}
+
 // promMountedConfig is the prometheus.yml the one Prometheus container of the
 // manifests reads at the current version, or the reason it is not known.
 func promMountedConfig(documents []intake.Document, current string) (promMounted, string) {
@@ -263,6 +287,9 @@ func promMountedConfig(documents []intake.Document, current string) (promMounted
 		return none, promWhyImage
 	}
 	candidate := candidates[0]
+	if len(promSameObject(documents, candidate.document.Kind, candidate.document.Namespace, candidate.document.Name)) > 1 {
+		return none, promWhyTwice
+	}
 	if version, ok := plainTagVersion(candidate.image); !ok || version != current {
 		return none, promWhyVersion
 	}
@@ -278,13 +305,11 @@ func promMountedConfig(documents []intake.Document, current string) (promMounted
 	if why != "" {
 		return none, why
 	}
-	var maps []intake.Document
-	for _, document := range documents {
-		if document.APIVersion == "v1" && document.Kind == "ConfigMap" && document.Name == name && document.Namespace == candidate.document.Namespace {
-			maps = append(maps, document)
-		}
+	maps := promSameObject(documents, "ConfigMap", candidate.document.Namespace, name)
+	if len(maps) > 1 {
+		return none, promWhyTwice
 	}
-	if len(maps) != 1 {
+	if len(maps) != 1 || maps[0].APIVersion != "v1" || maps[0].Namespace != candidate.document.Namespace {
 		return none, promWhyConfigMap
 	}
 	data, _ := maps[0].Value["data"].(map[string]any)

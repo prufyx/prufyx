@@ -27,9 +27,10 @@ const promConfigSlug = "prometheus"
 
 const (
 	promWhyParse     = "prometheus.yml is not one plain YAML mapping (aliases, anchors and repeated keys are not read)"
-	promWhyScrape    = "not every scrape job gives the same answer; name yours with prufyx check cncf --scrape-job. Job files are not followed"
-	promWhyAlert     = "not every alertmanager mapping gives the same answer; check the one you use with prufyx check cncf --alertmanager-config"
-	promWhyRemote    = "no remote_write entry can be decided without knowing whether it needs HTTP/2; see --prometheus-remote-write-http2-required"
+	promWhyScrape    = "not every scrape job gives the same answer; name yours: prufyx check cncf --project prometheus --scrape-job. Job files are not followed"
+	promWhyAlert     = "not every alertmanager mapping gives the same answer; check yours: prufyx check cncf --project prometheus --alertmanager-config"
+	promWhyRemote    = "HTTP/2 need not declared: prufyx check cncf --project prometheus --prometheus-rule remote-write-http2-default --prometheus-remote-write-http2-required"
+	promWhyReader    = "the reader does not support this entry of prometheus.yml (neither reviewed key, a variable or another form)"
 	promWhyNone      = "prometheus.yml has no scrape job, alertmanager mapping or named remote_write entry this rule can be read from"
 	promWhyKnowledge = "the knowledge cannot evaluate the configuration key"
 	promWhyOmitted   = "some documents were not read, so another Prometheus or configuration may be among them"
@@ -170,8 +171,8 @@ func promIncomplete(workspace intake.Workspace) bool {
 }
 
 // promInputs are the prepared engine inputs of every candidate the fact has,
-// and the reason to give when they do not agree. A candidate a reader refuses
-// makes the whole list empty.
+// and the reason to give when they are not decided alike. An entry a reader
+// does not support gives that reason; a reader error makes the list empty.
 func promInputs(fact string, raw []byte, sections cncfprepare.PrometheusSections, from, to string) ([][]byte, string) {
 	var prepared []cncfprepare.Prepared
 	var failed bool
@@ -203,10 +204,13 @@ func promInputs(fact string, raw []byte, sections cncfprepare.PrometheusSections
 		return nil, promWhyNone
 	}
 	if failed {
-		return nil, why
+		return nil, promWhyReader
 	}
 	var out [][]byte
 	for _, p := range prepared {
+		if p.State != cncfprepare.StatePrepared {
+			why = promWhyReader
+		}
 		out = append(out, p.CanonicalInputJSON)
 	}
 	return out, why
