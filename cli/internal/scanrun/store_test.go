@@ -32,6 +32,9 @@ type storeFixture struct {
 	layout   string
 	version  int64
 	projects []string
+	// client is the oldest supported client the package is built for; empty
+	// builds for no named client, which leaves the release notes out.
+	client string
 }
 
 func newStoreFixture(t *testing.T, layout string, projects ...string) *storeFixture {
@@ -72,9 +75,14 @@ func (f *storeFixture) importPack(pack []byte, revision string) {
 		var index cncfcheck.ExternalTarget
 		var projects []cncfcheck.ExternalTarget
 		var err error
-		if pack == nil {
+		switch {
+		case pack == nil && f.client != "":
+			index, projects, _, err = cncfcheck.BuildEmbeddedExternalTargetsPinned(revision, nil, f.client)
+		case pack == nil:
 			index, projects, err = cncfcheck.BuildEmbeddedExternalTargets(revision, nil)
-		} else {
+		case f.client != "":
+			index, projects, _, err = cncfcheck.BuildExternalTargetsFromPackPinned(pack, revision, f.client)
+		default:
 			index, projects, err = cncfcheck.BuildExternalTargetsFromPack(pack, revision)
 		}
 		if err != nil {

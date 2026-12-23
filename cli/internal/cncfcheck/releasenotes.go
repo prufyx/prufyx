@@ -16,9 +16,11 @@ import (
 // it strictly and requires every record's component to be the subject
 // component of a catalog project. A component that has any other record in the
 // same pack (a change-list row or other line attestation, a served-API list, a
-// path policy) has no release notes record: the address stands only where
-// nothing else is known, so a project never carries both. Any problem rejects
-// the whole pack. A pack without the section admits an empty index.
+// path policy) has no release notes record in the same pack. Rules are not
+// looked at here: a project that has rules may have a record too, and the scan
+// names release pages only for a project that holds no change-list record.
+// Any problem rejects the whole pack. A pack without the section admits an
+// empty index.
 //
 // The records are statements about where upstream wrote something. They take
 // no part in any rule, claim or verdict, and they carry no evidence block, so
@@ -78,6 +80,17 @@ func notesOnlyEnd(section json.RawMessage) (time.Time, error) {
 		}
 	}
 	return earliest, nil
+}
+
+// HoldsAttestation reports whether this snapshot holds a record of the
+// component in any of the families, of any line and in any state. A component
+// the snapshot cannot place reports true: the caller then names nothing.
+func (k *ScanKnowledge) HoldsAttestation(component string, families ...string) bool {
+	b, ok := k.bundleForComponent(component)
+	if !ok {
+		return true
+	}
+	return b.attestations.HoldsAny(component, families...)
 }
 
 // ReleaseNotesFor is the release notes address record of the component in this

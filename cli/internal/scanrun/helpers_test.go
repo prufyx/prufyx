@@ -79,6 +79,10 @@ func (k testKnowledge) AttestationsFor(component, line, family string, now time.
 	return k.attestations.AttestationsFor(component, line, family, now)
 }
 
+func (k testKnowledge) HoldsAttestation(component string, families ...string) bool {
+	return k.attestations.HoldsAny(component, families...)
+}
+
 func (k testKnowledge) PathPolicyFor(component string, now time.Time) upgradepath.Status {
 	return k.policies.Lookup(component, now)
 }

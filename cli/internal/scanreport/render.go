@@ -107,6 +107,13 @@ func Human(report Report, options HumanOptions) []byte {
 		}
 	}
 
+	for _, notes := range report.ReleaseNotes {
+		line("")
+		for _, text := range NotesLines(notes) {
+			line("%s", text)
+		}
+	}
+
 	if len(report.Gaps) > 0 {
 		line("")
 		line(labelNotChecked, len(report.Gaps))

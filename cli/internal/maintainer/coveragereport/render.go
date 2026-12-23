@@ -45,7 +45,11 @@ func (r Report) Markdown() []byte {
 	} else {
 		fmt.Fprintf(&b, "- Lines snapshot: `%s` (captured %s)\n", r.Lines.Digest, captured)
 	}
-	fmt.Fprintf(&b, "- Projects with a valid rule or attestation in the pack: %d\n\n", r.PackProjects)
+	fmt.Fprintf(&b, "- Projects with a valid rule or attestation in the pack: %d\n", r.PackProjects)
+	if r.NotesOnly > 0 {
+		fmt.Fprintf(&b, "- Notes only (no rule, no attestation; the upstream release pages are named, nothing is evaluated): %d\n", r.NotesOnly)
+	}
+	b.WriteString("\n")
 
 	b.WriteString("## Fleet\n\n")
 	b.WriteString("| Scope | Projects | C1 | C3 | C5 | A | B | S | G | Pairs | VC mean | S share |\n")

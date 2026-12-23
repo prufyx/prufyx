@@ -91,6 +91,22 @@ func (ix Index) AttestationsFor(component, line, family string, now time.Time) [
 	return []Status{{Attestation: copyOf(a), Freshness: a.Freshness(now)}}
 }
 
+// HoldsAny reports whether the index holds an attestation of the component in
+// any of the families, of any line, valid or not, current or not.
+func (ix Index) HoldsAny(component string, families ...string) bool {
+	for key := range ix.byKey {
+		if key.Component != component {
+			continue
+		}
+		for _, family := range families {
+			if key.Family == family {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Len is the number of indexed attestations.
 func (ix Index) Len() int { return len(ix.byKey) }
 
