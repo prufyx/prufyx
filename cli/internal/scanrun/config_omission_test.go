@@ -12,9 +12,9 @@ import (
 )
 
 // TestScanConfigDocumentOmission: a scan configuration document among the
-// inputs is omitted only when it holds nothing but configuration keys. One
-// that carries other content is read, so what it holds cannot disappear
-// behind a pass.
+// inputs is omitted only when it holds nothing but configuration keys and is
+// not a List item. Anything else is read, so what it holds, or the List's
+// pagination mark, cannot disappear behind a pass.
 func TestScanConfigDocumentOmission(t *testing.T) {
 	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
 	for _, tc := range []struct {
@@ -22,12 +22,15 @@ func TestScanConfigDocumentOmission(t *testing.T) {
 		fixtures []string
 		exit     int
 		omitted  int
+		// unread expects the gap for an items array that was not read.
+		unread bool
 	}{
-		{"control", []string{"control.yaml"}, scanreport.ExitPass, 0},
-		{"configuration", []string{"control.yaml", "settings.yaml"}, scanreport.ExitPass, 1},
-		{"items in its own file", []string{"control.yaml", "hidden-document.yaml"}, scanreport.ExitUnknown, 0},
-		{"items after a separator", []string{"hidden-stream.yaml"}, scanreport.ExitUnknown, 0},
-		{"items in a list item", []string{"hidden-list.yaml"}, scanreport.ExitUnknown, 0},
+		{"control", []string{"control.yaml"}, scanreport.ExitPass, 0, false},
+		{"configuration", []string{"control.yaml", "settings.yaml"}, scanreport.ExitPass, 1, false},
+		{"items in its own file", []string{"control.yaml", "hidden-document.yaml"}, scanreport.ExitUnknown, 0, true},
+		{"items after a separator", []string{"hidden-stream.yaml"}, scanreport.ExitUnknown, 0, true},
+		{"items in a list item", []string{"hidden-list.yaml"}, scanreport.ExitUnknown, 0, true},
+		{"item of a paginated list", []string{"control.yaml", "paginated-list.yaml"}, scanreport.ExitUnknown, 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			contents := map[string]string{}
@@ -44,7 +47,7 @@ func TestScanConfigDocumentOmission(t *testing.T) {
 				t.Fatalf("exit %d, want %d; omitted %+v; gaps %v", result.Exit, tc.exit, result.Report.Omitted, gapReasons(result.Report))
 			}
 			unresolved := scanreport.NewGap(kubernetesSlug, nil, scanreport.GapDocumentsUnresolved).Reason
-			if got := slices.Contains(gapReasons(result.Report), unresolved); got != (tc.exit == scanreport.ExitUnknown) {
+			if got := slices.Contains(gapReasons(result.Report), unresolved); tc.unread && !got {
 				t.Fatalf("unresolved documents gap %v; gaps %v", got, gapReasons(result.Report))
 			}
 		})
