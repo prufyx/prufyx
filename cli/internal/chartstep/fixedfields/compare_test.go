@@ -259,6 +259,7 @@ func TestPod(t *testing.T) {
 		{name: "other field", old: pod(c("a", "    workingDir: /a\n")), new: pod(c("a", "    workingDir: /b\n")), findings: f("containers[0].workingDir", "spec")},
 		{name: "resources in place gate", target: "1.30", old: pod(c("a", "    resources:\n      limits:\n        cpu: 1\n")), new: pod(c("a", "    resources:\n      limits:\n        cpu: 2\n")), gaps: []string{"Pod spec.containers[0].resources FEATURE_GATE"}},
 		{name: "resources", old: pod(c("a", "    resources:\n      limits:\n        cpu: 1\n")), new: pod(c("a", "    resources:\n      limits:\n        cpu: 2\n")), findings: f("containers[0].resources", "spec")},
+		{name: "resources spelled differently", old: pod(c("a", "    resources:\n      limits:\n        cpu: 1\n")), new: pod(c("a", "    resources:\n      limits:\n        cpu: 1000m\n"))},
 		{name: "deadline raised", old: pod("  activeDeadlineSeconds: 5\n"), new: pod("  activeDeadlineSeconds: 6\n"), findings: f("activeDeadlineSeconds", "activeDeadlineSeconds")},
 		{name: "deadline lowered", old: pod("  activeDeadlineSeconds: 6\n"), new: pod("  activeDeadlineSeconds: 5\n")},
 		{name: "toleration removed", old: pod("  tolerations:\n  - key: a\n    operator: Exists\n"), new: pod("  tolerations: []\n"), findings: f("tolerations", "tolerations")},
@@ -496,6 +497,17 @@ func TestUnreadAndUnpaired(t *testing.T) {
 	if got := gapKeys(r.NotChecked); !slices.Contains(got, "Deployment  NAME_MISSING") {
 		t.Fatalf("nameless: %q", got)
 	}
+}
+
+// Spellings that may mean the same value to the server are never a finding.
+func TestUncertainSpellings(t *testing.T) {
+	labels := func(v string) string { return deployment(v) }
+	check(t, []compareCase{
+		{name: "yaml 1.1 boolean word", old: labels("on"), new: labels("true"), gaps: []string{"Deployment spec.selector DEFAULT_NOT_CITED"}},
+		{name: "number and text", old: labels("1"), new: labels(`"1"`), gaps: []string{"Deployment spec.selector DEFAULT_NOT_CITED"}},
+		{name: "octal spelling", old: pod("  terminationGracePeriodSeconds: 010\n"), new: pod("  terminationGracePeriodSeconds: 8\n"), gaps: []string{"Pod spec.terminationGracePeriodSeconds DEFAULT_NOT_CITED"}},
+		{name: "equal label with no value", old: labels("a\n      empty:"), new: labels("a\n      empty:")},
+	})
 }
 
 func TestResultHoldsNoValues(t *testing.T) {
