@@ -268,17 +268,17 @@ func TestKillUIDMainKillsOnlyAsThatUnprivilegedUID(t *testing.T) {
 		r, e, s int
 		args    []string
 	}{
-		"effective uid 0":    {64001, 0, 64001, []string{"64001"}},
-		"real uid 0":         {0, 64001, 64001, []string{"64001"}},
-		"saved uid 0":        {64001, 64001, 0, []string{"64001"}},
-		"all uid 0":          {0, 0, 0, []string{"0"}},
-		"another uid":        {64002, 64002, 64002, []string{"64001"}},
-		"effective differs":  {64001, 64002, 64001, []string{"64001"}},
-		"no argument":        {64001, 64001, 64001, nil},
-		"two arguments":      {64001, 64001, 64001, []string{"64001", "64001"}},
-		"not a number":       {64001, 64001, 64001, []string{"nobody"}},
-		"more than 32 bits":  {64001, 64001, 64001, []string{"4295031297"}},
-		"negative uid":       {64001, 64001, 64001, []string{"-1"}},
+		"effective uid 0":   {64001, 0, 64001, []string{"64001"}},
+		"real uid 0":        {0, 64001, 64001, []string{"64001"}},
+		"saved uid 0":       {64001, 64001, 0, []string{"64001"}},
+		"all uid 0":         {0, 0, 0, []string{"0"}},
+		"another uid":       {64002, 64002, 64002, []string{"64001"}},
+		"effective differs": {64001, 64002, 64001, []string{"64001"}},
+		"no argument":       {64001, 64001, 64001, nil},
+		"two arguments":     {64001, 64001, 64001, []string{"64001", "64001"}},
+		"not a number":      {64001, 64001, 64001, []string{"nobody"}},
+		"more than 32 bits": {64001, 64001, 64001, []string{"4295031297"}},
+		"negative uid":      {64001, 64001, 64001, []string{"-1"}},
 	} {
 		n := fakeKill(t, c.r, c.e, c.s, nil)
 		var errb bytes.Buffer
@@ -296,10 +296,10 @@ func TestKillUIDMainKillsOnlyAsThatUnprivilegedUID(t *testing.T) {
 func TestKillStepRefusesWhatItCannotDrop(t *testing.T) {
 	image := ownImage(t)
 	for name, k := range map[string]*uidKiller{
-		"uid 0":     {Image: image, Uid: 0, Timeout: time.Second},
-		"own uid":   {Image: image, Uid: uint32(os.Getuid()), Timeout: time.Second},
-		"no image":  {Uid: 64001, Gid: 64001, Timeout: time.Second},
-		"no limit":  {Image: image, Uid: 64001, Gid: 64001},
+		"uid 0":    {Image: image, Uid: 0, Timeout: time.Second},
+		"own uid":  {Image: image, Uid: uint32(os.Getuid()), Timeout: time.Second},
+		"no image": {Uid: 64001, Gid: 64001, Timeout: time.Second},
+		"no limit": {Image: image, Uid: 64001, Gid: 64001},
 	} {
 		if err := k.run(); err == nil {
 			t.Errorf("%s: the step passed", name)
