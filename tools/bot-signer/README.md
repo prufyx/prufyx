@@ -191,7 +191,12 @@ whole call. The caller treats its own timeout at 660 s as exit 13. At the call
 limit the command starts no more gate child and opens no key for signing, kills
 the processes of the dropped account if it holds the lock, and waits at most
 30 s for its work to end. Work that does not end keeps the lock until the
-process exits.
+process exits. SIGTERM, SIGINT and SIGHUP are handled the same way and end as
+13 `failed: internal`. A child that has sent no byte of its frame by its limit,
+with more than 5 minutes passed since the pause observation, is 11.
+
+Before the fetch, under the lock, the command kills every process of the dropped
+account; one that survives is 13 `failed: internal` and nothing is fetched.
 
 ### Keys
 
@@ -232,7 +237,9 @@ Nothing here is done by a change of the code; the owner does it.
 
 The host needs git at `/usr/bin/git`, `/proc`, `/dev/ptmx`, and Linux 6.3 or
 newer: the command starts programs from memory files made with `memfd_create`
-and `MFD_EXEC`, so `vm.memfd_noexec` must not be 2.
+and `MFD_EXEC`, so `vm.memfd_noexec` must not be 2. `fs.suid_dumpable` must not
+be 1 (check with `sysctl fs.suid_dumpable`): with 1, starting a child under the
+unprivileged account can make the root process dumpable again.
 
 git and the gate child run as the unprivileged account below the spool root, so
 that account must be able to pass through every directory above it, up to `/`

@@ -44,13 +44,14 @@ const (
 )
 
 // Supervisor errors beyond the five of onboarding.go. ErrSupPaused and
-// ErrSupKey map to exit 12 (refused: paused, refused: key); ErrSupSurvivor
-// ends as failed: internal.
+// ErrSupKey map to exit 12 (refused: paused, refused: key); ErrSupSurvivor and
+// ErrSupHarden end as failed: internal.
 var (
 	ErrSupPaused   = errors.New("paused")
 	ErrSupKey      = errors.New("key refused")
 	ErrSupSurvivor = errors.New("a process of the dropped uid survived")
 	ErrSupInput    = errors.New("supervisor input incomplete")
+	ErrSupHarden   = errors.New("the process could not be hardened again")
 )
 
 // ChildSpec is one start of the gate child.
@@ -163,7 +164,7 @@ func drain(r io.Reader, over chan<- struct{}) {
 func (s *SupervisorImpl) Run(in SupervisorInput) (out []byte, err error) {
 	if in.GitDir == "" || s.Spawn == nil || s.Now == nil || s.Pause == nil || s.Sweep == nil || s.NewSpool == nil ||
 		s.ExportTrees == nil || s.CheckEntry == nil || s.LoadKey == nil || s.Executable == "" || s.Token == "" ||
-		len(s.Image) == 0 || s.CallDeadline.IsZero() || in.ExecSHA256 != "sha256:"+hexSum(s.Image) {
+		s.Harden == nil || len(s.Image) == 0 || s.CallDeadline.IsZero() || in.ExecSHA256 != "sha256:"+hexSum(s.Image) {
 		return nil, ErrSupInput
 	}
 	if !s.Now().Before(s.CallDeadline) {
@@ -269,8 +270,9 @@ func (s *SupervisorImpl) Run(in SupervisorInput) (out []byte, err error) {
 	if eofWait <= 0 {
 		eofWait = DefaultFrameEOFWait
 	}
+	byCall := false // the limit is the end of the whole call, not the child's own
 	if rest := s.CallDeadline.Sub(s.Now()); rest < limit {
-		limit = rest
+		limit, byCall = rest, true
 	}
 	first, res := make(chan struct{}), make(chan frameRead, 1)
 	go func() { res <- readFrame(child.Frame(), first) }()
@@ -291,6 +293,11 @@ wait:
 		case <-eofTimer:
 			return nil, ErrSupFrame
 		case <-limitTimer.C:
+			// No byte of a frame by the child's limit, and the clock already past
+			// the observation budget: the batch took too long, which is stale.
+			if first != nil && !byCall && s.Now().Sub(obs) > ObservationBudget {
+				return nil, ErrSupStale
+			}
 			return nil, ErrSupTimeout
 		case <-over:
 			return nil, ErrSupChild
@@ -337,6 +344,10 @@ wait:
 	}
 	if _, serr := os.Lstat(outFile); !errors.Is(serr, os.ErrNotExist) {
 		return nil, ErrSupChild
+	}
+	// No child starts after this point; the key is read by a hardened process.
+	if s.Harden() != nil {
+		return nil, ErrSupHarden
 	}
 	return s.sign(in, f, draft.BatchID)
 }

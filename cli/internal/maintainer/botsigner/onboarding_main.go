@@ -128,6 +128,11 @@ func OnboardingMain(args []string, stdin io.Reader, stdout, stderr io.Writer, rt
 	pipe := make(chan os.Signal, 1)
 	signal.Notify(pipe, syscall.SIGPIPE)
 	defer signal.Stop(pipe)
+	// An end asked for by signal is handled like the call limit: stop, wait,
+	// clean up, one line, 13. These are released after the cleanup.
+	ended := make(chan os.Signal, 1)
+	signal.Notify(ended, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+	defer signal.Stop(ended)
 
 	printed := false
 	emit := func(r OnboardingResult) int {
@@ -189,10 +194,7 @@ func OnboardingMain(args []string, stdin io.Reader, stdout, stderr io.Writer, rt
 	}
 	done := make(chan OnboardingResult, 1)
 	go func() { done <- work() }()
-	var res OnboardingResult
-	select {
-	case res = <-done:
-	case <-time.After(limit):
+	halted := func() {
 		mu.Lock()
 		expired = true
 		halt := stop
@@ -201,10 +203,35 @@ func OnboardingMain(args []string, stdin io.Reader, stdout, stderr io.Writer, rt
 		// given up while the work still starts or runs processes.
 		endWork(halt, done, min(limit, stopWait))
 		runCleanup()
+	}
+	var res OnboardingResult
+	select {
+	case res = <-done:
+	case <-time.After(limit):
+		halted()
 		res = fail(ExitInternal, LineTimeout)
+	case <-ended:
+		halted()
+		res = fail(ExitInternal, LineInternal)
 	}
 	if res.Code == ExitSigned {
-		if n, err := stdout.Write(res.Out); err != nil || n != len(res.Out) || len(res.Out) == 0 {
+		// A write that nobody reads must not keep a signal from ending the call.
+		wrote := make(chan bool, 1)
+		go func(out []byte) {
+			ok := false
+			defer func() {
+				_ = recover()
+				wrote <- ok
+			}()
+			n, err := stdout.Write(out)
+			ok = err == nil && n == len(out) && len(out) != 0
+		}(res.Out)
+		select {
+		case ok := <-wrote:
+			if !ok {
+				res = fail(ExitInternal, LineInternal)
+			}
+		case <-ended:
 			res = fail(ExitInternal, LineInternal)
 		}
 	}
@@ -251,6 +278,27 @@ func (e Env) entryChecker(cfg OnboardingConfig) func(dir, keyID string) error {
 		}
 		return nil
 	}
+}
+
+// publicEntry is the entry of the configured key directory, checked like
+// entryChecker does, beside a key file that is a root-owned plain 0600 file.
+// The key file is not opened.
+func (e Env) publicEntry(cfg OnboardingConfig) (pubEntry, error) {
+	name, pe, err := e.readEntry(cfg.OnboardingKeyDir)
+	if err != nil {
+		return pubEntry{}, errBadReq
+	}
+	fi, err := os.Lstat(filepath.Join(cfg.OnboardingKeyDir, name))
+	if err != nil || !fi.Mode().IsRegular() || fi.Mode()&(os.ModePerm|os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0o600 {
+		return pubEntry{}, errBadReq
+	}
+	if uid, ok := e.OwnerOf(fi); !ok || uid != rootUID {
+		return pubEntry{}, errBadReq
+	}
+	if e.entryChecker(cfg)(cfg.OnboardingKeyDir, pe.KeyID) != nil {
+		return pubEntry{}, errBadReq
+	}
+	return pe, nil
 }
 
 // keyLoader opens the onboarding key of the configured directory. The caller
