@@ -137,13 +137,22 @@ type Gap struct {
 	Document int
 }
 
+// Unfixed is a checked object of a kind in which no field is fixed.
+type Unfixed struct {
+	Object   Object
+	Evidence Evidence
+}
+
 // Result is what a comparison saw.
 type Result struct {
 	// Checked names the built-in objects written by both renders whose kind is
 	// in the tables. A field of one of them that was not compared is listed in
 	// NotChecked.
-	Checked  []Object
-	Findings []Finding
+	Checked []Object
+	// NoFixedField names those of Checked whose kind has no fixed field beyond
+	// its name and namespace, with the check of an update that shows it.
+	NoFixedField []Unfixed
+	Findings     []Finding
 	// NotCovered names the changed custom resources: objects of an API group
 	// the Kubernetes project does not ship. The tables say nothing about them.
 	NotCovered []Object
