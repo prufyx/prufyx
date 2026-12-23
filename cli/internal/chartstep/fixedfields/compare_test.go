@@ -633,7 +633,9 @@ func TestSpellingsTheServerReadsDifferently(t *testing.T) {
 		return pod("  containers:\n  - name: c\n    resources:\n      limits:\n        cpu: " + v + "\n")
 	}
 	deadline := func(v string) string { return pod("  activeDeadlineSeconds: " + v + "\n") }
-	binary := func(v string) string { return obj("v1", "ConfigMap", "c", "immutable: true\nbinaryData:\n  a: "+v+"\n") }
+	binary := func(v string) string {
+		return obj("v1", "ConfigMap", "c", "immutable: true\nbinaryData:\n  a: "+v+"\n")
+	}
 	attribute := func(v string) string {
 		return pv("  csi:\n    driver: d\n    volumeAttributes:\n      storage: " + v + "\n")
 	}
