@@ -35,12 +35,13 @@ func TestContainerArgsDeclaredWorkloadIsMarked(t *testing.T) {
 // The answer says which recognised workloads were read.
 func TestContainerArgsSaysWhatWasRead(t *testing.T) {
 	t.Parallel()
-	argsWant(t, argsThanos(t, argsCleanStore()).Report, "monitoring/store; only removed flags, read in all")
+	const names = ", for the workloads recognised as thanos: "
+	argsWant(t, argsThanos(t, argsCleanStore()).Report, "read in all"+names+"monitoring/store")
 	query := argsWorkload("Deployment", "query", argsContainer("thanos", argsThanosImage, "query", "--log.level=info"))
-	argsWant(t, argsThanos(t, argsCleanStore(), query).Report, "monitoring/store, monitoring/query; only removed flags, read in monitoring/store")
-	argsWant(t, argsThanos(t, query).Report, "monitoring/query; only removed flags, read in none")
+	argsWant(t, argsThanos(t, argsCleanStore(), query).Report, "read in 1 of 2"+names+"monitoring/query (not read), monitoring/store")
+	argsWant(t, argsThanos(t, query).Report, "read in none"+names+"monitoring/query (not read)")
 	// A workload with an init container of the project was not read in full.
 	store := argsCleanStore()
 	argsPodSpec(store)["initContainers"] = []any{argsContainer("init", argsThanosImage, "tools")}
-	argsWant(t, argsThanos(t, store).Report, "monitoring/store; only removed flags, read in none")
+	argsWant(t, argsThanos(t, store).Report, "read in none"+names+"monitoring/store (not read)")
 }

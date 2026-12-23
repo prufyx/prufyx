@@ -101,6 +101,12 @@ type argsFindings struct {
 	// recognised are the workloads that run the project; unrecognised are the
 	// containers of no known project.
 	recognised, unrecognised []string
+	// notRead are the recognised workloads whose flags were not all read;
+	// declared are those recognised through --project-image.
+	notRead, declared map[string]bool
+	// presentDeclared is true when every workload holding a flag is one the
+	// user declared.
+	presentDeclared bool
 }
 
 // containerArgs adds what the container args of the manifests decide to the
@@ -206,10 +212,19 @@ func containerArgs(knowledge Knowledge, now time.Time, report *scanreport.Report
 			gap(scanreport.GapRuleNeedsOtherEvidence, rule.Scope.ID, slug)
 		case claim.Status == "BLOCKED" && len(found.present) > 0:
 			blocked = true
-			report.Findings = append(report.Findings, argsFinding(slug, rule, claim, ref, found.present))
+			finding := argsFinding(slug, rule, claim, ref, found.present)
+			if found.presentDeclared {
+				finding.DeclaredEvidence = scanreport.DeclaredEvidenceProjectImage
+			}
+			report.Findings = append(report.Findings, finding)
 		case claim.Status == "PASS" && len(found.present) == 0:
 			passed = true
-			report.Passes = append(report.Passes, scanreport.Pass{RuleID: rule.Scope.ID, Component: slug, Hop: ref})
+			pass := scanreport.Pass{RuleID: rule.Scope.ID, Component: slug, Hop: ref}
+			// A pass rests on every workload it read.
+			if len(found.declared) > 0 {
+				pass.DeclaredEvidence = scanreport.DeclaredEvidenceProjectImage
+			}
+			report.Passes = append(report.Passes, pass)
 		case claim.Status == constraintengine.StatusNoKnownIssue:
 			gap(scanreport.GapRuleNoKnownIssue, rule.Scope.ID, rule.Basis)
 		case reasonOutcomes[claim.ReasonCode].gap == scanreport.GapEvidenceExpired:
@@ -227,7 +242,7 @@ func containerArgs(knowledge Knowledge, now time.Time, report *scanreport.Report
 	report.Gaps = slices.DeleteFunc(report.Gaps, func(g scanreport.Gap) bool {
 		return g.Component == slug && g.Hop == nil && g.Detail == generic
 	})
-	only := gapOf(report, slug, nil, scanreport.GapContainerArgsOnly, slug, listed(found.recognised, redact))
+	only := gapOf(report, slug, nil, scanreport.GapContainerArgsOnly, slug, recognisedList(found, redact), readShare(found))
 	if n := len(found.unrecognised); n > 0 {
 		gapOf(report, slug, nil, scanreport.GapContainerArgsUnrecognised, n, listed(found.unrecognised, redact), slug)
 	}
@@ -291,8 +306,9 @@ func argsFinding(slug string, rule cncfcheck.ScanRule, claim constraintengine.Cl
 // readContainerArgs reads every place the manifests run the project, and
 // refuses the pass for every place it cannot show to be free of the flags.
 func readContainerArgs(project argsProject, workspace intake.Workspace, images ProjectImages, slug, from, to string, now time.Time) (argsFindings, error) {
-	var out argsFindings
+	out := argsFindings{notRead: map[string]bool{}, declared: map[string]bool{}}
 	var absent, present []byte
+	ownPresent := false
 	why := ""
 	refuse := func(reason string) {
 		if why == "" {
@@ -309,10 +325,18 @@ func readContainerArgs(project argsProject, workspace intake.Workspace, images P
 		if document.Namespace != "" {
 			workload = document.Namespace + "/" + document.Name
 		}
-		recognise := func() {
+		recognise := func(image string) {
 			if !slices.Contains(out.recognised, workload) {
 				out.recognised = append(out.recognised, workload)
 			}
+			if images.Has(slug, image) {
+				out.declared[workload] = true
+			}
+		}
+		// unread refuses the pass for a recognised container that is not read.
+		unread := func(reason string) {
+			out.notRead[workload] = true
+			refuse(reason)
 		}
 		readable := workloadKinds[document.Kind] && document.APIVersion == "apps/v1"
 		var matched []map[string]any
@@ -323,14 +347,14 @@ func readContainerArgs(project argsProject, workspace intake.Workspace, images P
 			}
 			image, _ := container.value["image"].(string)
 			if isProjectContainer(container.value, slug) || images.Has(slug, image) {
-				recognise()
+				recognise(image)
 				switch {
 				case container.init:
-					refuse(argsInit)
+					unread(argsInit)
 				case readable && container.template:
 					matched = append(matched, container.value)
 				default:
-					refuse(argsOtherKind)
+					unread(argsOtherKind)
 				}
 				continue
 			}
@@ -347,18 +371,19 @@ func readContainerArgs(project argsProject, workspace intake.Workspace, images P
 		}
 		spec, _ := document.Value["spec"].(map[string]any)
 		if image, _ := spec["image"].(string); isProjectImage(image, slug) || images.Has(slug, image) {
-			recognise()
-			refuse(argsOtherKind)
+			recognise(image)
+			unread(argsOtherKind)
 		}
 		if mayGenerate(document) {
 			refuse(argsGenerator)
 		}
 		switch {
 		case len(matched) > 1:
-			refuse(argsTwo)
+			unread(argsTwo)
 		case len(matched) == 1:
 			program := readProgram(matched[0])
-			if images.Has(slug, program.Image) {
+			declaredImage := images.Has(slug, program.Image)
+			if declaredImage {
 				program.Image = tiedImage(project, program)
 			}
 			raw, err := argsObjectJSON(document, program, slug)
@@ -375,9 +400,10 @@ func readContainerArgs(project argsProject, workspace intake.Workspace, images P
 			}
 			switch {
 			case !declared:
-				refuse(whyNotPrepared(document, project, program, prepared.Reason, to))
+				unread(whyNotPrepared(document, project, program, prepared.Reason, to))
 			case flag:
 				present = prepared.CanonicalInputJSON
+				ownPresent = ownPresent || !declaredImage
 				out.present = append(out.present, scanreport.Location{File: document.Source.Display, Document: document.Source.Document, Item: document.Source.Item, Line: document.Source.Line, Kind: document.Kind, Namespace: document.Namespace, Name: document.Name})
 			default:
 				absent = prepared.CanonicalInputJSON
@@ -388,6 +414,7 @@ func readContainerArgs(project argsProject, workspace intake.Workspace, images P
 		}
 	}
 	out.read = present != nil || absent != nil
+	out.presentDeclared = present != nil && !ownPresent
 	switch {
 	case present != nil:
 		// A flag that was read blocks, whatever else was not.
@@ -415,6 +442,44 @@ func tiedImage(project argsProject, program containerProgram) string {
 		image += "@" + program.Digest
 	}
 	return image
+}
+
+// recognisedList names the recognised workloads, each marked when it was not
+// read or was recognised only on the user's word; marked ones come first.
+func recognisedList(found argsFindings, redact bool) string {
+	var marked, plain []string
+	for _, workload := range found.recognised {
+		var marks []string
+		if found.declared[workload] {
+			marks = append(marks, "declared")
+		}
+		if found.notRead[workload] {
+			marks = append(marks, "not read")
+		}
+		name := workload
+		if redact {
+			name = scanreport.RedactShort(name)
+		}
+		if len(marks) > 0 {
+			marked = append(marked, name+" ("+strings.Join(marks, ", ")+")")
+		} else {
+			plain = append(plain, name)
+		}
+	}
+	return listed(append(marked, plain...), false)
+}
+
+// readShare says how many of the recognised workloads were read.
+func readShare(found argsFindings) string {
+	total := len(found.recognised)
+	switch read := total - len(found.notRead); {
+	case read == 0:
+		return "none"
+	case read == total:
+		return "all"
+	default:
+		return strconv.Itoa(read) + " of " + strconv.Itoa(total)
+	}
 }
 
 // listed names the first entries of a list and counts the rest, as digests
