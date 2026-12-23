@@ -38,7 +38,8 @@ spec:
       default: unknown
       description: >-
         When the job fails: unknown (on UNKNOWN and BLOCKED), blocked or none.
-        A green job is not a pass.
+        It does not fail when nothing was compared, and it always fails on an
+        API version the target does not serve. A green job is not a pass.
 ---
 prufyx-check-change:
   stage: $[[ inputs.stage ]]
@@ -64,6 +65,11 @@ prufyx-check-change:
         markdown) ext=md ;;
         json) ext=json ;;
         *) die "input 'format' must be text, markdown or json" ;;
+      esac
+      fail_on="$PRUFYX_IN_CHECK_FAIL_ON"
+      case "$fail_on" in
+        blocked | unknown | none) ;;
+        *) die "input 'fail-on' must be blocked, unknown or none" ;;
       esac
       flags=()
       for pair in "cluster-matches-old=$PRUFYX_IN_CLUSTER_MATCHES_OLD" "redact=$PRUFYX_IN_REDACT"; do
@@ -98,13 +104,29 @@ prufyx-check-change:
         --to "$PRUFYX_IN_TO" --from "$PRUFYX_IN_FROM" \
         --distribution "$PRUFYX_IN_DISTRIBUTION" --config "$PRUFYX_IN_CONFIG" \
         --repository-url "${CI_PROJECT_URL:-}" --branch "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" \
-        --format "$PRUFYX_IN_FORMAT" --fail-on "$PRUFYX_IN_CHECK_FAIL_ON" \
-        ${flags[@]+"${flags[@]}"} >"$out/report.$ext"
+        --format "$PRUFYX_IN_FORMAT" \
+        ${flags[@]+"${flags[@]}"} >"$out/report.$ext" 2>"$work/stderr.txt"
       code=$?
       set -e
+      notes="$(cat "$work/stderr.txt")"
       rm -rf -- "$work"
+      printf '%s\n' "$notes" >&2
       if [ ! -s "$out/report.$ext" ]; then rm -rf -- "$out"; die "prufyx check-change gave no report (exit $code)"; fi
       cat "$out/report.$ext"
+      case "$code" in
+        10 | 11) ;;
+        *) die "prufyx check-change failed with exit code $code" ;;
+      esac
+      said() { [[ $'\n'"$notes"$'\n' == *$'\n'"$1"$'\n'* ]]; }
+      if [ "$code" = 11 ] && said 'prufyx: nothing was compared'; then exit 0; fi
+      if ! said 'prufyx: the new side uses an API version the target does not serve'; then
+        case "$fail_on:$code" in
+          none:* | blocked:11)
+            printf 'prufyx: note: exit %s does not fail this job (fail-on %s); this is not a PASS\n' "$code" "$fail_on"
+            exit 0
+            ;;
+        esac
+      fi
       exit "$code"
   artifacts:
     when: always
