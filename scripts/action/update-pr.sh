@@ -8,6 +8,7 @@
 # and manifests are the base commit's bytes. The head is never checked out or
 # read except as diff text. The answer goes to the job summary, the log and a
 # step output; nothing is written to the pull request and no token is used.
+# With update-render true, update-render.sh then renders both sides.
 #
 # Exit codes of `prufyx update-pr`: 0 pass, 10 BLOCKED, 11 UNKNOWN. UNKNOWN
 # never fails the step; BLOCKED fails it unless fail-on is none; anything else
@@ -52,6 +53,11 @@ case "$in_failon" in
   blocked | unknown | blocked,unknown | unknown,blocked) fail_blocked=1 ;;
   *) die "input 'fail-on' must be none, blocked, unknown or blocked,unknown" ;;
 esac
+render="${PRUFYX_IN_UPDATE_RENDER:-false}"
+case "$render" in
+  true | false) ;;
+  *) die "input 'update-render' must be true or false" ;;
+esac
 
 # finish VERDICT: the output, the log and the summary.
 finish() {
@@ -63,6 +69,7 @@ finish() {
 }
 quiet() { # quiet REASON (fixed text): UNKNOWN, never a failure
   printf 'Prufyx update check: UNKNOWN: %s\n' "$1" >"$report"
+  if [ "$render" = true ] && [ -n "${GITHUB_OUTPUT:-}" ]; then printf 'update-render-verdict=unknown\n' >>"$GITHUB_OUTPUT"; fi
   finish unknown
   exit 0
 }
@@ -107,8 +114,23 @@ if [ -s "$work/stderr.txt" ]; then emit_untrusted <"$work/stderr.txt" >&2; fi
 
 case "$code" in
   0) finish pass ;;
-  10) finish blocked
-    if [ "$fail_blocked" = 1 ]; then die "prufyx found problems with this update (exit 10)"; fi ;;
+  10) finish blocked ;;
   11) finish unknown ;;
   *) die "prufyx update-pr failed with exit code $code" ;;
 esac
+
+render_code=0
+if [ "$render" = true ]; then
+  set +e
+  bash "$here/update-render.sh" "$work"
+  render_code=$?
+  set -e
+  case "$render_code" in
+    0 | 10) ;;
+    *) die "the render check failed with exit code $render_code" ;;
+  esac
+fi
+
+if [ "$fail_blocked" = 1 ] && { [ "$code" = 10 ] || [ "$render_code" = 10 ]; }; then
+  die "prufyx found problems with this update (exit 10)"
+fi

@@ -17,6 +17,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "update-pr" {
 		return runUpdatePR(args[1:], stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "update-render-plan" {
+		return runUpdateRenderPlan(args[1:], stdout, stderr)
+	}
 	return communityapp.RunCLI(ctx, args, stdout, stderr, buildidentity.Version)
 }
 

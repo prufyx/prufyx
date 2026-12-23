@@ -119,6 +119,21 @@ inputs:
       none. Off by default.
     required: false
     default: "false"
+  update-render:
+    description: >-
+      "true", with update-pr, also renders both sides of the update with the
+      runner's own helm and compares them: chart packages are downloaded from
+      the address in the base commit and their templates run on the runner.
+      Needs a prufyx that has the compare command; a released one does not.
+      Off by default.
+    required: false
+    default: "false"
+  update-render-cluster-matches-old:
+    description: >-
+      With update-render, "true" declares that the cluster holds what the base
+      commit renders. Without it a changed fixed field is not BLOCKED.
+    required: false
+    default: "false"
 
 outputs:
   exit-code:
@@ -133,6 +148,9 @@ outputs:
   update-verdict:
     description: With update-pr, pass, blocked or unknown for the update; empty otherwise.
     value: ${{ steps.update-pr.outputs.update-verdict }}
+  update-render-verdict:
+    description: With update-pr and update-render, blocked or unknown for the two renders; empty otherwise.
+    value: ${{ steps.update-pr.outputs.update-render-verdict }}
 
 runs:
   using: composite
@@ -185,5 +203,11 @@ runs:
         PRUFYX_IN_FAIL_ON: ${{ inputs.fail-on }}
         PRUFYX_IN_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         PRUFYX_IN_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        PRUFYX_IN_UPDATE_RENDER: ${{ inputs.update-render }}
+        PRUFYX_IN_CLUSTER_MATCHES_OLD: ${{ inputs.update-render-cluster-matches-old }}
+        PRUFYX_IN_TO: ${{ inputs.to }}
+        PRUFYX_IN_FROM: ${{ inputs.from }}
+        PRUFYX_IN_DISTRIBUTION: ${{ inputs.distribution }}
+        PRUFYX_IN_REDACT: ${{ inputs.redact }}
         PRUFYX_ACTION_PATH: ${{ github.action_path }}
       run: bash "$PRUFYX_ACTION_PATH/scripts/action/update-pr.sh"
