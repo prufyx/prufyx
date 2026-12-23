@@ -368,8 +368,8 @@ var (
 // up to a day. So it is after the capture date and derivation date of every
 // line attestation of the shipped data and of every fixture these tests build
 // from it, and it must stay before the first expiry (validUntil) of the shipped
-// rules and before the 2027-01-01 dates of the future-dated fixtures (which
-// must remain after the clock and refused); both are asserted.
+// rules, which is asserted. The future-dated fixtures are placed after it by
+// futureEvidence, so no calendar date bounds it from above.
 func gateDate(t *testing.T) time.Time {
 	t.Helper()
 	gateDateOnce.Do(func() { gateDateValue, gateDateErr = computeGateDate() })
@@ -394,7 +394,11 @@ func computeGateDate() (time.Time, error) {
 	if err != nil {
 		return time.Time{}, err
 	}
-	tree := Tree{Root: root}
+	return gateDateOf(Tree{Root: root})
+}
+
+// gateDateOf is the gate clock derived from tree.
+func gateDateOf(tree Tree) (time.Time, error) {
 	clock, err := treeEvalClock(tree)
 	if err != nil {
 		return time.Time{}, err
@@ -402,9 +406,6 @@ func computeGateDate() (time.Time, error) {
 	gate := clock.UTC().Add(gateDateMargin).Truncate(24 * time.Hour)
 	if gate.Before(clock.UTC().Add(gateDateMargin)) {
 		gate = gate.Add(24 * time.Hour)
-	}
-	if !gate.Before(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)) {
-		return time.Time{}, fmt.Errorf("the derived gate clock %s is not before 2027-01-01, the date of the future-dated fixtures, which would no longer be after it", gate.Format(time.RFC3339))
 	}
 	var first time.Time
 	for _, rel := range []string{cncfRulesPath, commRulesPath} {
@@ -454,6 +455,140 @@ func earliestValidUntil(v any, first *time.Time) error {
 		}
 	}
 	return nil
+}
+
+// futureEvidence are the derivedAt, reviewedAt and validUntil of an
+// attestation dated after the gate clock: a month after it, valid a month more.
+func futureEvidence(gate time.Time) (string, string, string) {
+	at := gate.AddDate(0, 1, 0).UTC()
+	return at.Format(time.RFC3339), at.Format(time.RFC3339), at.AddDate(0, 1, 0).Format(time.RFC3339)
+}
+
+// shippedDates returns every derivation, review and capture time of the
+// shipped packs and pinned snapshot, read directly and not through the clock
+// the gate uses.
+func shippedDates(t *testing.T, tr Tree) []time.Time {
+	t.Helper()
+	var out []time.Time
+	var walk func(v any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			for k, e := range x {
+				s, ok := e.(string)
+				if !ok {
+					walk(e)
+					continue
+				}
+				layout := ""
+				switch k {
+				case "derivedAt", "reviewedAt":
+					layout = time.RFC3339
+				case "capturedOn", "pinnedOn":
+					layout = "2006-01-02"
+				}
+				if layout == "" || s == "" {
+					continue
+				}
+				at, err := time.Parse(layout, s)
+				if err != nil {
+					t.Fatalf("%s %q: %v", k, s, err)
+				}
+				out = append(out, at)
+			}
+		case []any:
+			for _, e := range x {
+				walk(e)
+			}
+		}
+	}
+	for _, rel := range []string{cncfRulesPath, commRulesPath, coveragereport.PinnedLinesPath} {
+		raw, err := tr.Read(rel, MaxFileBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc any
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			t.Fatalf("%s: %v", rel, err)
+		}
+		walk(doc)
+	}
+	return out
+}
+
+// The gate clock of the shipped-tree tests stays ahead of the shipped data by
+// more than the largest offset a test adds to it (48h), and a shipped record
+// dated later moves it with the record, whatever the calendar says. It is still
+// refused once the data reaches the first expiry of the shipped rules.
+func TestGateDateStaysAheadOfShippedData(t *testing.T) {
+	t.Parallel()
+	ahead := func(tr Tree, gate time.Time) {
+		t.Helper()
+		dates := shippedDates(t, tr)
+		if len(dates) == 0 {
+			t.Fatal("the shipped data holds no date")
+		}
+		for _, at := range dates {
+			if gate.Sub(at) <= 48*time.Hour {
+				t.Fatalf("the gate clock %s is not ahead of the shipped date %s", gate, at)
+			}
+		}
+		derived, reviewed, _ := futureEvidence(gate)
+		for _, s := range []string{derived, reviewed} {
+			if at, err := time.Parse(time.RFC3339, s); err != nil || !at.After(gate) {
+				t.Fatalf("the future fixture %q is not after the gate clock %s: %v", s, gate, err)
+			}
+		}
+	}
+	root, err := filepath.Abs(repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ahead(Tree{Root: root}, gateDate(t))
+
+	// The same data with one record dated at the first expiry less a margin,
+	// and then at the expiry itself.
+	tr := shippedSlice(t)
+	var first time.Time
+	for _, rel := range []string{cncfRulesPath, commRulesPath} {
+		raw, err := tr.Read(rel, MaxFileBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc any
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			t.Fatal(err)
+		}
+		if err := earliestValidUntil(doc, &first); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dated := func(at time.Time) (time.Time, error) {
+		p := readPack(t, tr, cncfRulesPath)
+		var atts []map[string]any
+		if err := json.Unmarshal(p.fields["lineAttestations"], &atts); err != nil || len(atts) == 0 {
+			t.Fatalf("no attestation to date: %v", err)
+		}
+		ev := atts[0]["evidence"].(map[string]any)
+		ev["derivedAt"], ev["reviewedAt"] = at.Format(time.RFC3339), at.Format(time.RFC3339)
+		ev["validUntil"] = at.AddDate(0, 1, 0).Format(time.RFC3339)
+		raw, err := json.Marshal(atts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.fields["lineAttestations"] = raw
+		p.write(t, tr, cncfRulesPath)
+		return gateDateOf(tr)
+	}
+	late := first.Add(-gateDateMargin - 48*time.Hour)
+	gate, err := dated(late)
+	if err != nil {
+		t.Fatalf("a record dated %s, before the first expiry %s, gives no gate clock: %v", late, first, err)
+	}
+	ahead(tr, gate)
+	if _, err := dated(first); err == nil || !strings.Contains(err.Error(), "renew the rules") {
+		t.Fatalf("a record dated at the first expiry %s gave a gate clock: %v", first, err)
+	}
 }
 
 // shippedSliceWithAdditions is shippedSlice plus the repository's own
@@ -590,7 +725,7 @@ func TestCoverageFloorAcceptsRederiveWithNewerDatesAtTheTreeClock(t *testing.T) 
 		t.Fatal(err)
 	}
 	ev := atts[0]["evidence"].(map[string]any)
-	ev["derivedAt"], ev["reviewedAt"], ev["validUntil"] = "2027-01-01T00:00:00Z", "2027-01-01T00:00:00Z", "2027-02-01T00:00:00Z"
+	ev["derivedAt"], ev["reviewedAt"], ev["validUntil"] = futureEvidence(gateDate(t))
 	atts[0]["evidence"] = ev
 	raw, err := json.Marshal(atts)
 	if err != nil {
@@ -735,7 +870,7 @@ func TestAttestationBoundFailsClosedAndCoversCommunity(t *testing.T) {
 		t.Fatalf("no attestation to copy: %v", err)
 	}
 	ev := atts[0]["evidence"].(map[string]any)
-	ev["derivedAt"], ev["reviewedAt"], ev["validUntil"] = "2027-01-01T00:00:00Z", "2027-01-01T00:00:00Z", "2027-02-01T00:00:00Z"
+	ev["derivedAt"], ev["reviewedAt"], ev["validUntil"] = futureEvidence(gateDate(t))
 	raw, err := json.Marshal(atts[:1])
 	if err != nil {
 		t.Fatal(err)
