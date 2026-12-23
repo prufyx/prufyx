@@ -206,6 +206,8 @@ func decodeDocuments(raw []byte, opts decodeOptions) ([]any, error) {
 	if opts.maxDocuments != 0 {
 		maxDocuments = max(opts.maxDocuments, 0)
 	}
+	// The scalar bytes left for documents whose aliases are written out.
+	expanded := maxExpandedBytes
 	for {
 		var node yaml.Node
 		err := decoder.Decode(&node)
@@ -227,6 +229,11 @@ func decodeDocuments(raw []byte, opts decodeOptions) ([]any, error) {
 		if root := node.Content[0]; root.Kind == yaml.ScalarNode && root.ShortTag() == "!!null" {
 			// An empty document between separators carries no configuration.
 			continue
+		}
+		if opts.rendered {
+			if node.Content[0], err = expandAliases(node.Content[0], *budget, opts.depthLimit(), &expanded); err != nil {
+				return nil, err
+			}
 		}
 		value, err := opts.yamlValue(node.Content[0], 0, budget, crdContext(node.Content[0]))
 		if err != nil {
@@ -381,6 +388,10 @@ func (opts decodeOptions) yamlValue(node *yaml.Node, depth int, budget *int, ctx
 			case key.Anchor != "" || key.Alias != nil || key.Kind == yaml.AliasNode:
 				return nil, refusal{key.Line, whatAnchor}
 			case key.Kind == yaml.ScalarNode && key.Value == "<<":
+				if opts.rendered {
+					// Never blamed on template text.
+					return nil, structural(key.Line, whatMerge)
+				}
 				return nil, refusal{key.Line, whatMerge}
 			case key.Kind != yaml.ScalarNode || key.ShortTag() != "!!str" || key.Value == "":
 				return nil, refusal{key.Line, whatKey}

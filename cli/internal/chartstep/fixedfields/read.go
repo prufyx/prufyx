@@ -36,8 +36,8 @@ func read(raw []byte) (stream, error) {
 			return stream{}, ErrInput
 		}
 	}
-	// The bytes passed the reader's bounds and have no anchors, aliases or
-	// duplicate keys, so a second decode into nodes is safe.
+	// The bytes passed the reader's bounds and have no duplicate keys, so a
+	// second decode into nodes is safe.
 	s := stream{documents: workspace.Documents, omissions: workspace.Omissions}
 	decoder := yaml.NewDecoder(bytes.NewReader(raw))
 	for {
@@ -57,7 +57,13 @@ func read(raw []byte) (stream, error) {
 		if root := node.Content[0]; root.Kind == yaml.ScalarNode && root.ShortTag() == "!!null" {
 			continue
 		}
-		s.trees = append(s.trees, node.Content[0])
+		// The positions follow the values, so the aliases are written out here
+		// as the reader wrote them out.
+		tree, err := intake.ExpandAliases(node.Content[0])
+		if err != nil {
+			return stream{}, ErrInput
+		}
+		s.trees = append(s.trees, tree)
 	}
 }
 

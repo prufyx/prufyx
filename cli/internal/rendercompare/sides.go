@@ -99,9 +99,9 @@ func ReadSide(path string) (Side, error) {
 
 // documentsOf counts the non-empty documents of one file.
 func documentsOf(raw []byte) (int, error) {
-	workspace, err := intake.Decode("render", raw)
+	workspace, err := intake.DecodeRendered("render", raw)
 	if err != nil {
-		return 0, ErrInput
+		return 0, decodeRefusal(err)
 	}
 	count := 0
 	for _, document := range workspace.Documents {

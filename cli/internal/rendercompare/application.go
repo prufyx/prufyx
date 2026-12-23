@@ -82,6 +82,11 @@ func versionFields(node any, path string, out map[string]any) {
 	switch value := node.(type) {
 	case map[string]any:
 		for key, item := range value {
+			// Labels, annotations and selectors name objects; they are not the
+			// image or version the resource asks for.
+			if key == "labels" || key == "annotations" || key == "matchLabels" || key == "matchExpressions" || key == "selector" {
+				continue
+			}
 			here, lower := path+"."+key, strings.ToLower(key)
 			if key != "apiVersion" && (strings.Contains(lower, "image") && !strings.Contains(lower, "imagepull") ||
 				strings.HasSuffix(lower, "version") || lower == "tag" || lower == "digest") {

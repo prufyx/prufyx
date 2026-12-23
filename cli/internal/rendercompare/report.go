@@ -142,6 +142,7 @@ type Report struct {
 	// Changes what differs without being a finding.
 	Checked     string      `json:"checked"`
 	NotAnswered string      `json:"notAnswered,omitempty"`
+	OnlyLabels  string      `json:"onlyLabels,omitempty"`
 	Changes     []Change    `json:"changes"`
 	Target     string      `json:"target"`
 	Notes      []string    `json:"notes"`

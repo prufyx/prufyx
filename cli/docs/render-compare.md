@@ -102,6 +102,10 @@ The checks of fields, API versions and definitions do not depend on the program.
 The report names at the top what was checked, what no rule answered, and the
 images and ConfigMap entries that changed, each with a next step.
 
+When the two sides differ in nothing but version and chart labels and checksum
+annotations, and hold no Secret, the report says so in one sentence. It does not
+say that the upgrade works.
+
 ## Next steps
 
 Every finding has a "do:" line and every reason of a check that is not done has
@@ -154,6 +158,9 @@ information and is not counted.
 - Whether a definition that a release no longer holds is deleted by it.
 - Documents holding unrendered template text: they are not read, and the checks
   over that side are not done.
+
+YAML anchors and aliases are written out within the bounds a render without them
+has; an alias that refers to itself and merge keys (`<<:`) are refused.
 
 A side is at most 16 MiB, one document of it 8 MiB, and a render at most 256
 documents. Compare one release at a time.

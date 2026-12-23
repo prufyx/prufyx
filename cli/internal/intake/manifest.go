@@ -167,12 +167,13 @@ func Decode(display string, raw []byte) (Workspace, error) {
 }
 
 // DecodeRendered is Decode for the output of a renderer: braces and `${` inside
-// a string do not by themselves make a document unrendered; see rendered.go.
+// a string do not by themselves make a document unrendered (see rendered.go),
+// and aliases are written out within bounds (see aliases.go).
 // Scanning a user's files does not use it.
 func DecodeRendered(display string, raw []byte) (Workspace, error) {
 	workspace, err := decodeFile(display, raw, decodeOptions{rendered: true})
 	if err != nil {
-		return Workspace{}, ErrDecode
+		return Workspace{}, renderedRefusal(err)
 	}
 	return workspace, nil
 }
