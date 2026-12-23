@@ -74,6 +74,17 @@ def feature_gates(flag, desc):
     return {"%s:%s" % (flag, m.group("name")): m.group("v") for m in GATE.finditer(desc)}
 
 
+SIGNED_GATE = re.compile(r"^-?[A-Za-z][\w\-]*(\.[\w\-]+)+$")
+
+
+def listed_gates(flag, value):
+    """{"--flag:gate": "on" or "off"} for a default such as "-a.b,c.d"."""
+    parts = value.split(",") if value else []
+    if not flag.endswith("feature-gates") or not parts or not all(SIGNED_GATE.match(p) for p in parts):
+        return {}
+    return {"%s:%s" % (flag, p.lstrip("-")): "off" if p.startswith("-") else "on" for p in parts}
+
+
 SECONDS = {"ns": 1e-9, "us": 1e-6, "ms": 1e-3, "s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800, "y": 31536000}
 
 
@@ -96,6 +107,8 @@ def apart_reason(old, new, version_old, version_new):
         return "line wrapping"
     if duration(a) is not None and duration(a) == duration(b):
         return "same duration written differently"
+    if "," in a and sorted(p.strip() for p in a.split(",")) == sorted(p.strip() for p in b.split(",")):
+        return "same list in another order"
 
     def unstamped(text, version):
         bare = re.sub(r"^[^\d]*", "", version)
@@ -113,8 +126,10 @@ def defaults_of(flags):
     result = {}
     for flag, info in flags.items():
         value, how = default_of(info)
-        result[flag] = (value, how, info["desc"])
-        for gate, state in feature_gates(flag, info["desc"]).items():
+        listed = listed_gates(flag, value)
+        # A list of gates is compared gate by gate, not as one long value.
+        result[flag] = ("a list of gates" if listed else value, how, info["desc"])
+        for gate, state in list(feature_gates(flag, info["desc"]).items()) + list(listed.items()):
             result[gate] = (state, "gate", "")
     return result
 

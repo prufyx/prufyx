@@ -27,6 +27,16 @@ class PrintedDefaults(unittest.TestCase):
         self.assertEqual(got, {"--feature-gates:A": "false", "--feature-gates:B": "true"})
 
 
+    def test_listed_gates(self):
+        self.assertEqual(od.listed_gates("--feature-gates", "-a.b,c.d"),
+                         {"--feature-gates:a.b": "off", "--feature-gates:c.d": "on"})
+        self.assertEqual(od.listed_gates("--feature-gates", "all"), {})
+
+    def test_reordered_list_is_apart(self):
+        changed, apart, _ = od.compare({"-m": ("a,b", "formal", "")}, {"-m": ("b,a", "formal", "")}, "v1", "v2")
+        self.assertEqual((changed, apart[0]["why"]), ([], "same list in another order"))
+
+
 class Compare(unittest.TestCase):
     def one(self, old, new):
         return od.compare({"--a": (old, "formal", "")}, {"--a": (new, "formal", "")}, "v1.2.0", "v1.3.0")
