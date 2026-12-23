@@ -32,7 +32,8 @@ const approvalUsage = `usage: prufyx-maintainer approval <sign|verify|public-key
               --identity LOGIN --candidate-id ID --key-id sha256:...
               (prints the list and its digest; reads no key, writes nothing)
   sign        --subject lineAttestation --record ID (in place of --rule ID; the other options as above)
-  sign        --subject pathPolicy --record ID (a NEW reviewed path policy; the other options as for lineAttestation)
+  sign        --subject pathPolicy --record ID (a NEW reviewed path policy, or the owner renewal of an existing path policy:
+              only evidence.reviewedAt and evidence.validUntil later; the other options as for lineAttestation)
   sign        --subject repinBaseline --repository OWNER/REPO --head-baselines FILE [--base-baselines FILE]
               --keys FILE --keys-digest sha256:... --identity LOGIN --candidate-id ID
               (--key FILE | --key-stdin) --output FILE
@@ -545,7 +546,11 @@ func printApproval(w io.Writer, rec ApprovalRecord, key ApprovalKey) {
 	case ApprovalSubjectLineAttestation:
 		fmt.Fprintf(w, "  subject    line attestation %s/%s (%s)\n", rec.Pack, rec.RuleID, rec.Scope)
 	case ApprovalSubjectPathPolicy:
-		fmt.Fprintf(w, "  subject    new path policy %s/%s (%s)\n", rec.Pack, rec.RuleID, rec.Scope)
+		what := "new path policy"
+		if rec.BaseDigest != ApprovalBaseAbsent {
+			what = "path policy renewal"
+		}
+		fmt.Fprintf(w, "  subject    %s %s/%s (%s)\n", what, rec.Pack, rec.RuleID, rec.Scope)
 	case ApprovalSubjectRegistry:
 		fmt.Fprintf(w, "  subject    fact registry addition %s/%s\n", rec.Pack, rec.RuleID)
 	case ApprovalSubjectServed:

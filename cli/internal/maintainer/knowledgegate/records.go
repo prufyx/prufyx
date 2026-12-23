@@ -58,7 +58,15 @@ import (
 //   - basis reviewed path policy, new (no record in the base): a signed owner
 //     approval for exactly this record (subject pathPolicy, baseDigest
 //     absent), never together with a batch;
-//   - any other reviewed path policy change: renewal only, else not admitted.
+//   - basis reviewed path policy, renewed without a statement: a signed owner
+//     approval (subject pathPolicy) that binds the base record (baseDigest)
+//     and exactly the renewed record, by an owner key, never together with a
+//     batch. A renewal (classifyRecordEdit) is an active record that stays
+//     active and differs ONLY in a later evidence.reviewedAt and a later
+//     evidence.validUntil; every other member, the policy and the sources
+//     included, must be identical. reviewedAt is not after the approval's
+//     decidedAt;
+//   - any other reviewed path policy change: not admitted.
 //   - a served-API list (servedapis.PackMember): only basis mechanical, re-derived
 //     byte-identically from the line's pinned OpenAPI specification by the
 //     deriver compiled into this binary (servedlists, see served_gate.go); a
@@ -83,8 +91,9 @@ const (
 	// ApprovalSubjectLineAttestation marks an owner approval for one line
 	// attestation record. A rule approval has no subject.
 	ApprovalSubjectLineAttestation = "lineAttestation"
-	// ApprovalSubjectPathPolicy marks an owner approval for one NEW reviewed
-	// path policy record: its base state is always absent.
+	// ApprovalSubjectPathPolicy marks an owner approval for one reviewed path
+	// policy record: a NEW one (base state absent) or the renewal of an
+	// existing one (base state: that record).
 	ApprovalSubjectPathPolicy = "pathPolicy"
 )
 
@@ -479,14 +488,16 @@ func admitRecord(c *Change, stmt statementResult, loadKeys func() (*ApprovalKeys
 		c.OK, c.Proof = true, ProofReattestation
 		return
 	}
+	const onlyRenewal = "a reviewed path policy changes only by renewal through a verified reattestation statement, or by the same renewal with an owner approval for exactly the renewed record: "
 	subject := ApprovalSubjectLineAttestation
 	if c.Section != sectionAttestations {
 		if batch != nil {
-			c.fail("a change carrying a batch approval admits no path policy; a new reviewed path policy needs its own owner approval in a change without a batch")
+			c.fail("a change carrying a batch approval admits no path policy; a reviewed path policy needs its own owner approval in a change without a batch")
 			return
 		}
-		if c.rbase != nil {
-			c.fail("a reviewed path policy changes only by renewal through a verified reattestation statement: " + strings.Join(reasons, "; "))
+		// An existing record: an owner approval is read for a renewal only.
+		if c.rbase != nil && (c.Section != sectionPolicies || !c.renewal) {
+			c.fail(onlyRenewal + strings.Join(reasons, "; "))
 			return
 		}
 		subject = ApprovalSubjectPathPolicy
@@ -529,6 +540,10 @@ func admitRecord(c *Change, stmt statementResult, loadKeys func() (*ApprovalKeys
 			}
 		}
 		c.OK, c.Proof = true, ProofApproval
+		return
+	}
+	if subject == ApprovalSubjectPathPolicy && c.rbase != nil {
+		c.fail(onlyRenewal + strings.Join(reasons, "; "))
 		return
 	}
 	if subject == ApprovalSubjectPathPolicy {
