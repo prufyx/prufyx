@@ -267,6 +267,10 @@ var forCompare = strings.NewReplacer(
 	"; declare yours with --project-image prometheus=REPOSITORY", "",
 	"; if it is yours, declare --project-image prometheus=REPOSITORY", "",
 	"scan them one at a time", "compare one release at a time",
+	"scan has not reviewed this --from version for the rule", "the rule is not given for this --from version",
+	"the review of rule", "the evidence of rule",
+	"which removed-API reviews do not cover", "which the removal rules do not cover",
+	"reviewed ", "",
 )
 
 // scanStep is the action of a gap of the scan, in words that hold for compare.
@@ -277,7 +281,7 @@ func scanStep(action string) string {
 	case action == "" || strings.Contains(action, "scan again") || strings.Contains(action, "--require-basis"):
 		return "check this change by hand against the project's release notes"
 	}
-	return plainText(action)
+	return forCompare.Replace(plainText(action))
 }
 
 func application(c *comparison) (Check, error) {
@@ -366,7 +370,7 @@ func application(c *comparison) (Check, error) {
 			continue
 		}
 		if !known {
-			check.notDone("no reviewed rule knows this image: read its release notes from the old tag to the new one", "%s: %s: no record", who, step)
+			check.notDone("no rule knows this image: read its release notes from the old tag to the new one", "%s: %s: no record", who, step)
 			continue
 		}
 		from, to := versions[0][slug], versions[1][slug]
@@ -451,6 +455,8 @@ func removedFlags(d intake.Document, slug string) []string {
 	return out
 }
 
+func isConfigMap(d intake.Document) bool { return d.APIVersion == "v1" && d.Kind == "ConfigMap" }
+
 // installedReader is the component whose reader judges the configuration file
 // of the installed version: it takes a render whose image is that version. The
 // other readers take the render that would be applied.
@@ -477,9 +483,8 @@ func (c *comparison) sameConfiguration(was, is podContainer, to string) string {
 	if !reflect.DeepEqual(volumes(was.document), volumes(is.document)) {
 		return other
 	}
-	isMap := func(d intake.Document) bool { return d.APIVersion == "v1" && d.Kind == "ConfigMap" }
-	before, _ := c.old.byIdentity(isMap)
-	after, _ := c.next.byIdentity(isMap)
+	before, _ := c.old.byIdentity(isConfigMap)
+	after, _ := c.next.byIdentity(isConfigMap)
 	for _, name := range mountedConfigMaps(volumes(is.document)) {
 		key := identity{kind: "ConfigMap", namespace: is.document.Namespace, name: name}
 		old, inOld := before[key]
@@ -552,9 +557,9 @@ func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnsw
 		for _, citation := range f.Citations {
 			source += fmt.Sprintf("; %s lines %d-%d", citation.URL, citation.StartLine, citation.EndLine)
 		}
-		base := Finding{Blocked: c.renderedForTarget(), Field: "container arguments or configuration file", Message: f.Title, Source: source, Action: f.Fix}
+		base := Finding{Blocked: c.renderedForTarget(), Field: "container arguments or configuration file", Message: forCompare.Replace(f.Title), Source: source, Action: forCompare.Replace(f.Fix)}
 		if slug == installedReader {
-			base.Action = f.Fix + "\nmake this change in the configuration the new version reads; " + promtool(to)
+			base.Action = base.Action + "\nmake this change in the configuration the new version reads; " + promtool(to)
 		}
 		if len(f.Locations) == 0 {
 			check.Findings = append(check.Findings, base)
@@ -563,11 +568,11 @@ func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnsw
 		for _, location := range f.Locations {
 			finding := base
 			finding.Object = Object{Kind: clean(location.Kind), Namespace: clean(location.Namespace), Name: clean(location.Name)}
-			at := &Place{Document: location.Document + 1, Line: location.Line}
+			spot := &Place{Document: location.Document + 1, Line: location.Line}
 			if slug == installedReader {
-				finding.Old = at
+				finding.Old = spot
 			} else {
-				finding.New = at
+				finding.New = spot
 			}
 			if d, ok := documents[at{location.Document, location.Item}]; ok {
 				finding.Object = c.objectOf(d)
@@ -594,7 +599,7 @@ func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnsw
 		passed++
 		note := "rule holds: " + pass.RuleID + " (" + step + ")"
 		if pass.DeclaredEvidence != "" {
-			note += ", " + pass.DeclaredEvidence
+			note += ", " + forCompare.Replace(pass.DeclaredEvidence)
 		}
 		check.Notes = append(check.Notes, note)
 	}
@@ -613,7 +618,7 @@ func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnsw
 	case found+passed > 0 && len(open) == 0:
 		answer.decided = true
 	case len(open) == 0:
-		answer.reasons = []string{"no reviewed rule about its arguments or configuration file applies to " + step}
+		answer.reasons = []string{"no rule about its arguments or configuration file applies to " + step}
 		answer.next = []string{"read the " + slug + " release notes from " + clean(from) + " to " + clean(to)}
 	default:
 		answer.reasons = open[:min(len(open), maxExamples)]
@@ -670,9 +675,8 @@ func (c *comparison) environment() []string {
 // configuration names the ConfigMap entries that change. Their content is
 // never printed.
 func (c *comparison) configuration() []string {
-	isMap := func(d intake.Document) bool { return d.APIVersion == "v1" && d.Kind == "ConfigMap" }
-	before, _ := c.old.byIdentity(isMap)
-	after, _ := c.next.byIdentity(isMap)
+	before, _ := c.old.byIdentity(isConfigMap)
+	after, _ := c.next.byIdentity(isConfigMap)
 	var out, alone []string
 	for _, key := range keys(before, after) {
 		old, inOld := before[key]
@@ -701,7 +705,7 @@ func (c *comparison) configuration() []string {
 			}
 		}
 		if len(changed) > 0 {
-			out = append(out, fmt.Sprintf("configuration that changes in %s: %s (read by no check but the reviewed rules)", c.objectOf(next), named(changed)))
+			out = append(out, fmt.Sprintf("configuration that changes in %s: %s (read by no check but the rules)", c.objectOf(next), named(changed)))
 		}
 	}
 	if len(out) > maxNamed {

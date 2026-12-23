@@ -80,6 +80,19 @@ func Render(r Report, format string) ([]byte, error) {
 		line("\nNote: %s.", note)
 	}
 	line("\n%s", r.notCoveredLine())
+	for _, text := range []string{r.Checked, r.NotAnswered} {
+		if text != "" {
+			line("%s", text)
+		}
+	}
+	if len(r.Changes) > 0 {
+		heading("Changed (a change is not a finding)")
+		for _, change := range r.Changes {
+			line("- %s", change.What)
+			line("  next: %s", change.Next)
+		}
+		line("For the objects themselves, %s.", dryRun)
+	}
 	findings := false
 	for _, check := range r.Checks {
 		for _, f := range check.Findings {

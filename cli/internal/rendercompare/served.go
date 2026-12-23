@@ -68,7 +68,7 @@ func apiVersions(c *comparison) (Check, error) {
 		for _, citation := range f.Citations {
 			source += fmt.Sprintf("; %s lines %d-%d", citation.URL, citation.StartLine, citation.EndLine)
 		}
-		base := Finding{Blocked: renderedForTarget, Field: "apiVersion", Message: f.Title, Source: source, Action: f.Fix}
+		base := Finding{Blocked: renderedForTarget, Field: "apiVersion", Message: forCompare.Replace(f.Title), Source: source, Action: forCompare.Replace(f.Fix)}
 		if len(f.Locations) == 0 {
 			check.Findings = append(check.Findings, base)
 			continue
@@ -104,7 +104,7 @@ func apiVersions(c *comparison) (Check, error) {
 			action += "write the object at a version Kubernetes " + c.in.Target + " serves before the upgrade; see " + deprecationGuide
 		}
 		if c.in.From == "" || c.in.Distribution == "" {
-			action += "; with --from kubernetes=X.Y.Z and --distribution official_upstream a reviewed rule can decide it"
+			action += "; with --from kubernetes=X.Y.Z and --distribution official_upstream a rule can decide it"
 		}
 		check.Findings = append(check.Findings, Finding{
 			Object: c.objectOf(d), Field: "apiVersion", New: placeOf(d), Action: action,
@@ -134,12 +134,12 @@ func apiVersions(c *comparison) (Check, error) {
 	}
 	for _, gap := range result.Report.Gaps {
 		if gap.Reason == scanreport.ReasonAPIVersionNotReviewed || gap.Reason == scanreport.ReasonAlphaAPINotCovered {
-			check.notDone(lookUp, "%s", gap.Detail)
+			check.notDone(lookUp, "%s", forCompare.Replace(gap.Detail))
 		}
 	}
 	if customs > 0 {
 		check.notDone("compare the apiVersion of each with the versions its new definition serves (in the new render if it holds it; "+
-			"the installed one, reads only: kubectl get crd NAME -o yaml)", "%d custom resources have no reviewed list of served versions", customs)
+			"the installed one, reads only: kubectl get crd NAME -o yaml)", "%d custom resources have no list of served versions here", customs)
 	}
 	unreadReasons(&check, c.next)
 	if len(result.Report.Omitted) > 0 && c.next.unread == "" {
