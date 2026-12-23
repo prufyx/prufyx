@@ -11,9 +11,11 @@
 #             line ("1.33"), release, namespace, timeoutSeconds (60..1800), from, to
 #
 # An OWN step ("observe"; manifests only, no seed and no conditions) is compared with nothing: its last line is
-# "verdict: starts" (exit 0), "verdict: does not start (why)" (exit 5) or "verdict: could not run (why)". It needs a
-# deployment, stateful set or daemon set to watch. A step judged by this script saves its pods' logs, capped, in
-# OUT/logs/from and OUT/logs/to before the cluster goes.
+# "verdict: starts" (exit 0), "verdict: does not start (why)" (exit 5) or "verdict: could not run (why)". Judged are only
+# the deployments, stateful sets and daemon sets that Y's files name, and one at least has to want a pod. Ready, they
+# are watched for settleSeconds (10..600, default 60). "does not start" needs a new pod whose container ran and failed or
+# cannot be configured; an image not pulled, a pod not scheduled or an old pod kept is "could not run". A step judged by
+# this script saves its pods' logs, the end of a long one, in OUT/logs/from and OUT/logs/to before the cluster goes.
 #   from, to  both a chart {chartRepository (https:// or oci://), chartName, chartVersion, appVersion, chartSha256?},
 #             both a chart package {chartArchive (https://), appVersion, chartSha256?} (judged by this script, without
 #             the harness controls)
@@ -137,7 +139,7 @@ s = found[0]
 bad = []
 text = ["id", "project", "repo", "answer", "answerSource", "line", "release", "namespace"]
 need = text + ["timeoutSeconds", "from", "to"]
-optional = ["values", "seed", "conditions", "nodePackages", "nodeImages", "definitionsBy", "definitionsApply"]
+optional = ["values", "seed", "conditions", "nodePackages", "nodeImages", "definitionsBy", "definitionsApply", "settleSeconds"]
 bad += ["missing field " + k for k in need if k not in s]
 bad += ["unknown field " + k for k in sorted(s) if k not in need + optional]
 bad += ["empty field " + k for k in text if k in s and not (isinstance(s[k], str) and s[k])]
@@ -218,6 +220,8 @@ if observe:
         bad.append("an own step (answer observe) takes manifests only")
     # nothing that would be silently left unchecked
     bad += ["field %s has no use with an own step" % k for k in ("seed", "conditions") if k in s]
+if "settleSeconds" in s and not (observe and type(s["settleSeconds"]) is int and 10 <= s["settleSeconds"] <= 600):
+    bad.append("field settleSeconds is for an own step, 10 to 600")
 by_hand = s.get("definitionsApply")
 if "definitionsApply" in s and not (isinstance(by_hand, dict) and sorted(by_hand) == ["source", "when"]
         and by_hand["when"] in ("before", "after") and str(by_hand["source"]).startswith("https://")
@@ -397,6 +401,10 @@ budget = step["timeoutSeconds"]
 observe = step["answer"] == "observe"  # the caller's own step: what happened, compared with nothing
 log = open(log_path, "a")
 CAP, TOTAL = 256 * 1024, 4 * 1024 * 1024  # of one saved log, and of all the logs of one side
+CUT = "# cut here (size cap): the start of this log is left out\n"
+CONFIG_ERRORS = ("CreateContainerConfigError", "CreateContainerError", "InvalidImageName", "RunContainerError")
+yours = set()  # own step: (kind, namespace, name) of the workloads in Y's files, the only ones judged after Y
+wanted = [0]  # how many of the workloads last looked at want a pod
 running = [None]  # "from" or "to": the side whose pods stand and whose logs are not saved yet
 restarts = {}  # side to {(pod uid, container): restarts} as its logs were saved
 
@@ -465,6 +473,10 @@ def shipped_by(side):
         end("could not run", "the %s release cannot be read: %s" % (side, r.stderr))
     found = objects(r.stdout)
     spaces.update(o.get("metadata", {}).get("namespace") or ns for o in found)
+    if observe and side == "to":
+        yours.update((o["kind"], o["metadata"].get("namespace") or ns, o["metadata"].get("name")) for o in found
+                     if o.get("kind") in ("Deployment", "StatefulSet", "DaemonSet")
+                     and str(o.get("apiVersion")).startswith("apps/"))
     return {o["metadata"]["name"] for o in found if o.get("kind") == "CustomResourceDefinition"}
 
 def install(side):
@@ -504,6 +516,19 @@ def quiet(*args):
         return None
     return None if r.returncode else r.stdout
 
+# the workload that runs a pod, as (kind, namespace, name), or None
+def owner(meta):
+    for ref in meta.get("ownerReferences", []):
+        if ref.get("controller"):
+            kind, name = ref.get("kind"), str(ref.get("name"))
+            if kind == "ReplicaSet":  # a deployment's, named for it and the pod template
+                suffix = "-" + str(meta.get("labels", {}).get("pod-template-hash", ""))
+                if len(suffix) == 1 or not name.endswith(suffix):
+                    return None
+                kind, name = "Deployment", name[:-len(suffix)]
+            return kind, meta["namespace"], name
+    return None
+
 # every container of the step's pods, or None when they cannot be listed
 def containers():
     text = quiet("get", "pods", "-A", "-o", "json")
@@ -513,8 +538,12 @@ def containers():
         found = []
         for pod in json.loads(text)["items"]:
             meta, spec, status = pod["metadata"], pod.get("spec", {}), pod.get("status", {})
-            if not mine(meta["namespace"]):
+            runs = owner(meta)
+            if not mine(meta["namespace"]) and runs not in yours:
                 continue
+            unscheduled = next(("%s: %s" % (c.get("reason", ""), c.get("message", ""))
+                                for c in status.get("conditions", [])
+                                if c.get("type") == "PodScheduled" and c.get("status") == "False"), "")
             states = {s["name"]: s for s in status.get("initContainerStatuses", []) + status.get("containerStatuses", [])}
             for c in spec.get("initContainers", []) + spec.get("containers", []):
                 s = states.get(c["name"], {})
@@ -522,17 +551,19 @@ def containers():
                 found.append({"space": meta["namespace"], "pod": meta["name"], "key": (meta.get("uid"), c["name"]),
                               "name": c["name"], "image": c.get("image", ""), "restarts": s.get("restartCount", 0),
                               "exit": ended.get("exitCode"), "message": ended.get("message", ""),
-                              "ready": bool(s.get("ready")), "state": s.get("state", {})})
+                              "ready": bool(s.get("ready")), "state": s.get("state", {}), "owner": runs,
+                              "unscheduled": unscheduled})
         return found
     except (ValueError, KeyError, TypeError, AttributeError):
         return None
 
 def log_of(c, previous):
-    text = quiet("logs", c["pod"], "-n", c["space"], "-c", c["name"], "--tail=2000", "--limit-bytes=%d" % CAP,
+    # no --limit-bytes: the server would keep the start, and the last lines of a crash are the ones that matter
+    text = quiet("logs", c["pod"], "-n", c["space"], "-c", c["name"], "--tail=2000",
                  *(["--previous"] if previous else []))
     if text is None:
         return None
-    return text[:CAP] + ("\n# cut here (size cap)\n" if len(text) >= CAP else "")
+    return CUT + text[-CAP:] if len(text) > CAP else text
 
 # OUT/logs/<side>/: every container's log, and the previous start's of a restarted one, before anything changes them
 def keep_logs():
@@ -577,18 +608,49 @@ def refusal(after):
     bad = [c for c in found if not c["ready"] and c["restarts"] > old.get(c["key"], -1)
            and not (c["exit"] == 0 and not c["restarts"])]
     for c in sorted(bad, key=lambda c: not (c["restarts"] or c["exit"])):
-        waiting = c["state"].get("waiting") or {}
-        state = ""
-        if c["restarts"] or c["exit"] is not None or "running" in c["state"]:
-            text = (log_of(c, True) if c["restarts"] else None) or log_of(c, False) or c["message"]
-            state = "running, not ready" if c["exit"] is None else "exit %s" % c["exit"]
-        else:
-            text = ": ".join(filter(None, [waiting.get("reason"), waiting.get("message")]))
-        line = next((l for l in text.splitlines() if l.strip()), "")
-        line = "".join(ch for ch in line if ch.isprintable()).strip()
-        if line or c["exit"] is not None:
-            return "%s/%s: %s" % (c["pod"], c["name"], ": ".join(filter(None, [state, line])))
+        words = says(c)
+        if words:
+            return words
     return ""
+
+# one container's words: "pod/container: state: line"
+def says(c):
+    waiting = c["state"].get("waiting") or {}
+    state = ""
+    if c["restarts"] or c["exit"] is not None or "running" in c["state"]:
+        text = (log_of(c, True) if c["restarts"] else None) or log_of(c, False) or c["message"]
+        state = "running, not ready" if c["exit"] is None else "exit %s" % c["exit"]
+    else:
+        text = ": ".join(filter(None, [waiting.get("reason"), waiting.get("message")])) or c["unscheduled"]
+    lines = [l for l in text.splitlines() if l.strip()]
+    if text.startswith(CUT):  # its first lines are gone: the last one is where it ended
+        lines = lines[:0:-1]
+    line = "".join(ch for ch in next(iter(lines), "") if ch.isprintable()).strip()
+    if not line and c["exit"] is None:
+        return ""
+    return "%s/%s: %s" % (c["pod"], c["name"], ": ".join(filter(None, [state, line])))
+
+# own step: (why Y is not up, whether that is the program's doing). Only a pod that was not there at X speaks for Y,
+# and only one that ran and failed, or cannot be configured, makes "does not start". grown: keys seen restarting.
+def failure(grown=()):
+    found = containers()
+    if found is None:
+        return "the pods cannot be listed", False
+    if "from" not in restarts:
+        return "the pods at X were not listed, so a new one cannot be told", False
+    old = {uid for uid, _ in restarts["from"]}
+    new = [c for c in found if c["owner"] in yours and c["key"][0] not in old]
+    failed = [c for c in new if c["key"] in grown or not c["ready"] and (
+        c["restarts"] or c["exit"] not in (None, 0) or (c["state"].get("waiting") or {}).get("reason") in CONFIG_ERRORS)]
+    down = [c for c in new if not c["ready"] and not (c["exit"] == 0 and not c["restarts"])]
+    for c in failed or down:
+        words = says(c)
+        if words:
+            return words, bool(failed)
+    missing = yours - present
+    if missing:
+        return ", ".join("%s %s/%s is not there" % m for m in sorted(missing)), False
+    return ("" if new else "no new pod of Y's workloads is there"), bool(failed)
 
 # restarts of the new release, said beside "starts"
 def restarted():
@@ -596,42 +658,69 @@ def restarted():
     if found is None or "from" not in restarts:
         return "restarts not observed"
     grown = ["%s/%s %d" % (c["pod"], c["name"], c["restarts"] - restarts["from"].get(c["key"], 0))
-             for c in found if c["restarts"] > restarts["from"].get(c["key"], 0)]
+             for c in found if c["owner"] in yours and c["restarts"] > restarts["from"].get(c["key"], 0)]
     return "restarted: " + ", ".join(grown) if grown else ""
 
-def ready():
+present = set()  # the workloads of the last look
+
+# the workloads of the step, or only the ones given: (all of them up, how many there are or None when not read)
+def ready(only=None):
     r = kubectl("get", "deployments,statefulsets,daemonsets", "-A", "-o", "json")
     if r.returncode:
         return False, None
-    count, ok = 0, True
+    count, ok, wanted[0] = 0, True, 0
+    present.clear()
     for o in json.loads(r.stdout)["items"]:
         where = o["metadata"]["namespace"]
-        if not mine(where):
+        key = (o["kind"], where, o["metadata"].get("name"))
+        if not mine(where) if only is None else key not in only:
             continue
+        present.add(key)
         count += 1
         spec, st = o.get("spec", {}), o.get("status", {})
+        want = st.get("desiredNumberScheduled", 0) if o["kind"] == "DaemonSet" else spec.get("replicas", 1)
+        wanted[0] += want > 0
         if st.get("observedGeneration", 0) < o["metadata"].get("generation", 0):
             ok = False
         elif o["kind"] == "DaemonSet":
-            want = st.get("desiredNumberScheduled", 0)
             ok = ok and want == st.get("updatedNumberScheduled", 0) == st.get("numberAvailable", 0)
         else:
-            want = spec.get("replicas", 1)
             ok = ok and want == st.get("updatedReplicas", 0) == st.get("readyReplicas", 0) == st.get("replicas", 0)
-    return ok, count
+    return ok and (only is None or present == only), count
+
+# own step: ready once is not started. Y is watched a while: unready, or one more restart, is not "starts".
+def settle():
+    base, deadline = None, time.monotonic() + step.get("settleSeconds", 60)
+    while True:
+        ok, count = ready(yours)
+        if count is None:
+            end("could not run", "the workloads cannot be read while watching the release")
+        found = containers()
+        if found is None:
+            end("could not run", "the pods cannot be listed while watching the release")
+        now = {c["key"]: c["restarts"] for c in found if c["owner"] in yours}
+        base = now if base is None else base
+        grown = {key for key, n in now.items() if n > base.get(key, 0)}
+        if grown or not ok:
+            why, failed = failure(grown)
+            end("does not start" if failed else "could not run",
+                "%s while watched: %s" % ("restarted" if ok else "not ready", why))
+        if time.monotonic() >= deadline:
+            return
+        time.sleep(5)
 
 def stable(what):
     deadline, seen, count = time.monotonic() + budget, 0, None
+    after = what == "after the upgrade"
     while time.monotonic() < deadline:
-        ok, count = ready()
+        ok, count = ready(yours if observe and after else None)
         seen = seen + 1 if ok else 0
         if seen == 2:
             return count
         time.sleep(5)
-    after = what == "after the upgrade"
-    why = refusal(after)
-    # "does not start" only when the workloads of the new release could be read and were not ready
-    end("does not start" if observe and after and count is not None else "could not run",
+    why, failed = failure() if observe and after else (refusal(after), False)
+    # "does not start" only when Y's workloads could be read and a new pod of theirs failed
+    end("does not start" if failed and count is not None else "could not run",
         "the release is not ready " + what + (": " + why if why else ""))
 
 def served():
@@ -696,6 +785,8 @@ try:
     create([o for o in seed if not o.get("after")], "at from")
     conditions("from")
     shipped = shipped_by("to") if method == "manifest" else set()
+    if observe and not yours:  # apply removes nothing, so what X left says nothing about Y
+        end("could not run", "Y's files name no deployment, stateful set or daemon set to watch")
     keep_logs()
     running[0] = "to"
     r = install("to")
@@ -709,8 +800,9 @@ try:
         kubectl("wait", "--for=condition=Established", "crd", *sorted(shipped), "--timeout=120s")
     workloads = stable("after the upgrade")
     if observe:
-        if not workloads:
-            end("could not run", "no deployment, stateful set or daemon set to watch")
+        if not wanted[0]:
+            end("could not run", "none of Y's workloads wants a running pod")
+        settle()
         end("starts", restarted())
     if not before:
         end("could not run", "the run saw no custom-resource definitions")
