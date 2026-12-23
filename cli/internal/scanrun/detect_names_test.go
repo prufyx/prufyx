@@ -22,7 +22,7 @@ func notesOf(t *testing.T, slug string, docs []intake.Document, now time.Time) (
 	t.Helper()
 	effective := scanconfig.Effective{Target: map[string]scanconfig.Value[string]{slug: {Value: "9.9.9", Set: true, Source: scanconfig.FromFlag}}}
 	report := &scanreport.Report{}
-	if err := detectCurrent(&effective, nil, docs, now, report, func() (chartLookup, error) { return fakeCharts{}, nil }); err != nil {
+	if err := detectCurrent(&effective, nil, docs, now, report, func() (chartLookup, error) { return fakeCharts{}, nil }, false); err != nil {
 		t.Fatal(err)
 	}
 	return effective.Current[slug].Value, strings.Join(report.Notes, "\n")
