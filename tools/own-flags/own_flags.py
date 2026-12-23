@@ -262,7 +262,7 @@ def fetch(url, headers=None):
     request = urllib.request.Request(url, headers=dict(headers or {}, **{"User-Agent": "own-flags"}))
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
-            return response.read(8 * OUTPUT_CAP), response.headers
+            return response.read(64 * OUTPUT_CAP), response.headers
     except urllib.error.HTTPError as error:
         if error.code == 429 or (error.code == 403 and error.headers.get("X-RateLimit-Remaining") == "0"):
             raise Stop("rate limit at " + urllib.parse.urlsplit(url).netloc)
