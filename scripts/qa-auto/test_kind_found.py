@@ -73,6 +73,27 @@ class Convert(unittest.TestCase):
         hand = {"demo.x": {"project": "demo", "from": {"chartRepository": "https://charts.other.io/"}}}
         self.assertEqual(len(self.convert([record(*ends)], entries=hand)[0]), 1)
 
+    def test_the_repository_is_tied_by_its_exact_organisation_or_domain_name(self):
+        def tied(repo, repository, project):
+            return kind_found.of_the_project({"project": project, "repo": "github.com/" + repo}, repository, set())
+        for repo, repository, project in (
+                ("thanos-io/thanos", "https://thanos.github.io/charts", "thanos"),
+                ("argoproj/argo-cd", "https://argoproj.github.io/argo-helm", "argo-cd"),
+                ("cilium/cilium", "https://helm.cilium.io", "cilium"),
+                ("goharbor/harbor", "https://helm.goharbor.io", "harbor"),
+                ("googleforgames/agones", "https://agones.dev/chart/stable", "agones"),
+                ("demo/demo", "oci://ghcr.io/demo/charts", "demo")):
+            self.assertTrue(tied(repo, repository, project), repository)
+        for repo, repository, project in (
+                ("thanos-io/thanos", "https://thanos-community.github.io/helm-charts", "thanos"),
+                ("ansible/awx-operator", "https://ansible-community.github.io/awx-operator-helm", "awx-operator"),
+                ("kubernetes/autoscaler", "https://kubernetes.github.io/autoscaler", "cluster-autoscaler"),
+                ("thanos-io/thanos", "https://stevehipwell.github.io/thanos", "thanos"),
+                ("thanos-io/thanos", "https://charts.example.org/thanos", "thanos"),
+                ("thanos-io/thanos", "https://mythanos.io", "thanos"),
+                ("demo/demo", "oci://ghcr.io/other/demo", "demo")):
+            self.assertFalse(tied(repo, repository, project), repository)
+
     def test_a_registry_chart_digest_is_not_the_packages(self):
         ends = [chart(v, kind="oci_chart", chartRepository="oci://ghcr.io/demo") for v in ("1.0.3", "1.1.0")]
         made = self.convert([record(*ends)])[0]

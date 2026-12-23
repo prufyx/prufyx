@@ -62,16 +62,23 @@ class Due(unittest.TestCase):
     def due(self, history, answer="ready", key="k", now="2026-12-24T10:00:00Z", new=False):
         return lane().due(answer, key, history, at(now), new)
 
-    def test_a_result_is_repeated_only_after_an_hour_and_at_the_lowest_priority(self):
+    def test_a_result_is_repeated_only_after_six_hours_and_at_the_lowest_priority(self):
         for result in ("agree", "agree-definitions-only", "observed-ok", "observed-failed"):
-            self.assertIsNone(self.due([run(result)], now="2026-12-23T10:59:00Z"), result)
-            self.assertEqual(self.due([run(result)], now="2026-12-23T11:00:00Z"), (5, False), result)
+            self.assertIsNone(self.due([run(result)], now="2026-12-23T15:59:00Z"), result)
+            self.assertEqual(self.due([run(result)], now="2026-12-23T16:00:00Z"), (5, False), result)
         self.assertIsNone(self.due([run("not-attempted")]))
+
+    def test_a_repeat_that_waits_to_run_alone_stays_a_repeat(self):
+        waiting = [run("agree"), run("rerun", reason="could-not-run in a shared cluster: x")]
+        self.assertEqual(self.due(waiting), (5, True))
+        self.assertIsNone(self.due(waiting, now="2026-12-23T11:00:00Z"))
+        self.assertEqual(self.due([run("agree"), run("rerun", reason="disagree in a shared cluster: x")]), (0, True))
+        self.assertEqual(self.due([run("rerun", reason="could-not-run in a shared cluster: x")]), (1, True))
 
     def test_a_repeat_that_could_not_run_backs_off_and_stays_a_repeat(self):
         failed = [run("agree"), run("could-not-run")]
         self.assertIsNone(self.due(failed, now="2026-12-23T10:30:00Z"))
-        self.assertEqual(self.due(failed, now="2026-12-23T11:00:00Z"), (5, False))
+        self.assertEqual(self.due(failed, now="2026-12-23T16:00:00Z"), (5, False))
         self.assertIsNone(self.due(failed + [run("could-not-run")] * 3, now="2027-01-23T10:00:00Z"))
         # the tries are counted since the last result, not for all time
         again = [run("could-not-run")] * 3 + [run("agree"), run("could-not-run")]
@@ -194,6 +201,51 @@ class Lane(base.Base):
             self.assertEqual(code, 0, out)
         self.assertEqual(sorted(self.started()), ids)
         self.assertEqual(sorted(self.rows()), [(i, "agree") for i in ids])
+
+    def aged(self, ids):
+        """After a first run of everything: the same results once more, as of long ago."""
+        code, out = self.run_queue("--once")
+        self.assertEqual(code, 0, out)
+        db = lane().State(self.state / "state.db")
+        old = db.history()
+        for step_id in ids:
+            db.add(dict(old[step_id][-1], finished="2026-01-01T00:00:00Z"))
+        (self.dir / "started").unlink()
+        return db
+
+    def test_at_most_two_repeats_at_once(self):
+        ids = self.steps(4)
+        self.aged(ids)
+        for step_id in ids:
+            self.behave(step_id, "hold")
+        (self.dir / "held").touch()
+        self.start("--once")
+        self.until(lambda: len(self.started()) >= 2)
+        time.sleep(2)
+        self.assertEqual(len(self.started()), 2)
+        (self.dir / "held").unlink()
+        self.until(lambda: len(self.started()) == 4)
+
+    def test_no_repeat_for_six_hours_after_a_failed_pull_but_new_work_runs(self):
+        ids = self.steps(2)
+        db = self.aged(ids)
+        db.add({"step": "elsewhere", "key": "k", "result": "could-not-run", "reason": "image pull failed: x",
+                "finished": lane().kq.now()})
+        more = self.steps(3)
+        code, out = self.run_queue("--once")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.started(), [more[2]])
+
+    def test_only_the_first_and_the_latest_disagreement_are_kept(self):
+        one = self.steps(1)[0]
+        self.behave(one, "disagree")
+        db = self.aged([one])
+        code, out = self.run_queue("--once")
+        self.assertEqual(code, 0, out)
+        logs = [r["log"] for r in db.history()[one]]
+        self.assertEqual([Path(log).exists() for log in (logs[0], logs[1], logs[-1])], [True, False, True])
+        lines = (self.state / "DISAGREE.txt").read_text().splitlines()
+        self.assertEqual(len(lines), 2, lines)
 
     def test_repeats_the_oldest_first_and_only_when_nothing_else_is_due(self):
         ids = self.steps(3)
