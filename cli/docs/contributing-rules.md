@@ -337,7 +337,7 @@ distribution stays a gap. See
 [kubernetes-distribution-versions.md](kubernetes-distribution-versions.md#distribution-records-and-applicability).
 
 With `-v`, every human finding prints one line before the pinned sources, one of
-`evidence basis: reviewed by maintainer`,
+`evidence basis: reviewed (checked in our own process, mostly by automated programs)`,
 `evidence basis: derived from source by <extractor id> v<version>`,
 `evidence basis: reproduced with upstream artifacts; may block or pass`,
 `evidence basis: two independent model readings, citations verified; may block, never passes`
