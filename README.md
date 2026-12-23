@@ -351,7 +351,7 @@ test cluster and will not certify an upgrade of yours.
 ## Coverage
 
 <!-- coverage:begin -->
-Generated on 2026-12-22 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-19 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-22T21:39:34Z, the time of the newest line attestation or rule review, which is later than the date clock above.
+Generated on 2026-12-23 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the block is evaluated on 2026-12-23 (the later of the snapshot's evaluation date and every capture date).
 
 | Executable rules | Count |
 | --- | --- |
@@ -365,7 +365,7 @@ Generated on 2026-12-22 by `scripts/readme-coverage.sh` (do not edit this block 
 
 Version-coverage by form, over the last five minor upgrades of each of the 258 CNCF-catalog projects of the snapshot (1216 upgrades between consecutive release lines). Each upgrade is counted once, under its strongest form, in this order: A/B decided, then k8s served-API, then S, then L, then G. Only A/B is called decided: a valid rule or attestation covers every version of both release lines. k8s served-API is an answer from the Kubernetes served-API family alone. S is a rule for one exact version pair only. L is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. G is a gap, with its reason. There is no total over the forms.
 
-Decided (A or B): 113 of 1216 upgrades. Of all upgrades, 1061 belong to 221 projects whose release list is known but that have no A/B decided upgrade. 5 of the 1216 upgrades are Kubernetes served-API checks, counted separately.
+Decided (A or B): 115 of 1216 upgrades. Of all upgrades, 1061 belong to 221 projects whose release list is known but that have no A/B decided upgrade. 5 of the 1216 upgrades are Kubernetes served-API checks, counted separately.
 
 Projects with an answer of any form (A/B, k8s served-API, S or L): 56 of 258 in the fleet; 10 of 18 in the community group, which is marked in the table and outside the release-line fleet.
 
@@ -467,7 +467,7 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 56 of 258 in 
 | ingress-nginx | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | inspektor-gadget | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | interlink | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
-| istio | release-line fleet | 5 | 2 | 0 | 0 | 0 | 3 | NOT_DECIDED_FOR_THIS_PAIR |
+| istio | release-line fleet | 5 | 3 | 0 | 0 | 0 | 2 | NOT_DECIDED_FOR_THIS_PAIR |
 | jaeger | release-line fleet | 5 | 0 | 0 | 1 | 0 | 4 | NOT_DECIDED_FOR_THIS_PAIR |
 | k0s | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | k3s | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
@@ -516,7 +516,7 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 56 of 258 in 
 | kubeelasti | release-line fleet | 0 | 0 | 0 | 0 | 0 | 0 | - |
 | kubefleet | release-line fleet | 3 | 0 | 0 | 0 | 0 | 3 | NO_RULE_OR_ATTESTATION |
 | kubeflow | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NOT_DECIDED_FOR_THIS_PAIR |
-| kuberhealthy | release-line fleet | 5 | 2 | 0 | 0 | 0 | 3 | NOT_DECIDED_FOR_THIS_PAIR |
+| kuberhealthy | release-line fleet | 5 | 3 | 0 | 0 | 0 | 2 | NOT_DECIDED_FOR_THIS_PAIR |
 | kubernetes | release-line fleet | 5 | 0 | 5 | 0 | 0 | 0 | - |
 | kubescape | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | kubestellar | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
