@@ -161,14 +161,14 @@ func Compare(in Input) (Result, error) {
 	}
 	c := &comparison{in: in, customs: map[identity]Object{}}
 	var err error
-	if c.old, err = readRender("old", in.Old); err != nil {
+	if c.old, err = readRender("old", in.Old, !in.Redact); err != nil {
 		return Result{}, err
 	}
-	if c.next, err = readRender("new", in.New); err != nil {
+	if c.next, err = readRender("new", in.New, !in.Redact); err != nil {
 		return Result{}, err
 	}
 	if in.OldAgain != nil {
-		again, err := readRender("second old", *in.OldAgain)
+		again, err := readRender("second old", *in.OldAgain, !in.Redact)
 		if err != nil {
 			return Result{}, err
 		}
