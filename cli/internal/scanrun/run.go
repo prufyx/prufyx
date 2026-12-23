@@ -842,14 +842,16 @@ func inputPaths(effective scanconfig.Effective, configDir string) ([]string, err
 const omittedConfigDocument = "CONFIG_DOCUMENT"
 
 // splitConfigDocuments drops scan configuration documents from the
-// manifests and lists them, with every intake omission, as omitted. The
-// returned workspace is the apply set the preparation reads.
+// manifests and lists them, with every intake omission, as omitted. A
+// document that names itself a configuration but holds any other top-level
+// key is kept and read like any other. The returned workspace is the apply
+// set the preparation reads.
 func splitConfigDocuments(workspace intake.Workspace, report *scanreport.Report) intake.Workspace {
 	// Auxiliary documents (a chart's Chart.yaml) say which documents of a raw
 	// chart may not be rendered.
 	manifests := intake.Workspace{Omissions: workspace.Omissions, Auxiliary: workspace.Auxiliary, Digest: workspace.Digest}
 	for _, document := range workspace.Documents {
-		if scanconfig.IsConfigDocument(document.APIVersion, document.Kind) {
+		if scanconfig.IsConfigDocument(document.APIVersion, document.Kind) && scanconfig.HasOnlyConfigKeys(document.Value) {
 			report.Omitted = append(report.Omitted, omitted(document.Source, omittedConfigDocument))
 			continue
 		}
