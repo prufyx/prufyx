@@ -12,11 +12,12 @@ import (
 	"testing"
 )
 
-// The wrapper is this test binary as prufyx, except for compare, which is
-// switched off in the program and so is played by the script.
+// The wrapper is this test binary as prufyx. compare is played by the script,
+// so that its arguments and exit codes can be chosen, unless the runner
+// directory holds real-compare. no-compare plays a release without the command.
 const fakePrufyx = `#!/usr/bin/env bash
 dir="$(cd "$(dirname "$0")/../../.." && pwd)"
-if [ "$1" = compare ]; then
+if [ "$1" = compare ] && [ ! -e "$dir/real-compare" ]; then
   if [ -e "$dir/no-compare" ]; then echo 'prufyx: unknown command "compare"; use prufyx --help' >&2; exit 2; fi
   if [ "$#" -eq 1 ]; then echo 'prufyx: Usage: prufyx compare --old FILE|DIR' >&2; exit 2; fi
   printf '%s\n' "$@" >"$dir/compare.argv"
@@ -274,6 +275,41 @@ func TestRenderStepQuietUnknown(t *testing.T) {
 	}
 	if _, err := exec.LookPath("helm"); err != nil {
 		quiet(renderStep(t, "flux", fluxEdit, map[string]string{"path/helm": ""}, "PATH=/usr/bin:/bin"), "helm is not on the runner")
+	}
+}
+
+const rawManifest = "examples/all/manifests/thanos-query-deployment.yaml"
+
+var rawEdit = map[string][2]string{rawManifest: {"thanos/thanos:v0.22.0", "thanos/thanos:v0.30.2"}}
+
+// A raw manifest runs no helm and no second render, and the real compare takes
+// what the plan gives it.
+func TestRenderStepRawManifest(t *testing.T) {
+	r := renderStep(t, "real-raw", rawEdit, nil)
+	wantRender(t, r, "unknown", false, "COMPARE ANSWER TEXT")
+	if r.read("helm.argv") != "" {
+		t.Error("helm ran")
+	}
+	want := "compare\n--old\nrender-old.yaml\n--new\nrender-new.yaml\n--to\nkubernetes=1.34.0\n--plain-files\n"
+	if got := r.read("compare.argv"); got != want {
+		t.Errorf("compare: %q", got)
+	}
+	r = renderStep(t, "real-raw", rawEdit, map[string]string{"real-compare": "", "path/helm": ""},
+		"PRUFYX_IN_FROM=kubernetes=1.33.0", "PRUFYX_IN_DISTRIBUTION=official_upstream", "PRUFYX_IN_CLUSTER_MATCHES_OLD=true")
+	if !strings.Contains(r.summary, "Checks done:") || !strings.Contains(r.summary, "no tool rendered") {
+		t.Errorf("the real compare gave no report: %d\n%s", r.code, r.log)
+	}
+	// A release without the command answers quietly.
+	r = renderStep(t, "real-raw", rawEdit, map[string]string{"no-compare": ""})
+	wantRender(t, r, "unknown", false, "no compare command")
+}
+
+// The declarations of a rendered plan are ones the real compare takes.
+func TestRenderStepRealCompare(t *testing.T) {
+	r := renderStep(t, "flux", fluxEdit, map[string]string{"real-compare": ""},
+		"PRUFYX_IN_FROM=kubernetes=1.33.0", "PRUFYX_IN_DISTRIBUTION=official_upstream", "PRUFYX_IN_REDACT=true")
+	if !strings.Contains(r.summary, "Checks done:") || strings.Contains(r.summary, "did not accept") {
+		t.Errorf("the real compare gave no report: %d\n%s", r.code, r.log)
 	}
 }
 

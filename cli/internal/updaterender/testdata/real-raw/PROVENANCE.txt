@@ -1,0 +1,11 @@
+A real public repository: a raw Kubernetes manifest whose image tag an update
+raises.
+
+repository: https://github.com/thanos-io/kube-thanos
+commit:     fdba356cad426f24dedaed3c29b22b2dc44e2cde (tag v0.23.0)
+paths:      examples/all/manifests/thanos-query-deployment.yaml
+licence:    Apache-2.0 (the text is in LICENSE here)
+
+The file is copied unchanged. The update tested on it raises the image
+quay.io/thanos/thanos from v0.22.0 to v0.30.2, the version the same file holds
+at commit 48b527becf290f8e4a096050f781b90f5af69673.
