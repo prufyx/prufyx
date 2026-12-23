@@ -1042,6 +1042,24 @@
       ]
     },
     {
+      "slug": "keydb-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "keydb-operator",
+        "repository": "https://github.com/krestomatio/keydb-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/krestomatio/keydb-operator/blob/5b8b0ff71a02c3cb78f224796dd5fc519844cb4b/LICENSE"
+      },
+      "factProject": "keydb_operator",
+      "component": "pkg:github/krestomatio/keydb-operator",
+      "groups": [
+        {
+          "name": "keydb.krestomat.io",
+          "source": "https://github.com/krestomatio/keydb-operator/blob/5b8b0ff71a02c3cb78f224796dd5fc519844cb4b/config/crd/bases/keydb.krestomat.io_keydbs.yaml"
+        }
+      ]
+    },
+    {
       "slug": "kmesh",
       "catalog": "cncf",
       "factProject": "kmesh",
@@ -1172,6 +1190,24 @@
         {
           "name": "kuberhealthy.github.io",
           "source": "https://github.com/kuberhealthy/kuberhealthy/blob/42640eda49d092aacc7e412bc1b08578e540703b/deploy/helm/kuberhealthy/crds/healthchecks.kuberhealthy.github.io.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "kubernetes-image-puller-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "kubernetes-image-puller-operator",
+        "repository": "https://github.com/che-incubator/kubernetes-image-puller-operator",
+        "license": "EPL-2.0",
+        "licenseSource": "https://github.com/che-incubator/kubernetes-image-puller-operator/blob/8103a3ab3be97a541cd46c8e7cd66e23422a36a9/LICENSE"
+      },
+      "factProject": "kubernetes_image_puller_operator",
+      "component": "pkg:github/che-incubator/kubernetes-image-puller-operator",
+      "groups": [
+        {
+          "name": "che.eclipse.org",
+          "source": "https://github.com/che-incubator/kubernetes-image-puller-operator/blob/8103a3ab3be97a541cd46c8e7cd66e23422a36a9/config/crd/bases/che.eclipse.org_kubernetesimagepullers.yaml"
         }
       ]
     },
@@ -1589,6 +1625,24 @@
       ]
     },
     {
+      "slug": "nginx-ingress-helm-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "nginx-ingress-helm-operator",
+        "repository": "https://github.com/nginx/nginx-ingress-helm-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/nginx/nginx-ingress-helm-operator/blob/6eefc6cfb09474f6cb2c90ff829e2423451ef959/LICENSE"
+      },
+      "factProject": "nginx_ingress_helm_operator",
+      "component": "pkg:github/nginx/nginx-ingress-helm-operator",
+      "groups": [
+        {
+          "name": "charts.nginx.org",
+          "source": "https://github.com/nginx/nginx-ingress-helm-operator/blob/6eefc6cfb09474f6cb2c90ff829e2423451ef959/config/crd/bases/charts.nginx.org_nginxingresses.yaml"
+        }
+      ]
+    },
+    {
       "slug": "node-feature-discovery",
       "catalog": "community",
       "upstream": {
@@ -1621,6 +1675,24 @@
         {
           "name": "remediation.medik8s.io",
           "source": "https://github.com/medik8s/node-healthcheck-operator/blob/13a855792f55b6b75891d8500730e89a5db5c728/config/crd/bases/remediation.medik8s.io_nodehealthchecks.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "node-maintenance-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "node-maintenance-operator",
+        "repository": "https://github.com/medik8s/node-maintenance-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/medik8s/node-maintenance-operator/blob/5baa709167a2325aa61be37417fc692a69cf27e6/LICENSE"
+      },
+      "factProject": "node_maintenance_operator",
+      "component": "pkg:github/medik8s/node-maintenance-operator",
+      "groups": [
+        {
+          "name": "nodemaintenance.medik8s.io",
+          "source": "https://github.com/medik8s/node-maintenance-operator/blob/5baa709167a2325aa61be37417fc692a69cf27e6/config/crd/bases/nodemaintenance.medik8s.io_nodemaintenances.yaml"
         }
       ]
     },
@@ -1719,6 +1791,24 @@
         {
           "name": "policy.kruise.io",
           "source": "https://github.com/openkruise/kruise/blob/b1e001a957ce62bf87894d0212f5e704a8e9c2b4/config/crd/bases/policy.kruise.io_podunavailablebudgets.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "openstack-resource-controller",
+      "catalog": "community",
+      "upstream": {
+        "name": "openstack-resource-controller",
+        "repository": "https://github.com/k-orc/openstack-resource-controller",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/k-orc/openstack-resource-controller/blob/699ab0b3888c33dbf9957b4e47d003b466525a0a/LICENSE"
+      },
+      "factProject": "openstack_resource_controller",
+      "component": "pkg:github/k-orc/openstack-resource-controller",
+      "groups": [
+        {
+          "name": "openstack.k-orc.cloud",
+          "source": "https://github.com/k-orc/openstack-resource-controller/blob/699ab0b3888c33dbf9957b4e47d003b466525a0a/config/crd/bases/openstack.k-orc.cloud_volumetypes.yaml"
         }
       ]
     },
@@ -1859,6 +1949,24 @@
         {
           "name": "helm.m.crossplane.io",
           "source": "https://github.com/crossplane-contrib/provider-helm/blob/8a25300a057da92e8deafc38072c6ac5ff7b4876/package/crds/helm.m.crossplane.io_releases.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "pulp-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "pulp-operator",
+        "repository": "https://github.com/pulp/pulp-operator",
+        "license": "NOASSERTION",
+        "licenseSource": "https://github.com/pulp/pulp-operator/blob/0c3f4c6c61a1452ca54d4ff998b353931e8532d8/LICENSE"
+      },
+      "factProject": "pulp_operator",
+      "component": "pkg:github/pulp/pulp-operator",
+      "groups": [
+        {
+          "name": "repo-manager.pulpproject.org",
+          "source": "https://github.com/pulp/pulp-operator/blob/0c3f4c6c61a1452ca54d4ff998b353931e8532d8/config/crd/bases/repo-manager.pulpproject.org_pulps.yaml"
         }
       ]
     },
@@ -2033,6 +2141,36 @@
       ]
     },
     {
+      "slug": "self-node-remediation",
+      "catalog": "community",
+      "upstream": {
+        "name": "self-node-remediation",
+        "repository": "https://github.com/medik8s/self-node-remediation",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/medik8s/self-node-remediation/blob/d181fc6e0dd5a9885775403d3709873e32f37895/LICENSE"
+      },
+      "factProject": "self_node_remediation",
+      "component": "pkg:github/medik8s/self-node-remediation",
+      "groups": [
+        {
+          "name": "self-node-remediation.medik8s.io",
+          "source": "https://github.com/medik8s/self-node-remediation/blob/d181fc6e0dd5a9885775403d3709873e32f37895/config/crd/bases/self-node-remediation.medik8s.io_selfnoderemediationtemplates.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "shipwright",
+      "catalog": "cncf",
+      "factProject": "shipwright",
+      "component": "pkg:github/shipwright-io/build",
+      "groups": [
+        {
+          "name": "shipwright.io",
+          "source": "https://github.com/shipwright-io/build/blob/78788672696936c249c5c54b208c3b60faac6ed6/deploy/crds/shipwright.io_clusterbuildstrategies.yaml"
+        }
+      ]
+    },
+    {
       "slug": "spicedb-operator",
       "catalog": "community",
       "upstream": {
@@ -2091,6 +2229,24 @@
         {
           "name": "tekton.dev",
           "source": "https://github.com/tektoncd/pipeline/blob/61e02215132ce7bef054ff7e1fb074f217716c1a/config/300-crds/300-verificationpolicy.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "tempo-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "tempo-operator",
+        "repository": "https://github.com/grafana/tempo-operator",
+        "license": "AGPL-3.0-only",
+        "licenseSource": "https://github.com/grafana/tempo-operator/blob/5fb9c005a5eeb7d0f5f855781abbd9a3a2ddafb3/LICENSE"
+      },
+      "factProject": "tempo_operator",
+      "component": "pkg:github/grafana/tempo-operator",
+      "groups": [
+        {
+          "name": "tempo.grafana.com",
+          "source": "https://github.com/grafana/tempo-operator/blob/5fb9c005a5eeb7d0f5f855781abbd9a3a2ddafb3/config/crd/bases/tempo.grafana.com_tempostacks.yaml"
         }
       ]
     },
