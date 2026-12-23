@@ -63,9 +63,12 @@ One version step per change, in files of the before folder:
 | version of a chart dependency | `Chart.yaml` and the chart's `values.yaml` |
 | image tag in the values of a chart of your repository | that chart |
 | image of a `Deployment` or `StatefulSet` that no tool renders | the manifest itself, without rendering |
+| `images` `newTag` of a kustomization | that folder and what it names, built with kustomize |
+| image of a manifest a kustomization builds | the same |
 
 Not handled, and answered UNKNOWN: an `ApplicationSet`, a version held in a Flux
-`Kustomization`, kustomize `images` and kustomize folders, a chart from a
+`Kustomization`, a kustomization that names a remote address, a chart or a
+plugin, a chart from a
 private or `oci://` repository, a change that moves more than one version or
 changes more than the version in files the render reads, and a renamed or binary
 file.
@@ -76,6 +79,19 @@ For a chart, the command runs the `helm` on your `PATH`: the old side twice and
 the new side once, with an empty kubeconfig and environment. Helm downloads the
 chart from the address written in the before folder; there is no other network
 request. The chart's templates run on your machine.
+
+## Kustomize
+
+For a kustomization folder the command runs the `kustomize` on your `PATH`, or
+`kubectl kustomize` when there is none: the old side twice and the new side
+once. Both sides are built from the before folder; the new side differs in the
+one version line. It builds a copy that holds only the kustomization files,
+written again from what was read, and the files they name. A name that is not a
+plain relative path (a URL, a git address), a chart, a generator, transformer or
+validator plugin, or a field the command does not know answers UNKNOWN and
+nothing is run. The program gets no flag, so plugins, exec functions and charts
+stay off, and a `PATH` with no program on it. Only that folder is built: overlays
+elsewhere that use it, and what a deploy tool adds, are not read.
 
 No template of the after folder is run. So a chart of your own repository is
 rendered from the before folder with only the new image tag set over it, and a
