@@ -135,6 +135,9 @@ const (
 	// Hops of a jump through several minor lines of a change-list component.
 	GapChangeListJumpNoRecord GapKey = ReasonComponentNotCovered + "/change-list-jump-no-record"
 	GapChangeListJumpRecord   GapKey = ReasonComponentNotCovered + "/change-list-jump-record"
+	// GapReleaseNotesOnly: a project Prufyx holds neither definitions nor a
+	// change list for, whose upstream release pages inside the step are named.
+	GapReleaseNotesOnly GapKey = ReasonComponentNotCovered + "/release-notes-only"
 	// GapChartValuesOnly: a declared chart hop, checked only against the
 	// rules about the chart's values and Kubernetes version.
 	GapChartValuesOnly GapKey = ReasonComponentNotCovered + "/chart-values-only"
@@ -302,6 +305,8 @@ var gapMessages = map[GapKey]gapMessage{
 		"add %[2]s to --require-basis if you accept that evidence, or check this change by hand", 2},
 	GapRuleStatusNotUnderstood: {"rule %[1]s returned a result this version of scan does not understand (%[2]s)",
 		"use a newer Prufyx release, or check by hand", 2},
+	GapReleaseNotesOnly: {"%[1]s is not evaluated by scan: no custom resource definitions and no change list are held for it",
+		"read the upstream release notes for this step before upgrading; the text, Markdown and JSON reports list the addresses held, if any; Prufyx states nothing about what the notes say", 1},
 	GapCustomResourcesOnly: {"scan checks %[1]s only for custom-resource versions its target release no longer serves; nothing else about it is evaluated yet",
 		"verify the rest of the %[1]s upgrade notes by hand", 1},
 	GapDocumentsCustomGroup: {"%[1]d manifest(s) use custom-resource groups that no reviewed project owns, so no custom-resource set is complete",

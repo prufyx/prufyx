@@ -507,9 +507,19 @@ func Run(request Request, options Options) (Result, error) {
 			if changeListed {
 				report.Paths = append(report.Paths, changeListPath)
 			}
-			report.Gaps = append(report.Gaps, scanreport.NewGap(slug, nil, scanreport.GapComponentNotCovered, slug))
+			// A project with no definitions and no change list may have its
+			// upstream release pages named (never mixed with change-list
+			// entries): the gap, and so the verdict, stay what they were.
+			gapKey := scanreport.GapComponentNotCovered
+			if !changeListHolds(knowledge, component.Component) {
+				if notes, ok := releaseNotesSection(knowledge, now, slug, component.Component, component.Current, component.Target); ok {
+					report.ReleaseNotes = append(report.ReleaseNotes, notes)
+					gapKey = scanreport.GapReleaseNotesOnly
+				}
+			}
+			report.Gaps = append(report.Gaps, scanreport.NewGap(slug, nil, gapKey, slug))
 			report.Inventory = append(report.Inventory, *component)
-			if path, ok := notCoveredPath(slug, component.Component, component.Current, component.Target); ok && !changeListed {
+			if path, ok := notCoveredPathFor(gapKey, slug, component.Component, component.Current, component.Target); ok && !changeListed {
 				report.Paths = append(report.Paths, path)
 			}
 			continue

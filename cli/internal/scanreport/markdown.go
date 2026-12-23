@@ -131,6 +131,24 @@ func Markdown(report Report, options MarkdownOptions) []byte {
 		}
 	}
 
+	for _, notes := range report.ReleaseNotes {
+		line("")
+		line("## Release notes %s", mdText(notes.Component))
+		line("")
+		for _, text := range NotesLines(notes) {
+			rendered := mdText(strings.TrimSpace(text))
+			// An address sits in a code span, not escaped text: an underscore
+			// or an at sign in a tag must stay as it is when the link is
+			// copied.
+			for _, release := range notes.Releases {
+				if release.Address != "" {
+					rendered = strings.Replace(rendered, mdText(release.Address), mdCode(release.Address), 1)
+				}
+			}
+			line("- %s", rendered)
+		}
+	}
+
 	if len(report.Gaps) > 0 {
 		line("")
 		line("## "+labelNotChecked, len(report.Gaps))
