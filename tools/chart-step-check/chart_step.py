@@ -965,7 +965,7 @@ NOT_COVERED = "not covered: "
 # Why an object is not covered, in the order they are listed.
 CLASSES = ("custom resource", "lookup template", "unread document")
 # The parts of a comparison this program knows what to do with.
-RESULT_PARTS = {"Checked", "Findings", "NotCovered", "NotChecked", "LeftOut", "Added", "Removed"}
+RESULT_PARTS = {"Checked", "NoFixedField", "Findings", "NotCovered", "NotChecked", "LeftOut", "Added", "Removed"}
 
 
 def listed(text):

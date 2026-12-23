@@ -365,6 +365,10 @@ class Rendered(unittest.TestCase):
         _, states = self.assess({}, {}, self.same(deploy()), lambda r: result)
         self.assertEqual(states[3], ("done-nothing", "not covered: custom resource Monitor.m.io ns/web"))
 
+    def test_checked_objects_without_a_fixed_field_are_a_known_part(self):
+        result = {"Findings": [], "NotChecked": [], "NoFixedField": [{"Object": {}}]}
+        self.assertEqual(self.assess({}, {}, self.same(deploy()), lambda r: result)[1][3], ("done-nothing", ""))
+
     def test_unknown_part_of_a_comparison_is_not_done(self):
         result = {"Findings": [], "NotChecked": [], "SetAside": [{}]}
         _, states = self.assess({}, {}, self.same(deploy()), lambda r: result)
