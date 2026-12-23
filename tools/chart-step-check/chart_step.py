@@ -962,6 +962,15 @@ BUILTIN_GROUPS = frozenset(
         "certificates", "coordination", "discovery", "events", "flowcontrol.apiserver", "internal.apiserver",
         "networking", "node", "rbac.authorization", "resource", "scheduling", "storage", "storagemigration")])
 NOT_COVERED = "not covered: custom resource "
+# The parts of a comparison this program knows what to do with.
+RESULT_PARTS = {"Checked", "Findings", "NotCovered", "NotChecked", "LeftOut", "Added", "Removed"}
+
+
+def resource_name(target):
+    """One line naming an object, safe to put in a list; no name, no claim."""
+    kind, name, space = (str(target.get(k) or "") for k in ("Kind", "Name", "Namespace"))
+    group = str(target.get("APIVersion") or "").partition("/")[0]
+    return re.sub("[;,]", "?", clean("%s.%s %s%s" % (kind, group, "%s/" % space if space else "", name)))
 
 
 def custom_resource(gap):
@@ -969,11 +978,11 @@ def custom_resource(gap):
     target = gap.get("Object") or {}
     version, kind, name = (str(target.get(k) or "") for k in ("APIVersion", "Kind", "Name"))
     group, slash, release = version.partition("/")
-    if gap["Reason"] != "KIND_NOT_IN_TABLES" or not (group and slash and release and kind and name) \
-            or "/" in release or group in BUILTIN_GROUPS:
+    # A custom group has a dot; anything else not listed stays not compared.
+    if gap["Reason"] != "KIND_NOT_IN_TABLES" or not (slash and release and kind and name) \
+            or "." not in group or "/" in release or group in BUILTIN_GROUPS:
         return ""
-    space = target.get("Namespace")
-    return re.sub("[;,]", "?", clean("%s.%s %s%s" % (kind, group, "%s/" % space if space else "", name)))
+    return resource_name(target)
 
 
 def render_fixed_check(old, new, renders, texts, fixed, found, why, uncovered):
@@ -987,6 +996,9 @@ def render_fixed_check(old, new, renders, texts, fixed, found, why, uncovered):
     except Exception as err:
         why[3].add("field comparison refused: %s" % clean(err)[:120])
         return
+    for part in sorted(set(result) - RESULT_PARTS):
+        why[3].add("field comparison has an unknown part: %s" % re.sub("[;,]", "?", clean(part))[:60])
+    uncovered.update(resource_name(target) for target in result.get("NotCovered") or [])
     for hit in result.get("Findings") or []:
         target = hit["Object"]
         found.append(finding(
