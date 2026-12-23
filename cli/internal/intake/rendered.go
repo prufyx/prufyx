@@ -16,11 +16,12 @@ import (
 // text can hold it:
 //
 //   - not in a mapping key;
-//   - only in a quoted or block string, never in a plain scalar;
+//   - never at the start of a plain (unquoted) scalar;
 //   - not in apiVersion, kind, metadata.name, namespace, generateName or a
 //     metadata label, nor in the group, scope, names or version list of a
 //     definition;
-//   - not in a quoted string that names the objects of the template engine;
+//   - not in a plain or quoted string that names the objects of the template
+//     engine;
 //   - not as a control action that its own string does not close.
 //
 // A field that holds a marker is still template text to a caller that compares
@@ -60,10 +61,11 @@ func unrendered(root *yaml.Node) bool {
 			if !hasTemplateSyntax(node.Value) {
 				return false
 			}
-			quoted := node.Style&(yaml.DoubleQuotedStyle|yaml.SingleQuotedStyle) != 0
 			block := node.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0
-			return (!quoted && !block) || hasOpenAction(node.Value) ||
-				(quoted && chartReference.MatchString(node.Value)) || structurePath(kind, path)
+			plain := !block && node.Style&(yaml.DoubleQuotedStyle|yaml.SingleQuotedStyle) == 0
+			starts := strings.HasPrefix(node.Value, "{{") || strings.HasPrefix(node.Value, "${")
+			return (plain && starts) || (!block && chartReference.MatchString(node.Value)) ||
+				hasOpenAction(node.Value) || structurePath(kind, path)
 		default:
 			return true
 		}
