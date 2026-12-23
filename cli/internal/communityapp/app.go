@@ -157,11 +157,6 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, version s
 		return r.commandHelp(args[0])
 	}
 	if args[0] == compareCommand && compareEnabled {
-		// Only the word: "compare --help" stays a usage error, as a script
-		// that passes it by mistake must not read exit 0.
-		if len(args) == 2 && args[1] == "help" {
-			return r.commandHelp(compareCommand)
-		}
 		return r.compare(args[1:])
 	}
 	switch args[0] {

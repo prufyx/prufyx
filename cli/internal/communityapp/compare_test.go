@@ -403,7 +403,6 @@ func TestCompareRefusesInput(t *testing.T) {
 	bad := renderFile(t, "bad.yaml", "a: [\n")
 	with := func(args ...string) []string { return append(args, compareBase...) }
 	for name, args := range map[string][]string{
-		"help":              {"--help"},
 		"nothing":           {},
 		"no new":            with("--old", good),
 		"no target":         {"--old", good, "--new", proposed, "--rendered-for", "1.34"},

@@ -429,6 +429,9 @@ func (c *comparison) sameConfiguration(was, is podContainer, to string) string {
 		key := identity{kind: "ConfigMap", namespace: is.document.Namespace, name: name}
 		old, inOld := before[key]
 		next, inNew := after[key]
+		if !inOld && !inNew {
+			return fmt.Sprintf("ConfigMap %s is mounted and is in neither render, so it is not seen whether it holds what the reader judges", c.private(name))
+		}
 		if !inOld || !inNew || !reflect.DeepEqual(old.Value["data"], next.Value["data"]) || !reflect.DeepEqual(old.Value["binaryData"], next.Value["binaryData"]) {
 			return other
 		}
