@@ -16,6 +16,7 @@ func TestTemplateTextInFixedFields(t *testing.T) {
 	}{
 		"selector, equal":      {deployment(`"${A}"`), deployment(`"${A}"`), "spec.selector"},
 		"selector, new side":   {deployment("a"), deployment(`"{{ x }}"`), "spec.selector"},
+		"plain half value":     {deployment("a"), deployment(`a-{{ .x }}`), "spec.selector"},
 		"spec as text":         {obj("apps/v1", "Deployment", "web", `spec: "{{ x }}"`+"\n"), deployment("a"), "spec.selector"},
 		"service address":      {service("  clusterIP: 10.0.0.1\n"), service(`  clusterIP: "${IP}"` + "\n"), "spec.clusterIP"},
 		"service type":         {service(`  type: "${T}"` + "\n"), service("  type: ClusterIP\n"), "spec.type"},
