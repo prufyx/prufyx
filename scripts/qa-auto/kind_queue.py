@@ -994,6 +994,34 @@ def due(recorded, entry, script):
         and objects(entry) > 0
 
 
+def load(args):
+    """(the public rule data, the steps with the rows first, the step inputs)."""
+    public = read_public(args.rules)
+    rows = read_tsv(args.tsv) if args.tsv else [] if args.rows == "none" else read_rows(args.rows)
+    steps, from_rows = apply_rows(read_queue(args.queue), rows)
+    if args.public_inputs != "none":  # sample objects and values for rows; kind_step.json and --inputs still win
+        from_rows = read_inputs(steps, "none", [args.public_inputs], from_rows)
+    entries = read_inputs(steps, args.base_inputs, args.inputs, from_rows)
+    if args.definitions != "none":
+        entries = add_definitions(args.definitions, entries)
+    return public, steps, entries
+
+
+def write_shim(out):
+    """Puts a kind of this program's own first in a step's PATH."""
+    (out / "shim").mkdir(exist_ok=True)
+    shim = out / "shim" / "kind"
+    shim.write_text("#!/bin/sh\nexec %s -I %s __kind \"$@\"\n"
+                    % (shlex.quote(sys.executable), shlex.quote(str(Path(__file__).resolve()))))
+    shim.chmod(0o700)
+
+
+def start_guard(out, kind):
+    with open(out / "guard.log", "ab") as log:
+        return subprocess.Popen([sys.executable, "-I", str(Path(__file__).resolve()), "__guard", str(out), kind],
+                                stdin=subprocess.PIPE, stdout=log, stderr=log, start_new_session=True)
+
+
 def main(argv):
     if argv[:1] == ["__kind"]:
         return kind_shim(argv[1:])
@@ -1015,14 +1043,7 @@ def main(argv):
                 ROWS_SCHEMA, ",\n ".join(json.dumps(r) for r in rows)))
             say("%d rows, %d with install addresses" % (len(rows), sum(bool(r["install"]) for r in rows)))
             return 0
-        public = read_public(args.rules)
-        rows = read_tsv(args.tsv) if args.tsv else [] if args.rows == "none" else read_rows(args.rows)
-        steps, from_rows = apply_rows(read_queue(args.queue), rows)
-        if args.public_inputs != "none":  # sample objects and values for rows; kind_step.json and --inputs still win
-            from_rows = read_inputs(steps, "none", [args.public_inputs], from_rows)
-        entries = read_inputs(steps, args.base_inputs, args.inputs, from_rows)
-        if args.definitions != "none":
-            entries = add_definitions(args.definitions, entries)
+        public, steps, entries = load(args)
         if args.tools:
             os.environ["PATH"] = str(Path(args.tools).resolve()) + os.pathsep + os.environ.get("PATH", "")
         for tool in ("bash", "python3", "kind", "kubectl", "helm", "docker", "curl", "timeout", args.kindval):
@@ -1036,11 +1057,7 @@ def main(argv):
         done = read_results(out / "results.jsonl")
         queue.alone_now = {i for i, r in done.items() if r["result"] == "rerun"}
         pending = [(s, entries.get(i)) for i, s in steps.items() if due(done.get(i), entries.get(i), queue.script)]
-        (out / "shim").mkdir(exist_ok=True)
-        shim = out / "shim" / "kind"
-        shim.write_text("#!/bin/sh\nexec %s -I %s __kind \"$@\"\n"
-                        % (shlex.quote(sys.executable), shlex.quote(str(Path(__file__).resolve()))))
-        shim.chmod(0o700)
+        write_shim(out)
     except Refused as e:
         say("refused: %s" % e)
         return 2
@@ -1053,9 +1070,7 @@ def main(argv):
         queue.stopping = True
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, stop)
-    with open(out / "guard.log", "ab") as log:
-        watcher = subprocess.Popen([sys.executable, "-I", str(Path(__file__).resolve()), "__guard", str(out), kind],
-                                   stdin=subprocess.PIPE, stdout=log, stderr=log, start_new_session=True)
+    watcher = start_guard(out, kind)
     try:
         say("inotify max_user_instances=%s: room for about %d kind nodes" % (queue.instances, queue.nodes))
         say("at most %d clusters and %d steps at once, %d already recorded; %s"
