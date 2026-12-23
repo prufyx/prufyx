@@ -1,0 +1,3 @@
+### Fixed
+
+- The signed knowledge feed can be read again by v0.1.0-beta.1 and v0.1.0-beta.2. Before, these releases refused every new package with exit 15 ("knowledge capability mismatch"), because the engine capability of a package must equal the capability of the client and the packages of newer builds never did. The publisher now writes the base capability of the engine into the package index, and a client whose own base capability is equal reads the package, imports it and answers from it. A client that does not match, such as v0.1.0-beta.0, still refuses the package cleanly with exit 15. The publisher refuses to build a package when it cannot compute the base capability.

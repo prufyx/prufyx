@@ -660,6 +660,18 @@ func buildPolicyFrom(base bundle, revision string, previousIndex []byte, policy 
 	}, policy)
 }
 
+// markBaseCapability sets the base capability digest of a publication's index.
+// digestOf is baseCapabilityDigest; it is a parameter so a test can hand an
+// empty digest, which refuses the build.
+func markBaseCapability(index *externalIndexDocument, base bundle, digestOf func(bundle) string) error {
+	mark := digestOf(base)
+	if mark == "" {
+		return ErrIntegrity
+	}
+	index.BaseCapabilityDigest = mark
+	return nil
+}
+
 func floorOf(p *listedPolicy) string {
 	if p == nil {
 		return ListedFamilyFloor
@@ -801,6 +813,16 @@ func buildExternalTargetsPolicy(base bundle, revision, purpose string, revisionF
 		return ExternalTarget{}, nil, 0, ErrIntegrity
 	}
 	index := externalIndexDocument{Schema: ExternalIndexSchema, Revision: revision, Purpose: purpose, EngineCapabilityDigest: capability}
+	// A publication carries the base capability (forward-compat, see
+	// forwardcompat.go): a client whose engine capability differs from this
+	// tree's still reads the package when its own base capability equals it.
+	// An empty digest is never published without the mark. The index built
+	// here is the legacy profile, never the canary, so the mark is allowed.
+	if listed != nil && listed.forClient {
+		if err := markBaseCapability(&index, base, baseCapabilityDigest); err != nil {
+			return ExternalTarget{}, nil, 0, err
+		}
+	}
 	// A package that carries the listed family names the floor: an older
 	// client reports it as too new (exit 15) before it reads any target.
 	for _, sections := range records {
