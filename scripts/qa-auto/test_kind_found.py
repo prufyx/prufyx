@@ -95,7 +95,7 @@ class Convert(unittest.TestCase):
                 (record(new=chart("1.1.0", chartName="else")), "same chart"),
                 (record(new=manifest("1.1.0")), "same way"),
                 (record(project="nothing"), "no step"),
-                (record(old="0.9"), "no step"),
+                (dict(record(), old="0.9"), "no step"),
                 (record(manifest("1.0.3", kind="olm_bundle"), manifest("1.1.0")), "cannot be installed"),
                 (record(manifest("1.0.3", name="Chart.yaml", kind="git_dir_at_tag"), manifest("1.1.0")), "directory"),
                 (record(manifest("1.0.3", name="crds.yaml"), manifest("1.1.0")), "definitions only"),
