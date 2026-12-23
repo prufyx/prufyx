@@ -409,9 +409,11 @@ func (p *planner) namespace(value string) (string, error) {
 }
 
 // names says that the bytes give name as the value of a name key, in block or
-// flow style, quoted or not.
+// flow style, quoted or not, or as the value of an anchor, which a name may
+// repeat.
 func names(raw []byte, name string) bool {
-	return regexp.MustCompile(`name["']?[ \t]*:[ \t]*["']?` + regexp.QuoteMeta(name) + `["']?([ \t\r\n,}\]#]|$)`).Match(raw)
+	return regexp.MustCompile(`(name["']?[ \t]*:[ \t\r\n]*([&!][^ \t\r\n]*[ \t\r\n]+)?|&[^ \t\r\n,\[\]{}]+[ \t]+)["']?` +
+		regexp.QuoteMeta(name) + `["']?([ \t\r\n,}\]#]|$)`).Match(raw)
 }
 
 func (p *planner) skip(file string) {
