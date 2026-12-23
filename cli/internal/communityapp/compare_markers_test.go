@@ -85,6 +85,16 @@ func TestCompareDropsUnrendered(t *testing.T) {
 	}
 }
 
+// A half-rendered plain image is read as text, and is no image reference.
+func TestCompareHalfRenderedImage(t *testing.T) {
+	switchCompare(t)
+	next := strings.Replace(compareDeployment, "web:1.0.0", "web:${TAG}", 1)
+	code, report, stdout := compareReport(t, compareDeployment, compareDeployment, next, compareDeclared...)
+	if check := report.Checks[checkOf(t, report, "images")]; code != ExitUnknown || check.Done {
+		t.Fatalf("%d\n%s", code, stdout)
+	}
+}
+
 // A fixed field that holds template text is named and never taken as equal,
 // nor as changed.
 func TestCompareTemplateTextInFixedField(t *testing.T) {
