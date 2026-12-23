@@ -258,4 +258,40 @@ func TestScanListWrapperItemIsCompared(t *testing.T) {
 	if result.Exit == 10 || report.Verdict == scanreport.VerdictBlocked || len(report.Findings) != 0 {
 		t.Fatalf("exit %d verdict %s gaps %v", result.Exit, report.Verdict, gapReasons(report))
 	}
+	conflict := false
+	for _, reason := range gapReasons(report) {
+		if reason == "VERSION_CONFLICT" {
+			conflict = true
+		}
+	}
+	notes := strings.Join(report.Notes, "\n")
+	if !conflict || !strings.Contains(notes, "1.20.0") || !strings.Contains(notes, "2.0.0") {
+		t.Fatalf("gaps %v notes %q: want VERSION_CONFLICT and a note naming 1.20.0 and 2.0.0", gapReasons(report), notes)
+	}
+}
+
+// With a long image name the length bound may cut the image name only: the
+// action, the label version and the image version stay.
+func TestDetectOtherImageNotesLongRepository(t *testing.T) {
+	t.Parallel()
+	repo := "registry.example.com/" + strings.Repeat("a", 99)
+	if len(repo) < 120 {
+		t.Fatalf("repository has %d characters", len(repo))
+	}
+	t.Run("other version", func(t *testing.T) {
+		text := scanreport.Text(scanreport.NoteVersionOtherImage, "crossplane", "1.20.0", repo, "2.0.0")
+		for _, want := range []string{"--from crossplane=VERSION", "give 1.20.0", "runs version 2.0.0 of the image registry.example.com/"} {
+			if !strings.Contains(text, want) {
+				t.Fatalf("note %q lacks %q", text, want)
+			}
+		}
+	})
+	t.Run("no readable version", func(t *testing.T) {
+		text := scanreport.Text(scanreport.NoteVersionOtherImageUnreadable, "crossplane", "1.20.0", repo)
+		for _, want := range []string{"--from crossplane=VERSION", "give 1.20.0", "no readable version (digest, latest or no tag): registry.example.com/"} {
+			if !strings.Contains(text, want) {
+				t.Fatalf("note %q lacks %q", text, want)
+			}
+		}
+	})
 }
