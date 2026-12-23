@@ -110,6 +110,11 @@ The check of the values schema compares key names, and the check of values that
 are no longer read reads the chart as text without rendering it. Both can name a
 problem and can never say that there is none, so they stay "not done".
 
+The Prometheus configuration keys are read from the file of the installed
+version. The answer holds for the new side when the file, the way it is mounted
+and the container's command and arguments stay the same; otherwise it is "not
+done".
+
 The report also lists the container images before and after. That list is
 information and is not counted.
 
