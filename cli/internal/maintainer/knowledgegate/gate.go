@@ -127,6 +127,13 @@ type Options struct {
 	// content-bound approval is admitted only with one, and the report carries
 	// it so the merge step can compare it with the tip it merges into.
 	BaseSHA string
+	// HeadCommit is what git says about HeadSHA; EventName the workflow event
+	// of the run; CoreEvidence the file the hosted job collected from GitHub.
+	// A bot approval of a head-bound kind is admitted only with the first; a
+	// bot approval of a core gate file only with all three (bot_core.go).
+	HeadCommit   *HeadCommit
+	EventName    string
+	CoreEvidence []byte
 	// ContentPause is the raw value of the repository variable
 	// KNOWLEDGE_CONTENT_APPROVALS_PAUSED, as the workflow read it. Empty and
 	// "false" pause nothing; any other value pauses every content-bound
@@ -231,7 +238,10 @@ type Report struct {
 	Daily         DailyReport `json:"daily"`
 	ChangedPaths  []string    `json:"changedPaths"`
 	ChainsChanged []string    `json:"chainsChanged"`
-	AutoMerge     AutoMerge   `json:"autoMerge"`
+	// CoreContentDigest names the change of core gate files, when there is
+	// one; the hosted job announces it.
+	CoreContentDigest string      `json:"coreContentDigest,omitempty"`
+	AutoMerge         AutoMerge   `json:"autoMerge"`
 	Author        string      `json:"author,omitempty"`
 	Sender        string      `json:"sender,omitempty"`
 	// HeadSHA is the head commit this result is for. A merge must be made

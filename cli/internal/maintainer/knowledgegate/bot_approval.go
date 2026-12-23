@@ -532,6 +532,11 @@ func (r *Report) botApprovalCheck(opts Options, loadKeys func() (*ApprovalKeys, 
 		if pause.paused(kind) {
 			problem(p, "the bot signer is paused for kind "+kind)
 		}
+		if botHeadBoundKind(kind) {
+			if err := botHeadBinding(opts, head.env.Record.CandidateID, p); err != nil {
+				problem(p, logSafe(err.Error()))
+			}
+		}
 		e, err := BotLedgerEntryOf(head.env)
 		if err != nil {
 			problem(p, logSafe(err.Error()))
