@@ -107,6 +107,7 @@ class Base(unittest.TestCase):
             self.executable(name, body)
         self.executable("step.sh", STEP_SCRIPT)
         self.gate("absent")
+        self.rules()
         self.memory(60)
         (self.dir / "inotify").write_text("100000\n")
         (self.dir / "loadavg").write_text("0.50 0.50 0.50 1/100 1\n")
@@ -129,6 +130,9 @@ class Base(unittest.TestCase):
     def executable(self, name, body):
         (self.bin / name).write_text(body)
         (self.bin / name).chmod(0o700)
+
+    def rules(self, lines=(), exact=()):
+        (self.dir / "rules.json").write_text(json.dumps({"lineAttestations": list(lines), "entries": list(exact)}))
 
     def gate(self, marker):
         (self.dir / "slot").write_text("pf status\nload1: 1.0\nmarker: %s\nslot1: free" % marker)
@@ -157,7 +161,7 @@ class Base(unittest.TestCase):
                 "--base-inputs", "none", "--inputs", str(self.dir / "inputs.json"), "--kind-step",
                 str(self.bin / "step.sh"), "--slot-cmd", "slot-tool --status", "--meminfo", str(self.dir / "meminfo"),
                 "--cpus", "32", "--poll", "0.1", "--grace", "3", "--warmup", "0", "--rows", "none", "--public-inputs",
-                "none",
+                "none", "--rules", str(self.dir / "rules.json"),
                 "--inotify-file", str(self.dir / "inotify"), "--loadavg", str(self.dir / "loadavg"), *extra]
 
     def environment(self):
@@ -433,22 +437,49 @@ class PublicInputs(Base):
 
 
 class Comparison(Base):
-    def test_each_line_says_how_it_compares_with_our_answer(self):
-        attested = "line attestation pkg:github/demo/demo 1.1"
-        self.queue([entry("demo.0", answerSource=attested), entry("demo.1", answerSource=attested),
-                    entry("demo.2", answerSource=attested), entry("demo.3", answerSource="kind_step.json: decided"),
-                    entry("demo.4", answer="unknown", answerSource="")])
-        self.give([inputs("demo.%d" % i) for i in range(4)])
+    REVIEW = "line review of custom-resource versions, line 1.1: family-scoped PASS, no rule listed"
+
+    def test_each_run_names_the_published_answer_it_is_compared_with(self):
+        self.rules(
+            lines=[{"component": "pkg:github/demo/demo", "line": "1.1", "factFamily": "crd.custom_resource_versions",
+                    "ruleIds": [], "releases": {"from": [{"version": "1.0.0"}], "to": [{"version": "1.1.0"}]},
+                    "evidence": {"validUntil": "2999-01-01T00:00:00Z"}}],
+            exact=[{"rule": {"id": "other.exact-rule", "subject": {"component": "pkg:github/demo/other", "from": "1.0.0",
+                                                                    "to": "1.1.0"}, "evidence": {"state": "active"}}}])
+        self.queue([entry("demo.0"), entry("demo.1"), entry("demo.2"),
+                    entry("demo.3", repo="github.com/demo/none"), entry("demo.4", repo="github.com/demo/other")])
+        self.give([inputs("demo.%d" % i) for i in range(5)])
         self.behave("demo.1", "disagree")
         self.behave("demo.2", "definitions")
         code, out = self.run_queue()
         self.assertEqual(code, 0, out)
-        got = {k: (r["answer"], r["comparison"]) for k, r in self.records().items()}
-        self.assertEqual(got["demo.0"], ("ready", "matches our published answer"))
-        self.assertEqual(got["demo.1"], ("ready", "differs from our published answer"))
-        self.assertEqual(got["demo.2"], ("ready", "matches our published answer on definitions only, no object tested"))
-        self.assertEqual(got["demo.3"], ("ready", "matches the step file's answer; we publish none"))
-        self.assertEqual(got["demo.4"], ("unknown", "not compared"))
+        got = {k: r["comparison"] for k, r in self.records().items()}
+        self.assertEqual(got["demo.0"], self.REVIEW + "; confirms that served versions stay; sample objects kept")
+        self.assertEqual(got["demo.1"], self.REVIEW + "; the run differs from it")
+        self.assertEqual(got["demo.2"], self.REVIEW + "; confirms only that served versions stay, no object tested")
+        self.assertEqual(got["demo.3"], "no published answer; nothing confirmed")
+        self.assertEqual(got["demo.4"], "no published answer for this run; exact-pair rule other.exact-rule holds "
+                                        "under a condition not tested; nothing confirmed")
+        code, out = self.run_queue("--table")
+        self.assertEqual(code, 0, out)
+        self.assertIn("project | from | to | result | compared with", out)
+        self.assertIn("demo | 1.0.0 | 1.1.0 | agree | " + got["demo.0"], out)
+        self.assertEqual(len([x for x in out.splitlines() if x.startswith("demo | ")]), 5, out)
+
+    def test_releases_the_review_does_not_name_have_no_published_answer(self):
+        self.rules(lines=[{"component": "pkg:github/demo/demo", "line": "1.1",
+                           "factFamily": "crd.custom_resource_versions", "ruleIds": [],
+                           "releases": {"from": [{"version": "1.0.9"}], "to": [{"version": "1.1.0"}]},
+                           "evidence": {"validUntil": "2999-01-01T00:00:00Z"}}])
+        self.queue([entry("demo.0")])
+        self.give([inputs("demo.0")])
+        self.run_queue()
+        self.assertEqual(self.records()["demo.0"]["comparison"], "no published answer; nothing confirmed")
+
+    def test_unreadable_public_rules_are_refused(self):
+        (self.dir / "rules.json").write_text("{}")
+        code, out = self.run_queue()
+        self.assertEqual(code, 2, out)
 
     def test_objects_that_arrive_later_rerun_a_definitions_only_step(self):
         self.queue([entry("demo.0")])
