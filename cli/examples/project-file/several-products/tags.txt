@@ -1,0 +1,6 @@
+docs-2026-q4
+nightly-20261222
+release/agent/v0.4.0
+release/cli/v0.9.1
+release/operator/v1.3.0
+release/operator/v1.4.0

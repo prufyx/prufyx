@@ -1,0 +1,10 @@
+# A plain operator: one product, tags like v1.2.3, the definitions users
+# install are in one folder. The names are invented.
+apiVersion: prufyx.io/v1alpha1
+kind: ProjectSources
+repository: example/widget-operator
+products:
+  - name: widget-operator
+    tagPrefix: v
+    definitions:
+      - path: config/crd/bases
