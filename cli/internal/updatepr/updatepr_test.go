@@ -41,7 +41,7 @@ func hunk(path string, body ...string) string {
 		}
 	}
 	return "diff --git a/" + path + " b/" + path + "\n--- a/" + path + "\n+++ b/" + path +
-		"\n@@ -1," + strconv.Itoa(old) + " +1," + strconv.Itoa(neu) +" @@\n" + strings.Join(body, "\n") + "\n"
+		"\n@@ -1," + strconv.Itoa(old) + " +1," + strconv.Itoa(neu) + " @@\n" + strings.Join(body, "\n") + "\n"
 }
 
 // Each supported source kind is read as exactly the step the diff makes.
@@ -83,7 +83,7 @@ func TestReadRefuses(t *testing.T) {
 		"digest key":             hunk("v.yaml", " repository: ghcr.io/kedacore/keda", "-digest: sha256:aa", "+digest: sha256:bb"),
 		"digest beside tag":      hunk("v.yaml", " repository: ghcr.io/kedacore/keda", " digest: sha256:aa", "-tag: 2.15.0", "+tag: 2.16.0"),
 		"tag without repository": hunk("v.yaml", "-tag: 2.15.0", "+tag: 2.16.0"),
-		"version without context": hunk("x.yaml", "-version: 2.15.0", "+version: 2.16.0"),
+		"version alone":          hunk("x.yaml", "-version: 2.15.0", "+version: 2.16.0"),
 		"git targetRevision":     hunk("a.yaml", " repoURL: https://example.com/r.git", " path: k", "-targetRevision: 1.0.0", "+targetRevision: 1.1.0"),
 		"duplicate sibling": hunk("a.yaml", " chart: keda", " chart: other", " repoURL: https://kedacore.github.io/charts",
 			"-targetRevision: 2.15.0", "+targetRevision: 2.16.0"),
@@ -194,14 +194,14 @@ func TestDecideRequests(t *testing.T) {
 		chart map[string]string
 		to    map[string]string
 	}{
-		"chart":             {"helm-dependency", map[string]string{"keda": "keda@https://kedacore.github.io/charts"}, map[string]string{"keda": "2.16.0"}},
-		"image":             {"image-values", nil, map[string]string{"kyverno": "1.16.0"}},
-		"no chart source":   {"flux-helmrelease", nil, nil},
-		"unknown image":     {hunk("d.yaml", "-image: example.com/a/b:1.0.0", "+image: example.com/a/b:1.1.0"), nil, nil},
-		"unknown chart":     {hunk("a.yaml", " chart: x", " repoURL: https://example.com/c", "-targetRevision: 1.0.0", "+targetRevision: 1.1.0"), nil, nil},
-		"two components":    {string(fixture(t, "image-values")) + string(fixture(t, "helm-dependency")), nil, nil},
-		"wrong tag scheme":  {hunk("d.yaml", "-image: reg.kyverno.io/kyverno/kyverno:1.15.0", "+image: reg.kyverno.io/kyverno/kyverno:1.16.0"), nil, nil},
-		"not an update":     {hunk("d.yaml", "-replicas: 1", "+replicas: 2"), nil, nil},
+		"chart":            {"helm-dependency", map[string]string{"keda": "keda@https://kedacore.github.io/charts"}, map[string]string{"keda": "2.16.0"}},
+		"image":            {"image-values", nil, map[string]string{"kyverno": "1.16.0"}},
+		"no chart source":  {"flux-helmrelease", nil, nil},
+		"unknown image":    {hunk("d.yaml", "-image: example.com/a/b:1.0.0", "+image: example.com/a/b:1.1.0"), nil, nil},
+		"unknown chart":    {hunk("a.yaml", " chart: x", " repoURL: https://example.com/c", "-targetRevision: 1.0.0", "+targetRevision: 1.1.0"), nil, nil},
+		"two components":   {string(fixture(t, "image-values")) + string(fixture(t, "helm-dependency")), nil, nil},
+		"wrong tag scheme": {hunk("d.yaml", "-image: reg.kyverno.io/kyverno/kyverno:1.15.0", "+image: reg.kyverno.io/kyverno/kyverno:1.16.0"), nil, nil},
+		"not an update":    {hunk("d.yaml", "-replicas: 1", "+replicas: 2"), nil, nil},
 	} {
 		diff := []byte(c.diff)
 		if !strings.Contains(c.diff, "\n") {
@@ -236,35 +236,47 @@ func TestDecideRefusesPathsOutsideRoot(t *testing.T) {
 	}
 }
 
-// With the shipped knowledge: a CRD version the target stops serving, in the
-// base manifests, blocks the image update and names its source.
-func TestDecideShippedKnowledge(t *testing.T) {
+func baseTree(t *testing.T, manifest string) string {
+	t.Helper()
 	root := t.TempDir()
-	manifest := "apiVersion: kyverno.io/v1beta1\nkind: UpdateRequest\nmetadata:\n  name: a\n  namespace: kyverno\nspec: {}\n"
+	if err := os.Chmod(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(root, "m.yaml"), []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	logged := func(request scanrun.Request, options scanrun.Options) (scanrun.Result, error) {
-		result, err := scanrun.Run(request, options)
-		for _, gap := range result.Report.Gaps {
-			t.Logf("gap %s: %s", gap.Reason, gap.Detail)
-		}
-		return result, err
-	}
-	answer, err := Decide(fixture(t, "image-manifest"), Options{Root: root, Now: testNow, Run: logged})
-	text := strings.Join(answer.Lines, "\n")
-	if err != nil || answer.Status != StatusBlocked || !strings.Contains(text, "kyverno 1.15.0 -> 1.16.0") || !strings.Contains(text, "source: https://github.com/kyverno/kyverno/") {
-		t.Fatalf("%s %v\n%s", answer.Status, err, text)
-	}
-	// The same update with nothing to block is quiet, and never a PASS.
-	empty := t.TempDir()
-	if err := os.WriteFile(filepath.Join(empty, "m.yaml"), []byte("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	return root
+}
+
+// With the shipped knowledge and the real scan, an update with no current
+// blocking rule is one quiet UNKNOWN line, never a PASS.
+func TestDecideShippedKnowledge(t *testing.T) {
+	root := baseTree(t, "apiVersion: kyverno.io/v1beta1\nkind: UpdateRequest\nmetadata:\n  name: a\nspec: {}\n")
 	for _, name := range []string{"image-manifest", "helm-dependency"} {
-		answer, err = Decide(fixture(t, name), Options{Root: empty, Now: testNow})
-		if err != nil || answer.Status != StatusUnknown || len(answer.Lines) != 1 {
+		answer, err := Decide(fixture(t, name), Options{Root: root, Now: testNow})
+		if err != nil || answer.Status != StatusUnknown || len(answer.Lines) != 1 || !strings.Contains(answer.Lines[0], "not every area was checked") {
 			t.Fatalf("%s: %s %v %q", name, answer.Status, err, answer.Lines)
 		}
+	}
+}
+
+// A real BLOCKED report keeps its rule and its source in the answer. No
+// project of the identity tables has a current blocking rule yet, so the
+// report is of a project that has one.
+func TestAnswerFromRealBlockedReport(t *testing.T) {
+	root := baseTree(t, "apiVersion: kafka.strimzi.io/v1beta2\nkind: Kafka\nmetadata:\n  name: a\n")
+	request, err := scanrun.ParseArgs([]string{root, "--from", "strimzi=0.51.0", "--to", "strimzi=1.0.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Now = testNow
+	result, err := scanrun.Run(request, scanrun.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := answer("strimzi 0.51.0 -> 1.0.0", target{slug: "strimzi", from: "0.51.0", to: "1.0.0"}, true, result.Report)
+	text := strings.Join(got.Lines, "\n")
+	if got.Status != StatusBlocked || got.ExitCode() != scanreport.ExitBlocked || !strings.Contains(text, "source: https://github.com/strimzi/strimzi-kafka-operator/") || !strings.Contains(text, baseNote) {
+		t.Fatalf("%s\n%s", got.Status, text)
 	}
 }
