@@ -3,6 +3,7 @@
 package scanrun
 
 import (
+	"slices"
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/intake"
@@ -17,13 +18,7 @@ func ReaderComponents() []string { return []string{"cortex", "prometheus", "than
 
 // RemovedFlags are the flags the container args reader of slug looks for.
 func RemovedFlags(slug string) []string {
-	var out []string
-	for _, reader := range argsReaders {
-		if reader.slug == slug {
-			out = append(out, reader.removedFlags...)
-		}
-	}
-	return out
+	return slices.Clone(argsProjects[slug].removedFlags)
 }
 
 // ContainerProject is the reader component a container may run, by the test
