@@ -4,11 +4,11 @@ package knowledgegate
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -306,44 +306,27 @@ func (p *packDoc) find(t *testing.T, id string) map[string]any {
 	return nil
 }
 
-// sampleCutOff is the evaluation date of the shipped pinned snapshot, the
-// clock every tree of copyKnowledge holds at least. A rule reviewed before it
-// never carries the tree clock.
-var sampleCutOff = sync.OnceValue(func() string {
-	raw, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(coveragereport.PinnedLinesPath)))
-	if err != nil {
-		panic(err)
-	}
-	pin, err := coveragereport.ParseLines(raw)
-	if err != nil {
-		panic(err)
-	}
-	day := cmp.Or(pin.PinnedOn, pin.CapturedOn)
-	if day == "" {
-		panic("the shipped pinned snapshot holds no evaluation date")
-	}
-	return day
-})
-
 // activeReviewed returns the ids of active reviewed rules without a range,
-// sorted.
+// sorted, without the clock anchor.
 func (p *packDoc) activeReviewed() []string {
-	cutOff := sampleCutOff()
+	// The tree clock follows the newest review in the pack, and a fixture
+	// renewal with an earlier review time of every rule that holds it would
+	// roll the clock back, which the gate refuses by design. One rule with
+	// that newest time, the anchor, is therefore never sampled. It is taken
+	// from the pack's own dates, so renewing rules does not empty the sample.
+	var anchor, newest string
 	var out []string
 	for _, e := range p.entries {
 		ev := evidenceOf(e)
+		id := ruleID(e)
+		if at, ok := ev["reviewedAt"].(string); ok && (at > newest || at == newest && id > anchor) {
+			anchor, newest = id, at
+		}
 		if ev["state"] == "active" && ev["basis"] == nil && ruleOf(e)["range"] == nil {
-			// Rules reviewed on or after the cut-off are left out of the
-			// sample. Such a rule may carry the tree clock, and a fixture
-			// renewal with an earlier review time would roll that clock back,
-			// which the gate refuses by design. The cut-off moves with the
-			// shipped data, so renewing the rules does not empty the sample.
-			if at, ok := ev["reviewedAt"].(string); ok && at >= cutOff {
-				continue
-			}
-			out = append(out, ruleID(e))
+			out = append(out, id)
 		}
 	}
+	out = slices.DeleteFunc(out, func(id string) bool { return id == anchor })
 	sort.Strings(out)
 	return out
 }
