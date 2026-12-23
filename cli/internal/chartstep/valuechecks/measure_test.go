@@ -361,8 +361,8 @@ func tplCalls(c Chart) ([]string, []string) {
 		slices.Sort(treeNames)
 		for _, n := range treeNames {
 			defined := n != name
-			walkTpl(trees[n].Root, false, map[string]bool{}, func(args []parse.Node, position int, dot bool, vars map[string]bool) {
-				if len(args) == 2 && position == 0 && takenAsWritten(args[0], dot, vars) {
+			walkTpl(trees[n].Root, other, map[string]int{}, func(args []parse.Node, position, dot int, vars map[string]int) {
+				if len(args) == 2 && position == 0 && takenAsWritten(args[0], dot, vars, false) {
 					return
 				}
 				has := map[string]bool{}
@@ -371,12 +371,16 @@ func tplCalls(c Chart) ([]string, []string) {
 				}
 				fromParameter := has["parameter"]
 				for name := range has {
-					fromParameter = fromParameter || vars["from-parameter "+name]
+					fromParameter = fromParameter || vars["from-parameter "+name] > 0
 				}
 				kind := "other"
 				switch {
 				case has["files"]:
 					kind = "chart-file"
+				// Written but for being a field of an element of a list or map
+				// of the values.
+				case len(args) == 2 && position == 0 && takenAsWritten(args[0], dot, vars, true):
+					kind = "field-of-values-item"
 				case defined && fromParameter:
 					kind = "helper-parameter"
 				case has["variable"]:
@@ -426,35 +430,57 @@ func sources(node parse.Node, out map[string]bool) {
 	}
 }
 
-// oneValue reports a pipeline that is one reference under the values and nothing
-// else, the only form after which the package takes "." or a variable as values.
-func oneValue(pipe *parse.PipeNode, dot bool, vars map[string]bool) bool {
+// What "." or a variable stands for, as the package tells them apart.
+const (
+	other = iota
+	underValues
+	valuesItem
+)
+
+// oneValue is what a pipeline that is one reference under the values and nothing
+// else stands for, the only form after which "." or a variable is values.
+func oneValue(pipe *parse.PipeNode, dot int, vars map[string]int) int {
 	if pipe == nil || len(pipe.Cmds) != 1 || len(pipe.Cmds[0].Args) != 1 {
-		return false
+		return other
 	}
-	switch pipe.Cmds[0].Args[0].(type) {
-	case *parse.DotNode, *parse.FieldNode, *parse.VariableNode:
-		return takenAsWritten(pipe.Cmds[0].Args[0], dot, vars)
+	switch n := pipe.Cmds[0].Args[0].(type) {
+	case *parse.DotNode:
+		return dot
+	case *parse.FieldNode:
+		if slices.Contains(n.Ident, "Values") || dot == underValues {
+			return underValues
+		}
+	case *parse.VariableNode:
+		if slices.Contains(n.Ident, "Values") {
+			return underValues
+		}
+		if base := vars[n.Ident[0]]; len(n.Ident) == 1 || base == underValues {
+			return base
+		}
 	}
-	return false
+	return other
 }
 
-func takenAsWritten(node parse.Node, dot bool, vars map[string]bool) bool {
+// takenAsWritten follows the package; with items it also takes the fields of an
+// element of the values as values.
+func takenAsWritten(node parse.Node, dot int, vars map[string]int, items bool) bool {
+	field := func(base int) bool { return base == underValues || items && base == valuesItem }
 	switch n := node.(type) {
 	case *parse.StringNode, *parse.BoolNode, *parse.NumberNode, *parse.NilNode:
 		return true
 	case *parse.IdentifierNode:
 		return keepsText[n.Ident]
 	case *parse.DotNode:
-		return dot
+		return dot != other
 	case *parse.FieldNode:
-		return dot || slices.Contains(n.Ident, "Values")
+		return slices.Contains(n.Ident, "Values") || field(dot)
 	case *parse.VariableNode:
-		return vars[n.Ident[0]] || slices.Contains(n.Ident, "Values")
+		base := vars[n.Ident[0]]
+		return slices.Contains(n.Ident, "Values") || len(n.Ident) == 1 && base != other || field(base)
 	case *parse.PipeNode:
 		for _, cmd := range n.Cmds {
 			for _, arg := range cmd.Args {
-				if !takenAsWritten(arg, dot, vars) {
+				if !takenAsWritten(arg, dot, vars, items) {
 					return false
 				}
 			}
@@ -464,19 +490,25 @@ func takenAsWritten(node parse.Node, dot bool, vars map[string]bool) bool {
 	return false
 }
 
-type tplVisit func(args []parse.Node, position int, dot bool, vars map[string]bool)
+type tplVisit func(args []parse.Node, position, dot int, vars map[string]int)
 
-func walkTpl(node parse.Node, dot bool, vars map[string]bool, visit tplVisit) {
-	list := func(l *parse.ListNode, dot bool) {
+func walkTpl(node parse.Node, dot int, vars map[string]int, visit tplVisit) {
+	list := func(l *parse.ListNode, dot int) {
 		if l != nil {
 			walkTpl(l, dot, vars, visit)
 		}
 	}
-	branch := func(b *parse.BranchNode, moves bool) {
+	branch := func(b *parse.BranchNode, moves, ranges bool) {
 		walkTpl(b.Pipe, dot, vars, visit)
 		inner := dot
 		if moves {
 			inner = oneValue(b.Pipe, dot, vars)
+		}
+		if ranges && inner != other {
+			inner = valuesItem
+			for _, v := range b.Pipe.Decl {
+				vars[v.Ident[0]] = valuesItem
+			}
 		}
 		list(b.List, inner)
 		list(b.ElseList, dot)
@@ -493,11 +525,11 @@ func walkTpl(node parse.Node, dot bool, vars map[string]bool, visit tplVisit) {
 			walkTpl(n.Pipe, dot, vars, visit)
 		}
 	case *parse.IfNode:
-		branch(&n.BranchNode, false)
+		branch(&n.BranchNode, false, false)
 	case *parse.RangeNode:
-		branch(&n.BranchNode, true)
+		branch(&n.BranchNode, true, true)
 	case *parse.WithNode:
-		branch(&n.BranchNode, true)
+		branch(&n.BranchNode, true, false)
 	case *parse.PipeNode:
 		for i, cmd := range n.Cmds {
 			if function(cmd) == "tpl" {
@@ -512,11 +544,14 @@ func walkTpl(node parse.Node, dot bool, vars map[string]bool, visit tplVisit) {
 			sources(n, has)
 			fromParameter := has["parameter"]
 			for name := range has {
-				fromParameter = fromParameter || vars["from-parameter "+name]
+				fromParameter = fromParameter || vars["from-parameter "+name] > 0
 			}
 			for _, v := range n.Decl {
 				vars[v.Ident[0]] = oneValue(n, dot, vars)
-				vars["from-parameter "+v.Ident[0]] = fromParameter
+				vars["from-parameter "+v.Ident[0]] = 0
+				if fromParameter {
+					vars["from-parameter "+v.Ident[0]] = 1
+				}
 			}
 		}
 	case *parse.ChainNode:
