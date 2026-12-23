@@ -71,12 +71,53 @@
       "boundaryStyles": ["prerelease-linked-paren-date"]
     },
     {
+      "component": "opentofu",
+      "repo": "github.com/opentofu/opentofu",
+      "form": "changelog-file",
+      "path": "CHANGELOG.md",
+      "headingStyle": "version-plain",
+      "boundaryStyles": ["unreleased"]
+    },
+    {
+      "component": "oscal-compass",
+      "repo": "github.com/oscal-compass/compliance-trestle",
+      "form": "changelog-file",
+      "path": "CHANGELOG.md",
+      "headingStyle": "version-v-paren-date",
+      "boundaryStyles": ["unreleased"]
+    },
+    {
+      "component": "perses",
+      "repo": "github.com/perses/perses",
+      "form": "changelog-file",
+      "path": "CHANGELOG.md",
+      "headingStyle": "version-slash-date",
+      "boundaryStyles": ["unreleased"]
+    },
+    {
+      "component": "podman-container-tools",
+      "repo": "github.com/podman-container-tools/podman",
+      "form": "changelog-file",
+      "path": "RELEASE_NOTES.md",
+      "headingStyle": "version-plain",
+      "boundaryStyles": ["unreleased"]
+    },
+    {
       "component": "prometheus",
       "repo": "github.com/prometheus/prometheus",
       "form": "changelog-file",
       "path": "CHANGELOG.md",
       "headingStyle": "version-slash-date",
       "boundaryStyles": ["main-unreleased"]
+    },
+    {
+      "component": "sops",
+      "repo": "github.com/getsops/sops",
+      "form": "changelog-file",
+      "path": "CHANGELOG.md",
+      "headingStyle": "version-plain",
+      "boundaryStyles": ["unreleased"],
+      "minLocatedNewest": 7
     },
     {
       "component": "traefik",
@@ -98,6 +139,14 @@
       "component": "vault",
       "repo": "github.com/hashicorp/vault",
       "form": "post-tag"
+    },
+    {
+      "component": "visual-studio-code-kubernetes-tools",
+      "repo": "github.com/vscode-kubernetes-tools/vscode-kubernetes-tools",
+      "form": "changelog-file",
+      "path": "CHANGELOG.md",
+      "headingStyle": "version-bracketed",
+      "boundaryStyles": ["unreleased"]
     }
   ]
 }
