@@ -139,7 +139,14 @@ type Gap struct {
 
 // Result is what a comparison saw.
 type Result struct {
-	Findings   []Finding
+	// Checked names the built-in objects written by both renders whose kind is
+	// in the tables. A field of one of them that was not compared is listed in
+	// NotChecked.
+	Checked  []Object
+	Findings []Finding
+	// NotCovered names the changed custom resources: objects of an API group
+	// the Kubernetes project does not ship. The tables say nothing about them.
+	NotCovered []Object
 	NotChecked []Gap
 	// LeftOut names the objects that are created anew, not updated.
 	LeftOut []Gap
