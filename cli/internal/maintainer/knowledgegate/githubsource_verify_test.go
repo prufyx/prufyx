@@ -76,6 +76,83 @@ func TestDryRunReadsTheTreeOnceWithAListedPathFirst(t *testing.T) {
 	}
 }
 
+// listEvery lists every directory of the commit.
+func listEvery(t *testing.T, src extract.PinnedReader, repo extract.RepoRef, commit string) {
+	t.Helper()
+	for queue := []string{""}; len(queue) > 0; {
+		entries, err := src.List(repo, commit, queue[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		queue = queue[1:]
+		for _, e := range entries {
+			if e.Type == "tree" {
+				queue = append(queue, e.Path)
+			}
+		}
+	}
+}
+
+// A root already read one level in the same run (a single-file read) does not
+// stand in for the whole tree: the dry run still reads it in one call.
+func TestDryRunReadsTheWholeTreeAfterAOneLevelRead(t *testing.T) {
+	t.Parallel()
+	repo, commit, dir := verifyRepo(t)
+	fake := newFakeGitHub(servedFixture)
+	src := githubSourceFor(t, fake)
+	_, _ = src.Read(repo, commit, dir+"/no-such-file")
+	b := dryRunSource(src)
+	if _, err := b.List(repo, commit, ""); err != nil {
+		t.Fatal(err)
+	}
+	if fake.recursive != 1 {
+		t.Fatalf("%d recursive requests, want one", fake.recursive)
+	}
+	before := fake.rest
+	listEvery(t, b, repo, commit)
+	if fake.rest != before {
+		t.Fatalf("%d more requests after the whole tree was read", fake.rest-before)
+	}
+}
+
+// The same read after a one-level root is verified like any other: an altered
+// answer refuses the project and adds nothing to the cache.
+func TestDryRunRefusesAnAlteredTreeAfterAOneLevelRead(t *testing.T) {
+	t.Parallel()
+	repo, commit, dir := verifyRepo(t)
+	fake := newFakeGitHub(servedFixture)
+	src := githubSourceFor(t, fake)
+	_, _ = src.Read(repo, commit, dir+"/no-such-file")
+	cached := len(src.trees)
+	fake.alter = func(_ bool, es entryMap) entryMap { return es[:len(es)-1] }
+	b := dryRunSource(src)
+	_, err := b.List(repo, commit, "")
+	if !errors.Is(err, errTreeRefused) || !errors.Is(b.refused, errTreeRefused) {
+		t.Fatalf("err %v, refused %v", err, b.refused)
+	}
+	if len(src.trees) != cached {
+		t.Fatalf("%d trees cached, want %d", len(src.trees), cached)
+	}
+}
+
+// A whole tree kept on disk by an earlier run needs no tree request.
+func TestDryRunUsesAWholeTreeFromDisk(t *testing.T) {
+	t.Parallel()
+	repo, commit, _ := verifyRepo(t)
+	dir := t.TempDir()
+	run := func() *fakeGitHub {
+		fake := newFakeGitHub(servedFixture)
+		src := githubSourceFor(t, fake)
+		src.CacheDir = dir
+		listEvery(t, dryRunSource(src), repo, commit)
+		return fake
+	}
+	run()
+	if fake := run(); fake.rest != 1 || fake.recursive != 0 {
+		t.Fatalf("%d REST requests, %d recursive; want the commit only", fake.rest, fake.recursive)
+	}
+}
+
 // A single-file read outside a dry run keeps the one-level read.
 func TestSingleFileReadOutsideADryRunStaysOneLevel(t *testing.T) {
 	t.Parallel()
