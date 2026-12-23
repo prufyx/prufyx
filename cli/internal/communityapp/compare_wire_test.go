@@ -226,11 +226,14 @@ func TestCompareApplicationVersionDeclared(t *testing.T) {
 				out = append(out, line)
 			}
 		}
-		// An image of a repository compare does not know: its tag is not read.
-		return strings.Replace(strings.Join(out, "\n"), "quay.io/thanos/thanos", "registry.example/mirror/thanos", 1)
+		return strings.Join(out, "\n")
+	}
+	// An image of a repository compare does not know: its tag is not read.
+	mirror := func(text string) string {
+		return strings.Replace(text, "quay.io/thanos/thanos", "registry.example/mirror/thanos", 1)
 	}
 	args := stepArgs(t, plain("0.41.0"), plain("0.42.4", thanosRemovedFlag))
-	code, report, stdout := compareForm(t, args...)
+	code, report, stdout := compareForm(t, stepArgs(t, mirror(plain("0.41.0")), mirror(plain("0.42.4", thanosRemovedFlag)))...)
 	if code != ExitUnknown || report.findings("application") != 0 || report.state(t, "application") != "not done" || !strings.Contains(report.reasons("application"), "--from thanos=") {
 		t.Fatalf("not declared: %d\n%s", code, stdout)
 	}

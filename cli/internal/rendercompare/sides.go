@@ -4,6 +4,7 @@ package rendercompare
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 
@@ -28,6 +29,31 @@ type Side struct {
 	Folder bool
 	// Skipped counts the entries of a folder that were not read.
 	Skipped int
+	// Repeats are the label and annotation keys written twice; Raw holds the
+	// last entry of each.
+	Repeats []Repeat
+}
+
+// Repeat is a repeated label or annotation key of one file.
+type Repeat struct {
+	File string
+	intake.Repeat
+}
+
+// lastLabelWins is intake.LastLabelWins, naming the file in a refusal.
+func lastLabelWins(name string, raw []byte) ([]byte, []intake.Repeat, error) {
+	out, repeats, err := intake.LastLabelWins(raw)
+	var twice *intake.RepeatedKey
+	if errors.As(err, &twice) {
+		twice.File = name
+	}
+	return out, repeats, err
+}
+
+func (s *Side) repeated(name string, repeats []intake.Repeat) {
+	for _, repeat := range repeats {
+		s.Repeats = append(s.Repeats, Repeat{File: name, Repeat: repeat})
+	}
 }
 
 // ReadSide reads one side under the input rules of scan: no symlink is
@@ -36,12 +62,22 @@ func ReadSide(path string) (Side, error) {
 	options := intake.Options{Permissions: intake.RefuseWritable, Limits: intake.Limits{
 		FileBytes: fixedfields.MaxRenderBytes, TotalBytes: fixedfields.MaxRenderBytes,
 	}, Rendered: true}
+	options.Rewrite = func(display string, raw []byte) ([]byte, error) {
+		out, _, err := lastLabelWins(display, raw)
+		return out, err
+	}
 	if info, err := os.Lstat(path); err != nil || !info.IsDir() {
 		record, raw, err := intake.ReadFile(path, options)
 		if err != nil {
 			return Side{}, err
 		}
-		return Side{Raw: raw, Files: []File{{Name: path, SHA256: record.Digest}}}, nil
+		raw, repeats, err := lastLabelWins(path, raw)
+		if err != nil {
+			return Side{}, err
+		}
+		side := Side{Raw: raw, Files: []File{{Name: path, SHA256: record.Digest}}}
+		side.repeated(path, repeats)
+		return side, nil
 	}
 	workspace, err := intake.Open([]string{path}, options)
 	if err != nil {
@@ -69,6 +105,11 @@ func ReadSide(path string) (Side, error) {
 			return Side{}, fmt.Errorf("%w: %s changed while it was read", intake.ErrInput, listed.Display)
 		}
 		file := File{Name: listed.Display, SHA256: record.Digest}
+		raw, repeats, err := lastLabelWins(listed.Display, raw)
+		if err != nil {
+			return Side{}, err
+		}
+		side.repeated(listed.Display, repeats)
 		if len(raw) > 0 {
 			// Each file must be readable by itself, so that no file can change
 			// how the next one is read.
