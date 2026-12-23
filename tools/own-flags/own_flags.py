@@ -72,7 +72,12 @@ def _split_rest(style, rest):
         if re.match(r"^(<.*>|[A-Z][A-Z0-9_\-.:<>\[\]]*(\.\.\.)?)$", value):
             return True, None, desc
         return True, value.strip('"'), desc
-    if style in ("cobra", "urfave"):
+    if style == "urfave":
+        m = re.match(r"^ (?!\s)(.*?)(?:\s{2,}(.*))?$", rest)
+        if m and m.group(1):
+            return True, None, m.group(2) or ""
+        return False, None, rest.strip()
+    if style == "cobra":
         m = re.match(r"^ (\S+)(?:\s{2,}(.*))?$", rest)
         if m:
             return True, None, m.group(2) or ""
