@@ -336,12 +336,15 @@ func TestSweepEndsAForkChainAsRoot(t *testing.T) {
 	}
 	beat := filepath.Join(dir, "beat")
 	// Every link forks and ends; the chain ends by itself after two minutes.
+	// The ended links need a process 1 that reaps them (docker run --init).
 	script := `my $end = time + 120; my $n = 0;
-while (time < $end) { exit 0 if fork; if (++$n % 50 == 0) { open(my $f, ">>", $ARGV[0]) or next; print $f "."; close $f } }`
-	cmd := exec.Command("/usr/bin/perl", "-e", script, beat)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uid, Gid: uid}}
-	if err := cmd.Run(); err != nil {
-		t.Fatalf("start of the chain: %v", err)
+while (time < $end) { my $p = fork; exit 0 if $p; if (++$n % 50 == 0) { open(my $f, ">>", $ARGV[0]) or next; print $f "."; close $f } }`
+	start := func() {
+		cmd := exec.Command("/usr/bin/perl", "-e", script, beat)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uid, Gid: uid}}
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("start of the chain: %v", err)
+		}
 	}
 	size := func() int64 {
 		fi, err := os.Stat(beat)
@@ -355,10 +358,23 @@ while (time < $end) { exit 0 if fork; if (++$n % 50 == 0) { open(my $f, ">>", $A
 		time.Sleep(time.Second)
 		return size() > before
 	}
+	k := &uidKiller{Image: ownImage(t), Uid: uid, Gid: uid, Timeout: time.Minute}
+	// The kill step on its own ends a chain.
+	start()
 	if !growing() {
 		t.Fatal("the chain is not running")
 	}
-	k := &uidKiller{Image: ownImage(t), Uid: uid, Gid: uid, Timeout: time.Minute}
+	if err := k.run(); err != nil {
+		t.Fatal(err)
+	}
+	if growing() {
+		t.Fatal("the chain survived the kill step")
+	}
+	// The whole sweep ends one too, and passes.
+	start()
+	if !growing() {
+		t.Fatal("the second chain is not running")
+	}
 	s := procSweeper{Proc: "/proc", Uid: uid, Kill: killPID, Rounds: 20, Wait: 100 * time.Millisecond, KillAll: k.run}
 	empty := 0
 	for i := 0; i < 50; i++ {
