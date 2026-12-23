@@ -102,7 +102,7 @@ func runReleasePrepare(args []string, stdout io.Writer) (err error) {
 		}
 	}()
 
-	if err := p.write(changelog); err != nil {
+	if err := p.write(changelog, stdout); err != nil {
 		return err
 	}
 	done = true
@@ -156,9 +156,20 @@ func (p *releasePrepare) read(rel string) ([]byte, os.FileMode, error) {
 	return data, st.Mode().Perm(), err
 }
 
-func (p *releasePrepare) absent(rel string) bool {
-	_, err := os.Lstat(p.path(rel))
-	return errors.Is(err, fs.ErrNotExist)
+// absent reports whether rel does not exist. Its directory must be in the tree
+// with no symbolic link on the way, so that creating the file stays inside.
+func (p *releasePrepare) absent(rel string) (bool, error) {
+	path := p.path(rel)
+	dir, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err != nil || dir != filepath.Dir(path) {
+		return false, fmt.Errorf("%s: its directory is missing or is reached through a symbolic link", rel)
+	}
+	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+		return true, nil
+	} else if err != nil {
+		return false, fmt.Errorf("%s: %w", rel, err)
+	}
+	return false, nil
 }
 
 // preconditions refuses every doubtful state before anything is written. It
@@ -182,7 +193,9 @@ func (p *releasePrepare) preconditions() (changelog, previousSha string, err err
 	if !slices.Contains(have, p.previous) {
 		return "", "", refusePrepare("the previous tag %s is not in this repository (git fetch --tags)", p.previous)
 	}
-	if !p.absent(p.notes) {
+	if absent, err := p.absent(p.notes); err != nil {
+		return "", "", refusePrepare("%v", err)
+	} else if !absent {
 		return "", "", refusePrepare("%s already exists; this release was prepared or started by hand", p.notes)
 	}
 	raw, _, err := p.read(prepareChangelog)
@@ -268,7 +281,7 @@ func (p *releasePrepare) assemble(tmp string, args ...string) (string, error) {
 }
 
 // write does the four steps; the caller restores the tree when it fails.
-func (p *releasePrepare) write(before string) error {
+func (p *releasePrepare) write(before string, stdout io.Writer) error {
 	_, mode, err := p.read(prepareChangelog)
 	if err != nil {
 		return refusePrepare("%v", err)
@@ -315,6 +328,9 @@ func (p *releasePrepare) write(before string) error {
 	res, err := releasedocs.Check(releasedocs.Options{Root: p.root, Mode: releasedocs.ModeUnreleased})
 	if err != nil {
 		return refusePrepare("%v", err)
+	}
+	for _, n := range res.Notices {
+		fmt.Fprintln(stdout, n)
 	}
 	if code := res.ExitCode(); code != 0 {
 		var b strings.Builder
@@ -387,7 +403,7 @@ func mergeHeadings(text string) (string, error) {
 	var preamble, current []string
 	var sections []*section
 	var open *section
-	repeated, fenced := false, false
+	repeated, fence := false, ""
 	flush := func() {
 		if open != nil {
 			if s := strings.Trim(strings.Join(current, "\n"), "\n"); s != "" {
@@ -397,10 +413,8 @@ func mergeHeadings(text string) (string, error) {
 		current = nil
 	}
 	for _, l := range strings.Split(text, "\n") {
-		if strings.HasPrefix(strings.TrimLeft(l, " "), "```") {
-			fenced = !fenced
-		}
-		if !fenced && strings.HasPrefix(l, "### ") {
+		fence = nextFence(fence, l)
+		if fence == "" && strings.HasPrefix(l, "### ") {
 			flush()
 			heading := strings.TrimRight(l, " ")
 			i := slices.IndexFunc(sections, func(s *section) bool { return s.heading == heading })
@@ -420,7 +434,7 @@ func mergeHeadings(text string) (string, error) {
 		}
 	}
 	flush()
-	if fenced {
+	if fence != "" {
 		return "", errors.New("a code fence is not closed")
 	}
 	if !repeated {
@@ -443,8 +457,31 @@ func mergeHeadings(text string) (string, error) {
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString("\n")
 	return b.String(), nil
+}
+
+// nextFence returns the code fence that is open after line, given the one open
+// before it ("" for none). A fence is three or more backticks or tildes; only
+// a run of the same character, at least as long and alone on its line, closes
+// it.
+func nextFence(open, line string) string {
+	t := strings.TrimLeft(line, " ")
+	if t == "" || (t[0] != '`' && t[0] != '~') {
+		return open
+	}
+	rest := strings.TrimLeft(t, t[:1])
+	run := t[:len(t)-len(rest)]
+	switch {
+	case open == "":
+		// A backtick after the run makes it inline code, not a fence.
+		if len(run) < 3 || (t[0] == '`' && strings.Contains(rest, "`")) {
+			return ""
+		}
+		return run
+	case strings.HasPrefix(run, open) && strings.TrimSpace(rest) == "":
+		return ""
+	}
+	return open
 }
 
 func releasePrepareBlockPaths() []string {
@@ -480,7 +517,11 @@ func (p *releasePrepare) snapshot() (*preparedFiles, error) {
 	}
 	s := &preparedFiles{p: p, files: map[string]*preparedFile{}}
 	for _, rel := range rels {
-		if p.absent(rel) {
+		absent, err := p.absent(rel)
+		if err != nil {
+			return nil, err
+		}
+		if absent {
 			s.files[rel] = &preparedFile{}
 			continue
 		}
@@ -495,7 +536,9 @@ func (p *releasePrepare) snapshot() (*preparedFiles, error) {
 
 func (s *preparedFiles) differs(rel string) bool {
 	f := s.files[rel]
-	if s.p.absent(rel) {
+	if absent, err := s.p.absent(rel); err != nil {
+		return true
+	} else if absent {
 		return f.exists
 	}
 	data, mode, err := s.p.read(rel)
@@ -518,8 +561,10 @@ func (s *preparedFiles) restore() error {
 	var failed []string
 	for _, rel := range s.changed() {
 		f := s.files[rel]
-		var err error
-		if f.exists {
+		// Nothing is written through a directory that became a link.
+		_, err := s.p.absent(rel)
+		if err != nil {
+		} else if f.exists {
 			err = writePrepared(s.p.path(rel), f.data, f.mode)
 		} else {
 			err = os.Remove(s.p.path(rel))
