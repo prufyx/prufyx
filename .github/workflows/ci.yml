@@ -158,6 +158,29 @@ jobs:
           fi
           go run ./cmd/prufyx-maintainer release-docs check --root .. --mode unreleased --blocks-base "${base}" "${deny_args[@]}"
 
+      - name: Released clients accept the knowledge package of this change
+        # Before a merge: the released programs verify the package built from
+        # this tree, with throwaway keys and a test root
+        # (cli/docs/knowledge-publisher.md). The test checks nothing when the
+        # change cannot reach the package. It needs the release tags, so it
+        # stays above the step that makes the history shallow.
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        working-directory: cli
+        env:
+          PRUFYX_RELEASED_CLIENT_CHECK: "1"
+          PRUFYX_RELEASED_CLIENT_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          log="${RUNNER_TEMP}/released-clients.log"
+          go test -timeout 20m -count=1 -v -run '^TestReleasedClients' ./internal/maintainer/knowledgerelease/ 2>&1 | tee "${log}"
+          # A test that did not run proves nothing: both must report a pass.
+          for name in AcceptTheTreePackage RefuseAnUnknownCommunityProject; do
+            if ! grep -q "^--- PASS: TestReleasedClients${name} " "${log}"; then
+              echo "::error::TestReleasedClients${name} did not pass; see cli/docs/knowledge-publisher.md"
+              exit 1
+            fi
+          done
+
       - name: Check the coverage baseline is not lowered
         # The decided-pair and covered-project floors in
         # readme-baseline.json may not be lowered, and a project floor may not
