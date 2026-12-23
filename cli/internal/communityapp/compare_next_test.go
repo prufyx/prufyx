@@ -36,7 +36,7 @@ func (r compareSteps) actions(id string) string {
 }
 
 var (
-	deleteCommand = regexp.MustCompile(`kubectl delete [a-z]+`)
+	deleteCommand  = regexp.MustCompile(`kubectl delete [a-z]+`)
 	applyCommandRE = regexp.MustCompile(`kubectl apply[^;|)]*-f NEWFILE`)
 )
 
