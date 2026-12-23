@@ -216,7 +216,13 @@ func cmdBatchSign(args []string, env approvalEnv, layout Layout, stdout io.Write
 	f.StringVar(&summaryOut, "summary-out", "", "also write the review summary to this new file")
 	f.DurationVar(&validFor, "valid-for", MaxBatchValidity, "notAfter - decidedAt, at most 72h")
 	k.register(f)
+	var confirm confirmFlags
+	confirm.register(f)
 	if err := parseApprovalFlags(f, args); err != nil {
+		return 2, err
+	}
+	beforehand, err := confirm.given(f)
+	if err != nil {
 		return 2, err
 	}
 	if baseDir == "" || headDir == "" || batchID == "" || candidateID == "" || keysPath == "" || keysDigest == "" || identity == "" {
@@ -250,6 +256,17 @@ func cmdBatchSign(args []string, env approvalEnv, layout Layout, stdout io.Write
 	base, head, err := batchTrees(layout, baseDir, headDir)
 	if err != nil {
 		return 2, err
+	}
+	// A confirmation given beforehand is settled first: a refusal says what
+	// is wrong with it, before any other check of the change.
+	if beforehand {
+		keys, err := loadKeysFile(keysPath, keysDigest)
+		if err != nil {
+			return 2, err
+		}
+		if err := confirm.check(keys, identity, batchID, headDir); err != nil {
+			return 2, err
+		}
 	}
 	// The gate refuses a batch change that touches anything but the packs,
 	// their corpus attestations, the generated inventory and the batch file:
@@ -306,6 +323,12 @@ func cmdBatchSign(args []string, env approvalEnv, layout Layout, stdout io.Write
 	if err != nil {
 		return 2, err
 	}
+	if beforehand {
+		// The trees have been read: the head must still be the confirmed one.
+		if err := checkoutHolds(headDir, confirm.head); err != nil {
+			return 2, err
+		}
+	}
 	fmt.Fprintln(stdout, summary)
 	if summaryOut != "" {
 		// Created exclusively, never through a symbolic link, like the
@@ -316,17 +339,21 @@ func cmdBatchSign(args []string, env approvalEnv, layout Layout, stdout io.Write
 		fmt.Fprintf(stdout, "review summary written: %s\n", logSafe(summaryOut))
 	}
 	notAfter := now.Add(validFor)
-	// The prompt goes to the terminal, so it stays in front of the owner
-	// whatever happens to standard output.
-	prompt := fmt.Sprintf("Signer %s, key %s. Valid %s to %s (%s). %d entries become reviewed knowledge; read in full: sample %s, flagged %s; %d other changes are not approved.\nType the batch id %s to sign, anything else aborts: ",
-		logSafe(identity), keyID, now.Format("2006-01-02T15:04:05Z"), notAfter.Format("2006-01-02T15:04:05Z"), validFor, len(draft.Entries),
-		indexList(draft.Sample), indexList(st.flaggedIndexes(draft)), othersCount(st, draft), batchID)
-	answer, err := env.confirm(prompt)
-	if err != nil {
-		return 2, err
-	}
-	if answer != batchID {
-		return 2, errors.New("not confirmed; nothing was signed or written")
+	if beforehand {
+		fmt.Fprintln(stdout, confirm.line())
+	} else {
+		// The prompt goes to the terminal, so it stays in front of the owner
+		// whatever happens to standard output.
+		prompt := fmt.Sprintf("Signer %s, key %s. Valid %s to %s (%s). %d entries become reviewed knowledge; read in full: sample %s, flagged %s; %d other changes are not approved.\nType the batch id %s to sign, anything else aborts: ",
+			logSafe(identity), keyID, now.Format("2006-01-02T15:04:05Z"), notAfter.Format("2006-01-02T15:04:05Z"), validFor, len(draft.Entries),
+			indexList(draft.Sample), indexList(st.flaggedIndexes(draft)), othersCount(st, draft), batchID)
+		answer, err := env.confirm(prompt)
+		if err != nil {
+			return 2, err
+		}
+		if answer != batchID {
+			return 2, errors.New("not confirmed; nothing was signed or written")
+		}
 	}
 	raw, rec, err := SignBatch(SignBatchOptions{Draft: draft, Identity: identity, Keys: keys, Key: key, Now: now, ValidFor: validFor})
 	if err != nil {

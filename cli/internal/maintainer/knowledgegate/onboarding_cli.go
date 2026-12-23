@@ -100,13 +100,24 @@ func cmdOnboardingSign(args []string, env approvalEnv, layout Layout, stdout io.
 	f.IntVar(&admission.readyFD, "admission-ready-fd", -1, "dedicated supervisor write-only readiness pipe descriptor (not stdout or key stdin)")
 	var schema string
 	f.StringVar(&schema, "schema", "", "the approval schema to write: empty is the batch schema; content-v1 is the content-bound owner approval")
+	var confirm confirmFlags
+	confirm.register(f)
 	if err := parseApprovalFlags(f, args); err != nil {
 		return 2, err
 	}
 	var rawDraft, rawKeys, rawExport []byte
-	var err error
 	provided := map[string]bool{}
 	f.Visit(func(v *flag.Flag) { provided[v.Name] = true })
+	if env.supervised != nil && (provided[confirmIDFlag] || provided[confirmHeadFlag]) {
+		return 2, errConfirmOwner
+	}
+	beforehand, err := confirm.given(f)
+	if err != nil {
+		return 2, err
+	}
+	if beforehand && provided["schema"] {
+		return 2, errors.New("content-bound approvals take no confirm flag")
+	}
 	if provided["schema"] {
 		return cmdContentSignFlags(schema, provided, contentSignArgs{draftPath: draftPath, baseDir: baseDir, headDir: headDir, keysPath: keysPath, keysDigest: keysDigest, identity: identity, output: output, summaryOut: summaryOut, validFor: validFor, validForSet: provided["valid-for"], k: k}, env, layout, stdout, env.supervised != nil)
 	}
@@ -180,6 +191,13 @@ func cmdOnboardingSign(args []string, env approvalEnv, layout Layout, stdout io.
 	}
 	if err != nil {
 		return 2, err
+	}
+	// Before the bot path claims its readiness pipe, a nonce is drawn or a key
+	// is read.
+	if beforehand {
+		if err := confirm.check(keys, identity, draft.BatchID, headDir); err != nil {
+			return 2, err
+		}
 	}
 	var ready *os.File
 	if env.supervised != nil && !keys.isBot(identity) {
@@ -303,6 +321,12 @@ func cmdOnboardingSign(args []string, env approvalEnv, layout Layout, stdout io.
 	if why := refuseOnboarding(envl, baseFiles); why != "" {
 		return 2, errors.New(why)
 	}
+	if beforehand {
+		// The trees have been read: the head must still be the confirmed one.
+		if err := checkoutHolds(headDir, confirm.head); err != nil {
+			return 2, err
+		}
+	}
 	fmt.Fprintln(stdout, summary)
 	if summaryOut != "" {
 		if err := writeApprovalFile(summaryOut, []byte(summary)); err != nil {
@@ -311,14 +335,18 @@ func cmdOnboardingSign(args []string, env approvalEnv, layout Layout, stdout io.
 		fmt.Fprintf(stdout, "review summary written: %s\n", logSafe(summaryOut))
 	}
 	notAfter := now.Add(validFor)
-	prompt := fmt.Sprintf("Signer %s. Valid %s to %s (%s). %d projects enter the catalogue; sample %s. The gate re-runs every project's dry run before it admits the batch.\nType the batch id %s to sign, anything else aborts: ",
-		logSafe(identity), now.Format("2006-01-02T15:04:05Z"), notAfter.Format("2006-01-02T15:04:05Z"), validFor, len(rec.Projects), indexList(rec.Sample), draft.BatchID)
-	answer, err := env.confirm(prompt)
-	if err != nil {
-		return 2, err
-	}
-	if answer != draft.BatchID {
-		return 2, errors.New("not confirmed; nothing was signed or written")
+	if beforehand {
+		fmt.Fprintln(stdout, confirm.line())
+	} else {
+		prompt := fmt.Sprintf("Signer %s. Valid %s to %s (%s). %d projects enter the catalogue; sample %s. The gate re-runs every project's dry run before it admits the batch.\nType the batch id %s to sign, anything else aborts: ",
+			logSafe(identity), now.Format("2006-01-02T15:04:05Z"), notAfter.Format("2006-01-02T15:04:05Z"), validFor, len(rec.Projects), indexList(rec.Sample), draft.BatchID)
+		answer, err := env.confirm(prompt)
+		if err != nil {
+			return 2, err
+		}
+		if answer != draft.BatchID {
+			return 2, errors.New("not confirmed; nothing was signed or written")
+		}
 	}
 	if envl.binding != nil {
 		admissionOpts.Now = env.now().UTC().Truncate(time.Second)
