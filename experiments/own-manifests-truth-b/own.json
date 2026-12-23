@@ -120,6 +120,81 @@
     "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/statefulset-2.1.2.yaml"]},
    "to": {"appVersion": "2.2.3", "manifestUrl": [
     "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/common.yaml",
-    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/statefulset-2.2.3.yaml"]}}
+    "https://raw.githubusercontent.com/prufyx/prufyx/4c3d321df2b6ad66c7aebbe82f1bd36bc1665b9c/experiments/own-manifests-truth-b/vault/statefulset-2.2.3.yaml"]}},
+  {"id": "own.cd.3.1-3.2", "project": "argo-cd", "repo": "github.com/argoproj/argo-cd", "answer": "observe", "answerSource": "own manifests, compared with no answer", "line": "1.33", "release": "argo-cd", "namespace": "argocd", "timeoutSeconds": 900, "settleSeconds": 120,
+   "from": {"appVersion": "v3.1.16", "manifestUrl": [
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.1.16/manifests/install.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-cmd-params-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-rbac-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/6ec8222923668addef732d47a2c8aa754885e8cf/experiments/own-manifests-truth-b/argo-cd/workloads.yaml"]},
+   "to": {"appVersion": "v3.2.12", "manifestUrl": [
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.2.12/manifests/crds/application-crd.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.2.12/manifests/crds/applicationset-crd.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.2.12/manifests/crds/appproject-crd.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-cmd-params-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-rbac-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/0f317fed70b9c87acc7ac6108d421c2b7e772fa8/experiments/own-manifests-truth-b/argo-cd/workloads.yaml"]}},
+  {"id": "own.cd.3.2-3.3", "project": "argo-cd", "repo": "github.com/argoproj/argo-cd", "answer": "observe", "answerSource": "own manifests, compared with no answer", "line": "1.33", "release": "argo-cd", "namespace": "argocd", "timeoutSeconds": 900, "settleSeconds": 120,
+   "from": {"appVersion": "v3.2.12", "manifestUrl": [
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.2.12/manifests/install.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-cmd-params-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-rbac-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/0f317fed70b9c87acc7ac6108d421c2b7e772fa8/experiments/own-manifests-truth-b/argo-cd/workloads.yaml"]},
+   "to": {"appVersion": "v3.3.19", "manifestUrl": [
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.3.19/manifests/crds/application-crd.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.3.19/manifests/crds/applicationset-crd.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.3.19/manifests/crds/appproject-crd.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-cmd-params-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-rbac-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/10a5408cf063abe5a8ec70dcdec62d5e0638cdf9/experiments/own-manifests-truth-b/argo-cd/workloads.yaml"]}},
+  {"id": "own.cd.3.3-3.4", "project": "argo-cd", "repo": "github.com/argoproj/argo-cd", "answer": "observe", "answerSource": "own manifests, compared with no answer", "line": "1.33", "release": "argo-cd", "namespace": "argocd", "timeoutSeconds": 900, "settleSeconds": 120,
+   "from": {"appVersion": "v3.3.19", "manifestUrl": [
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.3.19/manifests/install.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-cmd-params-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-rbac-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/10a5408cf063abe5a8ec70dcdec62d5e0638cdf9/experiments/own-manifests-truth-b/argo-cd/workloads.yaml"]},
+   "to": {"appVersion": "v3.4.19", "manifestUrl": [
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.4.19/manifests/crds/application-crd.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.4.19/manifests/crds/applicationset-crd.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.4.19/manifests/crds/appproject-crd.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-cmd-params-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-rbac-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/1ada6f6682fc9c12c604c469c2a19823f3838761/experiments/own-manifests-truth-b/argo-cd/workloads.yaml"]}},
+  {"id": "own.cd.3.4-3.5", "project": "argo-cd", "repo": "github.com/argoproj/argo-cd", "answer": "observe", "answerSource": "own manifests, compared with no answer", "line": "1.33", "release": "argo-cd", "namespace": "argocd", "timeoutSeconds": 900, "settleSeconds": 120,
+   "from": {"appVersion": "v3.4.19", "manifestUrl": [
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.4.19/manifests/install.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-cmd-params-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-rbac-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/1ada6f6682fc9c12c604c469c2a19823f3838761/experiments/own-manifests-truth-b/argo-cd/workloads.yaml"]},
+   "to": {"appVersion": "v3.5.13", "manifestUrl": [
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.13/manifests/crds/application-crd.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.13/manifests/crds/applicationset-crd.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.13/manifests/crds/appproject-crd.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-cmd-params-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-rbac-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/97c2b87836a439a71b40274aa4e0d23478bdaeae/experiments/own-manifests-truth-b/argo-cd/workloads.yaml"]}},
+  {"id": "own.cd.3.5-3.6", "project": "argo-cd", "repo": "github.com/argoproj/argo-cd", "answer": "observe", "answerSource": "own manifests, compared with no answer", "line": "1.33", "release": "argo-cd", "namespace": "argocd", "timeoutSeconds": 900, "settleSeconds": 120,
+   "from": {"appVersion": "v3.5.13", "manifestUrl": [
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.13/manifests/install.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-cmd-params-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-rbac-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/97c2b87836a439a71b40274aa4e0d23478bdaeae/experiments/own-manifests-truth-b/argo-cd/workloads.yaml"]},
+   "to": {"appVersion": "v3.6.7", "manifestUrl": [
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/crds/application-crd.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/crds/applicationset-crd.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/crds/appproject-crd.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-cmd-params-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/argocd-rbac-cm.yaml",
+    "https://raw.githubusercontent.com/prufyx/prufyx/61ea47de808c11798f6df694a02fa93bca5e4872/experiments/own-manifests-truth-b/argo-cd/workloads.yaml"]}}
  ]
 }
