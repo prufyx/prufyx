@@ -102,7 +102,9 @@ func TestScanServedLists(t *testing.T) {
 		})
 	}
 	// An object of a custom resource group is not a Kubernetes group object.
-	_, paths := files(t, map[string]string{"applyset.yaml": "apiVersion: cert-manager.io/v1\nkind: Certificate\nmetadata: {name: a}\n"})
+	// A Kubernetes object stands beside it: alone it is nothing evaluated,
+	// which is UNKNOWN (see empty_kubernetes_test.go).
+	_, paths := files(t, map[string]string{"applyset.yaml": cronjobV1 + "---\napiVersion: cert-manager.io/v1\nkind: Certificate\nmetadata: {name: a}\n"})
 	if result := mustScan(t, newKnowledge(t, full), args(paths, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4")...); result.Exit != scanreport.ExitPass {
 		t.Fatalf("custom resource: exit %d gaps %v", result.Exit, gapReasons(result.Report))
 	}
