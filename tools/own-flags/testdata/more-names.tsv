@@ -1,0 +1,16 @@
+project	from	to	name	kind	image	tag_from	tag_to	digest_from	digest_to	binary	subcommand
+bytebase	3.9.0	3.9.1	--disable-metric	flag	docker.io/bytebase/bytebase	3.9.0	3.9.1	sha256:c6482e4b0c6df9adf3fd595831b989b50767237d057742b554bdcbcfa18295a5	sha256:ed234cc3755eacf5bc26c881729a7c38ba96061d1ca97f68dc69b09561b162a2	bytebase	(root)
+k6	v0.47.0	v0.48.0	--batch-threshold	flag	docker.io/grafana/k6	0.47.0	0.48.0	sha256:f7650fff23d183b96a51be366aaadd90a29548585a24407f4ec9712cbd66ec73	sha256:8f3404658de9c66ba4c446c21bf88beeac679fdaacee9245d21d68a5c7930d39	k6	convert
+k6	v0.47.0	v0.48.0	--enable-status-code-checks	flag	docker.io/grafana/k6	0.47.0	0.48.0	sha256:f7650fff23d183b96a51be366aaadd90a29548585a24407f4ec9712cbd66ec73	sha256:8f3404658de9c66ba4c446c21bf88beeac679fdaacee9245d21d68a5c7930d39	k6	convert
+k6	v0.47.0	v0.48.0	--max-sleep	flag	docker.io/grafana/k6	0.47.0	0.48.0	sha256:f7650fff23d183b96a51be366aaadd90a29548585a24407f4ec9712cbd66ec73	sha256:8f3404658de9c66ba4c446c21bf88beeac679fdaacee9245d21d68a5c7930d39	k6	convert
+k6	v0.47.0	v0.48.0	--min-sleep	flag	docker.io/grafana/k6	0.47.0	0.48.0	sha256:f7650fff23d183b96a51be366aaadd90a29548585a24407f4ec9712cbd66ec73	sha256:8f3404658de9c66ba4c446c21bf88beeac679fdaacee9245d21d68a5c7930d39	k6	convert
+k6	v0.47.0	v0.48.0	--no-batch	flag	docker.io/grafana/k6	0.47.0	0.48.0	sha256:f7650fff23d183b96a51be366aaadd90a29548585a24407f4ec9712cbd66ec73	sha256:8f3404658de9c66ba4c446c21bf88beeac679fdaacee9245d21d68a5c7930d39	k6	convert
+k6	v0.47.0	v0.48.0	--return-on-failed-check	flag	docker.io/grafana/k6	0.47.0	0.48.0	sha256:f7650fff23d183b96a51be366aaadd90a29548585a24407f4ec9712cbd66ec73	sha256:8f3404658de9c66ba4c446c21bf88beeac679fdaacee9245d21d68a5c7930d39	k6	convert
+ko	v0.11.2	v0.12.0	--as-group	flag	none					ko	(root)
+ko	v0.11.2	v0.12.0	--cache-dir	flag	none					ko	(root)
+ko	v0.11.2	v0.12.0	--certificate-authority	flag	none					ko	(root)
+ko	v0.11.2	v0.12.0	--client-certificate	flag	none					ko	(root)
+ko	v0.11.2	v0.12.0	--client-key	flag	none					ko	(root)
+ko	v0.11.2	v0.12.0	--insecure-skip-tls-verify	flag	none					ko	(root)
+ko	v0.11.2	v0.12.0	--request-timeout	flag	none					ko	(root)
+ko	v0.11.2	v0.12.0	--tls-server-name	flag	none					ko	(root)

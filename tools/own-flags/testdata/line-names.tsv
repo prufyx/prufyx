@@ -1,0 +1,75 @@
+project	programs	name	line
+argocd	argocd-server argocd-repo-server argocd-application-controller argocd-applicationset-controller argocd-notifications	--client	3.3
+argocd	argocd-server argocd-repo-server argocd-application-controller argocd-applicationset-controller argocd-notifications	--force	3.3.0
+argocd	argocd-server argocd-repo-server argocd-application-controller argocd-applicationset-controller argocd-notifications	--force	3.6.0
+argocd	argocd-server argocd-repo-server argocd-application-controller argocd-applicationset-controller argocd-notifications	--logtostderr	3.5.0
+argocd	argocd-server argocd-repo-server argocd-application-controller argocd-applicationset-controller argocd-notifications	--proxy-url	3.5.0
+argocd	argocd-server argocd-repo-server argocd-application-controller argocd-applicationset-controller argocd-notifications	--repo-server-strict-tls	3.5
+argocd	argocd-server argocd-repo-server argocd-application-controller argocd-applicationset-controller argocd-notifications	--self-heal-backoff-cooldown-seconds	3.3
+argocd	argocd-server argocd-repo-server argocd-application-controller argocd-applicationset-controller argocd-notifications	--self-heal-backoff-cooldown-seconds	3.3.0
+argocd	argocd-server argocd-repo-server argocd-application-controller argocd-applicationset-controller argocd-notifications	--signature-keys	3.6.0
+argocd	argocd-server argocd-repo-server argocd-application-controller argocd-applicationset-controller argocd-notifications	--staticassets	3.1
+argocd	argocd-server argocd-repo-server argocd-application-controller argocd-applicationset-controller argocd-notifications	--stderrthreshold	3.5.0
+argocd	argocd-server argocd-repo-server argocd-application-controller argocd-applicationset-controller argocd-notifications	--tls-server-name	3.5.0
+argoworkflows	workflow-controller argo-server	--basehref	3.6.0-rc1
+argoworkflows	workflow-controller argo-server	--output	3.6.0-rc3
+cortex	cortex	-*.users-scanner.user-index.cleanup-interval	1.21.0
+cortex	cortex	-<prefix>.fifocache.size	1.22.0
+cortex	cortex	-blocks-storage.bucket-store.metadata-cache.bucket-index-content-ttl	1.22.0
+cortex	cortex	-blocks-storage.tsdb.enable-native-histograms	1.22.0
+cortex	cortex	-blocks-storage.tsdb.head-compaction-interval	1.18.0
+cortex	cortex	-blocks-storage.tsdb.max-exemplars	1.22.0
+cortex	cortex	-blocks-storage.tsdb.wal-compression-enabled	1.19.0
+cortex	cortex	-blocks-storage.tsdb.wal-compression-enabled	1.22.0
+cortex	cortex	-compactor.enabled-tenants	1.22.0
+cortex	cortex	-distributor.ha-tracker.failover-timeout	1.22.0
+cortex	cortex	-distributor.otlp-max-recv-msg-size	1.21.1
+cortex	cortex	-distributor.otlp.enable-type-and-unit-labels	1.21.0
+cortex	cortex	-distributor.sign-write-requests-keys	1.22.0
+cortex	cortex	-experimental.alertmanager.enable-api	1.21.0
+cortex	cortex	-experimental.ruler.enable-api	1.21.0
+cortex	cortex	-ingester.max-series-per-query	1.22.0
+cortex	cortex	-mem-ballast-size-bytes	1.17.0
+cortex	cortex	-querier.at-modifier-enabled	1.18.0
+cortex	cortex	-querier.batch-iterators	1.17.0
+cortex	cortex	-querier.batch-iterators	1.22.0
+cortex	cortex	-querier.ingester-metadata-streaming	1.18.0
+cortex	cortex	-querier.ingester-metadata-streaming	1.22.0
+cortex	cortex	-querier.ingester-streaming	1.17.0
+cortex	cortex	-querier.ingester-streaming	1.22.0
+cortex	cortex	-querier.iterators	1.17.0
+cortex	cortex	-querier.iterators	1.22.0
+cortex	cortex	-querier.max-outstanding-requests-per-tenant	1.18.0
+cortex	cortex	-querier.max-outstanding-requests-per-tenant	1.22.0
+cortex	cortex	-querier.parquet-queryable-shard-cache-size	1.21.0
+cortex	cortex	-querier.parquet-queryable-shard-cache-ttl	1.21.0
+cortex	cortex	-querier.query-store-for-labels-enabled	1.18.0
+cortex	cortex	-querier.query-store-for-labels-enabled	1.22.0
+cortex	cortex	-query-scheduler.max-outstanding-requests-per-tenant	1.18.0
+cortex	cortex	-query-scheduler.max-outstanding-requests-per-tenant	1.22.0
+cortex	cortex	-ruler.evaluation-delay-duration	1.18.0
+cortex	cortex	-ruler.evaluation-delay-duration	1.22.0
+cortex	cortex	-ruler.query-offset	1.22.0
+prometheus	prometheus	--auto-reload-config	3.12.0
+prometheus	prometheus	--enable-feature	3.16.0
+prometheus	prometheus	--enable-feature=promql-unquoted-utf8-names	3.17.0
+prometheus	prometheus	--enable-feature=xor2-encoding	3.15.0
+prometheus	prometheus	--histograms-st-encoding	3.15.0
+prometheus	prometheus	--http.config.file	3.13.0
+prometheus	prometheus	--log.level	3.15.0
+prometheus	prometheus	--otlp-deltatocumulative	3.17.0
+prometheus	prometheus	--promql-duration-expr	3.14.0
+prometheus	prometheus	--promql-experimental-functions	3.14.0
+prometheus	prometheus	--web.external-url	3.16.0
+prometheus	prometheus	--xor2-encoding	3.15.0
+thanos	thanos	--debug.advertise-compatibility-label	0.42.0
+thanos	thanos	--exemplar	0.38.0
+thanos	thanos	--metadata	0.38.0
+thanos	thanos	--rule	0.38.0
+thanos	thanos	--shipper.ignore-unequal-block-size	0.42.0
+thanos	thanos	--store	0.38.0
+thanos	thanos	--store.sd-file	0.38.0
+thanos	thanos	--store.sd-interval	0.38.0
+thanos	thanos	--tsdb.enable-native-histograms	0.39.0
+thanos	thanos	--tsdb.enable-native-histograms	0.41.0
+vault	vault	-namespace	2.2.0

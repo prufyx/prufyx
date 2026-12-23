@@ -102,7 +102,7 @@ def _default_from_description(style, desc):
 def parse_flags(text, style=None):
     """Return {flag: {"default", "takes_value", "desc"}}; flag keeps its dashes."""
     style = style or detect_style(text)
-    indents = (2, 6) if style in ("kingpin", "cobra") else (2,)
+    indents = (2, 6) if style in ("kingpin", "cobra", "options") else (2,)
     flags = {}
     current = None
     current_indent = 0
@@ -110,7 +110,7 @@ def parse_flags(text, style=None):
         m = FLAG_LINE.match(line)
         if m and len(m.group("indent")) in indents:
             name = m.group("name")
-            if style in ("goflag", "options"):
+            if style == "goflag":
                 dash = "-"
             else:
                 dash = m.group("dash")
@@ -739,6 +739,96 @@ def cmd_names(args):
             subprocess.run(["docker", "rmi", ref], capture_output=True)
 
 
+START_FIELDS = ["project", "program", "name", "asked"] + [f for f in NAMES_FIELDS if f not in ("project", "name", "kind")]
+
+
+def minor_line(text):
+    """(major, minor) of "3.12.0", "v0.42", "3.6.0-rc3"."""
+    m = re.match(r"^v?(\d+)\.(\d+)", text)
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def step_for(releases, line):
+    """(release before, release of the line) from a program's releases, oldest first."""
+    for before, after in zip(releases, releases[1:]):
+        if minor_line(after["version"]) == line:
+            return before, after
+    return None
+
+
+def expand_name(name, flags):
+    """A name with a placeholder stands for every listed flag of that shape."""
+    if "<" not in name and "*" not in name:
+        return [name]
+    shape = re.sub(r"<[^>]*>|\\\*", "[a-zA-Z0-9_.\\-]+", re.escape(name))
+    return sorted(f for f in flags if re.fullmatch(shape, f))
+
+
+def subcommands(ref, release, cache):
+    """The subcommands of one release that are to be asked."""
+    key = (ref, release["entrypoint"], release["start"])
+    if key not in cache:
+        queue = [tuple(s.split()) for s in (release["start"] or "").split(";")]
+        found = []
+        while queue and len(found) < MAX_SUBCOMMANDS:
+            sub = queue.pop(0)
+            if sub in found:
+                continue
+            found.append(sub)
+            if release["recurse"] == "yes":
+                _, text = docker_run(ref, release["entrypoint"], list(sub) + [release["help"]], HELP_TIMEOUT)
+                style = detect_style(text)
+                for child in parse_commands(text, style):
+                    queue.append(child if style == "kingpin" or child[:len(sub)] == sub else sub + child)
+        cache[key] = [list(s) for s in found]
+    return cache[key]
+
+
+def cmd_start(args):
+    """Start the release of a line and the one before it with each name of a list."""
+    releases = {}
+    for release in read_tsv(args.releases):
+        releases.setdefault(release["program"], []).append(release)
+    cache, commands, rows, pulled = {}, {}, [], []
+    try:
+        for item in read_tsv(args.list):
+            for program in item["programs"].split():
+                base = {"project": item["project"], "program": program, "name": item["name"], "asked": item["name"]}
+                step = step_for(releases.get(program, []), minor_line(item["line"]))
+                if not step:
+                    rows.append(dict(base, verdict="CANNOT-DECIDE", line="no pair of releases for this line"))
+                    continue
+                before, after = step
+                base.update({"from": before["version"], "to": after["version"]})
+                old = "%s@%s" % (before["image"], before["digest"])
+                new = "%s@%s" % (after["image"], after["digest"])
+                try:
+                    for ref in (old, new):
+                        if ref not in pulled and pull(ref):
+                            pulled.append(ref)
+                    later = subcommands(new, after, commands)
+                    for words in subcommands(old, before, commands):
+                        if words not in later:
+                            continue
+                        names = [item["name"]]
+                        if "<" in item["name"] or "*" in item["name"]:
+                            listed = read_help(old, before["entrypoint"], words, cache, "-")[0]
+                            names = expand_name(item["name"], listed)
+                        for name in names:
+                            row = dict(base, asked=name, subcommand=" ".join(words))
+                            row.update(judge_name(old, new, before["entrypoint"], after["entrypoint"], name,
+                                                  words, words, cache))
+                            rows.append(row)
+                except (RuntimeError, subprocess.TimeoutExpired) as error:
+                    rows.append(dict(base, verdict="CANNOT-DECIDE", line=str(error)))
+                write_tsv(args.out, START_FIELDS, rows)
+    finally:
+        write_tsv(args.out, START_FIELDS, rows)
+        if not args.keep_images:
+            for ref in pulled:
+                subprocess.run(["docker", "rmi", ref], capture_output=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -757,6 +847,12 @@ def main(argv=None):
     names.add_argument("list")
     names.add_argument("out")
     names.set_defaults(func=cmd_names)
+    start = commands.add_parser("start")
+    start.add_argument("list")
+    start.add_argument("releases")
+    start.add_argument("out")
+    start.add_argument("--keep-images", action="store_true")
+    start.set_defaults(func=cmd_start)
     args = parser.parse_args(argv)
     try:
         args.func(args)

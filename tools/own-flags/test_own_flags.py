@@ -180,6 +180,19 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(f.command_paths("init (azurerm backend)"), [(["init"], ["init"])])
 
 
+class LineTest(unittest.TestCase):
+    def test_step_of_a_line(self):
+        releases = [{"version": v} for v in ("v1.1.3", "v1.2.0", "v1.3.1")]
+        self.assertEqual(f.step_for(releases, f.minor_line("1.2.0-rc1")), (releases[0], releases[1]))
+        self.assertIsNone(f.step_for(releases, (1, 1)))
+
+    def test_placeholder_names(self):
+        flags = ["-a.cache.size", "-b.c.cache.size", "-cache.sizes"]
+        self.assertEqual(f.expand_name("-<prefix>.cache.size", flags), ["-a.cache.size", "-b.c.cache.size"])
+        self.assertEqual(f.expand_name("-*.cache.size", flags), ["-a.cache.size", "-b.c.cache.size"])
+        self.assertEqual(f.expand_name("-x", flags), ["-x"])
+
+
 class VerdictTest(unittest.TestCase):
     def test_only_old_accepted_and_new_refused_blocks(self):
         self.assertEqual(f.verdict("ACCEPTED", "REFUSED", False), "BLOCKED")
