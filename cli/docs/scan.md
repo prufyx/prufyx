@@ -806,7 +806,11 @@ it stands.
   that the one upstream Prometheus container (image tag equal to the current
   version) mounts and names with `--config.file`; anything that cannot be
   followed, or candidates that answer differently, stays `UNKNOWN` with the
-  reason.
+  reason. Anything that may run another Prometheus and is not followed, and any
+  kustomize, Helm release or Argo document, stops a pass. A note names the
+  workloads the answer is about and the containers no known project accounts
+  for. A server with a renamed image and no Prometheus argument, name or label
+  is not recognised.
 - For a declared chart hop, anything but the chart's values rules and the
   Kubernetes version it needs.
 
