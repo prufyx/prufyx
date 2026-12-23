@@ -553,7 +553,7 @@ Every gap has a reason, a detail and an action.
 | `VERSION_SCHEME_UNSUPPORTED` | A version of a non-Kubernetes project is a well-formed token that is not `X.Y.Z` (for example linkerd `edge-24.11.8`). It is never compared; the project is not evaluated and the other projects are. | Name the stable `X.Y.Z` if you run one, or check the project by hand. |
 | `PROJECT_NOT_IN_KNOWLEDGE` | With `--knowledge-db`, the selected per-project index has no target for a targeted project, so nothing about it was checked. | Update the knowledge database to a revision that covers it, or check by hand. |
 | `VERSION_NOT_DETECTED` | No current version was declared and none was [detected in the manifests](#detected-versions). | Pass `--from kubernetes=VERSION` or set `current:` in `prufyx.yaml`. |
-| `VERSION_CONFLICT` | The manifests give different versions for one project, or a usable version beside an unusable signal (`latest`, a pre-release, a label no container image confirms; a chart label the chart table cannot translate says nothing), or a label that the container image of the same workload contradicts, or an image of the project in another workload at another version (a note names both versions), or one with no readable version (a note names the image, no image version). No version was detected. | Declare the version with `--from PROJECT=VERSION`. |
+| `VERSION_CONFLICT` | The manifests give different versions for one project, or a usable version beside an unusable signal (`latest`, a pre-release, a label no container image confirms, a chart label the chart table cannot translate unless the same label value sits on a workload confirmed by its image), or a label that the container image of the same workload contradicts, or an image of the project in another workload at another version (a note names both versions), or one with no readable version (a note names the image, no image version). No version was detected. | Declare the version with `--from PROJECT=VERSION`. |
 | `DECLARATION_MISSING` | Scope completeness, target apply or the distribution is not declared, or the Helm values of a chart hop are not declared complete. | Declare it with the flag or in `prufyx.yaml`, if it is true. |
 | `DECLARATION_MISMATCH` | A declared kubelet version cannot be compared with the hop target (another major version) or with the distribution (not `official_upstream`), so the kubelet skew rule cannot decide. | Declare kubelet versions on the target's major version, or check the kubelet skew by hand. |
 | `DISTRIBUTION_NOT_COVERED` | The distribution is not `official_upstream` (`custom_build` or a provider: `eks`, `gke`, `aks`, `k3s`). | Check your distribution's release notes by hand. |
@@ -916,11 +916,16 @@ Rules:
   `VERSION_CONFLICT` gap. Only unusable signals leave the version undeclared
   (`VERSION_NOT_DETECTED`).
 - A `helm.sh/chart` label of a chart of the project whose version the reviewed
-  chart table cannot translate into an application version says nothing: it
-  neither confirms nor contradicts, so an ordinary installation whose
-  `app.kubernetes.io/version` label and image agree is not a conflict. A chart
-  label that is translated is judged as above, and an image or label that
-  disagrees is still a conflict.
+  chart table cannot translate into an application version never confirms a
+  version. It is silent only when the same label value (the whole
+  `helm.sh/chart` string) also sits on a workload in which a label was
+  confirmed by its image: the webhook or a bundled component of one
+  installation carries the chart label of its main workload, so an ordinary
+  installation is not a conflict. Every other untranslated chart label (alone,
+  on a workload beside a confirmed one that does not carry the same value, or
+  with another chart version) is an unusable signal, as above. The order of the
+  documents does not matter. A chart label that is translated is judged as
+  above, and an image or label that disagrees is still a conflict.
 - A detected version is shown with `currentSource: "detected"` in the
   inventory, and a note names the signal that produced it, so you can check it
   by hand. It is never stronger than that evidence.

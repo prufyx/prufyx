@@ -36,12 +36,17 @@ import (
 // from an image alone.
 //
 // A chart label that the reviewed table cannot translate into an application
-// version says nothing: it neither confirms nor contradicts, so an ordinary
-// installation whose labels and images agree is not a conflict.
+// version never confirms a version. It is silent only when the same label
+// value (the whole helm.sh/chart string) also sits on a workload in which a
+// signal was confirmed by its image: the other workloads of one installation
+// (a webhook, a bundled redis) carry the chart label of the installation. Every
+// other untranslated chart label is an unusable signal. The decision is made
+// after all documents are read, so it does not depend on their order.
 //
 // Two different versions, a usable version beside an unusable signal
-// (latest, a pre-release, a label no image confirms), or a label an image
-// contradicts, detect nothing and leave a gap: a version is never guessed.
+// (latest, a pre-release, a label no image confirms, an untranslated chart
+// label that no confirmed workload carries), or a label an image contradicts,
+// detect nothing and leave a gap: a version is never guessed.
 const (
 	labelAppName    = "app.kubernetes.io/name"
 	labelAppVersion = "app.kubernetes.io/version"
@@ -198,6 +203,12 @@ func detectVersions(documents []intake.Document, slugs []string, charts chartLoo
 		var unconfirmed []Unconfirmed
 		confirmedRepos := map[string]bool{}
 		var read []scanreport.Location
+		// untranslated lists the helm.sh/chart values of the chart labels the
+		// reviewed table cannot translate; confirmedCharts holds the
+		// helm.sh/chart values carried by workloads in which a signal was
+		// confirmed by the image.
+		var untranslated []string
+		confirmedCharts := map[string]bool{}
 		// judge decides what the images of the pod template say about a
 		// version a label gives. Only a confirmed label is evidence; a
 		// contradicted one is recorded; anything else is an unusable signal
@@ -235,7 +246,11 @@ func detectVersions(documents []intake.Document, slugs []string, charts chartLoo
 			}
 			images := regularImages(document)
 			foundBefore := len(found)
+			var carried []string
 			for _, labels := range documentSets {
+				if chart := labels[labelHelmChart]; chart != "" {
+					carried = append(carried, chart)
+				}
 				before := len(found)
 				if labels[labelAppName] == slug {
 					if text, present := labels[labelAppVersion]; present {
@@ -260,11 +275,13 @@ func detectVersions(documents []intake.Document, slugs []string, charts chartLoo
 					if resolved {
 						app, mapped = charts.AppVersion(component, name, rest, now)
 					}
-					// A chart label the reviewed table cannot translate says
-					// nothing: it neither confirms nor contradicts a version. A
-					// label that is translated is judged like any other.
+					// A chart label that is translated is judged like any other.
+					// One that is not never confirms; whether it is silent or
+					// unusable is decided after the loop.
 					if mapped {
 						judge(signalHelmChart, app, judgeChartLabel(slug, app, images, now))
+					} else {
+						untranslated = append(untranslated, value)
 					}
 					break
 				}
@@ -274,6 +291,17 @@ func detectVersions(documents []intake.Document, slugs []string, charts chartLoo
 			}
 			if len(found) > foundBefore {
 				read = append(read, scanreport.Location{File: document.Source.Display, Namespace: document.Namespace, Name: document.Name, Kind: document.Kind})
+				for _, chart := range carried {
+					confirmedCharts[chart] = true
+				}
+			}
+		}
+		// An untranslated chart label is silent only when the same value sits
+		// on a workload in which a signal was confirmed by its image; any other
+		// is unusable. This does not depend on the order of the documents.
+		for _, value := range untranslated {
+			if !confirmedCharts[value] {
+				unusable++
 			}
 		}
 		versions := map[string]bool{}
