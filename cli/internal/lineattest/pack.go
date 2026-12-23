@@ -20,8 +20,9 @@ const PackMember = "lineAttestations"
 // "pathPolicies" is the upgrade-path policy section (upgradepath.PackMember)
 // and "distributions" the distribution section (distribution.PackMember);
 // "servedAPIs" the served-API list section (servedapis.PackMember);
+// "releaseNotes" the release notes address section (relnotes.PackMember);
 // all are spelled out here because those packages build on this one.
-var PackMembers = []string{"schema", "revision", "policyId", "policyDigest", "landscapeFileDigest", "registryDigest", "entries", PackMember, "pathPolicies", "distributions", "servedAPIs"}
+var PackMembers = []string{"schema", "revision", "policyId", "policyDigest", "landscapeFileDigest", "registryDigest", "entries", PackMember, "pathPolicies", "distributions", "servedAPIs", "releaseNotes"}
 
 // PackSection reads the top level of a rule pack and returns its raw
 // attestation section; present is false when the pack has none. It is the

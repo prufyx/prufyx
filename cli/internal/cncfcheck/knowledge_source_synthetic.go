@@ -72,6 +72,7 @@ type SyntheticRecords struct {
 	LineAttestations json.RawMessage
 	PathPolicies     json.RawMessage
 	ServedAPIs       json.RawMessage
+	ReleaseNotes     json.RawMessage
 }
 
 // UseSyntheticRecords is UseSyntheticKnowledge with record sections added to
@@ -189,7 +190,7 @@ func UseSyntheticCrossingReplacement(before, after Entry, records SyntheticRecor
 }
 
 func installSyntheticPack(pack rulePack, definitions []constraintengine.FactDefinition, records SyntheticRecords) (func(), error) {
-	pack.LineAttestations, pack.PathPolicies, pack.ServedAPIs = records.LineAttestations, records.PathPolicies, records.ServedAPIs
+	pack.LineAttestations, pack.PathPolicies, pack.ServedAPIs, pack.ReleaseNotes = records.LineAttestations, records.PathPolicies, records.ServedAPIs, records.ReleaseNotes
 	ruleIDs := make([]string, len(pack.Entries))
 	for index, entry := range pack.Entries {
 		var shape struct {

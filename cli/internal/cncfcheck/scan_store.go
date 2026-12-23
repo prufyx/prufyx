@@ -66,6 +66,9 @@ func NewStoreScanKnowledge(bundles map[string]ExternalBundle) (*ScanKnowledge, e
 		if selected.servedAPIs, err = admitServedAPIs(recordPack, external.pack.ServedAPIs, base.landscape.Projects); err != nil {
 			return nil, ErrIntegrity
 		}
+		if selected.relNotes, err = admitReleaseNotes(recordPack, external.pack.ReleaseNotes, base.knowledgeProjects(), sectionsOf(external.pack)); err != nil {
+			return nil, ErrIntegrity
+		}
 		if selected.pack, err = storeSelectionPack(base.pack, external.pack, project); err != nil {
 			return nil, err
 		}

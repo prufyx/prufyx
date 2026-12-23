@@ -159,6 +159,13 @@ type Result struct {
 	// out. Their data stays in the repository knowledge.
 	CommunityProjectsExcluded int      `json:"communityProjectsExcluded,omitempty"`
 	CommunityProjectsLeftOut  []string `json:"communityProjectsLeftOut,omitempty"`
+	// ReleaseNotesExcluded is the number of release notes address records left
+	// out of the package because the oldest supported client does not know the
+	// section (cncfcheck.ReleaseNotesFloor). It is absent when none were. The
+	// records of a community project left out whole are not counted here: that
+	// project is counted once, in CommunityProjectsExcluded. They stay in the
+	// repository knowledge.
+	ReleaseNotesExcluded int `json:"releaseNotesExcluded,omitempty"`
 	// PreviousPackageDigest is the verified live package this release replaces.
 	PreviousPackageDigest string `json:"previousPackageDigest,omitempty"`
 }
@@ -201,6 +208,7 @@ type built struct {
 	// community are the community projects whose target was left out because
 	// the oldest supported client does not know them.
 	community []string
+	notesOut  int // release notes records left out of the targets
 }
 
 // ComputeDigests exports the targets without any key and returns their
@@ -271,6 +279,11 @@ func buildProjectTargets(o Options) (built, error) {
 	if err := check(index.Bytes, raws, o.OldestClient); err != nil {
 		return built{}, fmt.Errorf("listed family: %v: %w", err, ErrRejected)
 	}
+	// The release notes floor is checked on its own: no override of the
+	// listed-family check reaches it.
+	if err := cncfcheck.CheckReleaseNotesShipping(index.Bytes, raws, o.OldestClient); err != nil {
+		return built{}, fmt.Errorf("release notes: %v: %w", err, ErrRejected)
+	}
 	parsed, err := cncfcheck.ParseExternalIndex(index.Bytes)
 	if err != nil {
 		return built{}, ErrRejected
@@ -290,7 +303,7 @@ func buildProjectTargets(o Options) (built, error) {
 	all := append([]knowledgepublish.Target{{Path: index.Path, Raw: index.Bytes}}, set...)
 	sum := sha256.Sum256(index.Bytes)
 	return built{target: index.Bytes, targetRel: index.Path, projects: set, all: all, admission: admission,
-		excluded: excluded.ListedAttestations, community: excluded.CommunityProjects, digests: Digests{ContentDigest: ContentDigest(all), IndexDigest: "sha256:" + hex.EncodeToString(sum[:]), EvidenceExpiresAt: evidence}}, nil
+		excluded: excluded.ListedAttestations, community: excluded.CommunityProjects, notesOut: excluded.ReleaseNotes, digests: Digests{ContentDigest: ContentDigest(all), IndexDigest: "sha256:" + hex.EncodeToString(sum[:]), EvidenceExpiresAt: evidence}}, nil
 }
 
 // Run builds, signs, verifies and writes one release. Every guard runs before
@@ -366,7 +379,7 @@ func Run(o Options) (Result, error) {
 	result := Result{
 		Expires: targetsExp, TimestampExpires: timestampExp, Receipt: receipt, Revision: o.Revision,
 		ContentDigest: b.digests.ContentDigest, IndexDigest: b.digests.IndexDigest, EvidenceExpiresAt: b.digests.EvidenceExpiresAt, PackageDigest: receipt.PackageDigest,
-		TimestampVersion: o.Version, ListedAttestationsExcluded: b.excluded,
+		TimestampVersion: o.Version, ListedAttestationsExcluded: b.excluded, ReleaseNotesExcluded: b.notesOut,
 		CommunityProjectsExcluded: len(b.community), CommunityProjectsLeftOut: b.community,
 	}
 	if previous != nil {

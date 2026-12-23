@@ -42,7 +42,8 @@ func (b ExternalBundle) contentDigest() string {
 		LineAttestations json.RawMessage `json:"lineAttestations"`
 		PathPolicies     json.RawMessage `json:"pathPolicies"`
 		ServedAPIs       json.RawMessage `json:"servedApis"`
-	}{b.pack.Entries, b.pack.LineAttestations, b.pack.PathPolicies, b.pack.ServedAPIs})
+		ReleaseNotes     json.RawMessage `json:"releaseNotes,omitempty"`
+	}{b.pack.Entries, b.pack.LineAttestations, b.pack.PathPolicies, b.pack.ServedAPIs, b.pack.ReleaseNotes})
 }
 
 // EmbeddedComparison sets the evidence of a verified store against the

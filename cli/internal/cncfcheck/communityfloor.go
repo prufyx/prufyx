@@ -78,6 +78,10 @@ type PublishExclusions struct {
 	// entry were left out, in slug order. Their data stays in the repository
 	// knowledge.
 	CommunityProjects []string
+	// ReleaseNotes is the number of release notes address records left out
+	// (ExcludeReleaseNotes), not counting those of a community project that
+	// is left out whole.
+	ReleaseNotes int
 }
 
 // communityKnownFor decides which community projects a client no older than

@@ -12,6 +12,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/lineattest"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/evidencerepin"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/sourcecorpus"
+	"github.com/prufyx/prufyx/cli/internal/relnotes"
 	"github.com/prufyx/prufyx/cli/internal/servedapis"
 	"github.com/prufyx/prufyx/cli/internal/upgradepath"
 )
@@ -39,6 +40,10 @@ type packDocument struct {
 	PathPolicies     json.RawMessage `json:"pathPolicies,omitempty"`
 	// ServedAPIs is the served-API list section (servedapis.PackMember).
 	ServedAPIs json.RawMessage `json:"servedAPIs,omitempty"`
+	// ReleaseNotes is the release notes address section (relnotes.PackMember),
+	// carried as its exact bytes. It holds no evidence block: a renewal never
+	// changes it (checkV10).
+	ReleaseNotes json.RawMessage `json:"releaseNotes,omitempty"`
 
 	// records holds the records of both sections in section order, as
 	// evidencerepin.PackRecords located and parsed them. It is never
@@ -176,7 +181,7 @@ func loadRecords(raw []byte, doc *packDocument) error {
 	for _, member := range []struct {
 		name  string
 		field json.RawMessage
-	}{{lineattest.PackMember, doc.LineAttestations}, {upgradepath.PackMember, doc.PathPolicies}, {servedapis.PackMember, doc.ServedAPIs}} {
+	}{{lineattest.PackMember, doc.LineAttestations}, {upgradepath.PackMember, doc.PathPolicies}, {servedapis.PackMember, doc.ServedAPIs}, {relnotes.PackMember, doc.ReleaseNotes}} {
 		section, present, err := lineattest.PackMemberSection(raw, member.name)
 		if err != nil || present != (member.field != nil) || !bytes.Equal(section, member.field) {
 			return fmt.Errorf("%w: pack section %s", ErrRejected, member.name)

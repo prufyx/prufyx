@@ -156,7 +156,7 @@ func (b bundle) communityHasData(slug string) bool {
 			return true
 		}
 	}
-	for _, section := range []json.RawMessage{b.pack.LineAttestations, b.pack.PathPolicies, b.pack.ServedAPIs} {
+	for _, section := range []json.RawMessage{b.pack.LineAttestations, b.pack.PathPolicies, b.pack.ServedAPIs, b.pack.ReleaseNotes} {
 		if len(section) == 0 {
 			continue
 		}

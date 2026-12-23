@@ -27,6 +27,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/customresources"
 	"github.com/prufyx/prufyx/cli/internal/distribution"
 	"github.com/prufyx/prufyx/cli/internal/lineattest"
+	"github.com/prufyx/prufyx/cli/internal/relnotes"
 	"github.com/prufyx/prufyx/cli/internal/servedapis"
 	"github.com/prufyx/prufyx/cli/internal/upgradepath"
 )
@@ -586,6 +587,7 @@ var cncfPackLevels = []packLevel{
 	{"prufyx.io/cncf-source-rule-pack/v1alpha13", anyRule(constraintengine.AnyChartRule)},
 	{"prufyx.io/cncf-source-rule-pack/v1alpha14", anyRule(constraintengine.AnyChartNoticeRule)},
 	{"prufyx.io/cncf-source-rule-pack/v1alpha15", anyRule(constraintengine.AnyChartRangedRule)},
+	{"prufyx.io/cncf-source-rule-pack/v1alpha16", hasMember(relnotes.PackMember)},
 }
 
 // anyCommunityCatalogEntry is the loader's test for a pack holding an entry

@@ -427,6 +427,11 @@ func admitTargetSet(target []byte, projects []Target) (targetSet, error) {
 	if err := listedFloorCheck(target, raws); err != nil {
 		return targetSet{}, fmt.Errorf("listed family: %v: %w", err, ErrRejected)
 	}
+	// The release notes floor has no replaceable check: a set that carries the
+	// section without naming the floor is never admitted.
+	if err := cncfcheck.CheckReleaseNotesFloor(target, raws); err != nil {
+		return targetSet{}, fmt.Errorf("release notes: %v: %w", err, ErrRejected)
+	}
 	files := []Target{{Path: cncfcheck.ExternalIndexTargetPath, Raw: target}}
 	for _, entry := range entries {
 		raw, ok := byPath[entry.TargetPath]

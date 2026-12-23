@@ -22,6 +22,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/customresources"
 	"github.com/prufyx/prufyx/cli/internal/distribution"
 	"github.com/prufyx/prufyx/cli/internal/lineattest"
+	"github.com/prufyx/prufyx/cli/internal/relnotes"
 	"github.com/prufyx/prufyx/cli/internal/servedapis"
 	"github.com/prufyx/prufyx/cli/internal/upgradepath"
 )
@@ -113,6 +114,11 @@ type rulePack struct {
 	// served "apiVersion kind" pairs per component and line), under the
 	// same rule: a pack that carries it uses the served-list pack schema.
 	ServedAPIs json.RawMessage `json:"servedAPIs,omitempty"`
+	// ReleaseNotes is the optional release notes address section (one record
+	// per project, relnotes.Record), under the same rule: a pack that carries
+	// it uses the release notes pack schema. The records take no part in any
+	// rule or verdict.
+	ReleaseNotes json.RawMessage `json:"releaseNotes,omitempty"`
 }
 
 type bundle struct {
@@ -131,6 +137,7 @@ type bundle struct {
 	pathPolicies    upgradepath.Index
 	distributions   distribution.Index
 	servedAPIs      servedapis.Index
+	relNotes        relnotes.Index
 	// policy is the caller's trust policy. It is applied in exactly one
 	// place, admit, through which every rule document a check evaluates
 	// reaches the engine.
@@ -289,6 +296,9 @@ func assembleWithComponents(landscapeRaw, componentsRaw, priorityRaw, packRaw []
 	if result.servedAPIs, err = admitServedAPIs(packRaw, result.pack.ServedAPIs, result.landscape.Projects); err != nil {
 		return bundle{}, err
 	}
+	if result.relNotes, err = admitReleaseNotes(packRaw, result.pack.ReleaseNotes, result.knowledgeProjects(), sectionsOf(result.pack)); err != nil {
+		return bundle{}, err
+	}
 	return result, nil
 }
 
@@ -368,6 +378,9 @@ const (
 	// packSchemaChartRanged is the level of a pack holding a chart rule
 	// with a range over two chart release lines.
 	packSchemaChartRanged = "prufyx.io/cncf-source-rule-pack/v1alpha15"
+	// packSchemaReleaseNotes is the level of a pack holding a release notes
+	// address section.
+	packSchemaReleaseNotes = "prufyx.io/cncf-source-rule-pack/v1alpha16"
 )
 
 // packFeature is one pack feature and the schema that introduced it.
@@ -406,6 +419,7 @@ var packFeatureLevels = []packFeature{
 	{packSchemaChartRanged, func(_ rulePack, rules []json.RawMessage) (bool, error) {
 		return constraintengine.AnyChartRangedRule(rules)
 	}},
+	{packSchemaReleaseNotes, func(pack rulePack, _ []json.RawMessage) (bool, error) { return len(pack.ReleaseNotes) > 0, nil }},
 }
 
 // requiredPackSchema is the schema of the highest-level feature the pack
