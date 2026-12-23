@@ -94,7 +94,16 @@ func TestScanListedNameLeavesOtherComponentsUntouched(t *testing.T) {
 		plain := mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.25.3")...)
 		with := mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.25.3", "--from", "traefik=3.8.1", "--to", "traefik=3.8.2")...)
 		requireSetAside(t, with, "traefik")
-		if !reflect.DeepEqual(plain.Report.Findings, with.Report.Findings) || !reflect.DeepEqual(plain.Report.Passes, with.Report.Passes) || !reflect.DeepEqual(plain.Report.Paths, with.Report.Paths) {
+		// The served list is named only where a PASS rests on it (Finalize), so
+		// it is the one member that differs once the call is no longer a PASS.
+		plainPaths, withPaths := slices.Clone(plain.Report.Paths), slices.Clone(with.Report.Paths)
+		for i := range plainPaths {
+			plainPaths[i].ServedList = nil
+		}
+		for i := range withPaths {
+			withPaths[i].ServedList = nil
+		}
+		if !reflect.DeepEqual(plain.Report.Findings, with.Report.Findings) || !reflect.DeepEqual(plain.Report.Passes, with.Report.Passes) || !reflect.DeepEqual(plainPaths, withPaths) {
 			t.Fatalf("%s: the Kubernetes answer changed with traefik named", name)
 		}
 		if name == "blocked" && (with.Exit != scanreport.ExitBlocked || len(with.Report.Findings) == 0) {
@@ -295,8 +304,12 @@ func TestScanListedNameInEveryFormat(t *testing.T) {
 		if !strings.Contains(text, "traefik") || !strings.Contains(text, "UNKNOWN") && format != "csv" && format != "sarif" {
 			t.Fatalf("%s: %s", format, text)
 		}
-		if !strings.Contains(text, scanreport.ReasonComponentNotCovered) && format != "human" && format != "markdown" {
+		// JSON and SARIF carry the reason; the CSV row is a GAP row of the project.
+		if !strings.Contains(text, scanreport.ReasonComponentNotCovered) && (format == "json" || format == "sarif") {
 			t.Fatalf("%s does not carry the reason: %s", format, text)
+		}
+		if format == "csv" && !strings.Contains(text, "GAP,,traefik,") {
+			t.Fatalf("csv has no GAP row of traefik: %s", text)
 		}
 		if strings.Contains(text, "NO BLOCKERS FOUND") {
 			t.Fatalf("%s reads as a pass: %s", format, text)
@@ -370,7 +383,9 @@ func TestScanListedNameHumanText(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Logf("=== %s (exit %d)\n%s", test.name, result.Exit, out)
-		if result.Exit == scanreport.ExitPass || result.Exit == scanreport.ExitBlocked && test.name != "kubernetes with traefik" {
+		// The last case names no unknown component: its objects are only listed,
+		// as before this change, so the Kubernetes answer may pass the scope.
+		if test.name != "custom resources of prometheus-operator" && result.Exit == scanreport.ExitPass || result.Exit == scanreport.ExitBlocked {
 			t.Fatalf("%s: exit %d", test.name, result.Exit)
 		}
 		for _, want := range test.want {
