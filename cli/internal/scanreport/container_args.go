@@ -28,9 +28,9 @@ func init() {
 	gapMessages[GapContainerArgsOnly] = gapMessage{"only removed flags were checked, for the workloads recognised as %[1]s: %[2]s",
 		"verify the rest of the %[1]s upgrade notes by hand; other workloads are not covered", 2}
 	gapMessages[GapContainerArgsNone] = gapMessage{"rule %[1]s not decided: no supplied workload is recognised as %[2]s",
-		"give the rendered %[2]s workloads, or tie their image with --project-image %[2]s=REPOSITORY", 2}
+		"give its rendered workloads, or tie their image with --project-image %[2]s=REPOSITORY", 2}
 	gapMessages[GapContainerArgsUnrecognised] = gapMessage{"%[1]d container(s) not recognised: %[2]s",
-		"if one of them runs %[3]s, tie its image with --project-image %[3]s=REPOSITORY and scan again", 3}
+		"if one of them is it, tie its image with --project-image %[3]s=REPOSITORY and scan again", 3}
 	gapMessages[GapContainerArgs] = gapMessage{"rule %[1]s not decided: %[2]s",
 		"give each %[3]s workload its target image and literal args (a mirror: --project-image), or check by hand", 3}
 	gapMessages[GapContainerArgsCurrent] = gapMessage{"rule %[1]s reads the current args; scan has no current-side render input",
