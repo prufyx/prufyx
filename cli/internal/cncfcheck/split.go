@@ -218,7 +218,10 @@ func parseExternalIndex(raw []byte, base *bundle) (ExternalIndex, error) {
 			if _, ok := ProjectFromTargetPath(entry.TargetPath); !ok {
 				return ExternalIndex{}, ErrInvalid
 			}
-		} else if !profile.compat || !futureProjectEntryShape(entry) {
+		} else if !futureCommunityEntry(*base, entry) && (!profile.compat || !futureProjectEntryShape(entry)) {
+			// A project this build does not know is listed only by the shape
+			// of its entry: a community project in any capability mode
+			// (communityfuture.go), a CNCF-prefix project in compat mode only.
 			return ExternalIndex{}, ErrInvalid
 		}
 		expires, err := time.Parse(time.RFC3339, entry.EvidenceExpiresAt)
@@ -311,6 +314,12 @@ func AdmitExternalProjectTarget(index ExternalIndex, project string, raw []byte)
 	}
 	if header.Schema == "" {
 		return ExternalBundle{}, ErrIntegrity
+	}
+	// A community project this build does not know: the signed length, hash,
+	// bounded JSON and the envelope's own identity were checked above; its
+	// data is never parsed or evaluated.
+	if entry.Catalog == CatalogCommunity && futureCommunityEntry(*index.base, entry) {
+		return ExternalBundle{}, ErrUnreadableTarget
 	}
 	if header.Schema != externalBundleSchema && header.Schema != externalBundleSchemaRecords {
 		return ExternalBundle{}, ErrUnreadableTarget

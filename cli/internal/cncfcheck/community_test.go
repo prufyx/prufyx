@@ -703,10 +703,10 @@ func TestCommunityIndexRefusals(t *testing.T) {
 			}
 			d.Projects = kept
 		}),
-		"community project not in the table": encode(func(d *externalIndexDocument) {
-			entry := at(d)
-			entry.Project, entry.TargetPath = "zz-not-a-project", "knowledge/community/projects/zz-not-a-project.v1.json"
-		}),
+		// A community project outside the table is no longer refused as such: a
+		// well-formed one is read by its shape and never evaluated. Its
+		// acceptance and every refusal around it are held by
+		// communityfuture_test.go.
 	} {
 		if _, err := parseExternalIndex(raw, &b); err == nil {
 			t.Fatalf("%s accepted", name)

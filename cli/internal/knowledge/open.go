@@ -538,8 +538,17 @@ func packageFromStoredWithProjects(m *trustMaterial, target []byte, bundle strin
 	files := map[string][]byte{"metadata/timestamp.json": append([]byte(nil), m.timestamp...), fmt.Sprintf("metadata/%d.snapshot.json", m.state.Snapshot.Version): append([]byte(nil), m.snapshot...), fmt.Sprintf("metadata/%d.targets.json", m.state.Targets.Version): append([]byte(nil), m.targets...)}
 	if profile.split {
 		files[hashedTargetMember(profile.targetPath, strings.TrimPrefix(bundle, "sha256:"))] = append([]byte(nil), target...)
+		// The signed path of a project is the one its index entry names: for a
+		// community project this build does not know, the community path.
+		index, indexErr := cncfcheck.ParseExternalIndex(target)
 		for project, raw := range projects {
-			files[hashedTargetMember(cncfcheck.ProjectTargetPath(project), strings.TrimPrefix(digestBytes(raw), "sha256:"))] = append([]byte(nil), raw...)
+			targetPath := cncfcheck.ProjectTargetPath(project)
+			if indexErr == nil {
+				if entry, ok := index.Entry(project); ok {
+					targetPath = entry.TargetPath
+				}
+			}
+			files[hashedTargetMember(targetPath, strings.TrimPrefix(digestBytes(raw), "sha256:"))] = append([]byte(nil), raw...)
 		}
 	} else {
 		files["targets/knowledge/"+strings.TrimPrefix(bundle, "sha256:")+"."+path.Base(profile.targetPath)] = append([]byte(nil), target...)
