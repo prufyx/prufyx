@@ -705,10 +705,11 @@ otherwise the result says `HARNESS, nothing is proven`. Every other answer than
 `VERIFIED` fails, with the program's exit code and message, and the refusal
 says whether the package needs a newer client, was refused on the engine
 capability (its content was then not examined) or was refused otherwise. There
-is no tolerated refusal here: a capability change stays red until the pin names
-a release that reads it. `TestReleasedClientsRefuseAnUnknownCommunityProject`
-shows that the check sees a content refusal: the released code signs one
-community project that the released program does not know.
+is no tolerated refusal here: a capability refusal stays red until the tree
+builds a package that the released programs read.
+`TestReleasedClientsRefuseAnUnknownCommunityProject` shows that the check sees
+a content refusal: the released code signs, under its own engine capability,
+one community project that the released program does not know.
 
 It proves nothing about the production root or the live feed. To run it (it
 needs the release tags and builds several programs):
