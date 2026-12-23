@@ -952,7 +952,7 @@ def arguments(argv):
     p.add_argument("--export-rows", help="write the public values of --tsv here and stop")
     p.add_argument("--tools", help="directory of kind, kubectl, helm and kindval, searched first")
     p.add_argument("--max", type=int, choices=range(1, 101), default=50, metavar="N", help="steps at once, at most")
-    p.add_argument("--clusters", type=int, choices=range(1, 41), default=8, metavar="N", help="clusters at once, at most")
+    p.add_argument("--clusters", type=int, choices=range(1, 11), default=8, metavar="N", help="clusters at once, at most")
     p.add_argument("--per-cluster", type=int, choices=range(1, 11), default=5, metavar="N",
                    help="steps one shared cluster serves")
     p.add_argument("--max-load", type=float, default=0,
