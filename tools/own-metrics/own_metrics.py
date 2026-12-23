@@ -308,8 +308,11 @@ def running():
 
 
 def logs():
-    done = subprocess.run(["docker", "logs", "--tail", "6", CONTAINER], capture_output=True)
-    return (done.stdout + done.stderr).decode("utf-8", "replace")
+    """The first complaint and the last lines of what the program said."""
+    done = subprocess.run(["docker", "logs", CONTAINER], capture_output=True)
+    lines = (done.stdout + done.stderr).decode("utf-8", "replace").splitlines()
+    complaint = [line[:600] for line in lines if re.search(r"level=(error|fatal)|\"level\":\"(error|fatal)\"", line)]
+    return "\n".join(complaint[:1] + [line[:400] for line in lines[-4:]])
 
 
 def serve_once(program, ref, volume, reader, wait, settle):
