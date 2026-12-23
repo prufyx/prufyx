@@ -19,13 +19,35 @@ import (
 
 // ErrInput reports a render that is missing, too large or cannot be read.
 var ErrInput = errors.New("a render cannot be read: it must be YAML or JSON of at most 16 MiB a side, 8 MiB a document and 256 documents, " +
-	"without anchors, aliases or duplicate keys; if it is larger, compare one release at a time")
+	"without duplicate keys or merge keys; if it is larger, compare one release at a time")
 
 // refusal is an ErrInput with its own words.
 type refusal string
 
 func (r refusal) Error() string        { return string(r) }
 func (r refusal) Is(target error) bool { return target == ErrInput }
+
+// decodeRefusal words a refusal of the reader of rendered output.
+func decodeRefusal(err error) error {
+	switch {
+	case errors.Is(err, intake.ErrMergeKey):
+		return refusal("a render uses a YAML merge key (<<:), which compare does not read: write the keys out, for example with yq 'explode(.)'")
+	case errors.Is(err, intake.ErrRecursiveAlias):
+		return refusal("a render holds a YAML alias that refers to itself: it cannot be read")
+	case errors.Is(err, intake.ErrAliasExpansion):
+		return refusal("a render's YAML aliases expand past the bounds of a render without aliases: it is not read")
+	}
+	return ErrInput
+}
+
+// refusalFor names the flag of the side in a worded refusal.
+func refusalFor(flag string, err error) error {
+	var worded refusal
+	if errors.As(err, &worded) {
+		return refusal(flag + ": " + string(worded))
+	}
+	return err
+}
 
 // sideFlags names the flag that gave each render.
 var sideFlags = map[string]string{"old": "--old", "new": "--new", "second old": "--old-again"}
@@ -104,7 +126,7 @@ func readRender(name string, side Side, named bool) (render, error) {
 	}
 	workspace, err := intake.DecodeRendered("render", raw)
 	if err != nil {
-		return render{}, ErrInput
+		return render{}, refusalFor(sideFlags[name], decodeRefusal(err))
 	}
 	out := render{name: name, raw: raw, documents: workspace.Documents, starts: side.starts()}
 	var numbers []string
