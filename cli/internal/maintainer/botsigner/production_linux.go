@@ -163,7 +163,8 @@ func KillUIDMain(args []string, stderr io.Writer) int {
 	}
 	// "No such process" is nothing left to signal.
 	if err := killEveryProcess(); err != nil && !errors.Is(err, syscall.ESRCH) {
-		return refuse()
+		fmt.Fprintln(stderr, "kill-uid: kill failed:", err) // the kernel's own words
+		return 1
 	}
 	return 0
 }
