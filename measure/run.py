@@ -127,6 +127,7 @@ def ask(project, old, new, files, extra=()):
     for name, text in files:
         with open(os.path.join(d, name), "wb") as f:
             f.write(text if isinstance(text, bytes) else text.encode())
+        os.chmod(os.path.join(d, name), 0o600)
     args = [binary, "scan", d, "--from", "%s=%s" % (project, old), "--to", "%s=%s" % (project, new),
             "--resource-scope-complete", "--format", "json", *extra]
     p = subprocess.run(args, capture_output=True, text=True, cwd=d, timeout=300)
@@ -158,9 +159,34 @@ def ask(project, old, new, files, extra=()):
     return res
 
 
-def profile_dirs():
-    """Upstream files of the install profiles, cloned beside the work directory."""
-    return os.environ.get("PROFILE_REPOS", "")
+def profile_tries(project, step):
+    """Steps whose review names install profiles: what a user can add to get an answer.
+
+    UPSTREAM/<version> is an anonymous clone of the project at that release;
+    UPSTREAM/<version>-release.yaml is its published install file.
+    """
+    a = attestation(project, step["to"], CR)
+    upstream = os.environ.get("UPSTREAM", "")
+    if not a or not a.get("installProfiles") or not upstream:
+        return []
+    old, new = version_choices(project, step, CR)[0]
+    obj = ("cr.yaml", cr_objects(project)[0])
+    out = []
+    release = os.path.join(upstream, new + "-release.yaml")
+    if os.path.exists(release):
+        with open(release, "rb") as f:
+            out.append(("custom resource + the published release install file",
+                        ask(project, old, new, [obj, ("install.yaml", f.read())])))
+    for profile in a["installProfiles"]:
+        if profile["version"] != new or profile["id"] != "standard":
+            continue
+        files = [obj]
+        for i, art in enumerate(profile["artifacts"]):
+            with open(os.path.join(upstream, new, art["path"]), "rb") as f:
+                files.append(("crd%02d.yaml" % i, f.read()))
+        out.append(("custom resource + the %d CRD source files of the %s profile from the upstream repository"
+                    % (len(profile["artifacts"]), profile["id"]), ask(project, old, new, files)))
+    return out
 
 
 def try_step(project, step):
@@ -196,11 +222,15 @@ def main():
                 if status in ("A", "B"):
                     form = "k8s" if step.get("families") == [K8S] else "ab"
                 tries = try_step(name, step)
+                if not any(t[1]["answered"] for t in tries):
+                    tries += profile_tries(name, step)
                 best = next((t for t in tries if t[1]["answered"]), tries[0])
                 row = {"project": name, "group": group, "form": form, "status": status,
                        "families": step.get("families", []), "step": step["from"] + ">" + step["to"],
                        "answered": best[1]["answered"], "input": best[0], "result": best[1],
-                       "tries": len(tries)}
+                       "tries": len(tries),
+                       "all": [[t[0], t[1]["from"], t[1]["to"], t[1]["answered"], t[1].get("families"), t[1].get("gaps")]
+                               for t in tries]}
                 out.write(json.dumps(row) + "\n")
                 out.flush()
 
