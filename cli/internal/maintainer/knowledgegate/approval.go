@@ -33,8 +33,9 @@ import (
 // record's scope ("<component> <factFamily> <line>"), and its digests are
 // those of the record (canonical JSON). A rule approval names no subject
 // and no scope, so one never verifies as the other. A third record subject,
-// pathPolicy, covers one NEW reviewed path policy: its scope is the
-// component's package URL and its base state is always absent.
+// pathPolicy, covers one reviewed path policy: its scope is the component's
+// package URL, and its base state is absent (a NEW record) or the digest of
+// the base record (the RENEWAL of that record, owner keys only).
 const (
 	ApprovalSchema     = "prufyx.io/knowledge-approval/v2"
 	ApprovalKeysSchema = "prufyx.io/web-approval-keys/v1"
@@ -221,8 +222,9 @@ func (r ApprovalRecord) validate() error {
 			return errors.New("approval record field out of range")
 		}
 	case ApprovalSubjectPathPolicy:
-		// Only a new record is approved: the base has none.
-		if !approvalPolicyScopeRE.MatchString(r.Scope) || r.BaseDigest != ApprovalBaseAbsent {
+		// The base state is absent (a new record) or the digest of the record
+		// being renewed, which differs from the renewed one.
+		if !approvalPolicyScopeRE.MatchString(r.Scope) || r.BaseDigest == r.CandidateDigest {
 			return errors.New("approval record field out of range")
 		}
 	case ApprovalSubjectRepinBaseline:
@@ -401,6 +403,12 @@ func verifyApproval(raw []byte, keys ApprovalKeys, pack, subject, ruleID, scope 
 	if !key.ownerTier() && !key.approvalBotTier() {
 		return errBotTierKey("approval", *key)
 	}
+	// The renewal of a path policy is the owner's decision alone: no
+	// approval-bot key, whatever kinds it names.
+	renewal := subject == ApprovalSubjectPathPolicy && baseEntry != nil
+	if renewal && !key.ownerTier() {
+		return errors.New("approval: the renewal of a path policy is approved by an owner key only")
+	}
 	now = now.UTC()
 	notAfter, err := time.Parse(time.RFC3339, key.NotAfter)
 	if err != nil || !now.Before(notAfter) {
@@ -456,6 +464,26 @@ func verifyApproval(raw []byte, keys ApprovalKeys, pack, subject, ruleID, scope 
 	}
 	if r.BaseDigest != wantBase {
 		return errors.New("approval: base digest does not match the rule the change replaces")
+	}
+	if renewal {
+		// The renewed review must have happened when the owner decided. With
+		// the record's own window limit this also bounds how far ahead of the
+		// gate's clock a renewal can reach.
+		var record struct {
+			Evidence struct {
+				ReviewedAt string `json:"reviewedAt"`
+			} `json:"evidence"`
+		}
+		if err := json.Unmarshal(canonicalEntry, &record); err != nil {
+			return errors.New("approval: the renewed record cannot be read")
+		}
+		reviewed, err := time.Parse(time.RFC3339, record.Evidence.ReviewedAt)
+		if err != nil {
+			return errors.New("approval: the renewed record has no readable reviewedAt")
+		}
+		if reviewed.After(decided) {
+			return errors.New("approval: the renewed record's reviewedAt is after the owner's decision")
+		}
 	}
 	return nil
 }

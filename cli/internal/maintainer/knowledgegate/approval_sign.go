@@ -144,8 +144,8 @@ func RuleApprovalSubject(spec PackSpec, basePack, headPack []byte, ruleID string
 // AttestationApprovalSubject reads one line attestation record, by record
 // ID, from the pack files of the base and the head, as the gate reads the
 // pack's records. It refuses a pack without records, a record the head does
-// not hold, two records with one ID, a path policy (the gate accepts no
-// approval for one), a record whose basis is not reviewed, a record the
+// not hold, two records with one ID, a path policy (it has its own
+// subject), a record whose basis is not reviewed, a record the
 // change leaves as it is, a record that is mechanical in the base and a
 // change the gate classifies as tightening (it needs no approval, and an
 // approval file for it would fail the gate's records check).
@@ -189,11 +189,12 @@ func AttestationApprovalSubject(spec PackSpec, basePack, headPack []byte, record
 	return s, nil
 }
 
-// PathPolicyApprovalSubject reads one NEW reviewed path policy record, by
-// record ID, from the pack files of the base and the head. It refuses a pack
+// PathPolicyApprovalSubject reads one reviewed path policy record, by record
+// ID, from the pack files of the base and the head: a NEW record, or the
+// renewal of one the base holds (classifyRecordEdit). It refuses a pack
 // without records, a record the head does not hold, a record that is not a
-// reviewed path policy and any record the base already holds: an existing
-// path policy changes only by renewal, the gate accepts no approval for it.
+// reviewed path policy and any other change of a record the base holds: the
+// gate accepts no approval for it.
 func PathPolicyApprovalSubject(spec PackSpec, basePack, headPack []byte, recordID string) (ApprovalSubject, error) {
 	if !approvalTokenRE.MatchString(recordID) {
 		return ApprovalSubject{}, errors.New("the record ID is not a valid approval record ID")
@@ -217,10 +218,19 @@ func PathPolicyApprovalSubject(spec PackSpec, basePack, headPack []byte, recordI
 		return ApprovalSubject{}, fmt.Errorf("record %s is not a path policy", recordID)
 	case h.Basis != constraintengine.BasisReviewed:
 		return ApprovalSubject{}, fmt.Errorf("record %s has evidence basis %q; an approval admits only a reviewed path policy", recordID, logSafe(h.Basis))
-	case base.Records[recordID] != nil:
-		return ApprovalSubject{}, fmt.Errorf("path policy %s exists in the base; an existing path policy changes only by renewal, the gate accepts no approval for it", recordID)
 	}
-	return ApprovalSubject{Kind: ApprovalSubjectPathPolicy, Pack: spec.Name, RuleID: recordID, Scope: h.Scope, Candidate: h.Canonical}, nil
+	s := ApprovalSubject{Kind: ApprovalSubjectPathPolicy, Pack: spec.Name, RuleID: recordID, Scope: h.Scope, Candidate: h.Canonical}
+	if b := base.Records[recordID]; b != nil {
+		refused := fmt.Errorf("path policy %s exists in the base; an existing path policy changes only by renewal (a later evidence.reviewedAt and a later evidence.validUntil, nothing else), the gate accepts no approval for any other change", recordID)
+		if b.Section != sectionPolicies || b.mechanical() || bytes.Equal(b.Canonical, h.Canonical) {
+			return ApprovalSubject{}, refused
+		}
+		if _, _, renewal := classifyRecordEdit(b, h); !renewal {
+			return ApprovalSubject{}, refused
+		}
+		s.Base = b.Canonical
+	}
+	return s, nil
 }
 
 // LoadApprovalKeys checks a web-approval key file against its pinned digest
@@ -329,8 +339,8 @@ func VerifyApprovalSubject(raw []byte, keys ApprovalKeys, s ApprovalSubject, now
 	case ApprovalSubjectLineAttestation:
 		return VerifyRecordApproval(raw, keys, s.Pack, ApprovalSubjectLineAttestation, s.RuleID, s.Scope, s.Base, s.Candidate, now)
 	case ApprovalSubjectPathPolicy:
-		// A new record only: the base state is absent.
-		return VerifyRecordApproval(raw, keys, s.Pack, ApprovalSubjectPathPolicy, s.RuleID, s.Scope, nil, s.Candidate, now)
+		// Base is nil for a new record (base state absent).
+		return VerifyRecordApproval(raw, keys, s.Pack, ApprovalSubjectPathPolicy, s.RuleID, s.Scope, s.Base, s.Candidate, now)
 	case ApprovalSubjectRegistry:
 		return VerifyRecordApproval(raw, keys, s.Pack, ApprovalSubjectRegistry, s.RuleID, s.Scope, s.Base, s.Candidate, now)
 	case ApprovalSubjectServed:
