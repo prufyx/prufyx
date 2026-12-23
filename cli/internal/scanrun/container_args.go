@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/prufyx/prufyx/cli/internal/chartidentity"
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 	"github.com/prufyx/prufyx/cli/internal/cncfprepare"
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
@@ -20,8 +21,8 @@ import (
 // The container argument reader decides the rules about removed flags of a
 // project from the workloads of the supplied manifests. It finds the
 // project's container by its image and hands its command and args to the
-// preparer that `prufyx check cncf` uses for that project: scan parses no
-// flag itself. A rule passes only when every place the manifests run the
+// preparer that `prufyx check cncf` uses for that project, which alone
+// decides whether a removed flag is there. A rule passes only when every place the manifests run the
 // project was read and none holds the flag; a flag read in any one of them
 // blocks. The component is never covered.
 
@@ -418,8 +419,12 @@ func preparedFlag(canonical []byte, fact string) (value, declared bool) {
 // whyNotPrepared names why the preparer read no flag fact. It only words the
 // gap: the preparer alone decides what is read.
 func whyNotPrepared(document intake.Document, program containerProgram, to string) string {
+	// The tag is read as a version and ordered against the target; no rule is
+	// matched here.
+	version, versioned := chartidentity.NormalizeVersion(program.Tag)
+	order, comparable := constraintengine.CompareVersions(version, to)
 	switch {
-	case program.Tag != to && program.Tag != "v"+to:
+	case !versioned || !comparable || order != 0:
 		return argsOtherImage
 	case program.Unreadable == argsShell, program.Unreadable == argsSecret, program.Unreadable == argsVariable:
 		return program.Unreadable
