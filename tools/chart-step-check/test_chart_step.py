@@ -359,6 +359,21 @@ class Rendered(unittest.TestCase):
         state, reason = self.gaps(("m.io/v1", "Monitor", "web"), reason="OLD_RENDERS_DIFFER")[3]
         self.assertEqual((state, reason), ("not-done", "not compared: OLD_RENDERS_DIFFER"))
 
+    def test_resources_the_comparer_lists_as_not_covered_are_named(self):
+        listed = [{"APIVersion": "m.io/v1", "Kind": "Monitor", "Namespace": "ns", "Name": "web"}]
+        result = {"Checked": [], "Findings": [], "NotCovered": listed, "NotChecked": []}
+        _, states = self.assess({}, {}, self.same(deploy()), lambda r: result)
+        self.assertEqual(states[3], ("done-nothing", "not covered: custom resource Monitor.m.io ns/web"))
+
+    def test_unknown_part_of_a_comparison_is_not_done(self):
+        result = {"Findings": [], "NotChecked": [], "SetAside": [{}]}
+        _, states = self.assess({}, {}, self.same(deploy()), lambda r: result)
+        self.assertEqual(states[3], ("not-done", "field comparison has an unknown part: SetAside"))
+
+    def test_group_without_a_dot_is_not_taken_as_custom(self):
+        state, _ = self.gaps(("made-up/v1", "Thing", "t"))[3]
+        self.assertEqual(state, "not-done")
+
     def test_lookup_in_a_workload_template(self):
         files = {"templates/d.yaml": deploy() + 'spec:\n  x: {{ lookup "v1" "Secret" "a" "b" }}\n'}
         _, states = self.assess(dict(files), dict(files), self.same(deploy()))
