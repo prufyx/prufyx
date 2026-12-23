@@ -144,4 +144,19 @@ func (c *comparison) sameAs(document intake.Document, part func(map[string]any) 
 	return false
 }
 
+// onlyAgain reports whether the second render of the installed version writes
+// an object that matches and the first one does not.
+func (c *comparison) onlyAgain(first map[identity]intake.Document, match func(intake.Document) bool) bool {
+	if c.again == nil {
+		return false
+	}
+	second, _ := c.again.byIdentity(match)
+	for key := range second {
+		if _, found := first[key]; !found {
+			return true
+		}
+	}
+	return false
+}
+
 func stdin(raw []byte) *bytes.Reader { return bytes.NewReader(raw) }
