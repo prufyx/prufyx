@@ -111,6 +111,8 @@ not documented for `pull_request_target`.
 | `knowledge-db` | no | A verified [knowledge database](scan.md#knowledge-database) directory. |
 | `fail-on` | no | When the step fails: `none`, `blocked`, or `unknown`, which means "unknown or worse" and also fails on BLOCKED (`blocked,unknown` is the same, and is the default). |
 | `update-pr` | no | `true` also answers an update pull request, see [update pull requests](#update-pull-requests). Off by default. |
+| `update-render` | no | With `update-pr`, `true` also renders both sides with `helm`, see [rendering both sides](#rendering-both-sides). Off by default. |
+| `update-render-cluster-matches-old` | no | With `update-render`, `true` declares that the cluster holds what the base commit renders. Default `false`. |
 
 `blocked` is exit code `10` and `unknown` is exit code `11`, the answer
 `UNKNOWN`: no blocker in the checks that ran, but not every area was checked.
@@ -172,6 +174,7 @@ names the input and not its value.
 | `verdict` | `pass`, `blocked`, `unknown`, `invalid-input`, `integrity-failure` or `error`. |
 | `report-file` | The report in the requested format. Empty when nothing was written. |
 | `update-verdict` | With `update-pr`, `pass`, `blocked` or `unknown`. Empty when `update-pr` is off or the check did not finish. |
+| `update-render-verdict` | With `update-render`, `blocked` or `unknown`. Empty when it is off or the check did not finish. |
 
 Use `if: ${{ !cancelled() }}` on steps that read the report, so they run when
 the scan step failed because of a blocker. When an input is refused, or `prufyx`
@@ -212,6 +215,52 @@ a pass.
   Nothing is written to the pull request.
 - The step needs a `prufyx` that has the `update-pr` command; `version: source`
   builds one from the action's ref.
+
+### Rendering both sides
+
+`update-render: "true"` (with `update-pr: "true"`, off by default) also renders
+the installed and the proposed side with the runner's own `helm` and gives them
+to [`prufyx compare`](render-compare.md). **`compare` is not available in a
+released program**, and a build from source has it switched off too: today the
+step answers one line, `UNKNOWN`, and renders nothing.
+
+Turning it on lets chart templates run on your runner and lets `helm` download
+charts.
+
+- Two kinds of update are read. A chart version in a Flux `HelmRelease` with a
+  `HelmRepository`, in an Argo CD `Application`, or in a `dependencies` entry of
+  a `Chart.yaml`. Or an image tag in the `values.yaml` of a chart of your own
+  repository that has `templates/`.
+- Chart, repository, release, namespace, values and templates come from the base
+  commit, from files anywhere in it, not only under `paths`. The pull request
+  head gives only the new version or tag. Nothing from the head is executed.
+- Values used: Flux `spec.values`, and `valuesFrom` a ConfigMap that a
+  `kustomization.yaml` beside the release makes from a file; Argo CD
+  `valuesObject` or `values`, and `valueFiles` through a `$ref` source that is
+  this repository; for a dependency, its section and `global` of the parent's
+  `values.yaml`. A dependency is rendered as its own release named after the
+  parent chart, in `default`.
+- The repository address must be `https`. OCI and private repositories give
+  `UNKNOWN`. So do values from a Secret or another ConfigMap, substitutions,
+  post renderers, chart parameters, more than one step, and a pull request that
+  changes other lines the render reads. Kustomize patches and settings made
+  elsewhere (for example a second values file for an environment) are not
+  applied and not detected.
+- The target Kubernetes comes from `to` (or `target` in `config`). `from` and
+  `distribution` are passed to `compare`, as is `redact`.
+- `update-render-cluster-matches-old: "true"` declares that your cluster holds
+  what the base commit renders. Without it a changed fixed field is not
+  `BLOCKED`.
+- `helm` runs without a cluster, with an empty kubeconfig and an environment
+  that holds `PATH` only, so no token and no proxy setting. A chart that reads
+  the cluster renders differently here than in an install. Each `helm` and
+  `compare` call has 120 seconds; memory is not limited. A render over 8 MiB or
+  256 documents gives `UNKNOWN`.
+- The renders stay in the runner's temporary directory and are deleted when the
+  step ends. They are not printed or uploaded. The log and job summary get the
+  `compare` report and what was rendered; `update-render-verdict` is `blocked`
+  or `unknown`, never a pass. `blocked` fails the step unless `fail-on` is
+  `none`; `unknown` does not fail it. A knowledge integrity failure does.
 
 ## How the binary is installed
 
