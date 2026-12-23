@@ -6,8 +6,10 @@
 # request into two folders, calls prufyx and puts the report into the job
 # summary. No token is used and nothing is written to the pull request.
 #
-# The step fails as prufyx exits: 10 BLOCKED, 11 UNKNOWN (unless
-# check-change-fail-on lowers it), 2 or 3 an error.
+# prufyx exits 10 BLOCKED or 11 UNKNOWN; this script decides, by
+# check-change-fail-on, whether the step fails. It never fails when nothing was
+# compared, always fails on an API version the target does not serve, and always
+# fails on an error.
 set -euo pipefail
 here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
 # shellcheck source=lib.sh
@@ -24,6 +26,11 @@ case "$format" in
   markdown) ext=md ;;
   json) ext=json ;;
   *) die "input 'check-change-format' must be text, markdown or json" ;;
+esac
+fail_on="${PRUFYX_IN_CHECK_FAIL_ON:-unknown}"
+case "$fail_on" in
+  blocked | unknown | none) ;;
+  *) die "input 'check-change-fail-on' must be blocked, unknown or none" ;;
 esac
 flags=()
 for pair in "cluster-matches-old=${PRUFYX_IN_CLUSTER_MATCHES_OLD:-false}" "redact=${PRUFYX_IN_REDACT:-false}"; do
@@ -62,7 +69,7 @@ set +e
   --to "${PRUFYX_IN_TO:-}" --from "${PRUFYX_IN_FROM:-}" \
   --distribution "${PRUFYX_IN_DISTRIBUTION:-}" --config "${PRUFYX_IN_CONFIG:-}" \
   --repository-url "${GITHUB_SERVER_URL:-}/${GITHUB_REPOSITORY:-}" --branch "${GITHUB_BASE_REF:-}" \
-  --format "$format" --fail-on "${PRUFYX_IN_CHECK_FAIL_ON:-unknown}" \
+  --format "$format" \
   ${flags[@]+"${flags[@]}"} >"$report" 2>"$work/stderr.txt"
 code=$?
 set -e
@@ -76,8 +83,17 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   { printf '```text\n'; head -c 900000 "$report" | LC_ALL=C tr -d '`'; printf '```\n'; } >>"$GITHUB_STEP_SUMMARY"
 fi
 case "$code" in
-  0) ;;
-  10) die "prufyx check-change: BLOCKED (exit 10)" ;;
-  11) die "prufyx check-change: UNKNOWN (exit 11)" ;;
+  10 | 11) ;;
   *) die "prufyx check-change failed with exit code $code" ;;
 esac
+said() { grep -qxF "$1" "$work/stderr.txt"; }
+if [ "$code" = 11 ] && said 'prufyx: nothing was compared'; then exit 0; fi
+if ! said 'prufyx: the new side uses an API version the target does not serve'; then
+  case "$fail_on:$code" in
+    none:* | blocked:11)
+      printf 'prufyx: note: exit %s does not fail this step (fail-on %s); this is not a PASS\n' "$code" "$fail_on"
+      exit 0
+      ;;
+  esac
+fi
+die "prufyx check-change: exit $code"
