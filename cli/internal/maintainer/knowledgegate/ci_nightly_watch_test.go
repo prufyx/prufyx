@@ -203,7 +203,7 @@ func TestCINightlyWatchScript(t *testing.T) {
 		"red":                      watchRuns(ran("failure", 35*time.Hour)),
 		"recent one listed second": watchRuns(ran("success", 90*time.Hour), ran("success", 2*time.Hour)),
 	} {
-		if r := runWatch(t, repo, head, green, runs, "7", "");r.err != nil || r.calls != "" {
+		if r := runWatch(t, repo, head, green, runs, "7", ""); r.err != nil || r.calls != "" {
 			t.Errorf("%s: err=%v calls=%q\n%s", name, r.err, r.calls, r.out)
 		}
 	}
@@ -239,7 +239,7 @@ func TestCINightlyWatchScript(t *testing.T) {
 	}
 
 	stale := watchRuns(ran("success", 40*time.Hour))
-	if r := runWatch(t, repo, head, "", stale, "", "");!strings.Contains(r.body, "The last green nightly run cannot be found") || r.calls != "create --title\n" {
+	if r := runWatch(t, repo, head, "", stale, "", ""); !strings.Contains(r.body, "The last green nightly run cannot be found") || r.calls != "create --title\n" {
 		t.Errorf("no green run: calls=%q\n%s", r.calls, r.body)
 	}
 	for name, c := range map[string]struct {
