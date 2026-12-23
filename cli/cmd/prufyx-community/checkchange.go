@@ -12,12 +12,11 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/buildidentity"
 	"github.com/prufyx/prufyx/cli/internal/checkchange"
 	"github.com/prufyx/prufyx/cli/internal/communityapp"
-	"github.com/prufyx/prufyx/cli/internal/scanrun"
 )
 
 const checkChangeUsage = "usage: prufyx check-change --before DIR --after DIR [--to kubernetes=X.Y.Z] [--from kubernetes=X.Y.Z]" +
 	" [--distribution NAME] [--config FILE] [--repository-url URL] [--branch NAME] [--cluster-matches-old] [--redact]" +
-	" [--format text|markdown|json] [--fail-on blocked|unknown|none]"
+	" [--format text|markdown|json]"
 
 // once is a flag that may be given one time; lines one that adds a line each
 // time.
@@ -44,12 +43,12 @@ func (l lines) Set(value string) error {
 }
 
 func runCheckChange(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	o := checkchange.Options{Format: checkchange.FormatText, FailOn: scanrun.FailOnUnknown, Version: buildidentity.Version}
+	o := checkchange.Options{Format: checkchange.FormatText, Version: buildidentity.Version}
 	flags := flag.NewFlagSet("check-change", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	for name, value := range map[string]*string{
 		"before": &o.Before, "after": &o.After, "distribution": &o.Distribution, "config": &o.Config,
-		"repository-url": &o.RepositoryURL, "branch": &o.Branch, "format": &o.Format, "fail-on": &o.FailOn,
+		"repository-url": &o.RepositoryURL, "branch": &o.Branch, "format": &o.Format,
 	} {
 		flags.Var(&once{value: value}, name, "")
 	}
