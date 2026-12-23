@@ -85,9 +85,9 @@ const (
 	// GapDocumentsOtherConfig: a scan configuration document among the
 	// inputs is not the one the scan reads, so what it declares is not used.
 	GapDocumentsOtherConfig GapKey = ReasonDocumentsNotEvaluated + "/other-config"
-	GapEvidenceExpired         GapKey = ReasonEvidenceExpired
-	GapDowngradeNotReviewed    GapKey = ReasonDowngradeNotReviewed
-	GapAPIVersionNotServed     GapKey = ReasonAPIVersionNotServed
+	GapEvidenceExpired      GapKey = ReasonEvidenceExpired
+	GapDowngradeNotReviewed GapKey = ReasonDowngradeNotReviewed
+	GapAPIVersionNotServed  GapKey = ReasonAPIVersionNotServed
 	// GapAPIVersionNotServedCrossed: the removal is on a release line the
 	// upgrade enters, and no reviewed rule decided the object.
 	GapAPIVersionNotServedCrossed GapKey = ReasonAPIVersionNotServed + "/crossed-undecided"
