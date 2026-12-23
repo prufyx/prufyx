@@ -7,8 +7,13 @@
 #   kind_step.sh --step ID --dry-run [--steps FILE]   (prints the plan; no cluster tool is needed or called)
 #
 # Steps file (stable): {"schema": "prufyx.io/kind-step-steps/v1", "steps": [STEP, ...]}. STEP members:
-#   required  id, project, repo (github.com/o/n), answer ("ready"), answerSource, line ("1.33"), release, namespace,
-#             timeoutSeconds (60..1800), from, to
+#   required  id, project, repo (github.com/o/n), answer ("ready", or "observe" for the caller's own step), answerSource,
+#             line ("1.33"), release, namespace, timeoutSeconds (60..1800), from, to
+#
+# An OWN step ("observe"; manifests only, no seed and no conditions) is compared with nothing: its last line is
+# "verdict: starts" (exit 0), "verdict: does not start (why)" (exit 5) or "verdict: could not run (why)". It needs a
+# deployment, stateful set or daemon set to watch. A step judged by this script saves its pods' logs, capped, in
+# OUT/logs/from and OUT/logs/to before the cluster goes.
 #   from, to  both a chart {chartRepository (https:// or oci://), chartName, chartVersion, appVersion, chartSha256?},
 #             both a chart package {chartArchive (https://), appVersion, chartSha256?} (judged by this script, without
 #             the harness controls)
@@ -37,7 +42,8 @@
 #
 #   last line  "verdict: agree" | "verdict: agree-definitions-only (why)" | "verdict: disagree (why)"
 #              | "verdict: could not run (why)"
-#   exit       0 agree (or a dry run), 4 agree-definitions-only, 1 disagree, 3 could not run, 2 usage
+#   exit       0 agree or starts (or a dry run), 4 agree-definitions-only, 1 disagree, 5 does not start, 3 could not run,
+#              2 usage
 # Anything unknown is "could not run". The only cluster touched is the one this run creates, through its own kubeconfig;
 # the EXIT trap deletes it, also on failure.
 set -euo pipefail
@@ -71,14 +77,14 @@ finish() {
   trap - EXIT
   if [ -n "$cluster" ] && ! timeout -k 30 300 kind delete cluster --name "$cluster" --kubeconfig "$kubeconfig" >>"$log" 2>&1; then
     echo "cluster $cluster was not deleted: delete it by hand"
-    case "$final" in agree*) final="could not run (cluster $cluster was not deleted)" ;; esac
+    case "$final" in agree*|starts*|"does not start"*) final="could not run (cluster $cluster was not deleted)" ;; esac
   fi
   # beside the result, never part of it: whatever happens here leaves the verdict as it is
   [ -z "$tmp" ] || [ ! -e "$tmp/render-state" ] || render_record 2>>"$log" || echo "render: not recorded"
   [ -z "$tmp" ] || rm -rf "$tmp"
   [ -z "$answer" ] || echo "our answer: $answer; this run: ${final%% (*}"
   echo "verdict: $final"
-  case "$final" in agree) exit 0 ;; agree-definitions-only*) exit 4 ;; disagree*) exit 1 ;; *) exit 3 ;; esac
+  case "$final" in agree|starts*) exit 0 ;; agree-definitions-only*) exit 4 ;; disagree*) exit 1 ;; "does not start"*) exit 5 ;; *) exit 3 ;; esac
 }
 stop() { final="could not run ($1)"; exit 3; }
 
@@ -136,7 +142,7 @@ bad += ["unknown field " + k for k in sorted(s) if k not in need + optional]
 bad += ["empty field " + k for k in text if k in s and not (isinstance(s[k], str) and s[k])]
 if s.get("id") and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", str(s["id"])):
     bad.append("field id is not a file name")
-if s.get("answer") and s["answer"] != "ready":
+if s.get("answer") and s["answer"] not in ("ready", "observe"):
     bad.append("answer %s is not one this script compares" % s["answer"])
 if s.get("repo") and not str(s["repo"]).startswith("github.com/"):
     bad.append("field repo is not github.com/<owner>/<name>")
@@ -195,6 +201,12 @@ if len(set(methods)) > 1:
 method = methods[0] if methods else "chart"
 if method == "manifest" and values:
     bad.append("field values has no use with a manifest")
+observe = s.get("answer") == "observe"
+if observe:
+    if methods and method != "manifest":
+        bad.append("an own step (answer observe) takes manifests only")
+    # nothing that would be silently left unchecked
+    bad += ["field %s has no use with an own step" % k for k in ("seed", "conditions") if k in s]
 by_hand = s.get("definitionsApply")
 if "definitionsApply" in s and not (isinstance(by_hand, dict) and sorted(by_hand) == ["source", "when"]
         and by_hand["when"] in ("before", "after") and str(by_hand["source"]).startswith("https://")
@@ -234,7 +246,10 @@ if mode == "plan":
     def get(side, k):
         end = s.get(side)
         return (end.get(k) if isinstance(end, dict) else "") or "<empty>"
-    print("step %s: our answer for the upgrade is %s (%s)" % (step_id, s.get("answer") or "<empty>", s.get("answerSource") or "<empty>"))
+    if observe:
+        print("step %s: an own step, compared with no answer (%s)" % (step_id, s.get("answerSource") or "<empty>"))
+    else:
+        print("step %s: our answer for the upgrade is %s (%s)" % (step_id, s.get("answer") or "<empty>", s.get("answerSource") or "<empty>"))
     print("kind create cluster --name kind-upgrade-<run id> --image %s --kubeconfig <own file>" % (image or "<no digest for %s>" % arch))
     for side, verb in (("from", "install"), ("to", "upgrade in place to")):
         if method == "manifest":
@@ -246,9 +261,9 @@ if mode == "plan":
     for o in seed:
         if isinstance(o, dict):
             print("sample object %s %s %s" % (o.get("apiVersion"), o.get("kind"), (o.get("metadata") or {}).get("name")))
-    if not seed:
+    if not seed and not observe:
         print("no sample object: the best result is agree-definitions-only")
-    print("compare with our answer, then: kind delete cluster (also on failure)")
+    print("%s, then: kind delete cluster (also on failure)" % ("say whether it starts" if observe else "compare with our answer"))
     print("a real run now: " + ("could not run (%s)" % "; ".join(bad) if bad else "has every value it needs"))
     sys.exit(0)
 
@@ -350,16 +365,21 @@ PY
 # judge_hop: old release, sample objects, new release in place (a manifest, or in a shared cluster also a chart); every
 # kubectl and helm call names this run's kubeconfig. The last line is the verdict.
 judge_hop() {
-  python3 -I - "$tmp" "$kubeconfig" "$log" "$method" "$given_ns" <<'PY'
-import glob, json, subprocess, sys, time
+  python3 -I - "$tmp" "$kubeconfig" "$log" "$method" "$given_ns" "$out" <<'PY'
+import glob, json, os, re, subprocess, sys, time
 
-tmp, kubeconfig, log_path, method, shared = sys.argv[1:6]
+tmp, kubeconfig, log_path, method, shared, out = sys.argv[1:7]
 step = json.load(open(tmp + "/step.json"))
 seed = step.get("seed", [])
 budget = step["timeoutSeconds"]
+observe = step["answer"] == "observe"  # the caller's own step: what happened, compared with nothing
 log = open(log_path, "a")
+CAP, TOTAL = 256 * 1024, 4 * 1024 * 1024  # of one saved log, and of all the logs of one side
+running = [None]  # "from" or "to": the side whose pods stand and whose logs are not saved yet
+restarts = {}  # side to {(pod uid, container): restarts} as its logs were saved
 
 def end(word, why=""):
+    keep_logs()
     print("verdict: " + word + (" (%s)" % " ".join(str(why).split())[:300] if why else ""))
     sys.exit(0)
 
@@ -449,14 +469,122 @@ def install(side):
     print("definitions applied by hand %s the upgrade, as %s has it" % (by_hand["when"], by_hand["source"]))
     return chart() if by_hand["when"] == "before" and not applied.returncode else applied
 
+def mine(where):
+    return where in spaces if shared else where not in ("kube-system", "local-path-storage")
+
+# what is read beside the result: a command that fails or hangs gives None and never ends the run
+def quiet(*args):
+    log.write("kubectl " + " ".join(args) + "\n")
+    try:
+        r = subprocess.run(["kubectl", "--kubeconfig", kubeconfig, *args], capture_output=True, text=True,
+                           errors="replace", timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return None if r.returncode else r.stdout
+
+# every container of the step's pods, or None when they cannot be listed
+def containers():
+    text = quiet("get", "pods", "-A", "-o", "json")
+    if text is None:
+        return None
+    try:
+        found = []
+        for pod in json.loads(text)["items"]:
+            meta, spec, status = pod["metadata"], pod.get("spec", {}), pod.get("status", {})
+            if not mine(meta["namespace"]):
+                continue
+            states = {s["name"]: s for s in status.get("initContainerStatuses", []) + status.get("containerStatuses", [])}
+            for c in spec.get("initContainers", []) + spec.get("containers", []):
+                s = states.get(c["name"], {})
+                ended = s.get("state", {}).get("terminated") or s.get("lastState", {}).get("terminated") or {}
+                found.append({"space": meta["namespace"], "pod": meta["name"], "key": (meta.get("uid"), c["name"]),
+                              "name": c["name"], "image": c.get("image", ""), "restarts": s.get("restartCount", 0),
+                              "exit": ended.get("exitCode"), "message": ended.get("message", ""),
+                              "ready": bool(s.get("ready")), "state": s.get("state", {})})
+        return found
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+def log_of(c, previous):
+    text = quiet("logs", c["pod"], "-n", c["space"], "-c", c["name"], "--tail=2000", "--limit-bytes=%d" % CAP,
+                 *(["--previous"] if previous else []))
+    if text is None:
+        return None
+    return text[:CAP] + ("\n# cut here (size cap)\n" if len(text) >= CAP else "")
+
+# OUT/logs/<side>/: every container's log, and the previous start's of a restarted one, before anything changes them
+def keep_logs():
+    side, running[0] = running[0], None
+    if side is None:
+        return
+    try:
+        found = containers()
+        if found is None:
+            print("pod logs at %s not saved: the pods cannot be listed" % side)
+            return
+        restarts[side] = {c["key"]: c["restarts"] for c in found}
+        folder = os.path.join(out, "logs", side)
+        os.makedirs(folder, exist_ok=True)
+        left, deadline = TOTAL, time.monotonic() + 240
+        for c in found:
+            names = (c["space"], c["pod"], c["name"])
+            if not all(re.fullmatch(r"[a-z0-9][a-z0-9.-]*", n) for n in names):
+                print("pod logs at %s: a container with an unknown form of name is left out" % side)
+                continue
+            for previous in ((False, True) if c["restarts"] else (False,)):
+                if left <= 0 or time.monotonic() > deadline:
+                    print("pod logs at %s are not all saved: size or time cap" % side)
+                    return
+                text = log_of(c, previous)
+                head = "# pod %s/%s container %s image %s restarts %s%s\n" % (
+                    *names, c["image"], c["restarts"], "" if c["exit"] is None else " last exit %s" % c["exit"])
+                with open(os.path.join(folder, "_".join(names) + (".previous" if previous else "") + ".log"), "w",
+                          errors="replace") as f:
+                    f.write(head + ("# no log could be read\n" if text is None else text))
+                left -= len(text or head)
+    except (OSError, ValueError, TypeError) as e:
+        print("pod logs at %s not saved: %s" % (side, type(e).__name__))
+
+# the program's own words for a release that is not ready: exit code and first line of its log, else why it never ran.
+# After the upgrade only a pod that is new, or has restarted since, speaks for the new release.
+def refusal(after):
+    found = containers()
+    if found is None or after and "from" not in restarts:
+        return ""
+    old = restarts["from"] if after else {}
+    bad = [c for c in found if not c["ready"] and c["restarts"] > old.get(c["key"], -1)
+           and not (c["exit"] == 0 and not c["restarts"])]
+    for c in sorted(bad, key=lambda c: not (c["restarts"] or c["exit"])):
+        waiting = c["state"].get("waiting") or {}
+        state = ""
+        if c["restarts"] or c["exit"] is not None or "running" in c["state"]:
+            text = (log_of(c, True) if c["restarts"] else None) or log_of(c, False) or c["message"]
+            state = "running, not ready" if c["exit"] is None else "exit %s" % c["exit"]
+        else:
+            text = ": ".join(filter(None, [waiting.get("reason"), waiting.get("message")]))
+        line = next((l for l in text.splitlines() if l.strip()), "")
+        line = "".join(ch for ch in line if ch.isprintable()).strip()
+        if line or c["exit"] is not None:
+            return "%s/%s: %s" % (c["pod"], c["name"], ": ".join(filter(None, [state, line])))
+    return ""
+
+# restarts of the new release, said beside "starts"
+def restarted():
+    found = containers()
+    if found is None or "from" not in restarts:
+        return "restarts not observed"
+    grown = ["%s/%s %d" % (c["pod"], c["name"], c["restarts"] - restarts["from"].get(c["key"], 0))
+             for c in found if c["restarts"] > restarts["from"].get(c["key"], 0)]
+    return "restarted: " + ", ".join(grown) if grown else ""
+
 def ready():
     r = kubectl("get", "deployments,statefulsets,daemonsets", "-A", "-o", "json")
     if r.returncode:
-        return False, 0
+        return False, None
     count, ok = 0, True
     for o in json.loads(r.stdout)["items"]:
         where = o["metadata"]["namespace"]
-        if where not in spaces if shared else where in ("kube-system", "local-path-storage"):
+        if not mine(where):
             continue
         count += 1
         spec, st = o.get("spec", {}), o.get("status", {})
@@ -471,14 +599,18 @@ def ready():
     return ok, count
 
 def stable(what):
-    deadline, seen = time.monotonic() + budget, 0
+    deadline, seen, count = time.monotonic() + budget, 0, None
     while time.monotonic() < deadline:
         ok, count = ready()
         seen = seen + 1 if ok else 0
         if seen == 2:
             return count
         time.sleep(5)
-    end("could not run", "the release is not ready " + what)
+    after = what == "after the upgrade"
+    why = refusal(after)
+    # "does not start" only when the workloads of the new release could be read and were not ready
+    end("does not start" if observe and after and count is not None else "could not run",
+        "the release is not ready " + what + (": " + why if why else ""))
 
 def served():
     r = kubectl("get", "crd", "-o", "json")
@@ -522,12 +654,14 @@ try:
         end("could not run", "namespace not created")
     if kubectl("config", "set-context", "--current", "--namespace", ns).returncode:
         end("could not run", "namespace not set")
+    running[0] = "from"
     r = install("from")
     if r.returncode:
         end("could not run", "install failed: " + r.stderr)
     if shared:
         owned.update(shipped_by("from"))
-    stable("at from")
+    if not stable("at from") and observe:
+        end("could not run", "no deployment, stateful set or daemon set to watch")
     if shared and method == "chart":  # for render.json: every definition standing after the install
         r = kubectl("get", "crd", "-o", "json")
         if not r.returncode:
@@ -535,14 +669,16 @@ try:
                 json.dump({o["metadata"]["name"]: [v["name"] for v in o["spec"]["versions"] if v.get("served")]
                            for o in json.loads(r.stdout)["items"]}, f)
     before = served()
-    if not before:
+    if not before and method != "manifest":  # a manifest without any is still upgraded, and judged below
         end("could not run", "the run saw no custom-resource definitions")
     create([o for o in seed if not o.get("after")], "at from")
     conditions("from")
     shipped = shipped_by("to") if method == "manifest" else set()
+    keep_logs()
+    running[0] = "to"
     r = install("to")
     if r.returncode:
-        if "storedVersions" in r.stderr:
+        if "storedVersions" in r.stderr and not observe:
             end("disagree", "a definition with a removed stored version was refused: " + r.stderr)
         end("could not run", "upgrade apply refused: " + r.stderr)
     if method == "chart":
@@ -550,6 +686,12 @@ try:
     if shipped:
         kubectl("wait", "--for=condition=Established", "crd", *sorted(shipped), "--timeout=120s")
     workloads = stable("after the upgrade")
+    if observe:
+        if not workloads:
+            end("could not run", "no deployment, stateful set or daemon set to watch")
+        end("starts", restarted())
+    if not before:
+        end("could not run", "the run saw no custom-resource definitions")
     after = served()
     removed = ["%s %s" % (n, v) for n, versions in sorted(before.items()) for v in versions if v not in after.get(n, [])]
     if removed:
@@ -669,6 +811,8 @@ fi
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/kind-upgrade.XXXXXXXXXX") || stop "no temporary directory"
 why=$(plan_or_write write "$tmp") || stop "${why:-the step cannot be read}"
 { read -r line; read -r image; read -r claim; read -ra packages; read -r method; read -r sampled; read -r definitions; read -r answer; } < "$tmp/facts"
+observe=0
+case "$answer" in "observe ("*) observe=1; answer="" ;; esac # an own step has no answer to repeat
 if [ "$method" = chart ]; then needed=(kubectl helm timeout); else needed=(kubectl timeout curl); fi
 if [ -z "$given" ]; then
   needed+=(kind docker)
@@ -784,8 +928,9 @@ if [ -n "$given" ] || [ "$method" = manifest ] || [ "$definitions" = here ]; the
   [ -z "$given" ] || echo "ran in a shared cluster, without harness controls" | tee -a "$log"
   [ -n "$given" ] || [ "$definitions" != here ] || echo "judged without harness controls" | tee -a "$log"
   last="${compared##*$'\n'}"
-  case "$last" in
-    "verdict: agree"*|"verdict: disagree"*|"verdict: could not run"*) final="${last#verdict: }" ;;
+  case "$observe:$last" in
+    "0:verdict: agree"*|"0:verdict: disagree"*|"1:verdict: starts"*|"1:verdict: does not start"*|[01]":verdict: could not run"*)
+      final="${last#verdict: }" ;;
     *) stop "the run gave no verdict, see $log" ;;
   esac
   exit 0
