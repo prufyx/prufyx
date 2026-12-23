@@ -9,7 +9,8 @@ The answer is BLOCKED or UNKNOWN. It never says that an upgrade is fine. Every
 UNKNOWN line names one next step.
 
 The command is new, is not listed in `prufyx --help` and is not in a release:
-build prufyx from source to use it.
+build prufyx from source to use it. Its name will change: it will move under
+`prufyx compare --old-repo DIR --new-repo DIR`.
 
 ## On your machine
 
@@ -28,11 +29,28 @@ prufyx check-change --before ./before --after ./after \
 | `--cluster-matches-old` | the cluster holds what the before folder renders; without it a changed fixed field is not BLOCKED |
 | `--redact` | names and paths are replaced |
 | `--format text\|markdown\|json` | the report; `text` is the default |
-| `--fail-on unknown\|blocked\|none` | which verdicts give a failing exit status; `unknown` is the default |
 
-The exit status is 10 for BLOCKED and 11 for UNKNOWN; 0 only where `--fail-on`
-lowers one of them; 2 for input that is not accepted and 3 for a knowledge
-integrity failure.
+The exit status is the verdict's: 10 for BLOCKED, 11 for UNKNOWN, also when
+nothing was compared; 2 for input that is not accepted and 3 for a knowledge
+integrity failure. It is never 0.
+
+## When a CI job fails
+
+`fail-on` is an option of the GitHub step and of the GitLab component, not of
+the command:
+
+| `fail-on` | BLOCKED | UNKNOWN after a comparison | nothing was compared |
+|---|---|---|---|
+| `unknown` (default) | fails | fails | does not fail |
+| `blocked` | fails | does not fail | does not fail |
+| `none` | does not fail | does not fail | does not fail |
+
+The job always fails when the new side uses an API version the target does not
+serve, and on any error. When nothing was compared the report says so. A job
+that does not fail is not a pass.
+
+Values of container arguments, of Secrets and of your configuration are not
+printed. Flag names and environment variable names can be.
 
 ## What it reads
 
