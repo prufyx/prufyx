@@ -352,7 +352,7 @@ It is given only when all of these hold:
 - the manifests' set for the project is complete;
 - the manifests use no version that a rule listed by the review removes (scan
   names such a version);
-- no rule of the project, of any kind, applies to any part of the pair, and
+- no rule of the project, of any kind, applies to the pair, and
   this build could read every rule of the project.
 
 Otherwise the hop keeps a `LINE_NOT_ATTESTED` gap. A patch step judges no
