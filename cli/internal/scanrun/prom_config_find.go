@@ -34,6 +34,8 @@ const (
 	promWhyKey         = "the ConfigMap holds no text key for the file named by --config.file"
 	promWhyInit        = "Prometheus runs as a restarting init container, which is not followed"
 	promWhyTwice       = "another document has the workload's or ConfigMap's kind, name and namespace (a patch?), so which applies is not known"
+	promWhyUnread      = "something that may run another Prometheus was not followed, so no pass is given"
+	promWhyUnrendered  = "scan renders no kustomize, Helm release or Argo document, so no pass is given for what one applies"
 )
 
 // promUpstream are the repositories the Prometheus project publishes. The
@@ -48,18 +50,22 @@ type promCandidate struct {
 	upstream       bool
 	image          string
 	why            string
+	// suspect is a candidate that may only stop a pass.
+	suspect bool
 }
 
 type promMounted struct {
 	raw       []byte
 	locations []scanreport.Location
+	// unread says why no pass may be given; empty when nothing was left out.
+	unread string
 }
 
 func promCandidates(documents []intake.Document) []promCandidate {
 	var out []promCandidate
 	for _, document := range documents {
 		if (document.Kind == "Prometheus" || document.Kind == "PrometheusAgent") && strings.HasPrefix(document.APIVersion, "monitoring.coreos.com/") {
-			out = append(out, promCandidate{why: promWhyOperator})
+			out = append(out, promCandidate{document: document, why: promWhyOperator})
 			continue
 		}
 		before := len(out)
@@ -83,24 +89,26 @@ func promCandidates(documents []intake.Document) []promCandidate {
 				container, _ := item.(map[string]any)
 				image, _ := container["image"].(string)
 				if upstream, named := promImage(image); container["restartPolicy"] == "Always" && (upstream || named) {
-					out = append(out, promCandidate{why: promWhyInit})
+					out = append(out, promCandidate{document: document, why: promWhyInit})
 				}
 			}
 		}
 		spec, _ := document.Value["spec"].(map[string]any)
 		image, _ := spec["image"].(string)
 		if upstream, named := promImage(image); upstream || named {
-			out = append(out, promCandidate{why: promWhyImage})
+			out = append(out, promCandidate{document: document, why: promWhyImage})
 		}
-		if len(out) != before {
-			continue
-		}
-		for _, labels := range labelSets(document) {
-			if labels[labelAppName] == promConfigSlug {
-				out = append(out, promCandidate{why: promWhyImage})
-				break
+		if len(out) == before {
+			for _, labels := range labelSets(document) {
+				if labels[labelAppName] == promConfigSlug {
+					out = append(out, promCandidate{document: document, why: promWhyImage})
+					break
+				}
 			}
 		}
+		var contents promContents
+		promWalk(document.Value, "", &contents)
+		out = append(out, promSuspects(document, contents, len(out) != before)...)
 	}
 	return out
 }
@@ -273,10 +281,19 @@ func promSameObject(documents []intake.Document, kind, namespace, name string) [
 
 // promMountedConfig is the prometheus.yml the one Prometheus container of the
 // manifests reads at the current version, or the reason it is not known.
-func promMountedConfig(documents []intake.Document, current string) (promMounted, string) {
+func promMountedConfig(documents []intake.Document, all []promCandidate, current string) (promMounted, string) {
 	var none promMounted
-	candidates := promCandidates(documents)
+	var candidates, suspects []promCandidate
+	for _, candidate := range all {
+		if candidate.suspect {
+			suspects = append(suspects, candidate)
+		} else {
+			candidates = append(candidates, candidate)
+		}
+	}
 	switch {
+	case len(candidates) == 0 && len(suspects) > 0:
+		return none, suspects[0].why
 	case len(candidates) == 0:
 		return none, promWhyNoContainer
 	case len(candidates) > 1:
@@ -318,6 +335,12 @@ func promMountedConfig(documents []intake.Document, current string) (promMounted
 		return none, promWhyKey
 	}
 	out := promMounted{raw: []byte(text)}
+	switch {
+	case len(suspects) > 0:
+		out.unread = promWhyUnread
+	case promUnrendered(documents):
+		out.unread = promWhyUnrendered
+	}
 	for _, document := range []intake.Document{maps[0], candidate.document} {
 		source := document.Source
 		out.locations = append(out.locations, scanreport.Location{
