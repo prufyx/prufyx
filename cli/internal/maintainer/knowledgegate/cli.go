@@ -541,7 +541,7 @@ func mark(ok bool) string {
 
 func printChecks(w io.Writer, r *Report) {
 	for _, c := range r.Changes {
-		detail := c.Proof
+		detail := c.proofText()
 		if !c.OK {
 			detail = c.Detail
 		}
@@ -590,7 +590,7 @@ func writeSummary(w io.Writer, r *Report) {
 	if len(r.Changes) > 0 {
 		fmt.Fprintln(w, "| | Class | Pack | Rule | Kinds | Basis | Proof or reason |\n|---|---|---|---|---|---|---|")
 		for _, c := range r.Changes {
-			detail := c.Proof
+			detail := c.proofText()
 			if !c.OK {
 				detail = c.Detail
 			}

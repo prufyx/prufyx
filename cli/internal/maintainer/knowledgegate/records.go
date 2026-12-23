@@ -20,6 +20,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/maintainer/evidencerepin"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/repinbaselines"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/rulecheck"
+	"github.com/prufyx/prufyx/cli/internal/relnotes"
 	"github.com/prufyx/prufyx/cli/internal/servedapis"
 	"github.com/prufyx/prufyx/cli/internal/upgradepath"
 )
@@ -76,6 +77,13 @@ const (
 	// the record's evidence) are classified, see distribution_gate.go; the
 	// applicability statements of the section stay a pack-member change.
 	sectionDistributions = distribution.PackMember
+	// sectionNotes holds one release notes address record per component
+	// (relnotes). The gate checks only what git shows: every tag exists at the
+	// stated commit and no final release between the oldest and the newest is
+	// missing (notes_gate.go). The text, its digest and the dates are stated
+	// by the publisher and not derived: no approval, statement or batch admits
+	// or changes that, and the section changes no verdict.
+	sectionNotes = relnotes.PackMember
 )
 
 // Approval subjects.
@@ -112,6 +120,7 @@ type record struct {
 	policy      *upgradepath.Record
 	served      *servedapis.Record
 	dist        *distribution.Record
+	notes       *relnotes.Record
 }
 
 func (r *record) mechanical() bool { return r.Basis == constraintengine.BasisMechanical }
@@ -255,8 +264,47 @@ func loadRecords(raw []byte) (map[string]*record, []string, error) {
 			}
 		}
 	}
+	section, present, err = lineattest.PackMemberSection(raw, sectionNotes)
+	if err != nil {
+		return nil, nil, err
+	}
+	if present {
+		parsed, err := relnotes.Parse(section)
+		if err != nil {
+			return nil, nil, err
+		}
+		items, err := splitRecords(section, len(parsed))
+		if err != nil {
+			return nil, nil, err
+		}
+		for i := range parsed {
+			n := parsed[i]
+			r := &record{
+				ID: NotesRecordID(n.Component), Section: sectionNotes,
+				Project: RecordProjectNotes, Scope: "release notes " + n.Component, Raw: items[i], notes: &n,
+				Basis: BasisStated, State: upgradepath.StateActive,
+				ReviewedAt: n.ReadAt, ValidUntil: n.ValidUntil,
+			}
+			if err := add(r); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
 	return out, order, nil
 }
+
+// RecordProjectNotes stands in for a rule's project on a release notes
+// record.
+const RecordProjectNotes = "releaseNotes"
+
+// BasisStated is the basis a release notes record is shown under: its tags and
+// commits are checked against git, its text, digest and dates are stated by the
+// publisher and not derived. It is none of the evidence bases a rule may carry.
+const BasisStated = "stated"
+
+// NotesRecordID is the record ID of the release notes record of a component.
+// It contains a slash, so it is never a rule id or an approval file name.
+func NotesRecordID(component string) string { return "releaseNotes/" + component }
 
 // RecordProjectDistributions stands in for a rule's project on a
 // distribution record.
@@ -281,7 +329,7 @@ func splitRecords(section json.RawMessage, want int) ([]json.RawMessage, error) 
 // recordSection reports whether member is a record section the pack's
 // records are diffed for.
 func recordSection(spec PackSpec, member string) bool {
-	return spec.Records && (member == sectionAttestations || member == sectionPolicies || member == sectionServed || member == sectionDistributions)
+	return spec.Records && (member == sectionAttestations || member == sectionPolicies || member == sectionServed || member == sectionDistributions || member == sectionNotes)
 }
 
 // diffRecords classifies every record of one section that differs between
@@ -316,13 +364,19 @@ func diffRecords(base, head *loadedPack, section string) []*Change {
 			c.Class, c.Kinds = ClassLoosening, []string{KindNew}
 		case h == nil:
 			c.Project, c.Basis = b.Project, b.Basis
-			if section == sectionAttestations || section == sectionServed {
+			if section == sectionAttestations || section == sectionServed || section == sectionNotes {
 				c.Class, c.Kinds = ClassTightening, []string{KindRemove}
 			} else {
 				c.Class, c.Kinds = ClassLoosening, []string{KindRemove}
 			}
 		default:
 			c.Project, c.Basis = h.Project, h.Basis
+			if section == sectionNotes {
+				// Any edit of a notes record, an earlier end date included,
+				// is checked against git again: no edit is tightening.
+				c.Class, c.Kinds = ClassLoosening, []string{KindModify}
+				break
+			}
 			c.Class, c.Kinds, c.renewal = classifyRecordEdit(b, h)
 		}
 		out = append(out, c)

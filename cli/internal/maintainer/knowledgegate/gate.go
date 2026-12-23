@@ -535,7 +535,7 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 	onboarding := runOnboarding(ctx, opts, cls, r.ChangedPaths, loadKeys)
 	r.onboarding = onboarding
 
-	var mechanical, removals, schemaChanges, registryChanges, distChanges []*Change
+	var mechanical, removals, schemaChanges, registryChanges, distChanges, notesChanges []*Change
 	consensusChecks := &consensusRun{}
 	defer consensusChecks.close()
 	for _, c := range cls.Changes {
@@ -575,6 +575,15 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 			// A record: mechanical ones only by re-derivation, never
 			// through a statement or an approval.
 			switch {
+			case c.Section == sectionNotes:
+				// Tag and commit as git shows them; the text, digest and
+				// dates are stated, never derived, and no statement, batch
+				// or approval admits a record (notes_gate.go).
+				if err := notesPre(c, opts.Now); err != nil {
+					c.fail(err.Error())
+					continue
+				}
+				notesChanges = append(notesChanges, c)
 			case c.Section == sectionDistributions:
 				// Provider facts: re-derived from the committed excerpts,
 				// never through a statement, a batch or an approval.
@@ -660,6 +669,7 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 	}
 	emptyListPost(cls.Changes, opts)
 	rederiveDistributions(opts, distChanges)
+	rederiveNotes(opts, notesChanges)
 	r.servedIntroduced = admitServedIntroduction(cls, opts, loadKeys, approvals)
 	r.distributionsIntroduced = admitDistributionIntroduction(cls, opts, loadKeys, approvals)
 	for _, c := range removals {
