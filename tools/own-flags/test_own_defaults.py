@@ -18,6 +18,11 @@ class PrintedDefaults(unittest.TestCase):
         self.assertEqual(od.printed_formal('[default: all]'), "all")
         self.assertIsNone(od.printed_formal("uses the default behaviour"))
 
+    def test_default_of_something_else_in_go_help(self):
+        text = "Set above the block range (default: 2h). 0s means all."
+        self.assertIsNone(od.printed_formal(text, at_end=True))
+        self.assertEqual(od.printed_formal("Period (default 6h)", at_end=True), "6h")
+
     def test_prose_only_without_formal(self):
         self.assertEqual(od.default_of({"default": None, "desc": "Level. The default is info."}), ("info", "prose"))
         self.assertEqual(od.default_of({"default": None, "desc": "Level."}), (None, ""))
@@ -46,6 +51,10 @@ class Compare(unittest.TestCase):
 
     def test_not_printed_is_not_unchanged(self):
         self.assertEqual(self.one("true", None)[0][0]["new"], "not printed")
+
+    def test_not_printed_against_empty_is_apart(self):
+        changed, apart, _ = self.one("false", None)
+        self.assertEqual((changed, apart[0]["new"]), ([], "not printed"))
 
     def test_apart(self):
         for old, new, why in (("1m", "60s", "same duration written differently"),

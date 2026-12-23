@@ -15,6 +15,7 @@ import sys
 import own_flags
 
 NOT_PRINTED = "not printed"
+EMPTY = ("", "false", "0", "0s", "[]")
 
 # Prose forms of a default, tried only when no formal one is printed.
 PROSE = [
@@ -23,8 +24,12 @@ PROSE = [
 ]
 
 
-def printed_formal(desc):
-    """The value of the last "(default X)" or "[default: X]" in a description."""
+def printed_formal(desc, at_end=False):
+    """The value of the last "(default X)" or "[default: X]" in a description.
+
+    Go's own help writes the default last. With at_end, one in the middle of
+    the text is taken to speak of something else.
+    """
     found = None
     for m in re.finditer(r"([(\[])[Dd]efaults?(?: value)?(?: is)?(?::\s*| *= *| +)", desc):
         opening = m.group(1)
@@ -38,7 +43,7 @@ def printed_formal(desc):
                 if not depth:
                     break
             i += 1
-        if not depth:
+        if not depth and not (at_end and desc[i + 1:].strip(" .")):
             found = desc[m.end():i].strip()
     return found
 
@@ -54,11 +59,11 @@ def printed_prose(desc):
 def default_of(info):
     """(value or None, how it is printed) of one parsed flag."""
     value = info["default"]
-    formal = printed_formal(info["desc"])
+    formal = printed_formal(info["desc"], info.get("style") == "goflag")
     # The parser's own reading of "(default X)" is cruder than printed_formal.
     if formal is not None:
         return formal, "formal"
-    if value is not None and not re.search(r"\((?:default)", info["desc"]):
+    if value is not None and not re.search(r"\(default", info["desc"]):
         return value, "formal"
     prose = printed_prose(info["desc"])
     if prose is not None:
@@ -149,7 +154,11 @@ def compare(before, after, version_old, version_new):
         if old != new:
             row = {"flag": key, "old": NOT_PRINTED if old is None else old,
                    "new": NOT_PRINTED if new is None else new}
-            why = "" if old is None or new is None else apart_reason(old, new, version_old, version_new)
+            if old is None or new is None:
+                empty = plain(old if new is None else new) in EMPTY
+                why = "one side not printed, the other prints an empty value: not decided" if empty else ""
+            else:
+                why = apart_reason(old, new, version_old, version_new)
             if why:
                 apart.append(dict(row, why=why))
             else:
@@ -171,7 +180,10 @@ def saved_flags(helpdirs, program, version):
                 continue
             with open(os.path.join(directory, name), encoding="utf-8") as handle:
                 text = handle.read()
-            flags = own_flags.parse_flags(text, own_flags.detect_style(text))
+            style = own_flags.detect_style(text)
+            flags = own_flags.parse_flags(text, style)
+            for info in flags.values():
+                info["style"] = style
             if flags:
                 found[name[len(prefix):-4]] = flags
     return found
