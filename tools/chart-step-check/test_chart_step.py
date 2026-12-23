@@ -324,6 +324,41 @@ class Rendered(unittest.TestCase):
         _, states = self.assess({}, {}, texts, fixed)
         self.assertEqual(states[3][0], "not-done")
 
+    def gaps(self, *objects, reason="KIND_NOT_IN_TABLES"):
+        """Renders in which every given (apiVersion, kind, name) changes and is not in the tables."""
+        rows = "apiVersion: %s\nkind: %s\nmetadata:\n  name: %s\nspec: {a: %d}\n"
+        texts = {key: "---\n".join(rows % (o + (n,)) for o in objects)
+                 for key, n in (("old.yaml", 1), ("again.yaml", 1), ("new.yaml", 2))}
+        found = [{"Reason": reason, "Object": {"APIVersion": a, "Kind": k, "Namespace": "", "Name": n}}
+                 for a, k, n in objects]
+        return self.assess({}, {}, texts, lambda r: {"Findings": [], "NotChecked": found})[1]
+
+    def test_changed_custom_resource_is_named_not_covered(self):
+        state, reason = self.gaps(("m.io/v1", "Monitor", "web"))[3]
+        self.assertEqual(state, "done-nothing")
+        self.assertEqual(reason, "not covered: custom resource Monitor.m.io web")
+
+    def test_built_in_kind_with_the_same_name_stays_checked(self):
+        states = self.gaps(("serving.knative.dev/v1", "Service", "app"), ("v1", "Service", "core"))
+        self.assertEqual(states[3], ("not-done", "not compared: KIND_NOT_IN_TABLES; "
+                                     "not covered: custom resource Service.serving.knative.dev app"))
+        state, reason = self.gaps(("apps/v1", "Deployment", "d"), reason="API_VERSION_NOT_IN_TABLES")[3]
+        self.assertEqual((state, reason), ("not-done", "not compared: API_VERSION_NOT_IN_TABLES"))
+
+    def test_unknown_group_is_custom(self):
+        state, reason = self.gaps(("gateway.networking.k8s.io/v1", "Ingress", "g"))[3]
+        self.assertEqual(state, "done-nothing")
+        self.assertIn("Ingress.gateway.networking.k8s.io g", reason)
+
+    def test_every_other_reason_still_counts(self):
+        for version in ("", "a/b/c", "/v1"):
+            gap = {"Reason": "KIND_NOT_IN_TABLES", "Object": {"APIVersion": version, "Kind": "K", "Name": "n"}}
+            _, states = self.assess({}, {}, self.same(deploy()),
+                                    lambda r: {"Findings": [], "NotChecked": [gap]})
+            self.assertEqual(states[3][0], "not-done", version)
+        state, reason = self.gaps(("m.io/v1", "Monitor", "web"), reason="OLD_RENDERS_DIFFER")[3]
+        self.assertEqual((state, reason), ("not-done", "not compared: OLD_RENDERS_DIFFER"))
+
     def test_lookup_in_a_workload_template(self):
         files = {"templates/d.yaml": deploy() + 'spec:\n  x: {{ lookup "v1" "Secret" "a" "b" }}\n'}
         _, states = self.assess(dict(files), dict(files), self.same(deploy()))
