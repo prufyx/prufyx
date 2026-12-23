@@ -9,7 +9,9 @@
 # Steps file (stable): {"schema": "prufyx.io/kind-step-steps/v1", "steps": [STEP, ...]}. STEP members:
 #   required  id, project, repo (github.com/o/n), answer ("ready"), answerSource, line ("1.33"), release, namespace,
 #             timeoutSeconds (60..1800), from, to
-#   from, to  both a chart {chartRepository (https:// or oci://), chartName, chartVersion, appVersion, chartSha256?}
+#   from, to  both a chart {chartRepository (https:// or oci://), chartName, chartVersion, appVersion, chartSha256?},
+#             both a chart package {chartArchive (https://), appVersion, chartSha256?} (judged by this script, without
+#             the harness controls)
 #             or both a manifest {manifestUrl (https://), appVersion, manifestSha256?}. A digest given must match; the
 #             digest of what was fetched is always printed and written to OUT/fetched.txt.
 #   optional  values (object, chart only, the same for both), seed (objects; none: at best agree-definitions-only),
@@ -161,15 +163,16 @@ values = s.get("values", {})
 if not isinstance(values, dict):
     bad.append("field values is not an object")
 
-forms = {"chart": ["chartRepository", "chartName", "chartVersion", "appVersion"], "manifest": ["manifestUrl", "appVersion"]}
-digests = {"chart": "chartSha256", "manifest": "manifestSha256"}
+forms = {"chart": ["chartRepository", "chartName", "chartVersion", "appVersion"], "manifest": ["manifestUrl", "appVersion"],
+         "archive": ["chartArchive", "appVersion"]}
+digests = {"chart": "chartSha256", "manifest": "manifestSha256", "archive": "chartSha256"}
 methods = []
 for side in ("from", "to"):
     end = s.get(side)
     if not isinstance(end, dict):
         bad.append("empty field " + side)
         continue
-    method = "manifest" if "manifestUrl" in end else "chart"
+    method = "manifest" if "manifestUrl" in end else "archive" if "chartArchive" in end else "chart"
     methods.append(method)
     ends = forms[method]
     bad += ["unknown field %s.%s" % (side, k) for k in sorted(end) if k not in ends + [digests[method]]]
@@ -185,7 +188,7 @@ for side in ("from", "to"):
             bad.append("field %s.%s is not sha256:<64 hex>" % (side, k))
         elif k == "chartRepository" and not v.startswith(("https://", "oci://")):
             bad.append("field %s.%s is not https:// or oci://" % (side, k))
-        elif k == "manifestUrl" and not v.startswith("https://"):
+        elif k in ("manifestUrl", "chartArchive") and not v.startswith("https://"):
             bad.append("field %s.%s is not https://" % (side, k))
 if len(set(methods)) > 1:
     bad.append("from and to are not installed the same way")
@@ -236,6 +239,8 @@ if mode == "plan":
     for side, verb in (("from", "install"), ("to", "upgrade in place to")):
         if method == "manifest":
             print("%s %s from %s, %s" % (verb, get(side, "appVersion"), get(side, "manifestUrl"), get(side, "manifestSha256")))
+        elif method == "archive":
+            print("%s %s from %s, %s" % (verb, get(side, "appVersion"), get(side, "chartArchive"), get(side, "chartSha256")))
         else:
             print("%s %s %s %s from %s, %s" % (verb, get(side, "chartName"), get(side, "chartVersion"), get(side, "appVersion"), get(side, "chartRepository"), get(side, "chartSha256")))
     for o in seed:
@@ -251,10 +256,10 @@ if bad:
     die("; ".join(bad))
 
 out = sys.argv[5]
-if method == "chart":
+if method != "manifest":
     def hop_end(side):
         e = s[side]
-        chart = {"repository": e["chartRepository"], "name": e["chartName"], "version": e["chartVersion"], "sha256": e.get("chartSha256", "")}
+        chart = {"repository": e.get("chartRepository", ""), "name": e.get("chartName", ""), "version": e.get("chartVersion", ""), "sha256": e.get("chartSha256", "")}
         return {"chart": chart, "appVersion": e["appVersion"]}
     # without a sample object a marker lets the harness decide "ready"; it is no sample of the project
     used = seed or [{"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "kind-step-marker"}}]
@@ -272,8 +277,10 @@ with open(out + "/step.json", "w") as f:
 with open(out + "/cluster.yaml", "w") as f:
     f.write("kind: Cluster\napiVersion: kind.x-k8s.io/v1alpha4\nnodes:\n  - role: control-plane\n")
 with open(out + "/facts", "w") as f:
-    f.write("%s\n%s\n%s\n%s\n%s\n%s\n%s\n" % (s["line"], image, "step." + s["id"]," ".join(packages), method, "objects" if seed else "none",
-                                             "by-hand" if by_hand else "by-chart"))
+    f.write("%s\n%s\n%s\n%s\n%s\n%s\n%s\n" % (s["line"], image, "step." + s["id"]," ".join(packages), "manifest" if method == "manifest" else "chart",
+                                             "objects" if seed else "none",
+                                             # the harness takes a chart only by repository and leaves crds/ to helm
+                                             "here" if by_hand or method == "archive" else "harness"))
     f.write("%s (%s)\n" % (s["answer"], " ".join(s["answerSource"].split())))
 PY
 }
@@ -303,7 +310,8 @@ for side in ("from", "to"):
     if pin and pin != digest:
         die("hash mismatch: the %s chart is %s" % (side, digest))
     doc["claims"][0]["subject"][side]["chart"]["sha256"] = digest
-    lines.append("fetched %s %s %s %s %s" % (side, digest, step[side]["chartRepository"], step[side]["chartName"], step[side]["chartVersion"]))
+    where = [step[side][k] for k in ("chartArchive", "chartRepository", "chartName", "chartVersion") if k in step[side]]
+    lines.append("fetched %s %s %s" % (side, digest, " ".join(where)))
     if side == "to" and not step.get("definitionsBy") and not step.get("definitionsApply"):
         try:
             with tarfile.open(found[0]) as t:
@@ -661,10 +669,9 @@ fi
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/kind-upgrade.XXXXXXXXXX") || stop "no temporary directory"
 why=$(plan_or_write write "$tmp") || stop "${why:-the step cannot be read}"
 { read -r line; read -r image; read -r claim; read -ra packages; read -r method; read -r sampled; read -r definitions; read -r answer; } < "$tmp/facts"
-if [ "$method" = chart ]; then needed=(kubectl helm timeout); else needed=(kubectl timeout curl); fi
-if [ -z "$given" ]; then
+if [ "$method" = chart ]; then needed=(kubectl helm timeout); else needed=(kubectl timeout curl); fiif [ -z "$given" ]; then
   needed+=(kind docker)
-  [ "$method" != chart ] || [ "$definitions" = by-hand ] || needed+=("$kindval")
+  [ "$method" != chart ] || [ "$definitions" = here ] || needed+=("$kindval")
 else
   [ "${#packages[@]}" -eq 0 ] || needed+=(docker)
   [[ "$given_ns" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || stop "that namespace name is not allowed"
@@ -712,7 +719,10 @@ member() {
 
 # fetch before the cluster: an address that gives nothing costs no cluster
 for side in from to; do
-  if [ "$method" = chart ]; then
+  if [ "$method" = chart ] && archive=$(member "$side" chartArchive 2>/dev/null); then
+    mkdir "$tmp/chart-$side"
+    call 300 "$side chart not fetched" curl -fsSL --proto =https --proto-redir =https -o "$tmp/chart-$side/chart.tgz" "$archive"
+  elif [ "$method" = chart ]; then
     repository=$(member "$side" chartRepository); chart=$(member "$side" chartName); version=$(member "$side" chartVersion)
     mkdir "$tmp/chart-$side"
     case "$repository" in
@@ -767,11 +777,11 @@ observed="$captured"
 [ -n "$observed" ] || stop "node image digest not observed"
 fi
 
-if [ -n "$given" ] || [ "$method" = manifest ] || [ "$definitions" = by-hand ]; then
+if [ -n "$given" ] || [ "$method" = manifest ] || [ "$definitions" = here ]; then
   compared=$(judge_hop 2>>"$log") || stop "the run gave no verdict, see $log"
   printf '%s\n' "$compared" | tee -a "$log"
   [ -z "$given" ] || echo "ran in a shared cluster, without harness controls" | tee -a "$log"
-  [ -n "$given" ] || [ "$definitions" != by-hand ] || echo "judged without harness controls" | tee -a "$log"
+  [ -n "$given" ] || [ "$definitions" != here ] || echo "judged without harness controls" | tee -a "$log"
   last="${compared##*$'\n'}"
   case "$last" in
     "verdict: agree"*|"verdict: disagree"*|"verdict: could not run"*) final="${last#verdict: }" ;;

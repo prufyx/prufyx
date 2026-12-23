@@ -271,6 +271,19 @@ class Generic(Base):
             applied = next(i for i, c in enumerate(calls) if " apply " in c and c.endswith("new-crds.yaml"))
             self.assertEqual(applied < upgrade, when == "before", calls)
 
+    def test_a_chart_package_address_is_installed_and_judged_here(self):
+        def archives(s):
+            for side, app in (("from", "1.0.0"), ("to", "1.1.0")):
+                s[side] = {"chartArchive": "https://example.org/demo-%s.tgz" % app, "appVersion": app}
+        run = self.one(archives)
+        run.executable("kubectl", KUBECTL_MANIFEST)
+        run.executable("curl", HEAD + 'while [ $# -gt 0 ]; do [ "$1" != -o ] || cp "$FAKE_DIR/demo-1.0.0.tgz" "$2"; '
+                                      'shift; done\n')
+        self.assert_verdict(run.run(), 0, "agree")
+        self.assertEqual(run.find("kindval", "hop"), "")
+        self.assertTrue(run.find("helm", "upgrade"))
+        self.assertIn("https://example.org/demo-1.1.0.tgz", (run.dir / "out" / "fetched.txt").read_text())
+
     def test_definitions_apply_of_an_unknown_form_runs_nothing(self):
         for value in ({"when": "later", "source": "https://example.org"}, {"when": "before"}, "yes"):
             run = self.one(lambda s: s.update(definitionsApply=value))
