@@ -680,8 +680,8 @@ func TestBasisClaimIntegrity(t *testing.T) {
 
 func TestBasisLines(t *testing.T) {
 	for basis, want := range map[string]string{
-		"":              "evidence basis: reviewed by maintainer",
-		BasisReviewed:   "evidence basis: reviewed by maintainer",
+		"":              "evidence basis: reviewed (checked in our own process, mostly by automated programs)",
+		BasisReviewed:   "evidence basis: reviewed (checked in our own process, mostly by automated programs)",
 		BasisEmpirical:  "evidence basis: reproduced with upstream artifacts; may block or pass",
 		BasisConsensus:  "evidence basis: two independent model readings, citations verified; may block, never passes",
 		BasisLead:       "evidence basis: one unverified model reading; never blocks or passes",

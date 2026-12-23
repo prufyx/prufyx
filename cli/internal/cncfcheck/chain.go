@@ -199,7 +199,7 @@ func chainVerdict(hops []ChainHop, whole ChainHop) (string, string) {
 	case len(blocked) > 0:
 		return ChainBlocked, "fix the blockers of " + strings.Join(blocked, ", ") + " before upgrading; the other hops are still evaluated and listed"
 	case len(unknown) > 0:
-		return ChainUnknown, "no reviewed rule decided " + strings.Join(unknown, ", ") + "; the result stays UNKNOWN until a maintainer publishes one or you check those hops by hand"
+		return ChainUnknown, "no rule decided " + strings.Join(unknown, ", ") + "; the result stays UNKNOWN until a rule is published for it or you check those hops by hand"
 	}
 	return ChainPass, "every declared hop passed its reviewed rules with the facts of the input, which are the same on every hop; the path is the one you declared and runtime behavior remains unverified"
 }

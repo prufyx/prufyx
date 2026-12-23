@@ -337,7 +337,7 @@ distribution stays a gap. See
 [kubernetes-distribution-versions.md](kubernetes-distribution-versions.md#distribution-records-and-applicability).
 
 With `-v`, every human finding prints one line before the pinned sources, one of
-`evidence basis: reviewed by maintainer`,
+`evidence basis: reviewed (checked in our own process, mostly by automated programs)`,
 `evidence basis: derived from source by <extractor id> v<version>`,
 `evidence basis: reproduced with upstream artifacts; may block or pass`,
 `evidence basis: two independent model readings, citations verified; may block, never passes`
@@ -347,8 +347,9 @@ output a finding that comes from a mechanical rule carries `evidenceBasis`,
 its claim; a finding from any other declared basis carries `evidenceBasis`
 and `evidenceDerivedAt`. These fields are omitted for rules with no declared
 basis, so existing reports keep their exact bytes; an absent `evidenceBasis`
-means the rule was reviewed by a maintainer. A reviewed, mechanical or
-empirical basis never changes the exit code.
+means the rule is of basis `reviewed`: checked in our own process, mostly by
+automated programs. A reviewed, mechanical or empirical basis never changes the
+exit code.
 
 ## Evidence discipline
 

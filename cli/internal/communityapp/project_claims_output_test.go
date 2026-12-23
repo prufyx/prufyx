@@ -32,12 +32,12 @@ func TestProjectClaimsOutputNeverOverclaims(t *testing.T) {
 		},
 		"notice with a verdict": {
 			claims:  []constraintengine.Claim{pass, notice},
-			want:    []string{"cannot be rolled back: addon.one-way", "before you upgrade: take a backup", "evidence basis: reviewed by maintainer", noticeScopeLine},
+			want:    []string{"cannot be rolled back: addon.one-way", "before you upgrade: take a backup", "evidence basis: reviewed (checked in our own process, mostly by automated programs)", noticeScopeLine},
 			notWant: []string{"no reviewed rule decided", "addon.one-way: NOTICE"},
 		},
 		"stale notice prints no scope line": {
 			claims:  []constraintengine.Claim{pass, constraintengine.Claim{RuleID: "addon.stale", Operator: constraintengine.OperatorNoticeOneWay, Status: "UNKNOWN", ReasonCode: "RULE_EVIDENCE_STALE", NextAction: "select later sources", EvidenceFreshness: "current"}},
-			want:    []string{"one-way notice not established: addon.stale (RULE_EVIDENCE_STALE)", "evidence basis: reviewed by maintainer"},
+			want:    []string{"one-way notice not established: addon.stale (RULE_EVIDENCE_STALE)", "evidence basis: reviewed (checked in our own process, mostly by automated programs)"},
 			notWant: []string{noticeScopeLine},
 		},
 		"notice only": {
