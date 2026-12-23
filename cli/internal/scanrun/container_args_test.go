@@ -90,8 +90,20 @@ func wantPass(t *testing.T, result Result, rule string) {
 	if result.Exit != scanreport.ExitUnknown || len(report.Findings) != 0 || len(report.Passes) != 1 || report.Passes[0].RuleID != rule {
 		t.Fatalf("exit %d findings %+v passes %+v gaps %+v", result.Exit, report.Findings, report.Passes, report.Gaps)
 	}
-	if len(report.Paths) != 1 || len(report.Paths[0].Hops) != 1 || report.Paths[0].Hops[0].Status != scanreport.HopPartial {
+	// A jump through several minor lines keeps its hops, none of them covered,
+	// and the result belongs to the whole upgrade; one hop is partial.
+	if len(report.Paths) != 1 || len(report.Paths[0].Hops) == 0 {
 		t.Fatalf("paths %+v", report.Paths)
+	}
+	hops := report.Paths[0].Hops
+	for _, hop := range hops {
+		if hop.Status == scanreport.HopCovered || hop.Status == scanreport.HopBlocked {
+			t.Fatalf("hops %+v", hops)
+		}
+	}
+	whole := report.Passes[0].Hop.WholeUpgrade
+	if whole != (len(hops) > 1) || !whole && hops[0].Status != scanreport.HopPartial {
+		t.Fatalf("pass %+v on hops %+v", report.Passes[0], hops)
 	}
 	found := false
 	for _, gap := range report.Gaps {
