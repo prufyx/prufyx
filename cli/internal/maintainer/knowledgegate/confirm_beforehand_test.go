@@ -195,14 +195,14 @@ func TestConfirmBeforehandRefusals(t *testing.T) {
 		"head flag alone": {func(t *testing.T, c *confirmCase) []string {
 			return append(append([]string{}, c.args...), "--confirm-head", c.sha)
 		}, "both or neither"},
-		"wrong id": {func(t *testing.T, c *confirmCase) []string { return c.flags(c.id+"1", c.sha) }, "--confirm-batch-id is not the batch id"},
-		"empty id": {func(t *testing.T, c *confirmCase) []string { return c.flags("", c.sha) }, "--confirm-batch-id is not the batch id"},
+		"wrong id":        {func(t *testing.T, c *confirmCase) []string { return c.flags(c.id+"1", c.sha) }, "--confirm-batch-id is not the batch id"},
+		"empty id":        {func(t *testing.T, c *confirmCase) []string { return c.flags("", c.sha) }, "--confirm-batch-id is not the batch id"},
 		"id with a space": {func(t *testing.T, c *confirmCase) []string { return c.flags(c.id+" ", c.sha) }, "--confirm-batch-id is not the batch id"},
-		"wrong head": {func(t *testing.T, c *confirmCase) []string { return c.flags(c.id, strings.Repeat("0", 40)) }, "not --confirm-head"},
-		"short head": {func(t *testing.T, c *confirmCase) []string { return c.flags(c.id, c.sha[:12]) }, "full 40-hex"},
+		"wrong head":      {func(t *testing.T, c *confirmCase) []string { return c.flags(c.id, strings.Repeat("0", 40)) }, "not --confirm-head"},
+		"short head":      {func(t *testing.T, c *confirmCase) []string { return c.flags(c.id, c.sha[:12]) }, "full 40-hex"},
 		"upper-case head": {func(t *testing.T, c *confirmCase) []string { return c.flags(c.id, strings.ToUpper(c.sha)) }, "full 40-hex"},
-		"empty head": {func(t *testing.T, c *confirmCase) []string { return c.flags(c.id, "") }, "full 40-hex"},
-		"modified file": dirty(func(t *testing.T, c *confirmCase) { appendTo(t, tracked(c)) }, "not clean"),
+		"empty head":      {func(t *testing.T, c *confirmCase) []string { return c.flags(c.id, "") }, "full 40-hex"},
+		"modified file":   dirty(func(t *testing.T, c *confirmCase) { appendTo(t, tracked(c)) }, "not clean"),
 		"untracked file": dirty(func(t *testing.T, c *confirmCase) {
 			writeFile(t, filepath.Join(c.headDir, "stray.txt"), []byte("x\n"))
 		}, "not clean"),
