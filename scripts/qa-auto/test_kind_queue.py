@@ -576,7 +576,7 @@ class RealStepScript(Base):
         sys.path.insert(0, str(HERE))
         import kind_queue
         rows = kind_queue.read_rows(HERE / "kind_queue_rows.json")
-        _, entries = kind_queue.apply_rows(kind_queue.read_queue(COMMITTED), rows, "none")
+        _, entries = kind_queue.apply_rows(kind_queue.read_queue(COMMITTED), rows)
         steps = self.dir / "entries.json"
         steps.write_text(json.dumps({"schema": "prufyx.io/kind-step-steps/v1", "steps": list(entries.values())}))
         complete = 0
