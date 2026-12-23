@@ -845,24 +845,23 @@ const omittedConfigDocument = "CONFIG_DOCUMENT"
 // manifests and lists them, with every intake omission, as omitted. A
 // document that names itself a configuration but holds any other top-level
 // key is kept and read like any other, and so is one that is a List item:
-// the List's pagination mark is read from its kept items. An omitted
-// document other than the configuration this scan reads (the file with
-// configDigest) is named in a gap: what it declares is not used. The
-// returned workspace is the apply set the preparation reads.
+// the List's pagination mark is read from its kept items. Every document
+// that names itself a configuration, kept or omitted, is named in a gap,
+// unless it is omitted and is the configuration this scan reads (the file
+// with configDigest): its settings are not applied. The returned workspace
+// is the apply set the preparation reads.
 func splitConfigDocuments(workspace intake.Workspace, report *scanreport.Report, configDigest string, redact bool) intake.Workspace {
 	// Auxiliary documents (a chart's Chart.yaml) say which documents of a raw
 	// chart may not be rendered.
 	manifests := intake.Workspace{Omissions: workspace.Omissions, Auxiliary: workspace.Auxiliary, Digest: workspace.Digest}
 	for _, document := range workspace.Documents {
-		if document.Source.Item < 0 && scanconfig.IsConfigDocument(document.APIVersion, document.Kind) && scanconfig.HasOnlyConfigKeys(document.Value) {
+		config := scanconfig.IsConfigDocument(document.APIVersion, document.Kind)
+		omit := config && document.Source.Item < 0 && scanconfig.HasOnlyConfigKeys(document.Value)
+		if config && !(omit && document.Source.Digest == configDigest) {
+			report.Gaps = append(report.Gaps, otherConfigGap(document.Source.Display, redact))
+		}
+		if omit {
 			report.Omitted = append(report.Omitted, omitted(document.Source, omittedConfigDocument))
-			if document.Source.Digest != configDigest {
-				name := document.Source.Display
-				if redact {
-					name = scanreport.RedactValue(name)
-				}
-				report.Gaps = append(report.Gaps, scanreport.NewGap("input", nil, scanreport.GapDocumentsOtherConfig, strconv.Quote(name)))
-			}
 			continue
 		}
 		manifests.Documents = append(manifests.Documents, document)
@@ -871,6 +870,29 @@ func splitConfigDocuments(workspace intake.Workspace, report *scanreport.Report,
 		report.Omitted = append(report.Omitted, omitted(omission.Source, string(omission.Reason)))
 	}
 	return manifests
+}
+
+// otherConfigGap names a configuration document that is not the one the scan
+// reads. A path too long for the gap text is cut from the left, so the file
+// name survives.
+func otherConfigGap(path string, redact bool) scanreport.Gap {
+	gap := func(name string) scanreport.Gap {
+		return scanreport.NewGap("input", nil, scanreport.GapDocumentsOtherConfig, name)
+	}
+	if redact {
+		path = scanreport.RedactValue(path)
+	}
+	room := scanreport.MaxText - len(gap("").Detail)
+	name := strconv.Quote(path)
+	if len(name) > room {
+		tail := []rune(path)
+		tail = tail[max(0, len(tail)-room):]
+		for len(tail) > 0 && len(strconv.Quote("..."+string(tail))) > room {
+			tail = tail[1:]
+		}
+		name = strconv.Quote("..." + string(tail))
+	}
+	return gap(name)
 }
 
 // omissionCounts counts the intake omissions by the gap each reason maps to;

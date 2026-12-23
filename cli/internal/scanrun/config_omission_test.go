@@ -3,6 +3,7 @@
 package scanrun
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -64,7 +65,7 @@ func TestScanConfigDocumentOmission(t *testing.T) {
 
 // TestScanSecondConfiguration: the chosen prufyx.yaml is omitted without a
 // gap, also when it lies inside the input; any other scan configuration found
-// there is named in a gap, so the scan does not pass.
+// there, omitted or read, is named in a gap, so the scan does not pass.
 func TestScanSecondConfiguration(t *testing.T) {
 	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
 	read := func(name string) string {
@@ -84,18 +85,34 @@ func TestScanSecondConfiguration(t *testing.T) {
 			}
 		})
 	}
-	chosen["rendered/team.yaml"] = read("rendered/team.yaml")
-	dir, _ := files(t, chosen)
-	inDir(t, dir, func() {
-		for _, input := range [][]string{nil, {"."}} {
-			result := mustScan(t, knowledge, append([]string{"--now", testNow}, input...)...)
-			if result.Exit != scanreport.ExitUnknown || len(result.Report.Gaps) != 1 || !strings.Contains(result.Report.Gaps[0].Detail, "team.yaml") {
-				t.Fatalf("second configuration, inputs %q: exit %d gaps %+v", input, result.Exit, result.Report.Gaps)
-			}
-		}
-		redacted := mustScan(t, knowledge, "--now", testNow, "--redact")
-		if len(redacted.Report.Gaps) != 1 || strings.Contains(redacted.Report.Gaps[0].Detail, "team.yaml") {
-			t.Fatalf("redacted gap %+v", redacted.Report.Gaps)
-		}
-	})
+	named := "apiVersion: prufyx.io/v1alpha1\nkind: ScanConfig\nmetadata: {name: team}\ntarget: {kubernetes: 1.32.0}\n"
+	inList := "apiVersion: v1\nkind: List\nitems:\n- apiVersion: prufyx.io/v1alpha1\n  kind: ScanConfig\n  metadata: {name: team}\n  target: {kubernetes: 1.32.0}\n"
+	deep := "rendered/" + strings.Repeat(strings.Repeat("d", 100)+"/", 3) + "team.yaml"
+	for _, tc := range []struct{ name, path, content string }{
+		{"omitted", "rendered/team.yaml", read("rendered/team.yaml")},
+		{"with metadata", "rendered/team.yaml", named},
+		{"with metadata in a list", "rendered/team.yaml", inList},
+		{"long path", deep, read("rendered/team.yaml")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			contents := maps.Clone(chosen)
+			contents[tc.path] = tc.content
+			dir, _ := files(t, contents)
+			inDir(t, dir, func() {
+				for _, input := range [][]string{nil, {"."}} {
+					result := mustScan(t, knowledge, append([]string{"--now", testNow}, input...)...)
+					if result.Exit != scanreport.ExitUnknown || len(result.Report.Gaps) != 1 {
+						t.Fatalf("inputs %q: exit %d gaps %+v", input, result.Exit, result.Report.Gaps)
+					}
+					if detail := result.Report.Gaps[0].Detail; !strings.HasSuffix(detail, "team.yaml\"") || len(detail) > scanreport.MaxText {
+						t.Fatalf("inputs %q: gap does not end in the file name: %q", input, detail)
+					}
+				}
+				redacted := mustScan(t, knowledge, "--now", testNow, "--redact")
+				if len(redacted.Report.Gaps) != 1 || strings.Contains(redacted.Report.Gaps[0].Detail, "team.yaml") {
+					t.Fatalf("redacted gap %+v", redacted.Report.Gaps)
+				}
+			})
+		})
+	}
 }
