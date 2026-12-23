@@ -110,12 +110,12 @@ func TestCompareEmptyAndEqualSides(t *testing.T) {
 	good := compareDeployment
 	other := compareChanged()
 	for name, tc := range map[string]struct{ old, again, next, want string }{
-		"old empty":      {"", good, other, "--old holds no object"},
-		"old comments":   {"# nothing\n---\n", good, other, "--old holds no object"},
-		"new empty":      {good, good, "---\n", "--new holds no object"},
-		"again empty":    {good, "---\n", other, "--old-again holds no object"},
-		"nothing read":   {good, good, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: ${N}\n", "--new holds no object"},
-		"equal":          {good, good, good, "nothing to compare"},
+		"old empty":    {"", good, other, "--old holds no object"},
+		"old comments": {"# nothing\n---\n", good, other, "--old holds no object"},
+		"new empty":    {good, good, "---\n", "--new holds no object"},
+		"again empty":  {good, "---\n", other, "--old-again holds no object"},
+		"nothing read": {good, good, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: ${N}\n", "--new holds no object"},
+		"equal":        {good, good, good, "nothing to compare"},
 	} {
 		args := []string{"--old", renderFile(t, "old.yaml", tc.old), "--old-again", renderFile(t, "again.yaml", tc.again), "--new", renderFile(t, "new.yaml", tc.next)}
 		code, stdout, stderr := compareRun(t, append(args, compareBase...)...)
