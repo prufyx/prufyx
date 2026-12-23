@@ -56,6 +56,9 @@ type customResourceRun struct {
 	// unknownVersion is true when the component has no from version.
 	ran     bool
 	decided bool
+	// rulesUnread is true when the knowledge holds rules of the project that
+	// this build could not read.
+	rulesUnread bool
 	// hops is, per planned hop in order, what the hop decided; whole is
 	// what the whole-upgrade evaluation decided, which stands for every hop.
 	hops           []*hopCover
@@ -400,6 +403,8 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 	// intermediate line end stands for releases the review did not read, and
 	// the whole upgrade is not a hop of the path.
 	if only == nil && hop.From.Exact() && hop.To.Exact() {
+		// A patch step (result.PatchStep) is its own answer: no family result,
+		// so nothing below marks the hop or an object as decided.
 		if family := r.lineReview(hop, ref, fromVersion, toVersion, prepared, applicableIDs, decided, blocks, &result); family != nil {
 			if blocked {
 				// Every rule here reads only the set: a hop that blocks is
@@ -529,7 +534,8 @@ func objectSetDigest(fact string, prepared cncfprepare.CustomResourceScan, scope
 //     rule lies on the target line and the checks above already see it; this
 //     one keeps a family PASS from ever standing next to an undecided rule.
 //
-// The result is BLOCKED when a listed rule blocked, PASS otherwise.
+// The result is BLOCKED when a listed rule blocked, PASS otherwise. A hop
+// that stays within the line never has a family result (see patchStep).
 func (r *customResourceRun) lineReview(hop upgradepath.Hop, ref scanreport.HopRef, fromVersion, toVersion string, prepared cncfprepare.CustomResourceScan, applicable, decided, blocks map[string]bool, result *scanreport.Hop) *scanreport.FamilyResult {
 	fromLine, okFrom := lineattest.LineOf(fromVersion)
 	toLine, okTo := lineattest.LineOf(toVersion)
@@ -554,7 +560,7 @@ func (r *customResourceRun) lineReview(hop upgradepath.Hop, ref scanreport.HopRe
 	case fromLine == toLine:
 		// A patch upgrade within the reviewed line: there is no minor
 		// upgrade to scan separately.
-		result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapCustomResourceLineSameLine, r.slug, fromVersion, toVersion))
+		r.patchStep(hop, ref, status, fromVersion, toVersion, prepared, result)
 		return nil
 	case !isPreviousLine(r.component, fromLine, toLine) || !a.HopFrom(fromLine):
 		result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapCustomResourceLineHopShape, r.slug, fromVersion, toVersion))

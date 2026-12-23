@@ -225,6 +225,10 @@ type Hop struct {
 	// of the target line, for a component that is otherwise not
 	// evaluated. A family result never makes the hop COVERED.
 	Families []FamilyResult `json:"families,omitempty"`
+	// PatchStep is present on a patch upgrade inside one reviewed release
+	// line. It is no family result: it judges no manifest and never makes the
+	// hop COVERED.
+	PatchStep *PatchStep `json:"patchStep,omitempty"`
 	// Reasons are the gap reasons that keep the hop from COVERED.
 	Reasons []string `json:"reasons,omitempty"`
 }
@@ -250,6 +254,17 @@ type FamilyResult struct {
 	// Scope is the family's compiled statement of what it covers and
 	// what it does not.
 	Scope string `json:"scope"`
+}
+
+// PatchStep is what the review of a release line says about two of its own
+// releases: the custom-resource versions served at the earlier one are served
+// at the later one, within Statement's words only.
+type PatchStep struct {
+	Family string `json:"family"`
+	Line   string `json:"line"`
+	// Basis is the evidence basis of the line review.
+	Basis     string `json:"basis"`
+	Statement string `json:"statement"`
 }
 
 // Attestation is the line review a hop relied on, or found not current.

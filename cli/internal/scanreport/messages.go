@@ -131,6 +131,9 @@ const (
 	GapCustomResourceLineRelease    GapKey = ReasonLineNotAttested + "/custom-resources-release"
 	GapCustomResourceLineTrust      GapKey = ReasonLineNotAttested + "/custom-resources-trust-policy"
 	GapCustomResourceInstallProfile GapKey = ReasonLineNotAttested + "/custom-resources-install-profile"
+	// GapCustomResourcePatchRemoved: a patch step whose manifests use a
+	// version a rule of the line's review removes.
+	GapCustomResourcePatchRemoved GapKey = ReasonLineNotAttested + "/custom-resources-patch-removed-version"
 	// Hops of a jump through several minor lines that no review decides.
 	GapCustomResourceJumpNoReview GapKey = ReasonLineNotAttested + "/custom-resources-jump-no-review"
 	GapCustomResourceJumpRelease  GapKey = ReasonLineNotAttested + "/custom-resources-jump-release"
@@ -315,8 +318,10 @@ var gapMessages = map[GapKey]gapMessage{
 		"use current knowledge, or check the %[1]s %[2]s CRDs by hand", 3},
 	GapCustomResourceLineHopShape: {"%[1]s %[2]s -> %[3]s is not a next-minor upgrade; CRD line reviews do not apply",
 		"scan each minor upgrade of %[1]s separately", 3},
-	GapCustomResourceLineSameLine: {"%[1]s %[2]s -> %[3]s stays within one minor line; CRD line reviews do not apply",
+	GapCustomResourceLineSameLine: {"%[1]s %[2]s -> %[3]s stays within one minor line; no patch-step answer is given",
 		"diff the CRDs of %[1]s %[2]s and %[3]s by hand", 3},
+	GapCustomResourcePatchRemoved: {"%[1]s %[2]s no longer serves %[3]s, which your manifests use; no patch-step answer is given",
+		"move those objects to a served version, then diff the %[1]s %[2]s CRDs by hand", 3},
 	GapCustomResourceLineRelease: {"the custom-resource review of %[1]s %[2]s did not read release %[3]s",
 		"use knowledge reviewed after %[1]s %[3]s, or check its CRDs by hand", 3},
 	GapCustomResourceLineTrust: {"the custom-resource review of %[1]s %[2]s rests on basis %[3]s (see --require-basis)",
@@ -642,7 +647,19 @@ const (
 	labelFamilyPass             = "  %s %s -> %s: PASS within %s only (line %s attested complete, %s evidence): no manifest uses a version that %s %s stops serving"
 	labelFamilyBlocked          = "  %s %s -> %s: BLOCKED within %s (line %s attested complete, %s evidence): see the problems above"
 	labelFamilyScope            = "    scope: %s; nothing else about %s is checked"
+	// labelPatchStep is the whole statement of a patch step; it is never cut.
+	labelPatchStep = "%[1]s application version %[2]s to %[3]s (patch step inside %[4]s): " +
+		"every custom-resource version (group/version/Kind) that the project's own CustomResourceDefinitions serve at %[2]s, " +
+		"in the install paths Prufyx reviewed in its repository, is also served there at %[3]s. " +
+		"Your manifests were not judged by this line. " +
+		"Not checked: schemas, conversion, stored versions (a version that is listed but not served may be gone), " +
+		"defaults, flags, behaviour, images, charts, other projects' CustomResourceDefinitions or anything else about the project."
 )
+
+// PatchStepStatement is the statement of a patch step inside line.
+func PatchStepStatement(project, from, to, line string) string {
+	return fmt.Sprintf(labelPatchStep, sanitizeArgs([]any{project, from, to, line})...)
+}
 
 // SARIF and Markdown labels.
 const (
@@ -657,6 +674,7 @@ const (
 	labelSarifTruncated        = "SARIF output is limited to %d results; %d more are in the JSON report"
 	labelMDProblems            = "PROBLEMS TO FIX (%d)"
 	labelMDScoped              = "SCOPED RESULTS (%d)"
+	labelMDPatchSteps          = "PATCH STEPS (%d)"
 	labelMDPath                = "%s %s -> %s"
 	labelMDHopHeader           = "Hop"
 	labelMDProblemHeader       = "Problem"
