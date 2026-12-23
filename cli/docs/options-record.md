@@ -22,6 +22,15 @@ does not match a record (the pinned digest, or the same repository and version
 tag), the container starts a wrapper or another path, or no record is of its
 subcommand. It never passes.
 
+The command of the container must be the program's name, or the image's
+entrypoint when that entrypoint is the program alone. Without a command the
+record must give such an entrypoint.
+
+A program may stop reading options at a word that is no option. After such a
+word, or a separate word following an option that the new record does not say
+takes its value there, no later option is BLOCKED: it is at most a finding and
+the check is not done.
+
 Option values, options that exclude each other, the configuration file and
 environment variables are not checked. Variables are listed by name only. No
 value of an option or of a variable is printed. Only linux/amd64 records are
@@ -35,9 +44,13 @@ used.
 `accepted` (`name`, `takesValue`, `default`, `allowed`, `proof`), `refused`
 (`name`, `newName`), `deprecated` (`name`), `forms`, `start` (`entrypoint`,
 `args`), `moving` and `tool` (`reader`, `version`). Names are written without
-dashes. `null` means not known.
+dashes. `null` means not known. `release` is the release's published tag. It
+may carry the project's own name before the version (`mimir-2.11.0`,
+`PROJECT-v1.2.3`) and one `v`. An image tag matches when both name the same
+version with those taken off; nothing else is taken off. The folder is the
+release, with or without the `v`. A project name may hold `_`.
 
 Object keys and name lists are in ascending order, lines end in LF and the file
 ends in one newline. An unknown or missing field, a control character, a file
 over 4 MiB, a record at another path, a symlink or a path writable by group or
-other refuses the whole directory.
+other refuses the whole directory, and the error names the file.

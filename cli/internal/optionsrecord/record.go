@@ -38,8 +38,9 @@ var ErrRecord = errors.New("option record not accepted")
 
 var (
 	optionName  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
-	projectName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
-	releaseName = regexp.MustCompile(`^[0-9][0-9A-Za-z.+-]{0,63}$`)
+	projectName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+	// versionName is a release without the project's name and the v.
+	versionName = regexp.MustCompile(`^[0-9][0-9A-Za-z.+-]{0,63}$`)
 	programName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 	subcommands = regexp.MustCompile(`^$|^[a-z0-9][a-z0-9_-]{0,63}( [a-z0-9][a-z0-9_-]{0,63}){0,3}$`)
 	repository  = regexp.MustCompile(`^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9]+([._-]+[a-z0-9]+)*)+$`)
@@ -50,6 +51,14 @@ var (
 
 // ValidOptionName reports a name, without dashes, that may be an option.
 func ValidOptionName(name string) bool { return optionName.MatchString(name) }
+
+// Version is the version a release or an image tag names: without the
+// project's own name before it, then without one leading v. A record keeps the
+// release as its published tag, so "mimir-2.11.0", "v2.11.0" and "2.11.0" are
+// one release of mimir. Nothing else is taken off.
+func Version(project, release string) string {
+	return strings.TrimPrefix(strings.TrimPrefix(release, project+"-"), "v")
+}
 
 // Accepted is an option the program takes. TakesValue and Default are nil when
 // not known; Allowed is nil when no values are listed.
@@ -311,10 +320,15 @@ func (r *reader) record(value any) *Record {
 	}
 	out := &Record{
 		Project: r.text(top["project"], "project", projectName),
-		Release: r.text(top["release"], "release", releaseName),
+		Release: r.text(top["release"], "release", nil),
 		Program: r.text(top["program"], "program", programName),
 
 		accepted: map[string]Accepted{}, refused: map[string]string{}, deprecated: map[string]bool{},
+	}
+	// The release names a folder. Before the version stand only the project's
+	// name, which holds no dot and no slash, and a v.
+	if !versionName.MatchString(Version(out.Project, out.Release)) {
+		r.fail("release is not of its form")
 	}
 	if top["subcommand"] != nil {
 		out.Subcommand = r.text(top["subcommand"], "subcommand", subcommands)

@@ -25,6 +25,9 @@ type LineOption struct {
 	// AfterBare is the index of the option written without "=" in the word
 	// right before this one, or -1: this word may be that option's value.
 	AfterBare int
+	// AfterStray means that an earlier word is one a program may stop reading
+	// options at, so this one may never be read.
+	AfterStray bool
 }
 
 // OptionLine is what a container runs.
@@ -81,6 +84,20 @@ func ContainerOptions(container map[string]any) OptionLine {
 
 	flags := program.Flags
 	bare := -1
+	// stray is set by the first word a program may stop reading options at.
+	stray := false
+	strays := func(why string) {
+		stray = true
+		loose(why)
+	}
+	// A word the subcommand was read past is skipped by the loop below.
+	if n := len(program.Subcommand); n > len(line) || !slices.Equal(line[:n], program.Subcommand) {
+		strays(argsPosition)
+	}
+	// An empty word is no subcommand, and a program stops reading options at it.
+	if slices.Contains(program.Subcommand, "") {
+		strays(argsPosition)
+	}
 	for index := len(program.Subcommand); index < len(line); index++ {
 		word := line[index]
 		previous := bare
@@ -88,16 +105,16 @@ func ContainerOptions(container map[string]any) OptionLine {
 		name, value, equals := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(word, "-"), "-"), "=")
 		switch {
 		case word == "--" || strings.HasPrefix(word, "@"):
-			loose("the line holds -- or a file of arguments")
+			strays("the line holds -- or a file of arguments")
 		case !strings.HasPrefix(word, "-") || word == "-":
 			if previous < 0 {
-				loose(argsPosition)
+				strays(argsPosition)
 			}
 		case len(flags) == 0 || flags[0].Name != name:
-			loose("a word of the line cannot be read as an option")
+			strays("a word of the line cannot be read as an option")
 		default:
 			flags = flags[1:]
-			option := LineOption{Name: name, Spelled: "-" + name, Dashes: 1, Equals: equals, AfterBare: previous}
+			option := LineOption{Name: name, Spelled: "-" + name, Dashes: 1, Equals: equals, AfterBare: previous, AfterStray: stray}
 			if strings.HasPrefix(word, "--") {
 				option.Dashes, option.Spelled = 2, "--"+name
 			}
@@ -106,7 +123,8 @@ func ContainerOptions(container map[string]any) OptionLine {
 				loose("one word of the line holds more than one option")
 			}
 			if !equals {
-				option.Word = index+1 < len(line) && !strings.HasPrefix(line[index+1], "-")
+				// "-" alone is a word too.
+				option.Word = index+1 < len(line) && (!strings.HasPrefix(line[index+1], "-") || line[index+1] == "-")
 				bare = len(out.Options)
 			}
 			out.Options = append(out.Options, option)

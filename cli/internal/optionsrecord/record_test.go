@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -39,6 +40,133 @@ func TestParseReadsARecord(t *testing.T) {
 	if !accepted || a.TakesValue == nil || !*a.TakesValue || !isRefused || newName != "alpha" || !record.Deprecated("alpha") ||
 		record.Path() != "demo/1.2.3/demo.serve.linux-amd64.json" {
 		t.Fatalf("%+v", record)
+	}
+}
+
+func TestParseReadsAReleaseWrittenWithV(t *testing.T) {
+	raw := strings.Replace(good, `"release": "1.2.3"`, `"release": "v1.2.3"`, 1)
+	record, err := Parse([]byte(raw))
+	if err != nil || record.Release != "v1.2.3" || record.Path() != "demo/v1.2.3/demo.serve.linux-amd64.json" {
+		t.Fatal(record, err)
+	}
+	for _, release := range []string{"v", "vv1.2.3", "V1.2.3", "va", "v../x"} {
+		raw := strings.Replace(good, `"release": "1.2.3"`, `"release": "`+release+`"`, 1)
+		if record, err := Parse([]byte(raw)); record != nil || !errors.Is(err, ErrRecord) {
+			t.Errorf("%s: %v %v", release, record, err)
+		}
+	}
+}
+
+// A folder and its record are of one release with or without the v.
+func TestLoadTakesTheReleaseWithAndWithoutV(t *testing.T) {
+	load := func(folder, release string) error {
+		dir := filepath.Join(t.TempDir(), "records")
+		full := filepath.Join(dir, "demo", folder, "demo.serve.linux-amd64.json")
+		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		raw := strings.Replace(good, `"release": "1.2.3"`, `"release": "`+release+`"`, 1)
+		if err := os.WriteFile(full, []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Load(dir)
+		return err
+	}
+	for _, pair := range [][2]string{{"v1.2.3", "v1.2.3"}, {"v1.2.3", "1.2.3"}, {"1.2.3", "v1.2.3"}} {
+		if err := load(pair[0], pair[1]); err != nil {
+			t.Errorf("%v: %v", pair, err)
+		}
+	}
+	for _, pair := range [][2]string{{"vv1.2.3", "1.2.3"}, {"vv1.2.3", "v1.2.3"}, {"V1.2.3", "1.2.3"}, {"v1.2.4", "1.2.3"}, {"v", "1.2.3"}} {
+		if err := load(pair[0], pair[1]); !errors.Is(err, ErrRecord) {
+			t.Errorf("%v: %v", pair, err)
+		}
+	}
+}
+
+// A release is the tag as published: it may carry the project's own name, and a
+// project's name may hold an underscore. Nothing else is taken.
+func TestLoadTakesAPublishedTag(t *testing.T) {
+	load := func(project, folder, release string) error {
+		dir := filepath.Join(t.TempDir(), "records")
+		full := filepath.Join(dir, project, folder, "demo.serve.linux-amd64.json")
+		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		raw := strings.Replace(good, `"release": "1.2.3"`, `"release": "`+release+`"`, 1)
+		raw = strings.Replace(raw, `"project": "demo"`, `"project": "`+project+`"`, 1)
+		if err := os.WriteFile(full, []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Load(dir)
+		return err
+	}
+	for _, test := range [][3]string{
+		{"mimir", "mimir-2.11.0", "mimir-2.11.0"},
+		{"mimir", "mimir-v2.11.0", "mimir-v2.11.0"},
+		{"mimir", "mimir-v2.11.0", "mimir-2.11.0"},
+		{"k8s-csi", "k8s-csi-1.0", "k8s-csi-1.0"},
+		{"mysqld_exporter", "v0.21.0", "v0.21.0"},
+		{"mysqld_exporter", "mysqld_exporter-0.21.0", "mysqld_exporter-0.21.0"},
+	} {
+		if err := load(test[0], test[1], test[2]); err != nil {
+			t.Errorf("%v: %v", test, err)
+		}
+	}
+	for _, release := range []string{"other-2.11.0", "mimir-", "mimir-v", "mimir-vv2", "mimir_2.11.0", "mimir2.11.0",
+		"mimir-mimir-2", "vmimir-2", "v-mimir-2", "Mimir-2", "mimir-rc-2"} {
+		if err := load("mimir", release, release); !errors.Is(err, ErrRecord) {
+			t.Errorf("release %s: %v", release, err)
+		}
+	}
+	// The folder and the content name the same prefix.
+	for _, pair := range [][2]string{{"2.11.0", "mimir-2.11.0"}, {"mimir-2.11.0", "2.11.0"}} {
+		if err := load("mimir", pair[0], pair[1]); !errors.Is(err, ErrRecord) {
+			t.Errorf("%v: %v", pair, err)
+		}
+	}
+	for _, project := range []string{"_demo", "Demo_x", "demo.x", "demo x"} {
+		if err := load(project, "1.2.3", "1.2.3"); !errors.Is(err, ErrRecord) {
+			t.Errorf("project %q: %v", project, err)
+		}
+	}
+	for _, project := range []string{"..", "a/b", "a_/../b"} {
+		raw := strings.Replace(good, `"project": "demo"`, `"project": "`+project+`"`, 1)
+		if record, err := Parse([]byte(raw)); record != nil || !errors.Is(err, ErrRecord) {
+			t.Errorf("project %q: %v %v", project, record, err)
+		}
+	}
+}
+
+// The refused file is named, quoted, so that its name cannot write a line.
+func TestLoadNamesTheRefusedFile(t *testing.T) {
+	for name, test := range map[string]struct{ path, content string }{
+		"not a record":   {"demo/1.2.3/demo.serve.linux-amd64.json", "x"},
+		"another path":   {"demo/1.2.4/demo.serve.linux-amd64.json", good},
+		"a stray file":   {"demo/1.2.3/a\nb.json", "x"},
+		"too shallow":    {"demo/note.json", good},
+		"a deep folder":  {"demo/1.2.3/deeper/x.json", good},
+		"a control name": {"demo/1.2.3/\x1b[31m.json", "x"},
+	} {
+		if runtime.GOOS == "windows" {
+			return
+		}
+		dir := filepath.Join(t.TempDir(), "records")
+		full := filepath.Join(dir, filepath.FromSlash(test.path))
+		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(test.content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		at := test.path
+		if name == "a deep folder" {
+			at = "demo/1.2.3/deeper"
+		}
+		_, err := Load(dir)
+		if !errors.Is(err, ErrRecord) || !strings.Contains(err.Error(), strconv.QuoteToASCII(at)) || strings.ContainsAny(err.Error(), "\n\x1b") {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 
