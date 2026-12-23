@@ -64,6 +64,11 @@ type ExternalIndexEntry struct {
 	// Records is true when the project target is a records envelope. It is
 	// absent from every entry of a v1 index.
 	Records bool `json:"records,omitempty"`
+	// NotesOnly is true when the target holds release notes records and
+	// nothing else; its end date is then left out of the index's earliest
+	// evidence expiry. It appears only in an index that names the release
+	// notes client floor.
+	NotesOnly bool `json:"notesOnly,omitempty"`
 	// Catalog is "community" for the target of a community project and
 	// absent for a project of the CNCF landscape.
 	Catalog string `json:"catalog,omitempty"`
@@ -196,7 +201,7 @@ func parseExternalIndex(raw []byte, base *bundle) (ExternalIndex, error) {
 	} else if _, err := admitIndexCapability(*base, document.EngineCapabilityDigest, document.BaseCapabilityDigest, profile.capability); err != nil {
 		return ExternalIndex{}, err
 	}
-	var earliest time.Time
+	var earliest, earliestNotes time.Time
 	withRecords, withCommunity := 0, 0
 	for i, entry := range document.Projects {
 		if entry.Records {
@@ -228,9 +233,24 @@ func parseExternalIndex(raw []byte, base *bundle) (ExternalIndex, error) {
 		if err != nil || expires.Location() != time.UTC || expires.Format(time.RFC3339) != entry.EvidenceExpiresAt {
 			return ExternalIndex{}, ErrInvalid
 		}
+		if entry.NotesOnly {
+			// An address-only target needs the Records level and a date, and
+			// its end never lowers the end of the other targets.
+			if !entry.Records {
+				return ExternalIndex{}, ErrInvalid
+			}
+			if earliestNotes.IsZero() || expires.Before(earliestNotes) {
+				earliestNotes = expires
+			}
+			continue
+		}
 		if earliest.IsZero() || expires.Before(earliest) {
 			earliest = expires
 		}
+	}
+	if earliest.IsZero() {
+		// Only address-only targets: their own end stands.
+		earliest = earliestNotes
 	}
 	// The schema is exactly the level the entries need: a v1 index lists
 	// no records target and no community project, a v2 index at least one
@@ -250,11 +270,12 @@ func parseExternalIndex(raw []byte, base *bundle) (ExternalIndex, error) {
 		Revision   string `json:"revision"`
 		RuleDigest string `json:"ruleDigest"`
 		Records    bool   `json:"records,omitempty"`
+		NotesOnly  bool   `json:"notesOnly,omitempty"`
 		Catalog    string `json:"catalog,omitempty"`
 	}
 	bindings := make([]ruleBinding, 0, len(document.Projects))
 	for _, entry := range document.Projects {
-		bindings = append(bindings, ruleBinding{Project: entry.Project, Revision: entry.Revision, RuleDigest: entry.RuleDigest, Records: entry.Records, Catalog: entry.Catalog})
+		bindings = append(bindings, ruleBinding{Project: entry.Project, Revision: entry.Revision, RuleDigest: entry.RuleDigest, Records: entry.Records, NotesOnly: entry.NotesOnly, Catalog: entry.Catalog})
 	}
 	admission := ExternalAdmission{Revision: document.Revision, Purpose: document.Purpose, EngineCapabilityDigest: document.EngineCapabilityDigest, HasRule: true, RuleDigest: externalDigestJSON(bindings), EvidenceExpiresAt: earliest.Format(time.RFC3339)}
 	return ExternalIndex{profile: profile, raw: append([]byte(nil), raw...), document: document, admission: admission, base: base, seal: &externalBundleSeal{}, compat: profile.compat}, nil
@@ -415,7 +436,7 @@ func admitExternalKnownProjectContent(index ExternalIndex, project string, entry
 		return ExternalBundle{}, ErrIntegrity
 	}
 	admission, err := bundle.Admission()
-	if err != nil || admission.Revision != entry.Revision || admission.Purpose != index.document.Purpose || admission.EngineCapabilityDigest != index.document.EngineCapabilityDigest || !(admission.HasRule || admission.HasRecords) || admission.HasRecords != entry.Records || admission.RuleDigest != entry.RuleDigest || admission.EvidenceExpiresAt != entry.EvidenceExpiresAt {
+	if err != nil || admission.Revision != entry.Revision || admission.Purpose != index.document.Purpose || admission.EngineCapabilityDigest != index.document.EngineCapabilityDigest || !(admission.HasRule || admission.HasRecords) || admission.HasRecords != entry.Records || admission.NotesOnly != entry.NotesOnly || admission.RuleDigest != entry.RuleDigest || admission.EvidenceExpiresAt != entry.EvidenceExpiresAt {
 		return ExternalBundle{}, ErrIntegrity
 	}
 	for _, item := range bundle.pack.Entries {
@@ -949,7 +970,7 @@ func buildExternalTargetsPolicy(base bundle, revision, purpose string, revisionF
 		if err != nil {
 			return ExternalTarget{}, nil, 0, ErrIntegrity
 		}
-		index.Projects = append(index.Projects, ExternalIndexEntry{Project: project, TargetPath: ProjectTargetPath(project), Revision: projectRevision, Length: int64(len(raw)), Digest: digest(raw), RuleDigest: admission.RuleDigest, EvidenceExpiresAt: admission.EvidenceExpiresAt, Records: admission.HasRecords, Catalog: base.catalogOf(project)})
+		index.Projects = append(index.Projects, ExternalIndexEntry{Project: project, TargetPath: ProjectTargetPath(project), Revision: projectRevision, Length: int64(len(raw)), Digest: digest(raw), RuleDigest: admission.RuleDigest, EvidenceExpiresAt: admission.EvidenceExpiresAt, Records: admission.HasRecords, NotesOnly: admission.NotesOnly, Catalog: base.catalogOf(project)})
 		targets = append(targets, ExternalTarget{Path: ProjectTargetPath(project), Bytes: raw})
 	}
 	if listed != nil && listed.forClient {
