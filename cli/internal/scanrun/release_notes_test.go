@@ -131,7 +131,7 @@ func TestReleaseNotesStepAcrossThreeReleasesOneWithoutText(t *testing.T) {
 		t.Fatalf("exit %d verdict %s findings %d passes %d", result.Exit, report.Verdict, len(report.Findings), len(report.Passes))
 	}
 	if len(report.ReleaseNotes) != 1 {
-		t.Fatalf("sections %+v", report.ReleaseNotes)
+		t.Fatalf("slug %s component %s sections %+v gaps %v paths %d inventory %+v", nSlug, nComponent, report.ReleaseNotes, gapReasons(report), len(report.Paths), report.Inventory)
 	}
 	notes := report.ReleaseNotes[0]
 	if notes.Component != nSlug || notes.From != "3.4.1" || notes.To != "3.6.0" || len(notes.Releases) != 3 || notes.WithText() != 2 || notes.BeforeOldest != "" || notes.AfterNewest != "" || notes.NotReadAgain {
