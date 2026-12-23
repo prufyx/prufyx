@@ -41,8 +41,6 @@ func both(edits ...policyEdit) policyEdit {
 
 func at(d time.Duration) string { return gateNow.Add(d).Format(time.RFC3339) }
 
-const day = 24 * time.Hour
-
 // basePolicy is the record as the base holds it; renewedPolicy as a renewal
 // proposes it.
 func basePolicy(t *testing.T, p *packDoc, component string) map[string]any {
