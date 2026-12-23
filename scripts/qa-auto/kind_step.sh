@@ -669,7 +669,8 @@ fi
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/kind-upgrade.XXXXXXXXXX") || stop "no temporary directory"
 why=$(plan_or_write write "$tmp") || stop "${why:-the step cannot be read}"
 { read -r line; read -r image; read -r claim; read -ra packages; read -r method; read -r sampled; read -r definitions; read -r answer; } < "$tmp/facts"
-if [ "$method" = chart ]; then needed=(kubectl helm timeout); else needed=(kubectl timeout curl); fiif [ -z "$given" ]; then
+if [ "$method" = chart ]; then needed=(kubectl helm timeout); else needed=(kubectl timeout curl); fi
+if [ -z "$given" ]; then
   needed+=(kind docker)
   [ "$method" != chart ] || [ "$definitions" = here ] || needed+=("$kindval")
 else
