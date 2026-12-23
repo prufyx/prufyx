@@ -413,7 +413,7 @@ test cluster and will not certify an upgrade of yours.
 ## Coverage
 
 <!-- coverage:begin -->
-Generated on 2026-12-22 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-19 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-22T21:39:34Z, the time of the newest line attestation or rule review, which is later than the date clock above.
+Generated on 2026-12-23 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-19 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-23T12:37:00Z, the time of the newest line attestation or rule review, which is later than the date clock above.
 
 | Executable rules | Count |
 | --- | --- |
@@ -756,7 +756,7 @@ Velero and others.
 Every rule in the CNCF and community-project packs is time-limited.
 
 <!-- validity-window:begin -->
-The 308 active rules shipped today stop being valid, rule by rule, between 2027-01-26 and 2027-03-16 unless their review is renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. 34 of the 308 stop being valid on or before 2027-01-31, in the 6 days starting on the earliest.
+The 308 active rules shipped today stop being valid, rule by rule, between 2027-01-26 and 2027-03-23 unless their review is renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. 32 of the 308 stop being valid on or before 2027-01-31, in the 6 days starting on the earliest.
 <!-- validity-window:end -->
 
 The named cert-manager and Prometheus checks are pinned to
