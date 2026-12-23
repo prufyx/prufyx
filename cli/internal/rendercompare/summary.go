@@ -47,6 +47,9 @@ func (r *Report) summarize(c *comparison) {
 		r.NotAnswered = fmt.Sprintf("Not checked: rules for the programs themselves, for %d of %d changed container(s) (reasons under Checks).", open, c.appAsked)
 	}
 	r.Changes = c.changes(r.Checks)
+	if c.onlyLabels() {
+		r.OnlyLabels = onlyLabelsSentence
+	}
 }
 
 // changes lists the images and the ConfigMap entries that differ.
