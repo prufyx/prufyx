@@ -127,7 +127,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return runSubprojects(args[1:], stdout)
 	case "release-docs":
 		return runReleaseDocs(args[1:], stdout)
-	case "release-prepare": return runReleasePrepare(args[1:], stdout)
+	case "release-prepare":
+		return runReleasePrepare(args[1:], stdout)
 	case "release-gate":
 		return runReleaseGate(args[1:])
 	case "staging-receipt":
