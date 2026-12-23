@@ -37,6 +37,10 @@ const (
 
 	ReasonVariant       = "additive-variant"
 	ReasonImportWrapper = "import-wrapper"
+
+	// reasonPlainCopy is the reason of a copy of listed definitions read as
+	// plain v1 manifests.
+	reasonPlainCopy = ReasonV1 + "-same-serving"
 )
 
 // VariantRecord is the evidence of one accepted second set at one release.
@@ -170,7 +174,7 @@ func classifyVariantDirs(b setBuilder, blobs []extract.TreeEntry, rec *ScanRecor
 		}
 		copies := map[string]bool{}
 		for _, c := range rec.CopyRecords {
-			if c.Reason == ReasonV1+"-"+ClassCopy {
+			if c.Reason == reasonPlainCopy {
 				copies[c.Path] = true
 			}
 		}
@@ -291,7 +295,7 @@ func classifyWrappers(b setBuilder, blobs []extract.TreeEntry, rec *ScanRecord) 
 	}
 	copies := map[string][]string{}
 	for _, c := range rec.CopyRecords {
-		if c.Location == "" && c.Reason == ReasonV1+"-"+ClassCopy {
+		if c.Location == "" && c.Reason == reasonPlainCopy {
 			copies[c.Path] = c.Definitions
 		}
 	}

@@ -69,6 +69,13 @@ func TestAdditiveVariant(t *testing.T) {
 		t.Fatalf("record %+v", v)
 	}
 
+	// A second file of the directory that is a plain copy belongs to the set.
+	both := map[string]string{"deploy/crds/b.yaml": crd("Beta", "v1"), "examples/full/a.yaml": crd("Alpha", "v1alpha1", "v1"), "examples/full/b.yaml": crd("Beta", "v1")}
+	_, proof2 := runOtherSets(t, sets(one, one, both, both), true)
+	if !proof2.Completeness.Attestable || len(proof2.Variants) != 2 || len(proof2.Variants[0].Variants[0].Files) != 2 {
+		t.Fatalf("with a copy: %+v %+v", proof2.Completeness, proof2.Variants)
+	}
+
 	// Off: the conflict stands and nothing new is recorded.
 	_, proof = runOtherSets(t, sets(one, one, full, full), false)
 	if proof.Completeness.Attestable || len(proof.Variants) != 0 || !slices.Equal(classesOf(proof.To), []string{ClassConflict}) {
