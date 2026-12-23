@@ -259,7 +259,7 @@ def pull(ref):
         if done.returncode == 0 or "failed commit on ref" not in done.stderr:
             break
     if done.returncode != 0:
-        if "toomanyrequests" in done.stderr or "429" in done.stderr:
+        if re.search(r"toomanyrequests|429 Too Many", done.stderr):
             raise Stop("registry rate limit: " + done.stderr.strip())
         raise RuntimeError(done.stderr.strip())
     return True
@@ -468,6 +468,14 @@ def image_command(declared):
     return tokens[0], words
 
 
+def declared_by(ref):
+    """The command a pulled image declares, in the form image_command reads."""
+    done = subprocess.run(["docker", "image", "inspect", "--format",
+                           "ENTRYPOINT={{json .Config.Entrypoint}} CMD={{json .Config.Cmd}}", ref],
+                          capture_output=True, text=True, timeout=60)
+    return done.stdout.strip()
+
+
 def cmd_convert(args):
     """An image list with declared commands -> releases.tsv and skipped.tsv."""
     releases, skipped, seen = [], [], set()
@@ -479,7 +487,7 @@ def cmd_convert(args):
             skipped.append(dict(base, why="no official image with both digests"))
         elif item["digest_from"] == item["digest_to"]:
             skipped.append(dict(base, why="same image in both"))
-        elif program is None:
+        elif program is None and item.get("entrypoint"):
             skipped.append(dict(base, why=words))
         elif (item["image"], item["digest_from"], item["digest_to"]) in seen:
             skipped.append(dict(base, why="same image pair as an earlier row"))
@@ -489,8 +497,9 @@ def cmd_convert(args):
             hub = "." not in host or host.endswith("docker.io")
             for side in ("from", "to"):
                 releases.append({"program": label, "version": item["tag_" + side], "image": item["image"],
-                                 "digest": item["digest_" + side], "entrypoint": program,
-                                 "start": " ".join(words), "help": "auto", "recurse": "no", "hub": hub})
+                                 "digest": item["digest_" + side], "entrypoint": program or "?",
+                                 "start": " ".join(words) if program else "", "help": "auto", "recurse": "no",
+                                 "hub": hub})
     # The registry with the tightest limit goes last.
     releases.sort(key=lambda r: r["hub"])
     write_tsv(args.releases, RELEASE_FIELDS, releases)
@@ -661,6 +670,11 @@ def cmd_run(args):
                 try:
                     if pull(ref):
                         pulled.append(ref)
+                    if release["entrypoint"] == "?":
+                        program_path, words = image_command(declared_by(ref))
+                        if program_path is None:
+                            raise RuntimeError(words)
+                        release.update(entrypoint=program_path, start=" ".join(words))
                     helped = collect_help(release, rawdir)
                 except Stop:
                     raise
