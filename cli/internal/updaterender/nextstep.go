@@ -42,6 +42,8 @@ var nextSteps = map[string]string{
 	reasonDistro:     "set distribution to official_upstream or custom_build",
 	reasonConfig:     "add the configuration file to the repository before the change, and name it by a relative path",
 	reasonBuilt:      "build both versions with your own tool and give the results to prufyx compare",
+	reasonKustomize:  "build both versions with your own kustomize settings and give the results to prufyx compare",
+	reasonNotBuilt:   "name the file in the kustomization of its folder, or give your own two builds to prufyx compare",
 }
 
 // NextStep is what a user does about a plan that was not made. A reason of the
