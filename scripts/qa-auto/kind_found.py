@@ -5,7 +5,8 @@
   kind_found.py --results results.jsonl --line 1.32 --out kind_queue_found.json [--tree DIR] [--rules FILE]
 
 An entry is made only when both sides are "found" with a digest, the step script can install that kind of source, and
-the addresses carry the step's two versions. A step a hand-written file names gets no entry. Nothing is filled in: no
+the addresses carry the step's two versions, and the source is tied to the project. A step a hand-written file names
+gets no entry. Nothing is filled in: no
 values, sample objects or images. The Kubernetes line is the one the project's hand-written entries use, else --line.
 The digest of a chart from a repository index or of a manifest is carried, and the step script compares it with what it
 fetches. Anything of an unknown form is left out and counted.
@@ -106,6 +107,19 @@ def end_of(step, side):
         (file.replace(tag, "{tag}").replace(app, "{version}"), kind)
 
 
+def plain_name(text):
+    return re.sub(r"[^a-z0-9]", "", str(text).lower())
+
+
+def of_the_project(step, repository, known):
+    """A chart of the right name and version may be other software: its repository must carry the owner's or the
+    repository's name, or be one a hand-written entry of the project installs from."""
+    owner, _, name = step["repo"][len("github.com/"):].partition("/")
+    where = plain_name(repository.partition("://")[2])
+    return (step["project"], repository.rstrip("/")) in known \
+        or any(plain_name(word) and plain_name(word) in where for word in (owner, name))
+
+
 def step_of(by_hop, record):
     project = str(record["project"])
     lines = tuple(".".join(str(record[side]).lstrip("v").split(".")[:2]) for side in ("old", "new"))
@@ -115,13 +129,15 @@ def step_of(by_hop, record):
     return found[0]
 
 
-def entry_of(step, record, line):
+def entry_of(step, record, line, known):
     ends = {}
     for side, old in (("from", "old"), ("to", "new")):
         got = record[old + "_side"]
         if not wanted(got, record[old]) and got["appVersion"]:
             raise Left("the source installs another release than looked for")
         ends[side] = end_of(step, got)
+        if ends[side][0] == "chart" and not of_the_project(step, ends[side][1]["chartRepository"], known):
+            raise Left("nothing ties the chart repository to the project")
         if not covered(step[side], ends[side][1]["appVersion"]):
             raise Left("the source installs a release the step does not cover")
     if ends["from"][0] != ends["to"][0]:
@@ -140,6 +156,8 @@ def entry_of(step, record, line):
 def convert(records, steps, entries, line):
     """(the entries by step id, records with both sides found, records left out by reason)."""
     by_hop, lines = {}, {}
+    known = {(e.get("project"), str(end["chartRepository"]).rstrip("/")) for e in entries.values()
+             for end in (e.get("from"), e.get("to")) if isinstance(end, dict) and "chartRepository" in end}
     for step in steps.values():
         by_hop.setdefault((step["project"], step["from"]["line"], step["to"]["line"]), []).append(step)
     for entry in entries.values():
@@ -158,7 +176,8 @@ def convert(records, steps, entries, line):
             if step["id"] in made:
                 raise Left("the step is repeated in the results")
             used = lines.get(step["project"])
-            made[step["id"]] = entry_of(step, record, max(used, key=lambda v: (used[v], v)) if used else line)
+            made[step["id"]] = entry_of(step, record, max(used, key=lambda v: (used[v], v)) if used else line,
+                                        known)
         except Left as why:
             left[str(why)] += 1
         except (KeyError, TypeError, AttributeError, ValueError):

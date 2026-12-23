@@ -24,7 +24,7 @@ def step(step_id="demo.1.0-to-1.1", answer="ready", releases=None):
 
 def chart(version, **change):
     side = {"state": "found", "kind": "chart_index", "digest": SHA, "appVersion": "v" + version,
-            "chartRepository": "https://charts.example.org", "chartName": "demo", "chartVersion": "7." + version,
+            "chartRepository": "https://charts.demo.org", "chartName": "demo", "chartVersion": "7." + version,
             "manifestUrl": "", "version_used": "7." + version, "images": []}
     side.update(change)
     return side
@@ -62,9 +62,15 @@ class Convert(unittest.TestCase):
         self.assertEqual((both, dict(left)), (1, {}))
         self.assertEqual(set(entry), {"id", "project", "repo", "line", "release", "namespace", "timeoutSeconds", "from",
                                       "to"})
-        self.assertEqual(entry["from"], {"chartRepository": "https://charts.example.org", "chartName": "demo",
+        self.assertEqual(entry["from"], {"chartRepository": "https://charts.demo.org", "chartName": "demo",
                                          "chartVersion": "7.1.0.3", "appVersion": "v1.0.3", "chartSha256": SHA})
         self.assertEqual(entry["line"], "1.32")
+
+    def test_a_chart_of_another_publisher_is_left_out_unless_a_hand_entry_uses_it(self):
+        ends = [chart(v, chartRepository="https://charts.other.io") for v in ("1.0.3", "1.1.0")]
+        self.assertIn("ties", self.left(record(*ends)))
+        hand = {"demo.x": {"project": "demo", "from": {"chartRepository": "https://charts.other.io/"}}}
+        self.assertEqual(len(self.convert([record(*ends)], entries=hand)[0]), 1)
 
     def test_a_registry_chart_digest_is_not_the_packages(self):
         ends = [chart(v, kind="oci_chart", chartRepository="oci://ghcr.io/demo") for v in ("1.0.3", "1.1.0")]
