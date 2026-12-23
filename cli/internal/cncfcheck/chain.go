@@ -204,7 +204,7 @@ func chainVerdict(hops []ChainHop, whole ChainHop) (string, string) {
 		if whole.Report.skewOpen() {
 			return ChainUnknown, "state the kubelet version skew (" + kubeletSkewFactID + ", true or false) in the input; " + strings.Join(unknown, ", ") + " stay UNKNOWN without it, and a hop that reports rules not decided needs those checked too"
 		}
-		return ChainUnknown, "no reviewed rule decided " + strings.Join(unknown, ", ") + "; the result stays UNKNOWN until a maintainer publishes one or you check those hops by hand"
+		return ChainUnknown, "no rule decided " + strings.Join(unknown, ", ") + "; the result stays UNKNOWN until a rule is published for it or you check those hops by hand"
 	}
 	return ChainPass, "every declared hop passed its reviewed rules with the facts of the input, which are the same on every hop; the path is the one you declared and runtime behavior remains unverified"
 }
