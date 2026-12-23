@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# The configuration of base4.yaml without the three keys 1.22.0 refused: querier.ingester_metadata_streaming,
+# the fifocache "size" and limits.ruler_evaluation_delay_duration.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: cortex-config}
+data:
+  config.yaml: |
+    auth_enabled: false
+    server: {http_listen_port: 8080, grpc_listen_port: 9095, grpc_server_max_recv_msg_size: 104857600, grpc_server_max_send_msg_size: 104857600, grpc_server_max_concurrent_streams: 1000, log_level: info}
+    memberlist: {join_members: ["memberlist:7946"]}
+    distributor:
+      shard_by_all_labels: true
+      pool: {health_check_ingesters: true}
+      ring: {kvstore: {store: memberlist}}
+      ha_tracker: {enable_ha_tracker: false, ha_tracker_update_timeout: 15s, ha_tracker_failover_timeout: 30s}
+      instance_limits: {max_inflight_push_requests: 60}
+    ingester:
+      lifecycler:
+        ring: {kvstore: {store: memberlist}, replication_factor: 1}
+        num_tokens: 512
+        heartbeat_period: 15s
+        join_after: 0s
+        min_ready_duration: 0s
+        final_sleep: 0s
+        tokens_file_path: /data/tokens
+    ingester_client:
+      grpc_client_config: {max_recv_msg_size: 104857600, max_send_msg_size: 104857600, grpc_compression: snappy-block}
+    blocks_storage:
+      backend: s3
+      s3: &s3 {endpoint: "minio:9000", bucket_name: cortex, access_key_id: minioadmin, secret_access_key: minioadmin, insecure: true}
+      tsdb: {dir: /data/tsdb, block_ranges_period: [2h], retention_period: 96h, ship_interval: 1m, close_idle_tsdb_timeout: 13h}
+      bucket_store: {sync_dir: /data/tsdb-sync, bucket_index: {enabled: true}, index_header_lazy_loading_enabled: true}
+    compactor:
+      data_dir: /data/compactor
+      sharding_enabled: true
+      sharding_ring: {kvstore: {store: memberlist}}
+      block_ranges: [2h, 12h, 24h]
+      compaction_interval: 30m
+      cleanup_interval: 15m
+      deletion_delay: 12h
+    store_gateway:
+      sharding_enabled: true
+      sharding_ring: {kvstore: {store: memberlist}, replication_factor: 1}
+    querier: {query_ingesters_within: 13h, query_store_after: 12h, max_concurrent: 8, max_samples: 50000000}
+    frontend: {log_queries_longer_than: 5s, query_stats_enabled: true, scheduler_address: "query-scheduler:9095"}
+    api: {response_compression_enabled: true}
+    frontend_worker: {scheduler_address: "query-scheduler:9095", match_max_concurrent: true}
+    query_range:
+      split_queries_by_interval: 24h
+      align_queries_with_step: true
+      cache_results: true
+      results_cache:
+        cache:
+          enable_fifocache: true
+          fifocache: {validity: 24h}
+    ruler:
+      enable_api: true
+      enable_sharding: true
+      ring: {kvstore: {store: memberlist}}
+      alertmanager_url: http://alertmanager:8080/alertmanager
+      rule_path: /data/rules
+    ruler_storage: {backend: s3, s3: *s3}
+    alertmanager:
+      enable_api: true
+      external_url: /alertmanager
+      data_dir: /data/alertmanager
+      sharding_enabled: true
+      sharding_ring: {kvstore: {store: memberlist}, replication_factor: 1}
+    alertmanager_storage: {backend: s3, s3: *s3}
+    limits:
+      ingestion_rate: 25000
+      ingestion_burst_size: 50000
+      max_series_per_user: 5000000
+      max_global_series_per_user: 1500000
+      max_series_per_metric: 200000
+      max_global_series_per_metric: 300000
+      reject_old_samples: true
+      reject_old_samples_max_age: 168h
+      compactor_blocks_retention_period: 0s
+      max_query_parallelism: 14
+      max_outstanding_requests_per_tenant: 100
+      accept_ha_samples: false
