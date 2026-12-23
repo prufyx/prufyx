@@ -34,9 +34,8 @@ for line in open(results):
     row = json.loads(line)
     res = row["result"]
     if row["form"] == "k8s":
-        for extra in (["--resource-scope-complete", "--distribution", "kubeadm"],
-                      ["--resource-scope-complete", "--distribution", "upstream"],
-                      ["--resource-scope-complete", "--distribution", "kubeadm", "--target-api-apply-required"]):
+        for extra in (["--resource-scope-complete", "--distribution", "official_upstream"],
+                      ["--resource-scope-complete", "--distribution", "official_upstream", "--target-api-apply-required"]):
             p = scan(extra, "kubernetes", res["from"], res["to"])
             try:
                 doc = json.loads(p.stdout)
@@ -53,7 +52,8 @@ for line in open(results):
         paths = [x for x in doc.get("paths") or [] if x.get("component") == row["project"]]
         listed = json.dumps(paths)
         print("L", row["project"], row["step"], doc.get("verdict"), "exit", p.returncode,
-              "bytes-of-path", len(listed), "statuses", sorted({h.get("status") for x in paths for h in x.get("hops") or []}),
+              "attention", "ATTENTION" in scan(["--resource-scope-complete"], row["project"], res["from"], res["to"], "human").stdout,
+              "bytes-of-path", len(listed),"statuses", sorted({h.get("status") for x in paths for h in x.get("hops") or []}),
               "families", sorted({"%s=%s" % (m["family"], m["status"]) for x in paths for h in x.get("hops") or [] for m in h.get("families") or []}))
         if printed == 0:
             printed = 1
