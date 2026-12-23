@@ -156,6 +156,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, version s
 	if len(args) == 2 && help(args[1]) && isCommand(args[0]) {
 		return r.commandHelp(args[0])
 	}
+	if args[0] == compareCommand && compareEnabled {
+		return r.compare(args[1:])
+	}
 	switch args[0] {
 	case "assess":
 		return r.assess(ctx, args[1:])
