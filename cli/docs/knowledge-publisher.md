@@ -674,8 +674,20 @@ client is pinned in `cli/knowledge/oldest-supported-client.txt`:
 
 ```
 ref=<40-hex commit>
-version=v0.1.0-beta.0
+version=v0.1.0-beta.3
 ```
+
+The same version is the `minClientVersion` of every package the publisher
+builds: the workflow hands it to `--oldest-client`, and the index of a
+publication names it whatever else the package holds (`release`, `prepare-targets`,
+`content-digest` and `export-knowledge` all build publications; the builders that
+carry no client policy leave the field as they always did). A client below the pin reads the field first, changes nothing
+and exits `15` with "upgrade prufyx to >= <pin>"; that is how a program that is
+no longer supported ends. The pin guard above accepts only a pin that names a
+published, immutable, attested release, so the sentence never points at a
+release that does not exist. The publisher refuses an empty or malformed
+oldest client, and one below `cncfcheck.PublicationClientFloor`
+(`v0.1.0-beta.3`), the first release that reads the present form of the data.
 
 The steps "Read the oldest supported client pin", "Check out the oldest
 supported client" (a pinned `actions/checkout` of `ref` into `oldest/`, no
@@ -708,10 +720,13 @@ capability to restore the full proof.
 project-target content: a client below it reads the field first and reports the
 package as too new instead of failing. The TUF role shape (the roles and their
 signed fields), the tar member layout and the rule that no tar member may stay
-unused must stay fixed for as long as any supported client cannot read a change
-to them, because those checks run before the version is known and a client that
-fails them treats the package as an integrity failure. The oldest-client gate
-above enforces this: a package it refuses is not published.
+unused must stay fixed for as long as any client at or above the pin cannot read
+a change to them, because those checks run before the version is known and a
+client that fails them treats the package as an integrity failure. A client
+below the pin is no longer a supported client: every package names the pin, so
+it reads the field and gets the clean refusal instead, for any change to the
+index or the targets. The oldest-client gate above enforces the constraint for
+the clients that stay: a package it refuses is not published.
 
 **Provider facts.** The provider fields of a distribution record (lifecycle,
 channels, deprecations) are readable only from the first release that has them
