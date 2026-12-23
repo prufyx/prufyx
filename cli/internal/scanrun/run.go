@@ -26,6 +26,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 	"github.com/prufyx/prufyx/cli/internal/cncfknowledge"
 	"github.com/prufyx/prufyx/cli/internal/cncfprepare"
+	"github.com/prufyx/prufyx/cli/internal/communityidentity"
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/intake"
 	knowledgestore "github.com/prufyx/prufyx/cli/internal/knowledge"
@@ -236,15 +237,15 @@ func Run(request Request, options Options) (Result, error) {
 	openKnowledge := func() error {
 		targets := make([]string, 0, len(effective.Target)+len(request.NewestCovered))
 		for slug := range effective.Target {
-			targets = append(targets, slug)
+			targets = append(targets, storeProject(slug))
 		}
 		targets = append(targets, request.NewestCovered...)
 		// A community project named only as the current version is asked
 		// of the database too: whether it holds data for it decides if the
 		// project is known.
 		for slug := range effective.Current {
-			if _, named := effective.Target[slug]; !named && isCommunity(slug) {
-				targets = append(targets, slug)
+			if _, named := effective.Target[slug]; !named && (isCommunity(slug) || isListedName(slug)) {
+				targets = append(targets, storeProject(slug))
 			}
 		}
 		sort.Strings(targets)
@@ -336,6 +337,9 @@ func Run(request Request, options Options) (Result, error) {
 	if err := checkCommunityKnown(knowledge, effective); err != nil {
 		return Result{}, err
 	}
+	if err := checkListedKnown(knowledge, effective); err != nil {
+		return Result{}, err
+	}
 	// Only unknown components were asked for: the plan evaluates nothing, so
 	// the early return skips the knowledge notes (source, age) a scan would
 	// print. The scan goes on: its report says, for each of them, that nothing
@@ -410,6 +414,14 @@ func Run(request Request, options Options) (Result, error) {
 	if store != nil {
 		provenance := store.Provenance
 		provenance.Projects = append([]scanreport.KnowledgeStoreProject(nil), store.Provenance.Projects...)
+		// A listed project is shown by owner/repository, never by its slug.
+		for i := range provenance.Projects {
+			provenance.Projects[i].Project = shownProject(provenance.Projects[i].Project)
+		}
+		provenance.UnreadableProjects = append([]string(nil), store.Provenance.UnreadableProjects...)
+		for i := range provenance.UnreadableProjects {
+			provenance.UnreadableProjects[i] = shownProject(provenance.UnreadableProjects[i])
+		}
 		report.Provenance.KnowledgeStore = &provenance
 	}
 	manifests := splitConfigDocuments(workspace, &report, config.Digest, request.Redact)
@@ -783,10 +795,7 @@ func checkComponents(knowledge componentCatalog, effective scanconfig.Effective)
 			if _, community := cncfprepare.CommunityCustomResourceProject(slug); community {
 				return usage(scanreport.UsageCommunityComponent, quote(slug))
 			}
-			if near := closest(slug, knowledge.Projects(), 3); len(near) > 0 {
-				return usage(scanreport.UsageUnknownComponent, quote(slug), strings.Join(near, ", "))
-			}
-			return usage(scanreport.UsageUnknownComponentNoMatch, quote(slug))
+			return unknownComponentUsage(knowledge, slug)
 		}
 	}
 	return nil
@@ -875,6 +884,19 @@ func splitCommunityUnknown(knowledge Knowledge, effective *scanconfig.Effective)
 	}
 	var out []UnknownComponent
 	for _, slug := range namedComponents(*effective) {
+		if isListedName(slug) {
+			// Without data a listed project is an unknown project, as any
+			// other name the catalog does not hold.
+			if _, ok := knowledge.Component(slug); !ok {
+				detail := slug + " is not in the catalog"
+				if near := closest(slug, knowledge.Projects(), 3); len(near) > 0 {
+					detail += "; closest: " + strings.Join(near, ", ")
+				}
+				out = append(out, UnknownComponent{Component: slug, Reason: UnknownNotInCatalog, Detail: detail})
+				dropComponent(effective, slug)
+			}
+			continue
+		}
 		if !isCommunity(slug) {
 			continue
 		}
@@ -1038,19 +1060,73 @@ func isCommunity(slug string) bool {
 	return community
 }
 
+// isListedName reports whether name is the owner/repository name of a project
+// of the community identity list. The slug of such a project is not a name.
+func isListedName(name string) bool {
+	_, listed := communityidentity.SlugOf(name)
+	return listed
+}
+
+// storeProject is the name a knowledge database knows a project by: the slug
+// of a listed project (a database is keyed by slug), every other name as it
+// is.
+func storeProject(name string) string {
+	if slug, listed := communityidentity.SlugOf(name); listed {
+		return slug
+	}
+	return name
+}
+
+// shownProject is the name a report shows for a project a database names:
+// owner/repository for a listed project, never its slug.
+func shownProject(project string) string {
+	if display, listed := communityidentity.DisplayOf(project); listed {
+		return display
+	}
+	return project
+}
+
 // namesCommunity reports whether the scan names a community project.
 func namesCommunity(effective scanconfig.Effective) bool {
 	for slug := range effective.Current {
-		if isCommunity(slug) {
+		if isCommunity(slug) || isListedName(slug) {
 			return true
 		}
 	}
 	for slug := range effective.Target {
-		if isCommunity(slug) {
+		if isCommunity(slug) || isListedName(slug) {
 			return true
 		}
 	}
 	return false
+}
+
+// unknownComponentUsage is the refusal of a name the catalog does not know,
+// with the closest names.
+func unknownComponentUsage(knowledge componentCatalog, slug string) error {
+	if near := closest(slug, knowledge.Projects(), 3); len(near) > 0 {
+		return usage(scanreport.UsageUnknownComponent, quote(slug), strings.Join(near, ", "))
+	}
+	return usage(scanreport.UsageUnknownComponentNoMatch, quote(slug))
+}
+
+// checkListedKnown refuses a listed project the opened knowledge holds no data
+// for, with exactly the answer given for a project that is unknown. The
+// compiled catalog names a listed project (by owner/repository only); whether
+// data exists is known once the knowledge is open.
+func checkListedKnown(knowledge Knowledge, effective scanconfig.Effective) error {
+	if knowledge == nil {
+		return nil
+	}
+	for _, name := range namedComponents(effective) {
+		if !isListedName(name) {
+			continue
+		}
+		if _, ok := knowledge.Component(name); !ok {
+			return unknownComponentUsage(knowledge, name)
+		}
+	}
+	return nil
 }
 
 // checkCommunityKnown refuses a community project the knowledge holds no
@@ -1088,15 +1164,16 @@ func storeGap(store *StoreInfo, slug string) (scanreport.Gap, bool) {
 	if store == nil {
 		return scanreport.Gap{}, false
 	}
-	if store.Absent[slug] {
+	key := storeProject(slug)
+	if store.Absent[key] {
 		return scanreport.NewGap(slug, nil, scanreport.GapProjectNotInKnowledge, slug), true
 	}
-	if store.Unreadable[slug] {
+	if store.Unreadable[key] {
 		gap := scanreport.NewGap(slug, nil, scanreport.GapProjectRulesDeferred, slug)
 		gap.Detail = "selected target semantic identity is unverified; upgrade to a compatible reader; no target-derived rule was evaluated"
 		return gap, true
 	}
-	if n := store.Deferred[slug]; n > 0 {
+	if n := store.Deferred[key]; n > 0 {
 		return scanreport.NewGap(slug, nil, scanreport.GapProjectRulesDeferred, slug), true
 	}
 	return scanreport.Gap{}, false

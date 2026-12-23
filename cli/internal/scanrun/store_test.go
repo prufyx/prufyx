@@ -1011,8 +1011,12 @@ func boundedLegacyScanFixture(t *testing.T, pack []byte, revision string, projec
 	_ = json.Unmarshal(envelope["pack"], &p)
 	for _, field := range []string{"entries", "lineAttestations", "pathPolicies", "servedAPIs"} {
 		delete(p, field)
-		if len(merged[field]) > 0 || field == "entries" {
+		if len(merged[field]) > 0 {
 			p[field], _ = json.Marshal(merged[field])
+		} else if field == "entries" {
+			// A project with records but no rules has an empty list, never null
+			// (the strict reader refuses null).
+			p[field] = json.RawMessage("[]")
 		}
 	}
 	p["schema"], _ = json.Marshal(schema)

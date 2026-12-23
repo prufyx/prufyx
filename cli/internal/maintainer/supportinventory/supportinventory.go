@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	"github.com/prufyx/prufyx/cli/internal/checkroutemetadata"
+	"github.com/prufyx/prufyx/cli/internal/communityidentity"
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/customresources"
 	"github.com/prufyx/prufyx/cli/internal/distribution"
@@ -614,6 +615,11 @@ func communityCatalogIdentities() map[string]identity {
 	out := map[string]identity{}
 	for _, p := range customresources.CommunityProjects() {
 		out[p.Slug] = identity{p.Upstream.Name, p.Upstream.Repository}
+	}
+	// The projects of the community identity list are community-catalog
+	// projects too, named by owner/repository.
+	for _, row := range communityidentity.Active().Identities() {
+		out[row.Slug] = identity{row.Display(), row.Repository}
 	}
 	return out
 }
