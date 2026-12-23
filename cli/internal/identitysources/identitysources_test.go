@@ -151,7 +151,9 @@ func TestSourceThatCannotBeReadRefuses(t *testing.T) {
 }
 
 func TestDropClashingCatalogueWins(t *testing.T) {
-	list := listOf(t, rowOf(t, "acme", "widget"), rowOf(t, "grafana", "grafana"))
+	clash := rowOf(t, "grafana", "grafana")
+	clash.RepositoryID = 43
+	list := listOf(t, rowOf(t, "acme", "widget"), clash)
 	raw, err := communityidentity.Marshal(list)
 	if err != nil {
 		t.Fatal(err)
