@@ -23,6 +23,23 @@ var clusterScoped = map[string]bool{
 	"apiextensions.k8s.io/CustomResourceDefinition": true, "/Namespace": true,
 }
 
+// builtinGroups are the API groups the Kubernetes project itself ships.
+var builtinGroups = map[string]bool{
+	"": true, "apps": true, "batch": true, "policy": true, "autoscaling": true, "extensions": true,
+	"admissionregistration.k8s.io": true, "apiextensions.k8s.io": true, "apiregistration.k8s.io": true,
+	"authentication.k8s.io": true, "authorization.k8s.io": true, "certificates.k8s.io": true,
+	"coordination.k8s.io": true, "discovery.k8s.io": true, "events.k8s.io": true,
+	"flowcontrol.apiserver.k8s.io": true, "internal.apiserver.k8s.io": true, "networking.k8s.io": true,
+	"node.k8s.io": true, "rbac.authorization.k8s.io": true, "resource.k8s.io": true,
+	"scheduling.k8s.io": true, "storage.k8s.io": true, "storagemigration.k8s.io": true,
+}
+
+// custom reports the group of a custom resource. Such a group has a dot; a
+// name without one that is not in the list stays among what was not checked.
+func custom(group string) bool {
+	return strings.Contains(group, ".") && !builtinGroups[group]
+}
+
 // identity pairs an object of one render with one of another.
 type identity struct{ group, kind, namespace, name string }
 
@@ -152,7 +169,12 @@ func Compare(in Input) (Result, error) {
 		}
 		_, oldTwice := before.twice[key]
 		_, newTwice := after.twice[key]
+		uncovered := custom(key.group)
 		if oldTwice || newTwice {
+			if uncovered {
+				result.NotCovered = append(result.NotCovered, object(shown))
+				continue
+			}
 			result.NotChecked = append(result.NotChecked, Gap{Object: object(shown), Reason: DuplicateObject})
 			continue
 		}
@@ -166,7 +188,7 @@ func Compare(in Input) (Result, error) {
 			_, twice := repeat.twice[key]
 			differsByItself = twice || found != inOld || (found && !reflect.DeepEqual(second.Value, old.Value))
 		}
-		if differsByItself {
+		if differsByItself && !uncovered {
 			result.NotChecked = append(result.NotChecked, Gap{Object: object(shown), Reason: SelfDifference})
 		}
 		switch {
@@ -187,7 +209,17 @@ func Compare(in Input) (Result, error) {
 			lone[short] |= mask
 			// Removed without a namespace and added with one, or the reverse.
 			if seen := lone[short]; seen&(1|8) == 1|8 || seen&(2|4) == 2|4 {
-				result.NotChecked = append(result.NotChecked, Gap{Object: object(shown), Reason: NamespaceOneSide})
+				if uncovered {
+					result.NotCovered = append(result.NotCovered, object(shown))
+				} else {
+					result.NotChecked = append(result.NotChecked, Gap{Object: object(shown), Reason: NamespaceOneSide})
+				}
+			}
+			continue
+		}
+		if uncovered {
+			if !reflect.DeepEqual(old.Value, next.Value) {
+				result.NotCovered = append(result.NotCovered, object(next))
 			}
 			continue
 		}
