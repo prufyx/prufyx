@@ -164,13 +164,14 @@ func TestCompareFormWords(t *testing.T) {
 		first, second string
 	}{
 		{same, "UNKNOWN: nothing found in the checks that were done.", "Checks done: manifests 2 of 3, application: nothing to ask (1 container with the same image and options)."},
-		{append(sides(t), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--cluster-matches-old"), "BLOCKED: this step is refused by the API server.", "Checks done: manifests 2 of 3, application 0 of 1 image."},
-		{append(sides(t), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34"), "UNKNOWN: findings: 1, none BLOCKED.", "Checks done: manifests 2 of 3, application 0 of 1 image."},
+		{append(sides(t), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--cluster-matches-old"), "BLOCKED: this step is refused by the API server. 1 of 1 application NOT checked.", "Checks done: manifests 2 of 3, application 0 of 1 image."},
+		{append(sides(t), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34"), "UNKNOWN: findings: 1, none BLOCKED. 1 of 1 application NOT checked.", "Checks done: manifests 2 of 3, application 0 of 1 image."},
 	} {
 		_, human, stderr := compareRun(t, tc.args...)
 		lines := strings.SplitN(human, "\n", 3)
 		if len(lines) != 3 || lines[0] != tc.first || lines[1] != tc.second ||
 			!strings.Contains(human, "\nNot done: ") || !strings.Contains(human, "\nNot covered: ") || !strings.Contains(human, "\nNot checked: how the application itself behaves") ||
+			strings.Contains(human, "Not covered: nothing.") != strings.Contains(tc.second, "nothing to ask") ||
 			strings.Contains(human, "chart package") || strings.Contains(strings.ToLower(human), "safe") || strings.Contains(human, "PASS") {
 			t.Errorf("%s\n%s", human, stderr)
 		}

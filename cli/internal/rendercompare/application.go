@@ -327,14 +327,28 @@ func application(c *comparison) (Check, error) {
 	}
 
 	versions := [2]map[string]string{}
+	// fromTag marks the versions that only the image tags give.
+	fromTag := [2]map[string]bool{{}, {}}
 	for side, documents := range [][]intake.Document{c.old.documents, c.next.documents} {
 		found, err := scanrun.DetectedVersions(documents, scanrun.ReaderComponents(), c.now())
 		if err != nil {
 			return Check{}, err
 		}
 		declared := [2]map[string]string{c.in.FromComponents, c.in.ToComponents}[side]
-		for slug, version := range declared {
-			found[slug] = version
+		tags := taggedVersions([]map[containerID]podContainer{old, next}[side])
+		for _, slug := range scanrun.ReaderComponents() {
+			named := tags[slug]
+			switch version := declared[slug]; {
+			case version != "":
+				if len(named) > 0 && !slices.Contains(named, version) {
+					return Check{}, refusal(fmt.Sprintf("%s %s=%s contradicts the image tag in the %s render, which names %s %s; "+
+						"give the version the tag names, or leave the flag out", []string{"--from", "--to"}[side], slug, version,
+						[]string{"old", "new"}[side], slug, strings.Join(named, " and ")))
+				}
+				found[slug] = version
+			case found[slug] == "" && len(named) == 1:
+				found[slug], fromTag[side][slug] = named[0], true
+			}
 		}
 		versions[side] = found
 	}
@@ -385,7 +399,13 @@ func application(c *comparison) (Check, error) {
 			continue
 		}
 		from, to := versions[0][slug], versions[1][slug]
-		if from == "" || to == "" {
+		// A version from a tag holds for the containers whose own tag names it.
+		own := func(side int, container map[string]any, version string) bool {
+			image, _ := container["image"].(string)
+			named, tag, known := scanrun.TaggedVersion(image)
+			return !fromTag[side][slug] || known && named == slug && tag == version
+		}
+		if from == "" || to == "" || !own(0, was.value, from) || !own(1, is.value, to) {
 			check.notDone("add --from "+slug+"=X.Y.Z and --to "+slug+"=X.Y.Z with the versions of those two images",
 				"%s: %s: the version of %s is not known from the manifests; declare it with --from %s=X.Y.Z and --to %s=X.Y.Z", who, step, slug, slug, slug)
 			continue
@@ -423,6 +443,15 @@ func application(c *comparison) (Check, error) {
 		if !answer.added {
 			check.Findings = append(check.Findings, answer.findings...)
 			check.Notes = append(check.Notes, answer.notes...)
+			if fromTag[0][slug] || fromTag[1][slug] {
+				var read []string
+				for side, version := range []string{from, to} {
+					if fromTag[side][slug] {
+						read = append(read, []string{"old", "new"}[side]+" "+clean(version))
+					}
+				}
+				check.Notes = append(check.Notes, "version of "+slug+" read from the image tag: "+strings.Join(read, ", "))
+			}
 			answer.added = true
 			answers[slug] = answer
 		}
@@ -437,11 +466,6 @@ func application(c *comparison) (Check, error) {
 		check.notDone(next, "%s: %s: %s", who, step, strings.Join(answer.reasons, "; "))
 	}
 	c.customWorkloads(&check)
-	// No container seen at all is not "every image was checked".
-	if c.appAsked == 0 && c.appSame == 0 && !c.appUnread {
-		check.notDone("check that --old and --new are the whole release", "no render holds a container of a built-in workload that could be asked about")
-		c.appUnread = true
-	}
 	if c.appUnread {
 		check.Done = false
 	}
@@ -458,6 +482,22 @@ func (c *comparison) nothingToAsk() string {
 		noun = "container"
 	}
 	return fmt.Sprintf("nothing to ask (%d %s with the same image and options)", c.appSame, noun)
+}
+
+// taggedVersions are, per reader component, the versions that the tags of its
+// own images name, sorted.
+func taggedVersions(containers map[containerID]podContainer) map[string][]string {
+	out := map[string][]string{}
+	for _, container := range containers {
+		image, _ := container.value["image"].(string)
+		if slug, version, known := scanrun.TaggedVersion(image); known && version != "" && !slices.Contains(out[slug], version) {
+			out[slug] = append(out[slug], version)
+		}
+	}
+	for _, versions := range out {
+		slices.Sort(versions)
+	}
+	return out
 }
 
 // removedFlags are the flags of the reviewed removed list that the containers
@@ -724,28 +764,64 @@ func named(names []string) string {
 	return fmt.Sprintf("%s and %d more", strings.Join(names[:maxNamed], ", "), len(names)-maxNamed)
 }
 
-// environment names the environment variables the containers of the new render
-// set. Values are never read.
+// maxSettings bounds the environment variable names of one list.
+const maxSettings = 5
+
+// environment names the environment variables the containers of the renders
+// set: first those that one side only sets, then a few of the others. Values
+// are never read.
 func (c *comparison) environment() []string {
-	workloads, _ := c.next.byIdentity(isWorkload)
-	var names []string
 	imported := false
-	for _, container := range podContainers(workloads) {
-		entries, _ := container.value["env"].([]any)
-		for _, entry := range entries {
-			fields, _ := entry.(map[string]any)
-			name, _ := fields["name"].(string)
-			if !settingName.MatchString(name) {
-				name = "?"
+	settings := func(r render) map[string]bool {
+		workloads, _ := r.byIdentity(isWorkload)
+		names := map[string]bool{}
+		for _, container := range podContainers(workloads) {
+			entries, _ := container.value["env"].([]any)
+			for _, entry := range entries {
+				fields, _ := entry.(map[string]any)
+				name, _ := fields["name"].(string)
+				if !settingName.MatchString(name) {
+					name = "?"
+				}
+				names[c.private(name)] = true
 			}
-			names = append(names, c.private(name))
+			_, from := container.value["envFrom"]
+			imported = imported || from
 		}
-		_, from := container.value["envFrom"]
-		imported = imported || from
+		return names
+	}
+	before, after := settings(c.old), settings(c.next)
+	var gone, added, both []string
+	for name := range before {
+		if !after[name] {
+			gone = append(gone, name)
+		}
+	}
+	for name := range after {
+		if before[name] {
+			both = append(both, name)
+		} else {
+			added = append(added, name)
+		}
+	}
+	var lists []string
+	for _, list := range []struct {
+		what  string
+		names []string
+	}{{"set by the old render only", gone}, {"set by the new render only", added}, {"set by both", both}} {
+		if len(list.names) == 0 {
+			continue
+		}
+		slices.Sort(list.names)
+		text := list.what + ": " + strings.Join(list.names[:min(len(list.names), maxSettings)], ", ")
+		if more := len(list.names) - maxSettings; more > 0 {
+			text += fmt.Sprintf(" and %d more", more)
+		}
+		lists = append(lists, text)
 	}
 	var out []string
-	if len(names) > 0 {
-		out = append(out, "environment variables, which are not checked at all: "+named(names))
+	if len(lists) > 0 {
+		out = append(out, "environment variables, which are not checked at all ("+strings.Join(lists, "; ")+")")
 	}
 	if imported {
 		out = append(out, "environment variables taken from whole ConfigMaps or Secrets (envFrom), which are not checked at all")
