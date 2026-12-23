@@ -16,7 +16,9 @@ Each check ends as `done-found`, `done-nothing` or `not-done` with a reason. Any
 Check 3 is about the built-in kinds. A changed custom resource is named in the same line as `not covered` and does
 not by itself make the check `not-done`; validation rules in its definition are not read.
 
-The same holds for two more kinds of object, each named as `not covered`:
+Two more kinds of object are named as `not covered`. A built-in workload or Service among them makes the check
+`not-done`; the line says which, and how many other objects were compared. So does a template that can reach a
+`lookup` and rendered nothing, or not every workload it writes.
 
 - everything rendered by a template file from which a `lookup` can be reached (in the file, in a helper at any depth,
   in an included file, through a name built at run time or an evaluated string). The check stays `not-done` when the

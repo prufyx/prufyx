@@ -612,9 +612,9 @@ class Unread(unittest.TestCase):
                          ("done-nothing", "not covered: unread document ConfigMap c"))
 
     def test_a_changed_unread_workload_is_not_done_and_static_findings_stay(self):
-        old, new = (source(("templates/s.yaml", sts(selector="app: %s" % v) + "\nnote: '{{ x }}'\n"))
+        old, new = (source(("templates/s.yaml",
+                            textwrap.dedent(sts(selector="app: %s" % v)).rstrip() + "\nnote: '{{ x }}'\n"))
                     for v in ("x", "y"))
-        old, new = textwrap.dedent(old), textwrap.dedent(new)
         rows = [{"Reason": "DOCUMENT_NOT_READ", "Side": side, "Document": 0} for side in ("old", "old-again", "new")]
         found, states = self.assess({"templates/s.yaml": sts()}, {"templates/s.yaml": sts(selector="app: y")},
                                     {"old.yaml": old, "again.yaml": old, "new.yaml": new},

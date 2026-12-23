@@ -16,7 +16,9 @@ import re
 
 import yaml
 
-ACTION = re.compile(r'\{\{((?:"(?:\\.|[^"\\\n])*"|`[^`]*`|/\*.*?\*/|[^"`}/]|\}(?!\})|/(?!\*))*)\}\}', re.S)
+import chartread
+
+ACTION =re.compile(r'\{\{((?:"(?:\\.|[^"\\\n])*"|`[^`]*`|/\*.*?\*/|[^"`}/]|\}(?!\})|/(?!\*))*)\}\}', re.S)
 LITERAL = re.compile(r'"(?:\\.|[^"\\\n])*"|`[^`]*`|\'(?:\\.|[^\'\\\n])*\'|/\*.*?\*/', re.S)
 WORD = r"(?<![.\w$])(?:%s)(?![\w])"
 LOOKUP = re.compile(WORD % "lookup")
@@ -42,6 +44,35 @@ BY_NAME = re.compile(r"§(\d+)")
 SUSPECT = re.compile(WORD % "lookup|include|template|tpl")
 MAX_FILE = 4 * 1024 * 1024
 MAX_STRINGS = 20000
+# Each `{{` that does not close costs one more pass over the rest of the text.
+MAX_UNCLOSED = 50
+# Something read or walked whole that may be the top map: `.` or `$` by itself.
+ROOT_USE = (r"(?<![.\w$])(?:toYaml|toJson|toPrettyJson|toRawJson|mustToJson|toToml|toString|deepCopy|keys|values|"
+            r"pluck|printf|print|println|quote|squote)\s+%(top)s(?![\w.])|"
+            r"(?<![.\w$])range\s+(?:\$\w+\s*(?:,\s*\$\w+\s*)?:=\s*)?%(top)s(?![\w.])|"
+            r"(?:^|\(|:=)\s*%(top)s(?![\w.])\s*(?:\||\)|$)")
+DOT_USE = re.compile(ROOT_USE % {"top": r"\."})
+DOLLAR_USE = re.compile(ROOT_USE % {"top": r"\$"})
+VALUES_PATH = re.compile(r"\$?\.Values((?:\.\w+)*)\s*$")
+
+
+class Unclosed(chartread.Refused):
+    pass
+
+
+def actions(text):
+    """The matches of ACTION in text, as finditer gives them, in bounded time."""
+    at, unclosed = text.find("{{"), 0
+    while at >= 0:
+        match = ACTION.match(text, at)
+        if match:
+            yield match
+            at = text.find("{{", match.end())
+            continue
+        unclosed += 1
+        if unclosed > MAX_UNCLOSED:
+            raise Unclosed("too many unclosed template actions")
+        at = text.find("{{", at + 1)
 
 
 class Unit:
@@ -49,22 +80,33 @@ class Unit:
 
     def __init__(self):
         self.lookup = self.dynamic = self.tpl = self.built = self.all_values = False
+        self.tpl_variable = self.all_root = False
         self.defines, self.paths = set(), set()
         self.words = set()  # field names and strings this unit may read by name
         self.fresh = {}  # variable: how new the least new value it was given is
-        self.writes = []  # (target, keys of a shared change or None when not known)
+        self.alias = {}  # variable: the values path it stands for, or None
+        self.writes = []  # (target, keys of the written path or None, whether the target may be the top)
 
     def changes(self):
-        """(keys of shared maps this unit writes, whether one is not known)."""
+        """(keys of shared maps this unit writes, the target of a write whose place is not known)."""
         keys, unknown = set(), ""
-        for target, names in self.writes:
-            name, dot, _ = target.partition(".")
+        for target, names, top in self.writes:
+            name, dot, rest = target.partition(".")
             if name.startswith("$") and self.fresh.get(name, SHARED_LEVEL) >= (DEEP_LEVEL if dot else SHALLOW_LEVEL):
                 continue
-            if names is None:
+            below = None
+            if names is not None:
+                path = VALUES_PATH.match(target)
+                if path:
+                    below = path.group(1).split(".")[1:]
+                elif target in (".", "$"):
+                    below = [] if top else None
+                elif name.startswith("$") and self.alias.get(name) is not None:
+                    below = self.alias[name] + [p for p in rest.split(".") if p]
+            if below is None:
                 unknown = target or "(an expression)"
             else:
-                keys |= names
+                keys |= names | set(below)
         return keys, unknown
 
 
@@ -74,13 +116,19 @@ class Trace:
         self.other = []  # files that are no templates; a template can only read them through .Files
         self.problems = set()
         self.queue = []
+        self.charts = set()  # names of the sub charts: a parent reads their values under them
 
     # ---- reading ---------------------------------------------------------
 
-    def read(self, text, unit, in_string=False):
+    def read(self, text, unit, in_string=False, in_file=False):
         """Adds what the actions of text do to unit, or to the define they are in."""
         current, stack, last, left = unit, [], 0, []
-        for match in ACTION.finditer(text):
+        try:
+            matches = list(actions(text))
+        except Unclosed as bad:
+            self.problems.add(str(bad))
+            return
+        for match in matches:
             left.append(text[last:match.start()])
             last = match.end()
             body = match.group(1).strip("- \t\r\n")
@@ -97,14 +145,22 @@ class Trace:
             code = LITERAL.sub(keep, body)
             first = re.match(r"\w*", code)
             word = first.group(0)
+            # Inside with or range `.` is something else, except after else.
+            moved = any(kind in ("with", "range") for kind, _ in stack)
+            top = in_file and not any(kind == "define" or kind == "block" for kind, _ in stack)
             if word in ("define", "block"):
                 name = literals[0] if literals else ""
                 if word == "block":
                     current.defines.add(name)
+                    # The pipeline runs where the block stands.
+                    pipeline = re.sub(r"^block\s*§\d+", "", code)
+                    self.action(pipeline, literals, current, moved, top)
                 stack.append((word, current))
                 current = self.defines.setdefault(name, Unit())
             elif word in ("if", "with", "range"):
                 stack.append((word, None))
+            elif word == "else" and stack and stack[-1][0] in ("with", "range"):
+                stack[-1] = ("if", None)
             elif word == "end":
                 if not stack:
                     if not in_string:
@@ -114,7 +170,7 @@ class Trace:
                 if kind in ("define", "block"):
                     current = before
             if word not in ("define", "block"):
-                self.action(code, literals, current)
+                self.action(code, literals, current, moved, top)
             for literal in literals:
                 if "{{" in literal and SUSPECT.search(literal):
                     self.queue.append(literal.replace('\\"', '"'))
@@ -124,25 +180,32 @@ class Trace:
                                  for piece in re.findall(r"\{\{(?:(?!\}\})[^\x00])*", "\x00".join(left))):
             self.problems.add("a template action is not understood")
 
-    def action(self, code, literals, unit):
+    def action(self, code, literals, unit, moved, top):
+        """moved: `.` is not what the unit was given. top: the unit is a template file, so `$` is the top."""
         unit.lookup |= bool(LOOKUP.search(code))
         unit.all_values |= bool(ALL_VALUES.search(code))
+        unit.all_root |= bool(DOLLAR_USE.search(code)) or not moved and bool(DOT_USE.search(code))
+        unit.built |= bool(BUILDER.search(code))
         unit.words.update(FIELD.findall(code), literals)
         for name, value in ASSIGN.findall(code):
             level = DEEP_LEVEL if DEEP.match(value) else SHALLOW_LEVEL if SHALLOW.match(value) else SHARED_LEVEL
             unit.fresh[name] = min(unit.fresh.get(name, DEEP_LEVEL), level)
+            path = VALUES_PATH.match(value)
+            stands = path.group(1).split(".")[1:] if path else None
+            known = unit.alias.get(name, [])
+            unit.alias[name] = None if stands is None or known is None else known + stands
         for change in MUTATOR.finditer(code):
             rest = code[change.end():]
             if re.match(FRESH, rest) or PART_OF_DEEP.match(rest) or re.match(r"\(\s*set(?![\w])", rest):
                 continue  # a new map; for a chain of sets the inner one names the target
             target = re.match(r"[^\s()]*", rest).group(0)
-            # Only a one key write to a named place says what else may see it.
-            known = change.group(1) in ("set", "unset") and re.match(
-                r"(?:\$\w*|\.(?:Values(?:\.\w+)*)?|\$\.Values(?:\.\w+)*)\s+§\d", rest)
-            unit.writes.append((target, set(literals) if known else None))
+            # Only a write of one literal key says what else may see it.
+            known = change.group(1) in ("set", "unset") and re.match(r"\S+\s+§\d", rest)
+            may_be_top = top and (target == "$" or not moved)
+            unit.writes.append((target, set(literals) if known else None, may_be_top))
         if TPL.search(code):
             unit.tpl = True
-            unit.built |= bool(BUILDER.search(code))
+            unit.tpl_variable |= bool(re.search(r"\$\w", code))
         for call in CALL.finditer(code):
             rest = code[call.end():]
             path, name = BY_PATH.match(rest), BY_NAME.match(rest)
@@ -199,7 +262,7 @@ class Trace:
                     label = label_prefix + os.path.relpath(path, root)
                     unit = self.files[label] = Unit()
                     unit.rendered = not library and not name.startswith("_") and name != "NOTES.txt"
-                    self.read(self.text_of(path), unit)
+                    self.read(self.text_of(path), unit, in_file=True)
                 elif name not in ("Chart.yaml", "values.yaml", "values.schema.json"):
                     self.other.append(path)
 
@@ -233,7 +296,7 @@ class Trace:
         while True:
             strings = any(u in reach for u in self.strings)
             more = {u for u in units if u not in reach and (
-                any(c in reach for c in self.called(u)) or u.tpl and (u.built or strings))}
+                any(c in reach for c in self.called(u)) or u.tpl and (u.built or u.tpl_variable or strings))}
             if more:
                 reach |= more
                 continue
@@ -248,8 +311,9 @@ class Trace:
                                  "a string")
                     return set(), "shared values are changed under no known key near a looked up value (%s in %s)" % (
                         unknown, where)
-                keys |= written_keys
-            more = {u for u in units if u not in reach and keys and (u.all_values or u.words & keys)}
+                if unit.writes and written_keys:
+                    keys |= written_keys | self.charts
+            more = {u for u in units if u not in reach and keys and (u.all_values or u.all_root or u.words & keys)}
             if not more:
                 return {label for label, u in self.files.items() if u.rendered and u in reach}, ""
             reach |= more
@@ -277,6 +341,7 @@ def affected(charts, user_values=None):
     """
     trace = Trace()
     for root, prefix, library, values in charts:
+        trace.charts.update(prefix.split("/")[1::2])
         trace.chart(root, prefix, library)
         trace.values(values)
     if user_values:

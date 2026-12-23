@@ -74,7 +74,6 @@ def finding(kind, sub, answer, subject, file="", line=0, note=""):
 
 # ---- templates -------------------------------------------------------------
 
-ACTION = re.compile(r'\{\{((?:"(?:\\.|[^"\\\n])*"|`[^`]*`|/\*.*?\*/|[^"`}/]|\}(?!\})|/(?!\*))*)\}\}', re.S)
 OUT = "\x01"
 CAPABILITY = re.compile(r"capabilit|apiversion|semver|kubeversion|isstable|supports", re.I)
 SEPARATOR = re.compile(r"^---(\s|$)")
@@ -98,7 +97,7 @@ class Template:
             masked_len += len(piece)
 
         line = 0
-        for match in ACTION.finditer(text):
+        for match in lookuptrace.actions(text):
             before = text[last:match.start()]
             emit(before)
             line += before.count("\n")
@@ -816,7 +815,7 @@ def check_removed(old, new, found, why):
 
 def stack_of_raw(text, position):
     stack = []
-    for match in ACTION.finditer(text):
+    for match in lookuptrace.actions(text):
         if match.start() >= position:
             break
         body = match.group(1).strip("- \t\r\n")
@@ -1004,9 +1003,28 @@ def source_of(rows):
     return ""
 
 
+SERVING = {"Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob", "Pod", "Service"}
+
+
+def is_workload(version, kind):
+    """A built-in workload or Service."""
+    group, slash, _ = str(version).partition("/")
+    return str(kind) in SERVING and (not slash or group in ("apps", "batch", "extensions"))
+
+
+def held_workloads(package, label_):
+    """The workload kinds a template file writes literally."""
+    return {kind for doc in package.documents if doc.template.label == label_ and
+            not any(is_custom(v) for _, v in doc.apis) for kind in doc.kinds & SERVING}
+
+
 def lookup_scope(old, new, renders, texts):
-    """({identity}, {template: {names}}, {why not}) of what a lookup can affect."""
-    reached, entries, problems = set(), {}, set()
+    """What a lookup can affect.
+
+    ({identity}, {template: {names}}, {why not traced}, {templates that rendered nothing},
+    {templates that did not render a workload they hold}).
+    """
+    reached, entries, problems, empty, missing = set(), {}, set(), set(), set()
     traces = {id(p): lookuptrace.affected(p.traced, renders.get("values")) for p in (old, new)}
     for package, documents in ((old, texts[0]), (old, texts[1]), (new, texts[2])):
         labels, known, why_not = traces[id(package)]
@@ -1017,8 +1035,10 @@ def lookup_scope(old, new, renders, texts):
             continue
         if texts[3]:
             problems.add("a render does not parse")
+        rendered = {}
         for label_ in labels:
             entries.setdefault(label_, set())
+            rendered[label_] = []
         for _, rows, doc in documents:
             source = source_of(rows)
             if source not in known:
@@ -1028,7 +1048,14 @@ def lookup_scope(old, new, renders, texts):
                 for one in [doc] + [i for i in items if isinstance(i, dict)]:
                     reached.add(identity(target_of(one)))
                 entries[source].add(resource_name(target_of(doc)))
-    return reached, entries, problems
+                rendered[source] += [str(one.get("kind")) for one in [doc] + items if isinstance(one, dict)]
+        # What a template writes only with a cluster is in no render and has no name.
+        for label_, kinds in rendered.items():
+            if not kinds:
+                empty.add(label_)
+            elif held_workloads(package, label_) - set(kinds):
+                missing.add(label_)
+    return reached, entries, problems, empty, missing
 
 
 def read_stream(path):
@@ -1092,6 +1119,7 @@ def custom_resource(gap):
 
 
 def render_fixed_check(old, new, renders, texts, fixed, found, why, uncovered, detail):
+    static = [f for f in found if f["kind"] == 3]
     found[:] = [f for f in found if f["kind"] != 3]
     why[3] = set()
     if fixed is None:
@@ -1105,7 +1133,12 @@ def render_fixed_check(old, new, renders, texts, fixed, found, why, uncovered, d
     for part in sorted(set(result) - RESULT_PARTS):
         why[3].add("field comparison has an unknown part: %s" % re.sub("[;,]", "?", clean(part))[:60])
     uncovered["custom resource"].update(resource_name(t) for t in result.get("NotCovered") or [])
-    looked, templates, untraced = lookup_scope(old, new, renders, texts)
+    looked, templates, untraced, empty, missing = lookup_scope(old, new, renders, texts)
+    for title, labels in (("rendered no object", empty), ("did not render a workload it holds", missing)):
+        if labels:
+            why[3].add("a template that can reach a lookup %s: %s" % (title, listed(" ".join(sorted(labels)))))
+    aside = {resource_name({"APIVersion": v, "Kind": k, "Name": n, "Namespace": s}): "lookup"
+             for v, k, n, s in looked if is_workload(v, k)}
     if untraced:
         why[3].add("a template reads the live cluster (lookup), not traced: %s" % listed(" and ".join(untraced)))
     else:
@@ -1146,6 +1179,8 @@ def render_fixed_check(old, new, renders, texts, fixed, found, why, uncovered, d
         else:
             row["outcome"] = "not covered"
             uncovered["custom resource" if is_custom(version) else "unread document"].add(row["object"])
+            if is_workload(version, target["Kind"]):
+                aside[row["object"]] = "unread document"
     for gap in gaps:
         if identity(gap.get("Object") or {}) in named or unchanged(texts, gap):
             continue
@@ -1154,6 +1189,11 @@ def render_fixed_check(old, new, renders, texts, fixed, found, why, uncovered, d
         else:
             why[3].add("not compared: %s" % gap["Reason"])
     detail["checked"] = sum(identity(t) not in looked for t in result.get("Checked") or [])
+    if aside:
+        # A workload set aside is the check not done; what the templates alone show is kept.
+        found += static
+        why[3].add("%s; the other %d objects compared" % (
+            ", ".join("%s not compared (%s)" % row for row in sorted(aside.items())), detail["checked"]))
 
 
 def user_values_check(old, new, renders, old_refs, found, why):
@@ -1412,8 +1452,13 @@ def summarize(statuses, findings, apart=()):
             for s in group:
                 if s["c%d" % check] == "not-done":
                     for reason in s["why%d" % check].split("; "):
-                        if not reason.startswith(NOT_COVERED):
-                            reasons[reason] = reasons.get(reason, 0) + 1
+                        if reason.startswith((NOT_COVERED, "the other ")):
+                            continue
+                        if " not compared (" in reason:
+                            reason = "a built-in workload or Service not compared"
+                        elif reason.startswith("a template that can reach a lookup"):
+                            reason = reason.split(": ")[0]
+                        reasons[reason] = reasons.get(reason, 0) + 1
             lines.append("check %d %s: done-found %d, done-nothing %d, not done %d; rows %s in %d steps; %s" % (
                 check, name, sum(s["c%d" % check] == "done-found" for s in group),
                 sum(s["c%d" % check] == "done-nothing" for s in group),
