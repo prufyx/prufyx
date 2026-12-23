@@ -590,6 +590,64 @@ class Own(OwnBase):
         self.assertNotIn("our answer", out)
 
 
+class ManifestList(OwnBase):
+    """A side may be several files, a project's install file and the user's own, applied in the order given."""
+
+    FROM = ["https://example.org/install-x.yaml", "https://example.org/config.yaml"]
+    TO = ["https://example.org/install-y.yaml", "https://example.org/config.yaml"]
+
+    def lists(self, change=lambda one: None):
+        run = self.new_run()
+        one = own_step()
+        one["from"]["manifestUrl"], one["to"]["manifestUrl"] = list(self.FROM), list(self.TO)
+        change(one)
+        run.steps_file(one)
+        run.executable("kubectl", KUBECTL_OWN.replace('if "current-context" in a:', 'if "apply" in a:\n'
+                       '    import shutil; shutil.copy(a[-1], env["FAKE_DIR"] + "/applied-" + os.path.basename(a[-1]))\n'
+                       'if "current-context" in a:'))
+        code, out = run.run()
+        return run, code, out
+
+    def digest(self, url):
+        return "sha256:" + hashlib.sha256((url + "\n").encode()).hexdigest()  # the fake curl writes the address
+
+    def test_applied_in_order_with_every_digest_recorded(self):
+        run, code, out = self.lists()
+        self.assertEqual((code, self.last(out)), (0, "verdict: starts"), out)
+        for side, urls in (("from", self.FROM), ("to", self.TO)):
+            text = (run.dir / ("applied-%s.yaml" % side)).read_text()
+            self.assertEqual([line for line in text.splitlines() if line not in ("", "---")], urls)
+            self.assertIn("\n---\n", text, "two files stay two documents")
+        self.assertEqual((run.dir / "out" / "fetched.txt").read_text().splitlines(), [
+            "fetched %s %s %s" % (side, self.digest(url), url)
+            for side, urls in (("from", self.FROM), ("to", self.TO)) for url in urls])
+
+    def test_pins_are_one_per_file(self):
+        def pinned(second):
+            return lambda one: one["to"].update(manifestSha256=[self.digest(self.TO[0]), second])
+        _, code, out = self.lists(pinned(self.digest(self.TO[1])))
+        self.assertEqual(code, 0, out)
+        run, code, out = self.lists(pinned(DIGEST))
+        self.assertEqual(code, 3, out)
+        self.assertIn("hash mismatch: the to manifest", out)
+        self.assertEqual(run.find("kind", "create"), "")
+
+    def test_a_list_of_an_unknown_form_runs_nothing(self):
+        for named, change in (
+            ("empty field to.manifestUrl", lambda s: s["to"].update(manifestUrl=[])),
+            ("empty field to.manifestUrl", lambda s: s["to"].update(manifestUrl=["https://example.org/a.yaml", ""])),
+            ("to.manifestUrl is not https://", lambda s: s["to"].update(manifestUrl=["https://e.org/a", "file:///b"])),
+            ("to.manifestUrl is not one argument", lambda s: s["to"].update(manifestUrl=["https://e.org/a b"])),
+            ("to.manifestSha256", lambda s: s["to"].update(manifestSha256=[DIGEST])),
+            ("to.manifestSha256", lambda s: s["to"].update(manifestSha256=DIGEST)),
+        ):
+            with self.subTest(named):
+                run, code, out = self.lists(change)
+                self.assertEqual(code, 3, out)
+                self.assertIn(named, out)
+                self.assertEqual(run.calls(), [])
+
+
 class LeftOver(Base):
     """Only the harness cleanup failing is no reason to say nothing; anything else still is."""
 
