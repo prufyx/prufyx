@@ -29,8 +29,10 @@ def main():
         project, old, new = step.split(":")
         source = pathlib.Path(args.repo) / "cli/internal/extract/crdversions" / ("target-%s.json" % project)
         target = json.loads(source.read_text())["target"]
+        listed = tuple(p["path"].rstrip("/") + "/" for p in target["paths"])
         ranked = sorted((r for r in rows if r["project"] == project and r["class"] == "plain-definition"
-                         and r["excluded"] == "0"), key=lambda r: int(r["rank"]))
+                         and r["excluded"] == "0" and not r["path"].startswith(listed)),
+                        key=lambda r: int(r["rank"]))
         if not ranked:
             print("nothing to propose: " + project)
             continue

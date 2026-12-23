@@ -302,8 +302,10 @@ class Prover:
                 continue
             attested = False
             proof = pair.get("proof") or {}
-            why = attestation.get("reason") or pair.get("reason") or "no reason recorded"
-            if pair.get("status") != "derived":
+            derived = pair.get("status") == "derived"
+            why = ((attestation.get("reason") if derived else pair.get("reason"))
+                   or attestation.get("reason") or "no reason recorded")
+            if not derived:
                 codes = ["withheld-" + c for c in codes_of([why])]
             elif why.startswith("the derivation does not establish"):
                 codes = codes_of((proof.get("completeness") or {}).get("reasons") or [why.split(": ", 1)[-1]])
@@ -311,8 +313,9 @@ class Prover:
                 codes = codes_of([why])
             reasons += codes
             result.setdefault("detail", why[:600])
-            for side in (proof.get("lines") or {}).values():
-                for tag in (side or {}).get("tags") or []:
+            sides = proof.get("lines") or {}
+            for side in ("from", "to"):
+                for tag in (sides.get(side) or {}).get("tags") or []:
                     for f in tag.get("scanFindings") or []:
                         if "scan-" + f["class"] in codes:
                             findings.setdefault(f["path"], f["class"])
