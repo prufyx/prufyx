@@ -83,7 +83,7 @@ const (
 	GapDocumentsEmpty          GapKey = ReasonDocumentsNotEvaluated + "/empty"
 	GapDocumentsPaginated      GapKey = ReasonDocumentsNotEvaluated + "/paginated"
 	// GapDocumentsOtherConfig: a scan configuration document among the
-	// inputs is not the one the scan reads, so what it declares is not used.
+	// inputs is not the one the scan reads, so its settings are not applied.
 	GapDocumentsOtherConfig GapKey = ReasonDocumentsNotEvaluated + "/other-config"
 	GapEvidenceExpired      GapKey = ReasonEvidenceExpired
 	GapDowngradeNotReviewed GapKey = ReasonDowngradeNotReviewed
@@ -259,8 +259,8 @@ var gapMessages = map[GapKey]gapMessage{
 		"pass the rendered manifests to scan", 0},
 	GapDocumentsPaginated: {"a list in the inputs is paginated, so the manifests are incomplete",
 		"fetch the complete list and scan it", 0},
-	GapDocumentsOtherConfig: {"a ScanConfig that is not the one this scan reads was found, and nothing in it was used: %[1]s",
-		"remove it from the inputs, or pass it with --config and scan again", 1},
+	GapDocumentsOtherConfig: {"a ScanConfig in the input is not this scan's configuration, so its settings were not applied: %[1]s",
+		"remove it from the inputs, or make it a valid configuration file and pass it with --config", 1},
 	GapEvidenceExpired: {"the review of rule %[1]s is not current (%[2]s)",
 		"use a Prufyx release with current knowledge, or check this change by hand", 2},
 	GapDowngradeNotReviewed: {"downgrades are not evaluated (%[1]s %[2]s -> %[3]s)",
