@@ -256,6 +256,12 @@ func plainText(text string) string {
 // componentAnswer is what the scan said about one component's step.
 type componentAnswer struct {
 	decided bool
+	// noRule says that no rule applies to the step.
+	noRule bool
+	// findings and notes are added to the check once; added says they were.
+	findings []Finding
+	notes    []string
+	added    bool
 	// reasons say why not, next what the user does.
 	reasons, next []string
 }
@@ -396,18 +402,28 @@ func application(c *comparison) (Check, error) {
 				"%s: %s: %s is %s on both sides: no record for a change of options alone", who, step, slug, from)
 			continue
 		}
-		if slug == installedReader {
+		answer, asked := answers[slug]
+		if !asked {
+			// What the scan found is added to the check only when it holds for
+			// this container.
+			var err error
+			if answer, err = c.askScan(slug, from, to); err != nil {
+				return Check{}, err
+			}
+			answers[slug] = answer
+		}
+		// Where no rule applies to the step, nothing about the configuration
+		// file is said: there is nothing to judge it against.
+		if slug == installedReader && !answer.noRule {
 			if reason := c.sameConfiguration(was, is, to); reason != "" {
 				check.notDone(promtool(to), "%s: %s: %s", who, step, reason)
 				continue
 			}
 		}
-		answer, asked := answers[slug]
-		if !asked {
-			var err error
-			if answer, err = c.askScan(&check, slug, from, to); err != nil {
-				return Check{}, err
-			}
+		if !answer.added {
+			check.Findings = append(check.Findings, answer.findings...)
+			check.Notes = append(check.Notes, answer.notes...)
+			answer.added = true
 			answers[slug] = answer
 		}
 		if answer.decided {
@@ -415,12 +431,17 @@ func application(c *comparison) (Check, error) {
 			continue
 		}
 		next := strings.Join(answer.next, "; ")
-		if slug == installedReader {
+		if slug == installedReader && aboutConfiguration(answer) {
 			next += "; " + promtool(to)
 		}
 		check.notDone(next, "%s: %s: %s", who, step, strings.Join(answer.reasons, "; "))
 	}
 	c.customWorkloads(&check)
+	// No container seen at all is not "every image was checked".
+	if c.appAsked == 0 && c.appSame == 0 && !c.appUnread {
+		check.notDone("check that --old and --new are the whole release", "no render holds a container of a built-in workload that could be asked about")
+		c.appUnread = true
+	}
 	if c.appUnread {
 		check.Done = false
 	}
@@ -490,18 +511,66 @@ func (c *comparison) sameConfiguration(was, is podContainer, to string) string {
 	}
 	before, _ := c.old.byIdentity(isConfigMap)
 	after, _ := c.next.byIdentity(isConfigMap)
+	holding := configFileSources(is.value, volumes(is.document))
+	unnamed := ""
 	for _, name := range mountedConfigMaps(volumes(is.document)) {
 		key := identity{kind: "ConfigMap", namespace: is.document.Namespace, name: name}
 		old, inOld := before[key]
 		next, inNew := after[key]
 		if !inOld && !inNew {
-			return fmt.Sprintf("ConfigMap %s is mounted and is in neither render, so it is not seen whether it holds what the reader judges", c.private(name))
+			// Only the ConfigMap that holds the file is named.
+			if slices.Contains(holding, name) {
+				return fmt.Sprintf("ConfigMap %s is mounted and is in neither render, so it is not seen whether it holds what the reader judges", c.private(name))
+			}
+			unnamed = "one of the mounted ConfigMaps is in neither render, so the configuration file is not judged"
+			continue
 		}
 		if !inOld || !inNew || !reflect.DeepEqual(old.Value["data"], next.Value["data"]) || !reflect.DeepEqual(old.Value["binaryData"], next.Value["binaryData"]) {
 			return other
 		}
 	}
-	return ""
+	return unnamed
+}
+
+// configFileSources names the ConfigMaps of the volume mounted where the
+// --config.file of the container lies; none when that is not written.
+func configFileSources(container map[string]any, volumes any) []string {
+	file := ""
+	command, _ := container["command"].([]any)
+	args, _ := container["args"].([]any)
+	words := append(slices.Clone(command), args...)
+	for index, word := range words {
+		text, _ := word.(string)
+		if value, found := strings.CutPrefix(text, "--config.file="); found {
+			file = value
+		} else if text == "--config.file" && index+1 < len(words) {
+			file, _ = words[index+1].(string)
+		}
+	}
+	mounted, longest := "", -1
+	mounts, _ := container["volumeMounts"].([]any)
+	for _, entry := range mounts {
+		mount, _ := entry.(map[string]any)
+		at, _ := mount["mountPath"].(string)
+		trimmed := strings.TrimSuffix(at, "/")
+		if at != "" && (file == at || strings.HasPrefix(file, trimmed+"/")) && len(trimmed) > longest {
+			mounted, _ = mount["name"].(string)
+			longest = len(trimmed)
+		}
+	}
+	list, _ := volumes.([]any)
+	for _, entry := range list {
+		if volume, _ := entry.(map[string]any); longest >= 0 && volume["name"] == mounted {
+			return mountedConfigMaps([]any{entry})
+		}
+	}
+	return nil
+}
+
+// aboutConfiguration reports that what is open about an answer is about a
+// configuration file, which promtool reads; it cannot see a flag.
+func aboutConfiguration(answer componentAnswer) bool {
+	return !answer.noRule && strings.Contains(strings.ToLower(strings.Join(append(slices.Clone(answer.reasons), answer.next...), " ")), "config")
 }
 
 // mountedConfigMaps names the ConfigMaps that the volumes mount, by themselves
@@ -529,9 +598,9 @@ func mountedConfigMaps(volumes any) []string {
 }
 
 // askScan runs the scan of the render that the component's reader takes, for
-// one step, adds its findings and the rules that hold to the check, and reports
-// whether every rule that applies was decided.
-func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnswer, error) {
+// one step, and returns its findings, the rules that hold and whether every
+// rule that applies was decided.
+func (c *comparison) askScan(slug, from, to string) (componentAnswer, error) {
 	read := c.next
 	if slug == installedReader {
 		read = c.old
@@ -563,11 +632,13 @@ func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnsw
 			source += fmt.Sprintf("; %s lines %d-%d", citation.URL, citation.StartLine, citation.EndLine)
 		}
 		base := Finding{Blocked: c.renderedForTarget(), Field: "container arguments or configuration file", Message: forCompare.Replace(f.Title), Source: source, Action: forCompare.Replace(f.Fix)}
+		inConfiguration := ""
 		if slug == installedReader {
-			base.Action = base.Action + "\nmake this change in the configuration the new version reads; " + promtool(to)
+			inConfiguration = "\nmake this change in the configuration the new version reads; " + promtool(to)
 		}
 		if len(f.Locations) == 0 {
-			check.Findings = append(check.Findings, base)
+			base.Action += inConfiguration
+			answer.findings = append(answer.findings, base)
 			continue
 		}
 		for _, location := range f.Locations {
@@ -586,14 +657,18 @@ func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnsw
 				}
 				if flags := removedFlags(d, slug); len(flags) > 0 {
 					finding.Action += "\nremoved flags written in this object: " + strings.Join(flags, ", ")
+				} else {
+					finding.Action += inConfiguration
 				}
+			} else {
+				finding.Action += inConfiguration
 			}
 			if slug == installedReader {
 				finding.Action = "the line is in the installed version, OLD " + where(c.in.Old.place(finding.Old, c.private)) + "\n" + finding.Action
 			} else {
 				finding.Action = "NEW " + where(c.in.New.place(finding.New, c.private)) + ": " + finding.Action
 			}
-			check.Findings = append(check.Findings, finding)
+			answer.findings = append(answer.findings, finding)
 		}
 	}
 	passed := 0
@@ -606,7 +681,7 @@ func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnsw
 		if pass.DeclaredEvidence != "" {
 			note += ", " + forCompare.Replace(pass.DeclaredEvidence)
 		}
-		check.Notes = append(check.Notes, note)
+		answer.notes = append(answer.notes, note)
 	}
 	var open []string
 	for _, gap := range result.Report.Gaps {
@@ -623,6 +698,7 @@ func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnsw
 	case found+passed > 0 && len(open) == 0:
 		answer.decided = true
 	case len(open) == 0:
+		answer.noRule = true
 		answer.reasons = []string{"no rule about its arguments or configuration file applies to " + step}
 		answer.next = []string{"read the " + slug + " release notes from " + clean(from) + " to " + clean(to)}
 	default:
