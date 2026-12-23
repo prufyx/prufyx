@@ -52,14 +52,25 @@ type Options struct {
 	Before, After                  string
 	To, From, Distribution, Config string
 	RepositoryURL, Branch          string
-	Format, FailOn, Version        string
+	Format, Version                string
 	ClusterMatchesOld, Redact      bool
 }
+
+// Lines on standard error from which a caller decides whether to fail. The
+// exit code alone is the verdict's.
+const (
+	NothingCompared = "prufyx: nothing was compared"
+	NotServed       = "prufyx: the new side uses an API version the target does not serve"
+)
+
+// notComparedText is what the report says when nothing was compared.
+const notComparedText = "Nothing was compared. This is not a pass, although a CI job does not fail for it."
 
 // Report is the answer. Reason is set when nothing was compared.
 type Report struct {
 	Schema       string                `json:"schema"`
 	Verdict      string                `json:"verdict"`
+	Compared     bool                  `json:"compared"`
 	Reason       string                `json:"reason,omitempty"`
 	NextStep     string                `json:"nextStep,omitempty"`
 	Step         []string              `json:"step,omitempty"`
@@ -78,8 +89,6 @@ func (o Options) check() error {
 		return usage("--before and --after are both needed")
 	case o.Format != FormatText && o.Format != FormatMarkdown && o.Format != FormatJSON:
 		return usage("--format is text, markdown or json")
-	case o.FailOn != scanrun.FailOnBlocked && o.FailOn != scanrun.FailOnUnknown && o.FailOn != scanrun.FailOnNone:
-		return usage("--fail-on is blocked, unknown or none")
 	}
 	if _, ok := updaterender.ParseRepositoryURL(o.RepositoryURL); !ok && o.RepositoryURL != "" {
 		return usage("--repository-url is the https or http address of the repository, without a user")
@@ -87,11 +96,11 @@ func (o Options) check() error {
 	return nil
 }
 
-// Run writes the report to stdout and returns the exit code of compare: 10
-// BLOCKED, 11 otherwise, 0 only where --fail-on lowers one of them, 2 input not
-// accepted, 3 knowledge integrity failure.
+// Run writes the report to stdout and returns the exit code of the verdict: 10
+// BLOCKED, 11 otherwise, also when nothing was compared; 2 input not accepted,
+// 3 knowledge integrity failure. It is never 0.
 func Run(ctx context.Context, o Options, stdout, stderr io.Writer) int {
-	report, code, err := answer(ctx, o, stderr)
+	report, err := answer(ctx, o, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "prufyx: %s\n", err)
 		if errors.Is(err, ErrUsage) {
@@ -107,28 +116,27 @@ func Run(ctx context.Context, o Options, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "prufyx: the report cannot be written")
 		return communityapp.ExitIntegrity
 	}
-	return code
+	if report.Verdict == rendercompare.VerdictBlocked {
+		return communityapp.ExitBlocked
+	}
+	return communityapp.ExitUnknown
 }
 
 // none is a check in which nothing was compared.
-func none(o Options, stderr io.Writer, reason, next string) (Report, int, error) {
-	report := Report{Schema: Schema, Verdict: rendercompare.VerdictUnknown, Reason: reason, NextStep: next}
-	if o.FailOn == scanrun.FailOnUnknown {
-		return report, communityapp.ExitUnknown, nil
-	}
-	fmt.Fprintf(stderr, "prufyx: note: verdict UNKNOWN (exit %d) reported as exit %d by --fail-on %s; this is not a PASS\n", communityapp.ExitUnknown, communityapp.ExitOK, o.FailOn)
-	return report, communityapp.ExitOK, nil
+func none(stderr io.Writer, reason, next string) (Report, error) {
+	fmt.Fprintln(stderr, NothingCompared)
+	return Report{Schema: Schema, Verdict: rendercompare.VerdictUnknown, Reason: reason, NextStep: next}, nil
 }
 
 var errWork = errors.New("the work files cannot be written")
 
-func answer(ctx context.Context, o Options, stderr io.Writer) (Report, int, error) {
-	fail := func(err error) (Report, int, error) {
+func answer(ctx context.Context, o Options, stderr io.Writer) (Report, error) {
+	fail := func(err error) (Report, error) {
 		var refused *refusal
 		if errors.As(err, &refused) {
-			return none(o, stderr, refused.reason, refused.next)
+			return none(stderr, refused.reason, refused.next)
 		}
-		return Report{}, 0, err
+		return Report{}, err
 	}
 	if err := o.check(); err != nil {
 		return fail(err)
@@ -151,7 +159,7 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (Report, int, erro
 		return fail(err)
 	}
 	if len(diff) == 0 {
-		return none(o, stderr, "no version update: the two folders hold the same files", "give the folder before the change and the folder after it")
+		return none(stderr, "no version update: the two folders hold the same files", "give the folder before the change and the folder after it")
 	}
 
 	work, err := os.MkdirTemp("", "prufyx-check-")
@@ -175,7 +183,7 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (Report, int, erro
 	})
 	var unplanned *updaterender.Unknown
 	if errors.As(err, &unplanned) {
-		return none(o, stderr, unplanned.Reason, updaterender.NextStep(unplanned.Reason))
+		return none(stderr, unplanned.Reason, updaterender.NextStep(unplanned.Reason))
 	}
 	if err != nil {
 		return fail(errWork)
@@ -199,37 +207,46 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (Report, int, erro
 		sidesArgs = append(sidesArgs, "--old-again", againFile)
 	}
 	if plan.Expect != "" && !bytes.Contains(newRaw, []byte(plan.Expect)) {
-		return none(o, stderr, "the new render does not use the new tag, so nothing was compared", "find the value the chart takes this image from, and compare your own renders with prufyx compare")
+		return none(stderr, "the new render does not use the new tag", "find the value the chart takes this image from, and compare your own renders with prufyx compare")
 	}
 	if bytes.Equal(oldRaw, newRaw) {
-		return none(o, stderr, "the two renders are the same bytes, so there is nothing to compare", "check that the changed version is the one your values select")
+		return none(stderr,"the two renders are the same bytes, so there is nothing to compare", "check that the changed version is the one your values select")
 	}
 	if os.WriteFile(old, oldRaw, 0o600) != nil || os.WriteFile(next, newRaw, 0o600) != nil {
 		return fail(errWork)
 	}
 
 	args := append(append([]string{"compare"}, sidesArgs...), plan.Compare...)
-	args = append(args, "--format", "json", "--fail-on", o.FailOn)
+	// compare lowers its exit to 0 under --fail-on none, except for an API
+	// version the target does not serve: that is all the exit code is read for.
+	args = append(args, "--format", "json", "--fail-on", scanrun.FailOnNone)
 	var out, notes bytes.Buffer
 	code := communityapp.RunCLI(ctx, args, &out, &notes, o.Version)
 	if code == communityapp.ExitIntegrity {
 		return fail(errors.New("the comparison failed the knowledge integrity check"))
 	}
 	var compared rendercompare.Report
-	accepted := code == communityapp.ExitBlocked || code == communityapp.ExitUnknown || code == communityapp.ExitOK && o.FailOn != scanrun.FailOnUnknown
+	accepted := code == communityapp.ExitOK || code == communityapp.ExitBlocked || code == communityapp.ExitUnknown
 	if !accepted || json.Unmarshal(out.Bytes(), &compared) != nil || compared.Schema != rendercompare.Schema ||
 		compared.Verdict != rendercompare.VerdictBlocked && compared.Verdict != rendercompare.VerdictUnknown {
-		return none(o, stderr, "compare did not accept the renders (a side is at most 16 MiB and 256 documents)", "render one release at a time and give the renders to prufyx compare")
+		return none(stderr, "compare did not accept the renders (a side is at most 16 MiB and 256 documents)", "render one release at a time and give the renders to prufyx compare")
 	}
-	_, _ = stderr.Write(notes.Bytes())
+	for _, note := range strings.SplitAfter(notes.String(), "\n") {
+		if !strings.Contains(note, "--fail-on") {
+			_, _ = io.WriteString(stderr, note)
+		}
+	}
+	if code != communityapp.ExitOK {
+		fmt.Fprintln(stderr, NotServed)
+	}
 	// The digests are of files of this run, which nobody has.
 	compared.Inputs = []rendercompare.InputFile{}
-	report := Report{Schema: Schema, Verdict: compared.Verdict, Step: plan.Note, RenderedWith: renderedWith, Comparison: &compared}
+	report := Report{Schema: Schema, Verdict: compared.Verdict, Compared: true, Step: plan.Note, RenderedWith: renderedWith, Comparison: &compared}
 	if compared.Verdict == rendercompare.VerdictUnknown {
 		report.NextStep = comparedNext(o, compared)
 		compared.Headline += " Next step: " + report.NextStep + "."
 	}
-	return report, code, nil
+	return report, nil
 }
 
 // comparedNext is the one thing to do first about an UNKNOWN comparison.
@@ -363,7 +380,9 @@ func render(r Report, format string) ([]byte, error) {
 		title += ". Next step: " + r.NextStep + "."
 	}
 	out.WriteString(title + "\n")
-	if r.Comparison != nil {
+	if r.Comparison == nil {
+		out.WriteString("\n" + notComparedText + "\n")
+	} else {
 		inner := rendercompare.FormatHuman
 		if markdown {
 			inner = rendercompare.FormatMarkdown
