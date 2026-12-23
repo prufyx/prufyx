@@ -22,8 +22,9 @@ func scanRequest(in Input) scanrun.Request {
 	request := scanrun.Request{
 		Paths: []string{"-"}, Format: "human", FailOn: scanrun.FailOnUnknown,
 		Permissions: intake.RefuseWritable, PermissionsName: "refuse-writable",
-		To:                    map[string]string{kubernetes: in.Target + ".0"},
+		To:                    map[string]string{kubernetes: in.To},
 		ResourceScopeComplete: &declared, TargetApplyRequired: &declared,
+		Redact: in.Redact,
 	}
 	if in.CurrentKubernetes != "" {
 		request.From = map[string]string{kubernetes: in.CurrentKubernetes + ".0"}
@@ -46,9 +47,9 @@ func apiVersions(c *comparison) (Check, error) {
 		return Check{}, err
 	}
 	c.scan = result
-	renderedForTarget := c.in.RenderedFor == c.in.Target
+	renderedForTarget := c.renderedFor() == c.in.Target
 	if !renderedForTarget {
-		check.notDone("the renders were made for Kubernetes %s, not for the target %s", c.in.RenderedFor, c.in.Target)
+		check.notDone("the renders were made for Kubernetes %s, not for the target %s", c.renderedFor(), c.in.Target)
 	}
 
 	type at struct{ document, item int }
@@ -73,7 +74,7 @@ func apiVersions(c *comparison) (Check, error) {
 			finding.Object = Object{Kind: clean(location.Kind), Namespace: clean(location.Namespace), Name: clean(location.Name)}
 			finding.New = &Place{Document: location.Document + 1, Line: location.Line}
 			if d, found := documents[key]; found {
-				finding.Object = objectOf(d)
+				finding.Object = c.objectOf(d)
 			}
 			named[key] = true
 			check.Findings = append(check.Findings, finding)
@@ -95,9 +96,13 @@ func apiVersions(c *comparison) (Check, error) {
 			action += "; with --current-kubernetes and --distribution official_upstream a reviewed rule can decide it"
 		}
 		check.Findings = append(check.Findings, Finding{
-			Object: objectOf(d), Field: "apiVersion", New: placeOf(d), Action: action,
+			Object: c.objectOf(d), Field: "apiVersion", New: placeOf(d), Action: action,
 			Message: fmt.Sprintf("Kubernetes %s does not serve %s %s (removed in %s)", c.in.Target, clean(d.APIVersion), clean(d.Kind), line),
 		})
+	}
+	c.notServed = scanrun.ReportHasNotServedGap(result.Report)
+	for _, finding := range check.Findings {
+		c.notServed = c.notServed || !finding.Blocked
 	}
 
 	// The check is done only when every object was held against the reviewed

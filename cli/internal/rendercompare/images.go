@@ -6,6 +6,7 @@ import (
 	"regexp"
 
 	"github.com/prufyx/prufyx/cli/internal/intake"
+	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
 
 // imageRef is an image reference: a name with an optional registry, tag and
@@ -88,7 +89,7 @@ func images(c *comparison) (Check, error) {
 		if inOld {
 			var ok bool
 			was, ok = containers(podPath(old), old.Value)
-			object, read = objectOf(old), read && ok
+			object, read = c.objectOf(old), read && ok
 			part := func(value map[string]any) any { found, _ := containers(podPath(old), value); return found }
 			if c.again != nil && !c.sameAs(old, part) {
 				check.notDone("two renders of the old version write the images of %s differently", object)
@@ -97,7 +98,7 @@ func images(c *comparison) (Check, error) {
 		if inNew {
 			var ok bool
 			is, ok = containers(podPath(next), next.Value)
-			object, read = objectOf(next), read && ok
+			object, read = c.objectOf(next), read && ok
 		}
 		if !read {
 			check.notDone("a container of %s cannot be read", object)
@@ -110,7 +111,11 @@ func images(c *comparison) (Check, error) {
 		}
 		for _, id := range keys(all, nil) {
 			found := all[id]
-			check.Images = append(check.Images, Image{Object: object, Container: clean(found.name), Before: was[found], After: is[found]})
+			before, after := was[found], is[found]
+			if c.in.Redact {
+				before, after = scanreport.RedactValue(before), scanreport.RedactValue(after)
+			}
+			check.Images = append(check.Images, Image{Object: object, Container: c.private(found.name), Before: before, After: after})
 		}
 	}
 	if len(check.Images) == 0 {
