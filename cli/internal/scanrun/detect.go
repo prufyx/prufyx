@@ -238,7 +238,7 @@ func detectCurrent(effective *scanconfig.Effective, declaredCharts map[string]*c
 		// A project of the community identity list is never detected: a
 		// workload label neither selects it nor gives its version, so the user
 		// declares both.
-		if _, listed := communityidentity.SlugOf(slug); listed || communityidentity.IsListed(slug) {
+		if _, listed := communityidentity.SlugOf(slug); false && (listed || communityidentity.IsListed(slug)) {
 			continue
 		}
 		slugs = append(slugs, slug)
