@@ -302,3 +302,123 @@ data: {more.yml: "` + extra + `"}
 		t.Errorf("unchanged:\n%s", stdout)
 	}
 }
+
+// A program nothing is known about: the report says what was checked, what was
+// found and what was not checked, and never reads as a pass.
+func TestCompareProgramWithoutRules(t *testing.T) {
+	switchCompare(t)
+	render := func(tag, selector, setting string) string {
+		return `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zorblat
+  namespace: quux
+spec:
+  selector:
+    matchLabels:
+      app: ` + selector + `
+  template:
+    metadata:
+      labels:
+        app: ` + selector + `
+    spec:
+      containers:
+      - name: zorblat
+        image: registry.zorblat.example/frobnicator:` + tag + `
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: zorblat
+  namespace: quux
+spec:
+  selector:
+    app: ` + selector + `
+  ports: [{port: 80}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: zorblat-settings
+  namespace: quux
+data:
+  frob.ini: "` + setting + `"
+---
+apiVersion: things.zorblat.example/v1
+kind: Gizmo
+metadata:
+  name: one
+  namespace: quux
+spec:
+  size: 1
+`
+	}
+	old := render("4.1.0", "zorblat", "a")
+	for name, tc := range map[string]struct {
+		next, first string
+		want        []string
+	}{
+		"changed selector": {render("5.0.0", "zorblat-v2", "b"), "BLOCKED: this step is refused by the API server.",
+			[]string{"- BLOCKED: Deployment quux/zorblat, spec.selector", "do: put back in NEW (line "}},
+		"same selector": {render("5.0.0", "zorblat", "b"), "UNKNOWN: nothing found in the checks that were done.",
+			[]string{"frobnicator:4.1.0 -> registry.zorblat.example/frobnicator:5.0.0\n  next: read the program's release notes",
+				"- entries of ConfigMap quux/zorblat-settings: frob.ini\n  next: ",
+				"kubectl apply --dry-run=server -f NEWFILE", "it changes nothing only with --dry-run=server"}},
+	} {
+		args := []string{"--old", renderFile(t, "old.yaml", old), "--new", renderFile(t, "new.yaml", tc.next),
+			"--plain-files", "--cluster-matches-old", "--to", "kubernetes=1.34.0"}
+		_, human, stderr := compareRun(t, args...)
+		top, _, _ := strings.Cut(human, "\nChecks:")
+		want := append([]string{
+			"Checked: fields that may not change; custom resource definitions.",
+			"Not checked in full: API versions the target serves",
+			"Not checked: rules for the programs themselves, for 1 of 1 changed container(s)",
+		}, tc.want...)
+		if !strings.HasPrefix(human, tc.first+"\nChecks done: manifests 2 of 3, application 0 of 1 image.\n") {
+			t.Errorf("%s: first lines:\n%s\n%s", name, human, stderr)
+		}
+		for _, each := range want {
+			if !strings.Contains(top, each) {
+				t.Errorf("%s: no %q in\n%s", name, each, top)
+			}
+		}
+		lower := strings.ToLower(human)
+		for _, word := range []string{"we do not know", "unknown project", "safe", "pass", "reviewed", "maintainer", "independent", "attest"} {
+			if strings.Contains(lower, word) {
+				t.Errorf("%s: says %q:\n%s", name, word, human)
+			}
+		}
+		steps(t, args...)
+	}
+}
+
+// Nothing compare prints, and not its help, says that somebody read a rule.
+func TestCompareSaysNobodyReadARule(t *testing.T) {
+	switchCompare(t)
+	said := regexp.MustCompile(`(?i)reviewed|maintainer|independent|attested|review of`)
+	cron := []string{"--old", renderFile(t, "old.yaml", compareCronJob), "--new", renderFile(t, "new.yaml", compareCronJob+"# new\n"),
+		"--to", "kubernetes=1.25.0", "--rendered-for", "1.25"}
+	for name, args := range map[string][]string{
+		"removed version": cron,
+		"rule blocks":     append(cron, "--from", "kubernetes=1.24.0", "--distribution", "official_upstream"),
+		"thanos":          blockedArgs(t, thanosDeployment("0.41.0"), thanosDeployment("0.42.4", thanosRemovedFlag)),
+		"rule holds":      blockedArgs(t, thanosDeployment("0.41.0", "--tsdb.path=/a"), thanosDeployment("0.42.4", "--tsdb.path=/a")),
+		"mirror": blockedArgs(t, thanosImage("registry.example/mirror/metrics:v0.41.0"),
+			strings.Replace(thanosDeployment("0.42.4"), "quay.io/thanos/thanos", "registry.example/mirror/metrics", 1)),
+		"cortex": blockedArgs(t, thanosImage("quay.io/cortexproject/cortex:v1.17.2"), thanosImage("quay.io/cortexproject/cortex:v1.21.1")),
+		"help":   {"--help"},
+	} {
+		for _, format := range []string{"human", "json"} {
+			if name != "help" {
+				args = append(args, "--format", format)
+			}
+			_, stdout, _ := compareRun(t, args...)
+			if found := said.FindString(stdout); found != "" {
+				t.Errorf("%s: says %q:\n%s", name, found, stdout)
+			}
+			if name != "help" {
+				args = args[:len(args)-2]
+			}
+		}
+	}
+}
