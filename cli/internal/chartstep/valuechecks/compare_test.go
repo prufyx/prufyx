@@ -594,6 +594,56 @@ func TestReadOnlyInAStringIsNotADrop(t *testing.T) {
 	}
 }
 
+// YAML maps with keys that are not strings, and the keys themselves, hold
+// strings the chart may evaluate.
+func TestEveryStringOfTheValuesIsRead(t *testing.T) {
+	const overValues = "{{ range .Values.ports }}{{ tpl . $ }}{{ end }}"
+	const overKeys = "{{ range $k, $v := .Values.ports }}{{ tpl $k $ }}{{ end }}"
+	for name, tc := range map[string]struct{ defaults, template, user string }{
+		"number key":       {"ports: {80: '{{ .Values.a }}'}\n", overValues, "a: 1\n"},
+		"bool key, nested": {"ports: {x: {true: ['{{ .Values.a }}']}}\n", overValues, "a: 1\n"},
+		"default key":      {"ports: {'{{ .Values.a }}': 1}\n", overKeys, "a: 1\n"},
+		"user key":         {"{}\n", overKeys, "a: 1\nports: {'{{ .Values.a }}': 1}\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := pair("{{ .Values.a }}", tc.template, tc.user)
+			in.New["values.yaml"] = []byte(tc.defaults)
+			res := run(t, in)
+			if found(res, RuleDroppedValue, "a") || !checked(res, RuleDroppedValue, "a") {
+				t.Fatalf("%+v", res)
+			}
+		})
+	}
+}
+
+func TestDefaultUnderANumberKeyIsADefault(t *testing.T) {
+	in := schemaPair(`{"properties": {"a": {"additionalProperties": false, "properties": {}}}}`, "a: {x: 2, 80: 2}\n")
+	in.New["values.yaml"] = []byte("a: {80: 1, x: 1}\n")
+	res := run(t, in)
+	wantUnknown(t, res, RuleValuesSchema, SchemaRefusesDefault, "a.x")
+	wantUnknown(t, res, RuleValuesSchema, SchemaRefusesDefault, "a.80")
+}
+
+func TestAliasedStringIsReadOnce(t *testing.T) {
+	in := pair("{{ .Values.b }}", "{{ tpl .Values.s . }}", "b: 1\n")
+	in.New["values.yaml"] = []byte("s: &s \"" + strings.Repeat(`{{ .Values.b }}\n`, 2000) +
+		"\"\nl: [" + strings.Repeat("*s,", 20000) + "]\n")
+	start := time.Now()
+	res := run(t, in)
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("took %s", took)
+	}
+	if found(res, RuleDroppedValue, "b") || !checked(res, RuleDroppedValue, "b") {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestTooManyValueNodes(t *testing.T) {
+	in := pair("{{ .Values.a }}", "{{ tpl .Values.t . }}", "a: 1\n")
+	in.New["values.yaml"] = []byte("l: [" + strings.Repeat("1,", 250000) + "]\n")
+	wantUnknown(t, run(t, in), RuleDroppedValue, TooManyReads, "a")
+}
+
 func TestOversizedRequirements(t *testing.T) {
 	in := pair("{{ .Values.a }}", "x: 1\n", "a: 1\n")
 	in.New["requirements.yaml"] = []byte("# " + strings.Repeat("x", MaxFileBytes) + "\ndependencies: []\n")
