@@ -42,7 +42,7 @@ func TestPublisherReleaseRoundTripMatchesEmbeddedVerdicts(t *testing.T) {
 	result, err := knowledgerelease.Run(knowledgerelease.Options{
 		Revision: "81", Version: 1, Root: filepath.Join(keys, "root.json"), RootDigest: initialized.RootDigest,
 		TargetsKey: filepath.Join(keys, "targets.key.pem"), SnapshotKey: filepath.Join(keys, "snapshot.key.pem"), TimestampKey: filepath.Join(keys, "timestamp.key.pem"),
-		PassphraseFile: passFile, FirstRelease: true, OutputDir: out, Now: time.Now().UTC(),
+		PassphraseFile: passFile, FirstRelease: true, OldestClient: "v0.1.0-beta.1", OutputDir: out, Now: time.Now().UTC(),
 	})
 	if err != nil {
 		t.Fatal(err)

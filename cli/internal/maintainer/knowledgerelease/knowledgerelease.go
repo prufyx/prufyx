@@ -74,7 +74,11 @@ type Options struct {
 	// version line of the pin file). While it is below cncfcheck.ListedFamilyFloor
 	// the listed-family attestations are removed from the package before it is
 	// built and signed; empty means unknown and removes them too. A value that
-	// is not a version is refused.
+	// is not a version is refused. Below cncfcheck.CommunityTargetFloor the
+	// target of every community project that client does not know is removed
+	// too, and counted; when the knowledge holds a community project, a value
+	// that is empty, not a version, or a release without a reviewed list of the
+	// community projects it knows is refused.
 	OldestClient string
 	// listedCheck replaces the listed-family publish check. It is unexported,
 	// so only this package's tests can set it (the command line cannot).
@@ -148,6 +152,13 @@ type Result struct {
 	// attestations left out of the package because the oldest supported
 	// client cannot read the family. They stay in the repository knowledge.
 	ListedAttestationsExcluded int `json:"listedAttestationsExcluded"`
+	// CommunityProjectsExcluded is the number of community projects whose
+	// target and index entry were left out of the package because the oldest
+	// supported client does not know them (it would refuse the whole package);
+	// CommunityProjectsLeftOut names them. Both are absent when none was left
+	// out. Their data stays in the repository knowledge.
+	CommunityProjectsExcluded int      `json:"communityProjectsExcluded,omitempty"`
+	CommunityProjectsLeftOut  []string `json:"communityProjectsLeftOut,omitempty"`
 	// PreviousPackageDigest is the verified live package this release replaces.
 	PreviousPackageDigest string `json:"previousPackageDigest,omitempty"`
 }
@@ -187,6 +198,9 @@ type built struct {
 	admission cncfcheck.ExternalAdmission
 	digests   Digests
 	excluded  int // listed attestations left out of the targets
+	// community are the community projects whose target was left out because
+	// the oldest supported client does not know them.
+	community []string
 }
 
 // ComputeDigests exports the targets without any key and returns their
@@ -228,7 +242,7 @@ func buildTargets(o Options) (built, error) {
 func buildProjectTargets(o Options) (built, error) {
 	var index cncfcheck.ExternalTarget
 	var projects []cncfcheck.ExternalTarget
-	var excluded int
+	var excluded cncfcheck.PublishExclusions
 	var err error
 	if o.FirstRelease {
 		index, projects, excluded, err = buildPinned(o.Revision, nil, o.OldestClient)
@@ -276,7 +290,7 @@ func buildProjectTargets(o Options) (built, error) {
 	all := append([]knowledgepublish.Target{{Path: index.Path, Raw: index.Bytes}}, set...)
 	sum := sha256.Sum256(index.Bytes)
 	return built{target: index.Bytes, targetRel: index.Path, projects: set, all: all, admission: admission,
-		excluded: excluded, digests: Digests{ContentDigest: ContentDigest(all), IndexDigest: "sha256:" + hex.EncodeToString(sum[:]), EvidenceExpiresAt: evidence}}, nil
+		excluded: excluded.ListedAttestations, community: excluded.CommunityProjects, digests: Digests{ContentDigest: ContentDigest(all), IndexDigest: "sha256:" + hex.EncodeToString(sum[:]), EvidenceExpiresAt: evidence}}, nil
 }
 
 // Run builds, signs, verifies and writes one release. Every guard runs before
@@ -353,6 +367,7 @@ func Run(o Options) (Result, error) {
 		Expires: targetsExp, TimestampExpires: timestampExp, Receipt: receipt, Revision: o.Revision,
 		ContentDigest: b.digests.ContentDigest, IndexDigest: b.digests.IndexDigest, EvidenceExpiresAt: b.digests.EvidenceExpiresAt, PackageDigest: receipt.PackageDigest,
 		TimestampVersion: o.Version, ListedAttestationsExcluded: b.excluded,
+		CommunityProjectsExcluded: len(b.community), CommunityProjectsLeftOut: b.community,
 	}
 	if previous != nil {
 		result.PreviousPackageDigest = previous.PackageDigest
@@ -595,5 +610,5 @@ func wipe(b []byte) {
 
 // Test seams for the per-project builders.
 var (
-	buildPinned = cncfcheck.BuildEmbeddedExternalTargetsPinned
+	buildPinned = cncfcheck.BuildEmbeddedExternalTargetsForClient
 )

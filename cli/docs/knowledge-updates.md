@@ -416,8 +416,11 @@ index and compatible project targets:
 
 ```sh
 go run ./cmd/prufyx-maintainer export-knowledge \
-  --profile cncf-projects --revision 1 --output /absolute/targets
+  --profile cncf-projects --revision 1 --oldest-client vX.Y.Z --output /absolute/targets
 ```
+
+`--oldest-client` takes the `version=` line of
+`cli/knowledge/oldest-supported-client.txt`.
 
 Then follow the [publisher preparation and finalization
 workflow](knowledge-publisher.md). It emits exact sequential targets, snapshot,
