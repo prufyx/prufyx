@@ -37,8 +37,9 @@ type promContents struct {
 func promWalk(node any, at string, out *promContents) {
 	switch value := node.(type) {
 	case []any:
+		// The list is part of the path: what is under it is not followed.
 		for _, item := range value {
-			promWalk(item, at, out)
+			promWalk(item, at+"[]", out)
 		}
 	case map[string]any:
 		keys := make([]string, 0, len(value))
@@ -77,21 +78,22 @@ func promFollowed(at string) bool {
 }
 
 // promSigns reports whether a container shows that it may run Prometheus by
-// something other than its image: its name, its command or a storage argument.
+// something other than its image: its name, a storage argument, or any word of
+// its command or arguments that names the binary (behind a wrapper or in a
+// shell line).
 func promSigns(container map[string]any) bool {
 	if container["name"] == promConfigSlug {
 		return true
 	}
 	for _, field := range []string{"command", "args"} {
 		list, _ := container[field].([]any)
-		for index, item := range list {
+		for _, item := range list {
 			text, _ := item.(string)
-			if field == "command" && index == 0 && path.Base(text) == promConfigSlug || strings.Contains(text, "--storage.tsdb.") {
+			if strings.Contains(text, "--storage.tsdb.") {
 				return true
 			}
-			// A shell line that starts the server.
 			for _, word := range strings.Fields(text) {
-				if word == "/bin/prometheus" || word == promConfigSlug && strings.ContainsAny(text, " \t\n") {
+				if path.Base(word) == promConfigSlug {
 					return true
 				}
 			}
