@@ -6,7 +6,8 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -46,36 +47,47 @@ name needs one of these too, and no test can see that case.`
 // name starts with prefix, name to value.
 func constStrings(t *testing.T, dir, prefix string) map[string]string {
 	t.Helper()
-	fset := token.NewFileSet()
-	packages, err := parser.ParseDir(fset, dir, func(info fs.FileInfo) bool { return !strings.HasSuffix(info.Name(), "_test.go") }, 0)
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
+	fset := token.NewFileSet()
 	out := map[string]string{}
-	for _, pkg := range packages {
-		for _, file := range pkg.Files {
-			for _, decl := range file.Decls {
-				gen, ok := decl.(*ast.GenDecl)
-				if !ok || gen.Tok != token.CONST {
-					continue
-				}
-				for _, spec := range gen.Specs {
-					value := spec.(*ast.ValueSpec)
-					for i, name := range value.Names {
-						if !strings.HasPrefix(name.Name, prefix) || i >= len(value.Values) {
-							continue
+	files := 0
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.Type().IsRegular() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files++
+		for _, decl := range file.Decls {
+			gen, ok := decl.(*ast.GenDecl)
+			if !ok || gen.Tok != token.CONST {
+				continue
+			}
+			for _, spec := range gen.Specs {
+				value := spec.(*ast.ValueSpec)
+				for i, ident := range value.Names {
+					if !strings.HasPrefix(ident.Name, prefix) || i >= len(value.Values) {
+						continue
+					}
+					if lit, ok := value.Values[i].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+						unquoted, err := strconv.Unquote(lit.Value)
+						if err != nil {
+							t.Fatal(err)
 						}
-						if lit, ok := value.Values[i].(*ast.BasicLit); ok && lit.Kind == token.STRING {
-							unquoted, err := strconv.Unquote(lit.Value)
-							if err != nil {
-								t.Fatal(err)
-							}
-							out[name.Name] = unquoted
-						}
+						out[ident.Name] = unquoted
 					}
 				}
 			}
 		}
+	}
+	if files == 0 {
+		t.Fatalf("no source files in %s: the closed list would be empty", dir)
 	}
 	return out
 }
