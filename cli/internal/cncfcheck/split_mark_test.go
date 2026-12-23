@@ -23,11 +23,14 @@ func indexDocumentOf(t *testing.T, raw []byte) externalIndexDocument {
 	return document
 }
 
-// withoutMark returns the index bytes with the base capability removed.
+// withoutMark returns the index bytes with the two marks of a publication
+// removed: the base capability and the minClientVersion (the latter is pinned
+// by publicationmin_test.go).
 func withoutMark(t *testing.T, raw []byte) []byte {
 	t.Helper()
 	document := indexDocumentOf(t, raw)
 	document.BaseCapabilityDigest = ""
+	document.MinClientVersion = ""
 	out, err := json.Marshal(document)
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +88,7 @@ func TestOtherBuildersKeepTheirBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(withoutMark(t, index.Bytes), pinned.Bytes) {
+	if !bytes.Equal(withoutMark(t, index.Bytes), withoutMark(t, pinned.Bytes)) {
 		t.Fatal("the publisher's index differs from the pinned one by more than the mark")
 	}
 	if len(targets) != len(pinnedTargets) || len(targets) != len(plainTargets) {
