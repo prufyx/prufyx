@@ -21,6 +21,7 @@ package cncfcheck
 
 import (
 	"encoding/json"
+	"errors"
 	"sort"
 	"testing"
 )
@@ -50,22 +51,35 @@ func TestPinnedClientProbe(t *testing.T) {
 		t.Fatalf("control: the pinned client refuses its own index: %v", err)
 	}
 	// An index of the pinned capability that lists one community project the
-	// pinned client does not know: refused at the index.
+	// pinned client does not know. The entry is a copy of a landscape entry
+	// of that index, so it is well formed in every field; only its name, its
+	// community path and its community marker are new. The pinned parser
+	// refuses an entry of an unknown project in an exact-capability index as
+	// ErrInvalid (split.go: a project it does not know is read only in compat
+	// mode), and not as an integrity failure.
 	err := probeIndex(t, func(doc *externalIndexDocument) {
-		first := doc.Projects[0]
-		first.Project = "zz-future-operator"
-		first.TargetPath = ExternalCommunityTargetPrefix + "zz-future-operator" + ExternalProjectTargetSuffix
-		first.Catalog = CatalogCommunity
-		doc.Projects = append(doc.Projects, first)
-		sort.Slice(doc.Projects, func(i, j int) bool { return doc.Projects[i].Project < doc.Projects[j].Project })
-		doc.Schema = ExternalIndexSchemaCommunity
+		for _, entry := range doc.Projects {
+			if entry.Catalog == "" {
+				entry.Project = "zz-future-operator"
+				entry.TargetPath = ExternalCommunityTargetPrefix + "zz-future-operator" + ExternalProjectTargetSuffix
+				entry.Catalog = CatalogCommunity
+				doc.Projects = append(doc.Projects, entry)
+				sort.Slice(doc.Projects, func(i, j int) bool { return doc.Projects[i].Project < doc.Projects[j].Project })
+				doc.Schema = ExternalIndexSchemaCommunity
+				return
+			}
+		}
+		t.Fatal("the pinned release lists no landscape project to copy")
 	})
-	t.Logf("PROBE unknown community project listed: %v", err)
-	if err == nil {
-		t.Fatal("the pinned client accepted a community project it does not know")
+	t.Logf("PROBE unknown community project listed: %v (ErrInvalid %v, ErrIntegrity %v)", err, errors.Is(err, ErrInvalid), errors.Is(err, ErrIntegrity))
+	if !errors.Is(err, ErrInvalid) || errors.Is(err, ErrIntegrity) {
+		t.Fatalf("an unknown community project must be refused as ErrInvalid, got %v", err)
 	}
 	// A project the pinned client knows as a community project, listed under
-	// the CNCF path (it changed catalogue): refused at the index too.
+	// the CNCF path (it changed catalogue): its entry is the index's own entry
+	// with the path and the marker of a landscape project, so only the catalogue
+	// is wrong. The pinned parser refuses it as ErrIntegrity (the entry does not
+	// match its table), not as ErrInvalid.
 	err = probeIndex(t, func(doc *externalIndexDocument) {
 		for i := range doc.Projects {
 			if doc.Projects[i].Catalog == CatalogCommunity {
@@ -76,9 +90,9 @@ func TestPinnedClientProbe(t *testing.T) {
 		}
 		t.Fatal("the pinned release lists no community project: nothing to move")
 	})
-	t.Logf("PROBE known community project under the CNCF path: %v", err)
-	if err == nil {
-		t.Fatal("the pinned client accepted a community project under the CNCF path")
+	t.Logf("PROBE known community project under the CNCF path: %v (ErrInvalid %v, ErrIntegrity %v)", err, errors.Is(err, ErrInvalid), errors.Is(err, ErrIntegrity))
+	if !errors.Is(err, ErrIntegrity) || errors.Is(err, ErrInvalid) {
+		t.Fatalf("a known community project under the CNCF path must be refused as ErrIntegrity, got %v", err)
 	}
 }
 `
@@ -90,13 +104,15 @@ func TestPinnedClientProbe(t *testing.T) {
 //  1. The package this tree's publisher builds for the pinned client from the
 //     real knowledge, read by the pinned binary (`db verify`): the pinned
 //     client answers either VERIFIED or exit 15 with the engine capability as
-//     its cause, never an integrity or usage failure. The same acceptance
-//     as the publish workflow's oldest-client gate.
+//     its cause, so that package never ends as an integrity or usage failure.
+//     The same acceptance as the publish workflow's oldest-client gate. It
+//     says nothing about the live feed, which no test reads.
 //  2. The pinned release's own parser (a probe test run inside a copy of the
 //     pinned source tree) on an index of the pinned engine capability: it
-//     reads that index; it refuses it with one community project it does
-//     not know, and with a community project it knows listed under the
-//     CNCF path. These are the two things the publisher leaves out.
+//     reads that index; it refuses it as ErrInvalid with one community
+//     project it does not know, and as ErrIntegrity with a community project
+//     it knows listed under the CNCF path. These are the two things the
+//     publisher leaves out.
 //
 // What it does not show: a signed package of a project the pinned client does
 // not know, read by the pinned binary. The pinned binary compares the engine
@@ -136,7 +152,8 @@ func TestOldestClientRefusesListedFamilyTooNewCommunityTargets(t *testing.T) {
 	switch {
 	case got.code == 0 && strings.Contains(got.stdout, "VERIFIED"):
 	case got.code == 15 && strings.Contains(got.stderr, "KNOWLEDGE CAPABILITY MISMATCH") && !strings.Contains(got.stderr, "upgrade prufyx to >="):
-		// What a client of the pinned release gets from the live feed today.
+		// The package of this tree is read, or refused for the engine
+		// capability: never as an integrity or usage failure.
 	default:
 		t.Fatalf("pinned client on the publisher's package: exit %d stdout=%q stderr=%q", got.code, got.stdout, got.stderr)
 	}
