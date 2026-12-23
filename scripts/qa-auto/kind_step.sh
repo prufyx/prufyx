@@ -674,9 +674,16 @@ for c in json.load(open(sys.argv[1]))["claims"]:
         print("--id=" + c["id"])' "$out/claims.json" 2>>"$log") || stop "the claims cannot be read"
 [ -n "$controls" ] || stop "the claims hold no hop control"
 mapfile -t ids <<<"$controls"
+# helm can end a wait that ran out of time with "context deadline exceeded", which the harness reads as a broken
+# connection ("no answer") instead of "not ready in time", and its crash-loop control then fails by chance. For the hops
+# helm is wrapped: only that exact error line is rewritten to helm's other wording of the same timeout.
+mkdir "$tmp/bin"
+printf '#!/bin/sh\nerr=$(mktemp) || exit 1\n%q "$@" 2>"$err"\nrc=$?\nsed -E %q "$err" >&2\nrm -f "$err"\nexit "$rc"\n' \
+  "$(command -v helm)" 's/^(Error: (UPGRADE|INSTALLATION) FAILED: )context deadline exceeded$/\1timed out waiting for the condition/' >"$tmp/bin/helm"
+chmod 700 "$tmp/bin/helm"
 hop() { # NAME --id...
   local file="$1"; shift
-  call 5400 "kindval hop failed" "$kindval" hop --kubeconfig "$kubeconfig" --line "$line" --image "$image" --observed-digests "$observed" \
+  call 5400 "kindval hop failed" env PATH="$tmp/bin:$PATH" "$kindval" hop --kubeconfig "$kubeconfig" --line "$line" --image "$image" --observed-digests "$observed" \
     --cluster-config "$tmp/cluster.yaml" --claims "$out/claims.json" --out "$out/runs/$file" "$@"
 }
 hop controls.json "${ids[@]}"
