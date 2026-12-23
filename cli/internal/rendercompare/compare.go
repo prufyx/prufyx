@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"reflect"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/intake"
 	"github.com/prufyx/prufyx/cli/internal/scanrun"
@@ -17,8 +19,9 @@ type Input struct {
 	// OldAgain is a second render of the installed version, or nil.
 	Old, New Side
 	OldAgain *Side
-	// OldTwice says that OldAgain is the very file or folder given as Old.
-	OldTwice bool
+	// PlainFiles declares that no tool rendered the files: it stands for a
+	// second rendering, the rendered version and the crds/ folder.
+	PlainFiles bool
 	// To is the Kubernetes version of the step, X.Y.Z, and Target its minor.
 	To, Target string
 	// RenderedFor is the minor all renders were made for, or "" when it is not
@@ -30,9 +33,18 @@ type Input struct {
 	CRDsIncluded bool
 	// Redact replaces names, namespaces, images and file names with digests.
 	Redact bool
-	// CurrentKubernetes is the minor the cluster runs now and Distribution its
+	// From is the version the cluster runs now, X.Y.Z, and Distribution its
 	// distribution, or "". The scan's reviewed rules need both to block.
-	CurrentKubernetes, Distribution string
+	From, Distribution string
+	// FromComponents and ToComponents are declared versions of the components
+	// whose arguments or configuration files are read, as in scan.
+	FromComponents, ToComponents map[string]string
+	// Charts are the two chart packages, or nil when none was given. Values
+	// are the user's values files and ValuesComplete declares that they are all
+	// the values the user sets.
+	Charts         *Charts
+	Values         []ValuesFile
+	ValuesComplete bool
 	// Scan holds the options of the scan of the new render; its Stdin is
 	// replaced.
 	Scan scanrun.Options
@@ -47,6 +59,20 @@ type Result struct {
 	// serve and no BLOCKED finding says so: as in scan, --fail-on cannot turn
 	// that into exit 0.
 	NotServed bool
+}
+
+// renderedForTarget reports that the sides are declared to be what the target
+// version reads: rendered for it, or not rendered at all.
+func (c *comparison) renderedForTarget() bool {
+	return c.in.PlainFiles || c.in.RenderedFor == c.in.Target
+}
+
+// now is the instant labels are read at.
+func (c *comparison) now() time.Time {
+	if c.in.Scan.Clock != nil {
+		return c.in.Scan.Clock()
+	}
+	return time.Now()
 }
 
 // renderedFor is the declared minor of the renders, or the target.
@@ -78,10 +104,16 @@ func (c *comparison) inputs() []InputFile {
 		}
 	}
 	add("old", c.in.Old)
-	if c.in.OldAgain != nil {
+	if c.in.OldAgain != nil && !c.in.PlainFiles {
 		add("old-again", *c.in.OldAgain)
 	}
 	add("new", c.in.New)
+	if c.in.Charts != nil {
+		out = append(out, InputFile{Side: "old-chart", SHA256: c.in.Charts.Old.SHA256}, InputFile{Side: "new-chart", SHA256: c.in.Charts.New.SHA256})
+	}
+	for _, values := range c.in.Values {
+		out = append(out, InputFile{Side: "helm-values", SHA256: values.SHA256})
+	}
 	return out
 }
 
@@ -93,6 +125,10 @@ type comparison struct {
 	customs   map[identity]Object
 	scan      scanrun.Result
 	notServed bool
+	// The containers the application check asks about, those it answers and
+	// those that do not change; appUnread says that not all were seen.
+	appAsked, appDone, appSame int
+	appUnread                  bool
 }
 
 // renders are the streams given, the old ones first.
@@ -115,11 +151,14 @@ func unreadReasons(check *Check, renders ...render) {
 // checks are the checks, in the order of the report. A further check is one
 // more function here: it reads the renders of the comparison and says in its
 // Check what it found and whether it could have found the break.
-var checks = []func(*comparison) (Check, error){fixedFields, apiVersions, definitions, images}
+var checks = []func(*comparison) (Check, error){fixedFields, apiVersions, definitions, kubeVersion, valuesSchema, droppedValues, application, images}
 
 // Compare runs every check over the renders of in. An error is ErrInput or an
 // error of the scan.
 func Compare(in Input) (Result, error) {
+	if in.PlainFiles {
+		in.OldAgain, in.CRDsIncluded = &in.Old, true
+	}
 	c := &comparison{in: in, customs: map[identity]Object{}}
 	var err error
 	if c.old, err = readRender("old", in.Old); err != nil {
@@ -139,6 +178,9 @@ func Compare(in Input) (Result, error) {
 		return Result{}, refusal("--old and --new hold the same bytes: nothing to compare")
 	}
 	for _, r := range []render{c.old, c.next} {
+		if in.PlainFiles && r.carriesSource() {
+			return Result{}, refusal("--plain-files declares that no tool rendered these files, yet they carry Helm's # Source: lines: give a second rendering as --old-again instead")
+		}
 		for _, document := range r.documents {
 			if custom(document) {
 				c.customs[identityOf(document)] = c.objectOf(document)
@@ -147,18 +189,25 @@ func Compare(in Input) (Result, error) {
 	}
 	report := Report{Schema: Schema, Target: in.To, Notes: []string{}, Inputs: c.inputs(), Declared: Declared{
 		To: kubernetes + "=" + in.To, ClusterMatchesOld: in.ClusterMatchesOld, RenderedFor: in.RenderedFor,
-		RendersIncludeCRDs: in.CRDsIncluded, CurrentKubernetes: in.CurrentKubernetes, Distribution: in.Distribution,
+		RendersIncludeCRDs: in.CRDsIncluded && !in.PlainFiles, Distribution: in.Distribution, PlainFiles: in.PlainFiles,
+		HelmValuesComplete: in.ValuesComplete, Components: declaredComponents(in),
 	}}
-	if in.OldTwice {
-		report.Notes = append(report.Notes, "the old side was given twice as the same file: this shows nothing about what a second rendering would write differently")
+	if in.From != "" {
+		report.Declared.From = kubernetes + "=" + in.From
 	}
-	if in.RenderedFor == "" {
+	if in.RenderedFor == "" && !in.PlainFiles {
 		report.Notes = append(report.Notes, "the Kubernetes version these files were rendered for is not known")
 	}
 	for _, run := range checks {
 		check, err := run(c)
 		if err != nil {
 			return Result{}, err
+		}
+		if check.State == "" {
+			check.State = StateNotDone
+			if check.Done {
+				check.State = StateDone
+			}
 		}
 		for index := range check.Findings {
 			finding := &check.Findings[index]
@@ -173,17 +222,41 @@ func Compare(in Input) (Result, error) {
 			slices.Sort(kind.Names)
 		}
 	}
-	report.NotChecked = []string{
+	report.NotChecked = c.notChecked()
+	report.conclude(c)
+	return Result{Report: report, Scan: c.scan, NotServed: c.notServed}, nil
+}
+
+// notChecked names what no check reads, whatever was found.
+func (c *comparison) notChecked() []string {
+	out := []string{
 		"how the application itself behaves",
 		"whether the cluster holds what the old render shows",
-		"values you set that the new version no longer reads",
-		"options in container arguments and in configuration files",
+		"options in container arguments and in configuration files beyond the reviewed rules for " + strings.Join(scanrun.ReaderComponents(), ", "),
+		"options, their values, defaults and image start settings against a record of each program (not built yet)",
+		"the application version that comes with a chart (not built yet)",
 		"fields that may not change and API versions of custom resources",
-		"images named anywhere but in a container of a built-in workload",
-		"what only the two chart packages would tell (not asked: no chart package is read)",
+		"images named anywhere but in a container of a built-in workload, or in a custom resource field called image",
 	}
-	report.conclude()
-	return Result{Report: report, Scan: c.scan, NotServed: c.notServed}, nil
+	if c.in.Charts == nil {
+		out = append(out, "values you set that a new version no longer reads, its values schema and the Kubernetes version it needs (not asked: no chart package was given)")
+	} else {
+		out = append(out, "that the two chart packages are the ones your renders were made from: that is your statement")
+	}
+	out = append(out, c.operatorImages()...)
+	out = append(out, c.environment()...)
+	return append(out, c.configuration()...)
+}
+
+func declaredComponents(in Input) []string {
+	var out []string
+	for name, versions := range map[string]map[string]string{"from": in.FromComponents, "to": in.ToComponents} {
+		for slug, version := range versions {
+			out = append(out, name+" "+slug+"="+version)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 func countByKind(objects map[identity]Object) []KindCount {
