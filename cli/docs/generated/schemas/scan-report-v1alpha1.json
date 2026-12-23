@@ -419,6 +419,9 @@
             "$ref": "#/$defs/familyResult"
           }
         },
+        "patchStep": {
+          "$ref": "#/$defs/patchStep"
+        },
         "reasons": {
           "type": "array",
           "items": {
@@ -451,6 +454,30 @@
           "type": "string"
         },
         "validUntil": {
+          "type": "string"
+        }
+      }
+    },
+    "patchStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "family",
+        "line",
+        "basis",
+        "statement"
+      ],
+      "properties": {
+        "family": {
+          "type": "string"
+        },
+        "line": {
+          "type": "string"
+        },
+        "basis": {
+          "type": "string"
+        },
+        "statement": {
           "type": "string"
         }
       }

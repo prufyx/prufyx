@@ -32,7 +32,9 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/knowledgeage"
 	"github.com/prufyx/prufyx/cli/internal/knowledgeauto"
 	"github.com/prufyx/prufyx/cli/internal/knowledgepin"
+	"github.com/prufyx/prufyx/cli/internal/projectfile"
 	"github.com/prufyx/prufyx/cli/internal/scanconfig"
+	"github.com/prufyx/prufyx/cli/internal/scanlisted"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 	"github.com/prufyx/prufyx/cli/internal/validation"
 )
@@ -100,11 +102,15 @@ const (
 
 // UnknownComponent is a component the scan did not evaluate.
 type UnknownComponent struct {
-	version   string
-	Component string
-	Reason    string
-	Detail    string
-	Action    string
+	version string
+	// current, target and chart are what the call declared for the component
+	// (the chart name when the versions are chart versions); the scan report of
+	// a component set aside shows them.
+	current, currentSource, target, targetSource, chart string
+	Component                                           string
+	Reason                                              string
+	Detail                                              string
+	Action                                              string
 }
 
 // Run performs the scan. A *UsageError is input the scan does not accept
@@ -181,12 +187,18 @@ func Run(request Request, options Options) (Result, error) {
 	})
 	var unknown []UnknownComponent
 	hadTarget := len(effective.Target) > 0 || len(request.NewestCovered) > 0
-	if options.SkipUnknown {
-		unknown = splitUnknown(catalog, &effective, request.NewestCovered)
-		request.NewestCovered = slices.DeleteFunc(slices.Clone(request.NewestCovered), func(slug string) bool {
-			return slices.ContainsFunc(unknown, func(u UnknownComponent) bool { return u.Component == slug })
-		})
+	// The plan sets aside every name the catalog does not hold. The scan sets
+	// aside only the names Prufyx lists (scanlisted) and refuses every other
+	// name below, with the closest names: a typing error never becomes an
+	// answer.
+	var onlyListed func(slug string) bool
+	if !options.SkipUnknown {
+		onlyListed = scanlisted.Listed
 	}
+	unknown = splitUnknown(catalog, &effective, request.NewestCovered, onlyListed)
+	request.NewestCovered = slices.DeleteFunc(slices.Clone(request.NewestCovered), func(slug string) bool {
+		return slices.ContainsFunc(unknown, func(u UnknownComponent) bool { return u.Component == slug })
+	})
 	if err := checkComponents(catalog, effective); err != nil {
 		return Result{}, err
 	}
@@ -234,6 +246,14 @@ func Run(request Request, options Options) (Result, error) {
 			}
 		}
 		sort.Strings(targets)
+		// Every component was set aside (a listed name, a version of another
+		// scheme): the database is still verified exactly as in any other scan,
+		// so it is opened for Kubernetes, which no rule, review or note of this
+		// scan then reads (see Store.withoutProject).
+		verifyOnly := len(targets) == 0
+		if verifyOnly {
+			targets = []string{kubernetesSlug}
+		}
 		open := options.OpenStore
 		if open == nil {
 			open = OpenStore
@@ -243,6 +263,9 @@ func Run(request Request, options Options) (Result, error) {
 			pinned = knowledgepin.Digest
 		}
 		opened, err := open(request.KnowledgeDB, targets)
+		if err == nil && verifyOnly {
+			opened = opened.withoutProject(kubernetesSlug)
+		}
 		var storeErr *StoreError
 		if err != nil && autoStore && errors.As(err, &storeErr) && storeErr.Fallback != "" {
 			// A failure that only warrants the fallback (an expired, too-new or
@@ -305,18 +328,21 @@ func Run(request Request, options Options) (Result, error) {
 			return Result{}, err
 		}
 	}
-	if options.SkipUnknown {
-		unknown = append(unknown, splitCommunityUnknown(knowledge, &effective)...)
-	}
+	// A community project the open knowledge holds nothing for is listed: the
+	// plan and the scan both set it aside.
+	unknown = append(unknown, splitCommunityUnknown(knowledge, &effective)...)
 	if err := checkCommunityKnown(knowledge, effective); err != nil {
 		return Result{}, err
 	}
-	// Only unknown components were asked for: nothing is evaluated, so the
-	// early return skips the knowledge notes (source, age) a scan would print.
-	if len(effective.Target) == 0 && len(request.NewestCovered) == 0 && len(unknown) > 0 && hadTarget {
+	// Only unknown components were asked for: the plan evaluates nothing, so
+	// the early return skips the knowledge notes (source, age) a scan would
+	// print. The scan goes on: its report says, for each of them, that nothing
+	// was checked, and never passes.
+	allSetAside := len(effective.Target) == 0 && len(request.NewestCovered) == 0 && len(unknown) > 0 && hadTarget
+	if options.SkipUnknown && allSetAside {
 		return Result{Unknown: unknown}, nil
 	}
-	if len(effective.Target) == 0 && len(request.NewestCovered) == 0 && len(scheme) == 0 {
+	if len(effective.Target) == 0 && len(request.NewestCovered) == 0 && len(scheme) == 0 && !allSetAside {
 		return Result{}, usage(scanreport.UsageNoTarget)
 	}
 	paths, err := inputPaths(effective, configDir)
@@ -384,7 +410,7 @@ func Run(request Request, options Options) (Result, error) {
 		provenance.Projects = append([]scanreport.KnowledgeStoreProject(nil), store.Provenance.Projects...)
 		report.Provenance.KnowledgeStore = &provenance
 	}
-	manifests := splitConfigDocuments(workspace, &report)
+	manifests := splitConfigDocuments(workspace, &report, config.Digest, request.Redact)
 	report.Summary.DocumentsRead = len(manifests.Documents)
 	report.Summary.DocumentsAllowlistSkipped = workspace.AllowlistSkipped
 	readable := 0
@@ -405,7 +431,7 @@ func Run(request Request, options Options) (Result, error) {
 		report.Notes = append(report.Notes, scanreport.PermissionNote(readable))
 	}
 
-	if err := detectCurrent(&effective, declaredCharts, manifests.Documents, now, &report, func() (chartLookup, error) { return loadEmbeddedCharts() }); err != nil {
+	if err := detectCurrent(&effective, declaredCharts, manifests.Documents, now, &report, func() (chartLookup, error) { return loadEmbeddedCharts() }, request.Redact); err != nil {
 		return Result{}, err
 	}
 
@@ -495,6 +521,7 @@ func Run(request Request, options Options) (Result, error) {
 				if store.Absent[slug] {
 					continue
 				}
+				run.rulesUnread = true
 			}
 			crRuns[slug] = run
 			if err := run.evaluate(component.Current, component.Target); err != nil {
@@ -560,7 +587,17 @@ func Run(request Request, options Options) (Result, error) {
 	if section, ok := providerSection(effective, knowledge, now); ok {
 		report.Provider = &section
 	}
+	setAside := map[string]bool{}
+	if !options.SkipUnknown {
+		for _, u := range unknown {
+			addSetAside(&report, u)
+			setAside[u.Component] = true
+		}
+	}
 	report.CustomResources = customResourceReport(manifests, inventory, func(slug string) bool { _, ok := declaredCharts[slug]; return ok }, crRuns)
+	if !options.SkipUnknown {
+		noKnowledgeNext(report.CustomResources, knowledge, setAside)
+	}
 	dropShadowedNotDetected(&report)
 	if pinnedNowGap != nil {
 		report.Gaps = append(report.Gaps, *pinnedNowGap)
@@ -742,6 +779,19 @@ func checkComponents(knowledge componentCatalog, effective scanconfig.Effective)
 	return nil
 }
 
+// declaredOf is what the call declared for a component: its versions, where
+// they came from, and its chart.
+func declaredOf(effective scanconfig.Effective, slug string) UnknownComponent {
+	declared := UnknownComponent{
+		current: effective.Current[slug].Value, currentSource: string(effective.Current[slug].Source),
+		target: effective.Target[slug].Value, targetSource: string(effective.Target[slug].Source),
+	}
+	if helm, ok := effective.Helm[slug]; ok {
+		declared.chart = helm.Chart.Value
+	}
+	return declared
+}
+
 func dropComponent(effective *scanconfig.Effective, slug string) {
 	delete(effective.Current, slug)
 	delete(effective.Target, slug)
@@ -769,7 +819,9 @@ func namedComponents(effective scanconfig.Effective) []string {
 
 // splitUnknown removes from effective every component the catalog does not
 // name (or that is a community project) and returns them with a typed reason.
-func splitUnknown(knowledge componentCatalog, effective *scanconfig.Effective, newest []string) []UnknownComponent {
+// With only set, a name for which only returns false is left in effective, for
+// the refusal of an unknown name that follows.
+func splitUnknown(knowledge componentCatalog, effective *scanconfig.Effective, newest []string, only func(slug string) bool) []UnknownComponent {
 	var out []UnknownComponent
 	names := namedComponents(*effective)
 	for _, slug := range newest {
@@ -782,16 +834,21 @@ func splitUnknown(knowledge componentCatalog, effective *scanconfig.Effective, n
 		if _, ok := knowledge.Component(slug); ok {
 			continue
 		}
+		if only != nil && !only(slug) {
+			continue
+		}
+		declared := declaredOf(*effective, slug)
 		if _, community := cncfprepare.CommunityCustomResourceProject(slug); community {
-			out = append(out, UnknownComponent{Component: slug, Reason: UnknownNotCovered,
-				Detail: slug + " is in the community catalog; scan reads no knowledge about community projects yet"})
+			declared.Component, declared.Reason = slug, UnknownNotCovered
+			declared.Detail = slug + " is in the community catalog; scan reads no knowledge about community projects yet"
 		} else {
 			detail := slug + " is not in the catalog"
 			if near := closest(slug, knowledge.Projects(), 3); len(near) > 0 {
 				detail += "; closest: " + strings.Join(near, ", ")
 			}
-			out = append(out, UnknownComponent{Component: slug, Reason: UnknownNotInCatalog, Detail: detail})
+			declared.Component, declared.Reason, declared.Detail = slug, UnknownNotInCatalog, detail
 		}
+		out = append(out, declared)
 		dropComponent(effective, slug)
 	}
 	return out
@@ -809,8 +866,10 @@ func splitCommunityUnknown(knowledge Knowledge, effective *scanconfig.Effective)
 			continue
 		}
 		if _, ok := knowledge.Component(slug); !ok {
-			out = append(out, UnknownComponent{Component: slug, Reason: UnknownNotCovered,
-				Detail: slug + " is in the community catalog; scan reads no knowledge about it yet"})
+			declared := declaredOf(*effective, slug)
+			declared.Component, declared.Reason = slug, UnknownNotCovered
+			declared.Detail = slug + " is in the community catalog; scan reads no knowledge about it yet"
+			out = append(out, declared)
 			dropComponent(effective, slug)
 		}
 	}
@@ -841,15 +900,29 @@ func inputPaths(effective scanconfig.Effective, configDir string) ([]string, err
 // among the inputs is not evaluated.
 const omittedConfigDocument = "CONFIG_DOCUMENT"
 
-// splitConfigDocuments drops scan configuration documents from the
-// manifests and lists them, with every intake omission, as omitted. The
-// returned workspace is the apply set the preparation reads.
-func splitConfigDocuments(workspace intake.Workspace, report *scanreport.Report) intake.Workspace {
+// splitConfigDocuments drops scan configuration documents, and a maintainer's
+// project file documents, from the manifests and lists them, with every intake
+// omission, as omitted. A document that names itself a configuration but holds
+// any other top-level key is kept and read like any other, and so is one that
+// is a List item: the List's pagination mark is read from its kept items.
+// Every document that names itself a configuration, kept or omitted, is named
+// in a gap, unless it is omitted and is the configuration this scan reads (the
+// file with configDigest): its settings are not applied. A project file
+// document is matched by itself, on its exact version and kind; it also holds
+// no key outside its schema and is not a List item. The returned workspace is
+// the apply set the preparation reads.
+func splitConfigDocuments(workspace intake.Workspace, report *scanreport.Report, configDigest string, redact bool) intake.Workspace {
 	// Auxiliary documents (a chart's Chart.yaml) say which documents of a raw
 	// chart may not be rendered.
 	manifests := intake.Workspace{Omissions: workspace.Omissions, Auxiliary: workspace.Auxiliary, Digest: workspace.Digest}
 	for _, document := range workspace.Documents {
-		if scanconfig.IsConfigDocument(document.APIVersion, document.Kind) {
+		config := scanconfig.IsConfigDocument(document.APIVersion, document.Kind)
+		omit := config && document.Source.Item < 0 && scanconfig.HasOnlyConfigKeys(document.Value)
+		if config && !(omit && document.Source.Digest == configDigest) {
+			report.Gaps = append(report.Gaps, otherConfigGap(document.Source.Display, redact))
+		}
+		projectFile := document.Source.Item < 0 && projectfile.IsDocument(document.APIVersion, document.Kind, document.Value)
+		if omit || projectFile {
 			report.Omitted = append(report.Omitted, omitted(document.Source, omittedConfigDocument))
 			continue
 		}
@@ -859,6 +932,29 @@ func splitConfigDocuments(workspace intake.Workspace, report *scanreport.Report)
 		report.Omitted = append(report.Omitted, omitted(omission.Source, string(omission.Reason)))
 	}
 	return manifests
+}
+
+// otherConfigGap names a configuration document that is not the one the scan
+// reads. A path too long for the gap text is cut from the left, so the file
+// name survives.
+func otherConfigGap(path string, redact bool) scanreport.Gap {
+	gap := func(name string) scanreport.Gap {
+		return scanreport.NewGap("input", nil, scanreport.GapDocumentsOtherConfig, name)
+	}
+	if redact {
+		path = scanreport.RedactValue(path)
+	}
+	room := scanreport.MaxText - len(gap("").Detail)
+	name := strconv.Quote(path)
+	if len(name) > room {
+		tail := []rune(path)
+		tail = tail[max(0, len(tail)-room):]
+		for len(tail) > 0 && len(strconv.Quote("..."+string(tail))) > room {
+			tail = tail[1:]
+		}
+		name = strconv.Quote("..." + string(tail))
+	}
+	return gap(name)
 }
 
 // omissionCounts counts the intake omissions by the gap each reason maps to;

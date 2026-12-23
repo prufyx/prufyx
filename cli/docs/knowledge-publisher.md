@@ -32,9 +32,16 @@ mkdir -m 700 /absolute/publisher
 prufyx-maintainer knowledge-publish prepare-targets \
   --root /absolute/root.json --root-digest sha256:<root> \
   --targets-dir /absolute/publisher/targets \
+  --oldest-client vX.Y.Z \
   --version 1 --expires 2026-12-01T00:00:00Z \
   --output /absolute/publisher/targets-step
 ```
+
+`--oldest-client` takes the same value as the release step: the `version=` line
+of `cli/knowledge/oldest-supported-client.txt`. The published package lists
+community projects, and a directory that lists one the oldest supported client
+does not know is refused without it, so every command below that reads
+`--targets-dir` is given the same value.
 
 The new step directory contains mode-`0600` files:
 
@@ -74,6 +81,7 @@ Prepare and externally finalize snapshot next:
 prufyx-maintainer knowledge-publish prepare-snapshot \
   --root /absolute/root.json --root-digest sha256:<root> \
   --targets-dir /absolute/publisher/targets \
+  --oldest-client vX.Y.Z \
   --targets /absolute/publisher/1.targets.json \
   --version 1 --expires 2026-11-15T00:00:00Z \
   --output /absolute/publisher/snapshot-step
@@ -91,6 +99,7 @@ Then prepare and externally finalize timestamp:
 prufyx-maintainer knowledge-publish prepare-timestamp \
   --root /absolute/root.json --root-digest sha256:<root> \
   --targets-dir /absolute/publisher/targets \
+  --oldest-client vX.Y.Z \
   --targets /absolute/publisher/1.targets.json \
   --snapshot /absolute/publisher/1.snapshot.json \
   --version 1 --expires 2026-10-01T00:00:00Z \
@@ -109,6 +118,7 @@ Close the package only after every role is finalized:
 prufyx-maintainer knowledge-publish finalize-package \
   --root /absolute/root.json --root-digest sha256:<root> \
   --targets-dir /absolute/publisher/targets \
+  --oldest-client vX.Y.Z \
   --targets /absolute/publisher/1.targets.json \
   --snapshot /absolute/publisher/1.snapshot.json \
   --timestamp /absolute/publisher/timestamp.json \
@@ -199,7 +209,9 @@ checks run before any key file is read; a refusal writes nothing.
 - The content digest is the sha256 of the sorted lines `<target path> <sha256 hex>\n`
   over the index and every project target; the index digest identifies the
   index. Both are keyless: `knowledge-publish content-digest --revision N
-  (--previous-index ABS | --first-release)` prints them. The JSON of `release`
+  --oldest-client vX.Y.Z (--previous-index ABS | --first-release)` prints them
+  (with the same `--oldest-client` as `release`, because the community projects
+  that client does not know are left out of both). The JSON of `release`
   carries `contentDigest`, `indexDigest`, `evidenceExpiresAt`, `packageDigest`, `timestampVersion`,
   `previousPackageDigest`, `expires` and `timestampExpires`. After signing, the
   verified target digest must still equal the expected index digest.
@@ -279,14 +291,14 @@ authorized signer, threshold or signature algorithm changes.
 
 ```sh
 # 1. The per-project targets of this source tree, or of the next revision.
-prufyx-maintainer export-knowledge --profile cncf-projects --revision 82 \
+prufyx-maintainer export-knowledge --profile cncf-projects --revision 82 --oldest-client vX.Y.Z \
   [--previous-index /absolute/committed-index.json] --output /absolute/publisher/targets
 
 # 2. The same prepare / sign / finalize steps, with --targets-dir instead of --target.
 prufyx-maintainer knowledge-publish prepare-targets --root ... --root-digest ... \
-  --targets-dir /absolute/publisher/targets --version 1 --expires ... --output ...
+  --targets-dir /absolute/publisher/targets --oldest-client vX.Y.Z --version 1 --expires ... --output ...
 prufyx-maintainer knowledge-publish finalize-package --root ... --root-digest ... \
-  --targets-dir /absolute/publisher/targets --targets ... --snapshot ... --timestamp ... \
+  --targets-dir /absolute/publisher/targets --oldest-client vX.Y.Z --targets ... --snapshot ... --timestamp ... \
   --output /absolute/publisher/cncf-projects-82.tar
 
 # 3. Package an already signed directory from the content-addressed members.
@@ -410,6 +422,7 @@ prufyx-maintainer knowledge-publish finalize-rotated-package \
   --initial-root /absolute/1.root.json --initial-root-digest sha256:<root-1> \
   --successor-root /absolute/2.root.json \
   --targets-dir /absolute/publisher/targets \
+  --oldest-client vX.Y.Z \
   --targets /absolute/publisher/1.targets.json \
   --snapshot /absolute/publisher/1.snapshot.json \
   --timestamp /absolute/publisher/timestamp.json \
@@ -756,6 +769,42 @@ L counts and the README coverage block are repository knowledge: they are
 computed from the repository, and a knowledge package delivers the records only
 to clients from the floor release on. A release that holds the family also has
 the records of its own commit built in.
+
+**Community project targets.** A client older than `cncfcheck.CommunityTargetFloor`
+refuses the whole package, as an integrity failure, when `targets.json` holds a
+community project target outside its own compiled table. From the floor on, a
+client accepts such a target by the shape of its path (in `targets.json` and in
+the index, also at an equal engine capability), keeps the signed bytes, never
+evaluates or answers for that project, and reports how many projects it does not
+know. Length, hash, signatures, path shape, limits and duplicates are checked for
+every target, and a CNCF slug under the community prefix, or the reverse, is still
+refused. Until the oldest supported client is at the floor, the publisher leaves
+out the target and the index entry of every community project that client does not
+know (`--oldest-client`, shared with `export-knowledge`) and writes the number and
+the slugs to the publish receipt (`communityProjectsExcluded`,
+`communityProjectsLeftOut`, which also count a project that moved from the
+community table into the landscape, see below); the data stays in the
+repository knowledge. What a
+release knows comes from a reviewed list in the source (`communityKnownByClient`),
+not from a guess: each row is checked against the custom-resource table of the
+release tag, and the row of the pinned client against its pinned source tree
+(`TestOldestClientRefusesListedFamilyTooNewCommunityRow`). An oldest client that
+is not a version, or a release below the floor without a row, is refused before
+anything is signed, so the pin cannot move without its row. A targets
+directory that was not written by the publisher is held to the same rule: every
+command that reads `--targets-dir` (`prepare-targets`, `prepare-snapshot`,
+`prepare-timestamp`, `finalize-package`, `finalize-rotated-package`) takes
+`--oldest-client` and refuses a directory that lists a community project the
+oldest supported client does not know. The flag is only read when the directory
+lists a community project; given, it is also held against the projects listed
+under the CNCF path. A project that moved from the community table to the
+landscape must not stay there: a client below the floor refuses a CNCF path
+entry for a slug it knows as a community project, so the publisher leaves such
+a project out and counts it like a community project the client does not know,
+and a directory that lists one is refused. Without a community project in the
+pack and without a valid `--oldest-client`, a moved project is not checked. A pull request shows
+which projects the package would leave out for the pin
+(`TestCommunityProjectsLeftOutForThePin`, a report that never fails on a count).
 
 Until the first beta tag exists, `ref` is a commit of `main`. After the
 `v0.1.0-beta.0` cut, a PR sets `ref` to that tag.

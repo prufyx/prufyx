@@ -1,0 +1,10 @@
+apiVersion: prufyx.io/v1alpha1
+kind: ScanConfig
+inputs: [rendered.yaml]
+current: {kubernetes: 1.24.0}
+target: {kubernetes: 1.25.0}
+declarations:
+  kubernetes:
+    distribution: official_upstream
+    resourceScopeComplete: true
+    targetApplyRequired: true

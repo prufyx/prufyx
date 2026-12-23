@@ -82,9 +82,15 @@ const (
 	GapDocumentsUnresolved     GapKey = ReasonDocumentsNotEvaluated + "/unresolved"
 	GapDocumentsEmpty          GapKey = ReasonDocumentsNotEvaluated + "/empty"
 	GapDocumentsPaginated      GapKey = ReasonDocumentsNotEvaluated + "/paginated"
-	GapEvidenceExpired         GapKey = ReasonEvidenceExpired
-	GapDowngradeNotReviewed    GapKey = ReasonDowngradeNotReviewed
-	GapAPIVersionNotServed     GapKey = ReasonAPIVersionNotServed
+	// GapDocumentsOtherConfig: a scan configuration document among the
+	// inputs is not the one the scan reads, so its settings are not applied.
+	GapDocumentsOtherConfig GapKey = ReasonDocumentsNotEvaluated + "/other-config"
+	// GapNoKubernetesObjects: a Kubernetes upgrade whose input holds no
+	// object of the Kubernetes API groups, so nothing was evaluated for it.
+	GapNoKubernetesObjects  GapKey = ReasonDocumentsNotEvaluated + "/no-kubernetes-objects"
+	GapEvidenceExpired      GapKey = ReasonEvidenceExpired
+	GapDowngradeNotReviewed GapKey = ReasonDowngradeNotReviewed
+	GapAPIVersionNotServed  GapKey = ReasonAPIVersionNotServed
 	// GapAPIVersionNotServedCrossed: the removal is on a release line the
 	// upgrade enters, and no reviewed rule decided the object.
 	GapAPIVersionNotServedCrossed GapKey = ReasonAPIVersionNotServed + "/crossed-undecided"
@@ -128,6 +134,9 @@ const (
 	GapCustomResourceLineRelease    GapKey = ReasonLineNotAttested + "/custom-resources-release"
 	GapCustomResourceLineTrust      GapKey = ReasonLineNotAttested + "/custom-resources-trust-policy"
 	GapCustomResourceInstallProfile GapKey = ReasonLineNotAttested + "/custom-resources-install-profile"
+	// GapCustomResourcePatchRemoved: a patch step whose manifests use a
+	// version a rule of the line's review removes.
+	GapCustomResourcePatchRemoved GapKey = ReasonLineNotAttested + "/custom-resources-patch-removed-version"
 	// Hops of a jump through several minor lines that no review decides.
 	GapCustomResourceJumpNoReview GapKey = ReasonLineNotAttested + "/custom-resources-jump-no-review"
 	GapCustomResourceJumpRelease  GapKey = ReasonLineNotAttested + "/custom-resources-jump-release"
@@ -167,6 +176,12 @@ const (
 	// stop on its line. Scan does not judge that rule for the component; it
 	// names it, so that a blocker is never dropped.
 	GapIntermediateNotVisited GapKey = ReasonComponentNotCovered + "/intermediate-not-visited"
+	// GapNoScanKnowledge: Prufyx lists the name, and scan holds no knowledge
+	// about it, so nothing about the upgrade was checked.
+	GapNoScanKnowledge GapKey = ReasonComponentNotCovered + "/no-scan-knowledge"
+	// GapNoScanKnowledgeProjectCheck is the same for a project that has a
+	// separate `check project` route; the route is named as separate.
+	GapNoScanKnowledgeProjectCheck GapKey = ReasonComponentNotCovered + "/no-scan-knowledge-project-check"
 )
 
 // Reason is the gap reason of the key.
@@ -218,6 +233,12 @@ var gapMessages = map[GapKey]gapMessage{
 		"run prufyx check cncf --project %[1]s, or verify its upgrade notes by hand", 1},
 	GapIntermediateNotVisited: {"rule %[1]s needs a stop on line %[2]s that the planned route does not make",
 		"plan the upgrade through %[2]s.x first, or run prufyx check cncf --project %[3]s", 3},
+	// The second argument is the span of the upgrade, worded by the caller
+	// (" from X to Y"), or empty.
+	GapNoScanKnowledge: {"scan has no knowledge about %[1]s yet, so nothing about this upgrade%[2]s was checked",
+		"read its release notes by hand", 2},
+	GapNoScanKnowledgeProjectCheck: {"scan has no knowledge about %[1]s yet, so nothing about this upgrade%[2]s was checked",
+		"read its release notes by hand; a separate check exists, not for this upgrade: prufyx check project --project %[1]s --help", 2},
 	GapProjectNotInKnowledge: {"the selected knowledge database has no knowledge for %[1]s, so nothing about it was checked",
 		"update the knowledge database to a revision that covers %[1]s, or verify its upgrade notes by hand", 1},
 	GapProjectRulesDeferred: {"rules of %[1]s in the knowledge database need facts this prufyx does not know; supported findings remain scoped and incomplete",
@@ -256,6 +277,10 @@ var gapMessages = map[GapKey]gapMessage{
 		"pass the rendered manifests to scan", 0},
 	GapDocumentsPaginated: {"a list in the inputs is paginated, so the manifests are incomplete",
 		"fetch the complete list and scan it", 0},
+	GapDocumentsOtherConfig: {"a ScanConfig in the input is not this scan's configuration, so its settings were not applied: %[1]s",
+		"remove it from the inputs, or make it a valid configuration file and pass it with --config", 1},
+	GapNoKubernetesObjects: {"no Kubernetes object was evaluated, so nothing was checked for the Kubernetes upgrade",
+		"no object of the Kubernetes API groups in the input; add the manifests of your workloads", 0},
 	GapEvidenceExpired: {"the review of rule %[1]s is not current (%[2]s)",
 		"use a Prufyx release with current knowledge, or check this change by hand", 2},
 	GapDowngradeNotReviewed: {"downgrades are not evaluated (%[1]s %[2]s -> %[3]s)",
@@ -310,8 +335,10 @@ var gapMessages = map[GapKey]gapMessage{
 		"use current knowledge, or check the %[1]s %[2]s CRDs by hand", 3},
 	GapCustomResourceLineHopShape: {"%[1]s %[2]s -> %[3]s is not a next-minor upgrade; CRD line reviews do not apply",
 		"scan each minor upgrade of %[1]s separately", 3},
-	GapCustomResourceLineSameLine: {"%[1]s %[2]s -> %[3]s stays within one minor line; CRD line reviews do not apply",
+	GapCustomResourceLineSameLine: {"%[1]s %[2]s -> %[3]s stays within one minor line; no patch-step answer is given",
 		"diff the CRDs of %[1]s %[2]s and %[3]s by hand", 3},
+	GapCustomResourcePatchRemoved: {"%[1]s %[2]s no longer serves %[3]s, which your manifests use; no patch-step answer",
+		"move those objects to a served version, then diff the %[1]s %[2]s CRDs by hand", 3},
 	GapCustomResourceLineRelease: {"the custom-resource review of %[1]s %[2]s did not read release %[3]s",
 		"use knowledge reviewed after %[1]s %[3]s, or check its CRDs by hand", 3},
 	GapCustomResourceLineTrust: {"the custom-resource review of %[1]s %[2]s rests on basis %[3]s (see --require-basis)",
@@ -454,7 +481,14 @@ const (
 // review of a component that has no rules). Without that, "the checks that
 // ran" would be empty.
 func somethingRan(report Report) bool {
-	if report.Summary.Hops > 0 && report.Summary.ComponentsWithRules > 0 {
+	// A component whose input held nothing to evaluate ran no check.
+	empty := 0
+	for _, gap := range report.Gaps {
+		if gap.Action == gapMessages[GapNoKubernetesObjects].action {
+			empty++
+		}
+	}
+	if report.Summary.Hops > 0 && report.Summary.ComponentsWithRules > empty {
 		return true
 	}
 	for _, path := range report.Paths {
@@ -637,7 +671,19 @@ const (
 	labelFamilyPass             = "  %s %s -> %s: PASS within %s only (line %s attested complete, %s evidence): no manifest uses a version that %s %s stops serving"
 	labelFamilyBlocked          = "  %s %s -> %s: BLOCKED within %s (line %s attested complete, %s evidence): see the problems above"
 	labelFamilyScope            = "    scope: %s; nothing else about %s is checked"
+	// labelPatchStep is the whole statement of a patch step; it is never cut.
+	labelPatchStep = "%[1]s application version %[2]s to %[3]s (patch step inside %[4]s): " +
+		"every custom-resource version (group/version/Kind) that the project's own CustomResourceDefinitions serve at %[2]s, " +
+		"in the install paths Prufyx reviewed in its repository, is also served there at %[3]s. " +
+		"Your manifests were not judged by this line. " +
+		"Not checked: schemas, conversion, stored versions (a version that is listed but not served may be gone), " +
+		"defaults, flags, behaviour, images, charts, other projects' CustomResourceDefinitions or anything else about the project."
 )
+
+// PatchStepStatement is the statement of a patch step inside line.
+func PatchStepStatement(project, from, to, line string) string {
+	return fmt.Sprintf(labelPatchStep, sanitizeArgs([]any{project, from, to, line})...)
+}
 
 // SARIF and Markdown labels.
 const (
@@ -652,6 +698,7 @@ const (
 	labelSarifTruncated        = "SARIF output is limited to %d results; %d more are in the JSON report"
 	labelMDProblems            = "PROBLEMS TO FIX (%d)"
 	labelMDScoped              = "SCOPED RESULTS (%d)"
+	labelMDPatchSteps          = "PATCH STEPS (%d)"
 	labelMDPath                = "%s %s -> %s"
 	labelMDHopHeader           = "Hop"
 	labelMDProblemHeader       = "Problem"
@@ -693,6 +740,37 @@ const NoteVersionDetected = "note: current %s version %s was detected from the %
 // NoteVersionAmbiguous is the note a report carries when the manifests give
 // different or unusable version signals for one project.
 const NoteVersionAmbiguous = "note: the manifests give conflicting version signals for %s (usable versions: %s; unusable signals: %d); no version was detected"
+
+// NoteVersionImageDisagrees is the note a report carries when a label in the
+// manifests names one version of a project and the container image of the
+// same pod template names another. Neither is taken: the current version is
+// unknown until the user declares it.
+const NoteVersionImageDisagrees = "note: the %[1]s says %[2]s is the current %[3]s version, but its container image says %[4]s; the current version is unknown until you declare it with --from %[3]s=VERSION"
+
+// NoteVersionUnconfirmed is the note a report carries when a label names a
+// version of a project but the container images of the same workload neither
+// confirm nor contradict it (no container, a digest only, an image no table
+// row names, a tag that is not a version). The label is not used.
+const NoteVersionUnconfirmed = "note: the %[1]s says %[2]s is the current %[3]s version, but the container images of the same workload do not confirm it; declare it with --from %[3]s=VERSION"
+
+// NoteVersionDetectedAt says where a detected version was read: the first
+// workload that confirmed it (see WorkloadText). The count of workloads stands
+// before the workload, and a long workload name is shortened there.
+const NoteVersionDetectedAt = "note: the %[1]s version was read from %[2]s"
+
+// NoteVersionOtherInstallations bounds what a detected version speaks of.
+// Installations scan recognises (an image of the project in any workload)
+// are compared and give a conflict; one it does not recognise is not.
+const NoteVersionOtherInstallations = "note: this answer speaks of the %[1]s installation that version was read from; another installation of %[1]s that scan does not recognise in the input is not compared"
+
+// NoteVersionOtherImage is the note a report carries when another workload
+// of the manifests runs an image of the project at a version other than the
+// one a label gave and an image confirmed.
+const NoteVersionOtherImage = "note: the current %[1]s version is unknown, declare it with --from %[1]s=VERSION: the manifests give %[2]s, but another workload runs version %[4]s of the image %[3]s"
+
+// NoteVersionOtherImageUnreadable is the note a report carries when another
+// workload runs an image of the project whose version cannot be read.
+const NoteVersionOtherImageUnreadable = "note: the current %[1]s version is unknown, declare it with --from %[1]s=VERSION: the manifests give %[2]s, but another workload runs an image with no readable version (digest, latest or no tag): %[3]s"
 
 // NotePreRelease is the note a report carries for a pre-release Kubernetes
 // version it was given, in every output format.
@@ -811,7 +889,8 @@ with where it is and how to fix it, and every area that was not checked.
                             10 blocked, 11 unknown); blocked exits 0 for unknown; none always
                             exits 0; usage (2) and integrity (3) errors and unserved API versions are never suppressed
   --verbose                 show hop status and cited sources (human, markdown)
-  --redact                  print digests instead of file paths, names and namespaces
+  --redact                  print digests instead of file paths, names, namespaces and the
+                            image repositories in version notes
                             (plain digests: short names can be recovered by guessing)
   --input-permissions strict|refuse-writable   default refuse-writable
   --max-memory-profile default|small   small lowers the input limits (32 MiB in all, 2048 files, 8192

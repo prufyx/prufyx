@@ -13,7 +13,20 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/intake"
 	"github.com/prufyx/prufyx/cli/internal/k8sremovals"
 	"github.com/prufyx/prufyx/cli/internal/lineattest"
+	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
+
+// noKubernetesObjectsLine is the next step scan names for an input with no
+// object of the Kubernetes API groups.
+func noKubernetesObjectsLine() string {
+	return scanreport.NewGap(kubernetesSlug, nil, scanreport.GapNoKubernetesObjects).Action
+}
+
+// NothingEvaluated reports whether the lines of NativeAPIVersionGaps say the
+// input held no object of the Kubernetes API groups.
+func NothingEvaluated(gaps []string) bool {
+	return len(gaps) == 1 && gaps[0] == noKubernetesObjectsLine()
+}
 
 // cleanAPIVersionRE is a lowercase [group/]version with no surrounding space.
 // Anything else is not read as a custom-resource group: it fails closed.
@@ -28,11 +41,13 @@ const maxNativeGapLines = 5
 // does not serve or that the review cannot show served: a version removed on a
 // line at or below the target, an alpha version of a Kubernetes API group, or
 // a version the target's current served list does not name (no usable list is
-// also a gap). Any returned line means the route may not report a pass.
+// also a gap). An input with no object of the Kubernetes API groups returns
+// the next step alone (see NothingEvaluated): nothing was evaluated. Any
+// returned line means the route may not report a pass.
 func NativeAPIVersionGaps(policy cncfcheck.TrustPolicy, documents []intake.Document, to string, now time.Time) []string {
 	const unreviewed = "no reviewed served-API list for the target release line; the API versions of the supplied resources cannot be shown served"
 	if len(documents) == 0 {
-		return nil
+		return []string{noKubernetesObjectsLine()}
 	}
 	targetLine, ok := lineattest.LineOf(to)
 	if !ok {
@@ -49,6 +64,7 @@ func NativeAPIVersionGaps(policy cncfcheck.TrustPolicy, documents []intake.Docum
 	servedGroups := servedGroupSet(status)
 	removed := k8sremovals.AdmissionRemovedVersions()
 	reasons := map[string]bool{}
+	kubernetesObjects := 0
 	for _, document := range documents {
 		if !cleanAPIVersionRE.MatchString(document.APIVersion) {
 			reasons[fmt.Sprintf("apiVersion %q is not a clean lowercase group/version and cannot be matched against the served APIs", document.APIVersion)] = true
@@ -70,6 +86,7 @@ func NativeAPIVersionGaps(policy cncfcheck.TrustPolicy, documents []intake.Docum
 		if matched || !builtInGroup(group, servedGroups) {
 			continue
 		}
+		kubernetesObjects++
 		switch {
 		case alphaVersionRE.MatchString(version):
 			reasons[object+" is an alpha API version; alpha APIs are not covered"] = true
@@ -78,6 +95,10 @@ func NativeAPIVersionGaps(policy cncfcheck.TrustPolicy, documents []intake.Docum
 		case !status.List.APIs[object]:
 			reasons[object+" is not in the reviewed served-API list of "+targetLine] = true
 		}
+	}
+	// A removed or unclean apiVersion already has its own line.
+	if kubernetesObjects == 0 && len(reasons) == 0 {
+		return []string{noKubernetesObjectsLine()}
 	}
 	lines := make([]string, 0, len(reasons))
 	for line := range reasons {

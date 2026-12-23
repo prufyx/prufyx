@@ -11,6 +11,15 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 <!-- release-notes:end -->
 
+### Fixed
+
+- Wrong answer fixed: `scan` could report PASS while part of its input had been dropped. A document with the `ScanConfig` apiVersion and kind was left out even when it held other top-level keys, for example an `items` array with an object of a removed API. The released 0.1.0-beta.2 has this fault. Such a document is now omitted only when all its top-level keys belong to the configuration format and it is not a List item; otherwise it is read like any other, so unread `items` and a paginated List give UNKNOWN.
+- Wrong answer fixed: a second `ScanConfig` among the inputs (for example one with its own target beside the chosen `prufyx.yaml`) was left out without a word, and `scan` could report PASS. Every `ScanConfig` other than the one the scan reads, omitted or not, is now named in a gap, so the answer is not PASS. The released 0.1.0-beta.2 has this fault. A file with the same bytes as the chosen one raises no gap.
+- This changes exit codes: `scan .` with a second `ScanConfig` in the input, or `--config` naming one file while another is in the input, now exits non-zero (11 by default) where it exited 0.
+- Wrong answer fixed: `scan` could report PASS for a Kubernetes upgrade when it had evaluated no object of the Kubernetes API groups, for example an input of custom resources only. That is now UNKNOWN, with the next step "no object of the Kubernetes API groups in the input; add the manifests of your workloads". Other components keep their own results. An input with at least one Kubernetes object is unchanged.
+- This changes an exit code for pipelines: a Kubernetes `scan` whose input has no Kubernetes API objects now exits 11 where it exited 0. `--fail-on blocked` or `none` still exits 0, with the note that this is not a PASS. With a blocker elsewhere in the scan the exit is 10. The Kubernetes hops of such a scan read PARTIAL and no Kubernetes rule is listed as passed.
+- This changes an exit code for pipelines: `check cncf --project kubernetes --native-resource` on an input with no object of the Kubernetes API groups (custom resources only) now exits 11 with the same next step, where it used to exit 0 (exit 14 with `--strict-exit`). An input with at least one Kubernetes object is unchanged.
+
 ## [0.1.0-beta.2] - 2026-12-18
 
 <!-- release-notes:begin -->

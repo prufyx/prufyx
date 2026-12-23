@@ -55,8 +55,10 @@ which then has schema `v3`), and `check cncf --custom-resources` and `scan`
 accept it, labelled everywhere as the community catalog (a note in every scan
 output format, `catalog` in the JSON report and the inventory, a `catalog`
 line in the `check cncf` output). The embedded knowledge holds no rule of a
-community project yet; while it holds none, every route refuses the project
-with the message below, and nothing else changes. A community rule may be
+community project yet; while it holds none, `check cncf` refuses the project
+with the message below, and `prufyx scan` does not refuse the call: it reports
+the project as not checked (UNKNOWN with a `COMPONENT_NOT_COVERED` gap, see
+[scan.md](scan.md#component-names)). A community rule may be
 only a `forbid_set_member` rule over the project's own set fact; a community
 project is never in the CNCF catalogue, its counts or the corpus
 attestation. It can carry line reviews like a CNCF project: every row of the
@@ -326,11 +328,38 @@ presence of `attestation`.
 A family result never makes the hop `COVERED`, the project covered, or the
 scan pass: the answer stays `UNKNOWN` (exit 11), or `BLOCKED` (exit 10) when a
 listed rule blocks. A review that exists but does not apply (not current,
-basis left out, a hop that stays within a line or skips a line under a policy that allows direct hops, a release the review
+basis left out, a hop that skips a line under a policy that allows direct hops, a release the review
 did not read, a listed rule that does not decide the hop, an unlisted rule)
 is a named `LINE_NOT_ATTESTED` gap of the hop. Without a review of the target
 line, the hop is evaluated as before. An upgrade through several minor lines is answered from the hops of the stepwise
 path, see [scan.md](scan.md#upgrades-through-several-minor-lines-jump).
+
+### Patch step inside one line
+
+A patch upgrade (for example `1.4.2` to `1.4.3`) has no family result. When the
+review of that line allows it, scan instead states a patch step, in JSON
+(`hops[].patchStep`, with the family, the line, the basis and the statement)
+and in the human and Markdown output:
+
+```
+  <project> application version <A> to <B> (patch step inside <M>): every custom-resource version (group/version/Kind) that the project's own CustomResourceDefinitions serve at <A>, in the install paths Prufyx reviewed in its repository, is also served there at <B>. Your manifests were not judged by this line. Not checked: schemas, conversion, stored versions (a version that is listed but not served may be gone), defaults, flags, behaviour, images, charts, other projects' CustomResourceDefinitions or anything else about the project.
+```
+
+It is given only when all of these hold:
+
+- the review read both exact releases, and `<A>` is lower than `<B>`;
+- the review is current, `--require-basis` admits its basis, and it was derived
+  by the `crd.version-removal` extractor 2.17.0 or a later 2.x;
+- the review has no install profiles;
+- the manifests' set for the project is complete;
+- the manifests use no version that a rule listed by the review removes (scan
+  names such a version);
+- no rule of the project, of any kind, applies to the pair, and
+  this build could read every rule of the project.
+
+Otherwise the hop keeps a `LINE_NOT_ATTESTED` gap. A patch step judges no
+manifest: it adds no pass, the hop and the project are not covered, and the
+answer stays `UNKNOWN` (exit 11).
 
 ## Guarding the table and the targets
 

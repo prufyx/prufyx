@@ -106,6 +106,9 @@ func (r *kubernetesRun) evaluate(from, to string) error {
 	jumpable := false
 	defer func() {
 		path.ServedList = r.apiVersionGaps(to, entered)
+		if gap, found := r.rootGaps[scanreport.GapNoKubernetesObjects]; found {
+			r.nothingEvaluated(&path, gap.Reason)
+		}
 		if jumpable {
 			r.composeJump(&path)
 		}
@@ -170,6 +173,23 @@ func (r *kubernetesRun) evaluate(from, to string) error {
 		jumpable = !unplanned && len(path.Hops) == len(plan.Hops)
 	}
 	return nil
+}
+
+// nothingEvaluated takes back what an upgrade over no Kubernetes object
+// appears to show: no hop reads COVERED and no Kubernetes rule is listed as
+// passed, those of the whole upgrade included. A BLOCKED hop stays.
+func (r *kubernetesRun) nothingEvaluated(path *scanreport.Path, reason string) {
+	for i := range path.Hops {
+		hop := &path.Hops[i]
+		if hop.Status == scanreport.HopBlocked {
+			continue
+		}
+		hop.Status = scanreport.HopPartial
+		hop.Reasons = uniqueStrings(append(hop.Reasons, reason))
+	}
+	r.report.Passes = slices.DeleteFunc(r.report.Passes, func(pass scanreport.Pass) bool {
+		return pass.Component == kubernetesSlug
+	})
 }
 
 // componentGaps are the gaps that hold for every hop: declarations, the
@@ -269,6 +289,9 @@ func (r *kubernetesRun) apiVersionGaps(to string, entered map[string]bool) *scan
 	usable := status.Found && status.Freshness == lineattest.FreshnessCurrent && status.List.Line == targetLine &&
 		status.List.Component == r.component && r.policy.Admits(status.List.Basis)
 	notServed, notServedEntered, notListed, builtIn := 0, 0, 0, 0
+	// kubernetesObjects counts the objects of the Kubernetes API groups,
+	// alpha versions included (builtIn leaves those out of the served check).
+	kubernetesObjects := 0
 	// The groups the target's served list names, if one was found: a
 	// reviewed reserved group (customresources.ReservedGroups) that a
 	// served list names is checked against it after all.
@@ -297,7 +320,11 @@ func (r *kubernetesRun) apiVersionGaps(to string, entered map[string]bool) *scan
 			}
 			break
 		}
-		if !builtInGroup(group, servedGroups) || alphaVersionRE.MatchString(version) {
+		if !builtInGroup(group, servedGroups) {
+			continue
+		}
+		kubernetesObjects++
+		if alphaVersionRE.MatchString(version) {
 			continue
 		}
 		builtIn++
@@ -340,6 +367,12 @@ func (r *kubernetesRun) apiVersionGaps(to string, entered map[string]bool) *scan
 				r.gap(nil, reason.key, reason.args...)
 			}
 		}
+	}
+	// A pass over zero evaluated objects is a pass over nothing. An input
+	// with no document, or with omitted documents, already has its own gap,
+	// and an omitted document may well hold a Kubernetes object.
+	if kubernetesObjects == 0 && len(r.workspace.Documents) > 0 && len(r.workspace.Omissions) == 0 {
+		r.rootGap(scanreport.GapNoKubernetesObjects)
 	}
 	if builtIn == 0 {
 		return nil

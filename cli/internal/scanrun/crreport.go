@@ -3,6 +3,7 @@ package scanrun
 import (
 	"github.com/prufyx/prufyx/cli/internal/customresources"
 	"github.com/prufyx/prufyx/cli/internal/intake"
+	"github.com/prufyx/prufyx/cli/internal/lineattest"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
 
@@ -42,7 +43,7 @@ func customResourceReport(workspace intake.Workspace, inventory map[string]*scan
 			if reason == scanreport.CRKindNotCoveredByRules {
 				cr.Next = "no reviewed rule for " + owner + " " + component.Current + " -> " + component.Target + " covers " + group + "/" + document.Kind + " (" + hop + "); verify its upgrade notes by hand"
 			} else {
-				cr.Next = "no reviewed rule or line review decides " + hop + " of " + owner + " " + component.Current + " -> " + component.Target + "; scan each minor upgrade separately or verify by hand"
+				cr.Next = "no reviewed rule or line review decides " + hop + " of " + owner + " " + component.Current + " -> " + component.Target + byHand(component)
 			}
 		case run != nil && run.ran && !run.unknownVersion && run.decided:
 			cr.Status = scanreport.CRStatusEvaluated
@@ -62,11 +63,21 @@ func customResourceReport(workspace intake.Workspace, inventory map[string]*scan
 			cr.Next = owner + " is declared as a chart hop; custom-resource rules run on application versions, so scan --from/--to " + owner + " with application versions"
 		default:
 			cr.Reason = scanreport.CRPairNotCovered
-			cr.Next = "no reviewed rule or line review decides " + owner + " " + component.Current + " -> " + component.Target + "; scan each minor upgrade separately or verify by hand"
+			cr.Next = "no reviewed rule or line review decides " + owner + " " + component.Current + " -> " + component.Target + byHand(component)
 		}
 		out = append(out, cr)
 	}
 	return out
+}
+
+// byHand ends the next action of an undecided pair. Two releases of one line
+// have no minor upgrade between them to scan separately.
+func byHand(component *scanreport.Component) string {
+	fromLine, ok := lineattest.LineOf(component.Current)
+	if toLine, okTo := lineattest.LineOf(component.Target); ok && okTo && fromLine == toLine {
+		return "; verify by hand"
+	}
+	return "; scan each minor upgrade separately or verify by hand"
 }
 
 // versionNext names the version flags that are missing for a component.

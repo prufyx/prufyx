@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 )
@@ -90,6 +91,9 @@ func Human(report Report, options HumanOptions) []byte {
 		}
 		for _, text := range familyLines(path) {
 			line("%s", text)
+		}
+		for _, text := range patchStepStatements(path) {
+			line("  %s", text)
 		}
 		if path.Jump != nil {
 			for _, text := range JumpLines(path.Component, path.From, path.To, *path.Jump) {
@@ -324,6 +328,17 @@ func familyLines(path Path) []string {
 	return out
 }
 
+// patchStepStatements state every patch step of a path.
+func patchStepStatements(path Path) []string {
+	var out []string
+	for _, hop := range path.Hops {
+		if hop.PatchStep != nil {
+			out = append(out, hop.PatchStep.Statement)
+		}
+	}
+	return out
+}
+
 // pathLabel is the heading of a path: a chart path names the chart, so its
 // versions never read as application versions.
 func pathLabel(report Report, path Path) string {
@@ -471,6 +486,49 @@ func RedactLocation(location Location) Location {
 	return location
 }
 
+// RedactShort is the short form of the digest that replaces a value (the
+// first twelve hex characters), as the location lines print it.
+func RedactShort(value string) string { return short(RedactValue(value)) }
+
+// maxNameBytes bounds a workload name in WorkloadText.
+const maxNameBytes = 60
+
+// shortenName cuts a name longer than maxNameBytes to its first maxNameBytes
+// bytes, on a rune boundary, and adds "...". A digest is never cut.
+func shortenName(name string) string {
+	if len(name) <= maxNameBytes || strings.HasPrefix(name, digestPrefix) {
+		return name
+	}
+	cut := maxNameBytes
+	for cut > 0 && !utf8.RuneStart(name[cut]) {
+		cut--
+	}
+	return name[:cut] + "..."
+}
+
+// WorkloadText names the first of total workloads for a note: with one
+// workload "Kind namespace/name in file" (only the name without a namespace);
+// with several "N workloads, the first is Kind namespace/name in file", as the
+// others may be in other files. The count stands before the workload. A name
+// over 60 bytes is cut to its first 60 and "...", so that a namespace of up to
+// 63 bytes and a long name still leave the start of the file in a note bound
+// to MaxText. Redacted values print as the short digest prefix, as the
+// location lines do.
+func WorkloadText(location Location, total int) string {
+	name := shortenName(short(location.Name))
+	if name == "" {
+		name = labelNoName
+	}
+	if location.Namespace != "" {
+		name = short(location.Namespace) + "/" + name
+	}
+	text := location.Kind + " " + name + " in " + short(location.File)
+	if total > 1 {
+		text = strconv.Itoa(total) + " workloads, the first is " + text
+	}
+	return text
+}
+
 // SortLocations orders locations as a scan report lists them.
 func SortLocations(locations []Location) { sortLocations(locations) }
 
@@ -518,10 +576,11 @@ func RedactValue(value string) string {
 }
 
 // Redact replaces every file path, object name and namespace in the report,
-// and the knowledge database path, with its digest. Gaps, notes and
-// omissions never carry them. Locations and omitted documents are then
-// ordered again by their redacted values, so their order does not reveal how
-// the hidden paths sort. Ties keep their earlier order, which never depended
+// and the knowledge database path, with its digest. Notes and omissions never
+// carry them. A gap that names a file (another scan configuration in the
+// input) is redacted where it is made, not here. Locations and omitted
+// documents are then ordered again by their redacted values, so their order
+// does not reveal how the hidden paths sort. Ties keep their earlier order, which never depended
 // on a redacted value: the sort keys are the file, document, item and reason,
 // and equal digests mean equal paths.
 func Redact(report *Report) {

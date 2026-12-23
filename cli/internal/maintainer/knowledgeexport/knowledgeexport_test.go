@@ -11,6 +11,10 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 )
 
+// pinnedClient is a release below the community floor with a reviewed list of
+// the community projects it knows (cncfcheck communityKnownByClient).
+const pinnedClient = "v0.1.0-beta.1"
+
 func TestRetiredSingleExportDoesNotCreateOutput(t *testing.T) {
 	output := filepath.Join(t.TempDir(), "constraints.v1.json")
 	if err := Write(Options{Profile: "cncf", Revision: "73", Output: output}); !errors.Is(err, ErrRejected) {
@@ -46,7 +50,7 @@ func TestWriteRejectsExistingOrInvalidOptions(t *testing.T) {
 
 func TestWriteProjectsExportsIndexAndProjectTargets(t *testing.T) {
 	output := filepath.Join(t.TempDir(), "targets")
-	if err := Write(Options{Revision: "73", Output: output}); err != nil {
+	if err := Write(Options{Revision: "73", Output: output, OldestClient: pinnedClient}); err != nil {
 		t.Fatal(err)
 	}
 	index, err := os.ReadFile(filepath.Join(output, "knowledge", "cncf", "index.v1.json"))
@@ -67,7 +71,7 @@ func TestWriteProjectsExportsIndexAndProjectTargets(t *testing.T) {
 		}
 	}
 	// A second export onto the same directory is refused and changes nothing.
-	if err := Write(Options{Profile: ProfileCNCFProjects, Revision: "73", Output: output}); !errors.Is(err, ErrRejected) {
+	if err := Write(Options{Profile: ProfileCNCFProjects, Revision: "73", Output: output, OldestClient: pinnedClient}); !errors.Is(err, ErrRejected) {
 		t.Fatalf("existing directory: %v", err)
 	}
 	// The next revision built from this index keeps unchanged projects at 73.
@@ -76,7 +80,7 @@ func TestWriteProjectsExportsIndexAndProjectTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := filepath.Join(t.TempDir(), "next")
-	if err := Write(Options{Profile: ProfileCNCFProjects, Revision: "74", Output: next, PreviousIndex: previous}); err != nil {
+	if err := Write(Options{Profile: ProfileCNCFProjects, Revision: "74", Output: next, PreviousIndex: previous, OldestClient: pinnedClient}); err != nil {
 		t.Fatal(err)
 	}
 	nextIndex, err := os.ReadFile(filepath.Join(next, "knowledge", "cncf", "index.v1.json"))
@@ -93,7 +97,7 @@ func TestWriteProjectsExportsIndexAndProjectTargets(t *testing.T) {
 		}
 	}
 	// A revision that does not advance the previous index is refused.
-	if err := Write(Options{Profile: ProfileCNCFProjects, Revision: "73", Output: filepath.Join(t.TempDir(), "same"), PreviousIndex: previous}); !errors.Is(err, ErrRejected) {
+	if err := Write(Options{Profile: ProfileCNCFProjects, Revision: "73", Output: filepath.Join(t.TempDir(), "same"), PreviousIndex: previous, OldestClient: pinnedClient}); !errors.Is(err, ErrRejected) {
 		t.Fatalf("non-advancing revision: %v", err)
 	}
 	// The single-target profile takes no previous index.

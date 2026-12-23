@@ -50,6 +50,9 @@ type Store struct {
 	info     StoreInfo
 	// bundles holds, per opened project, the verified envelope.
 	bundles map[string]cncfcheck.ExternalBundle
+	// verifyOnly marks a store opened only to verify the database, for a scan
+	// in which every component was set aside (withoutProject).
+	verifyOnly bool
 }
 
 // StoreError is a knowledge database that could not be opened or verified.
@@ -137,6 +140,58 @@ func OpenStore(path string, projects []string) (*Store, error) {
 		}
 	}
 	return &Store{snapshot: snapshot, digests: digests, revision: selection.Revision, digest: selection.BundleDigest, root: selection.InitialRootDigest, info: info, bundles: bundles}, nil
+}
+
+// withoutProject returns the store as a scan that evaluates nothing uses it:
+// opened (and so verified) for project, which the call did not ask for, but
+// with nothing of it left to read. The project leaves the opened-project
+// list, the unreadable list and the absent, unreadable and deferred sets, so
+// it brings no gap and no provenance entry; it has no envelope digest, so an
+// evaluation for it is an integrity failure; and the store lists no rule end
+// dates, so no knowledge age note comes from it.
+func (k *Store) withoutProject(project string) *Store {
+	if k == nil {
+		return nil
+	}
+	moved := *k
+	moved.verifyOnly = true
+	moved.digests = map[string]string{}
+	for slug, digest := range k.digests {
+		if slug != project {
+			moved.digests[slug] = digest
+		}
+	}
+	info := k.info
+	info.Provenance.Projects = nil
+	for _, held := range k.info.Provenance.Projects {
+		if held.Project != project {
+			info.Provenance.Projects = append(info.Provenance.Projects, held)
+		}
+	}
+	info.Provenance.UnreadableProjects = nil
+	for _, slug := range k.info.Provenance.UnreadableProjects {
+		if slug != project {
+			info.Provenance.UnreadableProjects = append(info.Provenance.UnreadableProjects, slug)
+		}
+	}
+	info.Absent, info.Deferred, info.Unreadable = map[string]bool{}, map[string]int{}, map[string]bool{}
+	for slug, v := range k.info.Absent {
+		if slug != project {
+			info.Absent[slug] = v
+		}
+	}
+	for slug, v := range k.info.Deferred {
+		if slug != project {
+			info.Deferred[slug] = v
+		}
+	}
+	for slug, v := range k.info.Unreadable {
+		if slug != project {
+			info.Unreadable[slug] = v
+		}
+	}
+	moved.info = info
+	return &moved
 }
 
 // storeMarkers are the files of which an existing knowledge database holds
@@ -259,7 +314,12 @@ func (k *Store) ServedAPIs(component, line string, now time.Time) ServedStatus {
 }
 
 // KnowledgeAge is the end dates of the active rules of the opened targets.
-func (k *Store) KnowledgeAge() []knowledgeage.Source { return k.snapshot.KnowledgeAge() }
+func (k *Store) KnowledgeAge() []knowledgeage.Source {
+	if k.verifyOnly {
+		return nil
+	}
+	return k.snapshot.KnowledgeAge()
+}
 
 // Store describes the database.
 func (k *Store) Store() *StoreInfo {

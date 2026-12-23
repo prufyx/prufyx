@@ -45,6 +45,7 @@ var helpGroups = []helpGroup{
 		{"catalog", "List supported projects and their embedded check routes"},
 	}},
 	{"Other:", []helpEntry{
+		{"project-file", "Maintainers: check a project's .prufyx-project.yaml"},
 		{"version", "Print the build identity"},
 		{"help", "Show this overview, or help for one command"},
 	}},
@@ -136,6 +137,8 @@ func (r runtime) commandHelp(name string) int {
 		body = dbHelp
 	case "community-preview":
 		body = communityPreviewHelp
+	case "project-file":
+		body = projectFileHelp
 	case "version":
 		body = "Usage: prufyx version [--format human|json]\nPrints the build identity (version, commit, release state) as JSON, or as one line of words with --format human."
 	case "help":
@@ -175,7 +178,7 @@ func (r runtime) commandHelp(name string) int {
 // isCommand reports whether name is a top-level command with detailed help.
 func isCommand(name string) bool {
 	switch name {
-	case "scan", "plan", "assess", "prepare", "check", "catalog", "db", "version", "community-preview":
+	case "scan", "plan", "assess", "prepare", "check", "catalog", "db", "version", "community-preview", "project-file":
 		return true
 	}
 	return false

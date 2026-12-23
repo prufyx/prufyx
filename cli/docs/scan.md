@@ -129,7 +129,7 @@ prufyx scan [PATH ...] [-] --to COMPONENT=VERSION [--from COMPONENT=VERSION ...]
 | `--only-blocked` | Human and Markdown output list only BLOCKED findings and end with one line counting the hidden not-checked gaps and other items (notices, unsupported combinations, leads); the headline, verdict and exit code are unchanged. Gaps for API versions the target does not serve (the removed-API case) stay visible. Comparable to Pluto's `--only-show-removed`. Not applied to `csv`, `json` and `sarif`, which always stay complete. |
 | `--fail-on` | `unknown` (default), `blocked` or `none`: which verdicts give a failing exit code; other than the default, an exit `0` can be a blocked or undecided scan (a note on standard error says so), except when manifests use an API version the target does not serve. See "Answers and exit codes". |
 | `--verbose` | Shows the status of every hop and the pinned sources of each finding (human and Markdown output). |
-| `--redact` | Prints `sha256:` digests instead of file paths, object names and namespaces. Human and Markdown output show the first 12 hex characters; SARIF uses a name under `redacted/`. |
+| `--redact` | Prints `sha256:` digests instead of file paths, object names and namespaces, and in the notes about a detected version also instead of image repositories (the versions stay readable). Human and Markdown output show the first 12 hex characters; SARIF uses a name under `redacted/`. |
 | `--input-permissions` | `refuse-writable` (default) or `strict`. See below. |
 | `--max-memory-profile` | `default` or `small`. `small` lowers the input limits to 32 MiB in all, 2048 files, 8192 documents and 500000 YAML nodes (about 150 MB at the limit) so a machine with little memory refuses an input instead of being killed; it can never raise a limit. |
 | `--require-basis` | The evidence bases whose rules are evaluated, a comma-separated subset of `reviewed`, `mechanical`, `empirical`, `consensus`, `lead`. Default: `reviewed,mechanical,empirical,consensus`, the same as `prufyx check cncf`. A rule left out that applies to a hop keeps the hop undecided (`RULE_NOT_DECIDED`) and the report says how many were left out. |
@@ -144,12 +144,42 @@ saved report (`--replay-report`) and runs with `--knowledge-db` keep their
 recorded time and get no warning.
 
 Example commands in these docs pin `--now`. Once the embedded knowledge
-expires (the first rules end on 2026-12-07 at the current data), a command
-with an earlier pinned `--now` warns and answers UNKNOWN; change the date in
-the example to the current time, or drop `--now`.
+expires, a command with an earlier pinned `--now` warns and answers UNKNOWN;
+change the date in the example to the current time, or drop `--now`.
 
-A component version is `X.Y.Z` with no prefix, suffix or leading zeros. An
-unknown component name is refused and the three closest names are listed.
+A component version is `X.Y.Z` with no prefix, suffix or leading zeros.
+
+### Component names
+
+A component name that Prufyx lists but that `scan` has no knowledge for does
+not refuse the call. Prufyx lists a name when it is in one of four lists that
+are compiled in: the CNCF catalogue, the projects of the custom-resource table
+(the ones that are not in the catalogue are its community projects), the
+projects of `prufyx check project`, and the other projects of the README
+coverage table (a list generated from the coverage data of that table). Such a
+component is reported UNKNOWN with a
+`COMPONENT_NOT_COVERED` gap that says nothing about its upgrade was checked and
+names its release notes as the next step; the inventory shows it as not
+covered. Every other component is evaluated exactly as without it, no finding
+and no pass ever comes from the name, and the call is never a PASS as a whole:
+the exit code is 11 unless another component is BLOCKED (10), in every output
+format, with the usual `--fail-on` rules. Such a call used to be refused; it is
+now UNKNOWN (exit 11), so `--fail-on blocked` or `--fail-on none` turns it into
+exit 0 like any other gap, and the standard error note says that this is not a
+PASS (the verdict stays UNKNOWN). A listed name given only with `--from` and no
+target at all is still refused, because no target was asked for. For a project that also has a
+`prufyx check project` route (for example `loki` or `grafana`), the next step
+names `prufyx check project --project NAME --help` as a separate check; it does
+not say that the check covers this upgrade.
+
+A name in none of these lists (a typing error such as `cillium`, or a project
+Prufyx does not list) is refused with exit 2, the whole call, and the three
+closest names are listed. A chart name such as `kube-prometheus-stack` is not a
+project name and is refused the same way.
+
+A custom resource whose owner is such a project says that `scan` has no
+knowledge about it; it does not ask you to pass versions that would end in the
+same gap.
 
 ### Kubernetes pre-releases
 
@@ -358,6 +388,15 @@ are always listed. A gap never hides a blocker, and it always prevents a pass.
   of what the target line serves that is current and is for that line.
   Objects of custom resource groups (a group with a dot, not `*.k8s.io`) are
   not checked;
+- for a Kubernetes upgrade, the input holds at least one object of a
+  Kubernetes API group. An input of custom resources only was not evaluated
+  for Kubernetes and is `11`, with the next step "no object of the Kubernetes
+  API groups in the input; add the manifests of your workloads". With a blocker
+  elsewhere in the same scan the exit is `10`. Its hops read `PARTIAL` (or
+  `BLOCKED`) and no Kubernetes rule is listed as passed. Other targeted
+  components keep their own results. `check cncf --project kubernetes
+  --native-resource` follows the same rule (see
+  [verdicts.md](verdicts.md));
 - for every hop, every rule that applies to any release of the hop covers the
   whole hop and reached a verdict, and a current review of the target line says
   these are all the rules for removed API versions on that line;
@@ -515,16 +554,16 @@ Every gap has a reason, a detail and an action.
 | `MAJOR_HOP_NOT_COVERED` | A jump crosses a major version. The change of major line is its own hop and no reviewed rule scoped to that transition decides it. It is never a pass by the absence of rules. | Read the project's upgrade guide for that major change, or request coverage. |
 | `LINES_NOT_LISTED` | A jump crosses a major and the client holds no list of the release lines after the last reviewed line of the old major. Each such line needs its own review; none is assumed. | Look up those release lines and request their review, or check their upgrade notes by hand. |
 | `DOWNGRADE_NOT_REVIEWED` | The target is older than the current version. | Prufyx checks upgrades only: see the project's docs on downgrades (the Kubernetes control plane has none), or swap `--from` and `--to`. |
-| `COMPONENT_NOT_COVERED` | A targeted project is not evaluated by `scan` yet, or (the 23 CNCF projects of the custom-resource table) only its custom-resource versions are, or it is a declared chart hop, where only the chart's values rules are. Also when a rule of the project that reads no fact requires an intermediate version and the planned route does not stop on that line: `scan` does not judge the rule, and the gap names it. | Run `prufyx check cncf --project NAME`, or verify the rest of its upgrade notes by hand. For the intermediate rule, plan the upgrade through that line first. |
+| `COMPONENT_NOT_COVERED` | A targeted project is not evaluated by `scan` yet, or `scan` has no knowledge about a name Prufyx lists (see Component names: nothing about the upgrade was checked), or (the 23 CNCF projects of the custom-resource table) only its custom-resource versions are, or it is a declared chart hop, where only the chart's values rules are. Also when a rule of the project that reads no fact requires an intermediate version and the planned route does not stop on that line: `scan` does not judge the rule, and the gap names it. | Run `prufyx check cncf --project NAME`, or verify the rest of its upgrade notes by hand. For the intermediate rule, plan the upgrade through that line first. |
 | `VERSION_SCHEME_UNSUPPORTED` | A version of a non-Kubernetes project is a well-formed token that is not `X.Y.Z` (for example linkerd `edge-24.11.8`). It is never compared; the project is not evaluated and the other projects are. | Name the stable `X.Y.Z` if you run one, or check the project by hand. |
 | `PROJECT_NOT_IN_KNOWLEDGE` | With `--knowledge-db`, the selected per-project index has no target for a targeted project, so nothing about it was checked. | Update the knowledge database to a revision that covers it, or check by hand. |
 | `VERSION_NOT_DETECTED` | No current version was declared and none was [detected in the manifests](#detected-versions). | Pass `--from kubernetes=VERSION` or set `current:` in `prufyx.yaml`. |
-| `VERSION_CONFLICT` | The manifests give different versions for one project, or a usable version beside an unusable signal (`latest`, a pre-release, a chart version with no reviewed application version). No version was detected. | Declare the version with `--from PROJECT=VERSION`. |
+| `VERSION_CONFLICT` | The manifests give different versions for one project, or a usable version beside an unusable signal (`latest`, a pre-release, a label no container image confirms, a chart label the chart table cannot translate unless the same label value sits on a workload confirmed by its image), or a label that the container image of the same workload contradicts, or an image of the project in another workload at another version (a note names both versions), or one with no readable version (a note names the image, no image version). No version was detected. | Declare the version with `--from PROJECT=VERSION`. |
 | `DECLARATION_MISSING` | Scope completeness, target apply or the distribution is not declared, or the Helm values of a chart hop are not declared complete. | Declare it with the flag or in `prufyx.yaml`, if it is true. |
 | `DECLARATION_MISMATCH` | A declared kubelet version cannot be compared with the hop target (another major version) or with the distribution (not `official_upstream`), so the kubelet skew rule cannot decide. | Declare kubelet versions on the target's major version, or check the kubelet skew by hand. |
 | `DISTRIBUTION_NOT_COVERED` | The distribution is not `official_upstream` (`custom_build` or a provider: `eks`, `gke`, `aks`, `k3s`). | Check your distribution's release notes by hand. |
 | `DOCUMENTS_TEMPLATED` | Documents with `{{ ... }}` or `${...}`. | Render them (`helm template`, `kustomize build`) and scan the output. |
-| `DOCUMENTS_NOT_EVALUATED` | Nested or unresolved lists, paginated lists, objects of a kind other than `List` that hold a top-level `items` array, documents that are not Kubernetes objects, skipped symlinks or special files, hidden directories and files without a `.yaml`, `.yml` or `.json` name found in a scanned directory, or Helm values that set a key to `null`; for a project with custom-resource versions, also objects of custom-resource groups that no reviewed project owns. | Pass only rendered Kubernetes objects; check unowned custom resources by hand. |
+| `DOCUMENTS_NOT_EVALUATED` | Nested or unresolved lists, paginated lists, objects of a kind other than `List` that hold a top-level `items` array, documents that are not Kubernetes objects, skipped symlinks or special files, hidden directories and files without a `.yaml`, `.yml` or `.json` name found in a scanned directory, or Helm values that set a key to `null`; for a project with custom-resource versions, also objects of custom-resource groups that no reviewed project owns; for a Kubernetes upgrade, also an input with no object of a Kubernetes API group. | Pass only rendered Kubernetes objects; check unowned custom resources by hand. |
 | `UNSUPPORTED_COMBINATION` | A support-range rule finds the planned combination outside its documented support range (see "Unsupported combinations"). | Follow the rule's next action, or accept the risk knowingly; the answer cannot pass. |
 | `API_VERSION_NOT_SERVED` | A manifest uses an API version that was removed on a release line at or below the target (every removal Prufyx has reviewed, including those before 1.22 such as `extensions/v1beta1` workloads), and no reviewed rule decided it: it was removed at or before your current line, or on a line the upgrade enters where the rule is missing, left out by `--require-basis`, or could not decide (for example a missing declaration). The headline then says so instead of "no blockers". | Migrate it to a served version before upgrading and scan again; the `RULE_NOT_DECIDED` gaps for the step that enters the line say why no rule decided it (no rule for the line, a rule left out by `--require-basis`, a rule that covers only part of the step, or a rule that could not decide). |
 | `API_VERSION_NOT_REVIEWED` | A manifest uses a version of a reviewed kind that the reviewed removals do not name, or a version and kind of a Kubernetes API group that the reviewed list of the target line does not name as served; or that list is missing, not current, for another line or component, or rests on a basis `--require-basis` leaves out. The built-in knowledge does not carry such lists yet, so today every scan with Kubernetes manifests names this gap. | Check those versions against the target's API reference by hand, or request coverage. |
@@ -557,7 +596,10 @@ again: a blocker may also be hidden inside them.
 
 A patch upgrade within one minor line (for example `1.30.4 -> 1.30.5`) is
 never covered by a line review and always names `LINE_NOT_ATTESTED`; check the
-patch release notes by hand.
+patch release notes by hand. For a project of the custom-resource table, a
+patch upgrade can instead get a [patch step](custom-resources.md#patch-step-inside-one-line),
+which says only that no served custom-resource version is lost between the two
+releases and does not judge your manifests.
 
 When the plan has more than one hop, the whole upgrade is also evaluated as one
 transition. For an upgrade across several lines that transition carries only
@@ -694,6 +736,21 @@ policy.
 
 ## Helm chart values
 
+**`scan` has no chart values rule yet.** The reviewed chart-source table ties
+some charts to their projects, and the mechanism below is in the program, but
+the knowledge that `scan` reads holds no rule about a chart's values or the
+Kubernetes version a chart needs. A declared chart hop therefore answers
+`UNKNOWN` (exit `11`, `COMPONENT_NOT_COVERED`) today. This section describes
+what the mechanism does once such a rule exists.
+
+One narrow chart values check is shipped outside `scan`:
+`check cert-manager-values --from 1.20.3 --to 1.21.1 --values values.json`.
+It looks for three values keys that the 1.21.1 chart removed and answers
+`BLOCKED` (exit `10`) when one is present. It answers for that step of that
+chart only, and it is not a full check of the values file or of the upgrade.
+`scan --chart cert-manager=cert-manager` over the same step and the same values
+answers `UNKNOWN`.
+
 A project installed with a Helm chart can be scanned as a chart upgrade:
 `--chart keda=keda --from keda=2.15.0 --to keda=2.16.0` reads the two
 versions as versions of the chart `keda`, and the hop is shown as
@@ -773,7 +830,86 @@ Signals, in order of trust (both are exact matches, never guesses):
 2. `app.kubernetes.io/name` equal to the project name, with
    `app.kubernetes.io/version` a strict `X.Y.Z` (one leading `v` is dropped).
 
-Labels on a workload's pod template are read too. Rules:
+Labels on a workload's pod template are read too. A label is only what whoever
+rendered the manifests wrote down. A Helm chart often keeps its old
+`app.kubernetes.io/version` when you set another image tag, so a label counts
+only when the container images of the same workload agree with it:
+
+- `app.kubernetes.io/version` counts if the regular containers whose image the
+  reviewed image table recognises as this project all carry exactly that
+  version. A project the image table has rows for (in any state) is confirmed by
+  a recognised image only: the same name can belong to another product (a
+  `dragonfly` workload on `ghcr.io/dragonflydb/dragonfly` is not the project
+  whose rows list `dragonflyoss/*` images), and a mirrored image is not
+  recognised, so for such a project scan asks you for `--from`. For a project
+  the image table has no row for, the name label is trusted to name the
+  project, and the label counts if no image is recognised and every regular
+  container of the pod template has that version as its tag.
+- `helm.sh/chart` counts only if a regular container of the same pod template
+  is an image the image table recognises as this project, at exactly the
+  application version the chart table gives. A project with no image row never
+  gets a version from this label.
+- Labels on the workload object and on its pod template are both checked
+  against that workload's own pod template.
+- Init containers are never read. A digest without a tag, no tag, `latest`, a
+  tag that is not a plain version (a pre-release such as `2.12.0-rc1`, or `v`
+  where the image row's tag scheme has none), a tag beside a digest that the
+  image row does not trust, an unknown repository (for the chart label) and a
+  workload with no container give no evidence, so nothing is detected from that
+  label. A version is never taken from an image alone.
+- When no image is recognised, an image that the image table lists for another
+  project, an image whose row has expired or been withdrawn, and a provider
+  build (for example a `gke.gcr.io` image) are no evidence either; they never
+  confirm a label by their tag.
+- If the image names another version than the label (the label says 1.20.0, the
+  image runs 2.0.0), nothing is detected and a `VERSION_CONFLICT` gap is added;
+  a note names both versions. The current version stays unknown until you
+  declare it, so the label alone never produces a BLOCKED or a pass.
+- A confirmed label is then held against every document in the manifests,
+  labelled or not, whatever its kind (Deployment, StatefulSet, DaemonSet,
+  ReplicaSet, Job, CronJob, Pod, Argo Rollout, ReplicationController, a Knative
+  Service, an item of a `List`, a custom resource). Only these fields are read:
+  the containers at `spec.template.spec.containers`,
+  `spec.jobTemplate.spec.template.spec.containers` and `spec.containers`, and a
+  string at `spec.image`; init containers and every other field never. The
+  registry host is first spelled one way (lower case, without `:443` or `:80`).
+  An image counts as the project's when the image table recognises it, when its
+  repository (the reference without tag and digest) is listed for the project
+  in the table whatever the row's state, when it is the repository of a
+  container that confirmed the label by its tag, or when it has the same last
+  two path segments as one of these (so `reg.corp/prometheus/alertmanager`
+  counts as `quay.io/prometheus/alertmanager`). An image the table assigns to
+  another project, or a provider build, never counts. Such an image at another
+  version, or with no readable version (a digest, `latest`, no tag, a tag that
+  is not a plain version), detects nothing: a `VERSION_CONFLICT` gap and a note
+  that names the label's version and the image (and its version, when it has
+  one). A container beside the confirming one that merely carries the same tag
+  links its repository in the same way, so this can only make scan ask you,
+  never decide.
+- Limits. A mirror is not compared when its last two path segments differ
+  from the original's, by a single segment (`mirror.local/keda:2.16.0`) or by
+  a renamed path (`reg.corp/infra/alertmanager`). An installation written
+  without one of the image fields above is not compared (an operator resource
+  that gives only `spec.version`, `spec.tag` or `spec.baseImage`; an OLM
+  ClusterServiceVersion). In these cases the detected version is that of the
+  workload it came from; declare the version with `--from` when the manifests
+  hold more than one installation.
+- When a version is detected, two notes follow the detection note: where it
+  was read (`the PROJECT version was read from KIND NAMESPACE/NAME in FILE` for
+  one workload with a confirmed label; for several, which may be in different
+  files, `... read from N workloads, the first is KIND NAMESPACE/NAME in FILE`,
+  the first in document order), and that the answer speaks of the installation
+  that version was read from only, so another installation scan
+  does not recognise in the input is not compared. Both are in the human, JSON
+  and Markdown output (SARIF and CSV carry no notes); with `--redact` the file,
+  namespace and name are the same short digests the locations show. A declared
+  version, and a conflict, get neither note.
+- When a label names a usable version that no image confirms or contradicts, a
+  note says that the label gives that version and that the container images of
+  the workload do not confirm it, and names `--from PROJECT=VERSION`; the
+  version stays undeclared (`VERSION_NOT_DETECTED`).
+
+Rules:
 
 - A version you declare (`--from`, or `current:` in `prufyx.yaml`) always wins;
   nothing is detected for that project.
@@ -781,21 +917,38 @@ Labels on a workload's pod template are read too. Rules:
   keeps its chart versions.
 - Two different versions, or a usable version beside an unusable signal
   (`latest`, a pre-release such as `1.2.0-rc1`, a two-part or non-version
-  tag, a chart version with no reviewed application version), detect nothing
-  and add a `VERSION_CONFLICT` gap. Only unusable signals leave the version
-  undeclared (`VERSION_NOT_DETECTED`).
+  tag, a label no image confirms), detect nothing and add a
+  `VERSION_CONFLICT` gap. Only unusable signals leave the version undeclared
+  (`VERSION_NOT_DETECTED`).
+- A `helm.sh/chart` label of a chart of the project whose version the reviewed
+  chart table cannot translate into an application version never confirms a
+  version. It is silent only when the same label value (the whole
+  `helm.sh/chart` string) also sits on a workload in which a label was
+  confirmed by its image: the webhook or a bundled component of one
+  installation carries the chart label of its main workload, so an ordinary
+  installation is not a conflict. Every other untranslated chart label (alone,
+  on a workload beside a confirmed one that does not carry the same value, or
+  with another chart version) is an unusable signal, as above. The order of the
+  documents does not matter. A chart label that is translated is judged as
+  above, and an image or label that disagrees is still a conflict.
 - A detected version is shown with `currentSource: "detected"` in the
   inventory, and a note names the signal that produced it, so you can check it
   by hand. It is never stronger than that evidence.
 
-Not detected yet: image tags, custom resource group names, and GitOps objects
-(Argo CD `Application`, Flux `HelmRelease`).
+Not detected yet: a version from an image alone (an image only confirms or
+contradicts a label), custom resource group names, and GitOps objects (Argo CD
+`Application`, Flux `HelmRelease`).
 
 ## `prufyx.yaml`
 
-See [scan-config.md](scan-config.md). A `prufyx.yaml` found among the inputs
-(for example inside the scanned directory) is listed as omitted with reason
-`CONFIG_DOCUMENT` and never evaluated as a manifest.
+See [scan-config.md](scan-config.md). A `ScanConfig` document found among the
+inputs (for example `prufyx.yaml` inside the scanned directory) is listed as
+omitted with reason `CONFIG_DOCUMENT` and never evaluated as a manifest. A
+document with other top-level keys, or one that is a List item, is not omitted
+but read like any other. In both cases, if it is not the file the scan reads (by
+content), a `DOCUMENTS_NOT_EVALUATED` gap names it and its settings are not
+applied. So `scan .` with a second `ScanConfig` in the input, or `--config`
+naming one file while another is in the input, exits non-zero (11 by default).
 
 ## Served-API lists
 

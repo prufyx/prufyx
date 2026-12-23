@@ -9,10 +9,17 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 )
 
 func TestProducerDefaultsAndRetiredSingleRejection(t *testing.T) {
-	defaultOptions := Options{Revision: "73", FirstRelease: true}
+	// The shipped knowledge lists community projects, so the digests need the
+	// oldest supported client; without one the publisher refuses.
+	defaultOptions := Options{Revision: "73", FirstRelease: true, OldestClient: cncfcheck.CommunityTargetFloor}
+	if _, err := ComputeDigests(Options{Revision: "73", FirstRelease: true}); !errors.Is(err, cncfcheck.ErrCommunityClientUnknown) {
+		t.Fatalf("digests without an oldest client: %v", err)
+	}
 	a, err := ComputeDigests(defaultOptions)
 	if err != nil {
 		t.Fatal(err)
@@ -22,11 +29,13 @@ func TestProducerDefaultsAndRetiredSingleRejection(t *testing.T) {
 	if err != nil || a != b {
 		t.Fatalf("producer default differs: %+v %+v %v", a, b, err)
 	}
-	if _, err := ComputeDigests(Options{Revision: "73"}); !errors.Is(err, ErrRejected) {
-		t.Fatal("omitted previous index silently initialized")
+	// Both refusals below name the oldest client, so they cannot be the
+	// refusal of a client the publisher cannot place.
+	if _, err := ComputeDigests(Options{Revision: "73", OldestClient: cncfcheck.CommunityTargetFloor}); !errors.Is(err, ErrRejected) || errors.Is(err, cncfcheck.ErrCommunityClientUnknown) {
+		t.Fatalf("omitted previous index silently initialized, or refused for the wrong reason: %v", err)
 	}
-	if _, err := ComputeDigests(Options{Revision: "73", Profile: ProfileCNCF}); !errors.Is(err, ErrRejected) {
-		t.Fatal("single digests accepted")
+	if _, err := ComputeDigests(Options{Revision: "73", Profile: ProfileCNCF, OldestClient: cncfcheck.CommunityTargetFloor}); !errors.Is(err, ErrRejected) || errors.Is(err, cncfcheck.ErrCommunityClientUnknown) {
+		t.Fatalf("single digests accepted, or refused for the wrong reason: %v", err)
 	}
 	dir := t.TempDir()
 	missing := filepath.Join(dir, "absent")

@@ -119,6 +119,19 @@ func Markdown(report Report, options MarkdownOptions) []byte {
 		}
 	}
 
+	var patches []string
+	for _, path := range report.Paths {
+		patches = append(patches, patchStepStatements(path)...)
+	}
+	if len(patches) > 0 {
+		line("")
+		line("## "+labelMDPatchSteps, len(patches))
+		line("")
+		for _, text := range patches {
+			line("- %s", mdText(text))
+		}
+	}
+
 	for _, path := range report.Paths {
 		if path.Jump == nil {
 			continue

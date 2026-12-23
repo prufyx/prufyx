@@ -301,7 +301,7 @@ func TestMaintainerCLIFinalizesRotatedPackage(t *testing.T) {
 	}
 	output := filepath.Join(parent, "rotated.tar")
 	var stdout, stderr bytes.Buffer
-	err = run([]string{"knowledge-publish", "finalize-rotated-package", "--initial-root", write("1.root.json", old.Root), "--initial-root-digest", old.RootDigest, "--successor-root", write("2.root.json", successor), "--targets-dir", targetsDir, "--targets", write("targets.json", targets), "--snapshot", write("snapshot.json", snapshot), "--timestamp", write("timestamp.json", timestamp), "--output", output}, &stdout, &stderr)
+	err = run([]string{"knowledge-publish", "finalize-rotated-package", "--initial-root", write("1.root.json", old.Root), "--initial-root-digest", old.RootDigest, "--successor-root", write("2.root.json", successor), "--targets-dir", targetsDir, "--oldest-client", cncfcheck.CommunityTargetFloor, "--targets", write("targets.json", targets), "--snapshot", write("snapshot.json", snapshot), "--timestamp", write("timestamp.json", timestamp), "--output", output}, &stdout, &stderr)
 	if err != nil || stderr.Len() != 0 || !strings.Contains(stdout.String(), `"status":"VERIFIED_FOR_PACKAGING"`) || !strings.Contains(stdout.String(), `"rootDigest":"`+old.RootDigest+`"`) {
 		t.Fatalf("route stdout=%q stderr=%q err=%v", stdout.String(), stderr.String(), err)
 	}
@@ -309,9 +309,28 @@ func TestMaintainerCLIFinalizesRotatedPackage(t *testing.T) {
 		t.Fatalf("rotated output bytes=%d err=%v", len(raw), readErr)
 	}
 	stdout.Reset()
-	err = run([]string{"knowledge-publish", "finalize-rotated-package", "--initial-root", filepath.Join(parent, "1.root.json"), "--initial-root-digest", old.RootDigest, "--successor-root", filepath.Join(parent, "2.root.json"), "--targets-dir", targetsDir, "--targets", filepath.Join(parent, "targets.json"), "--snapshot", filepath.Join(parent, "snapshot.json"), "--timestamp", filepath.Join(parent, "timestamp.json"), "--output", output}, &stdout, &stderr)
+	err = run([]string{"knowledge-publish", "finalize-rotated-package", "--initial-root", filepath.Join(parent, "1.root.json"), "--initial-root-digest", old.RootDigest, "--successor-root", filepath.Join(parent, "2.root.json"), "--targets-dir", targetsDir, "--oldest-client", cncfcheck.CommunityTargetFloor, "--targets", filepath.Join(parent, "targets.json"), "--snapshot", filepath.Join(parent, "snapshot.json"), "--timestamp", filepath.Join(parent, "timestamp.json"), "--output", output}, &stdout, &stderr)
 	if err == nil || stdout.Len() != 0 || stderr.Len() != 0 {
 		t.Fatalf("existing output accepted: stdout=%q stderr=%q err=%v", stdout.String(), stderr.String(), err)
+	}
+	// The same directory lists community projects the pinned client of an older
+	// release does not know, an unknown oldest client, or none at all: each is
+	// refused before anything is written.
+	for name, oldest := range map[string][]string{
+		"no-row":        {"--oldest-client", "v0.1.0-beta.0"},
+		"not-a-version": {"--oldest-client", "latest"},
+		"absent":        nil,
+	} {
+		refused := filepath.Join(parent, "refused-"+name+".tar")
+		args := []string{"knowledge-publish", "finalize-rotated-package", "--initial-root", filepath.Join(parent, "1.root.json"), "--initial-root-digest", old.RootDigest, "--successor-root", filepath.Join(parent, "2.root.json"), "--targets-dir", targetsDir}
+		args = append(append(args, oldest...), "--targets", filepath.Join(parent, "targets.json"), "--snapshot", filepath.Join(parent, "snapshot.json"), "--timestamp", filepath.Join(parent, "timestamp.json"), "--output", refused)
+		stdout.Reset()
+		if err := run(args, &stdout, &stderr); err == nil || stdout.Len() != 0 || !strings.Contains(err.Error(), "--oldest-client") {
+			t.Fatalf("%s: a directory with a community project the oldest client does not know was accepted: stdout=%q err=%v", name, stdout.String(), err)
+		}
+		if _, statErr := os.Stat(refused); statErr == nil {
+			t.Fatalf("%s: output written for a refused directory", name)
+		}
 	}
 	for i := range passphrase {
 		passphrase[i] = 0
@@ -481,7 +500,7 @@ func TestMaintainerCLI_K8sDeclared_CheckAcceptedFiles(t *testing.T) {
 func TestMaintainerCLIExportKnowledgeWritesNewTarget(t *testing.T) {
 	output := filepath.Join(t.TempDir(), "constraints.v1.json")
 	var stdout, stderr bytes.Buffer
-	if err := run([]string{"export-knowledge", "--revision", "73", "--output", output}, &stdout, &stderr); err != nil {
+	if err := run([]string{"export-knowledge", "--revision", "73", "--oldest-client", "v0.1.0-beta.1", "--output", output}, &stdout, &stderr); err != nil {
 		t.Fatalf("export failed: %v stderr=%q", err, stderr.String())
 	}
 	if stdout.Len() != 0 || stderr.Len() != 0 {
@@ -491,7 +510,7 @@ func TestMaintainerCLIExportKnowledgeWritesNewTarget(t *testing.T) {
 	if err != nil || !info.IsDir() {
 		t.Fatalf("output info=%v err=%v", info, err)
 	}
-	if err := run([]string{"export-knowledge", "--profile", "cncf", "--revision", "73", "--output", output}, &stdout, &stderr); err == nil {
+	if err := run([]string{"export-knowledge", "--profile", "cncf", "--revision", "73", "--oldest-client", "v0.1.0-beta.1", "--output", output}, &stdout, &stderr); err == nil {
 		t.Fatal("existing output accepted")
 	}
 }
