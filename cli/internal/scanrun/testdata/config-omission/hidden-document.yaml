@@ -1,0 +1,10 @@
+apiVersion: prufyx.io/v1alpha1
+kind: ScanConfig
+items:
+  - apiVersion: batch/v1beta1
+    kind: CronJob
+    metadata:
+      name: hidden-report
+      namespace: default
+    spec:
+      schedule: "0 3 * * *"
