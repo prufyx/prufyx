@@ -1,9 +1,0 @@
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --auth-mode=server}
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --secure=false}
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --x-frame-options=SAMEORIGIN}
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --api-rate-limit=1000}
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --event-worker-count=4}
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --event-operation-queue-size=16}
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --log-format=json}
-- {op: add, path: /spec/template/spec/containers/0/args/-, value: --loglevel=info}
-- {op: replace, path: /spec/template/spec/containers/0/readinessProbe/httpGet/scheme, value: HTTP}

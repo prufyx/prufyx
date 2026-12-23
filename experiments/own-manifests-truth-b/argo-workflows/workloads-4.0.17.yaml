@@ -1,0 +1,94 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: workflow-controller
+spec:
+  selector:
+    matchLabels: {app: workflow-controller}
+  template:
+    metadata:
+      labels: {app: workflow-controller}
+    spec:
+      priorityClassName: workflow-controller
+      serviceAccountName: argo
+      securityContext: {runAsNonRoot: true}
+      nodeSelector: {kubernetes.io/os: linux}
+      containers:
+        - name: workflow-controller
+          image: quay.io/argoproj/workflow-controller:v4.0.17
+          command: [workflow-controller]
+          args:
+            - --configmap
+            - workflow-controller-configmap
+            - --executor-image
+            - quay.io/argoproj/argoexec:v4.0.17
+            - --loglevel=info
+            - --gloglevel=0
+            - --log-format=json
+            - --workflow-workers=32
+            - --workflow-ttl-workers=4
+            - --pod-cleanup-workers=4
+            - --qps=20
+            - --burst=30
+          env:
+            - name: LEADER_ELECTION_IDENTITY
+              valueFrom: {fieldRef: {apiVersion: v1, fieldPath: metadata.name}}
+            - {name: DEFAULT_REQUEUE_TIME, value: 10s}
+            - {name: WORKFLOW_GC_PERIOD, value: 5m}
+          ports:
+            - {name: metrics, containerPort: 9090}
+            - {containerPort: 6060}
+          livenessProbe:
+            httpGet: {port: 6060, path: /healthz}
+            failureThreshold: 3
+            initialDelaySeconds: 90
+            periodSeconds: 60
+            timeoutSeconds: 30
+          securityContext:
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argo-server
+spec:
+  selector:
+    matchLabels: {app: argo-server}
+  template:
+    metadata:
+      labels: {app: argo-server}
+    spec:
+      serviceAccountName: argo-server
+      securityContext: {runAsNonRoot: true}
+      nodeSelector: {kubernetes.io/os: linux}
+      volumes:
+        - {name: tmp, emptyDir: {}}
+      containers:
+        - name: argo-server
+          image: quay.io/argoproj/argocli:v4.0.17
+          args:
+            - server
+            - --auth-mode=server
+            - --secure=false
+            - --x-frame-options=SAMEORIGIN
+            - --api-rate-limit=1000
+            - --event-worker-count=4
+            - --event-operation-queue-size=16
+            - --log-format=json
+            - --loglevel=info
+          ports:
+            - {name: web, containerPort: 2746}
+          readinessProbe:
+            httpGet: {port: 2746, scheme: HTTP, path: /}
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
