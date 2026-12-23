@@ -111,7 +111,7 @@ func TestCompareTemplateTextInFixedField(t *testing.T) {
 func TestCompareMarkersLeaveScanAlone(t *testing.T) {
 	path := renderFile(t, "render.yaml", compareDeployment+compareOrdinaryText)
 	_, stdout, stderr := bytesOfScan(t, path)
-	if !strings.Contains(stdout, `"reason": "TEMPLATED"`) {
+	if !strings.Contains(stdout, `"reason":"TEMPLATED"`) {
 		t.Fatalf("scan read a document it used to leave out:\n%s\n%s", stdout, stderr)
 	}
 }
