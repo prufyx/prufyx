@@ -399,6 +399,7 @@ func TestCompareUnreadIsNotDone(t *testing.T) {
 func TestCompareRefusesInput(t *testing.T) {
 	switchCompare(t)
 	good := renderFile(t, "good.yaml", compareDeployment)
+	proposed := renderFile(t, "proposed.yaml", compareChanged())
 	bad := renderFile(t, "bad.yaml", "a: [\n")
 	with := func(args ...string) []string { return append(args, compareBase...) }
 	for name, args := range map[string][]string{
