@@ -80,7 +80,14 @@ Checks done: manifests 2 of 3, chart 1 of 3, application 0 of 1 image.
 A check counts as done when it could have found the break. Otherwise it is "not
 done", with the reason. Without the two chart packages the chart checks are "not
 asked". The application count is over the containers whose image, command or
-arguments change.
+arguments change, and those of a component whose version changes although the
+image is written the same way (a mutable tag).
+
+The application rules are "not done" when an image that is not an image
+reference is written differently on the two sides, when the old image's tag
+names another cortex or thanos version than the one the step is asked from, when
+containers are not written as a list, and when a custom resource changes its
+image or version field, or changes while it holds a pod template.
 
 The exit status is 10 with a BLOCKED finding and 11 otherwise; 2 for a usage or
 input error and 3 when the knowledge fails its integrity check. It can be 0
@@ -92,7 +99,8 @@ The report names objects, field paths, line numbers, image references, values
 key paths and the names of environment variables and ConfigMap entries. It
 prints none of your values except image references. `--redact` replaces names,
 namespaces, images, file names, values key paths and entry names with digests;
-field paths stay.
+field paths stay, with the names you chose in them (map entries such as data,
+label and annotation keys) replaced too.
 
 ## The checks
 
@@ -126,7 +134,8 @@ information and is not counted.
   reviewed rules for cortex, prometheus and thanos.
 - Environment variables. Their names are listed; their values are not read.
 - Configuration files, beyond the reviewed Prometheus configuration keys. A
-  ConfigMap entry that changes is named.
+  ConfigMap entry that changes is named, and so is a ConfigMap that only one
+  side writes (a new name is one of each).
 - The command line an operator makes from a custom resource. An image named in a
   custom resource is listed.
 - Custom resources: their fields and their served versions. They are counted by

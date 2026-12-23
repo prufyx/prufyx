@@ -51,6 +51,7 @@ var mutableMembers = map[string][]string{
 var everyObject = []place{
 	at("metadata", "uid"),
 	at("metadata", "annotations", "argocd.argoproj.io/sync-options"),
+	at("metadata", "annotations", "kustomize.toolkit.fluxcd.io/force"),
 }
 
 // holdsText reports whether the field at path, or what stands where one of its

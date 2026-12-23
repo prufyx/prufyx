@@ -5,6 +5,7 @@ package rendercompare
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/prufyx/prufyx/cli/internal/chartstep/fixedfields"
@@ -34,6 +35,26 @@ func (c *comparison) shown(o fixedfields.Object) Object {
 	return c.object(o.APIVersion, o.Kind, o.Namespace, o.Name)
 }
 
+// namedByUser ends the part of a field path that the API names; what follows,
+// an entry of a map or a bracketed key, is a name the user chose.
+var namedByUser = regexp.MustCompile(`(?:^|\.)(?:data|binaryData|stringData|labels|annotations|matchLabels|nodeSelector|parameters|selector)(?:\.|\[)|\[\D`)
+
+// fieldPath shows a field path; under --redact the names of the user in it are
+// one digest.
+func (c *comparison) fieldPath(path string) string {
+	if c.in.Redact {
+		if at := namedByUser.FindStringIndex(path); at != nil {
+			// The name starts after the dot or the bracket that was matched.
+			cut := at[1]
+			if open := strings.LastIndexByte(path[:cut], '['); open >= at[0] {
+				cut = open + 1
+			}
+			return clean(path[:cut-1]) + "." + c.private(strings.Trim(path[cut:], `"]`))
+		}
+	}
+	return clean(path)
+}
+
 func fieldPlace(p fixedfields.Position) *Place {
 	return &Place{Document: p.Document + 1, Line: p.Line}
 }
@@ -56,7 +77,7 @@ func fixedFields(c *comparison) (Check, error) {
 	}
 	for _, f := range result.Findings {
 		finding := Finding{
-			Object: c.shown(f.Object), Field: clean(f.Path),
+			Object: c.shown(f.Object), Field: c.fieldPath(f.Path),
 			Old: fieldPlace(f.Old), New: fieldPlace(f.New),
 			Source: fmt.Sprintf("Kubernetes %s, %s line %s, commit %s", f.Evidence.Tag, f.Evidence.File, f.Evidence.Line, f.Evidence.Commit),
 		}
@@ -87,7 +108,7 @@ func fixedFields(c *comparison) (Check, error) {
 		if gap.Object.Kind != "" && len(examples[gap.Reason]) < maxExamples {
 			example := c.shown(gap.Object).String()
 			if gap.Path != "" {
-				example += " " + clean(gap.Path)
+				example += " " + c.fieldPath(gap.Path)
 			}
 			examples[gap.Reason] = append(examples[gap.Reason], example)
 		}
