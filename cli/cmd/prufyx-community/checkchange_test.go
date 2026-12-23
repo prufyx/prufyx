@@ -566,9 +566,9 @@ func TestCheckChangeSkinsAgree(t *testing.T) {
 		code          int
 		fails         bool
 	}{
-		{"argo", "argo", argoEdit, fakeHelm, false, 11, true},
+		{"argo", "argo", argoEdit, fakeHelm, false, 11, false},
 		{"flux blocked", "flux", fluxEdit, blockingHelm, true, 10, true},
-		{"raw manifest", "real-raw", rawEdit, fakeHelm, false, 11, true},
+		{"raw manifest", "real-raw", rawEdit, fakeHelm, false, 11, false},
 		{"nothing compared", "flux", nil, fakeHelm, false, 11, false},
 	} {
 		for _, format := range []string{"text", "markdown", "json"} {
@@ -636,7 +636,8 @@ func TestCheckChangeSkinsFailOn(t *testing.T) {
 		cluster bool
 		fails   map[string]bool
 	}{
-		{"compared, unknown", fluxEdit, fakeHelm, false, map[string]bool{"": true, "unknown": true, "blocked": false, "none": false}},
+		// UNKNOWN never fails a job unless fail-on unknown asks for it.
+		{"compared, unknown", fluxEdit, fakeHelm, false, map[string]bool{"": false, "unknown": true, "blocked": false, "none": false}},
 		{"blocked", fluxEdit, blockingHelm, true, map[string]bool{"": true, "unknown": true, "blocked": true, "none": false}},
 		{"API version not served", fluxEdit, removedAPIHelm, false, map[string]bool{"": true, "unknown": true, "blocked": true, "none": true}},
 		{"nothing compared", nil, fakeHelm, false, map[string]bool{"": false, "unknown": false, "blocked": false, "none": false}},
@@ -755,5 +756,13 @@ func TestCheckChangeSkinText(t *testing.T) {
 		if !strings.Contains(string(action), "\n  "+name+":\n") {
 			t.Errorf("the Action has no input %s", name)
 		}
+	}
+	if part.spec.Spec.Inputs["fail-on"].Default != "blocked" {
+		t.Errorf("the component's fail-on default is %v", part.spec.Spec.Inputs["fail-on"].Default)
+	}
+	_, tail, _ := strings.Cut(string(action), "\n  check-change-fail-on:\n")
+	input, _, _ := strings.Cut(tail, "\noutputs:")
+	if !strings.HasSuffix(strings.TrimSpace(input), "default: blocked") {
+		t.Errorf("the Action's check-change-fail-on default:\n%s", input)
 	}
 }
