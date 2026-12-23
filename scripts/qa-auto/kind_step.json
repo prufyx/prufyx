@@ -41,7 +41,7 @@
         {"apiVersion": "velero.io/v1", "kind": "VolumeSnapshotLocation", "metadata": {"name": "kind-step-vsl"}, "spec": {"provider": "aws"}},
         {"apiVersion": "velero.io/v1", "kind": "Backup", "metadata": {"name": "kind-step-backup"}, "spec": {"storageLocation": "kind-step-bsl"}},
         {"apiVersion": "velero.io/v1", "kind": "Restore", "metadata": {"name": "kind-step-restore"}, "spec": {"backupName": "kind-step-backup"}},
-        {"apiVersion": "velero.io/v1", "kind": "BackupRepository", "metadata": {"name": "kind-step-repo"}, "spec": {"volumeNamespace": "default", "backupStorageLocation": "kind-step-bsl", "repositoryType": "kopia", "resticIdentifier": ""}},
+        {"apiVersion": "velero.io/v1", "kind": "BackupRepository", "metadata": {"name": "kind-step-repo"}, "spec": {"volumeNamespace": "default", "backupStorageLocation": "kind-step-bsl", "repositoryType": "kopia", "resticIdentifier": "", "maintenanceFrequency": "1h0m0s"}},
         {"apiVersion": "velero.io/v1", "kind": "DeleteBackupRequest", "metadata": {"name": "kind-step-delete"}, "spec": {"backupName": "kind-step-absent"}},
         {"apiVersion": "velero.io/v1", "kind": "DownloadRequest", "metadata": {"name": "kind-step-download"}, "spec": {"target": {"kind": "BackupLog", "name": "kind-step-backup"}}},
         {"apiVersion": "velero.io/v1", "kind": "ServerStatusRequest", "metadata": {"name": "kind-step-status"}, "spec": {}},
