@@ -135,6 +135,9 @@ func Compare(in Input) (Result, error) {
 		}
 		c.again = &again
 	}
+	if bytes.Equal(c.old.raw, c.next.raw) {
+		return Result{}, refusal("--old and --new hold the same bytes: nothing to compare")
+	}
 	for _, r := range []render{c.old, c.next} {
 		for _, document := range r.documents {
 			if custom(document) {

@@ -4,6 +4,7 @@ package rendercompare
 
 import (
 	"regexp"
+	"strings"
 
 	"github.com/prufyx/prufyx/cli/internal/intake"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
@@ -57,7 +58,7 @@ func containers(path []string, object map[string]any) (map[container]string, boo
 			name, _ := fields["name"].(string)
 			image, _ := fields["image"].(string)
 			key := container{list, name}
-			if _, twice := out[key]; twice || name == "" || image == "" {
+			if _, twice := out[key]; twice || name == "" || image == "" || strings.Contains(name, "{{") || strings.Contains(name, "${") {
 				read = false
 			}
 			if len(image) > 512 || !imageRef.MatchString(image) {
