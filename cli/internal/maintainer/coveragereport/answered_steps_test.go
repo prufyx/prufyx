@@ -25,11 +25,13 @@ import (
 )
 
 // A step counts as decided only when the program answers it with what a user
-// has: manifests, the release's published install file and the ordinary
-// declarations. This test asks the program about every step the count calls
-// decided (A or B), at the newest releases the count is measured on. It uses
-// no upstream source file and nothing taken from a line review's artifacts. A
-// step that needs them fails here and must not be counted.
+// has. This test asks the program about every step the count calls decided (A
+// or B), at the newest releases the count is measured on. It gives "scan" small
+// manifests written here: one custom resource of the project, or a workload,
+// with the ordinary declarations. It supplies no release's published install
+// file, no upstream source file and nothing taken from a line review's
+// artifacts. A step that gets no answer from these fails here, unless it is
+// named in answeredByDeclaration.
 
 const answeredRoot = "../../../.."
 
@@ -179,6 +181,9 @@ func writeInput(t *testing.T, dir, name, text string) string {
 	return path
 }
 
+// otherFamily is the report's name for a rule outside every attestable family.
+const otherFamily = "other"
+
 // decidingRules are the ids of the project's rules in one of the families.
 func (a *asker) decidingRules(t *testing.T, project string, families []string) map[string]bool {
 	t.Helper()
@@ -192,7 +197,8 @@ func (a *asker) decidingRules(t *testing.T, project string, families []string) m
 		if err != nil {
 			t.Fatal(err)
 		}
-		if slices.ContainsFunc(scope.Families, func(f string) bool { return slices.Contains(families, f) }) {
+		other := len(scope.Families) == 0 && slices.Contains(families, otherFamily)
+		if other || slices.ContainsFunc(scope.Families, func(f string) bool { return slices.Contains(families, f) }) {
 			out[scope.ID] = true
 		}
 	}
@@ -200,10 +206,12 @@ func (a *asker) decidingRules(t *testing.T, project string, families []string) m
 }
 
 // scan asks "scan" about the manifests and reports whether the step gets an
-// answer from what decides it: PASS or BLOCKED in one of the families, or a
-// pass or finding of a rule of one of them. For the served-API family alone
-// the hop itself must be COVERED or BLOCKED.
-func (a *asker) scan(t *testing.T, project, old, new string, families []string, manifests []string, declarations ...string) bool {
+// answer from what decides it. An attested step (A) needs PASS or BLOCKED in
+// one of its families; a served-API hop carries one family, named by its
+// attestation, and the hop status COVERED or BLOCKED is that family's answer.
+// A rule-bounded step (B) may also be answered by a pass or finding of a rule
+// of one of its families.
+func (a *asker) scan(t *testing.T, project, status, old, new string, families []string, manifests []string, declarations ...string) bool {
 	t.Helper()
 	dir := t.TempDir()
 	for i, m := range manifests {
@@ -222,7 +230,10 @@ func (a *asker) scan(t *testing.T, project, old, new string, families []string, 
 		Paths    []struct {
 			Component string `json:"component"`
 			Hops      []struct {
-				Status   string `json:"status"`
+				Status      string `json:"status"`
+				Attestation struct {
+					Family string `json:"family"`
+				} `json:"attestation"`
 				Families []struct {
 					Family string `json:"family"`
 					Status string `json:"status"`
@@ -239,7 +250,8 @@ func (a *asker) scan(t *testing.T, project, old, new string, families []string, 
 			continue
 		}
 		for _, h := range p.Hops {
-			if slices.Equal(families, []string{coveragereport.FamilyServedAPI}) && (h.Status == "COVERED" || h.Status == "BLOCKED") {
+			served := h.Attestation.Family == coveragereport.FamilyServedAPI && slices.Contains(families, coveragereport.FamilyServedAPI)
+			if served && (h.Status == "COVERED" || h.Status == "BLOCKED") {
 				return true
 			}
 			for _, f := range h.Families {
@@ -249,10 +261,12 @@ func (a *asker) scan(t *testing.T, project, old, new string, families []string, 
 			}
 		}
 	}
-	rules := a.decidingRules(t, project, families)
-	for _, r := range append(report.Passes, report.Findings...) {
-		if r.Component == project && rules[r.RuleID] {
-			return true
+	if status == coveragereport.StatusB {
+		rules := a.decidingRules(t, project, families)
+		for _, r := range append(report.Passes, report.Findings...) {
+			if r.Component == project && rules[r.RuleID] {
+				return true
+			}
 		}
 	}
 	t.Logf("%s %s -> %s: no PASS or BLOCKED: %.2000s", project, old, new, raw)
@@ -435,15 +449,12 @@ func declaration(entry map[string]any, old, new string, flip bool) map[string]an
 	return doc
 }
 
-// declaredFactsCount says whether a step the program answers only from a fact
-// the caller declares by hand ("check cncf") may be counted. It is an open
-// question; set it to false to make every step of answeredByDeclaration fail.
-const declaredFactsCount = true
-
-// answeredByDeclaration is the exception class "answered by declaration": the
-// counted steps the program does not answer from manifests. The list is exact.
-// A step outside it that needs a declaration fails, and so does a listed step
-// that is no longer counted or is answered from manifests.
+// answeredByDeclaration is the exception class "answered by declaration":
+// counted steps that "scan" does not answer from the manifests asked here and
+// that "check cncf" answers from a fact the caller declares by hand. Whether
+// they stay counted is an open question. The list is exact: a step outside it
+// that "scan" does not answer fails, and so does a listed step that is no
+// longer counted, that "scan" answers or that "check cncf" does not answer.
 var answeredByDeclaration = map[string]bool{
 	"envoy/1.35-1.36": true, "envoy/1.36-1.37": true, "envoy/1.37-1.38": true, "envoy/1.39-1.40": true,
 	"falco/0.41-0.42": true, "falco/0.42-0.43": true, "falco/0.43-0.44": true, "falco/0.44-0.45": true,
@@ -451,21 +462,29 @@ var answeredByDeclaration = map[string]bool{
 	"nats/2.11-2.12": true, "nats/2.14-2.15": true,
 }
 
-// fromManifests asks the program about one step with manifests and the
-// ordinary "scan" declarations only.
-func (a *asker) fromManifests(t *testing.T, project, from, to string, families []string) bool {
+// fromManifests asks "scan" about one step: for the served-API family with a
+// workload and its declarations; otherwise with each custom resource of the
+// project, where it has any, and for the other families also with a workload
+// and with one that runs an image named after the project.
+func (a *asker) fromManifests(t *testing.T, project, status, from, to string, families []string) bool {
 	t.Helper()
 	old, new := a.versions(project, from, to)
 	if slices.Equal(families, []string{coveragereport.FamilyServedAPI}) {
-		return a.scan(t, project, old, new, families, []string{answeredDeployment},
+		return a.scan(t, project, status, old, new, families, []string{answeredDeployment},
 			"--distribution", "official_upstream", "--target-api-apply-required",
 			"--kubelet-version-min", old, "--kubelet-version-max", old)
 	}
-	if p, ok := customresources.ProjectFor(project); ok && slices.Contains(families, lineattest.FamilyCustomResourceVersions) {
-		for _, object := range a.objects(t, project, p) {
-			if a.scan(t, project, old, new, families, []string{object}) {
-				return true
-			}
+	var manifests []string
+	if p, ok := customresources.ProjectFor(project); ok {
+		manifests = a.objects(t, project, p)
+	}
+	if !slices.Contains(families, lineattest.FamilyCustomResourceVersions) {
+		image := "docker.io/library/" + project + ":" + old
+		manifests = append(manifests, answeredDeployment, strings.Replace(answeredDeployment, "registry.example/web:1", image, 1))
+	}
+	for _, m := range manifests {
+		if a.scan(t, project, status, old, new, families, []string{m}) {
+			return true
 		}
 	}
 	return false
@@ -495,15 +514,13 @@ func TestEveryDecidedStepIsAnsweredFromUserInput(t *testing.T) {
 			listed := answeredByDeclaration[step]
 			seen[step] = true
 			t.Run(step, func(t *testing.T) {
-				manifests := a.fromManifests(t, p.Project, pair.From, pair.To, pair.Families)
+				manifests := a.fromManifests(t, p.Project, pair.Status, pair.From, pair.To, pair.Families)
 				switch {
 				case manifests && listed:
 					t.Error("answered from manifests: take it out of answeredByDeclaration")
 				case manifests:
 				case !listed:
 					t.Errorf("counted as decided (%s, %v), but the program gives no PASS or BLOCKED from manifests and ordinary declarations: it must not be counted", pair.Status, pair.Families)
-				case !declaredFactsCount:
-					t.Error("answered only by a hand-written declaration, which does not count")
 				default:
 					old, new := a.versions(p.Project, pair.From, pair.To)
 					if !a.declared(t, p.Project, old, new) {
@@ -525,10 +542,10 @@ func TestEveryDecidedStepIsAnsweredFromUserInput(t *testing.T) {
 }
 
 // The check above must be able to fail. These steps have a current line
-// review, but it answers only from the exact upstream CRD source files: a
-// user's custom resource and a joined install file get no answer. When the
-// program answers them from the published install file, this test fails:
-// give the check above that file and count them again.
+// review that matches only the exact upstream CRD source files of a profile: a
+// custom resource, alone or beside a small CRD file written here, gets no
+// answer and the step is not counted. No release's published install file is
+// supplied, so this test says nothing about what that file gets.
 func TestProfileBoundStepsAreNotAnsweredFromUserInput(t *testing.T) {
 	raw, err := knowledgegate.ReadmeCounts(answeredRoot)
 	if err != nil {
@@ -561,7 +578,7 @@ func TestProfileBoundStepsAreNotAnsweredFromUserInput(t *testing.T) {
 		old, new := a.versions("gateway-api", from, att.Line)
 		object := a.objects(t, "gateway-api", p)[0]
 		for _, manifests := range [][]string{{object}, {object, joined}} {
-			if a.scan(t, "gateway-api", old, new, []string{att.FactFamily}, manifests) {
+			if a.scan(t, "gateway-api", coveragereport.StatusA, old, new, []string{att.FactFamily}, manifests) {
 				t.Errorf("%s -> %s is answered from user input: count it again", from, att.Line)
 			}
 		}
