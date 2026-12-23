@@ -269,13 +269,11 @@ func TestAnswerFromRealBlockedReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request.Now = testNow
+	// After the review date of the shipped strimzi rules.
+	request.Now = time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
 	result, err := scanrun.Run(request, scanrun.Options{})
 	if err != nil {
 		t.Fatal(err)
-	}
-	for _, gap := range result.Report.Gaps {
-		t.Logf("gap %s: %s", gap.Reason, gap.Detail)
 	}
 	got := answer("strimzi 0.51.0 -> 1.0.0", target{slug: "strimzi", from: "0.51.0", to: "1.0.0"}, true, result.Report)
 	text := strings.Join(got.Lines, "\n")
