@@ -207,39 +207,54 @@ class Limits(Base):
         self.assertEqual(self.most_at_once(), 2)
         self.assertEqual([r["result"] for r in self.records().values()], ["agree"] * 5, out)
 
-    def test_cores_and_memory_stay_free_for_a_gate(self):
+    def test_cores_stay_free_for_a_gate(self):
         self.steps(7)
         self.env = {"FAKE_SECONDS": "1.5"}
-        code, out = self.run_queue("--cpus", "16")
+        code, out = self.run_queue("--cpus", "12")
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.most_at_once(), 4, "16 cores less 8 kept free, 2 per step")
+        self.assertEqual(self.most_at_once(), 4, "12 cores less 8 kept free, 1 counted per step")
 
     def test_eight_at_once_by_default(self):
         self.steps(10)
         self.memory(120, 128)
         self.env = {"FAKE_SECONDS": "2"}
-        code, out = self.run_queue("--cpus", "64")
+        code, out = self.run_queue("--cpus", "16")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.most_at_once(), 8)
 
-    def test_inotify_limit_caps_the_nodes(self):
-        self.steps(7)
+    def test_one_at_a_time_until_the_inotify_limit_is_raised(self):
+        self.steps(3)
         (self.dir / "inotify").write_text("128\n")
-        self.env = {"FAKE_SECONDS": "1.5"}
-        code, out = self.run_queue()
-        self.assertEqual(code, 0, out)
-        self.assertEqual(self.most_at_once(), 3)
-        self.assertIn("max_user_instances=128: room for about 3 kind nodes", out)
-
-    def test_other_clusters_take_node_room(self):
-        self.steps(4)
-        (self.dir / "inotify").write_text("128\n")
-        for name in ("one", "two"):
-            (self.dir / "clusters" / name).touch()
         self.env = {"FAKE_SECONDS": "1"}
         code, out = self.run_queue()
         self.assertEqual(code, 0, out)
         self.assertEqual(self.most_at_once(), 1)
+        self.assertIn("max_user_instances=128: at most 1 step at once", out)
+
+    def test_a_raised_limit_is_picked_up_without_a_restart(self):
+        self.steps(6)
+        (self.dir / "inotify").write_text("128\n")
+        self.env = {"FAKE_SECONDS": "1"}
+        p = self.start()
+        self.until(lambda: self.started())
+        (self.dir / "inotify").write_text("8192\n")
+        out = p.communicate(timeout=60)[0]
+        self.assertEqual(p.returncode, 0, out)
+        self.assertGreater(self.most_at_once(), 3)
+        self.assertIn("max_user_instances=8192: at most 8 steps at once", out)
+
+    def test_other_clusters_take_node_room(self):
+        self.steps(2)
+        (self.dir / "inotify").write_text("128\n")
+        for name in ("one", "two", "three"):
+            (self.dir / "clusters" / name).touch()
+        p = self.start()
+        self.until(lambda: "get clusters" in self.calls())
+        time.sleep(0.5)
+        self.assertEqual(self.started(), [])
+        (self.dir / "clusters" / "three").unlink()
+        self.assertEqual(p.wait(60), 0)
+        self.assertEqual(len(self.records()), 2)
 
     def test_unknown_inotify_limit_is_refused(self):
         (self.dir / "inotify").write_text("many\n")
@@ -350,6 +365,37 @@ class DefinitionsOnly(Base):
         self.assertEqual(self.records()["demo.1"]["result"], "agree-definitions-only")
         code, out = self.run_queue("--table")
         self.assertIn("run 2, agree 1, agree definitions only 1, disagree 0, could not run 0", out)
+
+
+class Comparison(Base):
+    def test_each_line_says_how_it_compares_with_our_answer(self):
+        attested = "line attestation pkg:github/demo/demo 1.1"
+        self.queue([entry("demo.0", answerSource=attested), entry("demo.1", answerSource=attested),
+                    entry("demo.2", answerSource=attested), entry("demo.3", answerSource="kind_step.json: decided"),
+                    entry("demo.4", answer="unknown", answerSource="")])
+        self.give([inputs("demo.%d" % i) for i in range(4)])
+        self.behave("demo.1", "disagree")
+        self.behave("demo.2", "definitions")
+        code, out = self.run_queue()
+        self.assertEqual(code, 0, out)
+        got = {k: (r["answer"], r["comparison"]) for k, r in self.records().items()}
+        self.assertEqual(got["demo.0"], ("ready", "matches our published answer"))
+        self.assertEqual(got["demo.1"], ("ready", "differs from our published answer"))
+        self.assertEqual(got["demo.2"], ("ready", "matches our published answer on definitions only, no object tested"))
+        self.assertEqual(got["demo.3"], ("ready", "matches the step file's answer; we publish none"))
+        self.assertEqual(got["demo.4"], ("unknown", "not compared"))
+
+    def test_objects_that_arrive_later_rerun_a_definitions_only_step(self):
+        self.queue([entry("demo.0")])
+        self.give([inputs("demo.0", seed=[])])
+        self.behave("demo.0", "definitions")
+        self.run_queue()
+        self.run_queue()
+        self.assertEqual(len(self.started()), 1)
+        self.give([inputs("demo.0")])
+        self.behave("demo.0", "agree")
+        self.run_queue()
+        self.assertEqual(self.records()["demo.0"]["result"], "agree")
 
 
 class OwnClustersOnly(Base):
@@ -472,7 +518,8 @@ class Input(Base):
 
 
 HEADER = ["rank", "project", "repository", "old release", "new release", "use count", "install_method",
-          "install_address_old", "install_address_new", "kubernetes_line", "note", "ready"]
+          "install_address_old", "install_address_new", "needs_beside", "kubernetes_line", "clusters_to_create", "note",
+          "ready"]
 SECRET = "private words"
 
 
@@ -480,8 +527,10 @@ def row(old, new, ready="yes", address="https://charts.example.org chart demo %s
     one = {"rank": "1", "project": "demo", "repository": "demo/demo", "old release": old, "new release": new,
            "use count": "7", "install_method": "chart", "install_address_old": address % old,
            "install_address_new": address % new, "kubernetes_line": "1.30 (%s)" % SECRET, "note": SECRET,
-           "ready": ready}
+           "ready": ready, "needs_beside": "nothing", "clusters_to_create": "1"}
     one.update(change)
+    if "rank" not in change:
+        one["rank"] = old
     return one
 
 
@@ -524,6 +573,23 @@ class Rows(Base):
         code, out = self.run_queue("--rows", str(public))
         self.assertEqual(code, 0, out)
         self.assertIn("demo.1.0-to-1.1", self.started())
+
+    def test_later_tables_replace_rows_by_rank_and_forms_we_cannot_install_are_left_out(self):
+        first = self.tsv([row("1.0.0", "1.1.0", ready="check-first", rank="1"), row("1.1.0", "1.2.0", rank="2")])
+        Path(first).rename(self.dir / "first.tsv")
+        oci = row("1.0.0", "1.1.0", rank="1", address="oci://reg.example.org/charts/demo %s [checked: chart pulled]")
+        cni = row("1.2.0", "1.3.0", rank="3", clusters_to_create="1: disableDefaultCNI true; 2 nodes")
+        other = row("1.3.0", "1.4.0", rank="4", address="https://charts.example.org chart demo %s (app 9.9.9) [checked]")
+        public = self.dir / "public.json"
+        code, out = self.run_queue("--tsv", str(self.dir / "first.tsv"), "--tsv", self.tsv([oci, cni, other]),
+                                   "--export-rows", str(public))
+        self.assertEqual(code, 0, out)
+        rows = json.loads(public.read_text())["rows"]
+        self.assertEqual([r["from"] for r in rows], ["1.0.0", "1.1.0", "1.2.0", "1.3.0"])
+        self.assertEqual(rows[0]["install"]["from"], {"chartRepository": "oci://reg.example.org/charts",
+                                                      "chartName": "demo", "chartVersion": "1.0.0"})
+        self.assertEqual(rows[2]["install"], {}, "needs a cluster setup the step script does not have")
+        self.assertEqual(rows[3]["install"], {}, "the chart is another release than the row's")
 
     def test_unknown_rows_are_refused(self):
         for bad in ([row("1.0.0", "1.1.0", repository="other/other")], [row("1.0.0", "1.1.0", ready="maybe")],
@@ -629,7 +695,7 @@ class Committed(Base):
             self.assertTrue(not s["repo"] or s["repo"].startswith("github.com/"), s)
         public = json.loads((HERE / "kind_queue_rows.json").read_text())
         self.assertEqual(set(public), {"schema", "rows"})
-        self.assertEqual(len(public["rows"]), 48)
+        self.assertEqual(len(public["rows"]), 140)
         for r in public["rows"]:
             self.assertEqual(set(r), {"project", "repository", "from", "to", "kubernetesLine", "install"})
             self.assertIn(set(r["install"]), (set(), {"from", "to"}))
