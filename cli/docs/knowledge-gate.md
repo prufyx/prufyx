@@ -1528,6 +1528,50 @@ introduced here. Package layout and oldest-client compatibility still require
 their own release verification. Onboarding remains ineligible for automatic
 merge regardless of a passing gate report.
 
+## Bot approval of core gate files
+
+A core gate file is every gate file except the two data files an approval bot
+could already approve. The gate admits a bot's `gatePaths` approval of a change
+to one only when all of this holds; anything missing or unreadable refuses:
+
+- the run is a `pull_request_target` run, on the tip of the base branch, and the
+  bot signer is not paused;
+- the approval binds the v2 statement: for every gate file the base and head
+  digest, and the unsigned head commit;
+- the head commit has exactly that commit as its one parent and adds only the
+  approval and its ledger entry;
+- at most two `gatePaths` ledger entries count inside the daily window,
+  including the new one;
+- the change holds no trust material;
+- on the unsigned head, `Build, vet, test`, `Secret scan (gitleaks)` and
+  `Merge policy` succeeded from their own workflows, and the gate report's only
+  failure is `gate-paths`;
+- two pull request comments of an owner login, by two different readers, neither
+  the writer, say `pass` for the statement digest, and none says otherwise:
+
+  ```
+  bot-gate-reading v1
+  statement: sha256:<statement digest>
+  reader: <name>
+  writer: <name>
+  verdict: pass
+  ```
+
+- the workflow's announcement of the content digest, which mentions the owner,
+  is unedited and at least 12 hours old by GitHub's creation time.
+
+The reader and writer names are what the comments say; the gate cannot prove who
+wrote them. A comment that was deleted is not seen.
+
+A bot approval of a rule, line attestation or member also needs the head commit
+to have one parent, to carry only approval and ledger files, and the candidate id
+to be `pr-<number>-<parent>`.
+
+To make one: push the change, wait for its checks, run `gate paths-statement`,
+post the two readings, wait out the announcement, have the signer sign with
+`candidateDigest` set to the statement digest, and commit the approval together
+with the file `gate bot-ledger` prints as the one next commit.
+
 ## Commands
 
 `classify`, `limits` and `verify` take `--base DIR` and `--head DIR`
