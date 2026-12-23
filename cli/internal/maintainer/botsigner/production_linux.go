@@ -11,6 +11,7 @@ package botsigner
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -94,7 +95,39 @@ type uidKiller struct {
 	mu       sync.Mutex
 }
 
-func (k *uidKiller) run() error { return errProd }
+// run fails when the command did not run to its end as that uid: a process of
+// the uid can stop or kill it. A run that hangs ends at the timeout.
+func (k *uidKiller) run() error {
+	if len(k.Image) == 0 || k.Timeout <= 0 || k.Uid == 0 || int(k.Uid) == os.Getuid() {
+		return errProd
+	}
+	// The kill ends every process of the uid, another run of this command too.
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	exe, err := sealedInput("kill", k.Image, true)
+	if err != nil {
+		return errProd
+	}
+	defer exe.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), k.Timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/proc/self/fd/3", killCommand, strconv.FormatUint(uint64(k.Uid), 10))
+	cmd.Args[0] = "prufyx-bot-signer"
+	cmd.Dir = "/"
+	cmd.Env = []string{}
+	cmd.ExtraFiles = []*os.File{exe}
+	cmd.WaitDelay = 2 * time.Second
+	if setCredentials(cmd, k.Uid, k.Gid) != nil {
+		return errProd
+	}
+	err = cmd.Run()
+	// A child under other credentials can change the hardening, and a sweep
+	// also runs while or after the key is open.
+	if Harden() != nil || err != nil {
+		return errProd
+	}
+	return nil
+}
 
 // The identity and the kill of the kill command; tests replace them, so that no
 // test signals the processes of its own user.
@@ -103,8 +136,31 @@ var (
 	killEveryProcess = func() error { return syscall.Kill(-1, syscall.SIGKILL) }
 )
 
-// KillUIDMain is the kill command.
-func KillUIDMain(args []string, stderr io.Writer) int { return 1 }
+// KillUIDMain signals SIGKILL to every process of the uid that runs it, in one
+// call of the kernel, which a process that keeps forking cannot step around. It
+// runs only when its real, effective and saved uid are the one named and that
+// is not 0. The one error line holds no input.
+func KillUIDMain(args []string, stderr io.Writer) int {
+	refuse := func() int {
+		fmt.Fprintln(stderr, "kill-uid: refused")
+		return 1
+	}
+	if len(args) != 1 {
+		return refuse()
+	}
+	uid, err := strconv.ParseUint(args[0], 10, 32)
+	if err != nil || uid == 0 {
+		return refuse()
+	}
+	if r, e, s := ownUIDs(); uint64(r) != uid || uint64(e) != uid || uint64(s) != uid {
+		return refuse()
+	}
+	// "No such process" is nothing left to signal.
+	if err := killEveryProcess(); err != nil && !errors.Is(err, syscall.ESRCH) {
+		return refuse()
+	}
+	return 0
+}
 
 // find lists the processes with the uid as real, effective, saved or file
 // system uid, except zombies of one thread, which cannot run. A zombie with
@@ -167,11 +223,19 @@ func (s procSweeper) find() ([]int, error) {
 	return pids, nil
 }
 
-// Sweep kills and looks again until two looks in a row find none, or the rounds
-// are used up: a process that keeps forking can be missed by one look.
+// Sweep first runs the kill step: a process that keeps forking can be missed by
+// every look at the process list. It then kills and looks again until two looks
+// in a row find none, or the rounds are used up, as the proof. A failed kill
+// step fails the sweep; the looks still run and kill what they find.
 func (s procSweeper) Sweep() error {
-	if s.Uid == 0 || s.Kill == nil || s.Rounds < 1 {
+	if s.Uid == 0 || s.Kill == nil || s.KillAll == nil || s.Rounds < 1 {
 		return errProd
+	}
+	var failed error
+	for i := 0; i < killRounds && failed == nil; i++ {
+		if s.KillAll() != nil {
+			failed = errProd
+		}
 	}
 	empty := 0
 	for round := 0; round <= s.Rounds; round++ {
@@ -181,7 +245,7 @@ func (s procSweeper) Sweep() error {
 		}
 		if len(pids) == 0 {
 			if empty++; empty == 2 {
-				return nil
+				return failed
 			}
 		} else {
 			empty = 0

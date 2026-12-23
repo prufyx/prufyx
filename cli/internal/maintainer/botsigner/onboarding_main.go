@@ -131,7 +131,7 @@ func OnboardingMain(args []string, stdin io.Reader, stdout, stderr io.Writer, rt
 	// An end asked for by signal is handled like the call limit: stop, wait,
 	// clean up, one line, 13. These are released after the cleanup.
 	ended := make(chan os.Signal, 1)
-	signal.Notify(ended, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+	signal.Notify(ended, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP, syscall.SIGQUIT)
 	defer signal.Stop(ended)
 
 	printed := false

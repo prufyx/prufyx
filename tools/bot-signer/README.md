@@ -172,8 +172,11 @@ member, or a name that differs only in letter case, is refused:
 
 ### Exit codes and lines
 
-Standard output holds the batch file and nothing else. Every other outcome is
-empty standard output and exactly one line on standard error:
+On exit 0 standard output holds the batch file and nothing else. On any other
+code the caller drops whatever standard output holds: a signal or a failed write
+during the output ends as 13 after some or all bytes were written. That can be
+after the audit line, and the batch id is then used. Every other outcome leaves
+standard output empty. Each outcome but 0 is exactly one line on standard error:
 
 | Code | Line |
 |---|---|
@@ -191,12 +194,17 @@ whole call. The caller treats its own timeout at 660 s as exit 13. At the call
 limit the command starts no more gate child and opens no key for signing, kills
 the processes of the dropped account if it holds the lock, and waits at most
 30 s for its work to end. Work that does not end keeps the lock until the
-process exits. SIGTERM, SIGINT and SIGHUP are handled the same way and end as
-13 `failed: internal`. A child that has sent no byte of its frame by its limit,
+process exits. SIGTERM, SIGINT, SIGHUP and SIGQUIT are handled the same way and
+end as 13 `failed: internal`. A child that has sent no byte of its frame by its limit,
 with more than 5 minutes passed since the pause observation, is 11.
 
 Before the fetch, under the lock, the command kills every process of the dropped
-account; one that survives is 13 `failed: internal` and nothing is fetched.
+account; one that survives is 13 `failed: internal` and nothing is fetched. Each
+such sweep first runs the command's own image as that account, which calls
+`kill(-1, SIGKILL)`: the kernel then signals all of the account's processes in
+one pass, also one that keeps forking. That step refuses uid 0. Two looks at
+`/proc` that find none must follow. A step that does not run to its end fails
+the sweep.
 
 ### Keys
 
