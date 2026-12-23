@@ -372,12 +372,17 @@ type target struct {
 	release, chart, repo, namespace, kube string
 	values                                []string
 	crds                                  bool
+	// oci says that chart is an oci:// address, which takes no --repo.
+	oci bool
 }
 
 func (t target) args(chart, version string, extra []string) []string {
 	args := []string{"template", t.release, chart}
 	if t.repo != "" {
-		args = append(args, "--repo", t.repo, "--version", version)
+		args = append(args, "--repo", t.repo)
+	}
+	if t.repo != "" || t.oci {
+		args = append(args, "--version", version)
 	}
 	args = append(args, "--namespace", t.namespace)
 	args = append(append(args, t.values...), extra...)
@@ -399,11 +404,12 @@ func (p *planner) namespace(value string) (string, error) {
 	return value, nil
 }
 
-// repositoryOf finds the one HelmRepository of that name in the base tree.
-func (p *planner) repositoryOf(name, namespace string) (string, error) {
-	var urls []string
+// declared hands every document of the base tree's YAML files that hold one of
+// the kinds to visit, to find the object of that name.
+func (p *planner) declared(kinds []string, name string, visit func(file string, n *yaml.Node) error) error {
 	total := 0
-	err := filepath.WalkDir(p.o.Root, func(full string, d os.DirEntry, err error) error {
+	p.files = 0
+	return filepath.WalkDir(p.o.Root, func(full string, d os.DirEntry, err error) error {
 		if err != nil {
 			return unknown(reasonBase)
 		}
@@ -432,31 +438,51 @@ func (p *planner) repositoryOf(name, namespace string) (string, error) {
 		if err != nil {
 			return unknown(reasonBase)
 		}
-		if !bytes.Contains(raw, []byte("HelmRepository")) {
+		if !slices.ContainsFunc(kinds, func(kind string) bool { return bytes.Contains(raw, []byte(kind)) }) {
 			return nil
 		}
 		docs, err := documents(raw)
 		if err != nil {
-			// A file that may declare the repository cannot be read.
+			// A file that may declare the object cannot be read.
 			return unknown(reasonRepository)
 		}
 		for _, doc := range docs {
-			n := doc.node
-			if text(n, "kind") != "HelmRepository" || !strings.HasPrefix(text(n, "apiVersion"), "source.toolkit.fluxcd.io/") || text(n, "metadata", "name") != name {
-				continue
+			if err := visit(filepath.ToSlash(relative), doc.node); err != nil {
+				return err
 			}
-			if own := text(n, "metadata", "namespace"); own != "" && namespace != "" && own != namespace {
-				continue
-			}
-			if at(n, "spec", "secretRef") != nil || at(n, "spec", "certSecretRef") != nil || at(n, "spec", "provider") != nil && text(n, "spec", "provider") != "generic" {
-				return unknown(reasonPrivate)
-			}
-			if kind := text(n, "spec", "type"); kind != "" && kind != "default" {
-				return unknown(reasonHTTPS)
-			}
-			urls = append(urls, text(n, "spec", "url"))
-			p.reads = append(p.reads, filepath.ToSlash(relative))
 		}
+		return nil
+	})
+}
+
+// repositoryOf finds the one HelmRepository of that name in the base tree and
+// returns its address, https or, for a public registry, oci.
+func (p *planner) repositoryOf(name, namespace string) (string, error) {
+	var urls []string
+	var oci bool
+	err := p.declared([]string{"HelmRepository"}, name, func(file string, n *yaml.Node) error {
+		if text(n, "kind") != "HelmRepository" || !strings.HasPrefix(text(n, "apiVersion"), "source.toolkit.fluxcd.io/") || text(n, "metadata", "name") != name {
+			return nil
+		}
+		if own := text(n, "metadata", "namespace"); own != "" && namespace != "" && own != namespace {
+			return nil
+		}
+		spec := child(n, "spec")
+		if child(spec, "secretRef") != nil || child(spec, "certSecretRef") != nil || child(spec, "provider") != nil && text(spec, "provider") != "generic" {
+			return unknown(reasonPrivate)
+		}
+		switch text(spec, "type") {
+		case "", "default":
+		case "oci":
+			if !anonymous(spec) || !strings.HasPrefix(text(spec, "url"), "oci://") {
+				return unknown(reasonOCI)
+			}
+			oci = true
+		default:
+			return unknown(reasonHTTPS)
+		}
+		urls = append(urls, text(spec, "url"))
+		p.reads = append(p.reads, file)
 		return nil
 	})
 	if err != nil {
@@ -465,6 +491,10 @@ func (p *planner) repositoryOf(name, namespace string) (string, error) {
 	slices.Sort(urls)
 	if urls = slices.Compact(urls); len(urls) != 1 {
 		return "", unknown(reasonRepository)
+	}
+	if oci {
+		// The chart's name is added by the caller, which checks the whole.
+		return strings.TrimSuffix(urls[0], "/"), nil
 	}
 	return https(urls[0])
 }
@@ -525,20 +555,11 @@ func (p *planner) fromConfigMap(dir, name, key string) ([]byte, error) {
 // flux reads a HelmRelease whose chart comes from a HelmRepository.
 func (p *planner) flux(h hit, file string) (target, error) {
 	var t target
+	var err error
 	spec := child(h.doc, "spec")
-	if child(spec, "postRenderers") != nil {
-		return t, unknown(reasonPost)
-	}
 	chart := at(spec, "chart", "spec")
 	if child(chart, "valuesFiles") != nil || child(chart, "valuesFile") != nil {
 		return t, unknown(reasonChartFiles)
-	}
-	raw, err := yaml.Marshal(h.doc)
-	if err != nil {
-		return t, unknown(reasonYAML)
-	}
-	if bytes.Contains(raw, []byte("${")) {
-		return t, unknown(reasonSubstitute)
 	}
 	t.chart, t.crds = text(chart, "chart"), true
 	if !chartRE.MatchString(t.chart) {
@@ -555,10 +576,34 @@ func (p *planner) flux(h hit, file string) (target, error) {
 	if t.repo, err = p.repositoryOf(text(chart, "sourceRef", "name"), sourceNamespace); err != nil {
 		return t, err
 	}
+	if strings.HasPrefix(t.repo, "oci://") {
+		if t.chart, err = ociChart(t.repo + "/" + t.chart); err != nil {
+			return t, err
+		}
+		t.repo, t.oci = "", true
+	}
+	return t, p.release(&t, h.doc, file)
+}
+
+// release reads what a HelmRelease in file says about its render, wherever its
+// chart comes from: the release name, the namespace and the values.
+func (p *planner) release(t *target, doc *yaml.Node, file string) error {
+	spec := child(doc, "spec")
+	if child(spec, "postRenderers") != nil {
+		return unknown(reasonPost)
+	}
+	raw, err := yaml.Marshal(doc)
+	if err != nil {
+		return unknown(reasonYAML)
+	}
+	if bytes.Contains(raw, []byte("${")) {
+		return unknown(reasonSubstitute)
+	}
+	own := text(doc, "metadata", "namespace")
 	onto := text(spec, "targetNamespace")
 	t.release = text(spec, "releaseName")
 	if t.release == "" {
-		t.release = text(h.doc, "metadata", "name")
+		t.release = text(doc, "metadata", "name")
 		if onto != "" {
 			t.release = onto + "-" + t.release
 		}
@@ -567,15 +612,15 @@ func (p *planner) flux(h hit, file string) (target, error) {
 		onto = own
 	}
 	if t.namespace, err = p.namespace(onto); err != nil {
-		return t, err
+		return err
 	}
 	if refs := child(spec, "valuesFrom"); refs != nil {
 		if refs.Kind != yaml.SequenceNode {
-			return t, unknown(reasonYAML)
+			return unknown(reasonYAML)
 		}
 		for _, ref := range refs.Content {
 			if text(ref, "kind") != "ConfigMap" || child(ref, "targetPath") != nil || child(ref, "optional") != nil {
-				return t, unknown(reasonCluster)
+				return unknown(reasonCluster)
 			}
 			key := text(ref, "valuesKey")
 			if key == "" {
@@ -583,14 +628,14 @@ func (p *planner) flux(h hit, file string) (target, error) {
 			}
 			values, err := p.fromConfigMap(path.Dir(file), text(ref, "name"), key)
 			if err != nil {
-				return t, err
+				return err
 			}
 			if bytes.Contains(values, []byte("${")) {
-				return t, unknown(reasonSubstitute)
+				return unknown(reasonSubstitute)
 			}
 			args, err := p.values(values)
 			if err != nil {
-				return t, err
+				return err
 			}
 			t.values = append(t.values, args...)
 		}
@@ -598,11 +643,11 @@ func (p *planner) flux(h hit, file string) (target, error) {
 	if inline := child(spec, "values"); inline != nil {
 		args, err := p.node(inline)
 		if err != nil {
-			return t, err
+			return err
 		}
 		t.values = append(t.values, args...)
 	}
-	return t, nil
+	return nil
 }
 
 // thisRepository says that an Argo CD source is the tree that was checked out.
@@ -668,10 +713,16 @@ func (p *planner) argo(h hit) (target, error) {
 	if !chartRE.MatchString(t.chart) {
 		return t, unknown(reasonChartName)
 	}
-	if t.repo, err = https(text(source, "repoURL")); err != nil {
+	// Argo CD names an OCI registry by an address without a scheme.
+	if address := text(source, "repoURL"); strings.HasPrefix(address, "oci://") || !strings.Contains(address, "://") {
+		if t.chart, err = ociChart(strings.TrimSuffix(address, "/") + "/" + t.chart); err != nil {
+			return t, err
+		}
+		t.oci = true
+	} else if t.repo, err = https(address); err != nil {
 		return t, err
 	}
-	if t.release = text(helm, "releaseName"); t.release == "" {
+	if t.release =text(helm, "releaseName"); t.release == "" {
 		t.release = text(h.doc, "metadata", "name")
 	}
 	namespace := text(helm, "namespace")
@@ -1107,6 +1158,12 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 	case kind == "HelmRelease" && strings.HasPrefix(api, "helm.toolkit.fluxcd.io/") && keys == "spec.chart.spec.version":
 		shape = "Flux HelmRelease"
 		t, err = p.flux(h, b.file)
+	case kind == "HelmRelease" && strings.HasPrefix(api, "helm.toolkit.fluxcd.io/") && keys == "spec.chart.spec.ref.tag" && text(h.doc, "spec", "chart", "kind") == "OCIRepository":
+		shape = "Flux HelmRelease with its OCI source"
+		t, err = p.ociInline(h, b.file)
+	case kind == "OCIRepository" && strings.HasPrefix(api, "source.toolkit.fluxcd.io/") && keys == "spec.ref.tag":
+		shape = "Flux OCIRepository"
+		t, err = p.ociObject(h, b.file)
 	case kind == "Application" && strings.HasPrefix(api, "argoproj.io/") && b.key == "targetRevision" &&
 		(keys == "spec.source.targetRevision" || len(h.keys) == 4 && h.keys[0] == "spec" && h.keys[1] == "sources" && isIndex(h.keys[2])):
 		shape = "Argo CD Application"
@@ -1151,7 +1208,10 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 		plan.Compare = slices.Insert(plan.Compare, at, "--renders-include-crds")
 	}
 	name := " " + t.release + " in " + t.namespace + ", " + b.old + " -> " + b.new
-	if !image {
+	switch {
+	case t.oci:
+		name = ", chart " + t.chart + name
+	case !image:
 		name = ", chart " + t.chart + " from " + t.repo + name
 	}
 	if p.o.Redact {
