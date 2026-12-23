@@ -392,6 +392,7 @@ def record(out, public, step, entry, inputs, result, reason, started, log, ran):
         f.write(line.encode())
         f.flush()
         os.fsync(f.fileno())
+    return json.loads(line)
 
 
 def table(out, public, steps):
@@ -581,6 +582,9 @@ class Queue:
         self.alone_now = set()  # step ids that did not come through a shared cluster
         self.plans = {}
         self.stopping = False
+        # set by a caller that keeps its own state: feed(queue) renews pending before each round, stamp(step, entry)
+        # is taken when a step starts and handed with its record and its directory to on_result
+        self.feed = self.stamp = self.on_result = None
         self.alone = set(filter(None, args.alone.split(",")))
         cpus = args.cpus or len(os.sched_getaffinity(0))
         # cores are only counted when some are to be kept free; otherwise the load decides
@@ -659,6 +663,8 @@ class Queue:
             return "free memory cannot be read"
         # a cluster just made has not taken its memory yet, so it is counted again
         warming = sum(time.monotonic() - u["began"] < self.args.warmup for u in units)
+        if self.args.reserve_disk_gb and shutil.disk_usage(self.out).free < self.args.reserve_disk_gb << 30:
+            return "disk is short"
         keep = self.args.reserve_mem_gb
         if memory[1] - keep < need * (1 + warming) or memory[0] - keep < need + sum(u["mem"] for u in units):
             return "memory is short"
@@ -744,7 +750,8 @@ class Queue:
         proc = spawn(command, run_dir, self.environment(run_dir, NODE_LIMIT_GB))
         self.running.append({"step": step, "entry": entry, "dir": run_dir, "proc": proc, "started": now(),
                              "inputs": digest(entry, self.script), "began": time.monotonic(), "late": False,
-                             "kill_at": None, "cluster": cluster, "mem": self.args.mem_per_step_gb})
+                             "kill_at": None, "cluster": cluster, "mem": self.args.mem_per_step_gb,
+                             "stamp": self.stamp(step, entry) if self.stamp else None})
         say("start %s%s" % (step["id"], " in " + cluster["name"] if cluster else " alone"))
 
     def finish(self, one, keep=True):
@@ -771,8 +778,10 @@ class Queue:
             result, reason = "rerun", "%s in a shared cluster: %s" % (result, reason)
             self.alone_now.add(step["id"])
             self.pending.append((step, one["entry"]))
-        record(self.out, self.public, step, one["entry"], one["inputs"], result, reason, one["started"], str(log),
-               bool(cluster) or (one["dir"] / "clusters").exists())
+        line = record(self.out, self.public, step, one["entry"], one["inputs"], result, reason, one["started"],
+                      str(log), bool(cluster) or (one["dir"] / "clusters").exists())
+        if self.on_result:
+            self.on_result(one["stamp"], step, line)
         words = comparison(published(self.public, step["repo"], versions(step, one["entry"])[0]), result)
         if result == "disagree":
             say("DISAGREE %s: %s; %s (log %s)" % (step["id"], reason, words, log))
@@ -847,7 +856,10 @@ class Queue:
 
     def give_up(self, item, reason):
         step, entry = item
-        record(self.out, self.public, step, entry, digest(entry, self.script), "could-not-run", reason, now(), "", False)
+        line = record(self.out, self.public, step, entry, digest(entry, self.script), "could-not-run", reason, now(),
+                      "", False)
+        if self.on_result:
+            self.on_result(self.stamp(step, entry) if self.stamp else None, step, line)
         self.pending.remove(item)
         if reason != NO_SOURCE:
             say("done %s: could-not-run %s" % (step["id"], reason))
@@ -883,10 +895,14 @@ class Queue:
 
     def run(self, pending):
         # steps already known to need a cluster alone wait behind those that can share one
-        said, self.without, self.pending = None, 0, sorted(pending, key=lambda item: item[0]["id"] in self.alone_now)
+        said, self.without = None, 0
+        # a feeding caller gives the order itself
+        self.pending = list(pending) if self.feed else sorted(pending, key=lambda item: item[0]["id"] in self.alone_now)
         try:
             while not self.stopping and (self.pending or self.running):
                 self.watch()
+                if self.feed:
+                    self.feed(self)
                 why = self.place()
                 self.retire()
                 if why not in (None, "full", said):
@@ -936,7 +952,7 @@ def arguments(argv):
     p.add_argument("--export-rows", help="write the public values of --tsv here and stop")
     p.add_argument("--tools", help="directory of kind, kubectl, helm and kindval, searched first")
     p.add_argument("--max", type=int, choices=range(1, 101), default=50, metavar="N", help="steps at once, at most")
-    p.add_argument("--clusters", type=int, choices=range(1, 11), default=8, metavar="N", help="clusters at once, at most")
+    p.add_argument("--clusters", type=int, choices=range(1, 41), default=8, metavar="N", help="clusters at once, at most")
     p.add_argument("--per-cluster", type=int, choices=range(1, 11), default=5, metavar="N",
                    help="steps one shared cluster serves")
     p.add_argument("--max-load", type=float, default=0,
@@ -953,6 +969,7 @@ def arguments(argv):
     p.add_argument("--mem-per-member-gb", type=int, default=2, help="free memory for one more step in a cluster")
     p.add_argument("--cpus-per-cluster", type=int, choices=range(1, 65), default=4, metavar="N")
     p.add_argument("--reserve-mem-gb", type=int, default=9, help="kept free for a gate")
+    p.add_argument("--reserve-disk-gb", type=int, default=0, help="no further cluster with less free disk than this")
     p.add_argument("--reserve-cores", type=int, default=0, help="cores kept free; 0 leaves it to the load")
     p.add_argument("--cpus", type=int, help="cores of this machine, if not the ones seen")
     p.add_argument("--meminfo", default="/proc/meminfo")

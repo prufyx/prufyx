@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# The kind lane as a user service. Install from a clone at ~/work/kind-lane/code, with kind, kubectl, helm and kindval
+# in ~/work/kind-tools/bin and the slot tool at ~/bin/slot-tool:
+#   systemctl --user enable --now ~/work/kind-lane/code/scripts/qa-auto/kind-lane.service
+# and, so that it runs with nobody logged in and after a restart of the machine: loginctl enable-linger <user>
+# The machine is the last line of ExecStart: change it there for another box.
+[Unit]
+Description=kind upgrade tests that do not stop
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/python3 %h/work/kind-lane/code/scripts/qa-auto/kind_lane.py run \
+  --state %h/work/kind-lane/state --repo %h/work/kind-lane/code \
+  --tools %h/work/kind-tools/bin --slot-cmd "%h/bin/slot-tool --status" \
+  --clusters 16 --max-load 24 --mem-per-cluster-gb 3 --mem-per-step-gb 3 --reserve-mem-gb 9 --reserve-disk-gb 40
+Restart=always
+RestartSec=20
+# the lane ends its steps and deletes their clusters itself; what is left of a killed lane goes with it
+KillMode=mixed
+TimeoutStopSec=450
+StandardOutput=append:%h/work/kind-lane/lane.out
+StandardError=inherit
+
+[Install]
+WantedBy=default.target
