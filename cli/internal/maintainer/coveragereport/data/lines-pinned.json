@@ -1,6 +1,6 @@
 {
   "schema": "prufyx.io/coverage-lines/v1",
-  "capturedOn": "2026-12-19",
+  "capturedOn": "2026-12-29",
   "projects": {
     "aeraki-mesh": {
       "capturedOn": "2026-12-15",
