@@ -185,7 +185,7 @@ func TestCheckChangeKustomizeRefuses(t *testing.T) {
 		"two documents":          with("---\nresources: [\"https://example.com/i.yaml\"]\n---\n"),
 		"two kustomizations":     {"app/kustomization.yml": "resources: [deploy.yaml]\n"},
 		"address in a base":      {"app/kustomization.yaml": "resources: [../base]\n" + imagesEntry, "base/kustomization.yaml": "resources: [\"https://example.com/i.yaml\"]\n"},
-		"a folder without files":{"app/kustomization.yaml": kustomization + "  - empty\n" + imagesEntry, "app/empty/readme.txt": "x\n"},
+		"a folder without files": {"app/kustomization.yaml": kustomization + "  - empty\n" + imagesEntry, "app/empty/readme.txt": "x\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := kustomizeFolders(t, files)
