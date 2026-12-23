@@ -401,6 +401,158 @@ class Rendered(unittest.TestCase):
         self.assertEqual(states[2][0], "done-nothing")
 
 
+LOOK = '{{ lookup "v1" "Secret" "a" "b" }}'
+LOOKED = "not covered: lookup template "
+
+
+def source(*pairs):
+    """A render: (template file, document) pairs, marked as the renderer marks them."""
+    return "".join("---\n# Source: demo/%s\n%s" % pair for pair in pairs)
+
+
+class Lookup(unittest.TestCase):
+    """A lookup affects only what the templates that reach it render."""
+
+    assess, same = Rendered.assess, Rendered.same
+
+    def looked(self, files, pairs, fixed=nothing_fixed):
+        texts = self.same(source(*pairs))
+        found, states = self.assess(dict(files), dict(files), texts, fixed)
+        return found, states[3]
+
+    TWO = [("templates/a.yaml", deploy(name="a")), ("templates/b.yaml", deploy(name="b"))]
+
+    def files(self, a="", b="", helpers=""):
+        return {"templates/a.yaml": deploy(name="a") + a, "templates/b.yaml": deploy(name="b") + b,
+                "templates/_h.tpl": helpers}
+
+    def named_in(self, files, pairs=None, fixed=nothing_fixed):
+        state, reason = self.looked(files, pairs or self.TWO, fixed)[1]
+        self.assertEqual(state, "done-nothing", reason)
+        return reason
+
+    def test_the_word_in_text_is_not_a_lookup(self):
+        files = self.files(a="# will not do a lookup using the api\nx: {{/* no lookup here */}} {{ .Values.lookup }}\n"
+                             'y: {{ "lookup " }}\n')
+        self.assertEqual(self.looked(files, self.TWO)[1], ("done-nothing", ""))
+
+    def test_only_the_objects_of_that_template(self):
+        self.assertEqual(self.named_in(self.files(a="x: %s\n" % LOOK)),
+                         LOOKED + "templates/a.yaml (Deployment.apps a)")
+
+    def test_a_helper_reached_through_another_helper(self):
+        helpers = ('{{ define "deep" }}%s{{ end }}\n{{ define "mid" }}{{ include "deep" . }}{{ end }}\n' % LOOK)
+        reason = self.named_in(self.files(b='x: {{ include "mid" . }}\n', helpers=helpers))
+        self.assertEqual(reason, LOOKED + "templates/b.yaml (Deployment.apps b)")
+
+    def test_a_template_included_by_its_path(self):
+        files = self.files(a="x: %s\n" % LOOK,
+                           b='x: {{ include (print $.Template.BasePath "/a.yaml") . | sha256sum }}\n')
+        reason = self.named_in(files)
+        self.assertIn("templates/a.yaml (Deployment.apps a)", reason)
+        self.assertIn("templates/b.yaml (Deployment.apps b)", reason)
+
+    def test_a_name_built_at_run_time_may_reach_it(self):
+        helpers = '{{ define "deep" }}%s{{ end }}\n' % LOOK
+        reason = self.named_in(self.files(b="x: {{ include .Values.which . }}\n", helpers=helpers))
+        self.assertEqual(reason, LOOKED + "templates/b.yaml (Deployment.apps b)")
+
+    def test_evaluated_values_may_reach_it(self):
+        helpers = '{{ define "deep" }}%s{{ end }}\n' % LOOK
+        files = self.files(b="x: {{ tpl .Values.extra . }}\n", helpers=helpers)
+        self.assertEqual(self.looked(files, self.TWO)[1], ("done-nothing", ""))
+        files["values.yaml"] = "extra: '{{ include \"deep\" . }}'\n"
+        self.assertEqual(self.named_in(files), LOOKED + "templates/b.yaml (Deployment.apps b)")
+
+    def test_a_template_that_renders_nothing_is_still_named(self):
+        files = dict(self.files(), **{"templates/c.yaml": "{{ if %s }}\nkind: ConfigMap\n{{ end }}\n"
+                                                          % LOOK.strip("{} ")})
+        self.assertEqual(self.named_in(files), LOOKED + "templates/c.yaml (no object rendered)")
+
+    def test_a_render_without_sources_cannot_be_traced(self):
+        state, reason = self.looked(self.files(a="x: %s\n" % LOOK), [("templates/a.yaml", deploy(name="a")),
+                                                                     ("templates/zz.yaml", deploy(name="b"))])[1]
+        self.assertEqual(state, "not-done")
+        self.assertIn("not traced", reason)
+
+    def test_shared_values_changed_near_a_lookup_cannot_be_traced(self):
+        for code in ('{{ $_ := set .Values "k" (%s) }}' % LOOK.strip("{} "),
+                     '%s{{ include "keep" . }}' % LOOK):
+            helpers = '{{ define "keep" }}{{ $_ := set .Values "k" 1 }}{{ end }}\n'
+            state, reason = self.looked(self.files(a="x: %s\n" % code, helpers=helpers), self.TWO)[1]
+            self.assertEqual(state, "not-done", code)
+            self.assertIn("not traced", reason)
+        files = self.files(a="x: %s\ny: {{ merge (dict) .Values.m }}\n" % LOOK)
+        self.named_in(files)
+
+    def test_no_finding_is_blocked_on_a_looked_up_object(self):
+        def fixed(renders):
+            return {"Findings": [{"Object": {"APIVersion": "apps/v1", "Kind": "Deployment", "Name": "a"},
+                                  "Path": "spec.selector", "Rule": "D1", "Old": {"Line": 3}, "New": {"Line": 7},
+                                  "Evidence": {"File": "apps.go", "Line": "707"}}], "NotChecked": []}
+
+        found = self.looked(self.files(a="x: %s\n" % LOOK), self.TWO, fixed)[0]
+        self.assertEqual([f["answer"] for f in found if f["kind"] == 3], ["finding"])
+
+    def test_gaps_of_looked_up_objects_do_not_block_the_others(self):
+        gap = {"Reason": "KIND_NOT_IN_TABLES",
+               "Object": {"APIVersion": "apps/v1", "Kind": "Deployment", "Namespace": "", "Name": "a"}}
+        reason = self.named_in(self.files(a="x: %s\n" % LOOK), fixed=lambda r: {"NotChecked": [gap]})
+        self.assertNotIn("KIND_NOT_IN_TABLES", reason)
+
+
+def monitor(value, kind="ConfigMap", api="v1", name="c"):
+    return "apiVersion: %s\nkind: %s\nmetadata:\n  name: %s\ndata:\n  a: %s\n" % (api, kind, name, value)
+
+
+class Unread(unittest.TestCase):
+    """A document the reader leaves out affects only the object it names."""
+
+    assess = Rendered.assess
+
+    def unread(self, old, new, gaps=(("old", 0), ("old-again", 0), ("new", 0))):
+        rows = [{"Reason": "DOCUMENT_NOT_READ", "Side": side, "Document": index, "Object": {}}
+                for side, index in gaps]
+        return self.assess({}, {}, {"old.yaml": old, "again.yaml": old, "new.yaml": new},
+                           lambda r: {"NotChecked": rows})[1][3]
+
+    def test_an_unread_object_that_does_not_change(self):
+        text = monitor("'{{ x }}'")
+        self.assertEqual(self.unread(text, text), ("done-nothing", ""))
+
+    def test_an_unread_object_that_changes_is_named(self):
+        self.assertEqual(self.unread(monitor("'{{ x }}'"), monitor("'{{ y }}'")),
+                         ("done-nothing", "not covered: unread document ConfigMap c"))
+
+    def test_an_unread_custom_resource_is_named_as_one(self):
+        old, new = (monitor(v, "Rule", "m.io/v1") for v in ("'${a}'", "'${b}'"))
+        self.assertEqual(self.unread(old, new), ("done-nothing", "not covered: custom resource Rule.m.io c"))
+
+    def test_empty_documents_do_not_shift_the_place(self):
+        text = "---\n---\n" + deploy() + "---\n~\n---\n" + monitor("'{{ x }}'")
+        places = (("old", 1), ("old-again", 1), ("new", 1))
+        self.assertEqual(self.unread(text, text, places), ("done-nothing", ""))
+
+    def test_one_and_true_are_not_the_same(self):
+        old, new = (monitor("'{{ x }}'") + "n: %s\n" % v for v in ("1", "true"))
+        self.assertIn("not covered", self.unread(old, new)[1])
+
+    def test_an_unread_document_without_an_object_blocks(self):
+        for text in ("a: '{{ x }}'\n", "- '{{ x }}'\n", monitor("'{{ x }}'", "List"),
+                     "apiVersion: v1\nkind: ConfigMap\ndata: {a: '{{ x }}'}\n"):
+            self.assertEqual(self.unread(text, text)[0], "not-done", text)
+
+    def test_a_place_that_does_not_fit_blocks(self):
+        for places in ((("new", 7),), (("later", 0),), (("new", -1),)):
+            text = monitor("'{{ x }}'")
+            self.assertEqual(self.unread(text, text, places)[0], "not-done", places)
+        self.assertEqual(self.unread(deploy(), deploy())[0], "not-done")
+
+    def test_an_unread_object_written_twice_blocks(self):
+        text = monitor("'{{ x }}'") + "---\n" + monitor("'{{ x }}'")
+        self.assertEqual(self.unread(text, text)[0], "not-done")
+
+
 class Parts(unittest.TestCase):
     def test_ranges(self):
         self.assertEqual(cs.kube_excluded("", ""), [])
