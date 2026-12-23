@@ -6,9 +6,12 @@
   chart_step_truth.py one --step-file FILE --out DIR --tools DIR          (one step; "run" calls this)
   chart_step_truth.py table --steps FILE [--steps FILE ...] --out DIR
 
+With --config FILE only the steps that file names run, with its values (the same on both sides), helm timeout and
+Kubernetes line; see read_config. Without it no values are given.
+
 For each step: `helm install` of the old chart, nothing applied by hand, `helm upgrade` to the new chart. The output of
 helm is kept word for word, and after the upgrade the definitions standing in the cluster are compared with the ones the
-new package brings (templates and crds/). No values are given. It publishes nothing.
+new package brings (templates and crds/). It publishes nothing.
 
 A steps file is a tab separated table with the columns component, chart_repo_index_url, old_chart_version,
 new_chart_version and, optionally, real (yes or no) or source (real-request or added-*); with neither the table says "?". The files are read
@@ -42,6 +45,8 @@ PINS = [
     ("1.31", "v1.31.14@sha256:6f86cf509dbb42767b6e79debc3f2c32e4ee01386f0489b3b2be24b0a55aac2b"),
     ("1.30", "v1.30.13@sha256:397209b3d947d154f6641f2d0ce8d473732bd91c87d9575ade99049aa33cd648"),
 ]
+# lines used only where a config asks for one; pin of the kind v0.20.0 release notes
+OLD_PINS = [("1.21", "v1.21.14@sha256:8a4e9bb3f415d2bb81629ce33ef9c76ba514c14d707f9797a01e3216376ba093")]
 # charts whose own instructions install them into kube-system
 KUBE_SYSTEM = ("cilium", "rke2-multus")
 OWN_NETWORK = ("cilium",)
@@ -88,6 +93,28 @@ def read_steps(paths):
                 seen.add(row["id"])
                 rows.append(row)
     return rows
+
+
+def read_config(path, rows):
+    """The steps a config names, each with its settings; "<step id>@<label>" runs a step a second way.
+
+    A setting is values (given to both sides), timeout (of helm, in minutes, "15m") or kube (the Kubernetes line)."""
+    known = {r["id"]: r for r in rows}
+    config = json.loads(Path(path).read_text())
+    if not isinstance(config, dict):
+        raise Refused("%s is not an object" % path)
+    lines = [line for line, _ in PINS + OLD_PINS]
+    chosen = []
+    for key, settings in config.items():
+        base, _, label = key.partition("@")
+        if base not in known or not re.fullmatch(r"[a-z0-9.-]*", label) or not isinstance(settings, dict) \
+                or set(settings) - {"values", "timeout", "kube"} \
+                or not isinstance(settings.get("values", {}), dict) \
+                or not re.fullmatch(r"([1-9]\d?m)?", str(settings.get("timeout", ""))) \
+                or settings.get("kube", lines[0]) not in lines:
+            raise Refused("%s: entry %s has an unknown form" % (path, key))
+        chosen.append(dict(known[base], id=key, **settings))
+    return chosen
 
 
 def cluster_name(step_id):
@@ -153,6 +180,15 @@ class Step:
         self.result = dict(row, cluster=self.name, line="", sha256={}, installed="not run", readyBefore="",
                            upgraded="not run", refusal="", warnings=0, definitions=[], stayedOld=[], leftOver=[],
                            readyAfter="", note="")
+        self.values, self.timeout = [], []
+        if row.get("values"):
+            (self.dir / "values.json").write_text(json.dumps(row["values"], indent=1))
+            self.values = ["--values", str(self.dir / "values.json")]
+        if row.get("timeout"):
+            self.timeout = ["--timeout", row["timeout"]]
+        self.seconds = 900 + 60 * int(row.get("timeout", "0m")[:-1])
+        self.result["values"] = json.dumps(row["values"], sort_keys=True) if row.get("values") else "default"
+        self.result["timeout"] = row.get("timeout", "5m")
 
     def run(self, tool, *args, seconds=600, log=None, stdin=None):
         argv = [str(self.tools / tool), *args]
@@ -193,10 +229,12 @@ class Step:
 
     def template(self, package, image, *extra):
         return self.run("helm", "template", self.row["component"], package, "--namespace", self.namespace,
-                        "--kube-version", image.split("@")[0].lstrip("v"), *extra, seconds=300)
+                        "--kube-version", image.split("@")[0].lstrip("v"), *self.values, *extra, seconds=300)
 
     def pick_line(self, packages):
-        """The first pinned Kubernetes line both charts accept."""
+        """The first pinned Kubernetes line both charts accept, or the one asked for, whatever the charts say."""
+        if self.row.get("kube"):
+            return next(pin for pin in PINS + OLD_PINS if pin[0] == self.row["kube"])
         for line, image in PINS:
             errors = [self.template(p, image)[2] for p in packages]
             if not any("kubeVersion" in e for e in errors):
@@ -236,6 +274,15 @@ class Step:
                 self.kubectl("get", "pods", "-A", "-o", "wide", log=log)
                 return "no: " + ",".join(sorted(waiting))
             time.sleep(5)
+
+    def diagnose(self, log):
+        """What stood in the cluster when an install failed: pods, events and the logs of its jobs."""
+        self.kubectl("get", "pods", "-A", "-o", "wide", log=log)
+        self.kubectl("get", "events", "-A", "--sort-by=.lastTimestamp", log=log)
+        code, out, _ = self.kubectl("get", "jobs", "-A", "-o", "json")
+        for job in [] if code else json.loads(out)["items"]:
+            self.kubectl("logs", "-n", job["metadata"]["namespace"], "job/" + job["metadata"]["name"],
+                         "--all-containers", "--tail=40", log=log, seconds=60)
 
     def package_definitions(self, package, image, upgrade):
         """Name to (definition as parsed, "crds/" or "templates") of one package at its default values."""
@@ -332,14 +379,15 @@ class Step:
                 raise Refused("the new cluster cannot be read")
             create = [] if self.namespace == "kube-system" else ["--create-namespace"]
             code, _, err = self.helm("install", release, packages[0], "--namespace", self.namespace, *create,
-                                     log="install.log", seconds=900)
+                                     *self.values, *self.timeout, log="install.log", seconds=self.seconds)
             r["installed"] = "yes" if not code else "no"
             if code:
                 r["refusal"] = "install: " + first_error(err)
+                self.diagnose("diagnose.log")
                 return
             r["readyBefore"] = self.settle(base, "pods-before.log")
-            code, _, err = self.helm("upgrade", release, packages[1], "--namespace", self.namespace,
-                                     log="upgrade.log", seconds=900)
+            code, _, err = self.helm("upgrade", release, packages[1], "--namespace", self.namespace, *self.values,
+                                     *self.timeout, log="upgrade.log", seconds=self.seconds)
             r["upgraded"] = "yes" if not code else "no"
             r["warnings"] = len([x for x in err.splitlines() if x.startswith("W")])
             if code:
@@ -378,7 +426,7 @@ def run_one(args):
 # ---- the table ----
 
 TABLE = ("component", "old", "new", "real", "line", "installed", "readyBefore", "upgraded", "refusal", "stayedOld",
-         "leftOver", "readyAfter", "warnings", "note", "sha256old", "sha256new", "raw")
+         "leftOver", "readyAfter", "warnings", "note", "sha256old", "sha256new", "raw", "id", "values", "timeout")
 
 
 def write_table(rows, out):
@@ -406,6 +454,11 @@ def free_kb():
         return 0  # unreadable: nothing starts
 
 
+def chosen_rows(args):
+    rows = read_steps(args.steps)
+    return read_config(args.config, rows) if args.config else rows
+
+
 def run_queue(args):
     out = Path(args.out).resolve()
     (out / "steps").mkdir(parents=True, exist_ok=True)
@@ -422,7 +475,7 @@ def run_queue(args):
 
     signal.signal(signal.SIGTERM, stop)
     while True:
-        rows = read_steps(args.steps)
+        rows = chosen_rows(args)
         for step_id in [i for i, child in running.items() if child.poll() is not None]:
             del running[step_id]
             print("done %s (%d in the table)" % (step_id, write_table(rows, out)), flush=True)
@@ -445,7 +498,7 @@ def run_queue(args):
             last = time.monotonic()
             print("start %s, cluster %s" % (row["id"], cluster_name(row["id"])), flush=True)
         time.sleep(5)
-    print("table: %d rows in %s" % (write_table(read_steps(args.steps), out), out / "results.tsv"), flush=True)
+    print("table: %d rows in %s" % (write_table(chosen_rows(args), out), out / "results.tsv"), flush=True)
     return 0
 
 
@@ -457,6 +510,7 @@ def main(argv=None):
         p.add_argument("--out", required=True)
         if command != "one":
             p.add_argument("--steps", action="append", required=True)
+            p.add_argument("--config", default="")
         if command != "table":
             p.add_argument("--tools", required=True)
         if command == "one":
@@ -467,7 +521,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command == "table":
-            print(write_table(read_steps(args.steps), args.out))
+            print(write_table(chosen_rows(args), args.out))
             return 0
         return run_one(args) if args.command == "one" else run_queue(args)
     except Refused as e:

@@ -1,0 +1,13 @@
+{
+  "cert-manager_v1.21.3_v1.22.0@why": {"timeout": "8m"},
+  "cert-manager_v1.21.3_v1.22.0@values": {"values": {"crds": {"enabled": true}}, "timeout": "10m"},
+  "cert-manager_v0.16.1_v1.22.0@values": {"values": {"installCRDs": true}, "timeout": "10m", "kube": "1.21"},
+  "code-server_3.52.0_3.52.1@values": {"values": {"autoscaling": {"enabled": false}}},
+  "matrix-stack_26.12.1_26.12.4@values": {"values": {"serverName": "example.test", "elementAdmin": {"ingress": {"host": "admin.example.test"}}, "elementWeb": {"ingress": {"host": "web.example.test"}}, "matrixAuthenticationService": {"ingress": {"host": "auth.example.test"}}, "matrixRTC": {"ingress": {"host": "rtc.example.test"}}, "synapse": {"ingress": {"host": "synapse.example.test"}}}, "timeout": "10m"},
+  "matrix-stack_25.12.2_26.12.4@values": {"values": {"serverName": "example.test", "elementAdmin": {"ingress": {"host": "admin.example.test"}}, "elementWeb": {"ingress": {"host": "web.example.test"}}, "matrixAuthenticationService": {"ingress": {"host": "auth.example.test"}}, "matrixRTC": {"ingress": {"host": "rtc.example.test"}}, "synapse": {"ingress": {"host": "synapse.example.test"}}}, "timeout": "10m"},
+  "loki_21.6.7_22.6.0@values": {"values": {"loki": {"useTestSchema": true, "commonConfig": {"replication_factor": 1}, "storage": {"type": "filesystem", "bucketNames": {"chunks": "chunks", "ruler": "ruler", "admin": "admin"}}}, "singleBinary": {"replicas": 1}, "read": {"replicas": 0}, "write": {"replicas": 0}, "backend": {"replicas": 0}}, "timeout": "10m"},
+  "immich_0.13.4_0.14.0@values": {"values": {"immich": {"persistence": {"library": {"existingClaim": "library"}}}}},
+  "opentelemetry-collector_0.184.3_0.185.0@values": {"values": {"mode": "deployment", "image": {"repository": "otel/opentelemetry-collector-k8s"}}},
+  "velero_11.4.0_12.2.6@why": {"timeout": "12m"},
+  "velero_11.4.0_12.2.6@line133": {"timeout": "12m", "kube": "1.33"}
+}
