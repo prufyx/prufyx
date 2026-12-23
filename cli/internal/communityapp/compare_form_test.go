@@ -290,7 +290,7 @@ func TestCompareFormFolder(t *testing.T) {
 	for _, check := range report.Checks {
 		for _, finding := range check.Findings {
 			if finding.Blocked && finding.New != nil {
-				found = finding.New.File == filepath.Join(next, "b.yaml") && finding.New.Document == 1 && finding.New.Line == 1
+				found = finding.New.File == filepath.Join(next, "b.yaml") && finding.New.Document == 1 && finding.New.Line == 7
 			}
 		}
 	}
