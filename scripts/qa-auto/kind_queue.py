@@ -288,24 +288,58 @@ def read_results(path):
     return latest
 
 
-def comparison(step, result):
-    """How a result compares with the answer the queue holds; says so when that answer is not a published one."""
-    if step["answer"] == "unknown" or result in ("could-not-run", "rerun", "not-attempted"):
-        return "not compared"
-    published = step["answerSource"].startswith(("line attestation", "rule"))
-    ours = "our published answer" if published else "the step file's answer"
-    words = "differs from " + ours if result == "disagree" else "matches " + ours
-    if result == "agree-definitions-only":
-        words += " on definitions only, no object tested"
-    return words if published else words + "; we publish none"
+def read_public(path):
+    """The public rule data results are compared with: line reviews and rules."""
+    try:
+        doc = json.loads(Path(path).read_text())
+        return doc["lineAttestations"], [e["rule"] for e in doc["entries"]]
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise Refused("%s cannot be read (%s)" % (path, type(e).__name__))
 
 
-def record(out, step, entry, inputs, result, reason, started, log, ran):
+def published(public, repo, releases):
+    """(the published answer for exactly these releases, whether it can be confirmed: "pass", "blocked" or "")."""
+    reviews, rules = public
+    component = "pkg:github/" + repo.partition("/")[2].lower()
+    old, new = (str(releases[side]).lstrip("v") for side in ("from", "to"))
+    line = ".".join(new.split(".")[:2])
+    for review in reviews:
+        if review["component"].lower() == component and review["line"] == line \
+                and review["factFamily"] == "crd.custom_resource_versions" \
+                and review["evidence"]["validUntil"] > now() \
+                and all(v in [r["version"] for r in review["releases"][side]] for side, v in (("from", old), ("to", new))):
+            ids = review["ruleIds"]
+            return ("line review of custom-resource versions, line %s: %s" % (
+                line, "BLOCKED by " + ", ".join(ids) if ids else "family-scoped PASS, no rule listed"),
+                "blocked" if ids else "pass")
+    exact = [r["id"] for r in rules if str(r.get("subject", {}).get("component", "")).lower() == component
+             and (r["subject"].get("from"), r["subject"].get("to")) == (old, new)
+             and r.get("evidence", {}).get("state") == "active"]
+    if exact:
+        return ("no published answer for this run; exact-pair rule %s holds under a condition not tested"
+                % ", ".join(exact), "")
+    return "no published answer", ""
+
+
+def comparison(answer, result):
+    """What a result says about a published answer. It never claims more than the run saw."""
+    words, kind = answer
+    if not kind:
+        return words + "; nothing confirmed"
+    says = {"agree": "confirms that served versions stay; sample objects kept",
+            "agree-definitions-only": "confirms only that served versions stay, no object tested",
+            "disagree": "the run differs from it"}.get(result) if kind == "pass" else None
+    return "%s; %s" % (words, says or "not compared")
+
+
+def record(out, public, step, entry, inputs, result, reason, started, log, ran):
     if result == "could-not-run" and not ran:
         result = "not-attempted"  # "could not run" is only for a run that was tried
-    line = json.dumps({"step": step["id"], "project": step["project"], "versions": versions(step, entry)[0],
+    releases = versions(step, entry)[0]
+    line = json.dumps({"step": step["id"], "project": step["project"], "versions": releases,
                        "answer": step["answer"], "answerSource": step["answerSource"], "result": result,
-                       "comparison": comparison(step, result), "reason": reason, "objects": objects(entry),
+                       "comparison": comparison(published(public, step["repo"], releases), result), "reason": reason,
+                       "objects": objects(entry),
                        "started": started, "finished": now(), "log": log, "ran": ran, "inputs": inputs}) + "\n"
     with open(out / "results.jsonl", "ab") as f:
         f.write(line.encode())
@@ -313,11 +347,23 @@ def record(out, step, entry, inputs, result, reason, started, log, ran):
         os.fsync(f.fileno())
 
 
-def table(out):
+def table(out, public, steps):
     latest = read_results(out / "results.jsonl")
-    rows = {}
+    # one row per step that was run, its answer looked up afresh: an older line may carry older words
+    say("project | from | to | result | compared with | cluster")
+    for step_id, r in latest.items():
+        if r["ran"] and r["result"] != "not-attempted":
+            answer = published(public, steps.get(step_id, {}).get("repo", ""), r["versions"])
+            result = "waiting to run alone" if r["result"] == "rerun" else r["result"]
+            # a step that ran alone has the ledger of its own cluster beside its log
+            where = "alone" if Path(r["log"]).with_name("clusters").exists() else "shared, no harness controls"
+            say("%s | %s | %s | %s | %s | %s" % (r["project"], r["versions"]["from"], r["versions"]["to"], result,
+                                                 comparison(answer, r["result"]), where))
+    rows, ran = {}, set()
     for r in latest.values():
         kind = r["result"]
+        if r["ran"]:
+            ran.add(r["project"])
         if kind == "not-attempted" or kind == "could-not-run" and not r["ran"]:  # older lines say could-not-run
             kind = "no-source" if r.get("reason") == NO_SOURCE else "refused"
         rows.setdefault(r["project"], []).append(kind)
@@ -330,7 +376,7 @@ def table(out):
             kinds.count("no-source"), kinds.count("refused"))
         waiting = kinds.count("rerun")
         return text + ("; waiting to run alone %d" % waiting if waiting else "")
-    for project in sorted(rows):
+    for project in sorted(ran):
         say("%s: %s" % (project, counts(rows[project])))
     say("total: " + counts([k for kinds in rows.values() for k in kinds]))
     say(NOTE)
@@ -469,8 +515,8 @@ def guard(out, kind):
 # ---- the queue ----
 
 class Queue:
-    def __init__(self, args, out, kind):
-        self.args, self.out, self.kind = args, out, kind
+    def __init__(self, args, out, kind, public):
+        self.args, self.out, self.kind, self.public = args, out, kind, public
         self.running = []  # dicts, one per step in progress
         self.shared = []  # dicts, one per cluster that several steps use
         self.pending = []  # (step, entry)
@@ -691,12 +737,13 @@ class Queue:
             result, reason = "rerun", "%s in a shared cluster: %s" % (result, reason)
             self.alone_now.add(step["id"])
             self.pending.insert(0, (step, one["entry"]))
-        record(self.out, step, one["entry"], one["inputs"], result, reason, one["started"], str(log),
+        record(self.out, self.public, step, one["entry"], one["inputs"], result, reason, one["started"], str(log),
                bool(cluster) or (one["dir"] / "clusters").exists())
+        words = comparison(published(self.public, step["repo"], versions(step, one["entry"])[0]), result)
         if result == "disagree":
-            say("DISAGREE %s: %s; %s (log %s)" % (step["id"], reason, comparison(step, result), log))
+            say("DISAGREE %s: %s; %s (log %s)" % (step["id"], reason, words, log))
         else:
-            say("done %s: %s %s; %s" % (step["id"], result, reason, comparison(step, result)))
+            say("done %s: %s %s; %s" % (step["id"], result, reason, words))
 
     def watch(self):
         for one in list(self.running):
@@ -766,7 +813,7 @@ class Queue:
 
     def give_up(self, item, reason):
         step, entry = item
-        record(self.out, step, entry, digest(entry, self.script), "could-not-run", reason, now(), "", False)
+        record(self.out, self.public, step, entry, digest(entry, self.script), "could-not-run", reason, now(), "", False)
         self.pending.remove(item)
         if reason != NO_SOURCE:
             say("done %s: could-not-run %s" % (step["id"], reason))
@@ -845,6 +892,8 @@ def arguments(argv):
     p.add_argument("--rows", default=str(HERE / "kind_queue_rows.json"), help="public rows that run first, or 'none'")
     p.add_argument("--public-inputs", default=str(HERE / "kind_queue_inputs.json"),
                    help="sample objects and values for the rows, or 'none'")
+    p.add_argument("--rules", default=str(HERE.parents[1] / "cli/internal/cncfcheck/data/rules.json"),
+                   help="the public rule data results are compared with")
     p.add_argument("--detach", action="store_true", help="run by itself after the session ends")
     p.add_argument("--tsv", action="append", help="a table of rows, used instead of --rows; may be repeated")
     p.add_argument("--export-rows", help="write the public values of --tsv here and stop")
@@ -896,7 +945,8 @@ def main(argv):
     out = Path(args.out).resolve()
     try:
         if args.table:
-            table(out)
+            rows = [] if args.rows == "none" else read_rows(args.rows)
+            table(out, read_public(args.rules), apply_rows(read_queue(args.queue), rows)[0])
             return 0
         if args.export_rows:
             if not args.tsv:
@@ -906,6 +956,7 @@ def main(argv):
                 ROWS_SCHEMA, ",\n ".join(json.dumps(r) for r in rows)))
             say("%d rows, %d with install addresses" % (len(rows), sum(bool(r["install"]) for r in rows)))
             return 0
+        public = read_public(args.rules)
         rows = read_tsv(args.tsv) if args.tsv else [] if args.rows == "none" else read_rows(args.rows)
         steps, from_rows = apply_rows(read_queue(args.queue), rows)
         if args.public_inputs != "none":  # sample objects and values for rows; kind_step.json and --inputs still win
@@ -918,7 +969,7 @@ def main(argv):
                 raise Refused("missing tool " + tool)
         kind = shutil.which("kind")
         out.mkdir(parents=True, exist_ok=True)
-        queue = Queue(args, out, kind)
+        queue = Queue(args, out, kind, public)
         held = lock(out)
         recover(out, kind)
         done = read_results(out / "results.jsonl")
