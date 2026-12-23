@@ -416,16 +416,15 @@ class PublicInputs(Base):
         text = (HERE / "kind_queue_inputs.json").read_text()
         for private in ("/home/", "/opt/", "/Users/", "orchestration", "password", "BEGIN ", "kubeconfig"):
             self.assertNotIn(private, text)
-        queue = kind_queue.read_queue(COMMITTED)
-        _, rows = kind_queue.apply_rows(queue, kind_queue.read_rows(HERE / "kind_queue_rows.json"))
+        queue, rows = kind_queue.apply_rows(kind_queue.read_queue(COMMITTED),
+                                            kind_queue.read_rows(HERE / "kind_queue_rows.json"))
         entries = kind_queue.read_inputs(queue, "none", [str(HERE / "kind_queue_inputs.json")], rows)
         given = json.loads(text)["steps"]
         self.assertGreaterEqual(len(given), 20)
         for one in given:
             self.assertTrue(one["seed"], one["id"])
             self.assertTrue(kind_queue.has_source(entries[one["id"]]), one["id"])
-            self.assertTrue(kind_queue.versions(queue.get(one["id"]) or {"from": {"line": ""}, "to": {"line": ""}},
-                                                entries[one["id"]])[1] or one["id"] not in queue, one["id"])
+            self.assertTrue(kind_queue.versions(queue[one["id"]], entries[one["id"]])[1], one["id"])
             for o in one["seed"]:
                 self.assertTrue(o["apiVersion"] and o["kind"] and o["metadata"]["name"], one["id"])
                 self.assertNotIn("namespace", o["metadata"])
