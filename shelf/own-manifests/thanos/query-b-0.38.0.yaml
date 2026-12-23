@@ -1,0 +1,15 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: query}
+spec:
+  selector: {matchLabels: {app: query}}
+  template:
+    metadata: {labels: {app: query}}
+    spec:
+      containers:
+        - name: thanos
+          image: quay.io/thanos/thanos:v0.38.0
+          args: [query, "--grpc-address=0.0.0.0:10901", "--http-address=0.0.0.0:10902", --query.replica-label=replica, --query.replica-label=rule_replica, "--endpoint=dns+prometheus:10901", "--endpoint=dns+rule:10901", "--endpoint=dns+receive:10901", "--endpoint=dns+store:10901", --store.sd-files=/etc/thanos/sd.yml, --store.sd-interval=5m, --store.sd-dns-interval=30s, --store.unhealthy-timeout=5m, --query.auto-downsampling, --query.promql-engine=prometheus, --query.max-concurrent=20, --query.max-concurrent-select=4, --query.timeout=2m, --query.lookback-delta=5m, --query.default-evaluation-interval=1m, --query.default-step=1s, --query.partial-response, --query.enable-x-functions, --query.mode=local, --query.metadata.default-time-range=0s, --query.telemetry.request-duration-seconds-quantiles=0.5, --web.prefix-header=X-Forwarded-Prefix, --enable-auto-gomemlimit, --log.level=info, --log.format=logfmt]
+          readinessProbe: {httpGet: {path: /-/ready, port: 10902}, periodSeconds: 3}
+          volumeMounts: [{name: config, mountPath: /etc/thanos}]
+      volumes: [{name: config, configMap: {name: thanos-config}}]
