@@ -122,15 +122,15 @@ type InputFile struct {
 
 // Declared is what the caller said and the files cannot show.
 type Declared struct {
-	To                 string `json:"to"`
+	To                 string   `json:"to"`
 	ClusterMatchesOld  bool     `json:"clusterMatchesOld"`
 	PlainFiles         bool     `json:"plainFiles"`
 	HelmValuesComplete bool     `json:"helmValuesComplete"`
 	Components         []string `json:"components,omitempty"`
-	RenderedFor        string `json:"renderedFor,omitempty"`
-	RendersIncludeCRDs bool   `json:"rendersIncludeCRDs"`
-	From               string `json:"from,omitempty"`
-	Distribution       string `json:"distribution,omitempty"`
+	RenderedFor        string   `json:"renderedFor,omitempty"`
+	RendersIncludeCRDs bool     `json:"rendersIncludeCRDs"`
+	From               string   `json:"from,omitempty"`
+	Distribution       string   `json:"distribution,omitempty"`
 }
 
 // Report is the answer.
