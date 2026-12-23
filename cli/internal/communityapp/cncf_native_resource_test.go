@@ -316,7 +316,7 @@ func TestCNCFHumanAndJSONOutputShowEvidenceBasisWithoutChangingExit(t *testing.T
 	if code != ExitBlocked || stderr != "" {
 		t.Fatalf("code=%d stderr=%q", code, stderr)
 	}
-	line := "evidence basis: reviewed by maintainer\n"
+	line := "evidence basis: reviewed (checked in our own process, mostly by automated programs)\n"
 	if strings.Count(stdout, line) != 1 || strings.Index(stdout, line) > strings.Index(stdout, "SOURCES (") {
 		t.Fatalf("expected one basis line before the pinned sources: %q", stdout)
 	}

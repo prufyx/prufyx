@@ -43,8 +43,8 @@ func TestNoticeHumanOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := out.String()
-	want := "cannot be rolled back: notice-applies\nbefore you upgrade: " + noticeBeforeText + "\nevidence basis: reviewed by maintainer\n" +
-		"one-way notice not established: notice-stale (RULE_EVIDENCE_STALE)\nnext action: select later declared rule source references with current evidence\nevidence basis: reviewed by maintainer\n" + noticeScopeLine + "\n" +
+	want := "cannot be rolled back: notice-applies\nbefore you upgrade: " + noticeBeforeText + "\nevidence basis: reviewed (checked in our own process, mostly by automated programs)\n" +
+		"one-way notice not established: notice-stale (RULE_EVIDENCE_STALE)\nnext action: select later declared rule source references with current evidence\nevidence basis: reviewed (checked in our own process, mostly by automated programs)\n" + noticeScopeLine + "\n" +
 		"1 rule for another transition not applicable to this pair\n1 rule PASS (not listed; use --show-passes)\n"
 	if text != want {
 		t.Fatalf("output:\n%s\nwant:\n%s", text, want)

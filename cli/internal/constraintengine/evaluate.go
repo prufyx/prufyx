@@ -315,13 +315,13 @@ const RequestCoverageURL = "https://github.com/prufyx/prufyx/issues/new?template
 // withdrawnAction is the next action of a rule whose evidence was withdrawn.
 const withdrawnAction = "this rule was withdrawn because its evidence could not be verified; use newer knowledge, or check this change by hand against its cited source"
 
-// staleAction is the next action of a rule whose review has expired. It names
+// staleAction is the next action of a rule whose source check has expired. It names
 // `prufyx db update` and a build from newer source; it does not claim that
 // newer knowledge exists.
 func staleAction(validUntil string) string {
 	date, _, _ := strings.Cut(validUntil, "T")
-	return boundedAction(fmt.Sprintf("the review of this rule expired on %s; run `prufyx db update` to fetch newer knowledge (a run with --knowledge=embedded or --knowledge-db ignores it), or build from newer source, or check this change by hand against its cited source", date),
-		"the review of this rule expired; use newer knowledge, or check this change by hand against its cited source")
+	return boundedAction(fmt.Sprintf("the check of this rule expired on %s; run `prufyx db update` to fetch newer knowledge (a run with --knowledge=embedded or --knowledge-db ignores it), or build from newer source, or check this change by hand against its cited source", date),
+		"the check of this rule expired; use newer knowledge, or check this change by hand against its cited source")
 }
 
 // factAction tells a user which fact the input lacks and exactly where and

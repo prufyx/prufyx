@@ -423,7 +423,7 @@ func (b bundle) reportSelection(project, selectedRuleID string, family bool, inp
 		KnowledgeOrigin: "embedded", KnowledgeRevision: b.pack.Revision, KnowledgePackDigest: b.packDigest,
 		CatalogueDigest: b.catalogueDigest, InputFileDigest: digest(inputRaw),
 		RequestedRuleID: selectedRuleID,
-		SourceAuthority: "PACKAGED_MAINTAINER_REVIEWED_SOURCE_RULES_NOT_RUNTIME_PROOF",
+		SourceAuthority: "PACKAGED_SOURCE_RULES_NOT_RUNTIME_PROOF",
 		NextAction:      "review each scoped claim; whole-upgrade behavior and runtime evidence remain unverified",
 		Check:           result,
 		TrustPolicy:     b.policy.disclosure(selected),
@@ -437,7 +437,7 @@ func (b bundle) reportSelection(project, selectedRuleID string, family bool, inp
 	}
 	if len(result.Claims) == 0 {
 		if family {
-			report.NextAction = "no reviewed rule for this native input is packaged; the result stays UNKNOWN until a maintainer publishes one for this transition"
+			report.NextAction = "no rule for this native input is packaged; the result stays UNKNOWN until a rule is published for this transition"
 		} else if selectedRuleID != "" {
 			report.NextAction = "the selected reviewed native-input rule is unavailable; retain UNKNOWN and select knowledge that contains that exact rule"
 		} else {

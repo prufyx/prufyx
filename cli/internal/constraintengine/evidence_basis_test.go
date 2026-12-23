@@ -181,11 +181,11 @@ func TestEvidenceBasisPresentationGolden(t *testing.T) {
 	}
 
 	claim, _ := render(func(map[string]any) {})
-	if got := claim.EvidenceBasisLine(); got != "evidence basis: reviewed by maintainer" {
+	if got := claim.EvidenceBasisLine(); got != "evidence basis: reviewed (checked in our own process, mostly by automated programs)" {
 		t.Fatalf("absent basis line = %q", got)
 	}
 	claim, _ = render(func(e map[string]any) { e["basis"] = "reviewed" })
-	if got := claim.EvidenceBasisLine(); got != "evidence basis: reviewed by maintainer" {
+	if got := claim.EvidenceBasisLine(); got != "evidence basis: reviewed (checked in our own process, mostly by automated programs)" {
 		t.Fatalf("reviewed basis line = %q", got)
 	}
 	claim, raw := render(mechanical)
