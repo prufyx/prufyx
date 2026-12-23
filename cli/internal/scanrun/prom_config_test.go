@@ -162,17 +162,21 @@ func TestPromConfigUnknownCases(t *testing.T) {
 		"operator object": {func(m *promManifest) {
 			m.extra = "apiVersion: monitoring.coreos.com/v1\nkind: Prometheus\nmetadata: {name: k, namespace: mon}\n"
 		}, "several Prometheus"},
-		"secret":          {func(m *promManifest) { m.volume = "{name: cfg, secret: {secretName: prom}}" }, "Secret"},
-		"emptyDir":        {func(m *promManifest) { m.volume = "{name: cfg, emptyDir: {}}" }, "emptyDir"},
-		"projected":       {func(m *promManifest) { m.volume = "{name: cfg, projected: {sources: [{configMap: {name: prom}}]}}" }, "projected"},
-		"subPath":         {func(m *promManifest) { m.mount = "{name: cfg, mountPath: /etc/prometheus/prometheus.yml, subPath: prometheus.yml}" }, "subPath"},
-		"env path":        {func(m *promManifest) { m.args = "[\"--config.file=$(CONFIG)\"]" }, "variable"},
-		"env argument":    {func(m *promManifest) { m.args = "[\"--config.file=/etc/prometheus/prometheus.yml\", \"$(EXTRA)\"]" }, "variable"},
-		"args file":       {func(m *promManifest) { m.args = "[\"--config.file=/etc/prometheus/prometheus.yml\", \"@/x\"]" }, "variable"},
-		"shell":           {func(m *promManifest) { m.command = "[\"/bin/sh\", \"-c\", \"prometheus\"]" }, "shell"},
-		"no config.file":  {func(m *promManifest) { m.args = "" }, "--config.file"},
-		"two config.file": {func(m *promManifest) { m.args = "[\"--config.file=/etc/prometheus/prometheus.yml\", \"--config.file=/x\"]" }, "--config.file"},
-		"other version":   {func(m *promManifest) { m.image = "quay.io/prometheus/prometheus:v2.54.0" }, "does not agree"},
+		"secret":    {func(m *promManifest) { m.volume = "{name: cfg, secret: {secretName: prom}}" }, "Secret"},
+		"emptyDir":  {func(m *promManifest) { m.volume = "{name: cfg, emptyDir: {}}" }, "emptyDir"},
+		"projected": {func(m *promManifest) { m.volume = "{name: cfg, projected: {sources: [{configMap: {name: prom}}]}}" }, "projected"},
+		"subPath": {func(m *promManifest) {
+			m.mount = "{name: cfg, mountPath: /etc/prometheus/prometheus.yml, subPath: prometheus.yml}"
+		}, "subPath"},
+		"env path":       {func(m *promManifest) { m.args = "[\"--config.file=$(CONFIG)\"]" }, "variable"},
+		"env argument":   {func(m *promManifest) { m.args = "[\"--config.file=/etc/prometheus/prometheus.yml\", \"$(EXTRA)\"]" }, "variable"},
+		"args file":      {func(m *promManifest) { m.args = "[\"--config.file=/etc/prometheus/prometheus.yml\", \"@/x\"]" }, "variable"},
+		"shell":          {func(m *promManifest) { m.command = "[\"/bin/sh\", \"-c\", \"prometheus\"]" }, "shell"},
+		"no config.file": {func(m *promManifest) { m.args = "" }, "--config.file"},
+		"two config.file": {func(m *promManifest) {
+			m.args = "[\"--config.file=/etc/prometheus/prometheus.yml\", \"--config.file=/x\"]"
+		}, "--config.file"},
+		"other version": {func(m *promManifest) { m.image = "quay.io/prometheus/prometheus:v2.54.0" }, "does not agree"},
 		"digest": {func(m *promManifest) {
 			m.image += "@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 		}, "does not agree"},
