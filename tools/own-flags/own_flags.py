@@ -190,6 +190,7 @@ UNKNOWN_FLAG = [
     r"unknown flag:? {dashed}(?![\w.\-])",
     r"flag provided but not defined: -{bare}(?![\w.\-])",
     r"unknown flag `{bare}'",
+    r'"{dashed}": unknown flag',
     r"unexpected argument '{dashed}' found",
     r"unknown shorthand flag: '{bare}' in",
 ]
@@ -209,7 +210,8 @@ def classify_start(flag, exit_code, text):
     named = re.compile(r"(?<![\w.\-])-{0,2}" + re.escape(bare) + r"(?![\w\-])")
     for line in lines:
         if named.search(line):
-            if exit_code not in (0, None) and re.search(r"removed|no longer|not supported", line, re.I):
+            gone = re.search(r"(has|have) been removed|was removed|is removed|no longer (supported|accepted)", line, re.I)
+            if exit_code not in (0, None) and gone and not re.search(r"deprecated", line, re.I):
                 return "REFUSED", line.strip()
             return "NOT-REFUSED", line.strip()
     return "NOT-REFUSED", ""

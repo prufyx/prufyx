@@ -148,6 +148,10 @@ class StartTest(unittest.TestCase):
         self.assertEqual(f.classify_start("--old", 1, "open /etc/x: no such file")[0], "NOT-REFUSED")
         self.assertEqual(f.classify_start("--old", 0, "--old was removed and is ignored")[0], "NOT-REFUSED")
         self.assertEqual(f.classify_start("--old", None, "")[0], "NOT-REFUSED")
+        future = "--old is deprecated and will be removed in a future release; use --new instead"
+        self.assertEqual(f.classify_start("--old", 1, future)[0], "NOT-REFUSED")
+        self.assertEqual(f.classify_start("--old", 1, "--old has been removed")[0], "REFUSED")
+        self.assertEqual(f.classify_start("--old", 1, 'demo: parse args: "--old": unknown flag')[0], "REFUSED")
         self.assertEqual(f.classify_start("--old", 127, "exec: not found")[0], "RUN-FAILED")
 
 
