@@ -49,13 +49,15 @@ func (p place) String() string {
 	return out.String()
 }
 
-func (p place) key() string {
-	for index := len(p) - 1; index >= 0; index-- {
-		if name, ok := p[index].(string); ok {
-			return name
+// keys returns the mapping keys of the place.
+func (p place) keys() []string {
+	var keys []string
+	for _, element := range p {
+		if name, ok := element.(string); ok {
+			keys = append(keys, name)
 		}
 	}
-	return ""
+	return keys
 }
 
 // get returns the value at path, or nil when it is null or not written.
@@ -91,7 +93,7 @@ func (p *pair) strings(path place) (string, string) {
 
 func (p *pair) differs(path place) difference {
 	a, b := p.values(path)
-	return plainReading.compare(path.key(), a, b)
+	return plainReading.compare(path.keys(), a, b)
 }
 
 func (p *pair) gap(path place, rule string, reason Reason) {
@@ -148,7 +150,7 @@ func (p *pair) fixedWithDefault(path place, rule string, source table, fallback 
 	if b == nil {
 		b = fallback
 	}
-	p.decide(plainReading.compare(path.key(), a, b), path, rule, source)
+	p.decide(plainReading.compare(path.keys(), a, b), path, rule, source)
 }
 
 // onceSet is a field the rule refuses to remove or change once it is written.
@@ -207,7 +209,7 @@ var kinds = map[string]checker{
 }
 
 func (p *pair) check() {
-	found, ok := kinds[group(p.next.APIVersion)+"/"+p.next.Kind]
+	found, ok := kinds[pairingGroup(p.next.APIVersion, p.next.Kind)+"/"+p.next.Kind]
 	switch {
 	case !ok:
 		p.gap(nil, "", KindNotInTables)
@@ -255,7 +257,7 @@ func (p *pair) statefulSet() {
 	p.fixed(at("spec", "serviceName"), "statefulset.serviceName", statefulSetTable("263", p.minor))
 	claims := at("spec", "volumeClaimTemplates")
 	a, b := p.values(claims)
-	d := claimReading.compare("volumeClaimTemplates", a, b)
+	d := claimReading.compare(claims.keys(), a, b)
 	if (a == nil) != (b == nil) && d != same {
 		// The rule names adding and removing claim templates.
 		d = changed
@@ -309,27 +311,41 @@ func (p *pair) job() {
 	p.gapIfDiffers(at("spec", "scheduling"), "job.scheduling", FeatureGate)
 }
 
+// jobCounts returns completions and parallelism as the server fills them in
+// (SetDefaults_Job, pkg/apis/batch/v1/defaults.go): both are one when both are
+// left out; parallelism alone is one when left out; completions stays unset
+// when only parallelism is written, which makes the job a work queue.
+func jobCounts(document intake.Document) (completions, parallelism any) {
+	completions = get(document, at("spec", "completions"))
+	parallelism = get(document, at("spec", "parallelism"))
+	if completions == nil && parallelism == nil {
+		completions = json.Number("1")
+	}
+	if parallelism == nil {
+		parallelism = json.Number("1")
+	}
+	return completions, parallelism
+}
+
 func (p *pair) completions() {
 	path := at("spec", "completions")
 	const rule = "job.completions"
-	// One is the default of completions, so writing it is no change.
-	a, b := p.values(path)
-	if a == nil {
-		a = json.Number("1")
+	a, _ := jobCounts(p.old)
+	b, parallelism := jobCounts(p.next)
+	d := changed
+	switch {
+	case a == nil && b == nil:
+		d = same
+	case a != nil && b != nil:
+		d = scalar(false, a, b)
 	}
-	if b == nil {
-		b = json.Number("1")
-	}
-	d := plainReading.compare("completions", a, b)
 	if d != changed {
 		p.decide(d, path, rule, jobCompletions)
 		return
 	}
 	// Indexed jobs may change completions together with parallelism.
 	oldMode, newMode := p.strings(at("spec", "completionMode"))
-	_, next := p.values(path)
-	parallelism := get(p.next, at("spec", "parallelism"))
-	tandem := next != nil && parallelism != nil && scalar("", next, parallelism) == same
+	tandem := b != nil && scalar(false, b, parallelism) == same
 	switch {
 	case !tandem || p.minor < 27:
 		p.report(path, rule, jobCompletions)
@@ -436,7 +452,7 @@ func (p *pair) families(headless bool) {
 	}
 	d := same
 	for index := range min(len(old), len(next)) {
-		d = max(d, scalar("", old[index], next[index]))
+		d = max(d, scalar(false, old[index], next[index]))
 	}
 	policy, _ := get(p.next, at("spec", "ipFamilyPolicy")).(string)
 	switch {
@@ -485,7 +501,7 @@ func (p *pair) volume() {
 				b = trimmed
 			}
 		}
-		p.decide(plainReading.compare(old[0], a, b), at("spec", old[0]), "pv.source", source)
+		p.decide(plainReading.compare([]string{"spec", old[0]}, a, b), at("spec", old[0]), "pv.source", source)
 	default:
 		for _, name := range volumeSources {
 			p.gapIfDiffers(at("spec", name), "pv.source", FieldNotInTables)
@@ -571,10 +587,16 @@ func (p *pair) claim() {
 	p.fixed(at("spec", "resources", "limits"), "pvc.spec", spec)
 	p.gapIfDiffers(at("spec", "resources", "requests", "storage"), "pvc.size", LivingState)
 
+	// The volume name may be set once from empty. Whether the claim in the
+	// cluster already has one is not in a render that leaves it empty.
 	volume := at("spec", "volumeName")
-	if a, b := p.values(volume); a != nil && b != nil {
+	oldName, newName := p.values(volume)
+	unset := func(name any) bool { return name == nil || name == "" }
+	switch {
+	case unset(oldName) && unset(newName):
+	case !unset(oldName) && !unset(newName):
 		p.fixed(volume, "pvc.spec", spec)
-	} else if a != nil {
+	default:
 		p.gap(volume, "pvc.spec", LivingState)
 	}
 
@@ -584,8 +606,7 @@ func (p *pair) claim() {
 		p.gap(class, "pvc.storageClassName", LivingState)
 	}
 
-	annotation := at("metadata", "annotations", storageClassAnnotation)
-	p.fixed(annotation, "pvc.storageClassAnnotation", core(claimAnnotationLines, 0))
+	p.classAnnotation()
 	p.fixed(at("spec", "volumeMode"), "pvc.volumeMode", core(claimModeLines, 0))
 	p.gapIfDiffers(at("spec", "volumeAttributesClassName"), "pvc.volumeAttributesClassName", LivingState)
 
@@ -593,6 +614,29 @@ func (p *pair) claim() {
 		if !slices.Contains(claimKnown, name) {
 			p.gapIfDiffers(at("spec", name), "pvc.spec", FieldNotInTables)
 		}
+	}
+}
+
+// classAnnotation compares the old storage class annotation. Writing or leaving
+// it out is not reported: moving from it to the field is allowed.
+func (p *pair) classAnnotation() {
+	const rule = "pvc.storageClassAnnotation"
+	path := at("metadata", "annotations", storageClassAnnotation)
+	written := func(document intake.Document) (any, bool) {
+		annotations, _ := get(document, at("metadata", "annotations")).(map[string]any)
+		value, found := annotations[storageClassAnnotation]
+		if value == nil {
+			value = ""
+		}
+		return value, found
+	}
+	a, inOld := written(p.old)
+	b, inNew := written(p.next)
+	switch {
+	case inOld && inNew:
+		p.decide(scalar(false, a, b), path, rule, core(claimAnnotationLines, 0))
+	case inOld || inNew:
+		p.gap(path, rule, DefaultNotCited)
 	}
 }
 
@@ -682,7 +726,7 @@ func (p *pair) deadline() {
 	case a == nil:
 	case b == nil:
 		p.report(path, rule, core(podDeadlineLines, 1))
-	case !beforeOK || !afterOK:
+	case !beforeOK || !afterOK || !decimalRE.MatchString(before.String()) || !decimalRE.MatchString(after.String()):
 		p.gapIfDiffers(path, rule, DefaultNotCited)
 	default:
 		x, errX := before.Int64()
@@ -710,7 +754,7 @@ func tolerationMatch(a, b any) difference {
 		case left[name] == nil || right[name] == nil:
 			result = max(result, unsure)
 		default:
-			result = max(result, scalar("", left[name], right[name]))
+			result = max(result, scalar(false, left[name], right[name]))
 		}
 	}
 	return result
