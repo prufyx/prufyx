@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -12,6 +13,10 @@ import (
 // scan read it when no knowledge source is named, so the process runs with an
 // empty HOME and XDG_DATA_HOME.
 func TestMain(m *testing.M) {
+	// The script tests start this test binary as prufyx itself.
+	if os.Getenv("PRUFYX_TEST_AS_MAIN") == "1" {
+		os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
+	}
 	home, err := os.MkdirTemp("", "prufyx-test-home-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

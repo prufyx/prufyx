@@ -1,0 +1,8 @@
+apiVersion: v2
+name: logging
+version: 0.1.0
+dependencies:
+  - name: loki
+    version: 5.41.0
+    repository: https://charts.example.com/loki
+    condition: loki.enabled
