@@ -97,11 +97,11 @@ def cluster_name(step_id):
 # ---- reading helm and the cluster ----
 
 def first_error(text):
-    """The line helm states its failure with, word for word."""
+    """The line helm states its failure with, word for word; where it ends in a colon, the next line with it."""
     lines = [line for line in text.splitlines() if line.strip()]
-    for line in lines:
+    for number, line in enumerate(lines):
         if line.startswith("Error:"):
-            return line
+            return " ".join([line, *(x.strip() for x in lines[number + 1:number + 2] if line.rstrip().endswith(":"))])
     return lines[-1] if lines else ""
 
 
@@ -243,6 +243,9 @@ class Step:
         texts = []
         for extra in (["--include-crds"], []):
             code, out, err = self.template(package, image, *flags, *extra)
+            if code and "--dry-run=server" in err:  # the chart reads the cluster while rendering
+                code, out, err = self.template(package, image, *flags, *extra, "--dry-run=server", "--kubeconfig",
+                                               str(self.kubeconfig))
             if code:
                 raise Refused("template failed: " + first_error(err))
             texts.append(out)
