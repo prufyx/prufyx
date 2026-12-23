@@ -123,6 +123,12 @@
       "items": {
         "$ref": "#/$defs/customResource"
       }
+    },
+    "releaseNotes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/releaseNotes"
+      }
     }
   },
   "$defs": {
@@ -1676,6 +1682,85 @@
         },
         "next": {
           "type": "string"
+        }
+      }
+    },
+    "releaseNotes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "component",
+        "from",
+        "to",
+        "repository",
+        "readAt",
+        "validUntil",
+        "releases"
+      ],
+      "properties": {
+        "component": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "string"
+        },
+        "readAt": {
+          "type": "string"
+        },
+        "validUntil": {
+          "type": "string"
+        },
+        "notReadAgain": {
+          "const": true
+        },
+        "releases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/notesRelease"
+          }
+        },
+        "beforeOldest": {
+          "type": "string"
+        },
+        "afterNewest": {
+          "type": "string"
+        }
+      }
+    },
+    "notesRelease": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "address",
+        "commit",
+        "readAt",
+        "text"
+      ],
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "commit": {
+          "type": "string"
+        },
+        "readAt": {
+          "type": "string"
+        },
+        "text": {
+          "enum": [
+            "present",
+            "none"
+          ]
         }
       }
     }
