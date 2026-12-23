@@ -101,16 +101,18 @@ func apiVersions(c *comparison) (Check, error) {
 	}
 
 	// The check is done only when every object was held against the reviewed
-	// list of the target.
-	listed := false
+	// list of the target. The scan holds them against it when it evaluates
+	// the upgrade, and names a gap for a list it cannot use and for an object
+	// the list does not decide.
+	evaluated := false
 	for _, path := range result.Report.Paths {
-		listed = listed || (path.Component == kubernetes && path.ServedList != nil)
+		evaluated = evaluated || path.Component == kubernetes
 	}
 	switch {
 	case builtIn == 0:
 		check.notDone("the new render holds no built-in object")
-	case !listed:
-		check.notDone("there is no current reviewed list of the API versions Kubernetes %s serves", c.in.Target)
+	case !evaluated:
+		check.notDone("the scan did not evaluate the new render for Kubernetes %s", c.in.Target)
 	}
 	for _, gap := range result.Report.Gaps {
 		if gap.Reason == scanreport.ReasonAPIVersionNotReviewed || gap.Reason == scanreport.ReasonAlphaAPINotCovered {
