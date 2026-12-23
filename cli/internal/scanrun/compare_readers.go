@@ -3,7 +3,9 @@
 package scanrun
 
 import (
+	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/intake"
@@ -30,6 +32,37 @@ func ContainerProject(container map[string]any) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// knownRepositories are the repositories whose tags compare reads as the
+// version of a reader component. A repository of the same name elsewhere is not
+// taken for it.
+var knownRepositories = map[string]string{
+	"quay.io/cortexproject/cortex":   "cortex",
+	"docker.io/cortexproject/cortex": "cortex",
+	"quay.io/prometheus/prometheus":  "prometheus",
+	"docker.io/prom/prometheus":      "prometheus",
+	"quay.io/thanos/thanos":          "thanos",
+	"docker.io/thanosio/thanos":      "thanos",
+}
+
+var plainRelease = regexp.MustCompile(`^v?((?:0|[1-9][0-9]{0,4})\.(?:0|[1-9][0-9]{0,4})\.(?:0|[1-9][0-9]{0,4}))$`)
+
+// TaggedVersion returns the reader component an image reference is from, by its
+// repository, and the version its tag names: "" for a tag that is no plain
+// X.Y.Z, and for a reference with a digest. known is false for every other
+// repository.
+func TaggedVersion(reference string) (slug, version string, known bool) {
+	repository, ok := repositoryOf(reference)
+	if slug, known = knownRepositories[repository]; !ok || !known {
+		return "", "", false
+	}
+	if colon := strings.LastIndexByte(reference, ':'); !strings.Contains(reference, "@") && colon > strings.LastIndexByte(reference, '/') {
+		if match := plainRelease.FindStringSubmatch(reference[colon+1:]); match != nil {
+			version = match[1]
+		}
+	}
+	return slug, version, true
 }
 
 // DetectedVersions returns, for each of slugs, the version the manifests give

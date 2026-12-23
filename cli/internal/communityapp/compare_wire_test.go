@@ -226,7 +226,8 @@ func TestCompareApplicationVersionDeclared(t *testing.T) {
 				out = append(out, line)
 			}
 		}
-		return strings.Join(out, "\n")
+		// An image of a repository compare does not know: its tag is not read.
+		return strings.Replace(strings.Join(out, "\n"), "quay.io/thanos/thanos", "registry.example/mirror/thanos", 1)
 	}
 	args := stepArgs(t, plain("0.41.0"), plain("0.42.4", thanosRemovedFlag))
 	code, report, stdout := compareForm(t, args...)
