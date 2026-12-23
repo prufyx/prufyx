@@ -20,7 +20,7 @@ DIGEST = "sha256:" + "a" * 64
 STEP = "demo.1.0-to-1.1"
 INHERITED = "/nonexistent/inherited-kubeconfig"
 CLUSTER_TOOLS = ("kind", "kubectl", "helm", "docker", "kindval")
-UTILITIES = ("bash", "sh", "env", "python3", "mktemp", "tr", "cat", "rm", "mkdir", "cp", "timeout", "dirname", "tee")
+UTILITIES = ("bash", "sh", "env", "python3", "mktemp", "tr", "cat", "rm", "mkdir", "cp", "timeout", "dirname", "tee", "sed", "chmod")
 
 # every fake appends "tool KUBECONFIG=... args" to calls.log
 HEAD = '#!/bin/sh\necho "${0##*/} KUBECONFIG=$KUBECONFIG $*" >> "$FAKE_LOG"\n'
@@ -37,6 +37,7 @@ if [ "$verb" = delete ]; then exit "${FAKE_KIND_DELETE_RC:-0}"; fi
     "helm": HEAD + """version=""; dest=""
 while [ $# -gt 0 ]; do case "$1" in --version) version="$2";; --destination) dest="$2";; esac; shift; done
 [ -z "$dest" ] || cp "$FAKE_DIR/demo-$version.tgz" "$dest/"
+[ -z "$FAKE_HELM_ERR" ] || [ -n "$dest" ] || { echo "$FAKE_HELM_ERR" >&2; exit 1; }
 """,
     "curl": HEAD + """out=""; url=""
 while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift;; https://*) url="$1";; esac; shift; done
@@ -47,7 +48,7 @@ echo "$url" > "$out"
 while [ $# -gt 0 ]; do case "$1" in --out) out="$2";; --crd) cp "$2" "$FAKE_DIR/claims-seen.json";; esac; shift; done
 case "$verb" in
   claims) echo '{"claims":[{"id":"control.addon-hop.ready"},{"id":"demo.1.0-to-1.1"}]}' > "$out" ;;
-  hop) [ -z "$FAKE_HOP_RC" ] || exit "$FAKE_HOP_RC"; cp "$FAKE_DIR/hop.json" "$out" ;;
+  hop) [ -z "$FAKE_HOP_RC" ] || exit "$FAKE_HOP_RC"; [ -z "$FAKE_HELM_ERR" ] || helm upgrade probe 2>"$FAKE_DIR/seen-err";cp "$FAKE_DIR/hop.json" "$out" ;;
   evaluate) [ -z "$FAKE_EVALUATE_RC" ] || exit "$FAKE_EVALUATE_RC"; cp "$FAKE_DIR/results.json" "$out" ;;
 esac
 """,
@@ -207,6 +208,16 @@ class Generic(Base):
         self.assert_verdict(run.run(), 4, "agree-definitions-only")
         claim, = json.loads((run.dir / "claims-seen.json").read_text())["claims"]
         self.assertEqual([o["kind"] for o in claim["subject"]["seed"]], ["ConfigMap"])
+
+    def test_helm_timeout_wording(self):
+        for said, heard in (
+            ("Error: UPGRADE FAILED: context deadline exceeded", "Error: UPGRADE FAILED: timed out waiting for the condition"),
+            ("Error: Get \"https://x\": context deadline exceeded", "Error: Get \"https://x\": context deadline exceeded"),
+        ):
+            run = self.one(lambda s: None)
+            run.env = {"FAKE_HELM_ERR": said}
+            run.run()
+            self.assertEqual((run.dir / "seen-err").read_text().strip(), heard)
 
     def test_line_pin_and_fetched_digest(self):
         run = self.one(lambda s: (s.pop("nodeImages"), s["from"].pop("chartSha256")))
