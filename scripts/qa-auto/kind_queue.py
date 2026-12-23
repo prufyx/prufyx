@@ -424,8 +424,20 @@ class Queue:
                           % (cpus, args.reserve_cores, self.instances))
         self.prefix = []
 
+    def lingering(self):
+        try:
+            r = subprocess.run(["loginctl", "show-user", str(os.getuid()), "-p", "Linger"], capture_output=True,
+                               text=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return r.returncode == 0 and r.stdout.strip() == "Linger=yes"
+
     def cgroup(self):
-        read = 'cat "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/cpu.weight"'
+        # a user scope ends with the account's last session unless it lingers, and a detached queue must outlive that
+        if self.args.detach and not self.lingering():
+            say("no low-weight cgroup: this account does not linger; children run under nice 19 only")
+            return
+        read ='cat "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/cpu.weight"'
         try:
             r = subprocess.run(CGROUP + ["sh", "-c", read], capture_output=True, text=True, timeout=30)
             if r.returncode == 0 and r.stdout.strip() == "1":
@@ -573,6 +585,20 @@ class Queue:
                 say("%d steps: %s" % (without, NO_SOURCE))
 
 
+def detach(out):
+    """Goes on in a session of its own, writing to OUT/queue.out; the caller's process returns at once."""
+    log = os.open(out / "queue.out", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+    sys.stdout.flush()
+    pid = os.fork()
+    if pid:
+        say("queue started as process %d, output in %s; stop it with: kill %d" % (pid, out / "queue.out", pid))
+        os._exit(0)  # the lock stays with the child
+    os.setsid()
+    null = os.open(os.devnull, os.O_RDONLY)
+    for source, target in ((null, 0), (log, 1), (log, 2)):
+        os.dup2(source, target)
+
+
 def arguments(argv):
     p = argparse.ArgumentParser(prog="kind_queue.py", description="Run the queue of kind upgrade steps. " + NOTE + ".")
     p.add_argument("--out", required=True, help="results, logs and state")
@@ -584,6 +610,7 @@ def arguments(argv):
     p.add_argument("--kindval", default="kindval")
     p.add_argument("--slot-cmd", default="slot-tool --status", help="prints a line 'marker: absent' or 'marker: PRESENT'")
     p.add_argument("--rows", default=str(HERE / "kind_queue_rows.json"), help="public rows that run first, or 'none'")
+    p.add_argument("--detach", action="store_true", help="run by itself after the session ends")
     p.add_argument("--tsv", help="a table of rows; its ready rows are used instead of --rows")
     p.add_argument("--export-rows", help="write the public values of --tsv here and stop")
     p.add_argument("--tools", help="directory of kind, kubectl, helm and kindval, searched first")
@@ -650,6 +677,8 @@ def main(argv):
         say("refused: %s" % e)
         return 2
 
+    if args.detach:
+        detach(out)
     def stop(*_):
         queue.stopping = True
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
