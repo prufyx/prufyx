@@ -318,6 +318,24 @@ func TestCompareWords(t *testing.T) {
 	}
 }
 
+// TestCompareAPIVersionsWithoutAList: an object the reviewed list of the
+// target does not name, an alpha version and a target without a list each
+// leave the check not done.
+func TestCompareAPIVersionsWithoutAList(t *testing.T) {
+	switchCompare(t)
+	for name, tc := range map[string]struct{ extra, target string }{
+		"not listed": {"---\napiVersion: apps/v9\nkind: Deployment\nmetadata:\n  name: x\n", "1.34"},
+		"alpha":      {"---\napiVersion: storage.k8s.io/v1alpha1\nkind: VolumeAttributesClass\nmetadata:\n  name: x\n", "1.34"},
+		"no list":    {"", "1.99"},
+	} {
+		render := compareDeployment + tc.extra
+		code, report, stdout := compareReport(t, render, render, render, "--target", tc.target, "--rendered-for", tc.target)
+		if code != ExitUnknown || report.Checks[checkOf(t, report, "api-versions")].Done {
+			t.Errorf("%s: %d\n%s", name, code, stdout)
+		}
+	}
+}
+
 // TestCompareUnreadIsNotDone: a document the reader did not use leaves every
 // check over its render not done.
 func TestCompareUnreadIsNotDone(t *testing.T) {
