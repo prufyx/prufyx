@@ -189,9 +189,8 @@ func TestPublishedScanFindingsDoNotDecide(t *testing.T) {
 	tg, s, _ := c.build(t)
 	tg.Attest = true
 	out := runSynth(t, tg, s)
-	_, proof := pairOf(t, out, "1.0.0", "1.1.0")
-	if proof.LineWide && len(out.Attestations) != 0 {
-		t.Fatalf("the fixture does not stop the scan: %+v", proof)
+	if a := pairAttestation(t, out, "1.0.0", "1.1.0"); a.Status != extract.PairNotAttested || len(out.Attestations) != 0 {
+		t.Fatalf("the fixture does not stop the scan: %+v", a)
 	}
 	if d := c.run(t); !d.Decided {
 		t.Fatalf("reason %q detail %q", d.Reason, d.Detail)
