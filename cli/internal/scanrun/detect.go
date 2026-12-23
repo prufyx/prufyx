@@ -374,7 +374,7 @@ func detectCurrent(effective *scanconfig.Effective, declaredCharts map[string]*c
 					first = scanreport.RedactLocation(first)
 				}
 				report.Notes = append(report.Notes,
-					scanreport.Text(scanreport.NoteVersionDetectedAt, slug, scanreport.WorkloadText(first, len(result.Read)-1)),
+					scanreport.Text(scanreport.NoteVersionDetectedAt, slug, scanreport.WorkloadText(first, len(result.Read))),
 					scanreport.Text(scanreport.NoteVersionOtherInstallations, slug))
 			}
 		}
