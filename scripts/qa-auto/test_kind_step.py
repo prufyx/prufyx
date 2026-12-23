@@ -355,6 +355,241 @@ class Manifest(Base):
         self.check(1, "disagree (served version removed: widgets.demo.io v1beta1)", seed=True, FAKE_REMOVE="1")
 
 
+# one deployment, moved from image demo:1 to demo:2; no custom-resource definition unless FAKE_CRDS. The old pod stays
+# beside a new one that does not come up.
+KUBECTL_OWN = """#!/usr/bin/env python3
+import json, os, sys
+a = sys.argv[1:]
+env = os.environ
+kc = a[a.index("--kubeconfig") + 1]
+with open(env["FAKE_LOG"], "a") as f:
+    f.write("kubectl KUBECONFIG=%s %s\\n" % (kc, " ".join(a)))
+marker = env["FAKE_DIR"] + "/upgraded"
+upgraded = os.path.exists(marker)
+broken = env.get("FAKE_BROKEN", "")
+down = broken == ("to" if upgraded else "from")
+
+def pod(name, uid, image, ready, restarts, state, code=2):
+    last = {"terminated": {"exitCode": code}} if restarts else {}
+    return {"metadata": {"name": name, "namespace": "demo", "uid": uid},
+            "spec": {"initContainers": [{"name": "setup", "image": "init:1"}],
+                     "containers": [{"name": "app", "image": image}]},
+            "status": {"initContainerStatuses": [{"name": "setup", "ready": True, "restartCount": 0,
+                                                  "state": {"terminated": {"exitCode": 0}}}],
+                       "containerStatuses": [{"name": "app", "ready": ready, "restartCount": restarts,
+                                              "state": state, "lastState": last}]}}
+
+if "current-context" in a:
+    print(open(kc).read())
+elif "apply" in a and a[-1].endswith("to.yaml"):
+    if env.get("FAKE_REFUSE"):
+        print(env["FAKE_REFUSE"], file=sys.stderr)
+        sys.exit(1)
+    open(marker, "w").close()
+elif "--dry-run=client" in a:
+    print(json.dumps({"kind": "Deployment", "metadata": {"name": "demo"}}))
+elif "logs" in a:
+    name = a[a.index("logs") + 1]
+    if a[a.index("-c") + 1] == "setup":
+        print("setup done")
+    elif name == "demo-new" and broken == "to":
+        print("\\nError: unknown flag --old-option" if "--previous" in a else "second start")
+        print("more about it")
+    else:
+        print("%s serving %s" % (name, "x" * int(env.get("FAKE_BIG", "0"))))
+elif "pods" in a:
+    up = {"running": {}}
+    old = pod("demo-old", "u1", "demo:1", not down or upgraded, int(env.get("FAKE_RESTARTS", "0")), up)
+    items = [old]
+    if upgraded:
+        crash = {"waiting": {"reason": "CrashLoopBackOff", "message": "back-off"}}
+        pull = {"waiting": {"reason": "ImagePullBackOff", "message": "Back-off pulling image demo:2\\nmore"}}
+        if broken == "to":
+            items = [old, pod("demo-new", "u2", "demo:2", False, 3, crash)]
+        elif broken == "pull":
+            items = [old, pod("demo-new", "u2", "demo:2", False, 0, pull)]
+        else:
+            items = [pod("demo-new", "u2", "demo:2", True, int(env.get("FAKE_NEW_RESTARTS", "0")), up)]
+    elif down:
+        items = [pod("demo-old", "u1", "demo:1", False, 2, up, 7)]
+    items.append({"metadata": {"name": "dns", "namespace": "kube-system", "uid": "k"},
+                  "spec": {"containers": [{"name": "dns", "image": "dns:1"}]}, "status": {}})
+    print(json.dumps({"items": items}))
+elif "crd" in a and "get" in a:
+    crd = {"metadata": {"name": "widgets.demo.io"}, "spec": {"versions": [{"name": "v1", "served": True}]}}
+    print(json.dumps({"items": [crd] if env.get("FAKE_CRDS") and not upgraded else []}))
+elif "deployments,statefulsets,daemonsets" in a:
+    if env.get("FAKE_UNLISTED") and upgraded:
+        sys.exit(1)
+    ready = 0 if down or (upgraded and broken == "pull") else 1
+    items = [] if env.get("FAKE_EMPTY") else [{"kind": "Deployment", "metadata": {"namespace": "demo", "generation": 1},
+        "spec": {"replicas": 1}, "status": {"observedGeneration": 1, "updatedReplicas": 1, "replicas": 1,
+                                            "readyReplicas": ready}}]
+    print(json.dumps({"items": items}))
+elif "get" in a:
+    print(json.dumps({"items": []}))
+"""
+# waiting for a release takes no real time: the script's own clock moves by what it sleeps
+CLOCK = """import subprocess, sys, types
+_now = [0.0]
+sys.modules["time"] = types.SimpleNamespace(monotonic=lambda: _now[0],
+                                            sleep=lambda s: _now.__setitem__(0, _now[0] + s))
+"""
+
+
+def own_step(answer="observe"):
+    one = step()
+    one.pop("seed")
+    one.pop("values")
+    one.update(answer=answer, answerSource="own manifests")
+    one["from"] = {"manifestUrl": "https://example.org/x.yaml", "appVersion": "x"}
+    one["to"] = {"manifestUrl": "https://example.org/y.yaml", "appVersion": "y"}
+    return one
+
+
+class OwnBase(Base):
+    def go(self, answer="observe", **env):
+        run = self.new_run()
+        run.steps_file(own_step(answer))
+        run.executable("kubectl", KUBECTL_OWN)
+        (run.dir / "clock.py").write_text(CLOCK)
+        (run.bin / "python3").unlink()
+        run.executable("python3", '#!/bin/sh\n[ "${2:-}" = - ] || exec %s "$@"\ncat "$FAKE_DIR/clock.py" - | %s "$@"\n'
+                       % (shutil.which("python3"), shutil.which("python3")))
+        run.env = env
+        code, out = run.run()
+        return run, code, out
+
+    def last(self, out):
+        return out.strip().splitlines()[-1]
+
+    def applied(self, run):
+        return [c for c in run.calls() if " apply " in c and c.endswith("to.yaml")]
+
+    def kept(self, run, side):
+        root = run.dir / "out" / "logs" / side
+        return {p.name: p.read_text() for p in root.iterdir()} if root.is_dir() else {}
+
+
+class NoDefinitions(OwnBase):
+    def test_y_is_applied_without_any_definition(self):
+        run, code, out = self.go()
+        self.assertEqual((code, self.last(out)), (0, "verdict: starts"), out)
+        self.assertTrue(self.applied(run), run.calls())
+        self.assert_own_cluster(run)
+
+    def test_a_published_answer_step_applies_y_and_still_says_nothing(self):
+        run, code, out = self.go(answer="ready")
+        self.assertEqual(code, 3, out)
+        self.assertEqual(self.last(out), "verdict: could not run (the run saw no custom-resource definitions)", out)
+        self.assertTrue(self.applied(run), run.calls())
+
+
+class PodLogs(OwnBase):
+    def test_both_sides_and_the_previous_start_before_the_cluster_goes(self):
+        run, _, out = self.go(FAKE_BROKEN="to")
+        before, after = self.kept(run, "from"), self.kept(run, "to")
+        self.assertEqual(sorted(before), ["demo_demo-old_app.log", "demo_demo-old_setup.log"], out)
+        self.assertIn("demo-old serving", before["demo_demo-old_app.log"])
+        self.assertIn("image demo:1", before["demo_demo-old_app.log"])
+        self.assertIn("setup done", before["demo_demo-old_setup.log"])
+        self.assertIn("second start", after["demo_demo-new_app.log"])
+        self.assertIn("unknown flag", after["demo_demo-new_app.previous.log"])
+        self.assertIn("image demo:2", after["demo_demo-new_app.log"])
+        self.assertIn("exit 2", after["demo_demo-new_app.previous.log"])
+        self.assertNotIn("demo_demo-old_app.previous.log", after, "only a restarted container has a previous start")
+        self.assertFalse([n for n in after if n.startswith("kube-system")], after)
+        calls = run.calls()
+        delete = calls.index(run.find("kind", "delete"))
+        self.assertLess(max(i for i, c in enumerate(calls) if " logs " in c), delete)
+        upgrade = calls.index(self.applied(run)[0])
+        self.assertLess(min(i for i, c in enumerate(calls) if " logs " in c), upgrade, "X is read before Y is there")
+
+    def test_the_size_is_capped(self):
+        run, code, out = self.go(FAKE_BIG=str(600 * 1024))
+        self.assertEqual(code, 0, out)
+        text = self.kept(run, "to")["demo_demo-new_app.log"]
+        self.assertLess(len(text), 270 * 1024)
+        self.assertIn("cut here", text)
+        self.assertTrue(all("--limit-bytes=262144" in c for c in run.calls() if " logs " in c), run.calls())
+
+    def test_x_that_never_comes_up_keeps_its_logs(self):
+        run, code, out = self.go(FAKE_BROKEN="from")
+        self.assertEqual(code, 3, out)
+        self.assertTrue(self.last(out).startswith("verdict: could not run (the release is not ready at from"), out)
+        self.assertIn("demo-old/app: exit 7: demo-old serving", self.last(out))
+        self.assertIn("demo_demo-old_app.previous.log", self.kept(run, "from"))
+        self.assertEqual(self.applied(run), [])
+
+    def test_a_published_answer_step_names_the_refusal_too(self):
+        _, code, out = self.go(answer="ready", FAKE_BROKEN="to", FAKE_CRDS="1")
+        self.assertEqual(code, 3, out)
+        self.assertEqual(self.last(out), "verdict: could not run (the release is not ready after the upgrade: "
+                         "demo-new/app: exit 2: Error: unknown flag --old-option)", out)
+
+
+class Own(OwnBase):
+    def test_does_not_start_with_the_programs_first_line(self):
+        run, code, out = self.go(FAKE_BROKEN="to")
+        self.assertEqual(code, 5, out)
+        self.assertEqual(self.last(out), "verdict: does not start (the release is not ready after the upgrade: "
+                         "demo-new/app: exit 2: Error: unknown flag --old-option)", out)
+        self.assert_own_cluster(run)
+
+    def test_a_program_that_never_ran(self):
+        _, code, out = self.go(FAKE_BROKEN="pull")
+        self.assertEqual(code, 5, out)
+        self.assertIn("demo-new/app: ImagePullBackOff: Back-off pulling image demo:2)", self.last(out))
+
+    def test_never_agree_or_disagree(self):
+        # the definition seen at X is gone at Y: a published-answer step would call that a disagreement
+        _, code, out = self.go(FAKE_CRDS="1")
+        self.assertEqual((code, self.last(out)), (0, "verdict: starts"), out)
+        for word in ("agree", "our answer"):
+            self.assertNotIn(word, out)
+        _, code, out = self.go(FAKE_REFUSE="spec.selector: field is immutable; storedVersions")
+        self.assertEqual(code, 3, out)
+        self.assertTrue(self.last(out).startswith("verdict: could not run (upgrade apply refused"), out)
+
+    def test_restarts_of_a_started_release_are_said(self):
+        _, code, out = self.go(FAKE_NEW_RESTARTS="2")
+        self.assertEqual((code, self.last(out)), (0, "verdict: starts (restarted: demo-new/app 2)"), out)
+
+    def test_nothing_observed_is_not_a_start(self):
+        for name, env in (("no workload", {"FAKE_EMPTY": "1"}), ("cannot be listed", {"FAKE_UNLISTED": "1"}),
+                          ("cluster not deleted", {"FAKE_KIND_DELETE_RC": "1"})):
+            with self.subTest(name):
+                _, code, out = self.go(**env)
+                self.assertEqual(code, 3, out)
+                self.assertTrue(self.last(out).startswith("verdict: could not run"), out)
+
+    def test_only_manifests_and_nothing_that_would_be_ignored(self):
+        chart = step()
+        chart.update(answer="observe")
+        seeded = own_step()
+        seeded["seed"] = step()["seed"]
+        waiting = own_step()
+        waiting["conditions"] = [{"apiVersion": "demo.io/v1", "kind": "Widget", "name": "w", "type": "Ready",
+                                  "when": "after", "timeoutSeconds": 60}]
+        for named, one in (("manifests only", chart), ("field seed", seeded), ("field conditions", waiting)):
+            with self.subTest(named):
+                run = self.new_run()
+                run.steps_file(one)
+                code, out = run.run()
+                self.assertEqual(code, 3, out)
+                self.assertIn(named, out)
+                self.assertEqual(run.calls(), [])
+
+    def test_dry_run_names_no_answer(self):
+        run = self.new_run()
+        run.steps_file(own_step())
+        code, out = run.run(STEP, "--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertIn("an own step", out)
+        self.assertIn("has every value it needs", out)
+        self.assertNotIn("our answer", out)
+
+
 class LeftOver(Base):
     """Only the harness cleanup failing is no reason to say nothing; anything else still is."""
 
