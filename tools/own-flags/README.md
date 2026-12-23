@@ -31,5 +31,10 @@ are pulled by digest and run without network, mounts, capabilities or
 environment from the host, as an unprivileged user, with limits on time,
 memory, processes and output.
 
+`python3 own_defaults.py OUT --set OUT1/releases.tsv OUT1/help` compares, from
+saved help texts, the defaults of the flags that both releases list. A default
+the help does not print is "not printed", never "unchanged". Environment
+variables and configuration files are not covered.
+
 A rename is reported only when exactly one flag disappeared and exactly one
 appeared with the same name apart from punctuation, or with the same help text.
