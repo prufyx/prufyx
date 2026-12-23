@@ -35,8 +35,8 @@
         "nextAction": "Remove enable_xcom_deserialize_support from the [api] section of airflow.cfg (the Airflow 3.1.0 release notes list it as removed), then recheck the precedence-resolved config.",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-31T12:00:00Z",
-          "validUntil": "2027-01-28T12:00:00Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
+          "validUntil": "2027-03-23T12:00:00Z",
           "sources": [
             {
               "id": "airflow-3-0-6-config-api-enable-xcom-deserialize-support",
@@ -89,8 +89,8 @@
         "nextAction": "Remove dag_stale_not_seen_duration from the [scheduler] section of airflow.cfg (the Airflow 3.1.0 release notes list it as removed), then recheck the precedence-resolved config.",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-31T12:00:00Z",
-          "validUntil": "2027-01-28T12:00:00Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
+          "validUntil": "2027-03-23T12:00:00Z",
           "sources": [
             {
               "id": "airflow-3-0-6-config-scheduler-dag-stale-not-seen-duration",
@@ -143,8 +143,8 @@
         "nextAction": "Remove instance_name_has_markup from the [webserver] section of airflow.cfg (the Airflow 3.1.0 release notes list it as removed), then recheck the precedence-resolved config.",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-31T12:00:00Z",
-          "validUntil": "2027-01-28T12:00:00Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
+          "validUntil": "2027-03-23T12:00:00Z",
           "sources": [
             {
               "id": "airflow-3-0-6-config-webserver-instance-name-has-markup",
@@ -197,8 +197,8 @@
         "nextAction": "Remove warn_deployment_exposure from the [webserver] section of airflow.cfg (the Airflow 3.1.0 release notes list it as removed), then recheck the precedence-resolved config.",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-31T12:00:00Z",
-          "validUntil": "2027-01-28T12:00:00Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
+          "validUntil": "2027-03-23T12:00:00Z",
           "sources": [
             {
               "id": "airflow-3-0-6-config-webserver-warn-deployment-exposure",
@@ -615,7 +615,7 @@
           "boolValue": true
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:58:00Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
           "sources": [
             {
               "id": "argo-workflows-v3-5-15-legacy-server-flag",
@@ -651,7 +651,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-26T09:00:00Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "argo-workflows.server-basehref.4-0-11-to-4-1-3",
         "nextAction": "Replace --basehref with --base-href in the selected target argo-server argv; review all other rendered server workloads and arguments separately.",
@@ -3803,8 +3803,8 @@
         "nextAction": "Remove gateway.expected_nodes from opensearch.yml and use the gateway.expected_data_nodes and gateway.recover_after_data_nodes settings that 3.0.0 still defines, then recheck the precedence-resolved config.",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-31T12:00:00Z",
-          "validUntil": "2027-01-28T12:00:00Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
+          "validUntil": "2027-03-23T12:00:00Z",
           "sources": [
             {
               "id": "opensearch-2-19-7-gateway-service-gateway-expected-nodes",
@@ -3927,8 +3927,8 @@
         "nextAction": "Remove gateway.recover_after_nodes from opensearch.yml and use the gateway.expected_data_nodes and gateway.recover_after_data_nodes settings that 3.0.0 still defines, then recheck the precedence-resolved config.",
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-10-31T12:00:00Z",
-          "validUntil": "2027-01-28T12:00:00Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
+          "validUntil": "2027-03-23T12:00:00Z",
           "sources": [
             {
               "id": "opensearch-2-19-7-gateway-service-gateway-recover-after-nodes",

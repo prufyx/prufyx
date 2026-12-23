@@ -2603,8 +2603,8 @@
         ],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-01-27T12:00:00Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
+          "validUntil": "2027-03-23T12:00:00Z",
           "sources": [
             {
               "id": "coredns-origin-1-12-4-version",
@@ -3189,7 +3189,7 @@
           }
         ],
         "evidence": {
-          "reviewedAt": "2026-11-18T09:49:59Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
           "sources": [
             {
               "id": "cortex-v1-21-target-01-removal",
@@ -3217,7 +3217,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-30T12:00:00Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "cortex.querier-at-modifier-flag-target-argv.1-19-1-to-1-21-1",
         "nextAction": "Remove querier.at-modifier-enabled from proposed literal upstream Cortex argv; validate query behavior separately.",
@@ -3630,8 +3630,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-01-26T12:00:00Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
+          "validUntil": "2027-03-23T12:00:00Z",
           "sources": [
             {
               "id": "source-2efdb03ae80f-79",
@@ -3976,8 +3976,8 @@
         ],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-01-30T12:00:00Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
+          "validUntil": "2027-03-23T12:00:00Z",
           "sources": [
             {
               "id": "source-6e0d7ba5c039-476",
@@ -5901,8 +5901,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T08:59:00Z",
-          "validUntil": "2027-01-28T08:59:00Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
+          "validUntil": "2027-03-23T12:00:00Z",
           "sources": [
             {
               "id": "source-ce4b4408988d-107",
@@ -6525,7 +6525,7 @@
           }
         },
         "evidence": {
-          "reviewedAt": "2026-10-31T12:00:00Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
           "sources": [
             {
               "contentDigest": "sha256:ba44f85a266294185608a060242e331e3185477134a0c971253b24447614f63f",
@@ -6537,7 +6537,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-29T12:00:00Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "falco.relnotes.config-key-removed.outputs-rate.0-37",
         "nextAction": "Remove the config key outputs.rate before upgrading to 0.37.0",
@@ -6675,7 +6675,7 @@
           }
         },
         "evidence": {
-          "reviewedAt": "2026-10-31T12:00:00Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
           "sources": [
             {
               "contentDigest": "sha256:9c4f050a0d83602306fb758efc4988b6c5133869c4e7bc0c5cc9d14184e08c55",
@@ -6695,7 +6695,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-29T12:00:00Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "falco.relnotes.flag-removed.mesos-api.0-35",
         "nextAction": "Remove the flags --mesos-api, -m, -pmesos and -pm before upgrading to 0.35.0",
@@ -8946,8 +8946,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-01-26T12:00:00Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
+          "validUntil": "2027-03-23T12:00:00Z",
           "sources": [
             {
               "id": "jaeger-v2-20-default-config-fallback",
@@ -9210,7 +9210,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:49:59Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
           "sources": [
             {
               "contentDigest": "sha256:b46f806938456f92af605e9e7361201a3d139f81a086cc24a972ef82f513758c",
@@ -9278,7 +9278,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-29T12:00:00Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "karmada.application-purge-mode-legacy-values-removed.1-19",
         "nextAction": "Replace application failover purgeMode Immediately with Directly and Graciously with Gracefully in proposed in-scope resources; validate target CRD selection and application separately.",
@@ -15488,8 +15488,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T08:59:00Z",
-          "validUntil": "2027-01-27T08:59:00Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
+          "validUntil": "2027-03-23T12:00:00Z",
           "sources": [
             {
               "id": "source-1110a0305eec-220",
@@ -18047,7 +18047,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
           "sources": [
             {
               "contentDigest": "sha256:ca72df67064227b90a9a069ca734e2c9cbcaa67034409fd6649e1598cc029403",
@@ -18115,7 +18115,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-30T09:50:12Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "opa.v0-consumer-producer-option-at-1-20-2-from-1-19-1",
         "nextAction": "Enable the effective OPA build producer --v0-compatible mode for the declared v0-consumer scenario, or review and declare the rego.v1 import alternative; independently verify policy and bundle compatibility.",
@@ -19134,8 +19134,8 @@
         "appliesWhen": [],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T08:59:00Z",
-          "validUntil": "2027-01-27T08:59:00Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
+          "validUntil": "2027-03-23T12:00:00Z",
           "sources": [
             {
               "id": "openfga-v1-18-0-oidc-changelog",
@@ -19449,8 +19449,8 @@
         ],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:50:12Z",
-          "validUntil": "2027-01-29T09:50:12Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
+          "validUntil": "2027-03-23T12:00:00Z",
           "sources": [
             {
               "id": "source-080b76506c5b-10",
@@ -20002,7 +20002,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
           "sources": [
             {
               "contentDigest": "sha256:629498030714922f585aa2414bce578377b3fa9dc587f001fca658ae83c42a9a",
@@ -20046,7 +20046,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-28T09:50:12Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "prometheus.alertmanager-api-v1.target-config.3-12-0-to-3-14-0",
         "nextAction": "Replace api_version: v1 with v2 in the selected Alertmanager mapping, then separately verify target Alertmanager support, reachability, and alert delivery.",
@@ -20244,7 +20244,7 @@
           "boolValue": true
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
           "sources": [
             {
               "contentDigest": "sha256:65a2d40744ed955abccecea69ab8a200c13d969e3301e96853e6bd69b9a80dcc",
@@ -20304,7 +20304,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-26T09:50:12Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "prometheus.remote-write-http2-default.2-55-1-to-3-14-0",
         "nextAction": "Set direct enable_http2: true on the selected remote_write entry or revise the declared endpoint requirement, then separately verify endpoint protocol support, negotiation, delivery, and the complete target configuration.",
@@ -20625,7 +20625,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
           "sources": [
             {
               "contentDigest": "sha256:629498030714922f585aa2414bce578377b3fa9dc587f001fca658ae83c42a9a",
@@ -20645,7 +20645,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-30T09:50:12Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "prometheus.scrape-classic-histograms.target-config.3-12-0-to-3-14-0",
         "nextAction": "Replace scrape_classic_histograms with always_scrape_classic_histograms in the selected scrape_config, then validate complete configuration, startup, and scraping separately.",
@@ -22922,7 +22922,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-23T12:08:00Z",
           "sources": [
             {
               "id": "thanos-v0-42-target-01-removed-flags",
@@ -22958,7 +22958,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-27T09:50:12Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "thanos.receive-store-flags-target-argv.0-39-2-to-0-42-4",
         "nextAction": "Remove the named Receive or Store argv flag, then separately review compaction, storage, and Thanos Query compatibility.",
