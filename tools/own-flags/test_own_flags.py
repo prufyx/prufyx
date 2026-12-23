@@ -76,6 +76,14 @@ class ParseTest(unittest.TestCase):
         self.assertFalse(flags["--help"]["takes_value"])
         self.assertEqual(f.parse_commands(KINGPIN, "kingpin"), [("serve",), ("tools", "bucket", "check")])
 
+    def test_kingpin_commands_without_indent(self):
+        text = "Commands:\nhelp [<command>...]\n    Show help.\n\nquery [<flags>]\n    query the data.\n"
+        self.assertEqual(f.parse_commands(text, "kingpin"), [("query",)])
+
+    def test_times_do_not_count(self):
+        self.assertEqual(f.untimed('time="2026-01-01T10:00:00Z" x'), f.untimed('time="2026-01-01T10:00:09Z" x'))
+        self.assertEqual(f.untimed("2026/01/01 10:00:00 x"), f.untimed("2026/01/01 10:00:09 x"))
+
     def test_cobra(self):
         flags = f.parse_flags(COBRA)
         self.assertEqual(sorted(flags), ["--address", "--help", "--insecure", "--workers"])

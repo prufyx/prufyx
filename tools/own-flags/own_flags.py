@@ -140,7 +140,8 @@ def parse_commands(text, style):
             if line.startswith("Commands:"):
                 inside = True
                 continue
-            if inside and re.match(r"^  [a-z]", line):
+            # Older releases indent command names by two, newer ones by none.
+            if inside and re.match(r"^(  )?[a-z]", line):
                 words = []
                 for token in line.split():
                     if not WORD.match(token):
@@ -237,7 +238,11 @@ def pull(ref):
         return False
     if shutil.disk_usage("/").free < MIN_FREE_BYTES:
         raise Stop("free disk below the floor")
-    done = subprocess.run(["docker", "pull", "-q", ref], capture_output=True, text=True, timeout=900)
+    for _ in range(2):
+        done = subprocess.run(["docker", "pull", "-q", ref], capture_output=True, text=True, timeout=900)
+        # Another user of the same machine can disturb the image store once.
+        if done.returncode == 0 or "failed commit on ref" not in done.stderr:
+            break
     if done.returncode != 0:
         if "toomanyrequests" in done.stderr or "429" in done.stderr:
             raise Stop("registry rate limit: " + done.stderr.strip())
@@ -401,6 +406,11 @@ def cmd_resolve(args):
     write_tsv(os.path.join(args.out, "releases.tsv"), RELEASE_FIELDS, releases)
 
 
+def untimed(text):
+    """The text with the time of day taken out of log lines printed beside help."""
+    return re.sub(r"\d{4}[-/]\d\d[-/]\d\d[T ]\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:?\d\d)?", "TIME", text)
+
+
 def collect_help(release, rawdir):
     """Help of one release: {subcommand: (flags, same_twice, style)}."""
     ref = "%s@%s" % (release["image"], release["digest"])
@@ -422,7 +432,7 @@ def collect_help(release, rawdir):
             with open(os.path.join(rawdir, name + ".second"), "w", encoding="utf-8") as handle:
                 handle.write(second)
         style = detect_style(first)
-        result[label] = (parse_flags(first, style), first == second, style, first)
+        result[label] = (parse_flags(first, style), untimed(first) == untimed(second), style, first)
         if release["recurse"] == "yes":
             for child in parse_commands(first, style):
                 full = child if child[:len(sub)] == sub else sub + child
