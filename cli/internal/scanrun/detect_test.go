@@ -22,6 +22,8 @@ func (fakeCharts) Charts(slug string, _ time.Time) []string {
 	switch slug {
 	case "argo-cd":
 		return []string{"argo-cd"}
+	case "keda":
+		return []string{"keda"}
 	case "istio":
 		return []string{"gateway", "istiod"}
 	case "split":
@@ -31,12 +33,15 @@ func (fakeCharts) Charts(slug string, _ time.Time) []string {
 }
 
 func (fakeCharts) Component(slug, _ string, _ time.Time) (string, bool) {
-	return "c1", slug == "argo-cd" || slug == "istio"
+	return "c1", slug == "argo-cd" || slug == "istio" || slug == "keda"
 }
 
 func (fakeCharts) AppVersion(component, chart, chartVersion string, _ time.Time) (string, bool) {
 	if component == "c1" && chart == "argo-cd" && chartVersion == "7.1.0" {
 		return "2.12.0", true
+	}
+	if component == "c1" && chart == "keda" && chartVersion == "2.17.0" {
+		return "2.17.0", true
 	}
 	if component == "c1" && (chart == "gateway" || chart == "istiod") && chartVersion == "1.22.0" {
 		return "1.22.0", true
@@ -47,6 +52,30 @@ func (fakeCharts) AppVersion(component, chart, chartVersion string, _ time.Time)
 func workload(labels, templateLabels map[string]any) intake.Document {
 	return object("apps/v1", "Deployment", labels, templateLabels)
 }
+
+// imaged gives the pod template of a workload one regular container per image.
+func imaged(document intake.Document, images ...string) intake.Document {
+	value := document.Value
+	spec, _ := value["spec"].(map[string]any)
+	if spec == nil {
+		spec = map[string]any{}
+		value["spec"] = spec
+	}
+	template, _ := spec["template"].(map[string]any)
+	if template == nil {
+		template = map[string]any{}
+		spec["template"] = template
+	}
+	var containers []any
+	for _, image := range images {
+		containers = append(containers, map[string]any{"name": "c", "image": image})
+	}
+	template["spec"] = map[string]any{"containers": containers}
+	return document
+}
+
+// argoImage is an image of argo-cd that the image table does not know.
+func argoImage(tag string) string { return "quay.io/example/argocd:" + tag }
 
 func object(apiVersion, kind string, labels, templateLabels map[string]any) intake.Document {
 	value := map[string]any{"metadata": map[string]any{"labels": labels}}
@@ -71,17 +100,18 @@ func TestDetectVersions(t *testing.T) {
 		conflict bool
 		present  bool
 	}{
-		{name: "app label", docs: []intake.Document{workload(appLabels("argo-cd", "2.12.0"), nil)}, slug: "argo-cd", version: "2.12.0", signals: []string{signalAppLabel}, present: true},
-		{name: "leading v", docs: []intake.Document{workload(appLabels("argo-cd", "v2.12.0"), nil)}, slug: "argo-cd", version: "2.12.0", signals: []string{signalAppLabel}, present: true},
-		{name: "template labels", docs: []intake.Document{workload(nil, appLabels("argo-cd", "2.12.0"))}, slug: "argo-cd", version: "2.12.0", signals: []string{signalAppLabel}, present: true},
-		{name: "helm chart label", docs: []intake.Document{workload(map[string]any{labelHelmChart: "argo-cd-7.1.0"}, nil)}, slug: "argo-cd", version: "2.12.0", signals: []string{signalHelmChart}, present: true},
-		{name: "both signals agree", docs: []intake.Document{workload(map[string]any{labelHelmChart: "argo-cd-7.1.0", labelAppName: "argo-cd", labelAppVersion: "2.12.0"}, nil)}, slug: "argo-cd", version: "2.12.0", signals: []string{signalAppLabel, signalHelmChart}, present: true},
-		{name: "same version in many documents", docs: []intake.Document{workload(appLabels("argo-cd", "2.12.0"), appLabels("argo-cd", "2.12.0")), workload(appLabels("argo-cd", "2.12.0"), nil)}, slug: "argo-cd", version: "2.12.0", signals: []string{signalAppLabel}, present: true},
+		{name: "app label", docs: []intake.Document{imaged(workload(appLabels("argo-cd", "2.12.0"), nil), argoImage("2.12.0"))}, slug: "argo-cd", version: "2.12.0", signals: []string{signalAppLabel}, present: true},
+		{name: "leading v", docs: []intake.Document{imaged(workload(appLabels("argo-cd", "v2.12.0"), nil), argoImage("v2.12.0"))}, slug: "argo-cd", version: "2.12.0", signals: []string{signalAppLabel}, present: true},
+		{name: "template labels", docs: []intake.Document{imaged(workload(nil, appLabels("argo-cd", "2.12.0")), argoImage("2.12.0"))}, slug: "argo-cd", version: "2.12.0", signals: []string{signalAppLabel}, present: true},
+		{name: "helm chart label and an image the table does not know", docs: []intake.Document{imaged(workload(map[string]any{labelHelmChart: "argo-cd-7.1.0"}, nil), argoImage("2.12.0"))}, slug: "argo-cd", present: true},
+		{name: "helm chart label", docs: []intake.Document{imaged(workload(map[string]any{labelHelmChart: "keda-2.17.0"}, nil), "ghcr.io/kedacore/keda:2.17.0")}, slug: "keda", version: "2.17.0", signals: []string{signalHelmChart}, present: true},
+		{name: "both signals agree", docs: []intake.Document{imaged(workload(map[string]any{labelHelmChart: "keda-2.17.0", labelAppName: "keda", labelAppVersion: "2.17.0"}, nil), "ghcr.io/kedacore/keda:2.17.0")}, slug: "keda", version: "2.17.0", signals: []string{signalAppLabel, signalHelmChart}, present: true},
+		{name: "same version in many documents", docs: []intake.Document{imaged(workload(appLabels("argo-cd", "2.12.0"), appLabels("argo-cd", "2.12.0")), argoImage("2.12.0")), imaged(workload(appLabels("argo-cd", "2.12.0"), nil), argoImage("2.12.0"))}, slug: "argo-cd", version: "2.12.0", signals: []string{signalAppLabel}, present: true},
 
-		{name: "conflict between documents", docs: []intake.Document{workload(appLabels("argo-cd", "2.12.0"), nil), workload(appLabels("argo-cd", "2.13.1"), nil)}, slug: "argo-cd", conflict: true, present: true},
-		{name: "conflict between signals", docs: []intake.Document{workload(map[string]any{labelHelmChart: "argo-cd-7.1.0", labelAppName: "argo-cd", labelAppVersion: "2.11.0"}, nil)}, slug: "argo-cd", conflict: true, present: true},
-		{name: "usable beside latest", docs: []intake.Document{workload(appLabels("argo-cd", "2.12.0"), nil), workload(appLabels("argo-cd", "latest"), nil)}, slug: "argo-cd", conflict: true, present: true},
-		{name: "usable beside unmapped chart version", docs: []intake.Document{workload(appLabels("argo-cd", "2.12.0"), nil), workload(map[string]any{labelHelmChart: "argo-cd-9.9.9"}, nil)}, slug: "argo-cd", conflict: true, present: true},
+		{name: "conflict between documents", docs: []intake.Document{imaged(workload(appLabels("argo-cd", "2.12.0"), nil), argoImage("2.12.0")), imaged(workload(appLabels("argo-cd", "2.13.1"), nil), argoImage("2.13.1"))}, slug: "argo-cd", conflict: true, present: true},
+		{name: "conflict between signals", docs: []intake.Document{imaged(workload(map[string]any{labelHelmChart: "keda-2.17.0", labelAppName: "keda", labelAppVersion: "2.16.0"}, nil), "ghcr.io/kedacore/keda:2.16.0")}, slug: "keda", conflict: true, present: true},
+		{name: "usable beside latest", docs: []intake.Document{imaged(workload(appLabels("argo-cd", "2.12.0"), nil), argoImage("2.12.0")), workload(appLabels("argo-cd", "latest"), nil)}, slug: "argo-cd", conflict: true, present: true},
+		{name: "usable beside unmapped chart version", docs: []intake.Document{imaged(workload(appLabels("argo-cd", "2.12.0"), nil), argoImage("2.12.0")), workload(map[string]any{labelHelmChart: "argo-cd-9.9.9"}, nil)}, slug: "argo-cd", conflict: true, present: true},
 
 		{name: "latest", docs: []intake.Document{workload(appLabels("argo-cd", "latest"), nil)}, slug: "argo-cd", present: true},
 		{name: "prerelease", docs: []intake.Document{workload(appLabels("argo-cd", "2.12.0-rc1"), nil)}, slug: "argo-cd", present: true},
@@ -91,8 +121,8 @@ func TestDetectVersions(t *testing.T) {
 		{name: "chart with prerelease version", docs: []intake.Document{workload(map[string]any{labelHelmChart: "argo-cd-7.1.0-rc.1"}, nil)}, slug: "argo-cd"},
 		{name: "chart resolves to two components", docs: []intake.Document{workload(map[string]any{labelHelmChart: "split-1.0.0"}, nil)}, slug: "split", present: true},
 
-		{name: "statefulset", docs: []intake.Document{object("apps/v1", "StatefulSet", appLabels("argo-cd", "2.12.0"), nil)}, slug: "argo-cd", version: "2.12.0", signals: []string{signalAppLabel}, present: true},
-		{name: "daemonset template", docs: []intake.Document{object("apps/v1", "DaemonSet", nil, appLabels("argo-cd", "2.12.0"))}, slug: "argo-cd", version: "2.12.0", signals: []string{signalAppLabel}, present: true},
+		{name: "statefulset", docs: []intake.Document{imaged(object("apps/v1", "StatefulSet", appLabels("argo-cd", "2.12.0"), nil), argoImage("2.12.0"))}, slug: "argo-cd", version: "2.12.0", signals: []string{signalAppLabel}, present: true},
+		{name: "daemonset template", docs: []intake.Document{imaged(object("apps/v1", "DaemonSet", nil, appLabels("argo-cd", "2.12.0")), argoImage("2.12.0"))}, slug: "argo-cd", version: "2.12.0", signals: []string{signalAppLabel}, present: true},
 		{name: "configmap ignored", docs: []intake.Document{object("v1", "ConfigMap", appLabels("argo-cd", "2.12.0"), nil)}, slug: "argo-cd"},
 		{name: "crd ignored", docs: []intake.Document{object("apiextensions.k8s.io/v1", "CustomResourceDefinition", appLabels("argo-cd", "2.12.0"), nil)}, slug: "argo-cd"},
 		{name: "job ignored", docs: []intake.Document{object("batch/v1", "Job", appLabels("argo-cd", "2.12.0"), appLabels("argo-cd", "2.12.0"))}, slug: "argo-cd"},
@@ -129,7 +159,7 @@ func TestDetectCurrent(t *testing.T) {
 	now := time.Date(2026, 10, 28, 0, 0, 0, 0, time.UTC)
 	lookup := func() (chartLookup, error) { return fakeCharts{}, nil }
 	docs := []intake.Document{
-		workload(appLabels("argo-cd", "2.12.0"), nil),
+		imaged(workload(appLabels("argo-cd", "2.12.0"), nil), argoImage("2.12.0")),
 		workload(appLabels("kubernetes", "1.30.0"), nil),
 		workload(appLabels("split", "1.0.0"), nil),
 	}
@@ -188,7 +218,7 @@ func TestDetectCurrent(t *testing.T) {
 	t.Run("conflict is a gap and no version", func(t *testing.T) {
 		effective := scanconfig.Effective{Target: map[string]scanconfig.Value[string]{"argo-cd": target}}
 		report := &scanreport.Report{}
-		conflicting := append([]intake.Document{workload(appLabels("argo-cd", "2.13.0"), nil)}, docs...)
+		conflicting := append([]intake.Document{imaged(workload(appLabels("argo-cd", "2.13.0"), nil), argoImage("2.13.0"))}, docs...)
 		if err := detectCurrent(&effective, nil, conflicting, now, report, lookup); err != nil {
 			t.Fatal(err)
 		}
@@ -216,11 +246,11 @@ func TestDetectSeenCountsLabelSets(t *testing.T) {
 	now := time.Date(2026, 10, 28, 0, 0, 0, 0, time.UTC)
 	// One label set carrying two signals counts once; a second set counts again.
 	docs := []intake.Document{
-		workload(map[string]any{labelHelmChart: "argo-cd-7.1.0", labelAppName: "argo-cd", labelAppVersion: "2.12.0"}, appLabels("argo-cd", "2.12.0")),
+		imaged(workload(map[string]any{labelHelmChart: "keda-2.17.0", labelAppName: "keda", labelAppVersion: "2.17.0"}, appLabels("keda", "2.17.0")), "ghcr.io/kedacore/keda:2.17.0"),
 	}
-	got := detectVersions(docs, []string{"argo-cd"}, fakeCharts{}, now)["argo-cd"]
-	if got.Version != "2.12.0" || got.Seen != 2 {
-		t.Fatalf("version %q seen %d, want 2.12.0 and 2", got.Version, got.Seen)
+	got := detectVersions(docs, []string{"keda"}, fakeCharts{}, now)["keda"]
+	if got.Version != "2.17.0" || got.Seen != 2 {
+		t.Fatalf("version %q seen %d, want 2.17.0 and 2", got.Version, got.Seen)
 	}
 }
 
