@@ -885,10 +885,14 @@ def render_definitions_check(old, new, renders, texts, found, why):
             continue
         if key not in now:
             if key in crds_new:
-                if key not in crds_old and not any(f["kind"] == 4 and f["subject"] == name for f in found):
-                    found.append(finding(4, "moved to crds/", "finding", name,
-                                         "render:%s" % os.path.basename(renders["old"]), was[key][1],
-                                         "the upgrade does not apply crds/"))
+                if key not in crds_old:
+                    listed = [f for f in found if f["kind"] == 4 and f["subject"] == name]
+                    for row in listed:
+                        row["sub"] = "moved to crds/"
+                    if not listed:
+                        found.append(finding(4, "moved to crds/", "finding", name,
+                                             "render:%s" % os.path.basename(renders["old"]), was[key][1],
+                                             "the upgrade does not apply crds/"))
             elif key not in crds_old and not bad:
                 found.append(finding(4, "definition gone", "finding", name, "render:%s" % os.path.basename(
                     renders["old"]), was[key][1], "the upgrade removes it unless it is marked keep"))
