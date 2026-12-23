@@ -35,11 +35,11 @@ spec:
       default: text
       description: Report format, text, markdown or json.
     fail-on:
-      default: unknown
+      default: blocked
       description: >-
-        When the job fails: unknown (on UNKNOWN and BLOCKED), blocked or none.
-        It does not fail when nothing was compared, and it always fails on an
-        API version the target does not serve. A green job is not a pass.
+        When the job fails: blocked (on BLOCKED), unknown (on UNKNOWN too) or
+        none. It does not fail when nothing was compared, and it always fails on
+        an API version the target does not serve. A green job is not a pass.
 ---
 prufyx-check-change:
   stage: $[[ inputs.stage ]]
