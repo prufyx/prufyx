@@ -15,9 +15,9 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/extract/supersedeids"
 )
 
-func TestMain_compareIsOff(t *testing.T) {
-	if compareReleased {
-		t.Fatal("compare is switched on in the released program")
+func TestCompareIsReleased(t *testing.T) {
+	if !compareReleased {
+		t.Fatal("compare is switched off in this branch")
 	}
 }
 
@@ -107,7 +107,7 @@ func compareReport(t *testing.T, old, again, next string, args ...string) (int, 
 var (
 	compareBase     = []string{"--to", "kubernetes=1.34.0", "--rendered-for", "1.34"}
 	compareDeclared = []string{"--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--cluster-matches-old",
-		"--renders-include-crds", "--current-kubernetes", "1.33", "--distribution", "official_upstream"}
+		"--renders-include-crds", "--from", "kubernetes=1.33.0", "--distribution", "official_upstream"}
 )
 
 func checkOf(t *testing.T, report compareJSON, id string) int {
@@ -148,6 +148,8 @@ func compareChanged() string {
 }
 
 func TestCompareIsUnknownCommandWhileOff(t *testing.T) {
+	compareEnabled = false
+	t.Cleanup(func() { compareEnabled = compareReleased })
 	code, stdout, stderr := compareRun(t, "--old", "a", "--new", "b")
 	if code != ExitUsage || stdout != "" || !strings.Contains(stderr, `unknown command "compare"`) {
 		t.Fatalf("%d %q %q", code, stdout, stderr)
@@ -209,7 +211,7 @@ func TestCompareAPIVersionsAreScan(t *testing.T) {
 	switchCompare(t)
 	now := []string{"--to", "kubernetes=1.25.0", "--rendered-for", "1.25"}
 	code, report, stdout := compareReport(t, compareCronJob, compareCronJob, compareCronJob,
-		append([]string{"--current-kubernetes", "1.24", "--distribution", "official_upstream"}, now...)...)
+		append([]string{"--from", "kubernetes=1.24.0", "--distribution", "official_upstream"}, now...)...)
 	check := report.Checks[checkOf(t, report, "api-versions")]
 	if code != ExitBlocked || len(check.Findings) != 1 || !check.Findings[0].Blocked || check.Findings[0].Object.Name != "nightly" || check.Findings[0].New == nil {
 		t.Fatalf("%d\n%s", code, stdout)
@@ -221,13 +223,13 @@ func TestCompareAPIVersionsAreScan(t *testing.T) {
 	}
 	// A chart step on a cluster that already runs the target answers too.
 	code, report, stdout = compareReport(t, compareCronJob, compareCronJob, compareCronJob,
-		append([]string{"--current-kubernetes", "1.25", "--distribution", "official_upstream"}, now...)...)
+		append([]string{"--from", "kubernetes=1.25.0", "--distribution", "official_upstream"}, now...)...)
 	if check = report.Checks[checkOf(t, report, "api-versions")]; (code != ExitUnknown && code != ExitBlocked) || len(check.Findings) != 1 {
 		t.Fatalf("same version: %d\n%s", code, stdout)
 	}
 	// Renders made for another version decide nothing.
 	code, report, stdout = compareReport(t, compareCronJob, compareCronJob, compareCronJob,
-		"--to", "kubernetes=1.25.0", "--rendered-for", "1.24", "--current-kubernetes", "1.24", "--distribution", "official_upstream")
+		"--to", "kubernetes=1.25.0", "--rendered-for", "1.24", "--from", "kubernetes=1.24.0", "--distribution", "official_upstream")
 	check = report.Checks[checkOf(t, report, "api-versions")]
 	fixed := report.Checks[checkOf(t, report, "fixed-fields")]
 	if code != ExitUnknown || check.Done || fixed.Done || len(check.Findings) != 1 || check.Findings[0].Blocked {
@@ -309,7 +311,7 @@ func TestCompareWords(t *testing.T) {
 		code, stdout, stderr := compareRun(t, args...)
 		lower := strings.ToLower(stdout)
 		if code != ExitUnknown || !strings.Contains(stdout, "UNKNOWN: nothing found in the checks that were done.") ||
-			!strings.Contains(stdout, "Checks done: manifests 2 of 2, definitions 1 of 1, container images 1 of 1.") ||
+			!strings.Contains(stdout, "Checks done: manifests 3 of 3, chart not asked, application: nothing to ask (1 container with the same image and options).") ||
 			strings.Contains(lower, "safe") || strings.Contains(lower, "no changes") || (!strings.Contains(lower, "not checked") && !strings.Contains(stdout, `"notChecked"`)) ||
 			!strings.Contains(stdout, "registry.example/web:1.0.0") {
 			t.Fatalf("%s: %d\n%s\n%s", format, code, stdout, stderr)
@@ -317,7 +319,7 @@ func TestCompareWords(t *testing.T) {
 	}
 	// "Nothing found" never stands without the line of what was done.
 	code, stdout, _ := compareRun(t, append([]string{"--old", old, "--new", next}, compareBase...)...)
-	if code != ExitUnknown || !strings.HasPrefix(stdout, "UNKNOWN: nothing found in the checks that were done.\nChecks done: manifests 1 of 2, definitions 0 of 1, container images 1 of 1.\n") ||
+	if code != ExitUnknown || !strings.HasPrefix(stdout, "UNKNOWN: nothing found in the checks that were done.\nChecks done: manifests 1 of 3, chart not asked, application: nothing to ask (1 container with the same image and options).\n") ||
 		!strings.Contains(stdout, "\nNot done: fields that may not change; custom resource definitions.\n") {
 		t.Fatalf("%d\n%s", code, stdout)
 	}
@@ -352,7 +354,7 @@ func TestCompareText(t *testing.T) {
 	t.Log(code, "\n"+stdout)
 	// A changed list of versions of a definition may be refused depending on
 	// the cluster, so the check of fixed fields is not done either.
-	want := "BLOCKED: this step is refused by the API server.\nChecks done: manifests 0 of 2, definitions 1 of 1, container images 1 of 1.\n\n" +
+	want := "BLOCKED: this step is refused by the API server.\nChecks done: manifests 1 of 3, chart not asked, application 0 of 1 image.\n\n" +
 		"Not covered: 2 Widget (custom resources:"
 	if code != ExitBlocked || !strings.HasPrefix(stdout, want) || !strings.Contains(stdout, "- BLOCKED: Deployment shop/web, spec.selector") {
 		t.Fatalf("%d\n%s\n%s", code, stdout, stderr)
@@ -409,7 +411,7 @@ func TestCompareRefusesInput(t *testing.T) {
 		"argument":          with("--old", good, "--new", good, "extra"),
 		"not YAML":          with("--old", good, "--new", bad),
 		"missing":           with("--old", good, "--new", good+".none"),
-		"newer than target": with("--old", good, "--new", good, "--current-kubernetes", "1.35"),
+		"newer than target": with("--old", good, "--new", good, "--from", "kubernetes=1.35.0"),
 		"distribution":      with("--old", good, "--new", good, "--distribution", "x y"),
 	} {
 		code, stdout, stderr := compareRun(t, args...)

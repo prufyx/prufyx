@@ -24,6 +24,7 @@ type compareFormJSON struct {
 	Declared map[string]any `json:"declared"`
 	Checks   []struct {
 		ID       string   `json:"id"`
+		State    string   `json:"state"`
 		Done     bool     `json:"done"`
 		Reasons  []string `json:"reasons"`
 		Findings []struct {
@@ -92,7 +93,7 @@ func renderFolder(t *testing.T, files map[string]string) string {
 
 func TestCompareFormTo(t *testing.T) {
 	switchCompare(t)
-	code, report, stdout := compareForm(t, append(sides(t), "--to", "kubernetes=1.34.2", "--cluster-matches-old")...)
+	code, report, stdout := compareForm(t, append(sides(t), "--to", "kubernetes=1.34.2", "--rendered-for", "1.34", "--cluster-matches-old")...)
 	if code != ExitBlocked || report.Target != "1.34.2" || !report.blocked("fixed-fields") {
 		t.Fatalf("%d\n%s", code, stdout)
 	}
@@ -108,8 +109,8 @@ func TestCompareFormTo(t *testing.T) {
 	}
 }
 
-// The names of the earlier form and the flags of the chart package checks,
-// which are not built, are refused.
+// The names of the earlier form, and a flag of the chart package checks by
+// itself, are refused.
 func TestCompareFormRefusedFlags(t *testing.T) {
 	switchCompare(t)
 	for _, extra := range [][]string{
@@ -158,20 +159,20 @@ func TestCompareFormRenderedFor(t *testing.T) {
 func TestCompareFormWords(t *testing.T) {
 	switchCompare(t)
 	same := []string{"--old", renderFile(t, "old.yaml", compareDeployment), "--old-again", renderFile(t, "again.yaml", compareDeployment),
-		"--new", renderFile(t, "new.yaml", compareDeployment), "--to", "kubernetes=1.34.0"}
+		"--new", renderFile(t, "new.yaml", compareDeployment+"# new\n"), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34"}
 	for _, tc := range []struct {
 		args          []string
 		first, second string
 	}{
-		{same, "UNKNOWN: nothing found in the checks that were done.", "Checks done: manifests 2 of 2, definitions 0 of 1, container images 1 of 1."},
-		{append(sides(t), "--to", "kubernetes=1.34.0", "--cluster-matches-old"), "BLOCKED: this step is refused by the API server.", "Checks done: manifests 2 of 2, definitions 0 of 1, container images 1 of 1."},
-		{append(sides(t), "--to", "kubernetes=1.34.0"), "UNKNOWN: findings: 1, none BLOCKED.", "Checks done: manifests 2 of 2, definitions 0 of 1, container images 1 of 1."},
+		{same, "UNKNOWN: nothing found in the checks that were done.", "Checks done: manifests 2 of 3, chart not asked, application: nothing to ask (1 container with the same image and options)."},
+		{append(sides(t), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--cluster-matches-old"), "BLOCKED: this step is refused by the API server.", "Checks done: manifests 2 of 3, chart not asked, application 0 of 1 image."},
+		{append(sides(t), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34"), "UNKNOWN: findings: 1, none BLOCKED.", "Checks done: manifests 2 of 3, chart not asked, application 0 of 1 image."},
 	} {
 		_, human, stderr := compareRun(t, tc.args...)
 		lines := strings.SplitN(human, "\n", 3)
 		if len(lines) != 3 || lines[0] != tc.first || lines[1] != tc.second ||
 			!strings.Contains(human, "\nNot done: ") || !strings.Contains(human, "\nNot covered: ") || !strings.Contains(human, "\nNot checked: how the application itself behaves") ||
-			!strings.Contains(human, "chart packages") || strings.Contains(strings.ToLower(human), "safe") || strings.Contains(human, "PASS") {
+			!strings.Contains(human, "chart package") || strings.Contains(strings.ToLower(human), "safe") || strings.Contains(human, "PASS") {
 			t.Errorf("%s\n%s", human, stderr)
 		}
 		_, markdown, _ := compareRun(t, append(tc.args, "--format", "markdown")...)
@@ -192,29 +193,9 @@ func TestCompareFormJSONInputs(t *testing.T) {
 	}
 }
 
-func TestCompareFormSameOldFileTwice(t *testing.T) {
-	switchCompare(t)
-	old, next := renderFile(t, "old.yaml", compareDeployment), renderFile(t, "new.yaml", compareChanged())
-	const said = "the old side was given twice as the same file"
-	args := []string{"--old", old, "--old-again", old, "--new", next, "--to", "kubernetes=1.34.0"}
-	code, report, stdout := compareForm(t, args...)
-	if code != ExitUnknown || report.blocked("fixed-fields") || !strings.Contains(strings.Join(report.Notes, "\n"), said) {
-		t.Fatalf("not declared: %d\n%s", code, stdout)
-	}
-	code, report, stdout = compareForm(t, append(args, "--cluster-matches-old")...)
-	if code != ExitBlocked || !report.blocked("fixed-fields") || !strings.Contains(stdout, said) {
-		t.Fatalf("declared: %d\n%s", code, stdout)
-	}
-	// Without the flag nothing stands in for a second render.
-	code, report, stdout = compareForm(t, "--old", old, "--new", next, "--to", "kubernetes=1.34.0", "--cluster-matches-old")
-	if code != ExitUnknown || report.done(t, "fixed-fields") || report.blocked("fixed-fields") || strings.Contains(stdout, said) {
-		t.Fatalf("no second: %d\n%s", code, stdout)
-	}
-}
-
 func TestCompareFormFailOn(t *testing.T) {
 	switchCompare(t)
-	blocked := append(sides(t), "--to", "kubernetes=1.34.0", "--cluster-matches-old")
+	blocked := append(sides(t), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--cluster-matches-old")
 	unknown := append(sides(t), "--to", "kubernetes=1.34.0")
 	for name, tc := range map[string]struct {
 		args   []string
@@ -237,8 +218,10 @@ func TestCompareFormFailOn(t *testing.T) {
 	// An object the target does not serve keeps the verdict's exit code, as
 	// in scan; and no policy changes an input error.
 	cron := renderFile(t, "cron.yaml", compareCronJob)
+	again := renderFile(t, "again.yaml", compareCronJob)
+	next := renderFile(t, "next.yaml", compareCronJob+"# new\n")
 	for _, policy := range []string{"blocked", "none"} {
-		code, _, stderr := compareRun(t, "--old", cron, "--old-again", cron, "--new", cron, "--to", "kubernetes=1.25.0", "--fail-on", policy)
+		code, _, stderr := compareRun(t, "--old", cron, "--old-again", again, "--new", next, "--to", "kubernetes=1.25.0", "--rendered-for", "1.25", "--fail-on", policy)
 		if code != ExitUnknown || strings.Contains(stderr, "not a PASS") {
 			t.Errorf("not served, %s: %d %q", policy, code, stderr)
 		}
@@ -251,7 +234,7 @@ func TestCompareFormFailOn(t *testing.T) {
 
 func TestCompareFormRedact(t *testing.T) {
 	switchCompare(t)
-	args := append(sides(t), "--to", "kubernetes=1.34.0", "--cluster-matches-old", "--redact")
+	args := append(sides(t), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--cluster-matches-old", "--redact")
 	for _, format := range []string{"human", "markdown", "json"} {
 		code, stdout, stderr := compareRun(t, append(args, "--format", format)...)
 		if code != ExitBlocked || !strings.Contains(stdout, "spec.selector") {
@@ -280,7 +263,9 @@ func TestCompareFormFolder(t *testing.T) {
 	other := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n  namespace: shop\n"
 	old := renderFolder(t, map[string]string{"a.yaml": other, "b.yaml": compareDeployment})
 	next := renderFolder(t, map[string]string{"a.yaml": other, "b.yaml": compareChanged()})
-	args := []string{"--old", old, "--old-again", old, "--new", next, "--to", "kubernetes=1.34.0", "--cluster-matches-old"}
+	copied := func(files map[string]string) string { return renderFolder(t, files) }
+	oldFiles := map[string]string{"a.yaml": other, "b.yaml": compareDeployment}
+	args := []string{"--old", old, "--old-again", copied(oldFiles), "--new", next, "--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--cluster-matches-old"}
 	code, report, stdout := compareForm(t, args...)
 	if code != ExitBlocked || !report.done(t, "fixed-fields") || len(report.Inputs) != 6 {
 		t.Fatalf("%d\n%s", code, stdout)
@@ -308,13 +293,13 @@ func TestCompareFormFolder(t *testing.T) {
 		if err := add(partial); err != nil {
 			t.Fatal(err)
 		}
-		_, report, stdout := compareForm(t, "--old", partial, "--old-again", partial, "--new", next, "--to", "kubernetes=1.34.0")
+		_, report, stdout := compareForm(t, "--old", partial, "--old-again", copied(map[string]string{"b.yaml": compareDeployment}), "--new", next, "--to", "kubernetes=1.34.0", "--rendered-for", "1.34")
 		for _, check := range report.Checks {
 			if check.Done && check.ID != "api-versions" {
 				t.Errorf("%s: %s done\n%s", name, check.ID, stdout)
 			}
 		}
-		_, report, stdout = compareForm(t, "--old", next, "--old-again", next, "--new", partial, "--to", "kubernetes=1.34.0")
+		_, report, stdout = compareForm(t, "--old", next, "--old-again", copied(map[string]string{"a.yaml": other, "b.yaml": compareChanged()}), "--new", partial, "--to", "kubernetes=1.34.0", "--rendered-for", "1.34")
 		for _, check := range report.Checks {
 			if check.Done {
 				t.Errorf("%s, new side: %s done\n%s", name, check.ID, stdout)
@@ -350,7 +335,7 @@ func TestCompareFormFolderSourceDoesNotCarry(t *testing.T) {
 	plain := strings.Replace(compareCRD("crds", ""), "# Source: demo/crds/widgets.yaml\n", "", 1)
 	side := renderFolder(t, map[string]string{"a.yaml": "# Source: demo/crds/other.yaml\n" + compareDeployment, "b.yaml": plain})
 	old := renderFolder(t, map[string]string{"a.yaml": compareDeployment, "b.yaml": compareCRD("crds", compareOldVersion)})
-	_, report, stdout := compareForm(t, "--old", old, "--old-again", old, "--new", side, "--to", "kubernetes=1.34.0", "--renders-include-crds")
+	_, report, stdout := compareForm(t, "--old", old, "--old-again", renderFolder(t, map[string]string{"a.yaml": compareDeployment, "b.yaml": compareCRD("crds", compareOldVersion)}), "--new", side, "--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--renders-include-crds")
 	if report.done(t, "definitions") {
 		t.Fatalf("done without a source:\n%s", stdout)
 	}
