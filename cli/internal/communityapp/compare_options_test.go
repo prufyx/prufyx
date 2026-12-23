@@ -157,6 +157,19 @@ func TestCompareOptionsBlocksARefusedOptionTheOldVersionTakes(t *testing.T) {
 	}
 }
 
+func TestCompareOptionsHumanReport(t *testing.T) {
+	switchCompare(t)
+	code, stdout, stderr := compareRun(t, "--old", renderFile(t, "old.yaml", oldDemo(t)),
+		"--new", renderFile(t, "new.yaml", newDemo(t, "--gone="+userValue, "--mystery=1")),
+		"--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--option-records", writeRecords(t, oldRecord(), newRecord()))
+	if code != ExitBlocked || !strings.HasPrefix(stdout, "BLOCKED: a program does not start with an option you set.\n") ||
+		!strings.Contains(stdout, "- BLOCKED: Deployment shop/web, container app, option --gone\n") ||
+		!strings.Contains(stdout, "- options of the program: not done\n") || strings.Contains(stdout, userValue) {
+		t.Fatalf("%d %q\n%s", code, stderr, stdout)
+	}
+	t.Log("\n" + stdout)
+}
+
 // Refused in the new version and not taken by the old one, or no old record: a
 // finding, never BLOCKED.
 func TestCompareOptionsRefusedWithoutTheOldVersionTakingItIsOnlyAFinding(t *testing.T) {
