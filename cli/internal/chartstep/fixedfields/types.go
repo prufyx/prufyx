@@ -121,6 +121,8 @@ const (
 	NameMissing Reason = "NAME_MISSING"
 	// NamespaceOneSide: an object states its namespace in one render only.
 	NamespaceOneSide Reason = "NAMESPACE_STATED_ON_ONE_SIDE"
+	// TemplateText: a compared field holds `{{` or `${`, which is no value.
+	TemplateText Reason = "TEMPLATE_TEXT"
 	// Hook: the annotations say the object is created anew, not updated.
 	Hook Reason = "HOOK_OR_RECREATED"
 )
