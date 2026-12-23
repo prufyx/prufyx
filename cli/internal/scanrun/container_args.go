@@ -350,7 +350,7 @@ func readContainerArgs(project argsProject, workspace intake.Workspace, images P
 			recognise()
 			refuse(argsOtherKind)
 		}
-		if mayGenerate(document, slug) {
+		if mayGenerate(document) {
 			refuse(argsGenerator)
 		}
 		switch {
