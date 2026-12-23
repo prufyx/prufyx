@@ -843,6 +843,13 @@ class Rows(Base):
         seen, = json.loads((self.dir / "seen-demo.2.0-to-2.1.json").read_text())["steps"]
         self.assertEqual(seen["answer"], "")
 
+    def test_a_row_names_the_repository_the_queue_leaves_empty(self):
+        self.queue([entry("demo.1.0-to-1.1", repo="", **{"from": {"line": "1.0"}, "to": {"line": "1.1"}})])
+        code, out = self.run_queue("--tsv", self.tsv([row("1.0.0", "1.1.0")]))
+        self.assertEqual(code, 0, out)
+        seen, = json.loads((self.dir / "seen-demo.1.0-to-1.1.json").read_text())["steps"]
+        self.assertEqual(seen["repo"], "github.com/demo/demo")
+
 
 class Retry(Base):
     def test_a_changed_step_script_retries_what_never_reached_a_cluster(self):
@@ -951,7 +958,7 @@ class Committed(Base):
             self.assertTrue(not s["repo"] or s["repo"].startswith("github.com/"), s)
         public = json.loads((HERE / "kind_queue_rows.json").read_text())
         self.assertEqual(set(public), {"schema", "rows"})
-        self.assertEqual(len(public["rows"]), 140)
+        self.assertEqual(len(public["rows"]), 193)
         for r in public["rows"]:
             self.assertEqual(set(r), {"project", "repository", "from", "to", "kubernetesLine", "install"})
             self.assertIn(set(r["install"]), (set(), {"from", "to"}))

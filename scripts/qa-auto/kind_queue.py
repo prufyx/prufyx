@@ -197,6 +197,8 @@ def apply_rows(queue, rows):
         step = queue.get(step_id) or {
             "id": step_id, "project": r["project"], "repo": repo, "group": "unknown", "answer": "unknown",
             "answerSource": "", "from": {"line": lines["from"]}, "to": {"line": lines["to"]}, "source": ""}
+        if step["repo"] == "":  # the queue knows the step but no repository: the row names it
+            step = dict(step, repo=repo)
         if step_id in first or step["project"] != r["project"] or step["repo"].lower() != repo.lower():
             raise Refused("row %s is repeated or names another repository than the queue" % step_id)
         first[step_id] = step
