@@ -252,10 +252,10 @@ func TestFailuresAreNotMemoized(t *testing.T) {
 		}
 	}
 	tr := reportTree(t)
-	writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(cncfRulesPath)), []byte("{}"))
+	writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(cncfRulesPath)), []byte("not a pack"))
 	for range 2 {
 		if _, _, _, err := reportThrough(memo, tr, defaultTablePath); err == nil {
-			t.Fatal("a report of an empty pack was computed")
+			t.Fatal("a report of a broken pack was computed")
 		}
 	}
 	if counts[workPackCheck] != 2 || counts[workReport] != 2 {
@@ -292,8 +292,8 @@ func TestSharedReportIsNotChangedByItsReaders(t *testing.T) {
 	}
 }
 
-// A pack that passed once says nothing about other bytes, and a refused pack
-// is refused in the same words with and without the memo.
+// A pack that passed once says nothing about other bytes: other bytes are
+// answered in the same words with and without the memo.
 func TestPackRefusalsAreTheSameThroughTheMemo(t *testing.T) {
 	t.Parallel()
 	base, _ := trees(t)
@@ -311,6 +311,7 @@ func TestPackRefusalsAreTheSameThroughTheMemo(t *testing.T) {
 			t.Fatal(err)
 		}
 		open := good[1:]
+		refused := 0
 		for name, bad := range map[string][]byte{
 			"repeated member": append([]byte(`{"schema":"s",`), open...),
 			"case variant":    append([]byte(`{"Entries":[],`), open...),
@@ -322,9 +323,17 @@ func TestPackRefusalsAreTheSameThroughTheMemo(t *testing.T) {
 		} {
 			_, want := parsePack(spec, bad)
 			_, got := parsePackThrough(memo, spec, bad)
-			if want == nil || errorText(got) != errorText(want) {
+			if errorText(got) != errorText(want) {
 				t.Errorf("%s, %s: through the memo %v, without %v", spec.Name, name, got, want)
 			}
+			if want != nil {
+				refused++
+			}
+		}
+		// The pack loader itself reads a null community pack; every other
+		// one of these is refused.
+		if refused < 6 {
+			t.Errorf("%s: only %d of the broken packs were refused", spec.Name, refused)
 		}
 	}
 }
