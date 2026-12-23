@@ -119,16 +119,19 @@ func TestSignedPairOneNewerLineGracePasses(t *testing.T) {
 	requireGraceReported(t, r)
 }
 
-// The signed review summary is what it is without the newer release: O7 holds
-// and nothing about the grace is in it.
+// The signed review summary is byte for byte what it is without the newer
+// release: O7 holds and nothing about the grace is in it.
 func TestSignedPairGraceIsNotInTheSignedSummary(t *testing.T) {
 	t.Parallel()
 	f := signedFixture(t)
+	before := f.gate(t)
+	requirePass(t, before)
 	oneNewerLine(t, f)
 	r := f.gateWith(t, withGrace)
 	requirePass(t, r)
-	if s := r.onboarding.summary; s == "" || strings.Contains(s, "v1.2.0") || strings.Contains(s, "not checked") {
-		t.Fatalf("summary: %q", s)
+	requireGraceReported(t, r)
+	if want, got := before.onboarding.summary, r.onboarding.summary; want == "" || got != want {
+		t.Fatalf("summary with the grace:\n%q\nwithout the newer release:\n%q", got, want)
 	}
 }
 
