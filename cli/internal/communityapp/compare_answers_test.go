@@ -214,7 +214,7 @@ func TestCompareIsInHelp(t *testing.T) {
 	if code, out := helpOut(t); code != ExitOK || !strings.Contains(out, "\n  compare ") {
 		t.Errorf("overview: %d\n%s", code, out)
 	}
-	for _, args := range [][]string{{"help", "compare"}, {"compare", "help"}} {
+	for _, args := range [][]string{{"help", "compare"}, {"compare", "help"}, {"compare", "--help"}, {"compare", "-h"}} {
 		code, out := helpOut(t, args...)
 		if code != ExitOK || !strings.Contains(out, "Usage: prufyx compare") || strings.Contains(strings.ToLower(out), "pass") {
 			t.Errorf("%v: %d\n%s", args, code, out)
