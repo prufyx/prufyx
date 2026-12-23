@@ -25,18 +25,53 @@ attestation and the `SHA256SUMS` of a version must stay one-to-one.
    defense in depth only: the tagged commit carries its own copy of the
    workflow, so the real boundary is a repository tag ruleset on `refs/tags/v*`
    (only the owner may create such tags).
-2. In the cut pull request, first run `release-docs regen --root .. --mode
-   unreleased --release-blocks` (see [Regenerating what the check
-   compares](#regenerating-what-the-check-compares)): data merges leave the
-   generated blocks of the unreleased notes and CHANGELOG entry stale. Then run
+2. Prepare the cut pull request. On a new branch from the `main` commit that
+   holds the last data merge, with a clean tree and the tags fetched
+   (`git fetch --tags`), run:
+
+   ```sh
+   cd cli
+   go run ./cmd/prufyx-maintainer release-prepare --repo .. --version <tag> --previous <prev> --date <YYYY-MM-DD>
+   ```
+
+   It assembles the `changelog.d/` fragments, merges repeated headings, renames
+   `## [Unreleased]` to `## [<version>] - <date>` under a new empty
+   `## [Unreleased]` entry, creates `cli/docs/release-notes-<tag>.md` with
+   placeholder text and the generated block, regenerates what `release-docs
+   regen --release-blocks` writes and then runs the `unreleased` check. It
+   prints the previous counts sha256 and the changed files. It creates no
+   commit, tag or signature, reads no network and writes only inside the
+   repository.
+
+   It refuses, among other things, a version that is already tagged or already
+   has notes or a CHANGELOG entry, a previous tag that is missing or is not the
+   last released CHANGELOG entry, an `[Unreleased]` entry without exactly one
+   empty marker pair, and a tree that is not clean. A refused or failed run
+   leaves the tree as it was; a killed process does not, so restore it with git.
+   A second run after a success is refused. The usual failure is a number in a
+   fragment (see `changelog.d/README.md`): fix the text, commit and run again.
+
+   What is left by hand:
+
+   - the text above the markers of the notes file, in place of the
+     placeholders;
+   - the README status line, which must name the tag (the `release` and `cut`
+     checks require it);
+   - the rule revision labels and the freshness check of the checklist
+     [below](#embedded-knowledge-freshness);
+   - review, commit and pull request; then the tag and the approval.
+
+   If data merges before the cut pull request does, run `release-docs regen
+   --root .. --mode unreleased --release-blocks` again (see [Regenerating what
+   the check compares](#regenerating-what-the-check-compares)). Then run
    `release-docs check --root .. --mode unreleased` **without**
    `--blocks-base`, which requires every block to be current. Do not push a tag
    while another pull request that touches release notes or `CHANGELOG.md` is
    open for merge, and whoever merges one re-reads the tags of the canonical
    repository first.
 
-   Generate the CHANGELOG entry and the release notes from the tree diff, in
-   a normal pull request, before tagging. Both state exactly what the release
+   The CHANGELOG entry and the release notes are generated from the tree diff
+   and merged in a normal pull request before tagging. Both state exactly what the release
    adds since the previous tag: projects added to the catalogue, rules per
    project, line attestations and Kubernetes minors, owner-approved onboarding
    batches, the README coverage figures (A+B, S, G) and the merged pull
@@ -45,38 +80,22 @@ attestation and the `SHA256SUMS` of a version must stay one-to-one.
    community packs, the generated support inventory and `cli/knowledge/onboarding`)
    and evaluates no rule. The coverage figures and the per-project comparison
    come from two counts files, not from the README text:
-   `cli/docs/generated/coverage-counts.json` of the described tree and the one
-   committed at the previous tag. Regenerate the counts file of the described
-   tree first (`prufyx-maintainer coverage readme --json-out FILE`, to a new
-   file, then replace the committed copy) and commit it together with the README block it
-   was generated with. The notes name the previous release as tag, commit and
-   counts sha256; `--previous-counts-sha256` is the sha256 of
+   `cli/docs/generated/coverage-counts.json` of the described tree (which
+   `release-prepare` regenerates together with the README block) and the one
+   committed at the previous tag. The notes name the previous release as tag,
+   commit and counts sha256; `--previous-counts-sha256` is the sha256 of
    `git show <prev>:cli/docs/generated/coverage-counts.json`, and the command
    fails when the bytes differ, when the file is missing, or when its schema is
    neither `prufyx.io/coverage-readme-counts/v2` nor the older `v1`, which stays readable. The one exception is
    `v0.1.0-beta.0`, which predates the counts file: its counts are the committed
    `cli/docs/generated/coverage-counts-v0.1.0-beta.0.json`, pinned by a sha256
    constant in the code (computed once from the beta.0 rules and packs with the
-   pinned release-line data of the current tree). Freeze data merges first, then, with `<prev>` the
-   previous tag, `<prev-sha>` that sha256 and `<head>` the `main` commit that holds the last data merge:
+   pinned release-line data of the current tree). Freeze data merges first.
 
-   ```sh
-   cd cli
-   go run ./cmd/prufyx-maintainer release-notes --repo .. --from <prev> --previous-counts-sha256 <prev-sha> --to <head> --to-label <tag> --level 4 --into ../CHANGELOG.md --changelog-section Unreleased
-   go run ./cmd/prufyx-maintainer release-notes --repo .. --from <prev> --previous-counts-sha256 <prev-sha> --to <head> --to-label <tag> --into docs/release-notes-<tag>.md
-   ```
-
-   For the second command, first create `docs/release-notes-<tag>.md` with the
-   hand-written text and an empty marker pair. `--into` rewrites only the text between the
-   `<!-- release-notes:begin -->` and `<!-- release-notes:end -->` lines of the
-   file and refuses a file without exactly one such pair.
-   Add `--omit-merged-prs` to omit the pull request list while retaining the
-   generated data comparison. Use the same option with `--check`.
-   For `CHANGELOG.md`, first run `scripts/changelog-assemble.sh` from the repository root: it moves
-   the `changelog.d/` fragments into `CHANGELOG.md` below the generated block
-   and deletes them (`--check` only validates). The new section headings land above the hand-written
-   ones of the same name; merge duplicate headings by hand. Then rename `## [Unreleased]` to `## [<version>] - <date>`, keep the generated
-   block, and open a new `## [Unreleased]` section with its own marker pair.
+   The generated blocks are the text between the `<!-- release-notes:begin -->`
+   and `<!-- release-notes:end -->` lines. They leave out the merged pull request
+   list, because the release docs check regenerates them that way.
+   `scripts/changelog-assemble.sh --check` validates the fragments alone.
    The release notes file is `cli/docs/release-notes-<tag>.md`: hand-written
    text above the marker pair (what the build is, its limits; see
    `release-notes-v0.0.1-alpha.1.md`) and the generated block inside it. The
@@ -89,11 +108,18 @@ attestation and the `SHA256SUMS` of a version must stay one-to-one.
    file, a wrong sha256 or an unknown schema stops it.
 
    After the pull request merges, tag the merge commit. Before the tag push,
-   run both commands again with `--to <tagged commit>` and the same `--to-label` (using
-   `--changelog-section <version>` for the renamed CHANGELOG section); `git diff` must show
-   only the commit hash in the first line of each generated block. Any other
-   difference means a data file changed after the freeze: commit the
-   regenerated files in a new pull request and tag after it.
+   with `<prev-sha>` the sha256 that `release-prepare` printed, run:
+
+   ```sh
+   cd cli
+   go run ./cmd/prufyx-maintainer release-notes --repo .. --from <prev> --previous-counts-sha256 <prev-sha> --to <tagged commit> --to-label <tag> --omit-merged-prs --level 4 --into ../CHANGELOG.md --changelog-section <version>
+   go run ./cmd/prufyx-maintainer release-notes --repo .. --from <prev> --previous-counts-sha256 <prev-sha> --to <tagged commit> --to-label <tag> --omit-merged-prs --into docs/release-notes-<tag>.md
+   ```
+
+   `git diff` must show only the commit hash in the first line of each generated
+   block; discard that change. Any other difference means a data file changed
+   after the freeze: commit the regenerated files in a new pull request and tag
+   after it.
 3. Check the embedded rule expiry dates against the planned publication date.
    After a rule expires its verdict is `UNKNOWN` by design, so a release
    published shortly before an expiry date ships rules that are about to lapse.
