@@ -77,6 +77,9 @@ func images(c *comparison) (Check, error) {
 	if unpairedOld || unpairedNew {
 		check.notDone("a render writes a workload twice or without a name")
 	}
+	if c.onlyAgain(before, isWorkload) {
+		check.notDone("two renders of the old version write different sets of workloads")
+	}
 	for _, key := range keys(before, after) {
 		old, inOld := before[key]
 		next, inNew := after[key]
