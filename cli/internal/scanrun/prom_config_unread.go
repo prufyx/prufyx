@@ -56,7 +56,8 @@ func promWalk(node any, at string, out *promContents) {
 				}
 				continue
 			}
-			if image, ok := value[key].(string); ok && key == "image" && at != "spec" {
+			// "repository" is how a custom resource often splits an image from its tag.
+			if image, ok := value[key].(string); ok && (key == "image" && at != "spec" || key == "repository") {
 				out.images = append(out.images, image)
 			}
 			if labels, ok := value[key].(map[string]any); ok && key == "labels" && (at == "metadata" || strings.HasSuffix(at, ".metadata")) && labels[labelAppName] == promConfigSlug {
@@ -101,7 +102,7 @@ func promSigns(container map[string]any) bool {
 
 // promSuspects are the things of one document that may run Prometheus and are
 // not followed. found says the document already is a candidate.
-func promSuspects(document intake.Document, contents promContents, found bool) []promCandidate {
+func promSuspects(document intake.Document, contents promContents, ties ProjectImages, found bool) []promCandidate {
 	var out []promCandidate
 	add := func(why string) { out = append(out, promCandidate{document: document, why: why, suspect: true}) }
 	if (document.Kind == "Prometheus" || document.Kind == "PrometheusAgent") && !found {
@@ -109,8 +110,8 @@ func promSuspects(document intake.Document, contents promContents, found bool) [
 	}
 	for _, container := range contents.containers {
 		image, _ := container.value["image"].(string)
-		upstream, named := promImage(image)
-		init := strings.HasSuffix(container.at, "initContainers")
+		upstream, named := promImage(ties, image)
+		init :=strings.HasSuffix(container.at, "initContainers")
 		switch {
 		case promFollowed(container.at) && (upstream || named):
 			// A candidate already, or an init container that ran to completion.
@@ -123,7 +124,7 @@ func promSuspects(document intake.Document, contents promContents, found bool) [
 		}
 	}
 	for _, image := range contents.images {
-		if upstream, named := promImage(image); upstream || named {
+		if upstream, named := promImage(ties, image); upstream || named {
 			add(promWhyImage)
 		}
 	}
@@ -171,7 +172,7 @@ func promWorkloadName(document intake.Document, redact bool) string {
 
 // promScopeNotes say what an answer about Prometheus is about: the workloads
 // recognised, and the containers that belong to no known project.
-func promScopeNotes(documents []intake.Document, candidates []promCandidate, redact bool) []string {
+func promScopeNotes(documents []intake.Document, candidates []promCandidate, ties ProjectImages, redact bool) []string {
 	var recognisedAs, unknown []string
 	for _, candidate := range candidates {
 		if name := promWorkloadName(candidate.document, redact); !candidate.suspect && !slices.Contains(recognisedAs, name) {
@@ -183,7 +184,7 @@ func promScopeNotes(documents []intake.Document, candidates []promCandidate, red
 		promWalk(document.Value, "", &contents)
 		for _, container := range contents.containers {
 			image, _ := container.value["image"].(string)
-			if upstream, named := promImage(image); upstream || named || inImageTable(image) && image != "" {
+			if upstream, named := promImage(ties, image); upstream || named || ties.Tied(image) || inImageTable(image) && image != "" {
 				continue
 			}
 			if kind := imageidentity.Match(normalizeReference(image), time.Time{}).Kind; kind == imageidentity.KindMatched || kind == imageidentity.KindDistribution {
@@ -210,7 +211,8 @@ func promScopeNotes(documents []intake.Document, candidates []promCandidate, red
 		if len(unknown) > 3 {
 			shown, rest = unknown[:3], fmt.Sprintf(" and %d more", len(unknown)-3)
 		}
-		notes = append(notes, scanreport.Text("%s", fmt.Sprintf("%d %s not recognised: %s%s", len(unknown), noun, strings.Join(shown, ", "), rest)))
+		notes = append(notes, scanreport.Text("%s", fmt.Sprintf("%d %s not recognised: %s%s", len(unknown), noun, strings.Join(shown, ", "), rest)),
+			"to say which component an image is, add --project-image COMPONENT=REPOSITORY")
 	}
 	return notes
 }
