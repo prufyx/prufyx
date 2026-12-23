@@ -7,6 +7,7 @@ whether `helm show crds` yields them. Public charts only, no cluster access.
 Unknown or unreadable input is reported as such, never as "no difference".
 
 usage: crds_left_behind.py run|raw PAIRS.tsv WORKDIR HELM [ID ...]
+       crds_left_behind.py against PAIRS.tsv WORKDIR HELM ID DEFINITIONS_URL
 """
 import difflib
 import hashlib
@@ -565,6 +566,25 @@ def raw_diff(old, new, name):
 
 
 def main(argv):
+    # against PAIRS WORKDIR HELM ID URL: a published definitions file against the new chart of a pair
+    if len(argv) == 7 and argv[1] == "against":
+        pairs, work, helm, ident, url = argv[2:]
+        if not url.startswith("https://"):
+            sys.exit("address is not https")
+        with urllib.request.urlopen(url, timeout=120) as resp:
+            blob = resp.read(MAX_MEMBER)
+        have = {o["metadata"]["name"]: {"obj": o, "on": True} for o in objects(blob, url)
+                if o.get("kind") == "CustomResourceDefinition"}
+        row = [r for r in load_pairs(pairs) if r[0] == ident][0]
+        rec, _, new = analyse(work, helm, row)
+        if new is None:
+            sys.exit(rec["why"])
+        res = step({"crds": have, "templated": []}, new)
+        print("sha256", hashlib.sha256(blob).hexdigest(), "class", res["class"], "added", len(res["added"]),
+              "removed", len(res["removed"]), "changed", len(res["changed"]), "textonly", len(res["textonly"]))
+        for name, diff in res["changed"].items():
+            print(name, sorted({d[0] for d in diff}), diff[0][2][:100])
+        return
     if len(argv) < 5 or argv[1] not in ("run", "raw"):
         sys.exit(__doc__)
     mode, pairs, work, helm = argv[1:5]
