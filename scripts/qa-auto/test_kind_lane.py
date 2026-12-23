@@ -118,6 +118,17 @@ class State(unittest.TestCase):
             self.assertEqual(lane().reason_type(reason), kind)
 
 
+class Unit(unittest.TestCase):
+    def test_the_command_of_the_service_parses(self):
+        import shlex
+        text = (HERE / "kind-lane.service").read_text().replace("\\\n", " ")
+        command = shlex.split(next(line for line in text.splitlines() if line.startswith("ExecStart="))[10:])
+        args, rest = lane().arguments(command[2:])
+        self.assertEqual(args.command, "run")
+        given = lane().kq.arguments(["--out", "x"] + rest)
+        self.assertEqual((given.clusters, given.max_load, given.reserve_disk_gb), (10, 24.0, 40))
+
+
 class Lane(base.Base):
     def setUp(self):
         super().setUp()
