@@ -895,8 +895,8 @@ func TestOnboardingSupervisorOutcomes(t *testing.T) {
 
 func TestOnboardingMissingSeamsFailClosed(t *testing.T) {
 	for name, edit := range map[string]func(d *OnboardingDeps){
-		"no git":  func(d *OnboardingDeps) { d.Git = nil },
-		"no sup":  func(d *OnboardingDeps) { d.Sup = nil },
+		"no git":   func(d *OnboardingDeps) { d.Git = nil },
+		"no sup":   func(d *OnboardingDeps) { d.Sup = nil },
 		"no lock":  func(d *OnboardingDeps) { d.TryLock = nil },
 		"no sweep": func(d *OnboardingDeps) { d.Sweep = nil },
 	} {
