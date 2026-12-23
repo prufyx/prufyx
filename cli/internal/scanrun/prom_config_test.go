@@ -305,6 +305,117 @@ func TestPromConfigReasons(t *testing.T) {
 		"prufyx check cncf --project prometheus --scrape-job")
 }
 
+// Whatever may be a second Prometheus, or may change what is applied, and is
+// not read stops a pass. A blocker of the followed container stays.
+func TestPromConfigUnreadStopsPassNotBlock(t *testing.T) {
+	const image = "image: \"reg.corp/obs/prom-server:v2.55.1\""
+	pod := func(container string) string {
+		return "apiVersion: v1\nkind: Pod\nmetadata: {name: second, namespace: mon}\nspec:\n  containers:\n  - {" + container + "}\n"
+	}
+	initPod := func(container string) string {
+		return "apiVersion: v1\nkind: Pod\nmetadata: {name: second, namespace: mon}\nspec:\n  initContainers:\n  - {restartPolicy: Always, " + container + "}\n  containers:\n  - {name: app, image: \"nginx:1.27.0\"}\n"
+	}
+	labelled := "labels: {app.kubernetes.io/name: prometheus}"
+	plain := "{name: app, image: \"nginx:1.27.0\"}"
+	signals := map[string]string{
+		"command":    "name: app, " + image + ", command: [\"/opt/bin/prometheus\"]",
+		"name":       "name: prometheus, " + image,
+		"tsdb":       "name: app, " + image + ", args: [\"--storage.tsdb.path=/data\"]",
+		"shell line": "name: app, " + image + ", command: [\"sh\", \"-c\", \"exec /bin/prometheus\"]",
+	}
+	extras := map[string]string{
+		"label on pod":     "apiVersion: v1\nkind: Pod\nmetadata: {name: p2, namespace: mon, " + labelled + "}\nspec:\n  containers:\n  - " + plain + "\n",
+		"label on cronjob": "apiVersion: batch/v1\nkind: CronJob\nmetadata: {name: p2, namespace: mon}\nspec:\n  jobTemplate:\n    spec:\n      template:\n        metadata: {" + labelled + "}\n        spec:\n          containers:\n          - " + plain + "\n",
+		"label on rollout": "apiVersion: argoproj.io/v1alpha1\nkind: Rollout\nmetadata: {name: p2, namespace: mon}\nspec:\n  template:\n    metadata: {" + labelled + "}\n    spec:\n      containers:\n      - " + plain + "\n",
+		"unfollowed path":  "apiVersion: example.com/v1\nkind: App\nmetadata: {name: p2, namespace: mon}\nspec:\n  podTemplate:\n    spec:\n      containers:\n      - {name: c, image: \"quay.io/prometheus/prometheus:v2.55.1\"}\n",
+		"pod template":     "apiVersion: v1\nkind: PodTemplate\nmetadata: {name: p2, namespace: mon}\ntemplate:\n  spec:\n    containers:\n    - {name: c, image: \"quay.io/prometheus/prometheus:v2.55.1\"}\n",
+		"deeper image":     "apiVersion: example.com/v1\nkind: Stack\nmetadata: {name: p2, namespace: mon}\nspec: {server: {image: \"quay.io/prometheus/prometheus:v2.55.1\"}}\n",
+		"other operator":   "apiVersion: monitoring.rhobs/v1\nkind: Prometheus\nmetadata: {name: k, namespace: mon}\n",
+		"kustomization":    "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nmetadata: {name: k}\nconfigMapGenerator: [{name: prom, behavior: replace, files: [prometheus.yml]}]\n",
+		"helm release":     "apiVersion: helm.toolkit.fluxcd.io/v2\nkind: HelmRelease\nmetadata: {name: prometheus, namespace: mon}\nspec: {chart: {spec: {chart: prometheus}}}\n",
+		"argo application": "apiVersion: argoproj.io/v1alpha1\nkind: Application\nmetadata: {name: monitoring, namespace: argocd}\nspec: {source: {repoURL: \"https://example.com/r\", path: monitoring}}\n",
+		"helm chart":       "apiVersion: helm.cattle.io/v1\nkind: HelmChart\nmetadata: {name: m, namespace: kube-system}\nspec: {chart: prometheus}\n",
+	}
+	for name, container := range signals {
+		extras[name] = pod(container)
+		extras["init "+name] = initPod(container)
+	}
+	for name, extra := range extras {
+		t.Run(name, func(t *testing.T) {
+			manifest := promDefaultManifest("2.55.1")
+			manifest.extra = extra
+			promUndecided(t, promScan(t, manifest.yaml(promNewJob), "2.55.1", "3.14.0"), "no pass")
+			if result := promScan(t, manifest.yaml(promOldJob), "2.55.1", "3.14.0"); result.Exit != scanreport.ExitBlocked {
+				t.Fatalf("blocker lost: exit=%d gaps=%+v", result.Exit, result.Report.Gaps)
+			}
+		})
+	}
+}
+
+// Ordinary neighbours do not stop a pass.
+func TestPromConfigNeighboursKeepPass(t *testing.T) {
+	manifest := promDefaultManifest("2.55.1")
+	manifest.extra = "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: am, namespace: mon}\nspec:\n  template:\n    spec:\n      containers:\n      - {name: alertmanager, image: \"quay.io/prometheus/alertmanager:v0.27.0\", args: [\"--storage.path=/data\", \"--config.file=/etc/am.yml\"]}\n      - {name: reloader, image: \"quay.io/prometheus-operator/prometheus-config-reloader:v0.76.0\", args: [\"--reload-url=http://localhost:9090/-/reload\"]}\n" +
+		"---\napiVersion: v1\nkind: Service\nmetadata: {name: prometheus, namespace: mon, labels: {app.kubernetes.io/name: prometheus}}\n"
+	if result := promScan(t, manifest.yaml(promNewJob), "2.55.1", "3.14.0"); len(result.Report.Passes) != 1 {
+		t.Fatalf("passes=%v gaps=%+v", promPasses(result.Report), result.Report.Gaps)
+	}
+}
+
+// Alone, a renamed server is named as not followed.
+func TestPromConfigRenamedImageAlone(t *testing.T) {
+	for _, change := range []func(*promManifest){
+		func(m *promManifest) { m.image = "reg.corp/obs/prom-server:v2.55.1" },
+		func(m *promManifest) {
+			m.image, m.args = "reg.corp/obs/server:v2.55.1", "[\"--storage.tsdb.path=/data\"]"
+		},
+	} {
+		manifest := promDefaultManifest("2.55.1")
+		change(&manifest)
+		promUndecided(t, promScan(t, manifest.yaml(promOldJob), "2.55.1", "3.14.0"), "not one of the upstream")
+	}
+}
+
+func promNoted(t *testing.T, result Result, text string) {
+	t.Helper()
+	for _, note := range result.Report.Notes {
+		if strings.Contains(note, text) {
+			return
+		}
+	}
+	t.Fatalf("no note with %q: %q", text, result.Report.Notes)
+}
+
+// Every answer says which workloads it is about and what was not recognised.
+func TestPromConfigAnswerNamesWorkloads(t *testing.T) {
+	const recognisedAs = "for the workloads recognised as Prometheus: "
+	manifest := promDefaultManifest("2.55.1")
+	for _, config := range []string{promOldJob, promNewJob, "scrape_configs:\n- job_name: a\n"} {
+		promNoted(t, promScan(t, manifest.yaml(config), "2.55.1", "3.14.0"), recognisedAs+"Deployment mon/prometheus")
+	}
+	manifest.extra = "apiVersion: v1\nkind: Pod\nmetadata: {name: tools, namespace: mon}\nspec:\n  containers:\n" +
+		"  - {name: a, image: \"reg.corp/a:1\"}\n  - {name: b, image: \"reg.corp/b:1\"}\n  - {name: c, image: \"reg.corp/c:1\"}\n  - {name: d, image: \"reg.corp/d:1\"}\n" +
+		"  - {name: am, image: \"quay.io/prometheus/alertmanager:v0.27.0\"}\n"
+	result := promScan(t, manifest.yaml(promNewJob), "2.55.1", "3.14.0")
+	promNoted(t, result, "4 containers not recognised: Pod mon/tools (a), Pod mon/tools (b), Pod mon/tools (c) and 1 more")
+	redacted := promScan(t, manifest.yaml(promNewJob), "2.55.1", "3.14.0", "--redact")
+	promNoted(t, redacted, recognisedAs)
+	for _, note := range redacted.Report.Notes {
+		if strings.Contains(note, "mon/") || strings.Contains(note, "tools") {
+			t.Fatalf("note=%q", note)
+		}
+	}
+	// Nothing recognised: unknown, and the answer says so.
+	manifest = promDefaultManifest("2.55.1")
+	manifest.image = "reg.corp/obs/server:v2.55.1"
+	manifest.args = ""
+	unnamed := strings.Replace(manifest.yaml(promNewJob), "- name: prometheus\n", "- name: srv\n", 1)
+	result = promScan(t, unnamed, "2.55.1", "3.14.0")
+	promUndecided(t, result, "no Prometheus container")
+	promNoted(t, result, recognisedAs+"none")
+	promNoted(t, result, "1 container not recognised: Deployment mon/prometheus (srv)")
+}
+
 func TestPromConfigUnreviewedPairReadsNothing(t *testing.T) {
 	result := promScan(t, promDefaultManifest("3.8.0").yaml(promOldJob), "3.8.0", "3.14.0")
 	if result.Exit != scanreport.ExitUnknown || len(result.Report.Findings)+len(result.Report.Passes) != 0 {
