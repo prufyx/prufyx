@@ -12,6 +12,11 @@ python3 own_flags.py run OUT/releases.tsv OUT --notes OUT/notes
 python3 -m unittest test_own_flags
 ```
 
+`python3 own_flags.py names LIST.tsv OUT.tsv` takes a list of flag names with
+two image digests each (columns `project name kind from to image digest_from
+digest_to binary subcommand note`) and says what the two programs show for
+each name.
+
 `resolve` takes the newest release of each of the last six release lines from
 the project's release list and records the image digest. `run` prints the help
 of every release twice, compares each release with the one before, and starts

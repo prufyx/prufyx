@@ -165,6 +165,16 @@ class NotesTest(unittest.TestCase):
         self.assertFalse(f.mentioned("--log", "the log --log.level changed"))
 
 
+class NamesTest(unittest.TestCase):
+    def test_command_paths(self):
+        self.assertEqual(f.command_paths("deploy; dev"), [(["deploy"], ["deploy"]), (["dev"], ["dev"])])
+        self.assertEqual(f.command_paths("(root)"), [([], [])])
+        self.assertEqual(f.command_paths("global"), [([], [])])
+        self.assertEqual(f.command_paths("create client (from: clients create)"),
+                         [(["clients", "create"], ["create", "client"])])
+        self.assertEqual(f.command_paths("init (azurerm backend)"), [(["init"], ["init"])])
+
+
 class SafetyTest(unittest.TestCase):
     def test_sandbox_has_no_mounts_or_environment(self):
         for banned in ("-v", "--volume", "--mount", "-e", "--env", "--env-file", "--privileged"):

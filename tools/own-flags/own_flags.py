@@ -604,6 +604,110 @@ def cmd_run(args):
                 subprocess.run(["docker", "rmi", ref], capture_output=True)
 
 
+NAMES_FIELDS = ["project", "name", "kind", "from", "to", "expected", "subcommand", "in_old", "in_new",
+                "new_name", "start_new", "start_old", "verdict", "line", "note"]
+
+
+def command_paths(cell):
+    """("a; b (from: c d)") -> [(old path, new path)]; words like (root) mean none."""
+    paths = []
+    for part in cell.split(";"):
+        was = re.search(r"\(from: ([^)]*)\)", part)
+        words = re.sub(r"\(.*?\)", " ", part).split()
+        if words in (["global"], ["not", "stated"]) or words[:1] == ["any"] or not all(map(WORD.match, words)):
+            words = []
+        old = was.group(1).split() if was else words
+        if words == ["client", "commands"]:
+            old = words = []
+        paths.append((old, words))
+    return paths or [([], [])]
+
+
+def read_help(ref, binary, words, cache):
+    """(flags, style) of one subcommand; the fuller help where the program offers one."""
+    key = (ref, binary, tuple(words))
+    if key not in cache:
+        _, text = docker_run(ref, binary, words + ["--help"], HELP_TIMEOUT)
+        if "help-all" in text:
+            _, text = docker_run(ref, binary, words + ["-help-all"], HELP_TIMEOUT)
+        style = detect_style(text)
+        cache[key] = (parse_flags(text, style), style)
+    return cache[key]
+
+
+def lookup(flags, name):
+    """The listed flag matching a name, whatever number of dashes it is written with."""
+    bare = name.lstrip("-")
+    for flag in flags:
+        if flag.lstrip("-") == bare:
+            return flag
+    return None
+
+
+def judge_name(old, new, binary_old, binary_new, name, words_old, words_new, cache):
+    """What the two programs say about one flag of one subcommand."""
+    before, _ = read_help(old, binary_old, words_old, cache)
+    after, _ = read_help(new, binary_new, words_new, cache)
+    row = {"in_old": "yes" if lookup(before, name) else "no", "in_new": "yes" if lookup(after, name) else "no"}
+    if not before or not after:
+        row["in_old"] = row["in_old"] if before else "unreadable"
+        row["in_new"] = row["in_new"] if after else "unreadable"
+    code, text = docker_run(new, binary_new, words_new + [name], START_TIMEOUT)
+    row["start_new"], row["line"] = classify_start(name, code, text)
+    if row["start_new"] == "REFUSED":
+        code, text = docker_run(old, binary_old, words_old + [name], START_TIMEOUT)
+        row["start_old"] = classify_start(name, code, text)[0]
+    gone = row["in_old"] == "yes" and row["in_new"] == "no"
+    if gone:
+        flag = lookup(before, name)
+        renamed = find_renames(before, after, sorted(set(before) - set(after)), sorted(set(after) - set(before)))
+        row["new_name"] = renamed.get(flag, ("", ""))[0]
+    if row.get("start_old") == "NOT-REFUSED":
+        row["verdict"] = "BLOCKED"
+    elif gone:
+        row["verdict"] = "GONE-NOT-REFUSED"
+    elif "unreadable" in (row["in_old"], row["in_new"]):
+        row["verdict"] = "UNREADABLE"
+    else:
+        row["verdict"] = "NOT-FOUND"
+    return row
+
+
+def cmd_names(args):
+    """A list of (image, two digests, flag name) -> what is found for each name."""
+    cache, rows, pulled = {}, [], []
+    try:
+        for item in read_tsv(args.list):
+            note = item.get("note") or ""
+            expected = note.split(";")[1].strip() if note.count(";") else ""
+            base = {"project": item["project"], "name": item["name"], "kind": item["kind"], "from": item["from"],
+                    "to": item["to"], "expected": expected, "note": note.split(";")[0]}
+            if item["kind"] != "flag":
+                rows.append(dict(base, verdict="NOT-A-FLAG"))
+                continue
+            binary = (item.get("binary") or "").strip()
+            if item["image"] == "none" or not item.get("digest_from") or not item.get("digest_to") or " " in binary:
+                rows.append(dict(base, verdict="NO-IMAGE"))
+                continue
+            old = "%s@%s" % (item["image"], item["digest_from"])
+            new = "%s@%s" % (item["image"], item["digest_to"])
+            try:
+                for ref in (old, new):
+                    if ref not in pulled and pull(ref):
+                        pulled.append(ref)
+                for words_old, words_new in command_paths(item["subcommand"]):
+                    row = dict(base, subcommand=" ".join(words_new))
+                    row.update(judge_name(old, new, binary, binary, item["name"], words_old, words_new, cache))
+                    rows.append(row)
+            except (RuntimeError, subprocess.TimeoutExpired) as error:
+                rows.append(dict(base, verdict="NO-RUN", line=str(error)))
+            write_tsv(args.out, NAMES_FIELDS, rows)
+    finally:
+        write_tsv(args.out, NAMES_FIELDS, rows)
+        for ref in pulled:
+            subprocess.run(["docker", "rmi", ref], capture_output=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -618,6 +722,10 @@ def main(argv=None):
     run.add_argument("--notes", help="directory with <program>-<version>.md")
     run.add_argument("--keep-images", action="store_true")
     run.set_defaults(func=cmd_run)
+    names = commands.add_parser("names")
+    names.add_argument("list")
+    names.add_argument("out")
+    names.set_defaults(func=cmd_names)
     args = parser.parse_args(argv)
     try:
         args.func(args)
