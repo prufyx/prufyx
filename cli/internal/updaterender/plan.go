@@ -2,12 +2,13 @@
 
 // Package updaterender names the one chart or image step of an update pull
 // request and writes the arguments with which the runner's helm renders its two
-// sides. It renders nothing, runs no program and uses no network.
+// sides, or, for a manifest no tool renders, the two sides themselves. It
+// renders nothing, runs no program and uses no network.
 //
 // The diff is untrusted and only says which line moved to which version. Every
 // other word of a plan (chart, repository address, release, namespace, values,
-// templates) is read from the base tree. Whatever cannot be read exactly gives
-// no plan.
+// templates, manifest) is read from the base tree. Whatever cannot be read
+// exactly gives no plan.
 package updaterender
 
 import (
@@ -54,10 +55,12 @@ type Options struct {
 
 // Plan is the two helm argument lists (without the program), the declarations
 // for compare (without the file names), the lines that say what was used, and
-// the text the new render must hold.
+// the text the new side must hold. A raw manifest has no helm arguments: its
+// two sides are PlainOld and PlainNew.
 type Plan struct {
 	Old, New, Compare, Note []string
 	Expect                  string
+	PlainOld, PlainNew      []byte
 }
 
 // Unknown is a pull request that gets no plan. Reason is one line of fixed text.
@@ -99,6 +102,7 @@ const (
 	reasonCurrent    = "the declared current Kubernetes version is not one before the target"
 	reasonDistro     = "the declared distribution is not one the renderer accepts"
 	reasonConfig     = "the configuration file cannot be read from the base commit"
+	reasonBuilt      = "the manifest sits in a chart or a kustomization, so the file alone is not what is applied"
 )
 
 var (
@@ -745,6 +749,125 @@ func (p *planner) umbrella(h hit, file string) (target, error) {
 	return t, err
 }
 
+// splitImage is the repository and the tag (with a digest, when one pins it) of
+// a reference, or two empty strings when it names no tag.
+func splitImage(ref string) (string, string) {
+	name, digest, pinned := strings.Cut(ref, "@")
+	colon := strings.LastIndexByte(name, ':')
+	if colon < 0 || colon < strings.LastIndexByte(name, '/') {
+		return "", ""
+	}
+	tag := name[colon+1:]
+	if pinned {
+		tag += "@" + digest
+	}
+	return name[:colon], tag
+}
+
+// containerImage says that keys lead to the image of a container of a pod
+// template.
+func containerImage(keys []string) bool {
+	return len(keys) == 6 && keys[0] == "spec" && keys[1] == "template" && keys[2] == "spec" &&
+		(keys[3] == "containers" || keys[3] == "initContainers") && isIndex(keys[4]) && keys[5] == "image"
+}
+
+// built says that a chart or a kustomization at or above dir reads the manifests
+// of dir, in the base commit or after the pull request.
+func (p *planner) built(dir string, other map[string]bool) bool {
+	for {
+		for _, name := range []string{"kustomization.yaml", "kustomization.yml", "Kustomization", "Chart.yaml"} {
+			if file := path.Join(dir, name); p.exists(file) || other[file] {
+				return true
+			}
+		}
+		if dir == "." {
+			return false
+		}
+		dir = path.Dir(dir)
+	}
+}
+
+func manifestName(file string) bool {
+	switch strings.ToLower(path.Ext(file)) {
+	case ".yaml", ".yml", ".json":
+		return true
+	}
+	return false
+}
+
+// raw plans the image step of a manifest no tool renders: the old side is the
+// base file, the new side the same bytes with only the new tag.
+func (p *planner) raw(b bump, raw []byte, other map[string]bool) (Plan, error) {
+	dir := path.Dir(b.file)
+	if p.built(dir, other) {
+		return Plan{}, unknown(reasonBuilt)
+	}
+	if bytes.Contains(raw, []byte("${")) {
+		return Plan{}, unknown(reasonSubstitute)
+	}
+	// The new side holds one change. A pull request that changes this file or
+	// another manifest beside it says more than that.
+	for file := range other {
+		if file == b.file || path.Dir(file) == dir && manifestName(file) {
+			return Plan{}, unknown(reasonMore)
+		}
+	}
+	if strings.Contains(b.old, "@") || strings.Contains(b.new, "@") {
+		return Plan{}, unknown(reasonDigest)
+	}
+	oldRepo, oldTag := splitImage(b.old)
+	newRepo, newTag := splitImage(b.new)
+	if oldRepo != newRepo || !imageRE.MatchString(newRepo) || !tagRE.MatchString(oldTag) || !tagRE.MatchString(newTag) || oldTag == newTag {
+		return Plan{}, unknown(reasonImage)
+	}
+	lines := strings.Split(string(raw), "\n")
+	if strings.Count(lines[b.line-1], b.old) != 1 {
+		return Plan{}, unknown(reasonBase)
+	}
+	lines[b.line-1] = strings.Replace(lines[b.line-1], b.old, newRepo+":"+newTag, 1)
+	changed := []byte(strings.Join(lines, "\n"))
+	docs, err := documents(changed)
+	if err != nil {
+		return Plan{}, err
+	}
+	if h, ok := find(docs, b.key, b.line); !ok || h.value.Value != b.new {
+		return Plan{}, unknown(reasonBase)
+	}
+	to, _, declared, err := p.declarations()
+	if err != nil {
+		return Plan{}, err
+	}
+	compare := append([]string{"--to", "kubernetes=" + to, "--plain-files"}, declared...)
+	name := " in " + b.file + ", " + b.old + " -> " + b.new
+	if p.o.Redact {
+		name = ""
+	}
+	note := []string{
+		"step: image of a raw manifest" + name,
+		"target Kubernetes " + to + "; no tool rendered these files: the base file and the same bytes with only the new tag, so there is no second render",
+		"only this file is compared; other manifests of the repository are not read",
+	}
+	return p.finish(Plan{PlainOld: raw, PlainNew: changed, Expect: ":" + newTag, Compare: compare}, note), nil
+}
+
+// finish adds what every plan declares and says.
+func (p *planner) finish(plan Plan, note []string) Plan {
+	if p.o.ClusterMatchesOld {
+		plan.Compare = append(plan.Compare, "--cluster-matches-old")
+	}
+	if p.o.Redact {
+		plan.Compare = append(plan.Compare, "--redact")
+	}
+	if !p.o.Redact {
+		note = append(note, p.notes...)
+	}
+	if !p.o.ClusterMatchesOld {
+		note = append(note, "not declared that the cluster holds the old render: a changed fixed field is not BLOCKED")
+	}
+	plan.Note = note
+	return plan
+}
+
 // image reads an image tag of the values of a chart of the repository's own and
 // returns the override that changes that one value.
 func (p *planner) image(h hit, b bump) (target, []string, string, error) {
@@ -786,20 +909,8 @@ func (p *planner) image(h hit, b bump) (target, []string, string, error) {
 		}
 		expect = ":" + b.new
 	case "image":
-		split := func(ref string) (string, string) {
-			name, digest, pinned := strings.Cut(ref, "@")
-			colon := strings.LastIndexByte(name, ':')
-			if colon < 0 || colon < strings.LastIndexByte(name, '/') {
-				return "", ""
-			}
-			tag := name[colon+1:]
-			if pinned {
-				tag += "@" + digest
-			}
-			return name[:colon], tag
-		}
-		oldRepo, oldTag := split(b.old)
-		newRepo, newTag := split(b.new)
+		oldRepo, oldTag := splitImage(b.old)
+		newRepo, newTag := splitImage(b.new)
 		if oldRepo != newRepo || !imageRE.MatchString(newRepo) || !tagRE.MatchString(oldTag) || !tagRE.MatchString(newTag) {
 			return t, nil, "", unknown(reasonImage)
 		}
@@ -819,16 +930,17 @@ func (p *planner) image(h hit, b bump) (target, []string, string, error) {
 	return t, args, expect, err
 }
 
-// declarations are the target Kubernetes of the renders and compare's flags.
-func (p *planner) declarations() (string, []string, error) {
+// declarations are the target Kubernetes, its minor release, and what compare
+// is told about the cluster.
+func (p *planner) declarations() (string, string, []string, error) {
 	var config scanconfig.Config
 	if p.o.Config != "" {
 		raw, err := p.open(path.Clean(p.o.Config))
 		if err != nil {
-			return "", nil, unknown(reasonConfig)
+			return "", "", nil, unknown(reasonConfig)
 		}
 		if config, err = scanconfig.Parse(raw); err != nil {
-			return "", nil, unknown(reasonConfig)
+			return "", "", nil, unknown(reasonConfig)
 		}
 	}
 	pick := func(input, fromFile, reason string) (string, error) {
@@ -848,16 +960,15 @@ func (p *planner) declarations() (string, []string, error) {
 	}
 	to, err := pick(p.o.To, config.Target["kubernetes"], reasonTarget)
 	if err != nil {
-		return "", nil, err
+		return "", "", nil, err
 	}
 	step := kubeRE.FindStringSubmatch(to)
 	if step == nil {
-		return "", nil, unknown(reasonTarget)
+		return "", "", nil, unknown(reasonTarget)
 	}
-	args := []string{"--to", "kubernetes=" + to, "--rendered-for", step[1]}
 	current, err := pick(p.o.From, config.Current["kubernetes"], reasonCurrent)
 	if err != nil {
-		return "", nil, err
+		return "", "", nil, err
 	}
 	distribution := p.o.Distribution
 	if declared := config.Declarations.Kubernetes; distribution == "" && declared != nil && declared.Distribution != nil {
@@ -868,17 +979,17 @@ func (p *planner) declarations() (string, []string, error) {
 		running := kubeRE.FindStringSubmatch(current)
 		minor := func(v string) int { n, _ := strconv.Atoi(strings.TrimPrefix(v, "1.")); return n }
 		if running == nil || minor(running[1]) > minor(step[1]) {
-			return "", nil, unknown(reasonCurrent)
+			return "", "", nil, unknown(reasonCurrent)
 		}
-		extra = append(extra, "--current-kubernetes", running[1])
+		extra = append(extra, "--from", "kubernetes="+current)
 	}
 	if distribution != "" {
 		if !scanconfig.ValidDistribution(distribution) {
-			return "", nil, unknown(reasonDistro)
+			return "", "", nil, unknown(reasonDistro)
 		}
 		extra = append(extra, "--distribution", distribution)
 	}
-	return to, append(args, extra...), nil
+	return to, step[1], extra, nil
 }
 
 // Make makes the plan of one diff. A pull request it cannot plan is an
@@ -920,11 +1031,15 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 	if !ok || h.value.Value != b.old {
 		return Plan{}, unknown(reasonNotAStep)
 	}
-	kube, compare, err := p.declarations()
+	api, kind := text(h.doc, "apiVersion"), text(h.doc, "kind")
+	if (kind == "Deployment" || kind == "StatefulSet") && api == "apps/v1" && b.key == "image" && containerImage(h.keys) {
+		return p.raw(b, raw, other)
+	}
+	kube, minor, declared, err := p.declarations()
 	if err != nil {
 		return Plan{}, err
 	}
-	api, kind := text(h.doc, "apiVersion"), text(h.doc, "kind")
+	compare := append([]string{"--to", "kubernetes=" + kube, "--rendered-for", minor}, declared...)
 	keys := strings.Join(h.keys, ".")
 	base, dir := path.Base(b.file), path.Dir(b.file)
 	var t target
@@ -977,31 +1092,29 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 		at := slices.Index(plan.Compare, "--rendered-for") + 2
 		plan.Compare = slices.Insert(plan.Compare, at, "--renders-include-crds")
 	}
-	if p.o.ClusterMatchesOld {
-		plan.Compare = append(plan.Compare, "--cluster-matches-old")
-	}
 	name := " " + t.release + " in " + t.namespace + ", " + b.old + " -> " + b.new
 	if !image {
 		name = ", chart " + t.chart + " from " + t.repo + name
 	}
 	if p.o.Redact {
-		plan.Compare = append(plan.Compare, "--redact")
 		name = ""
 	}
 	note := []string{"step: " + shape + name, "target Kubernetes " + kube + "; rendered without a cluster, so lookups in the chart are empty"}
-	if !p.o.Redact {
-		note = append(note, p.notes...)
-	}
-	if !p.o.ClusterMatchesOld {
-		note = append(note, "not declared that the cluster holds the old render: a changed fixed field is not BLOCKED")
-	}
-	plan.Note = note
-	return plan, nil
+	return p.finish(plan, note), nil
 }
 
 // Write puts the plan into dir as the files the Action reads: one argument a
-// line in helm-old, helm-new and compare, then note and expect.
+// line in helm-old, helm-new and compare, then note and expect, and for a raw
+// manifest plain-old.yaml and plain-new.yaml.
 func (p Plan) Write(dir string) error {
+	for name, raw := range map[string][]byte{"plain-old.yaml": p.PlainOld, "plain-new.yaml": p.PlainNew} {
+		if raw == nil {
+			continue
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), raw, 0o600); err != nil {
+			return err
+		}
+	}
 	var expect []string
 	if p.Expect != "" {
 		expect = []string{p.Expect}
