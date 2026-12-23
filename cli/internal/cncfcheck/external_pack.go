@@ -35,7 +35,9 @@ func ExportExternalBundleFromPack(packRaw []byte, revision string) ([]byte, erro
 	if len(base.pack.Distributions) > 0 {
 		return nil, errors.Join(ErrIntegrity, ErrDistributionsNotPublishable)
 	}
-	raw, err := encodeExternalEnvelopeWithRecords(base, revision, "operator_provided", base.pack.Entries, sectionsOf(base.pack))
+	sections := sectionsOf(base.pack)
+	sections.ReleaseNotes = nil // no client, no floor: a single target never carries the section
+	raw, err := encodeExternalEnvelopeWithRecords(base, revision, "operator_provided", base.pack.Entries, sections)
 	if err != nil {
 		return nil, err
 	}

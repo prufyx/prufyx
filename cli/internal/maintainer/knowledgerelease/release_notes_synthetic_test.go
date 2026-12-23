@@ -84,3 +84,43 @@ func TestReleaseCountsReleaseNotesLeftOutBelowTheFloor(t *testing.T) {
 		t.Fatalf("a lapsed address record shortened the release: %s against %s", shipped.Expires, result.Expires)
 	}
 }
+
+// One release below both floors: the community projects its oldest client does
+// not know and the release notes records are both left out, and the receipt
+// counts them apart. Neither count includes the other.
+func TestReleaseCountsCommunityProjectsAndReleaseNotesApart(t *testing.T) {
+	restore, err := cncfcheck.UseSyntheticRecords(nil, nil, cncfcheck.SyntheticRecords{ReleaseNotes: notesReleaseSection(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restore()
+	o := projectsFixture(t)
+	o.OldestClient = "v0.1.0-beta.1"
+	result, err := Run(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var unknown []string
+	for _, slug := range shippedCommunityProjects(t) {
+		ships, err := cncfcheck.CommunityTargetShips(slug, o.OldestClient)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ships {
+			unknown = append(unknown, slug)
+		}
+	}
+	if result.CommunityProjectsExcluded != len(unknown) || len(result.CommunityProjectsLeftOut) != len(unknown) {
+		t.Fatalf("the receipt counts %d community projects and names %v, want %v", result.CommunityProjectsExcluded, result.CommunityProjectsLeftOut, unknown)
+	}
+	if result.ReleaseNotesExcluded != 1 {
+		t.Fatalf("the receipt counts %d release notes records, want 1", result.ReleaseNotesExcluded)
+	}
+	raw, err := json.Marshal(result)
+	if err != nil || !strings.Contains(string(raw), `"releaseNotesExcluded":1`) {
+		t.Fatalf("receipt output %s: %v", raw, err)
+	}
+	if _, err := os.Stat(filepath.Join(o.OutputDir, "knowledge", "cncf", "projects", "aeraki-mesh.v1.json")); err == nil {
+		t.Fatal("a target of notes alone is shipped below the floor")
+	}
+}

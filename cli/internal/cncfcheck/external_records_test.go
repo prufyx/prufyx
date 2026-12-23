@@ -64,9 +64,11 @@ func allRecords(t *testing.T) recordSections {
 	return recordSections{LineAttestations: validAttestations(t), PathPolicies: validPolicies(t), ServedAPIs: extServedSection("1.29", "apps/v1 Deployment", "v1 ConfigMap")}
 }
 
+// splitAt builds for a client at the release notes floor: a build without a
+// named client leaves the release notes out.
 func splitAt(t *testing.T, b bundle, revision string) (ExternalTarget, map[string][]byte) {
 	t.Helper()
-	index, targets, err := buildExternalTargets(b, revision, "operator_provided", func(string, func(string) ([]byte, error)) (string, error) { return revision, nil })
+	index, targets, _, err := buildExternalTargetsPinned(b, revision, "operator_provided", func(string, func(string) ([]byte, error)) (string, error) { return revision, nil }, &listedPolicy{oldestClient: ReleaseNotesFloor})
 	if err != nil {
 		t.Fatalf("split: %v", err)
 	}

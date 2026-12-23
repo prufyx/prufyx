@@ -472,9 +472,71 @@ func TestLapsedNotesOnlyTargetDoesNotLowerTheIndexExpiry(t *testing.T) {
 	// An index that says a target is address-only when it holds rules is refused
 	// when that target is read.
 	forged := bytes.Replace(index.Bytes, []byte(`"records":true,"notesOnly":true`), []byte(`"records":true`), 1)
-	if forgedIndex, err := parseExternalIndex(forged, &b); err == nil {
-		if _, err := AdmitExternalProjectTarget(forgedIndex, "aeraki-mesh", targets["aeraki-mesh"]); err == nil {
-			t.Fatal("a target that holds addresses alone was admitted under an index that says otherwise")
+	if bytes.Equal(forged, index.Bytes) {
+		t.Fatal("the index does not carry the flag where expected")
+	}
+	forgedIndex, err := parseExternalIndex(forged, &b)
+	if err != nil {
+		t.Fatalf("an index that only drops the flag must parse: %v", err)
+	}
+	if _, err := AdmitExternalProjectTarget(forgedIndex, "aeraki-mesh", targets["aeraki-mesh"]); err == nil {
+		t.Fatal("a target that holds addresses alone was admitted under an index that says otherwise")
+	}
+}
+
+// The dangerous direction: an index that marks a target as holding addresses
+// alone when it holds rules or attestations. The mark would take the entry's
+// end out of the feed's, so the target is refused when it is read, and the
+// entry's own end date is still compared with the target's.
+func TestNotesOnlyMarkOnATargetThatHoldsRecordsIsRefused(t *testing.T) {
+	b := recordsBase(t, recordSections{LineAttestations: validAttestations(t), ReleaseNotes: aerakiNotes(t)})
+	index, targets := splitAt(t, b, "7")
+	var doc externalIndexDocument
+	if err := json.Unmarshal(index.Bytes, &doc); err != nil {
+		t.Fatal(err)
+	}
+	marked := ""
+	for i, entry := range doc.Projects {
+		if entry.Records && !entry.NotesOnly {
+			doc.Projects[i].NotesOnly = true
+			marked = entry.Project
+			break
+		}
+	}
+	if marked == "" {
+		t.Fatal("no records target that holds more than addresses")
+	}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := parseExternalIndex(raw, &b)
+	if err != nil {
+		t.Fatalf("the forged index is not refused at the index, so it must be at the target: %v", err)
+	}
+	if _, err := AdmitExternalProjectTarget(parsed, marked, targets[marked]); err == nil {
+		t.Fatalf("the target of %s, which holds records, was admitted under a notes-only mark", marked)
+	}
+	// Every other entry of the same index is still admitted: the refusal is the mark's.
+	for _, entry := range doc.Projects {
+		if entry.Project != marked {
+			if _, err := AdmitExternalProjectTarget(parsed, entry.Project, targets[entry.Project]); err != nil {
+				t.Fatalf("%s: %v", entry.Project, err)
+			}
+		}
+	}
+	// The same mark with an end date the target does not have is refused too.
+	for i := range doc.Projects {
+		if doc.Projects[i].Project == marked {
+			doc.Projects[i].EvidenceExpiresAt = "2000-01-01T23:59:59Z"
+		}
+	}
+	if raw, err = json.Marshal(doc); err != nil {
+		t.Fatal(err)
+	}
+	if parsed, err = parseExternalIndex(raw, &b); err == nil {
+		if _, err := AdmitExternalProjectTarget(parsed, marked, targets[marked]); err == nil {
+			t.Fatal("a target was admitted under a mark and a false end date")
 		}
 	}
 }

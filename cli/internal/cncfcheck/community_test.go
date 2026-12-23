@@ -110,6 +110,20 @@ func shippedCommunityData(t *testing.T) map[string]bool {
 // the pack's own schema: what the shipped pack was before community data.
 func plainShippedBundle(t *testing.T) bundle {
 	t.Helper()
+	encoded, err := json.Marshal(plainShippedRulePack(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := assembleWith(encoded, compiledDefinitions())
+	if err != nil {
+		t.Fatalf("plain shipped pack refused: %v", err)
+	}
+	return b
+}
+
+// plainShippedRulePack is the pack plainShippedBundle assembles.
+func plainShippedRulePack(t *testing.T) rulePack {
+	t.Helper()
 	raw, err := packagedFiles.ReadFile("data/rules.json")
 	if err != nil {
 		t.Fatal(err)
@@ -159,15 +173,7 @@ func plainShippedBundle(t *testing.T) bundle {
 	pack.LineAttestations = strip(pack.LineAttestations)
 	pack.PathPolicies = strip(pack.PathPolicies)
 	pack.ServedAPIs = strip(pack.ServedAPIs)
-	encoded, err := json.Marshal(pack)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := assembleWith(encoded, compiledDefinitions())
-	if err != nil {
-		t.Fatalf("plain shipped pack refused: %v", err)
-	}
-	return b
+	return pack
 }
 
 func TestCommunityIdentitiesOfTheShippedTable(t *testing.T) {

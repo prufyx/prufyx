@@ -114,6 +114,22 @@ func dropReleaseNotes(base *bundle, byProject map[string][]Entry, records map[st
 	return left, nil
 }
 
+// withoutReleaseNotes is the pack with its releaseNotes section removed and its
+// schema level recomputed. A single-target export names no client and no floor,
+// so it never carries the section.
+func withoutReleaseNotes(pack rulePack) (rulePack, error) {
+	if len(pack.ReleaseNotes) == 0 {
+		return pack, nil
+	}
+	pack.ReleaseNotes = nil
+	schema, err := requiredPackSchema(pack)
+	if err != nil {
+		return rulePack{}, ErrIntegrity
+	}
+	pack.Schema = schema
+	return pack, nil
+}
+
 // SectionCarriesReleaseNotes reports whether a releaseNotes section holds
 // anything. A section that is present counts as carrying records whatever it
 // holds, so a caller that refuses on true refuses on doubt.

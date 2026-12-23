@@ -146,6 +146,9 @@ func (b bundle) communityComponent(slug string) (string, bool) {
 
 // communityHasData reports whether the bundle holds knowledge for a
 // community project: a rule of its own or a record that names its component.
+// A release notes record does not count: it evaluates nothing, so a project
+// that holds only that stays a project without data and is refused as unknown
+// by every check.
 func (b bundle) communityHasData(slug string) bool {
 	component, ok := b.communityComponent(slug)
 	if !ok {
@@ -156,7 +159,7 @@ func (b bundle) communityHasData(slug string) bool {
 			return true
 		}
 	}
-	for _, section := range []json.RawMessage{b.pack.LineAttestations, b.pack.PathPolicies, b.pack.ServedAPIs, b.pack.ReleaseNotes} {
+	for _, section := range []json.RawMessage{b.pack.LineAttestations, b.pack.PathPolicies, b.pack.ServedAPIs} {
 		if len(section) == 0 {
 			continue
 		}
