@@ -45,15 +45,29 @@ func reportEvaluatedAt(report []byte) time.Time {
 }
 
 // gateExit turns an exit 0 into UNKNOWN when the gate names gaps at the
-// evaluation time of the report; other exits and a nil gate pass through.
+// evaluation time of the report; other exits and a nil gate pass through,
+// except that "nothing was evaluated" is reported beside any exit code.
 func gateExit(gate apiGate, exit int, report []byte) (int, []string) {
-	if gate == nil || exit != 0 {
+	if gate == nil {
 		return exit, nil
 	}
-	if gaps := gate(reportEvaluatedAt(report)); len(gaps) > 0 {
+	gaps := gate(reportEvaluatedAt(report))
+	switch {
+	case exit != 0 && !scanrun.NothingEvaluated(gaps):
+		return exit, nil
+	case exit == 0 && len(gaps) > 0:
 		return ExitUnknown, gaps
 	}
-	return exit, nil
+	return exit, gaps
+}
+
+// apiGapPreamble is what precedes the human external-knowledge report: the
+// UNKNOWN headline with the reasons, or the reasons alone beside another exit.
+func apiGapPreamble(exit int, gaps []string) []string {
+	if exit != ExitUnknown {
+		return apiGapLines(gaps)
+	}
+	return apiGapHeadline(gaps)
 }
 
 // externalCNCFGated is externalCNCF with an API-version gate: when the report
@@ -83,7 +97,7 @@ func (r runtime) externalCNCFGated(req cncfknowledge.Request, replayPath, format
 			}
 			_, err = fmt.Fprintln(r.stdout, string(raw))
 		} else {
-			for _, line := range apiGapHeadline(gaps) {
+			for _, line := range apiGapPreamble(exit, gaps) {
 				fmt.Fprintln(r.stdout, line)
 			}
 			_, err = fmt.Fprintf(r.stdout, "historical external CNCF replay: MATCH\noriginal report digest: %s\ncurrent non-revocation: not checked offline\nwhole-upgrade assessment: UNKNOWN\n", replay.OriginalReportDigest)
@@ -111,7 +125,7 @@ func (r runtime) externalCNCFGated(req cncfknowledge.Request, replayPath, format
 		_, err = fmt.Fprintln(r.stdout, string(raw))
 	} else {
 		var output bytes.Buffer
-		for _, line := range apiGapHeadline(gaps) {
+		for _, line := range apiGapPreamble(exit, gaps) {
 			fmt.Fprintln(&output, line)
 		}
 		fmt.Fprintf(&output, "%s source-constraint check\nwhole-upgrade assessment: UNKNOWN\nknowledge: external signed local revision %s\npurpose: %s\ntrust source: %s\nsource references: operator-declared; runtime behavior unverified\n", report.Check.Project, report.Knowledge.Revision, report.Knowledge.Purpose, report.Knowledge.TrustSource)
