@@ -124,8 +124,10 @@ func TestScanReservedCustomResourceGroups(t *testing.T) {
 	command := func(paths []string) []string {
 		return args(paths, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4")
 	}
+	// A Kubernetes object stands beside the custom resources: alone they are
+	// nothing evaluated, which is UNKNOWN (see empty_kubernetes_test.go).
 	for name, manifest := range map[string]string{"route": route, "alpha route": alphaRoute} {
-		_, paths := files(t, map[string]string{"applyset.yaml": manifest})
+		_, paths := files(t, map[string]string{"applyset.yaml": cronjobV1 + "---\n" + manifest})
 		if result := mustScan(t, newKnowledge(t, full), command(paths)...); result.Exit != scanreport.ExitPass {
 			t.Fatalf("%s: exit %d gaps %v", name, result.Exit, gapReasons(result.Report))
 		}
@@ -137,7 +139,7 @@ func TestScanReservedCustomResourceGroups(t *testing.T) {
 	for _, r := range customresources.ReservedGroups() {
 		recorded = recorded || r.Name == "snapshot.storage.k8s.io"
 	}
-	_, paths := files(t, map[string]string{"applyset.yaml": snapshot})
+	_, paths := files(t, map[string]string{"applyset.yaml": cronjobV1 + "---\n" + snapshot})
 	if result := mustScan(t, newKnowledge(t, full), command(paths)...); recorded != (result.Exit == scanreport.ExitPass) || (!recorded && !hasGap(result.Report, "API_VERSION_NOT_REVIEWED", "does not list as served")) {
 		t.Fatalf("snapshot group (recorded %v): exit %d gaps %v", recorded, result.Exit, gapReasons(result.Report))
 	}

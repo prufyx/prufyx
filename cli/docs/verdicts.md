@@ -40,7 +40,10 @@ then not checked (`11`), then pass.
   (Kubernetes API versions in the supplied manifests only; not a whole-upgrade
   pass)`. Documents of custom resources or other kinds outside the Kubernetes
   API groups are listed under "Scope limits" (JSON field `omissions`) as not
-  evaluated; they do not turn the answer into UNKNOWN.
+  evaluated. They do not turn the answer into UNKNOWN when at least one object
+  of a Kubernetes API group was evaluated. When the input holds none, a
+  Kubernetes upgrade is `UNKNOWN` (exit `11`): "no object of the Kubernetes API
+  groups in the input; add the manifests of your workloads".
 - **Today:** with the knowledge built into this source tree `scan` cannot reach
   this answer yet (the reviewed records it needs are not shipped; see the
   [README](../../README.md#what-scan-covers-today)).
