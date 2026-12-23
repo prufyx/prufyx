@@ -492,7 +492,7 @@ func runExportKnowledge(args []string) error {
 	revision := flags.String("revision", "", "positive external semantic revision")
 	output := flags.String("output", "", "new per-project targets directory")
 	previous := flags.String("previous-index", "", "cncf-projects: previously published index; unchanged projects keep their revision")
-	oldest := flags.String("oldest-client", "", "version of the oldest supported client; below the listed-family floor, or empty, listed attestations are left out; below the community-target floor the targets of community projects it does not know are left out, and a client without a reviewed list is refused")
+	oldest := flags.String("oldest-client", "", "version of the oldest supported client (required: the package names it as its minClientVersion); below the listed-family floor listed attestations are left out; below the community-target floor the targets of community projects it does not know are left out, and a client without a reviewed list is refused")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *profile == "" || *revision == "" || *output == "" {
 		return &commandError{code: 2, message: "export-knowledge: command rejected"}
 	}
