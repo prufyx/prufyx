@@ -250,7 +250,16 @@ func measure(step, source string, old, proposed Chart, values []byte) {
 	if after.builtAtRunTime {
 		kinds := counts(calls)
 		if kinds == "" {
-			kinds = "not-located"
+			strung := Chart{}
+			for i, s := range chartStrings(proposed, user.strings) {
+				strung[fmt.Sprintf("templates/string%06d", i)] = []byte(s)
+			}
+			inStrings, seen := tplCalls(strung)
+			examples = seen
+			kinds = "in-a-string:" + counts(inStrings)
+			if len(inStrings) == 0 {
+				kinds = "not-located"
+			}
 		}
 		stops = append(stops, "tpl["+kinds+"]")
 	}
@@ -276,7 +285,25 @@ func measure(step, source string, old, proposed Chart, values []byte) {
 		step, source, d, s, k, kube, len(user.keys), strings.Join(stops, ";"), strings.Join(examples, " "), bad)
 }
 
+// firstBadString quotes a string that is not a template, and counts them.
 func firstBadString(c Chart, userStrings []text) string {
+	bad, first := 0, "not-located"
+	for _, body := range chartStrings(c, userStrings) {
+		tree := parse.New("string")
+		tree.Mode = parse.SkipFuncCheck
+		if _, err := tree.Parse(body, "{{", "}}", map[string]*parse.Tree{}); err != nil {
+			if bad == 0 {
+				first = fmt.Sprintf("%.60q %.60q", body, err.Error())
+			}
+			bad++
+		}
+	}
+	return fmt.Sprintf("%d %s", bad, first)
+}
+
+// chartStrings are the strings with template syntax of the chart's values, of
+// the user's values and of the literals in its templates.
+func chartStrings(c Chart, userStrings []text) []string {
 	var all []string
 	for name, data := range c {
 		if _, rest := split(name); rest == "values.yaml" {
@@ -305,14 +332,7 @@ func firstBadString(c Chart, userStrings []text) string {
 		}
 	}
 	slices.Sort(all)
-	for _, body := range all {
-		tree := parse.New("string")
-		tree.Mode = parse.SkipFuncCheck
-		if _, err := tree.Parse(body, "{{", "}}", map[string]*parse.Tree{}); err != nil {
-			return fmt.Sprintf("%.90q", err.Error())
-		}
-	}
-	return "not-located"
+	return slices.Compact(all)
 }
 
 // tplCalls sorts the "tpl" calls of a chart's templates whose text the package
@@ -349,11 +369,15 @@ func tplCalls(c Chart) ([]string, []string) {
 				if len(args) > 0 {
 					sources(args[0], has)
 				}
+				fromParameter := has["parameter"]
+				for name := range has {
+					fromParameter = fromParameter || vars["from-parameter "+name]
+				}
 				kind := "other"
 				switch {
 				case has["files"]:
 					kind = "chart-file"
-				case defined && has["parameter"]:
+				case defined && fromParameter:
 					kind = "helper-parameter"
 				case has["variable"]:
 					kind = "local-variable"
@@ -386,6 +410,7 @@ func sources(node parse.Node, out map[string]bool) {
 			out["files"] = true
 		case !slices.Contains(n.Ident, "Values"):
 			out["variable"] = true
+			out[n.Ident[0]] = true
 		}
 	case *parse.ChainNode:
 		if slices.Contains(n.Field, "Files") {
@@ -482,8 +507,17 @@ func walkTpl(node parse.Node, dot bool, vars map[string]bool, visit tplVisit) {
 				walkTpl(arg, dot, vars, visit)
 			}
 		}
-		for _, v := range n.Decl {
-			vars[v.Ident[0]] = oneValue(n, dot, vars)
+		if len(n.Decl) > 0 {
+			has := map[string]bool{}
+			sources(n, has)
+			fromParameter := has["parameter"]
+			for name := range has {
+				fromParameter = fromParameter || vars["from-parameter "+name]
+			}
+			for _, v := range n.Decl {
+				vars[v.Ident[0]] = oneValue(n, dot, vars)
+				vars["from-parameter "+v.Ident[0]] = fromParameter
+			}
 		}
 	case *parse.ChainNode:
 		walkTpl(n.Node, dot, vars, visit)
