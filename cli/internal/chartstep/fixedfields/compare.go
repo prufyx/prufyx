@@ -40,6 +40,22 @@ func custom(group string) bool {
 	return strings.Contains(group, ".") && !builtinGroups[group]
 }
 
+// pairingGroup is the group an object is paired under. The old extensions
+// group served the same objects as the groups that replaced it.
+func pairingGroup(apiVersion, kind string) string {
+	name := group(apiVersion)
+	if name != "extensions" {
+		return name
+	}
+	switch kind {
+	case "Deployment", "DaemonSet", "ReplicaSet":
+		return "apps"
+	case "Ingress", "NetworkPolicy":
+		return "networking.k8s.io"
+	}
+	return name
+}
+
 // identity pairs an object of one render with one of another.
 type identity struct{ group, kind, namespace, name string }
 
@@ -71,7 +87,7 @@ func index(name string, s stream, result *Result) side {
 			result.NotChecked = append(result.NotChecked, Gap{Object: object(document), Reason: NameMissing, Side: name, Document: document.Source.Document})
 			continue
 		}
-		key := identity{group: group(document.APIVersion), kind: document.Kind, namespace: document.Namespace, name: document.Name}
+		key := identity{group: pairingGroup(document.APIVersion, document.Kind), kind: document.Kind, namespace: document.Namespace, name: document.Name}
 		if clusterScoped[key.group+"/"+key.kind] {
 			key.namespace = ""
 		}
@@ -182,13 +198,21 @@ func Compare(in Input) (Result, error) {
 			result.LeftOut = append(result.LeftOut, Gap{Object: object(shown), Reason: Hook})
 			continue
 		}
-		differsByItself := false
+		// Without a counterpart in the second render there is nothing to tell
+		// which fields change by themselves.
+		var second intake.Document
+		unpaired := false
 		if again != nil {
-			second, found := repeat.objects[key]
+			var found bool
+			second, found = repeat.objects[key]
 			_, twice := repeat.twice[key]
-			differsByItself = twice || found != inOld || (found && !reflect.DeepEqual(second.Value, old.Value))
+			unpaired = twice || found != inOld
+			if found && !twice && inOld && recreated(second) {
+				result.LeftOut = append(result.LeftOut, Gap{Object: object(shown), Reason: Hook})
+				continue
+			}
 		}
-		if differsByItself && !uncovered {
+		if unpaired && !uncovered {
 			result.NotChecked = append(result.NotChecked, Gap{Object: object(shown), Reason: SelfDifference})
 		}
 		switch {
@@ -223,7 +247,7 @@ func Compare(in Input) (Result, error) {
 			}
 			continue
 		}
-		if differsByItself {
+		if unpaired {
 			continue
 		}
 		p := &pair{
@@ -231,7 +255,98 @@ func Compare(in Input) (Result, error) {
 			oldStream: before.stream, newStream: after.stream,
 			repeated: again != nil, result: &result,
 		}
-		p.check()
+		if again == nil || reflect.DeepEqual(old.Value, second.Value) {
+			p.check()
+			continue
+		}
+		p.checkRepeated(second)
 	}
 	return result, nil
+}
+
+// checkRepeated compares an object that the two renders of the installed
+// version write differently. A finding stands only when both old renders give
+// it and its field is written the same way by both; the fields that differ are
+// listed.
+func (p *pair) checkRepeated(second intake.Document) {
+	var first, other Result
+	one, two := *p, *p
+	one.result, two.result = &first, &other
+	two.old = second
+	one.check()
+	two.check()
+
+	both := map[[2]string]bool{}
+	for _, finding := range other.Findings {
+		both[[2]string{finding.Path, finding.Rule}] = true
+	}
+	unstable := differingPlaces(nil, p.old.Value, second.Value)
+	p.result.Checked = append(p.result.Checked, first.Checked...)
+	p.result.NotChecked = append(p.result.NotChecked, first.NotChecked...)
+	for _, finding := range first.Findings {
+		moving := !both[[2]string{finding.Path, finding.Rule}]
+		for _, path := range unstable {
+			// The field itself, a part of it or what holds it.
+			moving = moving || within(path.String(), finding.Path) || within(finding.Path, path.String())
+		}
+		if moving {
+			p.result.NotChecked = append(p.result.NotChecked, Gap{Object: finding.Object, Path: finding.Path, Rule: finding.Rule, Reason: SelfDifference})
+			continue
+		}
+		p.result.Findings = append(p.result.Findings, finding)
+	}
+	for _, path := range unstable {
+		p.gap(path, "", SelfDifference)
+	}
+}
+
+// within reports whether the field at path is field or a part of it.
+func within(path, field string) bool {
+	rest, found := strings.CutPrefix(path, field)
+	return found && (rest == "" || rest[0] == '.' || rest[0] == '[')
+}
+
+// differingPlaces returns, in order, the fields under prefix whose values
+// differ.
+func differingPlaces(prefix place, a, b any) []place {
+	if reflect.DeepEqual(a, b) {
+		return nil
+	}
+	var out []place
+	switch left := a.(type) {
+	case map[string]any:
+		if right, ok := b.(map[string]any); ok {
+			names := map[string]bool{}
+			for name := range left {
+				names[name] = true
+			}
+			for name := range right {
+				names[name] = true
+			}
+			sorted := make([]string, 0, len(names))
+			for name := range names {
+				sorted = append(sorted, name)
+			}
+			slices.Sort(sorted)
+			for _, name := range sorted {
+				x, inA := left[name]
+				y, inB := right[name]
+				child := append(slices.Clip(prefix), name)
+				if inA != inB {
+					out = append(out, child)
+					continue
+				}
+				out = append(out, differingPlaces(child, x, y)...)
+			}
+			return out
+		}
+	case []any:
+		if right, ok := b.([]any); ok && len(right) == len(left) {
+			for index := range left {
+				out = append(out, differingPlaces(append(slices.Clip(prefix), index), left[index], right[index])...)
+			}
+			return out
+		}
+	}
+	return []place{prefix}
 }
