@@ -95,6 +95,10 @@ func TestContainerArgsGeneratorRefusesPass(t *testing.T) {
 		argsDoc("monitoring.coreos.com/v1", "ThanosRuler", argsObject{"replicas": 1}),
 		argsDoc("helm.toolkit.fluxcd.io/v2", "HelmRelease", argsObject{"chart": argsObject{"spec": argsObject{"chart": "thanos"}}}),
 		argsDoc("argoproj.io/v1alpha1", "Application", argsObject{"source": argsObject{"chart": "thanos"}}),
+		// Nothing shows what an unknown custom resource creates.
+		argsDoc("example.com/v1", "MetricsStore", argsObject{"replicas": 1}),
+		argsDoc("helm.toolkit.fluxcd.io/v2", "HelmRelease", argsObject{"chart": "web"}),
+		argsDoc("apps.openshift.io/v1", "DeploymentConfig", argsObject{}),
 	} {
 		wantUndecided(t, argsThanos(t, argsCleanStore(), doc), argsThanosRule, "custom resource")
 	}
@@ -110,7 +114,9 @@ func TestContainerArgsHarmlessNeighboursStillPass(t *testing.T) {
 		"variable in a value":      argsOther(argsContainer("main", "example.com/web:1", "--listen=$(POD_IP):80", "x$(Y)")),
 		"probe with a shell":       argsOther(with(argsContainer("main", "example.com/web:1", "--port=1"), "livenessProbe", probe)),
 		"service monitor":          argsDoc("monitoring.coreos.com/v1", "ServiceMonitor", argsObject{"selector": argsObject{"matchLabels": argsObject{"app": "thanos"}}}),
-		"unrelated helm release":   argsDoc("helm.toolkit.fluxcd.io/v2", "HelmRelease", argsObject{"chart": "web"}),
+		"prometheus rule":          argsDoc("monitoring.coreos.com/v1", "PrometheusRule", argsObject{}),
+		"certificate":              argsDoc("cert-manager.io/v1", "Certificate", argsObject{}),
+		"budget":                   argsDoc("policy/v1", "PodDisruptionBudget", argsObject{}),
 		"definition with a schema": argsDoc("apiextensions.k8s.io/v1", "CustomResourceDefinition", argsObject{"containers": argsObject{"description": "--shipper.ignore-unequal-block-size"}}),
 	} {
 		t.Run(name, func(t *testing.T) {
