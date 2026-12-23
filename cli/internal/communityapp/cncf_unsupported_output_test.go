@@ -50,7 +50,7 @@ func TestUnsupportedHumanOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "cert-manager.k8s-support.1-16: UNSUPPORTED (ADDON_KUBERNETES_SUPPORT_RANGE)\nnext action: upgrade cert-manager to a release line that supports the target Kubernetes minor\n" +
-		"evidence basis: reviewed by maintainer\n" +
+		"evidence basis: reviewed (checked in our own process, mostly by automated programs)\n" +
 		"1 rule PASS (not listed; use --show-passes)\n"
 	if out.String() != want {
 		t.Fatalf("output:\n%s\nwant:\n%s", out.String(), want)

@@ -269,7 +269,7 @@ func (e *evaluator) read(p Endpoint) (line, *Finding) {
 			return problem(RuleVersionUnknown, fmt.Sprintf("version %q is not in an accepted %s format", p.Version, e.name()), "report the version in an accepted format (see kubernetes-distribution-versions.md)")
 		}
 		if v.Distribution != k8sversion.OfficialUpstream {
-			return problem(RuleMappingConflict, fmt.Sprintf("version %q identifies itself as %s but %s was declared", p.Version, v.Distribution, e.in.Provider), "declare the distribution the version belongs to; human review of the conflict")
+			return problem(RuleMappingConflict, fmt.Sprintf("version %q identifies itself as %s but %s was declared", p.Version, v.Distribution, e.in.Provider), "declare the distribution the version belongs to; Prufyx does not decide a conflict between distributions")
 		}
 	}
 	if v.Upstream.PreRelease() {
@@ -281,7 +281,7 @@ func (e *evaluator) read(p Endpoint) (line, *Finding) {
 			return problem(RuleVersionUnknown, fmt.Sprintf("upstream version %q is not a plain Kubernetes version", p.Upstream), "declare a plain upstream version")
 		}
 		if u.Upstream.Line() != v.Upstream.Line() {
-			return problem(RuleMappingConflict, fmt.Sprintf("%s version %q maps to Kubernetes %s but Kubernetes %s was declared for it", e.name(), p.Version, v.Upstream.Line(), u.Upstream.Line()), "none automatic; human review of the conflict row")
+			return problem(RuleMappingConflict, fmt.Sprintf("%s version %q maps to Kubernetes %s but Kubernetes %s was declared for it", e.name(), p.Version, v.Upstream.Line(), u.Upstream.Line()), "none automatic; the conflict row needs your decision")
 		}
 	}
 	return line{v.Upstream.Major, v.Upstream.Minor}, nil

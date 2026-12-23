@@ -76,7 +76,7 @@ func ScopeReportLimitations() []string {
 	return []string{
 		"the aggregate covers only the declared component scope; it is never SAFE and is not a whole-upgrade verdict",
 		"the declared scope was validated against the caller's own declared bundle and against compiled project identities; it was NOT cross-checked against observed cluster state",
-		"completeness rests on the maintainer's corpus attestation for the listed components at this pack revision; absence of evidence is reported as UNKNOWN, never as a pass",
+		"completeness rests on our corpus attestation for the listed components at this pack revision; absence of evidence is reported as UNKNOWN, never as a pass",
 	}
 }
 
@@ -401,7 +401,7 @@ func assessScopeWith(b bundle, attestationRaw, inputRaw []byte, now time.Time) (
 		CorpusRuleSetDigest: attestation.RuleSetDigest, CorpusRuleCount: attestation.RuleCount,
 		AttestedComponents: append([]string(nil), attestation.Components...), ScopeComponents: declared,
 		InputFileDigest: digest(inputRaw),
-		SourceAuthority: "PACKAGED_MAINTAINER_REVIEWED_EXTERNAL_PROJECT_RULES_NOT_RUNTIME_PROOF",
+		SourceAuthority: "PACKAGED_EXTERNAL_PROJECT_RULES_NOT_RUNTIME_PROOF",
 		NextAction:      nextAction, Limitations: ScopeReportLimitations(), Check: result,
 	}
 	report.seal = &reportSeal{}

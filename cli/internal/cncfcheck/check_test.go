@@ -245,7 +245,7 @@ func TestReviewedTransitionCorpus(t *testing.T) {
 				if report.Assessment != "UNKNOWN" || report.Check.Assessment != "UNKNOWN" || report.RuntimeReproduced != 0 || report.NetworkUsed {
 					t.Fatal("source preview escalated authority")
 				}
-				if report.Check.InputAuthority != constraintengine.InputAuthority || report.Check.RulesAuthority != "DECLARED_RULE_SOURCE_REFERENCES" || report.SourceAuthority != "PACKAGED_MAINTAINER_REVIEWED_SOURCE_RULES_NOT_RUNTIME_PROOF" {
+				if report.Check.InputAuthority != constraintengine.InputAuthority || report.Check.RulesAuthority != "DECLARED_RULE_SOURCE_REFERENCES" || report.SourceAuthority != "PACKAGED_SOURCE_RULES_NOT_RUNTIME_PROOF" {
 					t.Fatal("authority provenance lost")
 				}
 				if _, err := MarshalReport(report); err != nil {
