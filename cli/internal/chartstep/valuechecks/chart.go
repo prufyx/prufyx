@@ -8,6 +8,7 @@ import (
 	"io"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -17,6 +18,7 @@ const (
 	maxDepth   = 40
 	maxKeys    = 20000
 	maxNesting = 3
+	maxNodes   = 200000
 	schemaFile = "values.schema.json"
 )
 
@@ -73,6 +75,9 @@ func (u *userValues) walk(node *yaml.Node, prefix []string, depth int) error {
 				return errValues
 			}
 			seen[name.Value] = true
+			if strings.Contains(name.Value, "{{") {
+				u.strings = append(u.strings, text{body: name.Value})
+			}
 			var here []string
 			if prefix != nil || depth == 0 {
 				here = append(slices.Clone(prefix), name.Value)
@@ -131,6 +136,10 @@ type pkg struct {
 	badString      bool
 	// setsText marks text written into the values while rendering.
 	setsText bool
+	// nodes counts the value nodes walked for strings, stringsCut that some
+	// were not walked.
+	nodes      int
+	stringsCut bool
 }
 
 // opaque reports that the chart can read a key whose name is not in its text.
@@ -263,7 +272,14 @@ func load(c Chart, userStrings []text) *pkg {
 			if prefix == "" {
 				p.defaults = values
 			}
-			later = append(later, p.templateStrings(values, 0)...)
+			// The document tree holds each string once, however often an
+			// alias repeats it, and keys of every type.
+			var document yaml.Node
+			if yaml.Unmarshal(data, &document) != nil {
+				p.badDefaults = true
+				continue
+			}
+			p.templateStrings(&document, 0, &later)
 		case prefix == "" && rest == schemaFile:
 			p.hasSchema, p.schema = true, data
 		case strings.HasPrefix(rest, "templates/"):
@@ -300,9 +316,17 @@ func load(c Chart, userStrings []text) *pkg {
 	// seen which strings it evaluates, so what they read is kept apart.
 	var inStrings refs
 	if p.usesTpl {
+		p.tooMany = p.tooMany || p.stringsCut
 		later = append(later, userStrings...)
+		// Each distinct string is parsed once.
+		parsed := map[text]bool{}
 		for i := 0; i < len(later); i++ {
 			s := later[i]
+			same := text{body: s.body, notes: s.notes}
+			if parsed[same] {
+				continue
+			}
+			parsed[same] = true
 			var read refs
 			nested, err := p.scan("string", s.body, s.depth, &read)
 			if err != nil || s.depth > maxNesting {
@@ -326,41 +350,64 @@ func load(c Chart, userStrings []text) *pkg {
 	return p
 }
 
-// templateStrings are the string values that hold template syntax.
-func (p *pkg) templateStrings(node any, depth int) []text {
-	if depth > maxDepth {
-		p.badString = true
-		return nil
+// templateStrings collects the keys and values that hold template syntax. An
+// alias has no content of its own: what it repeats stands elsewhere.
+func (p *pkg) templateStrings(node *yaml.Node, depth int, out *[]text) {
+	p.nodes++
+	switch {
+	case p.nodes > maxNodes:
+		p.stringsCut = true
+		return
+	case depth > maxDepth, node.ShortTag() == "!!binary":
+		p.badString = true // not read
+		return
+	case node.Kind == yaml.ScalarNode && strings.Contains(node.Value, "{{"):
+		*out = append(*out, text{body: node.Value})
 	}
-	var out []text
-	switch v := node.(type) {
-	case string:
-		if strings.Contains(v, "{{") {
-			out = append(out, text{body: v})
-		}
-	case map[string]any:
-		for _, item := range v {
-			out = append(out, p.templateStrings(item, depth+1)...)
-		}
-	case []any:
-		for _, item := range v {
-			out = append(out, p.templateStrings(item, depth+1)...)
-		}
+	for _, item := range node.Content {
+		p.templateStrings(item, depth+1, out)
 	}
-	return out
 }
 
 // hasPath reports whether the mappings hold the key path.
 func hasPath(values map[string]any, path []string) bool {
 	var node any = values
 	for _, part := range path {
-		m, ok := node.(map[string]any)
-		if !ok {
-			return false
+		var ok bool
+		switch m := node.(type) {
+		case map[string]any:
+			node, ok = m[part]
+		case map[any]any: // some key of the mapping is not a string
+			node, ok = member(m, part)
 		}
-		if node, ok = m[part]; !ok {
+		if !ok {
 			return false
 		}
 	}
 	return true
+}
+
+// member finds the key that a values path part spells.
+func member(m map[any]any, part string) (any, bool) {
+	spelled := []any{part}
+	if n, err := strconv.ParseInt(part, 0, 64); err == nil {
+		spelled = append(spelled, int(n))
+	}
+	if f, err := strconv.ParseFloat(part, 64); err == nil {
+		spelled = append(spelled, f)
+	}
+	switch strings.ToLower(part) {
+	case "true":
+		spelled = append(spelled, true)
+	case "false":
+		spelled = append(spelled, false)
+	case "null", "~":
+		spelled = append(spelled, nil)
+	}
+	for _, key := range spelled {
+		if value, ok := m[key]; ok {
+			return value, true
+		}
+	}
+	return nil, false
 }
