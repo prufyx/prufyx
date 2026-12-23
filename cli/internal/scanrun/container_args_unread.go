@@ -196,19 +196,30 @@ func written(node any, match func(string) bool) bool {
 	return false
 }
 
-// generatorKinds are custom resources that render workloads from elsewhere.
-var generatorKinds = []string{"Application", "ApplicationSet", "HelmChart", "HelmRelease", "Kustomization"}
+// builtinGroups are the Kubernetes API groups; a kind of one of them creates
+// no pod beyond the pod specs it holds, which are read.
+var builtinGroups = []string{
+	"admissionregistration.k8s.io", "apiextensions.k8s.io", "apiregistration.k8s.io", "apps", "authentication.k8s.io",
+	"authorization.k8s.io", "autoscaling", "batch", "certificates.k8s.io", "coordination.k8s.io", "discovery.k8s.io",
+	"events.k8s.io", "extensions", "flowcontrol.apiserver.k8s.io", "networking.k8s.io", "node.k8s.io", "policy",
+	"rbac.authorization.k8s.io", "scheduling.k8s.io", "storage.k8s.io",
+}
 
-// mayGenerate reports a custom resource that may create workloads of the
-// project that are not in the manifests: its group or kind names the project,
-// or it renders charts or sources and names it.
-func mayGenerate(document intake.Document, slug string) bool {
+// inertKinds are custom resources that, by their own API, create no workload
+// of a project read here: monitoring selectors and rules, certificates, and
+// the Prometheus operator's servers, whose Thanos sidecar is neither receive
+// nor store (containers and flags written in them are still read).
+var inertKinds = map[string][]string{
+	"cert-manager.io":       {"Certificate", "ClusterIssuer", "Issuer"},
+	"monitoring.coreos.com": {"Alertmanager", "AlertmanagerConfig", "PodMonitor", "Probe", "Prometheus", "PrometheusAgent", "PrometheusRule", "ScrapeConfig", "ServiceMonitor"},
+}
+
+// mayGenerate reports a custom resource that may create workloads that are not
+// in the manifests. Every custom resource may, unless its kind is one that
+// cannot.
+func mayGenerate(document intake.Document) bool {
 	group, _, grouped := strings.Cut(document.APIVersion, "/")
-	if !grouped || isDefinition(document) {
-		return false
-	}
-	names := func(text string) bool { return strings.Contains(strings.ToLower(text), slug) }
-	return names(group) || names(document.Kind) || slices.Contains(generatorKinds, document.Kind) && written(document.Value, names)
+	return grouped && !slices.Contains(builtinGroups, group) && !slices.Contains(inertKinds[group], document.Kind)
 }
 
 // knownImage reports an image the image table names as some project's.
