@@ -111,15 +111,19 @@ func TestDetectVersions(t *testing.T) {
 		{name: "conflict between documents", docs: []intake.Document{imaged(workload(appLabels("argo-cd", "2.12.0"), nil), argoImage("2.12.0")), imaged(workload(appLabels("argo-cd", "2.13.1"), nil), argoImage("2.13.1"))}, slug: "argo-cd", conflict: true, present: true},
 		{name: "conflict between signals", docs: []intake.Document{imaged(workload(map[string]any{labelHelmChart: "keda-2.17.0", labelAppName: "keda", labelAppVersion: "2.16.0"}, nil), "ghcr.io/kedacore/keda:2.16.0")}, slug: "keda", conflict: true, present: true},
 		{name: "usable beside latest", docs: []intake.Document{imaged(workload(appLabels("argo-cd", "2.12.0"), nil), argoImage("2.12.0")), workload(appLabels("argo-cd", "latest"), nil)}, slug: "argo-cd", conflict: true, present: true},
-		{name: "usable beside unmapped chart version", docs: []intake.Document{imaged(workload(appLabels("argo-cd", "2.12.0"), nil), argoImage("2.12.0")), workload(map[string]any{labelHelmChart: "argo-cd-9.9.9"}, nil)}, slug: "argo-cd", conflict: true, present: true},
+		// Intended change: a chart label the table cannot translate says
+		// nothing, so the usable version beside it stands.
+		{name: "usable beside unmapped chart version", docs: []intake.Document{imaged(workload(appLabels("argo-cd", "2.12.0"), nil), argoImage("2.12.0")), workload(map[string]any{labelHelmChart: "argo-cd-9.9.9"}, nil)}, slug: "argo-cd", version: "2.12.0", signals: []string{signalAppLabel}, present: true},
 
 		{name: "latest", docs: []intake.Document{workload(appLabels("argo-cd", "latest"), nil)}, slug: "argo-cd", present: true},
 		{name: "prerelease", docs: []intake.Document{workload(appLabels("argo-cd", "2.12.0-rc1"), nil)}, slug: "argo-cd", present: true},
 		{name: "two part version", docs: []intake.Document{workload(appLabels("argo-cd", "2.12"), nil)}, slug: "argo-cd", present: true},
 		{name: "digest", docs: []intake.Document{workload(appLabels("argo-cd", "sha256:0123456789abcdef"), nil)}, slug: "argo-cd", present: true},
-		{name: "chart version unmapped", docs: []intake.Document{workload(map[string]any{labelHelmChart: "argo-cd-9.9.9"}, nil)}, slug: "argo-cd", present: true},
+		// Intended change: an untranslated chart label is no signal at all.
+		{name: "chart version unmapped", docs: []intake.Document{workload(map[string]any{labelHelmChart: "argo-cd-9.9.9"}, nil)}, slug: "argo-cd"},
 		{name: "chart with prerelease version", docs: []intake.Document{workload(map[string]any{labelHelmChart: "argo-cd-7.1.0-rc.1"}, nil)}, slug: "argo-cd"},
-		{name: "chart resolves to two components", docs: []intake.Document{workload(map[string]any{labelHelmChart: "split-1.0.0"}, nil)}, slug: "split", present: true},
+		// Intended change: a chart label that cannot be translated is no signal.
+		{name: "chart resolves to two components", docs: []intake.Document{workload(map[string]any{labelHelmChart: "split-1.0.0"}, nil)}, slug: "split"},
 
 		{name: "statefulset", docs: []intake.Document{imaged(object("apps/v1", "StatefulSet", appLabels("argo-cd", "2.12.0"), nil), argoImage("2.12.0"))}, slug: "argo-cd", version: "2.12.0", signals: []string{signalAppLabel}, present: true},
 		{name: "daemonset template", docs: []intake.Document{imaged(object("apps/v1", "DaemonSet", nil, appLabels("argo-cd", "2.12.0")), argoImage("2.12.0"))}, slug: "argo-cd", version: "2.12.0", signals: []string{signalAppLabel}, present: true},
