@@ -528,11 +528,20 @@ func TestReleaseNotesZeroArguments(t *testing.T) {
 	if SectionCarriesReleaseNotes(nil) {
 		t.Error("nil carries the section")
 	}
-	if err := CheckReleaseNotesFloor(nil, nil); err == nil {
-		t.Error("an empty index is admitted")
+	// Nothing carried: nothing to hold to the floor. A target that cannot be
+	// read, or that carries the section under an empty index, is refused.
+	if err := CheckReleaseNotesFloor(nil, nil); err != nil {
+		t.Errorf("no target: %v", err)
 	}
-	if err := CheckReleaseNotesShipping(nil, nil, ""); err == nil {
-		t.Error("an empty index is admitted for shipping")
+	if err := CheckReleaseNotesFloor(nil, [][]byte{nil}); err == nil {
+		t.Error("an unreadable target is admitted")
+	}
+	carrier := [][]byte{[]byte(`{"pack":{"releaseNotes":[]}}`)}
+	if err := CheckReleaseNotesFloor(nil, carrier); err == nil {
+		t.Error("the section under an empty index is admitted")
+	}
+	if err := CheckReleaseNotesShipping(nil, carrier, ""); err == nil {
+		t.Error("the section under an empty index and an unknown client is admitted for shipping")
 	}
 	k, err := NewStoreScanKnowledge(map[string]ExternalBundle{})
 	if err == nil {

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
+	"github.com/prufyx/prufyx/cli/internal/cncfknowledge"
 	"github.com/prufyx/prufyx/cli/internal/relnotes"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
@@ -30,7 +31,9 @@ func TestReleaseNotesFromTheKnowledgeDatabase(t *testing.T) {
 		t.Fatalf("the pack with the record is not admissible: %v", err)
 	}
 	t.Cleanup(restore)
-	for _, layout := range storeLayouts {
+	// Only the per-project layout carries the section: the single-target
+	// layout is retired and cannot hold it.
+	for _, layout := range []string{cncfknowledge.LayoutPerProject} {
 		t.Run(layout, func(t *testing.T) {
 			fixture := newStoreFixture(t, layout, kubernetesSlug, nSlug)
 			fixture.importPack(nil, "5")
