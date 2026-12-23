@@ -297,8 +297,15 @@ func (v VerifiedRevision) Valid() bool {
 		return false
 	}
 	for project, target := range v.projects {
-		if target.Project != project || target.Path != cncfcheck.ProjectTargetPath(project) || digestBytes(target.bytes) != target.Digest {
+		if target.Project != project || digestBytes(target.bytes) != target.Digest {
 			return false
+		}
+		if target.Path != cncfcheck.ProjectTargetPath(project) {
+			// The one other path a project target may have: the community
+			// path of a project this build does not know.
+			if slug, ok := cncfcheck.FutureCommunityProjectFromTargetPath(target.Path); !ok || slug != project {
+				return false
+			}
 		}
 	}
 	receipt, err := marshalCanonical(v.trustReceipt)

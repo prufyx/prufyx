@@ -171,8 +171,16 @@ func checkMinClientVerified(v verifiedTarget) error {
 
 func isSplitTarget(targetPath string) bool { return targetPath == ConstraintsProjectsIndexTargetPath }
 
+// splitTargetKey reports whether a targets-role key is a project target of
+// the per-project layout: the path of a project this build knows, or the
+// well-formed community path of a project it does not (read by its shape and
+// never evaluated). A malformed path, a landscape slug under the community
+// prefix and a community slug under the CNCF prefix are not.
 func splitTargetKey(key string) bool {
-	_, ok := cncfcheck.ProjectFromTargetPath(key)
+	if _, ok := cncfcheck.ProjectFromTargetPath(key); ok {
+		return true
+	}
+	_, ok := cncfcheck.FutureCommunityProjectFromTargetPath(key)
 	return ok
 }
 
@@ -571,11 +579,12 @@ func InspectConstraintsProjects(storeRoot string) (Status, error) {
 	return inspectProfile(storeRoot, constraintsProjectsProfile())
 }
 
-// compatSummary reports whether an index is read in compat mode and which of
-// its projects this build does not know.
+// compatSummary reports whether an index is read in compat mode, or lists
+// community projects this build does not know (a feed of a later release,
+// whatever its capability), and which of its projects this build does not know.
 func compatSummary(indexRaw []byte) (bool, []string) {
 	index, err := cncfcheck.ParseExternalIndex(indexRaw)
-	if err != nil || !index.Compat() {
+	if err != nil {
 		return false, nil
 	}
 	var unreadable []string
@@ -584,7 +593,7 @@ func compatSummary(indexRaw []byte) (bool, []string) {
 			unreadable = append(unreadable, entry.Project)
 		}
 	}
-	return true, unreadable
+	return index.Compat() || len(unreadable) > 0, unreadable
 }
 
 // IndexCompat is compatSummary for callers outside the package.
