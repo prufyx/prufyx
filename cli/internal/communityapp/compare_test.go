@@ -405,10 +405,10 @@ func TestCompareRefusesInput(t *testing.T) {
 		"help":              {"--help"},
 		"nothing":           {},
 		"no new":            with("--old", good),
-		"no target":         {"--old", good, "--new", good, "--rendered-for", "1.34"},
-		"unknown flag":      with("--old", good, "--new", good, "--verbose"),
-		"twice":             with("--old", good, "--old", good, "--new", good),
-		"argument":          with("--old", good, "--new", good, "extra"),
+		"no target":         {"--old", good, "--new", proposed, "--rendered-for", "1.34"},
+		"unknown flag":      with("--old", good, "--new", proposed, "--verbose"),
+		"twice":             with("--old", good, "--old", good, "--new", proposed),
+		"argument":          with("--old", good, "--new", proposed, "extra"),
 		"not YAML":          with("--old", good, "--new", bad),
 		"missing":           with("--old", good, "--new", good+".none"),
 		"newer than target": with("--old", good, "--new", good, "--from", "kubernetes=1.35.0"),
@@ -419,7 +419,7 @@ func TestCompareRefusesInput(t *testing.T) {
 			t.Errorf("%s: %d %q %q", name, code, stdout, stderr)
 		}
 	}
-	code := Run(context.Background(), append([]string{"compare", "--old", good, "--new", good}, compareBase...), failedBatchWriter{}, &bytes.Buffer{}, "test")
+	code := Run(context.Background(), append([]string{"compare", "--old", good, "--new", proposed}, compareBase...), failedBatchWriter{}, &bytes.Buffer{}, "test")
 	if code != ExitIntegrity {
 		t.Errorf("write failure: %d", code)
 	}

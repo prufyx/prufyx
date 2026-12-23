@@ -247,8 +247,9 @@ func TestCompareFormRedact(t *testing.T) {
 		}
 	}
 	folder := renderFolder(t, map[string]string{"private-name.yaml": compareDeployment})
-	_, stdout, _ := compareRun(t, "--old", folder, "--new", folder, "--to", "kubernetes=1.34.0", "--redact", "--format", "json")
-	if strings.Contains(stdout, "private-name") {
+	proposed := renderFolder(t, map[string]string{"private-name.yaml": compareChanged()})
+	_, stdout, _ := compareRun(t, "--old", folder, "--new", proposed, "--to", "kubernetes=1.34.0", "--redact", "--format", "json")
+	if stdout == "" || strings.Contains(stdout, "private-name") {
 		t.Errorf("a file name is printed:\n%s", stdout)
 	}
 	missing := filepath.Join(t.TempDir(), "private-missing.yaml")

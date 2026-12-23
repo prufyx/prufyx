@@ -3,6 +3,8 @@
 package communityapp
 
 import (
+	"bytes"
+	"context"
 	"strings"
 	"testing"
 )
@@ -103,6 +105,22 @@ func TestCompareTemplateTextInFixedField(t *testing.T) {
 			t.Errorf("%s: %d\n%s", name, code, stdout)
 		}
 	}
+}
+
+// The rendered mode is of compare alone: scan leaves out what it left out.
+func TestCompareMarkersLeaveScanAlone(t *testing.T) {
+	path := renderFile(t, "render.yaml", compareDeployment+compareOrdinaryText)
+	_, stdout, stderr := bytesOfScan(t, path)
+	if !strings.Contains(stdout, `"reason": "TEMPLATED"`) {
+		t.Fatalf("scan read a document it used to leave out:\n%s\n%s", stdout, stderr)
+	}
+}
+
+func bytesOfScan(t *testing.T, path string) (int, string, string) {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	code := Run(context.Background(), []string{"scan", path, "--to", "kubernetes=1.34.0", "--format", "json"}, &stdout, &stderr, "test")
+	return code, stdout.String(), stderr.String()
 }
 
 func TestCompareEmptyAndEqualSides(t *testing.T) {
