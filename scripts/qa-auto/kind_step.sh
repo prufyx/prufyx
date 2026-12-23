@@ -78,7 +78,7 @@ bad = []
 text = ["id", "project", "repo", "answer", "answerSource", "line", "release", "namespace"]
 keys = text + ["nodeImages", "timeoutSeconds", "values", "from", "to", "seed"]
 bad += ["missing field " + k for k in keys if k not in s]
-bad += ["unknown field " + k for k in sorted(s) if k not in keys]
+bad += ["unknown field " + k for k in sorted(s) if k not in keys + ["conditions"]]
 bad += ["empty field " + k for k in text if k in s and not (isinstance(s[k], str) and s[k])]
 if s.get("id") and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", str(s["id"])):
     bad.append("field id is not a file name")
@@ -135,6 +135,18 @@ for o in seed:
     elif "namespace" in meta or "data" in o or "stringData" in o:
         bad.append("a seed object names a namespace or carries data")
 
+# optional: status conditions that must be True, before the upgrade ("from") or after it
+conditions = s.get("conditions", [])
+want = ["apiVersion", "kind", "name", "type", "timeoutSeconds", "when"]
+if not isinstance(conditions, list):
+    bad.append("field conditions is not a list")
+    conditions = []
+for c in conditions:
+    if not (isinstance(c, dict) and sorted(c) == sorted(want) and c["when"] in ("from", "after")
+            and all(isinstance(c[k], str) and c[k] for k in want if k != "timeoutSeconds")
+            and type(c["timeoutSeconds"]) is int and 1 <= c["timeoutSeconds"] <= 600):
+        bad.append("a condition has no known form")
+
 if mode == "plan":
     def get(side, k):
         end = s.get(side)
@@ -159,6 +171,8 @@ def hop_end(side):
     return {"chart": chart, "appVersion": e["appVersion"]}
 
 probes = [{"probe": "readable", "apiVersion": o["apiVersion"], "kind": o["kind"], "name": o["metadata"]["name"]} for o in seed]
+probes += [{"probe": "condition", "when": c["when"], "apiVersion": c["apiVersion"], "kind": c["kind"], "name": c["name"],
+            "condition": {"type": c["type"], "status": "True", "timeoutSeconds": c["timeoutSeconds"]}} for c in conditions]
 claim = {"id": s["id"], "kind": "addon-hop", "expect": "ready", "subject": {
     "project": s["project"], "repo": s["repo"], "component": "pkg:github/" + s["repo"][len("github.com/"):], "profile": "default",
     "from": hop_end("from"), "to": hop_end("to"), "release": s["release"], "namespace": s["namespace"], "values": s["values"],
@@ -233,6 +247,8 @@ cluster="$name" # set before the create: a half-made cluster is deleted too
 call 600 "cluster create failed" kind create cluster --name "$name" --image "$image" --config "$tmp/cluster.yaml" --kubeconfig "$kubeconfig" --wait 180s
 capture 60 "no current context" kubectl --kubeconfig "$kubeconfig" config current-context
 [ "$captured" = "kind-$name" ] || stop "the kubeconfig's context is not the cluster this run made"
+# the host is shared: bound what this run's node may take
+call 60 "node limits not set" docker update --cpus 2 --memory 6g --memory-swap 6g "$name-control-plane"
 capture 60 "node container not found" docker inspect --format '{{.Image}}' "$name-control-plane"
 capture 60 "node image digest not observed" docker image inspect --format '{{range .RepoDigests}}{{.}} {{end}}' "$captured"
 observed="$captured"

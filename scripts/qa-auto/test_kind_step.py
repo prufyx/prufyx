@@ -150,6 +150,21 @@ class Agree(Base):
         self.assertNotEqual(flag(hop, "--observed-digests"), "")
 
 
+class Bounds(Base):
+    def test_conditions_become_probes_and_the_node_is_bounded(self):
+        run = self.new_run()
+        one = step()
+        one["conditions"] = [{"apiVersion": "demo.io/v1", "kind": "Widget", "name": "w", "type": "Ready",
+                              "when": "from", "timeoutSeconds": 60}]
+        run.steps_file(one)
+        self.assert_verdict(run.run(), 0, "agree")
+        claim, = json.loads((run.dir / "claims-seen.json").read_text())["claims"]
+        self.assertEqual(claim["subject"]["probes"][-1], {
+            "probe": "condition", "when": "from", "apiVersion": "demo.io/v1", "kind": "Widget", "name": "w",
+            "condition": {"type": "Ready", "status": "True", "timeoutSeconds": 60}})
+        self.assertIn("--cpus 2 --memory 6g", run.find("docker", "update"))
+
+
 class Verdicts(Base):
     def check(self, want_code, want, outcome="confirmed", reason="", removed=(), crds=True, **env):
         run = self.new_run()
@@ -217,6 +232,7 @@ class RefusedBeforeAnyCall(Base):
             ("answer", lambda s: s.update(answer="probably")),
             ("values", lambda s: s.update(values="")),
             ("seed", lambda s: s.update(seed=[])),
+            ("condition", lambda s: s.update(conditions=[{"kind": "Widget"}])),
             ("namespace", lambda s: s.pop("namespace")),
             ("surprise", lambda s: s.update(surprise=1)),
             ("node", lambda s: s["nodeImages"].update(amd64="kindest/node:v1.30.0")),
