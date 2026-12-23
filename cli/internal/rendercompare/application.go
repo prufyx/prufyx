@@ -204,7 +204,7 @@ func application(c *comparison) (Check, error) {
 		check.Done = false
 	}
 	if c.appAsked == 0 && !c.appUnread {
-		check.State = StateNothing
+		check.Done, check.State = false, StateNothing
 		check.Notes = append(check.Notes, c.nothingToAsk())
 	}
 	return check, nil
