@@ -41,7 +41,7 @@ func scanRequest(in Input) scanrun.Request {
 func apiVersions(c *comparison) (Check, error) {
 	check := Check{ID: "api-versions", Name: "API versions the target serves", Done: true}
 	options := c.in.Scan
-	options.Stdin = stdin(c.next.raw)
+	options.Stdin, options.RenderedInput = stdin(c.next.raw), true
 	result, err := scanrun.Run(scanRequest(c.in), options)
 	if err != nil {
 		return Check{}, err
