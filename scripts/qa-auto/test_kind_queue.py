@@ -212,36 +212,16 @@ class Limits(Base):
         self.env = {"FAKE_SECONDS": "1.5"}
         code, out = self.run_queue("--cpus", "12")
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.most_at_once(), 4, "12 cores less 8 kept free, 1 counted per step")
+        self.assertEqual(self.most_at_once(), 2, "12 cores less 8 kept free, 2 per cluster")
 
-    def test_eight_at_once_by_default(self):
-        self.steps(10)
-        self.memory(120, 128)
-        self.env = {"FAKE_SECONDS": "2"}
-        code, out = self.run_queue("--cpus", "16")
-        self.assertEqual(code, 0, out)
-        self.assertEqual(self.most_at_once(), 8)
-
-    def test_one_at_a_time_until_the_inotify_limit_is_raised(self):
-        self.steps(3)
+    def test_the_inotify_limit_leaves_room_for_three_clusters(self):
+        self.steps(5)
         (self.dir / "inotify").write_text("128\n")
         self.env = {"FAKE_SECONDS": "1"}
         code, out = self.run_queue()
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.most_at_once(), 1)
-        self.assertIn("max_user_instances=128: at most 1 step at once", out)
-
-    def test_a_raised_limit_is_picked_up_without_a_restart(self):
-        self.steps(6)
-        (self.dir / "inotify").write_text("128\n")
-        self.env = {"FAKE_SECONDS": "1"}
-        p = self.start()
-        self.until(lambda: self.started())
-        (self.dir / "inotify").write_text("8192\n")
-        out = p.communicate(timeout=60)[0]
-        self.assertEqual(p.returncode, 0, out)
-        self.assertGreater(self.most_at_once(), 3)
-        self.assertIn("max_user_instances=8192: at most 8 steps at once", out)
+        self.assertEqual(self.most_at_once(), 3)
+        self.assertIn("max_user_instances=128: room for about 3 kind nodes", out)
 
     def test_other_clusters_take_node_room(self):
         self.steps(2)
@@ -263,7 +243,7 @@ class Limits(Base):
         self.assertEqual(self.started(), [])
 
     def test_more_than_eight_is_refused(self):
-        code, out = self.run_queue("--max", "9")
+        code, out = self.run_queue("--max", "16")
         self.assertEqual(code, 2, out)
 
     def test_short_memory_waits(self):
@@ -396,6 +376,115 @@ class Comparison(Base):
         self.behave("demo.0", "agree")
         self.run_queue()
         self.assertEqual(self.records()["demo.0"]["result"], "agree")
+
+
+# a step script that offers to run in a given cluster: it then makes and deletes none
+SHARED_SCRIPT = """#!/usr/bin/env bash
+# usage: --step ID --out DIR [--cluster NAME --kubeconfig FILE --namespace NS]
+cluster=""; dry=0
+while [ $# -gt 0 ]; do case "$1" in --step) step="$2";; --out) out="$2";; --cluster) cluster="$2";; --namespace) ns="$2";;
+  --dry-run) dry=1;; esac; shift; done
+[ -n "$step" ] || { echo "usage: --step ID [--cluster NAME --kubeconfig FILE --namespace NS]" >&2; exit 2; }
+if [ "$dry" = 1 ]; then
+  echo "kind create cluster --name kind-upgrade-<run id> --image kindest/node:v1.30.0@""" + DIGEST + """ --kubeconfig <own file>"
+  echo "a real run now: has every value it needs"; exit 0
+fi
+behave=agree; [ ! -e "$FAKE_DIR/behave/$step" ] || behave=$(cat "$FAKE_DIR/behave/$step")
+if [ -z "$cluster" ]; then
+  echo "$step alone $(echo "$FAKE_DIR"/running/*)" >> "$FAKE_DIR/placed"
+  [ "$behave" != flaky ] || behave=agree
+  kind create cluster --name "kind-upgrade-${step//[^a-z0-9]/-}" --kubeconfig "$FAKE_DIR/kc" || exit 3
+  kind delete cluster --name "kind-upgrade-${step//[^a-z0-9]/-}" --kubeconfig "$FAKE_DIR/kc"
+else
+  [ -e "$FAKE_DIR/clusters/$cluster" ] || { echo "verdict: could not run (no cluster)"; exit 3; }
+  echo "$step $cluster $ns" >> "$FAKE_DIR/placed"
+  : > "$FAKE_DIR/running/$step"
+  set -- "$FAKE_DIR"/running/*; echo $# >> "$FAKE_DIR/parallel"
+  sleep "${FAKE_SECONDS:-0.5}"
+  [ "$behave" != hold ] || while [ -e "$FAKE_DIR/held" ]; do sleep 0.1; done
+  rm -f "$FAKE_DIR/running/$step"
+fi
+case "$behave" in
+  disagree|flaky) echo "verdict: disagree (served version removed: w v1)"; exit 1 ;;
+  *) echo "verdict: agree"; exit 0 ;;
+esac
+"""
+
+
+class Shared(Base):
+    def projects(self, names, lines=None):
+        ids = []
+        steps, given = [], []
+        for n, name in enumerate(names):
+            step_id = "%s.%d" % (name, n)
+            steps.append(entry(step_id, project=name, repo="github.com/demo/" + name))
+            given.append(inputs(step_id, namespace=name, line=(lines or {}).get(n, "1.30")))
+            ids.append(step_id)
+        self.queue(steps)
+        self.give(given)
+        self.executable("step.sh", SHARED_SCRIPT)
+        self.memory(60)
+        return ids
+
+    def placed(self):
+        return [line.split() for line in (self.dir / "placed").read_text().splitlines()]
+
+    def creates(self):
+        return [c for c in self.calls().splitlines() if c.startswith("kind create")]
+
+    def test_several_projects_at_once_in_at_most_three_clusters(self):
+        names = ["p%d" % i for i in range(14)]
+        self.projects(names)
+        (self.dir / "inotify").write_text("128\n")
+        self.env = {"FAKE_SECONDS": "3"}
+        code, out = self.run_queue()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len(self.creates()), 3)
+        self.assertGreaterEqual(self.most_at_once(), 12)
+        self.assertEqual([r["result"] for r in self.records().values()], ["agree"] * 14, out)
+        self.assertEqual({ns for step, cluster, ns in self.placed()}, set(names))
+        self.assertEqual(self.clusters(), [])
+
+    def test_one_project_never_shares_a_cluster_and_lines_must_fit(self):
+        self.projects(["a", "a", "b", "c"], lines={3: "1.29"})
+        code, out = self.run_queue()
+        self.assertEqual(code, 0, out)
+        where = {step: cluster for step, cluster, ns in self.placed()}
+        self.assertNotEqual(where["a.0"], where["a.1"])
+        self.assertNotEqual(where["c.3"], where["b.2"])
+        self.assertNotIn(where["c.3"], (where["a.0"], where["a.1"]))
+
+    def test_projects_with_webhooks_over_everything_get_a_cluster_alone(self):
+        self.projects(["kyverno", "b", "istio", "c"])
+        code, out = self.run_queue()
+        self.assertEqual(code, 0, out)
+        got = {p[0]: p[1] for p in self.placed()}
+        self.assertEqual((got["kyverno.0"], got["istio.2"]), ("alone", "alone"))
+        self.assertNotEqual(got["b.1"], "alone")
+
+    def test_a_failure_in_a_shared_cluster_is_run_again_alone(self):
+        ids = self.projects(["a", "b", "c"])
+        self.behave(ids[0], "flaky")
+        self.behave(ids[1], "disagree")
+        code, out = self.run_queue()
+        self.assertEqual(code, 0, out)
+        lines = [json.loads(x) for x in (self.out / "results.jsonl").read_text().splitlines()]
+        got = {i: [r["result"] for r in lines if r["step"] == i] for i in ids}
+        self.assertEqual(got, {"a.0": ["rerun", "agree"], "b.1": ["rerun", "disagree"], "c.2": ["agree"]})
+        self.assertEqual(len([x for x in out.splitlines() if x.startswith("DISAGREE ")]), 1, out)
+
+    def test_stop_deletes_the_shared_clusters_too(self):
+        ids = self.projects(["a", "b"])
+        for i in ids:
+            self.behave(i, "hold")
+        (self.dir / "held").touch()
+        (self.dir / "clusters" / "other").touch()
+        p = self.start()
+        self.until(lambda: (self.dir / "placed").exists() and len(self.placed()) == 2)
+        p.send_signal(signal.SIGTERM)
+        self.assertEqual(p.wait(30), 130)
+        self.assertEqual(self.clusters(), ["other"])
+        self.assertEqual(self.records(), {})
 
 
 class OwnClustersOnly(Base):
