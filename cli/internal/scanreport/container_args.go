@@ -28,7 +28,6 @@ const (
 // image to the component: scan did not recognise the image itself.
 const DeclaredEvidenceProjectImage = "rests on your --project-image declaration, not on a recognised image"
 
-
 func init() {
 	gapMessages[GapContainerArgsOnly] = gapMessage{"only removed flags, read in %[3]s, for the workloads recognised as %[1]s: %[2]s",
 		"verify the rest of the %[1]s upgrade notes by hand; other workloads are not covered", 3}
