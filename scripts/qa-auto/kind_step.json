@@ -30,51 +30,61 @@
       "id": "velero.1.16-to-1.17",
       "project": "velero",
       "repo": "github.com/velero-io/velero",
-      "answer": "",
-      "answerSource": "",
-      "line": "1.30",
-      "nodeImages": {"amd64": "kindest/node:v1.30.13@sha256:397209b3d947d154f6641f2d0ce8d473732bd91c87d9575ade99049aa33cd648", "arm64": ""},
+      "answer": "ready",
+      "answerSource": "the step's decided answer: comes ready, no served custom-resource version removed",
+      "line": "1.33",
+      "nodeImages": {"amd64": "kindest/node:v1.33.12@sha256:3f5c8443c620245e4d355cfe09e96a91ead32ceaa569d3f1ca9edf0cb2fe2ff4", "arm64": ""},
       "release": "velero",
       "namespace": "velero",
       "timeoutSeconds": 600,
-      "values": "",
-      "from": {"chartRepository": "https://vmware-tanzu.github.io/helm-charts", "chartName": "velero", "chartVersion": "10.1.3", "chartSha256": "", "appVersion": "1.16.2"},
-      "to": {"chartRepository": "https://vmware-tanzu.github.io/helm-charts", "chartName": "velero", "chartVersion": "11.4.0", "chartSha256": "", "appVersion": "1.17.1"},
+      "values": {"backupsEnabled": false, "snapshotsEnabled": false},
+      "from": {"chartRepository": "https://vmware-tanzu.github.io/helm-charts", "chartName": "velero", "chartVersion": "10.1.3", "chartSha256": "sha256:f647dc80d22b3334c9078b418beb3ff9b2369b265083a54f74869a00b081d157", "appVersion": "1.16.2"},
+      "to": {"chartRepository": "https://vmware-tanzu.github.io/helm-charts", "chartName": "velero", "chartVersion": "11.4.0", "chartSha256": "sha256:b15aca7e21bfc6bba68a37eb4026582d920c379ea1f376163c4319823cc3784a", "appVersion": "1.17.1"},
       "seed": [
-        {"apiVersion": "velero.io/v1", "kind": "Schedule", "metadata": {"name": "kind-step-schedule"}, "spec": {"schedule": "0 3 * * *", "template": {}}}
+        {"apiVersion": "velero.io/v1", "kind": "BackupStorageLocation", "metadata": {"name": "kind-step-bsl"}, "spec": {"provider": "aws", "objectStorage": {"bucket": "kind-step"}}},
+        {"apiVersion": "velero.io/v1", "kind": "VolumeSnapshotLocation", "metadata": {"name": "kind-step-vsl"}, "spec": {"provider": "aws"}},
+        {"apiVersion": "velero.io/v1", "kind": "Schedule", "metadata": {"name": "kind-step-schedule"}, "spec": {"schedule": "0 3 1 1 *", "template": {}}},
+        {"apiVersion": "velero.io/v1", "kind": "Backup", "metadata": {"name": "kind-step-backup"}, "spec": {"storageLocation": "kind-step-bsl"}}
       ]
     },
     {
       "id": "rook.1.16-to-1.17",
       "project": "rook",
       "repo": "github.com/rook/rook",
-      "answer": "",
-      "answerSource": "",
-      "line": "1.30",
-      "nodeImages": {"amd64": "kindest/node:v1.30.13@sha256:397209b3d947d154f6641f2d0ce8d473732bd91c87d9575ade99049aa33cd648", "arm64": ""},
+      "answer": "ready",
+      "answerSource": "the step's decided answer: comes ready, no served custom-resource version removed",
+      "line": "1.32",
+      "nodeImages": {"amd64": "kindest/node:v1.32.11@sha256:5fc52d52a7b9574015299724bd68f183702956aa4a2116ae75a63cb574b35af8", "arm64": ""},
       "release": "rook-ceph",
       "namespace": "rook-ceph",
       "timeoutSeconds": 900,
       "values": {},
-      "from": {"chartRepository": "https://charts.rook.io/release", "chartName": "rook-ceph", "chartVersion": "v1.16.9", "chartSha256": "", "appVersion": "1.16.9"},
-      "to": {"chartRepository": "https://charts.rook.io/release", "chartName": "rook-ceph", "chartVersion": "v1.17.9", "chartSha256": "", "appVersion": "1.17.9"},
-      "seed": []
+      "from": {"chartRepository": "https://charts.rook.io/release", "chartName": "rook-ceph", "chartVersion": "v1.16.9", "chartSha256": "sha256:574c4fc7e74cac368bcd0549cd17fb8ce7c452c833e17c6a0ffeb54523cc5cc2", "appVersion": "v1.16.9"},
+      "to": {"chartRepository": "https://charts.rook.io/release", "chartName": "rook-ceph", "chartVersion": "v1.17.9", "chartSha256": "sha256:f1677e4f5d67f7db2732377c28572c024d3146863eb39618f0cb4ce8e5400242", "appVersion": "v1.17.9"},
+      "seed": [
+        {"apiVersion": "ceph.rook.io/v1", "kind": "CephRBDMirror", "metadata": {"name": "kind-step-rbd-mirror"}, "spec": {"count": 1}},
+        {"apiVersion": "ceph.rook.io/v1", "kind": "CephFilesystemMirror", "metadata": {"name": "kind-step-fs-mirror"}, "spec": {}}
+      ]
     },
     {
       "id": "longhorn.1.11-to-1.12",
       "project": "longhorn",
       "repo": "github.com/longhorn/longhorn",
-      "answer": "",
-      "answerSource": "",
-      "line": "1.30",
-      "nodeImages": {"amd64": "kindest/node:v1.30.13@sha256:397209b3d947d154f6641f2d0ce8d473732bd91c87d9575ade99049aa33cd648", "arm64": ""},
+      "answer": "ready",
+      "answerSource": "the step's decided answer: comes ready, no served custom-resource version removed",
+      "line": "1.34",
+      "nodeImages": {"amd64": "kindest/node:v1.34.11@sha256:44e222ee2132dab25ff87301682f89eb82c7880ea3a1bf543bfe9708fd08d67d", "arm64": ""},
       "release": "longhorn",
       "namespace": "longhorn-system",
       "timeoutSeconds": 900,
-      "values": "",
-      "from": {"chartRepository": "https://charts.longhorn.io", "chartName": "longhorn", "chartVersion": "", "chartSha256": "", "appVersion": "1.11.0"},
-      "to": {"chartRepository": "https://charts.longhorn.io", "chartName": "longhorn", "chartVersion": "", "chartSha256": "", "appVersion": "1.12.0"},
-      "seed": []
+      "nodePackages": ["open-iscsi"],
+      "values": {"defaultSettings": {"deletingConfirmationFlag": true}, "persistence": {"defaultClass": false, "defaultClassReplicaCount": 1}, "csi": {"attacherReplicaCount": 1, "provisionerReplicaCount": 1, "resizerReplicaCount": 1, "snapshotterReplicaCount": 1}, "longhornUI": {"replicas": 1}},
+      "from": {"chartRepository": "https://charts.longhorn.io", "chartName": "longhorn", "chartVersion": "1.11.0", "chartSha256": "sha256:7e905a8b0dc32742914350a8e406234ff5ae651d4b8c3f99aba84a83608a1bf6", "appVersion": "v1.11.0"},
+      "to": {"chartRepository": "https://charts.longhorn.io", "chartName": "longhorn", "chartVersion": "1.12.0", "chartSha256": "sha256:869bb20701b154473606f1e8967b27f34f2448a2dfe6eb8970f1cae6957384f5", "appVersion": "v1.12.0"},
+      "seed": [
+        {"apiVersion": "longhorn.io/v1beta2", "kind": "RecurringJob", "metadata": {"name": "kind-step-job"}, "spec": {"name": "kind-step-job", "task": "snapshot", "cron": "0 0 1 1 *", "retain": 1, "concurrency": 1}},
+        {"apiVersion": "longhorn.io/v1beta2", "kind": "BackupTarget", "metadata": {"name": "kind-step-target"}, "spec": {"backupTargetURL": ""}}
+      ]
     },
     {
       "id": "cloudnative-pg.1.27-to-1.28",
@@ -82,16 +92,25 @@
       "repo": "github.com/cloudnative-pg/cloudnative-pg",
       "answer": "ready",
       "answerSource": "line attestation pkg:github/cloudnative-pg/cloudnative-pg 1.28, custom-resource versions, in cli/internal/cncfcheck/data/rules.json",
-      "line": "1.30",
-      "nodeImages": {"amd64": "kindest/node:v1.30.13@sha256:397209b3d947d154f6641f2d0ce8d473732bd91c87d9575ade99049aa33cd648", "arm64": ""},
+      "line": "1.33",
+      "nodeImages": {"amd64": "kindest/node:v1.33.12@sha256:3f5c8443c620245e4d355cfe09e96a91ead32ceaa569d3f1ca9edf0cb2fe2ff4", "arm64": ""},
       "release": "cnpg",
       "namespace": "cnpg-system",
-      "timeoutSeconds": 600,
+      "timeoutSeconds": 900,
       "values": {},
-      "from": {"chartRepository": "https://cloudnative-pg.github.io/charts", "chartName": "cloudnative-pg", "chartVersion": "0.26.1", "chartSha256": "", "appVersion": "1.27.1"},
-      "to": {"chartRepository": "https://cloudnative-pg.github.io/charts", "chartName": "cloudnative-pg", "chartVersion": "0.27.1", "chartSha256": "", "appVersion": "1.28.1"},
+      "from": {"chartRepository": "https://cloudnative-pg.github.io/charts", "chartName": "cloudnative-pg", "chartVersion": "0.26.1", "chartSha256": "sha256:86469a4ac7b9e806602d7e0e45a8e17f08d7ca27cc55b45d5b084e084ea4a075", "appVersion": "1.27.1"},
+      "to": {"chartRepository": "https://cloudnative-pg.github.io/charts", "chartName": "cloudnative-pg", "chartVersion": "0.27.1", "chartSha256": "sha256:67d7189f93219d355630ff7690169121cf606e67ac84abe05c53f88788de9d49", "appVersion": "1.28.1"},
       "seed": [
-        {"apiVersion": "postgresql.cnpg.io/v1", "kind": "Cluster", "metadata": {"name": "kind-step-pg"}, "spec": {"instances": 1, "storage": {"size": "1Gi"}}}
+        {"apiVersion": "postgresql.cnpg.io/v1", "kind": "ImageCatalog", "metadata": {"name": "kind-step-catalog"}, "spec": {"images": [{"major": 17, "image": "ghcr.io/cloudnative-pg/postgresql:17.6"}]}},
+        {"apiVersion": "postgresql.cnpg.io/v1", "kind": "Cluster", "metadata": {"name": "kind-step-pg"}, "spec": {"instances": 1, "storage": {"size": "1Gi"}}},
+        {"apiVersion": "postgresql.cnpg.io/v1", "kind": "Database", "metadata": {"name": "kind-step-db"}, "spec": {"name": "kindstep", "owner": "app", "cluster": {"name": "kind-step-pg"}}},
+        {"apiVersion": "postgresql.cnpg.io/v1", "kind": "Publication", "metadata": {"name": "kind-step-pub"}, "spec": {"name": "kindstep", "dbname": "app", "cluster": {"name": "kind-step-pg"}, "target": {"allTables": true}}},
+        {"apiVersion": "postgresql.cnpg.io/v1", "kind": "ScheduledBackup", "metadata": {"name": "kind-step-scheduled"}, "spec": {"schedule": "0 0 0 1 1 *", "suspend": true, "cluster": {"name": "kind-step-pg"}}},
+        {"apiVersion": "postgresql.cnpg.io/v1", "kind": "Pooler", "metadata": {"name": "kind-step-pooler"}, "spec": {"cluster": {"name": "kind-step-pg"}, "instances": 1, "type": "rw", "pgbouncer": {"poolMode": "session"}}}
+      ],
+      "conditions": [
+        {"apiVersion": "postgresql.cnpg.io/v1", "kind": "Cluster", "name": "kind-step-pg", "type": "Ready", "when": "from", "timeoutSeconds": 600},
+        {"apiVersion": "postgresql.cnpg.io/v1", "kind": "Cluster", "name": "kind-step-pg", "type": "Ready", "when": "after", "timeoutSeconds": 600}
       ]
     }
   ]

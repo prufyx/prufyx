@@ -78,7 +78,12 @@ bad = []
 text = ["id", "project", "repo", "answer", "answerSource", "line", "release", "namespace"]
 keys = text + ["nodeImages", "timeoutSeconds", "values", "from", "to", "seed"]
 bad += ["missing field " + k for k in keys if k not in s]
-bad += ["unknown field " + k for k in sorted(s) if k not in keys + ["conditions"]]
+bad += ["unknown field " + k for k in sorted(s) if k not in keys + ["conditions", "nodePackages"]]
+# optional: distribution packages the project documents as a node prerequisite
+packages = s.get("nodePackages", [])
+if not (isinstance(packages, list) and all(isinstance(p, str) and re.fullmatch(r"[a-z0-9][a-z0-9.+-]+", p) for p in packages)):
+    bad.append("field nodePackages is not a list of package names")
+    packages = []
 bad += ["empty field " + k for k in text if k in s and not (isinstance(s[k], str) and s[k])]
 if s.get("id") and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", str(s["id"])):
     bad.append("field id is not a file name")
@@ -183,7 +188,7 @@ with open(out + "/extra.claims.json", "w") as f:
 with open(out + "/cluster.yaml", "w") as f:
     f.write("kind: Cluster\napiVersion: kind.x-k8s.io/v1alpha4\nnodes:\n  - role: control-plane\n")
 with open(out + "/facts", "w") as f:
-    f.write("%s\n%s\n%s\n" % (s["line"], image, s["id"]))
+    f.write("%s\n%s\n%s\n%s\n" % (s["line"], image, s["id"], " ".join(packages)))
 PY
 }
 
@@ -207,7 +212,7 @@ fi
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/kind-upgrade.XXXXXXXXXX") || stop "no temporary directory"
 why=$(plan_or_write write "$tmp") || stop "${why:-the step cannot be read}"
-{ read -r line; read -r image; read -r claim; } < "$tmp/facts"
+{ read -r line; read -r image; read -r claim; read -ra packages; } < "$tmp/facts"
 for tool in kind kubectl helm docker timeout "$kindval"; do
   command -v "$tool" >/dev/null 2>&1 || stop "missing tool ${tool##*/}"
 done
@@ -249,6 +254,10 @@ capture 60 "no current context" kubectl --kubeconfig "$kubeconfig" config curren
 [ "$captured" = "kind-$name" ] || stop "the kubeconfig's context is not the cluster this run made"
 # the host is shared: bound what this run's node may take
 call 60 "node limits not set" docker update --cpus 2 --memory 6g --memory-swap 6g "$name-control-plane"
+if [ "${#packages[@]}" -gt 0 ]; then
+  call 300 "node package index not read" docker exec "$name-control-plane" apt-get update
+  call 600 "node packages not installed" docker exec "$name-control-plane" apt-get install -y "${packages[@]}"
+fi
 capture 60 "node container not found" docker inspect --format '{{.Image}}' "$name-control-plane"
 capture 60 "node image digest not observed" docker image inspect --format '{{range .RepoDigests}}{{.}} {{end}}' "$captured"
 observed="$captured"
