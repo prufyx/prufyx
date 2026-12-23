@@ -188,6 +188,9 @@ it is then renewed by
 an automated `evidence reattest` statement, at most twice in a row, when its
 citations are unchanged on their release lines (see
 [evidence-reattestation.md](evidence-reattestation.md#line-attestations-and-path-policies));
+the owner can also renew it with an approval for exactly the renewed record,
+later `reviewedAt` and `validUntil` and nothing else (see
+[knowledge-gate.md](knowledge-gate.md#line-attestations-and-path-policies));
 `evidence repin` monitors its citations. A record that is not renewed
 expires, and its paths become gaps again.
 
