@@ -26,6 +26,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import kind_queue as kq  # noqa: E402
 
+# Off until the trust review of these sources says yes. Only a commit turns it on: no option and no file on a machine.
+ON = False
 RESULTS = "~/work/kind-lane/sources/results.jsonl"  # where the lane looks on its own machine
 # the results file this was reviewed against: any other gives no entry until a reviewed commit names it
 REVIEWED = "3dc522ab4f42622e910d2ac809dfb246bb2a539f113dfb9838c2ff5c2c7cf4dc"
@@ -210,6 +212,8 @@ def parse(data):
 def add_to(path, hand, steps, entries):
     """Adds the reviewed file's entries for the steps no hand-written file names (hand, entries). Returns one line that
     says what was done; a file that is missing, unreadable or not the reviewed one adds nothing."""
+    if not ON:
+        return "found install sources are off until they are reviewed: none taken"
     try:
         data = Path(path).expanduser().read_bytes()
     except (OSError, RuntimeError):

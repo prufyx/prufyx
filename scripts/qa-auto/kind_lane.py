@@ -21,8 +21,8 @@ A test has a key: project, from, to, the digests of the install sources, the Kub
 answer and the version of the step script. A change of any part makes it due.
 Order: a disagreement (run once more, alone), answers never confirmed, new releases and rows, the rest, then the
 steps we do not decide. A step that could not run is tried three more times at growing distance, then only listed.
-When nothing else is due, steps with a result are run again, two at most at a time, the longest ago first and not
-within six hours, and none for six hours after a run that could not pull an image; a repeat that could not run leaves
+When nothing else is due, steps with a result are run again, one at a time and six an hour at most, the longest ago
+first and not within six hours, and none for six hours after a failed pull; a repeat that could not run leaves
 the earlier result standing, and one that ends differently is marked in the table. Of the disagreements of one test the
 first and the latest are kept.
 The history in the database is only ever added to. A step that did not end has no result.
@@ -58,9 +58,10 @@ import kind_found  # noqa: E402
 BACKOFF = (600, 3600, 6 * 3600)  # seconds before the first, second and third retry of "could not run"
 AGREED = ("agree", "agree-definitions-only")
 FINAL = AGREED + kq.OBSERVED + ("disagree",)  # what a run saw; the other results say no run got that far
+NOTHING_SEEN = ("could-not-run", kq.PULL_FAILED)  # a run that is tried again, at growing distance
 REPEAT = 5  # the rank of a repeat: behind everything else
 REPEAT_AFTER = 6 * 3600  # seconds since a step's last run before it is repeated
-REPEATS_AT_ONCE = 2
+REPEATS_AT_ONCE, REPEATS_PER_HOUR = 1, 6  # what pulls without an account bear
 PULL_PAUSE = 6 * 3600  # no repeat starts this long after a run that could not pull: the pulls go to new work
 PULL = re.compile(r"pull fail|toomanyrequests|too many requests|pull rate limit|failed to pull|ErrImagePull|"
                   r"ImagePullBackOff", re.I)
@@ -122,12 +123,12 @@ def due(answer, key, history, now, new):
             if len(ended) < 2 or ended[-2] != "disagree":
                 return (0, True)
             return (REPEAT, True) if rested else None
-        elif last["result"] == "could-not-run":
+        elif last["result"] in NOTHING_SEEN:
             since = mine
             for number, r in enumerate(mine):
                 if r["result"] in FINAL:
                     since = mine[number + 1:]
-            tries = sum(r["result"] == "could-not-run" for r in since)
+            tries = sum(r["result"] in NOTHING_SEEN for r in since)
             if tries > len(BACKOFF) or now - seconds(last["finished"]) < BACKOFF[tries - 1]:
                 return None
             if ended:  # a repeat that could not run is tried again as a repeat
@@ -148,9 +149,9 @@ def due(answer, key, history, now, new):
 
 
 def pull_paused(history, now):
-    return any(r["result"] in ("could-not-run", "rerun", "not-attempted", "observed-failed")
-               and PULL.search(str(r["reason"])) and now - seconds(r["finished"]) < PULL_PAUSE
-               for rows in history.values() for r in rows)
+    return any((r["result"] == kq.PULL_FAILED or r["result"] in ("could-not-run", "rerun", "not-attempted",
+                                                                 "observed-failed") and PULL.search(str(r["reason"])))
+               and now - seconds(r["finished"]) < PULL_PAUSE for rows in history.values() for r in rows)
 
 
 def disagreed(history):
@@ -224,9 +225,10 @@ class State:
 
 def row_of(step, record, stamp):
     """A record of kind_queue.py as a row of the database."""
+    kind = "image-pull" if record["result"] == kq.PULL_FAILED else reason_type(record["reason"]) \
+        if record["result"] in ("could-not-run", "not-attempted", "rerun") else ""
     return dict(stamp, step=record["step"], result=record["result"], reason=record["reason"],
-                reason_type=reason_type(record["reason"]) if record["result"] in
-                ("could-not-run", "not-attempted", "rerun") else "", project=step["project"],
+                reason_type=kind, project=step["project"],
                 from_version=record["versions"]["from"], to_version=record["versions"]["to"], inputs=record["inputs"],
                 started=record["started"], finished=record["finished"], ran=int(record["ran"]), log=record["log"],
                 record=json.dumps(record, sort_keys=True))
@@ -527,7 +529,14 @@ class Lane:
                 self.state.set_source(text, future.result())
                 del self.resolving[text]
 
+    def repeat_starts(self):
+        """When a repeat was started in the last hour; kept in the database, so a restart does not forget."""
+        row = self.state.db.execute("SELECT value FROM meta WHERE name = 'repeatStarts'").fetchone()
+        return [at for at in json.loads(row[0] if row else "[]") if time.time() - at < 3600]
+
     def stamp(self, step, entry):
+        if step["id"] in self.repeating:
+            self.state.set_meta("repeatStarts", json.dumps(self.repeat_starts() + [time.time()]))
         digests = self.digests(entry) or ("", "")
         return {"key": key_of(step, entry, digests, self.plan.lane), "from_digest": digests[0],
                 "to_digest": digests[1], "kubernetes": (entry or {}).get("line", ""), "answer": step["answer"],
@@ -581,7 +590,8 @@ class Lane:
         if any(item[0] < REPEAT for item in ranked):
             ranked = [item for item in ranked if item[0] < REPEAT]
         else:  # repeats only: a few, and none while pulls are refused
-            ranked = [] if pull_paused(history, now) else ranked[:max(0, REPEATS_AT_ONCE - repeats)]
+            room = min(REPEATS_AT_ONCE - repeats, REPEATS_PER_HOUR - len(self.repeat_starts()))
+            ranked = [] if pull_paused(history, now) else ranked[:max(0, room)]
         self.repeating = {item[2]["id"] for item in ranked if item[0] == REPEAT}
         alone &= {item[2]["id"] for item in ranked}
         self.state.set_meta("summary", json.dumps({"due": len(ranked), "waitingForDigest": waiting, "at": kq.now(),
@@ -747,6 +757,7 @@ def table(state):
            "disagree %d, could not run %d, waiting to run alone %d, not attempted %d" % tuple(
                count[k] for k in ("agree", "agree-definitions-only", "observed-ok", "observed-failed", "disagree",
                                   "could-not-run", "rerun", "not-attempted")))
+    kq.say("pull failed %d" % count[kq.PULL_FAILED])
     for result in ("could-not-run", "not-attempted"):
         kinds = collections.Counter(r["reason_type"] for r in latest.values() if r["result"] == result)
         if kinds:

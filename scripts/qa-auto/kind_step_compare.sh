@@ -20,7 +20,7 @@ results_path, run_path, claim_id = sys.argv[1:4]
 
 def verdict(word, why=""):
     print("verdict: " + word + (" (%s)" % " ".join(str(why).split()) if why else ""))
-    sys.exit({"agree": 0, "agree-definitions-only": 4, "disagree": 1, "could not run": 3}[word])
+    sys.exit({"agree": 0, "agree-definitions-only": 4, "disagree": 1, "could not run": 3, "pull failed": 7}[word])
 
 try:
     with open(results_path) as f:
@@ -51,7 +51,8 @@ try:
             print("the harness cleanup left something behind; the cluster is deleted as a whole")
     if outcome != "confirmed" and not left_over:
         words = {"chart-digest-mismatch": "hash mismatch", "image-pull-failed": "pull failure", "from-not-installed": "install failed"}
-        verdict("could not run", words.get(reason, reason or "outcome " + str(outcome)))
+        verdict("pull failed" if reason == "image-pull-failed" else "could not run",
+                words.get(reason, reason or "outcome " + str(outcome)))
     with open(run_path) as f:
         hops = [h for h in json.load(f)["hops"] if h["id"] == claim_id]
     if len(hops) != 1:
