@@ -123,9 +123,11 @@ func TestScanOneKubernetesObjectKeepsItsAnswer(t *testing.T) {
 func TestScanZeroKubernetesObjectsKeepsOtherComponent(t *testing.T) {
 	t.Parallel()
 	knowledge := newCRDKnowledge(t)
-	strimzi := []string{"--from", "strimzi=0.51.0", "--to", "strimzi=1.0.0", "--resource-scope-complete"}
-	alone := crdScan(t, knowledge, []string{kafkaV1beta2Doc}, strimzi...)
-	both := crdScan(t, knowledge, []string{kafkaV1beta2Doc}, append(append([]string{}, strimzi...),
+	// Both scans read the same file, so the finding locations compare.
+	_, paths := files(t, map[string]string{"kafka.yaml": kafkaV1beta2Doc})
+	command := append(append([]string{}, paths...), "--now", testNow, "--from", "strimzi=0.51.0", "--to", "strimzi=1.0.0", "--resource-scope-complete")
+	alone := mustScan(t, knowledge, command...)
+	both := mustScan(t, knowledge, append(append([]string{}, command...),
 		"--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4", "--distribution", "official_upstream", "--target-api-apply-required")...)
 	if both.Exit != scanreport.ExitBlocked || !reflect.DeepEqual(both.Report.Findings, alone.Report.Findings) {
 		t.Fatalf("exit %d findings %+v", both.Exit, both.Report.Findings)
