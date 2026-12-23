@@ -78,6 +78,26 @@ func TestScanProjectFileIdentityHidesNoItems(t *testing.T) {
 	}
 }
 
+// A List item is never omitted: the list's pagination mark, which says that
+// objects are missing, is held by its items.
+func TestScanProjectFileItemKeepsListMark(t *testing.T) {
+	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
+	for name, list := range map[string]string{
+		"core list":  "apiVersion: v1\nkind: List\nmetadata: {remainingItemCount: 5}\nitems:\n  - {apiVersion: prufyx.io/v1alpha1, kind: ProjectSources}\n",
+		"typed list": "apiVersion: prufyx.io/v1alpha1\nkind: ProjectSourcesList\nmetadata: {remainingItemCount: 5}\nitems:\n  - {}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, _ := files(t, map[string]string{"prufyx.yaml": projectFileConfig, "rendered/applyset.yaml": cronjobV1, "rendered/list.yaml": list})
+			inDir(t, dir, func() {
+				result := mustScan(t, knowledge, "--now", testNow)
+				if result.Exit == scanreport.ExitPass || len(result.Report.Omitted) != 0 {
+					t.Fatalf("exit %d omitted %+v gaps %v", result.Exit, result.Report.Omitted, gapReasons(result.Report))
+				}
+			})
+		})
+	}
+}
+
 // Only that version and kind is skipped: any other identity is read as before.
 func TestScanSkipsOnlyTheExactProjectFileIdentity(t *testing.T) {
 	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
