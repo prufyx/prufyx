@@ -510,7 +510,7 @@ func TestMaintainerCLIExportKnowledgeWritesNewTarget(t *testing.T) {
 	if err != nil || !info.IsDir() {
 		t.Fatalf("output info=%v err=%v", info, err)
 	}
-	if err := run([]string{"export-knowledge", "--profile", "cncf", "--revision", "73", "--output", output}, &stdout, &stderr); err == nil {
+	if err := run([]string{"export-knowledge", "--profile", "cncf", "--revision", "73", "--oldest-client", "v0.1.0-beta.1", "--output", output}, &stdout, &stderr); err == nil {
 		t.Fatal("existing output accepted")
 	}
 }
