@@ -39,14 +39,14 @@ def say(image, extra):
 
 def main():
     for old, name, new in [] if "thanos" in sys.argv[1:] else CORTEX:
-        image = "quay.io/cortexproject/cortex:v" + new
+        image = "quay.io/cortexproject/cortex:v" + (old if "x" in sys.argv[1:] else new)
         args = next(arg_lists((HERE / "cortex" / (name + ".yaml")).read_text()))
         for flag in names(args):
             line = say(image, [flag + "=1", "-version"])
             if line:
                 print("cortex", old, new, "all", flag, line, sep="\t", flush=True)
         print("# done cortex", old, new, flush=True)
-    for old, group, new in THANOS:
+    for old, group, new in [] if "x" in sys.argv[1:] else THANOS:
         image = "quay.io/thanos/thanos:v" + new
         seen = set()
         for file in ("rest-%s.yaml" % old, "query-%s-%s.yaml" % (group, old)):
