@@ -312,11 +312,20 @@ func init() {
 	}
 }
 
-// repinSimulatedDate is the date of the simulated re-pin: well after the
-// calendar constants of the pin tests (pinNew, pinNow), as a real re-pin or a
-// routine refresh is, so the simulation models the file date and the eight
-// entries' dates moving with the binding. Typed once, here.
-const repinSimulatedDate = "2027-01-15"
+// repinSimulatedDate is the date of the simulated re-pin of the snapshot f: four
+// weeks after the day that follows its newest date, so it is well after both the
+// shipped snapshot and the calendar constants of the pin tests (pinNew, pinNow),
+// as a real re-pin or a routine refresh is. The simulation thereby models the
+// file date and the eight entries' dates moving with the binding.
+func repinSimulatedDate(t *testing.T, f coveragereport.LinesFile) string {
+	t.Helper()
+	next, _ := pinAuthorityDatesAfter(t, f)
+	day, err := time.Parse("2006-01-02", next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return day.AddDate(0, 0, 27).Format("2006-01-02")
+}
 
 // repinSimulatedRoot is a copy of the repository (every entry a link to the
 // repository's own, bar the pin file) whose pin binds the eight pin projects
@@ -325,14 +334,15 @@ func repinSimulatedRoot(t *testing.T) string {
 	t.Helper()
 	tr := shippedSlice(t)
 	f := readPin(t, tr)
-	f.CapturedOn, f.PinnedOn = repinSimulatedDate, ""
+	date := repinSimulatedDate(t, f)
+	f.CapturedOn, f.PinnedOn = date, ""
 	for _, row := range pinAuthorityRows(t, pinAuthorityPinned) {
 		p, ok := f.Projects[row.Slug]
 		if !ok {
 			t.Fatalf("%s is not an entry of the shipped pin", row.Slug)
 		}
 		p.Repository = strings.TrimPrefix(row.RepositoryURL, "https://github.com/")
-		p.CapturedOn = repinSimulatedDate
+		p.CapturedOn = date
 		f.Projects[row.Slug] = p
 	}
 	writePin(t, tr, f)

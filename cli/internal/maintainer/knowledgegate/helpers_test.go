@@ -4,6 +4,7 @@ package knowledgegate
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"os"
@@ -305,21 +306,39 @@ func (p *packDoc) find(t *testing.T, id string) map[string]any {
 	return nil
 }
 
+// sampleCutOff is the evaluation date of the shipped pinned snapshot, the
+// clock every tree of copyKnowledge holds at least. A rule reviewed before it
+// never carries the tree clock.
+var sampleCutOff = sync.OnceValue(func() string {
+	raw, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(coveragereport.PinnedLinesPath)))
+	if err != nil {
+		panic(err)
+	}
+	pin, err := coveragereport.ParseLines(raw)
+	if err != nil {
+		panic(err)
+	}
+	day := cmp.Or(pin.PinnedOn, pin.CapturedOn)
+	if day == "" {
+		panic("the shipped pinned snapshot holds no evaluation date")
+	}
+	return day
+})
+
 // activeReviewed returns the ids of active reviewed rules without a range,
 // sorted.
 func (p *packDoc) activeReviewed() []string {
+	cutOff := sampleCutOff()
 	var out []string
 	for _, e := range p.entries {
 		ev := evidenceOf(e)
 		if ev["state"] == "active" && ev["basis"] == nil && ruleOf(e)["range"] == nil {
-			// Rules reviewed after the fixed cut-off below are left out of the
-			// sample. A rule reviewed after the newest line attestation carries
-			// the tree clock, and a fixture renewal with an earlier review time
-			// would roll that clock back, which the gate refuses by design. The
-			// cut-off is a written date, not derived from the pack, so
-			// it can also leave out rules reviewed before that attestation,
-			// which would not carry the clock.
-			if at, ok := ev["reviewedAt"].(string); ok && at > "2026-11-20T00:00:00Z" {
+			// Rules reviewed on or after the cut-off are left out of the
+			// sample. Such a rule may carry the tree clock, and a fixture
+			// renewal with an earlier review time would roll that clock back,
+			// which the gate refuses by design. The cut-off moves with the
+			// shipped data, so renewing the rules does not empty the sample.
+			if at, ok := ev["reviewedAt"].(string); ok && at >= cutOff {
 				continue
 			}
 			out = append(out, ruleID(e))
