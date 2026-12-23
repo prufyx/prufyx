@@ -164,7 +164,11 @@ func (k *ScanKnowledge) Projects() []string { return catalogProjects(k.b) }
 // community project the knowledge holds data for (a rule or a record).
 // A community project without data is not known: every route answers for it
 // as it did before the community knowledge step.
-func (k *ScanKnowledge) Component(slug string) (string, bool) {
+func (k *ScanKnowledge) Component(name string) (string, bool) {
+	slug, named := resolveName(name)
+	if !named {
+		return "", false
+	}
 	if k.b.isCommunity(slug) {
 		if !k.communityHasData(slug) {
 			return "", false
@@ -186,8 +190,9 @@ func (k *ScanKnowledge) communityHasData(slug string) bool {
 // Catalog is the catalog of a project the snapshot knows: CatalogCommunity
 // for a community project with data, "" for a CNCF landscape project and for
 // any slug that is not known.
-func (k *ScanKnowledge) Catalog(slug string) string {
-	if k.b.isCommunity(slug) && k.communityHasData(slug) {
+func (k *ScanKnowledge) Catalog(name string) string {
+	slug, named := resolveName(name)
+	if named && k.b.isCommunity(slug) && k.communityHasData(slug) {
 		return CatalogCommunity
 	}
 	return ""

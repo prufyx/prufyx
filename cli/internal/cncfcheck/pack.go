@@ -237,6 +237,15 @@ func assembleWithComponents(landscapeRaw, componentsRaw, priorityRaw, packRaw []
 	if result.community, err = communityIdentities(table, result.landscape.Projects); err != nil {
 		return bundle{}, ErrIntegrity
 	}
+	// The community identity list (empty as shipped) beside the table, held to
+	// the same disjointness from every catalogue source.
+	if err := addListedIdentities(result.community, result.landscape.Projects, table); err != nil {
+		// Closed, and a refusal keeps the row and the source it names.
+		if errors.Is(err, ErrIntegrity) {
+			return bundle{}, err
+		}
+		return bundle{}, ErrIntegrity
+	}
 	for slug, community := range result.community {
 		identities[slug] = community
 	}

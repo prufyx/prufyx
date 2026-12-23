@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"sort"
 
+	"github.com/prufyx/prufyx/cli/internal/communityidentity"
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/lineattest"
 	"github.com/prufyx/prufyx/cli/internal/upgradepath"
@@ -179,7 +180,17 @@ func (c *ScanCatalog) Projects() []string { return catalogProjects(c.b) }
 // Component returns the subject component of a catalog project. A community
 // project is named too: whether the knowledge holds data for it is known
 // only once the database is opened (ScanKnowledge.Component).
-func (c *ScanCatalog) Component(slug string) (string, bool) {
+func (c *ScanCatalog) Component(name string) (string, bool) {
+	slug, named := resolveName(name)
+	// A listed project is named by owner/repository only, never by its slug.
+	// Whether a database holds data for it is decided when the database is
+	// opened; a database without data answers as for an unknown project.
+	if !named {
+		return "", false
+	}
+	if communityidentity.IsListed(slug) {
+		return c.b.communityComponent(slug)
+	}
 	if c.b.isCommunity(slug) {
 		return c.b.communityComponent(slug)
 	}
