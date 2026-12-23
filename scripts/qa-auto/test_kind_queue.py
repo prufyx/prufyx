@@ -383,7 +383,7 @@ SHARED_SCRIPT = """#!/usr/bin/env bash
 # usage: --step ID --out DIR [--cluster NAME --kubeconfig FILE --namespace NS]
 cluster=""; dry=0
 while [ $# -gt 0 ]; do case "$1" in --step) step="$2";; --out) out="$2";; --cluster) cluster="$2";; --namespace) ns="$2";;
-  --dry-run) dry=1;; esac; shift; done
+  --kubeconfig) : ;; --dry-run) dry=1;; esac; shift; done
 [ -n "$step" ] || { echo "usage: --step ID [--cluster NAME --kubeconfig FILE --namespace NS]" >&2; exit 2; }
 if [ "$dry" = 1 ]; then
   echo "kind create cluster --name kind-upgrade-<run id> --image kindest/node:v1.30.0@""" + DIGEST + """ --kubeconfig <own file>"
