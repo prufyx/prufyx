@@ -63,8 +63,8 @@ type Finding struct {
 	Places []string `json:"places,omitempty"`
 	// Template is the file a document says it was written from.
 	Template string `json:"template,omitempty"`
-	Source string `json:"source,omitempty"`
-	Action string `json:"action,omitempty"`
+	Source   string `json:"source,omitempty"`
+	Action   string `json:"action,omitempty"`
 }
 
 // Image is the image of one container in both renders; an empty side is a
