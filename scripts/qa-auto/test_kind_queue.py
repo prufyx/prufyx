@@ -68,6 +68,7 @@ case "$behave" in
   disagree) echo "verdict: disagree (served version removed: w v1)"; exit 1 ;;
   definitions) echo "verdict: agree-definitions-only (no object tested)"; exit 4 ;;
   garbage) echo "something else"; exit 7 ;;
+  pull) echo "verdict: pull failed (ImagePullBackOff demo:1)"; exit 7 ;;
   observed-ok) echo "verdict: observed-ok (objects kept 1 of 1; controller ready)"; exit 5 ;;
   observed-failed) echo "verdict: observed-failed (objects kept 0 of 1 | lost w)"; exit 6 ;;
   *) echo "verdict: agree"; exit 0 ;;
