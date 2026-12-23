@@ -464,7 +464,14 @@ const (
 // review of a component that has no rules). Without that, "the checks that
 // ran" would be empty.
 func somethingRan(report Report) bool {
-	if report.Summary.Hops > 0 && report.Summary.ComponentsWithRules > 0 {
+	// A component whose input held nothing to evaluate ran no check.
+	empty := 0
+	for _, gap := range report.Gaps {
+		if gap.Action == gapMessages[GapNoKubernetesObjects].action {
+			empty++
+		}
+	}
+	if report.Summary.Hops > 0 && report.Summary.ComponentsWithRules > empty {
 		return true
 	}
 	for _, path := range report.Paths {
