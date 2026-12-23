@@ -173,6 +173,8 @@ func TestStillRead(t *testing.T) {
 		"define":         `{{ define "x" }}{{ .Values.a.b }}{{ end }}{{ include "x" . }}`,
 		"rebuilt":        `{{ include "x" (dict "Values" .Values) }}{{ .Values.a.b }}`,
 		"value of a tpl": "{{ tpl .Values.t . }}{{ .Values.a.b }}\n",
+		"tpl of elements": "{{ range .Values.l }}{{ tpl (toYaml .) $ }}{{ end }}" +
+			"{{ range $k, $v := .Values.m }}{{ tpl $v $ }}{{ end }}{{ .Values.a.b }}",
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := run(t, pair("{{ .Values.a.b }}", newTemplate, "a:\n  b: 1\n"))

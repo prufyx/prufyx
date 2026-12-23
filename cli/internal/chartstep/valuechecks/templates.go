@@ -3,7 +3,6 @@
 package valuechecks
 
 import (
-	"maps"
 	"slices"
 	"strings"
 	"text/template/parse"
@@ -11,6 +10,14 @@ import (
 
 // The templates are parsed with the parser Helm's engine is built on and are
 // never executed.
+
+// Bounds of what is kept of a chart's reads. Over them the chart is not read in
+// full, and a key that is not seen is not reported as dropped.
+const (
+	maxReads     = 50000
+	maxSegments  = maxDepth + 2
+	maxPathBytes = 4096
+)
 
 type refKind int
 
@@ -32,6 +39,63 @@ type ref struct {
 
 type refs []ref
 
+// keep adds a read within the bounds.
+func (p *pkg) keep(out *refs, r ref) {
+	size := 0
+	for _, part := range r.path {
+		size += len(part) + 1
+	}
+	if p.reads >= maxReads || len(r.path) > maxSegments || size > maxPathBytes {
+		p.tooMany = true
+		return
+	}
+	p.reads++
+	r.path = slices.Clone(r.path)
+	*out = append(*out, r)
+}
+
+// above is what reads an object itself, as opposed to something under it.
+type above struct {
+	whole   *ref
+	dynamic bool
+}
+
+// index answers for a key without going through all reads.
+type index struct {
+	// below holds a read of each path that some read starts with.
+	below map[string]*ref
+	at    map[string]above
+}
+
+func joined(path []string) string { return strings.Join(path, "\x00") }
+
+func newIndex(all refs) index {
+	out := index{below: map[string]*ref{}, at: map[string]above{}}
+	for i := range all {
+		r := &all[i]
+		full := joined(r.path)
+		end := -1
+		for _, part := range r.path {
+			end += len(part) + 1
+			if _, ok := out.below[full[:end]]; !ok {
+				out.below[full[:end]] = r
+			}
+		}
+		if r.kind == exact {
+			continue
+		}
+		mark := out.at[full]
+		switch {
+		case r.kind == dynamic:
+			mark.dynamic = true
+		case mark.whole == nil:
+			mark.whole = r
+		}
+		out.at[full] = mark
+	}
+	return out
+}
+
 type reading struct {
 	// direct is a use that names the key or something under it.
 	direct *ref
@@ -43,22 +107,17 @@ type reading struct {
 
 func (r reading) any() bool { return r.direct != nil || r.whole != nil || r.root || r.dynamic }
 
-func (all refs) read(key []string) reading {
-	var out reading
-	for i := range all {
-		r := &all[i]
+func (x index) read(key []string) reading {
+	out := reading{direct: x.below[joined(key)]}
+	for n := range key {
+		mark := x.at[joined(key[:n])]
+		out.dynamic = out.dynamic || mark.dynamic
 		switch {
-		case len(r.path) >= len(key):
-			if slices.Equal(r.path[:len(key)], key) && out.direct == nil {
-				out.direct = r
-			}
-		case !slices.Equal(r.path, key[:len(r.path)]) || r.kind == exact:
-		case r.kind == dynamic:
-			out.dynamic = true
-		case len(r.path) == 0:
+		case mark.whole == nil:
+		case n == 0:
 			out.root = true
 		case out.whole == nil:
-			out.whole = r
+			out.whole = mark.whole
 		}
 	}
 	return out
@@ -73,6 +132,8 @@ const (
 	dotRoot
 	// dotValues is a place under the values.
 	dotValues
+	// dotItem is an element of something under the values.
+	dotItem
 )
 
 type context struct {
@@ -82,65 +143,110 @@ type context struct {
 
 type variable struct {
 	at context
-	// built marks text put together at run time.
+	// built marks text that may have been put together at run time.
 	built bool
 }
 
+type previous struct {
+	name    string
+	value   variable
+	existed bool
+}
+
+// text is a string that is a template if the chart evaluates it.
+type text struct {
+	body string
+	file string
+	// line is where the string stands in file.
+	line  int
+	depth int
+	// Which reads it belongs to.
+	top, all, notes bool
+}
+
 type scanner struct {
-	p      *pkg
-	file   string
-	text   string
-	dollar context
-	vars   map[string]variable
-	out    *refs
-	depth  int
+	p    *pkg
+	file string
+	// line, when set, is the place of every read: the text is a string
+	// inside the file.
+	line     int
+	depth    int
+	newlines []int
+	dollar   context
+	vars     map[string]variable
+	journal  []previous
+	out      *refs
+	strings  []text
 }
 
-// readTemplate returns what one template text reads.
-func (p *pkg) readTemplate(file, text string) (refs, error) {
-	var out refs
-	err := p.scan(file, text, 0, &out)
-	return out, err
-}
-
-// readString reads a string value that may be evaluated as a template. One
-// that does not parse matters only when the chart evaluates strings.
-func (p *pkg) readString(text string, out *refs) {
-	if p.scan("values", text, 0, out) != nil {
-		p.badString = true
-	}
-}
-
-func (p *pkg) scan(file, text string, depth int, out *refs) error {
+// scan returns what one template text reads and the strings in it that hold
+// template syntax.
+func (p *pkg) scan(file, body string, line, depth int, out *refs) ([]text, error) {
 	tree := parse.New(file)
 	tree.Mode = parse.SkipFuncCheck
 	trees := map[string]*parse.Tree{}
-	if _, err := tree.Parse(text, "{{", "}}", trees); err != nil {
-		return err
+	if _, err := tree.Parse(body, "{{", "}}", trees); err != nil {
+		return nil, err
+	}
+	var newlines []int
+	for i := 0; i < len(body); i++ {
+		if body[i] == '\n' {
+			newlines = append(newlines, i)
+		}
 	}
 	names := make([]string, 0, len(trees))
 	for name := range trees {
 		names = append(names, name)
 	}
 	slices.Sort(names)
+	var found []text
 	for _, name := range names {
 		// The data of a named template is whatever its caller passes.
 		dot := context{kind: dotOther}
 		if name == file {
 			dot = context{kind: dotRoot}
 		}
-		s := &scanner{p: p, file: file, text: text, dollar: dot, vars: map[string]variable{}, out: out, depth: depth}
+		s := &scanner{p: p, file: file, line: line, depth: depth, newlines: newlines,
+			dollar: dot, vars: map[string]variable{}, out: out}
 		s.list(trees[name].Root, dot)
+		found = append(found, s.strings...)
 	}
-	return nil
+	return found, nil
+}
+
+func (s *scanner) lineAt(pos parse.Pos) int {
+	if s.line > 0 {
+		return s.line
+	}
+	before, _ := slices.BinarySearch(s.newlines, int(pos))
+	return before + 1
 }
 
 func (s *scanner) add(path []string, kind refKind, pos parse.Pos) {
-	line := 0
-	if int(pos) >= 0 && int(pos) <= len(s.text) {
-		line = 1 + strings.Count(s.text[:pos], "\n")
+	s.p.keep(s.out, ref{path: path, kind: kind, file: s.file, line: s.lineAt(pos)})
+}
+
+func (s *scanner) set(name string, value variable) {
+	old, existed := s.vars[name]
+	s.journal = append(s.journal, previous{name: name, value: old, existed: existed})
+	s.vars[name] = value
+}
+
+// leave ends a block opened when the journal had mark entries. A name from
+// outside keeps its place, and stays built if the block may have changed it.
+func (s *scanner) leave(mark int) {
+	for i := len(s.journal) - 1; i >= mark; i-- {
+		was := s.journal[i]
+		if !was.existed {
+			delete(s.vars, was.name)
+			continue
+		}
+		now := s.vars[was.name]
+		was.value.built = was.value.built || now.built || now.at.kind != was.value.at.kind ||
+			!slices.Equal(now.at.path, was.value.at.path)
+		s.vars[was.name] = was.value
 	}
-	*s.out = append(*s.out, ref{path: slices.Clone(path), kind: kind, file: s.file, line: line})
+	s.journal = s.journal[:mark]
 }
 
 func (s *scanner) list(list *parse.ListNode, dot context) {
@@ -150,35 +256,48 @@ func (s *scanner) list(list *parse.ListNode, dot context) {
 	for _, node := range list.Nodes {
 		switch n := node.(type) {
 		case *parse.ActionNode:
-			s.pipe(n.Pipe, dot, false, false)
+			s.pipe(n.Pipe, dot, use{})
 		case *parse.TemplateNode:
-			s.pipe(n.Pipe, dot, false, true)
+			s.pipe(n.Pipe, dot, use{root: true})
 		case *parse.IfNode:
-			saved := maps.Clone(s.vars)
-			s.pipe(n.Pipe, dot, true, false)
+			mark := len(s.journal)
+			s.pipe(n.Pipe, dot, use{condition: true})
 			s.list(n.List, dot)
 			s.list(n.ElseList, dot)
-			s.vars = saved
+			s.leave(mark)
 		case *parse.RangeNode:
-			saved := maps.Clone(s.vars)
-			s.pipe(n.Pipe, dot, false, false)
-			s.list(n.List, context{kind: dotOther})
-			s.list(n.ElseList, dot)
-			s.vars = saved
-		case *parse.WithNode:
-			saved := maps.Clone(s.vars)
+			mark := len(s.journal)
 			inner := context{kind: dotOther}
-			if at, ok := s.single(n.Pipe, dot); ok && len(n.Pipe.Decl) == 0 {
+			if at, ok := s.single(n.Pipe, dot); ok && (at.kind == dotValues || at.kind == dotItem) {
+				inner = context{kind: dotItem}
+			}
+			s.pipe(n.Pipe, dot, use{element: true})
+			if inner.kind == dotItem {
+				for _, v := range n.Pipe.Decl {
+					s.set(v.Ident[0], variable{at: inner})
+				}
+			}
+			s.list(n.List, inner)
+			s.list(n.ElseList, dot)
+			s.leave(mark)
+		case *parse.WithNode:
+			mark := len(s.journal)
+			inner := context{kind: dotOther}
+			switch at, ok := s.single(n.Pipe, dot); {
+			case !ok:
+				s.pipe(n.Pipe, dot, use{})
+			case len(n.Pipe.Decl) > 0:
+				s.pipe(n.Pipe, dot, use{})
+				inner = at
+			default:
 				if at.kind == dotValues {
 					s.add(at.path, exact, n.Pipe.Position())
 				}
 				inner = at
-			} else {
-				s.pipe(n.Pipe, dot, false, false)
 			}
 			s.list(n.List, inner)
 			s.list(n.ElseList, dot)
-			s.vars = saved
+			s.leave(mark)
 		}
 	}
 }
@@ -192,17 +311,26 @@ func (s *scanner) single(pipe *parse.PipeNode, dot context) (context, bool) {
 	return at, at.kind != dotOther
 }
 
+// under is a place under the values, cut to the bound.
+func (s *scanner) under(path []string) context {
+	if len(path) > maxSegments {
+		s.p.tooMany = true
+		path = path[:maxSegments]
+	}
+	return context{kind: dotValues, path: path}
+}
+
 // resolve says what a field, variable or dot stands for.
 func (s *scanner) resolve(node parse.Node, dot context) context {
 	below := func(base context, idents []string) context {
 		if at := slices.Index(idents, "Values"); at >= 0 {
-			return context{kind: dotValues, path: idents[at+1:]}
+			return s.under(idents[at+1:])
 		}
 		switch {
-		case base.kind == dotValues:
-			return context{kind: dotValues, path: append(slices.Clone(base.path), idents...)}
 		case len(idents) == 0:
 			return base
+		case base.kind == dotValues:
+			return s.under(append(slices.Clone(base.path), idents[:min(len(idents), maxSegments)]...))
 		}
 		return context{kind: dotOther}
 	}
@@ -231,6 +359,12 @@ var builders = map[string]bool{
 	"regexReplaceAll": true, "regexReplaceAllLiteral": true,
 }
 
+// Functions that write a value out without putting new words into it.
+var keepsText = map[string]bool{
+	"toYaml": true, "toJson": true, "toPrettyJson": true, "toString": true, "default": true,
+	"quote": true, "trim": true,
+}
+
 func (s *scanner) built(node parse.Node) bool {
 	switch n := node.(type) {
 	case *parse.IdentifierNode:
@@ -251,6 +385,32 @@ func (s *scanner) built(node parse.Node) bool {
 	return false
 }
 
+// written reports whether what "tpl" is given is a literal or comes from the
+// values, so that every string it can evaluate is one that is read here.
+func (s *scanner) written(node parse.Node, dot context) bool {
+	switch n := node.(type) {
+	case *parse.StringNode:
+		return true
+	case *parse.IdentifierNode:
+		return keepsText[n.Ident]
+	case *parse.VariableNode:
+		if n.Ident[0] != "$" && s.vars[n.Ident[0]].built {
+			return false
+		}
+	case *parse.PipeNode:
+		for _, cmd := range n.Cmds {
+			for _, arg := range cmd.Args {
+				if !s.written(arg, dot) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	at := s.resolve(node, dot)
+	return at.kind == dotValues || at.kind == dotItem
+}
+
 func function(cmd *parse.CommandNode) string {
 	if len(cmd.Args) > 0 {
 		if ident, ok := cmd.Args[0].(*parse.IdentifierNode); ok {
@@ -260,19 +420,28 @@ func function(cmd *parse.CommandNode) string {
 	return ""
 }
 
-// pipe records what a pipeline reads. condition: it is the test of an "if".
-// root: its value may be the root context without that reading the values.
-func (s *scanner) pipe(pipe *parse.PipeNode, dot context, condition, root bool) {
+// use says how the value of a pipeline is used.
+type use struct {
+	// condition: it is the test of an "if".
+	condition bool
+	// root: it may be the root context without that reading the values.
+	root bool
+	// element: it is ranged over, so a variable stands for an element of it.
+	element bool
+}
+
+// pipe records what a pipeline reads.
+func (s *scanner) pipe(pipe *parse.PipeNode, dot context, as use) {
 	if pipe == nil {
 		return
 	}
 	declares := len(pipe.Decl) > 0
-	if at, ok := s.single(pipe, dot); ok && declares && !pipe.IsAssign && len(pipe.Decl) == 1 {
+	if at, ok := s.single(pipe, dot); ok && declares && !as.element && !pipe.IsAssign && len(pipe.Decl) == 1 {
 		// Another name for the root or for a place under the values.
 		if at.kind == dotValues && len(at.path) > 0 {
 			s.add(at.path, exact, pipe.Position())
 		}
-		s.vars[pipe.Decl[0].Ident[0]] = variable{at: at}
+		s.set(pipe.Decl[0].Ident[0], variable{at: at})
 		return
 	}
 	for i, cmd := range pipe.Cmds {
@@ -280,7 +449,7 @@ func (s *scanner) pipe(pipe *parse.PipeNode, dot context, condition, root bool) 
 		if i+1 < len(pipe.Cmds) {
 			next = function(pipe.Cmds[i+1])
 		}
-		s.command(cmd, dot, condition && len(pipe.Cmds) == 1, root, i, next)
+		s.command(cmd, dot, use{condition: as.condition && len(pipe.Cmds) == 1, root: as.root}, i, next)
 	}
 	if !declares {
 		return
@@ -296,11 +465,11 @@ func (s *scanner) pipe(pipe *parse.PipeNode, dot context, condition, root bool) 
 			}
 			built = built || s.vars[name].built
 		}
-		s.vars[name] = variable{built: built}
+		s.set(name, variable{built: built})
 	}
 }
 
-func (s *scanner) command(cmd *parse.CommandNode, dot context, condition, root bool, index int, next string) {
+func (s *scanner) command(cmd *parse.CommandNode, dot context, as use, position int, next string) {
 	fn := function(cmd)
 	args := cmd.Args
 	if fn != "" {
@@ -309,7 +478,7 @@ func (s *scanner) command(cmd *parse.CommandNode, dot context, condition, root b
 	switch fn {
 	case "tpl":
 		s.p.usesTpl = true
-		if len(args) != 2 || index > 0 || s.built(args[0]) {
+		if len(args) != 2 || position > 0 || !s.written(args[0], dot) {
 			s.p.builtAtRunTime = true
 		}
 	case "index", "get", "hasKey":
@@ -325,7 +494,7 @@ func (s *scanner) command(cmd *parse.CommandNode, dot context, condition, root b
 	}
 	boolean := fn == "and" || fn == "or" || fn == "not"
 	// A lone root that is piped on goes to the next function.
-	passes := root || passesRoot[fn] || fn == "" && (next == "" || passesRoot[next])
+	passes := as.root || passesRoot[fn] || fn == "" && (next == "" || passesRoot[next])
 	for i, arg := range args {
 		// A context rebuilt with the same values reads none of them.
 		if fn == "dict" && i > 0 {
@@ -335,7 +504,7 @@ func (s *scanner) command(cmd *parse.CommandNode, dot context, condition, root b
 				}
 			}
 		}
-		s.argument(arg, dot, fn, condition && (fn == "" || boolean), passes)
+		s.argument(arg, dot, fn, as.condition && (fn == "" || boolean), passes)
 	}
 }
 
@@ -381,15 +550,13 @@ func (s *scanner) argument(node parse.Node, dot context, fn string, condition, p
 		}
 		s.argument(n.Node, dot, fn, false, false)
 	case *parse.PipeNode:
-		s.pipe(n, dot, condition, false)
+		s.pipe(n, dot, use{condition: condition})
 	case *parse.StringNode:
 		switch {
 		case n.Text == "Values" && fn != "dict" && fn != "set" && fn != "merge":
 			s.add(nil, whole, n.Position())
 		case strings.Contains(n.Text, "{{"):
-			if s.depth >= 3 || s.p.scan(s.file, n.Text, s.depth+1, s.out) != nil {
-				s.p.badString = true
-			}
+			s.strings = append(s.strings, text{body: n.Text, file: s.file, line: s.lineAt(n.Position()), depth: s.depth + 1})
 		}
 	}
 }

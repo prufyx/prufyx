@@ -2,10 +2,7 @@
 
 package valuechecks
 
-import (
-	"slices"
-	"strings"
-)
+import "strings"
 
 const (
 	sideOld    = "old"
@@ -50,10 +47,10 @@ func (r *Result) compared(rule, path string) {
 	r.Checked = append(r.Checked, Compared{Rule: rule, Path: path})
 }
 
-// under reports whether one of the paths is a prefix of key.
-func under(key []string, paths [][]string) bool {
-	for _, p := range paths {
-		if len(p) < len(key) && slices.Equal(p, key[:len(p)]) {
+// under reports whether an object above key is among the paths.
+func under(key []string, paths map[string]bool) bool {
+	for n := 1; n < len(key); n++ {
+		if paths[joined(key[:n])] {
 			return true
 		}
 	}
@@ -98,7 +95,15 @@ func dropped(res *Result, old, proposed *pkg, user userValues, subcharts map[str
 	if !ok {
 		return
 	}
-	var gone [][]string
+	for _, s := range []struct {
+		side string
+		p    *pkg
+	}{{sideOld, old}, {sideNew, proposed}} {
+		if s.p.tooMany {
+			res.gap(rule, TooManyReads, "", s.side)
+		}
+	}
+	gone := map[string]bool{}
 	for _, k := range user.keys {
 		if under(k.path, gone) {
 			continue
@@ -113,6 +118,8 @@ func dropped(res *Result, old, proposed *pkg, user userValues, subcharts map[str
 		switch {
 		case after.direct != nil:
 			res.compared(rule, name)
+		case proposed.tooMany:
+			res.gap(rule, TooManyReads, name, sideNew)
 		case after.dynamic || proposed.opaque():
 			res.gap(rule, TemplatedKey, name, sideNew)
 		case after.whole != nil || after.root:
@@ -131,7 +138,7 @@ func dropped(res *Result, old, proposed *pkg, user userValues, subcharts map[str
 			}
 			switch {
 			case at != nil:
-				gone = append(gone, k.path)
+				gone[joined(k.path)] = true
 				res.Findings = append(res.Findings, Finding{
 					Rule: rule, Path: name,
 					Old:    Position{Present: true, File: at.file, Line: at.line},
@@ -139,6 +146,8 @@ func dropped(res *Result, old, proposed *pkg, user userValues, subcharts map[str
 				})
 			case before.root || before.dynamic:
 				res.gap(rule, WholeObject, name, sideOld)
+			case old.tooMany:
+				res.gap(rule, TooManyReads, name, sideOld)
 			case old.all.read(k.path).any():
 				res.gap(rule, Subchart, name, sideOld)
 			case old.badTemplate:
@@ -179,7 +188,7 @@ func refused(res *Result, proposed *pkg, user userValues, subcharts map[string]b
 	if proposed.missingDependency {
 		res.gap(rule, DependencyNotRead, "", sideNew)
 	}
-	var found [][]string
+	found := map[string]bool{}
 	for _, k := range user.keys {
 		if under(k.path, found) {
 			continue
@@ -203,7 +212,7 @@ func refused(res *Result, proposed *pkg, user userValues, subcharts map[string]b
 				res.gap(rule, SchemaRefusesDefault, name, sideNew)
 				continue
 			}
-			found = append(found, k.path)
+			found[joined(k.path)] = true
 			res.Findings = append(res.Findings, Finding{
 				Rule: rule, Path: name,
 				New:    Position{Present: true, File: schemaFile},

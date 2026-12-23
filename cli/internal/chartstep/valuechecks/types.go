@@ -71,7 +71,8 @@ type Finding struct {
 	Rule string
 	// Path is a values key path, or "kubeVersion".
 	Path string
-	// Old is the place in the old chart, New the place in the new chart.
+	// Old is the place in the old chart, New the place in the new chart. Old
+	// is in the user's values when only a template string there reads the key.
 	Old Position
 	New Position
 	// Values is the place in the user's values file.
@@ -109,6 +110,8 @@ const (
 	NotReadByInstalled Reason = "NOT_READ_BY_INSTALLED_CHART"
 	// NotesOnly: only the notes of the new chart name the key.
 	NotesOnly Reason = "READ_ONLY_BY_NOTES"
+	// TooManyReads: a chart reads more, or deeper, than is kept.
+	TooManyReads Reason = "TOO_MANY_READS"
 	// NullValue: the user sets the key to null.
 	NullValue Reason = "NULL_VALUE"
 	// SchemaAbsent: the new chart carries no values schema.
