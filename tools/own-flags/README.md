@@ -27,4 +27,4 @@ environment from the host, as an unprivileged user, with limits on time,
 memory, processes and output.
 
 A rename is reported only when exactly one flag disappeared and exactly one
-appeared with the same help text.
+appeared with the same name apart from punctuation, or with the same help text.

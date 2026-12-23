@@ -37,7 +37,7 @@ SANDBOX = [
 NAME = r"[A-Za-z0-9][A-Za-z0-9_.\-]*"
 FLAG_LINE = re.compile(
     r"^(?P<indent> *)(?:-[A-Za-z0-9], )?(?P<dash>--?)(?P<no>\[no-\])?"
-    r"(?P<name>" + NAME + r")(?P<rest>(?:[= \t].*)?)$")
+    r"(?P<name>" + NAME + r")(?P<optional>\[=[^\]]*\])?(?P<rest>(?:[= \t].*)?)$")
 WORD = re.compile(r"^[a-z0-9][a-z0-9\-]*$")
 
 
@@ -115,6 +115,8 @@ def parse_flags(text, style=None):
             else:
                 dash = m.group("dash")
             takes, inline, desc = _split_rest(style, m.group("rest"))
+            if m.group("optional"):
+                takes, inline, desc = False, None, m.group("rest").strip()
             key = dash + name
             current = {"default": inline, "takes_value": takes, "desc": desc}
             current_indent = len(m.group("indent"))
@@ -452,6 +454,30 @@ def refusal(release, sub, flag, takes_value):
     return result, line
 
 
+def _letters(flag):
+    return re.sub(r"[\-_.]", "", flag).lower()
+
+
+def find_renames(before, after, gone, added):
+    """{old: (new, how)}, only where exactly one old and one new name match."""
+    renamed = {}
+    rules = [
+        ("same name apart from punctuation", lambda flag, info: _letters(flag)),
+        ("same help text, one gone and one new", lambda flag, info: _norm(info["desc"])),
+    ]
+    for how, key in rules:
+        taken = [name for name, _ in renamed.values()]
+        left = [g for g in gone if g not in renamed]
+        free = [a for a in added if a not in taken]
+        for flag in left:
+            wanted = key(flag, before[flag])
+            twins = [a for a in free if wanted and key(a, after[a]) == wanted]
+            rivals = [g for g in left if wanted and key(g, before[g]) == wanted]
+            if len(twins) == 1 and len(rivals) == 1:
+                renamed[flag] = (twins[0], how)
+    return renamed
+
+
 def diff_step(old, new):
     """Differences between two {subcommand: flags}. Returns rows without start results."""
     rows = []
@@ -462,23 +488,17 @@ def diff_step(old, new):
         before, after = old[sub], new[sub]
         gone = sorted(set(before) - set(after))
         added = sorted(set(after) - set(before))
-        renamed = {}
-        for flag in gone:
-            desc = _norm(before[flag]["desc"])
-            twins = [a for a in added if desc and _norm(after[a]["desc"]) == desc]
-            rivals = [g for g in gone if desc and _norm(before[g]["desc"]) == desc]
-            if len(twins) == 1 and len(rivals) == 1:
-                renamed[flag] = twins[0]
+        renamed = find_renames(before, after, gone, added)
         for flag in gone:
             if flag in renamed:
-                rows.append({"kind": "renamed", "subcommand": sub, "flag": flag, "new": renamed[flag],
-                             "how": "same help text, one gone and one new",
-                             "default_old": before[flag]["default"], "default_new": after[renamed[flag]]["default"]})
+                new_name, how = renamed[flag]
+                rows.append({"kind": "renamed", "subcommand": sub, "flag": flag, "new": new_name, "how": how,
+                             "default_old": before[flag]["default"], "default_new": after[new_name]["default"]})
             else:
                 rows.append({"kind": "gone", "subcommand": sub, "flag": flag,
                              "default_old": before[flag]["default"]})
         for flag in added:
-            if flag not in renamed.values():
+            if flag not in [name for name, _ in renamed.values()]:
                 rows.append({"kind": "new", "subcommand": sub, "flag": flag,
                              "default_new": after[flag]["default"]})
         for flag in sorted(set(before) & set(after)):

@@ -92,6 +92,13 @@ class ParseTest(unittest.TestCase):
         self.assertFalse(flags["--insecure"]["takes_value"])
         self.assertEqual(f.parse_commands(COBRA, "cobra"), [("version",)])
 
+    def test_cobra_optional_value(self):
+        text = "Usage:\n  demo [flags]\n\nFlags:\n  -h, --help[=true|false]   help for demo\n      --safe[=true|false]   Stay safe. (default true)\n"
+        flags = f.parse_flags(text)
+        self.assertEqual(sorted(flags), ["--help", "--safe"])
+        self.assertEqual(flags["--safe"]["default"], "true")
+        self.assertFalse(flags["--safe"]["takes_value"])
+
     def test_goflag(self):
         flags = f.parse_flags(GOFLAG)
         self.assertEqual(sorted(flags), ["-limit.max", "-target", "-v"])
@@ -136,6 +143,13 @@ class DiffTest(unittest.TestCase):
         got = {(r["kind"], r["flag"], r.get("new")) for r in f.diff_step(old, new)}
         self.assertEqual(got, {("renamed", "--a", "--a2"), ("gone", "--b", None), ("new", "--d", None),
                                ("default", "--c", None), ("subcommand-gone", "", None)})
+
+
+    def test_rename_by_punctuation(self):
+        old = {"--basepath": self.flag("Base."), "--x..y": self.flag("Cert.")}
+        new = {"--base-path": self.flag("Base value."), "--x.y": self.flag("Cert.")}
+        got = {(r["kind"], r["flag"], r.get("new")) for r in f.diff_step({"": old}, {"": new})}
+        self.assertEqual(got, {("renamed", "--basepath", "--base-path"), ("renamed", "--x..y", "--x.y")})
 
 
 class NotesTest(unittest.TestCase):
