@@ -115,6 +115,10 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(flags["--name"]["default"], "demo")
         self.assertEqual(flags["--data-dir"]["default"], "")
 
+    def test_tab_indented_flags(self):
+        flags = f.parse_flags("usage: demo [flags]\nmember flags:\n\n\t--name 'demo'\n\t\ta name.\n")
+        self.assertEqual(sorted(flags), ["--name"])
+
     def test_unknown_text_yields_nothing(self):
         self.assertEqual(f.parse_flags("segmentation fault"), {})
 

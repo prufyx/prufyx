@@ -106,6 +106,9 @@ def _default_from_description(style, desc):
 def parse_flags(text, style=None):
     """Return {flag: {"default", "takes_value", "desc"}}; flag keeps its dashes."""
     style = style or detect_style(text)
+    # Some old releases indent their flag lines with a tab.
+    if style == "kingpin" and re.search(r"^\t--", text, re.M) and not re.search(r"^ +-", text, re.M):
+        style, text = "unknown", text.replace("\t", "  ")
     indents = (2, 6) if style in ("kingpin", "cobra", "options") else (2,)
     flags = {}
     current = None
@@ -690,7 +693,7 @@ def cmd_run(args):
                         if row["kind"] in ("gone", "renamed"):
                             check_row(row, old_release, release, old_flags)
                         if row["flag"] and notes is not None:
-                            row["notes"] = "found" if mentioned(row["flag"], notes) else "not mentioned"
+                            row["notes"] = "found" if mentioned(row["flag"], notes) else "not found by name"
                         steps.append(row)
                 previous = (release, current)
                 save()
