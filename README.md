@@ -720,7 +720,9 @@ resource of any other group is not evaluated.
 the upgrade is decided by reviewed records: reviews that a release line has no
 other removed APIs, the reviewed Kubernetes upgrade-path policy that plans a
 jump across minor lines hop by hop, and a reviewed list of the API versions
-each target release serves. Anything the knowledge does not cover ends in
+each target release serves. A Kubernetes upgrade also needs at least one object
+of a Kubernetes API group in the input: custom resources alone are
+"not every area checked". Anything the knowledge does not cover ends in
 `BLOCKED` (exit `10`) or "not every area checked" (exit `11`). See the
 [`scan` guide](cli/docs/scan.md). To run it in a workflow, see the
 [GitHub Action](cli/docs/github-action.md).
