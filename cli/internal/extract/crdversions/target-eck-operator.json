@@ -9,6 +9,7 @@
     "factProject": "eck_operator",
     "tagPrefixes": ["v"],
     "minFrom": "3.0",
+    "attest": true,
     "paths": [
       {"path": "config/crds/v1/all-crds.yaml"}
     ],
