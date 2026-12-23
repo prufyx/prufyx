@@ -37,6 +37,19 @@ class ChartStepTruth(unittest.TestCase):
         self.assertEqual(t.normal(spec), {"conversion": {"webhook": {"clientConfig": {"url": "u"}}}})
         self.assertIn("caBundle", spec["conversion"]["webhook"]["clientConfig"])
 
+    def test_config_names_steps_and_refuses_unknown_settings(self):
+        rows = t.read_steps([self.table(HEADER + "x\thttps://h\t1.0.0\t1.0.1\tyes\n")])
+        chosen = t.read_config(self.table('{"x_1.0.0_1.0.1@a": {"values": {"k": 1}, "kube": "1.21"}}'), rows)
+        self.assertEqual([(r["id"], r["values"], r["kube"]) for r in chosen], [("x_1.0.0_1.0.1@a", {"k": 1}, "1.21")])
+        for text in ('[]', '{"y_1_2": {}}', '{"x_1.0.0_1.0.1": {"set": 1}}', '{"x_1.0.0_1.0.1": {"kube": "1.2"}}',
+                     '{"x_1.0.0_1.0.1": {"timeout": "1h"}}', '{"x_1.0.0_1.0.1@../a": {}}'):
+            with self.assertRaises(t.Refused):
+                t.read_config(self.table(text), rows)
+
+    def test_first_error_keeps_the_reason_under_a_colon(self):
+        self.assertEqual(t.first_error("Error: failed: 1 error occurred:\n\t* timed out\n"),
+                         "Error: failed: 1 error occurred: * timed out")
+
     def test_definition_documents(self):
         text = "---\nkind: ConfigMap\ndata:\n  a: 'kind: CustomResourceDefinition'\n---\nkind: CustomResourceDefinition\n"
         self.assertEqual(len(t.crd_documents(text)), 1)
