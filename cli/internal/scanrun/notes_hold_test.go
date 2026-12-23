@@ -31,6 +31,6 @@ func TestChangeListHoldsAsksTheKnowledge(t *testing.T) {
 	}
 	var silent Knowledge
 	if !changeListHolds(silent, "pkg:github/example/project") {
-		t.Fatal("knowledge that cannot answer is read as holding no change list")
+		t.Fatal("knowledge that cannot answer is not read as holding a change list")
 	}
 }

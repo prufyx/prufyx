@@ -603,7 +603,7 @@ const (
 	labelSource                 = "source: %s lines %d-%d; revision %s; digest %s"
 	labelSharedSources          = "Sources cited by several findings:"
 	labelNotChecked             = "NOT CHECKED (%d)"
-	labelOnlyBlocked            = "Hidden by --only-blocked: %d not-checked gap(s), %d other item(s) (notices, unsupported, leads). Run without the flag or use --format json to see them."
+	labelOnlyBlocked            = "Hidden by --only-blocked: %d not-checked gap(s), %d other item(s) (notices, unsupported, leads, release notes). Run without the flag or use --format json to see them."
 	labelPassed                 = "PASSED (%d)"
 	labelAllowlistSkipped       = " %d non-manifest files skipped (allowlisted)."
 	labelChecked                = "Read %s over %s; %s."
