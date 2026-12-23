@@ -1323,27 +1323,37 @@ func dropChannelRetained(removals []Removal, scope []*tagState) ([]Removal, []Ch
 // the same major), for a target that attests and a component the family
 // covers. The attestation names every release of both lines it read, so it
 // covers no release published later.
+//
+// Every check is made even after one has failed, so that the text names every
+// reason at once; one failed check is enough not to attest. A check that needs
+// what an earlier one did not establish is named as not evaluated.
 func (x *Extractor) attestation(pair extract.VersionPair, fromLine, toLine *releaseLine, fa, ta *tagState, rules []extract.Candidate, c *Completeness, states map[string]*tagState) (*extract.AttestationCandidate, string) {
 	family, _ := lineattest.LookupFamily(lineattest.FamilyCustomResourceVersions)
-	switch {
-	case x.target.Remote != nil:
-		return nil, "the target installs from another repository from some line on: its lines are not attested"
-	case len(x.target.Channels) > 0 && !x.target.ProfileAttestation:
-		return nil, "the project ships more than one install channel: its lines are not attested"
-	case !x.target.Attest:
-		return nil, "the target does not attest its lines (attest is off in its target file)"
-	case !family.Admits(x.target.Component):
-		return nil, "the custom-resource version family does not cover " + x.target.Component
-	case !c.Attestable:
-		return nil, "the derivation does not establish the whole lines: " + strings.Join(c.Reasons, "; ")
-	case hopShape(x.target.Component, fromLine, toLine) != HopPreviousMinor:
-		return nil, fmt.Sprintf("%s is not the minor line after %s in the same major; only such an upgrade is attested", toLine.key(), fromLine.key())
-	case !x.adjacentPublished(fromLine, toLine):
-		return nil, fmt.Sprintf("%s is not the published line just below %s in the tag index; only such an upgrade is attested", fromLine.key(), toLine.key())
+	var reasons []string
+	if x.target.Remote != nil {
+		reasons = append(reasons, "the target installs from another repository from some line on: its lines are not attested")
+	}
+	if len(x.target.Channels) > 0 && !x.target.ProfileAttestation {
+		reasons = append(reasons, "the project ships more than one install channel: its lines are not attested")
+	}
+	if !x.target.Attest {
+		reasons = append(reasons, "the target does not attest its lines (attest is off in its target file)")
+	}
+	if !family.Admits(x.target.Component) {
+		reasons = append(reasons, "the custom-resource version family does not cover "+x.target.Component)
+	}
+	if !c.Attestable {
+		reasons = append(reasons, "the derivation does not establish the whole lines: "+strings.Join(c.Reasons, "; "))
+	} else if hopShape(x.target.Component, fromLine, toLine) != HopPreviousMinor {
+		// A derivation that is not attestable names its hop itself.
+		reasons = append(reasons, fmt.Sprintf("%s is not the minor line after %s in the same major; only such an upgrade is attested", toLine.key(), fromLine.key()))
+	}
+	if !x.adjacentPublished(fromLine, toLine) {
+		reasons = append(reasons, fmt.Sprintf("%s is not the published line just below %s in the tag index; only such an upgrade is attested", fromLine.key(), toLine.key()))
 	}
 	fromFile, toFile := firstCRDFile(fa), firstCRDFile(ta)
 	if fromFile == "" || toFile == "" {
-		return nil, "no CustomResourceDefinition manifest to cite at both first releases"
+		reasons = append(reasons, "no CustomResourceDefinition manifest to cite at both first releases")
 	}
 	ids := make([]string, 0, len(rules))
 	for _, r := range rules {
@@ -1366,11 +1376,30 @@ func (x *Extractor) attestation(pair extract.VersionPair, fromLine, toLine *rele
 		},
 	}
 	if x.target.ProfileAttestation {
-		if err := x.installProfiles(pair.Repo, fromLine, toLine, states, att); err != nil {
-			return nil, "install profile source census is incomplete"
+		// The census reads only releases that are complete with a clean scan.
+		if !cleanReleases(states, fromLine, toLine) {
+			reasons = append(reasons, "the install profile source census was not evaluated: not every release of both lines was read completely with a clean scan")
+		} else if err := x.installProfiles(pair.Repo, fromLine, toLine, states, att); err != nil {
+			reasons = append(reasons, "install profile source census is incomplete")
 		}
 	}
+	if len(reasons) > 0 {
+		return nil, strings.Join(reasons, "; ")
+	}
 	return att, ""
+}
+
+// cleanReleases reports that every release of the lines was read completely
+// and has a clean scan. A release that was not read is not clean.
+func cleanReleases(states map[string]*tagState, lines ...*releaseLine) bool {
+	for _, line := range lines {
+		for _, tag := range line.Tags {
+			if st := states[tag.Name]; st == nil || !st.complete() || !st.scan.Clean() {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // sourceOf is the repository and commit a definition is cited at: the

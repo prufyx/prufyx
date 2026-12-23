@@ -1017,6 +1017,10 @@ names in `releases` every final release of both lines with the commit its tag
 pointed at, and cites one CustomResourceDefinition manifest at each first
 release. It has the rules' provenance and lease. Otherwise the manifest records
 `"attestation": {"status": "not-attested", "reason": ...}` for the pair.
+The reason of a derived pair names every check that keeps the line from being
+attested, separated by `; `, also when `attest` is off; a check that cannot be
+made because an earlier one failed is named as not evaluated. A withheld pair
+is not derived, so none of these checks is made for it.
 `run` writes the attestations to `attestations.json`, which `verify` covers;
 the knowledge gate admits one only by re-deriving it byte for byte.
 
