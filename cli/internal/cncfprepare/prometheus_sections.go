@@ -57,6 +57,13 @@ func SplitPrometheusConfig(raw []byte) (PrometheusSections, bool) {
 	return out, true
 }
 
+// ListMayBeIncomplete reports whether the metadata of the List a document came
+// from says, or cannot show that it does not say, that more items exist.
+func ListMayBeIncomplete(metadata any) bool {
+	paginated, ok := kubernetesListPagination(map[string]any{"metadata": metadata})
+	return paginated || !ok
+}
+
 func prometheusMappingValue(node *yaml.Node, key string) *yaml.Node {
 	for index := 0; index+1 < len(node.Content); index += 2 {
 		if node.Content[index].Value == key {
