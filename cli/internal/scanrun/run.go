@@ -245,6 +245,14 @@ func Run(request Request, options Options) (Result, error) {
 			}
 		}
 		sort.Strings(targets)
+		// Every component was set aside (a listed name, a version of another
+		// scheme): the database is still verified exactly as in any other scan,
+		// so it is opened for Kubernetes, which no rule, review or note of this
+		// scan then reads (see Store.withoutProject).
+		verifyOnly := len(targets) == 0
+		if verifyOnly {
+			targets = []string{kubernetesSlug}
+		}
 		open := options.OpenStore
 		if open == nil {
 			open = OpenStore
@@ -254,6 +262,9 @@ func Run(request Request, options Options) (Result, error) {
 			pinned = knowledgepin.Digest
 		}
 		opened, err := open(request.KnowledgeDB, targets)
+		if err == nil && verifyOnly {
+			opened = opened.withoutProject(kubernetesSlug)
+		}
 		var storeErr *StoreError
 		if err != nil && autoStore && errors.As(err, &storeErr) && storeErr.Fallback != "" {
 			// A failure that only warrants the fallback (an expired, too-new or
