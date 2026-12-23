@@ -41,14 +41,18 @@ func refuseStart(args []string, stderr io.Writer, err error) int {
 }
 
 // run dispatches on the first words. The supervisor starts this same program,
-// from a sealed copy, as the gate's admission child (approval sign-supervised)
-// and as the tree export; everything else is the helper itself.
+// from a sealed copy, as the gate's admission child (approval sign-supervised),
+// as the tree export and as the kill step of the sweep; everything else is the
+// helper itself.
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer, gate gateFunc) int {
 	if handled, code := gate(args, stdin, stdout, stderr); handled {
 		return code
 	}
 	if len(args) > 0 && args[0] == "export-tree" {
 		return botsigner.ExportTreeMain(args[1:], stderr)
+	}
+	if len(args) > 0 && args[0] == "kill-uid" {
+		return botsigner.KillUIDMain(args[1:], stderr)
 	}
 	return botsigner.Main(args, stdin, stdout, stderr, botsigner.ProductionEnv())
 }

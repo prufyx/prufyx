@@ -157,7 +157,9 @@ func makeProduction(env Env) func(OnboardingFlags) (OnboardingConfig, Onboarding
 			URL: RepositoryURL, Git: gitProgram, SpoolRoot: f.SpoolRoot, KeysPath: approvalKeysPath, OnboardingDir: onboardingBatchDir,
 			DropUID: true, Uid: f.Uid, Gid: f.Gid,
 		})
-		sweep := procSweeper{Proc: sweepProc, Uid: f.Uid, Kill: sweepKill, Rounds: 20, Wait: 100 * time.Millisecond}
+		killer := &uidKiller{Image: image, Uid: f.Uid, Gid: f.Gid, Timeout: killLimit}
+		sweep := procSweeper{Proc: sweepProc, Uid: f.Uid, Kill: sweepKill, Rounds: 20, Wait: 100 * time.Millisecond,
+			KillAll: func() error { return sweepKillAll(killer) }}
 		exporter := treeExporter{Image: image, DropUID: true, Uid: f.Uid, Gid: f.Gid, Timeout: exportLimit}
 		call := &callState{}
 		deps := OnboardingDeps{

@@ -345,7 +345,8 @@ wait:
 	if _, serr := os.Lstat(outFile); !errors.Is(serr, os.ErrNotExist) {
 		return nil, ErrSupChild
 	}
-	// No child starts after this point; the key is read by a hardened process.
+	// The run starts no child after this point; the key is read by a hardened
+	// process. A later sweep starts its kill step, which hardens again.
 	if s.Harden() != nil {
 		return nil, ErrSupHarden
 	}
