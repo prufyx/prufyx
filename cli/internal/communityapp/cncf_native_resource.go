@@ -331,9 +331,12 @@ func (r runtime) cncfNativeResourceCheck(project, nativePath, nativePin, current
 	locations := claimLocations(report.Check.Claims, objectFacts, redact)
 	exit := cncfcheck.ClaimExit(report)
 	// The gaps are reported only where they turned a pass into unknown; a
-	// BLOCKED or already-unknown result keeps its own reasons.
+	// BLOCKED or already-unknown result keeps its own reasons. That nothing
+	// was evaluated is said whatever the exit code, which it leaves alone.
 	if exit != 0 {
-		apiGaps = nil
+		if !scanrun.NothingEvaluated(apiGaps) {
+			apiGaps = nil
+		}
 	} else if len(apiGaps) > 0 {
 		exit = ExitUnknown
 	}
