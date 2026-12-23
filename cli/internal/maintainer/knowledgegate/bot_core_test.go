@@ -437,7 +437,9 @@ func TestBotCoreReadingsControl(t *testing.T) {
 		{name: "one", want: two, break_: func(c *coreRun) { c.evidence.Comments = c.evidence.Comments[:2] }},
 		{name: "one reader twice", want: two, break_: body(2, func(c *coreRun) BotComment { return reading(c.statement, "Reader-One", "writer-one", "pass") })},
 		{name: "a reader is the writer", want: two, break_: body(2, func(c *coreRun) BotComment { return reading(c.statement, "writer-one", "writer-one", "pass") })},
-		{name: "another statement", want: two, break_: body(2, func(c *coreRun) BotComment { return reading("sha256:"+strings.Repeat("0", 64), "reader-two", "writer-one", "pass") })},
+		{name: "another statement", want: two, break_: body(2, func(c *coreRun) BotComment {
+			return reading("sha256:"+strings.Repeat("0", 64), "reader-two", "writer-one", "pass")
+		})},
 		{name: "not an owner login", want: two, break_: func(c *coreRun) { c.evidence.Comments[2].Login = "someone" }},
 		{name: "an edited pass", want: two, break_: func(c *coreRun) { c.evidence.Comments[2].UpdatedAt = rfc(gateNow) }},
 		{name: "a no beside two passes", want: "says no", break_: add(func(c *coreRun) BotComment { return reading(c.statement, "reader-three", "writer-one", "fail") })},
