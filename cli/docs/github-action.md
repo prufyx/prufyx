@@ -220,17 +220,24 @@ a pass.
 
 `update-render: "true"` (with `update-pr: "true"`, off by default) also renders
 the installed and the proposed side with the runner's own `helm` and gives them
-to [`prufyx compare`](render-compare.md). **`compare` is not available in a
-released program**, and a build from source has it switched off too: today the
-step answers one line, `UNKNOWN`, and renders nothing.
+to [`prufyx compare`](render-compare.md). **No release has been published with
+`compare`**; `version: source` builds a `prufyx` that has it. A `prufyx` without
+it answers one line, `UNKNOWN`, and renders nothing.
 
 Turning it on lets chart templates run on your runner and lets `helm` download
 charts.
 
-- Two kinds of update are read. A chart version in a Flux `HelmRelease` with a
+- Three kinds of update are read. A chart version in a Flux `HelmRelease` with a
   `HelmRepository`, in an Argo CD `Application`, or in a `dependencies` entry of
-  a `Chart.yaml`. Or an image tag in the `values.yaml` of a chart of your own
-  repository that has `templates/`.
+  a `Chart.yaml`. An image tag in the `values.yaml` of a chart of your own
+  repository that has `templates/`. Or the image tag of a container in a raw
+  `apps/v1` `Deployment` or `StatefulSet` manifest.
+- A raw manifest runs no `helm`. The old side is the base file and the new side
+  the same bytes with only the new tag (`compare --plain-files`, so there is no
+  second render). Only that file is compared. It is `UNKNOWN` when a chart or a
+  kustomization lies in its folder or above, when it holds `${`, when a digest
+  pins the image, or when the pull request changes it or a manifest beside it
+  in any other way. Labels that name the version keep the old one.
 - Chart, repository, release, namespace, values and templates come from the base
   commit, from files anywhere in it, not only under `paths`. The pull request
   head gives only the new version or tag. Nothing from the head is executed.

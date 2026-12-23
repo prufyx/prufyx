@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 #
 # Renders both sides of an update pull request with the runner's own helm and
-# hands the two renders to `prufyx compare`. Called by update-pr.sh when the
-# action input update-render is true; off by default.
+# hands the two renders to `prufyx compare`. For a raw manifest no helm runs:
+# the two sides are the files `prufyx update-render-plan` wrote. Called by
+# update-pr.sh when the action input update-render is true; off by default.
 #
 # Argument: the work directory of update-pr.sh, holding update.diff and base/,
 # the files of the base commit. helm gets only those files, the arguments that
@@ -60,8 +61,6 @@ case "$probe" in
   "prufyx: Usage: prufyx compare "*) ;;
   *) quiet "this prufyx has no compare command" ;;
 esac
-helm_bin="$(command -v helm)" || quiet "helm is not on the runner"
-case "$helm_bin" in /*) ;; *) quiet "helm is not on the runner" ;; esac
 
 set +e
 "$bin" update-render-plan --diff "$work/update.diff" --root "$work/base" --out "$dir/plan" \
@@ -105,11 +104,23 @@ render() {
   [ "$count" -le "$max_documents" ] || quiet "a render has more than 256 documents, which compare does not read"
 }
 
-read_args "$dir/plan/helm-old"
-render "$dir/render-old.yaml"
-render "$dir/render-old-again.yaml"
-read_args "$dir/plan/helm-new"
-render "$dir/render-new.yaml"
+# A raw manifest is its own two sides: no helm, and no second render.
+if [ -f "$dir/plan/plain-new.yaml" ]; then
+  plain=true
+  cp "$dir/plan/plain-old.yaml" "$dir/render-old.yaml"
+  cp "$dir/plan/plain-new.yaml" "$dir/render-new.yaml"
+  sides=(--old render-old.yaml --new render-new.yaml)
+else
+  plain=false
+  helm_bin="$(command -v helm)" || quiet "helm is not on the runner"
+  case "$helm_bin" in /*) ;; *) quiet "helm is not on the runner" ;; esac
+  read_args "$dir/plan/helm-old"
+  render "$dir/render-old.yaml"
+  render "$dir/render-old-again.yaml"
+  read_args "$dir/plan/helm-new"
+  render "$dir/render-new.yaml"
+  sides=(--old render-old.yaml --old-again render-old-again.yaml --new render-new.yaml)
+fi
 
 expect="$(head -n 1 "$dir/plan/expect")"
 if [ -n "$expect" ] && ! grep -qF -- "$expect" "$dir/render-new.yaml"; then
@@ -118,8 +129,7 @@ fi
 
 read_args "$dir/plan/compare"
 set +e
-(cd "$dir" && "$timeout_bin" -k 10 "$seconds" "$bin" compare --old render-old.yaml --old-again render-old-again.yaml \
-  --new render-new.yaml "${args[@]}") >"$dir/compare.txt" 2>"$dir/compare.err"
+(cd "$dir" && "$timeout_bin" -k 10 "$seconds" "$bin" compare "${sides[@]}" "${args[@]}") >"$dir/compare.txt" 2>"$dir/compare.err"
 code=$?
 set -e
 if [ -s "$dir/compare.err" ]; then emit_untrusted <"$dir/compare.err" >&2; fi
@@ -131,10 +141,15 @@ case "$code" in
   *) quiet "compare did not finish" ;;
 esac
 
-version="$("${helm_env[@]}" "$helm_bin" version --short 2>/dev/null | head -c 64 | tr -cd 'A-Za-z0-9.+-')" || version=unknown
+if [ "$plain" = true ]; then
+  heading="What was compared, without rendering:"
+else
+  version="$("${helm_env[@]}" "$helm_bin" version --short 2>/dev/null | head -c 64 | tr -cd 'A-Za-z0-9.+-')" || version=unknown
+  heading="What was rendered, with helm $version:"
+fi
 {
   cat "$dir/compare.txt"
-  printf '\nWhat was rendered, with helm %s:\n' "$version"
+  printf '\n%s\n' "$heading"
   cat "$dir/plan/note"
 } >"$answer"
 finish "$verdict"
