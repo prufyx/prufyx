@@ -393,21 +393,21 @@ func TestCompareRefusesInput(t *testing.T) {
 	bad := renderFile(t, "bad.yaml", "a: [\n")
 	with := func(args ...string) []string { return append(args, compareBase...) }
 	for name, args := range map[string][]string{
-		"help":             {"--help"},
-		"nothing":          {},
-		"no new":           with("--old", good),
-		"no target":        {"--old", good, "--new", good, "--rendered-for", "1.34"},
-		"no rendered-for":  {"--old", good, "--new", good, "--target", "1.34"},
-		"patch target":     {"--old", good, "--new", good, "--target", "1.34.1", "--rendered-for", "1.34.1"},
-		"unknown flag":     with("--old", good, "--new", good, "--fail-on", "none"),
-		"twice":            with("--old", good, "--old", good, "--new", good),
-		"argument":         with("--old", good, "--new", good, "extra"),
-		"format":           with("--old", good, "--new", good, "--format", "sarif"),
-		"same file twice":  with("--old", good, "--new", good, "--old-again", good),
-		"not YAML":         with("--old", good, "--new", bad),
-		"missing":          with("--old", good, "--new", good+".none"),
+		"help":              {"--help"},
+		"nothing":           {},
+		"no new":            with("--old", good),
+		"no target":         {"--old", good, "--new", good, "--rendered-for", "1.34"},
+		"no rendered-for":   {"--old", good, "--new", good, "--target", "1.34"},
+		"patch target":      {"--old", good, "--new", good, "--target", "1.34.1", "--rendered-for", "1.34.1"},
+		"unknown flag":      with("--old", good, "--new", good, "--fail-on", "none"),
+		"twice":             with("--old", good, "--old", good, "--new", good),
+		"argument":          with("--old", good, "--new", good, "extra"),
+		"format":            with("--old", good, "--new", good, "--format", "sarif"),
+		"same file twice":   with("--old", good, "--new", good, "--old-again", good),
+		"not YAML":          with("--old", good, "--new", bad),
+		"missing":           with("--old", good, "--new", good+".none"),
 		"newer than target": with("--old", good, "--new", good, "--current-kubernetes", "1.35"),
-		"distribution":     with("--old", good, "--new", good, "--distribution", "x y"),
+		"distribution":      with("--old", good, "--new", good, "--distribution", "x y"),
 	} {
 		code, stdout, stderr := compareRun(t, args...)
 		if code != ExitUsage || stdout != "" || stderr == "" {
