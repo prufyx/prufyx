@@ -335,7 +335,8 @@ func TestReleasePrepareLeavesOnlyTheSignature(t *testing.T) {
 		"aa-fix.md":   "### Fixed\n\n- Fragment fix.\n",
 		"bb-added.md": "### Added\n\n- Fragment feature.\n",
 	})
-	want := sha256.Sum256([]byte(rpGit(t, root, "show", previous+":cli/docs/generated/coverage-counts.json") + "\n"))
+	// The tree is clean, so this is the file the previous tag committed.
+	want := sha256.Sum256([]byte(rpRead(t, root, "cli/docs/generated/coverage-counts.json")))
 	// Nothing may be written outside the tree: the system temporary
 	// directory does not exist.
 	t.Setenv("TMPDIR", filepath.Join(root, "..", "no-such-directory"))
