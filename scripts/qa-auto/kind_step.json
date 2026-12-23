@@ -103,8 +103,6 @@
       "seed": [
         {"apiVersion": "postgresql.cnpg.io/v1", "kind": "ImageCatalog", "metadata": {"name": "kind-step-catalog"}, "spec": {"images": [{"major": 17, "image": "ghcr.io/cloudnative-pg/postgresql:17.6"}]}},
         {"apiVersion": "postgresql.cnpg.io/v1", "kind": "Cluster", "metadata": {"name": "kind-step-pg"}, "spec": {"instances": 1, "storage": {"size": "1Gi"}}},
-        {"apiVersion": "postgresql.cnpg.io/v1", "kind": "Database", "metadata": {"name": "kind-step-db"}, "spec": {"name": "kindstep", "owner": "app", "cluster": {"name": "kind-step-pg"}}},
-        {"apiVersion": "postgresql.cnpg.io/v1", "kind": "Publication", "metadata": {"name": "kind-step-pub"}, "spec": {"name": "kindstep", "dbname": "app", "cluster": {"name": "kind-step-pg"}, "target": {"allTables": true}}},
         {"apiVersion": "postgresql.cnpg.io/v1", "kind": "ScheduledBackup", "metadata": {"name": "kind-step-scheduled"}, "spec": {"schedule": "0 0 0 1 1 *", "suspend": true, "cluster": {"name": "kind-step-pg"}}},
         {"apiVersion": "postgresql.cnpg.io/v1", "kind": "Pooler", "metadata": {"name": "kind-step-pooler"}, "spec": {"cluster": {"name": "kind-step-pg"}, "instances": 1, "type": "rw", "pgbouncer": {"poolMode": "session"}}}
       ],
