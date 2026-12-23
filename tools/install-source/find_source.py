@@ -116,6 +116,7 @@ class Net:
         self.clock = clock
         self.sleep = sleep
         self.refused = set()
+        self.refused_scopes = set()
         self.stop = threading.Event()
         self.stop_reason = ""
         self._lock = threading.Lock()
@@ -140,11 +141,13 @@ class Net:
             return self._host_locks.setdefault(host, threading.Lock())
 
     def request(self, method, url, headers=None, max_bytes=MAX_BYTES,
-                follow=True, _hops=0):
+                follow=True, _hops=0, scope=None):
+        """`scope` is a registry repository: a 401/403 there marks only that
+        repository refused. Without a scope a 403 marks the whole host."""
         if self.stop.is_set():
             raise StopRun(self.stop_reason or "stopped")
         host = urllib.parse.urlsplit(url).hostname or ""
-        if host in self.refused:
+        if host in self.refused or (scope and (host, scope) in self.refused_scopes):
             return Resp(0, url=url, err="refused")
         h = {"User-Agent": UA}
         h.update(headers or {})
@@ -168,6 +171,10 @@ class Net:
             self.stop_reason = "HTTP %s at %s" % (status, url)
             self.stop.set()
             raise StopRun(self.stop_reason)
+        if scope and status in (401, 403):
+            with self._lock:
+                self.refused_scopes.add((host, scope))
+            return Resp(status, hd, b"", url, err="refused")
         if status == 403:
             self.refused.add(host)
             return Resp(403, hd, b"", url, err="refused")
@@ -178,7 +185,7 @@ class Net:
             nh = dict(headers or {})
             if urllib.parse.urlsplit(loc).hostname != host:
                 nh.pop("Authorization", None)
-            return self.request(method, loc, nh, max_bytes, True, _hops + 1)
+            return self.request(method, loc, nh, max_bytes, True, _hops + 1, scope)
         return Resp(status, hd, body, url, truncated=trunc)
 
 
@@ -802,7 +809,7 @@ class Finder:
 
         def fetch():
             url = tpl % urllib.parse.quote(repo, safe="/")
-            return url, self.net.request("GET", url)
+            return url, self.net.request("GET", url, scope=repo)
         url, r = self.memo("token", (host, repo), fetch)
         side.ev(url)
         if r.err == "refused":
@@ -827,7 +834,7 @@ class Finder:
         url = "https://%s/v2/%s/manifests/%s" % (host, repo, ref)
 
         def fetch():
-            return self.net.request("HEAD", url, h)
+            return self.net.request("HEAD", url, h, scope=repo)
         r = self.memo("manifest", url, fetch)
         side.ev(url)
         if r.err == "refused":
@@ -846,7 +853,7 @@ class Finder:
         if tok:
             h["Authorization"] = "Bearer " + tok
         url = "https://%s/v2/%s/tags/list?n=1000" % (host, repo)
-        r = self.memo("tags", url, lambda: self.net.request("GET", url, h))
+        r = self.memo("tags", url, lambda: self.net.request("GET", url, h, scope=repo))
         side.ev(url)
         if r.err == "refused":
             return None, "refused"

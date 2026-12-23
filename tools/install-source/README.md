@@ -82,8 +82,9 @@ without prefix is sent.
 
 One request per host every 3 seconds at least (a lower `--pace` is refused);
 different hosts are served at once by different workers. The first 429, or a
-message of a secondary limit, stops the whole run. A 403 marks that host
-refused for the rest of the run and the run goes on with other hosts. Every
+message of a secondary limit, stops the whole run. A 403 on an index or file
+host marks that host refused for the rest of the run; a 401 or 403 on a
+registry marks only that repository refused. The run goes on with the rest. Every
 request is logged (UTC time, host, status, method, address, bytes). Caches
 (index per repository, tag list per repository, registry token per repository,
 manifest per address, learned asset names and file paths per repository) keep
@@ -95,8 +96,9 @@ a restarted run skips the steps already in it; a step cut by a stop is redone.
 - A project that is not on Artifact Hub under its name and has no hint has no
   source repository known: `no_repo_known`. The source repository is read from
   the links of the Artifact Hub package; no guess from the project name.
-- A 403 is a host-wide refusal, also for a registry that refuses one private
-  repository: later requests to that registry in the run are skipped.
+- A 403 on an index or file host is a host-wide refusal. A 401 or 403 from a
+  registry marks only that repository refused; other repositories of the
+  registry are still read. A 429 or secondary-limit text stops the whole run.
 - Images named by a chart are not read (only images named by a manifest).
 - Release assets and files are looked for under a short list of usual names and
   paths; a layout outside the list is not found. The names learned at one tag

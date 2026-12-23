@@ -262,9 +262,36 @@ class RegistryTests(unittest.TestCase):
         self.assertIn("highest patch", s.version_why)
 
     def test_oci_no_token_fails_closed(self):
-        f, *_ = make({"https://ghcr.io/token?service=ghcr.io&scope=repository:acme/demo:pull": (401, {}, b"")})
+        f, *_ = make({"https://ghcr.io/token?service=ghcr.io&scope=repository:acme/demo:pull": (200, {}, b"{}")})
         s = f.find_side("demo", "oci=oci://ghcr.io/acme/demo", "0.2.0")
         self.assertEqual((s.state, s.reason), ("none_found", "no_registry_token"))
+
+    def test_private_registry_repo_marks_only_that_repo(self):
+        dg = "sha256:" + "e" * 64
+        f, web, net, _ = make({
+            "https://ghcr.io/token?service=ghcr.io&scope=repository:acme/private:pull": (403, {}, b"denied"),
+            "https://ghcr.io/token?service=ghcr.io&scope=repository:acme/open:pull": (200, {}, b'{"token": "t"}'),
+            "https://ghcr.io/v2/acme/open/tags/list?n=1000": (200, {}, b'{"tags": ["1.0.0"]}'),
+            "https://ghcr.io/v2/acme/open/manifests/1.0.0": (200, {"Docker-Content-Digest": dg}, b"")})
+        s1 = f.find_side("priv", "oci=oci://ghcr.io/acme/private", "1.0.0")
+        self.assertEqual((s1.state, s1.reason), ("none_found", "refused"))
+        n = len(web.calls)
+        f.find_side("priv", "oci=oci://ghcr.io/acme/private", "1.0.1")
+        self.assertEqual(len(web.calls), n)                    # that repository is not asked again
+        self.assertNotIn("ghcr.io", net.refused)               # the host is not refused
+        self.assertIn(("ghcr.io", "acme/private"), net.refused_scopes)
+        s2 = f.find_side("open", "oci=oci://ghcr.io/acme/open", "1.0.0")
+        self.assertEqual((s2.state, s2.digest), ("found", dg))
+
+    def test_403_on_file_host_still_marks_host(self):
+        f, web, net, _ = make({"https://raw.githubusercontent.com/acme/demo/v1.0.0/Chart.yaml": (403, {}, b"")})
+        net.request("GET", "https://raw.githubusercontent.com/acme/demo/v1.0.0/Chart.yaml")
+        self.assertIn("raw.githubusercontent.com", net.refused)
+
+    def test_429_on_registry_still_stops_the_run(self):
+        f, web, net, _ = make({"https://ghcr.io/token?service=ghcr.io&scope=repository:acme/demo:pull": (429, {}, b"")})
+        with self.assertRaises(fs.StopRun):
+            f.find_side("demo", "oci=oci://ghcr.io/acme/demo", "1.0.0")
 
 
 class GithubTests(unittest.TestCase):
