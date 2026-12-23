@@ -26,6 +26,9 @@ const (
 	// MaxDocuments and MaxNodes bound one decode call.
 	MaxDocuments = 256
 	MaxNodes     = 200000
+	// maxRenderedNodes bounds one call over rendered output, whose stream may
+	// be twice as large; one document of it keeps MaxNodes.
+	maxRenderedNodes = 2 * MaxNodes
 	// MaxDepth, MaxObjectMembers and MaxArrayItems bound one document. They
 	// equal the limits of the strict JSON decoder used by the preparers.
 	MaxDepth = 32
@@ -195,6 +198,9 @@ func decodeDocuments(raw []byte, opts decodeOptions) ([]any, error) {
 	decoder := yaml.NewDecoder(bytes.NewReader(raw))
 	documents := make([]any, 0, 1)
 	local := MaxNodes
+	if opts.rendered {
+		local = maxRenderedNodes
+	}
 	budget := &local
 	if opts.nodes != nil {
 		budget = opts.nodes
@@ -231,13 +237,17 @@ func decodeDocuments(raw []byte, opts decodeOptions) ([]any, error) {
 			continue
 		}
 		if opts.rendered {
-			if node.Content[0], err = expandAliases(node.Content[0], *budget, opts.depthLimit(), &expanded); err != nil {
+			if node.Content[0], err = expandAliases(node.Content[0], min(*budget, MaxNodes), opts.depthLimit(), &expanded); err != nil {
 				return nil, err
 			}
 		}
+		before := *budget
 		value, err := opts.yamlValue(node.Content[0], 0, budget, crdContext(node.Content[0]))
 		if err != nil {
 			return nil, err
+		}
+		if opts.rendered && before-*budget > MaxNodes {
+			return nil, limitReached{"nodes"}
 		}
 		documents = append(documents, value)
 		if opts.lines != nil {

@@ -144,11 +144,11 @@ type Report struct {
 	NotAnswered string      `json:"notAnswered,omitempty"`
 	OnlyLabels  string      `json:"onlyLabels,omitempty"`
 	Changes     []Change    `json:"changes"`
-	Target     string      `json:"target"`
-	Notes      []string    `json:"notes"`
-	Inputs     []InputFile `json:"inputs"`
-	Declared   Declared    `json:"declared"`
-	Checks     []Check     `json:"checks"`
+	Target      string      `json:"target"`
+	Notes       []string    `json:"notes"`
+	Inputs      []InputFile `json:"inputs"`
+	Declared    Declared    `json:"declared"`
+	Checks      []Check     `json:"checks"`
 	// NotCovered counts the custom resources, which the checks of built-in
 	// kinds do not read.
 	NotCovered []KindCount `json:"notCovered"`

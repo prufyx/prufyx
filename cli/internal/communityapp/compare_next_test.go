@@ -422,3 +422,28 @@ func TestCompareSaysNobodyReadARule(t *testing.T) {
 		}
 	}
 }
+
+// wide is a ConfigMap document of about rows times 2000 nodes.
+func wide(name string, rows int) string {
+	row := "  - [" + strings.Repeat("x,", 1999) + "x]\n"
+	return "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: " + name + "\nwide:\n" + strings.Repeat(row, rows)
+}
+
+// A side may hold twice the nodes of one document; one document keeps its
+// bound.
+func TestCompareInputNodes(t *testing.T) {
+	switchCompare(t)
+	two := compareDeployment + wide("a", 60) + wide("b", 60)
+	code, report, stdout := compareForm(t, "--old", renderFile(t, "old.yaml", two), "--old-again", renderFile(t, "again.yaml", two),
+		"--new", renderFile(t, "new.yaml", two+"# new\n"), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34")
+	if code != ExitUnknown || !report.done(t, "api-versions") {
+		t.Fatalf("two documents: %d\n%.3000s", code, stdout)
+	}
+	small := renderFile(t, "small.yaml", compareDeployment)
+	for name, text := range map[string]string{
+		"one document": compareDeployment + wide("a", 110),
+		"side":         compareDeployment + wide("a", 60) + wide("b", 60) + wide("c", 60) + wide("d", 60),
+	} {
+		wantRefused(t, name, append([]string{"--old", small, "--new", renderFile(t, "over.yaml", text)}, compareTo()...), "one release at a time")
+	}
+}

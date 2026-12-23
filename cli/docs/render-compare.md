@@ -162,5 +162,5 @@ information and is not counted.
 YAML anchors and aliases are written out within the bounds a render without them
 has; an alias that refers to itself and merge keys (`<<:`) are refused.
 
-A side is at most 16 MiB, one document of it 8 MiB, and a render at most 256
-documents. Compare one release at a time.
+A side is at most 16 MiB and 400,000 YAML nodes, one document of it 8 MiB and
+200,000 nodes, and a render at most 256 documents. Compare one release at a time.
