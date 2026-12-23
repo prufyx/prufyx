@@ -8,6 +8,7 @@ passed back to the same kind of locked-down container as single arguments.
 
 import argparse
 import csv
+import http.client
 import json
 import os
 import re
@@ -314,12 +315,16 @@ def newest_lines(tags, count):
 
 def github_releases(repo, count):
     releases = []
-    for page in range(1, 6):
-        body, _ = fetch("https://api.github.com/repos/%s/releases?per_page=100&page=%d" % (repo, page))
+    for page in range(1, 11):
+        url = "https://api.github.com/repos/%s/releases?per_page=50&page=%d" % (repo, page)
+        try:
+            body, _ = fetch(url)
+        except http.client.IncompleteRead:
+            body, _ = fetch(url)
         batch = json.loads(body)
         releases += [r for r in batch if not r["draft"] and not r["prerelease"]]
         lines = {version_key(r["tag_name"])[:2] for r in releases if version_key(r["tag_name"])}
-        if len(batch) < 100 or len(lines) > count:
+        if len(batch) < 50 or len(lines) > count:
             break
     return releases
 
