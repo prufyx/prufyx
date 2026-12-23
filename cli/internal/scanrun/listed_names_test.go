@@ -340,6 +340,50 @@ func TestScanListedNameFailOnRules(t *testing.T) {
 	}
 }
 
+// The text a user reads for the calls of the report (run with -v to see it).
+func TestScanListedNameHumanText(t *testing.T) {
+	t.Parallel()
+	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
+	kps := "apiVersion: monitoring.coreos.com/v1\nkind: Prometheus\nmetadata: {name: kps, namespace: monitoring}\n---\napiVersion: monitoring.coreos.com/v1\nkind: ServiceMonitor\nmetadata: {name: app, namespace: monitoring}\n"
+	cases := []struct {
+		name  string
+		input string
+		extra []string
+		want  []string
+	}{
+		{"traefik alone", listedConfigMap, []string{"--from", "traefik=3.8.1", "--to", "traefik=3.8.2"},
+			[]string{"UNKNOWN: nothing could be evaluated; 1 area was not checked", "scan has no knowledge about traefik yet, so nothing about this upgrade from 3.8.1 to 3.8.2 was checked", "read its release notes by hand"}},
+		{"kubernetes with traefik", cronjobV1, []string{"--from", "kubernetes=1.24.17", "--to", "kubernetes=1.25.3", "--from", "traefik=3.8.1", "--to", "traefik=3.8.2"},
+			[]string{"UNKNOWN: ", "scan has no knowledge about traefik yet"}},
+		{"loki", listedConfigMap, []string{"--from", "loki=3.6.18", "--to", "loki=3.6.20"},
+			[]string{"scan has no knowledge about loki yet", "prufyx check project --project loki --help"}},
+		{"prometheus-operator", kps, []string{"--to", "prometheus-operator=0.96.0"},
+			[]string{"scan has no knowledge about prometheus-operator yet"}},
+		{"custom resources of prometheus-operator", kps, []string{"--to", "kubernetes=1.30.4", "--from", "kubernetes=1.29.0"},
+			[]string{"scan has no knowledge about prometheus-operator yet, so this object is not checked"}},
+	}
+	for _, test := range cases {
+		_, paths := files(t, map[string]string{"a.yaml": test.input})
+		result := mustScan(t, knowledge, args(paths, test.extra...)...)
+		out, err := scanreport.Render(result.Report, "human", scanreport.RenderOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("=== %s (exit %d)\n%s", test.name, result.Exit, out)
+		if result.Exit == scanreport.ExitPass || result.Exit == scanreport.ExitBlocked && test.name != "kubernetes with traefik" {
+			t.Fatalf("%s: exit %d", test.name, result.Exit)
+		}
+		for _, want := range test.want {
+			if !strings.Contains(string(out), want) {
+				t.Errorf("%s: the text does not say %q", test.name, want)
+			}
+		}
+	}
+	_, paths := files(t, map[string]string{"a.yaml": listedConfigMap})
+	_, err := scan(t, knowledge, args(paths, "--to", "cillium=1.20.6")...)
+	t.Logf("=== cillium\n%v", err)
+}
+
 // Plan sets aside every name the catalog does not hold, as before, and the
 // report of the plan route carries no gap for it.
 func TestPlanRouteStillSetsAsideListedNames(t *testing.T) {
