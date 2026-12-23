@@ -412,8 +412,8 @@ func TestCompareRefusesInput(t *testing.T) {
 		"argument":          with("--old", good, "--new", proposed, "extra"),
 		"not YAML":          with("--old", good, "--new", bad),
 		"missing":           with("--old", good, "--new", good+".none"),
-		"newer than target": with("--old", good, "--new", good, "--from", "kubernetes=1.35.0"),
-		"distribution":      with("--old", good, "--new", good, "--distribution", "x y"),
+		"newer than target": with("--old", good, "--new", proposed, "--from", "kubernetes=1.35.0"),
+		"distribution":      with("--old", good, "--new", proposed, "--distribution", "x y"),
 	} {
 		code, stdout, stderr := compareRun(t, args...)
 		if code != ExitUsage || stdout != "" || stderr == "" {

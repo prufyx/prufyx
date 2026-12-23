@@ -15,6 +15,9 @@ import (
 type ChartPackage struct {
 	SHA256 string
 	Files  valuechecks.Chart
+	// Unread says why the package was not read, or "". The chart checks are
+	// then not done.
+	Unread string
 }
 
 // Charts are the two published packages.
@@ -121,6 +124,12 @@ func chartCheck(id, name string, c *comparison) (Check, bool) {
 		check.Reasons = []string{"not asked: no chart package was given (--old-chart and --new-chart)"}
 		return check, false
 	}
+	for _, chart := range []ChartPackage{c.in.Charts.Old, c.in.Charts.New} {
+		if chart.Unread != "" {
+			check.notDone("%s", chart.Unread)
+			return check, false
+		}
+	}
 	return check, true
 }
 
@@ -167,7 +176,9 @@ func kubeVersion(c *comparison) (Check, error) {
 }
 
 // valueRule runs one rule over the values files, each read by itself.
-func valueRule(c *comparison, id, name, rule, message, action string) (Check, error) {
+// A rule may block only when refuses is set, the values are declared complete
+// and given in one file, and the chart was read.
+func valueRule(c *comparison, id, name, rule, message, action string, refuses bool) (Check, error) {
 	check, asked := chartCheck(id, name, c)
 	if !asked {
 		return check, nil
@@ -186,9 +197,15 @@ func valueRule(c *comparison, id, name, rule, message, action string) (Check, er
 		if err != nil {
 			return Check{}, err
 		}
+		blocks := refuses && c.in.ValuesComplete && len(c.in.Values) == 1
 		for _, gap := range result.NotChecked {
-			if gap.Rule == rule {
-				gaps.add(c, gap)
+			if gap.Rule != rule {
+				continue
+			}
+			gaps.add(c, gap)
+			switch gap.Reason {
+			case valuechecks.ChartUnreadable, valuechecks.DefaultsUnreadable, valuechecks.SchemaUnreadable, valuechecks.DependencyNotRead:
+				blocks = false
 			}
 		}
 		for _, f := range result.Findings {
@@ -208,7 +225,7 @@ func valueRule(c *comparison, id, name, rule, message, action string) (Check, er
 				text += " (a later values file may override it)"
 			}
 			check.Findings = append(check.Findings, Finding{
-				Object: Object{Kind: "Chart", Name: "new"}, Field: c.keyPath(f.Path), Message: text, Places: places, Action: action,
+				Blocked: blocks, Object: Object{Kind: "Chart", Name: "new"}, Field: c.keyPath(f.Path), Message: text, Places: places, Action: action,
 			})
 		}
 	}
@@ -219,11 +236,11 @@ func valueRule(c *comparison, id, name, rule, message, action string) (Check, er
 func valuesSchema(c *comparison) (Check, error) {
 	return valueRule(c, "values-schema", "the new values schema and your values", valuechecks.RuleValuesSchema,
 		"you set this key and the new chart's values schema does not allow it",
-		"remove or rename the key, and render the new version with your values")
+		"remove or rename the key, and render the new version with your values", true)
 }
 
 func droppedValues(c *comparison) (Check, error) {
 	return valueRule(c, "dropped-values", "values you set that are no longer read", valuechecks.RuleDroppedValue,
 		"you set this value; the installed chart reads it and the new chart is not seen to read it",
-		"look in the new chart's values for where this setting went")
+		"look in the new chart's values for where this setting went", false)
 }

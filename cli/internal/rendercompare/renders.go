@@ -83,10 +83,19 @@ type render struct {
 	starts map[int]bool
 }
 
-func readRender(name string, side Side) (render, error) {
+// readRender reads one side. named says that a refusal may name the user's
+// file.
+func readRender(name string, side Side, named bool) (render, error) {
 	raw := side.Raw
+	empty := func(unread int) error {
+		err := emptySide(name, unread)
+		if named && !side.Folder && len(side.Files) == 1 {
+			return refusal(err.Error() + " (file " + side.Files[0].Name + ")")
+		}
+		return err
+	}
 	if len(raw) == 0 {
-		return render{}, emptySide(name, 0)
+		return render{}, empty(0)
 	}
 	if len(raw) > fixedfields.MaxRenderBytes {
 		return render{}, ErrInput
@@ -104,7 +113,7 @@ func readRender(name string, side Side) (render, error) {
 		numbers = append(numbers, strconv.Itoa(omission.Source.Document+1))
 	}
 	if len(workspace.Documents) == 0 {
-		return render{}, emptySide(name, len(numbers))
+		return render{}, empty(len(numbers))
 	}
 	for _, document := range workspace.Documents {
 		// The items of an object that is no List are never read.
