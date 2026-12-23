@@ -326,10 +326,68 @@ func TestClusterKinds(t *testing.T) {
 		{name: "definition scope", old: crd("a.example.com", "Namespaced", v1), new: crd("a.example.com", "Cluster", v1), gaps: []string{"CustomResourceDefinition spec.scope LIVING_STATE"}},
 		{name: "definition version removed", old: crd("a.example.com", "Namespaced", v2), new: crd("a.example.com", "Namespaced", v1), gaps: []string{"CustomResourceDefinition spec.versions LIVING_STATE"}},
 		{name: "definition version added", old: crd("a.example.com", "Namespaced", v1), new: crd("a.example.com", "Namespaced", v2)},
-		{name: "unknown kind", old: obj("example.com/v1", "Widget", "w", "spec:\n  a: 1\n"), new: obj("example.com/v1", "Widget", "w", "spec:\n  a: 2\n"), gaps: []string{"Widget  KIND_NOT_IN_TABLES"}},
+		{name: "built-in kind outside the tables", old: obj("autoscaling/v2", "HorizontalPodAutoscaler", "h", "spec:\n  maxReplicas: 1\n"), new: obj("autoscaling/v2", "HorizontalPodAutoscaler", "h", "spec:\n  maxReplicas: 2\n"), gaps: []string{"HorizontalPodAutoscaler  KIND_NOT_IN_TABLES"}},
 		{name: "kinds with nothing fixed", old: obj("v1", "ServiceAccount", "a", "") + "---\n" + obj("policy/v1", "PodDisruptionBudget", "b", "spec:\n  minAvailable: 1\n"),
 			new: obj("v1", "ServiceAccount", "a", "automountServiceAccountToken: false\n") + "---\n" + obj("policy/v1", "PodDisruptionBudget", "b", "spec:\n  minAvailable: 2\n")},
 	})
+}
+
+// A changed custom resource is named as not covered. It is not one of the
+// things that could not be checked about the built-in objects.
+func TestCustomResources(t *testing.T) {
+	widget := func(name, size string) string {
+		return obj("example.com/v1", "Widget", name, "spec:\n  size: "+size+"\n")
+	}
+	gateway := func(v string) string {
+		return obj("gateway.networking.k8s.io/v1", "Gateway", "g", "spec:\n  gatewayClassName: "+v+"\n")
+	}
+	old := strings.Join([]string{deployment("a"), widget("changed", "1"), widget("same", "1"), widget("gone", "1"), gateway("a")}, "---\n")
+	next := strings.Join([]string{deployment("b"), widget("changed", "2"), widget("same", "1"), widget("new", "1"), gateway("b")}, "---\n")
+	r := run(t, compareCase{old: old, new: next})
+	names := func(objects []Object) []string {
+		out := []string{}
+		for _, o := range objects {
+			out = append(out, o.Kind+" "+o.Name)
+		}
+		return out
+	}
+	if got := names(r.NotCovered); !slices.Equal(got, []string{"Widget changed", "Gateway g"}) {
+		t.Errorf("not covered = %q", got)
+	}
+	if got := names(r.Checked); !slices.Equal(got, []string{"Deployment web"}) {
+		t.Errorf("checked = %q", got)
+	}
+	if len(r.NotChecked) != 0 || len(r.Findings) != 1 {
+		t.Errorf("not checked = %q, findings = %q", gapKeys(r.NotChecked), findingKeys(r))
+	}
+	if got, gone := names(r.Added), names(r.Removed); !slices.Equal(got, []string{"Widget new"}) || !slices.Equal(gone, []string{"Widget gone"}) {
+		t.Errorf("added = %q, removed = %q", got, gone)
+	}
+
+	// Renders of the old version that differ by themselves, a render that
+	// writes the object twice and a namespace written on one side still name
+	// the custom resource.
+	r, err := Compare(Input{Old: []byte(widget("w", "1")), OldAgain: []byte(widget("w", "9")), New: []byte(widget("w", "2")), Target: "1.33", RenderedFor: "1.33"})
+	if err != nil || !slices.Equal(names(r.NotCovered), []string{"Widget w"}) || len(r.NotChecked) != 0 {
+		t.Errorf("differing renders: %v %+v", err, r)
+	}
+	r = run(t, compareCase{old: widget("w", "1") + "---\n" + widget("w", "3"), new: widget("w", "2")})
+	if !slices.Equal(names(r.NotCovered), []string{"Widget w"}) || len(r.NotChecked) != 0 {
+		t.Errorf("written twice: %+v", r)
+	}
+	moved := strings.Replace(widget("w", "1"), "name: w\n", "name: w\n  namespace: x\n", 1)
+	r = run(t, compareCase{old: widget("w", "1"), new: moved})
+	if !slices.Equal(names(r.NotCovered), []string{"Widget w"}) || len(r.NotChecked) != 0 {
+		t.Errorf("namespace on one side: %+v", r)
+	}
+
+	// A group the project does not ship always has a dot. Without one the
+	// object stays among those not checked.
+	bare := obj("widgets/v1", "Widget", "w", "")
+	r = run(t, compareCase{old: bare, new: bare})
+	if len(r.NotCovered) != 0 || !slices.Equal(gapKeys(r.NotChecked), []string{"Widget  KIND_NOT_IN_TABLES"}) {
+		t.Errorf("dotless group: %+v", r)
+	}
 }
 
 func TestObjectsOnOneSide(t *testing.T) {
