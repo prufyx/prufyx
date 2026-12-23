@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/intake"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 	"github.com/prufyx/prufyx/cli/internal/scanrun"
@@ -182,7 +183,9 @@ func application(c *comparison) (Check, error) {
 			check.notDone("%s: %s: the version of %s is not known from the manifests; declare it with --from %s=X.Y.Z and --to %s=X.Y.Z", who, step, slug, slug, slug)
 			continue
 		}
-		if from == to {
+		// No step: there is nothing to ask a rule about. Whether a rule applies
+		// to a step is the scan's to say.
+		if order, comparable := constraintengine.CompareVersions(from, to); comparable && order == 0 {
 			check.notDone("%s: %s: %s is %s on both sides: no record for a change of options alone", who, step, slug, from)
 			continue
 		}
