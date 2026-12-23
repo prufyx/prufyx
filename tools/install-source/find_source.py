@@ -661,11 +661,21 @@ class Finder:
                     continue
                 seen.add((ru, nm))
                 if ru.startswith("oci://"):
-                    p.charts.append({"kind": "oci", "ref": ru + "/" + nm, "name": nm,
+                    # an OCI repository url on Artifact Hub is the chart itself
+                    ref = ru if ru.endswith("/" + nm) else ru + "/" + nm
+                    p.charts.append({"kind": "oci", "ref": ref, "name": nm,
                                      "src": "artifacthub", "ah": (repo.get("name"), nm)})
                 else:
                     p.charts.append({"kind": "index", "repo": ru, "name": nm,
                                      "src": "artifacthub", "ah": (repo.get("name"), nm)})
+            uniq = []
+            keys = set()
+            for c in p.charts:
+                k = (c["kind"], c.get("ref") or c.get("repo"), c.get("name"))
+                if k not in keys:
+                    keys.add(k)
+                    uniq.append(c)
+            p.charts[:] = uniq
             if not p.charts:
                 p.ah_fail = "no_repo_known"
 
