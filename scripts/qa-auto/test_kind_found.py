@@ -1,13 +1,14 @@
 """The converter from the install-source finder's results to lane entries. Offline."""
 # SPDX-License-Identifier: AGPL-3.0-only
+import hashlib
 import json
 from pathlib import Path
-import subprocess
-import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import kind_found
+import kind_lane
 import kind_queue
 
 HERE = Path(__file__).resolve().parent
@@ -118,32 +119,64 @@ class Convert(unittest.TestCase):
         steps = {"demo.1.0-to-1.1": step(releases=["1.0.9", "1.1.0"])}
         self.assertIn("not cover", self.left(record(), steps=steps))
 
-    def test_the_lane_takes_them_only_where_no_hand_entry_is(self):
-        made = self.convert([record()])[0]
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "found.json"
-            path.write_text(kind_found.text_of(made))
-            steps = {"demo.1.0-to-1.1": step()}
-            add = lambda entries, hand: kind_queue.add_found(path, steps, entries, hand)
-            self.assertEqual(add({}, set())["demo.1.0-to-1.1"]["answer"], "ready")
-            self.assertEqual(add({}, {"demo.1.0-to-1.1"}), {})
-            self.assertEqual(add({"demo.1.0-to-1.1": {"mine": 1}}, set()), {"demo.1.0-to-1.1": {"mine": 1}})
-            steps["demo.1.0-to-1.1"] = step(releases=["1.0.9", "1.1.0"])
-            self.assertEqual(add({}, set()), {})
+    def test_the_step_script_has_every_value_of_an_entry(self):
+        for one in (record(), record(manifest("1.0.3"), manifest("1.1.0"))):
+            self.assertTrue(kind_found.complete(self.convert([one])[0]["demo.1.0-to-1.1"]))
 
 
-class Committed(unittest.TestCase):
-    def test_the_step_script_has_every_value_of_every_generated_entry(self):
-        path = HERE / "kind_queue_found.json"
-        for step_id, entry in kind_queue.read_steps(path, kind_queue.INPUTS_SCHEMA).items():
-            self.assertFalse({"values", "seed", "nodeImages"} & set(entry), step_id)
-            with tempfile.TemporaryDirectory() as tmp:
-                steps = Path(tmp) / "steps.json"
-                steps.write_text(json.dumps({"schema": kind_queue.INPUTS_SCHEMA, "steps": [
-                    dict(entry, answer="ready", answerSource="test")]}))
-                r = subprocess.run(["bash", str(HERE / "kind_step.sh"), "--step", step_id, "--dry-run", "--steps",
-                                    str(steps)], capture_output=True, text=True, timeout=60)
-            self.assertTrue(r.stdout.strip().endswith("has every value it needs"), "%s: %s" % (step_id, r.stdout))
+class Reviewed(unittest.TestCase):
+    """The lane takes entries from the reviewed results file on its machine and from no other."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.results = self.dir / "results.jsonl"
+        self.results.write_text(json.dumps(record()) + "\n")
+        (self.dir / "rules.json").write_text('{"lineAttestations": [], "entries": []}')
+        (self.dir / "queue.json").write_text(json.dumps(
+            {"schema": kind_queue.QUEUE_SCHEMA, "steps": [step()]}))
+        digest = hashlib.sha256(self.results.read_bytes()).hexdigest()
+        patch = mock.patch.object(kind_found, "REVIEWED", digest)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def plan(self, found, *extra):
+        return kind_lane.Plan(HERE, self.dir / "rules.json", ["--queue", str(self.dir / "queue.json"), "--rows", "none",
+                                                              "--public-inputs", "none", "--base-inputs", "none",
+                                                              *extra], str(found))
+
+    def test_the_reviewed_file_adds_its_entries(self):
+        plan = self.plan(self.results)
+        self.assertEqual(plan.entries["demo.1.0-to-1.1"]["answer"], "ready")
+        self.assertIn("1 found entries", plan.found_note)
+
+    def test_a_missing_or_other_file_adds_nothing_and_says_so(self):
+        plan = self.plan(self.dir / "nothing")
+        self.assertEqual(plan.entries, {})
+        self.assertIn("cannot be read", plan.found_note)
+        with open(self.results, "a") as f:
+            f.write("\n")
+        plan = self.plan(self.results)
+        self.assertEqual(plan.entries, {})
+        self.assertIn("not the reviewed", plan.found_note)
+
+    def test_a_hand_written_entry_wins(self):
+        mine = dict(self.plan(self.results).entries["demo.1.0-to-1.1"], line="1.29")
+        inputs = self.dir / "inputs.json"
+        inputs.write_text(json.dumps({"schema": kind_queue.INPUTS_SCHEMA, "steps": [mine]}))
+        plan = self.plan(self.results, "--inputs", str(inputs))
+        self.assertEqual(plan.entries["demo.1.0-to-1.1"]["line"], "1.29")
+        self.assertIn("0 found entries", plan.found_note)
+
+    def test_the_files_digest_is_no_part_of_a_key(self):
+        def key():
+            plan = self.plan(self.results)
+            return kind_lane.key_of(plan.steps["demo.1.0-to-1.1"], plan.entries["demo.1.0-to-1.1"], ("a", "b"), "l")
+        first = key()
+        self.results.write_text(self.results.read_text() + json.dumps(record(project="other")) + "\n")
+        with mock.patch.object(kind_found, "REVIEWED", hashlib.sha256(self.results.read_bytes()).hexdigest()):
+            self.assertEqual(key(), first)
 
 
 if __name__ == "__main__":

@@ -51,13 +51,14 @@ import time
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import kind_queue as kq  # noqa: E402  (the program beside this one, also under python -I)
+import kind_found  # noqa: E402
 
 BACKOFF = (600, 3600, 6 * 3600)  # seconds before the first, second and third retry of "could not run"
 AGREED = ("agree", "agree-definitions-only")
 FINAL = AGREED + kq.OBSERVED + ("disagree",)  # what a run saw; the other results say no run got that far
 REPEAT = 5  # the rank of a repeat: behind everything else
 REPEAT_AFTER = 3600  # seconds since a step's last run before it is repeated
-CODE = ("kind_lane.py", "kind_queue.py")
+CODE = ("kind_lane.py", "kind_queue.py", "kind_found.py")
 RUNNING = {name: (HERE / name).read_bytes() for name in CODE}  # as started: a checkout may change the files
 PIN_SUPPORT = b"kind-lane-pin-1"  # a commit whose program lacks this mark would follow a branch again: never pinned
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
@@ -360,16 +361,21 @@ def derive(steps, entries, reviews):
 class Plan:
     """The steps, their inputs and the step script of one revision."""
 
-    def __init__(self, tree, rules, rest):
+    def __init__(self, tree, rules, rest, found="none"):
         argv = ["--out", "unused", "--queue", str(tree / "kind_queue.json"), "--rows",
                 str(tree / "kind_queue_rows.json"), "--public-inputs", str(tree / "kind_queue_inputs.json"),
-                "--found-inputs", str(tree / "kind_queue_found.json"), "--definitions", str(tree / "kind_queue_definitions.json"), "--base-inputs",
+                "--definitions", str(tree / "kind_queue_definitions.json"), "--base-inputs",
                 str(tree / "kind_step.json"), "--kind-step", str(tree / "kind_step.sh"), "--rules", str(rules)]
         self.args = kq.arguments(argv + rest)
         self.public, self.steps, self.entries = kq.load(self.args)
         derive(self.steps, self.entries, self.public[0])
-        if self.args.found_inputs != "none":  # again: derive may have made steps and named releases
-            kq.add_found(self.args.found_inputs, self.steps, self.entries, self.args.hand)
+        self.found_note = ""
+        if found != "none":  # after derive: it makes steps and names releases
+            hand = set(self.entries)  # and every step a hand-written file names, also one left out
+            for path in [self.args.base_inputs, self.args.public_inputs, *self.args.inputs]:
+                if path != "none":
+                    hand |= set(kq.read_steps(path, kq.INPUTS_SCHEMA))
+            self.found_note = kind_found.add_to(found, hand, self.steps, self.entries)
             if self.args.definitions != "none":
                 kq.add_definitions(self.args.definitions, self.entries)
         script = Path(self.args.kind_step)
@@ -389,7 +395,7 @@ class Lane:
         self.source = Source(args.repo, args.main_ref, self.dir) if args.repo else None
         self.state = State(self.dir / "state.db")
         self.plan, self.queue, self.revision, self.upgrade = None, None, None, None
-        self.read_at = 0
+        self.read_at, self.found_said = 0, ""
         self.pool = concurrent.futures.ThreadPoolExecutor(4)
         self.resolving = {}  # address to future
 
@@ -398,7 +404,8 @@ class Lane:
         self.read_at = time.monotonic()
         try:
             if not self.source:
-                self.plan = Plan(Path(self.args.tree).resolve(), Path(self.args.rules).resolve(), self.rest)
+                self.plan = Plan(Path(self.args.tree).resolve(), Path(self.args.rules).resolve(), self.rest,
+                                 self.args.found_results)
             else:
                 rules = self.source.fetch()
                 revision = self.state.pin() or self.first_pin(rules)
@@ -406,10 +413,11 @@ class Lane:
                 if revision != self.revision and tree != HERE and not self.loads(tree, rules):
                     raise kq.Refused("the pinned commit %s does not load" % revision[:12])
                 self.source.checkout(revision)
-                if any((tree / name).read_bytes() != RUNNING[name] for name in CODE):
+                # a commit may lack a file this program has: that is another program too
+                if any(not (tree / name).is_file() or (tree / name).read_bytes() != RUNNING[name] for name in CODE):
                     self.upgrade = tree
                     return
-                self.plan = Plan(tree, rules, self.rest)
+                self.plan = Plan(tree, rules, self.rest, self.args.found_results)
                 self.revision = revision
                 self.clean(tree)
         except (kq.Refused, OSError, subprocess.TimeoutExpired, tarfile.TarError) as e:
@@ -417,6 +425,9 @@ class Lane:
                 raise kq.Refused(str(e))
             kq.say("not read afresh: %s" % e)
             return
+        if self.plan.found_note != self.found_said:  # said once, and again when it changes
+            self.found_said = self.plan.found_note
+            kq.say(self.found_said)
         if self.queue:
             self.adopt()
 
@@ -613,7 +624,7 @@ class Lane:
     def take(self, results):
         """Adds the runs of a results.jsonl, once each."""
         self.refresh()
-        plan = self.plan or Plan(self.upgrade, self.dir / "rules.json", self.rest)
+        plan = self.plan or Plan(self.upgrade, self.dir / "rules.json", self.rest, self.args.found_results)
         self.plan = plan
         have = {(r["step"], r["finished"], r["inputs"]) for rows in self.state.history().values() for r in rows}
         added = 0
@@ -757,6 +768,9 @@ def arguments(argv):
     p.add_argument("--main-ref", default="main", help="the branch our answers are taken from")
     p.add_argument("--tree", help="a qa-auto directory, used instead of a clone")
     p.add_argument("--rules", help="the rule data, with --tree")
+    p.add_argument("--found-results", default=kind_found.RESULTS,
+                   help="results.jsonl of tools/install-source on this machine, used only when it is the reviewed one; "
+                        "or 'none'")
     p.add_argument("--refresh", type=float, default=600, help="seconds between two readings")
     p.add_argument("--once", action="store_true", help="end when nothing is due")
     p.add_argument("--results", help="with import: a results.jsonl of kind_queue.py")
@@ -789,7 +803,9 @@ def main(argv):
             dump(args.state)
         elif args.command == "check":
             tree = Path(args.tree).resolve()
-            plan = Plan(tree, Path(args.rules).resolve(), rest)
+            plan = Plan(tree, Path(args.rules).resolve(), rest, args.found_results)
+            if plan.found_note:
+                kq.say(plan.found_note)
             if subprocess.run(["bash", "-n", plan.args.kind_step], timeout=60).returncode:
                 raise kq.Refused("the step script does not parse")
             kq.say("%d steps load" % len(plan.steps))

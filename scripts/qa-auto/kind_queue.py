@@ -263,20 +263,6 @@ def add_definitions(path, entries):
     return entries
 
 
-def add_found(path, steps, entries, hand):
-    """Adds the generated entries (kind_found.py) for the steps no hand-written file names. A step that is not there,
-    another project or repository than the queue's, or versions our answer does not cover: left out, without a word."""
-    for step_id, given in read_steps(path, INPUTS_SCHEMA).items():
-        step = steps.get(step_id)
-        if not step or step_id in hand or step_id in entries or given.get("project") != step["project"] \
-                or str(given.get("repo")).lower() != step["repo"].lower():
-            continue
-        entry = dict(given, repo=step["repo"], answer=ANSWERS[step["answer"]], answerSource=step["answerSource"])
-        if has_source(entry) and versions(step, entry)[1]:
-            entries[step_id] = entry
-    return entries
-
-
 def has_source(entry):
     return bool(entry) and all(isinstance(end, dict) and (
         all(end.get(k) for k in ("chartRepository", "chartName", "chartVersion")) or end.get("chartArchive")
@@ -957,8 +943,6 @@ def arguments(argv):
     p.add_argument("--rows", default=str(HERE / "kind_queue_rows.json"), help="public rows that run first, or 'none'")
     p.add_argument("--public-inputs", default=str(HERE / "kind_queue_inputs.json"),
                    help="sample objects and values for the rows, or 'none'")
-    p.add_argument("--found-inputs", default=str(HERE / "kind_queue_found.json"),
-                   help="generated install sources for steps no hand-written file names, or 'none'")
     p.add_argument("--definitions", default=str(HERE / "kind_queue_definitions.json"),
                    help="how each project's crds/ definitions are updated, or 'none'")
     p.add_argument("--rules", default=str(HERE.parents[1] / "cli/internal/cncfcheck/data/rules.json"),
@@ -1018,13 +1002,6 @@ def load(args):
     if args.public_inputs != "none":  # sample objects and values for rows; kind_step.json and --inputs still win
         from_rows = read_inputs(steps, "none", [args.public_inputs], from_rows)
     entries = read_inputs(steps, args.base_inputs, args.inputs, from_rows)
-    if args.found_inputs != "none":
-        hand = set(from_rows)  # every step a hand-written file names, also one whose entry was left out
-        for path in [args.base_inputs, *args.inputs]:
-            if path != "none":
-                hand |= set(read_steps(path, INPUTS_SCHEMA))
-        args.hand = hand
-        add_found(args.found_inputs, steps, entries, hand)
     if args.definitions != "none":
         entries = add_definitions(args.definitions, entries)
     return public, steps, entries
