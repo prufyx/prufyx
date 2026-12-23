@@ -236,9 +236,9 @@ func TestCheckChangeNoAnswer(t *testing.T) {
 		text := "resources: [a.yaml]\nimages:\n  - name: web\n    newTag: 1.0.0\n"
 		writeFile(t, filepath.Join(c.before, "kustomization.yaml"), text, 0o600)
 		writeFile(t, filepath.Join(c.after, "kustomization.yaml"), strings.Replace(text, "1.0.0", "1.1.0", 1), 0o600)
-		c.unknown(t, "no version update", declared()...)
+		c.unknown(t, "or a file that is not there", declared()...)
 	})
-	t.Run("renamed file", func(t *testing.T) {
+	t.Run("renamed file",func(t *testing.T) {
 		c := twoFolders(t, "flux", fluxEdit)
 		if err := os.Rename(filepath.Join(c.after, "apps/podinfo/repository.yaml"), filepath.Join(c.after, "repository.yaml")); err != nil {
 			t.Fatal(err)

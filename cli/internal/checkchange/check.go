@@ -5,8 +5,8 @@
 // service that holds the repository.
 //
 // It writes the difference of the two folders for the planner of updaterender,
-// runs the user's own helm as that plan says, over files of the before folder
-// only, and hands the two sides to the compare command. The answer is BLOCKED
+// runs the user's own helm or kustomize as that plan says, over files of the
+// before folder only,and hands the two sides to the compare command. The answer is BLOCKED
 // or UNKNOWN. The report holds no path of this machine and no time.
 package checkchange
 
@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -180,6 +181,7 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (Report, error) {
 	plan, err := updaterender.Make(diff, updaterender.Options{
 		Root: dirs["tree"], Out: dirs["plan"], Config: o.Config, To: o.To, From: o.From, Distribution: o.Distribution,
 		RepositoryURL: o.RepositoryURL, BaseBranch: o.Branch, ClusterMatchesOld: o.ClusterMatchesOld, Redact: o.Redact,
+		Kustomize: true,
 	})
 	var unplanned *updaterender.Unknown
 	if errors.As(err, &unplanned) {
@@ -194,11 +196,15 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (Report, error) {
 	renderedWith := ""
 	oldRaw, newRaw := plan.PlainOld, plan.PlainNew
 	if newRaw == nil {
-		version, outputs, err := renders(ctx, plan, dirs)
+		render := renders
+		if plan.Build[0] != "" {
+			render = builds
+		}
+		tool, outputs, err := render(ctx, plan, dirs)
 		if err != nil {
 			return fail(err)
 		}
-		renderedWith = "helm " + version
+		renderedWith = tool
 		oldRaw, newRaw = outputs[0], outputs[2]
 		againFile := filepath.Join(work, "old-again.yaml")
 		if err := os.WriteFile(againFile, outputs[1], 0o600); err != nil {
@@ -312,39 +318,100 @@ func renders(ctx context.Context, plan updaterender.Plan, dirs map[string]string
 		return "", out, errWork
 	}
 	home := dirs["home"]
-	run := func(limit int, args []string) ([]byte, bool, error) {
+	run := runner(ctx, helm, "helm", dirs["cwd"], []string{
+		"PATH=" + os.Getenv("PATH"), "HOME=" + home, "TMPDIR=" + home, "KUBECONFIG=" + kubeconfig,
+		"HELM_CACHE_HOME=" + home + "/cache", "HELM_CONFIG_HOME=" + home + "/config", "HELM_DATA_HOME=" + home + "/data",
+		"HELM_PLUGINS=" + home + "/plugins", "HELM_REPOSITORY_CACHE=" + home + "/cache/repository",
+		"HELM_REPOSITORY_CONFIG=" + home + "/config/repositories.yaml", "HELM_REGISTRY_CONFIG=" + home + "/config/registry.json",
+	})
+	out, err = three(run, [3][]string{plan.Old, plan.Old, plan.New}, &refusal{"helm could not render the chart (a private or unreachable repository, a missing dependency or a values error)", "run helm template yourself to see its message"})
+	if err != nil {
+		return "", out, err
+	}
+	return "helm " + versionOf(run, "version", "--short"), out, nil
+}
+
+// builds runs the user's kustomize, or else kubectl kustomize, over the two
+// folders of the plan: the old one twice and the new one once. It gets no flag,
+// so plugins, exec functions and charts stay off, and a PATH with no program,
+// so it can clone nothing. The folders name no address.
+func builds(ctx context.Context, plan updaterender.Plan, dirs map[string]string) (string, [3][]byte, error) {
+	var out [3][]byte
+	tool, name, prefix := "kustomize", "kustomize", []string{"build"}
+	program, err := exec.LookPath("kustomize")
+	if err != nil {
+		tool, name, prefix = "kubectl", "kubectl kustomize", []string{"kustomize"}
+		program, err = exec.LookPath("kubectl")
+	}
+	if err != nil || !filepath.IsAbs(program) {
+		return "", out, &refusal{"kustomize is not installed", "install kustomize or kubectl, then run again"}
+	}
+	home := dirs["home"]
+	kubeconfig, empty := filepath.Join(home, "kubeconfig"), filepath.Join(home, "no-programs")
+	if os.WriteFile(kubeconfig, nil, 0o600) != nil || os.Mkdir(empty, 0o700) != nil {
+		return "", out, errWork
+	}
+	const nowhere = "http://127.0.0.1:1"
+	run := runner(ctx, program, tool, dirs["cwd"], []string{
+		"PATH=" + empty, "HOME=" + home, "TMPDIR=" + home, "XDG_CONFIG_HOME=" + home + "/config", "XDG_CACHE_HOME=" + home + "/cache",
+		"KUBECONFIG=" + kubeconfig, "KUBERC=off", "KUSTOMIZE_PLUGIN_HOME=" + home + "/plugins",
+		"HTTP_PROXY=" + nowhere, "HTTPS_PROXY=" + nowhere, "NO_PROXY=",
+	})
+	var args [3][]string
+	for i, side := range []int{0, 0, 1} {
+		args[i] = append(slices.Clone(prefix), plan.Build[side])
+	}
+	out, err = three(run, args, &refusal{name + " could not build the folder", "run " + name + " yourself to see its message"})
+	if err != nil {
+		return "", out, err
+	}
+	if tool == "kustomize" {
+		name += " " + versionOf(run, "version")
+	}
+	return name, out, nil
+}
+
+type program func(limit int, args []string) ([]byte, bool, error)
+
+// runner runs one program with exactly this environment, in an empty folder.
+func runner(ctx context.Context, path, name, dir string, environment []string) program {
+	return func(limit int, args []string) ([]byte, bool, error) {
 		limited, cancel := context.WithTimeout(ctx, helmLimit)
 		defer cancel()
-		cmd := exec.CommandContext(limited, helm, args...)
-		cmd.Dir, cmd.WaitDelay = dirs["cwd"], 10*time.Second
-		cmd.Env = []string{
-			"PATH=" + os.Getenv("PATH"), "HOME=" + home, "TMPDIR=" + home, "KUBECONFIG=" + kubeconfig,
-			"HELM_CACHE_HOME=" + home + "/cache", "HELM_CONFIG_HOME=" + home + "/config", "HELM_DATA_HOME=" + home + "/data",
-			"HELM_PLUGINS=" + home + "/plugins", "HELM_REPOSITORY_CACHE=" + home + "/cache/repository",
-			"HELM_REPOSITORY_CONFIG=" + home + "/config/repositories.yaml", "HELM_REGISTRY_CONFIG=" + home + "/config/registry.json",
-		}
+		cmd := exec.CommandContext(limited, path, args...)
+		cmd.Dir, cmd.WaitDelay, cmd.Env = dir, 10*time.Second, environment
 		stdout := &bounded{limit: limit}
 		cmd.Stdout = stdout
 		err := cmd.Run()
 		if limited.Err() != nil {
-			return nil, false, &refusal{"helm ran over the time limit", "render both versions yourself and give them to prufyx compare"}
+			return nil, false, &refusal{name + " ran over the time limit", "render both versions yourself and give them to prufyx compare"}
 		}
 		return stdout.kept.Bytes(), stdout.over, err
 	}
-	for i, args := range [][]string{plan.Old, plan.Old, plan.New} {
-		raw, over, err := run(maxRenderBytes, args)
+}
+
+// three makes the old side twice and the new side once. A program's messages
+// can quote values, so none is kept.
+func three(run program, args [3][]string, failed *refusal) ([3][]byte, error) {
+	var out [3][]byte
+	for i := range args {
+		raw, over, err := run(maxRenderBytes, args[i])
 		var refused *refusal
 		switch {
 		case errors.As(err, &refused):
-			return "", out, refused
+			return out, refused
 		case over:
-			return "", out, &refusal{"a render is over 8 MiB", "render one release at a time and give the renders to prufyx compare"}
+			return out, &refusal{"a render is over 8 MiB", "render one release at a time and give the renders to prufyx compare"}
 		case err != nil:
-			return "", out, &refusal{"helm could not render the chart (a private or unreachable repository, a missing dependency or a values error)", "run helm template yourself to see its message"}
+			return out, failed
 		}
 		out[i] = raw
 	}
-	raw, _, err := run(64, []string{"version", "--short"})
+	return out, nil
+}
+
+func versionOf(run program, args ...string) string {
+	raw, _, err := run(64, args)
 	version := strings.Map(func(r rune) rune {
 		if r < unicode.MaxASCII && (unicode.IsLetter(r) || unicode.IsDigit(r) || r == '.' || r == '+' || r == '-') {
 			return r
@@ -352,9 +419,9 @@ func renders(ctx context.Context, plan updaterender.Plan, dirs map[string]string
 		return -1
 	}, string(raw))
 	if err != nil || version == "" {
-		version = "of unknown version"
+		return "of unknown version"
 	}
-	return version, out, nil
+	return version
 }
 
 // render writes the report. Text and Markdown hold no backquote and no control

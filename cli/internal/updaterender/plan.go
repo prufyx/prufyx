@@ -55,16 +55,20 @@ type Options struct {
 	RepositoryURL     string
 	ClusterMatchesOld bool
 	Redact            bool
+	// Kustomize says that the caller can build a kustomization folder.
+	Kustomize bool
 }
 
 // Plan is the two helm argument lists (without the program), the declarations
 // for compare (without the file names), the lines that say what was used, and
 // the text the new side must hold. A raw manifest has no helm arguments: its
-// two sides are PlainOld and PlainNew.
+// two sides are PlainOld and PlainNew. A kustomize step has no helm arguments
+// either: Build holds the folder to build for the old and for the new side.
 type Plan struct {
 	Old, New, Compare, Note []string
 	Expect                  string
 	PlainOld, PlainNew      []byte
+	Build                   [2]string
 }
 
 // Unknown is a pull request that gets no plan. Reason is one line of fixed text.
@@ -130,7 +134,7 @@ type bump struct {
 
 // changes splits the diff into the version lines and the files that change
 // anything else.
-func changes(diff []byte) ([]bump, map[string]bool, error) {
+func changes(diff []byte, kustomize bool) ([]bump, map[string]bool, error) {
 	blocks, err := updatepr.Blocks(diff)
 	if err != nil {
 		return nil, nil, unknown(err.Error())
@@ -157,7 +161,7 @@ func changes(diff []byte) ([]bump, map[string]bool, error) {
 					other[file] = true
 				// A chart's own version and its lock file are no step.
 				case base == "Chart.lock" || base == "Chart.yaml" && a.Indent == 0 && !a.Item && (a.Key == "version" || a.Key == "appVersion"):
-				case slices.Contains(versionKeys, a.Key):
+				case slices.Contains(versionKeys, a.Key) || kustomize && a.Key == "newTag" && slices.Contains(kustomizationNames, base):
 					bumps = append(bumps, bump{file: file, key: a.Key, old: a.Value, new: b.Value, oldText: a.Text, line: a.Num})
 				default:
 					other[file] = true
@@ -1050,7 +1054,7 @@ func Make(diff []byte, o Options) (Plan, error) {
 }
 
 func (p *planner) plan(diff []byte) (Plan, error) {
-	bumps, other, err := changes(diff)
+	bumps, other, err := changes(diff, p.o.Kustomize)
 	if err != nil {
 		return Plan{}, err
 	}
@@ -1078,7 +1082,15 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 		return Plan{}, unknown(reasonNotAStep)
 	}
 	api, kind := text(h.doc, "apiVersion"), text(h.doc, "kind")
-	if (kind == "Deployment" || kind == "StatefulSet") && api == "apps/v1" && b.key == "image" && containerImage(h.keys) {
+	if p.o.Kustomize {
+		if b.key == "newTag" {
+			return p.kustomize(h, b, raw, path.Dir(b.file), other)
+		}
+		if entry, ok := p.kustomized(path.Dir(b.file)); ok && b.key == "image" && podImage(h.keys) && !slices.Contains(kustomizationNames, path.Base(b.file)) {
+			return p.kustomize(h, b, raw, entry, other)
+		}
+	}
+	if(kind == "Deployment" || kind == "StatefulSet") && api == "apps/v1" && b.key == "image" && containerImage(h.keys) {
 		return p.raw(b, raw, other)
 	}
 	kube, minor, declared, err := p.declarations()
