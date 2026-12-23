@@ -300,6 +300,41 @@ func TestCompareVersionsFromImageTags(t *testing.T) {
 	}
 }
 
+// A repeated key that cannot be taken out line by line is refused, also under
+// labels.
+func TestCompareRepeatedKeysNotTakenOut(t *testing.T) {
+	switchCompare(t)
+	good := renderFile(t, "good.yaml", compareDeployment)
+	for name, block := range map[string]string{
+		"flow style": "  labels: {a: one, a: two}\n",
+		"lone CR":    "  annotations:\n    a: \"x\ry\"\n    a: two\n",
+		"one line":   "  labels:\n    ? a\n    : one\n    ? a\n    : two\n",
+	} {
+		file := renderFile(t, "bad.yaml", strings.Replace(compareDeployment, "  namespace: shop\n", "  namespace: shop\n"+block, 1))
+		code, stdout, stderr := compareRun(t, append([]string{"--old", good, "--new", file}, compareTo()...)...)
+		if code != ExitUsage || stdout != "" || !strings.Contains(stderr, "written twice") {
+			t.Errorf("%s: %d %q", name, code, stderr)
+		}
+	}
+}
+
+// A version read from one image's tag is not used for a container whose own
+// image does not name it.
+func TestCompareTagOfAnotherContainerIsNotUsed(t *testing.T) {
+	switchCompare(t)
+	with := func(first, second string) string {
+		return "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: receive\n  namespace: monitoring\nspec:\n  template:\n    spec:\n      containers:\n" +
+			"      - name: thanos\n        image: " + first + "\n        args: [receive]\n" +
+			"      - name: sidecar\n        image: " + second + "\n        args: [sidecar, \"" + thanosRemovedFlag + "\"]\n"
+	}
+	old := with("quay.io/thanos/thanos:v0.41.0", "quay.io/thanos/thanos:latest")
+	next := with("quay.io/thanos/thanos:v0.42.4", "quay.io/thanos/thanos:stable")
+	_, report, stdout := compareForm(t, stepArgs(t, old, next)...)
+	if !strings.Contains(report.reasons("application"), "container sidecar") || !strings.Contains(report.Headline, "NOT checked") {
+		t.Errorf("%s", stdout)
+	}
+}
+
 // Long lists of environment variable names are cut, and names that one side only
 // sets come first.
 func TestCompareEnvironmentNamesAreCut(t *testing.T) {

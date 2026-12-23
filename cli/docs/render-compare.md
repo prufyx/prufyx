@@ -39,6 +39,7 @@ If `helm template` stops with an error about the values or the Kubernetes versio
 If you write your manifests yourself and no tool renders them:
 
 ```sh
+chmod -R go-w now next
 prufyx compare --old now/ --new next/ --plain-files \
   --to kubernetes=1.34.0 --cluster-matches-old
 ```
@@ -60,7 +61,14 @@ The report repeats every declaration. The files cannot show these things.
 | `--renders-include-crds` | the renders were made with `--include-crds` | the definitions check is not done |
 | `--plain-files` | no tool rendered these files; replaces the three above | |
 | `--from kubernetes=`, `--distribution` | what the cluster runs now | no API version finding is BLOCKED |
-| `--from NAME=`, `--to NAME=` | versions of cortex, prometheus or thanos | they are read from the workload labels, when the image agrees |
+| `--from NAME=`, `--to NAME=` | versions of cortex, prometheus or thanos | they are read from the workload labels, when the image agrees, or from the image tag |
+
+A version is read from the tag only for the project's own repositories
+(`quay.io/cortexproject/cortex`, `quay.io/prometheus/prometheus`,
+`quay.io/thanos/thanos` and their Docker Hub names), when the tag is a plain
+X.Y.Z without a digest; the report then says "read from the image tag". Any
+other tag or repository is not checked without the flags. A flag that
+contradicts such a tag is refused with exit 2.
 
 You also declare by running the command that the new side is everything that
 will be applied.
@@ -73,8 +81,14 @@ The first line is the verdict. The line under it says how many checks were done:
 Checks done: manifests 2 of 3, application 0 of 1 image.
 ```
 
+While any application was not checked, the first line says how many, and
+"nothing found" is not said.
+
 A check counts as done when it could have found the break. Otherwise it is "not
-done", with the reason. The application count is over the containers whose image, command or
+done", with the reason, or "done in part" when the only thing left out is
+objects of a built-in kind the fields table does not know (for one, a
+NetworkPolicy): they are counted under "Not covered", and the check is not
+counted as done. The application count is over the containers whose image, command or
 arguments change, and those of a component whose version changes although the
 image is written the same way (a mutable tag).
 
@@ -116,9 +130,15 @@ are not.
 
 Where compare did not check, a step may name
 `kubectl apply --dry-run=server -f NEWFILE`. It changes nothing only with
-`--dry-run=server`. The definitions must already be installed, very large
-objects give false errors, and it checks against the version the cluster runs
-now.
+`--dry-run=server`. On a Helm release, a warning about a missing last-applied
+annotation is normal and "configured" does not mean changed. "no matches for
+kind" means that the definition is not installed; a very large definition can
+be refused with "Too long", a limit of the command; a test pod of the chart is
+treated as a real pod. It checks against the version the cluster runs now and
+does not catch everything a new version refuses.
+
+No command is printed for a definition from `crds/`: update it as the project's
+upgrade notes say. A refused upgrade can be partly applied.
 
 ## The checks
 
@@ -158,6 +178,10 @@ information and is not counted.
 - Whether a definition that a release no longer holds is deleted by it.
 - Documents holding unrendered template text: they are not read, and the checks
   over that side are not done.
+
+A key written twice in the labels or annotations of an object or template is
+read as Helm reads it, the last one, and a note names the file and line. Every
+other repeated key is refused.
 
 YAML anchors and aliases are written out within the bounds a render without them
 has; an alias that refers to itself and merge keys (`<<:`) are refused.
