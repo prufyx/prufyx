@@ -1,0 +1,13 @@
+diff --git a/flux/keda.yaml b/flux/keda.yaml
+index 1111111..2222222 100644
+--- a/flux/keda.yaml
++++ b/flux/keda.yaml
+@@ -5,7 +5,7 @@ spec:
+   chart:
+     spec:
+       chart: keda
+-      version: "2.15.0"
++      version: "2.16.0"
+       sourceRef:
+         kind: HelmRepository
+         name: kedacore

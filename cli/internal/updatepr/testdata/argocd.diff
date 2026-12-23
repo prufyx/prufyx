@@ -1,0 +1,11 @@
+diff --git a/apps/certs.yaml b/apps/certs.yaml
+index 1111111..2222222 100644
+--- a/apps/certs.yaml
++++ b/apps/certs.yaml
+@@ -5,5 +5,5 @@ spec:
+   source:
+     repoURL: quay.io/jetstack/charts
+     chart: cert-manager
+-    targetRevision: v1.16.0
++    targetRevision: v1.17.0
+   destination:
