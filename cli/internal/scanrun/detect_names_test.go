@@ -165,13 +165,13 @@ func TestDetectOrdinaryInstallationsStayDetected(t *testing.T) {
 func TestDetectOtherKindsAreCompared(t *testing.T) {
 	other := crossplaneRepo + ":v2.0.0"
 	conflicting := map[string]intake.Document{
-		"Argo Rollout":                   anyKind("argoproj.io/v1alpha1", "Rollout", templateSpec(other)),
-		"ReplicationController":          anyKind("v1", "ReplicationController", templateSpec(other)),
-		"extensions Deployment":          anyKind("extensions/v1beta1", "Deployment", templateSpec(other)),
-		"Knative Service":                anyKind("serving.knative.dev/v1", "Service", templateSpec(other)),
+		"Argo Rollout":                    anyKind("argoproj.io/v1alpha1", "Rollout", templateSpec(other)),
+		"ReplicationController":           anyKind("v1", "ReplicationController", templateSpec(other)),
+		"extensions Deployment":           anyKind("extensions/v1beta1", "Deployment", templateSpec(other)),
+		"Knative Service":                 anyKind("serving.knative.dev/v1", "Service", templateSpec(other)),
 		"custom resource with spec.image": anyKind("example.com/v1", "Thing", map[string]any{"image": other}),
-		"CronJob":                        anyKind("batch/v1", "CronJob", map[string]any{"jobTemplate": map[string]any{"spec": templateSpec(other)}}),
-		"Pod":                            anyKind("v1", "Pod", map[string]any{"containers": containersOf(other)}),
+		"CronJob":                         anyKind("batch/v1", "CronJob", map[string]any{"jobTemplate": map[string]any{"spec": templateSpec(other)}}),
+		"Pod":                             anyKind("v1", "Pod", map[string]any{"containers": containersOf(other)}),
 	}
 	for name, document := range conflicting {
 		t.Run(name, func(t *testing.T) {

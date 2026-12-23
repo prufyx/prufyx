@@ -709,11 +709,11 @@ const NoteVersionUnconfirmed = "note: the %[1]s says %[2]s is the current %[3]s 
 // NoteVersionOtherImage is the note a report carries when another workload
 // of the manifests runs an image of the project at a version other than the
 // one a label gave and an image confirmed.
-const NoteVersionOtherImage = "note: the manifests give %[1]s version %[2]s, but another workload runs the image %[3]s at version %[4]s; the current version is unknown until you declare it with --from %[1]s=VERSION"
+const NoteVersionOtherImage = "note: the current %[1]s version is unknown, declare it with --from %[1]s=VERSION: the manifests give %[2]s, but another workload runs the image %[3]s at version %[4]s"
 
 // NoteVersionOtherImageUnreadable is the note a report carries when another
 // workload runs an image of the project whose version cannot be read.
-const NoteVersionOtherImageUnreadable = "note: the manifests give %[1]s version %[2]s, but another workload runs the image %[3]s with no readable version (a digest, latest or no tag); the current version is unknown until you declare it with --from %[1]s=VERSION"
+const NoteVersionOtherImageUnreadable = "note: the current %[1]s version is unknown, declare it with --from %[1]s=VERSION: the manifests give %[2]s, but another workload runs %[3]s with no readable version (digest, latest or no tag)"
 
 // NotePreRelease is the note a report carries for a pre-release Kubernetes
 // version it was given, in every output format.
