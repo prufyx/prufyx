@@ -562,7 +562,7 @@ func Run(request Request, options Options) (Result, error) {
 			if path, ok := notCoveredPath(slug, component.Component, component.Current, component.Target); ok && !changeListed {
 				report.Paths = append(report.Paths, path)
 			}
-			if err := containerArgs(knowledge, now, &report, manifests, *component, changeListed, request.TrustPolicy); err != nil {
+			if err := containerArgs(knowledge, now, &report, manifests, *component, changeListed, request.TrustPolicy, request.ProjectImages, request.Redact); err != nil {
 				return Result{}, err
 			}
 			continue
