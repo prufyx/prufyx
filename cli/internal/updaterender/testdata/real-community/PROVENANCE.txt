@@ -1,0 +1,10 @@
+A real public repository: an umbrella chart that depends on a community chart.
+
+repository: https://github.com/aws-samples/eks-blueprints-add-ons
+commit:     c086b79a760fb13f0d0f0cd6450f008e33bd6432
+paths:      add-ons/cert-manager/Chart.yaml
+            add-ons/cert-manager/values.yaml
+licence:    MIT-0 (MIT No Attribution), Copyright Amazon.com, Inc. or its affiliates
+
+The files are copied unchanged. The update tested on them raises the dependency
+version v1.8.0 to v1.22.0.
