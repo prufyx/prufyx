@@ -5,7 +5,10 @@ package knowledgegate
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"net/http"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -224,7 +227,8 @@ func TestDryRunRefusesAnAlteredTree(t *testing.T) {
 		oneLevel bool
 		want     string
 	}{
-		"a dropped entry":               {drop(anyEntry), false, "does not hash to tree"},
+		"a dropped entry":               {drop(blob), false, "does not hash to tree"},
+		"a dropped directory":           {drop(anyEntry), false, "before its directory"},
 		"a dropped nested entry":        {drop(nested), false, "does not hash to tree"},
 		"an added entry":                {add, false, "does not hash to tree"},
 		"a changed blob id":             {change("sha", strings.Repeat("2", 40), blob), false, "does not hash to tree"},
@@ -252,10 +256,44 @@ func TestDryRunRefusesAnAlteredTree(t *testing.T) {
 			if !errors.Is(b.refused, errTreeRefused) {
 				t.Fatalf("the project is not refused: %v", b.refused)
 			}
-			if len(src.trees) != 0 {
-				t.Fatalf("%d refused trees cached", len(src.trees))
+			// A whole-tree answer is all or nothing. Read one level at a
+			// time, the good listings above the refused one stay cached.
+			if !c.oneLevel && len(src.trees) != 0 {
+				t.Fatalf("%d trees cached from a refused answer", len(src.trees))
 			}
+			requireOnlyVerifiedTrees(t, src, err)
 		})
+	}
+}
+
+var refusedTreeRE = regexp.MustCompile(`does not hash to tree ([0-9a-f]{40})`)
+
+// requireOnlyVerifiedTrees checks that every listing cached in memory or on
+// disk hashes to the id it is kept under, and that the tree refused by refusal
+// is in neither.
+func requireOnlyVerifiedTrees(t *testing.T, src *GitHubSource, refusal error) {
+	t.Helper()
+	refused := ""
+	if m := refusedTreeRE.FindStringSubmatch(refusal.Error()); m != nil {
+		refused = m[1]
+	}
+	for key, entries := range src.trees {
+		_, id, _ := strings.Cut(key, "\x00")
+		if got, ok := treeObjectID(entries); !ok || got != id || id == refused {
+			t.Fatalf("tree %s is cached in memory: hashes to %q, refused %q", id, got, refused)
+		}
+	}
+	walkErr := filepath.WalkDir(src.CacheDir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if _, ok := src.diskLoadTree(d.Name()); !ok || d.Name() == refused {
+			t.Errorf("%s is cached on disk, refused %q", p, refused)
+		}
+		return nil
+	})
+	if walkErr != nil {
+		t.Fatal(walkErr)
 	}
 }
 
