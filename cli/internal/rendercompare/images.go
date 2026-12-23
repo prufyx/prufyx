@@ -77,10 +77,10 @@ func images(c *comparison) (Check, error) {
 	before, unpairedOld := c.old.byIdentity(isWorkload)
 	after, unpairedNew := c.next.byIdentity(isWorkload)
 	if unpairedOld || unpairedNew {
-		check.notDone("a render writes a workload twice or without a name")
+		check.notDone("keep one workload of each name in each render, then run again", "a render writes a workload twice or without a name")
 	}
 	if c.onlyAgain(before, isWorkload) {
-		check.notDone("two renders of the old version write different sets of workloads")
+		check.notDone("render the installed version twice with the same command, then run again", "two renders of the old version write different sets of workloads")
 	}
 	for _, key := range keys(before, after) {
 		old, inOld := before[key]
@@ -93,7 +93,8 @@ func images(c *comparison) (Check, error) {
 			object, read = c.objectOf(old), read && ok
 			part := func(value map[string]any) any { found, _ := containers(podPath(old), value); return found }
 			if c.again != nil && !c.sameAs(old, part) {
-				check.notDone("two renders of the old version write the images of %s differently", object)
+				check.notDone("compare your two renders of the old version (diff OLDFILE OLDAGAINFILE), set the image in your values and render again",
+					"two renders of the old version write the images of %s differently", object)
 			}
 		}
 		if inNew {
@@ -102,7 +103,8 @@ func images(c *comparison) (Check, error) {
 			object, read = c.objectOf(next), read && ok
 		}
 		if !read {
-			check.notDone("a container of %s cannot be read", object)
+			check.notDone("give each container a name of its own and an image written as repository:tag or repository@sha256:DIGEST, then run again",
+				"a container of %s cannot be read", object)
 		}
 		all := map[identity]container{}
 		for _, side := range []map[container]string{was, is} {
@@ -120,7 +122,7 @@ func images(c *comparison) (Check, error) {
 		}
 	}
 	if len(check.Images) == 0 {
-		check.notDone("no render holds a container of a built-in workload")
+		check.notDone("check that --old and --new are the whole release", "no render holds a container of a built-in workload")
 	}
 	return check, nil
 }
