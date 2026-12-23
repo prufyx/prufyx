@@ -192,9 +192,22 @@ class Prover:
             doc = {"schema": "prufyx.io/crd-version-target/v1", "target": t}
             base = "new target"
         specs, files = [], []
+        reviewed = {s["path"]: s for s in t.get("paths", [])}
         for path in sorted({x.rstrip("/") for x in p["paths"]}):
             kinds = (old.get(path), new.get(path))
             spec = {"path": path}
+            if path in reviewed:
+                # a path the target already lists keeps its reviewed settings
+                spec = reviewed[path]
+                if spec.get("directory"):
+                    files += [f for f, k in new.items() if k == "blob"
+                              and (f.rpartition("/")[0] == path
+                                   or (spec.get("recursive") and f.startswith(path + "/")))
+                              and re.search(spec["match"], f.rpartition("/")[2])]
+                elif new.get(path) == "blob":
+                    files.append(path)
+                specs.append(spec)
+                continue
             if "tree" in kinds:
                 spec.update(directory=True, match=MATCH, guard=GUARD)
                 files += [f for f, k in new.items() if k == "blob" and f.rpartition("/")[0] == path
