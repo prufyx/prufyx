@@ -14,6 +14,7 @@ The closed sets (STATES, REASONS) repeat the ones the factory publishes; its tes
 Exit codes: 0 = done (including "no feed yet" and a stale feed), 1 = the feed was refused or an API error happened.
 """
 import datetime
+import http.client
 import json
 import os
 import re
@@ -103,7 +104,7 @@ def _is_int(v):
 
 
 def _parse_time(s):
-    if not isinstance(s, str) or not TIME_RE.match(s):
+    if not isinstance(s, str) or not TIME_RE.fullmatch(s):
         raise FeedError("time form")
     try:
         return datetime.datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
@@ -135,7 +136,7 @@ def validate_feed(raw, now):
         n, i, a = it["issueNumber"], it["issueId"], it["authorId"]
         if not (_is_int(n) and 1 <= n <= 2147483647 and _is_int(i) and 1 <= i <= MAX_ID and _is_int(a) and 1 <= a <= MAX_ID):
             raise FeedError("ids")
-        if not isinstance(it["project"], str) or (it["project"] != "" and not SLUG_RE.match(it["project"])):
+        if not isinstance(it["project"], str) or (it["project"] != "" and not SLUG_RE.fullmatch(it["project"])):
             raise FeedError("project")
         state, reason = it["state"], it["reason"]
         if not isinstance(state, str) or state not in STATES or not isinstance(reason, str):
@@ -150,14 +151,22 @@ def validate_feed(raw, now):
             raise FeedError("order or duplicate")
         prev = n
         ids.add(i)
-    age = (now - generated).total_seconds()
-    if age > MAX_AGE_SECONDS or age < -300:
-        raise FeedStale(age)
+    check_freshness(generated, now)
     return items
 
 
 class FeedStale(Exception):
     """The feed is older than an hour (or from the future): nothing is acted on."""
+
+
+def utc_now():
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def check_freshness(generated, now):
+    age = (now - generated).total_seconds()
+    if age > MAX_AGE_SECONDS or age < -300:
+        raise FeedStale(age)
 
 
 def comment_body(item):
@@ -221,6 +230,8 @@ def fetch_feed():
         if e.code == 404:
             return None
         raise OSError("feed http %d" % e.code)
+    except (http.client.HTTPException, ValueError):
+        raise OSError("feed response")
 
 
 class Api:
@@ -230,7 +241,7 @@ class Api:
         self.token = token
 
     def request(self, method, path, body=None):
-        if not any(m == method and rx.match(path) for m, rx in _ALLOWED):
+        if not any(m == method and rx.fullmatch(path) for m, rx in _ALLOWED):
             raise PermissionError("request outside the allow-list")
         data = None
         headers = {"Authorization": "Bearer " + self.token, "Accept": "application/vnd.github+json",
@@ -245,6 +256,9 @@ class Api:
                 return resp.status, json.loads(raw.decode("utf-8")) if raw else None
         except urllib.error.HTTPError as e:
             return e.code, None
+        except (http.client.HTTPException, ValueError, RecursionError):
+            # a broken or unparsable answer fails this request only, like any other transport error
+            raise OSError("api response")
 
 
 # --- per issue ----------------------------------------------------------------------------------------------------------------
@@ -252,19 +266,26 @@ class Api:
 def check_issue(api, item):
     """Return None when the live issue is the one the entry names, else a closed reason code. Only ids and flags are read."""
     st, obj = api.request("GET", "/repos/%s/issues/%d" % (REPO, item["issueNumber"]))
-    if st != 200 or not isinstance(obj, dict):
+    if st in (301, 404, 410):  # transferred, missing, deleted
         return "issue-unreadable"
-    user = obj.get("user")
+    if (st != 200 or not isinstance(obj, dict)
+            or not _is_int(obj.get("number")) or not _is_int(obj.get("id"))):
+        raise OSError("issue unreadable")
     if "pull_request" in obj:
         return "is-pull-request"
-    if obj.get("number") != item["issueNumber"] or not _is_int(obj.get("id")) or obj.get("id") != item["issueId"]:
+    if obj["number"] != item["issueNumber"] or obj["id"] != item["issueId"]:
         return "issue-id-mismatch"
-    if not isinstance(user, dict) or not _is_int(user.get("id")) or user.get("id") != item["authorId"] or user.get("type") != "User":
+    user, labels = obj.get("user"), obj.get("labels")
+    if (not isinstance(user, dict) or not _is_int(user.get("id")) or not isinstance(user.get("type"), str)
+            or not isinstance(obj.get("state"), str) or not isinstance(obj.get("locked"), bool)
+            or not isinstance(labels, list)
+            or not all(isinstance(label, dict) and isinstance(label.get("name"), str) for label in labels)):
+        raise OSError("issue unreadable")
+    if user["id"] != item["authorId"] or user["type"] != "User":
         return "author-id-mismatch"
     if obj.get("state") != "open" or obj.get("locked") is not False:
         return "not-open"
-    labels = obj.get("labels")
-    if not isinstance(labels, list) or not any(isinstance(l, dict) and l.get("name") == LABEL for l in labels):
+    if not any(label["name"] == LABEL for label in labels):
         return "no-intake-label"
     return None
 
@@ -286,10 +307,10 @@ def own_comments(api, number):
     raise OSError("too many comments")
 
 
-def process(items, api, max_writes=MAX_WRITES):
+def process(items, api, generated, clock, max_writes=MAX_WRITES):
     res = {"created": 0, "edited": 0, "same": 0, "skipped": 0, "errors": 0}
     writes = 0
-    for it in items:
+    for index, it in enumerate(items):
         n = it["issueNumber"]
         try:
             why = check_issue(api, it)
@@ -306,6 +327,7 @@ def process(items, api, max_writes=MAX_WRITES):
                 log("notice", "write-cap", issue=n)
                 res["skipped"] += 1
                 continue
+            check_freshness(generated, clock())
             writes += 1
             if mine:
                 st, _ = api.request("PATCH", "/repos/%s/issues/comments/%d" % (REPO, mine[0][0]), {"body": body})
@@ -318,18 +340,22 @@ def process(items, api, max_writes=MAX_WRITES):
             else:
                 log("error", "write-failed", issue=n, http=st)
                 res["errors"] += 1
+        except FeedStale as e:
+            log("warning", "feed-stale", age=int(e.args[0]))
+            res["skipped"] += len(items) - index
+            break
         except (OSError, PermissionError, FeedError) as e:
             log("error", "api-error", issue=n, kind=type(e).__name__)
             res["errors"] += 1
     return res
 
 
-def main(env=None, fetch=fetch_feed, api_factory=Api, now=None):
+def main(env=None, fetch=fetch_feed, api_factory=Api, clock=None):
     env = os.environ if env is None else env
     if env.get("GITHUB_REPOSITORY") != REPO:
         log("error", "wrong-repository")
         return 1
-    now = now or datetime.datetime.now(datetime.timezone.utc)
+    clock = utc_now if clock is None else clock
     try:
         raw = fetch()
     except OSError as e:
@@ -339,7 +365,7 @@ def main(env=None, fetch=fetch_feed, api_factory=Api, now=None):
         log("notice", "no-feed-yet")
         return 0
     try:
-        items = validate_feed(raw, now)
+        items = validate_feed(raw, clock())
     except FeedStale as e:
         log("warning", "feed-stale", age=int(e.args[0]))
         return 0
@@ -351,7 +377,8 @@ def main(env=None, fetch=fetch_feed, api_factory=Api, now=None):
     except OSError:
         log("error", "no-token")
         return 1
-    res = process(items, api)
+    generated = _parse_time(json.loads(raw)["generatedAt"])
+    res = process(items, api, generated, clock)
     log("notice", "done", **res)
     return 1 if res["errors"] else 0
 
