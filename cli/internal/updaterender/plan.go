@@ -594,6 +594,10 @@ func (p *planner) argo(h hit) (target, error) {
 	var t target
 	source := h.holder
 	spec := child(h.doc, "spec")
+	// With sources set, Argo CD does not read source.
+	if child(spec, "source") != nil && child(spec, "sources") != nil {
+		return t, unknown(reasonSourceKind)
+	}
 	for _, other := range []string{"path", "plugin", "kustomize", "directory"} {
 		if child(source, other) != nil {
 			return t, unknown(reasonSourceKind)
