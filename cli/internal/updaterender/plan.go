@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -49,7 +50,10 @@ type Options struct {
 	// Repository is this repository as owner/name and BaseBranch the branch
 	// the pull request targets; they say which Argo CD source is this tree.
 	Repository, BaseBranch string
-	ClusterMatchesOld      bool
+	// RepositoryURL is the web address of this repository on any host, for a
+	// caller that has no owner/name on github.com.
+	RepositoryURL     string
+	ClusterMatchesOld bool
 	Redact                 bool
 }
 
@@ -211,9 +215,22 @@ func (p *planner) open(name string) ([]byte, error) {
 	return raw, nil
 }
 
+// exists says that the base tree holds something at name. A link on the way
+// counts, whatever it leads to: open then refuses it, so that a linked file is
+// never taken for an absent one.
 func (p *planner) exists(name string) bool {
-	_, err := os.Lstat(filepath.Join(p.o.Root, filepath.FromSlash(name)))
-	return err == nil
+	current := p.o.Root
+	for _, part := range strings.Split(name, "/") {
+		current = filepath.Join(current, part)
+		info, err := os.Lstat(current)
+		if err != nil {
+			return false
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return true
+		}
+	}
+	return true
 }
 
 // document is one YAML document of a base file, checked by the strict decoder.
@@ -587,10 +604,39 @@ func (p *planner) flux(h hit, file string) (target, error) {
 // thisRepository says that an Argo CD source is the tree that was checked out.
 func (p *planner) thisRepository(source *yaml.Node) bool {
 	address := strings.ToLower(strings.TrimSuffix(strings.TrimSuffix(text(source, "repoURL"), "/"), ".git"))
-	own := strings.ToLower(p.o.Repository)
 	revision := text(source, "targetRevision")
-	return own != "" && (address == "https://github.com/"+own || address == "git@github.com:"+own || address == "ssh://git@github.com/"+own) &&
-		(revision == "" || revision == "HEAD" || revision == p.o.BaseBranch)
+	return slices.Contains(p.addresses(), address) && (revision == "" || revision == "HEAD" || revision == p.o.BaseBranch)
+}
+
+// addresses are the forms, in lower case, in which a source names this
+// repository.
+func (p *planner) addresses() []string {
+	var out []string
+	if own := strings.ToLower(p.o.Repository); own != "" {
+		out = append(out, "https://github.com/"+own, "git@github.com:"+own, "ssh://git@github.com/"+own)
+	}
+	if web, ok := ParseRepositoryURL(p.o.RepositoryURL); ok {
+		host, name := strings.ToLower(web.Host), strings.ToLower(web.Path)
+		out = append(out, web.Scheme+"://"+host+"/"+name)
+		// A web port says nothing about the port of git over ssh.
+		if web.Port() == "" {
+			out = append(out, "git@"+host+":"+name, "ssh://git@"+host+"/"+name)
+		}
+	}
+	return out
+}
+
+// ParseRepositoryURL reads the web address of a repository: http or https, a
+// host and a path, and nothing else. Path is returned without slashes around it
+// and without ".git".
+func ParseRepositoryURL(address string) (*url.URL, bool) {
+	web, err := url.Parse(address)
+	if err != nil || web.Scheme != "https" && web.Scheme != "http" || web.Host == "" || web.User != nil ||
+		web.RawQuery != "" || web.Fragment != "" || web.Opaque != "" {
+		return nil, false
+	}
+	web.Path = strings.TrimSuffix(strings.Trim(web.Path, "/"), ".git")
+	return web, web.Path != ""
 }
 
 // argo reads the changed chart source of an Application.
