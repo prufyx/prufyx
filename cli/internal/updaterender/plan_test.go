@@ -296,7 +296,7 @@ func TestRefusals(t *testing.T) {
 		"cluster secret":     {"flux", flux("  values:\n", "  valuesFrom:\n    - kind: Secret\n      name: s\n  values:\n"), bump, "cluster"},
 		"cluster configmap":  {"flux", flux("  values:\n", "  valuesFrom:\n    - kind: ConfigMap\n      name: s\n  values:\n"), bump, "cluster"},
 		"substitution":       {"flux", flux("replicaCount: 2", "replicaCount: ${REPLICAS}"), bump, "substitution"},
-		"substitution in a file": {"flux", []edit{
+		"substituted file":   {"flux", []edit{
 			{fluxFile, "  values:\n", "  valuesFrom:\n    - kind: ConfigMap\n      name: v\n  values:\n"},
 			{file: "apps/podinfo/kustomization.yaml", new: "configMapGenerator:\n  - name: v\n    files:\n      - values.yaml\n"},
 			{file: "apps/podinfo/values.yaml", new: "a: ${B}\n"},
@@ -321,7 +321,8 @@ func TestRefusals(t *testing.T) {
 		"argo escape":        {"argo", argo("$values/values/grafana.yaml", "$values/../../etc/passwd"), argoBump, "values file"},
 		"argo oci":           {"argo", argo("https://charts.example.com/grafana", "registry.example.com/charts"), argoBump, "https"},
 		"argo values change": {"argo", nil, and(argoBump, edit{"values/grafana.yaml", "true", "false"}), "changes more"},
-		"umbrella alias repo": {"umbrella", []edit{{"charts/logging/Chart.yaml", "https://charts.example.com/loki", "\"@loki\""}}, umbrellaBump, "https"},
+
+		"umbrella alias repo":{"umbrella", []edit{{"charts/logging/Chart.yaml", "https://charts.example.com/loki", "\"@loki\""}}, umbrellaBump, "https"},
 		"umbrella off":        {"umbrella", []edit{{"charts/logging/values.yaml", "enabled: true", "enabled: false"}}, umbrellaBump, "switched off"},
 		"umbrella import":     {"umbrella", []edit{{"charts/logging/Chart.yaml", "    condition:", "    import-values: [a]\n    condition:"}}, umbrellaBump, "import-values"},
 		"umbrella template":   {"umbrella", nil, and(umbrellaBump, edit{file: "charts/logging/templates/x.yaml", new: "a: 1\n"}), "changes more"},
