@@ -519,7 +519,7 @@ Every gap has a reason, a detail and an action.
 | `VERSION_SCHEME_UNSUPPORTED` | A version of a non-Kubernetes project is a well-formed token that is not `X.Y.Z` (for example linkerd `edge-24.11.8`). It is never compared; the project is not evaluated and the other projects are. | Name the stable `X.Y.Z` if you run one, or check the project by hand. |
 | `PROJECT_NOT_IN_KNOWLEDGE` | With `--knowledge-db`, the selected per-project index has no target for a targeted project, so nothing about it was checked. | Update the knowledge database to a revision that covers it, or check by hand. |
 | `VERSION_NOT_DETECTED` | No current version was declared and none was [detected in the manifests](#detected-versions). | Pass `--from kubernetes=VERSION` or set `current:` in `prufyx.yaml`. |
-| `VERSION_CONFLICT` | The manifests give different versions for one project, or a usable version beside an unusable signal (`latest`, a pre-release, a chart version with no reviewed application version). No version was detected. | Declare the version with `--from PROJECT=VERSION`. |
+| `VERSION_CONFLICT` | The manifests give different versions for one project, or a usable version beside an unusable signal (`latest`, a pre-release, a chart version with no reviewed application version, a label no container image confirms), or a label that the container image of the same workload contradicts, or an image of the project in another workload at another or an unreadable version (a note names both versions). No version was detected. | Declare the version with `--from PROJECT=VERSION`. |
 | `DECLARATION_MISSING` | Scope completeness, target apply or the distribution is not declared, or the Helm values of a chart hop are not declared complete. | Declare it with the flag or in `prufyx.yaml`, if it is true. |
 | `DECLARATION_MISMATCH` | A declared kubelet version cannot be compared with the hop target (another major version) or with the distribution (not `official_upstream`), so the kubelet skew rule cannot decide. | Declare kubelet versions on the target's major version, or check the kubelet skew by hand. |
 | `DISTRIBUTION_NOT_COVERED` | The distribution is not `official_upstream` (`custom_build` or a provider: `eks`, `gke`, `aks`, `k3s`). | Check your distribution's release notes by hand. |
@@ -773,7 +773,57 @@ Signals, in order of trust (both are exact matches, never guesses):
 2. `app.kubernetes.io/name` equal to the project name, with
    `app.kubernetes.io/version` a strict `X.Y.Z` (one leading `v` is dropped).
 
-Labels on a workload's pod template are read too. Rules:
+Labels on a workload's pod template are read too. A label is only what whoever
+rendered the manifests wrote down. A Helm chart often keeps its old
+`app.kubernetes.io/version` when you set another image tag, so a label counts
+only when the container images of the same workload agree with it:
+
+- `app.kubernetes.io/version` counts if the regular containers whose image the
+  reviewed image table recognises as this project all carry exactly
+  that version; or, when none is recognised, every regular container of the pod
+  template has that version as its tag.
+- `helm.sh/chart` counts only if a regular container of the same pod template
+  is an image the image table recognises as this project, at exactly the
+  application version the chart table gives. A project with no image row never
+  gets a version from this label.
+- Labels on the workload object and on its pod template are both checked
+  against that workload's own pod template.
+- Init containers are never read. A digest without a tag, no tag, `latest`, a
+  tag that is not a plain version (a pre-release such as `2.12.0-rc1`, or `v`
+  where the image row's tag scheme has none), a tag beside a digest that the
+  image row does not trust, an unknown repository (for the chart label) and a
+  workload with no container give no evidence, so nothing is detected from that
+  label. A version is never taken from an image alone.
+- When no image is recognised, an image that the image table lists for another
+  project, an image whose row has expired or been withdrawn, and a provider
+  build (for example a `gke.gcr.io` image) are no evidence either; they never
+  confirm a label by their tag.
+- If the image names another version than the label (the label says 1.20.0, the
+  image runs 2.0.0), nothing is detected and a `VERSION_CONFLICT` gap is added;
+  a note names both versions. The current version stays unknown until you
+  declare it, so the label alone never produces a BLOCKED or a pass.
+- A confirmed label is then held against every workload in the manifests,
+  labelled or not (Deployment, StatefulSet, DaemonSet, ReplicaSet, Job,
+  CronJob and a bare Pod; init containers again never). An image of the project
+  there counts when the image table recognises it as the project, or when its
+  repository (the reference without tag and digest) is the repository of a
+  container that confirmed the label by its tag. Such an image at another
+  version, or with no readable version (a digest, `latest`, no tag), detects
+  nothing: a `VERSION_CONFLICT` gap and a note that names the label's version
+  and the image. A container beside the confirming one that merely carries the
+  same tag links its repository in the same way, so this can only make scan
+  ask you, never decide.
+- A mirror the image table does not list is not recognised as the project, and
+  beside a recognised image of the project it is not looked at: scan does not
+  guess from names. If you run `ghcr.io/kedacore/keda:2.17.0` and a mirror of
+  KEDA at another version in the same workload, only the recognised image is
+  weighed. Declare the version with `--from` when you mix mirrors.
+- When a label names a usable version that no image confirms or contradicts, a
+  note says that the label gives that version and that the container images of
+  the workload do not confirm it, and names `--from PROJECT=VERSION`; the
+  version stays undeclared (`VERSION_NOT_DETECTED`).
+
+Rules:
 
 - A version you declare (`--from`, or `current:` in `prufyx.yaml`) always wins;
   nothing is detected for that project.
@@ -781,15 +831,16 @@ Labels on a workload's pod template are read too. Rules:
   keeps its chart versions.
 - Two different versions, or a usable version beside an unusable signal
   (`latest`, a pre-release such as `1.2.0-rc1`, a two-part or non-version
-  tag, a chart version with no reviewed application version), detect nothing
-  and add a `VERSION_CONFLICT` gap. Only unusable signals leave the version
-  undeclared (`VERSION_NOT_DETECTED`).
+  tag, a chart version with no reviewed application version, a label no image
+  confirms), detect nothing and add a `VERSION_CONFLICT` gap. Only unusable
+  signals leave the version undeclared (`VERSION_NOT_DETECTED`).
 - A detected version is shown with `currentSource: "detected"` in the
   inventory, and a note names the signal that produced it, so you can check it
   by hand. It is never stronger than that evidence.
 
-Not detected yet: image tags, custom resource group names, and GitOps objects
-(Argo CD `Application`, Flux `HelmRelease`).
+Not detected yet: a version from an image alone (an image only confirms or
+contradicts a label), custom resource group names, and GitOps objects (Argo CD
+`Application`, Flux `HelmRelease`).
 
 ## `prufyx.yaml`
 

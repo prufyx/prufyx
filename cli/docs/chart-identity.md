@@ -18,6 +18,18 @@ change only a template while the application stays the same. Treating the chart 
 application version would select rules for the wrong release, so Prufyx never does. When no record
 exists for a chart version, the chart version is shown as a label and is not used for any verdict.
 
+Even with a record, a `helm.sh/chart` label in your manifests does not give the current version of a
+project by itself. A chart's default image tag can be changed in your values while the label stays,
+so `prufyx scan` takes the application version of a chart label only when a regular container of the
+same pod template runs an image that the reviewed image table recognises as that project at exactly
+that application version. Init containers do not count. If the image shows another version, scan
+detects nothing, reports a `VERSION_CONFLICT` gap and names both versions. The same holds when another
+workload of the manifests runs an image of that project at another version. A project that has no
+image row therefore never gets a version from a chart label (see "Detected versions" in
+[scan.md](scan.md)). The table is also keyed by component, chart and chart version only: it does not
+record where a chart was published, and nothing in it tells scan whether a label came from a chart
+it knows.
+
 ## Chart-source table (reviewed)
 
 `cli/internal/chartidentity/data/chart-sources.json` maps `(repoURL, chart)` to a catalog project and
