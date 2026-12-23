@@ -27,8 +27,10 @@ exact upstream CRD source files of one profile, byte for byte; the published
 install file does not match them. Such an attestation decides no pair here, in
 the pair statuses or in the complete predicate, until the program answers from
 the published install file. It stays in the pack and the program's answers do
-not change. A test asks the program about every A and B pair with user inputs
-only and fails when one gets no PASS or BLOCKED.
+not change. A test asks the program about every A and B pair and fails when one
+gets no PASS or BLOCKED from manifests and the `scan` declarations. Some pairs
+are answered only by `check cncf` with a fact the caller declares by hand; the
+test names each of them.
 
 A rule or attestation is valid when its state is active and the evaluation time
 lies in `[reviewedAt, validUntil)`. Verdict-neutral rules (notices and leads)

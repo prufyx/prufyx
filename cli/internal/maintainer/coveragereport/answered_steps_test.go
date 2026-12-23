@@ -378,8 +378,25 @@ func declaration(entry map[string]any, old, new string, flip bool) map[string]an
 	return doc
 }
 
-// answered asks the program about one step with user inputs only.
-func (a *asker) answered(t *testing.T, project, from, to string, families []string) bool {
+// declaredFactsCount says whether a step the program answers only from a fact
+// the caller declares by hand ("check cncf") may be counted. It is an open
+// question; set it to false to make every step of answeredByDeclaration fail.
+const declaredFactsCount = true
+
+// answeredByDeclaration is the exception class "answered by declaration": the
+// counted steps the program does not answer from manifests. The list is exact.
+// A step outside it that needs a declaration fails, and so does a listed step
+// that is no longer counted or is answered from manifests.
+var answeredByDeclaration = map[string]bool{
+	"envoy/1.35-1.36": true, "envoy/1.36-1.37": true, "envoy/1.37-1.38": true, "envoy/1.39-1.40": true,
+	"falco/0.41-0.42": true, "falco/0.42-0.43": true, "falco/0.43-0.44": true, "falco/0.44-0.45": true,
+	"harbor/2.11-2.12": true, "harbor/2.12-2.13": true, "harbor/2.13-2.14": true,
+	"nats/2.11-2.12": true, "nats/2.14-2.15": true,
+}
+
+// fromManifests asks the program about one step with manifests and the
+// ordinary "scan" declarations only.
+func (a *asker) fromManifests(t *testing.T, project, from, to string, families []string) bool {
 	t.Helper()
 	old, new := a.versions(project, from, to)
 	if slices.Equal(families, []string{coveragereport.FamilyServedAPI}) {
@@ -393,9 +410,8 @@ func (a *asker) answered(t *testing.T, project, from, to string, families []stri
 				return true
 			}
 		}
-		return false
 	}
-	return a.declared(t, project, old, new)
+	return false
 }
 
 func TestEveryDecidedStepIsAnsweredFromUserInput(t *testing.T) {
@@ -411,17 +427,38 @@ func TestEveryDecidedStepIsAnsweredFromUserInput(t *testing.T) {
 	}
 	a := newAsker(t, counts.Report.Now)
 	asked := map[bool]int{} // community -> steps
+	seen := map[string]bool{}
 	for _, p := range counts.Report.Projects {
 		for _, pair := range p.Pairs {
 			if pair.Status != coveragereport.StatusA && pair.Status != coveragereport.StatusB {
 				continue
 			}
 			asked[p.Catalog == coveragereport.CatalogCommunity]++
-			t.Run(p.Project+"/"+pair.From+"-"+pair.To, func(t *testing.T) {
-				if !a.answered(t, p.Project, pair.From, pair.To, pair.Families) {
+			step := p.Project + "/" + pair.From + "-" + pair.To
+			listed := answeredByDeclaration[step]
+			seen[step] = true
+			t.Run(step, func(t *testing.T) {
+				manifests := a.fromManifests(t, p.Project, pair.From, pair.To, pair.Families)
+				switch {
+				case manifests && listed:
+					t.Error("answered from manifests: take it out of answeredByDeclaration")
+				case manifests:
+				case !listed:
 					t.Errorf("counted as decided (%s, %v), but the program gives no PASS or BLOCKED from manifests and ordinary declarations: it must not be counted", pair.Status, pair.Families)
+				case !declaredFactsCount:
+					t.Error("answered only by a hand-written declaration, which does not count")
+				default:
+					old, new := a.versions(p.Project, pair.From, pair.To)
+					if !a.declared(t, p.Project, old, new) {
+						t.Error("listed as answered by declaration, but check cncf gives no PASS or BLOCKED")
+					}
 				}
 			})
+		}
+	}
+	for step := range answeredByDeclaration {
+		if !seen[step] {
+			t.Errorf("%s is listed as answered by declaration but is not counted", step)
 		}
 	}
 	if asked[false] == 0 || asked[true] == 0 {
