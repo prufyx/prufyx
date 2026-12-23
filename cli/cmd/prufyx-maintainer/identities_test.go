@@ -33,7 +33,7 @@ func identitiesRow(t *testing.T, owner, name string, id int64) communityidentity
 func identitiesTree(t *testing.T, list []byte) string {
 	t.Helper()
 	root := t.TempDir()
-	for file, data := range map[string][]byte{identitiesFile: list, overlayFile: mustRead(t, filepath.Join(treeRoot, filepath.FromSlash(overlayFile)))} {
+	for file, data := range map[string][]byte{identitiesFile: list, overlayFile: identitiesRead(t, filepath.Join(treeRoot, filepath.FromSlash(overlayFile)))} {
 		path := filepath.Join(root, filepath.FromSlash(file))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -45,7 +45,7 @@ func identitiesTree(t *testing.T, list []byte) string {
 	return root
 }
 
-func mustRead(t *testing.T, path string) []byte {
+func identitiesRead(t *testing.T, path string) []byte {
 	t.Helper()
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -67,7 +67,7 @@ func listFile(t *testing.T, rows ...communityidentity.Identity) []byte {
 	return raw
 }
 
-func exitCode(t *testing.T, err error) int {
+func identitiesExit(t *testing.T, err error) int {
 	t.Helper()
 	var command *commandError
 	if !errors.As(err, &command) {
@@ -92,7 +92,7 @@ func TestIdentitiesCheckRefusesAClashingRow(t *testing.T) {
 	root := identitiesTree(t, listFile(t, identitiesRow(t, "grafana", "grafana", 9)))
 	var out bytes.Buffer
 	err := run([]string{"identities", "check", "--root", root}, &out, &out)
-	if err == nil || exitCode(t, err) != 1 {
+	if err == nil || identitiesExit(t, err) != 1 {
 		t.Fatalf("accepted a row the project registry holds: %v", err)
 	}
 	if !strings.Contains(out.String(), "grafana-grafana") {
@@ -110,7 +110,7 @@ func TestIdentitiesCheckRefusesAFileThatDoesNotLoad(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			root := identitiesTree(t, []byte(raw))
 			err := run([]string{"identities", "check", "--root", root}, &bytes.Buffer{}, &bytes.Buffer{})
-			if err == nil || exitCode(t, err) == 0 {
+			if err == nil || identitiesExit(t, err) == 0 {
 				t.Fatalf("accepted: %v", err)
 			}
 		})
@@ -128,7 +128,7 @@ func TestIdentitiesDropWritesTheFileWithoutTheClashingRows(t *testing.T) {
 	if !strings.Contains(out.String(), "removed grafana-grafana") || strings.Contains(out.String(), "acme-widget") {
 		t.Fatalf("output %q", out.String())
 	}
-	written := mustRead(t, filepath.Join(root, filepath.FromSlash(identitiesFile)))
+	written := identitiesRead(t, filepath.Join(root, filepath.FromSlash(identitiesFile)))
 	if !bytes.Equal(written, listFile(t, keep)) {
 		t.Fatalf("written file:\n%s", written)
 	}
@@ -146,10 +146,10 @@ func TestIdentitiesDropLeavesAFileThatDoesNotLoadAlone(t *testing.T) {
 	bad := []byte(`{"schema":"` + communityidentity.Schema + `","projects":[],"extra":1}`)
 	root := identitiesTree(t, bad)
 	err := run([]string{"identities", "drop", "--root", root}, &bytes.Buffer{}, &bytes.Buffer{})
-	if err == nil || exitCode(t, err) == 0 {
+	if err == nil || identitiesExit(t, err) == 0 {
 		t.Fatalf("accepted: %v", err)
 	}
-	if !bytes.Equal(mustRead(t, filepath.Join(root, filepath.FromSlash(identitiesFile))), bad) {
+	if !bytes.Equal(identitiesRead(t, filepath.Join(root, filepath.FromSlash(identitiesFile))), bad) {
 		t.Fatal("the file was rewritten")
 	}
 }
@@ -163,7 +163,7 @@ func TestIdentitiesUsage(t *testing.T) {
 		{"identities", "check", "--root", filepath.Join(t.TempDir(), "missing")},
 	} {
 		err := run(args, &bytes.Buffer{}, &bytes.Buffer{})
-		if err == nil || exitCode(t, err) != 2 {
+		if err == nil || identitiesExit(t, err) != 2 {
 			t.Errorf("%v: %v", args, err)
 		}
 	}
