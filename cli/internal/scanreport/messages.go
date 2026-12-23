@@ -712,14 +712,14 @@ const NoteVersionImageDisagrees = "note: the %[1]s says %[2]s is the current %[3
 const NoteVersionUnconfirmed = "note: the %[1]s says %[2]s is the current %[3]s version, but the container images of the same workload do not confirm it; declare it with --from %[3]s=VERSION"
 
 // NoteVersionDetectedAt says where a detected version was read: the first
-// workload that confirmed it (see WorkloadText). The count stands before the
-// file, so a cut at the length bound can only hit the file name.
+// workload that confirmed it (see WorkloadText). The count of workloads stands
+// before the workload, so a cut at the length bound can only hit the file name.
 const NoteVersionDetectedAt = "note: the %[1]s version was read from %[2]s"
 
 // NoteVersionOtherInstallations bounds what a detected version speaks of.
 // Installations scan recognises (an image of the project in any workload)
 // are compared and give a conflict; one it does not recognise is not.
-const NoteVersionOtherInstallations = "note: this answer speaks of the %[1]s installation read there; another installation of %[1]s that scan does not recognise in the input is not compared"
+const NoteVersionOtherInstallations = "note: this answer speaks of the %[1]s installation that version was read from; another installation of %[1]s that scan does not recognise in the input is not compared"
 
 // NoteVersionOtherImage is the note a report carries when another workload
 // of the manifests runs an image of the project at a version other than the

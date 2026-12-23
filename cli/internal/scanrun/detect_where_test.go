@@ -31,7 +31,7 @@ func detectedNotes(t *testing.T, redact bool, docs ...intake.Document) []string 
 	return report.Notes
 }
 
-const notCompared = "note: this answer speaks of the crossplane installation read there; another installation of crossplane that scan does not recognise in the input is not compared"
+const notCompared = "note: this answer speaks of the crossplane installation that version was read from; another installation of crossplane that scan does not recognise in the input is not compared"
 
 func TestDetectedVersionSaysWhereItWasRead(t *testing.T) {
 	t.Parallel()
@@ -47,11 +47,11 @@ func TestDetectedVersionSaysWhereItWasRead(t *testing.T) {
 			t.Fatalf("notes %q", notes)
 		}
 	})
-	t.Run("two confirmed workloads, the count stands before the file", func(t *testing.T) {
+	t.Run("two confirmed workloads in two files, the count stands before the workload", func(t *testing.T) {
 		notes := detectedNotes(t, false,
 			where(confirmedCrossplane(), "ns", "first", "a.yaml"),
 			where(confirmedCrossplane(), "ns", "second", "b.yaml"))
-		if len(notes) != 3 || notes[1] != "note: the crossplane version was read from Deployment ns/first and 1 more workload in a.yaml" {
+		if len(notes) != 3 || notes[1] != "note: the crossplane version was read from 2 workloads, the first is Deployment ns/first in a.yaml" {
 			t.Fatalf("notes %q", notes)
 		}
 	})
@@ -60,7 +60,7 @@ func TestDetectedVersionSaysWhereItWasRead(t *testing.T) {
 			where(confirmedCrossplane(), "ns", "first", "a.yaml"),
 			where(confirmedCrossplane(), "ns", "second", "b.yaml"),
 			where(confirmedCrossplane(), "ns", "third", "c.yaml"))
-		if len(notes) != 3 || notes[1] != "note: the crossplane version was read from Deployment ns/first and 2 more workloads in a.yaml" {
+		if len(notes) != 3 || notes[1] != "note: the crossplane version was read from 3 workloads, the first is Deployment ns/first in a.yaml" {
 			t.Fatalf("notes %q", notes)
 		}
 	})
@@ -83,7 +83,7 @@ func TestDetectedVersionSaysWhereItWasRead(t *testing.T) {
 		notes := detectedNotes(t, false,
 			where(confirmedCrossplane(), "ns", "first", file),
 			where(confirmedCrossplane(), "ns", "second", file))
-		if len(notes[1]) > scanreport.MaxText || !strings.Contains(notes[1], "Deployment ns/first and 1 more workload in d/d/") {
+		if len(notes[1]) > scanreport.MaxText || !strings.Contains(notes[1], "read from 2 workloads, the first is Deployment ns/first in d/d/") {
 			t.Fatalf("note %q", notes[1])
 		}
 	})

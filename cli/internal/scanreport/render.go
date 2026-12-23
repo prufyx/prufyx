@@ -471,11 +471,13 @@ func RedactLocation(location Location) Location {
 	return location
 }
 
-// WorkloadText names a workload for a note: "Kind namespace/name" (only the
-// name without a namespace), then " and N more workload(s)" when more is
-// positive, then " in file". The count stands before the file. Redacted
-// values print as the short digest prefix, as the location lines do.
-func WorkloadText(location Location, more int) string {
+// WorkloadText names the first of total workloads for a note: with one
+// workload "Kind namespace/name in file" (only the name without a namespace);
+// with several "N workloads, the first is Kind namespace/name in file", as the
+// others may be in other files. The count stands before the workload, so a
+// cut at the length bound can only hit the file name. Redacted values print
+// as the short digest prefix, as the location lines do.
+func WorkloadText(location Location, total int) string {
 	name := short(location.Name)
 	if name == "" {
 		name = labelNoName
@@ -483,14 +485,11 @@ func WorkloadText(location Location, more int) string {
 	if location.Namespace != "" {
 		name = short(location.Namespace) + "/" + name
 	}
-	text := location.Kind + " " + name
-	switch {
-	case more == 1:
-		text += " and 1 more workload"
-	case more > 1:
-		text += " and " + strconv.Itoa(more) + " more workloads"
+	text := location.Kind + " " + name + " in " + short(location.File)
+	if total > 1 {
+		text = strconv.Itoa(total) + " workloads, the first is " + text
 	}
-	return text + " in " + short(location.File)
+	return text
 }
 
 // SortLocations orders locations as a scan report lists them.
