@@ -898,24 +898,25 @@ policy.
 
 For Cortex and Thanos `scan` reads the rules about removed command-line flags
 from your manifests, with the same readers as `prufyx check cncf`. Pass the
-manifests rendered for the target version and declare `--from` and `--to`. The
-container is found by its image; the image must carry the target version. A
-rule passes only when every workload that runs the project was read and none
-holds the flag, and it blocks when any one holds it. The rule stays undecided,
-with the reason, when the args use a variable, a Secret or a shell line, when
-one pod has two containers of the project, when the project also runs in a
-workload kind that is not read, or when a document could not be read. The rules
-about flags you run now stay undecided: `scan` takes no render of the current
-installation. Nothing else about these upgrades is checked, so the answer is
-never `PASS`.
+manifests rendered for the target version and declare `--from` and `--to`. A
+container is recognised as the project by its image repository or its name, or
+because you tie its image with `--project-image thanos=REPOSITORY`; the image
+must carry the target version. Every answer is about the recognised workloads,
+which it names, and it counts and names the containers of no known project.
 
-A rule also does not pass when the project runs in an init container, native
-sidecars included, or when another container looks like it runs the project:
-its program is named like the project, or its args hold a removed flag. Neither
-blocks. One limit remains: a renamed mirror whose repository and container
-names differ from the project, whose command does not name it and whose args do
-not show the flag in a form `scan` reads, is not seen, and a pass does not
-cover it.
+A rule passes only when every recognised workload was read and none holds the
+flag, and it blocks when any one holds it. It stays undecided, with the reason,
+when nothing is recognised; when the project also runs in an init container, a
+workload kind that is not read or a custom resource that may create workloads;
+when a document could not be read; when the removed flag is written anywhere
+else in the manifests; or when any container has a command or args that cannot
+be followed: a shell or a script, `-c`, a program from a mounted file, an
+argument file, or a variable that may become a whole flag. The rules about flags
+you run now stay undecided: `scan` takes no render of the current installation.
+Nothing else about these upgrades is checked, so the answer is never `PASS`.
+
+As with `prufyx check cncf`, arguments built into an image or generated at run
+time are not read.
 
 ## Helm chart values
 
