@@ -1,0 +1,437 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package valuechecks
+
+// A measurement, not a test of the package: how often the three rules can
+// answer on published chart steps. It does nothing unless PF_VM_DIR is set.
+// It reads chart archives and manifests as data; nothing is rendered or run.
+//
+//	PF_VM_DIR    directory of <step>/{old,new}.tgz
+//	PF_VM_USERS  comma list of <step>=<manifest holding the user's chart values>
+//	PF_VM_STEPS  optional comma list of steps to run
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"text/template/parse"
+
+	"gopkg.in/yaml.v3"
+)
+
+const measureKube = "1.34.0"
+
+func TestMeasure(t *testing.T) {
+	dir := os.Getenv("PF_VM_DIR")
+	if dir == "" {
+		t.Skip("PF_VM_DIR not set")
+	}
+	users := map[string]string{}
+	for _, pair := range strings.Split(os.Getenv("PF_VM_USERS"), ",") {
+		if step, file, ok := strings.Cut(pair, "="); ok {
+			users[step] = file
+		}
+	}
+	only := os.Getenv("PF_VM_STEPS")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		step := entry.Name()
+		if !entry.IsDir() || only != "" && !slices.Contains(strings.Split(only, ","), step) {
+			continue
+		}
+		old, err := readArchive(filepath.Join(dir, step, "old.tgz"))
+		if err != nil {
+			fmt.Printf("ROW\t%s\tdefault\tNOT_MEASURED\told: %v\n", step, err)
+			continue
+		}
+		proposed, err := readArchive(filepath.Join(dir, step, "new.tgz"))
+		if err != nil {
+			fmt.Printf("ROW\t%s\tdefault\tNOT_MEASURED\tnew: %v\n", step, err)
+			continue
+		}
+		measure(step, "default", old, proposed, old["values.yaml"])
+		if file, ok := users[step]; ok {
+			values, err := userManifest(file)
+			if err != nil {
+				fmt.Printf("ROW\t%s\treal\tNOT_MEASURED\t%v\n", step, err)
+				continue
+			}
+			var keys []string
+			for _, k := range readValues(values).keys {
+				keys = append(keys, dotted(k.path))
+			}
+			fmt.Printf("KEYS\t%s\t%s\n", step, strings.Join(keys, " "))
+			measure(step, "real", old, proposed, values)
+		}
+	}
+}
+
+func readArchive(name string) (Chart, error) {
+	file, err := os.Open(name)
+	if err != nil {
+		return nil, errors.New("no archive")
+	}
+	defer file.Close()
+	unzipped, err := gzip.NewReader(file)
+	if err != nil {
+		return nil, err
+	}
+	reader := tar.NewReader(unzipped)
+	out, top, total := Chart{}, "", 0
+	for {
+		header, err := reader.Next()
+		if errors.Is(err, io.EOF) {
+			return out, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if header.Typeflag != tar.TypeReg {
+			continue
+		}
+		first, rest, ok := strings.Cut(strings.TrimPrefix(header.Name, "./"), "/")
+		if !ok || first == ".." || top != "" && first != top {
+			return nil, errors.New("archive is not one chart directory")
+		}
+		top = first
+		data, err := io.ReadAll(io.LimitReader(reader, MaxFileBytes+1))
+		if err != nil {
+			return nil, err
+		}
+		if total += len(data); total > 2*MaxChartBytes {
+			return nil, errors.New("archive too large")
+		}
+		out[rest] = data
+	}
+}
+
+// userManifest takes the chart values out of a HelmRelease or an Argo CD
+// Application.
+func userManifest(name string) ([]byte, error) {
+	data, err := os.ReadFile(name)
+	if err != nil {
+		return nil, errors.New("manifest not readable")
+	}
+	type helm struct {
+		ValuesObject map[string]any `yaml:"valuesObject"`
+		Values       string         `yaml:"values"`
+	}
+	type source struct {
+		Helm *helm `yaml:"helm"`
+	}
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	for {
+		var doc struct {
+			Kind string    `yaml:"kind"`
+			Spec yaml.Node `yaml:"spec"`
+		}
+		if err := decoder.Decode(&doc); err != nil {
+			return nil, errors.New("no chart values found in the manifest")
+		}
+		var spec struct {
+			Values  map[string]any `yaml:"values"`
+			Source  source         `yaml:"source"`
+			Sources []source       `yaml:"sources"`
+		}
+		if doc.Kind != "HelmRelease" && doc.Kind != "Application" || doc.Spec.Decode(&spec) != nil {
+			continue
+		}
+		if spec.Values != nil {
+			return yaml.Marshal(spec.Values)
+		}
+		for _, s := range append([]source{spec.Source}, spec.Sources...) {
+			switch {
+			case s.Helm == nil:
+			case s.Helm.ValuesObject != nil:
+				return yaml.Marshal(s.Helm.ValuesObject)
+			case s.Helm.Values != "":
+				return []byte(s.Helm.Values), nil
+			}
+		}
+	}
+}
+
+func counts(list []string) string {
+	n := map[string]int{}
+	for _, s := range list {
+		n[s]++
+	}
+	names := make([]string, 0, len(n))
+	for name := range n {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for i, name := range names {
+		if n[name] > 1 {
+			names[i] = fmt.Sprintf("%s=%d", name, n[name])
+		}
+	}
+	return strings.Join(names, ",")
+}
+
+func measure(step, source string, old, proposed Chart, values []byte) {
+	res, err := Compare(Input{Old: old, New: proposed, Values: values, Kubernetes: measureKube})
+	if err != nil {
+		fmt.Printf("ROW\t%s\t%s\tNOT_MEASURED\t%v\n", step, source, err)
+		return
+	}
+	column := func(rule string) string {
+		var findings, whole, keys []string
+		compared := 0
+		for _, f := range res.Findings {
+			if f.Rule == rule {
+				findings = append(findings, f.Path)
+				fmt.Printf("F\t%s\t%s\t%s\t%s\tvalues:%d\told:%s:%d\tnew:%s:%d\n", step, source, rule, f.Path,
+					f.Values.Line, f.Old.File, f.Old.Line, f.New.File, f.New.Line)
+			}
+		}
+		for _, g := range res.NotChecked {
+			switch {
+			case g.Rule != rule:
+			case g.Path == "" || rule == RuleKubeVersion:
+				reason := string(g.Reason)
+				if g.Side != "" {
+					reason += "(" + g.Side + ")"
+				}
+				whole = append(whole, reason)
+			default:
+				keys = append(keys, string(g.Reason))
+			}
+		}
+		for _, c := range res.Checked {
+			if c.Rule == rule {
+				compared++
+			}
+		}
+		answer := "unknown"
+		switch {
+		case len(findings) > 0:
+			answer = fmt.Sprintf("finding:%d", len(findings))
+		case rule == RuleKubeVersion && compared > 0 && len(whole) == 0:
+			answer = "compared-nothing-found"
+		}
+		return fmt.Sprintf("%s\tcompared=%d\twhole=%s\tkeys=%s", answer, compared, counts(whole), counts(keys))
+	}
+	d, s, k := column(RuleDroppedValue), column(RuleValuesSchema), column(RuleKubeVersion)
+
+	user := readValues(values)
+	before, after := load(old, user.strings), load(proposed, user.strings)
+	var stops []string
+	if user.unreadable {
+		stops = append(stops, "values-unreadable")
+	} else if len(user.keys) == 0 {
+		stops = append(stops, "values-empty")
+	}
+	for side, p := range map[string]*pkg{"old": before, "new": after} {
+		switch {
+		case !p.readable:
+			stops = append(stops, "unreadable-"+side)
+		case p.badDefaults:
+			stops = append(stops, "bad-defaults-"+side)
+		case p.templates == 0:
+			stops = append(stops, "no-templates-"+side)
+		}
+	}
+	if after.tooMany {
+		stops = append(stops, "too-many-reads")
+	}
+	calls, examples := tplCalls(proposed)
+	if after.builtAtRunTime {
+		kinds := counts(calls)
+		if kinds == "" {
+			kinds = "not-located"
+		}
+		stops = append(stops, "tpl["+kinds+"]")
+	}
+	bad := ""
+	if after.badString {
+		stops = append(stops, "bad-string")
+		bad = firstBadString(proposed, user.strings)
+	}
+	if after.setsText && after.usesTpl {
+		stops = append(stops, "sets-text")
+	}
+	slices.Sort(stops)
+	kube := ""
+	for minor := 33; minor >= 16; minor-- {
+		version := fmt.Sprintf("1.%d.0", minor)
+		r, err := Compare(Input{Old: old, New: proposed, Values: values, Kubernetes: version})
+		if err == nil && slices.ContainsFunc(r.Findings, func(f Finding) bool { return f.Rule == RuleKubeVersion }) {
+			kube = version
+			break
+		}
+	}
+	fmt.Printf("ROW\t%s\t%s\tD\t%s\tS\t%s\tK\t%s\tkube-finding-up-to=%s\tkeys=%d\tstops=%s\ttpl-example=%s\tbad-example=%s\n",
+		step, source, d, s, k, kube, len(user.keys), strings.Join(stops, ";"), strings.Join(examples, " "), bad)
+}
+
+func firstBadString(c Chart, userStrings []text) string {
+	var all []string
+	for name, data := range c {
+		if _, rest := split(name); rest == "values.yaml" {
+			var node yaml.Node
+			if yaml.Unmarshal(data, &node) == nil {
+				var found []text
+				(&pkg{}).templateStrings(&node, 0, &found)
+				for _, s := range found {
+					all = append(all, s.body)
+				}
+			}
+		}
+	}
+	for _, s := range userStrings {
+		all = append(all, s.body)
+	}
+	slices.Sort(all)
+	for _, body := range all {
+		tree := parse.New("string")
+		tree.Mode = parse.SkipFuncCheck
+		if _, err := tree.Parse(body, "{{", "}}", map[string]*parse.Tree{}); err != nil {
+			return fmt.Sprintf("%.90q", err.Error())
+		}
+	}
+	return "not-located"
+}
+
+// tplCalls sorts the "tpl" calls of a chart's templates whose text the package
+// does not take as written. It follows the package's rule closely but not
+// exactly: it is used to say why a chart is opaque, not whether it is.
+func tplCalls(c Chart) ([]string, []string) {
+	var kinds, examples []string
+	names := make([]string, 0, len(c))
+	for name := range c {
+		if _, rest := split(name); strings.HasPrefix(rest, "templates/") {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		tree := parse.New(name)
+		tree.Mode = parse.SkipFuncCheck
+		trees := map[string]*parse.Tree{}
+		if _, err := tree.Parse(string(c[name]), "{{", "}}", trees); err != nil {
+			continue
+		}
+		treeNames := make([]string, 0, len(trees))
+		for n := range trees {
+			treeNames = append(treeNames, n)
+		}
+		slices.Sort(treeNames)
+		for _, n := range treeNames {
+			defined := n != name
+			walkTpl(trees[n].Root, false, map[string]bool{}, func(args []parse.Node, position int, dot bool, vars map[string]bool) {
+				kind := ""
+				switch {
+				case len(args) != 2 || position > 0:
+					kind = "piped-or-arity"
+				case takenAsWritten(args[0], dot, vars):
+					return
+				case defined:
+					kind = "helper-parameter"
+				default:
+					kind = "other"
+				}
+				kinds = append(kinds, kind)
+				if len(examples) < 2 && len(args) > 0 {
+					examples = append(examples, fmt.Sprintf("%s:%.60q", name, "tpl "+args[0].String()))
+				}
+			})
+		}
+	}
+	return kinds, examples
+}
+
+func takenAsWritten(node parse.Node, dot bool, vars map[string]bool) bool {
+	switch n := node.(type) {
+	case *parse.StringNode, *parse.BoolNode, *parse.NumberNode, *parse.NilNode:
+		return true
+	case *parse.IdentifierNode:
+		return keepsText[n.Ident]
+	case *parse.DotNode:
+		return dot
+	case *parse.FieldNode:
+		return dot || slices.Contains(n.Ident, "Values")
+	case *parse.VariableNode:
+		return vars[n.Ident[0]] || slices.Contains(n.Ident, "Values")
+	case *parse.PipeNode:
+		for _, cmd := range n.Cmds {
+			for _, arg := range cmd.Args {
+				if !takenAsWritten(arg, dot, vars) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	return false
+}
+
+type tplVisit func(args []parse.Node, position int, dot bool, vars map[string]bool)
+
+func walkTpl(node parse.Node, dot bool, vars map[string]bool, visit tplVisit) {
+	list := func(l *parse.ListNode, dot bool) {
+		if l != nil {
+			walkTpl(l, dot, vars, visit)
+		}
+	}
+	branch := func(b *parse.BranchNode, moves bool) {
+		walkTpl(b.Pipe, dot, vars, visit)
+		inner := dot
+		if moves {
+			inner = takenAsWritten(b.Pipe, dot, vars)
+		}
+		list(b.List, inner)
+		list(b.ElseList, dot)
+	}
+	switch n := node.(type) {
+	case *parse.ListNode:
+		for _, child := range n.Nodes {
+			walkTpl(child, dot, vars, visit)
+		}
+	case *parse.ActionNode:
+		walkTpl(n.Pipe, dot, vars, visit)
+	case *parse.TemplateNode:
+		if n.Pipe != nil {
+			walkTpl(n.Pipe, dot, vars, visit)
+		}
+	case *parse.IfNode:
+		branch(&n.BranchNode, false)
+	case *parse.RangeNode:
+		branch(&n.BranchNode, true)
+	case *parse.WithNode:
+		branch(&n.BranchNode, true)
+	case *parse.PipeNode:
+		for i, cmd := range n.Cmds {
+			if function(cmd) == "tpl" {
+				visit(cmd.Args[1:], i, dot, vars)
+			}
+			for _, arg := range cmd.Args {
+				walkTpl(arg, dot, vars, visit)
+			}
+		}
+		if len(n.Cmds) > 0 {
+			written := true
+			for _, cmd := range n.Cmds {
+				for _, arg := range cmd.Args {
+					written = written && takenAsWritten(arg, dot, vars)
+				}
+			}
+			for _, v := range n.Decl {
+				vars[v.Ident[0]] = written
+			}
+		}
+	case *parse.ChainNode:
+		walkTpl(n.Node, dot, vars, visit)
+	}
+}
