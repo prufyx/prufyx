@@ -246,7 +246,7 @@ if method == "chart":
     probes = [{"probe": "readable", "apiVersion": o["apiVersion"], "kind": o["kind"], "name": o["metadata"]["name"]} for o in used]
     probes += [{"probe": "condition", "when": c["when"], "apiVersion": c["apiVersion"], "kind": c["kind"], "name": c["name"],
                 "condition": {"type": c["type"], "status": "True", "timeoutSeconds": c["timeoutSeconds"]}} for c in conditions]
-    claim = {"id": s["id"], "kind": "addon-hop", "expect": "ready", "subject": {
+    claim = {"id": "step." + s["id"], "kind": "addon-hop", "expect": "ready", "subject": {
         "project": s["project"], "repo": s["repo"], "component": "pkg:github/" + s["repo"][len("github.com/"):], "profile": "default",
         "from": hop_end("from"), "to": hop_end("to"), "release": s["release"], "namespace": s["namespace"], "values": values,
         "timeoutSeconds": timeout, "seed": used, "probes": probes}}
@@ -257,7 +257,7 @@ with open(out + "/step.json", "w") as f:
 with open(out + "/cluster.yaml", "w") as f:
     f.write("kind: Cluster\napiVersion: kind.x-k8s.io/v1alpha4\nnodes:\n  - role: control-plane\n")
 with open(out + "/facts", "w") as f:
-    f.write("%s\n%s\n%s\n%s\n%s\n%s\n" % (s["line"], image, s["id"], " ".join(packages), method, "objects" if seed else "none"))
+    f.write("%s\n%s\n%s\n%s\n%s\n%s\n" % (s["line"], image, "step." + s["id"]," ".join(packages), method, "objects" if seed else "none"))
     f.write("%s (%s)\n" % (s["answer"], " ".join(s["answerSource"].split())))
 PY
 }
@@ -666,14 +666,6 @@ if [ -n "$given" ] || [ "$method" = manifest ]; then
 fi
 
 call 120 "kindval claims failed" "$kindval" claims --lines "$line" --crd "$tmp/extra.claims.json" --schema v4 --out "$out/claims.json"
-# The hop controls run first and the step last: without the controls evaluate decides nothing, and whatever the step's
-# release leaves behind (a finalizer nobody serves any more) then harms no later run; the whole cluster is deleted.
-controls=$(python3 -I -c 'import json,sys
-for c in json.load(open(sys.argv[1]))["claims"]:
-    if c["id"].startswith("control.addon-hop."):
-        print("--id=" + c["id"])' "$out/claims.json" 2>>"$log") || stop "the claims cannot be read"
-[ -n "$controls" ] || stop "the claims hold no hop control"
-mapfile -t ids <<<"$controls"
 # helm can end a wait that ran out of time with "context deadline exceeded", which the harness reads as a broken
 # connection ("no answer") instead of "not ready in time", and its crash-loop control then fails by chance. For the hops
 # helm is wrapped: only that exact error line is rewritten to helm's other wording of the same timeout.
@@ -681,13 +673,11 @@ mkdir "$tmp/bin"
 printf '#!/bin/sh\nerr=$(mktemp) || exit 1\n%q "$@" 2>"$err"\nrc=$?\nsed -E %q "$err" >&2\nrm -f "$err"\nexit "$rc"\n' \
   "$(command -v helm)" 's/^(Error: (UPGRADE|INSTALLATION) FAILED: )context deadline exceeded$/\1timed out waiting for the condition/' >"$tmp/bin/helm"
 chmod 700 "$tmp/bin/helm"
-hop() { # NAME --id...
-  local file="$1"; shift
-  call 5400 "kindval hop failed" env PATH="$tmp/bin:$PATH" "$kindval" hop --kubeconfig "$kubeconfig" --line "$line" --image "$image" --observed-digests "$observed" \
-    --cluster-config "$tmp/cluster.yaml" --claims "$out/claims.json" --out "$out/runs/$file" "$@"
-}
-hop controls.json "${ids[@]}"
-hop hop.json "--id=$claim"
+# Every hop claim runs in one hop, the controls among them: a run without its own controls decides nothing. The claims
+# run in the order of their ids, and "step." sorts after "control.": the step is last, so whatever its release leaves
+# behind (a finalizer nobody serves any more) harms no control; the whole cluster is deleted.
+call 5400 "kindval hop failed" env PATH="$tmp/bin:$PATH" "$kindval" hop --kubeconfig "$kubeconfig" --line "$line" --image "$image" \
+  --observed-digests "$observed" --cluster-config "$tmp/cluster.yaml" --claims "$out/claims.json" --out "$out/runs/hop.json"
 call 300 "kindval evaluate failed" "$kindval" evaluate --claims "$out/claims.json" --runs "$out/runs" --out "$out/results.json"
 
 only=(); [ "$sampled" = objects ] || only=(--definitions-only)
