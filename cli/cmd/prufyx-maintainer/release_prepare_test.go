@@ -267,6 +267,52 @@ func TestReleasePrepareRestoresWhenRegenerationRefuses(t *testing.T) {
 	rpRefused(t, root, "v1.1.0", "v1.0.0", releasedocs.CodeTag, "more than one notes file")
 }
 
+// The notes file does not exist yet, so its parent is what has to be refused
+// when it is a link: nothing may be written through it.
+func TestReleasePrepareRefusesALinkedNotesDirectory(t *testing.T) {
+	root := rpSmall(t)
+	outside := filepath.Join(t.TempDir(), "docs")
+	docs := filepath.Join(root, "cli", "docs")
+	if err := os.Rename(docs, outside); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, docs); err != nil {
+		t.Fatal(err)
+	}
+	rpCommit(t, root)
+	before := rpTree(t, outside)
+	rpRefused(t, root, "v1.1.0", "v1.0.0", 2, "cli/docs/release-notes-v1.1.0.md: its directory")
+	rpSame(t, before, rpTree(t, outside))
+}
+
+func TestReleasePrepareMergeHeadings(t *testing.T) {
+	// A heading inside a fence is example text, whatever the fence is made
+	// of, and a shorter or different fence does not close it.
+	for _, fence := range [][2]string{
+		{"```", "```"},
+		{"~~~", "~~~"},
+		{"````\n```", "```\n````"},
+		{"~~~~\n~~~", "~~~\n~~~~~"},
+		{"```sh\n~~~", "```"},
+	} {
+		example := "- Example:\n" + fence[0] + "\n### Fixed\n" + fence[1]
+		got, err := mergeHeadings("\n### Fixed\n\n- One.\n\n### Added\n\n" + example + "\n\n### Fixed\n\n- Two.\n")
+		want := "\n### Fixed\n\n- One.\n- Two.\n\n### Added\n\n" + example + "\n"
+		if err != nil || got != want {
+			t.Errorf("fence %q: %v\n got %q\nwant %q", fence[0], err, got, want)
+		}
+	}
+	for _, open := range []string{"```", "~~~", "````\n```"} {
+		if _, err := mergeHeadings("\n### Fixed\n\n" + open + "\n- One.\n"); err == nil {
+			t.Errorf("the unclosed fence %q passed", open)
+		}
+	}
+	// Backticks around inline code at the start of a line open nothing.
+	if _, err := mergeHeadings("\n### Fixed\n\n- One:\n```x``` is inline.\n"); err != nil {
+		t.Errorf("inline code: %v", err)
+	}
+}
+
 // rpCopy is this source tree as a repository whose last release is tagged,
 // with a hand-written Unreleased text and the given fragments.
 func rpCopy(t *testing.T, fragments map[string]string) (root, previous string) {
@@ -367,6 +413,12 @@ func TestReleasePrepareLeavesOnlyTheSignature(t *testing.T) {
 		t.Fatalf("the headings are wrong:\n%.600s", cl)
 	}
 	entry := cl[strings.Index(cl, "## [99.0.0-beta.0]"):end]
+	if !strings.HasSuffix(entry, "\n\n") || strings.HasSuffix(entry, "\n\n\n") {
+		t.Errorf("the entry must end with one blank line: %q", entry[len(entry)-40:])
+	}
+	if !strings.Contains(out, "vendor and model name list was NOT checked") {
+		t.Errorf("the output lacks the notice of release-docs check:\n%s", out)
+	}
 	for _, s := range []string{"\n### Added\n", "\n### Fixed\n"} {
 		if strings.Count(entry, s) != 1 {
 			t.Errorf("%q appears %d times", s, strings.Count(entry, s))
