@@ -108,6 +108,21 @@ func CheckShipped(overlay []byte) error {
 	return Check(communityidentity.Shipped(), taken)
 }
 
+// CheckFile holds an identities file (the one of a tree, which may differ from
+// the one compiled into the program) against every source. A file that does not
+// load is refused with the loader's typed refusal.
+func CheckFile(raw, overlay []byte) error {
+	list, err := communityidentity.Parse(raw)
+	if err != nil {
+		return err
+	}
+	taken, err := Build(overlay)
+	if err != nil {
+		return err
+	}
+	return Check(list, taken)
+}
+
 // DropClashing is the catalogue-wins step of a refresh: it returns the
 // identities file without the rows a source holds and the slugs removed. A
 // refresh writes the result in the same change that changes the catalogue.

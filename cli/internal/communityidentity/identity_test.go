@@ -185,33 +185,46 @@ func TestTooManyRowsAndDeepNesting(t *testing.T) {
 	wantKind(t, deep, KindDecode)
 }
 
-func TestSlugIsNotAnInputName(t *testing.T) {
-	row := identityFor(t, "kube", "state-metrics", 11)
-	defer Use(listOf(t, row))()
-	if !IsListed("kube-state-metrics") {
-		t.Fatal("the slug is the internal name of the row")
+// GitHub names are not case sensitive: any letter case finds the row, the row
+// keeps its spelling, and the slug is never an input name.
+func TestByDisplayIgnoresCaseAndKeepsTheRowSpelling(t *testing.T) {
+	l := listOf(t, identityFor(t, "Kube", "State-Metrics", 11))
+	for _, input := range []string{"Kube/State-Metrics", "kube/state-metrics", "KUBE/STATE-METRICS"} {
+		row, ok := l.ByDisplay(input)
+		if !ok || row.Display() != "Kube/State-Metrics" {
+			t.Errorf("%q: %q %v", input, row.Display(), ok)
+		}
 	}
-	if slug, ok := SlugOf("kube/state-metrics"); !ok || slug != "kube-state-metrics" {
-		t.Fatalf("owner/repository resolves: %q %v", slug, ok)
-	}
-	for _, input := range []string{"kube-state-metrics", "Kube/State-Metrics", "kube/state-metrics ", "kube", "state-metrics", ""} {
-		if _, ok := SlugOf(input); ok {
+	for _, input := range []string{"kube-state-metrics", "kube/state-metrics ", "kube", "state-metrics", "kube/other", ""} {
+		if _, ok := l.ByDisplay(input); ok {
 			t.Errorf("%q resolves as input", input)
 		}
 	}
-	if display, ok := DisplayOf("kube-state-metrics"); !ok || display != "kube/state-metrics" {
-		t.Fatalf("%q %v", display, ok)
+}
+
+// Two rows that differ only by letter case give one slug: the second is
+// refused, whatever its repository identifier.
+func TestRowsThatDifferOnlyByCaseAreRefused(t *testing.T) {
+	a := identityFor(t, "Acme", "Widget", 7)
+	b := identityFor(t, "acme", "widget", 8)
+	if a.Slug != b.Slug {
+		t.Fatalf("slugs differ: %s %s", a.Slug, b.Slug)
+	}
+	_, err := NewList([]Identity{a, b})
+	var refusal *Refusal
+	if !errors.As(err, &refusal) || refusal.Kind != KindDuplicate {
+		t.Fatalf("want a duplicate refusal, got %v", err)
 	}
 }
 
-func TestUseIsRestored(t *testing.T) {
-	restore := Use(listOf(t, identityFor(t, "kube", "state-metrics", 11)))
-	if !IsListed("kube-state-metrics") {
-		t.Fatal("not active")
-	}
-	restore()
-	if IsListed("kube-state-metrics") || Active().Len() != 0 {
-		t.Fatal("not restored")
+// The coverage report's catalogue split built from another tree (CatalogSet)
+// and the batch kind do not read this list yet. Until they do, a row would be
+// counted in the catalogue of such a report, so the shipped file must stay
+// empty. A change that adds a row must first make both read the list, and then
+// replace this test with one that holds them to it.
+func TestShippedListStaysEmptyUntilTheCatalogueSplitReadsIt(t *testing.T) {
+	if n := Shipped().Len(); n != 0 {
+		t.Fatalf("the shipped list holds %d rows: the catalogue split of the coverage report (CatalogSet) and the batch kind must read the list first", n)
 	}
 }
 

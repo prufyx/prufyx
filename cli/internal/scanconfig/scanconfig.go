@@ -22,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
+	"github.com/prufyx/prufyx/cli/internal/communityidentity"
 	"github.com/prufyx/prufyx/cli/internal/intake"
 	"github.com/prufyx/prufyx/cli/internal/k8sversion"
 )
@@ -305,17 +306,25 @@ func parseVersions(value any, path string) (map[string]string, error) {
 	for _, slug := range sortedKeys(m) {
 		// A community project of the reviewed table is named too: whether the
 		// knowledge holds data for it is decided by the scan, which refuses
-		// one without data with the community catalog message.
-		if _, err := cncfcheck.Component(slug); err != nil && !cncfcheck.IsCommunityProject(slug) {
+		// one without data with the community catalog message. A project of
+		// the community identity list is named by owner/repository only; its
+		// slug is not a name.
+		if _, err := cncfcheck.Component(slug); err != nil && !cncfcheck.IsCommunityInput(slug) {
 			return nil, fail("unknown project %s under %s", echo(slug), path)
 		}
 		version, ok := m[slug].(string)
+		// GitHub names are not case sensitive: a listed project is held by
+		// the spelling of its row, and two spellings of it must agree.
+		name := communityidentity.Canonical(slug)
+		if earlier, twice := out[name]; twice && name != slug && earlier != version {
+			return nil, fail("%s is given two different versions", echo(join(path, name)))
+		}
 		// Only Kubernetes takes a pre-release X.Y.0-(alpha|beta|rc).N; every
 		// other project stays strict X.Y.Z.
 		if !ok || !(validVersion(version) || slug == "kubernetes" && preRelease(version) || slug != "kubernetes" && SchemeToken(version)) {
 			return nil, fail("%s must be a version X.Y.Z", echo(join(path, slug)))
 		}
-		out[slug] = version
+		out[name] = version
 	}
 	return out, nil
 }

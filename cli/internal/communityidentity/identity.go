@@ -47,8 +47,8 @@ const (
 	MaxRows = 4096
 	// MaxBytes bounds the file.
 	MaxBytes = 4 << 20
-	// NoAssertion is the licence value of a repository whose licence the
-	// factory did not identify; it is shown as "not identified".
+	// NoAssertion is the licence value of a repository whose licence is not
+	// identified; it is shown as "not identified".
 	NoAssertion = "NOASSERTION"
 
 	maxJSONDepth = 8
@@ -262,10 +262,11 @@ func (l List) Lookup(slug string) (Identity, bool) {
 	return l.rows[i], true
 }
 
-// ByDisplay returns the row of an owner/repository name, exactly as the
-// repository spells it.
+// ByDisplay returns the row of an owner/repository name. GitHub names are not
+// case sensitive, so any letter case finds the row; the row keeps the spelling
+// it was listed with.
 func (l List) ByDisplay(display string) (Identity, bool) {
-	i, ok := l.byDisplay[display]
+	i, ok := l.byDisplay[strings.ToLower(display)]
 	if !ok {
 		return Identity{}, false
 	}
@@ -276,7 +277,7 @@ func newList(rows []Identity) List {
 	l := List{rows: rows, bySlug: make(map[string]int, len(rows)), byDisplay: make(map[string]int, len(rows))}
 	for i, r := range rows {
 		l.bySlug[r.Slug] = i
-		l.byDisplay[r.Display()] = i
+		l.byDisplay[strings.ToLower(r.Display())] = i
 	}
 	return l
 }
