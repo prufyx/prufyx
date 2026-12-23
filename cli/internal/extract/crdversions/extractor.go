@@ -89,6 +89,9 @@ type Extractor struct {
 	// treeWords holds the words of the files the proof reads, by object id.
 	deriveTrees bool
 	treeWords   map[string]surfaceWords
+	// otherSets: accept second sets of the listed definitions (variants.go)
+	// and patch fragments wherever they lie. No target turns it on.
+	otherSets bool
 }
 
 type inventoryResult struct {
@@ -954,6 +957,9 @@ type PairProof struct {
 	// absent for a project with one install.
 	ChannelRetained []ChannelRetained `json:"channelRetained,omitempty"`
 	Completeness    *Completeness     `json:"completeness,omitempty"`
+	// Variants are the accepted second sets per release (variants.go);
+	// absent when there are none.
+	Variants []ReleaseVariants `json:"variants,omitempty"`
 }
 
 // ChannelRetained is a member removed from the declared channel and still
@@ -1245,6 +1251,10 @@ func (x *Extractor) Extract(ctx context.Context, r extract.PinnedReader, pair ex
 	proof.Removals = append([]Removal{}, removals...)
 	proof.DefinitionsRemoved = append(append([]DefinitionRemoval{}, defsRemoved...), laterDefs...)
 	proof.UnlistedRemovals = unlistedRemovals(fromTags, toTags)
+	proof.Variants = releaseVariants(all)
+	if err := retainedByVariant(removals, toTags); err != nil {
+		return withhold(err)
+	}
 	byCRD := map[string][]Removal{}
 	var names []string
 	for _, rm := range removals {
@@ -1297,6 +1307,7 @@ func (x *Extractor) Extract(ctx context.Context, r extract.PinnedReader, pair ex
 	proof.Completeness = completeness(x.target.Component, fromLine, toLine, fromTags, toTags, lines, proof.DefinitionsRemoved, proof.UnlistedRemovals)
 	proof.Completeness.refuseLosses(listedLosses(fromTags, toTags, proof.DefinitionsRemoved, removals))
 	proof.Completeness.refuseLosses(unlistedLosses(fromTags, toTags, removals))
+	proof.Completeness.refuseLosses(variantLosses(fromTags, toTags))
 	losses, excludedChanges := hiddenLosses(fromTags, toTags)
 	proof.Completeness.refuseLosses(losses)
 	if len(excludedChanges) > 0 {

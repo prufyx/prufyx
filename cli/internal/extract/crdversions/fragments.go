@@ -665,10 +665,12 @@ func knownNames(names []string, inv *Inventory) string {
 // definition it patches is in the inventory, unread otherwise (unread is
 // the v1 reader's reason). The reason is ReasonFragment for a patch, and
 // otherwise the code of every condition that failed (b: the directory, c: the
-// names), in that order; it records, it never decides.
-func fragmentClass(p string, fr *fragmentRead, inv *Inventory, dirs map[string]bool, unread string) (string, string, string) {
+// names), in that order; it records, it never decides. With anywhere set the
+// directory is not asked: a document fragmentDoc accepts cannot serve or
+// unserve a version wherever it lies.
+func fragmentClass(p string, fr *fragmentRead, inv *Inventory, dirs map[string]bool, unread string, anywhere bool) (string, string, string) {
 	var codes []string
-	outside := !underDefinitionDir(p, dirs)
+	outside := !anywhere && !underDefinitionDir(p, dirs)
 	why := knownNames(fr.names, inv)
 	if outside {
 		codes = append(codes, ReasonPatchNotUnderDir)

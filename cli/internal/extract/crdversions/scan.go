@@ -243,6 +243,9 @@ type ScanRecord struct {
 	NotRead []string `json:"notRead"`
 	// Copies are the files of class copy, sorted.
 	Copies []string `json:"copies"`
+	// Variants are the accepted second sets (variants.go); absent when
+	// there are none.
+	Variants []VariantRecord `json:"variants,omitempty"`
 	// CopyRecords say, for each file of Copies, what makes it a copy (a
 	// reason code), its digest and the definitions it holds. They only
 	// record: nothing reads them to decide a pair.
@@ -462,7 +465,7 @@ type Finding struct {
 // blocks, whatever a reason says.
 func (f Finding) blocks() bool {
 	switch f.Class {
-	case ClassSchemaPatch, ClassCRDPatch, ClassKustomizeConfig, ClassLegacyCopy, ClassTemplatedCopy, ClassPrePatchCopy, ClassPrePatch, ClassExcluded, ClassExcludedUnread, ClassNoDefinition, ClassAntreaModePatch, ClassUnattributed:
+	case ClassSchemaPatch, ClassCRDPatch, ClassKustomizeConfig, ClassLegacyCopy, ClassTemplatedCopy, ClassPrePatchCopy, ClassPrePatch, ClassExcluded, ClassExcludedUnread, ClassNoDefinition, ClassAntreaModePatch, ClassUnattributed, ClassVariant, ClassImportWrapper:
 		return false
 	}
 	return true
@@ -1000,6 +1003,11 @@ func (x *Extractor) scan(ctx context.Context, r extract.PinnedReader, repo extra
 	}
 	if x.deriveTrees && x.target.Attest && rec.Complete {
 		if err := x.clearTrees(ctx, r, repo, commit, blobs, commits, inv, rec); err != nil {
+			return nil, err
+		}
+	}
+	if x.otherSets {
+		if err := x.classifyOtherSets(r, repo, commit, blobs, inv, rec); err != nil {
 			return nil, err
 		}
 	}
@@ -2720,7 +2728,7 @@ func (x *Extractor) classifyFile(r extract.PinnedReader, repo extract.RepoRef, c
 		// apiextensions.k8s.io/v1beta1 definitions, strictly read: they
 		// are compared with the inventory below.
 	case info.unread != "" && info.fragment != nil && info.fragment.problem == "":
-		fd.Class, fd.Detail, fd.Reason = fragmentClass(f.path, info.fragment, inv, dirs, info.unread)
+		fd.Class, fd.Detail, fd.Reason = fragmentClass(f.path, info.fragment, inv, dirs, info.unread, x.otherSets)
 		return placed(fd, f.at), true, nil
 	case info.unread != "" && (info.kindLike || isChart || isKust):
 		fd.Class, fd.Reason, fd.Detail = ClassUnread, ReasonUndecodable, info.unread
