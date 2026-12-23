@@ -1,0 +1,362 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package communityapp
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/prufyx/prufyx/cli/internal/extract/supersedeids"
+)
+
+func TestMain_compareIsOff(t *testing.T) {
+	if compareReleased {
+		t.Fatal("compare is switched on in the released program")
+	}
+}
+
+// switchCompare switches the command on and pins the clock of its knowledge
+// check. Tests that use it do not run in parallel.
+func switchCompare(t *testing.T) {
+	t.Helper()
+	now, err := time.Parse(time.RFC3339, supersedeids.ClockString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	compareEnabled, compareClock = true, func() time.Time { return now }
+	t.Cleanup(func() { compareEnabled, compareClock = compareReleased, nil })
+}
+
+func renderFile(t *testing.T, name, text string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func compareRun(t *testing.T, args ...string) (int, string, string) {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	code := Run(context.Background(), append([]string{"compare"}, args...), &stdout, &stderr, "test")
+	return code, stdout.String(), stderr.String()
+}
+
+type compareJSON struct {
+	Verdict  string `json:"verdict"`
+	Headline string `json:"headline"`
+	Checks   []struct {
+		ID       string   `json:"id"`
+		Done     bool     `json:"done"`
+		Reasons  []string `json:"reasons"`
+		Findings []struct {
+			Blocked bool `json:"blocked"`
+			Object  struct {
+				Kind string `json:"kind"`
+				Name string `json:"name"`
+			} `json:"object"`
+			Field  string `json:"field"`
+			Action string `json:"action"`
+			Old    *struct {
+				Line int `json:"line"`
+			} `json:"old"`
+			New *struct {
+				Line int `json:"line"`
+			} `json:"new"`
+		} `json:"findings"`
+		Images []struct {
+			Container string `json:"container"`
+			Before    string `json:"before"`
+			After     string `json:"after"`
+		} `json:"images"`
+	} `json:"checks"`
+	NotCovered []struct {
+		Kind  string `json:"kind"`
+		Count int    `json:"count"`
+	} `json:"notCovered"`
+}
+
+// compareReport runs the command over three renders with every declaration and
+// returns the exit code and the JSON report. An empty again gives none.
+func compareReport(t *testing.T, old, again, next string, args ...string) (int, compareJSON, string) {
+	t.Helper()
+	full := []string{"--old", renderFile(t, "old.yaml", old), "--new", renderFile(t, "new.yaml", next), "--format", "json"}
+	if again != "" {
+		full = append(full, "--old-again", renderFile(t, "again.yaml", again))
+	}
+	code, stdout, stderr := compareRun(t, append(full, args...)...)
+	var report compareJSON
+	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
+		t.Fatalf("%d %v\n%s\n%s", code, err, stdout, stderr)
+	}
+	return code, report, stdout
+}
+
+var (
+	compareBase     = []string{"--target", "1.34", "--rendered-for", "1.34"}
+	compareDeclared = []string{"--target", "1.34", "--rendered-for", "1.34", "--cluster-holds-old-render",
+		"--renders-include-crds", "--current-kubernetes", "1.33", "--distribution", "official_upstream"}
+)
+
+func checkOf(t *testing.T, report compareJSON, id string) int {
+	t.Helper()
+	for index, check := range report.Checks {
+		if check.ID == id {
+			return index
+		}
+	}
+	t.Fatalf("no check %q in %+v", id, report.Checks)
+	return 0
+}
+
+const compareDeployment = `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: shop
+spec:
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+      - name: web
+        image: registry.example/web:1.0.0
+        args: ["--token=VALUE-FROM-THE-USER"]
+`
+
+func compareChanged() string {
+	return strings.NewReplacer("      app: web\n  template", "      app: web2\n  template",
+		"        app: web\n    spec", "        app: web2\n    spec",
+		"web:1.0.0", "web:2.0.0").Replace(compareDeployment)
+}
+
+func TestCompareIsUnknownCommandWhileOff(t *testing.T) {
+	code, stdout, stderr := compareRun(t, "--old", "a", "--new", "b")
+	if code != ExitUsage || stdout != "" || !strings.Contains(stderr, `unknown command "compare"`) {
+		t.Fatalf("%d %q %q", code, stdout, stderr)
+	}
+}
+
+func TestCompareBlocksOnlyRepeatedAndDeclared(t *testing.T) {
+	switchCompare(t)
+	code, report, stdout := compareReport(t, compareDeployment, compareDeployment, compareChanged(), compareDeclared...)
+	check := report.Checks[checkOf(t, report, "fixed-fields")]
+	if code != ExitBlocked || report.Verdict != "BLOCKED" || !check.Done || len(check.Findings) != 1 || !check.Findings[0].Blocked ||
+		check.Findings[0].Object.Name != "web" || !strings.HasPrefix(check.Findings[0].Field, "spec.selector") ||
+		check.Findings[0].Old == nil || check.Findings[0].New == nil || check.Findings[0].Old.Line == 0 {
+		t.Fatalf("%d\n%s", code, stdout)
+	}
+	if strings.Contains(stdout, "VALUE-FROM-THE-USER") || strings.Contains(stdout, "web2") {
+		t.Fatalf("a value of the input is printed:\n%s", stdout)
+	}
+	images := report.Checks[checkOf(t, report, "images")]
+	if !images.Done || len(images.Images) != 1 || images.Images[0].Before != "registry.example/web:1.0.0" || images.Images[0].After != "registry.example/web:2.0.0" {
+		t.Fatalf("images:\n%s", stdout)
+	}
+
+	// Without a second render, or without the declaration, the finding stays
+	// but is not BLOCKED.
+	code, report, stdout = compareReport(t, compareDeployment, "", compareChanged(), compareDeclared...)
+	check = report.Checks[checkOf(t, report, "fixed-fields")]
+	if code != ExitUnknown || check.Done || len(check.Findings) != 1 || check.Findings[0].Blocked {
+		t.Fatalf("no second render: %d\n%s", code, stdout)
+	}
+	code, report, stdout = compareReport(t, compareDeployment, compareDeployment, compareChanged(), compareBase...)
+	check = report.Checks[checkOf(t, report, "fixed-fields")]
+	if code != ExitUnknown || len(check.Findings) != 1 || check.Findings[0].Blocked {
+		t.Fatalf("not declared: %d\n%s", code, stdout)
+	}
+}
+
+const compareCronJob = `apiVersion: batch/v1beta1
+kind: CronJob
+metadata:
+  name: nightly
+  namespace: shop
+spec:
+  schedule: "0 2 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: report
+            image: registry.example/report:1.0.0
+`
+
+// TestCompareAPIVersionsAreScan: the answer on API versions is the one of
+// scan: BLOCKED only from a reviewed rule with the declarations scan needs;
+// otherwise the object is named and is not BLOCKED.
+func TestCompareAPIVersionsAreScan(t *testing.T) {
+	switchCompare(t)
+	now := []string{"--target", "1.25", "--rendered-for", "1.25"}
+	code, report, stdout := compareReport(t, compareCronJob, compareCronJob, compareCronJob,
+		append([]string{"--current-kubernetes", "1.24", "--distribution", "official_upstream"}, now...)...)
+	check := report.Checks[checkOf(t, report, "api-versions")]
+	if code != ExitBlocked || len(check.Findings) != 1 || !check.Findings[0].Blocked || check.Findings[0].Object.Name != "nightly" || check.Findings[0].New == nil {
+		t.Fatalf("%d\n%s", code, stdout)
+	}
+	code, report, stdout = compareReport(t, compareCronJob, compareCronJob, compareCronJob, now...)
+	check = report.Checks[checkOf(t, report, "api-versions")]
+	if code != ExitUnknown || len(check.Findings) != 1 || check.Findings[0].Blocked || check.Findings[0].Object.Name != "nightly" {
+		t.Fatalf("no current version: %d\n%s", code, stdout)
+	}
+	// Renders made for another version decide nothing.
+	code, report, stdout = compareReport(t, compareCronJob, compareCronJob, compareCronJob,
+		"--target", "1.25", "--rendered-for", "1.24", "--current-kubernetes", "1.24", "--distribution", "official_upstream")
+	check = report.Checks[checkOf(t, report, "api-versions")]
+	fixed := report.Checks[checkOf(t, report, "fixed-fields")]
+	if code != ExitUnknown || check.Done || fixed.Done || len(check.Findings) != 1 || check.Findings[0].Blocked {
+		t.Fatalf("rendered for another version: %d\n%s", code, stdout)
+	}
+}
+
+func compareCRD(source, extra string) string {
+	return "---\n# Source: demo/" + source + "/widgets.yaml\n" + `apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: widgets.example.com
+spec:
+  group: example.com
+  scope: Namespaced
+  names:
+    kind: Widget
+    plural: widgets
+  versions:
+  - name: v1
+    served: true
+    storage: true
+` + extra
+}
+
+const compareOldVersion = `  - name: v1beta1
+    served: true
+    storage: false
+`
+
+const compareWidgets = `---
+apiVersion: example.com/v1
+kind: Widget
+metadata:
+  name: one
+---
+apiVersion: example.com/v1
+kind: Widget
+metadata:
+  name: two
+`
+
+func TestCompareDefinitions(t *testing.T) {
+	switchCompare(t)
+	old := compareDeployment + compareCRD("crds", compareOldVersion) + compareWidgets
+	next := compareDeployment + compareCRD("crds", "") + compareWidgets
+	code, report, stdout := compareReport(t, old, old, next, compareDeclared...)
+	check := report.Checks[checkOf(t, report, "definitions")]
+	if code != ExitUnknown || !check.Done || len(check.Findings) != 1 || check.Findings[0].Blocked ||
+		check.Findings[0].Field != "spec.versions[v1beta1]" || !strings.Contains(check.Findings[0].Action, "helm show crds") {
+		t.Fatalf("%d\n%s", code, stdout)
+	}
+	// Custom resources are listed by kind with counts.
+	if len(report.NotCovered) != 1 || report.NotCovered[0].Kind != "Widget" || report.NotCovered[0].Count != 2 ||
+		report.Checks[checkOf(t, report, "api-versions")].Done {
+		t.Fatalf("custom resources:\n%s", stdout)
+	}
+	// Without the declaration that the renders hold crds/, the check is not
+	// done, and no definition is never a done check by itself.
+	for _, render := range []string{next, compareDeployment} {
+		_, report, stdout = compareReport(t, render, render, render, compareBase...)
+		if report.Checks[checkOf(t, report, "definitions")].Done {
+			t.Fatalf("done without the declaration:\n%s", stdout)
+		}
+	}
+	// A definition that does not say which file it came from.
+	plain := strings.Replace(next, "# Source: demo/crds/widgets.yaml\n", "", 1)
+	_, report, stdout = compareReport(t, old, old, plain, compareDeclared...)
+	if report.Checks[checkOf(t, report, "definitions")].Done {
+		t.Fatalf("done without a source:\n%s", stdout)
+	}
+}
+
+func TestCompareWords(t *testing.T) {
+	switchCompare(t)
+	old, next := renderFile(t, "old.yaml", compareDeployment), renderFile(t, "new.yaml", compareDeployment)
+	for _, format := range []string{"text", "markdown", "json"} {
+		args := append([]string{"--old", old, "--new", next, "--old-again", renderFile(t, "again.yaml", compareDeployment), "--format", format}, compareDeclared...)
+		code, stdout, stderr := compareRun(t, args...)
+		lower := strings.ToLower(stdout)
+		if code != ExitUnknown || !strings.Contains(stdout, "UNKNOWN: 4 of 4 checks done, nothing found in them.") ||
+			strings.Contains(lower, "safe") || strings.Contains(lower, "no changes") || !strings.Contains(lower, "not checked") ||
+			!strings.Contains(stdout, "registry.example/web:1.0.0") {
+			t.Fatalf("%s: %d\n%s\n%s", format, code, stdout, stderr)
+		}
+	}
+	// With a check that could not be done the headline does not say that
+	// nothing was found.
+	code, stdout, _ := compareRun(t, append([]string{"--old", old, "--new", next}, compareBase...)...)
+	first := strings.SplitN(stdout, "\n", 2)[0]
+	if code != ExitUnknown || !strings.HasPrefix(first, "UNKNOWN: 2 of 4 checks done; 2 could not be done") || strings.Contains(first, "nothing found") {
+		t.Fatalf("%d\n%s", code, stdout)
+	}
+}
+
+// TestCompareUnreadIsNotDone: a document the reader did not use leaves every
+// check over its render not done.
+func TestCompareUnreadIsNotDone(t *testing.T) {
+	switchCompare(t)
+	next := compareDeployment + "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\ndata:\n  x: ${HOME}\n"
+	code, report, stdout := compareReport(t, compareDeployment, compareDeployment, next, compareDeclared...)
+	if code != ExitUnknown {
+		t.Fatalf("%d\n%s", code, stdout)
+	}
+	for _, check := range report.Checks {
+		if check.Done {
+			t.Fatalf("%s done over an unread document:\n%s", check.ID, stdout)
+		}
+	}
+}
+
+func TestCompareRefusesInput(t *testing.T) {
+	switchCompare(t)
+	good := renderFile(t, "good.yaml", compareDeployment)
+	bad := renderFile(t, "bad.yaml", "a: [\n")
+	with := func(args ...string) []string { return append(args, compareBase...) }
+	for name, args := range map[string][]string{
+		"help":             {"--help"},
+		"nothing":          {},
+		"no new":           with("--old", good),
+		"no target":        {"--old", good, "--new", good, "--rendered-for", "1.34"},
+		"no rendered-for":  {"--old", good, "--new", good, "--target", "1.34"},
+		"patch target":     {"--old", good, "--new", good, "--target", "1.34.1", "--rendered-for", "1.34.1"},
+		"unknown flag":     with("--old", good, "--new", good, "--fail-on", "none"),
+		"twice":            with("--old", good, "--old", good, "--new", good),
+		"argument":         with("--old", good, "--new", good, "extra"),
+		"format":           with("--old", good, "--new", good, "--format", "sarif"),
+		"same file twice":  with("--old", good, "--new", good, "--old-again", good),
+		"not YAML":         with("--old", good, "--new", bad),
+		"missing":          with("--old", good, "--new", good+".none"),
+		"newer than target": with("--old", good, "--new", good, "--current-kubernetes", "1.35"),
+		"distribution":     with("--old", good, "--new", good, "--distribution", "x y"),
+	} {
+		code, stdout, stderr := compareRun(t, args...)
+		if code != ExitUsage || stdout != "" || stderr == "" {
+			t.Errorf("%s: %d %q %q", name, code, stdout, stderr)
+		}
+	}
+	code := Run(context.Background(), append([]string{"compare", "--old", good, "--new", good}, compareBase...), failedBatchWriter{}, &bytes.Buffer{}, "test")
+	if code != ExitIntegrity {
+		t.Errorf("write failure: %d", code)
+	}
+}
