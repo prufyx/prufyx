@@ -5,7 +5,9 @@ package fixedfields
 import (
 	"errors"
 	"fmt"
+	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -228,7 +230,7 @@ func TestVolumes(t *testing.T) {
 		{name: "storage class", old: pvc("  storageClassName: a\n"), new: pvc("  storageClassName: b\n"), findings: claim("storageClassName", "storageClassName")},
 		{name: "storage class removed", old: pvc("  storageClassName: a\n"), new: pvc("  accessModes: []\n"), findings: claim("storageClassName", "storageClassName")},
 		{name: "storage class set", old: pvc("  volumeName: v\n"), new: pvc("  volumeName: v\n  storageClassName: a\n"), gaps: []string{"PersistentVolumeClaim spec.storageClassName LIVING_STATE"}},
-		{name: "volume name set once", old: pvc(size("1Gi")), new: pvc(size("1Gi") + "  volumeName: v\n")},
+		{name: "volume name set once", old: pvc(size("1Gi")), new: pvc(size("1Gi") + "  volumeName: v\n"), gaps: []string{"PersistentVolumeClaim spec.volumeName LIVING_STATE"}},
 		{name: "volume name", old: pvc("  volumeName: a\n"), new: pvc("  volumeName: b\n"), findings: claim("volumeName", "spec")},
 		{name: "size", old: pvc(size("2Gi")), new: pvc(size("1Gi")), gaps: []string{"PersistentVolumeClaim spec.resources.requests.storage LIVING_STATE"}},
 		{name: "size spelled differently", old: pvc(size("1")), new: pvc(size("'1000m'"))},
@@ -428,7 +430,8 @@ func TestSecondOldRender(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := gapKeys(r.NotChecked); len(r.Findings) != 0 || !slices.Equal(got, []string{"Deployment  OLD_RENDERS_DIFFER"}) {
+	differing := []string{"Deployment spec.selector OLD_RENDERS_DIFFER", "Deployment spec.selector.matchLabels.app OLD_RENDERS_DIFFER"}
+	if got := gapKeys(r.NotChecked); len(r.Findings) != 0 || !slices.Equal(got, differing) {
 		t.Fatalf("differing renders: %q %+v", got, r.Findings)
 	}
 	r, err = Compare(Input{Old: []byte(old), New: []byte(next), Target: "1.33", RenderedFor: "1.33"})
@@ -460,18 +463,65 @@ func TestPositionsAndEvidence(t *testing.T) {
 	}
 }
 
-// Every rule that can report a field must have a source line for every minor
-// it reports at.
+// goldenEvidence reads testdata/evidence.golden: minor, then rule, to the
+// file and line.
+func goldenEvidence(t *testing.T) map[int]map[string]string {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/evidence.golden")
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden := map[int]map[string]string{}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		rule, rest, _ := strings.Cut(line, "|")
+		file, entries, _ := strings.Cut(rest, "|")
+		for _, entry := range strings.Fields(entries) {
+			minors, at, _ := strings.Cut(entry, "=")
+			low, high, ranged := strings.Cut(minors, "-")
+			if !ranged {
+				high = low
+			}
+			first, errFirst := strconv.Atoi(low)
+			last, errLast := strconv.Atoi(high)
+			if errFirst != nil || errLast != nil || at == "" {
+				t.Fatalf("bad golden entry %q of %s", entry, rule)
+			}
+			for minor := first; minor <= last; minor++ {
+				if golden[minor] == nil {
+					golden[minor] = map[string]string{}
+				}
+				if golden[minor][rule] != "" {
+					t.Fatalf("golden lists %s twice at 1.%d", rule, minor)
+				}
+				golden[minor][rule] = file + ":" + at
+			}
+		}
+	}
+	return golden
+}
+
+// Every rule reports the listed source file and line at every minor, and no
+// rule reports at a minor it has no line for.
 func TestEvidenceAtEveryMinor(t *testing.T) {
+	golden := goldenEvidence(t)
+	selector := func(kind, name string) string {
+		return obj("apps/v1", kind, name, "spec:\n  selector:\n    matchLabels:\n      app: a\n")
+	}
 	old := strings.Join([]string{
 		deployment("a"),
+		selector("DaemonSet", "ds"),
+		selector("ReplicaSet", "rs"),
+		obj("v1", "PersistentVolumeClaim", "annotated", "  annotations:\n    volume.beta.kubernetes.io/storage-class: a\n"),
 		statefulSet("  serviceName: a\n  podManagementPolicy: Parallel\n  revisionHistoryLimit: 1\n  selector:\n    matchLabels:\n      a: x\n" + claims("1Gi", "")),
 		job("  completions: 2\n  completionMode: Indexed\n  podFailurePolicy: a\n  backoffLimitPerIndex: 1\n  managedBy: a\n  successPolicy: a\n  selector:\n    matchLabels:\n      a: x\n"),
 		service("  type: LoadBalancer\n  externalTrafficPolicy: Local\n  healthCheckNodePort: 1\n  loadBalancerClass: a\n  clusterIP: 10.0.0.1\n  ipFamilies: [IPv4]\n"),
 		pv("  hostPath:\n    path: /a\n  volumeMode: Block\n  nodeAffinity: a\n  volumeAttributesClassName: a\n"),
 		pvc("  accessModes: [a]\n  storageClassName: a\n  volumeMode: Block\n"),
 		pod("  activeDeadlineSeconds: 1\n  tolerations:\n  - key: a\n  terminationGracePeriodSeconds: 1\n  nodeName: a\n  containers:\n  - name: a\n  schedulingGates: []\n"),
-		obj("v1", "ConfigMap", "c", "immutable: true\ndata:\n  a: x\n"),
+		obj("v1", "ConfigMap", "c", "immutable: true\ndata:\n  a: x\nbinaryData:\n  b: eA==\n"),
 		obj("v1", "Secret", "s", "immutable: true\ntype: a\n"),
 		storageClass("provisioner: a\nreclaimPolicy: a\nvolumeBindingMode: a\nparameters:\n  a: x\n"),
 		csi("  attachRequired: true\n  volumeLifecycleModes: [a]\n  fsGroupPolicy: a\n  podInfoOnMount: true\n  storageCapacity: true\n"),
@@ -494,19 +544,140 @@ func TestEvidenceAtEveryMinor(t *testing.T) {
 		"volumeBindingMode: a", "volumeBindingMode: b", "attachRequired: true", "attachRequired: false", "fsGroupPolicy: a", "fsGroupPolicy: b",
 		"podInfoOnMount: true", "podInfoOnMount: false", "storageCapacity: true", "storageCapacity: false", "controller: a", "controller: b",
 		"  name: a\n", "  name: b\n", "value: 1", "value: 2", "preemptionPolicy: a", "preemptionPolicy: b", "group: a", "group: b", "plural: things", "plural: others",
+		"b: eA==", "b: eQ==", "storage-class: a", "storage-class: b",
 	)
 	// The replacer must not rename objects.
 	next := replacer.Replace(old)
 	for minor := 20; minor <= 37; minor++ {
 		r := run(t, compareCase{old: old, new: next, target: fmt.Sprintf("1.%d", minor)})
-		if len(r.Findings) < 30 {
-			t.Errorf("1.%d: only %d findings", minor, len(r.Findings))
-		}
+		reported := map[string]bool{}
 		for _, f := range r.Findings {
-			if f.Evidence.File == "" || f.Evidence.Line == "" || f.Evidence.Commit == "" {
-				t.Errorf("1.%d: %s has no evidence: %+v", minor, f.Rule, f.Evidence)
+			reported[f.Rule] = true
+			if got, want := f.Evidence.File+":"+f.Evidence.Line, golden[minor][f.Rule]; got != want {
+				t.Errorf("1.%d: %s cites %s, want %q", minor, f.Rule, got, want)
 			}
 		}
+		for rule := range golden[minor] {
+			if !reported[rule] {
+				t.Errorf("1.%d: %s reported nothing", minor, rule)
+			}
+		}
+	}
+}
+
+// Completions is one only when parallelism is left out as well.
+func TestJobCompletionDefaults(t *testing.T) {
+	finding := []string{"Job spec.completions job.completions"}
+	indexed := func(spec string) string { return job("  completionMode: Indexed\n" + spec) }
+	both := indexed("  completions: 2\n  parallelism: 2\n")
+	check(t, []compareCase{
+		{name: "tandem with default parallelism", old: both, new: indexed("  completions: 1\n")},
+		{name: "tandem with both left out", old: both, new: indexed("")},
+		{name: "work queue loses the default", old: job("  completions: 1\n"), new: job("  parallelism: 3\n"), findings: finding},
+		{name: "work queue gains a count", old: job("  parallelism: 3\n"), new: job("  completions: 1\n"), findings: finding},
+		{name: "work queue unchanged", old: job("  parallelism: 3\n"), new: job("  parallelism: 4\n")},
+	})
+}
+
+// A null entry of a string map is the empty string on the server.
+func TestNullEntries(t *testing.T) {
+	cm := func(data string) string { return obj("v1", "ConfigMap", "c", "immutable: true\ndata:"+data) }
+	added := []string{"ConfigMap data configmap.data"}
+	check(t, []compareCase{
+		{name: "null and empty", old: cm("\n  a:\n"), new: cm("\n  a: \"\"\n")},
+		{name: "empty and null", old: cm("\n  a: \"\"\n"), new: cm("\n  a:\n")},
+		{name: "null entry added", old: cm(" {}\n"), new: cm("\n  a:\n"), findings: added},
+		{name: "null entry removed", old: cm("\n  a:\n"), new: cm(" {}\n"), findings: added},
+		{name: "selector label without value added", old: deployment("a"), new: deployment("a\n      tier:"), findings: []string{"Deployment spec.selector deployment.selector"}},
+	})
+}
+
+func TestVolumeName(t *testing.T) {
+	name := func(v string) string { return pvc("  accessModes: [a]\n  volumeName: " + v + "\n") }
+	unset := pvc("  accessModes: [a]\n")
+	living := []string{"PersistentVolumeClaim spec.volumeName LIVING_STATE"}
+	check(t, []compareCase{
+		{name: "set", old: unset, new: name("pv-b"), gaps: living},
+		{name: "set from empty", old: name(`""`), new: name("pv-b"), gaps: living},
+		{name: "removed", old: name("pv-b"), new: unset, gaps: living},
+		{name: "empty written out", old: unset, new: name(`""`)},
+	})
+}
+
+// Entries named status or creationTimestamp are user data like any other.
+func TestUserKeysNamedLikeSystemFields(t *testing.T) {
+	cm := func(body string) string { return obj("v1", "ConfigMap", "c", "immutable: true\n"+body) }
+	check(t, []compareCase{
+		{name: "selector label", old: deployment("a"), new: deployment("a\n      status: x"), findings: []string{"Deployment spec.selector deployment.selector"}},
+		{name: "map key", old: cm("data: {}\n"), new: cm("data:\n  creationTimestamp: x\n"), findings: []string{"ConfigMap data configmap.data"}},
+		{name: "claim template status", old: statefulSet(claims("1Gi", "")), new: statefulSet(claims("1Gi", "    status:\n      labels:\n        a: b\n")),
+			gaps: []string{"StatefulSet spec.volumeClaimTemplates DEFAULT_NOT_CITED"}},
+	})
+}
+
+func TestLegacyExtensionsGroup(t *testing.T) {
+	legacy := func(v string) string { return strings.Replace(deployment(v), "apps/v1", "extensions/v1beta1", 1) }
+	for name, pair := range map[string][2]string{"from": {legacy("a"), deployment("b")}, "to": {deployment("a"), legacy("b")}} {
+		t.Run(name, func(t *testing.T) {
+			r := run(t, compareCase{old: pair[0], new: pair[1]})
+			want := []string{"Deployment  API_VERSION_NOT_IN_TABLES"}
+			if got := gapKeys(r.NotChecked); !slices.Equal(got, want) || len(r.Findings)+len(r.Added)+len(r.Removed) != 0 {
+				t.Fatalf("not checked = %q, result %+v", got, r)
+			}
+		})
+	}
+}
+
+func TestSpellingsTheServerReadsDifferently(t *testing.T) {
+	cpu := func(v string) string {
+		return pod("  containers:\n  - name: c\n    resources:\n      limits:\n        cpu: " + v + "\n")
+	}
+	deadline := func(v string) string { return pod("  activeDeadlineSeconds: " + v + "\n") }
+	binary := func(v string) string { return obj("v1", "ConfigMap", "c", "immutable: true\nbinaryData:\n  a: "+v+"\n") }
+	attribute := func(v string) string {
+		return pv("  csi:\n    driver: d\n    volumeAttributes:\n      storage: " + v + "\n")
+	}
+	check(t, []compareCase{
+		{name: "octal quantity", old: cpu("010"), new: cpu("8"), gaps: []string{"Pod spec.containers[0].resources DEFAULT_NOT_CITED"}},
+		{name: "octal deadline", old: deadline("8"), new: deadline("010"), gaps: []string{"Pod spec.activeDeadlineSeconds DEFAULT_NOT_CITED"}},
+		{name: "line breaks in binary data", old: binary("eHl6eHl6"), new: binary(`"eHl6\r\neHl6\n"`)},
+		{name: "string attribute that looks like a quantity", old: attribute("1Gi"), new: attribute("1024Mi"), findings: []string{"PersistentVolume spec.csi pv.source"}},
+	})
+}
+
+func TestBetaNodeLabels(t *testing.T) {
+	affinity := func(key string) string { return pv("  nodeAffinity:\n    required:\n      key: " + key + "\n") }
+	beta, stable := affinity("beta.kubernetes.io/os"), affinity("kubernetes.io/os")
+	check(t, []compareCase{
+		{name: "rewrite allowed", old: beta, new: stable, gaps: []string{"PersistentVolume spec.nodeAffinity DEFAULT_NOT_CITED"}},
+		{name: "before the exception", target: "1.26", old: beta, new: stable, findings: []string{"PersistentVolume spec.nodeAffinity pv.nodeAffinity"}},
+	})
+}
+
+// Only a field that differs between the two old renders is left out.
+func TestSecondOldRenderPerField(t *testing.T) {
+	annotated := func(sum, selector string) string {
+		return strings.Replace(deployment(selector), "name: web\n", "name: web\n  annotations:\n    checksum: "+sum+"\n", 1)
+	}
+	r, err := Compare(Input{Old: []byte(annotated("one", "a")), OldAgain: []byte(annotated("two", "a")), New: []byte(annotated("three", "b")), Target: "1.33", RenderedFor: "1.33"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := findingKeys(r); !slices.Equal(got, []string{"Deployment spec.selector deployment.selector"}) || !r.Findings[0].Repeated {
+		t.Errorf("findings = %q", got)
+	}
+	if got := gapKeys(r.NotChecked); !slices.Equal(got, []string{"Deployment metadata.annotations.checksum OLD_RENDERS_DIFFER"}) {
+		t.Errorf("not checked = %q", got)
+	}
+	if len(r.Checked) != 1 {
+		t.Errorf("checked = %+v", r.Checked)
+	}
+
+	// A hook written by one old render only leaves the object out.
+	hook := strings.Replace(deployment("a"), "name: web\n", "name: web\n  annotations:\n    helm.sh/hook: test\n", 1)
+	r, err = Compare(Input{Old: []byte(deployment("a")), OldAgain: []byte(hook), New: []byte(deployment("b")), Target: "1.33", RenderedFor: "1.33"})
+	if err != nil || len(r.Findings) != 0 || len(r.LeftOut) != 1 {
+		t.Errorf("hook in one render: %v %+v", err, r)
 	}
 }
 
