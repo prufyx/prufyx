@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package optionsrecord
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+const good = `{
+ "accepted": [{"allowed": ["a", "b"], "default": "a", "name": "alpha", "proof": "help", "takesValue": true},
+  {"allowed": null, "default": null, "name": "beta", "proof": "start", "takesValue": null}],
+ "deprecated": [{"name": "alpha"}],
+ "forms": null,
+ "image": {"digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "platform": "linux/amd64", "repository": "registry.example/demo"},
+ "moving": null,
+ "program": "demo",
+ "project": "demo",
+ "refused": [{"name": "gone", "newName": "alpha"}],
+ "release": "1.2.3",
+ "schema": "prufyx.io/program-options/v1",
+ "start": {"args": [], "entrypoint": ["/bin/demo"]},
+ "subcommand": "serve",
+ "tool": {"reader": "own-flags", "version": "1"}
+}
+`
+
+func TestParseReadsARecord(t *testing.T) {
+	record, err := Parse([]byte(good))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, accepted := record.Accepted("alpha")
+	newName, isRefused := record.Refused("gone")
+	if !accepted || a.TakesValue == nil || !*a.TakesValue || !isRefused || newName != "alpha" || !record.Deprecated("alpha") ||
+		record.Path() != "demo/1.2.3/demo.serve.linux-amd64.json" {
+		t.Fatalf("%+v", record)
+	}
+}
+
+func TestParseRefuses(t *testing.T) {
+	swap := func(old, new string) string {
+		out := strings.Replace(good, old, new, 1)
+		if out == good {
+			t.Fatalf("%q is not in the record", old)
+		}
+		return out
+	}
+	for name, raw := range map[string]string{
+		"empty":                "",
+		"too large":            "{" + strings.Repeat(" ", MaxRecordBytes) + "}\n",
+		"unknown field":        swap(`"moving": null,`, `"moving": null, "note": null,`),
+		"unknown inner field":  swap(`"name": "gone",`, `"name": "gone", "since": null,`),
+		"field missing":        swap(` "forms": null,`+"\n", ""),
+		"other case":           swap(`"forms"`, `"Forms"`),
+		"keys out of order":    swap("\"program\": \"demo\",\n \"project\": \"demo\",", "\"project\": \"demo\",\n \"program\": \"demo\","),
+		"key twice":            swap(`"program": "demo",`, `"program": "demo", "program": "demo",`),
+		"names out of order":   swap(`"name": "alpha", "proof": "help"`, `"name": "zeta", "proof": "help"`),
+		"name twice":           swap(`"name": "beta"`, `"name": "alpha"`),
+		"allowed out of order": swap(`["a", "b"]`, `["b", "a"]`),
+		"accepted and refused": swap(`"name": "gone"`, `"name": "beta"`),
+		"new name refused":     swap(`"newName": "alpha"`, `"newName": "gone"`),
+		"name with dashes":     swap(`"name": "gone"`, `"name": "--gone"`),
+		"escaped control":      swap(`"default": "a"`, `"default": "a\u001b[31m"`),
+		"direction mark":       swap(`"default": "a"`, "\"default\": \"a‮\""),
+		"raw tab":              swap(` "forms"`, "\t\"forms\""),
+		"carriage return":      strings.ReplaceAll(good, "\n", "\r\n"),
+		"no final newline":     strings.TrimSuffix(good, "\n"),
+		"two final newlines":   good + "\n",
+		"two objects":          strings.TrimSuffix(good, "\n") + "{}\n",
+		"a number":             swap(`"default": "a"`, `"default": 1`),
+		"nested too deep":      swap(`"default": "a"`, `"default": [[[[[[[]]]]]]]`),
+		"other schema":         swap("program-options/v1", "program-options/v2"),
+		"short digest":         swap(strings.Repeat("0", 64), "00"),
+		"other platform":       swap("linux/amd64", "windows/amd64"),
+		"release as a path":    swap(`"release": "1.2.3"`, `"release": "../x"`),
+		"other proof":          swap(`"proof": "start"`, `"proof": "guess"`),
+		"not UTF-8":            swap(`"default": "a"`, "\"default\": \"\xff\""),
+	} {
+		if record, err := Parse([]byte(raw)); record != nil || !errors.Is(err, ErrRecord) {
+			t.Errorf("%s: %v %v", name, record, err)
+		}
+	}
+}
+
+func TestLoadRefusesTheWholeDirectory(t *testing.T) {
+	const at = "demo/1.2.3/demo.serve.linux-amd64.json"
+	layout := func(path string) (string, string) {
+		dir := filepath.Join(t.TempDir(), "records")
+		full := filepath.Join(dir, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(good), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return dir, full
+	}
+	dir, _ := layout(at)
+	set, err := Load(dir)
+	if err != nil || len(set.Records()) != 1 || !strings.HasPrefix(set.Records()[0].SHA256, "sha256:") {
+		t.Fatal(err)
+	}
+	for name, path := range map[string]string{
+		"at another path": "demo/1.2.4/demo.serve.linux-amd64.json",
+		"too shallow":     "demo/demo.serve.linux-amd64.json",
+		"too deep":        "demo/1.2.3/x/demo.serve.linux-amd64.json",
+	} {
+		dir, _ := layout(path)
+		if _, err := Load(dir); !errors.Is(err, ErrRecord) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	dir, _ = layout(at)
+	if err := os.WriteFile(filepath.Join(dir, "demo", "1.2.3", "README.md"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(dir); !errors.Is(err, ErrRecord) {
+		t.Errorf("a stray file: %v", err)
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	dir, full := layout(at)
+	if err := os.Symlink(full, filepath.Join(dir, "demo", "1.2.3", "link.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(dir); !errors.Is(err, ErrRecord) {
+		t.Errorf("a symlink: %v", err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	other, _ := layout(at)
+	if err := os.Symlink(other, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(link); !errors.Is(err, ErrRecord) {
+		t.Errorf("a symlinked directory: %v", err)
+	}
+	for name, target := range map[string]func(dir, full string) string{
+		"a writable file":   func(_, full string) string { return full },
+		"a writable folder": func(dir, _ string) string { return filepath.Join(dir, "demo") },
+	} {
+		dir, full := layout(at)
+		if err := os.Chmod(target(dir, full), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(dir); !errors.Is(err, ErrRecord) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
