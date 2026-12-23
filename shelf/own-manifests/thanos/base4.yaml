@@ -63,8 +63,8 @@ spec:
         # an S3 stand-in, not measured; the service keeps the name "minio"
         - name: s3
           image: chrislusf/seaweedfs:3.80
-          command: [/bin/sh, -c, "(sleep 12; echo 's3.bucket.create -name thanos' | weed shell -master=127.0.0.1:9333 -filer=127.0.0.1:8888) & exec weed server -dir=/tmp -s3 -ip=127.0.0.1 -ip.bind=0.0.0.0"]
-          readinessProbe: {tcpSocket: {port: 8333}, initialDelaySeconds: 20, periodSeconds: 3}
+          command: [/bin/sh, -c, "(until echo 's3.bucket.create -name thanos' | timeout 15 weed shell -master=127.0.0.1:9333 -filer=127.0.0.1:8888 2>&1 | grep -q 'created bucket'; do sleep 3; done; touch /tmp/bucket) & exec weed server -dir=/tmp -s3 -ip=127.0.0.1 -ip.bind=0.0.0.0"]
+          readinessProbe: {exec: {command: [test, -f, /tmp/bucket]}, periodSeconds: 3}
 ---
 apiVersion: v1
 kind: Service
