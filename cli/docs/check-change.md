@@ -60,6 +60,7 @@ One version step per change, in files of the before folder:
 |---|---|
 | chart version of a Flux `HelmRelease` with a `HelmRepository` | the release, its values and the repository object |
 | chart version of an Argo CD `Application` | the application and its values files |
+| `ref.tag` of a Flux `OCIRepository`, on its own or inside the release | the source and the one release that uses it |
 | version of a chart dependency | `Chart.yaml` and the chart's `values.yaml` |
 | image tag in the values of a chart of your repository | that chart |
 | image of a `Deployment` or `StatefulSet` that no tool renders | the manifest itself, without rendering |
@@ -69,7 +70,7 @@ One version step per change, in files of the before folder:
 Not handled, and answered UNKNOWN: an `ApplicationSet`, a version held in a Flux
 `Kustomization`, a kustomization that names a remote address, a chart or a
 plugin, a chart from a
-private or `oci://` repository, a change that moves more than one version or
+private repository, an `oci://` dependency of your own chart, a change that moves more than one version or
 changes more than the version in files the render reads, and a renamed or binary
 file.
 
@@ -79,6 +80,13 @@ For a chart, the command runs the `helm` on your `PATH`: the old side twice and
 the new side once, with an empty kubeconfig and environment. Helm downloads the
 chart from the address written in the before folder; there is no other network
 request. The chart's templates run on your machine.
+
+A chart in an OCI registry (a Flux `OCIRepository`, a `HelmRepository` of type
+`oci`, or an Argo CD `repoURL` without a scheme) is taken from a public registry
+only. The address has a host name with a top level domain and no port or user,
+and a source that names a secret, a service account, a cloud provider or an
+insecure connection answers UNKNOWN. helm gets no registry configuration. What
+a public host name resolves to is not checked.
 
 ## Kustomize
 
