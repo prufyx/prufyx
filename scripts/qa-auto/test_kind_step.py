@@ -46,7 +46,7 @@ echo "$url" > "$out"
     "kindval": HEAD + """verb="$1"; out=""
 while [ $# -gt 0 ]; do case "$1" in --out) out="$2";; --crd) cp "$2" "$FAKE_DIR/claims-seen.json";; esac; shift; done
 case "$verb" in
-  claims) echo '{}' > "$out" ;;
+  claims) echo '{"claims":[{"id":"control.addon-hop.ready"},{"id":"demo.1.0-to-1.1"}]}' > "$out" ;;
   hop) [ -z "$FAKE_HOP_RC" ] || exit "$FAKE_HOP_RC"; cp "$FAKE_DIR/hop.json" "$out" ;;
   evaluate) [ -z "$FAKE_EVALUATE_RC" ] || exit "$FAKE_EVALUATE_RC"; cp "$FAKE_DIR/results.json" "$out" ;;
 esac
@@ -171,10 +171,10 @@ class Agree(Base):
         claim, = seen["claims"]
         self.assertEqual((claim["id"], claim["kind"], claim["expect"]), (STEP, "addon-hop", "ready"))
         self.assertEqual(len(claim["subject"]["probes"]), 1, "one readable probe per sample object")
-        # every add-on hop claim runs, the hop controls among them: no --id
-        hop = run.find("kindval", "hop")
-        self.assertEqual(flag(hop, "--id"), "")
-        self.assertNotEqual(flag(hop, "--observed-digests"), "")
+        # the controls first, the step last
+        hops = [c for c in run.calls() if c.split()[0] == "kindval" and c.split()[2] == "hop"]
+        self.assertEqual([c.split("--id=")[1] for c in hops], ["control.addon-hop.ready", STEP])
+        self.assertNotEqual(flag(hops[0], "--observed-digests"), "")
 
 
 class Bounds(Base):
@@ -248,6 +248,12 @@ marker = os.environ["FAKE_DIR"] + "/upgraded"
 crd = {"kind": "CustomResourceDefinition", "metadata": {"name": "widgets.demo.io"}}
 if "current-context" in a:
     print(open(kc).read())
+elif "view" in a:
+    name = os.environ.get("FAKE_CONTEXT", open(kc).read().strip())
+    server = os.environ.get("FAKE_SERVER", "https://127.0.0.1:40000")
+    print(json.dumps({"current-context": name, "clusters": [{"name": name, "cluster": {"server": server}}]}))
+elif "version" in a:
+    print(json.dumps({"serverVersion": {"major": "1", "minor": os.environ.get("FAKE_MINOR", "30")}}))
 elif "apply" in a and a[-1].endswith("to.yaml"):
     open(marker, "w").close()
 elif "--dry-run=client" in a:
@@ -280,6 +286,94 @@ class Manifest(Base):
         self.check(4, "agree-definitions-only", seed=False)
         self.check(0, "agree", seed=True)
         self.check(1, "disagree (served version removed: widgets.demo.io v1beta1)", seed=True, FAKE_REMOVE="1")
+
+
+class LeftOver(Base):
+    """Only the harness cleanup failing is no reason to say nothing; anything else still is."""
+
+    def check(self, code, want, control_ok=True, after="ready"):
+        run = self.new_run()
+        results = {"schema": "prufyx.io/kind-val-results/v4", "controls": [{"kind": "addon-hop", "ok": control_ok}],
+                   "claims": [{"id": STEP, "outcome": "error", "reason": "cleanup-failed"}]}
+        hop = {"hops": [{"id": STEP, "failure": "cleanup-failed", "cleanBefore": "fresh",
+                         "stages": {"install": "installed", "ready": "ready", "seed": "accepted", "upgrade": "upgraded",
+                                    "after": after},
+                         "probes": [{"when": "after", "outcome": "ok"}],
+                         "crds": {"from": [{"name": "widgets.demo.io"}], "removed": []}}]}
+        (run.dir / "r.json").write_text(json.dumps(results))
+        (run.dir / "h.json").write_text(json.dumps(hop))
+        r = subprocess.run(["bash", str(HERE / "kind_step_compare.sh"), str(run.dir / "r.json"), str(run.dir / "h.json"), STEP],
+                           capture_output=True, text=True, timeout=60)
+        self.assert_verdict((r.returncode, r.stdout + r.stderr), code, want)
+
+    def test_left_over(self):
+        self.check(0, "agree")
+        self.check(3, "could not run", control_ok=False)
+        self.check(3, "could not run", after="not-ready")
+
+
+class Shared(Base):
+    """A step inside a cluster the queue made: only our own kind clusters, nothing created, deleted or uninstalled."""
+
+    def run_in(self, namespace="step-demo", kubeconfig=True, manifest=False, **env):
+        run = self.new_run()
+        if manifest:
+            one = step()
+            one["from"] = {"manifestUrl": "https://example.org/1.yaml", "appVersion": "1.0.0"}
+            one["to"] = {"manifestUrl": "https://example.org/2.yaml", "appVersion": "1.1.0"}
+            run.steps_file(one)
+        run.executable("kubectl", KUBECTL_MANIFEST)
+        run.env = env
+        given = run.dir / "queue.kubeconfig"
+        given.write_text("kind-kind-upgrade-shared1")
+        extra = ["--namespace", namespace] if namespace else []
+        if kubeconfig:
+            extra += ["--cluster-kubeconfig", str(given)]
+        result = run.run(STEP, *extra)
+        self.assertEqual(given.read_text(), "kind-kind-upgrade-shared1", "the queue's kubeconfig was changed")
+        return run, result
+
+    def assert_leaves_the_cluster_alone(self, run):
+        for call in run.calls():
+            words = call.split()
+            self.assertNotIn(words[0], ("kind", "kindval", "docker"), call)
+            self.assertFalse(words[0] == "helm" and "uninstall" in words, call)
+            self.assertNotIn("delete", words, call)
+
+    def test_chart_step(self):
+        run, result = self.run_in()
+        self.assert_verdict(result, 0, "agree")
+        self.assert_leaves_the_cluster_alone(run)
+        install, = [c for c in run.calls() if c.startswith("helm ") and " install " in c]
+        upgrade, = [c for c in run.calls() if c.startswith("helm ") and " upgrade " in c]
+        for call in (install, upgrade):
+            self.assertEqual(flag(call, "--namespace"), "step-demo")
+            self.assertTrue(flag(call, "--kubeconfig").startswith(str(run.dir / "tmp") + "/"), call)
+
+    def test_manifest_step_and_removed_version(self):
+        run, result = self.run_in(manifest=True)
+        self.assert_verdict(result, 0, "agree")
+        self.assert_leaves_the_cluster_alone(run)
+        _, result = self.run_in(manifest=True, FAKE_REMOVE="1")
+        self.assert_verdict(result, 1, "disagree")
+
+    def test_only_our_own_cluster(self):
+        for name, env in (("another context", {"FAKE_CONTEXT": "production"}),
+                          ("another kind cluster", {"FAKE_CONTEXT": "kind-other"}),
+                          ("a remote server", {"FAKE_SERVER": "https://192.0.2.10:6443"}),
+                          ("another line", {"FAKE_MINOR": "31"})):
+            with self.subTest(name):
+                run, result = self.run_in(**env)
+                self.assert_verdict(result, 3, "could not run")
+                self.assertFalse([c for c in run.calls() if " install " in c or " apply " in c], run.calls())
+
+    def test_flags(self):
+        _, result = self.run_in(namespace="kube-system")
+        self.assert_verdict(result, 3, "could not run")
+        for kwargs in ({"namespace": ""}, {"kubeconfig": False}):
+            run, (code, out) = self.run_in(**kwargs)
+            self.assertEqual(code, 2, out)
+            self.assertEqual(run.calls(), [])
 
 
 class Verdicts(Base):

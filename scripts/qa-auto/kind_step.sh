@@ -17,6 +17,14 @@
 #             nodeImages {amd64, arm64} (else the pin of the line below), definitionsBy (how the chart itself updates
 #             the definitions in its crds/ folder; without it such a chart is "could not run")
 #
+# SHARED mode (--cluster-kubeconfig FILE --namespace NS): the step runs inside a cluster the caller made and will delete.
+# FILE must be a kind cluster of our own (context kind-kind-upgrade-<id>, server on 127.0.0.1, no exec or auth plugin) of
+# the step's line; it is copied, never changed. NS replaces the step's namespace. The step creates and deletes no cluster
+# and uninstalls nothing. kindval needs a cluster to itself, so both chart and manifest steps are judged here, without
+# its controls; only the definitions this release ships and the workloads in the namespaces it installs into are looked
+# at. The caller must keep two steps of one project, and any project with a webhook over all kinds, out of one cluster,
+# and run a step that did not agree ALONE before calling it anything.
+#
 # A chart step runs `kindval hop` (install, sample objects, `helm upgrade`, probes, controls) and `kindval evaluate`;
 # kind_step_compare.sh reads that outcome. A manifest step is server-side applied, old then new, and judged here.
 # Needs python3, kind, kubectl, docker, timeout; a chart step helm and kindval (cli: go build ./internal/tools/kindval);
@@ -31,24 +39,28 @@ set -euo pipefail
 # nothing inherited may name a cluster or a container host
 unset KUBECONFIG KUBECONTEXT HELM_KUBECONTEXT HELM_KUBEAPISERVER HELM_KUBETOKEN DOCKER_HOST DOCKER_CONTEXT KIND_CLUSTER_NAME
 
-usage() { echo "usage: kind_step.sh --step ID (--out DIR | --dry-run) [--steps FILE] [--kindval BIN]" >&2; exit 2; }
+usage() { echo "usage: kind_step.sh --step ID (--out DIR | --dry-run) [--steps FILE] [--kindval BIN] [--cluster-kubeconfig FILE --namespace NS]" >&2; exit 2; }
 here=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-step=""; out=""; steps="$here/kind_step.json"; kindval="kindval"; dry=0
+step=""; out=""; steps="$here/kind_step.json"; kindval="kindval"; dry=0; given=""; given_ns=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --step) [ $# -ge 2 ] || usage; step="$2"; shift 2 ;;
     --out) [ $# -ge 2 ] || usage; out="$2"; shift 2 ;;
     --steps) [ $# -ge 2 ] || usage; steps="$2"; shift 2 ;;
     --kindval) [ $# -ge 2 ] || usage; kindval="$2"; shift 2 ;;
+    --cluster-kubeconfig) [ $# -ge 2 ] && [ -n "$2" ] || usage; given="$2"; shift 2 ;;
+    --namespace) [ $# -ge 2 ] && [ -n "$2" ] || usage; given_ns="$2"; shift 2 ;;
     --dry-run) dry=1; shift ;;
     *) usage ;;
   esac
 done
 [ -n "$step" ] || usage
+# a cluster made by someone else comes with the namespace this step may use in it, and only then
+[ "${given:+set}" = "${given_ns:+set}" ] || usage
 [ "$dry" = 1 ] || [ -n "$out" ] || usage
 
 final="could not run (stopped early)"
-cluster=""; tmp=""; kubeconfig=""; log=/dev/null
+answer=""; cluster=""; tmp=""; kubeconfig=""; log=/dev/null
 finish() {
   set +e
   trap - EXIT
@@ -57,6 +69,7 @@ finish() {
     case "$final" in agree*) final="could not run (cluster $cluster was not deleted)" ;; esac
   fi
   [ -z "$tmp" ] || rm -rf "$tmp"
+  [ -z "$answer" ] || echo "our answer: $answer; this run: ${final%% (*}"
   echo "verdict: $final"
   case "$final" in agree) exit 0 ;; agree-definitions-only*) exit 4 ;; disagree*) exit 1 ;; *) exit 3 ;; esac
 }
@@ -245,6 +258,7 @@ with open(out + "/cluster.yaml", "w") as f:
     f.write("kind: Cluster\napiVersion: kind.x-k8s.io/v1alpha4\nnodes:\n  - role: control-plane\n")
 with open(out + "/facts", "w") as f:
     f.write("%s\n%s\n%s\n%s\n%s\n%s\n" % (s["line"], image, s["id"], " ".join(packages), method, "objects" if seed else "none"))
+    f.write("%s (%s)\n" % (s["answer"], " ".join(s["answerSource"].split())))
 PY
 }
 
@@ -309,13 +323,13 @@ print("\n".join(lines))
 PY
 }
 
-# manifest_hop: old manifest, sample objects, new manifest in place; every kubectl call names this run's kubeconfig.
-# The last line is the verdict.
-manifest_hop() {
-  python3 -I - "$tmp" "$kubeconfig" "$log" <<'PY'
-import json, subprocess, sys, time
+# judge_hop: old release, sample objects, new release in place (a manifest, or in a shared cluster also a chart); every
+# kubectl and helm call names this run's kubeconfig. The last line is the verdict.
+judge_hop() {
+  python3 -I - "$tmp" "$kubeconfig" "$log" "$method" "$given_ns" <<'PY'
+import glob, json, subprocess, sys, time
 
-tmp, kubeconfig, log_path = sys.argv[1:4]
+tmp, kubeconfig, log_path, method, shared = sys.argv[1:6]
 step = json.load(open(tmp + "/step.json"))
 seed = step.get("seed", [])
 budget = step["timeoutSeconds"]
@@ -353,13 +367,56 @@ def apply(path):
         r = kubectl(*args, seconds=600)
     return r
 
+def helm(*args):
+    log.write("helm " + " ".join(args) + "\n")
+    log.flush()
+    try:
+        r = subprocess.run(["helm", *args, "--kubeconfig", kubeconfig], capture_output=True, text=True, timeout=budget + 120)
+    except subprocess.TimeoutExpired:
+        end("could not run", "timeout: helm " + args[0])
+    log.write((r.stderr or "")[-4000:])
+    return r
+
+def package(side):
+    return glob.glob(tmp + "/chart-" + side + "/*.tgz")[0]
+
+# what one side of the release ships: its definitions and the namespaces its objects name
+def shipped_by(side):
+    if method == "manifest":
+        path = tmp + "/" + side + ".yaml"
+    else:  # asked right after that side was installed, so the cluster knows every kind it renders
+        texts = []
+        for args in (("get", "manifest", step["release"], "--namespace", ns), ("show", "crds", package(side))):
+            r = helm(*args)
+            if r.returncode:
+                end("could not run", "the release cannot be read: " + r.stderr)
+            texts.append(r.stdout)
+        path = tmp + "/rendered-" + side + ".yaml"
+        with open(path, "w") as f:
+            f.write("\n---\n".join(texts))
+    r = kubectl("create", "--dry-run=client", "-f", path, "-o", "json")
+    if r.returncode:
+        end("could not run", "the %s release cannot be read: %s" % (side, r.stderr))
+    found = objects(r.stdout)
+    spaces.update(o.get("metadata", {}).get("namespace") or ns for o in found)
+    return {o["metadata"]["name"] for o in found if o.get("kind") == "CustomResourceDefinition"}
+
+def install(side):
+    if method == "manifest":
+        return apply(tmp + "/" + side + ".yaml")
+    verb = ["install"] if side == "from" else ["upgrade"]
+    create_ns = ["--create-namespace"] if side == "from" else []
+    return helm(*verb, step["release"], package(side), "--namespace", ns, *create_ns, "--values", tmp + "/values.json",
+                "--wait", "--timeout", "%ds" % budget)
+
 def ready():
     r = kubectl("get", "deployments,statefulsets,daemonsets", "-A", "-o", "json")
     if r.returncode:
         return False, 0
     count, ok = 0, True
     for o in json.loads(r.stdout)["items"]:
-        if o["metadata"]["namespace"] in ("kube-system", "local-path-storage"):
+        where = o["metadata"]["namespace"]
+        if where not in spaces if shared else where in ("kube-system", "local-path-storage"):
             continue
         count += 1
         spec, st = o.get("spec", {}), o.get("status", {})
@@ -388,7 +445,7 @@ def served():
     if r.returncode:
         end("could not run", "the definitions cannot be read")
     return {o["metadata"]["name"]: sorted(v["name"] for v in o["spec"]["versions"] if v.get("served"))
-            for o in json.loads(r.stdout)["items"]}
+            for o in json.loads(r.stdout)["items"] if not shared or o["metadata"]["name"] in owned}
 
 def resource(o):
     group, _, version = o["apiVersion"].rpartition("/")
@@ -415,31 +472,35 @@ def conditions(when):
             if r.returncode:
                 end("could not run", "condition %s of %s not met %s" % (c["type"], resource(c), when))
 
+ns, spaces, owned = shared or step["namespace"], set(), set()
+spaces.add(ns)
 try:
-    ns = step["namespace"]
+    with open(tmp + "/values.json", "w") as f:
+        json.dump(step.get("values", {}), f)
     r = kubectl("create", "namespace", ns)
     if r.returncode and "AlreadyExists" not in r.stderr:
         end("could not run", "namespace not created")
     if kubectl("config", "set-context", "--current", "--namespace", ns).returncode:
         end("could not run", "namespace not set")
-    r = apply(tmp + "/from.yaml")
+    r = install("from")
     if r.returncode:
         end("could not run", "install failed: " + r.stderr)
+    if shared:
+        owned.update(shipped_by("from"))
     stable("at from")
     before = served()
     if not before:
         end("could not run", "the run saw no custom-resource definitions")
     create([o for o in seed if not o.get("after")], "at from")
     conditions("from")
-    r = kubectl("create", "--dry-run=client", "-f", tmp + "/to.yaml", "-o", "json")
-    if r.returncode:
-        end("could not run", "the new manifest cannot be read: " + r.stderr)
-    shipped = {o["metadata"]["name"] for o in objects(r.stdout) if o.get("kind") == "CustomResourceDefinition"}
-    r = apply(tmp + "/to.yaml")
+    shipped = shipped_by("to") if method == "manifest" else set()
+    r = install("to")
     if r.returncode:
         if "storedVersions" in r.stderr:
             end("disagree", "a definition with a removed stored version was refused: " + r.stderr)
         end("could not run", "upgrade apply refused: " + r.stderr)
+    if method == "chart":
+        shipped = shipped_by("to")
     if shipped:
         kubectl("wait", "--for=condition=Established", "crd", *sorted(shipped), "--timeout=120s")
     workloads = stable("after the upgrade")
@@ -486,8 +547,17 @@ fi
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/kind-upgrade.XXXXXXXXXX") || stop "no temporary directory"
 why=$(plan_or_write write "$tmp") || stop "${why:-the step cannot be read}"
-{ read -r line; read -r image; read -r claim; read -ra packages; read -r method; read -r sampled; } < "$tmp/facts"
-if [ "$method" = chart ]; then needed=(kind kubectl helm docker timeout "$kindval"); else needed=(kind kubectl docker timeout curl); fi
+{ read -r line; read -r image; read -r claim; read -ra packages; read -r method; read -r sampled; read -r answer; } < "$tmp/facts"
+if [ "$method" = chart ]; then needed=(kubectl helm timeout); else needed=(kubectl timeout curl); fi
+if [ -z "$given" ]; then
+  needed+=(kind docker)
+  [ "$method" != chart ] || needed+=("$kindval")
+else
+  [ "${#packages[@]}" -eq 0 ] || needed+=(docker)
+  [[ "$given_ns" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || stop "that namespace name is not allowed"
+  case "$given_ns" in default|kube-*|local-path-storage) stop "that namespace name is not allowed" ;; esac
+  [ -f "$given" ] && [ -r "$given" ] || stop "the cluster kubeconfig cannot be read"
+fi
 for tool in "${needed[@]}"; do
   command -v "$tool" >/dev/null 2>&1 || stop "missing tool ${tool##*/}"
 done
@@ -544,6 +614,29 @@ done
 pinned=$("${method}_pin" 2>>"$log") || stop "${pinned:-what was fetched cannot be read}"
 printf '%s\n' "$pinned" | tee -a "$log"
 
+if [ -n "$given" ]; then
+  # someone else's cluster: a private copy of the kubeconfig, and only a kind cluster of ours on this machine
+  cp -- "$given" "$kubeconfig" || stop "the cluster kubeconfig cannot be read"
+  capture 60 "the cluster kubeconfig cannot be read" kubectl --kubeconfig "$kubeconfig" config view --minify -o json
+  name=$(python3 -I -c 'import json,re,sys
+c=json.load(open(sys.argv[1]))
+context=c["current-context"]
+ours=re.fullmatch(r"kind-(kind-upgrade-[a-z0-9-]+)", context)
+server=c["clusters"][0]["cluster"]["server"]
+plugin=any("exec" in u.get("user",{}) or "auth-provider" in u.get("user",{}) for u in c.get("users") or [])
+if not (ours and len(c["clusters"])==1 and re.fullmatch(r"https://127\.0\.0\.1:[0-9]+", server) and not plugin):
+    sys.exit(1)
+print(ours.group(1))' "$tmp/captured" 2>>"$log") || stop "the kubeconfig is not a cluster of ours on this machine"
+  capture 60 "the server version is not known" kubectl --kubeconfig "$kubeconfig" version -o json
+  served=$(python3 -I -c 'import json,sys
+v=json.load(open(sys.argv[1]))["serverVersion"];print(v["major"]+"."+v["minor"])' "$tmp/captured" 2>>"$log") || stop "the server version is not known"
+  [ "$served" = "$line" ] || stop "the cluster is Kubernetes $served, the step needs $line"
+  if [ "${#packages[@]}" -gt 0 ]; then
+    call 300 "node package index not read" docker exec "$name-control-plane" apt-get update
+    call 600 "node packages not installed" docker exec "$name-control-plane" apt-get install -y "${packages[@]}"
+  fi
+else
+
 cluster="$name" # set before the create: a half-made cluster is deleted too
 call 600 "cluster create failed" kind create cluster --name "$name" --image "$image" --config "$tmp/cluster.yaml" --kubeconfig "$kubeconfig" --wait 180s
 capture 60 "no current context" kubectl --kubeconfig "$kubeconfig" config current-context
@@ -558,22 +651,36 @@ capture 60 "node container not found" docker inspect --format '{{.Image}}' "$nam
 capture 60 "node image digest not observed" docker image inspect --format '{{range .RepoDigests}}{{.}} {{end}}' "$captured"
 observed="$captured"
 [ -n "$observed" ] || stop "node image digest not observed"
+fi
 
-if [ "$method" = manifest ]; then
-  compared=$(manifest_hop 2>>"$log") || stop "the manifest run gave no verdict, see $log"
+if [ -n "$given" ] || [ "$method" = manifest ]; then
+  compared=$(judge_hop 2>>"$log") || stop "the run gave no verdict, see $log"
   printf '%s\n' "$compared" | tee -a "$log"
+  [ -z "$given" ] || echo "ran in a shared cluster, without harness controls" | tee -a "$log"
   last="${compared##*$'\n'}"
   case "$last" in
     "verdict: agree"*|"verdict: disagree"*|"verdict: could not run"*) final="${last#verdict: }" ;;
-    *) stop "the manifest run gave no verdict, see $log" ;;
+    *) stop "the run gave no verdict, see $log" ;;
   esac
   exit 0
 fi
 
 call 120 "kindval claims failed" "$kindval" claims --lines "$line" --crd "$tmp/extra.claims.json" --schema v4 --out "$out/claims.json"
-# every add-on hop claim runs, the hop controls among them: without them evaluate decides nothing
-call 5400 "kindval hop failed" "$kindval" hop --kubeconfig "$kubeconfig" --line "$line" --image "$image" --observed-digests "$observed" \
-  --cluster-config "$tmp/cluster.yaml" --claims "$out/claims.json" --out "$out/runs/hop.json"
+# The hop controls run first and the step last: without the controls evaluate decides nothing, and whatever the step's
+# release leaves behind (a finalizer nobody serves any more) then harms no later run; the whole cluster is deleted.
+controls=$(python3 -I -c 'import json,sys
+for c in json.load(open(sys.argv[1]))["claims"]:
+    if c["id"].startswith("control.addon-hop."):
+        print("--id=" + c["id"])' "$out/claims.json" 2>>"$log") || stop "the claims cannot be read"
+[ -n "$controls" ] || stop "the claims hold no hop control"
+mapfile -t ids <<<"$controls"
+hop() { # NAME --id...
+  local file="$1"; shift
+  call 5400 "kindval hop failed" "$kindval" hop --kubeconfig "$kubeconfig" --line "$line" --image "$image" --observed-digests "$observed" \
+    --cluster-config "$tmp/cluster.yaml" --claims "$out/claims.json" --out "$out/runs/$file" "$@"
+}
+hop controls.json "${ids[@]}"
+hop hop.json "--id=$claim"
 call 300 "kindval evaluate failed" "$kindval" evaluate --claims "$out/claims.json" --runs "$out/runs" --out "$out/results.json"
 
 only=(); [ "$sampled" = objects ] || only=(--definitions-only)

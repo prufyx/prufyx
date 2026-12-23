@@ -34,7 +34,22 @@ try:
     print("claim %s: %s %s" % (claim_id, outcome, reason))
     if outcome == "refuted":
         verdict("disagree", reason or "refuted")
-    if outcome != "confirmed":
+    # A release can leave a finalizer behind that the harness's own cleanup cannot remove. The cluster is deleted anyway,
+    # so that alone says nothing about the upgrade: judge what the run saw before the cleanup, if every control held.
+    left_over = False
+    if outcome != "confirmed" and reason == "cleanup-failed":
+        held = [c for c in results["controls"] if c["kind"] == "addon-hop"]
+        with open(run_path) as f:
+            seen = [h for h in json.load(f)["hops"] if h["id"] == claim_id]
+        left_over = (bool(held) and all(c["ok"] is True for c in held) and len(seen) == 1
+                     and seen[0]["failure"] == "cleanup-failed" and seen[0]["cleanBefore"] in ("fresh", "verified")
+                     and seen[0]["stages"] == {"install": "installed", "ready": "ready", "seed": "accepted",
+                                               "upgrade": "upgraded", "after": "ready"}
+                     and any(p["when"] == "after" for p in seen[0]["probes"])
+                     and all(p["outcome"] == "ok" for p in seen[0]["probes"]))
+        if left_over:
+            print("the harness cleanup left something behind; the cluster is deleted as a whole")
+    if outcome != "confirmed" and not left_over:
         words = {"chart-digest-mismatch": "hash mismatch", "image-pull-failed": "pull failure", "from-not-installed": "install failed"}
         verdict("could not run", words.get(reason, reason or "outcome " + str(outcome)))
     with open(run_path) as f:
