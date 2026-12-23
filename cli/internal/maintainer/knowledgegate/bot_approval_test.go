@@ -1189,13 +1189,15 @@ func TestBotLineAttestationFloor(t *testing.T) {
 		id := attestationID(line)
 		rec := recordApproval(id, line, ApprovalBaseAbsent, recordDigest(t, head, id))
 		if bot {
-			rec.Identity = botA
+			rec.Identity, rec.CandidateID = botA, "pr-42-"+testParentSHA
 			l.both(head, l.bot, rec)
 		} else {
 			rec.Identity = obOwner
 			l.approve(head, l.owner, rec)
 		}
-		return runGate(t, Options{Base: base, Head: head, Source: fixtureSource, Author: DefaultBotLogin, BotBaseIsTip: true})
+		opts := Options{Base: base, Head: head, Source: fixtureSource, Author: DefaultBotLogin, BotBaseIsTip: true}
+		l.headBound(&opts)
+		return runGate(t, opts)
 	}
 	t.Run("bot signature before the floor is refused with the reason", func(t *testing.T) {
 		t.Parallel()
