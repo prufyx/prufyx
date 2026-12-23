@@ -5,8 +5,14 @@ one bounded target per project:
 
 ```sh
 go run ./cmd/prufyx-maintainer export-knowledge \
-  --profile cncf-projects --revision 1 --output ./targets
+  --profile cncf-projects --revision 1 --oldest-client vX.Y.Z --output ./targets
 ```
+
+`--oldest-client` is the `version=` line of
+`cli/knowledge/oldest-supported-client.txt`, the same value the release step
+takes. The export leaves out the targets of community projects that client does
+not know, so the directory is one the oldest supported client can read; without
+a version the export is refused when it holds community projects.
 
 The profile defaults to `cncf-projects`. The output must be a new directory; it
 contains `knowledge/cncf/index.v1.json` and the project targets named by that

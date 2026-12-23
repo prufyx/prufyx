@@ -60,20 +60,21 @@ func runKnowledgePublish(args []string, stdout io.Writer) error {
 func runFinalizeRotatedPackage(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("knowledge-publish finalize-rotated-package", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	var initialRoot, initialDigest, target, targetsDir, targets, snapshot, timestamp, output string
+	var initialRoot, initialDigest, target, targetsDir, targets, snapshot, timestamp, output, oldestClient string
 	var successors []string
 	flags.StringVar(&initialRoot, "initial-root", "", "independently pinned initial root")
 	flags.StringVar(&initialDigest, "initial-root-digest", "", "exact initial root SHA-256")
 	flags.Func("successor-root", "finalized successor root; repeat in N+1 order", func(v string) error { successors = append(successors, v); return nil })
 	flags.StringVar(&target, "target", "", "retired single-target input; use --targets-dir")
 	flags.StringVar(&targetsDir, "targets-dir", "", "per-project targets directory (instead of --target)")
+	flags.StringVar(&oldestClient, "oldest-client", "", oldestClientHelp)
 	flags.StringVar(&targets, "targets", "", "finalized targets metadata")
 	flags.StringVar(&snapshot, "snapshot", "", "finalized snapshot metadata")
 	flags.StringVar(&timestamp, "timestamp", "", "finalized timestamp metadata")
 	flags.StringVar(&output, "output", "", "new anchored rotated package")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
-			if _, e := fmt.Fprintln(stdout, "usage: prufyx-maintainer knowledge-publish finalize-rotated-package --initial-root ABS --initial-root-digest sha256:... --successor-root ABS [--successor-root ABS ...] (--target ABS | --targets-dir ABS) --targets ABS --snapshot ABS --timestamp ABS --output ABS"); e != nil {
+			if _, e := fmt.Fprintln(stdout, "usage: prufyx-maintainer knowledge-publish finalize-rotated-package --initial-root ABS --initial-root-digest sha256:... --successor-root ABS [--successor-root ABS ...] (--target ABS | --targets-dir ABS) [--oldest-client vX.Y.Z] --targets ABS --snapshot ABS --timestamp ABS --output ABS"); e != nil {
 				return e
 			}
 			_, e := fmt.Fprintln(stdout, "supply 1-8 finalized successors in N+1..K order; the package is for a client currently trusting N. The receipt is stateless verification, not store eligibility.")
@@ -85,7 +86,7 @@ func runFinalizeRotatedPackage(args []string, stdout io.Writer) error {
 		return knowledgePublishError()
 	}
 	initialRaw, e1 := readPublishInput(initialRoot, knowledgepublish.MaxRootBytes)
-	targetRaw, projects, e2 := readTargetInput(target, targetsDir)
+	targetRaw, projects, e2 := readTargetInput(target, targetsDir, oldestClient)
 	targetsRaw, e3 := readPublishInput(targets, knowledgepublish.MaxRoleBytes)
 	snapshotRaw, e4 := readPublishInput(snapshot, knowledgepublish.MaxRoleBytes)
 	timestampRaw, e5 := readPublishInput(timestamp, knowledgepublish.MaxRoleBytes)
@@ -96,6 +97,9 @@ func runFinalizeRotatedPackage(args []string, stdout io.Writer) error {
 			return knowledgePublishError()
 		}
 		rootRaw = append(rootRaw, raw)
+	}
+	if e2 != nil && e1 == nil && e3 == nil && e4 == nil && e5 == nil {
+		return publishInputError(e2)
 	}
 	if e1 != nil || e2 != nil || e3 != nil || e4 != nil || e5 != nil {
 		return knowledgePublishError()
@@ -193,7 +197,11 @@ func runFinalizeRootTransition(args []string, stdout io.Writer) error {
 
 type publishCommon struct {
 	root, rootDigest, target, targetsDir, output string
+
+	oldestClient string
 }
+
+const oldestClientHelp = "version of the oldest supported client; required when the targets list a community project (the signing refuses one that client does not know)"
 
 func bindPublishCommon(flags *flag.FlagSet, values *publishCommon, includeTarget bool) {
 	flags.StringVar(&values.root, "root", "", "independently supplied signed public TUF root")
@@ -201,6 +209,7 @@ func bindPublishCommon(flags *flag.FlagSet, values *publishCommon, includeTarget
 	if includeTarget {
 		flags.StringVar(&values.target, "target", "", "retired single-target input; use --targets-dir")
 		flags.StringVar(&values.targetsDir, "targets-dir", "", "per-project targets directory (instead of --target)")
+		flags.StringVar(&values.oldestClient, "oldest-client", "", oldestClientHelp)
 	}
 	flags.StringVar(&values.output, "output", "", "new private output path")
 }
@@ -219,7 +228,7 @@ func runPrepareTargets(args []string) error {
 	}
 	root, target, projects, err := readRootTarget(common)
 	if err != nil {
-		return knowledgePublishError()
+		return publishInputError(err)
 	}
 	prepared, err := knowledgepublish.PrepareTargets(knowledgepublish.TargetsOptions{Root: root, Target: target, Projects: projects, RootDigest: common.rootDigest, Version: version, Expires: expires})
 	if err != nil || knowledgepublish.WritePreparation(common.output, prepared) != nil {
@@ -243,7 +252,7 @@ func runPrepareSnapshot(args []string) error {
 	}
 	root, target, projects, err := readRootTarget(common)
 	if err != nil {
-		return knowledgePublishError()
+		return publishInputError(err)
 	}
 	targetsRaw, err := readPublishInput(targets, knowledgepublish.MaxRoleBytes)
 	if err != nil {
@@ -272,7 +281,7 @@ func runPrepareTimestamp(args []string) error {
 	}
 	root, target, projects, err := readRootTarget(common)
 	if err != nil {
-		return knowledgePublishError()
+		return publishInputError(err)
 	}
 	targetsRaw, err1 := readPublishInput(targets, knowledgepublish.MaxRoleBytes)
 	snapshotRaw, err2 := readPublishInput(snapshot, knowledgepublish.MaxRoleBytes)
@@ -334,7 +343,7 @@ func runFinalizeKnowledgePackage(args []string, stdout io.Writer) error {
 	}
 	root, target, projects, err := readRootTarget(common)
 	if err != nil {
-		return knowledgePublishError()
+		return publishInputError(err)
 	}
 	targetsRaw, err1 := readPublishInput(targets, knowledgepublish.MaxRoleBytes)
 	snapshotRaw, err2 := readPublishInput(snapshot, knowledgepublish.MaxRoleBytes)
@@ -379,16 +388,53 @@ func readRootTarget(values publishCommon) ([]byte, []byte, []knowledgepublish.Ta
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	target, projects, err := readTargetInput(values.target, values.targetsDir)
+	target, projects, err := readTargetInput(values.target, values.targetsDir, values.oldestClient)
 	return root, target, projects, err
 }
 
 // readTargetInput reads only the index and project targets from --targets-dir.
-func readTargetInput(target, targetsDir string) ([]byte, []knowledgepublish.Target, error) {
+// A directory that lists a community project the oldest supported client does
+// not know is refused here, before any role is prepared or finalized: the
+// publisher leaves such a project out of the directories it writes, and this
+// holds a directory that was assembled otherwise to the same rule.
+func readTargetInput(target, targetsDir, oldestClient string) ([]byte, []knowledgepublish.Target, error) {
 	if target != "" || targetsDir == "" {
 		return nil, nil, knowledgePublishError()
 	}
-	return readTargetsDir(targetsDir)
+	index, projects, err := readTargetsDir(targetsDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := cncfcheck.CheckCommunityTargetsForClient(index, oldestClient); err != nil {
+		switch {
+		case errors.Is(err, cncfcheck.ErrCommunityTargetTooNew):
+			return nil, nil, errCommunityTargetsTooNew
+		case errors.Is(err, cncfcheck.ErrCommunityClientUnknown):
+			return nil, nil, errCommunityClientUnknown
+		}
+		return nil, nil, err
+	}
+	return index, projects, nil
+}
+
+// The two refusals of a targets directory that name their reason, because the
+// reason is something the maintainer can act on. Every other failure keeps its
+// own error.
+var (
+	errCommunityTargetsTooNew = &commandError{code: 2, message: "knowledge-publish: the targets list a project the oldest supported client reads differently; export the targets again with export-knowledge --oldest-client (the version of cli/knowledge/oldest-supported-client.txt) and use that directory"}
+	errCommunityClientUnknown = &commandError{code: 2, message: "knowledge-publish: --oldest-client is missing, is not a version, or has no reviewed list of community projects; pass the version of cli/knowledge/oldest-supported-client.txt"}
+)
+
+// publishInputError keeps the generic refusal for every input failure except
+// the two that name their reason.
+func publishInputError(err error) error {
+	if errors.Is(err, errCommunityTargetsTooNew) {
+		return errCommunityTargetsTooNew
+	}
+	if errors.Is(err, errCommunityClientUnknown) {
+		return errCommunityClientUnknown
+	}
+	return knowledgePublishError()
 }
 
 // readTargetsDir reads the tree written by "knowledge-targets build" or
@@ -467,11 +513,11 @@ func runKnowledgeRelease(args []string, stdout io.Writer) error {
 	flags.BoolVar(&o.CI, "ci", false, "CI mode: enforce the unattended release guards (never implied by environment variables)")
 	flags.StringVar(&o.Profile, "profile", "", "cncf-projects (default); single-target publication is retired")
 	flags.StringVar(&o.PreviousIndex, "previous-index", "", "cncf-projects: absolute path of the committed previously published index")
-	flags.StringVar(&o.OldestClient, "oldest-client", "", "version of the oldest supported client (vMAJOR.MINOR.PATCH[-pre.N]); below the listed-family floor, or empty, listed attestations are left out of the package")
+	flags.StringVar(&o.OldestClient, "oldest-client", "", "version of the oldest supported client (vMAJOR.MINOR.PATCH[-pre.N]); below the listed-family floor, or empty, listed attestations are left out of the package; below the community-target floor the targets of community projects it does not know are left out, and a client without a reviewed list is refused")
 	flags.BoolVar(&o.FirstRelease, "first-release", false, "cncf-projects: start a fresh index layout (no index published yet, or an engine capability change); instead of --previous-index; says nothing about a live package")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
-			if _, e := fmt.Fprintln(stdout, "usage: prufyx-maintainer knowledge-publish release --revision N --version N --root ABS --root-digest sha256:... --targets-key ABS --snapshot-key ABS --timestamp-key ABS --passphrase-file ABS (--previous-index ABS | --first-release) --output-dir ABS [--expires UTC] [--timestamp-expires UTC] [--expect-content-digest D] [--expect-index-digest D] [--previous-package ABS --expect-previous-package-digest D | --no-live-package] [--ci]"); e != nil {
+			if _, e := fmt.Fprintln(stdout, "usage: prufyx-maintainer knowledge-publish release --revision N --version N --root ABS --root-digest sha256:... --targets-key ABS --snapshot-key ABS --timestamp-key ABS --passphrase-file ABS (--previous-index ABS | --first-release) --oldest-client vX.Y.Z --output-dir ABS [--expires UTC] [--timestamp-expires UTC] [--expect-content-digest D] [--expect-index-digest D] [--previous-package ABS --expect-previous-package-digest D | --no-live-package] [--ci]"); e != nil {
 				return e
 			}
 			_, e := fmt.Fprintln(stdout, "cncf-projects is the default. Supply exactly one of --previous-index ABS (the committed index of the last release) or --first-release. Single-target publication and release-plan generation are retired; --package-url is rejected.")
@@ -604,7 +650,7 @@ func runContentDigest(args []string, stdout io.Writer) error {
 	flags.StringVar(&o.Revision, "revision", "", "positive knowledge revision")
 	flags.StringVar(&o.Profile, "profile", "", "cncf-projects (default); single-target publication is retired")
 	flags.StringVar(&o.PreviousIndex, "previous-index", "", "cncf-projects: absolute path of the previously published index")
-	flags.StringVar(&o.OldestClient, "oldest-client", "", "version of the oldest supported client (vMAJOR.MINOR.PATCH[-pre.N]); below the listed-family floor, or empty, listed attestations are left out of the package")
+	flags.StringVar(&o.OldestClient, "oldest-client", "", "version of the oldest supported client (vMAJOR.MINOR.PATCH[-pre.N]); below the listed-family floor, or empty, listed attestations are left out of the package; below the community-target floor the targets of community projects it does not know are left out, and a client without a reviewed list is refused")
 	flags.BoolVar(&o.FirstRelease, "first-release", false, "cncf-projects: start a fresh index layout")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
 		return knowledgePublishError()

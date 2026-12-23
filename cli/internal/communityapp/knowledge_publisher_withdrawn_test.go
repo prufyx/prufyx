@@ -15,6 +15,7 @@ import (
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 	"github.com/prufyx/prufyx/cli/internal/cncfknowledge"
+	"github.com/prufyx/prufyx/cli/internal/customresources"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/knowledgerelease"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/knowledgesign"
 )
@@ -54,6 +55,18 @@ func withdrawnPublishedEvidence(t *testing.T, oldestClient string) (index, proje
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The target of a community project the oldest client does not know is left
+	// out of the package, so its evidence does not bound the package.
+	leftOutProject, leftOutComponent := map[string]bool{}, map[string]bool{}
+	for _, p := range customresources.CommunityProjects() {
+		ships, err := cncfcheck.CommunityTargetShips(p.Slug, oldestClient)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ships {
+			leftOutProject[p.Slug], leftOutComponent[p.Component] = true, true
+		}
+	}
 	add := func(of bool, value item) {
 		end, err := time.Parse(time.RFC3339, value.Evidence.ValidUntil)
 		if err != nil || end.Location() != time.UTC {
@@ -68,6 +81,9 @@ func withdrawnPublishedEvidence(t *testing.T, oldestClient string) (index, proje
 	}
 	found := 0
 	for _, entry := range pack.Entries {
+		if leftOutProject[entry.Project] {
+			continue
+		}
 		add(entry.Project == "cri-o", entry.Rule)
 		if entry.Rule.ID == "cri-o.artifact-short-name-rejected.1-35" {
 			found++
@@ -82,6 +98,9 @@ func withdrawnPublishedEvidence(t *testing.T, oldestClient string) (index, proje
 	for _, section := range [][]item{pack.LineAttestations, pack.PathPolicies, pack.ServedAPIs} {
 		for _, value := range section {
 			if value.FactFamily == "changelog.listed_entries" && !listedShips {
+				continue
+			}
+			if leftOutComponent[value.Component] {
 				continue
 			}
 			add(value.Component == "pkg:github/cri-o/cri-o", value)
@@ -148,7 +167,7 @@ func TestPublisherReleaseWithdrawnRecordExpiry(t *testing.T) {
 		t.Errorf("release expires %s, want %s", result.Expires, got)
 	}
 
-	indexTarget, targets, _, err := cncfcheck.BuildEmbeddedExternalTargetsPinned("81", nil, oldest)
+	indexTarget, targets, _, err := cncfcheck.BuildEmbeddedExternalTargetsForClient("81", nil, oldest)
 	if err != nil {
 		t.Fatal(err)
 	}

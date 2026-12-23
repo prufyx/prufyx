@@ -27,7 +27,9 @@ type Options struct {
 	PreviousIndex string
 	// OldestClient is the oldest supported client version: below the
 	// listed-family floor, or empty, listed attestations are left out of the
-	// targets, exactly as the release does, so both give the same digests.
+	// targets, and the targets of community projects that client does not know
+	// too (an unknown client is refused), exactly as the release does, so both
+	// give the same digests.
 	OldestClient string
 }
 
@@ -56,13 +58,13 @@ func writeProjects(options Options) error {
 	var projects []cncfcheck.ExternalTarget
 	var err error
 	if options.PreviousIndex == "" {
-		index, projects, _, err = cncfcheck.BuildEmbeddedExternalTargetsPinned(options.Revision, nil, options.OldestClient)
+		index, projects, _, err = cncfcheck.BuildEmbeddedExternalTargetsForClient(options.Revision, nil, options.OldestClient)
 	} else {
 		var previous []byte
 		if previous, err = readBounded(options.PreviousIndex); err != nil {
 			return ErrRejected
 		}
-		index, projects, _, err = cncfcheck.BuildEmbeddedExternalTargetsPinned(options.Revision, previous, options.OldestClient)
+		index, projects, _, err = cncfcheck.BuildEmbeddedExternalTargetsForClient(options.Revision, previous, options.OldestClient)
 	}
 	if err != nil {
 		return ErrRejected

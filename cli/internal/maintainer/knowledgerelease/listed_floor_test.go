@@ -95,12 +95,12 @@ func withListedPack(t *testing.T, edit func(index cncfcheck.ExternalTarget) cncf
 	pack := listedPack(t)
 	original := buildPinned
 	t.Cleanup(func() { buildPinned = original })
-	buildPinned = func(revision string, _ []byte, oldest string) (cncfcheck.ExternalTarget, []cncfcheck.ExternalTarget, int, error) {
+	buildPinned = func(revision string, _ []byte, oldest string) (cncfcheck.ExternalTarget, []cncfcheck.ExternalTarget, cncfcheck.PublishExclusions, error) {
 		index, targets, n, err := cncfcheck.BuildExternalTargetsFromPackPinned(pack, revision, oldest)
 		if err == nil && edit != nil {
 			index = edit(index)
 		}
-		return index, targets, n, err
+		return index, targets, cncfcheck.PublishExclusions{ListedAttestations: n}, err
 	}
 }
 
@@ -206,8 +206,9 @@ func TestReleaseRefusesTheFamilyWithoutTheFloor(t *testing.T) {
 		original := buildPinned
 		defer func() { buildPinned = original }()
 		// A builder that ignores the pin: the family ships to a pin below the floor.
-		buildPinned = func(revision string, _ []byte, _ string) (cncfcheck.ExternalTarget, []cncfcheck.ExternalTarget, int, error) {
-			return cncfcheck.BuildExternalTargetsFromPackPinned(pack, revision, cncfcheck.ListedFamilyFloor)
+		buildPinned = func(revision string, _ []byte, _ string) (cncfcheck.ExternalTarget, []cncfcheck.ExternalTarget, cncfcheck.PublishExclusions, error) {
+			index, targets, n, err := cncfcheck.BuildExternalTargetsFromPackPinned(pack, revision, cncfcheck.ListedFamilyFloor)
+			return index, targets, cncfcheck.PublishExclusions{ListedAttestations: n}, err
 		}
 		o := projectsFixture(t)
 		o.OldestClient = "v0.1.0-beta.0"
@@ -234,8 +235,9 @@ func TestReleaseFromPreviousIndexAfterThePinMoves(t *testing.T) {
 	pack := listedPack(t)
 	original := buildPinned
 	t.Cleanup(func() { buildPinned = original })
-	buildPinned = func(revision string, previous []byte, oldest string) (cncfcheck.ExternalTarget, []cncfcheck.ExternalTarget, int, error) {
-		return cncfcheck.BuildExternalTargetsFromPackPinnedFrom(pack, revision, previous, oldest)
+	buildPinned = func(revision string, previous []byte, oldest string) (cncfcheck.ExternalTarget, []cncfcheck.ExternalTarget, cncfcheck.PublishExclusions, error) {
+		index, targets, n, err := cncfcheck.BuildExternalTargetsFromPackPinnedFrom(pack, revision, previous, oldest)
+		return index, targets, cncfcheck.PublishExclusions{ListedAttestations: n}, err
 	}
 	first := projectsFixture(t)
 	first.OldestClient = "v0.1.0-beta.0"
