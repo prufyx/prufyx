@@ -225,15 +225,15 @@ class Limits(Base):
         code, out = self.run_queue("--clusters", "11")
         self.assertEqual(code, 2, out)
 
-    def test_high_load_waits(self):
+    def test_high_load_leaves_one_step_moving(self):
+        self.steps(3)
         (self.dir / "loadavg").write_text("17.00 9.00 8.00 1/100 1\n")
-        p = self.start()
-        self.until(lambda: "slot-tool" in self.calls() or p.poll() is not None)
-        time.sleep(0.5)
-        self.assertEqual(self.started(), [])
-        (self.dir / "loadavg").write_text("3.00 9.00 8.00 1/100 1\n")
-        self.assertEqual(p.wait(60), 0)
-        self.assertEqual(len(self.records()), 5)
+        self.env = {"FAKE_SECONDS": "1"}
+        code, out = self.run_queue()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.most_at_once(), 1)
+        self.assertEqual(len(self.records()), 3)
+        self.assertIn("the load is high", out)
 
     def test_an_empty_queue_keeps_watching_its_inputs(self):
         self.queue([entry("demo.0")])
@@ -503,6 +503,15 @@ class Shared(Base):
         got = {i: [r["result"] for r in lines if r["step"] == i] for i in ids}
         self.assertEqual(got, {"a.0": ["rerun", "agree"], "b.1": ["rerun", "disagree"], "c.2": ["agree"]})
         self.assertEqual(len([x for x in out.splitlines() if x.startswith("DISAGREE ")]), 1, out)
+
+    def test_high_load_does_not_leave_clusters_idle_for_good(self):
+        self.projects(["a", "b", "c"])
+        (self.dir / "loadavg").write_text("30.00 9.00 8.00 1/100 1\n")
+        code, out = self.run_queue()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len(self.records()), 3)
+        self.assertEqual(self.most_at_once(), 1)
+        self.assertEqual(len(self.creates()), 1)
 
     def test_stop_deletes_the_shared_clusters_too(self):
         ids = self.projects(["a", "b"])
