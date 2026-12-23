@@ -10,6 +10,7 @@ usage:
   prove_proposal.py --repo DIR --mirrors DIR [--mirrors DIR ...] --work DIR
                     --image DOCKER_IMAGE [--bare] [--allow-fetch]
                     [--input proposals.jsonl]      (default: standard input)
+                    [--timeout SECONDS]            (per step of the tool; then "not run")
   Examples of input lines: prove_proposal_examples.jsonl
 
   --repo     a checkout of this repository; its cli/ is copied into --work
@@ -112,8 +113,9 @@ class Prover:
         if code != 0:
             sys.exit("go mod download failed: " + (out + err)[-600:])
 
-    def docker(self, command, network=False, timeout=21600):
-        cmd = ["docker", "run", "--rm", "--user", "%d:%d" % (os.getuid(), os.getgid()),
+    def docker(self, command, network=False):
+        name = "prove-proposal-%d" % os.getpid()
+        cmd = ["docker", "run", "--rm", "--name", name, "--user", "%d:%d" % (os.getuid(), os.getgid()),
                "-e", "HOME=/tmp", "-e", "GIT_TERMINAL_PROMPT=0", "-e", "GIT_NO_LAZY_FETCH=1",
                "-e", "GOFLAGS=-buildvcs=false", "-e", "GOTOOLCHAIN=local",
                "-e", "GOCACHE=%s" % (self.work / "gocache"), "-e", "GOMODCACHE=%s" % (self.work / "gomod"),
@@ -125,8 +127,10 @@ class Prover:
             cmd += ["--network", "none"]
         try:
             r = subprocess.run(cmd + [self.args.image] + command, capture_output=True, text=True,
-                               errors="replace", timeout=timeout)
+                               errors="replace", timeout=self.args.timeout)
         except subprocess.TimeoutExpired:
+            # killing the client does not stop the container
+            subprocess.run(["docker", "stop", name], capture_output=True)
             raise NotRun("timeout")
         return r.returncode, r.stdout, r.stderr
 
@@ -331,6 +335,7 @@ def main():
     ap.add_argument("--bare", action="store_true")
     ap.add_argument("--allow-fetch", action="store_true")
     ap.add_argument("--input", help="read the proposals from this file instead of standard input")
+    ap.add_argument("--timeout", type=int, default=21600, help="seconds for one step of the tool")
     args = ap.parse_args()
     lines = pathlib.Path(args.input).read_text().splitlines() if args.input else sys.stdin
     prover = Prover(args)
