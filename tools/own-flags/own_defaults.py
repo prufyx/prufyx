@@ -218,6 +218,34 @@ def merge(rows, fields):
 FIELDS = ["project", "step", "flag", "old", "new"]
 
 
+def search_words(flag):
+    """(the name as written, the last part as a configuration file writes it)."""
+    name = flag.split(":", 1)[1] if ":" in flag else flag.lstrip("-")
+    return name, name.split(".")[-1].replace("-", "_")
+
+
+def note_lines(rows, directories):
+    """Lines of the saved notes of a step that name a changed flag."""
+    found = []
+    for row in rows:
+        name, key = search_words(row["flag"])
+        version = row["step"].split("->")[1]
+        for directory in directories:
+            path = os.path.join(directory, "%s-%s.md" % (row["program"], version))
+            if not os.path.exists(path):
+                continue
+            with open(path, encoding="utf-8") as handle:
+                lines = handle.read().splitlines()
+            for how, word in (("name", name), ("key", key)):
+                wanted = re.compile(r"(?<![\w])" + re.escape(word) + r"(?![\w])")
+                hits = [line.strip() for line in lines if wanted.search(line)]
+                for line in hits[:3]:
+                    found.append(dict(row, how=how, line=line))
+                if hits:
+                    break
+    return found
+
+
 def write_table(path, fields, rows):
     own_flags.write_tsv(path, fields, rows)
     with open(path, "rb") as handle:
@@ -230,6 +258,7 @@ def main(argv=None):
     parser.add_argument("out")
     parser.add_argument("--set", action="append", nargs="+", required=True, metavar="PATH",
                         help="releases.tsv followed by the help directories of its programs")
+    parser.add_argument("--notes", nargs="*", default=[], help="directories with <program>-<version>.md")
     args = parser.parse_args(argv)
     os.makedirs(args.out, exist_ok=True)
     releases = {}
@@ -260,6 +289,9 @@ def main(argv=None):
     write_table(os.path.join(args.out, "prose.tsv"), FIELDS + ["where"], merge(prose, FIELDS))
     write_table(os.path.join(args.out, "coverage.tsv"),
                 ["program", "version", "flags", "formal", "prose", "gates"], coverage)
+    if args.notes:
+        write_table(os.path.join(args.out, "notes.tsv"), ["flag", "step", "program", "how", "line"],
+                    note_lines(merge(changed, FIELDS), args.notes))
     return 0
 
 

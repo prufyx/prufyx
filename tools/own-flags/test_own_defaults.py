@@ -83,6 +83,15 @@ class Compare(unittest.TestCase):
         self.assertEqual([(r["flag"], r["new"]) for r in changed], [("-a", "4"), ("-b", "not printed")])
 
 
+class Notes(unittest.TestCase):
+    def test_name_and_configuration_key(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "p-v2.md"), "w", encoding="utf-8") as handle:
+                handle.write("* Raise a.max-size.\n* The max_wait default is new.\n")
+            rows = [{"flag": f, "step": "v1->v2", "program": "p"} for f in ("-a.max-size", "-b.max-wait")]
+            self.assertEqual([r["how"] for r in od.note_lines(rows, [d])], ["name", "key"])
+
+
 class Saved(unittest.TestCase):
     def test_later_directory_wins_and_subcommand_from_name(self):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
