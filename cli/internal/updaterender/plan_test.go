@@ -296,12 +296,12 @@ func TestRefusals(t *testing.T) {
 		"cluster secret":     {"flux", flux("  values:\n", "  valuesFrom:\n    - kind: Secret\n      name: s\n  values:\n"), bump, "cluster"},
 		"cluster configmap":  {"flux", flux("  values:\n", "  valuesFrom:\n    - kind: ConfigMap\n      name: s\n  values:\n"), bump, "cluster"},
 		"substitution":       {"flux", flux("replicaCount: 2", "replicaCount: ${REPLICAS}"), bump, "substitution"},
-		"substituted file":   {"flux", []edit{
+		"substituted file": {"flux", []edit{
 			{fluxFile, "  values:\n", "  valuesFrom:\n    - kind: ConfigMap\n      name: v\n  values:\n"},
 			{file: "apps/podinfo/kustomization.yaml", new: "configMapGenerator:\n  - name: v\n    files:\n      - values.yaml\n"},
 			{file: "apps/podinfo/values.yaml", new: "a: ${B}\n"},
 		}, bump, "substitution"},
-		"post renderers":{"flux", flux("  interval: 50m\n", "  interval: 50m\n  postRenderers: []\n"), bump, "after rendering"},
+		"post renderers":     {"flux", flux("  interval: 50m\n", "  interval: 50m\n  postRenderers: []\n"), bump, "after rendering"},
 		"chart files":        {"flux", flux("      chart: podinfo\n", "      chart: podinfo\n      valuesFiles: [a.yaml]\n"), bump, "inside the chart"},
 		"oci repository":     {"flux", repo("https://", "oci://"), bump, "https"},
 		"http repository":    {"flux", repo("https://", "http://"), bump, "https"},
@@ -322,7 +322,7 @@ func TestRefusals(t *testing.T) {
 		"argo oci":           {"argo", argo("https://charts.example.com/grafana", "registry.example.com/charts"), argoBump, "https"},
 		"argo values change": {"argo", nil, and(argoBump, edit{"values/grafana.yaml", "true", "false"}), "changes more"},
 
-		"umbrella alias repo":{"umbrella", []edit{{"charts/logging/Chart.yaml", "https://charts.example.com/loki", "\"@loki\""}}, umbrellaBump, "https"},
+		"umbrella alias repo": {"umbrella", []edit{{"charts/logging/Chart.yaml", "https://charts.example.com/loki", "\"@loki\""}}, umbrellaBump, "https"},
 		"umbrella off":        {"umbrella", []edit{{"charts/logging/values.yaml", "enabled: true", "enabled: false"}}, umbrellaBump, "switched off"},
 		"umbrella import":     {"umbrella", []edit{{"charts/logging/Chart.yaml", "    condition:", "    import-values: [a]\n    condition:"}}, umbrellaBump, "import-values"},
 		"umbrella template":   {"umbrella", nil, and(umbrellaBump, edit{file: "charts/logging/templates/x.yaml", new: "a: 1\n"}), "changes more"},
@@ -355,13 +355,13 @@ func TestRefusals(t *testing.T) {
 func TestRefusedOptions(t *testing.T) {
 	diff, root := pull(t, "flux", nil, fluxBump)
 	for name, set := range map[string]func(*Options){
-		"no target":         func(o *Options) { o.To = "" },
-		"pre-release":       func(o *Options) { o.To = "kubernetes=1.35.0-rc.1" },
-		"two targets":       func(o *Options) { o.To = "kubernetes=1.34.0\nkubernetes=1.35.0" },
-		"current too high":  func(o *Options) { o.From = "kubernetes=1.35.0" },
-		"bad distribution":  func(o *Options) { o.Distribution = "--x" },
-		"config outside":    func(o *Options) { o.Config = "../prufyx.yaml" },
-		"config not there":  func(o *Options) { o.Config = "none.yaml" },
+		"no target":        func(o *Options) { o.To = "" },
+		"pre-release":      func(o *Options) { o.To = "kubernetes=1.35.0-rc.1" },
+		"two targets":      func(o *Options) { o.To = "kubernetes=1.34.0\nkubernetes=1.35.0" },
+		"current too high": func(o *Options) { o.From = "kubernetes=1.35.0" },
+		"bad distribution": func(o *Options) { o.Distribution = "--x" },
+		"config outside":   func(o *Options) { o.Config = "../prufyx.yaml" },
+		"config not there": func(o *Options) { o.Config = "none.yaml" },
 	} {
 		o := options(t, root)
 		set(&o)
