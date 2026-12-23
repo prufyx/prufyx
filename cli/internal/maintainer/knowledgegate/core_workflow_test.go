@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 // The two scripts of the workflow that serve a bot approval of core gate files,
@@ -221,6 +223,38 @@ func TestCoreEvidenceCollectorLeavesNothingOnAnyGap(t *testing.T) {
 			t.Fatalf("evidence written: %s", raw)
 		}
 	})
+}
+
+// The names, files and events the gate requires of the four checks are those of
+// the workflows in this repository: a renamed job would otherwise close the bot
+// path without a red test.
+func TestBotRequiredChecksNameRealJobs(t *testing.T) {
+	t.Parallel()
+	for _, want := range botRequiredChecks {
+		raw, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(want.workflow)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var wf struct {
+			On   map[string]any `yaml:"on"`
+			Jobs map[string]struct {
+				Name string `yaml:"name"`
+			} `yaml:"jobs"`
+		}
+		if err := yaml.Unmarshal(raw, &wf); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := wf.On[want.event]; !ok {
+			t.Errorf("%s does not run on %s", want.workflow, want.event)
+		}
+		found := false
+		for _, j := range wf.Jobs {
+			found = found || j.Name == want.name
+		}
+		if !found {
+			t.Errorf("%s has no job named %q", want.workflow, want.name)
+		}
+	}
 }
 
 func TestCoreAnnouncement(t *testing.T) {
