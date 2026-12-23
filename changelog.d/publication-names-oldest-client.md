@@ -1,0 +1,3 @@
+### Changed
+
+- A knowledge package now always names the oldest supported client as its `minClientVersion`, no longer only when it carries the listed attestation family. A client older than that release reads the field first, changes nothing and answers "upgrade prufyx to >= <version>" (exit 15), keeping the knowledge it already has. The publisher refuses to build a package when the oldest supported client is empty or not a version, and refuses one whose oldest supported client is below `v0.1.0-beta.3`, the first release that reads the present form of the data. Builders without a client policy keep their bytes.
