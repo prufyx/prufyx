@@ -54,7 +54,7 @@ func TestScanConfigDocumentOmission(t *testing.T) {
 			}
 			result := mustScan(t, knowledge, args(paths, extra...)...)
 			if result.Exit != tc.exit || len(result.Report.Omitted) != tc.omitted {
-				t.Fatalf("exit %d, want %d; omitted %+v; gaps %v", result.Exit, tc.exit, result.Report.Omitted, gapReasons(result.Report))
+				t.Errorf("exit %d, want %d; omitted %+v; gaps %v", result.Exit, tc.exit, result.Report.Omitted, gapReasons(result.Report))
 			}
 			if tc.gap != "" {
 				detail := scanreport.NewGap(kubernetesSlug, nil, tc.gap).Detail
