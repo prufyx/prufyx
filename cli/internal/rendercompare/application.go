@@ -256,6 +256,12 @@ func plainText(text string) string {
 // componentAnswer is what the scan said about one component's step.
 type componentAnswer struct {
 	decided bool
+	// noRule says that no rule applies to the step.
+	noRule bool
+	// findings and notes are added to the check once; added says they were.
+	findings []Finding
+	notes    []string
+	added    bool
 	// reasons say why not, next what the user does.
 	reasons, next []string
 }
@@ -321,14 +327,28 @@ func application(c *comparison) (Check, error) {
 	}
 
 	versions := [2]map[string]string{}
+	// fromTag marks the versions that only the image tags give.
+	fromTag := [2]map[string]bool{{}, {}}
 	for side, documents := range [][]intake.Document{c.old.documents, c.next.documents} {
 		found, err := scanrun.DetectedVersions(documents, scanrun.ReaderComponents(), c.now())
 		if err != nil {
 			return Check{}, err
 		}
 		declared := [2]map[string]string{c.in.FromComponents, c.in.ToComponents}[side]
-		for slug, version := range declared {
-			found[slug] = version
+		tags := taggedVersions([]map[containerID]podContainer{old, next}[side])
+		for _, slug := range scanrun.ReaderComponents() {
+			named := tags[slug]
+			switch version := declared[slug]; {
+			case version != "":
+				if len(named) > 0 && !slices.Contains(named, version) {
+					return Check{}, refusal(fmt.Sprintf("%s %s=%s contradicts the image tag in the %s render, which names %s %s; "+
+						"give the version the tag names, or leave the flag out", []string{"--from", "--to"}[side], slug, version,
+						[]string{"old", "new"}[side], slug, strings.Join(named, " and ")))
+				}
+				found[slug] = version
+			case found[slug] == "" && len(named) == 1:
+				found[slug], fromTag[side][slug] = named[0], true
+			}
 		}
 		versions[side] = found
 	}
@@ -379,7 +399,13 @@ func application(c *comparison) (Check, error) {
 			continue
 		}
 		from, to := versions[0][slug], versions[1][slug]
-		if from == "" || to == "" {
+		// A version from a tag holds for the containers whose own tag names it.
+		own := func(side int, container map[string]any, version string) bool {
+			image, _ := container["image"].(string)
+			named, tag, known := scanrun.TaggedVersion(image)
+			return !fromTag[side][slug] || known && named == slug && tag == version
+		}
+		if from == "" || to == "" || !own(0, was.value, from) || !own(1, is.value, to) {
 			check.notDone("add --from "+slug+"=X.Y.Z and --to "+slug+"=X.Y.Z with the versions of those two images",
 				"%s: %s: the version of %s is not known from the manifests; declare it with --from %s=X.Y.Z and --to %s=X.Y.Z", who, step, slug, slug, slug)
 			continue
@@ -396,18 +422,37 @@ func application(c *comparison) (Check, error) {
 				"%s: %s: %s is %s on both sides: no record for a change of options alone", who, step, slug, from)
 			continue
 		}
-		if slug == installedReader {
+		answer, asked := answers[slug]
+		if !asked {
+			// What the scan found is added to the check only when it holds for
+			// this container.
+			var err error
+			if answer, err = c.askScan(slug, from, to); err != nil {
+				return Check{}, err
+			}
+			answers[slug] = answer
+		}
+		// Where no rule applies to the step, nothing about the configuration
+		// file is said: there is nothing to judge it against.
+		if slug == installedReader && !answer.noRule {
 			if reason := c.sameConfiguration(was, is, to); reason != "" {
 				check.notDone(promtool(to), "%s: %s: %s", who, step, reason)
 				continue
 			}
 		}
-		answer, asked := answers[slug]
-		if !asked {
-			var err error
-			if answer, err = c.askScan(&check, slug, from, to); err != nil {
-				return Check{}, err
+		if !answer.added {
+			check.Findings = append(check.Findings, answer.findings...)
+			check.Notes = append(check.Notes, answer.notes...)
+			if fromTag[0][slug] || fromTag[1][slug] {
+				var read []string
+				for side, version := range []string{from, to} {
+					if fromTag[side][slug] {
+						read = append(read, []string{"old", "new"}[side]+" "+clean(version))
+					}
+				}
+				check.Notes = append(check.Notes, "version of "+slug+" read from the image tag: "+strings.Join(read, ", "))
 			}
+			answer.added = true
 			answers[slug] = answer
 		}
 		if answer.decided {
@@ -415,7 +460,7 @@ func application(c *comparison) (Check, error) {
 			continue
 		}
 		next := strings.Join(answer.next, "; ")
-		if slug == installedReader {
+		if slug == installedReader && aboutConfiguration(answer) {
 			next += "; " + promtool(to)
 		}
 		check.notDone(next, "%s: %s: %s", who, step, strings.Join(answer.reasons, "; "))
@@ -437,6 +482,22 @@ func (c *comparison) nothingToAsk() string {
 		noun = "container"
 	}
 	return fmt.Sprintf("nothing to ask (%d %s with the same image and options)", c.appSame, noun)
+}
+
+// taggedVersions are, per reader component, the versions that the tags of its
+// own images name, sorted.
+func taggedVersions(containers map[containerID]podContainer) map[string][]string {
+	out := map[string][]string{}
+	for _, container := range containers {
+		image, _ := container.value["image"].(string)
+		if slug, version, known := scanrun.TaggedVersion(image); known && version != "" && !slices.Contains(out[slug], version) {
+			out[slug] = append(out[slug], version)
+		}
+	}
+	for _, versions := range out {
+		slices.Sort(versions)
+	}
+	return out
 }
 
 // removedFlags are the flags of the reviewed removed list that the containers
@@ -490,18 +551,66 @@ func (c *comparison) sameConfiguration(was, is podContainer, to string) string {
 	}
 	before, _ := c.old.byIdentity(isConfigMap)
 	after, _ := c.next.byIdentity(isConfigMap)
+	holding := configFileSources(is.value, volumes(is.document))
+	unnamed := ""
 	for _, name := range mountedConfigMaps(volumes(is.document)) {
 		key := identity{kind: "ConfigMap", namespace: is.document.Namespace, name: name}
 		old, inOld := before[key]
 		next, inNew := after[key]
 		if !inOld && !inNew {
-			return fmt.Sprintf("ConfigMap %s is mounted and is in neither render, so it is not seen whether it holds what the reader judges", c.private(name))
+			// Only the ConfigMap that holds the file is named.
+			if slices.Contains(holding, name) {
+				return fmt.Sprintf("ConfigMap %s is mounted and is in neither render, so it is not seen whether it holds what the reader judges", c.private(name))
+			}
+			unnamed = "one of the mounted ConfigMaps is in neither render, so the configuration file is not judged"
+			continue
 		}
 		if !inOld || !inNew || !reflect.DeepEqual(old.Value["data"], next.Value["data"]) || !reflect.DeepEqual(old.Value["binaryData"], next.Value["binaryData"]) {
 			return other
 		}
 	}
-	return ""
+	return unnamed
+}
+
+// configFileSources names the ConfigMaps of the volume mounted where the
+// --config.file of the container lies; none when that is not written.
+func configFileSources(container map[string]any, volumes any) []string {
+	file := ""
+	command, _ := container["command"].([]any)
+	args, _ := container["args"].([]any)
+	words := append(slices.Clone(command), args...)
+	for index, word := range words {
+		text, _ := word.(string)
+		if value, found := strings.CutPrefix(text, "--config.file="); found {
+			file = value
+		} else if text == "--config.file" && index+1 < len(words) {
+			file, _ = words[index+1].(string)
+		}
+	}
+	mounted, longest := "", -1
+	mounts, _ := container["volumeMounts"].([]any)
+	for _, entry := range mounts {
+		mount, _ := entry.(map[string]any)
+		at, _ := mount["mountPath"].(string)
+		trimmed := strings.TrimSuffix(at, "/")
+		if at != "" && (file == at || strings.HasPrefix(file, trimmed+"/")) && len(trimmed) > longest {
+			mounted, _ = mount["name"].(string)
+			longest = len(trimmed)
+		}
+	}
+	list, _ := volumes.([]any)
+	for _, entry := range list {
+		if volume, _ := entry.(map[string]any); longest >= 0 && volume["name"] == mounted {
+			return mountedConfigMaps([]any{entry})
+		}
+	}
+	return nil
+}
+
+// aboutConfiguration reports that what is open about an answer is about a
+// configuration file, which promtool reads; it cannot see a flag.
+func aboutConfiguration(answer componentAnswer) bool {
+	return !answer.noRule && strings.Contains(strings.ToLower(strings.Join(append(slices.Clone(answer.reasons), answer.next...), " ")), "config")
 }
 
 // mountedConfigMaps names the ConfigMaps that the volumes mount, by themselves
@@ -529,9 +638,9 @@ func mountedConfigMaps(volumes any) []string {
 }
 
 // askScan runs the scan of the render that the component's reader takes, for
-// one step, adds its findings and the rules that hold to the check, and reports
-// whether every rule that applies was decided.
-func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnswer, error) {
+// one step, and returns its findings, the rules that hold and whether every
+// rule that applies was decided.
+func (c *comparison) askScan(slug, from, to string) (componentAnswer, error) {
 	read := c.next
 	if slug == installedReader {
 		read = c.old
@@ -563,11 +672,13 @@ func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnsw
 			source += fmt.Sprintf("; %s lines %d-%d", citation.URL, citation.StartLine, citation.EndLine)
 		}
 		base := Finding{Blocked: c.renderedForTarget(), Field: "container arguments or configuration file", Message: forCompare.Replace(f.Title), Source: source, Action: forCompare.Replace(f.Fix)}
+		inConfiguration := ""
 		if slug == installedReader {
-			base.Action = base.Action + "\nmake this change in the configuration the new version reads; " + promtool(to)
+			inConfiguration = "\nmake this change in the configuration the new version reads; " + promtool(to)
 		}
 		if len(f.Locations) == 0 {
-			check.Findings = append(check.Findings, base)
+			base.Action += inConfiguration
+			answer.findings = append(answer.findings, base)
 			continue
 		}
 		for _, location := range f.Locations {
@@ -586,14 +697,18 @@ func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnsw
 				}
 				if flags := removedFlags(d, slug); len(flags) > 0 {
 					finding.Action += "\nremoved flags written in this object: " + strings.Join(flags, ", ")
+				} else {
+					finding.Action += inConfiguration
 				}
+			} else {
+				finding.Action += inConfiguration
 			}
 			if slug == installedReader {
 				finding.Action = "the line is in the installed version, OLD " + where(c.in.Old.place(finding.Old, c.private)) + "\n" + finding.Action
 			} else {
 				finding.Action = "NEW " + where(c.in.New.place(finding.New, c.private)) + ": " + finding.Action
 			}
-			check.Findings = append(check.Findings, finding)
+			answer.findings = append(answer.findings, finding)
 		}
 	}
 	passed := 0
@@ -606,7 +721,7 @@ func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnsw
 		if pass.DeclaredEvidence != "" {
 			note += ", " + forCompare.Replace(pass.DeclaredEvidence)
 		}
-		check.Notes = append(check.Notes, note)
+		answer.notes = append(answer.notes, note)
 	}
 	var open []string
 	for _, gap := range result.Report.Gaps {
@@ -623,6 +738,7 @@ func (c *comparison) askScan(check *Check, slug, from, to string) (componentAnsw
 	case found+passed > 0 && len(open) == 0:
 		answer.decided = true
 	case len(open) == 0:
+		answer.noRule = true
 		answer.reasons = []string{"no rule about its arguments or configuration file applies to " + step}
 		answer.next = []string{"read the " + slug + " release notes from " + clean(from) + " to " + clean(to)}
 	default:
@@ -648,28 +764,64 @@ func named(names []string) string {
 	return fmt.Sprintf("%s and %d more", strings.Join(names[:maxNamed], ", "), len(names)-maxNamed)
 }
 
-// environment names the environment variables the containers of the new render
-// set. Values are never read.
+// maxSettings bounds the environment variable names of one list.
+const maxSettings = 5
+
+// environment names the environment variables the containers of the renders
+// set: first those that one side only sets, then a few of the others. Values
+// are never read.
 func (c *comparison) environment() []string {
-	workloads, _ := c.next.byIdentity(isWorkload)
-	var names []string
 	imported := false
-	for _, container := range podContainers(workloads) {
-		entries, _ := container.value["env"].([]any)
-		for _, entry := range entries {
-			fields, _ := entry.(map[string]any)
-			name, _ := fields["name"].(string)
-			if !settingName.MatchString(name) {
-				name = "?"
+	settings := func(r render) map[string]bool {
+		workloads, _ := r.byIdentity(isWorkload)
+		names := map[string]bool{}
+		for _, container := range podContainers(workloads) {
+			entries, _ := container.value["env"].([]any)
+			for _, entry := range entries {
+				fields, _ := entry.(map[string]any)
+				name, _ := fields["name"].(string)
+				if !settingName.MatchString(name) {
+					name = "?"
+				}
+				names[c.private(name)] = true
 			}
-			names = append(names, c.private(name))
+			_, from := container.value["envFrom"]
+			imported = imported || from
 		}
-		_, from := container.value["envFrom"]
-		imported = imported || from
+		return names
+	}
+	before, after := settings(c.old), settings(c.next)
+	var gone, added, both []string
+	for name := range before {
+		if !after[name] {
+			gone = append(gone, name)
+		}
+	}
+	for name := range after {
+		if before[name] {
+			both = append(both, name)
+		} else {
+			added = append(added, name)
+		}
+	}
+	var lists []string
+	for _, list := range []struct {
+		what  string
+		names []string
+	}{{"set by the old render only", gone}, {"set by the new render only", added}, {"set by both", both}} {
+		if len(list.names) == 0 {
+			continue
+		}
+		slices.Sort(list.names)
+		text := list.what + ": " + strings.Join(list.names[:min(len(list.names), maxSettings)], ", ")
+		if more := len(list.names) - maxSettings; more > 0 {
+			text += fmt.Sprintf(" and %d more", more)
+		}
+		lists = append(lists, text)
 	}
 	var out []string
-	if len(names) > 0 {
-		out = append(out, "environment variables, which are not checked at all: "+named(names))
+	if len(lists) > 0 {
+		out = append(out, "environment variables, which are not checked at all ("+strings.Join(lists, "; ")+")")
 	}
 	if imported {
 		out = append(out, "environment variables taken from whole ConfigMaps or Secrets (envFrom), which are not checked at all")

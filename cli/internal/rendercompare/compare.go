@@ -4,6 +4,7 @@ package rendercompare
 
 import (
 	"bytes"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -113,8 +114,10 @@ type comparison struct {
 	old, next render
 	again     *render
 	// customs are the custom resources of the renders.
-	customs   map[identity]Object
-	scan      scanrun.Result
+	customs map[identity]Object
+	// notRead are the objects of built-in kinds the fields tables do not know.
+	notRead   map[identity]Object
+	scan     scanrun.Result
 	notServed bool
 	// The containers the application check asks about, those it answers and
 	// those that do not change; appUnread says that not all were seen.
@@ -166,7 +169,9 @@ func Compare(in Input) (Result, error) {
 		}
 		c.again = &again
 	}
-	if bytes.Equal(c.old.raw, c.next.raw) {
+	// Two files that differ only in a dropped entry are two files.
+	if bytes.Equal(c.old.raw, c.next.raw) && (len(in.Old.Repeats)+len(in.New.Repeats) == 0 || slices.EqualFunc(in.Old.Files, in.New.Files,
+		func(a, b File) bool { return a.SHA256 == b.SHA256 })) {
 		return Result{}, refusal("--old and --new hold the same bytes: nothing to compare")
 	}
 	for _, r := range []render{c.old, c.next} {
@@ -190,6 +195,7 @@ func Compare(in Input) (Result, error) {
 	if in.RenderedFor == "" && !in.PlainFiles {
 		report.Notes = append(report.Notes, "the Kubernetes version these files were rendered for is not known")
 	}
+	report.Notes = append(report.Notes, c.repeatNotes()...)
 	for _, run := range checks {
 		check, err := run(c)
 		if err != nil {
@@ -211,15 +217,35 @@ func Compare(in Input) (Result, error) {
 		return Result{}, err
 	}
 	report.NotCovered = countByKind(c.customs)
+	report.NotRead = countByKind(c.notRead)
 	if in.Redact {
 		// The order of the names must not show how the hidden names sort.
-		for _, kind := range report.NotCovered {
+		for _, kind := range append(slices.Clone(report.NotCovered), report.NotRead...) {
 			slices.Sort(kind.Names)
 		}
 	}
 	report.NotChecked = c.notChecked()
 	report.conclude(c)
 	return Result{Report: report, Scan: c.scan, NotServed: c.notServed}, nil
+}
+
+// repeatNotes says where a label or annotation key is written twice.
+func (c *comparison) repeatNotes() []string {
+	var all []Repeat
+	all = append(all, c.in.Old.Repeats...)
+	if c.in.OldAgain != nil && !c.in.PlainFiles {
+		all = append(all, c.in.OldAgain.Repeats...)
+	}
+	all = append(all, c.in.New.Repeats...)
+	var out []string
+	for _, repeat := range all[:min(len(all), maxNamed)] {
+		out = append(out, fmt.Sprintf("%s, line %d: the label or annotation key %s is written again at line %d; the last one is read",
+			c.private(repeat.File), repeat.First, c.private(repeat.Key), repeat.Last))
+	}
+	if more := len(all) - maxNamed; more > 0 {
+		out = append(out, fmt.Sprintf("%d more label or annotation keys are written twice; the last one is read", more))
+	}
+	return out
 }
 
 // notChecked names what no check reads, whatever was found.
