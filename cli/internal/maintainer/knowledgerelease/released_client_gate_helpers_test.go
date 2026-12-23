@@ -348,9 +348,10 @@ func init() {
 				if err != nil {
 					return index, targets, n, err
 				}
+				// Splice the list in place: the released parser admits only
+				// the canonical member order.
 				before := index.Bytes
-				doc["projects"] = raw
-				if index.Bytes, err = json.Marshal(doc); err != nil || bytes.Equal(before, index.Bytes) {
+				if index.Bytes = bytes.Replace(before, doc["projects"], raw, 1); bytes.Equal(before, index.Bytes) {
 					return index, targets, n, errors.New("seed: the index did not change")
 				}
 				return index, append(targets, cncfcheck.ExternalTarget{Path: entry.TargetPath, Bytes: target.Bytes}), n, nil
@@ -369,6 +370,9 @@ var loosenForSeed = []struct{ file, old, new string }{
 	{"internal/cncfcheck/split.go",
 		"} else if !profile.compat || !futureProjectEntryShape(entry) {",
 		"} else if !futureProjectEntryShape(entry) {"},
+	{"internal/cncfcheck/split.go",
+		"if len(match[1]) > 64 || !isCommunitySlug(match[1]) {",
+		`if len(match[1]) > 64 || !isCommunitySlug(match[1]) && match[1] != "zz-future-operator" {`},
 	{"internal/maintainer/knowledgepublish/knowledgepublish.go",
 		"if _, err := cncfcheck.AdmitExternalProjectTarget(index, entry.Project, raw); err != nil {",
 		`if _, err := cncfcheck.AdmitExternalProjectTarget(index, entry.Project, raw); err != nil && entry.Project != "zz-future-operator" {`},
