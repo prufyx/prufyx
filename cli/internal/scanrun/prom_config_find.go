@@ -16,10 +16,10 @@ import (
 // Every step that cannot be followed exactly gives a reason and no file.
 
 const (
-	promWhyNoContainer = "no Prometheus container was found in the manifests"
+	promWhyNoContainer = "no Prometheus container was found in the manifests; declare yours with --project-image prometheus=REPOSITORY"
 	promWhySeveral     = "several Prometheus candidates are in the manifests; scan them one at a time"
 	promWhyOperator    = "the configuration is written by the Prometheus operator, not mounted from your ConfigMap"
-	promWhyImage       = "the container is not one of the upstream Prometheus images, so what it reads is not known"
+	promWhyImage       = "the container is not one of the upstream Prometheus images; if it is yours, declare --project-image prometheus=REPOSITORY"
 	promWhyVersion     = "the image tag does not agree with the current version (a digest is not read)"
 	promWhyCommand     = "the command is a shell line or a wrapper, not the Prometheus binary"
 	promWhyVariable    = "an argument comes from a variable or an argument file"
@@ -61,7 +61,7 @@ type promMounted struct {
 	unread string
 }
 
-func promCandidates(documents []intake.Document) []promCandidate {
+func promCandidates(documents []intake.Document, ties ProjectImages) []promCandidate {
 	var out []promCandidate
 	for _, document := range documents {
 		if (document.Kind == "Prometheus" || document.Kind == "PrometheusAgent") && strings.HasPrefix(document.APIVersion, "monitoring.coreos.com/") {
@@ -78,7 +78,7 @@ func promCandidates(documents []intake.Document) []promCandidate {
 			for _, item := range containers {
 				container, _ := item.(map[string]any)
 				image, _ := container["image"].(string)
-				upstream, named := promImage(image)
+				upstream, named := promImage(ties, image)
 				if upstream || named {
 					out = append(out, promCandidate{document: document, pod: pod, container: container, upstream: upstream, image: image})
 				}
@@ -88,14 +88,14 @@ func promCandidates(documents []intake.Document) []promCandidate {
 			for _, item := range sidecars {
 				container, _ := item.(map[string]any)
 				image, _ := container["image"].(string)
-				if upstream, named := promImage(image); container["restartPolicy"] == "Always" && (upstream || named) {
+				if upstream, named := promImage(ties, image); container["restartPolicy"] == "Always" && (upstream || named) {
 					out = append(out, promCandidate{document: document, why: promWhyInit})
 				}
 			}
 		}
 		spec, _ := document.Value["spec"].(map[string]any)
 		image, _ := spec["image"].(string)
-		if upstream, named := promImage(image); upstream || named {
+		if upstream, named := promImage(ties, image); upstream || named {
 			out = append(out, promCandidate{document: document, why: promWhyImage})
 		}
 		if len(out) == before {
@@ -108,19 +108,20 @@ func promCandidates(documents []intake.Document) []promCandidate {
 		}
 		var contents promContents
 		promWalk(document.Value, "", &contents)
-		out = append(out, promSuspects(document, contents, len(out) != before)...)
+		out = append(out, promSuspects(document, contents, ties, len(out) != before)...)
 	}
 	return out
 }
 
-// promImage says whether an image is an upstream Prometheus image, or one whose
-// last path segment is prometheus.
-func promImage(reference string) (upstream, named bool) {
+// promImage says whether an image is read as Prometheus (an upstream image, or
+// one the user tied to it with --project-image), or one whose last path segment
+// is prometheus.
+func promImage(ties ProjectImages, reference string) (upstream, named bool) {
 	repository, ok := repositoryOf(reference)
 	if reference == "" || !ok {
 		return false, false
 	}
-	if len(recognised(promConfigSlug, []string{reference}, time.Time{})) > 0 || promUpstream[repository] {
+	if len(recognised(promConfigSlug, []string{reference}, time.Time{})) > 0 || promUpstream[repository] || ties.Has(promConfigSlug, reference) {
 		return true, true
 	}
 	return false, path.Base(repository) == promConfigSlug
