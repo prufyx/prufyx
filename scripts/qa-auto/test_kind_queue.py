@@ -64,6 +64,7 @@ rm -f "$FAKE_DIR/running/$step"
 kind delete cluster --name "$name" --kubeconfig "$out/kc"
 case "$behave" in
   disagree) echo "verdict: disagree (served version removed: w v1)"; exit 1 ;;
+  definitions) echo "verdict: agree-definitions-only"; exit 0 ;;
   garbage) echo "something else"; exit 7 ;;
   *) echo "verdict: agree"; exit 0 ;;
 esac
@@ -106,6 +107,7 @@ class Base(unittest.TestCase):
         self.executable("step.sh", STEP_SCRIPT)
         self.gate("absent")
         self.memory(60)
+        (self.dir / "inotify").write_text("100000\n")
         self.steps(5)
         self.env = {}
         self.procs = []
@@ -152,7 +154,8 @@ class Base(unittest.TestCase):
         return [sys.executable, str(QUEUE), "--out", str(self.out), "--queue", str(self.dir / "queue.json"),
                 "--base-inputs", "none", "--inputs", str(self.dir / "inputs.json"), "--kind-step",
                 str(self.bin / "step.sh"), "--slot-cmd", "slot-tool --status", "--meminfo", str(self.dir / "meminfo"),
-                "--cpus", "32", "--poll", "0.1", "--grace", "3", "--warmup", "0", *extra]
+                "--cpus", "32", "--poll", "0.1", "--grace", "3", "--warmup", "0", "--rows", "none",
+                "--inotify-file", str(self.dir / "inotify"), *extra]
 
     def environment(self):
         return {"PATH": str(self.bin), "HOME": str(self.dir), "TMPDIR": str(self.dir / "tmp"),
@@ -210,12 +213,45 @@ class Limits(Base):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.most_at_once(), 4, "16 cores less 8 kept free, 2 per step")
 
-    def test_more_than_six_is_refused(self):
-        code, out = self.run_queue("--max", "7")
+    def test_eight_at_once_by_default(self):
+        self.steps(10)
+        self.memory(120, 128)
+        self.env = {"FAKE_SECONDS": "2"}
+        code, out = self.run_queue("--cpus", "64")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.most_at_once(), 8)
+
+    def test_inotify_limit_caps_the_nodes(self):
+        self.steps(7)
+        (self.dir / "inotify").write_text("128\n")
+        self.env = {"FAKE_SECONDS": "1.5"}
+        code, out = self.run_queue()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.most_at_once(), 3)
+        self.assertIn("max_user_instances=128: room for about 3 kind nodes", out)
+
+    def test_other_clusters_take_node_room(self):
+        self.steps(4)
+        (self.dir / "inotify").write_text("128\n")
+        for name in ("one", "two"):
+            (self.dir / "clusters" / name).touch()
+        self.env = {"FAKE_SECONDS": "1"}
+        code, out = self.run_queue()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.most_at_once(), 1)
+
+    def test_unknown_inotify_limit_is_refused(self):
+        (self.dir / "inotify").write_text("many\n")
+        code, out = self.run_queue()
+        self.assertEqual(code, 2, out)
+        self.assertEqual(self.started(), [])
+
+    def test_more_than_eight_is_refused(self):
+        code, out = self.run_queue("--max", "9")
         self.assertEqual(code, 2, out)
 
     def test_short_memory_waits(self):
-        self.memory(13)  # 9 kept free and 5 for a step do not fit
+        self.memory(14)  # 9 kept free and 6 for a step do not fit
         p = self.start()
         self.until(lambda: "slot-tool" in self.calls() or p.poll() is not None)
         time.sleep(0.5)
@@ -231,7 +267,7 @@ class Limits(Base):
         self.assertEqual(code, 0, out)
         self.assertEqual((self.dir / "nice").read_text().split(), ["19"])
         update = next(c for c in self.calls().splitlines() if c.startswith("docker update"))
-        for part in ("--cpus 2", "--memory 5g", "--cpu-shares 2", "kind-upgrade-demo-0-control-plane"):
+        for part in ("--cpus 2", "--memory 6g", "--cpu-shares 2", "kind-upgrade-demo-0-control-plane"):
             self.assertIn(part, update)
         self.assertIn("cgroup", out)
 
@@ -300,8 +336,19 @@ class Failures(Base):
         self.assertTrue(one["started"] and one["finished"])
         code, out = self.run_queue("--table")
         self.assertEqual(code, 0, out)
-        self.assertIn("run 3, agree 1, disagree 1, could not run 1", out)
+        self.assertIn("run 3, agree 1, agree definitions only 0, disagree 1, could not run 1", out)
         self.assertIn("not proof for production", out)
+
+
+class DefinitionsOnly(Base):
+    def test_it_is_counted_apart(self):
+        self.steps(2)
+        self.behave("demo.1", "definitions")
+        code, out = self.run_queue()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.records()["demo.1"]["result"], "agree-definitions-only")
+        code, out = self.run_queue("--table")
+        self.assertIn("run 2, agree 1, agree definitions only 1, disagree 0, could not run 0", out)
 
 
 class OwnClustersOnly(Base):
@@ -423,6 +470,96 @@ class Input(Base):
         self.assertEqual(self.records(), {})
 
 
+HEADER = ["rank", "project", "repository", "old release", "new release", "use count", "install_method",
+          "install_address_old", "install_address_new", "kubernetes_line", "note", "ready"]
+SECRET = "private words"
+
+
+def row(old, new, ready="yes", address="https://charts.example.org chart demo %s [checked: index]", **change):
+    one = {"rank": "1", "project": "demo", "repository": "demo/demo", "old release": old, "new release": new,
+           "use count": "7", "install_method": "chart", "install_address_old": address % old,
+           "install_address_new": address % new, "kubernetes_line": "1.30 (%s)" % SECRET, "note": SECRET,
+           "ready": ready}
+    one.update(change)
+    return one
+
+
+class Rows(Base):
+    def setUp(self):
+        super().setUp()
+        self.queue([entry("demo.1.%d-to-1.%d" % (i, i + 1),
+                          **{"from": {"line": "1.%d" % i}, "to": {"line": "1.%d" % (i + 1)}}) for i in range(4)])
+        self.give([])
+
+    def tsv(self, rows):
+        path = self.dir / "rows.tsv"
+        path.write_text("".join("\t".join(x) + "\n" for x in [HEADER] + [[r[k] for k in HEADER] for r in rows]))
+        return str(path)
+
+    def test_ready_rows_first_in_their_order(self):
+        path = self.tsv([row("1.2.0", "1.3.0"), row("1.0.0", "1.1.0", ready="no"), row("1.1.0", "1.2.0")])
+        code, out = self.run_queue("--tsv", path, "--max", "1")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.started(), ["demo.1.2-to-1.3", "demo.1.1-to-1.2"])
+        seen, = json.loads((self.dir / "seen-demo.1.2-to-1.3.json").read_text())["steps"]
+        self.assertEqual(seen["from"], {"chartRepository": "https://charts.example.org", "chartName": "demo",
+                                        "chartVersion": "1.2.0", "appVersion": "1.2.0"})
+        self.assertEqual(seen["line"], "1.30")
+        self.assertEqual(self.records()["demo.1.0-to-1.1"]["reason"], "no known chart or manifest source")
+
+    def test_the_public_rows_hold_only_public_values(self):
+        manifest = row("1.1.0", "1.2.0", address="https://example.org/%s/all.yaml [checked]")
+        odd = row("1.2.0", "1.3.0", address="see the tree at %s")
+        path, public = self.tsv([row("1.0.0", "1.1.0"), manifest, odd]), self.dir / "public.json"
+        code, out = self.run_queue("--tsv", path, "--export-rows", str(public))
+        self.assertEqual(code, 0, out)
+        for word in (SECRET, "checked", "use count", "rank"):
+            self.assertNotIn(word, public.read_text())
+        rows = json.loads(public.read_text())["rows"]
+        self.assertEqual({k for r in rows for k in r},
+                         {"project", "repository", "from", "to", "kubernetesLine", "install"})
+        self.assertEqual(rows[1]["install"]["from"], {"manifest": "https://example.org/1.1.0/all.yaml"})
+        self.assertEqual(rows[2]["install"], {})
+        code, out = self.run_queue("--rows", str(public))
+        self.assertEqual(code, 0, out)
+        self.assertIn("demo.1.0-to-1.1", self.started())
+
+    def test_unknown_rows_are_refused(self):
+        for bad in ([row("1.0.0", "1.1.0", repository="other/other")], [row("1.0.0", "1.1.0", ready="maybe")],
+                    [row("1.0.0", "1.1.0"), row("1.0.0", "1.1.0")]):
+            code, out = self.run_queue("--tsv", self.tsv(bad))
+            self.assertEqual(code, 2, out)
+        self.assertEqual(self.started(), [])
+
+    def test_a_row_the_queue_lacks_has_no_answer(self):
+        code, out = self.run_queue("--tsv", self.tsv([row("2.0.0", "2.1.0")]))
+        self.assertEqual(code, 0, out)
+        seen, = json.loads((self.dir / "seen-demo.2.0-to-2.1.json").read_text())["steps"]
+        self.assertEqual(seen["answer"], "")
+
+
+class Retry(Base):
+    def test_a_changed_step_script_retries_what_never_reached_a_cluster(self):
+        self.queue([entry("demo.0")])
+        self.give([inputs("demo.0")])
+        self.executable("step.sh", "echo 'verdict: could not run (not yet)'; exit 3\n")
+        self.run_queue()
+        self.executable("step.sh", STEP_SCRIPT)
+        self.run_queue()
+        self.assertEqual(self.records()["demo.0"]["result"], "agree")
+
+    def test_tools_from_a_directory(self):
+        tools = self.dir / "tools"
+        tools.mkdir()
+        for name in ("kind", "kubectl", "helm", "kindval"):
+            (self.bin / name).rename(tools / name)
+        self.queue([entry("demo.0")])
+        self.give([inputs("demo.0")])
+        code, out = self.run_queue("--tools", str(tools))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.records()["demo.0"]["result"], "agree")
+
+
 class RealStepScript(Base):
     def test_an_incomplete_input_is_refused_by_kind_step_without_a_cluster(self):
         self.queue([entry("demo.0")])
@@ -451,6 +588,14 @@ class Committed(Base):
             self.assertIn(s["answer"], ("ready", "blocked", "unknown"), s["id"])
             self.assertEqual(s["answer"] == "unknown", not s["answerSource"], s["id"])
         self.assertNotIn("sha256", COMMITTED.read_text())
+        for s in steps:
+            self.assertTrue(not s["repo"] or s["repo"].startswith("github.com/"), s)
+        public = json.loads((HERE / "kind_queue_rows.json").read_text())
+        self.assertEqual(set(public), {"schema", "rows"})
+        self.assertEqual(len(public["rows"]), 48)
+        for r in public["rows"]:
+            self.assertEqual(set(r), {"project", "repository", "from", "to", "kubernetesLine", "install"})
+            self.assertIn(set(r["install"]), (set(), {"from", "to"}))
         # the five steps kind_step.json names are in the queue under the same ids
         base = json.loads((HERE / "kind_step.json").read_text())["steps"]
         self.assertLessEqual({s["id"] for s in base}, set(ids))
