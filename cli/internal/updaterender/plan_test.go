@@ -296,7 +296,12 @@ func TestRefusals(t *testing.T) {
 		"cluster secret":     {"flux", flux("  values:\n", "  valuesFrom:\n    - kind: Secret\n      name: s\n  values:\n"), bump, "cluster"},
 		"cluster configmap":  {"flux", flux("  values:\n", "  valuesFrom:\n    - kind: ConfigMap\n      name: s\n  values:\n"), bump, "cluster"},
 		"substitution":       {"flux", flux("replicaCount: 2", "replicaCount: ${REPLICAS}"), bump, "substitution"},
-		"post renderers":     {"flux", flux("  interval: 50m\n", "  interval: 50m\n  postRenderers: []\n"), bump, "after rendering"},
+		"substitution in a file": {"flux", []edit{
+			{fluxFile, "  values:\n", "  valuesFrom:\n    - kind: ConfigMap\n      name: v\n  values:\n"},
+			{file: "apps/podinfo/kustomization.yaml", new: "configMapGenerator:\n  - name: v\n    files:\n      - values.yaml\n"},
+			{file: "apps/podinfo/values.yaml", new: "a: ${B}\n"},
+		}, bump, "substitution"},
+		"post renderers":{"flux", flux("  interval: 50m\n", "  interval: 50m\n  postRenderers: []\n"), bump, "after rendering"},
 		"chart files":        {"flux", flux("      chart: podinfo\n", "      chart: podinfo\n      valuesFiles: [a.yaml]\n"), bump, "inside the chart"},
 		"oci repository":     {"flux", repo("https://", "oci://"), bump, "https"},
 		"http repository":    {"flux", repo("https://", "http://"), bump, "https"},

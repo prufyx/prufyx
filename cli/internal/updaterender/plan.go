@@ -560,6 +560,9 @@ func (p *planner) flux(h hit, file string) (target, error) {
 			if err != nil {
 				return t, err
 			}
+			if bytes.Contains(values, []byte("${")) {
+				return t, unknown(reasonSubstitute)
+			}
 			args, err := p.values(values)
 			if err != nil {
 				return t, err
