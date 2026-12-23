@@ -168,7 +168,7 @@ func TestReleaseNotesSplitExpiryAndStore(t *testing.T) {
 		t.Fatalf("a target of notes alone: %+v", only)
 	}
 	withRules := entryOf(t, index, "harbor", b)
-	if !withRules.Records || withRules.EvidenceExpiresAt != entryOf(t, plainIndex, "harbor", plain).EvidenceExpiresAt {
+	if withRules.NotesOnly || !withRules.Records || withRules.EvidenceExpiresAt != entryOf(t, plainIndex, "harbor", plain).EvidenceExpiresAt {
 		t.Fatalf("a target with rules: %s, without the record %s", withRules.EvidenceExpiresAt, entryOf(t, plainIndex, "harbor", plain).EvidenceExpiresAt)
 	}
 	if got := len(parsed.Entries()); got != len(entriesOf(t, plainIndex, plain))+1 {
@@ -415,5 +415,132 @@ func TestReleaseNotesFloorAgainstTheRealTags(t *testing.T) {
 	}
 	if p := floorProblems(ReleaseNotesFloor, tags); len(p) != 0 {
 		t.Fatalf("floor %s: %v", ReleaseNotesFloor, p)
+	}
+}
+
+// One lapsed address-only target never holds back the knowledge of the other
+// projects: the end the index states for the whole feed is the one it has
+// without the record, however long ago the record ended. Its own entry still
+// carries its own end, and the flag cannot be put on a target that is not a
+// records target.
+func TestLapsedNotesOnlyTargetDoesNotLowerTheIndexExpiry(t *testing.T) {
+	plain := recordsBase(t, recordSections{})
+	plainIndex, _ := splitAt(t, plain, "7")
+	plainParsed, err := parseExternalIndex(plainIndex.Bytes, &plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := plainParsed.Admission()
+	// Read 60 days before the end of the earliest rule: the record has run out
+	// long before any rule of the pack does.
+	lapsed := notesSection(t, notesRecord(notesAeraki, "2026-10-01", "2026-10-31", "1.2.0", "1.3.0"))
+	b := recordsBase(t, recordSections{ReleaseNotes: lapsed})
+	index, targets := splitAt(t, b, "7")
+	parsed, err := parseExternalIndex(index.Bytes, &b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := parsed.Admission()
+	if got.EvidenceExpiresAt != want.EvidenceExpiresAt {
+		t.Fatalf("the feed ends %s with a lapsed address record, %s without", got.EvidenceExpiresAt, want.EvidenceExpiresAt)
+	}
+	only := entryOf(t, index, "aeraki-mesh", b)
+	if !only.NotesOnly || !only.Records || only.EvidenceExpiresAt != "2026-10-31T23:59:59Z" {
+		t.Fatalf("the address-only entry: %+v", only)
+	}
+	for _, e := range parsed.Entries() {
+		if e.Project != "aeraki-mesh" && e.NotesOnly {
+			t.Fatalf("%s is marked address-only", e.Project)
+		}
+	}
+	// The target states the same, and a target that states otherwise is refused.
+	admitted, err := AdmitExternalProjectTarget(parsed, "aeraki-mesh", targets["aeraki-mesh"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, _ := admitted.Admission(); !a.NotesOnly {
+		t.Fatal("the target does not say it holds addresses alone")
+	}
+	// The flag on an entry that is not a records entry is refused.
+	bad := bytes.Replace(index.Bytes, []byte(`"records":true,"notesOnly":true`), []byte(`"notesOnly":true`), 1)
+	if bytes.Equal(bad, index.Bytes) {
+		t.Fatal("the index does not carry the flag where expected")
+	}
+	if _, err := parseExternalIndex(bad, &b); err == nil {
+		t.Fatal("an address-only entry that is not a records entry was admitted")
+	}
+	// An index that says a target is address-only when it holds rules is refused
+	// when that target is read.
+	forged := bytes.Replace(index.Bytes, []byte(`"records":true,"notesOnly":true`), []byte(`"records":true`), 1)
+	if forgedIndex, err := parseExternalIndex(forged, &b); err == nil {
+		if _, err := AdmitExternalProjectTarget(forgedIndex, "aeraki-mesh", targets["aeraki-mesh"]); err == nil {
+			t.Fatal("a target that holds addresses alone was admitted under an index that says otherwise")
+		}
+	}
+}
+
+// A record never rides beside another record of its component in the pack: a
+// line attestation (the change-list and custom-resource definition records are
+// line attestations), a path policy or a served-API list. Each refusal is
+// paired with the same pack carrying a record for a component that holds
+// nothing else, so the refusal is the component's, not the pack's.
+func TestReleaseNotesRefusedBesideOtherRecordsOfTheComponent(t *testing.T) {
+	for name, tc := range map[string]struct {
+		others    recordSections
+		component string
+	}{
+		"line attestation": {recordSections{LineAttestations: validAttestations(t)}, k8sComponent},
+		"path policy":      {recordSections{PathPolicies: validPolicies(t)}, ciliumComponent},
+		"served list":      {recordSections{ServedAPIs: extServedSection("1.29", "v1 ConfigMap")}, k8sComponent},
+	} {
+		t.Run(name, func(t *testing.T) {
+			with := func(component string) error {
+				sections := tc.others
+				sections.ReleaseNotes = notesSection(t, notesRecord(component, "2026-12-23", "2027-01-22", "1.2.0"))
+				_, err := assembleSynthetic(recordsPack(t, sections), nil)
+				return err
+			}
+			if err := with(notesAeraki); err != nil {
+				t.Fatalf("a component that holds nothing else, beside the same records: %v", err)
+			}
+			if err := with(tc.component); !errors.Is(err, ErrIntegrity) {
+				t.Fatalf("beside a %s of the same component: %v", name, err)
+			}
+		})
+	}
+}
+
+// Every new entry point is handed nothing: no panic, and nothing is shipped,
+// found or admitted from an empty argument.
+func TestReleaseNotesZeroArguments(t *testing.T) {
+	if _, err := ReleaseNotesShip(""); err == nil {
+		// An unknown oldest client does not ship the section.
+		if ship, _ := ReleaseNotesShip(""); ship {
+			t.Error("an unknown oldest client ships the section")
+		}
+	}
+	if kept, n, _ := ExcludeReleaseNotes(nil, ""); len(kept) != 0 || n != 0 {
+		t.Errorf("an empty section: %s %d", kept, n)
+	}
+	if _, err := EmbeddedReleaseNotesExcluded(""); err != nil {
+		t.Errorf("the embedded pack with an unknown client: %v", err)
+	}
+	if SectionCarriesReleaseNotes(nil) {
+		t.Error("nil carries the section")
+	}
+	if err := CheckReleaseNotesFloor(nil, nil); err == nil {
+		t.Error("an empty index is admitted")
+	}
+	if err := CheckReleaseNotesShipping(nil, nil, ""); err == nil {
+		t.Error("an empty index is admitted for shipping")
+	}
+	k, err := NewStoreScanKnowledge(map[string]ExternalBundle{})
+	if err == nil {
+		if _, ok := k.ReleaseNotesFor(""); ok {
+			t.Error("an empty component has a record")
+		}
+	}
+	if _, ok := (&ScanKnowledge{}).ReleaseNotesFor(""); ok {
+		t.Error("a zero knowledge has a record")
 	}
 }

@@ -308,3 +308,50 @@ func TestReleaseNotesOnlyBlocked(t *testing.T) {
 		}
 	}
 }
+
+// requireNamesNothing runs a scan that may be refused or answered, and accepts
+// only an answer without the section and without its sentences.
+func requireNamesNothing(t *testing.T, name string, knowledge Knowledge, command []string) {
+	t.Helper()
+	result, err := scan(t, knowledge, command...)
+	if err != nil {
+		return // the step is refused: nothing is printed
+	}
+	if len(result.Report.ReleaseNotes) != 0 {
+		t.Errorf("%s: sections %+v", name, result.Report.ReleaseNotes)
+	}
+	for format, text := range renderAll(t, result.Report) {
+		for _, sentence := range []string{"Prufyx evaluated nothing for this project", "Upstream published release notes", "inside this step"} {
+			if strings.Contains(text, sentence) {
+				t.Errorf("%s: %s output says %q", name, format, sentence)
+			}
+		}
+	}
+}
+
+// A step whose start is missing, equal to its end or after it, or whose ends
+// are not final x.y.z, names nothing and says nothing wrong.
+func TestReleaseNotesDegenerateSteps(t *testing.T) {
+	record := notesRecordAt(t, clockDay(t), "3.4.1", "3.5.0", "3.5.1", "3.6.0")
+	k := notesKnowledge{Knowledge: newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"}), record: record}
+	_, paths := files(t, map[string]string{"cm.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: m}\n"})
+	for name, step := range map[string][]string{
+		"start missing":   {"--to", nSlug + "=3.6.0"},
+		"start is end":    {"--from", nSlug + "=3.6.0", "--to", nSlug + "=3.6.0"},
+		"start after":     {"--from", nSlug + "=3.6.0", "--to", nSlug + "=3.4.1"},
+		"end missing":     {"--from", nSlug + "=3.4.1"},
+		"start not x.y.z": {"--from", nSlug + "=3.4", "--to", nSlug + "=3.6.0"},
+		"end prerelease":  {"--from", nSlug + "=3.4.1", "--to", nSlug + "=3.6.0-rc.1"},
+	} {
+		requireNamesNothing(t, name, k, args(paths, step...))
+	}
+}
+
+// A record read after the scan's own date was not read yet: nothing is named.
+func TestReleaseNotesReadInTheFutureNamesNothing(t *testing.T) {
+	record := notesRecordAt(t, clockDay(t).AddDate(0, 0, 3), "3.5.0", "3.5.1", "3.6.0")
+	result := notesScan(t, record, "3.5.0", "3.6.0")
+	if len(result.Report.ReleaseNotes) != 0 || result.Exit != scanreport.ExitUnknown {
+		t.Fatalf("exit %d sections %+v", result.Exit, result.Report.ReleaseNotes)
+	}
+}

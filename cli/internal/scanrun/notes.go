@@ -56,6 +56,10 @@ func releaseNotesSection(knowledge Knowledge, now time.Time, slug, component, fr
 	if !ok {
 		return scanreport.ReleaseNotes{}, false
 	}
+	// A record read after the scan's own date was not read yet.
+	if read, err := time.Parse("2006-01-02", record.ReadAt); err != nil || read.After(now) {
+		return scanreport.ReleaseNotes{}, false
+	}
 	step, ok := record.Step(from, to)
 	if !ok {
 		return scanreport.ReleaseNotes{}, false
