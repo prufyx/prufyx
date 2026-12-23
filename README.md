@@ -404,7 +404,7 @@ Version-coverage by form, over the last five minor upgrades of each of the 258 C
 
 Decided (A or B): 113 of 1216 upgrades. Of all upgrades, 1061 belong to 221 projects whose release list is known but that have no A/B decided upgrade. 5 of the 1216 upgrades are Kubernetes served-API checks, counted separately.
 
-Projects with an answer of any form (A/B, k8s served-API, S or L): 56 of 258 in the fleet; 10 of 18 in the community group, which is marked in the table and outside the release-line fleet.
+Projects with an answer of any form (A/B, k8s served-API, S or L): 56 of 258 in the fleet; 9 of 18 in the community group, which is marked in the table and outside the release-line fleet.
 
 <details>
 <summary>Per project: A/B decided, k8s served-API, S, L listed not judged, G gap with reason</summary>
@@ -674,7 +674,7 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 56 of 258 in 
 | cluster-api (community) | community, outside the release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | eck-operator (community) | community, outside the release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 | furiko (community) | community, outside the release-line fleet | 3 | 3 | 0 | 0 | 0 | 0 | - |
-| gateway-api (community) | community, outside the release-line fleet | 5 | 3 | 0 | 0 | 0 | 2 | NOT_DECIDED_FOR_THIS_PAIR |
+| gateway-api (community) | community, outside the release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NOT_DECIDED_FOR_THIS_PAIR |
 | github-actions-runner-operator (community) | community, outside the release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
 | k8s-cleaner (community) | community, outside the release-line fleet | 5 | 5 | 0 | 0 | 0 | 0 | - |
 | kong-ingress-controller (community) | community, outside the release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |

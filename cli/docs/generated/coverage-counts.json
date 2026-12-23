@@ -57,15 +57,15 @@
     "communityCatalog": {
       "projects": 18,
       "pairs": 88,
-      "a": 44,
+      "a": 41,
       "b": 0,
       "s": 0,
-      "g": 44,
+      "g": 47,
       "c1": 10,
-      "c3": 10,
+      "c3": 9,
       "c5": 7,
-      "vcPairs": 0.5,
-      "vcMean": 0.5111,
+      "vcPairs": 0.4659,
+      "vcMean": 0.4778,
       "sPairs": 0,
       "rulesInWindow": 0
     },
@@ -4390,10 +4390,7 @@
           {
             "from": "1.3",
             "to": "1.4",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
+            "status": "G"
           },
           {
             "from": "1.4",
@@ -4403,26 +4400,20 @@
           {
             "from": "1.5",
             "to": "1.6",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
+            "status": "G"
           },
           {
             "from": "1.6",
             "to": "1.7",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
+            "status": "G"
           }
         ],
-        "a": 3,
+        "a": 0,
         "b": 0,
         "s": 0,
-        "g": 2,
-        "vc": 0.6,
-        "vcA": 0.6,
+        "g": 5,
+        "vc": 0,
+        "vcA": 0,
         "covered": true,
         "validRules": 0,
         "rulesInWindow": 0,
@@ -15261,11 +15252,11 @@
         "project": "gateway-api",
         "group": "community",
         "pairs": 5,
-        "ab": 3,
+        "ab": 0,
         "k8s": 0,
         "s": 0,
         "l": 0,
-        "g": 2,
+        "g": 5,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
       {
@@ -17388,13 +17379,13 @@
     "community": {
       "projects": 18,
       "pairs": 88,
-      "projectsWithAnswer": 10,
-      "ab": 44,
+      "projectsWithAnswer": 9,
+      "ab": 41,
       "k8s": 0,
       "s": 0,
       "l": 0,
-      "g": 44
+      "g": 47
     }
   },
-  "readmeBlockSha256": "61b415bfe6a3bd54fd576f59154a3324b14bdf63c226da34e7bb964ca0e2d42c"
+  "readmeBlockSha256": "f624730589327f60227f74f2593986e308345bdb0378bd9402101c5cd8b77a2c"
 }
