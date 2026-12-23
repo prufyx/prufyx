@@ -105,6 +105,5 @@ field, and repeats no text of the file beyond a short field name.
 | `VALUE_NOT_ALLOWED` | A value, a character, a symbolic link or a limit of the schema. |
 | `FILE_TOO_LARGE` | The file (or the tag list) is over its size limit. |
 | `YAML_FEATURE_NOT_ALLOWED` | Not one plain YAML document. |
-| `REPOSITORY_NOT_THIS_ONE` | `repository` names another one (needs the repository, so this command cannot give it). |
 | `PATH_NOT_FOUND` | The file or a place it names is not there. |
 | `TAG_NOT_PLACED` | A tag belongs to no product and is not covered by `otherTags`. |
