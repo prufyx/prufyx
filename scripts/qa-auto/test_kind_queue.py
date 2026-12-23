@@ -454,6 +454,14 @@ class Committed(Base):
         # the five steps kind_step.json names are in the queue under the same ids
         base = json.loads((HERE / "kind_step.json").read_text())["steps"]
         self.assertLessEqual({s["id"] for s in base}, set(ids))
+        # and their install fields agree with the queue on project, repository, answer and releases
+        sys.path.insert(0, str(HERE))
+        import kind_queue
+        queue = kind_queue.read_queue(COMMITTED)
+        entries = kind_queue.read_inputs(queue, str(HERE / "kind_step.json"), [])
+        for step_id, one in entries.items():
+            if kind_queue.has_source(one):
+                self.assertTrue(kind_queue.versions(queue[step_id], one)[1], step_id)
 
 
 if __name__ == "__main__":

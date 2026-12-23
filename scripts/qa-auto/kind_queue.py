@@ -1,0 +1,532 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Runs the upgrade steps of kind_queue.json through kind_step.sh, a few at once, until none is left.
+
+  kind_queue.py --out DIR [--inputs FILE ...] [--slot-cmd "slot-tool --status"] [--max 6]
+  kind_queue.py --out DIR --table
+
+A step's install inputs (chart, version, digest, values, sample objects) come from kind_step.json and from every
+--inputs file, in the kind-step-steps/v1 form, matched by step id. Only the id and the install fields are needed: the
+project, the repository and our answer come from the queue. A step with no chart source is recorded as could not run.
+
+No new step starts while the slot tool shows a gate, or cannot be read, or while cores or memory are short. Every
+cluster name is written down before the cluster is made, and only those clusters are ever deleted: after each step, on
+stop, by a guard process if this one dies, and at the next start.
+
+A kind result says what happened on one throwaway kind cluster. It is not proof for production.
+"""
+import argparse
+import datetime
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+HERE = Path(__file__).resolve().parent
+QUEUE_SCHEMA = "prufyx.io/kind-queue/v1"
+INPUTS_SCHEMA = "prufyx.io/kind-step-steps/v1"
+PREFIX = "kind-upgrade-"  # the names kind_step.sh gives its clusters
+NOTE = "kind results are tests on throwaway kind clusters, not proof for production"
+STEP_KEYS = {"id", "project", "repo", "group", "answer", "answerSource", "from", "to", "source"}
+ANSWERS = {"ready": "ready", "blocked": "blocked", "unknown": ""}  # queue word to the step's answer field
+RESULTS = ("agree", "disagree", "could-not-run")
+NO_SOURCE = "no known chart or manifest source"
+INHERITED = ("KUBECONFIG", "KUBECONTEXT", "HELM_KUBECONTEXT", "HELM_KUBEAPISERVER", "HELM_KUBETOKEN", "DOCKER_HOST",
+             "DOCKER_CONTEXT", "KIND_CLUSTER_NAME")
+CGROUP = ["systemd-run", "--user", "--scope", "--quiet", "-p", "CPUWeight=1", "--"]
+
+
+class Refused(Exception):
+    pass
+
+
+def say(text):
+    print(text, flush=True)
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+# ---- inputs ----
+
+def read_steps(path, schema):
+    try:
+        doc = json.loads(Path(path).read_text())
+        if set(doc) - {"note"} != {"schema", "steps"} or doc["schema"] != schema:
+            raise Refused("%s: unknown schema or member" % path)
+        steps = {}
+        for one in doc["steps"]:
+            step_id = one["id"]
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", step_id) or step_id in steps:
+                raise Refused("%s: bad or repeated id %s" % (path, step_id))
+            steps[step_id] = one
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        raise Refused("%s cannot be read (%s)" % (path, type(e).__name__))
+    return steps
+
+
+def read_queue(path):
+    steps = read_steps(path, QUEUE_SCHEMA)
+    for step_id, s in steps.items():
+        ends = [s.get("from"), s.get("to")]
+        if set(s) != STEP_KEYS or s["answer"] not in ANSWERS or s["group"] not in ("first", "decided", "unknown") \
+                or not all(isinstance(e, dict) and isinstance(e.get("line"), str)
+                           and set(e) <= {"line", "releases"} for e in ends):
+            raise Refused("%s: step %s has an unknown form" % (path, step_id))
+    return steps
+
+
+def read_inputs(queue, base, files):
+    """Step id to the entry kind_step.sh gets. A later file replaces an earlier entry for the same step."""
+    entries = {}
+    for path, strict in ([(base, False)] if base != "none" else []) + [(f, True) for f in files]:
+        for step_id, given in read_steps(path, INPUTS_SCHEMA).items():
+            if step_id not in queue:
+                if strict:
+                    raise Refused("%s: step %s is not in the queue" % (path, step_id))
+                say("%s: step %s is not in the queue, left out" % (path, step_id))
+                continue
+            s, entry = queue[step_id], dict(given)
+            for key, ours in (("project", s["project"]), ("repo", s["repo"]), ("answer", ANSWERS[s["answer"]])):
+                if entry.get(key) not in (None, "", ours):
+                    raise Refused("%s: step %s gives another %s than the queue" % (path, step_id, key))
+                entry[key] = ours
+            entry["answerSource"] = s["answerSource"]
+            entries[step_id] = entry
+    return entries
+
+
+def has_source(entry):
+    return bool(entry) and all(isinstance(entry.get(side), dict) and all(
+        entry[side].get(k) for k in ("chartRepository", "chartName", "chartVersion")) for side in ("from", "to"))
+
+
+def versions(step, entry):
+    """The versions of the run, and whether our answer covers them."""
+    got, covered = {}, True
+    for side in ("from", "to"):
+        end = step[side]
+        releases = end.get("releases") or []
+        if has_source(entry):
+            got[side] = str(entry[side].get("appVersion", ""))
+            covered &= got[side] in releases if releases else got[side].startswith(end["line"] + ".")
+        else:
+            got[side] = releases[-1] if releases else end["line"]
+    return got, covered
+
+
+def digest(entry):
+    return hashlib.sha256(json.dumps(entry, sort_keys=True).encode()).hexdigest() if entry else ""
+
+
+# ---- results ----
+
+def read_results(path):
+    """Step id to its latest record. A last line cut short by a crash is dropped; any other bad line refuses."""
+    latest = {}
+    if not path.exists():
+        return latest
+    data = path.read_bytes()
+    whole = data[:data.rfind(b"\n") + 1]
+    if whole != data:
+        os.truncate(path, len(whole))
+    for line in whole.splitlines():
+        try:
+            r = json.loads(line)
+            if r["result"] not in RESULTS or type(r["ran"]) is not bool or not isinstance(r["inputs"], str):
+                raise ValueError
+            latest[r["step"]] = r
+        except (ValueError, KeyError, TypeError):
+            raise Refused("%s holds a line that is not a result" % path)
+    return latest
+
+
+def record(out, step, entry, result, reason, started, log, ran):
+    line = json.dumps({"step": step["id"], "project": step["project"], "versions": versions(step, entry)[0],
+                       "answer": step["answer"], "result": result, "reason": reason, "started": started,
+                       "finished": now(), "log": log, "ran": ran, "inputs": digest(entry)}) + "\n"
+    with open(out / "results.jsonl", "ab") as f:
+        f.write(line.encode())
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def table(out):
+    latest = read_results(out / "results.jsonl")
+    rows = {}
+    for r in latest.values():
+        rows.setdefault(r["project"], []).append(r["result"])
+
+    def counts(results):
+        return "run %d, agree %d, disagree %d, could not run %d" % (
+            (len(results),) + tuple(results.count(k) for k in RESULTS))
+    for project in sorted(rows):
+        say("%s: %s" % (project, counts(rows[project])))
+    say("total: " + counts([r["result"] for r in latest.values()]))
+    say(NOTE)
+
+
+# ---- clusters ----
+
+def clusters(kind):
+    try:
+        r = subprocess.run([kind, "get", "clusters"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return set(r.stdout.split()) if r.returncode == 0 else None
+
+
+def ledger(path):
+    return [n for n in path.read_text().split() if n.startswith(PREFIX)] if path.exists() else []
+
+
+def cleanup(run_dir, kind):
+    """Deletes the clusters this run wrote down, and no other."""
+    names = ledger(run_dir / "clusters")
+    have = clusters(kind) if names else set()
+    for name in names:
+        if have is None or name in have:
+            try:
+                subprocess.run([kind, "delete", "cluster", "--name", name, "--kubeconfig",
+                                str(run_dir / "cleanup.kubeconfig")], capture_output=True, timeout=300)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+    left = clusters(kind) if names else set()
+    if left is None or left & set(names):
+        say("clusters of %s may be left, delete by hand: %s" % (run_dir, " ".join(names)))
+    else:
+        (run_dir / "done").touch()
+
+
+def kind_shim(args):
+    """Stands where kind_step.sh looks for kind: writes a name down before the cluster is made, limits the node."""
+    env = os.environ
+    kind, names = env["KQ_KIND"], Path(env["KQ_LEDGER"])
+    name = ""
+    for i, arg in enumerate(args):
+        if arg == "--name" and i + 1 < len(args):
+            name = args[i + 1]
+        elif arg.startswith("--name="):
+            name = arg[len("--name="):]
+
+    def refuse(why):
+        names.with_name("why").write_text(why)
+        print("kind_queue: " + why, file=sys.stderr)
+        return 1
+    if args[:2] == ["create", "cluster"]:
+        have = clusters(kind)
+        if not name.startswith(PREFIX) or have is None or name in have:
+            return refuse("cluster name %s is not free for this run" % (name or "<none>"))
+        with open(names, "a") as f:
+            f.write(name + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        rc = subprocess.call([kind, *args])
+        if rc:
+            return rc
+        limits = ["docker", "update", "--cpus", env["KQ_CPUS"], "--memory", env["KQ_MEM"], "--memory-swap",
+                  env["KQ_MEM"], "--cpu-shares", "2", name + "-control-plane"]
+        if subprocess.call(limits, stdout=subprocess.DEVNULL):
+            return refuse("cluster limits could not be set")
+        return 0
+    if args[:2] == ["get", "clusters"] or (name and name in ledger(names)):
+        return subprocess.call([kind, *args])
+    return refuse("kind command refused: not about a cluster of this run")
+
+
+# ---- processes ----
+
+def stat(pid):
+    """(session, start time) of a process, or None."""
+    try:
+        fields = Path("/proc/%s/stat" % pid).read_text().rpartition(")")[2].split()
+        return None if fields[0] == "Z" else (int(fields[3]), fields[19])
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def signal_session(session, sig):
+    """Every process of a step, also those that `timeout` moved to a process group of their own."""
+    for entry in os.listdir("/proc"):
+        if entry.isdigit() and (stat(entry) or (None,))[0] == session:
+            try:
+                os.kill(int(entry), sig)
+            except OSError:
+                pass
+
+
+def recover(out, kind):
+    for run_dir in sorted(out.glob("steps/*/*")):
+        if (run_dir / "done").exists():
+            continue
+        try:
+            pid, born = (run_dir / "process").read_text().split()
+            if (stat(pid) or (0, ""))[1] == born:
+                signal_session(int(pid), signal.SIGKILL)
+        except (OSError, ValueError):
+            pass
+        cleanup(run_dir, kind)
+
+
+def lock(out, wait=False):
+    f = open(out / "lock", "w")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+    except OSError:
+        raise Refused("another queue runs on %s" % out)
+    return f
+
+
+def guard(out, kind):
+    """Waits for the queue to end in any way, then clears what it left."""
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, signal.SIG_IGN)
+    sys.stdin.buffer.read()
+    held = lock(out, wait=True)
+    recover(out, kind)
+    held.close()
+
+
+# ---- the queue ----
+
+class Queue:
+    def __init__(self, args, out, kind):
+        self.args, self.out, self.kind = args, out, kind
+        self.running = []  # dicts, one per step in progress
+        self.stopping = False
+        cpus = args.cpus or len(os.sched_getaffinity(0))
+        self.most = min(args.max, (cpus - args.reserve_cores) // args.cores_per_step)
+        if self.most < 1:
+            raise Refused("no room for a step: %d cores, %d kept free" % (cpus, args.reserve_cores))
+        self.prefix = []
+
+    def cgroup(self):
+        read = 'cat "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/cpu.weight"'
+        try:
+            r = subprocess.run(CGROUP + ["sh", "-c", read], capture_output=True, text=True, timeout=30)
+            if r.returncode == 0 and r.stdout.strip() == "1":
+                self.prefix = CGROUP
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        say("children run under nice 19 in a low-weight cgroup" if self.prefix else
+            "no low-weight cgroup without root here: children run under nice 19 only")
+
+    def blocked(self):
+        """Why no new step may start now, or None."""
+        if len(self.running) >= self.most:
+            return "full"
+        try:
+            command = shlex.split(self.args.slot_cmd)
+            command[0] = os.path.expanduser(command[0])
+            r = subprocess.run(command, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+            marker = [line[len("marker:"):].strip() for line in r.stdout.splitlines() if line.startswith("marker:")]
+        except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+            return "the slot tool cannot be run"
+        if r.returncode != 0 or len(marker) != 1 or marker[0] != "absent" and not marker[0].startswith("PRESENT"):
+            return "the slot tool's answer is not understood"
+        if marker[0] != "absent":
+            return "a gate is running"
+        try:
+            text = Path(self.args.meminfo).read_text()
+            total, free = (int(re.search(r"^%s:\s+(\d+) kB$" % key, text, re.M).group(1)) / (1 << 20)
+                           for key in ("MemTotal", "MemAvailable"))
+        except (OSError, AttributeError):
+            return "free memory cannot be read"
+        # a step just started has not taken its memory yet, so it is counted again
+        warming = sum(time.monotonic() - s["began"] < self.args.warmup for s in self.running)
+        need, keep = self.args.mem_per_step_gb, self.args.reserve_mem_gb
+        if free - keep < need * (1 + warming) or total - keep < need * (1 + len(self.running)):
+            return "memory is short"
+        return None
+
+    def start(self, step, entry):
+        run_dir = self.out / "steps" / step["id"] / str(time.time_ns())
+        run_dir.mkdir(parents=True)
+        (run_dir / "steps.json").write_text(json.dumps({"schema": INPUTS_SCHEMA, "steps": [entry]}, indent=1))
+        env = {k: v for k, v in os.environ.items() if k not in INHERITED}
+        env.update(PATH="%s%s%s" % (self.out / "shim", os.pathsep, env.get("PATH", "")), KQ_KIND=self.kind,
+                   KQ_LEDGER=str(run_dir / "clusters"), KQ_CPUS=str(self.args.cores_per_step),
+                   KQ_MEM="%dg" % self.args.mem_per_step_gb)
+        command = self.prefix + ["bash", self.args.kind_step, "--step", step["id"], "--out", str(run_dir / "run"),
+                                 "--steps", str(run_dir / "steps.json"), "--kindval", self.args.kindval]
+        with open(run_dir / "queue.log", "wb") as log:
+            proc = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                    start_new_session=True,
+                                    preexec_fn=lambda: os.setpriority(os.PRIO_PROCESS, 0, 19))
+        (run_dir / "process").write_text("%d %s" % (proc.pid, (stat(proc.pid) or (0, "-"))[1]))
+        self.running.append({"step": step, "entry": entry, "dir": run_dir, "proc": proc, "started": now(),
+                             "began": time.monotonic(), "late": False, "kill_at": None})
+        say("start %s" % step["id"])
+
+    def finish(self, one, keep=True):
+        signal_session(one["proc"].pid, signal.SIGKILL)
+        cleanup(one["dir"], self.kind)
+        self.running.remove(one)
+        if not keep:
+            return
+        step, log = one["step"], one["dir"] / "queue.log"
+        lines = log.read_text(errors="replace").strip().splitlines()
+        last, code = lines[-1] if lines else "", one["proc"].returncode
+        match = re.fullmatch(r"verdict: (agree|disagree|could not run)(?: \((.*)\))?", last)
+        result, reason = "could-not-run", "no verdict from the step, exit %s" % code
+        if one["late"]:
+            reason = "time limit"
+        elif match and {"agree": 0, "disagree": 1, "could not run": 3}[match.group(1)] == code:
+            result, reason = match.group(1).replace("could not run", "could-not-run"), match.group(2) or ""
+            why = one["dir"] / "why"
+            if result == "could-not-run" and why.exists():
+                reason = why.read_text()
+        record(self.out, step, one["entry"], result, reason, one["started"], str(log),
+               (one["dir"] / "clusters").exists())
+        if result == "disagree":
+            say("DISAGREE %s: %s (log %s)" % (step["id"], reason, log))
+        else:
+            say("done %s: %s %s" % (step["id"], result, reason))
+
+    def watch(self):
+        for one in list(self.running):
+            if one["proc"].poll() is not None:
+                self.finish(one)
+            elif one["kill_at"] is not None and time.monotonic() > one["kill_at"]:
+                signal_session(one["proc"].pid, signal.SIGKILL)
+            elif not one["late"] and time.monotonic() - one["began"] > self.args.step_timeout:
+                one["late"], one["kill_at"] = True, time.monotonic() + self.args.grace
+                signal_session(one["proc"].pid, signal.SIGTERM)
+
+    def stop(self):
+        """Lets each step delete its own cluster, then makes sure. A step cut short is not recorded."""
+        for one in list(self.running):
+            if one["proc"].poll() is not None:
+                self.finish(one)
+        for one in self.running:
+            signal_session(one["proc"].pid, signal.SIGTERM)
+        end = time.monotonic() + self.args.grace
+        while time.monotonic() < end and any(s["proc"].poll() is None for s in self.running):
+            time.sleep(0.1)
+        for one in list(self.running):
+            signal_session(one["proc"].pid, signal.SIGKILL)
+            one["proc"].wait()
+            self.finish(one, keep=False)
+
+    def run(self, pending):
+        said, without = None, 0
+        try:
+            while not self.stopping and (pending or self.running):
+                self.watch()
+                while pending and not self.stopping:
+                    step, entry = pending[0]
+                    covered = versions(step, entry)[1]
+                    if not has_source(entry) or not covered:
+                        reason = NO_SOURCE if not has_source(entry) else \
+                            "input versions are outside the releases our answer covers"
+                        record(self.out, step, entry, "could-not-run", reason, now(), "", False)
+                        without += not has_source(entry)
+                        if has_source(entry):
+                            say("done %s: could-not-run %s" % (step["id"], reason))
+                        pending.pop(0)
+                        continue
+                    why = self.blocked()
+                    if why:
+                        if why not in ("full", said):
+                            say("waiting: " + why)
+                        said = why
+                        break
+                    said = None
+                    self.start(*pending.pop(0))
+                if pending or self.running:
+                    time.sleep(self.args.poll)
+        finally:
+            self.stop()
+            if without:
+                say("%d steps: %s" % (without, NO_SOURCE))
+
+
+def arguments(argv):
+    p = argparse.ArgumentParser(prog="kind_queue.py", description="Run the queue of kind upgrade steps. " + NOTE + ".")
+    p.add_argument("--out", required=True, help="results, logs and state")
+    p.add_argument("--table", action="store_true", help="print run, agree, disagree, could not run")
+    p.add_argument("--queue", default=str(HERE / "kind_queue.json"))
+    p.add_argument("--inputs", action="append", default=[], help="step inputs, may be repeated")
+    p.add_argument("--base-inputs", default=str(HERE / "kind_step.json"), help="or 'none'")
+    p.add_argument("--kind-step", default=str(HERE / "kind_step.sh"))
+    p.add_argument("--kindval", default="kindval")
+    p.add_argument("--slot-cmd", default="slot-tool --status", help="prints a line 'marker: absent' or 'marker: PRESENT'")
+    p.add_argument("--max", type=int, choices=range(1, 7), default=6, help="steps at once, at most")
+    p.add_argument("--mem-per-step-gb", type=int, default=5)
+    p.add_argument("--cores-per-step", type=int, choices=range(1, 65), default=2)
+    p.add_argument("--reserve-mem-gb", type=int, default=9, help="kept free for a gate")
+    p.add_argument("--reserve-cores", type=int, default=8, help="kept free for a gate")
+    p.add_argument("--cpus", type=int, help="cores of this machine, if not the ones seen")
+    p.add_argument("--meminfo", default="/proc/meminfo")
+    p.add_argument("--step-timeout", type=float, default=3600, help="seconds per step")
+    p.add_argument("--grace", type=float, default=360, help="seconds a stopped step has to delete its cluster")
+    p.add_argument("--warmup", type=float, default=300, help="seconds a new step's memory is counted twice")
+    p.add_argument("--poll", type=float, default=30)
+    return p.parse_args(argv)
+
+
+def main(argv):
+    if argv[:1] == ["__kind"]:
+        return kind_shim(argv[1:])
+    if argv[:1] == ["__guard"]:
+        guard(Path(argv[1]), argv[2])
+        return 0
+    args = arguments(argv)
+    out = Path(args.out).resolve()
+    try:
+        if args.table:
+            table(out)
+            return 0
+        steps = read_queue(args.queue)
+        entries = read_inputs(steps, args.base_inputs, args.inputs)
+        for tool in ("bash", "python3", "kind", "kubectl", "helm", "docker", "timeout", args.kindval):
+            if not shutil.which(tool):
+                raise Refused("missing tool " + tool)
+        kind = shutil.which("kind")
+        out.mkdir(parents=True, exist_ok=True)
+        queue = Queue(args, out, kind)
+        held = lock(out)
+        recover(out, kind)
+        done = read_results(out / "results.jsonl")
+        # recorded steps stay recorded; one that never reached a cluster runs again when its inputs change
+        pending = [(s, entries.get(i)) for i, s in steps.items()
+                   if i not in done or not done[i]["ran"] and done[i]["inputs"] != digest(entries.get(i))]
+        (out / "shim").mkdir(exist_ok=True)
+        shim = out / "shim" / "kind"
+        shim.write_text("#!/bin/sh\nexec %s -I %s __kind \"$@\"\n"
+                        % (shlex.quote(sys.executable), shlex.quote(str(Path(__file__).resolve()))))
+        shim.chmod(0o700)
+    except Refused as e:
+        say("refused: %s" % e)
+        return 2
+
+    def stop(*_):
+        queue.stopping = True
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, stop)
+    with open(out / "guard.log", "ab") as log:
+        watcher = subprocess.Popen([sys.executable, "-I", str(Path(__file__).resolve()), "__guard", str(out), kind],
+                                   stdin=subprocess.PIPE, stdout=log, stderr=log, start_new_session=True)
+    try:
+        say("at most %d steps at once, %d already recorded" % (queue.most, len(steps) - len(pending)))
+        queue.cgroup()
+        queue.run(pending)
+    finally:
+        held.close()
+        watcher.stdin.close()
+        watcher.wait()
+    say(NOTE)
+    return 130 if queue.stopping else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
