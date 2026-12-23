@@ -19,8 +19,10 @@ share one of them, each in its own namespace: the same Kubernetes line, never on
 webhooks or definitions reach everything gets a cluster alone. A step that disagrees or cannot run in a shared cluster
 is recorded as "rerun" and run again alone. Without those options every step has a cluster of its own.
 
-No new step starts while the slot tool shows a gate, or cannot be read, or while the load is high, or memory or room for
-one more kind node (the machine's inotify instances) is short. Every cluster name is written down before the cluster is
+No new step starts while the slot tool shows a gate, or cannot be read, or memory or room for one more kind node (the
+machine's inotify instances) is short. A step waiting to run alone goes to the back, so that shared clusters go first.
+Others' builds give way to the queue, only a gate does not: the load holds nothing back unless --max-load asks for that,
+and the steps and their nodes run at normal priority. Every cluster name is written down before the cluster is
 made, and only those clusters are ever deleted: when their steps end, on stop, by a guard process if this one dies, and
 at the next start. With --watch the queue does not end when it is empty: it reads its files again and goes on.
 
@@ -65,7 +67,6 @@ NODE_LIMIT_GB = 6  # a step alone; kind_step.sh sets the same on its node
 NO_SOURCE = "no known chart or manifest source"
 INHERITED = ("KUBECONFIG", "KUBECONTEXT", "HELM_KUBECONTEXT", "HELM_KUBEAPISERVER", "HELM_KUBETOKEN", "DOCKER_HOST",
              "DOCKER_CONTEXT", "KIND_CLUSTER_NAME")
-CGROUP = ["systemd-run", "--user", "--scope", "--quiet", "-p", "CPUWeight=1", "--"]
 
 
 class Refused(Exception):
@@ -463,7 +464,7 @@ def kind_shim(args):
         if rc:
             return rc
         limits = ["docker", "update", "--cpus", env["KQ_CPUS"], "--memory", env["KQ_MEM"], "--memory-swap",
-                  env["KQ_MEM"], "--cpu-shares", "2", name + "-control-plane"]
+                  env["KQ_MEM"], name + "-control-plane"]
         if subprocess.call(limits, stdout=subprocess.DEVNULL):
             return refuse("cluster limits could not be set")
         return 0
@@ -494,10 +495,10 @@ def signal_session(session, sig):
 
 
 def spawn(command, run_dir, env):
-    """A child of its own session, at the lowest priority, written down so that a later start can end it."""
+    """A child of its own session, written down so that a later start can end it."""
     with open(run_dir / "queue.log", "wb") as log:
         proc = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                                start_new_session=True, preexec_fn=lambda: os.setpriority(os.PRIO_PROCESS, 0, 19))
+                                start_new_session=True)
     (run_dir / "process").write_text("%d %s" % (proc.pid, (stat(proc.pid) or (0, "-"))[1]))
     return proc
 
@@ -560,7 +561,6 @@ class Queue:
         if min(self.by_cores, self.nodes) < 1:
             raise Refused("no room for a cluster: %d cores, %d kept free; inotify max_user_instances=%s"
                           % (cpus, args.reserve_cores, self.instances))
-        self.prefix = []
 
     def room(self):
         """(inotify instances, kind nodes they allow), read each time so that a change is seen."""
@@ -569,29 +569,6 @@ class Queue:
         except (OSError, ValueError):
             return "unreadable", 0
         return instances, instances // self.args.inotify_per_node
-
-    def lingering(self):
-        try:
-            r = subprocess.run(["loginctl", "show-user", str(os.getuid()), "-p", "Linger"], capture_output=True,
-                               text=True, timeout=30)
-        except (OSError, subprocess.TimeoutExpired):
-            return False
-        return r.returncode == 0 and r.stdout.strip() == "Linger=yes"
-
-    def cgroup(self):
-        # a user scope ends with the account's last session unless it lingers, and a detached queue must outlive that
-        if self.args.detach and not self.lingering():
-            say("no low-weight cgroup: this account does not linger; children run under nice 19 only")
-            return
-        read = 'cat "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/cpu.weight"'
-        try:
-            r = subprocess.run(CGROUP + ["sh", "-c", read], capture_output=True, text=True, timeout=30)
-            if r.returncode == 0 and r.stdout.strip() == "1":
-                self.prefix = CGROUP
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-        say("children run under nice 19 in a low-weight cgroup" if self.prefix else
-            "no low-weight cgroup without root here: children run under nice 19 only")
 
     def gate(self, mind_load=True):
         try:
@@ -605,7 +582,7 @@ class Queue:
             return "the slot tool's answer is not understood"
         if marker[0] != "absent":
             return "a gate is running"
-        if not mind_load:
+        if not (mind_load and self.args.max_load):
             return None
         try:
             load = float(Path(self.args.loadavg).read_text().split()[0])
@@ -698,9 +675,8 @@ class Queue:
     def open_cluster(self, step, entry, image):
         name = PREFIX + "q" + os.urandom(5).hex()
         run_dir = self.run_dir("_clusters", name)
-        command = self.prefix + [sys.executable, "-I", str(Path(__file__).resolve()), "__kind", "create", "cluster",
-                                 "--name", name, "--image", image, "--kubeconfig", str(run_dir / "kubeconfig"),
-                                 "--wait", "180s"]
+        command = [sys.executable, "-I", str(Path(__file__).resolve()), "__kind", "create", "cluster", "--name", name,
+                   "--image", image, "--kubeconfig", str(run_dir / "kubeconfig"), "--wait", "180s"]
         proc = spawn(command, run_dir, self.environment(run_dir, self.args.limit_per_cluster_gb,
                                                         self.args.cpus_per_cluster))
         cluster = {"name": name, "dir": run_dir, "line": entry["line"], "projects": set(), "spaces": set(), "used": 0,
@@ -719,8 +695,8 @@ class Queue:
 
     def start(self, step, entry, cluster=None):
         run_dir = self.run_dir(step["id"], str(time.time_ns()))
-        command = self.prefix + ["bash", self.args.kind_step, "--step", step["id"], "--out", str(run_dir / "run"),
-                                 "--steps", self.steps_file(run_dir, entry), "--kindval", self.args.kindval]
+        command = ["bash", self.args.kind_step, "--step", step["id"], "--out", str(run_dir / "run"),
+                   "--steps", self.steps_file(run_dir, entry), "--kindval", self.args.kindval]
         if cluster:
             # the step's own namespace, unless the script refuses it or a neighbour has it
             space = str(entry.get("namespace", ""))
@@ -758,7 +734,7 @@ class Queue:
             # a neighbour may be the cause: nothing is recorded as the step's result until it has run alone
             result, reason = "rerun", "%s in a shared cluster: %s" % (result, reason)
             self.alone_now.add(step["id"])
-            self.pending.insert(0, (step, one["entry"]))
+            self.pending.append((step, one["entry"]))
         record(self.out, self.public, step, one["entry"], one["inputs"], result, reason, one["started"], str(log),
                bool(cluster) or (one["dir"] / "clusters").exists())
         words = comparison(published(self.public, step["repo"], versions(step, one["entry"])[0]), result)
@@ -870,7 +846,8 @@ class Queue:
             self.close_cluster(cluster)
 
     def run(self, pending):
-        said, self.without, self.pending = None, 0, pending
+        # steps already known to need a cluster alone wait behind those that can share one
+        said, self.without, self.pending = None, 0, sorted(pending, key=lambda item: item[0]["id"] in self.alone_now)
         try:
             while not self.stopping and (self.pending or self.running):
                 self.watch()
@@ -924,7 +901,8 @@ def arguments(argv):
     p.add_argument("--clusters", type=int, choices=range(1, 11), default=8, metavar="N", help="clusters at once, at most")
     p.add_argument("--per-cluster", type=int, choices=range(1, 11), default=5, metavar="N",
                    help="steps one shared cluster serves")
-    p.add_argument("--max-load", type=float, default=16, help="no new step at this one-minute load or above")
+    p.add_argument("--max-load", type=float, default=0,
+                   help="no further step at this one-minute load or above; 0, the default, lets the load be")
     p.add_argument("--loadavg", default="/proc/loadavg")
     p.add_argument("--watch", type=float, default=0, help="when nothing is left, look again after this many seconds")
     p.add_argument("--alone", default=ALONE, help="projects that get a cluster alone, comma separated")
@@ -1023,7 +1001,6 @@ def main(argv):
             % (min(args.clusters, queue.by_cores, queue.nodes), args.max, len(steps) - len(pending),
                "steps share clusters" if queue.sharing else
                "the step script takes no given cluster: one step per cluster"))
-        queue.cgroup()
         queue.run(pending)
         again = time.monotonic() + args.watch
         while args.watch and not queue.stopping and time.monotonic() < again:

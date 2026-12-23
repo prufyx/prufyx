@@ -235,11 +235,20 @@ class Limits(Base):
         self.steps(3)
         (self.dir / "loadavg").write_text("17.00 9.00 8.00 1/100 1\n")
         self.env = {"FAKE_SECONDS": "1"}
-        code, out = self.run_queue()
+        code, out = self.run_queue("--max-load", "16")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.most_at_once(), 1)
         self.assertEqual(len(self.records()), 3)
         self.assertIn("the load is high", out)
+
+    def test_load_from_others_holds_nothing_back(self):
+        self.steps(3)
+        (self.dir / "loadavg").write_text("40.00 30.00 20.00 1/100 1\n")
+        self.env = {"FAKE_SECONDS": "2"}
+        code, out = self.run_queue()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.most_at_once(), 3)
+        self.assertNotIn("the load is high", out)
 
     def test_an_empty_queue_keeps_watching_its_inputs(self):
         self.queue([entry("demo.0")])
@@ -295,15 +304,15 @@ class Limits(Base):
         self.assertEqual(p.wait(60), 0)
         self.assertEqual(len(self.records()), 5)
 
-    def test_low_priority_and_cluster_limits(self):
+    def test_normal_priority_and_cluster_limits(self):
         self.steps(1)
         code, out = self.run_queue()
         self.assertEqual(code, 0, out)
-        self.assertEqual((self.dir / "nice").read_text().split(), ["19"])
+        self.assertEqual((self.dir / "nice").read_text().split(), [str(os.getpriority(os.PRIO_PROCESS, 0))])
         update = next(c for c in self.calls().splitlines() if c.startswith("docker update"))
-        for part in ("--cpus 2", "--memory 6g", "--cpu-shares 2", "kind-upgrade-demo-0-control-plane"):
+        for part in ("--cpus 2", "--memory 6g", "kind-upgrade-demo-0-control-plane"):
             self.assertIn(part, update)
-        self.assertIn("cgroup", out)
+        self.assertNotIn("--cpu-shares", update)
 
     def test_limits_that_cannot_be_set_stop_the_step(self):
         self.steps(1)
@@ -608,7 +617,7 @@ class Shared(Base):
     def test_high_load_does_not_leave_clusters_idle_for_good(self):
         self.projects(["a", "b", "c"])
         (self.dir / "loadavg").write_text("30.00 9.00 8.00 1/100 1\n")
-        code, out = self.run_queue()
+        code, out = self.run_queue("--max-load", "16")
         self.assertEqual(code, 0, out)
         self.assertEqual(len(self.records()), 3)
         self.assertEqual(self.most_at_once(), 1)
@@ -860,8 +869,6 @@ class Retry(Base):
 class Detached(Base):
     def test_it_leaves_the_session_and_runs_by_itself(self):
         self.steps(2)
-        self.executable("loginctl", "#!/bin/sh\necho Linger=no\n")
-        self.executable("systemd-run", "#!/bin/sh\necho \"$@\" >> \"$FAKE_DIR/scopes\"\necho 1\n")
         self.gate("PRESENT")
         began = time.time()
         code, out = self.run_queue("--detach")
@@ -872,8 +879,6 @@ class Detached(Base):
         self.gate("absent")
         self.until(lambda: len(self.records()) == 2)
         self.until(lambda: "not proof for production" in (self.out / "queue.out").read_text())
-        self.assertIn("nice 19 only", (self.out / "queue.out").read_text())
-        self.assertFalse((self.dir / "scopes").exists(), "a user scope would end with the session")
 
 
 class RealStepScript(Base):
