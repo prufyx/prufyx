@@ -427,3 +427,42 @@ func TestPlanRouteStillSetsAsideListedNames(t *testing.T) {
 		}
 	}
 }
+
+// A listed name given only as a current version, with no target at all, is
+// still refused: no target was asked for.
+func TestScanListedNameWithOnlyFromIsRefused(t *testing.T) {
+	t.Parallel()
+	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
+	_, paths := files(t, map[string]string{"a.yaml": listedConfigMap})
+	for _, slug := range []string{"traefik", "loki", "calico"} {
+		result, err := scan(t, knowledge, args(paths, "--from", slug+"=1.0.1")...)
+		if !isUsage(err) {
+			t.Fatalf("%s: %v (exit %d), want the refusal of a call with no target", slug, err, result.Exit)
+		}
+	}
+}
+
+// A listed name with a knowledge database that holds nothing for it is set
+// aside the same way, in both layouts: UNKNOWN with the gap, never a PASS.
+func TestScanListedNameWithKnowledgeDatabaseIsUnknown(t *testing.T) {
+	t.Parallel()
+	for _, layout := range storeLayouts {
+		t.Run(layout, func(t *testing.T) {
+			fixture := newStoreFixture(t, layout)
+			fixture.importPack(nil, "5")
+			_, paths := files(t, map[string]string{"a.yaml": listedConfigMap})
+			request, err := ParseArgs(append(append([]string{}, paths...), "--to", "traefik=3.8.2", "--knowledge-db", fixture.store))
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, err := Run(request, Options{Build: &testBuild})
+			if err != nil {
+				t.Fatalf("traefik with a knowledge database: %v", err)
+			}
+			requireSetAside(t, result, "traefik")
+			if result.Exit != scanreport.ExitUnknown || result.Report.Verdict != scanreport.VerdictUnknown {
+				t.Fatalf("exit %d verdict %s", result.Exit, result.Report.Verdict)
+			}
+		})
+	}
+}
