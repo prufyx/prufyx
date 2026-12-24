@@ -300,6 +300,16 @@ func TestCompareNeverPrintsAKeyThatHoldsAValue(t *testing.T) {
 		return "---\napiVersion: example.io/v1\nkind: Widget\nmetadata: {name: w, namespace: shop}\nspec: {\"" + key + "\": {image: \"op:" + tag + "\"}}\n"
 	}
 	noMarker(t, "custom field", stepArgs(t, deployment+custom("1.0.0"), deployment+custom("1.1.0")))
+	// The key in a field that may not change, and in a selector.
+	fixed := func(value string) string {
+		return "---\n" + head + "immutable: true\ndata: {\"" + key + "\": " + value + "}\n"
+	}
+	selected := func(value string) string {
+		return "---\napiVersion: apps/v1\nkind: Deployment\nmetadata: {name: s, namespace: shop}\nspec:\n  selector: {matchLabels: {\"" + key + "\": " + value +
+			"}}\n  template:\n    metadata: {labels: {\"" + key + "\": " + value + "}}\n    spec: {containers: [{name: a, image: \"a:1.0.0\"}]}\n"
+	}
+	noMarker(t, "fields that may not change", stepArgs(t, deployment+fixed("a")+selected("a"), deployment+fixed("b")+selected("b"),
+		"--cluster-matches-old"))
 }
 
 // The planted word under every name that speaks of a password, token, key,
