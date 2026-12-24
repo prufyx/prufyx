@@ -388,7 +388,7 @@ func (r *kubernetesRun) apiVersionGaps(to string, entered map[string]bool) *scan
 			continue
 		}
 		kubernetesObjects++
-		if _, holder := document.Value["items"].([]any); !holder {
+		if _, holder := document.Value["items"].([]any); !holder && !clientSideConfiguration(group, document.Kind) {
 			r.inputObjects++
 		}
 		if alphaVersionRE.MatchString(version) {
@@ -465,6 +465,20 @@ func (r *kubernetesRun) apiVersionGaps(to string, entered map[string]bool) *scan
 		Line: status.List.Line, Basis: constraintengine.EffectiveBasis(status.List.Basis), Freshness: status.Freshness,
 		ValidUntil: status.List.ValidUntil, Partial: status.List.Partial, Digest: servedListDigest(status.List.APIs),
 	}
+}
+
+// clientSideConfiguration reports a file that a client, a build tool or a
+// component reads from disk (a kustomization, a kubeconfig, a component
+// configuration): it has the shape of an object but is none of the cluster, so
+// it alone is not evidence that anything was checked.
+func clientSideConfiguration(group, kind string) bool {
+	switch group {
+	case "":
+		return kind == "Config"
+	case "kubeadm.k8s.io", "client.authentication.k8s.io", "audit.k8s.io", "apiserver.k8s.io":
+		return true
+	}
+	return strings.HasSuffix(group, ".config.k8s.io")
 }
 
 // removalApplies reports whether a reviewed removal covers an object at the
