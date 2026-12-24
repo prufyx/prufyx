@@ -211,7 +211,7 @@ func TestCompareApplicationRemovedFlag(t *testing.T) {
 func TestCompareApplicationRuleHolds(t *testing.T) {
 	switchCompare(t)
 	_, stdout, _ := compareRun(t, stepArgs(t, thanosDeployment("0.41.0", "--tsdb.path=/a"), thanosDeployment("0.42.4", "--tsdb.path=/a"))...)
-	if !strings.Contains(stdout, "rule holds") || strings.Contains(stdout, "PASS") || strings.Contains(stdout, "BLOCKED") || !strings.HasPrefix(stdout, "UNKNOWN") {
+	if !strings.Contains(stdout, "rule holds") || strings.Contains(stdout, "PASS") || strings.Contains(stdout, "BLOCKED") || !strings.Contains(stdout, "\nUNKNOWN") {
 		t.Fatalf("%s", stdout)
 	}
 }
