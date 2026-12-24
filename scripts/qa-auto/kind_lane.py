@@ -39,10 +39,14 @@ it is printed or recorded: only fixed words of the reason, and that sha256. A fi
 address that no reviewed file names, is not used. Nor is a file whose sha256 is not a line "sha256:<hex>" of
 STATE/values.allowed (no such file: none), a link, or anything but a regular file of at most 256 KiB.
 
+A file STATE/fed-queue.json names the used projects, their newest two minor versions and their use rank (kind_fed.py
+says its form and takes it as hostile). The steps of those versions that have reviewed inputs run in use order; every
+other row is only listed, by table, as waiting. Nothing is made or fetched from a row.
+
 A test has a key: project, from, to, the digests of the install sources, the Kubernetes version, the values set, our
 answer and the version of the step script. A change of any part makes it due.
 Order: a disagreement (run once more, alone; rare), new releases, requested steps without a result, results in doubt,
-second runs of requested steps, then the rest: answers never confirmed, new releases and rows of ours, what else we
+second runs of requested steps, the steps of the fed queue, then the rest: answers never confirmed, new releases and rows of ours, what else we
 decide, the steps we do not decide. A step that could not run is tried three more times at growing distance, then only
 listed. No second run and no repeat starts for six hours after a rate limit; an image that does not come is a result of
 its own and holds nothing.
@@ -80,6 +84,7 @@ import time
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import kind_queue as kq  # noqa: E402  (the program beside this one, also under python -I)
+import kind_fed  # noqa: E402
 import kind_found  # noqa: E402
 import kind_requests  # noqa: E402
 import kind_watch  # noqa: E402
@@ -93,6 +98,7 @@ RELEASE = 0.25  # the rank of a step of a new chart release that is new work: be
 REQUESTED = 0.5  # the rank of a requested step that is new work: behind those two
 IN_DOUBT_RANK = 0.6  # a step whose result is in doubt: behind what has no result yet of releases and requests
 SECOND = 0.7  # the second run of a requested step: behind those, before all other work
+FED = 0.8  # a step of the fed queue that is new work: behind those, before the rest; among themselves in use order
 SECOND_AFTER = 3600  # seconds between the first result of a requested step and its second run, at least
 # what a second run's record and the requests table say of it
 SAME_MACHINE = "the same machine as the first run"
@@ -108,7 +114,7 @@ PULL_PAUSE = 6 * 3600  # no second run and no repeat starts this long after a ra
 RATE_LIMIT = re.compile(r"toomanyrequests|too many requests|pull rate limit|rate limit exceeded|"
                         r"(?:HTTP(?:/[\d.]+)?|status(?: code)?:?) *429\b", re.I)
 # what is read when the program starts: a pin that changes one of these starts the pinned program
-CODE = ("kind_lane.py", "kind_queue.py", "kind_found.py", "kind_requests.py", "kind_watch.py",
+CODE = ("kind_lane.py", "kind_queue.py", "kind_fed.py", "kind_found.py", "kind_requests.py", "kind_watch.py",
         "kind_no_definitions.json")
 RUNNING = {name: (HERE / name).read_bytes() for name in CODE}  # as started: a checkout may change the files
 PIN_SUPPORT = b"kind-lane-pin-1"  # a commit whose program lacks this mark would follow a branch again: never pinned
@@ -687,6 +693,9 @@ class Plan:
                                  (one["project"], one["repo"], doc["kubernetesLine"]) for one in doc["steps"]})
             self.local_note = add_local_values(Path(database).parent / LOCAL_VALUES, reviewed, self.steps,
                                                self.entries, self.requested)
+        # what the fed queue puts first: it chooses among the steps above and makes none
+        self.fed, self.fed_report = kind_fed.load(Path(database).parent, self.steps, self.entries) if database \
+            else ({}, None)
         script =Path(self.args.kind_step)
         compare = script.with_name("kind_step_compare.sh")
         try:
@@ -704,7 +713,7 @@ class Lane:
         self.source = Source(args.repo, args.main_ref, self.dir) if args.repo else None
         self.state = State(self.dir / "state.db")
         self.plan, self.queue, self.revision, self.upgrade = None, None, None, None
-        self.read_at, self.found_said, self.local_said = 0, "", ""
+        self.read_at, self.found_said, self.local_said, self.fed_said = 0, "", "", ""
         self.repeating = set()  # the step ids the last look offered as repeats
         self.second = set()  # and those it offered as second runs
         self.pool = concurrent.futures.ThreadPoolExecutor(4)
@@ -743,6 +752,12 @@ class Lane:
         if self.plan.local_note != self.local_said:
             self.local_said = self.plan.local_note
             kq.say(self.local_said)
+        report = self.plan.fed_report
+        self.state.set_meta("fed", json.dumps(report))  # for the table, which reads no file
+        said = kind_fed.summary(report) if report else ""
+        if said != self.fed_said:
+            self.fed_said = said
+            kq.say(said or "fed queue: the file is gone")
         if self.queue:
             self.adopt()
 
@@ -899,6 +914,8 @@ class Lane:
                     rank, order = RELEASE, (-seen, number)
                 elif asked and 0 < rank < REPEAT:
                     rank, order = REQUESTED, (-asked, number)
+                elif step_id in self.plan.fed and 0 < rank < REPEAT:
+                    rank, order = FED, (*self.plan.fed[step_id], number)
                 ranked.append((rank, order, step, entry))
                 if found[1]:
                     alone.add(step_id)
@@ -1208,6 +1225,10 @@ def table(state, hosts=HERE / kind_watch.HOSTS_FILE):
     kq.say("rows in the history: %d, the newest finished %s" % (total[0], total[1]))
     if summary:
         kq.say("last look: %s" % summary[0])
+    fed = db.db.execute("SELECT value FROM meta WHERE name = 'fed'").fetchone()
+    report = json.loads(fed[0]) if fed else None
+    for line in kind_fed.lines(report) if report else ():  # as the lane last read the file
+        kq.say(line)
     kq.say(kq.NOTE)
 
 
