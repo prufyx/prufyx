@@ -82,13 +82,79 @@ type partialStore struct {
 // (which = "first" or "second") that the shape keeps.
 func buildPartial(t *testing.T, kind, which string, keep func(string) bool) partialStore {
 	t.Helper()
+	key := kind + "|" + which
+	olderMu.Lock()
+	tpl := cutTemplates[key]
+	olderMu.Unlock()
+	if tpl == nil {
+		tpl = buildCutTemplate(t, kind, which)
+		olderMu.Lock()
+		cutTemplates[key] = tpl
+		olderMu.Unlock()
+	}
+	// Each case works on its own copy of the cut store; the package file and
+	// the completed copy are only read.
+	f := &projectsFixture{repo: tpl.repo, dir: t.TempDir(), version: tpl.version}
+	f.store = filepath.Join(f.dir, "projects-store")
+	copyTree(t, tpl.store, f.store)
+	f.root = copyFixtureFile(t, tpl.root, f.dir)
+	req := ImportRequest{PackagePath: tpl.pkg, StoreRoot: f.store}
+	full := filepath.Join(tpl.completed, "trust", "states", tpl.chosen)
+	partial := filepath.Join(f.store, "trust", "states", tpl.chosen)
+	if which == "first" {
+		if _, err := os.Stat(partial); err == nil {
+			t.Fatal("the first state directory exists before the cut")
+		}
+	}
+	err := filepath.WalkDir(full, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, _ := filepath.Rel(full, path)
+		if keep(filepath.ToSlash(rel)) {
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(partial, rel)), 0o700); err != nil {
+				return err
+			}
+			return os.WriteFile(filepath.Join(partial, rel), raw, 0o600)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return partialStore{f: f, req: req, partial: partial, full: full, kept: tpl.kept}
+}
+
+type cutTemplate struct {
+	store, pkg, root, completed, chosen string
+	repo                                *knowledgefixture.ProjectsRepository
+	version                             int64
+	kept                                selectionPointer
+}
+
+var cutTemplates = map[string]*cutTemplate{}
+
+// buildCutTemplate cuts one import of one package at the stage of which
+// ("first" or "second" trust state write) in a store of its own, and keeps a
+// completed import of the same package beside it. It runs once per kind and
+// stage for the whole test run.
+func buildCutTemplate(t *testing.T, kind, which string) *cutTemplate {
+	t.Helper()
 	f := buildOlderStore(t, kind, "")
 	kept := requireUnreadable(t, f)
 	pkg := f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "6", nil)})
 	req := ImportRequest{PackagePath: pkg, StoreRoot: f.store}
 	p := constraintsProjectsProfile()
+	tdir, err := os.MkdirTemp(olderTemplateRoot(t), "cut-")
+	if err != nil {
+		t.Fatal(err)
+	}
 	// A completed import of the same package in a copy shows the directories.
-	copied := filepath.Join(t.TempDir(), "copy")
+	copied := filepath.Join(tdir, "completed")
 	copyTree(t, f.store, copied)
 	original := stateNames(t, f.store)
 	if done, err := importWithProfile(ImportRequest{PackagePath: pkg, StoreRoot: copied}, p, p.admit, time.Time{}, nil, nil); err != nil || done.Status != "IMPORTED" {
@@ -134,34 +200,9 @@ func buildPartial(t *testing.T, kind, which string, keep func(string) bool) part
 	if _, err := importWithProfile(req, p, p.admit, time.Time{}, nil, hook); !errors.Is(err, cut) {
 		t.Fatalf("cut at %s: %v", stage, err)
 	}
-	full := filepath.Join(copied, "trust", "states", chosen)
-	partial := filepath.Join(f.store, "trust", "states", chosen)
-	if which == "first" {
-		if _, err := os.Stat(partial); err == nil {
-			t.Fatal("the first state directory exists before the cut")
-		}
-	}
-	err = filepath.WalkDir(full, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		rel, _ := filepath.Rel(full, path)
-		if keep(filepath.ToSlash(rel)) {
-			raw, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			if err := os.MkdirAll(filepath.Dir(filepath.Join(partial, rel)), 0o700); err != nil {
-				return err
-			}
-			return os.WriteFile(filepath.Join(partial, rel), raw, 0o600)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return partialStore{f: f, req: req, partial: partial, full: full, kept: kept}
+	cutStore := filepath.Join(tdir, "store")
+	copyTree(t, f.store, cutStore)
+	return &cutTemplate{store: cutStore, pkg: copyFixtureFile(t, pkg, tdir), root: copyFixtureFile(t, f.root, tdir), completed: copied, chosen: chosen, repo: f.repo, version: f.version, kept: kept}
 }
 
 func TestOlderStoreResumesAfterAPartialTrustStateDirectory(t *testing.T) {
