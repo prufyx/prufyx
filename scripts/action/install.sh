@@ -16,6 +16,13 @@
 # checksum mismatch or unexpected archive layout stops the job. Nothing is
 # executed before the archive digest has been verified.
 set -euo pipefail
+
+# The action input compare: any other value would leave the change unchecked
+# while the job is green.
+case "${PRUFYX_IN_COMPARE-false}" in
+  true | false) ;;
+  *) printf '::error title=Prufyx::%s\n' "input 'compare' must be true or false" >&2; exit 1 ;;
+esac
 here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
 # shellcheck source=lib.sh
 . "$here/lib.sh"

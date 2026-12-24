@@ -52,16 +52,24 @@ gitdir="$(git rev-parse --absolute-git-dir 2>/dev/null)" || die "the repository 
 base="$(git merge-base "$base" "$head_sha" 2>/dev/null)" || die "the two commits cannot be read (check out with fetch-depth: 0)"
 [ "$base" != "$head_sha" ] || die "before and after are the same commit; check the checkout step"
 
+# A submodule would be written as an empty folder, so a change of one fails.
+# .gitmodules of the change cannot hide it.
+changed="$(git diff --raw --no-renames --ignore-submodules=none "$base" "$head_sha" -- 2>/dev/null)" || die "the two commits cannot be compared (check out with fetch-depth: 0)"
+submodule_re=$'(^|\n):(160000 [0-7]{6}|[0-7]{6} 160000) '
+[[ ! "$changed" =~ $submodule_re ]] || die "the change moves, adds or removes a submodule, which is not compared"
+
 # A commit is written from its own index into an empty folder: the checkout of
-# the pull request changes no byte of it.
+# the pull request changes no byte of it. Attributes are read from the empty
+# tree, so no .gitattributes of the change rewrites a file (git 2.41 or newer).
+empty_tree="$(git hash-object -t tree /dev/null)" || die "git cannot name the empty tree"
 folder() { # folder COMMIT DIR
   mkdir "$2"
   (
     cd "$2"
     export GIT_INDEX_FILE="$2.index"
     git --git-dir="$gitdir" --work-tree="$2" read-tree "$1" &&
-      git --git-dir="$gitdir" --work-tree="$2" -c core.fsmonitor=false checkout-index --all --force
-  ) >/dev/null 2>&1 || die "a commit cannot be written out (check out with fetch-depth: 0)"
+      git --attr-source="$empty_tree" --git-dir="$gitdir" --work-tree="$2" -c core.fsmonitor=false -c core.attributesFile=/dev/null checkout-index --all --force
+  ) >/dev/null 2>&1 || die "a commit cannot be written out (check out with fetch-depth: 0; git 2.41 or newer is needed)"
 }
 folder "$base" "$work/before"
 folder "$head_sha" "$work/after"

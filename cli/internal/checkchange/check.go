@@ -23,7 +23,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -92,6 +91,9 @@ type Report struct {
 	// files it changes.
 	NoStep    bool     `json:"noUpgradeStep,omitempty"`
 	Unchecked []string `json:"unchecked,omitempty"`
+	// NotCompared are the changed files the planned step does not cover and of
+	// which it cannot be said that they hold no upgrade step.
+	NotCompared []string `json:"notCompared,omitempty"`
 	// notServed: the new side uses an API version the target does not serve.
 	notServed bool
 }
@@ -149,10 +151,12 @@ func Run(ctx context.Context, o Options, stdout, stderr io.Writer) int {
 	}
 	// The policy of --fail-on is the one of scan, but blocked lowers the UNKNOWN
 	// of a comparison only: where nothing was compared, no check ran.
-	lowered := o.FailOn == scanrun.FailOnNone || (o.FailOn == scanrun.FailOnBlocked && verdict == communityapp.ExitUnknown && report.Compared)
+	lowered := o.FailOn == scanrun.FailOnNone || (o.FailOn == scanrun.FailOnBlocked && verdict == communityapp.ExitUnknown && report.Compared && len(report.NotCompared) == 0)
 	if report.notServed || !lowered {
 		if !report.Compared {
 			fmt.Fprintf(stderr, "prufyx: nothing was compared: %s; next: %s; exit %d, because no check ran\n", report.Reason, report.NextStep, verdict)
+		} else if len(report.NotCompared) > 0 {
+			fmt.Fprintf(stderr, "prufyx: changed files were not compared: %s; exit %d, because no check ran on them\n", strings.Join(report.NotCompared, ", "), verdict)
 		}
 		return verdict
 	}
@@ -172,15 +176,7 @@ var sideNames = [2]string{"before", "after"}
 
 // noStep is a check of a change with no upgrade step. It is not a pass.
 func noStep(unchecked []string, redact bool) Report {
-	switch n := len(unchecked); {
-	case redact && n == 1:
-		unchecked = []string{"1 file, names withheld"}
-	case redact && n > 1:
-		unchecked = []string{strconv.Itoa(n) + " files, names withheld"}
-	case n > maxUnchecked:
-		unchecked = append(unchecked[:maxUnchecked:maxUnchecked], "and "+strconv.Itoa(n-maxUnchecked)+" more")
-	}
-	return Report{Schema: Schema, Verdict: rendercompare.VerdictUnknown, Reason: NoUpgradeStep, NoStep: true, Unchecked: unchecked}
+	return Report{Schema: Schema, Verdict: rendercompare.VerdictUnknown, Reason: NoUpgradeStep, NoStep: true, Unchecked: listed(unchecked, redact)}
 }
 
 func skipped(report Report, line string) Report {
@@ -190,14 +186,8 @@ func skipped(report Report, line string) Report {
 	return report
 }
 
-func answer(ctx context.Context, o Options, stderr io.Writer) (result Report, _ error) {
-	fail := func(err error) (Report, error) {
-		var refused *refusal
-		if errors.As(err, &refused) {
-			return none(stderr, refused.reason, refused.next)
-		}
-		return Report{}, err
-	}
+func answer(ctx context.Context, o Options, stderr io.Writer) (Report, error) {
+	fail := refused(stderr)
 	if err := o.check(); err != nil {
 		return fail(err)
 	}
@@ -229,13 +219,36 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (result Report, _ 
 			return none(stderr, "found nothing to compare in the "+sideNames[i]+" folder", "give a folder that holds the deployment files of the repository")
 		}
 	}
-	unchecked, doubt, err := withoutStep(sides)
+	unchecked, doubts, err := withoutStep(sides)
 	if err != nil {
 		return fail(err)
 	}
-	if doubt == "" {
+	if len(doubts) == 0 {
 		return noStep(unchecked, o.Redact), nil
 	}
+	var plan updaterender.Plan
+	report, err := stepOf(ctx, o, sides, doubts[0], &plan, stderr)
+	if err != nil {
+		return Report{}, err
+	}
+	return beside(ctx, o, sides, plan, unchecked, doubts, report, stderr)
+}
+
+// refused turns a refusal into a check in which nothing was compared.
+func refused(stderr io.Writer) func(error) (Report, error) {
+	return func(err error) (Report, error) {
+		var one *refusal
+		if errors.As(err, &one) {
+			return none(stderr, one.reason, one.next)
+		}
+		return Report{}, err
+	}
+}
+
+// stepOf plans, renders and compares the one step of the change. made is set to
+// the plan when there is one.
+func stepOf(ctx context.Context, o Options, sides [2]folder, doubt string, made *updaterender.Plan, stderr io.Writer) (result Report, _ error) {
+	fail := refused(stderr)
 	diff, err := unified(sides[0], sides[1])
 	if err != nil {
 		return fail(err)
@@ -278,6 +291,7 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (result Report, _ 
 	if err != nil {
 		return fail(errWork)
 	}
+	*made = plan
 	// The step that was not checked is named, and what the plan left out is said
 	// also when nothing is compared.
 	defer func() {
@@ -643,6 +657,12 @@ func render(r Report, format string) ([]byte, error) {
 		body, err := rendercompare.Render(*r.Comparison, inner)
 		if err != nil {
 			return nil, err
+		}
+		if len(r.NotCompared) > 0 {
+			out.WriteString("\nThese changed files were not compared and may change what is deployed: " + strings.Join(r.NotCompared, ", ") + "\n")
+		}
+		if len(r.Unchecked) > 0 {
+			out.WriteString("\n" + uncheckedText + strings.Join(r.Unchecked, ", ") + "\n")
 		}
 		out.WriteString("\n")
 		out.Write(body)

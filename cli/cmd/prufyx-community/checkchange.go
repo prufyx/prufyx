@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/prufyx/prufyx/cli/internal/buildidentity"
 	"github.com/prufyx/prufyx/cli/internal/checkchange"
@@ -35,7 +36,10 @@ type lines struct{ value *string }
 
 func (l lines) String() string { return "" }
 func (l lines) Set(value string) error {
-	*l.value += value + "\n"
+	// The wrappers pass an input that is not set as an empty argument.
+	if value = strings.TrimSpace(value); value != "" {
+		*l.value += value + "\n"
+	}
 	return nil
 }
 
