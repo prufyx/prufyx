@@ -46,6 +46,27 @@ func esoReleases() synthRepo {
 	)
 }
 
+// At 2.15.0 (b872cf4b508f98af6dd9f2ced39c183438ce8f0d) the definitions list
+// v1beta1 as not served, and at 3.0.0
+// (64eaa86d7dbd48942be347fc0f960e475b0c638b) they no longer list it. Nothing
+// stops being served at that step, so it has no rule.
+func TestExternalSecretsMajorStepRemovesNoServedVersion(t *testing.T) {
+	tg := target(t, "external-secrets")
+	tree := func(tag string, versions ...string) release {
+		return release{tag: tag, files: map[string]string{"config/crds/bases/external-secrets.io_externalsecrets.yaml": esoCRD("ExternalSecret", versions...)}}
+	}
+	s := newSynth(tree("v2.15.0", "v1:store", "v1beta1:off"), tree("v3.0.0", "v1:store"))
+	repo, err := extract.ParseRepo(tg.Repo)
+	must(t, err)
+	e := New(tg)
+	out, err := extract.Run(context.Background(), e, ReleaseTags(e, s), s, extract.Options{Repo: repo, DerivedAt: derivedAt})
+	must(t, err)
+	pair, _ := pairOf(t, out, "2.15.0", "3.0.0")
+	if pair.Status != extract.PairDerived || len(out.Entries) != 0 || len(out.Attestations) != 0 {
+		t.Fatalf("pair %s, rules %+v, attestations %+v", pair.Status, out.Entries, out.Attestations)
+	}
+}
+
 // The registered target derives the two removals from the definitions alone.
 func TestExternalSecretsRemovedVersions(t *testing.T) {
 	tg := target(t, "external-secrets")
