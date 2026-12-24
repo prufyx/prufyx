@@ -88,7 +88,7 @@ func TestDecodeUnresolvedTextStaysTemplated(t *testing.T) {
 	for name, in := range map[string]string{
 		// A List is checked as one object, so its items stay unread.
 		"list item config map":      "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: a}, data: {k: '${X}'}}\n",
-		"apiVersion variable":"apiVersion: ${V}\nkind: ConfigMap\nmetadata: {name: a}\ndata: {k: v}\n",
+		"apiVersion variable":       "apiVersion: ${V}\nkind: ConfigMap\nmetadata: {name: a}\ndata: {k: v}\n",
 		"apiVersion action":         "apiVersion: '{{pod}}'\nkind: ConfigMap\nmetadata: {name: a}\n",
 		"kind variable":             "apiVersion: v1\nkind: ${K}\nmetadata: {name: a}\ndata: {k: v}\n",
 		"name variable":             "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: '${X}'}\n",
@@ -146,10 +146,10 @@ func TestDecodeUnresolvedTextStaysTemplated(t *testing.T) {
 // value and never a key a user chose.
 func TestDecodeTemplatedSaysWhere(t *testing.T) {
 	for in, want := range map[string]string{
-		literalDeployHead + "args: ['--token=hunter2-${X}']\n":                        "Deployment spec.template.spec.containers[].args[] (line 1)",
+		literalDeployHead + "args: ['--token=hunter2-${X}']\n":                          "Deployment spec.template.spec.containers[].args[] (line 1)",
 		"apiVersion: v1\nkind: Secret\nmetadata: {name: a}\nstringData: {pw: '${X}'}\n": "Secret stringData.* (line 1)",
-		"apiVersion: v1\nkind: ConfigMap\nmetadata: {name: '{{ .N }}'}\n":             "ConfigMap metadata.name (line 1)",
-		"apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\ndata: {'${K}': v}\n":   "ConfigMap data (a key) (line 1)",
+		"apiVersion: v1\nkind: ConfigMap\nmetadata: {name: '{{ .N }}'}\n":               "ConfigMap metadata.name (line 1)",
+		"apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\ndata: {'${K}': v}\n":     "ConfigMap data (a key) (line 1)",
 	} {
 		w, err := Decode("t.yaml", []byte(in))
 		if err != nil {
