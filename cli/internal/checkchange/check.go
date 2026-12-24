@@ -23,6 +23,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -94,6 +95,10 @@ type Report struct {
 	// NotCompared are the changed files the planned step does not cover and of
 	// which it cannot be said that they hold no upgrade step.
 	NotCompared []string `json:"notCompared,omitempty"`
+	// NotRead are the changed files that are no YAML and no documentation,
+	// NotReadCount their number.
+	NotRead      []string `json:"notRead,omitempty"`
+	NotReadCount int      `json:"notReadCount,omitempty"`
 	// notServed: the new side uses an API version the target does not serve.
 	notServed bool
 }
@@ -219,19 +224,49 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (Report, error) {
 			return none(stderr, "found nothing to compare in the "+sideNames[i]+" folder", "give a folder that holds the deployment files of the repository")
 		}
 	}
-	unchecked, doubts, err := withoutStep(sides)
+	changed, err := withoutStep(ctx, o, sides)
 	if err != nil {
 		return fail(err)
 	}
-	if len(doubts) == 0 {
-		return noStep(unchecked, o.Redact), nil
+	read := func(report Report) Report {
+		report.NotReadCount = len(changed.notRead)
+		if report.NotReadCount > 0 {
+			report.NotRead = listed(changed.notRead, o.Redact)
+		}
+		return report
+	}
+	if len(changed.doubts) == 0 {
+		return read(noStep(changed.unchecked, o.Redact)), nil
+	}
+	// A source file no tool reads is no version line for the planner either.
+	aside := map[string]bool{}
+	for _, name := range changed.notRead {
+		aside[name] = !slices.Contains(changed.doubts, name)
 	}
 	var plan updaterender.Plan
-	report, err := stepOf(ctx, o, sides, doubts[0], &plan, stderr)
+	report, err := stepOf(ctx, o, sides, aside, changed.doubts[0], &plan, stderr)
 	if err != nil {
 		return Report{}, err
 	}
-	return beside(ctx, o, sides, plan, unchecked, doubts, report, stderr)
+	report, err = beside(ctx, o, sides, plan, changed.unchecked, changed.doubts, report, stderr)
+	return read(report), err
+}
+
+// notReadLine says how many changed files were not read, or "".
+func notReadLine(r Report) string {
+	what := " files not read"
+	switch r.NotReadCount {
+	case 0:
+		return ""
+	case 1:
+		what = " file not read"
+	}
+	names := strings.Join(r.NotRead, ", ")
+	// Under --redact the list says only how many there are.
+	if strings.HasSuffix(names, "names withheld") {
+		return strconv.Itoa(r.NotReadCount) + what + ", names withheld\n"
+	}
+	return strconv.Itoa(r.NotReadCount) + what + ": " + names + "\n"
 }
 
 // refused turns a refusal into a check in which nothing was compared.
@@ -247,9 +282,9 @@ func refused(stderr io.Writer) func(error) (Report, error) {
 
 // stepOf plans, renders and compares the one step of the change. made is set to
 // the plan when there is one.
-func stepOf(ctx context.Context, o Options, sides [2]folder, doubt string, made *updaterender.Plan, stderr io.Writer) (result Report, _ error) {
+func stepOf(ctx context.Context, o Options, sides [2]folder, aside map[string]bool, doubt string, made *updaterender.Plan, stderr io.Writer) (result Report, _ error) {
 	fail := refused(stderr)
-	diff, err := unified(sides[0], sides[1])
+	diff, err := unified(sides[0], sides[1], aside)
 	if err != nil {
 		return fail(err)
 	}
@@ -639,6 +674,7 @@ func render(r Report, format string) ([]byte, error) {
 		title += ". Next step: " + r.NextStep + "."
 	}
 	out.WriteString(title + "\n")
+	out.WriteString(notReadLine(r))
 	if r.NoStep {
 		if len(r.Unchecked) > 0 {
 			out.WriteString(uncheckedText + strings.Join(r.Unchecked, ", ") + "\n")
