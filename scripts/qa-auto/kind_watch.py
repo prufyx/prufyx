@@ -275,7 +275,7 @@ def parse_block(text, chart, found):
     at = [number for number, line in enumerate(lines[:end]) if line in names]
     if len(at) != 1:
         raise Broken("the index lists %s %d times" % (chart, len(at)))
-    dash, one, key = None, None, None
+    dash, one, key, opened = None, None, None, False  # opened: the last member has its value on the lines below
 
     def close():
         if one is not None:
@@ -297,9 +297,10 @@ def parse_block(text, chart, found):
         if key == "urls" and said.startswith("- "):
             one["urls"].append(scalar(said[2:]))
             continue
-        if depth > dash + 2:
-            continue  # a nested member or a text that goes on
+        if depth > dash + 2 or opened and (said == "-" or said.startswith("- ")):
+            continue  # a nested member, a text that goes on, or an item of another member's list
         key, sep, value = said.partition(":")
+        opened = not value.strip()
         if not sep:
             raise Broken("the entry of %s has a line without a member" % chart)
         if key in one:

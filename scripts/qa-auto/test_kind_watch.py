@@ -59,7 +59,9 @@ class Repo:
     def index(self):
         lines = ["apiVersion: v1", "entries:", "  %s:" % self.chart]
         for version, data in self.packages.items():
-            lines += ["  - apiVersion: v2", "    dependencies:", "    - name: other", "      version: 9.9.9",
+            lines += ["  - apiVersion: v2", "    keywords:", "    - one", "    - two words", "    maintainers:",
+                      "    - name: a", "      email: a@example.org", "    - name: b", "    dependencies:",
+                      "    - name: other", "      version: 9.9.9",
                       "    description: |", "      version: 8.8.8", "    digest: %s" % sha(data), "    urls:",
                       "    - %s" % self.urls[version], "    version: %s" % json.dumps(version)]
         return ("\n".join(lines) + "\ngenerated: \"2026-01-01T00:00:00Z\"\n").encode()
