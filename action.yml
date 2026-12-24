@@ -99,8 +99,10 @@ inputs:
       with a warning (green is not a pass), except that a manifest using an API
       version the target does not serve (gap API_VERSION_NOT_SERVED) still
       fails the step, and so does a scan that read or checked nothing of the
-      input. With none, only invalid input, knowledge integrity failures and
-      unexpected exit codes fail the step (both of those then pass too). Invalid input and knowledge integrity failures always
+      input (with an older installed release, only the case where no document
+      was read fails). With none, only invalid input, knowledge integrity
+      failures and unexpected exit codes fail the step (both of those then
+      pass too). Invalid input and knowledge integrity failures always
       fail the step.
     required: false
     default: blocked,unknown

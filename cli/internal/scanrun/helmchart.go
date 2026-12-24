@@ -246,6 +246,9 @@ type helmChartRun struct {
 	universe  cncfprepare.HelmUniverse
 	excluded  map[string]bool
 	rootGaps  map[scanreport.GapKey]scanreport.Gap
+	// valuesChecked is true once a rule that reads the values set decided
+	// (PASS or BLOCKED) over values that were read.
+	valuesChecked bool
 }
 
 // valuesFact returns the values-path set fact of the declared chart: the
@@ -515,6 +518,9 @@ func (r *helmChartRun) hop(hop upgradepath.Hop, chart *scanreport.PathChart, onl
 		if !found {
 			result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapRuleNeedsOtherEvidence, rule.Scope.ID, r.slug))
 			continue
+		}
+		if (claim.Status == "PASS" || claim.Status == "BLOCKED") && len(rule.Facts) > 0 && prepared.PathsRead > 0 {
+			r.valuesChecked = true
 		}
 		switch claim.Status {
 		case "BLOCKED":
