@@ -215,9 +215,23 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (result Report, _ 
 		if plan.Build[0] != "" {
 			render = builds
 		}
+		var post *kustomizer
+		if len(plan.Post.Kustomizations) > 0 {
+			found, err := findKustomize(ctx, dirs)
+			if err != nil {
+				return fail(err)
+			}
+			post = &found
+		}
 		tool, outputs, err := render(ctx, plan, dirs)
 		if err != nil {
 			return fail(err)
+		}
+		if post != nil {
+			if outputs, err = post.apply(plan.Post.Kustomizations, dirs, outputs); err != nil {
+				return fail(err)
+			}
+			tool += " and " + post.version()
 		}
 		renderedWith = tool
 		oldRaw, newRaw = outputs[0], outputs[2]
@@ -352,12 +366,16 @@ func renders(ctx context.Context, plan updaterender.Plan, dirs map[string]string
 	return "helm " + versionOf(run, "version", "--short"), out, nil
 }
 
-// builds runs the user's kustomize, or else kubectl kustomize, over the two
-// folders of the plan, each one twice. It gets no flag,
-// so plugins, exec functions and charts stay off, and a PATH with no program,
-// so it can clone nothing. The folders name no address.
-func builds(ctx context.Context, plan updaterender.Plan, dirs map[string]string) (string, [4][]byte, error) {
-	var out [4][]byte
+// kustomizer is the user's kustomize, or else kubectl kustomize. It gets no
+// flag, so plugins, exec functions and charts stay off, and a PATH with no
+// program, so it can clone nothing.
+type kustomizer struct {
+	tool, name string
+	prefix     []string
+	run        program
+}
+
+func findKustomize(ctx context.Context, dirs map[string]string) (kustomizer, error) {
 	tool, name, prefix := "kustomize", "kustomize", []string{"build"}
 	program, err := exec.LookPath("kustomize")
 	if err != nil {
@@ -365,12 +383,12 @@ func builds(ctx context.Context, plan updaterender.Plan, dirs map[string]string)
 		program, err = exec.LookPath("kubectl")
 	}
 	if err != nil || !filepath.IsAbs(program) {
-		return "", out, &refusal{"kustomize is not installed", "install kustomize or kubectl, then run again"}
+		return kustomizer{}, &refusal{"kustomize is not installed", "install kustomize or kubectl, then run again"}
 	}
 	home := dirs["home"]
 	kubeconfig, empty := filepath.Join(home, "kubeconfig"), filepath.Join(home, "no-programs")
 	if os.WriteFile(kubeconfig, nil, 0o600) != nil || os.Mkdir(empty, 0o700) != nil {
-		return "", out, errWork
+		return kustomizer{}, errWork
 	}
 	const nowhere = "http://127.0.0.1:1"
 	run := runner(ctx, program, tool, dirs["cwd"], []string{
@@ -378,18 +396,66 @@ func builds(ctx context.Context, plan updaterender.Plan, dirs map[string]string)
 		"KUBECONFIG=" + kubeconfig, "KUBERC=off", "KUSTOMIZE_PLUGIN_HOME=" + home + "/plugins",
 		"HTTP_PROXY=" + nowhere, "HTTPS_PROXY=" + nowhere, "NO_PROXY=",
 	})
-	var args [4][]string
-	for i, side := range []int{0, 0, 1, 1} {
-		args[i] = append(slices.Clone(prefix), plan.Build[side])
+	return kustomizer{tool, name, prefix, run}, nil
+}
+
+// version is how the report names the program.
+func (k kustomizer) version() string {
+	if k.tool != "kustomize" {
+		return k.name
 	}
-	out, err = twice(run, args, &refusal{name + " could not build the folder", "run " + name + " yourself to see its message"})
+	return k.name + " " + versionOf(k.run, "version")
+}
+
+// builds runs kustomize over the two folders of the plan, each one twice. The
+// folders name no address.
+func builds(ctx context.Context, plan updaterender.Plan, dirs map[string]string) (string, [4][]byte, error) {
+	var out [4][]byte
+	k, err := findKustomize(ctx, dirs)
 	if err != nil {
 		return "", out, err
 	}
-	if tool == "kustomize" {
-		name += " " + versionOf(run, "version")
+	var args [4][]string
+	for i, side := range []int{0, 0, 1, 1} {
+		args[i] = append(slices.Clone(k.prefix), plan.Build[side])
 	}
-	return name, out, nil
+	out, err = twice(k.run, args, &refusal{k.name + " could not build the folder", "run " + k.name + " yourself to see its message"})
+	if err != nil {
+		return "", out, err
+	}
+	return k.version(), out, nil
+}
+
+// apply runs the post renderers over each of the four renders, in their order.
+// Each step has a folder of its own that holds what the step before it made and
+// one kustomization, so nothing else can be named.
+func (k kustomizer) apply(steps [][]byte, dirs map[string]string, renders [4][]byte) ([4][]byte, error) {
+	for side := range renders {
+		which := "old"
+		if side > 1 {
+			which = "new"
+		}
+		for _, kustomization := range steps {
+			dir, err := os.MkdirTemp(dirs["plan"], "post-*")
+			if err != nil || os.WriteFile(filepath.Join(dir, "kustomization.yaml"), kustomization, 0o600) != nil ||
+				os.WriteFile(filepath.Join(dir, updaterender.PostResource), renders[side], 0o600) != nil {
+				return renders, errWork
+			}
+			raw, over, err := k.run(maxRenderBytes, append(slices.Clone(k.prefix), dir))
+			var refused *refusal
+			switch {
+			case errors.As(err, &refused):
+				return renders, refused
+			case over:
+				return renders, &refusal{"a render is over 8 MiB", "render one release at a time and give the renders to prufyx compare"}
+			case err != nil:
+				return renders, &refusal{k.name + " could not apply the postRenderers to the " + which + " render",
+					"check that each patch still matches an object of that version, or give your own two renders to prufyx compare"}
+			}
+			renders[side] = raw
+		}
+	}
+	return renders, nil
 }
 
 type program func(limit int, args []string) ([]byte, bool, error)

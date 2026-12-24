@@ -101,7 +101,16 @@ above the file, and the ConfigMaps its `substituteFrom` names. Secrets, the
 environment and a cluster are never read. A variable that the repository does
 not decide (a Secret or a missing object may give it, two declarations differ,
 a patch can change `postBuild`) is named and nothing is compared.
-`spec.postRenderers` are not run; a release that has them is not compared.
+
+## postRenderers
+
+`spec.postRenderers` of a `HelmRelease` are applied to both sides with the
+`kustomize` on your `PATH` (or `kubectl kustomize`), in their order: `patches`
+whose text is written in the release, and `images`. Each step gets a folder
+that holds only the render and one kustomization. `patchesStrategicMerge`,
+`patchesJson6902`, a patch with a `path` and any other field are named in the
+report and nothing is compared. So is a patch that kustomize cannot apply to
+one of the two versions.
 
 ## Applications written by templates
 
@@ -138,7 +147,7 @@ and a source that names a secret, a service account, a cloud provider or an
 insecure connection answers UNKNOWN. helm gets no registry configuration. What
 a public host name resolves to is not checked.
 
-## Kustomize
+## Kustomization folders
 
 For a kustomization folder the command runs the `kustomize` on your `PATH`, or
 `kubectl kustomize` when there is none: the old side twice and the new side

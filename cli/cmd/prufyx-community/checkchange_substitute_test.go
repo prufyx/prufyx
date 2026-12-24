@@ -103,7 +103,7 @@ func TestCheckChangeNamesWhatItCannotSubstitute(t *testing.T) {
 	})
 	t.Run("postRenderers are named", func(t *testing.T) {
 		c := twoFolders(t, "flux", fluxEdit)
-		c.both(t, release, "  values:\n", "  postRenderers:\n    - kustomize: {patches: []}\n  values:\n")
+		c.both(t, release, "  values:\n", "  postRenderers:\n    - kustomize: {replacements: [{}]}\n  values:\n")
 		c.unknown(t, "postRenderers", declared()...)
 		if c.helmRan() {
 			t.Error("helm ran")
