@@ -81,7 +81,7 @@ func TestSpanFirstLineSaysWhatWasNotChecked(t *testing.T) {
 	open := mustScanAsIs(t, nil, append(append([]string{}, paths...), "--from", "kubernetes=1.29.0", "--to", "kubernetes=1.31.0",
 		"--distribution", "official_upstream", "--resource-scope-complete", "--target-api-apply-required", "--now", embeddedNow)...)
 	if headline := open.Report.Headline; !strings.HasPrefix(headline, "UNKNOWN: not one step, go through 1.30, 1.31; ") ||
-		strings.Contains(headline, "each step is judged") || !strings.HasSuffix(headline, "2 other areas were not checked (see NOT CHECKED)") {
+		strings.Contains(headline, "each step is judged") || !strings.HasSuffix(headline, "; 2 other areas were not checked") {
 		t.Errorf("open: %q\n%s", headline, gapText(open.Report, ""))
 	}
 }

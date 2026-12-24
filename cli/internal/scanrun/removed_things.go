@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -205,6 +206,14 @@ var componentConfigKinds = map[string]string{
 	"JoinConfiguration":                  "kubeadm.k8s.io",
 }
 
+// namedConfig finds a component configuration or kubeconfig named in a text,
+// in YAML (the kind quoted or not) or in JSON.
+var namedConfig = regexp.MustCompile(`\bkind["']?[ \t]*:\s*["']?(Config|KubeletConfiguration|KubeProxyConfiguration|KubeSchedulerConfiguration|KubeControllerManagerConfiguration|ClusterConfiguration|InitConfiguration|JoinConfiguration)\b`)
+
+// clusterAPIKinds are the Cluster API kinds that embed kubeadm configuration,
+// as maps without apiVersion and kind of their own.
+var clusterAPIKinds = []string{"KubeadmControlPlane", "KubeadmControlPlaneTemplate", "KubeadmConfig", "KubeadmConfigTemplate"}
+
 // removedUses finds every use in one document, at any depth, so that every pod
 // template, List item and embedded specification is read, whatever kind holds
 // it. Configuration held as text in a ConfigMap is decoded and read too.
@@ -257,11 +266,7 @@ func (c *collector) featureGates(field string) {
 // a kubeconfig. Text that names one and cannot be read is said so.
 func (c *collector) configText(value any) {
 	text, _ := value.(string)
-	named := false
-	for kind := range componentConfigKinds {
-		named = named || strings.Contains(text, "kind: "+kind)
-	}
-	if !named && !strings.Contains(text, "kind: Config\n") {
+	if !namedConfig.MatchString(text) {
 		return
 	}
 	documents, err := intake.DecodeDocuments([]byte(text))
@@ -334,6 +339,9 @@ func (c *collector) object(document map[string]any) {
 			c.featureGates("featureGates")
 		}
 		c.kubeadm(kind, document)
+	}
+	if strings.HasSuffix(group, ".cluster.x-k8s.io") && slices.Contains(clusterAPIKinds, kind) {
+		c.clusterAPI(document)
 	}
 	walkMaps(document, 0, func(object map[string]any) {
 		c.volumes(object)
@@ -411,6 +419,23 @@ func (c *collector) configAPI(object map[string]any) {
 	}
 }
 
+// clusterAPI hands the kubeadm configurations of a Cluster API object to the
+// kubeadm reader.
+func (c *collector) clusterAPI(document map[string]any) {
+	walkMaps(document["spec"], 0, func(object map[string]any) {
+		for key, kind := range map[string]string{"clusterConfiguration": "ClusterConfiguration", "initConfiguration": "InitConfiguration", "joinConfiguration": "JoinConfiguration"} {
+			section, ok := object[key].(map[string]any)
+			if !ok {
+				continue
+			}
+			if gates, _ := section["featureGates"].(map[string]any); len(gates) > 0 {
+				c.featureGates(key + ".featureGates")
+			}
+			c.kubeadm(kind, section)
+		}
+	})
+}
+
 // kubeadm reads the component options a kubeadm configuration passes on.
 func (c *collector) kubeadm(kind string, document map[string]any) {
 	switch kind {
@@ -449,7 +474,7 @@ func componentOf(object map[string]any, command, args []string) string {
 		program = path.Base(words[0])
 	}
 	switch program {
-	case "sh", "bash", "exec", "env":
+	case "sh", "bash", "dash", "ash", "exec", "env", "tini", "dumb-init":
 		for _, word := range append(slices.Clone(command), args...) {
 			if !strings.HasPrefix(word, "-") && slices.Contains(componentNames, path.Base(word)) {
 				return path.Base(word)
@@ -473,14 +498,18 @@ func componentOf(object map[string]any, command, args []string) string {
 	image, _, _ = strings.Cut(image, ":")
 	container, _ := object["name"].(string)
 	for _, name := range componentNames {
-		if container == name || image == name || strings.HasPrefix(image, name+"-") {
+		arch, suffixed := strings.CutPrefix(image, name+"-")
+		if container == name || image == name || suffixed && slices.Contains(imageArchitectures, arch) {
 			return name
 		}
 	}
 	return ""
 }
 
-var admissionPluginFlags = []string{"enable-admission-plugins", "disable-admission-plugins", "admission-control"}
+// imageArchitectures are the suffixes a component image name may carry.
+var imageArchitectures = []string{"amd64", "arm64", "arm", "ppc64le", "s390x"}
+
+var admissionPluginFlags =[]string{"enable-admission-plugins", "disable-admission-plugins", "admission-control"}
 
 // arguments reads long options, "--name=value" or "--name value". An
 // underscore in a name is read as a dash, as Kubernetes components read it.
@@ -496,6 +525,8 @@ func (c *collector) arguments(component string, tokens []string, field string) {
 		if !attached && index+1 < len(tokens) && !strings.HasPrefix(tokens[index+1], "-") {
 			value = tokens[index+1]
 		}
+		// --name="value" inside a shell line keeps its opening quote.
+		value = strings.Trim(value, `"'`)
 		if name == "feature-gates" && component != "" && component != "kubectl" {
 			c.featureGates(field)
 		}
