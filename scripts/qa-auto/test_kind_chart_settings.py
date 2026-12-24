@@ -92,6 +92,16 @@ class ChartSettings(base.Base):
 
 
 class Committed(unittest.TestCase):
+    def test_one_node_gets_one_cilium_operator_and_no_traefik_load_balancer(self):
+        """The cilium operator's two replicas do not share a node, so the second stays pending; a LoadBalancer service
+        gets no address on kind, so helm --wait runs out of time. Every pair of the two charts gets the values."""
+        steps, entries = made(*(asked.one(chart, repository=repository) for chart, repository in (
+            ("cilium", "https://helm.cilium.io"), ("traefik", "https://traefik.github.io/charts"))))
+        kind_requests.apply_settings(kind_requests.read_settings(HERE / "kind_chart_settings.json"), steps, entries)
+        values = {one["chart"]["name"]: one["chart"].get("values") for one in steps.values()}
+        self.assertEqual(values, {"cilium": {"operator": {"replicas": 1}},
+                                  "traefik": {"service": {"spec": {"type": "NodePort"}}}})
+
     def test_project_steps_apply_the_documented_definitions(self):
         doc = json.loads((HERE / "kind_queue_definitions.json").read_text())
         for project in ("antrea", "node-feature-discovery", "scylla-operator"):
