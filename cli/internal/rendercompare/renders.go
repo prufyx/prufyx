@@ -248,18 +248,28 @@ func (r render) carriesSource() bool {
 
 // sourceFile is the file a document says it was written from: the last
 // "# Source:" comment of the render before the document's apiVersion line, as
-// Helm writes it; "" when there is none.
+// Helm writes it; "" when there is none. A comment counts only where Helm writes
+// one, ahead of the text of a document: a line of that form inside a quoted
+// value is a value, and is never printed.
 func (r render) sourceFile(d intake.Document) string {
-	found := ""
+	found, head := "", true
 	for number, line := range strings.Split(string(r.raw), "\n") {
 		if number+1 >= d.Source.Line {
 			break
 		}
 		if r.starts[number+1] {
-			found = ""
+			found, head = "", true
 		}
-		if match := sourceComment.FindStringSubmatch(line); match != nil {
-			found = match[1]
+		switch trimmed := strings.TrimSpace(line); {
+		case trimmed == "---" || strings.HasPrefix(line, "--- "):
+			head = true
+		case trimmed == "":
+		case strings.HasPrefix(trimmed, "#"):
+			if match := sourceComment.FindStringSubmatch(line); head && match != nil {
+				found = match[1]
+			}
+		default:
+			head = false
 		}
 	}
 	return found
