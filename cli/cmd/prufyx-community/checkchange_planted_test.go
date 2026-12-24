@@ -228,7 +228,7 @@ func TestCheckChangeShowsNoPlantedSecret(t *testing.T) {
 		writeFile(t, filepath.Join(c.dir, "path", "helm"), copiedHelm, 0o700)
 		c.noPlanted(t)
 	})
-	t.Run("render failure",func(t *testing.T) {
+	t.Run("render failure", func(t *testing.T) {
 		c := twoFolders(t, "flux", fluxEdit)
 		values(t, c)
 		writeFile(t, filepath.Join(c.dir, "path", "helm"), failingHelm, 0o700)
