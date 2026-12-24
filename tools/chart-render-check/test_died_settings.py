@@ -63,6 +63,12 @@ class Safety(unittest.TestCase):
         out = ds.redact("got hunter2-pass want x", {"a": {"password": "hunter2-pass"}, "n": 8})
         self.assertNotIn("hunter2", out)
 
+    def test_document_order_does_not_count(self):
+        a = "---\n# Source: c/a.yaml\nkind: A\nmetadata:\n  name: x\n"
+        b = "---\n# Source: c/a.yaml\nkind: B\nmetadata:\n  name: y\n"
+        self.assertEqual(ds.canonical(a + b), ds.canonical(b + a))
+        self.assertNotEqual(ds.canonical(a), ds.canonical(b))
+
     def test_changed_paths_carry_no_values(self):
         a = "kind: ConfigMap\nmetadata:\n  name: n\ndata:\n  k: secretvalue\n"
         b = "kind: ConfigMap\nmetadata:\n  name: n\ndata:\n  k: other\n"

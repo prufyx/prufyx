@@ -316,6 +316,19 @@ class Renderer:
             os.unlink(path)
 
 
+def canonical(text):
+    """Documents in a fixed order: some charts write them in a different order each time."""
+    docs = [d.strip("\n") for d in re.split(r"(?m)^---[ \t]*$", text) if d.strip()]
+
+    def key(doc):
+        source = re.search(r"(?m)^# Source: .*$", doc)
+        kind = re.search(r"(?m)^kind:.*$", doc)
+        name = re.search(r"(?m)^  name:.*$", doc)
+        return tuple(m.group(0) if m else "" for m in (source, kind, name))
+
+    return "".join("---\n%s\n" % d for d in sorted(docs, key=key))
+
+
 def measure(helm, old_chart, new_chart, values, old_defaults, new_defaults, tmp, env, release, namespace):
     sides = {}
     for name, chart in (("old", old_chart), ("new", new_chart)):
@@ -327,7 +340,7 @@ def measure(helm, old_chart, new_chart, values, old_defaults, new_defaults, tmp,
                 return {"status": "NOT_MEASURABLE",
                         "reason": "%s chart does not render with these values: %s"
                                   % (name, redact(" ".join(r.stderr.split()), values)[:300]), "keys": []}
-            runs.append(r.stdout)
+            runs.append(canonical(r.stdout))
         try:
             prefixes = rc.random_prefixes(runs)
         except rc.Unstable as e:
@@ -340,6 +353,7 @@ def measure(helm, old_chart, new_chart, values, old_defaults, new_defaults, tmp,
         r = render(vals)
         if r.returncode:
             return None, r
+        r.stdout = canonical(r.stdout)
         return rc.mask(r.stdout, prefixes) != base, r
 
     def one(path):
