@@ -130,6 +130,86 @@ class Due(unittest.TestCase):
         self.assertLess(self.due([run("could-not-run", key="old")])[0], self.due([run("agree", key="old")])[0])
 
 
+class SecondRun(unittest.TestCase):
+    """A requested step runs a second time, an hour or more after its first result."""
+
+    def run_row(self, result, started, finished, key="k"):
+        return {"key": key, "result": result, "started": started, "finished": finished, "reason": "", "ran": 0}
+
+    def second(self, history, now):
+        return lane().second(history, "k", at(now))
+
+    def first(self):
+        return self.run_row("observed-ok", "2026-12-23T09:50:00Z", "2026-12-23T10:00:00Z")
+
+    def test_it_is_due_an_hour_after_the_first(self):
+        self.assertIsNone(self.second([], "2026-12-24T10:00:00Z"))
+        self.assertIsNone(self.second([self.first()], "2026-12-23T10:59:00Z"))
+        self.assertEqual(self.second([self.first()], "2026-12-23T11:00:00Z"), (lane().SECOND, False))
+        # a result of another test is no first run of this one
+        other = self.run_row("observed-ok", "2026-12-23T09:50:00Z", "2026-12-23T10:00:00Z", key="old")
+        self.assertIsNone(self.second([other], "2026-12-24T10:00:00Z"))
+
+    def test_two_results_an_hour_apart_end_it_and_closer_ones_do_not(self):
+        close = self.run_row("observed-ok", "2026-12-23T10:30:00Z", "2026-12-23T10:40:00Z")
+        far = self.run_row("observed-failed", "2026-12-23T11:00:00Z", "2026-12-23T11:10:00Z")
+        self.assertEqual(self.second([self.first(), close], "2026-12-24T10:00:00Z"), (lane().SECOND, False))
+        self.assertIsNone(self.second([self.first(), far], "2026-12-24T10:00:00Z"))
+        first, other = lane().runs_of([self.first(), close, far], "k")
+        self.assertEqual((first["result"], other["result"]), ("observed-ok", "observed-failed"))
+
+    def test_one_that_differed_in_a_shared_cluster_runs_alone_at_once(self):
+        rerun = self.run_row("rerun", "2026-12-23T11:00:00Z", "2026-12-23T11:10:00Z")
+        self.assertEqual(self.second([self.first(), rerun], "2026-12-23T11:10:01Z"), (lane().SECOND, True))
+
+    def test_one_that_could_not_run_backs_off_and_is_given_up(self):
+        failed = self.run_row("pull-failed", "2026-12-23T11:00:00Z", "2026-12-23T11:00:00Z")
+        self.assertIsNone(self.second([self.first(), failed], "2026-12-23T11:09:00Z"))
+        self.assertIsNotNone(self.second([self.first(), failed], "2026-12-23T11:11:00Z"))
+        self.assertIsNone(self.second([self.first()] + [failed] * 4, "2027-01-23T11:00:00Z"))
+
+
+class Order(unittest.TestCase):
+    """Releases, requested first runs, results in doubt, requested second runs, the rest."""
+
+    def setUp(self):
+        import tempfile
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.lane = lane().Lane.__new__(lane().Lane)
+        self.lane.state = lane().State(self.dir / "state.db")
+        self.lane.resolving, self.lane.repeating, self.lane.revision = {}, set(), None
+        ids = ("other", "again", "doubted", "asked", "new")
+
+        def made(ident):
+            return {"id": ident, "project": "p", "answer": "unknown", "from": {"line": "1.0"}, "to": {"line": "1.1"}}
+        self.lane.plan = type("Plan", (), {"steps": {i: made(i) for i in ids}, "entries": {}, "lane": "l",
+                                           "requested": {"asked": 1, "again": 9}, "released": {"new": time.time()}})
+        self.add("again", key=lane().key_of(made("again"), None, ("", ""), "l"))
+        log = self.dir / "run" / "run.log"
+        log.parent.mkdir()
+        log.write_text("helm show crds chart.tgz\n")
+        self.add("doubted", key="old", ran=1, log=str(self.dir / "queue.log"))
+
+    def add(self, step_id, result="observed-ok", **change):
+        self.lane.state.add(dict({"step": step_id, "result": result, "from_version": "1.0", "to_version": "1.1",
+                                  "from_digest": "", "to_digest": "", "record": "{}", "ran": 0, "reason": "",
+                                  "started": "2026-01-01T00:00:00Z", "finished": "2026-01-01T00:00:00Z"}, **change))
+
+    def order(self):
+        return [s["id"] for s, _ in self.lane.candidates()[0]]
+
+    def test_the_order(self):
+        self.assertEqual(self.order(), ["new", "asked", "doubted", "again", "other"])
+        self.assertEqual(self.lane.second, {"again"})
+        self.assertEqual(self.lane.repeating, set())
+
+    def test_a_failed_pull_holds_second_runs_and_nothing_else(self):
+        self.add("elsewhere", "pull-failed", key="k", finished=lane().kq.now())
+        self.assertEqual(self.order(), ["new", "asked", "doubted", "other"])
+
+
 class State(unittest.TestCase):
     def setUp(self):
         import tempfile
@@ -262,7 +342,7 @@ class Lane(base.Base):
         self.read_before(ids[1])
         said = self.table_lines()
         self.assertIn("in doubt | demo |", said)
-        self.assertIn("steps in doubt, to run again first and in no count below: 1", said)
+        self.assertIn("steps in doubt, to run again and in no count below: 1", said)
         self.assertIn("agree 1,", said)
         (self.dir / "started").unlink()
         more = self.steps(3)[2]

@@ -163,6 +163,43 @@ class Lane(lanes.Lane):
         self.assertEqual(self.started(),
                          ["chart.often.2.0.0-to-2.0.1", "chart.rare.2.0.0-to-2.0.1", *ids])
 
+    def an_hour_ago(self):
+        """The runs so far, as of long ago. Only a test may change the history."""
+        db = lanes.lane().State(self.state / "state.db")
+        with db.db:
+            db.db.execute("DROP TRIGGER runs_update")
+            db.db.execute("UPDATE runs SET started = '2026-01-01T00:00:00Z', finished = '2026-01-01T00:00:00Z'")
+        return db
+
+    def test_a_requested_step_runs_a_second_time_and_the_table_says_whether_the_runs_agree(self):
+        self.steps(0)
+        self.requested(one("a", count=2), one("b"))
+        ids = ["chart.%s.2.0.0-to-2.0.1" % chart for chart in "ab"]
+        for step_id in ids:
+            self.behave(step_id, "observed-ok")
+        for _ in range(2):  # not within the hour
+            code, out = self.run_queue("--once")
+            self.assertEqual(code, 0, out)
+        self.assertEqual(sorted(self.started()), ids)
+        self.assertEqual([(r["runs"], r["agree"]) for r in self.tsv()], [("1", ""), ("1", "")])
+        db = self.an_hour_ago()
+        self.behave(ids[1], "observed-failed")
+        for _ in range(2):  # once more each, and no third time
+            code, out = self.run_queue("--once")
+            self.assertEqual(code, 0, out)
+        self.assertEqual(sorted(self.started()), sorted(ids + ids))
+        rows = self.tsv()
+        self.assertEqual([(r["result"], r["runs"], r["agree"]) for r in rows],
+                         [("observed-ok", "2", "yes"), ("observed-failed", "2", "no")])
+        for row in rows:
+            self.assertIn("both runs on one machine: seen once by us until a clean machine agrees", row["reason"])
+        self.assertIn("the runs do not agree: observed-ok, then observed-failed", rows[1]["reason"])
+        history = db.history()
+        for step_id in ids:
+            first, second = [json.loads(r["record"]) for r in history[step_id]]
+            self.assertNotIn("secondRun", first)
+            self.assertIn("same machine", second["secondRun"])
+
     def test_the_requests_table_names_the_exact_pair_its_result_and_date(self):
         self.steps(0)
         self.requested(one(count=2), one("later", old="1.0.0", new="1.0.1"),

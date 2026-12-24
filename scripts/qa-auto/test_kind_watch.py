@@ -950,7 +950,7 @@ class InTheLane(Base):
         self.assertEqual([s["id"] for s, _ in order], ["differs", "new", "asked", "other"])
         self.assertEqual(alone, {"differs"})
 
-    def test_a_result_in_doubt_comes_before_every_release(self):
+    def test_a_result_in_doubt_comes_after_the_releases_never_run(self):
         lane = kind_lane.Lane.__new__(kind_lane.Lane)
 
         def step(ident):
@@ -970,7 +970,7 @@ class InTheLane(Base):
                             "from_version": "1.0", "to_version": "1.1", "from_digest": "a", "to_digest": "b",
                             "log": str(self.dir / "queue.log"), "finished": "2026-01-01T00:00:00Z"})
         order = [s["id"] for s, _ in lane.candidates()[0]]
-        self.assertEqual(order, ["doubted", "both", "differs", "new"])
+        self.assertEqual(order, ["differs", "new", "doubted", "both"])
 
     def test_requests_shows_why_and_when(self):
         ident, seen, one, _ = self.release()
