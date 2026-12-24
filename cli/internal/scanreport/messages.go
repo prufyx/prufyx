@@ -555,7 +555,7 @@ func somethingRan(report Report) bool {
 // versions: the steps to take, then what else the reader must not miss. It is
 // empty for any other report.
 func spanHeadline(report Report) string {
-	steps, notServed, removed := "", false, false
+	steps, notServed, removed, others := "", false, false, 0
 	for _, gap := range report.Gaps {
 		switch gap.Reason {
 		case ReasonSpanNotOneStep:
@@ -564,19 +564,45 @@ func spanHeadline(report Report) string {
 			notServed = true
 		case ReasonRemovedInTarget:
 			removed = true
+		default:
+			others++
 		}
 	}
 	if steps == "" {
 		return ""
 	}
-	text := "UNKNOWN: " + steps + "; each step is judged below"
+	text := "UNKNOWN: " + steps
+	if stepsJudged(report) {
+		text += "; each step is judged below"
+	}
 	if notServed {
 		text += "; manifests use API versions the target does not serve"
 	}
 	if removed {
 		text += "; manifests use things the target removed"
 	}
+	switch {
+	case others == 1:
+		text += "; 1 other area was not checked"
+	case others > 1:
+		text += fmt.Sprintf("; %d other areas were not checked", others)
+	}
 	return bound(text)
+}
+
+// stepsJudged reports whether every Kubernetes hop was decided.
+func stepsJudged(report Report) bool {
+	for _, path := range report.Paths {
+		if path.Component != "kubernetes" {
+			continue
+		}
+		for _, hop := range path.Hops {
+			if hop.Status != HopCovered && hop.Status != HopBlocked {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func headline(report Report) string {

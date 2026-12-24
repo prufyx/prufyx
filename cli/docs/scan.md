@@ -610,7 +610,9 @@ step: the control plane moves one minor version at a time. `scan` judges each
 step, and the answer is never a pass: it is `UNKNOWN` (exit `11`, gap
 `NOT_ONE_STEP`) with the first line naming the versions to go through (`not one
 step, go through 1.30, 1.31, 1.32; each step is judged below`), or `BLOCKED`
-(`10`) when a step breaks. The `stepwise` answer speaks of the steps, not of
+(`10`) when a step breaks. The words `each step is judged below` are left out
+when a step is not decided, and other unchecked areas are counted on the same
+line. The `stepwise` answer speaks of the steps, not of
 the span. `check cncf --project kubernetes` answers `BLOCKED` for a pair its
 version-skew rules name.
 
@@ -641,8 +643,9 @@ A thing is read only from its carrier:
 - host paths to the Docker or dockershim socket (and their Windows pipes);
 - options and feature gates in the `command` or `args` of a Kubernetes
   component (known by its program, image name or container name) and in the
-  options kubeadm passes on; removed admission plugin names are read from the
-  admission plugin list of any container;
+  options kubeadm passes on (also inside Cluster API `KubeadmControlPlane` and
+  `KubeadmConfig` objects and their templates); removed admission plugin names
+  are read from the admission plugin list of any container;
 - fields, API versions, scheduler plugins and feature gates of component
   configuration documents, also when a ConfigMap holds one as text;
 - Kubernetes annotation keys, and kubeconfig credential plugins.
@@ -666,7 +669,11 @@ the manifests, static Pods that reference API objects (1.34), the kube-proxy
 iptables wait-interval option (1.34, its name is not in the release note),
 kubeadm's flex-volume support (1.36), and the kubelet's run-once mode: the 1.32
 release note says it was removed, but the `--runonce` option is still accepted
-by later kubelets, so it is not listed.
+by later kubelets, so it is not listed. Also not read: the component settings of
+a kops `Cluster` or of other installer formats, files and commands that a
+Cluster API object writes on a node, a component run under another image and
+container name than its own, and a wrapper other than a shell, `env`, `tini` or
+`dumb-init`.
 
 ## One-way changes
 

@@ -59,7 +59,9 @@ func TestScanCommand(t *testing.T) {
 	// answer names it instead of "no blockers".
 	code, stdout, _ = runScan(t, append([]string{path, "--from", "kubernetes=1.25.2", "--to", "kubernetes=1.30.4"}, declared...)...)
 	// Over several minor versions the first line names the steps first.
-	if code != ExitUnknown || !strings.HasPrefix(stdout, "UNKNOWN: not one step, go through 1.26, 1.27, 1.28, 1.29, 1.30; each step is judged below; manifests use API versions the target does not serve\n") || strings.Contains(stdout, "NO BLOCKERS FOUND") {
+	// No kubelet version is declared, so no step is decided and the line
+	// does not say the steps are judged.
+	if code != ExitUnknown || !strings.HasPrefix(stdout, "UNKNOWN: not one step, go through 1.26, 1.27, 1.28, 1.29, 1.30; manifests use API versions the target does not serve; ") || !strings.HasSuffix(strings.SplitN(stdout, "\n", 2)[0], " other areas were not checked") || strings.Contains(stdout, "NO BLOCKERS FOUND") {
 		t.Fatalf("unknown: %d\n%s", code, stdout)
 	}
 	code, _, stderr = runScan(t, path, "--to", "kubernets=1.30.4")
