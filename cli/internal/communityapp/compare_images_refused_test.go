@@ -52,7 +52,7 @@ func TestCompareEveryContainerAgainstSeenRefusals(t *testing.T) {
 func TestCompareSeenRefusalsDoNotReadWithheldVariables(t *testing.T) {
 	switchCompare(t)
 	for name, test := range map[string]struct{ word, env string }{
-		"secret name": {"$(API_TOKEN)", "env: [{name: API_TOKEN, value: '" + removedSchedulerOption + "=x'}]"},
+		"secret name":      {"$(API_TOKEN)", "env: [{name: API_TOKEN, value: '" + removedSchedulerOption + "=x'}]"},
 		"from a ConfigMap": {"$(EXTRA)", "env: [{name: EXTRA, value: '" + removedSchedulerOption + "', valueFrom: {configMapKeyRef: {name: a, key: b}}}]"},
 		"escaped":          {"$$(EXTRA)", "env: [{name: EXTRA, value: '" + removedSchedulerOption + "'}]"},
 	} {
