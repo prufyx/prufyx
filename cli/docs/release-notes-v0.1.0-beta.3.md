@@ -16,7 +16,7 @@ A PASS covers only the rules and the inputs that were evaluated. It never means 
 - `scan` looked at API versions, but not at other things that Kubernetes removes: volume types such as `rbd`, `cephfs` and `glusterfs`, the `PodSecurityPolicy` admission plugin, options such as `--insecure-port`, or, on the step to `v1.24`, the path to the Docker socket of a node. It said PASS although a file used one of them. When your files use something from [our list](https://github.com/prufyx/prufyx/blob/v0.1.0-beta.3/cli/docs/scan.md#removed-things-other-than-api-versions) that the target release no longer has, the answer is now UNKNOWN. It names the thing, the place in your files, the release that removed it and the source. Feature gates set for a Kubernetes component also give UNKNOWN when the minor version changes: check those by hand.
 - `scan` could say PASS for a Kubernetes upgrade over several minor versions, for example `v1.29` to `v1.32`, as if it were one step. The control plane moves one minor version at a time. The answer is now UNKNOWN and its first line names the versions to go through, or BLOCKED when one of the steps breaks.
 
-**What to do:** if a PASS came from files that hold any object that is not built into Kubernetes, or from any upgrade to Kubernetes `v1.32` or earlier, or if you declared a kubelet version, run the scan or the check again with this release, with the same files and options as before.
+**What to do:** do not rely on a PASS from an earlier release. Run every scan or check that ended with PASS again with this release, with the same files and options as before.
 
 **How to get it:** the [install command for Linux](https://github.com/prufyx/prufyx/blob/v0.1.0-beta.3/README.md#see-it-in-a-minute) checks the download before it installs.
 
@@ -41,7 +41,7 @@ For `scan`, zero is a PASS for the declared scope, ten is BLOCKED, eleven is UNK
 | a project that Prufyx lists but `scan` knows nothing about, for example `traefik`, `loki` or `grafana` | two, the whole call refused | eleven; the other components are answered as usual, so ten when one of them is BLOCKED |
 | a healthy knowledge database, and every component of the call set aside | integrity failure | eleven |
 
-With `--fail-on blocked` or `none` an UNKNOWN still ends with zero, with a note that this is not a PASS. One exception: when the files use an API version or another part that the target release no longer has, the exit code stays. The GitHub Action fails on these too, unless `fail-on` is `none`. A pipeline with `--fail-on blocked` that failed on a version taken from a label alone can now go green. State your versions with `--from NAME=VERSION`.
+With `--fail-on blocked` an UNKNOWN still ends with zero; with `--fail-on none` a BLOCKED does too. A note says that this is not a PASS. One exception: when the files use an API version or another part that the target release no longer has, the exit code stays. The GitHub Action fails on these too, unless `fail-on` is `none`. A pipeline with `--fail-on blocked` that failed on a version taken from a label alone can now go green. State your versions with `--from NAME=VERSION`.
 
 ## Also new
 

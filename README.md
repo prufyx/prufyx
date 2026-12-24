@@ -249,8 +249,8 @@ not support.
 `check` exit `0` is a scoped pass: add `--strict-exit` in CI, so it exits `14`.
 Full meanings: [verdicts](cli/docs/verdicts.md) and [exit codes](cli/docs/exit-codes.md).
 In CI, `scan` gates on its exit code. `--fail-on blocked` makes an `UNKNOWN`
-scan exit `0` (except when manifests use an API version the target does not
-serve); that `0` is not a pass, so use it knowingly.
+scan exit `0` (except when manifests use an API version or another part that the
+target no longer has); that `0` is not a pass, so use it knowingly.
 
 ### More examples
 
@@ -362,12 +362,8 @@ Catalogued is not the same as decided.
 A project is catalogued when it has a reviewed custom-resource target (118 projects: 50 of the CNCF landscape catalog, 68 of the community catalog). It is decided only for the upgrades that a rule or line attestation covers for the whole release-line pair (A or B in the table below). Of the 68 community-catalog projects, 21 hold a published rule or current line attestation for the CRD version family and 47 hold none.
 <!-- crd-catalogue:end -->
 
-In beta.0, a community-catalog project without data in the embedded knowledge
-is not scannable: `scan`, `plan` and `check cncf --custom-resources` refuse it
-with exit `2` instead of answering. The beta.1 changelog lists no change to
-that refusal; scanning these projects remains planned. What beta.1 changed is
-that a scan reports a project whose target holds rules this build cannot
-evaluate with the gap `PROJECT_NOT_IN_KNOWLEDGE` instead of failing. The
+For a community-catalog project without data in the embedded knowledge, `scan`
+and `plan` answer `UNKNOWN` (exit `11`): nothing about it was checked. The
 generated sentence above counts the community projects that hold CRD knowledge.
 
 ## How rules are checked
