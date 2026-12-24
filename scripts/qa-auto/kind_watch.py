@@ -28,7 +28,8 @@ step script is unchanged and checks the digest as always; with no file, or no su
 nothing is fetched.
 
 Bounds: of one reading only the 2 newest new versions of a chart; 6 new steps an hour and 48 a day, of one chart 4 an
-hour and 8 a day; 8 waiting per chart, for 7 days at most; none for an hour after a failed image pull. A step stays in
+hour and 8 a day; 8 waiting per chart, for 7 days at most
+(a limit or an outage at a package's address uses up none of its 3 tries);none for an hour after a failed image pull. A step stays in
 the lane for 30 days.
 
   kind_watch.py look    reads every watched repository once and prints what it lists; keeps no state, makes no step
@@ -102,9 +103,9 @@ TABLES = (
 class Broken(Exception):
     """This repository cannot be read now. retry: seconds it asked us to wait."""
 
-    def __init__(self, why, retry=0, limited=False):
+    def __init__(self, why, retry=0, limited=False, transient=False):
         super().__init__(why)
-        self.retry, self.limited = retry, limited
+        self.retry, self.limited, self.transient = retry, limited, transient
 
 
 # ---- what is watched ----
@@ -239,11 +240,11 @@ def get(url, headers, limit, allowed=()):
     try:
         got = request_of(url, headers, limit, allowed, Cuttable(held, late))
         if late.is_set():  # a cut connection can read as a clean end
-            raise Broken("%s: too slow" % url)
+            raise Broken("%s: too slow" % url, transient=True)
         return got
     except Broken:
         if late.is_set():
-            raise Broken("%s: too slow" % url)
+            raise Broken("%s: too slow" % url, transient=True)
         raise
     finally:
         watchdog.cancel()
@@ -268,10 +269,10 @@ def request_of(url, headers, limit, allowed, handler):
                     if len(body) > limit:
                         raise Broken("%s: more than %d bytes" % (url, limit))
                     if time.monotonic() > deadline:
-                        raise Broken("%s: too slow" % url)
+                        raise Broken("%s: too slow" % url, transient=True)
                 length = response.headers.get("Content-Length")
                 if length and length.isdigit() and int(length) != len(body):
-                    raise Broken("%s: cut short" % url)
+                    raise Broken("%s: cut short" % url, transient=True)
                 return response.status, {k.lower(): v for k, v in response.headers.items()}, bytes(body)
         except urllib.error.HTTPError as e:
             said = {k.lower(): v for k, v in (e.headers or {}).items()}
@@ -286,13 +287,15 @@ def request_of(url, headers, limit, allowed, handler):
                 headers = {k: v for k, v in headers.items() if k != "Authorization"}
                 host = there
         except (urllib.error.URLError, http.client.HTTPException, socket.timeout, OSError, ValueError) as e:
-            raise Broken("%s: %s" % (url, str(getattr(e, "reason", e))[:120]))
+            raise Broken("%s: %s" % (url, str(getattr(e, "reason", e))[:120]), transient=True)
     raise Broken("%s: too many redirects" % url)
 
 
 def refused(url, status, headers):
     wait = headers.get("retry-after", "")
-    raise Broken("%s: status %s" % (url, status), int(wait) if wait.isdigit() else 0, status == 429)
+    # a limit or an outage, which ends by itself; a 403 that says when to come again is a limit too
+    transient = status in (408, 429) or status >= 500 or "retry-after" in headers
+    raise Broken("%s: status %s" % (url, status), int(wait) if wait.isdigit() else 0, status == 429, transient)
 
 
 def scalar(text):
@@ -781,12 +784,15 @@ class Watcher:
                 kq.say("release watch: %s: no step: %s" % (key, str(e)[:200]))
                 return
             except Exception as e:  # anything else is tried again later, and never holds up the other rows
+                wait = HOUR * (tries + 1)
+                if isinstance(e, Broken) and e.transient:  # uses up no try: it waits until the step expires
+                    wait, tries = min(max(HOUR, e.retry), BACKOFF_MAX), tries - 1
                 with self.db:
                     if tries + 1 >= PACKAGE_TRIES:
                         self.db.execute(drop, (row,))
                     else:
                         self.db.execute("UPDATE watch_waiting SET tries = ?, after = ? WHERE rowid = ?",
-                                        (tries + 1, now + HOUR * (tries + 1), row))
+                                        (tries + 1, now + wait, row))
                 kq.say("release watch: %s: no step now: %s: %.200s" % (key, type(e).__name__, e))
                 return
             with self.db:
@@ -870,7 +876,9 @@ def write_helm_shim(directory, packages):
         raise kq.Refused("missing tool helm")
     shim = Path(directory) / "helm"
     words = [sys.executable, "-I", str(Path(__file__).resolve()), "__helm", str(packages), real]
-    shim.write_text("#!/bin/sh\nexec %s \"$@\"\n" % " ".join(map(shlex.quote, words)))
+    # the shim stays in the state when a pin is taken back and this program is gone: every other call is its own
+    shim.write_text("#!/bin/sh\ncase \"$*\" in *%s*) exec %s \"$@\" ;; esac\nexec %s \"$@\"\n"
+                    % (KEPT_HOST, " ".join(map(shlex.quote, words)), shlex.quote(real)))
     shim.chmod(0o700)
 
 
