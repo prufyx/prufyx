@@ -64,7 +64,7 @@ func (c *comparison) secondRender() string {
 		return "render the installed version a second time with the command that made --old, write it to old-again.yaml, " +
 			"and add --old-again old-again.yaml"
 	}
-	return"render the installed version a second time with the command that made --old, for example: " +
+	return "render the installed version a second time with the command that made --old, for example: " +
 		"helm template RELEASE CHART --version OLD --namespace NS -f values.yaml --is-upgrade --include-crds --kube-version " +
 		c.in.To + " > old-again.yaml, and add --old-again old-again.yaml"
 }
