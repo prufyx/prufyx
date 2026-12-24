@@ -22,6 +22,11 @@ func componentManifest(t *testing.T, image string, argv ...string) string {
 
 const apiserverImage = "registry.k8s.io/kube-apiserver:v1.23.17"
 
+// clusterAPIInsecurePort hands the option to kubeadm through Cluster API, which
+// never blocks.
+const clusterAPIInsecurePort = "apiVersion: controlplane.cluster.x-k8s.io/v1beta1\nkind: KubeadmControlPlane\nmetadata: {name: a}\nspec:\n" +
+	"  kubeadmConfigSpec:\n    clusterConfiguration:\n      apiServer:\n        extraArgs: {insecure-port: \"0\"}\n"
+
 func removedFindings(report scanreport.Report) []scanreport.Finding {
 	var out []scanreport.Finding
 	for _, finding := range report.Findings {
@@ -141,8 +146,7 @@ func TestSeenRefusalNeedsTheSeenCarrier(t *testing.T) {
 		"one word, two options":    pinned(apiserverImage, "kube-apiserver", "--note=a --insecure-port=0"),
 		"after the end of options": pinned(apiserverImage, "kube-apiserver", "--", "--insecure-port=0"),
 		"underscore spelling":      pinned(apiserverImage, "kube-apiserver", "--insecure_port=0"),
-		"kubeadm extraArgs": {manifest: "apiVersion: kubeadm.k8s.io/v1beta3\nkind: ClusterConfiguration\napiServer:\n  extraArgs: {insecure-port: \"0\"}\n",
-			from: "1.23.0", to: "1.24.0", distribution: "official_upstream", exit: scanreport.ExitUnknown},
+		"kubeadm of Cluster API": {manifest: clusterAPIInsecurePort, from: "1.23.0", to: "1.24.0", distribution: "official_upstream", exit: scanreport.ExitUnknown},
 		"another image":                pinned("example.org/tools/apiserver-wrapper:v1.23.0", seen...),
 		"no image":                     pinned("", seen...),
 		"image without a version":      pinned("registry.k8s.io/kube-apiserver:latest", seen...),
@@ -182,7 +186,7 @@ func TestSeenRefusalKeepsTheOtherUses(t *testing.T) {
 	t.Parallel()
 	_, paths := files(t, map[string]string{
 		"seen.yaml":  componentManifest(t, apiserverImage, "kube-apiserver", "--insecure-port=0"),
-		"other.yaml": "apiVersion: kubeadm.k8s.io/v1beta3\nkind: ClusterConfiguration\napiServer:\n  extraArgs: {insecure-port: \"0\"}\n",
+		"other.yaml": clusterAPIInsecurePort,
 	})
 	result := mustScan(t, nil, kubernetesPair(paths, "1.23.0", "1.24.0")...)
 	found := removedFindings(result.Report)

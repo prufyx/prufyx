@@ -83,6 +83,16 @@ func RemovedGateText(component, gate, release, accepted, refused, date, message,
 		fmt.Sprintf(labelRemovedGateSeen, date, component, accepted, refused, message)
 }
 
+// RemovedSettingFix is the fix of such a finding when the option or gate is
+// written in a configuration file and not on the command line.
+func RemovedSettingFix(component, name, release, source string, gate bool) string {
+	format := labelRemovedSettingFix
+	if gate {
+		format = labelRemovedSettingGateFix
+	}
+	return fmt.Sprintf(format, name, component, release, source)
+}
+
 // evidenceFooter is the closing line about the evidence of the findings.
 func evidenceFooter(report Report) string {
 	for _, finding := range report.Findings {
@@ -830,6 +840,9 @@ const (
 	// Arguments: date, component, accepting release, refusing release, the
 	// message word for word.
 	labelRemovedGateSeen        = "seen %s: %s %s took the gate, %s did not start: %s"
+	// Arguments: option or gate, component, release, upstream source.
+	labelRemovedSettingFix      = "remove the option %s from the %s settings in this file before upgrading to Kubernetes %s; upstream: %s"
+	labelRemovedSettingGateFix  = "remove the feature gate %s from the %s settings in this file before upgrading to Kubernetes %s; upstream: %s"
 	labelKubeletVersions        = "kubelet versions: declared min %s%s via %s; declared by you, not observed"
 	labelProvenance             = "evaluated at %s; input %s; knowledge %s %s %s"
 	labelKnowledgeStore         = "knowledge database %s; layout %s; target %s; trust receipt %s"

@@ -228,7 +228,7 @@ func TestSeenGateNeedsTheSeenCarrier(t *testing.T) {
 	cases := map[string]negative{
 		"args without a program":   at(pod("  containers:\n  - name: kube-apiserver\n    image: " + image + "\n    args: [\"" + gate + "\"]\n")),
 		"shell wrapper":            pinned(image, "sh", "-c", "exec kube-apiserver "+gate),
-		"kubeadm extraArgs":        at("apiVersion: kubeadm.k8s.io/v1beta3\nkind: ClusterConfiguration\napiServer:\n  extraArgs: {feature-gates: PodSecurity=true}\n"),
+		"kubeadm of Cluster API":   at("apiVersion: controlplane.cluster.x-k8s.io/v1beta1\nkind: KubeadmControlPlane\nmetadata: {name: a}\nspec:\n  kubeadmConfigSpec:\n    clusterConfiguration:\n      apiServer:\n        extraArgs: {feature-gates: PodSecurity=true}\n"),
 		"kubelet config file":      at("apiVersion: kubelet.config.k8s.io/v1beta1\nkind: KubeletConfiguration\nfeatureGates: {PodSecurity: true}\n"),
 		"proxy config file":        at("apiVersion: kubeproxy.config.k8s.io/v1alpha1\nkind: KubeProxyConfiguration\nfeatureGates: {PodSecurity: true}\n"),
 		"proxy with a config file": pinned("registry.k8s.io/kube-proxy:v1.27.16", "kube-proxy", "--config=/c.conf", gate),
