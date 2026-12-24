@@ -18,8 +18,9 @@ import (
 const planted = "Zq7PlantedWord"
 
 // noPlanted runs compare in every format, with and without --redact, and fails
-// when an answer or an error holds the planted word.
-func noPlanted(t *testing.T, name, old, next string, args ...string) {
+// when an answer or an error holds the planted word. refusal says whether the
+// input is to be refused: a run that ends another way would prove nothing.
+func noPlanted(t *testing.T, refusal bool, name, old, next string, args ...string) {
 	t.Helper()
 	switchCompare(t)
 	banned := []string{planted, base64.StdEncoding.EncodeToString([]byte(planted))}
@@ -29,32 +30,27 @@ func noPlanted(t *testing.T, name, old, next string, args ...string) {
 		}
 	}
 	oldFile, newFile := renderFile(t, "old.yaml", old), renderFile(t, "new.yaml", next)
+	var leaked []string
 	for _, format := range []string{"human", "markdown", "json"} {
 		for _, redact := range []bool{false, true} {
 			full := append([]string{"--old", oldFile, "--new", newFile, "--format", format}, args...)
+			where := format
 			if redact {
-				full = append(full, "--redact")
+				full, where = append(full, "--redact"), where+" redacted"
 			}
-			_, stdout, stderr := compareRun(t, full...)
+			code, stdout, stderr := compareRun(t, full...)
+			if refusal != (code == ExitUsage) || !refusal && code != ExitBlocked && code != ExitUnknown {
+				t.Fatalf("%s (%s): exit %d, refusal wanted %v: %s", name, where, code, refusal, stderr)
+			}
 			all := strings.ToLower(stdout + "\n" + stderr)
-			for _, word := range banned {
-				if strings.Contains(all, strings.ToLower(word)) {
-					t.Errorf("LEAK %s (%s, redact=%v):\n%s", name, format, redact, linesWith(stdout+"\n"+stderr, word))
-					return
-				}
+			if slices.ContainsFunc(banned, func(word string) bool { return strings.Contains(all, strings.ToLower(word)) }) {
+				leaked = append(leaked, where)
 			}
 		}
 	}
-}
-
-func linesWith(text, word string) string {
-	var out []string
-	for _, line := range strings.Split(text, "\n") {
-		if strings.Contains(strings.ToLower(line), strings.ToLower(word)) {
-			out = append(out, line)
-		}
+	if len(leaked) > 0 {
+		t.Errorf("LEAK %s: %s", name, strings.Join(leaked, ", "))
 	}
-	return strings.Join(out, "\n")
 }
 
 func TestCompareNeverPrintsAWordOfTheCommandLine(t *testing.T) {
@@ -110,7 +106,7 @@ func TestCompareNeverPrintsAWordOfTheCommandLine(t *testing.T) {
 	for _, set := range []string{"two dashes", "one dash"} {
 		args := append([]string{"--option-records", sets[set]}, compareBase...)
 		for _, name := range names {
-			noPlanted(t, set+": "+name, old, newDemo(t, spellings[name]...), args...)
+			noPlanted(t, false, set+": "+name, old, newDemo(t, spellings[name]...), args...)
 		}
 		for name, members := range map[string]map[string]any{
 			"shell string":      {"command": []any{"/bin/sh", "-c"}, "args": []any{"demo serve --kept " + w + " --" + w}},
@@ -130,7 +126,7 @@ func TestCompareNeverPrintsAWordOfTheCommandLine(t *testing.T) {
 			if members["image"] == nil {
 				members["image"] = "registry.example/demo:v2.0.0"
 			}
-			noPlanted(t, set+": "+name, old, demoRender(t, members), args...)
+			noPlanted(t, false, set+": "+name, old, demoRender(t, members), args...)
 		}
 	}
 }
@@ -189,12 +185,12 @@ func TestCompareNeverPrintsAValueOfAnObject(t *testing.T) {
 		for _, immutable := range []bool{false, true} {
 			for name, values := range map[string][2]string{"new value": {"before", planted}, "old value": {planted, "after"},
 				"same value": {planted, planted}} {
-				noPlanted(t, "objects, "+name, side(values[0], "v2.55.1", immutable), side(values[1], "v3.0.0", immutable)+"# new\n", args...)
+				noPlanted(t, false, "objects, "+name,side(values[0], "v2.55.1", immutable), side(values[1], "v3.0.0", immutable)+"# new\n", args...)
 			}
 		}
 	}
 	// The encoded form is a value too.
-	noPlanted(t, "encoded", side(encoded, "v1.0.0", true), side("x", "v2.0.0", true), compareBase...)
+	noPlanted(t, false, "encoded",side(encoded, "v1.0.0", true), side("x", "v2.0.0", true), compareBase...)
 }
 
 // A render that is refused is refused without a word of its content.
@@ -211,7 +207,7 @@ func TestCompareRefusalHoldsNoValue(t *testing.T) {
 		"tab":              "a:\n\t" + planted + "\n",
 		"bad tag":          "a: !!int " + planted + "\n",
 	} {
-		noPlanted(t, name, good, bad, args...)
-		noPlanted(t, name+" after an object", good, good+"# new\n---\n"+bad, args...)
+		noPlanted(t, true, name, good, bad, args...)
+		noPlanted(t, true, name+" after an object", good, good+"# new\n---\n"+bad, args...)
 	}
 }
