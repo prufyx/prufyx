@@ -19,6 +19,10 @@ var crdsFolder = regexp.MustCompile(`^[^/]+(/charts/[^/]+)*/crds/`)
 const noApplyCommand = "the way the project's upgrade notes for that version say (no command is given here: " +
 	"a plain server-side apply can be refused with a conflict after an ordinary Helm install)"
 
+// serverSide is how a definition is applied by hand: a large one does not fit
+// in the annotation that a plain apply writes.
+const serverSide = "server-side apply (--server-side): a large definition is refused without it; if it reports a conflict, STOP and read the project's upgrade notes"
+
 func isDefinition(d intake.Document) bool {
 	return d.Kind == "CustomResourceDefinition" && groupOf(d.APIVersion) == "apiextensions.k8s.io"
 }
@@ -115,15 +119,16 @@ func definitions(c *comparison) (Check, error) {
 			raw = old.Name
 		}
 		argument := c.nameArg(raw)
-		applied := "find out how this definition is installed and update it the same way (" + ownAction + ")"
+		applied := "find out how this definition is installed and update it the same way (" + ownAction + "); where you apply it by hand, use " + serverSide
 		switch {
 		case c.in.PlainFiles:
-			applied = "apply the definition with your files (" + ownAction + ")"
+			applied = "apply the definition with your files, using " + serverSide + " (" + ownAction + ")"
 		case newFile == "":
 		case crdsFolder.MatchString(newFile):
-			applied = "written from crds/: helm upgrade does not install or update it, so update it yourself (" + ownAction + "), " + noApplyCommand
+			applied = "written from crds/: helm upgrade does not install or update it, so update it yourself (" + ownAction + "), " + noApplyCommand +
+				". If a GitOps tool applies this chart, check that it is set to apply definitions"
 		default:
-			applied = "written from templates: helm upgrade applies it with the release"
+			applied = "written from templates: it is applied with the rest of the chart"
 		}
 		switch {
 		case !inOld:
