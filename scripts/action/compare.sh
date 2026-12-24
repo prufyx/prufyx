@@ -8,8 +8,9 @@
 #
 # compare-fail-on (blocked here) is given to prufyx as --fail-on: exit 10 and
 # 11 fail the step, and 0 is accepted only with prufyx's note that this policy
-# lowered the verdict. An API version the target does not serve and any error
-# always fail the step.
+# lowered the verdict. When nothing was compared the step fails unless the
+# policy is none. An API version the target does not serve and any error always
+# fail the step.
 set -euo pipefail
 here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
 # shellcheck source=lib.sh
@@ -86,11 +87,16 @@ said() { grep -qxF "$1" "$work/stderr.txt"; }
 lowered() { # lowered VERDICT CODE
   said "prufyx: note: verdict $1 (exit $2) reported as exit 0 by --fail-on $fail_on; this is not a PASS"
 }
+nothing='nothing was compared: see the reason and the next step above; the job fails because no check ran'
 case "$code" in
-  10 | 11) die "prufyx compare: exit $code" ;;
+  10 | 11)
+    if said 'prufyx: nothing was compared'; then die "$nothing"; fi
+    die "prufyx compare: exit $code"
+    ;;
   0) ;;
   *) die "prufyx compare failed with exit code $code" ;;
 esac
+if [ "$fail_on" != none ] && said 'prufyx: nothing was compared'; then die "$nothing"; fi
 if said 'prufyx: the new side uses an API version the target does not serve'; then
   die "prufyx compare: exit 0 for an API version the target does not serve"
 fi
