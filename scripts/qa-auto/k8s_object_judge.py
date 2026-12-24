@@ -86,7 +86,7 @@ def claim_state(bound, messages):
 # A cloud provider that was recognised and then failed for lack of a cloud.
 NEEDS_CLOUD = re.compile(
     r"could not init cloud provider|cloud provider could not be initialized|"
-    r"error building .* cloud|metadata", re.I)
+    r"error building .* cloud|metadata|Failed to get uuid", re.I)
 NO_PROVIDER = re.compile(r"unknown cloud.?provider|unsupported|not supported|has been removed|was removed|"
                          r"no cloud provider|disabled", re.I)
 

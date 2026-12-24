@@ -173,7 +173,8 @@ cloud("68-external-only", 32, "aws")
 # The same values where the old side only allows them behind a feature gate.
 for _rid, _rel, _value in (("58-azure-gate", 30, "azure"), ("58-vsphere-cp-gate", 30, "vsphere"),
                            ("63-gce-gate", 31, "gce")):
-    _gate = {"gates": "DisableCloudProviders=false"}
+    # From 1.31 the gate is locked on, so that row sets it on the old side only.
+    _gate = {"old_gates" if _rel == 31 else "gates": "DisableCloudProviders=false"}
     row(_rid, _rel, "kube-controller-manager --cloud-provider=%s with DisableCloudProviders=false" % _value,
         "component", ("kcm", dict(_gate, value=_value)), ("kcm", dict(_gate, value="external")))
 
@@ -567,8 +568,9 @@ def check_kcm(node, name, p):
                " --leader-elect=false --secure-port=0 --controllers=namespace --cloud-provider=%s" % p["value"])
     if node.minor < 24:
         command += " --port=0"
-    if p.get("gates"):
-        command += " --feature-gates=" + p["gates"]
+    gates = p.get("gates") or (p.get("old_gates") if node.minor < p["removed"] else None)
+    if gates:
+        command += " --feature-gates=" + gates
     # The controller manager inside a kind node is built without the in-tree
     # cloud providers, so the upstream release image is pulled instead.
     image = "registry.k8s.io/kube-controller-manager-amd64:v" + node.patch
@@ -609,7 +611,9 @@ def restart_kubelet(node, values):
     time.sleep(30)
     active = node.run("systemctl is-active kubelet")[1].strip() == "active"
     lines = node.journal("", since="@" + mark)
-    failed = [line for line in lines if re.search(r"command failed|Failed to run kubelet|failed to run Kubelet|"
+    with open(os.path.join(OUT, "%s-kubelet-restart.log" % node.cluster), "w") as handle:
+        handle.write("\n".join(line[:400] for line in lines[:120]) + "\n")
+    failed =[line for line in lines if re.search(r"command failed|Failed to run kubelet|failed to run Kubelet|"
                                                   r"Failed to set feature gates|failed to validate", line)]
     if failed or not active:
         if not failed:
@@ -872,6 +876,29 @@ def delete_cluster(node):
         "--kubeconfig", os.path.join(OUT, node.cluster + ".kubeconfig")])
 
 
+def use_release_binaries(node):
+    """kind builds the kubelet and the controller manager without some in-tree
+    volume plugins (rbd among them). Volume rows need the upstream release."""
+    base = "https://dl.k8s.io/release/v%s/bin/linux/amd64/kubelet" % node.patch
+    image = "registry.k8s.io/kube-controller-manager-amd64:v" + node.patch
+    manifest = "/etc/kubernetes/manifests/kube-controller-manager.yaml"
+    code, _, err = node.run(
+        "set -e; cd /tmp; curl -fsSLo kubelet %s; test \"$(curl -fsSL %s.sha256)\" = \"$(sha256sum kubelet | cut -c1-64)\";"
+        " chmod 0755 kubelet; systemctl stop kubelet; mv kubelet /usr/bin/kubelet;"
+        " ctr -n k8s.io images pull %s >/dev/null;"
+        " sed -i 's|image: .*kube-controller-manager.*|image: %s|' %s; systemctl start kubelet"
+        % (base, base, image, image, manifest), timeout=900)
+    if code != 0:
+        raise RuntimeError("release binaries not installed: " + err[-400:])
+    time.sleep(20)
+    for _ in range(60):
+        running = [c for c in node.containers("kube-controller-manager") if c.get("state") == "CONTAINER_RUNNING"]
+        if running and api_ready(node) and image in json.dumps(running[0].get("image", {})):
+            return
+        time.sleep(3)
+    raise RuntimeError("the upstream controller manager did not start")
+
+
 def run_version(minor, checks, results):
     node = Node(minor)
     say("create %s (%s), %d checks" % (node.cluster, node.patch, len(checks)))
@@ -889,6 +916,8 @@ def run_version(minor, checks, results):
         return
     try:
         node.run("mkdir -p " + WORK)
+        if any(e[2] in ("volume", "claim", "gitrepogate") and e[1] == "subject" for e in checks):
+            use_release_binaries(node)
         node.k("create secret generic sio --type=kubernetes.io/scaleio --from-literal=username=u "
                "--from-literal=password=p")
         node.k("create secret generic azf --from-literal=azurestorageaccountname=a "
