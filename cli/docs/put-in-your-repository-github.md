@@ -141,6 +141,8 @@ When a version changes in a place the check does not read, the report is:
 Prufyx change check: UNKNOWN: the changed version is not a chart or image step the renderer knows. Next step: render both versions with your own tool and settings and give them to prufyx compare.
 
 Nothing was compared. This is not a pass: no check ran.
+
+not compared: settings.yaml
 ```
 
 There the job fails, by default too; only `compare-fail-on: none` lets it pass.

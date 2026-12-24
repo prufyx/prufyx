@@ -149,11 +149,14 @@ When a version changes in a place the check does not read, the report is:
 Prufyx change check: UNKNOWN: the changed version is not a chart or image step the renderer knows. Next step: render both versions with your own tool and settings and give them to prufyx compare.
 
 Nothing was compared. This is not a pass: no check ran.
+
+not compared: settings.yaml
 ```
 
 There the job fails, by default too; only `fail-on: none` lets it pass. The
 same holds when a changed file cannot be read well enough to say which of the
-two cases it is.
+two cases it is. It also fails when a version step was compared and another
+changed file was not: the report names it.
 
 ## 8. What it reads, and what it does not
 

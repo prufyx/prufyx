@@ -47,6 +47,10 @@ func doubtCases() []uncompared {
 	}
 	for i := range cases {
 		cases[i].reason = "cannot tell"
+		// The planner reads this one and names another cause; the file is named.
+		if cases[i].name == "a helmfile template" {
+			cases[i].reason = "not compared: helmfile.yaml.gotmpl"
+		}
 	}
 	return cases
 }
