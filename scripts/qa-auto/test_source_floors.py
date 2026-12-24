@@ -695,6 +695,19 @@ class Sources(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual(self.source_errors(self.listed("verdict", rel, text)), ["floor|source|" + rel])
 
+    def test_scan_tables_that_only_add_gaps_are_checked_as_verdict_files(self):
+        """A list of project names and a table of removed things: each can only add an unchecked item to a scan.
+        They are read in full, and a floored project or component in them is still an error."""
+        for rel, clean, floored in (
+                ("cli/internal/scanlisted/data/readme-projects.json", '{"projects":["kubeedge-x","prometheus"]}',
+                 '{"projects":["ceph"]}'),
+                ("cli/internal/scanrun/data/kubernetes-removed.json", '{"rows":[{"names":["cephfs","rbd"]}]}',
+                 '{"rows":[{"names":["etcd"]}]}')):
+            with self.subTest(rel):
+                self.clean(self.listed("verdict", rel, clean))
+                for text in (floored, "", "{"):
+                    self.assertEqual(self.source_errors(self.listed("verdict", rel, text)), ["floor|source|" + rel])
+
     def test_support_files(self):
         rel = "cli/internal/customresources/table.json"
         self.clean(self.listed("support", rel, '{"project":"cilium","operator":{"type":"string"},"subject":1}'))
