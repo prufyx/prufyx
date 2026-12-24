@@ -48,3 +48,55 @@ func TestScanLiteralVariablesInConfigMapData(t *testing.T) {
 		})
 	}
 }
+
+// A ConfigMap value that is, or may render to, a component configuration or a
+// kubeconfig is decoded by the Kubernetes check, so a variable in it leaves the
+// ConfigMap unread. A value that cannot become one is still literal text.
+func TestScanVariablesInConfigMapConfiguration(t *testing.T) {
+	const head = "apiVersion: kubeproxy.config.k8s.io/v1alpha1\nkind: KubeProxyConfiguration\n"
+	configMap := func(value string) string {
+		return "---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: kube-proxy}\ndata:\n  config.conf: |\n    " +
+			strings.ReplaceAll(value, "\n", "\n    ") + "\n"
+	}
+	inline := func(value string) string {
+		return "---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: kube-proxy}\ndata:\n  config.conf: " + value + "\n"
+	}
+	run := func(t *testing.T, input string, exit int) {
+		dir, _ := files(t, map[string]string{"applyset.yaml": cronjobV1 + input})
+		inDir(t, dir, func() {
+			result := mustScan(t, nil, args([]string{"applyset.yaml"}, "--from", "kubernetes=1.25.16", "--to", "kubernetes=1.26.15", "--kubelet-version-min", "1.25.16")...)
+			if result.Exit != exit {
+				t.Fatalf("exit %d, want %d: %v", result.Exit, exit, gapReasons(result.Report))
+			}
+		})
+	}
+	for name, input := range map[string]string{
+		"variable in a named kind":    configMap(head + "mode: ${PROXY_MODE}"),
+		"placeholder in a named kind": configMap(head + `mode: "{{ kube_proxy_mode }}"`),
+		"variable feature gates":      configMap(head + "featureGates: ${GATES}"),
+		"whole value is a variable":   inline("${KUBE_PROXY_CONFIG}"),
+		"whole value is quoted":       inline(`"{{ kube_proxy_config }}"`),
+		"whole block is a variable":   configMap("${KUBE_PROXY_CONFIG}"),
+		"a line is a variable":        configMap("mode: iptables\n${REST}"),
+		"templated kind":              configMap("apiVersion: kubeproxy.config.k8s.io/v1alpha1\nkind: ${KIND}"),
+		"partly templated kind":       configMap("kind: Kube${X}Configuration\nmode: ipvs"),
+		"templated kind key":          configMap("${K}: KubeProxyConfiguration"),
+		"templated kubeconfig":        configMap("apiVersion: v1\nkind: Config\nclusters: ${CLUSTERS}"),
+		"templated JSON kind":         inline(`'{"kind": "{{ kind }}", "mode": "ipvs"}'`),
+		"templated API group only":    configMap("apiVersion: kubeproxy.config.k8s.io/v1alpha1\nmode: ${PROXY_MODE}"),
+	} {
+		t.Run(name, func(t *testing.T) { run(t, input, scanreport.ExitUnknown) })
+	}
+	// Every kind the check decodes is one whose variables are not set aside.
+	for kind := range componentConfigKinds {
+		t.Run("decoded kind "+kind, func(t *testing.T) {
+			run(t, configMap("kind: "+kind+"\nvalue: ${X}"), scanreport.ExitUnknown)
+		})
+	}
+	for name, input := range map[string]string{
+		"variable in a script":     configMap("export A=\"${A}\"\necho ${A} done"),
+		"configuration, no syntax": configMap(head + "mode: ipvs"),
+	} {
+		t.Run(name, func(t *testing.T) { run(t, input, scanreport.ExitPass) })
+	}
+}
