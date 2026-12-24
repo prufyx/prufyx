@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package checkchange
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/prufyx/prufyx/cli/internal/communityapp"
+	"github.com/prufyx/prufyx/cli/internal/rendercompare"
+	"github.com/prufyx/prufyx/cli/internal/scanrun"
+	"github.com/prufyx/prufyx/cli/internal/updaterender"
+)
+
+// One planned step speaks for the file that holds it and for nothing else.
+// Every other changed file of which it cannot be said that it holds no upgrade
+// step is named, and nothing lowers the verdict but --fail-on none.
+
+// maxServed bounds the changed manifests that are held against the target.
+const maxServed = 200
+
+// listed is what a report names of files: at most maxUnchecked, or only their
+// number under --redact.
+func listed(files []string, redact bool) []string {
+	switch n := len(files); {
+	case redact && n == 1:
+		return []string{"1 file, names withheld"}
+	case redact && n > 1:
+		return []string{strconv.Itoa(n) + " files, names withheld"}
+	case n > maxUnchecked:
+		return append(files[:maxUnchecked:maxUnchecked], "and "+strconv.Itoa(n-maxUnchecked)+" more")
+	}
+	return files
+}
+
+// lockOfStep says that the lock file beside the planned dependency differs in
+// nothing but that dependency, its digest and its time.
+func lockOfStep(name string, sides [2]folder, plan updaterender.Plan) bool {
+	if plan.Dependency == "" || name != path.Join(path.Dir(plan.File), "Chart.lock") {
+		return false
+	}
+	var read [2]map[string]field
+	for i, side := range sides {
+		if side.entries[name].kind != regular {
+			return false
+		}
+		raw, err := side.read(name)
+		if err != nil {
+			return false
+		}
+		var ok bool
+		if read[i], ok = values(raw); !ok {
+			return false
+		}
+	}
+	if len(read[0]) != len(read[1]) {
+		return false
+	}
+	for at, old := range read[0] {
+		next, ok := read[1][at]
+		switch {
+		case !ok:
+			return false
+		case next.value == old.value, at == `0/"digest"`, at == `0/"generated"`:
+			continue
+		}
+		entry, isVersion := strings.CutSuffix(at, `/"version"`)
+		if !isVersion || !strings.HasPrefix(entry, `0/"dependencies"/`) || read[0][entry+`/"name"`].value != plan.Dependency ||
+			old.value != plan.Was || next.value != plan.Now {
+			return false
+		}
+	}
+	return true
+}
+
+// declaredOf are the declarations compare takes for a plain manifest: those of
+// the plan, or else the caller's.
+func declaredOf(o Options, plan updaterender.Plan) []string {
+	var out []string
+	for i := 0; i+1 < len(plan.Compare); i++ {
+		if slices.Contains([]string{"--to", "--from", "--distribution"}, plan.Compare[i]) {
+			out = append(out, plan.Compare[i], plan.Compare[i+1])
+		}
+	}
+	if plan.File != "" {
+		return out
+	}
+	for _, one := range [][2]string{{"--to", o.To}, {"--from", o.From}} {
+		for _, line := range strings.Split(one[1], "\n") {
+			if line = strings.TrimSpace(line); strings.HasPrefix(line, "kubernetes=") {
+				out = append(out, one[0], line)
+			}
+		}
+	}
+	if o.Distribution != "" {
+		out = append(out, "--distribution", o.Distribution)
+	}
+	return out
+}
+
+// served holds each changed manifest of files against the target, as a plain
+// file. It only raises: lines name the manifests on an API version the target
+// does not serve, and blocked says that a rule decides one of them.
+func served(ctx context.Context, o Options, sides [2]folder, files, declared []string) (lines []string, blocked bool, _ error) {
+	if !slices.Contains(declared, "--to") {
+		return nil, false, nil
+	}
+	work, err := os.MkdirTemp("", "prufyx-served-")
+	if err != nil {
+		return nil, false, errWork
+	}
+	defer os.RemoveAll(work)
+	old, next := filepath.Join(work, "old.yaml"), filepath.Join(work, "new.yaml")
+	// The other side only has to be there: the answer read is about the new one.
+	if os.WriteFile(old, []byte("apiVersion: v1\nkind: ConfigMap\nmetadata: {name: prufyx-none}\n"), 0o600) != nil {
+		return nil, false, errWork
+	}
+	ran := 0
+	for _, name := range files {
+		ext := strings.ToLower(path.Ext(name))
+		if e, ok := sides[1].entries[name]; !ok || e.kind != regular || !yamlName(name) && ext != ".json" {
+			continue
+		}
+		raw, err := sides[1].read(name)
+		if err != nil {
+			return nil, false, err
+		}
+		if !bytes.Contains(raw, []byte("apiVersion")) {
+			continue
+		}
+		if ran++; ran > maxServed {
+			break
+		}
+		if os.WriteFile(next, raw, 0o600) != nil {
+			return nil, false, errWork
+		}
+		args := append([]string{"compare", "--old", old, "--new", next, "--plain-files", "--format", "json", "--fail-on", scanrun.FailOnNone}, declared...)
+		var out bytes.Buffer
+		// Exit 0 under --fail-on none: nothing the target does not serve. A file
+		// compare does not accept stays a file that was not compared.
+		code := communityapp.RunCLI(ctx, args, &out, io.Discard, o.Version)
+		if code == communityapp.ExitIntegrity {
+			return nil, false, fmt.Errorf("the comparison failed the knowledge integrity check")
+		}
+		var compared rendercompare.Report
+		if code != communityapp.ExitBlocked && code != communityapp.ExitUnknown ||
+			json.Unmarshal(out.Bytes(), &compared) != nil || compared.Schema != rendercompare.Schema {
+			continue
+		}
+		file := name
+		if o.Redact {
+			file = "a changed file"
+		}
+		found := false
+		for _, check := range compared.Checks {
+			if check.ID != "api-versions" {
+				continue
+			}
+			for _, finding := range check.Findings {
+				found = true
+				lines = append(lines, "not served by the target, "+file+": "+finding.Message)
+			}
+		}
+		if !found {
+			lines = append(lines, "not served by the target, "+file+": an API version of it")
+		}
+		blocked = blocked || compared.Verdict == rendercompare.VerdictBlocked
+	}
+	if len(lines) > maxUnchecked {
+		lines = lines[:maxUnchecked]
+	}
+	return lines, blocked, nil
+}
+
+// beside adds to a report what the step did not cover.
+func beside(ctx context.Context, o Options, sides [2]folder, plan updaterender.Plan, unchecked, doubts []string, report Report, stderr io.Writer) (Report, error) {
+	var rest []string
+	for _, name := range doubts {
+		if !report.Compared || name != plan.File && !lockOfStep(name, sides, plan) {
+			rest = append(rest, name)
+		}
+	}
+	lines, blocked, err := served(ctx, o, sides, rest, declaredOf(o, plan))
+	if err != nil {
+		return Report{}, err
+	}
+	if len(lines) > 0 {
+		fmt.Fprintln(stderr, NotServed)
+		report.notServed = true
+		report.Step = append(report.Step, lines...)
+		if blocked {
+			report.Verdict = rendercompare.VerdictBlocked
+		}
+	}
+	if !report.Compared {
+		if len(rest) > 0 {
+			report.Step = append(report.Step, "not compared: "+strings.Join(listed(rest, o.Redact), ", "))
+		}
+		return report, nil
+	}
+	if unchecked = slices.DeleteFunc(unchecked, func(name string) bool { return name == plan.File }); len(unchecked) > 0 {
+		report.Unchecked = listed(unchecked, o.Redact)
+	}
+	if len(rest) > 0 {
+		report.NotCompared = listed(rest, o.Redact)
+		report.NextStep = "check by hand the change of the files that were not compared"
+	}
+	return report, nil
+}
