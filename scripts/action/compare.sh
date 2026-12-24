@@ -6,10 +6,10 @@
 # request into two folders, calls prufyx and puts the report into the job
 # summary. No token is used and nothing is written to the pull request.
 #
-# prufyx exits 10 BLOCKED or 11 UNKNOWN; this script decides, by
-# compare-fail-on, whether the step fails. It never fails when nothing was
-# compared, always fails on an API version the target does not serve, and always
-# fails on an error.
+# compare-fail-on (blocked here) is given to prufyx as --fail-on: exit 10 and
+# 11 fail the step, and 0 is accepted only with prufyx's note that this policy
+# lowered the verdict. An API version the target does not serve and any error
+# always fail the step.
 set -euo pipefail
 here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
 # shellcheck source=lib.sh
@@ -69,7 +69,7 @@ set +e
   --to "${PRUFYX_IN_TO:-}" --from "${PRUFYX_IN_FROM:-}" \
   --distribution "${PRUFYX_IN_DISTRIBUTION:-}" --config "${PRUFYX_IN_CONFIG:-}" \
   --repository-url "${GITHUB_SERVER_URL:-}/${GITHUB_REPOSITORY:-}" --branch "${GITHUB_BASE_REF:-}" \
-  --format "$format" \
+  --format "$format" --fail-on "$fail_on" \
   ${flags[@]+"${flags[@]}"} >"$report" 2>"$work/stderr.txt"
 code=$?
 set -e
@@ -82,18 +82,20 @@ if [ -n "${GITHUB_OUTPUT:-}" ]; then printf 'compare-report=%s\n' "$report" >>"$
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   { printf '```text\n'; head -c 900000 "$report" | LC_ALL=C tr -d '`'; printf '```\n'; } >>"$GITHUB_STEP_SUMMARY"
 fi
+said() { grep -qxF "$1" "$work/stderr.txt"; }
+lowered() { # lowered VERDICT CODE
+  said "prufyx: note: verdict $1 (exit $2) reported as exit 0 by --fail-on $fail_on; this is not a PASS"
+}
 case "$code" in
-  10 | 11) ;;
+  10 | 11) die "prufyx compare: exit $code" ;;
+  0) ;;
   *) die "prufyx compare failed with exit code $code" ;;
 esac
-said() { grep -qxF "$1" "$work/stderr.txt"; }
-if [ "$code" = 11 ] && said 'prufyx: nothing was compared'; then exit 0; fi
-if ! said 'prufyx: the new side uses an API version the target does not serve'; then
-  case "$fail_on:$code" in
-    none:* | blocked:11)
-      printf 'prufyx: note: exit %s does not fail this step (fail-on %s); this is not a PASS\n' "$code" "$fail_on"
-      exit 0
-      ;;
-  esac
+if said 'prufyx: the new side uses an API version the target does not serve'; then
+  die "prufyx compare: exit 0 for an API version the target does not serve"
 fi
-die "prufyx compare: exit $code"
+case "$fail_on" in
+  blocked) lowered UNKNOWN 11 || die "prufyx compare: exit 0 without its reason" ;;
+  none) lowered UNKNOWN 11 || lowered BLOCKED 10 || die "prufyx compare: exit 0 without its reason" ;;
+  *) die "prufyx compare: exit 0 under fail-on $fail_on" ;;
+esac

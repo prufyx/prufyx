@@ -33,8 +33,10 @@ const compareHelp = compareUsage + "\n" +
 	"  This form runs no program. --fail-on defaults to unknown.\n\n" +
 	CompareFoldersUsage + "\n" +
 	"  This form RUNS helm and kustomize (or kubectl kustomize) from your PATH;\n" +
-	"  helm downloads the chart. It has no --fail-on: the exit status is the\n" +
-	"  verdict's, never 0.\n\n" +
+	"  helm downloads the chart. --fail-on means what it means for scan and defaults to unknown.\n" +
+	"  blocked turns UNKNOWN, also when nothing was compared, into exit 0; none\n" +
+	"  turns BLOCKED into 0 as well. An API version the target does not serve is\n" +
+	"  never lowered. A lowered exit is noted on standard error; it is not a pass.\n\n" +
 	"The flags of the two forms cannot be mixed.\n" +
 	"The answer is BLOCKED or UNKNOWN. A finding covers only what its check read.\n" +
 	"Exit status: 10 BLOCKED, 11 otherwise, 2 input not accepted, 3 knowledge integrity failure.\n" +

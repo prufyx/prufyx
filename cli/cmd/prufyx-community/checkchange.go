@@ -12,6 +12,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/buildidentity"
 	"github.com/prufyx/prufyx/cli/internal/checkchange"
 	"github.com/prufyx/prufyx/cli/internal/communityapp"
+	"github.com/prufyx/prufyx/cli/internal/scanrun"
 )
 
 // once is a flag that may be given one time; lines one that adds a line each
@@ -40,12 +41,13 @@ func (l lines) Set(value string) error {
 
 // runCompareFolders is compare over two folders of a repository.
 func runCompareFolders(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	o := checkchange.Options{Format: checkchange.FormatText, Version: buildidentity.Version}
+	o := checkchange.Options{Format: checkchange.FormatText, FailOn: scanrun.FailOnUnknown, Version: buildidentity.Version}
 	flags := flag.NewFlagSet("compare", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	for name, value := range map[string]*string{
 		"before": &o.Before, "after": &o.After, "distribution": &o.Distribution, "config": &o.Config,
 		"repository-url": &o.RepositoryURL, "branch": &o.Branch, "format": &o.Format,
+		"fail-on": &o.FailOn,
 	} {
 		flags.Var(&once{value: value}, name, "")
 	}
