@@ -186,7 +186,7 @@ func (r runtime) compare(args []string) int {
 }
 
 // plainRefusal words a refusal of files no tool made.
-var plainRefusal = strings.NewReplacer("a render's", "a side's", "a render ", "a side ", "one release at a time", "fewer objects at a time")
+var plainRefusal = strings.NewReplacer("a render's", "a side's", "a render ", "a side ", "old render", "old files", "new render", "new files", " render, which", " side, which", "one release at a time", "fewer objects at a time")
 
 // compareInputMessage words a side that cannot be read. Under --redact no path
 // and nothing of the file is printed.
