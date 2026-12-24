@@ -110,7 +110,9 @@ It can be a blocked or undecided scan; the report headline shows which.
   [our list](../internal/constraintengine/order_limits_data.go), goes back to an older
   release of a listed project, or names a version that its list of releases does
   not hold, is never a PASS; the action names the limit and its source. For a
-  project without a limit in the list, the order of versions is not checked.
+  project without a limit in the list, the order of versions is not checked. The
+  list includes the oldest source upstream names for etcd 3.6 and 3.7, Harbor
+  2.15 and 2.16, Contour 1.20 and 1.24, and Ceph 18.2, 19.2 and 20.2.
 - **Does not mean:** the upgrade is fine, and does not mean it is broken. It
   means the evidence did not decide, so the answer is "do not assume".
 - **Do:** read the `to decide:` line or the `NOT CHECKED` entries. Add a missing
