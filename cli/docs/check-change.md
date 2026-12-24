@@ -76,7 +76,8 @@ One version step per change, in files of the before folder:
 | `images` `newTag` of a kustomization | that folder and what it names, built with kustomize |
 | image of a manifest a kustomization builds | the same |
 
-Not handled, and answered UNKNOWN: an `ApplicationSet`, a version held in a Flux
+Not handled, and answered UNKNOWN: an `ApplicationSet` other than described
+below, a version held in a Flux
 `Kustomization`, a kustomization that names a remote address, a chart or a
 plugin, a chart from a
 private repository, an `oci://` dependency of your own chart, a change that moves more than one version or
@@ -101,6 +102,18 @@ environment and a cluster are never read. A variable that the repository does
 not decide (a Secret or a missing object may give it, two declarations differ,
 a patch can change `postBuild`) is named and nothing is compared.
 `spec.postRenderers` are not run; a release that has them is not compared.
+
+## Applications written by templates
+
+An Argo CD `Application` in the templates of a chart is read without running the
+template, and only when its name, its source and its destination namespace are
+written literally; the one condition around the whole file is not evaluated.
+
+An `ApplicationSet` is read when it has one `list` generator, or one `git`
+generator with `files` of this repository (a pattern may use `*` within one
+folder or file name), and its template only names those values
+(`{{name}}`, or `{{ .name }}` with `goTemplate`). Functions, other generators,
+`templatePatch` and two sets that read the same file give no comparison.
 
 ## Helm
 
