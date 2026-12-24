@@ -7,7 +7,7 @@
     "pack": {
       "revision": "cncf-2026-09-13.8",
       "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:cccb9d895f315f25396d081e0ce718ac5ebbf063e6fe5ad887070924b3f8928e"
+      "digest": "sha256:bb06021d40e8868495bd9548a0961bdc8c2c75bcd5c5d04814d3f7abfa721038"
     },
     "lines": {
       "capturedOn": "2026-12-23",
@@ -25,16 +25,16 @@
     "fleet": {
       "projects": 258,
       "pairs": 1216,
-      "a": 106,
+      "a": 104,
       "b": 15,
       "s": 32,
-      "g": 1063,
+      "g": 1065,
       "listedChangelog": 16,
       "c1": 66,
       "c3": 26,
-      "c5": 13,
-      "vcPairs": 0.0995,
-      "vcMean": 0.096,
+      "c5": 12,
+      "vcPairs": 0.0979,
+      "vcMean": 0.0944,
       "sPairs": 0.0263,
       "rulesInWindow": 146
     },
@@ -72,7 +72,7 @@
     "families": [
       {
         "family": "crd.custom_resource_versions",
-        "a": 101,
+        "a": 99,
         "b": 2
       },
       {
@@ -267,26 +267,20 @@
           {
             "from": "2.5",
             "to": "2.6",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
+            "status": "G"
           },
           {
             "from": "2.6",
             "to": "2.7",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
+            "status": "G"
           }
         ],
-        "a": 5,
+        "a": 3,
         "b": 0,
         "s": 0,
-        "g": 0,
-        "vc": 1,
-        "vcA": 1,
+        "g": 2,
+        "vc": 0.6,
+        "vcA": 0.6,
         "covered": true,
         "validRules": 0,
         "rulesInWindow": 0,
@@ -14410,11 +14404,12 @@
         "project": "antrea",
         "group": "fleet",
         "pairs": 5,
-        "ab": 5,
+        "ab": 3,
         "k8s": 0,
         "s": 0,
         "l": 0,
-        "g": 0
+        "g": 2,
+        "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
       {
         "project": "apicurio-registry",
@@ -17385,11 +17380,11 @@
       "projects": 258,
       "pairs": 1216,
       "projectsWithAnswer": 56,
-      "ab": 116,
+      "ab": 114,
       "k8s": 5,
       "s": 32,
       "l": 16,
-      "g": 1047
+      "g": 1049
     },
     "community": {
       "projects": 18,
@@ -17402,5 +17397,5 @@
       "g": 45
     }
   },
-  "readmeBlockSha256": "24df0b4318b0b99eaa1a6dd018d720ca14e22fb0a5029143eb7b624892dec73d"
+  "readmeBlockSha256": "524491d6ab360448a6bb07fdfb9e60ae891287a6f19e87a630518356774416cf"
 }
