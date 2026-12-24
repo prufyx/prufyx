@@ -14,6 +14,9 @@ the definitions: the files at "files", pinned by digest, each applied with `kube
 is where the project says how they are updated; "listed" says whether that page lists these very files, and when it does
 not, "says" quotes what it does say. A result names all of it, so it is never read as a result of the default values.
 
+kind_chart_settings.json beside the file holds what a chart needs for every pair, new releases too: cited values for a
+cluster of one node without a load balancer, and the instruction to apply the new chart's crds/ by hand.
+
   kind_requests.py [FILE]   no cluster: fetches both packages of every step, compares each digest with its pin and, for
                             an https repository, with the repository's index, compares the crds/ folders of the two
                             packages with "definitions", and each definitions file with its digest. Needs helm and
@@ -36,6 +39,7 @@ import kind_queue as kq  # noqa: E402  (the program beside this one, also under 
 
 FILE = HERE / "kind_requests.json"
 SCHEMA = "prufyx.io/kind-requests/v1"
+SETTINGS, SETTINGS_SCHEMA = "kind_chart_settings.json", "prufyx.io/kind-chart-settings/v1"
 # definitions: the crds/ folders of the new package (none), against those of the old one (same, differ)
 SAME_DEFINITIONS = ("crds/ holds the same bytes in both chart packages (both pinned by digest), so helm upgrade leaving "
                     "them changes nothing")
@@ -91,6 +95,9 @@ def definitions_said(chart):
     said, by_hand = chart.get("definitions", ""), chart.get("definitionsApply")
     if not by_hand:
         return said
+    if "files" not in by_hand:  # from the chart settings: the new package's own definitions
+        return "%s; the new chart's crds/ applied with kubectl apply --server-side %s helm upgrade; see %s" % (
+            said, by_hand["when"], by_hand["source"])
     page = "%s lists these files" % by_hand["source"] if by_hand["listed"] else \
         '%s does not list these files, it says: "%s"' % (by_hand["source"], by_hand["says"])
     return "%s; kubectl apply --server-side -f %s %s helm upgrade; %s" % (
@@ -164,6 +171,61 @@ def add_to(doc, steps, entries):
             entry["definitionsBy"] = SAME_DEFINITIONS
         steps[ident], entries[ident], counts[ident] = step, entry, one.get("requests", 0)
     return counts
+
+
+# ---- what a chart needs on a kind cluster, whatever the pair ----
+
+def read_settings(path):
+    """{(chart, repository): setting} of the file beside the requests: cited values and the documented definitions step
+    of a chart. A missing file sets nothing; anything unknown refuses it whole."""
+    if not Path(path).exists():
+        return {}
+    table = {}
+    try:
+        doc = json.loads(Path(path).read_text())
+        if set(doc) - {"note"} != {"schema", "charts"} or doc["schema"] != SETTINGS_SCHEMA:
+            raise kq.Refused("%s: unknown schema or member" % path)
+        for one in doc["charts"]:
+            by_hand = one.get("definitionsApply")
+            key = (one["chart"], one["repository"].rstrip("/"))
+            if set(one) - OPTIONAL != {"chart", "repository"} or not set(one) & OPTIONAL or key in table \
+                    or not all(re.fullmatch(STEP[k], one[k]) for k in ("chart", "repository")) \
+                    or ("values" in one) != ("valuesFrom" in one) \
+                    or "values" in one and not (isinstance(one["values"], dict) and one["values"]
+                                                and isinstance(one["valuesFrom"], str) and one["valuesFrom"].strip()) \
+                    or "definitionsApply" in one and not (
+                        isinstance(by_hand, dict) and set(by_hand) == {"when", "source"}
+                        and by_hand["when"] in ("before", "after")
+                        and re.fullmatch(r"https://\S+", by_hand["source"])):
+                raise kq.Refused("%s: a chart has an unknown form: %.200s" % (path, json.dumps(one)))
+            table[key] = one
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        raise kq.Refused("%s cannot be read (%s)" % (path, type(e).__name__))
+    return table
+
+
+def with_settings(chart, table):
+    """What names a pair, with what the settings add to it. A step's own values or definitions step stay; a definitions
+    step is added only where the definitions of the two packages differ."""
+    one = table.get((chart["name"], chart["repository"].rstrip("/")), {})
+    more = {}
+    if "values" in one and "values" not in chart:
+        more["values"] = one["values"]
+    if "definitionsApply" in one and chart["definitions"] == "differ" and "definitionsApply" not in chart:
+        more["definitionsApply"] = one["definitionsApply"]
+    return dict(chart, **more)
+
+
+def apply_settings(table, steps, entries):
+    """Puts the settings on every chart step: requested, older line or new release."""
+    for ident, step in steps.items():
+        if "chart" not in step or ident not in entries:
+            continue
+        chart = with_settings(step["chart"], table)
+        more = {k: chart[k] for k in OPTIONAL - {"valuesFrom"} if k in chart and k not in step["chart"]}
+        if more:
+            steps[ident] = dict(step, chart=chart)
+            entries[ident] = dict(entries[ident], **more)
 
 
 # ---- checking the pins ----
