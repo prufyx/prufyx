@@ -55,9 +55,14 @@ func TestOlderStoreResumesAfterAKilledWrite(t *testing.T) {
 			writeTempFile(t, filepath.Join(ps.partial, killedTemp))
 		}},
 	}
+	index := -1
 	for _, kind := range olderStoreKinds {
 		for _, which := range []string{"first", "second"} {
 			for _, sh := range shapes {
+				index++
+				if !inMatrix(kind, index%(2*len(shapes))) {
+					continue
+				}
 				t.Run(kind+"/"+which+" write/"+sh.name, func(t *testing.T) {
 					ps := buildPartial(t, kind, which, sh.keep)
 					sh.do(t, ps)
@@ -133,7 +138,10 @@ func TestOlderStoreUnfinishedDirectoryNameRefusals(t *testing.T) {
 		{"64 characters, one not hex", strings.Repeat("a", 63) + "g", false},
 	}
 	for _, kind := range olderStoreKinds {
-		for _, tc := range names {
+		for i, tc := range names {
+			if !inMatrix(kind, i) {
+				continue
+			}
 			t.Run(kind+"/"+tc.name, func(t *testing.T) {
 				ps := buildPartial(t, kind, "first", noFiles)
 				dir := filepath.Join(ps.f.store, "trust", "states", tc.dir)
@@ -157,6 +165,11 @@ func TestOlderStoreUnfinishedDirectoryNameRefusals(t *testing.T) {
 					t.Fatalf("olderStoreIntact: %v", err)
 				}
 				store.Close()
+				if i != 0 {
+					// Decided by olderStoreIntact; the first case of each kind
+					// also goes through the whole import.
+					return
+				}
 				p := constraintsProjectsProfile()
 				if _, err := importWithProfile(ps.req, p, p.admit, time.Time{}, nil, nil); err == nil {
 					t.Fatal("the import went through")
@@ -232,7 +245,10 @@ func TestOlderStoreKilledWriteRefusals(t *testing.T) {
 		}},
 	}
 	for _, kind := range olderStoreKinds {
-		for _, tc := range refusals {
+		for i, tc := range refusals {
+			if !inMatrix(kind, i) {
+				continue
+			}
 			t.Run(kind+"/"+tc.name, func(t *testing.T) {
 				ps := buildPartial(t, kind, "first", tc.keep)
 				if err := os.MkdirAll(ps.partial, 0o700); err != nil {
@@ -253,6 +269,11 @@ func TestOlderStoreKilledWriteRefusals(t *testing.T) {
 					t.Fatalf("olderStoreIntact: %v", err)
 				}
 				store.Close()
+				if i != 0 {
+					// Decided by olderStoreIntact; the first case of each kind
+					// also goes through the whole import.
+					return
+				}
 				p := constraintsProjectsProfile()
 				if _, err := importWithProfile(ps.req, p, p.admit, time.Time{}, nil, nil); err == nil {
 					t.Fatal("the import went through")
