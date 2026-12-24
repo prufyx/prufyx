@@ -59,6 +59,15 @@ func differing(a, b map[string]any) []string {
 	return out
 }
 
+// keyName is a key of an object as a path of fields writes it. One that does not
+// read as a name can hold a value and is not printed.
+func keyName(key string) string {
+	if !isFieldName(key) {
+		return withheld
+	}
+	return clean(key)
+}
+
 // walkFields names what differs below prefix. It goes into the parts every
 // object has; the labels and annotations are named one by one.
 func (c *comparison) walkFields(prefix string, a, b map[string]any, out []string) []string {
@@ -67,7 +76,7 @@ func (c *comparison) walkFields(prefix string, a, b map[string]any, out []string
 		next, inNew := b[key]
 		was, wasMap := old.(map[string]any)
 		is, isMap := next.(map[string]any)
-		path := prefix + clean(key)
+		path := prefix + keyName(key)
 		both := (wasMap || !inOld) && (isMap || !inNew)
 		switch {
 		case both && (key == "annotations" || key == "labels") && strings.HasSuffix(prefix, "metadata."):
@@ -116,15 +125,15 @@ func (c *comparison) containerFields(noun string, a, b any) []string {
 		is, inNew := next[name]
 		switch {
 		case !inOld || !inNew:
-			out = append(out, noun+" "+c.private(name)+" "+fieldState(inOld, inNew))
+			out = append(out, noun+" "+c.shownKey(name)+" "+fieldState(inOld, inNew))
 		case !reflect.DeepEqual(was, is):
 			var fields []string
 			for _, key := range differing(was, is) {
 				_, had := was[key]
 				_, has := is[key]
-				fields = append(fields, clean(key)+" "+fieldState(had, has)+c.shownValues(key, was, is))
+				fields = append(fields, keyName(key)+" "+fieldState(had, has)+c.shownValues(key, was, is))
 			}
-			out = append(out, noun+" "+c.private(name)+": "+strings.Join(fields, ", "))
+			out = append(out, noun+" "+c.shownKey(name)+": "+strings.Join(fields, ", "))
 		}
 	}
 	if len(out) == 0 && !slices.Equal(oldOrder, newOrder) {
@@ -171,7 +180,7 @@ func (c *comparison) fieldChange(d intake.Document, was, is map[string]any) (Cha
 			}
 			_, had := old[key]
 			_, has := next[key]
-			pod = append(pod, clean(key)+" "+fieldState(had, has)+c.shownValues(key, old, next))
+			pod = append(pod, keyName(key)+" "+fieldState(had, has)+c.shownValues(key, old, next))
 		}
 		if len(pod) > 0 {
 			parts = append(parts, "pod: "+strings.Join(pod, ", "))
