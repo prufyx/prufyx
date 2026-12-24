@@ -21,6 +21,7 @@ import importlib.util
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -97,6 +98,43 @@ PROGRAMS = {
                              typed="leader-elect"),
     "cilium": program("quay.io/cilium/cilium", "/usr/bin/cilium-agent", typed="cluster-id"),
     "valkey": program("ghcr.io/valkey-io/valkey", "valkey-server"),
+    "podinfo": program("ghcr.io/stefanprodan/podinfo", "./podinfo", typed="port"),
+    "prometheus-blackbox-exporter": program("quay.io/prometheus/blackbox-exporter", "/bin/blackbox_exporter",
+                                            typed="history.limit"),
+    "home-assistant": program("ghcr.io/home-assistant/home-assistant", "hass"),
+    "tailscale-operator": program("ghcr.io/tailscale/k8s-operator", "/usr/local/bin/operator"),
+    "recyclarr": program("ghcr.io/recyclarr/recyclarr", "recyclarr"),
+    "pocket-id": program("ghcr.io/pocket-id/pocket-id", "/app/pocket-id"),
+    "litellm": program("ghcr.io/berriai/litellm", "litellm", typed="port"),
+    "opentelemetry-collector": program(
+        "ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector", "/otelcol"),
+    "solidping": program("ghcr.io/fclairamb/solidping", "/app/solidping", subs=("serve",)),
+    "helm-controller": program("ghcr.io/fluxcd/helm-controller", "helm-controller", typed="concurrent"),
+    "n8n": program("ghcr.io/n8n-io/n8n", "n8n", subs=("start",)),
+    "notification-controller": program("ghcr.io/fluxcd/notification-controller", "notification-controller",
+                                       typed="concurrent"),
+    "coder": program("ghcr.io/coder/coder", "/opt/coder", subs=("server",)),
+    "crossplane": program("ghcr.io/crossplane/crossplane", "crossplane", subs=("core start",)),
+    "headlamp": program("ghcr.io/headlamp-k8s/headlamp", "/headlamp/headlamp-server", typed="port"),
+    "kustomize-controller": program("ghcr.io/fluxcd/kustomize-controller", "kustomize-controller",
+                                    typed="concurrent"),
+    "argo-workflows": program("quay.io/argoproj/workflow-controller", "workflow-controller", typed="qps"),
+    "coredns": program("registry.k8s.io/coredns/coredns", "/coredns", version="-version"),
+    "etcd": program("gcr.io/etcd-development/etcd", "/usr/local/bin/etcd", typed="max-snapshots"),
+    "external-dns": program("registry.k8s.io/external-dns/external-dns", "/ko-app/external-dns"),
+    "redis-exporter": program("quay.io/oliver006/redis_exporter", "/redis_exporter"),
+    "ingress-nginx": program("registry.k8s.io/ingress-nginx/controller", "/nginx-ingress-controller",
+                             typed="https-port"),
+    "longhorn": program("docker.io/longhornio/longhorn-manager", "longhorn-manager", subs=("daemon",)),
+    "redis": program("docker.io/library/redis", "redis-server"),
+    "nginx": program("docker.io/library/nginx", "nginx", help="-h", version="-v"),
+    "mongo": program("docker.io/library/mongo", "mongod"),
+    "mysql": program("docker.io/library/mysql", "mysqld"),
+    "alloy": program("docker.io/grafana/alloy", "/bin/alloy", subs=("run",)),
+    "nats": program("docker.io/library/nats", "nats-server"),
+    "velero": program("docker.io/velero/velero", "/velero", subs=("server",)),
+    "jenkins": program("docker.io/jenkins/jenkins", "/usr/local/bin/jenkins.sh"),
+    "tempo": program("docker.io/grafana/tempo", "/tempo", help="-help", version="-version"),
 }
 
 NAME = r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
@@ -396,8 +434,13 @@ def read_releases(path, only):
     return rows
 
 
-def measure(runner, rows, out, report, pulled):
-    """Observations of the listed releases; what gets none is in the report."""
+def measure(runner, rows, out, report, pulled, observed_only=None, record=None):
+    """Observations of the listed releases; what gets none is in the report.
+
+    Every listed release has its help read, since names come from all of them;
+    `observed_only` limits which releases are then started further. Each pulled
+    image is also noted in the file `record`.
+    """
     spent, ready = {}, {}
     for name, release, reference in rows:
         spec = PROGRAMS[name]
@@ -406,6 +449,9 @@ def measure(runner, rows, out, report, pulled):
             ref = "%s@%s" % (spec["repository"], digest)
             if runner.pull(ref):
                 pulled.append(ref)
+                if record:
+                    with open(record, "a", encoding="ascii") as handle:
+                        handle.write(ref + "\n")
             start = checked_image(inspect(ref), digest)
             run = Docker(runner, ref, spec, spent)
             helps = {sub: read_help(runner, run, sub.split(), spec["help"]) for sub in spec["subs"]}
@@ -416,6 +462,8 @@ def measure(runner, rows, out, report, pulled):
         print("help read: %s %s" % (name, release), flush=True)
     for (name, release), (run, digest, start, helps) in ready.items():
         spec = PROGRAMS[name]
+        if observed_only is not None and release not in observed_only:
+            continue
         # Names any listed release of the program has in its help are tried.
         candidates = {sub: set() for sub in spec["subs"]}
         for (other, _), found in ready.items():
@@ -439,8 +487,17 @@ def main(argv=None):
     parser.add_argument("--report", required=True, help="what was and was not observed")
     parser.add_argument("--only", help="program names, comma separated")
     parser.add_argument("--container", default="options-measure-run")
+    parser.add_argument("--observe", help="releases to start further, comma separated; default all")
+    parser.add_argument("--keep", action="store_true", help="leave the pulled images; the caller removes them")
+    parser.add_argument("--pulled", help="file that gets one line per pulled image")
     args = parser.parse_args(argv)
     pulled, report = [], []
+
+    def stop(signum, frame):
+        raise SystemExit(124)
+
+    # A time limit from outside still writes the report and leaves no container.
+    signal.signal(signal.SIGTERM, stop)
     try:
         if os.path.lexists(args.out) and os.listdir(args.out):
             raise Refuse("the output directory is not new or empty")
@@ -451,11 +508,13 @@ def main(argv=None):
         with tempfile.TemporaryDirectory() as client:
             os.environ["DOCKER_CONFIG"] = client
             try:
-                measure(runner, rows, args.out, report, pulled)
+                measure(runner, rows, args.out, report, pulled,
+                        set(args.observe.split(",")) if args.observe else None, args.pulled)
             except runner.Stop as error:
                 raise Refuse(str(error))
             finally:
-                for ref in pulled:
+                subprocess.run(["docker", "rm", "-f", args.container], capture_output=True)
+                for ref in [] if args.keep else pulled:
                     subprocess.run(["docker", "rmi", ref], capture_output=True)
                 with open(args.report, "w", encoding="utf-8") as handle:
                     json.dump(report, handle, indent=1, sort_keys=True)

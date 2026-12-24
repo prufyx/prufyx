@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Measure a list of programs one after another, one job at a time.
+
+    run_all.py --programs a,b --releases releases.tsv --runner own_flags.py --out DIR
+               [--slot pf-slot] [--hub-ledger FILE ...]
+
+Each job is measure.py under a time limit; releases that did not fit are
+observed by a further job. After a program its counts are written to
+DIR/PROGRAM.counts.txt and the images this run pulled are removed. Pulls from
+docker.io are counted against 30 in 6 hours, together with other ledgers, and
+the first rate-limit answer ends all docker.io work.
+"""
+
+import argparse
+import os
+import subprocess
+import sys
+import time
+
+import measure as m
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WINDOW = 6 * 3600
+ALLOWED = 30
+# One manifest read and one pull per image.
+PER_IMAGE = 2
+JOB_SECONDS = 900
+ARGOCD = ("argocd-server", "argocd-repo-server", "argocd-application-controller",
+          "argocd-applicationset-controller", "argocd-notifications")
+
+
+def used(ledgers, now):
+    """Entries of all ledgers within the window."""
+    count = 0
+    for path in ledgers:
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding="ascii") as handle:
+            for line in handle:
+                cells = line.split("\t")
+                if len(cells) >= 2 and cells[1] == "pull" and cells[0].isdigit() and now - int(cells[0]) < WINDOW:
+                    count += 1
+    return count
+
+
+def allowed_now(ledgers, images, now):
+    return used(ledgers, now) + PER_IMAGE * images <= ALLOWED
+
+
+def observed(directories):
+    found = set()
+    for directory in directories:
+        if os.path.isdir(directory):
+            found.update(entry[:-5].split("@", 1)[1] for entry in os.listdir(directory) if entry.endswith(".json"))
+    return found
+
+
+class RateLimit(Exception):
+    pass
+
+
+class Run:
+    def __init__(self, args):
+        self.args = args
+        self.own_ledger = os.path.join(args.out, "hub.ledger")
+
+    def say(self, text):
+        line = "%s %s" % (time.strftime("%m-%d %H:%MZ", time.gmtime()), text)
+        with open(os.path.join(self.args.out, "run.log"), "a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+
+    def book(self, rows):
+        """Wait until the images of these rows fit the window, then note them."""
+        ledgers = [self.own_ledger] + self.args.hub_ledger
+        refs = sorted({row[2] for row in rows})
+        while not allowed_now(ledgers, len(refs), time.time()):
+            time.sleep(300)
+        with open(self.own_ledger, "a", encoding="ascii") as handle:
+            for ref in refs:
+                handle.write("%d\tpull\t%s\n" % (time.time(), ref) * PER_IMAGE)
+
+    def job(self, name, rows, only, observe, out):
+        releases = out + ".releases.tsv"
+        with open(releases, "w", encoding="ascii") as handle:
+            handle.write("".join("\t".join(row) + "\n" for row in rows))
+        command = [self.args.slot] if self.args.slot else []
+        command += ["timeout", "-k", "30", str(JOB_SECONDS), sys.executable, os.path.join(HERE, "measure.py"),
+                    "--runner", self.args.runner, "--releases", releases, "--only", ",".join(only),
+                    "--out", out, "--report", out + ".report.json", "--container", "options-measure-ls",
+                    "--observe", ",".join(observe), "--keep",
+                    "--pulled", os.path.join(self.args.out, name + ".pulled")]
+        done = subprocess.run(command, capture_output=True, text=True)
+        self.say("%s job %s: exit %d" % (name, os.path.basename(out), done.returncode))
+        refused = [line for line in done.stderr.splitlines() if line.startswith("refused:")]
+        if refused:
+            self.say("%s %s" % (name, refused[0][:300]))
+            if "rate limit" in refused[0]:
+                raise RateLimit()
+
+    def jobs(self, name, rows, only, releases, directories):
+        """Jobs until every listed release is observed or a job adds nothing."""
+        while True:
+            missing = [release for release in releases if release not in observed(directories)]
+            if not missing:
+                return
+            out = os.path.join(self.args.out, "%s.%d" % (name, len(directories) + 1))
+            before = len(observed(directories))
+            directories.append(out)
+            self.job(name, rows, only, missing, out)
+            # Argo CD has several programs per release; one job settles them.
+            if name == "argo-cd" or len(observed(directories)) == before:
+                return
+
+    def program(self, name, table):
+        only = list(ARGOCD) if name == "argo-cd" else [name]
+        rows = [row for row in table if row[0] in only]
+        releases = list(dict.fromkeys(row[1] for row in rows))
+        hub = m.PROGRAMS[only[0]]["repository"].startswith("docker.io/")
+        directories = []
+        try:
+            if hub:
+                # One release first: a program that gives nothing costs one image.
+                newest = [row for row in rows if row[1] == releases[-1]]
+                self.book(newest)
+                self.jobs(name, newest, only, releases[-1:], directories)
+                if not self.usable(directories):
+                    self.say("%s probe: no control, the other releases are not pulled" % name)
+                    return
+                self.book([row for row in rows if row[1] != releases[-1]])
+            self.jobs(name, rows, only, releases, directories)
+        finally:
+            self.finish(name, directories)
+
+    def usable(self, directories):
+        for directory in directories:
+            if os.path.isdir(directory) and os.listdir(directory):
+                text = self.counted([directory])
+                return ",control" in text
+        return False
+
+    def counted(self, directories):
+        command = [sys.executable, os.path.join(HERE, "count.py"), "--runner", self.args.runner]
+        for directory in directories:
+            command += ["--observations", directory]
+        done = subprocess.run(command, capture_output=True, text=True, timeout=600)
+        return done.stdout if done.returncode == 0 else "count failed: " + done.stderr[-500:]
+
+    def finish(self, name, directories):
+        present = [directory for directory in directories if os.path.isdir(directory)]
+        text = self.counted(present) if present else ""
+        for directory in directories:
+            report = directory + ".report.json"
+            if os.path.exists(report):
+                with open(report, encoding="utf-8") as handle:
+                    text += "report %s %s\n" % (os.path.basename(directory), " ".join(handle.read().split())[:1500])
+        with open(os.path.join(self.args.out, name + ".counts.txt"), "w", encoding="utf-8") as handle:
+            handle.write(text)
+        pulled = os.path.join(self.args.out, name + ".pulled")
+        if os.path.exists(pulled):
+            with open(pulled, encoding="ascii") as handle:
+                for ref in handle.read().split():
+                    subprocess.run(["docker", "rmi", ref], capture_output=True)
+        self.say("%s done" % name)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--programs", required=True)
+    parser.add_argument("--releases", required=True)
+    parser.add_argument("--runner", required=True)
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--slot", help="queue command put in front of each job")
+    parser.add_argument("--hub-ledger", action="append", default=[], help="another lane's pull ledger, read only")
+    args = parser.parse_args(argv)
+    os.makedirs(args.out, exist_ok=True)
+    table = m.read_releases(args.releases, None)
+    run = Run(args)
+    names = args.programs.split(",")
+    hub = [n for n in names if m.PROGRAMS["argocd-server" if n == "argo-cd" else n]["repository"]
+           .startswith("docker.io/")]
+    limited = False
+    # Everything that costs no docker.io pull goes first.
+    for name in [n for n in names if n not in hub] + hub:
+        if limited and name in hub:
+            run.say("%s not started: docker.io rate limit" % name)
+            continue
+        try:
+            run.program(name, table)
+        except RateLimit:
+            limited = True
+            run.say("STOP docker.io: rate limit at %s" % name)
+        except Exception as error:  # one program must not end the others
+            run.say("%s failed: %s" % (name, str(error)[:300]))
+    run.say("all done")
+
+
+if __name__ == "__main__":
+    main()
