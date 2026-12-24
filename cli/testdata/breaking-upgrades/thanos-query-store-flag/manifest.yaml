@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: thanos-query
+  namespace: monitoring
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: thanos-query}
+  template:
+    metadata:
+      labels: {app: thanos-query}
+    spec:
+      containers:
+        - name: thanos-query
+          image: quay.io/thanos/thanos:v0.37.2
+          args:
+            - query
+            - --http-address=0.0.0.0:10902
+            - --grpc-address=0.0.0.0:10901
+            - --store=dnssrv+_grpc._tcp.thanos-store.monitoring.svc

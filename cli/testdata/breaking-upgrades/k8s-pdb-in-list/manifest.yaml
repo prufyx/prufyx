@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: List
+items:
+  - apiVersion: policy/v1beta1
+    kind: PodDisruptionBudget
+    metadata: {name: web, namespace: default}
+    spec:
+      minAvailable: 1
+      selector: {matchLabels: {app: web}}

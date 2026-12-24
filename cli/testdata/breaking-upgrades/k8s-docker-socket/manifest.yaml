@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: image-builder
+  namespace: default
+spec:
+  selector:
+    matchLabels: {app: image-builder}
+  template:
+    metadata:
+      labels: {app: image-builder}
+    spec:
+      containers:
+        - name: builder
+          image: docker:24-cli
+          command: ["sh", "-c", "while true; do docker ps; sleep 60; done"]
+          volumeMounts:
+            - {name: sock, mountPath: /var/run/docker.sock}
+      volumes:
+        - name: sock
+          hostPath: {path: /var/run/docker.sock, type: Socket}
