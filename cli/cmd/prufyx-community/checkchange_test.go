@@ -204,9 +204,6 @@ func (c change) unknown(t *testing.T, reason string, args ...string) string {
 }
 
 func TestCheckChangeNoAnswer(t *testing.T) {
-	t.Run("identical folders", func(t *testing.T) {
-		twoFolders(t, "flux", nil).unknown(t, "no version update", declared()...)
-	})
 	t.Run("argo values without the repository address", func(t *testing.T) {
 		c := twoFolders(t, "argo", argoEdit)
 		c.unknown(t, "a values file is not a file of this repository", declared()...)
@@ -574,7 +571,8 @@ func TestCheckChangeSkinsAgree(t *testing.T) {
 		{"argo", "argo", argoEdit, fakeHelm, false, 11, false},
 		{"flux blocked", "flux", fluxEdit, blockingHelm, true, 10, true},
 		{"raw manifest", "real-raw", rawEdit, fakeHelm, false, 11, false},
-		{"nothing compared", "flux", nil, fakeHelm, false, 11, true},
+		{"nothing compared", "flux", fluxEdit, "#!/bin/sh\nexit 1\n", false, 11, true},
+		{"no upgrade step", "flux", nil, fakeHelm, false, 0, false},
 	} {
 		for _, format := range []string{"text", "markdown", "json"} {
 			t.Run(one.name+" "+format, func(t *testing.T) {
@@ -646,7 +644,8 @@ func TestCheckChangeSkinsFailOn(t *testing.T) {
 		{"compared, unknown", fluxEdit, fakeHelm, false, map[string]bool{"": false, "unknown": true, "blocked": false, "none": false}},
 		{"blocked", fluxEdit, blockingHelm, true, map[string]bool{"": true, "unknown": true, "blocked": true, "none": false}},
 		{"API version not served", fluxEdit, removedAPIHelm, false, map[string]bool{"": true, "unknown": true, "blocked": true, "none": true}},
-		{"nothing compared", nil, fakeHelm, false, map[string]bool{"": true, "unknown": true, "blocked": true, "none": false}},
+		{"nothing compared", fluxEdit, "#!/bin/sh\nexit 1\n", false, map[string]bool{"": true, "unknown": true, "blocked": true, "none": false}},
+		{"no upgrade step", nil, fakeHelm, false, map[string]bool{"": false, "unknown": false, "blocked": false, "none": false}},
 	} {
 		t.Run(one.name, func(t *testing.T) {
 			c := twoFolders(t, "flux", one.edits)

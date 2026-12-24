@@ -10,8 +10,15 @@ import (
 	"testing"
 )
 
-// Nothing compared means no check ran: the command and both CI steps fail under
-// unknown and blocked, only none passes, and the last line says so.
+// There are two ways to compare nothing. Something was there to compare and was
+// not compared, or that cannot be told: the command and both CI steps fail under
+// unknown and blocked, only none passes, and the last line says so. Or the
+// change holds no upgrade step: they end with 0, and the report says it and
+// stays UNKNOWN.
+
+const noStepLine = "no upgrade step in this change; nothing was compared"
+
+const notChecked = "These files changed without a version change and were not checked: "
 
 // newSideFailsHelm renders the old version and fails on the new one.
 const newSideFailsHelm = `#!/usr/bin/env bash
@@ -29,13 +36,42 @@ type uncompared struct {
 	chart bool
 }
 
+// both writes a file into the before folder and another text into the after one.
+// An empty text writes no file.
+func (c change) both(t *testing.T, file, before, after string) {
+	t.Helper()
+	if before != "" {
+		writeFile(t, filepath.Join(c.before, file), before, 0o600)
+	}
+	if after != "" {
+		writeFile(t, filepath.Join(c.after, file), after, 0o600)
+	}
+}
+
+func (c change) empty(t *testing.T, side string) {
+	t.Helper()
+	if err := os.RemoveAll(side); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(side, 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func uncomparedCases() []uncompared {
 	helm := func(script string) func(*testing.T, change) {
 		return func(t *testing.T, c change) { writeFile(t, filepath.Join(c.dir, "path", "helm"), script, 0o700) }
 	}
+	file := func(name, before, after string) func(*testing.T, change) {
+		return func(t *testing.T, c change) { c.both(t, name, before, after) }
+	}
+	docsOnly := func(t *testing.T, c change) {
+		c.empty(t, c.before)
+		c.empty(t, c.after)
+		c.both(t, "README.md", "one\n", "two\n")
+	}
+	manifest := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\ndata:\n  "
 	return []uncompared{
-		{name: "identical folders", reason: "the two folders hold the same files"},
-		{name: "no version line changed", edits: map[string][2]string{"apps/podinfo/release.yaml": {"replicaCount: 2", "replicaCount: 3"}}, reason: "no version update"},
 		{name: "helm is missing", edits: fluxEdit, reason: "helm is not installed", chart: true, setUp: func(t *testing.T, c change) {
 			if _, err := exec.LookPath("helm"); err == nil {
 				t.Skip("helm is installed")
@@ -52,8 +88,44 @@ func uncomparedCases() []uncompared {
 			if err != nil {
 				t.Fatal(err)
 			}
-			writeFile(t, filepath.Join(c.before, "apps/other/release.yaml"), string(raw), 0o600)
-			writeFile(t, filepath.Join(c.after, "apps/other/release.yaml"), strings.Replace(string(raw), `"6.5.0"`, `"6.6.0"`, 1), 0o600)
+			c.both(t, "apps/other/release.yaml", string(raw), strings.Replace(string(raw), `"6.5.0"`, `"6.6.0"`, 1))
+		}},
+		{name: "a version that is no step", reason: "not a chart or image step", setUp: file("settings.yaml", manifest+"version: 1.0.0\n", manifest+"version: 1.1.0\n")},
+		{name: "a file that cannot be parsed", reason: "cannot tell", setUp: file("broken.yaml", "a: {{ .one }}\n", "a: {{ .two }}\n")},
+		{name: "a templated value", reason: "cannot tell", setUp: file("t.yaml", "a: \"{{ .one }}\"\n", "a: \"{{ .two }}\"\n")},
+		{name: "a text of several lines", reason: "cannot tell", setUp: file("m.yaml", manifest+"x: |\n    a: 1\n    b: 2\n", manifest+"x: |\n    a: 1\n    b: 3\n")},
+		{name: "a file of a chart", reason: "cannot tell", setUp: func(t *testing.T, c change) {
+			c.both(t, "c/Chart.yaml", "apiVersion: v2\nname: c\nversion: 1.0.0\n", "apiVersion: v2\nname: c\nversion: 1.0.0\n")
+			c.both(t, "c/templates/_helpers.tpl", "one\n", "two\n")
+		}},
+		{name: "a new manifest with an image", reason: "cannot tell", setUp: file("new.yaml", "", "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: n}\nspec: {template: {spec: {containers: [{name: n, image: 'n:1'}]}}}\n")},
+		{name: "an empty before folder", reason: "found nothing to compare in the before folder", setUp: func(t *testing.T, c change) { c.empty(t, c.before) }},
+		{name: "an empty after folder", reason: "found nothing to compare in the after folder", setUp: func(t *testing.T, c change) { c.empty(t, c.after) }},
+		{name: "no deployment file at all", reason: "found nothing to compare in the before folder", setUp: docsOnly},
+	}
+}
+
+type noStep struct {
+	name  string
+	setUp func(t *testing.T, c change)
+	// files are named as changed and not checked; none for a change of no
+	// deployment file.
+	files string
+}
+
+func noStepCases() []noStep {
+	return []noStep{
+		{name: "the same content", setUp: func(*testing.T, change) {}},
+		{name: "documentation only", setUp: func(t *testing.T, c change) {
+			c.both(t, "README.md", "version 1.0.0\n", "version 2.0.0\n")
+			c.both(t, "docs/a.png", "\x00one", "\x00two")
+		}},
+		{name: "source code only", setUp: func(t *testing.T, c change) { c.both(t, "src/main.go", "package a\n", "package b\n") }},
+		{name: "values only", files: "apps/podinfo/release.yaml", setUp: func(t *testing.T, c change) {
+			c.edit(t, "apps/podinfo/release.yaml", "replicaCount: 2", "replicaCount: 3")
+		}},
+		{name: "a comment only", files: "apps/podinfo/repository.yaml", setUp: func(t *testing.T, c change) {
+			c.edit(t, "apps/podinfo/repository.yaml", "apiVersion:", "# a note\napiVersion:")
 		}},
 	}
 }
@@ -64,6 +136,18 @@ func lastLines(text string) []string {
 
 const becauseNoCheck = "; exit 11, because no check ran"
 
+var policies = []string{"", "unknown", "blocked", "none"}
+
+func (c change) compareFolders(t *testing.T, policy string, more ...string) (string, string, int) {
+	t.Helper()
+	t.Setenv("PATH", filepath.Join(c.dir, "path")+string(os.PathListSeparator)+os.Getenv("PATH"))
+	args := append([]string{"compare", "--before", c.before, "--after", c.after, "--to", "kubernetes=1.34.0"}, more...)
+	if policy != "" {
+		args = append(args, "--fail-on", policy)
+	}
+	return runArgs(args...)
+}
+
 func TestNothingComparedFails(t *testing.T) {
 	for _, one := range uncomparedCases() {
 		t.Run(one.name, func(t *testing.T) {
@@ -71,18 +155,14 @@ func TestNothingComparedFails(t *testing.T) {
 			if one.setUp != nil {
 				one.setUp(t, c)
 			}
-			t.Setenv("PATH", filepath.Join(c.dir, "path")+string(os.PathListSeparator)+os.Getenv("PATH"))
-			for _, policy := range []string{"", "unknown", "blocked", "none"} {
-				args := []string{"compare", "--before", c.before, "--after", c.after, "--to", "kubernetes=1.34.0"}
-				if policy != "" {
-					args = append(args, "--fail-on", policy)
-				}
-				report, note, code := runArgs(args...)
+			for _, policy := range policies {
+				report, note, code := c.compareFolders(t, policy)
 				want := 11
 				if policy == "none" {
 					want = 0
 				}
-				if code != want || !strings.Contains(report, "Nothing was compared. This is not a pass: no check ran.") || !strings.Contains(report, one.reason) {
+				if code != want || !strings.Contains(report, "Nothing was compared. This is not a pass: no check ran.") || !strings.Contains(report, one.reason) ||
+					strings.Contains(report, noStepLine) || strings.Contains(note, noStepLine) {
 					t.Errorf("--fail-on %q: %d\n%s\n%s", policy, code, report, note)
 					continue
 				}
@@ -106,16 +186,58 @@ func TestNothingComparedFails(t *testing.T) {
 	}
 }
 
-func TestNothingComparedFailsTheSkins(t *testing.T) {
+// The same folder given for both sides is a checkout step gone wrong.
+func TestSameFolderFails(t *testing.T) {
+	c := twoFolders(t, "flux", nil)
+	c.after = c.before
+	report, note, code := c.compareFolders(t, "")
+	if code != 11 || !strings.Contains(report, "before and after are the same folder; check the checkout step") || !strings.HasSuffix(strings.TrimRight(note, "\n"), becauseNoCheck) {
+		t.Errorf("%d\n%s\n%s", code, report, note)
+	}
+}
+
+func TestNoUpgradeStep(t *testing.T) {
+	for _, one := range noStepCases() {
+		t.Run(one.name, func(t *testing.T) {
+			c := twoFolders(t, "flux", nil)
+			one.setUp(t, c)
+			want := noStepLine + "\n"
+			if one.files != "" {
+				want += notChecked + one.files + "\n"
+			}
+			for _, policy := range policies {
+				for _, format := range []string{"text", "markdown"} {
+					report, note, code := c.compareFolders(t, policy, "--format", format)
+					if code != 0 || report != want || note != "prufyx: "+noStepLine+"\n" || c.helmRan() {
+						t.Errorf("--fail-on %q %s: %d\n%q\n%q", policy, format, code, report, note)
+					}
+				}
+				encoded, _, code := c.compareFolders(t, policy, "--format", "json")
+				if code != 0 || !strings.Contains(encoded, `"verdict": "UNKNOWN"`) || !strings.Contains(encoded, `"compared": false`) ||
+					!strings.Contains(encoded, `"noUpgradeStep": true`) || strings.Contains(encoded, "PASS") {
+					t.Errorf("--fail-on %q json: %d\n%s", policy, code, encoded)
+				}
+			}
+			if one.files != "" {
+				report, _, code := c.compareFolders(t, "", "--redact")
+				if code != 0 || strings.Contains(report, one.files) || !strings.Contains(report, notChecked+"1 file, names withheld\n") {
+					t.Errorf("redacted: %d\n%s", code, report)
+				}
+			}
+		})
+	}
+}
+
+func TestNothingComparedSkins(t *testing.T) {
 	const because = "nothing was compared: see the reason and the next step above; the job fails because no check ran"
 	for _, one := range uncomparedCases() {
-		t.Run(one.name, func(t *testing.T) {
+		t.Run("fails/"+one.name, func(t *testing.T) {
 			c := twoFolders(t, "flux", one.edits)
 			if one.setUp != nil {
 				one.setUp(t, c)
 			}
 			repo, base, head := c.commitFolders(t)
-			for _, policy := range []string{"", "unknown", "blocked", "none"} {
+			for _, policy := range policies {
 				env, inputs := []string{}, map[string]string{}
 				if policy != "" {
 					env, inputs["fail-on"] = []string{"PRUFYX_IN_CHECK_FAIL_ON=" + policy}, policy
@@ -130,5 +252,42 @@ func TestNothingComparedFailsTheSkins(t *testing.T) {
 				}
 			}
 		})
+	}
+	for _, one := range noStepCases() {
+		t.Run("no step/"+one.name, func(t *testing.T) {
+			c := twoFolders(t, "flux", nil)
+			one.setUp(t, c)
+			repo, base, head := c.commitFolders(t)
+			for _, policy := range policies {
+				env, inputs := []string{}, map[string]string{}
+				if policy != "" {
+					env, inputs["fail-on"] = []string{"PRUFYX_IN_CHECK_FAIL_ON=" + policy}, policy
+				}
+				for name, r := range map[string]skinRun{"github": c.github(t, repo, base, head, env...), "gitlab": c.gitlab(t, repo, base, head, inputs)} {
+					if r.code != 0 || !strings.HasPrefix(r.report, noStepLine+"\n") || !strings.Contains(r.report, one.files) {
+						t.Errorf("%s fail-on %q: exit %d\n%s\n%s", name, policy, r.code, r.report, r.log)
+					}
+				}
+			}
+		})
+	}
+}
+
+// Before and after of one commit is a checkout step gone wrong, under every
+// policy.
+func TestSkinsRefuseTheSameCommit(t *testing.T) {
+	const same = "before and after are the same commit; check the checkout step"
+	c := twoFolders(t, "flux", fluxEdit)
+	repo, _, head := c.commitFolders(t)
+	for _, policy := range []string{"blocked", "unknown", "none"} {
+		for name, r := range map[string]skinRun{
+			"github": c.github(t, repo, head, head, "PRUFYX_IN_CHECK_FAIL_ON="+policy),
+			"gitlab": c.gitlab(t, repo, head, head, map[string]string{"fail-on": policy}),
+		} {
+			lines := lastLines(r.log)
+			if r.code == 0 || r.report != "" || !strings.HasSuffix(lines[len(lines)-1], same) {
+				t.Errorf("%s %s: exit %d\n%s", name, policy, r.code, r.log)
+			}
+		}
 	}
 }
