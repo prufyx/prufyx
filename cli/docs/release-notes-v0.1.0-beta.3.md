@@ -34,14 +34,14 @@ For `scan`, zero is a PASS for the declared scope, ten is BLOCKED, eleven is UNK
 | no kubelet version stated, on steps to `v1.32` and earlier | zero, when all else passed | eleven, with the request to state it |
 | `check cncf --native-resource` for a Kubernetes upgrade, where no kubelet version can be stated | zero, when all else passed | eleven, with the way to state it in `prufyx scan` |
 | a declared kubelet of `v1.25` or newer, exactly three minors older than the target | zero, when all else passed | eleven, naming both upstream sentences |
-| the files use a volume type, plugin, option or other part that the target release no longer has | zero, when all else passed | eleven, naming it, whatever `--fail-on` says |
+| the files use a volume type, plugin, option or other part that the target release no longer has | zero, when all else passed | eleven, naming it |
 | a Kubernetes upgrade over several minor versions | zero, when all else passed | eleven, or ten when one of the steps breaks |
 | the version comes from a label alone, and no container image confirms it | judged from the label: ten or eleven | eleven, with the request to state `--from`. **A BLOCKED can be lost here until you state it** |
 | the version label and the image disagree | judged from the label | eleven, naming both versions |
 | a project that Prufyx lists but `scan` knows nothing about, for example `traefik`, `loki` or `grafana` | two, the whole call refused | eleven; the other components are answered as usual, so ten when one of them is BLOCKED |
 | a healthy knowledge database, and every component of the call set aside | integrity failure | eleven |
 
-With `--fail-on blocked` an UNKNOWN still ends with zero; with `--fail-on none` a BLOCKED does too. A note says that this is not a PASS. One exception: when the files use an API version or another part that the target release no longer has, the exit code stays. The GitHub Action fails on these too, unless `fail-on` is `none`. A pipeline with `--fail-on blocked` that failed on a version taken from a label alone can now go green. State your versions with `--from NAME=VERSION`.
+The table is for the default, `--fail-on unknown`. With `--fail-on blocked` an UNKNOWN still ends with zero; with `--fail-on none` a BLOCKED does too. A note says that this is not a PASS. One exception: a report with a gap `API_VERSION_NOT_SERVED` or `REMOVED_IN_TARGET` keeps its exit code. The GitHub Action also fails on an UNKNOWN with such a gap, unless `fail-on` is `none`. A pipeline with `--fail-on blocked` that failed on a version taken from a label alone can now go green. State your versions with `--from NAME=VERSION`.
 
 ## Also new
 
@@ -232,5 +232,6 @@ Until now the README and the site said that a person had read the evidence of th
 - `scan` does not find a version when the image comes from a mirror under another path, for example `registry.example.com/team/controller`. State it with `--from NAME=VERSION`.
 - Our list of removed parts was made from the Kubernetes changelogs by keyword, so it can miss one. `scan` sees only the files you give it: not the kubelet options in a systemd unit, the operating system or the container runtime of a node, nor your CI scripts. The [scan guide](https://github.com/prufyx/prufyx/blob/v0.1.0-beta.3/cli/docs/scan.md#removed-things-other-than-api-versions) names what it does not find.
 - Finished helm output that holds a literal `${...}`, for example a Grafana dashboard in a ConfigMap, is called an unrendered template, and the answer is UNKNOWN. We know no way round it yet.
+- The local database of `v0.1.0-beta.2` can be too old for this release: scans then end with exit three until you run `prufyx db update`.
 - If a `prufyx db update` is stopped in the middle, for example by a power cut, or if it meets an expired package because our feed stood still or your clock is wrong, the local database can stay unusable: every scan and every later update then ends with exit three. Remove the database directory and update again, or use `--knowledge=embedded`. A removed directory also forgets which knowledge was the newest you had.
 - Built-in rules end by date, at most ninety days after their check. After that the answer for them is UNKNOWN until you run `prufyx db update`.
