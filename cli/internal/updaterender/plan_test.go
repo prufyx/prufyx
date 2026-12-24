@@ -313,7 +313,7 @@ func TestRefusals(t *testing.T) {
 		"chart flag":         {"flux", flux("chart: podinfo\n", "chart: --post-renderer=sh\n"), bump, "chart name"},
 		"release flag":       {"flux", flux("releaseName: podinfo", "releaseName: --validate"), bump, "release name"},
 		"namespace flag":     {"flux", flux("namespace: apps", "namespace: -A"), bump, "namespace"},
-		"anchors":            {"flux", flux("replicaCount: 2", "replicaCount: &a 2"), bump, "YAML"},
+		"alias to itself":    {"flux", flux("replicaCount: 2", "replicaCount: &a [*a]"), bump, "YAML"},
 		"argo parameters":    {"argo", argo("      helm:\n", "      helm:\n        parameters:\n          - name: a\n            value: b\n"), argoBump, "parameters"},
 		"argo plain file":    {"argo", argo("$values/values/grafana.yaml", "values-prod.yaml"), argoBump, "values file"},
 		"argo other repo":    {"argo", argo("example-org/gitops.git", "someone-else/gitops.git"), argoBump, "values file"},
