@@ -73,6 +73,10 @@ type Plan struct {
 	Post PostRender
 	// Skipped is the line of Note about files that could not be read.
 	Skipped string
+	// File holds the one changed line, from Was to Now; the step speaks for no
+	// other changed file. Dependency is set when the line is that of a chart
+	// dependency.
+	File, Was, Now, Dependency string
 }
 
 // Unknown is a pull request that gets no plan. Reason is one line of fixed text.
@@ -201,6 +205,9 @@ type planner struct {
 	variables *substitution
 	// post are the post renderers of the release, when the caller applies them.
 	post PostRender
+	// step is the changed line; dependency the name of the chart dependency.
+	step       bump
+	dependency string
 }
 
 // open returns the bytes of a regular file of the base tree. name is a slash
@@ -1319,6 +1326,7 @@ func Make(diff []byte, o Options) (Plan, error) {
 		}
 		return Plan{}, err
 	}
+	plan.File, plan.Was, plan.Now, plan.Dependency = p.step.file, p.step.old, p.step.new, p.dependency
 	return plan, nil
 }
 
@@ -1334,6 +1342,7 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 		return Plan{}, unknown(reasonSteps)
 	}
 	b := bumps[0]
+	p.step = b
 	raw, err := p.open(b.file)
 	if err != nil {
 		return Plan{}, err
@@ -1415,6 +1424,7 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 		t, err = p.helmfile(h, docs, b.file)
 	case base == "Chart.yaml" && len(h.keys) == 3 && h.keys[0] == "dependencies" && isIndex(h.keys[1]) && b.key == "version":
 		shape = "chart dependency"
+		p.dependency = text(h.holder, "name")
 		t, err = p.umbrella(h, b.file)
 	case base == "values.yaml" && (b.key == "tag" || b.key == "image") && p.exists(path.Join(dir, "Chart.yaml")) && p.exists(path.Join(dir, "templates")):
 		shape = "image of the repository's own chart"

@@ -175,6 +175,7 @@ runs:
       shell: bash
       env:
         PRUFYX_IN_VERSION: ${{ inputs.version }}
+        PRUFYX_IN_COMPARE: ${{ inputs.compare }}
         PRUFYX_IN_ARCHIVE_SHA256: ${{ inputs.archive-sha256 }}
         PRUFYX_IN_VERIFY_ATTESTATION: ${{ inputs.verify-attestation }}
         GH_TOKEN: ${{ github.token }}
