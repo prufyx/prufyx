@@ -186,9 +186,21 @@ for cid, res, frm, to, named in (
     obs(cid, "gate", r.returncode, NOT_PASS if found else set(),
         note if found else "the report does not name the removed API: " + note)
 
-# The controls at served versions. Until 2026-12-24 they asked `check cncf --native-resource`; that route can no longer
-# pass a Kubernetes step without a stated kubelet and has no flag for it, so they ask scan, with the nodes at the source
-# version.
+# The controls at served versions. Since 2026-12-24 `check cncf --native-resource` can no longer pass a Kubernetes step
+# without a stated kubelet and has no flag for it, so the pass is asked of scan, with the nodes at the source version.
+# The native-resource route is still asked about the same served files, on the same steps: its negative cases above would
+# also be satisfied by a route that reports the removal whatever it is given.
+def says_served(stdout):
+    """True only for a report with claims that blocks nothing and names no API version gap."""
+    try:
+        report = json.loads(stdout)
+        claims = report["check"]["claims"]
+        return (isinstance(claims, list) and all(c["status"] != "BLOCKED" for c in claims)
+                and report.get("apiVersionGaps", []) == [])
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 for cid, res, frm, to in (("R4.ctl.ingress-v1-1.25-1.26", "ingress-v1", "1.25.0", "1.26.0"),
                           ("R4.ctl.ingress-v1-1.21-1.22", "ingress-v1", "1.21.0", "1.22.0")):
     f = os.path.join(W, cid + ".yaml")
@@ -196,6 +208,11 @@ for cid, res, frm, to in (("R4.ctl.ingress-v1-1.25-1.26", "ingress-v1", "1.25.0"
     code, note = run("scan", f, "--from", "kubernetes=" + frm, "--to", "kubernetes=" + to, "--kubelet-version-min", frm,
                      *SCOPE)
     obs(cid, "gate", code, {0}, note)
+    r = sh(BIN, "check", "cncf", "--project", "kubernetes", "--native-resource", f, "--from", frm, "--to", to, *SCOPE)
+    note = (r.stdout + r.stderr)[:300].replace("\n", " ")
+    clean = says_served(r.stdout)
+    obs(cid.replace("R4.ctl.", "R4.ctl.native."), "ctl", r.returncode, {0, UNKNOWN} if clean else set(),
+        note if clean else "a served resource is not answered as served: " + note)
 
 # R5 ------------------------------------------------------------------------------------------------------------
 # a name no list holds stays refused (exit 2, "unknown component"): it is never answered, not even with UNKNOWN
