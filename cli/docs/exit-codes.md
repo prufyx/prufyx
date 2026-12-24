@@ -88,6 +88,9 @@ table above.
   the target no longer serves, for example `batch/v1beta1` CronJob before 1.25)
   keeps its verdict exit code under every `--fail-on` value. This is the same
   gap the GitHub Action fails on.
+- A report with a gap `REMOVED_IN_TARGET` (the manifests use something else the
+  target removed, see [scan.md](scan.md#removed-things-other-than-api-versions))
+  keeps its exit code in the same way.
 - Usage (`2`) and integrity (`3`) errors are never changed.
 
 ## `--strict-exit`

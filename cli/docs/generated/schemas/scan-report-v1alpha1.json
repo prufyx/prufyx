@@ -801,6 +801,7 @@
             "PATH_NOT_PLANNABLE",
             "PATH_POLICY_NOT_CURRENT",
             "PROJECT_NOT_IN_KNOWLEDGE",
+            "REMOVED_IN_TARGET",
             "RULE_NOT_DECIDED",
             "UNSUPPORTED_COMBINATION",
             "VERSION_CONFLICT",

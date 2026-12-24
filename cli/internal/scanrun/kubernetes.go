@@ -39,8 +39,10 @@ type kubernetesRun struct {
 	component    string
 	declarations declarations
 	policy       cncfcheck.TrustPolicy
+	// redact hides file paths in the gaps that name one.
+	redact bool
 
-	rules    []cncfcheck.ScanRule
+	rules   []cncfcheck.ScanRule
 	byID     map[string]cncfcheck.ScanRule
 	findings map[string]int // rule id -> index in report.Findings
 	passes   map[string]bool
@@ -115,6 +117,7 @@ func (r *kubernetesRun) evaluate(from, to string) error {
 	jumpable := false
 	defer func() {
 		path.ServedList = r.apiVersionGaps(to, entered)
+		r.removedThingGaps(from, to, r.redact)
 		if gap, found := r.rootGaps[scanreport.GapNoKubernetesObjects]; found {
 			r.nothingEvaluated(&path, gap.Reason)
 		}

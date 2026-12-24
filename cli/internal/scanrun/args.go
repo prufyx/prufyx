@@ -81,8 +81,9 @@ const (
 // --fail-on. Only the verdict codes (blocked, unknown) are ever changed;
 // usage and integrity errors never reach this and are never suppressed. A
 // report that carries an API_VERSION_NOT_SERVED gap (manifests use an API
-// version the target no longer serves) always keeps its verdict code: that
-// is the one gap the GitHub Action also fails on, whatever fail-on says.
+// version the target no longer serves) or a REMOVED_IN_TARGET gap (they use
+// something else it removed) always keeps its verdict code: those are the
+// gaps the GitHub Action also fails on, whatever fail-on says.
 func (r Request) ExitCode(report scanreport.Report, verdict int) int {
 	if verdict == scanreport.ExitPass || ReportHasNotServedGap(report) {
 		return verdict
@@ -108,10 +109,11 @@ func (r Request) ExitNote(report scanreport.Report, verdict int) string {
 }
 
 // ReportHasNotServedGap reports whether the report has an
-// API_VERSION_NOT_SERVED gap.
+// API_VERSION_NOT_SERVED or a REMOVED_IN_TARGET gap: the manifests hold
+// something the target does not have.
 func ReportHasNotServedGap(report scanreport.Report) bool {
 	for _, gap := range report.Gaps {
-		if gap.Reason == scanreport.ReasonAPIVersionNotServed {
+		if gap.Reason == scanreport.ReasonAPIVersionNotServed || gap.Reason == scanreport.ReasonRemovedInTarget {
 			return true
 		}
 	}
