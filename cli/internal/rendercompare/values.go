@@ -78,6 +78,11 @@ func shortCA(name string) bool {
 // speaks reports a name that may be that of a secret. A name with a character
 // that is not ASCII is taken as one, as it may only look like another.
 func speaks(name string) bool {
+	// The list of a webhook configuration: its fields, such as failurePolicy,
+	// are no secret, and each name below it is still looked at.
+	if name == "webhooks" {
+		return false
+	}
 	if shortCA(name) {
 		return true
 	}
