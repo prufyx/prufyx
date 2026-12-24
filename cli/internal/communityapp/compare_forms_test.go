@@ -48,6 +48,10 @@ func TestCompareForm(t *testing.T) {
 		{[]string{"--", "--before", "a"}, false, false},
 		{[]string{"x", "-before=a"}, true, false},
 		{[]string{"--old=a", "--after", "b"}, true, true},
+		// Both forms have --fail-on, and its value is a value.
+		{[]string{"--before", "a", "--fail-on", "none"}, true, false},
+		{[]string{"--old", "a", "--fail-on", "none"}, false, false},
+		{[]string{"--fail-on", "--before"}, false, false},
 	} {
 		folders, mixed := CompareForm(one.args)
 		if folders != one.folders || (mixed != "") != one.mixed {
