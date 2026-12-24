@@ -33,7 +33,9 @@ func TestGitGeneratorWithoutFiles(t *testing.T) {
 // A small tree cannot ask for more than the bounds of one plan.
 func TestSubstitutionIsBounded(t *testing.T) {
 	base := []edit{
-		{fluxFile, "  values:\n", "  values:\n    big: \"" + strings.Repeat("${a}", 100000) + "\"\n"},
+		{fluxFile, "  values:\n", "  valuesFrom:\n    - kind: ConfigMap\n      name: v\n  values:\n"},
+		{file: "apps/podinfo/kustomization.yaml", new: "configMapGenerator:\n  - name: v\n    files:\n      - values.yaml\n"},
+		{file: "apps/podinfo/values.yaml", new: "big: \"" + strings.Repeat("${a}", 100000) + "\"\n"},
 		{file: "clusters/apps.yaml", new: "apiVersion: kustomize.toolkit.fluxcd.io/v1\nkind: Kustomization\nmetadata: {name: apps}\nspec:\n  path: ./apps\n  sourceRef: {kind: GitRepository, name: r}\n  postBuild:\n    substitute:\n      a: " + strings.Repeat("x", 4000) + "\n"},
 	}
 	noPlan(t, "flux", "bounds", base, fluxBump)

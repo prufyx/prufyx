@@ -369,14 +369,16 @@ func stepOf(ctx context.Context, o Options, sides [2]folder, doubt string, made 
 			_, _ = io.WriteString(stderr, note)
 		}
 	}
-	if code != communityapp.ExitOK {
+	// Exit 0 under --fail-on none also lowers a finding a rule blocks.
+	notServed := code != communityapp.ExitOK || len(unserved(compared)) > 0
+	if notServed {
 		fmt.Fprintln(stderr, NotServed)
 	}
 	inOwnWords(&compared)
 	// The digests are of files of this run, which nobody has.
 	compared.Inputs = []rendercompare.InputFile{}
 	report := Report{Schema: Schema, Verdict: compared.Verdict, Compared: true, Step: plan.Note, RenderedWith: renderedWith, Comparison: &compared,
-		notServed: code != communityapp.ExitOK}
+		notServed: notServed}
 	if compared.Verdict == rendercompare.VerdictUnknown {
 		report.NextStep = comparedNext(o, compared)
 		compared.Headline += " Next step: " + report.NextStep + "."
