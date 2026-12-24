@@ -6,7 +6,39 @@ what the new version changes in what you deploy.
 **This is not released yet.** It is on the branch `shelf/change-core` of
 `github.com/prufyx/prufyx`. No image is published, so you build one once.
 
-## 1. Build an image
+## 1. Try it on your own machine first
+
+You need git, Go 1.26, `helm` for charts and `kustomize` or `kubectl` for
+kustomization folders. Build prufyx once:
+
+```sh
+git clone --depth 1 --branch shelf/change-core https://github.com/prufyx/prufyx.git prufyx-src
+cd prufyx-src/cli
+CGO_ENABLED=0 GOFLAGS=-mod=vendor go build -trimpath -buildvcs=false -o "$HOME/prufyx-bin/prufyx" ./cmd/prufyx-community
+export PATH="$HOME/prufyx-bin:$PATH"
+```
+
+Then go to the top folder of your own repository, on the branch with the change,
+and commit it. These commands make the same two folders as the job does:
+
+```sh
+git fetch --quiet origin
+git worktree add --quiet --detach ../prufyx-before "$(git merge-base origin/main HEAD)"
+git worktree add --quiet --detach ../prufyx-after HEAD
+prufyx check-change --before ../prufyx-before --after ../prufyx-after \
+  --to kubernetes=1.34.0 \
+  --repository-url https://gitlab.example.com/GROUP/PROJECT --branch main
+git worktree remove ../prufyx-before
+git worktree remove ../prufyx-after
+```
+
+Put your branch for `main`, your Kubernetes version for `1.34.0` and the web
+address of your project for `https://gitlab.example.com/GROUP/PROJECT`. You get
+the report of the job, from the same flags. The line that names the `helm`
+version can differ. `check-change` ends with status 10 for `BLOCKED` and 11 for
+`UNKNOWN`, never 0. It takes any two folders, so git is not needed for them.
+
+## 2. Build an image
 
 Save this as `Dockerfile` in an empty folder.
 
@@ -30,13 +62,13 @@ docker build -t registry.example.com/tools/prufyx:local .
 docker push registry.example.com/tools/prufyx:local
 ```
 
-## 2. Add the job file
+## 3. Add the job file
 
 Copy the file
 [`templates/check-change.yml`](../../templates/check-change.yml) from the branch
 into your repository as `.gitlab/prufyx-check-change.yml`. Do not change it.
 
-## 3. Include it
+## 4. Include it
 
 Add this to `.gitlab-ci.yml`. Put your image name and your Kubernetes version.
 
@@ -51,7 +83,7 @@ include:
 The job is in the stage `test`. If your pipeline has no such stage, add the
 input `stage` with one of yours. The job runs in merge request pipelines only.
 
-## 4. What you see
+## 5. What you see
 
 The job log shows the report. The merge request links it as
 `Prufyx change check`. Its first line starts with `Prufyx change check:`. Under
@@ -62,7 +94,7 @@ it you find:
 - reasons for each check that did not run, each with a next step;
 - `What was rendered`: which files and which step were used.
 
-## 5. What the words mean
+## 6. What the words mean
 
 | Word | Meaning |
 |---|---|
@@ -77,7 +109,50 @@ The job fails on `BLOCKED`, on an API version the target does not serve, and on
 errors. It does not fail on `UNKNOWN`. **A green job is not a pass.** To also
 fail on `UNKNOWN`, add the input `fail-on: unknown`.
 
-## 6. What it never does
+## 7. When no chart is found
+
+The check looks for one version step. When the change holds none that it knows,
+for example only a replica count changes, or your repository has no chart and
+no image change, the report is:
+
+```text
+Prufyx change check: UNKNOWN: no version update the renderer knows is in the diff. Next step: compare what you apply before and after the change with prufyx compare.
+
+Nothing was compared. This is not a pass, although a CI job does not fail for it.
+```
+
+When a version changes in a place the check does not read, the report is:
+
+```text
+Prufyx change check: UNKNOWN: the changed version is not a chart or image step the renderer knows. Next step: render both versions with your own tool and settings and give them to prufyx compare.
+
+Nothing was compared. This is not a pass, although a CI job does not fail for it.
+```
+
+In both cases the job does not fail, also with `fail-on: unknown`.
+
+## 8. What it reads, and what it does not
+
+One version step per merge request. helmfile is not run, and no chart template
+of your repository is run to find an Argo CD application.
+
+| Read | Not read: the answer is `UNKNOWN` |
+|---|---|
+| Argo CD `Application`: the version of a chart (`chart` and `targetRevision`) from an `https` chart repository or a public OCI registry. Its values written in it, and values files of this repository written as `$ref/path` | a version of a git `path` source; `helm.parameters`; a values file written as a path inside the chart or taken from another repository |
+| Argo CD `ApplicationSet` with one `list` generator, or one `git` generator with `files` of this repository | every other generator, `templatePatch`, template functions |
+| an `Application` in the templates of a chart, when what it needs is written literally | one whose source, version or namespace the template sets |
+| Flux `HelmRelease`: a chart version with a `HelmRepository`, or `ref.tag` of an `OCIRepository`. Its values, ConfigMaps a kustomization beside it generates, and `postRenderers` patches and images | a chart from a `GitRepository` or a `Bucket`; values from a Secret or from a ConfigMap written as a manifest; one `OCIRepository` used by several releases |
+| helmfile: the `version` of a release, with plain fields | templates, `environments`, `hooks`, `set`, `secrets` and any other field |
+| kustomize: `images` `newTag`, or the image of a manifest a kustomization builds | `helmCharts`, a remote address, plugins |
+| your own chart: a dependency version in `Chart.yaml`, or an image tag in `values.yaml` | a change of its templates in the same request; an `oci://` dependency |
+| the image of a `Deployment` or `StatefulSet` that no tool renders | the image of other kinds of workload that no tool renders |
+
+A private chart repository, two version steps in one request and a renamed or
+binary file also give `UNKNOWN`. For an Argo CD values file or a `git`
+generator, the command needs `--repository-url` and `--branch`; the job gives
+both. More detail is in [check-change.md](check-change.md#what-it-reads).
+
+## 9. What it never does
 
 - It posts no comment on your merge request.
 - It uses no access token.
@@ -87,17 +162,10 @@ fail on `UNKNOWN`, add the input `fail-on: unknown`.
 It uses the network to download the chart from the address written in your
 repository. The chart's templates run in the job. Secret data is not printed.
 
-## 7. What it can read
-
-One version step per merge request: for example a chart version in a Flux
-`HelmRelease` or an Argo CD `Application`. The full list is in
-[check-change.md](check-change.md#what-it-reads). For anything else it says
-`UNKNOWN` and names the reason.
-
 This job file has been run as a script by the project's tests, not on a GitLab
 server.
 
-## 8. Switch it off
+## 10. Switch it off
 
 Delete the `include` entry from `.gitlab-ci.yml`. Then delete
 `.gitlab/prufyx-check-change.yml`.
