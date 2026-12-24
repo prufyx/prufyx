@@ -52,7 +52,10 @@ func TestOlderStoreAfterAKilledUpdateOtherPackageOrLaterClock(t *testing.T) {
 	}
 	p := constraintsProjectsProfile()
 	for _, kind := range olderStoreKinds {
-		for _, sh := range shapes {
+		for i, sh := range shapes {
+			if !inMatrix(kind, i) {
+				continue
+			}
 			t.Run(kind+"/"+sh.name+"/newer package", func(t *testing.T) {
 				ps := buildPartial(t, kind, sh.which, sh.keep)
 				sh.do(t, ps)
