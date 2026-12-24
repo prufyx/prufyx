@@ -4,7 +4,9 @@ package rendercompare
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -61,7 +63,32 @@ func (r *Report) summarize(c *comparison) {
 	r.Changes = c.changes(r.Checks)
 }
 
-// changes lists the images and the ConfigMap entries that differ.
+// namedChanges lists, per kind of object, every object that the first line
+// counts as new, gone or changed in something else than its images, and the
+// label and annotation differences.
+func (c *comparison) namedChanges() []Change {
+	var out []Change
+	for _, group := range []struct{ how, what string }{
+		{objectNew, "new"}, {objectGone, "gone"}, {objectChanged, "other changes in"},
+	} {
+		byKind := map[string][]string{}
+		for _, other := range c.found.others {
+			if other.how == group.how {
+				byKind[other.object.Kind] = append(byKind[other.object.Kind], other.object.String())
+			}
+		}
+		for _, kind := range slices.Sorted(maps.Keys(byKind)) {
+			out = append(out, Change{What: group.what + " " + named(byKind[kind]), Next: "compare the old and the new text of each, and read the program's release notes"})
+		}
+	}
+	for _, part := range namedParts(c.found.named) {
+		out = append(out, Change{What: part, Next: "they follow the new version; no check judges them"})
+	}
+	return out
+}
+
+// changes lists what differs and is no finding: the images first, then the
+// objects and names, then the ConfigMap entries.
 func (c *comparison) changes(checks []Check) []Change {
 	out := []Change{}
 	for _, check := range checks {
@@ -79,8 +106,19 @@ func (c *comparison) changes(checks []Check) []Change {
 			})
 		}
 	}
+	for _, image := range c.found.elsewhere {
+		out = append(out, Change{
+			What: fmt.Sprintf("image in %s: %s -> %s", image.where, image.before, image.after),
+			Next: "read the program's release notes between these two images",
+		})
+	}
+	if len(out) > maxNamed {
+		out = append(out[:maxNamed], Change{What: fmt.Sprintf("%d more image changes", len(out)-maxNamed), Next: "compare the two sides by hand"})
+	}
+	out = append(out, c.namedChanges()...)
 	before, _ := c.old.byIdentity(isConfigMap)
 	after, _ := c.next.byIdentity(isConfigMap)
+	var entries []Change
 	for _, key := range keys(before, after) {
 		old, inOld := before[key]
 		next, inNew := after[key]
@@ -103,14 +141,14 @@ func (c *comparison) changes(checks []Check) []Change {
 			}
 		}
 		if len(changed) > 0 {
-			out = append(out, Change{
+			entries = append(entries, Change{
 				What: fmt.Sprintf("entries of %s: %s", c.objectOf(next), named(changed)),
 				Next: "compare the old and the new text of each entry, and read the program's release notes about it",
 			})
 		}
 	}
-	if len(out) > maxNamed {
-		out = append(out[:maxNamed], Change{What: fmt.Sprintf("%d more changes", len(out)-maxNamed), Next: "compare the two sides by hand"})
+	if len(entries) > maxNamed {
+		entries = append(entries[:maxNamed], Change{What: fmt.Sprintf("entries of %d more ConfigMaps", len(entries)-maxNamed), Next: "compare the two sides by hand"})
 	}
-	return out
+	return append(out, entries...)
 }

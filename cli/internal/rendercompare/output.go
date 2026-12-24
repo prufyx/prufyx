@@ -146,8 +146,6 @@ func Render(r Report, format string) ([]byte, error) {
 			open = append(open, check.Name)
 		case StatePart:
 			open = append(open, check.Name+" (in part)")
-		case StateNone:
-			open = append(open, check.Name+" (none to compare)")
 		}
 		line("- %s: %s", check.Name, check.State)
 		for _, reason := range check.Reasons {

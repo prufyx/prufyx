@@ -130,6 +130,9 @@ func (c *comparison) customWorkloads(check *Check) {
 		return out
 	}
 	var reasons []string
+	// helped counts the reasons that only name a general base image, which is no
+	// application of its own.
+	helped := 0
 	if unpairedOld || unpairedNew {
 		reasons = append(reasons, "a render writes a custom resource twice or without a name"+nextMark+"keep one of each name in each render, then run again")
 	}
@@ -143,6 +146,9 @@ func (c *comparison) customWorkloads(check *Check) {
 			secret := secretDocument(old) || secretDocument(next)
 			for _, path := range slices.Sorted(maps.Keys(newImages)) {
 				if image := newImages[path]; oldImages[path] == image && movingTag(image) {
+					if helperImage(image) {
+						helped++
+					}
 					reasons = append(reasons, fmt.Sprintf("%s: %s", c.objectOf(next), movingWords(c.shownCustomImage(secret, path, image)))+nextMark+fixImage)
 				}
 			}
@@ -168,7 +174,11 @@ func (c *comparison) customWorkloads(check *Check) {
 	if len(reasons) == 0 {
 		return
 	}
-	c.appUnread = true
+	if helped == len(reasons) && c.appAsked > 0 {
+		c.helperOpen = true
+	} else {
+		c.appUnread = true
+	}
 	if more := len(reasons) - maxNamed; more > 0 {
 		reasons = append(reasons[:maxNamed], fmt.Sprintf("and %d more custom resources", more)+nextMark+operatorNotes)
 	}
@@ -388,8 +398,10 @@ func application(c *comparison) (Check, error) {
 	}
 	slices.SortFunc(ids, containerID.compare)
 	answers := map[string]componentAnswer{}
-	// The containers asked about and answered, per application.
+	// The containers asked about and answered, per image repository; the steps
+	// their images take, and how many of them are init helpers.
 	asked, answered := map[string]int{}, map[string]int{}
+	released, helpers := map[string][]string{}, map[string]int{}
 	for _, id := range ids {
 		is := next[id]
 		was, existed := old[id]
@@ -408,6 +420,16 @@ func application(c *comparison) (Check, error) {
 		}
 		application := repositoryKey(imageOf(is.value), fmt.Sprintf("%v %s %s", id.object, id.list, id.name))
 		asked[application]++
+		var earlier any
+		if existed {
+			earlier = was.value["image"]
+		}
+		if step := releaseStep(earlier, is.value["image"]); !slices.Contains(released[application], step) {
+			released[application] = append(released[application], step)
+		}
+		if id.list == "initContainers" && helperImage(imageOf(is.value)) {
+			helpers[application]++
+		}
 		object := c.objectOf(is.document)
 		who := fmt.Sprintf("%s, container %s", object, c.private(id.name))
 		if unchanged {
@@ -507,12 +529,7 @@ func application(c *comparison) (Check, error) {
 		}
 		check.notDone(next, "%s: %s: %s", who, step, strings.Join(answer.reasons, "; "))
 	}
-	c.appAsked = len(asked)
-	for application, count := range asked {
-		if answered[application] == count {
-			c.appDone++
-		}
-	}
+	c.countApplications(asked, answered, helpers, released)
 	c.customWorkloads(&check)
 	if c.appUnread {
 		check.Done = false
@@ -522,6 +539,76 @@ func application(c *comparison) (Check, error) {
 		check.Notes = append(check.Notes, c.nothingToAsk())
 	}
 	return check, nil
+}
+
+// helperImage reports a general base image, which an init container runs to
+// prepare for the application and not as one.
+func helperImage(image string) bool {
+	repository, ok := scanrun.Repository(image)
+	if !ok || image == notAReference {
+		return false
+	}
+	switch repository[strings.LastIndexByte(repository, '/')+1:] {
+	case "busybox", "alpine", "bash", "ubuntu", "debian":
+		return true
+	}
+	return false
+}
+
+// releaseStep names the step of an image of a project that publishes several:
+// its namespace and the two versions. It is "" where that cannot be said: the
+// images of a common library are different programs.
+func releaseStep(before, after any) string {
+	old, _ := before.(string)
+	next, _ := after.(string)
+	if !imageRef.MatchString(old) || !imageRef.MatchString(next) {
+		return ""
+	}
+	from, to := tagOf(old), tagOf(next)
+	name, _, _ := strings.Cut(next, "@")
+	at := strings.LastIndexByte(name, '/')
+	if at < 0 || !releaseTag.MatchString(from) || !releaseTag.MatchString(to) || from == to {
+		return ""
+	}
+	space := name[:at]
+	host, _, nested := strings.Cut(space, "/")
+	last := space[strings.LastIndexByte(space, '/')+1:]
+	if strings.ContainsAny(host, ".:") && !nested || last == "library" || last == "bitnami" {
+		return ""
+	}
+	return space + "\x00" + from + "\x00" + to
+}
+
+// countApplications counts programs, not images or containers: images of one
+// namespace that take the same step are one, and an init helper is none where
+// there is another.
+func (c *comparison) countApplications(asked, answered, helpers map[string]int, released map[string][]string) {
+	programs, open := map[string]bool{}, map[string]bool{}
+	for repository, count := range asked {
+		if helpers[repository] == count {
+			c.helperOpen = c.helperOpen || answered[repository] != count
+			continue
+		}
+		program := repository
+		if steps := released[repository]; len(steps) == 1 && steps[0] != "" {
+			program = steps[0]
+		}
+		programs[program] = true
+		if answered[repository] != count {
+			open[program] = true
+		}
+	}
+	// Where only helpers change, they are what there is to count.
+	if len(programs) == 0 {
+		c.helperOpen = false
+		for repository, count := range asked {
+			programs[repository] = true
+			if answered[repository] != count {
+				open[repository] = true
+			}
+		}
+	}
+	c.appAsked, c.appDone = len(programs), len(programs)-len(open)
 }
 
 func (c *comparison) nothingToAsk() string {
