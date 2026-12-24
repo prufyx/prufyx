@@ -26,9 +26,15 @@ func RemovedFlags(slug string) []string {
 // Repository is the repository of an image reference, spelled as scan spells it.
 func Repository(reference string) (string, bool) { return repositoryOf(reference) }
 
-// ContainerProject is the reader component a container may run, by the test
-// the readers recognise a container with.
-func ContainerProject(container map[string]any) (string, bool) {
+// ContainerProject is the reader component a container may run: the one the
+// user tied its image to, else the one the readers recognise it as.
+func ContainerProject(container map[string]any, ties ProjectImages) (string, bool) {
+	image, _ := container["image"].(string)
+	for _, slug := range ReaderComponents() {
+		if ties.Has(slug, image) {
+			return slug, true
+		}
+	}
 	for _, slug := range ReaderComponents() {
 		if isProjectContainer(container, slug) {
 			return slug, true
@@ -52,12 +58,15 @@ var knownRepositories = map[string]string{
 var plainRelease = regexp.MustCompile(`^v?((?:0|[1-9][0-9]{0,4})\.(?:0|[1-9][0-9]{0,4})\.(?:0|[1-9][0-9]{0,4}))$`)
 
 // TaggedVersion returns the reader component an image reference is from, by its
-// repository, and the version its tag names: "" for a tag that is no plain
-// X.Y.Z, and for a reference with a digest. known is false for every other
-// repository.
-func TaggedVersion(reference string) (slug, version string, known bool) {
+// repository (one of the project's own, or one the user tied to it), and the
+// version its tag names: "" for a tag that is no plain X.Y.Z, and for a
+// reference with a digest. known is false for every other repository.
+func TaggedVersion(reference string, ties ProjectImages) (slug, version string, known bool) {
 	repository, ok := repositoryOf(reference)
-	if slug, known = knownRepositories[repository]; !ok || !known {
+	if slug, known = knownRepositories[repository]; !known {
+		slug, known = ties[repository]
+	}
+	if !ok || !known {
 		return "", "", false
 	}
 	if colon := strings.LastIndexByte(reference, ':'); !strings.Contains(reference, "@") && colon > strings.LastIndexByte(reference, '/') {

@@ -24,6 +24,7 @@ const compareUsage = "Usage: prufyx " + compareCommand + " --old FILE|DIR --new 
 	"  plain files:     --plain-files\n" +
 	"  declarations:    [--cluster-matches-old] [--from kubernetes=X.Y.Z] [--distribution NAME]\n" +
 	"                   [--from COMPONENT=X.Y.Z] [--to COMPONENT=X.Y.Z] (" + compareComponents + ")\n" +
+	"  own registry:    [--project-image COMPONENT=REPOSITORY] (repeatable; no tag or digest)\n" +
 	"  report:          [--format human|json|markdown] [--redact] [--fail-on blocked|unknown|none]\n" +
 	"  program records: [--option-records DIR]"
 
@@ -53,7 +54,7 @@ func compareDuplicates(args []string) bool {
 	var rest []string
 	for _, arg := range args {
 		switch strings.SplitN(strings.TrimLeft(arg, "-"), "=", 2)[0] {
-		case "from", "to":
+		case "from", "to", "project-image":
 			if strings.HasPrefix(arg, "-") {
 				continue
 			}
@@ -91,7 +92,7 @@ func componentVersions(values []string) (kubernetesVersionGiven string, componen
 func (r runtime) compare(args []string) int {
 	var in rendercompare.Input
 	var oldPath, newPath, againPath, format, failOn string
-	var from, to repeated
+	var from, to, images repeated
 	fs := flag.NewFlagSet(compareCommand, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&oldPath, "old", "", "render of the installed version")
@@ -99,6 +100,7 @@ func (r runtime) compare(args []string) int {
 	fs.StringVar(&againPath, "old-again", "", "second render of the installed version")
 	fs.Var(&to, "to", "kubernetes=X.Y.Z or COMPONENT=X.Y.Z")
 	fs.Var(&from, "from", "kubernetes=X.Y.Z or COMPONENT=X.Y.Z")
+	fs.Var(&images, "project-image", "COMPONENT=REPOSITORY")
 	fs.BoolVar(&in.PlainFiles, "plain-files", false, "no tool rendered these files")
 	fs.StringVar(&in.RenderedFor, "rendered-for", "", "Kubernetes minor the renders were made for")
 	fs.StringVar(&format, "format", rendercompare.FormatHuman, "human, json or markdown")
@@ -124,6 +126,17 @@ func (r runtime) compare(args []string) int {
 	}
 	in.To, in.Target = target, kubernetesVersion.FindStringSubmatch(target)[1]
 	in.From, in.FromComponents, in.ToComponents = current, fromComponents, toComponents
+	for _, value := range images {
+		if err := scanrun.AddProjectImage(&in.ProjectImages, value); err != nil {
+			// The message of scan quotes what was written before "=", which may
+			// be a repository.
+			if in.Redact {
+				return r.usage("--project-image is not accepted (the value is not shown under --redact): give COMPONENT=REPOSITORY, without tag or digest, with COMPONENT one of " +
+					compareComponents + ", and each repository for one component")
+			}
+			return r.usage(strings.ReplaceAll(err.Error(), "prufyx scan --help", "prufyx "+compareCommand+" --help"))
+		}
+	}
 	if current != "" && minorOf(kubernetesVersion.FindStringSubmatch(current)[1]) > minorOf(in.Target) {
 		return r.usage(compareUsage)
 	}

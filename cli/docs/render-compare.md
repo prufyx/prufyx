@@ -62,13 +62,35 @@ The report repeats every declaration. The files cannot show these things.
 | `--plain-files` | no tool rendered these files; replaces the three above | |
 | `--from kubernetes=`, `--distribution` | what the cluster runs now | no API version finding is BLOCKED |
 | `--from NAME=`, `--to NAME=` | versions of cortex, prometheus or thanos | they are read from the workload labels, when the image agrees, or from the image tag |
+| `--project-image NAME=REPOSITORY` | this image repository is your build or mirror of cortex, prometheus or thanos | its images are not known to be that project's (see below) |
 
 A version is read from the tag only for the project's own repositories
 (`quay.io/cortexproject/cortex`, `quay.io/prometheus/prometheus`,
-`quay.io/thanos/thanos` and their Docker Hub names), when the tag is a plain
-X.Y.Z without a digest; the report then says "read from the image tag". Any
-other tag or repository is not checked without the flags. A flag that
-contradicts such a tag is refused with exit 2.
+`quay.io/thanos/thanos` and their Docker Hub names) and for those you declare
+with `--project-image`, when the tag is a plain X.Y.Z without a digest; the report then says "read from the image tag". Any
+other tag or repository gives no version. A flag that contradicts such a tag
+is refused with exit 2.
+
+## Images from your own registry
+
+If you run cortex, prometheus or thanos from a mirror or as your own build,
+declare the repository, without tag or digest, as with `prufyx scan`:
+
+```sh
+prufyx compare --old old/ --new new/ --plain-files --to kubernetes=1.34.0 \
+  --project-image thanos=registry.example.com/thanos
+```
+
+The flag takes the same names as in scan and may be repeated; one repository
+belongs to one of them. The rules of that project are then asked about the
+containers of that image, and a plain X.Y.Z tag of it is read as the version
+(and a flag that contradicts it is refused), as for the project's own
+repositories. A finding or a rule that holds on the strength of the
+declaration says "rests on your --project-image declaration, not on a
+recognised image". The declaration never makes a pass.
+
+Without the flag, `--from` and `--to` alone do not make a rule read an image
+of your own repository.
 
 You also declare by running the command that the new side is everything that
 will be applied.

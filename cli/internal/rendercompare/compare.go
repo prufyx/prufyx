@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/intake"
+	"github.com/prufyx/prufyx/cli/internal/scanreport"
 	"github.com/prufyx/prufyx/cli/internal/scanrun"
 )
 
@@ -43,6 +44,9 @@ type Input struct {
 	// FromComponents and ToComponents are declared versions of the components
 	// whose arguments or configuration files are read, as in scan.
 	FromComponents, ToComponents map[string]string
+	// ProjectImages are the repositories the caller declares to be a
+	// component's, as --project-image of scan.
+	ProjectImages scanrun.ProjectImages
 	// Scan holds the options of the scan of the new render; its Stdin is
 	// replaced.
 	Scan scanrun.Options
@@ -202,7 +206,7 @@ func Compare(in Input) (Result, error) {
 	report := Report{Schema: Schema, Target: in.To, Notes: []string{}, Inputs: c.inputs(), Declared: Declared{
 		To: kubernetes + "=" + in.To, ClusterMatchesOld: in.ClusterMatchesOld, RenderedFor: in.RenderedFor,
 		RendersIncludeCRDs: in.CRDsIncluded && !in.PlainFiles, Distribution: in.Distribution, PlainFiles: in.PlainFiles,
-		Components: declaredComponents(in),
+		Components: declaredComponents(in), ProjectImages: declaredImages(in),
 	}}
 	if in.From != "" {
 		report.Declared.From = kubernetes + "=" + in.From
@@ -301,6 +305,20 @@ func declaredComponents(in Input) []string {
 		for slug, version := range versions {
 			out = append(out, name+" "+slug+"="+version)
 		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// declaredImages repeats the --project-image declarations; the repository is a
+// digest under --redact.
+func declaredImages(in Input) []string {
+	var out []string
+	for repository, slug := range in.ProjectImages {
+		if in.Redact {
+			repository = scanreport.RedactValue(repository)
+		}
+		out = append(out, slug+"="+repository)
 	}
 	slices.Sort(out)
 	return out
