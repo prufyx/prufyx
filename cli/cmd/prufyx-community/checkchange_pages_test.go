@@ -3,6 +3,7 @@
 package main
 
 import (
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -101,6 +102,7 @@ func TestGitHubPageWorkflow(t *testing.T) {
 		writeFile(t, filepath.Join(dir, "clusters", "web.yaml"), deployment, 0o600)
 	}
 	repo, base, head := c.commitFolders(t)
+	asCheckedOut(t, repo)
 	check := c.github(t, repo, base, head, variables("Check the change")...)
 	if check.code != 0 || !strings.HasPrefix(check.report, "Prufyx change check: UNKNOWN.") || !strings.Contains(check.summary, "Checks done:") {
 		t.Fatalf("change check: exit %d\n%s", check.code, check.log)
@@ -119,6 +121,7 @@ func TestGitHubPageWorkflow(t *testing.T) {
 	t.Run("with helm", func(t *testing.T) {
 		c := pageExample(t)
 		repo, base, head := c.commitFolders(t)
+		asCheckedOut(t, repo)
 		check := c.github(t, repo, base, head, variables("Check the change")...)
 		if check.code != 0 || !strings.Contains(check.report, "2.2.0") || !strings.Contains(check.report, "Checks done:") {
 			t.Fatalf("change check: exit %d\n%s", check.code, check.log)
@@ -131,6 +134,20 @@ func TestGitHubPageWorkflow(t *testing.T) {
 		}
 		t.Log(check.report)
 	})
+}
+
+// asCheckedOut gives the files the modes a checkout on a runner gives them,
+// whatever the umask of this machine is.
+func asCheckedOut(t *testing.T, dir string) {
+	t.Helper()
+	if err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return err
+		}
+		return os.Chmod(path, 0o644)
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // pageExample is a made-up repository with a chart of its own and a folder of
