@@ -316,19 +316,16 @@ var gapMessages = map[GapKey]gapMessage{
 		"check that API version against the release notes by hand", 0},
 	GapAPIVersionNotServed: {"%[1]d manifest(s) use API versions that Kubernetes %[2]s does not serve (removed at or before that release)",
 		"migrate them to a served API version before upgrading, then scan again", 2},
-	// Arguments: kind, field, file and line, what, verb, release, further
-	// objects, upstream source.
-	GapRemovedThing: {"%[1]s %[2]s in %[3]s: %[4]s, %[5]s Kubernetes %[6]s%[7]s",
-		"change it before upgrading; source: %[8]s", 8},
-	GapRemovedDockerSocket: {"%[1]s %[2]s in %[3]s mounts %[4]s; dockershim was %[5]s Kubernetes %[6]s%[7]s",
-		"use the CRI, or check that the nodes still provide that socket; source: %[8]s", 8},
-	GapRedirectedDriver: {"%[1]s %[2]s in %[3]s uses %[4]s; its in-tree driver was %[5]s Kubernetes %[6]s%[7]s",
-		"check that the replacing CSI driver is installed on the target; source: %[8]s", 8},
-	// Arguments: kind, field, file and line, further objects, upstream source.
-	GapFeatureGates: {"%[1]s %[2]s in %[3]s sets feature gates of a Kubernetes component; releases remove gates%[4]s",
-		"check each gate for every release crossed: %[5]s", 5},
-	GapConfigUnread: {"%[1]s %[2]s in %[3]s holds a component configuration that could not be read%[4]s",
-		"check it by hand for removed fields and feature gates", 4},
+	// Arguments: what was found and the release that removed it; the object
+	// (kind, field, file and line); the upstream source.
+	GapRemovedThing:        {"%[1]s: %[2]s", "change it before upgrading; source: %[3]s", 3},
+	GapRemovedDockerSocket: {"%[1]s: %[2]s", "use the CRI, or check that the nodes still provide that socket; source: %[3]s", 3},
+	GapRedirectedDriver:    {"%[1]s: %[2]s", "check that the replacing CSI driver is installed on the target; source: %[3]s", 3},
+	// Arguments: the object, the upstream source.
+	GapFeatureGates: {"feature gates of a Kubernetes component, which releases remove: %[1]s",
+		"check each gate for every release crossed: %[2]s", 2},
+	GapConfigUnread: {"component configuration that could not be read: %[1]s",
+		"check it by hand for removed fields and feature gates", 1},
 	GapStepNotDecided: {"step%[2]s -> %[3]s (enters %[1]s) decided nothing: %[4]s",
 		"check the Kubernetes %[1]s release notes for the removed APIs by hand, or scan with knowledge that reviews this line", 4},
 	GapLineNoScanRules: {"Kubernetes %[1]s removed API versions that scan has no removal rules for",

@@ -60,7 +60,7 @@ func TestRemovedTableRows(t *testing.T) {
 	}
 }
 
-func object(t *testing.T, value map[string]any) string {
+func manifestText(t *testing.T, value map[string]any) string {
 	t.Helper()
 	data, err := json.Marshal(value)
 	if err != nil {
@@ -165,7 +165,7 @@ func TestEveryRemovedRowNeverPasses(t *testing.T) {
 		before := "1." + strconv.FormatUint(row.minor-1, 10)
 		for j, manifest := range manifestsFor(t, row) {
 			t.Run(fmt.Sprintf("%s/%s/%d.%d", release, row.Carrier, i, j), func(t *testing.T) {
-				_, paths := files(t, map[string]string{"m.yaml": object(t, manifest)})
+				_, paths := files(t, map[string]string{"m.yaml": manifestText(t, manifest)})
 				result := mustScan(t, nil, kubernetesPair(paths, before+".0", release+".0")...)
 				text := gapText(result.Report, "")
 				if result.Exit == scanreport.ExitPass || !strings.Contains(text, row.Source) && !strings.Contains(text, "in-tree driver") {
@@ -182,7 +182,7 @@ func TestFeatureGatesAreNotJudged(t *testing.T) {
 	t.Parallel()
 	configMap := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: kube-proxy, namespace: kube-system}\ndata:\n  config.conf: |\n    apiVersion: kubeproxy.config.k8s.io/v1alpha1\n    kind: KubeProxyConfiguration\n    featureGates: {SomeGate: true}\n"
 	for name, manifest := range map[string]string{
-		"flag":      object(t, componentPod("kube-scheduler", "--feature-gates=SomeGate=true")),
+		"flag":      manifestText(t, componentPod("kube-scheduler", "--feature-gates=SomeGate=true")),
 		"config":    "apiVersion: kubelet.config.k8s.io/v1beta1\nkind: KubeletConfiguration\nfeatureGates: {SomeGate: false}\n",
 		"configmap": configMap,
 		"kubeadm":   "apiVersion: kubeadm.k8s.io/v1beta4\nkind: ClusterConfiguration\napiServer:\n  extraArgs:\n  - {name: feature-gates, value: SomeGate=true}\n",
