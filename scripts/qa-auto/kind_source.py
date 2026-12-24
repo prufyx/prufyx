@@ -12,15 +12,19 @@ FILE: one project a line, "name<TAB>github.com/owner/repository". Three routes, 
  - release assets: a chart package among the files of the newest releases.
 Only the first gives a step: the requested-steps form names a chart repository, so a chart found only as a folder or as
 a release file is listed as "not runnable". An address is taken only when its publisher is the project's name or the
-account of its repository, or when the project's repository itself holds that chart's folder and names the address.
-Anything else is left out. A step goes from the newest patch of a minor line to the newest of the next, for the two
-newest such pairs, with the digests of the fetched bytes, which must be those the index lists."""
+account of its repository (an account that serves many projects does not count), or when the project's repository itself
+holds that chart, as its own and not as a copy. Anything else is left out and listed for review. A step goes from the
+newest patch of a minor line to the newest of the next, for the two newest such pairs, with the digests of the fetched
+bytes, which must be the one the index lists, or the one of the registry's chart layer. Only https addresses of public
+hosts are read."""
 import argparse
 import hashlib
 import io
+import ipaddress
 import json
 from pathlib import Path
 import re
+import socket
 import sys
 import tarfile
 import time
@@ -76,6 +80,24 @@ def scan(files):
     return list(dict.fromkeys(addresses)), named, folders
 
 
+COPIES = {"vendor", "third_party", "third-party", "external", "test", "tests", "testdata", "example", "examples"}
+
+
+def own_chart(files, repo, chart):
+    """Whether the project's repository itself holds the project's chart of that name: a folder that is no copy (not
+    vendored, not inside another chart, not for tests) and whose Chart.yaml names this very repository."""
+    names = re.compile(r"github\.com/%s(?:\.git)?(?=$|[\s\"'/#?,\]}])" % re.escape(repo), re.IGNORECASE)
+    for path, text in files.items():
+        parts = path.split("/")
+        if parts[-1] != "Chart.yaml" or COPIES & {p.lower() for p in parts[:-1]} \
+                or any("/".join(parts[:n] + ["Chart.yaml"]) in files for n in range(len(parts) - 1)):
+            continue
+        found = re.search(r"(?m)^name:\s*[\"']?([a-z0-9][a-z0-9.-]*)", text)
+        if found and found[1] == chart and names.search(text):
+            return True
+    return False
+
+
 def versions_of(net, repository, chart):
     """{version: (digest or "", package address or "")} of the stable versions, or None."""
     try:
@@ -98,7 +120,7 @@ def find(project, repo, net):
         return {"state": "unreadable", "why": "the repository cannot be read"}
     owner, name = found[1], found[2]
     wanted = names_of(project, name)
-    mine = {owner.lower()} | {project.lower()}
+    mine = ({owner.lower()} - kind_found.SHARED_OWNERS) | {project.lower()}
     addresses, named, own_folders = scan(own)
     folders, refused, tried = dict(own_folders), [], set()
 
@@ -118,13 +140,17 @@ def find(project, repo, net):
             for repository, chart in candidates:
                 if not NAME.fullmatch(chart):
                     continue
-                if kind_found.organisation(repository) not in mine and chart not in own_folders:
+                if kind_found.organisation(repository) not in mine and not own_chart(own, owner + "/" + name, chart):
                     refused.append(repository)
                     continue
                 if versions_of(net, repository, chart):
                     return {"state": "runnable", "route": "documented index", "repository": repository,
                             "chart": chart, "why": ""}
         return None
+
+    def reviewed(got):
+        # addresses of another publisher that nothing ties to the project: for a person to look at
+        return dict(got, review=sorted(set(refused))) if refused else got
 
     got = take()
     if not got:
@@ -143,19 +169,19 @@ def find(project, repo, net):
             if got:
                 break
     if got:
-        return got
+        return reviewed(got)
     for chart in sorted(wanted & set(folders)):
-        return {"state": "not runnable", "route": "charts folder", "chart": chart,
-                "why": "a chart folder (%s) with no published repository named" % folders[chart]}
+        return reviewed({"state": "not runnable", "route": "charts folder", "chart": chart,
+                         "why": "a chart folder (%s) with no published repository named" % folders[chart]})
     for asset in net.release_assets(owner + "/" + name):
         for chart in sorted(wanted):
             if re.fullmatch(re.escape(chart) + r"-v?\d+\.\d+\.\d+[\w.+-]*\.tgz", asset):
-                return {"state": "not runnable", "route": "release assets", "chart": chart,
-                        "why": "a chart package only as a release file (%s)" % asset}
+                return reviewed({"state": "not runnable", "route": "release assets", "chart": chart,
+                                 "why": "a chart package only as a release file (%s)" % asset})
     why = "no address of its own lists a chart of its name"
     if refused:
         why += "; named but of another publisher: %s" % " ".join(sorted(set(refused))[:2])
-    return {"state": "none", "why": why}
+    return reviewed({"state": "none", "why": why})
 
 
 def pairs(versions):
@@ -183,8 +209,9 @@ def steps(project, repo, source, net):
                         url = urllib.parse.urljoin(repository + "/", url)
                     data = net.package(repository, chart, version, url)
                     said = "sha256:" + hashlib.sha256(data).hexdigest()
-                    if digest and digest != said:
-                        raise kind_watch.Broken("the package of %s is not the one the index names" % version)
+                    # a registry's layer digest is compared where the package is fetched
+                    if not repository.startswith("oci://") and digest != said:
+                        raise kind_watch.Broken("the package of %s is not the one the index names by digest" % version)
                     kind_watch.unpacked(data)
                     got[version] = (data, said)
             one = {"chart": chart, "repository": repository, "from": old, "to": new, "project": project, "repo": repo,
@@ -233,17 +260,38 @@ def insert(text, made, reviewed=frozenset()):
     return "\n".join(lines)
 
 
+class Redirects(urllib.request.HTTPRedirectHandler):
+    """A redirect is followed only to an address that passes `check`."""
+
+    def __init__(self, check):
+        self.check = check
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        self.check(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 class Network:
     """The public files, one request after another. Nothing fetched is run or written to disk."""
 
-    def __init__(self):
-        self.trees = {}
+    def __init__(self, resolve=socket.getaddrinfo):
+        self.trees, self.resolve = {}, resolve
+
+    def public(self, url):
+        """Refuses anything but an https address whose host name has public addresses only."""
+        name = kind_watch.checked(url).partition(":")[0]
+        try:
+            found = [ipaddress.ip_address(one[4][0]) for one in self.resolve(name, 443, type=socket.SOCK_STREAM)]
+        except (OSError, ValueError):
+            raise kind_watch.Broken("the host cannot be resolved: %.120s" % name)
+        if not found or not all(address.is_global for address in found):
+            raise kind_watch.Broken("not a public host: %.120s" % name)
 
     def open(self, url):
         time.sleep(0.2)
-        kind_watch.checked(url)
+        self.public(url)
         request = urllib.request.Request(url, headers={"User-Agent": "kind-lane-source-finder"})
-        return urllib.request.urlopen(request, timeout=90)
+        return urllib.request.build_opener(Redirects(self.public)).open(request, timeout=90)
 
     def tree(self, repo):
         """{path: text} of the documentation and Chart.yaml files of the default branch, or None."""
@@ -270,6 +318,7 @@ class Network:
 
     def index(self, url):
         try:
+            self.public(url)
             status, _, body = kind_watch.get(url, {}, kind_watch.INDEX_MAX, RELEASE_HOSTS)
         except kind_watch.Broken:
             return None
@@ -277,6 +326,7 @@ class Network:
 
     def tags(self, repository, chart):
         try:
+            self.public("https://" + repository[len("oci://"):])
             return kind_watch.Registry(repository, chart, kind_watch.get).versions()
         except kind_watch.Broken:
             return None
@@ -296,9 +346,14 @@ class Network:
 
     def package(self, repository, chart, version, url):
         if repository.startswith("oci://"):
+            self.public("https://" + repository[len("oci://"):])
             registry = kind_watch.Registry(repository, chart, kind_watch.get)
-            _, url = registry.digest(version)
-            return registry.get(url, "application/octet-stream", kind_watch.PACKAGE_MAX, RELEASE_HOSTS)[1]
+            digest, url = registry.digest(version)
+            data = registry.get(url, "application/octet-stream", kind_watch.PACKAGE_MAX, RELEASE_HOSTS)[1]
+            if "sha256:" + hashlib.sha256(data).hexdigest() != digest:
+                raise kind_watch.Broken("the package of %s is not the layer its manifest names" % version)
+            return data
+        self.public(url)
         status, _, body = kind_watch.get(url, {}, kind_watch.PACKAGE_MAX, RELEASE_HOSTS)
         if status != 200:
             raise kind_watch.Broken("%s: status %s" % (url, status))
@@ -333,6 +388,8 @@ def main(argv):
         kq.say("%s | %s | %s | %s %s | %s" % (project, got["state"], got.get("route", ""), got.get("repository", ""),
                                              got.get("chart", ""), "covered" if got.get("covered")
                                              else len(got["steps"]) if "steps" in got else got.get("why", "")))
+        for address in got.get("review", ()):
+            kq.say("%s | review | %s" % (project, address))
         sys.stdout.flush()
         net.trees.clear()
     if args.out:
