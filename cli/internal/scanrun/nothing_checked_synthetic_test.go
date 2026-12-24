@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 )
 
 // TestNothingCheckedCharts: a declared chart hop is checked when values were
@@ -26,6 +28,27 @@ func TestNothingCheckedCharts(t *testing.T) {
 		}
 	}
 	base := []string{manifest, "--now", testNow, "--chart", "keda=keda", "--from", "keda=2.15.0", "--to", "keda=2.16.0"}
-	wantNothingChecked(t, "values beside templated manifests", mustScan(t, knowledge, append(base, "--helm-values", values)...), false)
+	wantNothingChecked(t, "values beside templated manifests", mustScan(t, knowledge, append(base, "--helm-values", values, "--helm-values-complete")...), false)
 	wantNothingChecked(t, "templated manifests only", mustScan(t, knowledge, base...), true)
+	wantNothingChecked(t, "no rule decided", chartScan(t, knowledge, []string{"auth:\n  token: x\n"}), true)
+}
+
+// TestNothingCheckedChartEveryRuleLeftOut: values are read and rules overlap
+// the hop, but the trust policy leaves every one out.
+func TestNothingCheckedChartEveryRuleLeftOut(t *testing.T) {
+	knowledge := installCharts(t, baseChartEntries("mechanical"))
+	result := chartScan(t, knowledge, []string{"auth:\n  token: x\n"}, "--helm-values-complete", "--to", "kubernetes=1.31.0", "--require-basis", "reviewed")
+	if result.Report.TrustPolicy == nil || result.Report.TrustPolicy.ExcludedRules == 0 || len(result.Report.Passes) != 0 {
+		t.Fatalf("fixture: %+v %+v", result.Report.TrustPolicy, result.Report.Passes)
+	}
+	wantNothingChecked(t, "all excluded", result, true)
+}
+
+// TestNothingCheckedChartDeclarationRuleOnly: a rule that reads only declared
+// versions decides nothing about the values that were read.
+func TestNothingCheckedChartDeclarationRuleOnly(t *testing.T) {
+	kube := chartEntry(chartKubeID, "require_component_version", kedaChartSubject("2.15.0", "2.16.0"),
+		`"dependency":{"side":"proposed","component":"pkg:github/kubernetes/kubernetes","comparison":"gte","version":"1.30.0"}`, "")
+	knowledge := installCharts(t, []cncfcheck.Entry{kube})
+	wantNothingChecked(t, "version rule only", chartScan(t, knowledge, []string{"auth:\n  token: x\n"}, "--to", "kubernetes=1.30.0"), true)
 }

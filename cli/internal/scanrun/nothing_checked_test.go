@@ -79,6 +79,41 @@ func TestNothingCheckedCustomResources(t *testing.T) {
 	wantNothingChecked(t, "no rule and no review", crdScan(t, none, []string{kafkaV1beta2Doc}, versions...), true)
 }
 
+// TestNothingCheckedCustomResourceTargetWithoutItsObjects: an empty set counts
+// as complete and lets a line or a rule decide the pair, but no object of the
+// input was evaluated, so nothing of the input was checked. Nor was it when
+// the trust policy leaves every rule out.
+func TestNothingCheckedCustomResourceTargetWithoutItsObjects(t *testing.T) {
+	t.Parallel()
+	att := crdLineAttestation(constraintengine.BasisMechanical)
+	versions := []string{"--from", "strimzi=0.50.1", "--to", "strimzi=0.51.0", "--resource-scope-complete"}
+	wantNothingChecked(t, "reviewed line, ConfigMap only", crdScan(t, newAttestedCRD(t, &att), []string{settingsDoc}, versions...), true)
+	ruled := newAttestedCRD(t, nil, crdLineRule)
+	wantNothingChecked(t, "rule, ConfigMap only", crdScan(t, ruled, []string{settingsDoc}, versions...), true)
+	wantNothingChecked(t, "rule, its object", crdScan(t, ruled, []string{kafkaV1Doc}, versions...), false)
+	wantNothingChecked(t, "every rule left out", crdScan(t, ruled, []string{kafkaV1Doc}, append(versions, "--require-basis", "empirical")...), true)
+}
+
+// TestNothingCheckedClientSideConfiguration: a file a client or a component
+// reads from disk is no object of the cluster, so it alone is nothing checked.
+func TestNothingCheckedClientSideConfiguration(t *testing.T) {
+	t.Parallel()
+	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
+	for name, manifest := range map[string]string{
+		"kustomization":          "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: [a.yaml]\n",
+		"kustomize component":    "apiVersion: kustomize.config.k8s.io/v1alpha1\nkind: Component\n",
+		"kubeconfig":             "apiVersion: v1\nkind: Config\nclusters: []\n",
+		"kubeadm configuration":  "apiVersion: kubeadm.k8s.io/v1beta3\nkind: ClusterConfiguration\n",
+		"kubelet configuration":  "apiVersion: kubelet.config.k8s.io/v1beta1\nkind: KubeletConfiguration\n",
+		"audit policy":           "apiVersion: audit.k8s.io/v1\nkind: Policy\nrules: []\n",
+		"egress selector":        "apiVersion: apiserver.k8s.io/v1beta1\nkind: EgressSelectorConfiguration\n",
+		"client authentication":  "apiVersion: client.authentication.k8s.io/v1\nkind: ExecCredential\n",
+	} {
+		_, paths := files(t, map[string]string{"kustomization.yaml": manifest})
+		wantNothingChecked(t, name, mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4")...), true)
+	}
+}
+
 // TestNothingCheckedChartWithoutRules: values are read, but the knowledge has
 // no rule for the chart, so nothing was checked.
 func TestNothingCheckedChartWithoutRules(t *testing.T) {
