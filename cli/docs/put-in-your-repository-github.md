@@ -148,7 +148,7 @@ of your repository is run to find an Argo CD application.
 | Flux `HelmRelease`: a chart version with a `HelmRepository`, or `ref.tag` of an `OCIRepository`. Its values, ConfigMaps a kustomization beside it generates, and `postRenderers` patches and images | a chart from a `GitRepository` or a `Bucket`; values from a Secret or from a ConfigMap written as a manifest; one `OCIRepository` used by several releases |
 | helmfile: the `version` of a release, with plain fields | templates, `environments`, `hooks`, `set`, `secrets` and any other field |
 | kustomize: `images` `newTag`, or the image of a manifest a kustomization builds | `helmCharts`, a remote address, plugins |
-| your own chart: a dependency version in `Chart.yaml`, or an image tag in `values.yaml` | a change of its templates in the same request; an `oci://` dependency |
+| your own chart: a dependency version in `Chart.yaml`, or an image tag in `values.yaml` | a change of its templates in the same request; a dependency from a private repository or registry |
 | the image of a `Deployment` or `StatefulSet` that no tool renders | the image of other kinds of workload that no tool renders |
 
 A private chart repository, two version steps in one request and a renamed or

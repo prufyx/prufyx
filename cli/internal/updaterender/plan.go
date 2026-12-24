@@ -930,10 +930,14 @@ func (p *planner) umbrella(h hit, file string) (target, error) {
 	if !chartRE.MatchString(t.chart) {
 		return t, unknown(reasonChartName)
 	}
-	if strings.HasPrefix(text(dependency, "repository"), "oci://") {
-		return t, unknown(reasonOCIDependency)
-	}
-	if t.repo, err = https(text(dependency, "repository")); err != nil {
+	// An OCI registry is asked as for any other chart: a public one, with no
+	// credential.
+	if address := text(dependency, "repository"); strings.HasPrefix(address, "oci://") {
+		if t.chart, err = ociChart(strings.TrimSuffix(address, "/") + "/" + t.chart); err != nil {
+			return t, err
+		}
+		t.oci = true
+	} else if t.repo, err = https(address); err != nil {
 		return t, err
 	}
 	t.release = text(h.doc, "name")
@@ -962,7 +966,7 @@ func (p *planner) umbrella(h hit, file string) (target, error) {
 	}
 	name := text(dependency, "alias")
 	if name == "" {
-		name = t.chart
+		name = text(dependency, "name")
 	}
 	section := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 	if own := child(parent, name); own != nil {
