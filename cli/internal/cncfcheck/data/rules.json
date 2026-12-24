@@ -24186,142 +24186,6 @@
       }
     },
     {
-      "component": "pkg:github/antrea-io/antrea",
-      "line": "2.6",
-      "factFamily": "crd.custom_resource_versions",
-      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
-      "ruleIds": [],
-      "releases": {
-        "from": [
-          {
-            "version": "2.5.0",
-            "commit": "b249a64afc5f0a50bdcf3d00c6ff21a979c8ed3c"
-          },
-          {
-            "version": "2.5.1",
-            "commit": "a41e955dffc530bdcdd1641b2cac8c0b14a47152"
-          },
-          {
-            "version": "2.5.2",
-            "commit": "a7bea5d6661be93427a5b7541b0b8a4711050423"
-          },
-          {
-            "version": "2.5.3",
-            "commit": "c57fe033ba3c8fbd0015913d91e11c9c3f13a4a3"
-          }
-        ],
-        "to": [
-          {
-            "version": "2.6.0",
-            "commit": "a1045cc3b504bc30cf2a5fdb6918a9708bd7349b"
-          },
-          {
-            "version": "2.6.1",
-            "commit": "a73fcb92084c897fa149e37642989ed01f7f17d1"
-          },
-          {
-            "version": "2.6.2",
-            "commit": "384f784fb34420bd11b59ca3e2660d5d70dd8af3"
-          },
-          {
-            "version": "2.6.3",
-            "commit": "08603530d80943f0b2f816a807c5242f633f0372"
-          }
-        ]
-      },
-      "evidence": {
-        "basis": "mechanical",
-        "extractor": {
-          "id": "crd.version-removal.antrea",
-          "version": "2.15.0",
-          "codeDigest": "sha256:e96e1137a846770f74546663ae3ac7994d88cf5d26893c2909dcf4fa1cfed374"
-        },
-        "derivedAt": "2026-11-17T16:16:55Z",
-        "reviewedAt": "2026-11-17T16:16:55Z",
-        "validUntil": "2027-01-25T16:16:55Z",
-        "sources": [
-          {
-            "id": "crds-2-5-0",
-            "url": "https://github.com/antrea-io/antrea/blob/b249a64afc5f0a50bdcf3d00c6ff21a979c8ed3c/build/charts/antrea/crds/antreaagentinfo.yaml",
-            "revision": "b249a64afc5f0a50bdcf3d00c6ff21a979c8ed3c",
-            "contentDigest": "sha256:b3d8552c683b7e3c4f44e25cb0a8a3f26b44bf51b7b4cdb97a812c2b95cffe32",
-            "startLine": 1,
-            "endLine": 150
-          },
-          {
-            "id": "crds-2-6-0",
-            "url": "https://github.com/antrea-io/antrea/blob/a1045cc3b504bc30cf2a5fdb6918a9708bd7349b/build/charts/antrea/crds/antreaagentinfo.yaml",
-            "revision": "a1045cc3b504bc30cf2a5fdb6918a9708bd7349b",
-            "contentDigest": "sha256:b8271f95c2f7b555313522cebc51ce639a5b0ffb1a0fec68ac9976cdd3894f33",
-            "startLine": 1,
-            "endLine": 169
-          }
-        ]
-      }
-    },
-    {
-      "component": "pkg:github/antrea-io/antrea",
-      "line": "2.7",
-      "factFamily": "crd.custom_resource_versions",
-      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
-      "ruleIds": [],
-      "releases": {
-        "from": [
-          {
-            "version": "2.6.0",
-            "commit": "a1045cc3b504bc30cf2a5fdb6918a9708bd7349b"
-          },
-          {
-            "version": "2.6.1",
-            "commit": "a73fcb92084c897fa149e37642989ed01f7f17d1"
-          },
-          {
-            "version": "2.6.2",
-            "commit": "384f784fb34420bd11b59ca3e2660d5d70dd8af3"
-          },
-          {
-            "version": "2.6.3",
-            "commit": "08603530d80943f0b2f816a807c5242f633f0372"
-          }
-        ],
-        "to": [
-          {
-            "version": "2.7.0",
-            "commit": "e59003c2c1b13a961ff58a6d7b8f1133049d0bf0"
-          }
-        ]
-      },
-      "evidence": {
-        "basis": "mechanical",
-        "extractor": {
-          "id": "crd.version-removal.antrea",
-          "version": "2.15.0",
-          "codeDigest": "sha256:e96e1137a846770f74546663ae3ac7994d88cf5d26893c2909dcf4fa1cfed374"
-        },
-        "derivedAt": "2026-11-17T16:16:55Z",
-        "reviewedAt": "2026-11-17T16:16:55Z",
-        "validUntil": "2027-01-25T16:16:55Z",
-        "sources": [
-          {
-            "id": "crds-2-6-0",
-            "url": "https://github.com/antrea-io/antrea/blob/a1045cc3b504bc30cf2a5fdb6918a9708bd7349b/build/charts/antrea/crds/antreaagentinfo.yaml",
-            "revision": "a1045cc3b504bc30cf2a5fdb6918a9708bd7349b",
-            "contentDigest": "sha256:b8271f95c2f7b555313522cebc51ce639a5b0ffb1a0fec68ac9976cdd3894f33",
-            "startLine": 1,
-            "endLine": 169
-          },
-          {
-            "id": "crds-2-7-0",
-            "url": "https://github.com/antrea-io/antrea/blob/e59003c2c1b13a961ff58a6d7b8f1133049d0bf0/build/charts/antrea/crds/antreaagentinfo.yaml",
-            "revision": "e59003c2c1b13a961ff58a6d7b8f1133049d0bf0",
-            "contentDigest": "sha256:b8271f95c2f7b555313522cebc51ce639a5b0ffb1a0fec68ac9976cdd3894f33",
-            "startLine": 1,
-            "endLine": 169
-          }
-        ]
-      }
-    },
-    {
       "component": "pkg:github/aquasecurity/trivy-operator",
       "line": "0.32",
       "factFamily": "crd.custom_resource_versions",
@@ -25507,12 +25371,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.cilium",
-          "version": "2.7.0",
-          "codeDigest": "sha256:82611e957f5828752600540eb0bceda3cafb7c88f6b26ea5b236ab49d8b42290"
+          "version": "2.21.0",
+          "codeDigest": "sha256:5c8cd0e98ba19e1f4bc8dd50ee6a67bb025e19a3b1b9ee8a78d699fc177379dc"
         },
-        "derivedAt": "2026-10-28T06:10:52Z",
-        "reviewedAt": "2026-10-28T06:10:52Z",
-        "validUntil": "2027-01-26T06:10:52Z",
+        "derivedAt": "2026-12-24T18:30:00Z",
+        "reviewedAt": "2026-12-24T18:30:00Z",
+        "validUntil": "2027-03-24T18:30:00Z",
         "sources": [
           {
             "id": "crds-1-15-0",
@@ -25705,12 +25569,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.cilium",
-          "version": "2.7.0",
-          "codeDigest": "sha256:82611e957f5828752600540eb0bceda3cafb7c88f6b26ea5b236ab49d8b42290"
+          "version": "2.21.0",
+          "codeDigest": "sha256:5c8cd0e98ba19e1f4bc8dd50ee6a67bb025e19a3b1b9ee8a78d699fc177379dc"
         },
-        "derivedAt": "2026-10-28T06:10:52Z",
-        "reviewedAt": "2026-10-28T06:10:52Z",
-        "validUntil": "2027-01-26T06:10:52Z",
+        "derivedAt": "2026-12-24T18:30:00Z",
+        "reviewedAt": "2026-12-24T18:30:00Z",
+        "validUntil": "2027-03-24T18:30:00Z",
         "sources": [
           {
             "id": "crds-1-16-0",
