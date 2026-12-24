@@ -71,14 +71,14 @@ func TestCheckChangeWithoutTargetVersionNeverBlocksOrPasses(t *testing.T) {
 // A target that is written but not readable is not the same as none.
 func TestCheckChangeBadTargetStaysRefused(t *testing.T) {
 	for name, args := range map[string][]string{
-		"not a version":      {"--to", "kubernetes=1.34"},
-		"empty value":        {"--to", "kubernetes="},
-		"misspelled name":    {"--to", "kubernets=1.34.0"},
-		"other name":         {"--to", "1.34.0"},
-		"twice":              {"--to", "kubernetes=1.34.0", "--to", "kubernetes=1.35.0"},
-		"bad current":        {"--from", "kubernetes=latest"},
-		"bad distribution":   {"--distribution", "my cluster"},
-		"missing config":     {"--config", "no-such-file.yaml"},
+		"not a version":    {"--to", "kubernetes=1.34"},
+		"empty value":      {"--to", "kubernetes="},
+		"misspelled name":  {"--to", "kubernets=1.34.0"},
+		"other name":       {"--to", "1.34.0"},
+		"twice":            {"--to", "kubernetes=1.34.0", "--to", "kubernetes=1.35.0"},
+		"bad current":      {"--from", "kubernetes=latest"},
+		"bad distribution": {"--distribution", "my cluster"},
+		"missing config":   {"--config", "no-such-file.yaml"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := twoFolders(t, "flux", fluxEdit)
@@ -99,10 +99,10 @@ func TestCompareKubernetesNotStatedIsExplicit(t *testing.T) {
 	writeFile(t, next, "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a, namespace: b}\ndata: {k: two}\n", 0o600)
 	base := []string{"compare", "--old", old, "--new", next}
 	for name, extra := range map[string][]string{
-		"neither":         nil,
-		"with to":         {"--kubernetes-not-stated", "--to", "kubernetes=1.34.0"},
-		"with from":       {"--kubernetes-not-stated", "--from", "kubernetes=1.33.0"},
-		"with rendered":   {"--kubernetes-not-stated", "--rendered-for", "1.34"},
+		"neither":           nil,
+		"with to":           {"--kubernetes-not-stated", "--to", "kubernetes=1.34.0"},
+		"with from":         {"--kubernetes-not-stated", "--from", "kubernetes=1.33.0"},
+		"with rendered":     {"--kubernetes-not-stated", "--rendered-for", "1.34"},
 		"with distribution": {"--kubernetes-not-stated", "--distribution", "official_upstream"},
 	} {
 		var stdout, stderr bytes.Buffer
