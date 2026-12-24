@@ -111,6 +111,7 @@ func racePlan(t *testing.T, text, event, mergeBase string) []string {
 	}
 	var matrix []struct {
 		Package string `json:"package"`
+		Shard   *int   `json:"shard"`
 	}
 	line, ok := strings.CutPrefix(strings.TrimSpace(string(raw)), "matrix=")
 	if !ok {
@@ -119,8 +120,18 @@ func racePlan(t *testing.T, text, event, mergeBase string) []string {
 	if err := json.Unmarshal([]byte(line), &matrix); err != nil {
 		t.Fatal(err)
 	}
+	// The shard entries of one package count once; which shards there are is
+	// checked by TestCIRaceShardsAreComplete. A repeated entry without a shard
+	// stays repeated.
 	var got []string
+	sharded := map[string]bool{}
 	for _, m := range matrix {
+		if m.Shard != nil {
+			if sharded[m.Package] {
+				continue
+			}
+			sharded[m.Package] = true
+		}
 		got = append(got, m.Package)
 	}
 	sort.Strings(got)

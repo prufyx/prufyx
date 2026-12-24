@@ -600,7 +600,7 @@ jobs:
           esac
           matrix=$(for pkg in ${selected}; do
             # These take 57-68 minutes in one job on a hosted runner, so their
-            # tests are spread over several jobs by scripts/ci-test-shard.sh
+            # tests are spread over several jobs by the shard script
             # (TestCIRaceShardsAreComplete pins the shards of each package).
             case "${pkg}" in
               ./internal/communityapp/) shards=4 ;;
