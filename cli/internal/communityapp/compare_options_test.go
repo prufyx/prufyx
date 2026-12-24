@@ -203,6 +203,25 @@ func TestCompareOptionsNameInNeitherListIsNotDone(t *testing.T) {
 	}
 }
 
+// The place counts the words of command and args from 1; where one of them is
+// no word, no place is given and the name is still not printed.
+func TestCompareOptionsPlaceOfAnUnknownName(t *testing.T) {
+	records := writeRecords(t, oldRecord(), newRecord())
+	for name, test := range map[string]struct {
+		members map[string]any
+		said    string
+	}{
+		"with a command": {map[string]any{"command": []any{"demo"}, "args": []any{"serve", "--kept=1", "--mystery=1"}}, "the option in word 4 of command and args"},
+		"not all words":  {map[string]any{"args": []any{"serve", 7, "--mystery=1"}}, "an option of command or args"},
+	} {
+		test.members["image"] = "registry.example/demo:v2.0.0"
+		got := runOptions(t, records, oldDemo(t), demoRender(t, test.members))
+		if got.done || !strings.Contains(got.reasons, "not done for "+test.said) || strings.Contains(got.out, "mystery") {
+			t.Fatalf("%s: %s", name, got.out)
+		}
+	}
+}
+
 // Every way the answer must stay open: not done, and nothing BLOCKED.
 func TestCompareOptionsNotDone(t *testing.T) {
 	records := writeRecords(t, oldRecord(), newRecord())
