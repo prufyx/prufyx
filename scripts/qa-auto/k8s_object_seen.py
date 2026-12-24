@@ -302,6 +302,7 @@ def check_volume(node, name, p):
     def read():
         obj = node.get("pod " + name)
         messages = [m for _, m in node.events(name)]
+        messages = [m for m in messages if "node.kubernetes.io/not-ready" not in m]
         messages.sort(key=lambda m: ("timed out waiting" in m or m.startswith("Unable to attach or mount")))
         lines = node.journal(name)
         dead = [line for line in lines if j.DEAD_WORDS.search(line)]
@@ -894,6 +895,9 @@ def use_release_binaries(node):
     for _ in range(60):
         items = node.get("-n kube-system pod -l component=kube-controller-manager").get("items", [])
         if items and items[0]["spec"]["containers"][0]["image"] == image and is_running(items[0]):
+            code, _, err = node.k("wait --for=condition=Ready node --all --timeout=120s", timeout=150)
+            if code != 0:
+                raise RuntimeError("node not ready after the swap: " + err[-300:])
             return
         time.sleep(3)
     raise RuntimeError("the upstream controller manager did not start")
