@@ -45,6 +45,13 @@ class Reviewed(unittest.TestCase):
                 self.assertNotIn("/Chart.yaml", address, one["id"])
                 self.assertNotIn("/refs/heads/", address, one["id"])
 
+    def test_no_reviewed_entry_is_a_requested_step_too(self):
+        requested = kind_requests.read(kind_requests.FILE)["steps"]
+        self.assertFalse({one["id"] for one in reviewed()} & {kind_requests.step_id(one) for one in requested})
+        pairs = {(one["fromSha256"], one["toSha256"]) for one in requested}
+        for one in reviewed():
+            self.assertNotIn(tuple(one[side].get("chartSha256") for side in SIDES), pairs, one["id"])
+
     def test_the_step_script_has_every_value_it_needs(self):
         # as the queue hands them to the step script: project, repository and answer are the queue's own
         loaded = kq.load(kq.arguments(["--out", "unused", "--base-inputs", "none"]))[2]
