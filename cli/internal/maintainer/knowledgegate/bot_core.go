@@ -15,10 +15,11 @@ import (
 // approval is admitted only when every one of them answers. A missing or
 // unreadable answer refuses.
 const (
-	// MaxBotCoreChangesPerDay is the cap of core gate changes a bot approval
-	// admits in the day window. It counts every gatePaths ledger entry, data
+	// MaxBotCoreChangesInWindow is the cap of core gate changes a bot approval
+	// admits. The window is BotDayWindow plus BotApprovalMaxAge, so this is two
+	// core changes per four days, and every gatePaths ledger entry counts, data
 	// ones included (the entry does not say which it was).
-	MaxBotCoreChangesPerDay = 2
+	MaxBotCoreChangesInWindow = 2
 
 	botCoreEventName = "pull_request_target"
 	gitModeRegular   = "100644"
@@ -53,7 +54,7 @@ func botCoreEventControl(event string) error {
 	return nil
 }
 
-// botCoreCapControl counts the base ledger's gatePaths entries of the day
+// botCoreCapControl counts the base ledger's gatePaths entries of the four-day
 // window. An entry that cannot be read counts.
 func botCoreCapControl(layout Layout, base Tree, now time.Time) error {
 	entries, err := base.Dir(layout.ApprovalDir+"/"+BotLedgerDir, maxApprovalBytes+1, maxBotLedgerEntries)
@@ -72,8 +73,8 @@ func botCoreCapControl(layout Layout, base Tree, now time.Time) error {
 			n++
 		}
 	}
-	if n >= MaxBotCoreChangesPerDay {
-		return fmt.Errorf("%d bot gate changes already inside the daily window, at most %d", n, MaxBotCoreChangesPerDay)
+	if n >= MaxBotCoreChangesInWindow {
+		return fmt.Errorf("%d bot gate changes already inside the four-day window, at most %d", n, MaxBotCoreChangesInWindow)
 	}
 	return nil
 }
@@ -207,7 +208,7 @@ func botCoreAdmission(opts Options, keys *ApprovalKeys, changed []string, raw []
 	if err := VerifyRecordApproval(raw, *keys, GatePathsPack, ApprovalSubjectGatePaths, opts.CandidateID, GatePathsScope, nil, statement, opts.Now); err != nil {
 		return "", err
 	}
-	content, err := gatePathsContentDigest(st.Files)
+	content, paths, err := coreContent(opts.TreeChanges, changed, coreExclusions(opts))
 	if err != nil {
 		return "", err
 	}
@@ -216,17 +217,22 @@ func botCoreAdmission(opts Options, keys *ApprovalKeys, changed []string, raw []
 		return "", err
 	}
 	statementDigest := CandidateDigest(statement)
+	announced := func(commit string) (string, error) {
+		return botAnnouncementBody(keys.Owners, opts.Repository, content, commit, paths)
+	}
+	if len(st.Files) == 0 {
+		return "", errors.New("the change touches no gate file")
+	}
 	for _, control := range []func() error{
 		func() error { return botEvidenceBinding(ev, opts.CandidateID, parent) },
 		func() error { return botRequiredChecksControl(ev) },
 		func() error { return botOnlyGateOpenControl(ev, opts.BaseSHA) },
-		func() error { return botReadingsControl(ev, keys, statementDigest) },
-		func() error { return botWaitingControl(ev, content, opts.Now) },
-		func() error { return botOwnerToldControl(ev, keys, content, opts.Now) },
+		func() error { return botReadingsControl(ev, keys, statementDigest, content) },
+		func() error { return botAnnouncedControl(ev, content, announced, opts.Now) },
 	} {
 		if err := control(); err != nil {
 			return "", err
 		}
 	}
-	return fmt.Sprintf("; bot approval of core files verified, statement %s of unsigned head %s, content %s", statementDigest, parent, content), nil
+	return fmt.Sprintf("; bot approval of core files verified, two readings are claimed, statement %s of unsigned head %s, content %s", statementDigest, parent, content), nil
 }
