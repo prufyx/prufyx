@@ -130,8 +130,9 @@ func (r *kubernetesRun) evaluate(from, to string) (err error) {
 			r.composeJump(&path)
 		}
 		// After the jump: it answers for the steps one at a time, and this
-		// gap says only that the span is not one of them.
-		if len(steps) > 0 {
+		// gap says only that the span is not one of them. A span with a
+		// blocker is BLOCKED already and stays as it is.
+		if len(steps) > 0 && !r.hasFinding() {
 			r.gap(nil, scanreport.GapSpanNotOneStep, spanSteps(steps))
 		}
 		r.report.Paths = append(r.report.Paths, path)
@@ -199,6 +200,11 @@ func (r *kubernetesRun) evaluate(from, to string) (err error) {
 		jumpable = !unplanned && len(path.Hops) == len(plan.Hops)
 	}
 	return nil
+}
+
+// hasFinding reports whether a Kubernetes rule blocks the upgrade.
+func (r *kubernetesRun) hasFinding() bool {
+	return slices.ContainsFunc(r.report.Findings, func(finding scanreport.Finding) bool { return finding.Component == kubernetesSlug })
 }
 
 // maxNamedSteps is how many minor lines a span names one by one.
