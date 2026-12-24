@@ -191,8 +191,14 @@ func TestOrderLimitStaticRowsThroughTheProgram(t *testing.T) {
 	for _, c := range []struct{ line, from, to string }{{"0.35", "0.34.0", "0.35.1"}, {"0.36", "0.35.0", "0.36.0"}, {"0.38", "0.37.0", "0.38.0"}} {
 		exit, out := orderRun(t, "scan", file, "--from", "mariadb-operator="+c.from, "--to", "mariadb-operator="+c.to, "--resource-scope-complete", "--now", orderNow)
 		t.Logf("ROW line review %s: scan --from mariadb-operator=%s --to mariadb-operator=%s: exit %d", c.line, c.from, c.to, exit)
-		if exit != ExitUnknown || !strings.Contains(out, "upgrade order limit: ") {
+		if exit != ExitUnknown || !strings.Contains(out, "upgrade order limit: ") || strings.Contains(out, "PASS within") {
 			t.Errorf("line %s: exit %d\n%s", c.line, exit, out)
 		}
+	}
+	// Control: an allowed step of the same line shows that PASS, so its
+	// absence above is the limit's doing.
+	exit, out := orderRun(t, "scan", file, "--from", "mariadb-operator=0.34.0", "--to", "mariadb-operator=0.35.0", "--resource-scope-complete", "--now", orderNow)
+	if exit != ExitUnknown || !strings.Contains(out, "PASS within") || strings.Contains(out, "upgrade order limit: ") {
+		t.Errorf("allowed line step: exit %d\n%s", exit, out)
 	}
 }
