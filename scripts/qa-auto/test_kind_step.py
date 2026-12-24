@@ -444,8 +444,13 @@ if os.environ.get("FAKE_WORKLOADS") and any(w.startswith("deployments,") for w i
     print(os.environ["FAKE_WORKLOADS"])
     sys.exit(0)
 if "pods" in a and os.environ.get("FAKE_PULL"):
+    waiting = {"reason": "ImagePullBackOff", "message": os.environ.get("FAKE_WAITING", 'Back-off pulling image "demo"')}
     print(json.dumps({"items": [{"status": {"containerStatuses": [
-        {"image": "demo:1.1.0", "state": {"waiting": {"reason": "ImagePullBackOff"}}}]}}]}))
+        {"image": "demo:1.1.0", "state": {"waiting": waiting}}]}}]}))
+    sys.exit(0)
+if "events" in a and os.environ.get("FAKE_EVENT"):
+    print(json.dumps({"items": [{"involvedObject": {"namespace": "demo"}, "reason": "Failed",
+                                 "message": os.environ["FAKE_EVENT"]}]}))
     sys.exit(0)
 if "label" in a:
     print(open(os.environ["FAKE_DIR"] + "/rendered.json").read())
@@ -559,6 +564,22 @@ class Observe(Base):
         self.assert_verdict(run.run(), 7, "pull failed (")
         run = self.new_run()
         run.executable("helm", HEAD + 'echo "429 toomanyrequests" >&2; exit 1\n')
+        self.assert_verdict(run.run(), 7, "pull failed (")
+
+    def test_a_rate_limit_behind_a_waiting_image_is_said_and_a_missing_image_is_not_one(self):
+        import kind_lane
+        refused = ('Failed to pull image "demo:1.1.0": failed to copy: httpReadSeeker: unexpected status code '
+                   '429 Too Many Requests - Server message: toomanyrequests')
+        gone = 'Failed to pull image "demo:1.1.0": rpc error: code = NotFound desc = demo:1.1.0: not found'
+        for env, limited in (({"FAKE_EVENT": refused}, True), ({"FAKE_WAITING": refused}, True),
+                             ({"FAKE_EVENT": gone}, False), ({}, False)):
+            _, out = self.observe(7, "pull failed (", change=lambda s: s.update(timeoutSeconds=60), FAKE_PULL="1",
+                                  FAKE_NOT_READY="1", **env)
+            last = out.strip().splitlines()[-1]
+            self.assertIn("ImagePullBackOff demo:1.1.0", last)
+            self.assertEqual(bool(kind_lane.RATE_LIMIT.search(last)), limited, out)
+        run = self.new_run()
+        run.executable("helm", HEAD + 'echo "unexpected status code 429" >&2; exit 1\n')
         self.assert_verdict(run.run(), 7, "pull failed (")
 
     def test_an_upgrade_that_never_happened_is_not_observed(self):
