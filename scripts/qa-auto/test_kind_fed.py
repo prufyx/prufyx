@@ -236,10 +236,9 @@ class InTheLane(base.Base):
         ids = self.projects("alpha", "beta", "gamma", "bare")
         self.feed(self.of("gamma"), self.of("beta"), self.of("bare"), self.of("unknown"),
                   self.of("bad", answer="ready"))
-        for so_far in ([ids[2]], [ids[2], ids[1]]):  # one at a time: the order they start in
-            code, out = self.run_queue("--once", "--max", "1")
-            self.assertEqual(code, 0, out)
-            self.assertEqual(self.started(), so_far, out)
+        code, out = self.run_queue("--once", "--max", "1")  # one at a time: the order they start in
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.started(), [ids[2], ids[1], ids[0]], out)  # the fed two, then the rest; never bare
         said = self.table_lines()
         self.assertIn("fed queue: 4 rows, 2 with a reviewed source, 2 waiting, 1 refused (answer 1)", said)
         self.assertIn("fed: waiting | bare | github.com/o/bare | 1.0 | 1.1 | 3 | no reviewed source", said)
@@ -253,7 +252,7 @@ class InTheLane(base.Base):
         self.feed(self.of("beta"), extra="$(id)")
         code, out = self.run_queue("--once", "--max", "1")
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.started(), [ids[0]], out)
+        self.assertEqual(self.started(), ids, out)  # the order it has without a file
         said = self.table_lines()
         self.assertIn("fed queue: the file is refused: unknown form", said)
         self.assertNotIn("$(id)", said + out)
