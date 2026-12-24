@@ -6,6 +6,7 @@ one value, and compares. Rendering only: nothing is installed or started.
 Anything not understood ends as NOT_MEASURABLE or as a usage error.
 """
 import argparse
+import fcntl
 import glob
 import hashlib
 import json
@@ -171,12 +172,17 @@ def fetch(helm, spec, work, env):
         cmd = [helm, "pull"]
         cmd += [name, "--repo", url] if kind == "repo" else [url]
         cmd += ["--version", version, "--destination", dest]
-        time.sleep(PAUSE)
-        r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=300)
+        with open(os.path.join(work, "pull.lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)  # one download at a time, also across runs
+            if os.path.exists(stop):
+                raise RateLimited("host stopped earlier: " + host)
+            time.sleep(PAUSE)
+            r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=300)
+            if r.returncode and is_rate_limit(r.stderr):
+                open(stop, "w").close()
         if r.returncode:
             message = " ".join(r.stderr.split())[:300]
             if is_rate_limit(r.stderr):
-                open(stop, "w").close()
                 raise RateLimited(host + ": " + message)
             raise LookupError(message)
         found = glob.glob(os.path.join(dest, "*.tgz"))
