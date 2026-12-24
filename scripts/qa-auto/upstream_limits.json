@@ -64,6 +64,67 @@
     "prometheus": [
       {"rule": "a 3.x data directory goes back no lower than 2.55", "strength": "required", "moving": true, "url": "https://prometheus.io/docs/prometheus/latest/migration/"}
     ],
-    "cloudnative-pg": []
+    "cloudnative-pg": [
+      {"rule": "not skipping versions is recommended; most versions upgrade directly", "strength": "recommended", "moving": true, "url": "https://raw.githubusercontent.com/cloudnative-pg/docs/main/website/docs/installation_upgrade.md"}
+    ],
+    "vault": [
+      {"rule": "large jumps are supported; notes of every version in between are reviewed", "strength": "none", "moving": true, "url": "https://developer.hashicorp.com/vault/docs/upgrade/replicated-deployment"},
+      {"rule": "going back needs the data restored; no clean downgrade", "strength": "required", "moving": true, "url": "https://developer.hashicorp.com/vault/docs/upgrade/replicated-deployment"}
+    ],
+    "velero": [
+      {"rule": "to 1.19 from 1.18.x installed", "strength": "required", "target": "1.19", "sources": ["1.18", "1.19"], "url": "https://velero.io/docs/v1.19/upgrade-to-1.19"}
+    ],
+    "kyverno": [
+      {"rule": "YAML manifest installs have no direct upgrade", "strength": "required", "moving": true, "url": "https://kyverno.io/docs/installation/upgrading/"},
+      {"rule": "with Helm, from below 1.10 is not a direct upgrade", "strength": "required", "target": "1.10", "minimumSource": "1.10.0", "moving": true, "url": "https://kyverno.io/docs/installation/upgrading/"}
+    ],
+    "fluent-bit": [
+      {"rule": "no order or downgrade limit on the upgrade notes page", "strength": "none", "moving": true, "url": "https://docs.fluentbit.io/manual/installation/upgrade-notes"}
+    ],
+    "opentelemetry-collector": [
+      {"rule": "no order or downgrade statement found", "strength": "none", "moving": true, "url": "https://opentelemetry.io/docs/collector/"}
+    ],
+    "victoria-metrics": [
+      {"rule": "skipping and downgrade are safe unless release notes say otherwise", "strength": "none", "moving": true, "url": "https://docs.victoriametrics.com/victoriametrics/#how-to-upgrade-victoriametrics"}
+    ],
+    "argo-workflows": [
+      {"rule": "to 4.2 the new CRDs go in before the controller", "strength": "required", "moving": true, "url": "https://argo-workflows.readthedocs.io/en/latest/upgrading/"}
+    ],
+    "kube-state-metrics": [
+      {"rule": "no order or downgrade rule in the README", "strength": "none", "moving": true, "url": "https://github.com/kubernetes/kube-state-metrics/blob/main/README.md"}
+    ],
+    "openbao": [
+      {"rule": "large jumps are supported (2.6 docs); no clean downgrade", "strength": "none", "moving": true, "url": "https://openbao.org/docs/2.6.x/upgrading/"}
+    ],
+    "tailscale-operator": [
+      {"rule": "proxies are never newer than the operator and at most four minors older", "strength": "required", "moving": true, "url": "https://tailscale.com/docs/kubernetes-operator/reference/compatibility"}
+    ],
+    "keda": [
+      {"rule": "v1 is uninstalled before v2", "strength": "required", "target": "2", "moving": true, "url": "https://keda.sh/docs/latest/migration/"}
+    ],
+    "istio": [
+      {"rule": "more than two minors in one step is not tested or recommended (from a page summary, wording not verified)", "strength": "recommended", "moving": true, "url": "https://istio.io/latest/docs/setup/upgrade/"}
+    ],
+    "metallb": [
+      {"rule": "no skip or order limit on the install page", "strength": "none", "moving": true, "url": "https://metallb.io/installation/"}
+    ],
+    "flux": [
+      {"rule": "any 2.x to any other 2.x", "strength": "none", "moving": true, "url": "https://fluxcd.io/flux/releases/"}
+    ],
+    "thanos": [
+      {"rule": "no general order or minimum-version rule seen (changelog read in part)", "strength": "none", "moving": true, "url": "https://thanos.io/tip/thanos/changelog.md/"}
+    ],
+    "ingress-nginx": [
+      {"rule": "no path, order or downgrade limit on the upgrade page", "strength": "none", "moving": true, "url": "https://kubernetes.github.io/ingress-nginx/deploy/upgrade/"}
+    ],
+    "sealed-secrets": [
+      {"rule": "no path or order rule in the README", "strength": "none", "moving": true, "url": "https://github.com/bitnami-labs/sealed-secrets/blob/main/README.md"}
+    ],
+    "crossplane": [
+      {"rule": "one minor at a time, latest patch of each", "strength": "required", "moving": true, "url": "https://docs.crossplane.io/latest/guides/upgrade-crossplane/"},
+      {"rule": "to 2.x only from 1.20", "strength": "required", "target": "2", "minimumSource": "1.20.0", "moving": true, "url": "https://docs.crossplane.io/latest/guides/upgrade-to-crossplane-v2/"}
+    ],
+    "alloy": [],
+    "mimir": []
   }
 }
