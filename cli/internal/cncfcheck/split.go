@@ -687,7 +687,13 @@ type listedPolicy struct {
 
 	// forClient also applies the community rule (communityfloor.go): only a
 	// publication sets it.
-	forClient      bool
+	forClient bool
+	// minClient and minClientReason state a minimum client version for the
+	// publication that has nothing to do with the listed family (minclient.go).
+	// Both empty means none.
+	minClient       string
+	minClientReason string
+
 	communityFloor string              // empty means CommunityTargetFloor; tests set another
 	communityTable map[string][]string // nil means communityKnownByClient; tests set another
 	// Set by the build: the decision taken and the projects left out.
