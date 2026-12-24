@@ -282,10 +282,10 @@ expired rule, a missing declaration. Read the reason lines. Full tables:
     --bootstrap-root root.json --bootstrap-root-digest "$DIGEST"
   ```
 
-  If the feed package was built for another engine capability than your build,
-  `db verify` exits `15` (`KNOWLEDGE_CAPABILITY_MISMATCH`); the root and
-  signatures are then not the problem (see `knowledge-updates.md`). The root
-  file's digest (the `sha256sum` result equals the pinned digest above) and the
+  `db verify` exits `15` (`KNOWLEDGE_CAPABILITY_MISMATCH`) when your build
+  cannot read the feed package, for example because the package is made for a
+  newer release; the root and signatures are then not the problem (see
+  `knowledge-updates.md`). The root file's digest (the `sha256sum` result equals the pinned digest above) and the
   release `SHA256SUMS` check in section 1 still hold.
 - Offline behaviour: checks never touch the network. With no store they use the
   embedded knowledge. If a default local store exists, the newer knowledge wins:
@@ -318,10 +318,9 @@ expired rule, a missing declaration. Read the reason lines. Full tables:
   catalogued, and some decided upgrades come from attestations that list no
   rule and so can never answer `BLOCKED`. The generated block in the
   [README](../../README.md#coverage) has the current figures and that split.
-- Community-catalog projects are mostly not scannable (documented in beta.0
-  and not changed by the beta.1 changelog): those without data in the
-  embedded knowledge are refused by `scan`, `plan` and
-  `check cncf --custom-resources` with exit `2` instead of answering. The
+- Community-catalog projects are mostly not scannable. For those without data
+  in the embedded knowledge `scan` and `plan` answer `UNKNOWN` (exit `11`), and
+  `check cncf --custom-resources` refuses them with exit `2`. The
   README block counts the ones that are accepted. Scanning the rest remains
   planned. Since beta.1, a scan reports a project whose target holds rules
   this build cannot evaluate with the gap `PROJECT_NOT_IN_KNOWLEDGE` instead
@@ -329,8 +328,9 @@ expired rule, a missing declaration. Read the reason lines. Full tables:
 - Patch-only upgrades within one release line are not evaluated for removals.
 - Prufyx never infers what you did not declare, and does not prove migration
   completion, runtime compatibility, availability, data safety or security.
-- Only `assess` touches a cluster, and only if you run it, read-only through
-  kubectl. Nothing else needs a cluster.
+- Of the `prufyx` commands only `assess` touches a cluster, and only if you run
+  it, read-only through kubectl. The separate program `prufyx-collector` reads
+  one too, also only if you run it.
 
 ## Report a wrong answer
 

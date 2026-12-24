@@ -869,9 +869,9 @@ knowledge feed is published; `prufyx db update` fetches it.
 
 - `check` and `scan` read local files you select. They do not contact a
   cluster, registry, or upstream project, and they do not execute supplied
-  content. `prufyx assess` is the only command that reads a cluster: read-only,
-  through kubectl, and only with an explicit kubeconfig, context and
-  `--acknowledge-kubeconfig-exec-risk`.
+  content. Of the `prufyx` commands only `assess` reads a cluster (the separate
+  program `prufyx-collector` does too): read-only, through kubectl, and only with
+  an explicit kubeconfig, context and `--acknowledge-kubeconfig-exec-risk`.
 - The `check` commands accept only private input files (owner-only, for
   example mode `0600`) and refuse anything group- or world-accessible. `scan`
   refuses files other users can write; by default it accepts files other users
