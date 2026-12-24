@@ -139,6 +139,7 @@ func readRender(name string, side Side, named bool) (render, error) {
 	if len(workspace.Documents) == 0 {
 		return render{}, empty(len(numbers))
 	}
+	unscoped(workspace.Documents)
 	for _, document := range workspace.Documents {
 		// The items of an object that is no List are never read.
 		if _, found := document.Value["items"].([]any); found {
@@ -159,6 +160,22 @@ func readRender(name string, side Side, named bool) (render, error) {
 		out.unread += strconv.Itoa(side.Skipped) + " entries of the " + name + " folder were not read (only *.yaml, *.yml and *.json files are; no symlink or hidden folder)"
 	}
 	return out, nil
+}
+
+// unscoped takes the namespace off cluster-scoped objects of built-in kinds, so
+// that no check pairs, compares or shows one. A custom kind keeps what the file
+// writes: its scope is not known.
+func unscoped(documents []intake.Document) {
+	for index := range documents {
+		document := &documents[index]
+		if !fixedfields.ClusterScoped(document.APIVersion, document.Kind) {
+			continue
+		}
+		document.Namespace = ""
+		if metadata, found := document.Value["metadata"].(map[string]any); found {
+			delete(metadata, "namespace")
+		}
+	}
 }
 
 // documentTooLarge reports a document of the stream over the bound of one

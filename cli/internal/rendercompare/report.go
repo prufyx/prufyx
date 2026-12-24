@@ -11,6 +11,7 @@ package rendercompare
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -246,7 +247,15 @@ func (r *Report) conclude(c *comparison) {
 	case findings > 0:
 		r.Headline = fmt.Sprintf("UNKNOWN: findings: %d, none BLOCKED.", findings)
 	case count(manifestChecks)+part+c.appDone == 0:
-		r.Headline = "UNKNOWN: no check could be done."
+		// The two sides were compared all the same, and the report lists what
+		// differs: name that, and the checks that could not be done.
+		var open []string
+		for _, check := range r.Checks {
+			if slices.Contains(manifestChecks, check.ID) && !check.Done && check.State != StateNone {
+				open = append(open, check.Name)
+			}
+		}
+		r.Headline = "UNKNOWN: the two sides were compared for what differs. Not checked in full: " + strings.Join(open, "; ") + "."
 	case r.Unchecked != "":
 		r.Headline = "UNKNOWN:"
 	default:

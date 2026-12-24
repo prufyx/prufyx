@@ -15,17 +15,52 @@ import (
 
 var targetRE = regexp.MustCompile(`^1\.([1-9][0-9])$`)
 
-// clusterScoped kinds have no namespace, whatever a manifest writes.
+// clusterScoped are the built-in kinds that have no namespace, whatever a
+// manifest writes.
 var clusterScoped = map[string]bool{
-	"/PersistentVolume": true, "storage.k8s.io/StorageClass": true, "storage.k8s.io/CSIDriver": true,
-	"networking.k8s.io/IngressClass": true, "rbac.authorization.k8s.io/ClusterRoleBinding": true,
-	"rbac.authorization.k8s.io/ClusterRole": true, "scheduling.k8s.io/PriorityClass": true,
-	"apiextensions.k8s.io/CustomResourceDefinition": true, "/Namespace": true,
+	"/ComponentStatus": true, "/Namespace": true, "/Node": true, "/PersistentVolume": true,
+	"admissionregistration.k8s.io/MutatingAdmissionPolicy":          true,
+	"admissionregistration.k8s.io/MutatingAdmissionPolicyBinding":   true,
 	"admissionregistration.k8s.io/MutatingWebhookConfiguration":     true,
-	"admissionregistration.k8s.io/ValidatingWebhookConfiguration":   true,
 	"admissionregistration.k8s.io/ValidatingAdmissionPolicy":        true,
 	"admissionregistration.k8s.io/ValidatingAdmissionPolicyBinding": true,
+	"admissionregistration.k8s.io/ValidatingWebhookConfiguration":   true,
+	"apiextensions.k8s.io/CustomResourceDefinition":                 true,
+	"apiregistration.k8s.io/APIService":                             true,
+	"authentication.k8s.io/SelfSubjectReview":                       true,
+	"authentication.k8s.io/TokenReview":                             true,
+	"authorization.k8s.io/SelfSubjectAccessReview":                  true,
+	"authorization.k8s.io/SelfSubjectRulesReview":                   true,
+	"authorization.k8s.io/SubjectAccessReview":                      true,
+	"certificates.k8s.io/CertificateSigningRequest":                 true,
+	"certificates.k8s.io/ClusterTrustBundle":                        true,
+	"extensions/PodSecurityPolicy":                                  true,
+	"flowcontrol.apiserver.k8s.io/FlowSchema":                       true,
+	"flowcontrol.apiserver.k8s.io/PriorityLevelConfiguration":       true,
+	"internal.apiserver.k8s.io/StorageVersion":                      true,
+	"networking.k8s.io/IPAddress":                                   true,
+	"networking.k8s.io/IngressClass":                                true,
+	"networking.k8s.io/ServiceCIDR":                                 true,
+	"node.k8s.io/RuntimeClass":                                      true,
+	"policy/PodSecurityPolicy":                                      true,
+	"rbac.authorization.k8s.io/ClusterRole":                         true,
+	"rbac.authorization.k8s.io/ClusterRoleBinding":                  true,
 	"resource.k8s.io/DeviceClass":                                   true,
+	"resource.k8s.io/DeviceTaintRule":                               true,
+	"resource.k8s.io/ResourceSlice":                                 true,
+	"scheduling.k8s.io/PriorityClass":                               true,
+	"storage.k8s.io/CSIDriver":                                      true,
+	"storage.k8s.io/CSINode":                                        true,
+	"storage.k8s.io/StorageClass":                                   true,
+	"storage.k8s.io/VolumeAttachment":                               true,
+	"storage.k8s.io/VolumeAttributesClass":                          true,
+	"storagemigration.k8s.io/StorageVersionMigration":               true,
+}
+
+// ClusterScoped reports a built-in kind that has no namespace. A kind it does
+// not list, every custom kind among them, is not reported.
+func ClusterScoped(apiVersion, kind string) bool {
+	return clusterScoped[group(apiVersion)+"/"+kind]
 }
 
 // builtinGroups are the API groups the Kubernetes project itself ships.
@@ -88,14 +123,16 @@ func index(name string, s stream, result *Result) side {
 		result.NotChecked = append(result.NotChecked, Gap{Reason: DocumentNotRead, Side: name, Document: omission.Source.Document})
 	}
 	for _, document := range s.documents {
+		// A namespace written on a cluster-scoped object says nothing: it takes
+		// no part in pairing and is not shown.
+		if ClusterScoped(document.APIVersion, document.Kind) {
+			document.Namespace = ""
+		}
 		if document.Name == "" {
 			result.NotChecked = append(result.NotChecked, Gap{Object: object(document), Reason: NameMissing, Side: name, Document: document.Source.Document})
 			continue
 		}
 		key := identity{group: pairingGroup(document.APIVersion, document.Kind), kind: document.Kind, namespace: document.Namespace, name: document.Name}
-		if clusterScoped[key.group+"/"+key.kind] {
-			key.namespace = ""
-		}
 		if _, found := out.objects[key]; found {
 			out.twice[key] = document
 		}
