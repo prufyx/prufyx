@@ -8,6 +8,7 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 
@@ -307,6 +308,21 @@ class Unit(unittest.TestCase):
         self.assertEqual(args.command, "run")
         given = lane().kq.arguments(["--out", "x"] + rest)
         self.assertEqual((given.clusters, given.max_load, given.reserve_disk_gb), (14, 40.0, 40))
+
+    def test_reading_what_is_no_file_leaves_nothing_open(self):
+        def opened():
+            return len(os.listdir("/proc/self/fd"))
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "one.json"
+            for make in (path.mkdir, lambda: os.mkfifo(path)):
+                make()
+                before = opened()
+                for _ in range(20):
+                    with self.assertRaises((OSError, ValueError)):
+                        lane().read_small(path)
+                self.assertEqual(opened(), before)
+                path.rmdir() if path.is_dir() else path.unlink()
 
 
 class Lane(base.Base):
