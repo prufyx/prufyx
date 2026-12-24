@@ -462,6 +462,9 @@ func TestScanPermissions(t *testing.T) {
 	}
 	inDir(t, dir, func() {
 		stdin, err := Run(request, Options{Knowledge: knowledge, Build: &testBuild, Stdin: strings.NewReader(cronjobV1)})
+		if err == nil {
+			stdin = setAsideSpan(t, stdin)
+		}
 		if err != nil || !clean(stdin) {
 			t.Fatalf("stdin: %v %d", err, stdin.Exit)
 		}

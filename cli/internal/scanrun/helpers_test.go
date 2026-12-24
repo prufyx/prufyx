@@ -433,8 +433,13 @@ func scan(t testing.TB, knowledge Knowledge, args ...string) (Result, error) {
 // span itself use mustScanAsIs.
 func mustScan(t testing.TB, knowledge Knowledge, args ...string) Result {
 	t.Helper()
-	result := mustScanAsIs(t, knowledge, args...)
-	span := slices.IndexFunc(result.Report.Gaps, func(gap scanreport.Gap) bool { return gap.Reason == scanreport.ReasonSpanNotOneStep })
+	return setAsideSpan(t, mustScanAsIs(t, knowledge, args...))
+}
+
+// setAsideSpan is that step of mustScan.
+func setAsideSpan(t testing.TB, result Result) Result {
+	t.Helper()
+	span :=slices.IndexFunc(result.Report.Gaps, func(gap scanreport.Gap) bool { return gap.Reason == scanreport.ReasonSpanNotOneStep })
 	if span < 0 {
 		return result
 	}
