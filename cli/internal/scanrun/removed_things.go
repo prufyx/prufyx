@@ -169,14 +169,22 @@ func removedGap(use removedUse, kind string, source intake.Source, more string, 
 	if source.Line > 0 {
 		place += " line " + strconv.Itoa(source.Line)
 	}
+	found := kind + " " + use.field + " in " + place + more
 	switch use.key {
 	case scanreport.GapFeatureGates:
-		return scanreport.NewGap(kubernetesSlug, nil, use.key, kind, use.field, place, more, use.source)
+		return scanreport.NewGap(kubernetesSlug, nil, use.key, found, use.source)
 	case scanreport.GapConfigUnread:
-		return scanreport.NewGap(kubernetesSlug, nil, use.key, kind, use.field, place, more)
+		return scanreport.NewGap(kubernetesSlug, nil, use.key, found)
 	}
-	release := "1." + strconv.FormatUint(use.minor, 10)
-	return scanreport.NewGap(kubernetesSlug, nil, use.key, kind, use.field, place, use.what, use.verb, release, more, use.source)
+	release := "Kubernetes 1." + strconv.FormatUint(use.minor, 10)
+	fact := use.what + ", " + use.verb + " " + release
+	switch use.key {
+	case scanreport.GapRemovedDockerSocket:
+		fact = use.what + "; dockershim was " + use.verb + " " + release
+	case scanreport.GapRedirectedDriver:
+		fact = use.what + ", in-tree driver " + use.verb + " " + release
+	}
+	return scanreport.NewGap(kubernetesSlug, nil, use.key, fact, found, use.source)
 }
 
 // maxWalkDepth is far above the depth intake accepts.
