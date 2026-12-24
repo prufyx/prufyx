@@ -154,6 +154,18 @@ func (k *build) ref(dir string, value any, folders bool, depth int) error {
 		}
 		return k.folder(target, depth+1)
 	}
+	// A file of that name would take the place of what was checked and written
+	// again.
+	if slices.Contains(kustomizationNames, path.Base(target)) {
+		return unknown(reasonKustomize)
+	}
+	if err := k.p.spend(workUnit); err != nil {
+		return err
+	}
+	// Named again, it is read and held once.
+	if _, done := k.output[target]; done {
+		return nil
+	}
 	raw, err := k.open(target)
 	if err != nil {
 		return err

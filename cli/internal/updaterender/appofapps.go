@@ -243,7 +243,11 @@ func (p *planner) generated(h hit, b bump) (target, error) {
 		if !only(git, "repoURL", "revision", "files", "requeueAfterSeconds") || !p.ownRevision(git) {
 			return t, refused
 		}
-		for _, entry := range child(git, "files").Content {
+		files := child(git, "files")
+		if files == nil || files.Kind != yaml.SequenceNode {
+			return t, refused
+		}
+		for _, entry := range files.Content {
 			if !only(entry, "path") || !patternRE.MatchString(text(entry, "path")) || strings.Contains(text(entry, "path"), "**") {
 				return t, refused
 			}
@@ -301,6 +305,10 @@ func (p *planner) generated(h hit, b bump) (target, error) {
 				value, known := values[parts[2]]
 				// The changed version may only be the chart's version.
 				ok = ok && known && (parts[1] == ".") == goTemplate && parts[2] != changed
+				if p.spend(len(value)) != nil {
+					ok = false
+					return ""
+				}
 				return value
 			})
 			ok = ok && !strings.Contains(out.Value, "{{") && !strings.Contains(out.Value, "}}")

@@ -51,6 +51,7 @@ var nextSteps = map[string]string{
 	reasonHelmfile:   stepBothSide,
 
 	reasonPinnedTag: "render both pinned charts yourself and give the renders to prufyx compare",
+	reasonBudget:    stepBothSide,
 }
 
 // NextStep is what a user does about a plan that was not made. A reason of the
