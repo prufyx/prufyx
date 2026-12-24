@@ -1,9 +1,19 @@
-# Checking a change of a repository
+# Comparing a repository before and after a change
 
-`prufyx check-change` takes the repository as it was before a change and as it
-is after it, as two folders, and writes one report. The folders need no git.
-The GitHub step and the GitLab component only make the two folders and call this
-command.
+`prufyx compare --before DIR --after DIR` takes the repository as it was before
+a change and as it is after it, as two folders, and writes one report. The
+folders need no git. The GitHub step and the GitLab component only make the two
+folders and call this command.
+
+`prufyx compare` has two forms, and they differ in what they run:
+
+| Form | Runs | `--fail-on` |
+|---|---|---|
+| `--before DIR --after DIR` (this page) | `helm` and `kustomize` (or `kubectl kustomize`) from your `PATH` | none: the exit status is 10 or 11, never 0 |
+| `--old FILE --new FILE` ([render-compare.md](render-compare.md)) | no program | defaults to `unknown` |
+
+The flags of the two forms cannot be mixed: a command that holds both is refused
+and nothing runs.
 
 The answer is BLOCKED or UNKNOWN. It never says that an upgrade is fine. Every
 UNKNOWN line names one next step.
@@ -12,14 +22,13 @@ To put it into a repository, start with the page for
 [GitHub Actions](put-in-your-repository-github.md) or
 [GitLab CI](put-in-your-repository-gitlab.md).
 
-The command is new, is not listed in `prufyx --help` and is not in a release:
-build prufyx from source to use it. Its name will change: it will move under
-`prufyx compare --old-repo DIR --new-repo DIR`.
+This form is new and is not in a release: build prufyx from source to use it.
+`prufyx help compare` shows both forms.
 
 ## On your machine
 
 ```sh
-prufyx check-change --before ./before --after ./after \
+prufyx compare --before ./before --after ./after \
   --to kubernetes=1.34.0 \
   --repository-url https://git.example.com/team/gitops --branch main
 ```
@@ -49,8 +58,8 @@ be read (for example `kubernetes=1.34`) still gives no comparison.
 
 ## When a CI job fails
 
-`fail-on` is an option of the GitHub step and of the GitLab component, not of
-the command:
+With two folders, `fail-on` is an option of the GitHub step
+(`compare-fail-on`) and of the GitLab component, not of the command:
 
 | `fail-on` | BLOCKED | UNKNOWN after a comparison | nothing was compared |
 |---|---|---|---|
@@ -192,26 +201,26 @@ time.
   with:
     version: source
     to: kubernetes=1.34.0
-    check-change: "true"
+    compare: "true"
 ```
 
 With no `paths` and none of the scan's own inputs, no scan runs. Without `to`
 the change is still compared. Replace `REF` by a commit that holds the input. The two folders are the merge
 base and the head of the pull request. The report is in the job summary and at
-the path of the `check-change-report` output. The other inputs of the step are
+the path of the `compare-report` output. The other inputs of the step are
 `from`, `config`, `distribution`, `redact`,
-`check-change-cluster-matches-old`, `check-change-format` and
-`check-change-fail-on`.
+`compare-cluster-matches-old`, `compare-format` and
+`compare-fail-on`.
 
 ## GitLab
 
-The component is `templates/check-change.yml`. It needs an image holding bash,
-git, helm and a prufyx that has the command. **No such image is published yet:**
+The component is `templates/compare.yml`. It needs an image holding bash,
+git, helm, kustomize and a prufyx that has this form. **No such image is published yet:**
 build one, and give it as the input `image`.
 
 ```yaml
 include:
-  - component: $CI_SERVER_FQDN/GROUP/PROJECT/check-change@REF
+  - component: $CI_SERVER_FQDN/GROUP/PROJECT/compare@REF
     inputs:
       image: registry.example.com/tools/prufyx:local
       to: kubernetes=1.34.0

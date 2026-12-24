@@ -24,11 +24,22 @@ export PATH="$HOME/prufyx-bin:$PATH"
 Then go to the top folder of your own repository, on the branch with the change,
 and commit it. These commands make the same two folders as the job does:
 
+`prufyx compare` has two forms, and they differ in what they run:
+
+- `prufyx compare --before DIR --after DIR` RUNS `helm` and `kustomize` (or
+  `kubectl kustomize`) on your machine. This page and the job use it. The form
+  with two folders has no `--fail-on`.
+- `prufyx compare --old FILE --new FILE`, on renders you made yourself, runs no
+  program. Only the form with two renders takes `--fail-on`, which defaults to
+  `unknown`. See [render-compare.md](render-compare.md).
+
+The flags of the two forms cannot be mixed.
+
 ```sh
 git fetch --quiet origin
 git worktree add --quiet --detach ../prufyx-before "$(git merge-base origin/main HEAD)"
 git worktree add --quiet --detach ../prufyx-after HEAD
-prufyx check-change --before ../prufyx-before --after ../prufyx-after \
+prufyx compare --before ../prufyx-before --after ../prufyx-after \
   --to kubernetes=1.34.0 \
   --repository-url https://gitlab.example.com/GROUP/PROJECT --branch main
 git worktree remove ../prufyx-before
@@ -38,7 +49,7 @@ git worktree remove ../prufyx-after
 Put your branch for `main`, your Kubernetes version for `1.34.0` and the web
 address of your project for `https://gitlab.example.com/GROUP/PROJECT`. You get
 the report of the job, from the same flags. The line that names the `helm`
-version can differ. `check-change` ends with status 10 for `BLOCKED` and 11 for
+version can differ. The command ends with status 10 for `BLOCKED` and 11 for
 `UNKNOWN`, never 0. It takes any two folders, so git is not needed for them.
 
 ## 2. Build an image
@@ -68,8 +79,8 @@ docker push registry.example.com/tools/prufyx:local
 ## 3. Add the job file
 
 Copy the file
-[`templates/check-change.yml`](../../templates/check-change.yml) from the branch
-into your repository as `.gitlab/prufyx-check-change.yml`. Do not change it.
+[`templates/compare.yml`](../../templates/compare.yml) from the branch
+into your repository as `.gitlab/prufyx-compare.yml`. Do not change it.
 
 ## 4. Include it
 
@@ -78,7 +89,7 @@ value you change is the Kubernetes version in `to`.
 
 ```yaml
 include:
-  - local: .gitlab/prufyx-check-change.yml
+  - local: .gitlab/prufyx-compare.yml
     inputs:
       image: registry.example.com/tools/prufyx:local
       to: kubernetes=1.34.0
@@ -158,7 +169,7 @@ of your repository is run to find an Argo CD application.
 A private chart repository, two version steps in one request and a renamed or
 binary file also give `UNKNOWN`. For an Argo CD values file or a `git`
 generator, the command needs `--repository-url` and `--branch`; the job gives
-both. More detail is in [check-change.md](check-change.md#what-it-reads).
+both. More detail is in [compare-repository.md](compare-repository.md#what-it-reads).
 
 ## 9. What it never does
 
@@ -176,4 +187,4 @@ server.
 ## 10. Switch it off
 
 Delete the `include` entry from `.gitlab-ci.yml`. Then delete
-`.gitlab/prufyx-check-change.yml`.
+`.gitlab/prufyx-compare.yml`.
