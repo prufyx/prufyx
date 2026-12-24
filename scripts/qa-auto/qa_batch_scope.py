@@ -125,10 +125,17 @@ def proof_target(project, pair):
 
 TABLE_PATH = "cli/internal/customresources/table.json"
 RULES_PATH = "cli/internal/cncfcheck/data/rules.json"
+# (a pair of a community project without data: it ran and nothing was checked. The status keeps its name from when
+# scan refused such a project; scan now answers UNKNOWN for it.)
 REFUSED_STATUS = "UNSUPPORTED_COMMUNITY"
-# the whole stderr of `prufyx scan` for a community project without data (scanreport.UsageCommunityComponent)
-REFUSAL = ('prufyx: "%s" is in the community catalog (not in the embedded CNCF landscape catalog; no CNCF status asserted): '
-           'scan does not check community projects yet; see docs/custom-resources.md\n')
+# the words of that answer, as the product prints them (scanreport: GapNoScanKnowledge, the nothing-ran headline and the
+# community note)
+REPORT_SCHEMA = "prufyx.io/scan-report/v1alpha1"
+GAP_REASON = "COMPONENT_NOT_COVERED"
+GAP_DETAIL = "scan has no knowledge about %s yet, so nothing about this upgrade from %s to %s was checked"
+HEADLINE = "UNKNOWN: nothing could be evaluated; 1 area was not checked (see NOT CHECKED)"
+COMMUNITY_NOTE = ("note: %s is in the community catalog (not in the embedded CNCF landscape catalog; "
+                  "no CNCF status asserted)")
 
 
 def _holds_data(slug, components, pack):
@@ -166,14 +173,64 @@ def community_without_data(slug, table_raw, rules_raw, base=None):
     return not _holds_data(slug, components, pack)
 
 
-def exact_refusal(slug, code, stdout, stderr):
-    """The documented refusal and nothing else: exit 2, nothing on stdout, exactly that message on stderr. The message
-    names the project as the product's quote does, cut to 48 characters (a slug has nothing else to escape)."""
-    return type(code) is int and code == 2 and stdout == "" and stderr == REFUSAL % slug[:48]
+def exact_not_checked(slug, versions, code, stdout, requested):
+    """The one accepted answer for a listed community project without data: exit 11 and a report that names this very
+    project and pair as not checked, for that reason alone, and claims nothing else. versions is (from, to) as given to
+    scan; requested is the number of documents supplied, all of which must have been read. Anything missing, extra or
+    wrongly typed is not this answer. A name no list holds never gets here (see community_without_data)."""
+    if (type(code) is not int or code != 11 or not isinstance(stdout, str) or type(requested) is not int
+            or requested <= 0 or not isinstance(versions, (list, tuple)) or len(versions) != 2
+            or not all(isinstance(v, str) and v for v in versions)):
+        return False
+    try:
+        report = parse(stdout)
+    except ValueError:
+        return False
+    if not isinstance(report, dict):
+        return False
+    if (report.get("schema"), report.get("verdict"), report.get("headline")) != (REPORT_SCHEMA, "UNKNOWN", HEADLINE):
+        return False
+    if any(report.get(key) != [] for key in ("findings", "passes", "paths", "omitted", "notices", "leads", "unsupported")):
+        return False
+    summary = report.get("summary")
+    expected = dict.fromkeys(("blockers", "passes", "hops", "componentsCovered", "componentsWithRules",
+                              "documentsOmitted", "notices", "leads", "unsupported"), 0)
+    expected.update(gaps=1, documentsRead=requested)
+    if not isinstance(summary, dict) or any(type(summary.get(k)) is not int or summary[k] != v for k, v in expected.items()):
+        return False
+    gaps = report.get("gaps")
+    if (not isinstance(gaps, list) or len(gaps) != 1 or not isinstance(gaps[0], dict) or "hop" in gaps[0]
+            or (gaps[0].get("component"), gaps[0].get("reason"), gaps[0].get("detail"))
+            != (slug, GAP_REASON, GAP_DETAIL % (slug, versions[0], versions[1]))):
+        return False
+    inventory = report.get("inventory")
+    if (not isinstance(inventory, list) or len(inventory) != 1 or not isinstance(inventory[0], dict)
+            or inventory[0].get("covered") is not False
+            or tuple(inventory[0].get(k) for k in ("name", "catalog", "current", "target"))
+            != (slug, "community", versions[0], versions[1])):
+        return False
+    notes = report.get("notes")
+    if not isinstance(notes, list) or COMMUNITY_NOTE % slug not in notes:
+        return False
+    resources = report.get("customResources", [])
+    return isinstance(resources, list) and all(
+        isinstance(r, dict) and r.get("status") == "NOT_EVALUATED" and "verdict" not in r for r in resources)
+
+
+def versions_of_pair(versions, pair):
+    """True when (from, to) are the versions of the pair's two tags: the same trailing numbers (a tag carries a prefix,
+    and a zero-padded minor is given to scan without the zero)."""
+    if not isinstance(versions, (list, tuple)) or len(versions) != 2 or not all(isinstance(v, str) for v in versions):
+        return False
+    for version, tag in zip(versions, (pair["fromTag"], pair["toTag"])):
+        numbers = [int(x) for x in re.findall(r"\d+", version)]
+        if not numbers or [int(x) for x in re.findall(r"\d+", tag)][-len(numbers):] != numbers:
+            return False
+    return True
 
 
 def refused_projects(cases):
-    """Projects with a pair the oracle ran and the candidate refused for lack of data; such a pair was not checked."""
+    """Projects with a pair the oracle ran and the candidate did not check for lack of data."""
     found = set()
     for case in cases:
         if (case.get("suite") == "crd" and case.get("error") is False
@@ -336,12 +393,13 @@ def validate(contract, scopes, cases, declarations):
         case = matching[0]
         detail = case.get("detail", {})
         if project in refusals:
-            # a project without data: only the run that was refused exactly as documented, for this exact pair
+            # a project without data: only the run answered "not checked" exactly, for this exact pair
             if (detail.get("proof_pair") != pair or detail.get("status") != REFUSED_STATUS
-                    or not exact_refusal(project, detail.get("exit"), detail.get("stdout"), detail.get("stderr"))
-                    or type(detail.get("requested")) is not int or detail["requested"] <= 0
+                    or not versions_of_pair(detail.get("versions"), pair)
+                    or not exact_not_checked(project, detail.get("versions"), detail.get("exit"), detail.get("stdout"),
+                                             detail.get("requested"))
                     or any(case.get(flag) is not False for flag in ("error", "wrongpass", "mismatch"))):
-                errors.append("SCOPE_INCOMPLETE: project without data was not refused exactly as documented")
+                errors.append("SCOPE_INCOMPLETE: project without data was not answered exactly as not checked")
             continue
         if (detail.get("proof_pair") != pair or type(detail.get("requested")) is not int or detail["requested"] <= 0
                 or detail.get("executed") != detail["requested"] or case.get("error") is not False):
