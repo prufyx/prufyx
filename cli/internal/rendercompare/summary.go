@@ -149,7 +149,7 @@ func (c *comparison) changes(checks []Check) []Change {
 	out := []Change{}
 	for _, check := range checks {
 		for _, image := range check.Images {
-			if image.Before == image.After {
+			if image.Before == image.After || c.renamed[image.Object] && (image.Before == "" || image.After == "") {
 				continue
 			}
 			next := "read the program's release notes between these two images"

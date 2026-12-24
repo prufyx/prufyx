@@ -137,6 +137,8 @@ type comparison struct {
 	// differed between two renders of one version.
 	nextAgain *render
 	random    map[string]bool
+	// renamed are the objects whose name is made anew on each render.
+	renamed map[Object]bool
 	// helm says that a file carries Helm's # Source: lines.
 	helm bool
 	// customs are the custom resources of the renders.
@@ -192,7 +194,7 @@ func Compare(in Input) (Result, error) {
 	if in.PlainFiles {
 		in.OldAgain, in.CRDsIncluded = &in.Old, true
 	}
-	c := &comparison{in: in, customs: map[identity]Object{}, random: map[string]bool{}}
+	c := &comparison{in: in, customs: map[identity]Object{}, random: map[string]bool{}, renamed: map[Object]bool{}}
 	var err error
 	if c.old, err = readRender("old", in.Old, !in.Redact); err != nil {
 		return Result{}, err
