@@ -266,8 +266,8 @@ func TestCompareBlockedNeverCountsAnUnreadWorkload(t *testing.T) {
 	}
 	wantNoText(t, "both read", text, "not counted as checked")
 
-	// The same for the configuration file of prometheus: a pod template beside
-	// the workload that is read.
+	// The same for the configuration file of prometheus: an init container
+	// beside the one that is read.
 	configured := func(version string) string {
 		return `apiVersion: apps/v1
 kind: Deployment
@@ -275,21 +275,15 @@ metadata: {name: prometheus, namespace: mon}
 spec:
   template:
     spec:
+      initContainers:
+      - name: check
+        image: quay.io/prometheus/prometheus:v` + version + `
       containers:
       - name: prometheus
         image: quay.io/prometheus/prometheus:v` + version + `
         args: ["--config.file=/etc/prometheus/prometheus.yml"]
         volumeMounts: [{name: cfg, mountPath: /etc/prometheus}]
       volumes: [{name: cfg, configMap: {name: prom}}]
----
-apiVersion: v1
-kind: PodTemplate
-metadata: {name: spare, namespace: mon}
-template:
-  spec:
-    containers:
-    - name: prometheus
-      image: quay.io/prometheus/prometheus:v` + version + `
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -312,7 +306,7 @@ data:
 	if code != ExitBlocked {
 		t.Fatalf("prometheus: %d\n%s", code, stdout)
 	}
-	wantText(t, "prometheus", text, "PodTemplate mon/spare, container prometheus: image ",
+	wantText(t, "prometheus", text, "Deployment mon/prometheus, container check: image ",
 		"its configuration file was not read, so it is not counted as checked")
 	wantNoText(t, "prometheus", text, "mon/prometheus, container prometheus: image ")
 }
