@@ -226,9 +226,15 @@ LOCAL_FORM = {k: kind_requests.STEP[k] for k in ("chart", "repository", "from", 
 def read_small(path):
     """The bytes of a regular file of at most LOCAL_MAX bytes. A link, another kind of file or a longer one:
     OSError or ValueError. Never reads more than one byte past the limit, never waits for a writer."""
-    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
-        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+    handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        if not stat.S_ISREG(os.fstat(handle).st_mode):
             raise ValueError
+        f = os.fdopen(handle, "rb")
+    except BaseException:
+        os.close(handle)  # no file object owns it yet
+        raise
+    with f:
         data = f.read(LOCAL_MAX + 1)
     if len(data) > LOCAL_MAX:
         raise ValueError
