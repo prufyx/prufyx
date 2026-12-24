@@ -108,7 +108,7 @@ class Committed(unittest.TestCase):
         doc = requests().read(COMMITTED)
         first = doc["steps"][0]
         self.assertEqual((first["chart"], first["from"], first["to"], first["repository"]),
-                         ("kube-prometheus-stack", "96.9.3", "96.9.4",
+                         ("kube-prometheus-stack", "96.9.4", "96.9.5",
                           "https://prometheus-community.github.io/helm-charts"))
         counts = [s["requests"] for s in doc["steps"]]
         self.assertEqual(counts, sorted(counts, reverse=True))
