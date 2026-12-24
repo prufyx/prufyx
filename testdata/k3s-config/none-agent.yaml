@@ -1,2 +1,0 @@
-kubelet-arg:
-  - "feature-gates=KubeletInUserNamespace=true"

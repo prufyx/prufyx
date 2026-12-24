@@ -1,4 +1,2 @@
 kube-proxy-arg:
   - "zz-made-up-flag=1"
-kubelet-arg:
-  - "feature-gates=KubeletInUserNamespace=true"

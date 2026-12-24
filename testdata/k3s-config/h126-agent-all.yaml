@@ -1,6 +1,6 @@
 kubelet-arg:
   - "logtostderr=true"
-  - "feature-gates=DefaultPodTopologySpread=true,KubeletInUserNamespace=true"
+  - "feature-gates=DefaultPodTopologySpread=true"
 kube-proxy-arg:
   - "logtostderr=true"
   - "feature-gates=DefaultPodTopologySpread=true"

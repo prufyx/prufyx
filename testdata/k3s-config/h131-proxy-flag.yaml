@@ -1,4 +1,2 @@
 kube-proxy-arg:
   - "proxy-port-range=30000-32000"
-kubelet-arg:
-  - "feature-gates=KubeletInUserNamespace=true"
