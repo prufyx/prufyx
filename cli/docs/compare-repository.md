@@ -76,8 +76,8 @@ The job always fails when the new side uses an API version the target does not
 serve, and on any error. When nothing was compared the report says so. A job
 that does not fail is not a pass.
 
-Values of container arguments, of Secrets and of your configuration are not
-printed. Flag names and environment variable names can be.
+Without `--redact` the report prints image references and, under a changed field, the old and the new value where it is not withheld as [render-compare.md](render-compare.md) describes, so values from your configuration can appear in it; ConfigMap entries and Secret data are never printed.
+Flag names and environment variable names can be.
 
 ## What it reads
 
