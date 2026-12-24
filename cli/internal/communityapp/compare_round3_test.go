@@ -163,6 +163,8 @@ func TestCompareNeverPrintsADashedValueAsAFlag(t *testing.T) {
 		"after a harmless flag":   `"--verbose", "-` + marker + `", "quay.io/x/tool:TAG"`,
 		"joined, after a flag":    `"--verbose", "--` + marker + `=quay.io/x/tool:TAG"`,
 		"after a flag of command": `"-` + marker + `", "quay.io/x/tool:TAG"`,
+		// After "--" a word is no flag, however it begins.
+		"after the end of the flags": `"--", "serve", "-` + marker + `=quay.io/x/tool:TAG"`,
 	} {
 		side := func(tag string) string {
 			extra := "args: [" + strings.ReplaceAll(words, "TAG", tag) + "]"
