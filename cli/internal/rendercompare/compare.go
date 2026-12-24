@@ -110,14 +110,17 @@ type comparison struct {
 	in        Input
 	old, next render
 	again     *render
+	// helm says that a file carries Helm's # Source: lines.
+	helm bool
 	// customs are the custom resources of the renders.
 	customs map[identity]Object
 	// notRead are the objects of built-in kinds the fields tables do not know.
 	notRead   map[identity]Object
 	scan      scanrun.Result
 	notServed bool
-	// The containers the application check asks about, those it answers and
-	// those that do not change; appUnread says that not all were seen.
+	// The applications, by image repository, that the application check asks
+	// about and those it answers in full, and the containers that do not change;
+	// appUnread says that not all were seen.
 	appAsked, appDone, appSame int
 	appUnread                  bool
 }
@@ -131,10 +134,14 @@ func (c *comparison) renders() []render {
 }
 
 // unreadReasons records that a render was not read in full.
-func unreadReasons(check *Check, renders ...render) {
+func (c *comparison) unreadReasons(check *Check, renders ...render) {
+	how := "take template text out"
+	if c.helm {
+		how = "render it with helm template"
+	}
 	for _, r := range renders {
 		if r.unread != "" {
-			check.notDone("make every document of that render readable (render it with helm template, give a list the kind List, "+
+			check.notDone("make every document of that render readable ("+how+", give a list the kind List, "+
 				"name each file *.yaml, *.yml or *.json and replace a symlink by the file), then run again", "%s", r.unread)
 		}
 	}
@@ -170,6 +177,9 @@ func Compare(in Input) (Result, error) {
 	if bytes.Equal(c.old.raw, c.next.raw) && (len(in.Old.Repeats)+len(in.New.Repeats) == 0 || slices.EqualFunc(in.Old.Files, in.New.Files,
 		func(a, b File) bool { return a.SHA256 == b.SHA256 })) {
 		return Result{}, refusal("--old and --new hold the same bytes: nothing to compare")
+	}
+	for _, r := range c.renders() {
+		c.helm = c.helm || r.carriesSource()
 	}
 	for _, r := range []render{c.old, c.next} {
 		if in.PlainFiles && r.carriesSource() {
@@ -219,7 +229,16 @@ func Compare(in Input) (Result, error) {
 		}
 	}
 	report.NotChecked = c.notChecked()
+	for _, check := range report.Checks {
+		if check.ID == "definitions" && c.noDefinition() {
+			report.NotChecked = append(report.NotChecked, "definitions applied by hand, outside these files, which are not seen")
+		}
+	}
+	report.Opening = c.opening()
 	report.conclude(c)
+	if in.PlainFiles {
+		report.plain()
+	}
 	return Result{Report: report, Scan: c.scan, NotServed: c.notServed}, nil
 }
 
@@ -253,6 +272,9 @@ func (c *comparison) notChecked() []string {
 		"values you set that a new version no longer reads",
 		"fields that may not change and API versions of custom resources",
 		"images named anywhere but in a container of a built-in workload, or in a custom resource field called image",
+	}
+	if c.in.PlainFiles {
+		out = slices.DeleteFunc(out, func(text string) bool { return strings.Contains(text, "comes with a chart") })
 	}
 	out = append(out, c.operatorImages()...)
 	out = append(out, c.environment()...)
