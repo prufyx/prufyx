@@ -74,22 +74,32 @@ func TestExpiredPackageLeavesNoMarkAndNextPackageImports(t *testing.T) {
 				if !errors.Is(err, ErrExpired) || errors.Is(err, ErrIntegrity) || errors.Is(err, ErrRecoveryRequired) {
 					t.Fatalf("expired %s: receipt=%+v err=%v", role, receipt, err)
 				}
-				if receipt.Status != "REJECTED" || receipt.SelectionChanged || receipt.TrustStateAdvanced {
+				// Expired targets (timestamp and snapshot proven) keep the proven
+				// timestamp and snapshot recorded, as they always did; the
+				// timestamp or snapshot expired record nothing.
+				recorded := role == "targets"
+				if receipt.Status != "REJECTED" || receipt.SelectionChanged || receipt.TrustStateAdvanced != recorded {
 					t.Fatalf("receipt=%+v", receipt)
 				}
 				if pendingExists(t, f.store) {
 					t.Fatal("the refused package left its mark")
 				}
-				// Nothing but the clock floor moves; the selection, trust states
-				// and floors are as they were.
+				// Without a recorded trust state nothing but the clock floor
+				// moves; the selection, trust states and floors are as they were.
 				after := treeDigest(t, f.store)
 				for name, sum := range before {
+					if recorded {
+						if name == "selection.json" && after[name] != sum {
+							t.Fatalf("selection changed")
+						}
+						continue
+					}
 					if name != "clock-floor.json" && after[name] != sum {
 						t.Fatalf("store changed: %s", name)
 					}
 				}
 				for name := range after {
-					if _, ok := before[name]; ok || name == "clock-floor.json" {
+					if _, ok := before[name]; ok || name == "clock-floor.json" || recorded {
 						continue
 					}
 					// A first import may already have created the profile
@@ -99,6 +109,11 @@ func TestExpiredPackageLeavesNoMarkAndNextPackageImports(t *testing.T) {
 						continue
 					}
 					t.Fatalf("store gained: %s", name)
+				}
+				if recorded {
+					if _, err := os.Stat(filepath.Join(f.store, "selection.json")); (err == nil) != (selectionBefore != nil) {
+						t.Fatalf("selection appeared or vanished: %v", err)
+					}
 				}
 				if raw, err := os.ReadFile(filepath.Join(f.store, "selection.json")); string(raw) != string(selectionBefore) || (selectionBefore == nil) != (err != nil) {
 					t.Fatalf("selection changed: %v", err)

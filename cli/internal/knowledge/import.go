@@ -392,6 +392,9 @@ func importWithProfile(req ImportRequest, profile profileSpec, admit AdmitFunc, 
 			return failureReceipt(err)
 		}
 	}
+	// A mark that held an accepted or published state before this import wrote
+	// anything is the floor of an earlier stop: an expired refusal keeps it.
+	markHeldState := ownMark && (active.AcceptedTrustStateDigest != "" || active.PublishedTrustStateDigest != "")
 	stateRawBeforeAdmission, err := marshalCanonical(verified.material.state)
 	if err != nil {
 		return ImportReceipt{}, err
@@ -408,7 +411,11 @@ func importWithProfile(req ImportRequest, profile profileSpec, admit AdmitFunc, 
 	}
 	rejected := ImportReceipt{APIVersion: "prufyx.io/knowledge-import-receipt/v1", Status: "REJECTED", TrustStateAdvanced: trustChanged, SelectionChanged: false, TrustStateDigest: verified.material.stateDigest}
 	if verified.refreshErr != nil {
-		return finish(rejected, classifyTUFError(verified.refreshErr))
+		refreshResult := classifyTUFError(verified.refreshErr)
+		if markHeldState && errors.Is(refreshResult, ErrExpired) {
+			return rejected, refreshResult
+		}
+		return finish(rejected, refreshResult)
 	}
 	if err := ensureAllPackageMembersUsed(pkg, verified.served, &verified.material); err != nil {
 		return finish(rejected, err)
