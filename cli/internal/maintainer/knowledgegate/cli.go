@@ -354,7 +354,7 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 	if now == "" {
 		return 2, errors.New("--now is required: the gate does not default to the host clock")
 	}
-	opts := Options{Layout: layout, Base: base, Head: head, CandidateID: candidateID, Author: author, Sender: sender, Owner: owner, BotLogin: bot, HeadSHA: headSHA, MaxLoosening: max, TrustRootDigest: digest, ApprovalKeysDigest: keysDigest, RederiveAll: all, Concurrency: concurrency, Shadow: shadow, BotSignerPaused: botPaused, BotSignerPausedKinds: botPausedKinds, BotBaseIsTip: baseIsTip, BotAttest: botAttestOn(botAttest), BotCore: botCoreOn(botCore), BotReaderLogin: botReader,ContentBaseIsTip: baseIsTip, BaseSHA: baseSHA, ContentPause: contentPause, ContentPauseRead: contentPauseRead}
+	opts := Options{Layout: layout, Base: base, Head: head, CandidateID: candidateID, Author: author, Sender: sender, Owner: owner, BotLogin: bot, HeadSHA: headSHA, MaxLoosening: max, TrustRootDigest: digest, ApprovalKeysDigest: keysDigest, RederiveAll: all, Concurrency: concurrency, Shadow: shadow, BotSignerPaused: botPaused, BotSignerPausedKinds: botPausedKinds, BotBaseIsTip: baseIsTip, BotAttest: botAttestOn(botAttest), BotCore: botCoreOn(botCore), BotReaderLogin: botReader, ContentBaseIsTip: baseIsTip, BaseSHA: baseSHA, ContentPause: contentPause, ContentPauseRead: contentPauseRead}
 	opts.AdmissionRESTBudget = restBudget
 	opts.AdmissionEvent = admissionEvent
 	if opts.OnboardingAdmissionInProcess, err = parseOnboardingAdmissionFlag(onboardingAdmission, admission.gitDir); err != nil {
