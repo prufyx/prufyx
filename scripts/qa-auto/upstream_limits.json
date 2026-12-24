@@ -1,0 +1,69 @@
+{
+  "schema": "prufyx.io/qa-upstream-limits/v1",
+  "readOn": "2026-12-24",
+  "note": "Upgrade order limits read from each project's own pages, independently of the program's list. strength: required (upstream says it must or is unsupported otherwise), recommended (upstream advises or only tests it), none (the pages read state no limit). Pages marked moving are not permalinks. A limit not listed here is not thereby absent: only a few pages per project were read.",
+  "projects": {
+    "etcd": [
+      {"rule": "no minor release is skipped", "strength": "required", "url": "https://etcd.io/docs/v3.6/upgrades/upgrading-etcd/"},
+      {"rule": "before 3.6 every 3.5 member is at 3.5.32 or later", "strength": "required", "target": "3.6", "minimumSource": "3.5.32", "url": "https://etcd.io/docs/v3.6/upgrades/upgrade_3_6/"},
+      {"rule": "before 3.7 the cluster is at 3.6.11 or later", "strength": "required", "target": "3.7", "minimumSource": "3.6.11", "url": "https://etcd.io/docs/v3.7/upgrades/upgrade_3_7/"}
+    ],
+    "harbor": [
+      {"rule": "the 2.15 guide covers 2.12.0 and later", "strength": "required", "target": "2.15", "minimumSource": "2.12.0", "url": "https://github.com/goharbor/website/blob/d863416c7997cbd36ca2f7052f42e9a0d94ad4c5/docs/administration/upgrade/_index.md"},
+      {"rule": "the 2.16 guide covers 2.14.0 and later", "strength": "required", "target": "2.16", "minimumSource": "2.14.0", "url": "https://goharbor.io/docs/2.16.0/administration/upgrade/"}
+    ],
+    "cilium": [
+      {"rule": "upgrade and rollback only between consecutive minor releases; latest patch of the current minor first", "strength": "required", "moving": true, "url": "https://docs.cilium.io/en/stable/operations/upgrade/"}
+    ],
+    "contour": [
+      {"rule": "only sequential upgrades are tested; skipping is discouraged", "strength": "recommended", "moving": true, "url": "https://projectcontour.io/resources/upgrading/"},
+      {"rule": "older than 1.23.2 goes to 1.23.2 first (for 1.24.0)", "strength": "required", "target": "1.24", "minimumSource": "1.23.2", "moving": true, "url": "https://projectcontour.io/resources/upgrading/"}
+    ],
+    "ceph": [
+      {"rule": "to 20.2 from 18.2 or 19.2", "strength": "required", "target": "20.2", "sources": ["18.2", "19.2", "20.2"], "moving": true, "url": "https://docs.ceph.com/en/latest/releases/tentacle/"},
+      {"rule": "to 19.2 from 17.2 or 18.2", "strength": "required", "target": "19.2", "sources": ["17.2", "18.2", "19.2"], "moving": true, "url": "https://docs.ceph.com/en/latest/releases/squid/"},
+      {"rule": "to 18.2 from 16.2 or 17.2", "strength": "required", "target": "18.2", "sources": ["16.2", "17.2", "18.2"], "moving": true, "url": "https://docs.ceph.com/en/latest/releases/reef/"},
+      {"rule": "no downgrade to an older major", "strength": "required", "moving": true, "url": "https://docs.ceph.com/en/latest/releases/tentacle/"}
+    ],
+    "mariadb-operator": [
+      {"rule": "the 26.x guides state no limit on the starting version; older guides not read", "strength": "none", "moving": true, "url": "https://github.com/mariadb-operator/mariadb-operator/tree/main/docs/releases"}
+    ],
+    "traefik": [
+      {"rule": "v2 to v3 directly, in progressive steps; no minimum v2 named", "strength": "none", "moving": true, "url": "https://doc.traefik.io/traefik/migrate/v2-to-v3/"}
+    ],
+    "kube-prometheus-stack": [
+      {"rule": "from chart 7.x first the latest 7.x (7.5.0), then 8.x", "strength": "required", "target": "8", "minimumSource": "7.5.0", "moving": true, "url": "https://github.com/prometheus-community/helm-charts/blob/main/charts/kube-prometheus-stack/UPGRADE.md"},
+      {"rule": "CRDs are applied before a major chart upgrade", "strength": "required", "moving": true, "url": "https://github.com/prometheus-community/helm-charts/blob/main/charts/kube-prometheus-stack/UPGRADE.md"}
+    ],
+    "prometheus-operator": [
+      {"rule": "no upgrade order or downgrade rule on the compatibility page", "strength": "none", "moving": true, "url": "https://prometheus-operator.dev/docs/getting-started/compatibility/"}
+    ],
+    "loki": [
+      {"rule": "sequential upgrades advised; skipping is tried outside production first", "strength": "recommended", "moving": true, "url": "https://grafana.com/docs/loki/latest/setup/upgrade/"},
+      {"rule": "before 2.2 be on 2.0.x or 2.1", "strength": "required", "target": "2.2", "minimumSource": "2.0.0", "moving": true, "url": "https://grafana.com/docs/loki/latest/setup/upgrade/upgrade-2.x/"}
+    ],
+    "external-secrets": [
+      {"rule": "one minor at a time", "strength": "recommended", "moving": true, "url": "https://external-secrets.io/latest/introduction/stability-support/"},
+      {"rule": "older than 0.16.0 goes to 2.x before 3.0", "strength": "required", "target": "3.0", "minimumSource": "0.16.0", "moving": true, "url": "https://external-secrets.io/latest/guides/migration-3.0/"}
+    ],
+    "grafana": [
+      {"rule": "any supported release to any supported release", "strength": "none", "moving": true, "url": "https://grafana.com/docs/grafana/latest/upgrade-guide/"},
+      {"rule": "going back after the 13.0 storage migration needs the backup", "strength": "required", "moving": true, "url": "https://grafana.com/docs/grafana/latest/upgrade-guide/upgrade-v13/upgrade-v13.0/"}
+    ],
+    "argo-cd": [
+      {"rule": "across several minors the notes of each step are read; no ban on skipping stated", "strength": "recommended", "moving": true, "url": "https://argo-cd.readthedocs.io/en/stable/operator-manual/upgrading/overview/"}
+    ],
+    "cert-manager": [
+      {"rule": "one minor at a time, latest patch of each", "strength": "recommended", "moving": true, "url": "https://cert-manager.io/docs/installation/upgrade/"}
+    ],
+    "longhorn": [
+      {"rule": "only from one minor to the next, since 1.5", "strength": "required", "moving": true, "url": "https://longhorn.io/docs/latest/deploy/upgrade/"},
+      {"rule": "to 1.13.1 from 1.12.x", "strength": "required", "target": "1.13", "sources": ["1.12", "1.13"], "url": "https://longhorn.io/docs/1.13.1/deploy/upgrade/longhorn-manager/"},
+      {"rule": "no downgrade", "strength": "required", "moving": true, "url": "https://longhorn.io/docs/latest/deploy/upgrade/"}
+    ],
+    "prometheus": [
+      {"rule": "a 3.x data directory goes back no lower than 2.55", "strength": "required", "moving": true, "url": "https://prometheus.io/docs/prometheus/latest/migration/"}
+    ],
+    "cloudnative-pg": []
+  }
+}
