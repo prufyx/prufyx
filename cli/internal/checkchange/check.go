@@ -345,7 +345,7 @@ func renders(ctx context.Context, plan updaterender.Plan, dirs map[string]string
 		"HELM_PLUGINS=" + home + "/plugins", "HELM_REPOSITORY_CACHE=" + home + "/cache/repository",
 		"HELM_REPOSITORY_CONFIG=" + home + "/config/repositories.yaml", "HELM_REGISTRY_CONFIG=" + home + "/config/registry.json",
 	})
-	out, err = twice(run, [4][]string{plan.Old, plan.Old, plan.New, plan.New},&refusal{"helm could not render the chart (a private or unreachable repository, a missing dependency or a values error)", "run helm template yourself to see its message"})
+	out, err = twice(run, [4][]string{plan.Old, plan.Old, plan.New, plan.New}, &refusal{"helm could not render the chart (a private or unreachable repository, a missing dependency or a values error)", "run helm template yourself to see its message"})
 	if err != nil {
 		return "", out, err
 	}
@@ -382,7 +382,7 @@ func builds(ctx context.Context, plan updaterender.Plan, dirs map[string]string)
 	for i, side := range []int{0, 0, 1, 1} {
 		args[i] = append(slices.Clone(prefix), plan.Build[side])
 	}
-	out, err = twice(run, args,&refusal{name + " could not build the folder", "run " + name + " yourself to see its message"})
+	out, err = twice(run, args, &refusal{name + " could not build the folder", "run " + name + " yourself to see its message"})
 	if err != nil {
 		return "", out, err
 	}

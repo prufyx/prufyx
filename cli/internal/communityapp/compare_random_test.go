@@ -59,12 +59,12 @@ func TestCompareLeavesOutWhatIsRandom(t *testing.T) {
 	old, oldAgain := webhook("aaaa", "Fail", "one"), webhook("bbbb", "Fail", "two")
 	for format, out := range randomForms(t, old, oldAgain, webhook("cccc", "Ignore", "three"), webhook("dddd", "Ignore", "four")) {
 		for _, want := range []string{"differ between two renders of the same version", "ValidatingWebhookConfiguration check",
-			"clientConfig.caBundle", "ConfigMap shop/certs", "data.ca.crt", "Job shop/make-", "failurePolicy", "entries of ConfigMap shop/certs: mode"} {
+			"clientConfig.caBundle", "ConfigMap shop/certs", "data.ca.crt", "Job shop/make-", "failurePolicy", "Fail", "Ignore", "entries of ConfigMap shop/certs: mode"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("%s: no %q in\n%s", format, want, out)
 			}
 		}
-		for _, not := range []string{"caBundle changed", "certs: ca.crt", "new object", "object gone"} {
+		for _, not := range []string{"caBundle changed", "certs: ca.crt", "new object", "object gone", "image of Job"} {
 			if strings.Contains(out, not) {
 				t.Errorf("%s: %q in\n%s", format, not, out)
 			}

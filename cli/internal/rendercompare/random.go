@@ -31,7 +31,7 @@ type step struct {
 	index     int
 }
 
-// moving collects the paths at which a and b, two renders of one object, differ.
+// movingPaths collects the paths at which a and b, two renders of one object, differ.
 func movingPaths(a, b any, at []step, out *[][]step) {
 	if reflect.DeepEqual(a, b) {
 		return
@@ -191,6 +191,7 @@ func (c *comparison) namedAtRandom(again *render, key identity, document intake.
 	if _, found := secondOf(again, key); found {
 		return false
 	}
+	c.renamed[c.objectOf(document)] = true
 	c.random[c.objectOf(document).String()+": its name"] = true
 	return true
 }
