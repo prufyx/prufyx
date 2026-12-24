@@ -33,6 +33,18 @@ type ProjectsPackage struct {
 	// base of the three expiries (72h, 48h and 24h after it). It lets a test
 	// hold an older package whose metadata has expired next to a newer one.
 	SignedAt time.Time
+	// Expired names roles ("timestamp", "snapshot", "targets") whose expiry
+	// is one hour in the past; the others keep their normal expiry.
+	Expired []string
+}
+
+func (p ProjectsPackage) expiry(role string, base time.Time, lifetime time.Duration) time.Time {
+	for _, name := range p.Expired {
+		if name == role {
+			return time.Now().UTC().Add(-time.Hour)
+		}
+	}
+	return base.Add(lifetime)
 }
 
 // NewProjectsRepository creates a version 1 root with fresh test keys.
@@ -59,7 +71,7 @@ func (r *ProjectsRepository) Package(p ProjectsPackage) ([]byte, error) {
 	if !p.SignedAt.IsZero() {
 		base = p.SignedAt
 	}
-	targets := metadata.Targets(base.Add(72 * time.Hour))
+	targets := metadata.Targets(p.expiry("targets", base, 72*time.Hour))
 	targets.Signed.Version = p.Version
 	for name, raw := range p.Targets {
 		info, err := metadata.TargetFile().FromBytes(name, raw, "sha256")
@@ -75,7 +87,7 @@ func (r *ProjectsRepository) Package(p ProjectsPackage) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	snapshot := metadata.Snapshot(base.Add(48 * time.Hour))
+	snapshot := metadata.Snapshot(p.expiry("snapshot", base, 48*time.Hour))
 	snapshot.Signed.Version = p.Version
 	snapshot.Signed.Meta["targets.json"] = metaIdentity(p.Version, targetsRaw)
 	if _, err := snapshot.Sign(r.keys[metadata.SNAPSHOT].signer); err != nil {
@@ -85,7 +97,7 @@ func (r *ProjectsRepository) Package(p ProjectsPackage) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	timestamp := metadata.Timestamp(base.Add(24 * time.Hour))
+	timestamp := metadata.Timestamp(p.expiry("timestamp", base, 24*time.Hour))
 	timestamp.Signed.Version = p.Version
 	timestamp.Signed.Meta["snapshot.json"] = metaIdentity(p.Version, snapshotRaw)
 	if _, err := timestamp.Sign(r.keys[metadata.TIMESTAMP].signer); err != nil {
