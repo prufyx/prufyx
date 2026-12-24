@@ -81,10 +81,10 @@ func TestCompareStepForOneText(t *testing.T) {
 	}
 	_, stdout, _ := opening(t, compareDeployment+role("old-role")+configMap("{k: a}"), webImage("2.0.0")+role("zz-role")+configMap("{k: b}"))
 	for what, want := range map[string]string{
-		"new ClusterRole zz-role":          "  next: written by the new render only: read its text and the program's release notes",
-		"gone ClusterRole old-role":        "  next: written by the old render only: check in the program's release notes that nothing still needs it",
+		"new ClusterRole zz-role":           "  next: written by the new render only: read its text and the program's release notes",
+		"gone ClusterRole old-role":         "  next: written by the old render only: check in the program's release notes that nothing still needs it",
 		"other changes in ConfigMap shop/c": "  next: compare the old and the new text of each, and read the program's release notes",
-		"entries of ConfigMap shop/c: k":   "  next: compare the old and the new text of each entry, and read the program's release notes about it",
+		"entries of ConfigMap shop/c: k":    "  next: compare the old and the new text of each entry, and read the program's release notes about it",
 	} {
 		if got := next(stdout, what); got != want {
 			t.Errorf("%s: %q\n%s", what, got, stdout)
