@@ -72,6 +72,7 @@ func ordinaryCases() []ordinary {
 		{name: "added object without a target", code: 11, files: map[string][2]string{"m/cm.yaml": {"", configMap}}},
 		{name: "added custom resource", args: to, code: 11, files: map[string][2]string{"m/cr.yaml": {"", widget}}},
 		{name: "added object with an image", args: to, code: 11, files: map[string][2]string{"m/cm.yaml": {"", configMap + "data: {image: a}\n"}}},
+		{name: "added object in a chart", args: to, code: 11, files: chart(map[string][2]string{"c/templates/cm.yaml": {"", configMap}})},
 		{name: "removed object", args: to, code: 11, files: map[string][2]string{"m/cm.yaml": {configMap, ""}}},
 
 		{name: "own chart version beside its values", args: to, files: map[string][2]string{chartFile: {ownChart, strings.Replace(ownChart, "version: 1.0.0\nappVersion", "version: 1.1.0\nappVersion", 1)},
