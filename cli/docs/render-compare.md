@@ -88,12 +88,16 @@ belongs to one of them. The rules of that project are then asked about the
 containers of that image. Without `--from` and `--to`, a plain X.Y.Z tag of it
 is read as the version, and the report says it was read from an image you
 declared. A tag of your own build may name anything, so a flag stands against
-it and is never refused for it; the rules still read a declared image only
-where its tag is the version, and the report says when they were not asked.
+it and is never refused for it. The rules still need the tag to be the version
+in the image they read (cortex and thanos: the new one; prometheus: the old
+one, whose configuration is judged), and the report says where an application
+was not checked.
 
-A finding or a rule that holds on the strength of the
-declaration says "rests on your --project-image declaration, not on a
-recognised image". The declaration never makes a pass.
+A finding or a rule that holds on the strength of the declaration says "rests
+on your --project-image declaration, not on a recognised image". A rule that
+holds that way counts the application as checked, so that part of the answer is
+only as good as your declaration. The verdict of the whole comparison is never
+a pass: it is BLOCKED or UNKNOWN.
 
 A finding in one workload does not make another one count as checked: a
 workload whose arguments or configuration file were not read is named, with the
