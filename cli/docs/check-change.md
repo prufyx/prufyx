@@ -140,9 +140,10 @@ folder or file name), and its template only names those values
 A release of a `helmfile.yaml` (or of a file in `helmfile.d`) is read for its
 plain static fields: `name`, `namespace`, `chart` (from `repositories` or
 `oci://`), `version`, and `values` as YAML files inside the repository or as
-written maps. helmfile is not run. A template, `environments`, `helmfiles`,
-`hooks`, `set`, `secrets`, a post renderer or any other field gives no
-comparison.
+written maps. helmfile is not run. A template, `helmfiles`, `hooks`, `set`,
+`secrets` of a release, a post renderer or any other field gives no
+comparison. `environments` of a file with no template are not read, and the
+report says so.
 
 ## Helm
 
