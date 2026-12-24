@@ -38,8 +38,9 @@ spec:
       default: blocked
       description: >-
         When the job fails: blocked (on BLOCKED), unknown (on UNKNOWN too) or
-        none. When nothing was compared it fails under blocked and unknown. The
-        words mean what --fail-on means for the command, whose own default is
+        none. When something was there to compare and was not, it fails under
+        blocked and unknown; a change with no upgrade step passes. The words
+        mean what --fail-on means for the command, whose own default is
         unknown; this job passes blocked. It always fails on an API version the
         target does not serve. A green job is not a pass.
 ---
@@ -87,6 +88,7 @@ prufyx-compare:
       [[ "$base" =~ $sha_re && "$head_sha" =~ $sha_re ]] || die "compare runs for a merge request only"
       gitdir="$(git rev-parse --absolute-git-dir)" || die "the repository is not checked out"
       work="$(mktemp -d)"
+      [ "$base" != "$head_sha" ] || die "before and after are the same commit; check the checkout step"
       folder() {
         mkdir "$2"
         (
@@ -128,6 +130,7 @@ prufyx-compare:
         0) ;;
         *) die "prufyx compare failed with exit code $code" ;;
       esac
+      if said 'prufyx: no upgrade step in this change; nothing was compared' && ! said 'prufyx: nothing was compared'; then exit 0; fi
       if [ "$fail_on" != none ] && said 'prufyx: nothing was compared'; then die "$nothing"; fi
       if said 'prufyx: the new side uses an API version the target does not serve'; then
         die "prufyx compare: exit 0 for an API version the target does not serve"

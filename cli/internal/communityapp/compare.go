@@ -36,7 +36,8 @@ const compareHelp = compareUsage + "\n" +
 	"  helm downloads the chart. --fail-on means what it means for scan and defaults to unknown.\n" +
 	"  blocked turns the UNKNOWN of a comparison into exit 0; none turns BLOCKED\n" +
 	"  into 0 as well. An API version the target does not serve is never lowered.\n" +
-	"  When nothing was compared, only none gives exit 0.\n" +
+	"  What was there to compare and was not: only none gives exit 0.\n" +
+	"  A change with no upgrade step in it exits 0; its report says so.\n" +
 	"  A lowered exit is noted on standard error; the verdict stays.\n\n" +
 	"The flags of the two forms cannot be mixed.\n" +
 	"The answer is BLOCKED or UNKNOWN. A finding covers only what its check read.\n" +

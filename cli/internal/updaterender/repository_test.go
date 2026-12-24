@@ -48,7 +48,7 @@ func TestRepositoryAddress(t *testing.T) {
 
 func TestEveryReasonHasANextStep(t *testing.T) {
 	for _, reason := range []string{
-		reasonNoVersion, reasonSteps, reasonMore, reasonNotAStep, reasonBase, reasonYAML, reasonVersion, reasonChartName,
+		ReasonNoVersion, reasonSteps, reasonMore, reasonNotAStep, reasonBase, reasonYAML, reasonVersion, reasonChartName,
 		reasonRelease, reasonNamespace, reasonHTTPS, reasonPrivate, reasonRepository, reasonCluster, reasonSubstitute,
 		reasonPost, reasonChartFiles, reasonValuesFile, reasonParameters, reasonSourceKind, reasonOff, reasonImport,
 		reasonGlobal, reasonDigest, reasonList, reasonTag, reasonImage, reasonTarget, reasonCurrent, reasonDistro,
