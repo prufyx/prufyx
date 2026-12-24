@@ -74,7 +74,12 @@ func (c *comparison) walkFields(prefix string, a, b map[string]any, out []string
 			for _, name := range differing(was, is) {
 				_, had := was[name]
 				_, has := is[name]
-				out = append(out, path+" "+c.private(name)+" "+fieldState(had, has)+c.shownValues(name, was, is))
+				text := path + " " + c.private(name) + " " + fieldState(had, has)
+				// A label is what a selector matches: its value is not written.
+				if key == "annotations" {
+					text += c.shownValues(name, was, is)
+				}
+				out = append(out, text)
 			}
 		case both && slices.Contains([]string{"spec", "metadata", "template", "jobTemplate"}, key):
 			// A name that speaks of a secret hides what is below it too.
