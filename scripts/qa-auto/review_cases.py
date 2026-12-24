@@ -92,7 +92,7 @@ if r1:
             obs(cid, "ctl", o["exit"], {0}, o["text"][:150])
         elif want.startswith("equal:"):  # no crossing rule: same answer with and without a store
             ref = r1.get(want[6:], {}).get("exit", -1)
-            obs(cid, "ctl", o["exit"], {ref} | ({2} if o["exit"] == 2 else set()), "embedded=%s %s" % (ref, o["text"][:120]))
+            obs(cid, "ctl", o["exit"], {ref}, "embedded=%s %s" % (ref, o["text"][:120]))  # exit 2 only if ref is 2
         elif want == "info":
             continue
         else:
