@@ -582,8 +582,11 @@ func (c *comparison) opening() string {
 	if len(found.moving) > 0 {
 		slices.Sort(found.moving)
 		moving := slices.Compact(found.moving)
-		unseen = append(unseen, "what is behind a tag that can move, written the same on both sides ("+
-			strings.Join(moving[:min(len(moving), maxExamples)], ", ")+")")
+		list := strings.Join(moving[:min(len(moving), maxExamples)], ", ")
+		if len(moving) > maxExamples {
+			list += " and others"
+		}
+		unseen = append(unseen, "what is behind a tag that can move, written the same on both sides ("+list+")")
 	}
 	if !c.in.CRDsIncluded {
 		unseen = append(unseen, "whether both sides hold every definition, those of a crds/ folder too (--renders-include-crds is not given)")
