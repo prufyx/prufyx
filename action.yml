@@ -60,6 +60,20 @@ inputs:
     description: "true or false: declares the paths are applied to the target Kubernetes API. Empty leaves it to prufyx.yaml."
     required: false
     default: ""
+  kubelet-version-min:
+    description: >-
+      The lowest kubelet version that runs now, x.y.z, as for
+      --kubelet-version-min. It is declared, not observed: give only what is
+      true. Empty leaves it to prufyx.yaml.
+    required: false
+    default: ""
+  kubelet-version-max:
+    description: >-
+      The highest kubelet version that runs now, x.y.z, as for
+      --kubelet-version-max, for a mixed fleet; needs a minimum. Empty leaves
+      it to prufyx.yaml.
+    required: false
+    default: ""
   format:
     description: Report file format, json, sarif or markdown.
     required: false
@@ -133,6 +147,8 @@ runs:
         PRUFYX_IN_DISTRIBUTION: ${{ inputs.distribution }}
         PRUFYX_IN_RESOURCE_SCOPE_COMPLETE: ${{ inputs.resource-scope-complete }}
         PRUFYX_IN_TARGET_API_APPLY_REQUIRED: ${{ inputs.target-api-apply-required }}
+        PRUFYX_IN_KUBELET_VERSION_MIN: ${{ inputs.kubelet-version-min }}
+        PRUFYX_IN_KUBELET_VERSION_MAX: ${{ inputs.kubelet-version-max }}
         PRUFYX_IN_FORMAT: ${{ inputs.format }}
         PRUFYX_IN_REDACT: ${{ inputs.redact }}
         PRUFYX_IN_REQUIRE_BASIS: ${{ inputs.require-basis }}

@@ -106,6 +106,16 @@ case "$in_dist" in
   *) die "input 'distribution' must be official_upstream or custom_build" ;;
 esac
 
+# kubelet versions: prufyx validates them itself and refuses a malformed one
+# (exit 2), so no value is judged or changed here. The --flag=value form keeps
+# each value inside one argument, whatever it holds. Empty declares nothing.
+if [ -n "${PRUFYX_IN_KUBELET_VERSION_MIN:-}" ]; then
+  args+=("--kubelet-version-min=$PRUFYX_IN_KUBELET_VERSION_MIN")
+fi
+if [ -n "${PRUFYX_IN_KUBELET_VERSION_MAX:-}" ]; then
+  args+=("--kubelet-version-max=$PRUFYX_IN_KUBELET_VERSION_MAX")
+fi
+
 # require-basis: comma separated words from the documented set.
 if [ -n "$in_basis" ]; then
   one_line require-basis "$in_basis"
