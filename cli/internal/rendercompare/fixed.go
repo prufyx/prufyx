@@ -78,6 +78,12 @@ func fieldPlace(p fixedfields.Position) *Place {
 // fixedFields is the check of fields that may not change, for built-in kinds.
 func fixedFields(c *comparison) (Check, error) {
 	check := Check{ID: "fixed-fields", Name: "fields that may not change", Done: true}
+	// The tables are one per Kubernetes version; none is picked for the user.
+	if c.in.Target == "" {
+		c.needsVersion(&check)
+		c.unreadReasons(&check, c.renders()...)
+		return check, nil
+	}
 	result, err := fixedfields.Compare(fixedfields.Input{
 		Old: c.old.raw, OldAgain: c.againRaw(), New: c.next.raw, Target: c.in.Target, RenderedFor: c.renderedFor(),
 	})
