@@ -59,6 +59,8 @@ def publication_runner():
             code = 0 if any("R4.ctl." in str(arg) for arg in args) else 10
             if "scan" in args and code:  # the unlisted name of R5 stays refused
                 return subprocess.CompletedProcess(args, 2, "", 'prufyx: unknown component "qa-unlisted-name"\n')
+            if "--native-resource" in args and not code:  # a served resource is answered with claims and no gap
+                return subprocess.CompletedProcess(args, code, json.dumps({"check": {"claims": []}}), "")
         return subprocess.CompletedProcess(args, code, removal_report(args), "")
 
     with patch.object(q, "SRC", str(source)), patch.object(q, "TMP", str(out / "tmp")), patch.object(
