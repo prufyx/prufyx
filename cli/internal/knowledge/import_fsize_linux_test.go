@@ -65,9 +65,27 @@ func TestFirstStateWriteFailsForReal(t *testing.T) {
 	probe := filepath.Join(t.TempDir(), "probe")
 	copyTree(t, base.store, probe)
 	before := stateNames(t, probe)
-	if done, err := importAtClock(t, probe, pkg, time.Time{}, nil); err != nil || done.Status != "IMPORTED" {
+	markSize := int64(0)
+	sizes := func(stage string, _ *storeFS) error {
+		if info, err := os.Stat(filepath.Join(probe, "import-pending.json")); err == nil && info.Size() > markSize {
+			markSize = info.Size()
+		}
+		return nil
+	}
+	if done, err := importAtClock(t, probe, pkg, time.Time{}, sizes); err != nil || done.Status != "IMPORTED" {
 		t.Fatalf("probe import: %+v %v", done, err)
 	}
+	baseTree := treeDigest(t, base.store)
+	_ = baseTree
+	filepath.WalkDir(probe, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			if info, statErr := d.Info(); statErr == nil && info.Size() > 3000 {
+				rel, _ := filepath.Rel(probe, p)
+				t.Logf("file over 3000 bytes in the finished import: %s (%d)", rel, info.Size())
+			}
+		}
+		return nil
+	})
 	maxState := int64(0)
 	for name := range stateNames(t, probe) {
 		if before[name] {
@@ -78,7 +96,7 @@ func TestFirstStateWriteFailsForReal(t *testing.T) {
 		}
 	}
 	// The mark with the accepted and published digests is the largest it gets.
-	markSize := int64(900)
+	t.Logf("largest mark %d bytes, first state.json %d bytes", markSize, maxState)
 	if maxState <= markSize+100 {
 		t.Skipf("state.json (%d bytes) is not clearly larger than the mark: the limit cannot tell them apart", maxState)
 	}
