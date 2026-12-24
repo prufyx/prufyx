@@ -68,16 +68,19 @@ func (r runtime) runCephLatestExample() (communityExampleResult, error) {
 	var blockedCode, cleanCode, unknownCode int
 	var report map[string]any
 	cleanByOrigin := map[string]int{}
-	for _, from := range []string{"19.2.6", "18.2.8", "17.2.9", "16.2.15", "15.2.17"} {
+	// Upstream allows 20.2 from 18.2 or later only: an older source never
+	// passes.
+	for _, origin := range []struct {
+		from, wantStatus string
+		wantClean        int
+	}{
+		{"19.2.6", "PASS", ExitOK}, {"18.2.8", "PASS", ExitOK},
+		{"17.2.9", "UNKNOWN", ExitUnknown}, {"16.2.15", "UNKNOWN", ExitUnknown}, {"15.2.17", "UNKNOWN", ExitUnknown},
+	} {
+		from, wantClean, wantStatus := origin.from, origin.wantClean, origin.wantStatus
 		blockedCode, report, err = r.checkCephLatestExample(work, from, blocked)
 		if err != nil || blockedCode != ExitBlocked || !communityClaim(report, "BLOCKED") {
 			return communityExampleResult{}, fmt.Errorf("Ceph %s FileStore witness did not produce scoped BLOCKED", from)
-		}
-		// Upstream allows 20.2 from 18.2 or later only: an older source never
-		// passes.
-		wantClean, wantStatus := ExitOK, "PASS"
-		if from != "19.2.6" && from != "18.2.8" {
-			wantClean, wantStatus = ExitUnknown, "UNKNOWN"
 		}
 		code, report, err := r.checkCephLatestExample(work, from, clean)
 		if err != nil || code != wantClean || !communityClaim(report, wantStatus) {
