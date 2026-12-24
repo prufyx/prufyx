@@ -5,10 +5,11 @@ The repository root holds a composite GitHub Action (`action.yml`) that runs
 the binary is installed: it reads the manifests you name and sends nothing
 anywhere.
 
-> **No release has been published yet.** The action can install a release
-> binary, but until a release exists that path stops with a clear message.
-> Use `version: source` to build the binary from the ref the action was
-> loaded from.
+> **Releases are pre-releases.** The action installs a release binary by its
+> full tag, and accepts a pre-release tag such as `v0.1.0-beta.2`. A tag that
+> does not exist, or a release without the files the action needs, stops the
+> job with a clear message. Use `version: source` to build the binary from
+> the ref the action was loaded from.
 
 ## Example
 
@@ -126,8 +127,8 @@ setting to the CLI. Outside the action, `prufyx scan --fail-on blocked|unknown|n
 gives a comparable control in any CI system, and like the action it keeps a
 failing exit code when manifests use an API version the target does not serve
 (`API_VERSION_NOT_SERVED`); see [scan.md](scan.md#answers-and-exit-codes).
-Note that the CLI default is `unknown` (fail on 10 and 11), while the action
-default is `blocked`.
+The CLI default (`unknown`) and the action default (`blocked,unknown`) are the
+same: both fail on exit `10` and on exit `11`.
 
 An input that is not valid is refused before `prufyx` runs, with a message that
 names the input and not its value.
