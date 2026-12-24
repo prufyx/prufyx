@@ -18,6 +18,8 @@ class StartRuns(unittest.TestCase):
                          "bad-value")
         self.assertEqual(start_runs.classify("--a", 1, 'invalid argument "x" for "--a" flag: y')[0], "bad-value")
         self.assertEqual(start_runs.classify("--a", None, "serving")[0], "accepted")
+        missing = 'msg="flag parsing error: required flag(s) \'--b\' not provided"'
+        self.assertEqual(start_runs.classify("--a", 1, missing)[0], "accepted")
         self.assertEqual(start_runs.classify("--a", 127, "not found")[0], "not-decided")
 
     def test_label(self):

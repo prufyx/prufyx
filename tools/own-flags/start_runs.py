@@ -48,7 +48,8 @@ def bad_value(option, text):
     pattern = re.compile(
         r"(invalid (boolean )?(value|argument) .* for (flag )?[\"']?(-\w, )?-{1,2}" + bare + r"(?![\w.\-])"
         r"|invalid boolean flag " + bare + r"(?![\w.\-])"
-        r"|flag parsing error)")
+        # A missing required option is reported after the given ones were read.
+        r"|flag parsing error(?!: (required flag|unknown)))")
     for line in text.splitlines():
         if pattern.search(line):
             return line.strip()
