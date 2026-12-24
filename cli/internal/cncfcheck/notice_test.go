@@ -112,8 +112,12 @@ func kubernetesRuleExtra() int {
 }
 
 func noticeInput() []byte {
-	return []byte(`{"schema":"` + constraintengine.InputSchema + `","authority":"` + constraintengine.InputAuthority + `","current":{"components":[{"component":"` + noticeComponent + `","version":"1.38.0","facts":[]}]},"proposed":{"components":[{"component":"` + noticeComponent + `","version":"1.39.0","facts":[]}]}}`)
+	return []byte(`{"schema":"` + constraintengine.InputSchema + `","authority":"` + constraintengine.InputAuthority + `","current":{"components":[{"component":"` + noticeComponent + `","version":"1.38.0","facts":[]}]},"proposed":{"components":[{"component":"` + noticeComponent + `","version":"1.39.0","facts":[` + kubeletSkewSupportedFact + `]}]}}`)
 }
+
+// kubeletSkewSupportedFact states that the kubelets are inside the version-skew
+// policy; a whole Kubernetes input must state it to pass.
+const kubeletSkewSupportedFact = `{"id":"` + kubeletSkewFactID + `","state":"declared","boolValue":false}`
 
 func TestClaimExitNotice(t *testing.T) {
 	t.Parallel()

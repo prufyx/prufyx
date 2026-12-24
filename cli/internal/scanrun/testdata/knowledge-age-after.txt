@@ -1,7 +1,7 @@
-BLOCKED: 1 problem must be fixed; 1 area was not checked
+BLOCKED: 1 problem must be fixed; 2 areas were not checked
 
 kubernetes 1.24.17 -> 1.25.3: 1 hop (path policy sequential_minor)
-  hop 1 1.24.17 -> 1.25.3: BLOCKED
+  hop 1 1.24.17 -> 1.25.3: BLOCKED (DECLARATION_MISSING)
   1.24.17 -> 1.25.3   Kubernetes 1.25 stops serving CronJob through batch/v1beta1
                       applyset.yaml:1  CronJob default/nightly-report
                       fix: Migrate the named CronJob manifests to batch/v1. Reassess the complete target apply set. Validate admission, CRDs, stored objects, runtime clients, and API-server configuration separately.
@@ -10,8 +10,9 @@ kubernetes 1.24.17 -> 1.25.3: 1 hop (path policy sequential_minor)
                       source: https://github.com/kubernetes/kubernetes/blob/4ce5a8954017644c5420bae81d72b09b735c21f0/api/openapi-spec/swagger.json lines 1-90087; revision 4ce5a8954017644c5420bae81d72b09b735c21f0; digest sha256:0d43576f2097092c8a3f203368a8edc0d605540c9757125dae116031f182e53a
                       source: https://github.com/kubernetes/kubernetes/blob/a866cbe2e5bbaa01cfd5e969aa3e033f3282a8a2/api/openapi-spec/swagger.json lines 1-81603; revision a866cbe2e5bbaa01cfd5e969aa3e033f3282a8a2; digest sha256:96354682390d446dde77eb2246fe022baa89697133a8248612ca2573e4a12120
 
-NOT CHECKED (1)
+NOT CHECKED (2)
   kubernetes   1 manifest(s) use API versions not in the Kubernetes 1.25 served list, stable (GA) versions only - check those API versions against the Kubernetes 1.25 API reference by hand
+  kubernetes 1.24.17 -> 1.25.3   the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true
 
 PASSED (6)
   kubernetes 1.24.17 -> 1.25.3   kubernetes.served-api-removal.autoscaling-v2beta1.1-24-0-to-1-25-0

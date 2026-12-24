@@ -564,7 +564,7 @@ func Run(request Request, options Options) (Result, error) {
 			return Result{}, err
 		}
 		skew := scanreport.OmissionNodeSkew
-		if kubelet.Minimum != "" {
+		if run.kubeletCompared {
 			skew = scanreport.OmissionNodeSkewDeclared
 		}
 		report.Omissions = append(report.Omissions, skew, scanreport.OmissionKubernetesScope)

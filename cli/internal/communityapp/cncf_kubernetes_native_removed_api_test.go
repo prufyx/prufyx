@@ -54,12 +54,13 @@ func TestKubernetesNativeResource_RemovedOrUnservedAPIIsUnknown(t *testing.T) {
 	}
 }
 
-// Control: a served apps/v1 Deployment keeps the previous behaviour.
-func TestKubernetesNativeResource_ServedAPIKeepsPreviousBehaviour(t *testing.T) {
+// Control: a served apps/v1 Deployment has no API gap. The answer is UNKNOWN
+// only because the route takes no kubelet version.
+func TestKubernetesNativeResource_ServedAPIHasNoAPIGap(t *testing.T) {
 	t.Parallel()
 	path := writeCNCFFile(t, "kubernetes.json", []byte(`{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"a"}}`), 0o600)
 	code, stdout, stderr := runCNCFCLI(t, kubernetesNativeAPIArgs(path, "1.31.0", "1.32.0", "human")...)
-	if code != ExitOK || !strings.HasPrefix(stdout, "PASS") || strings.Contains(stdout, "not shown served") {
+	if code != ExitUnknown || !strings.HasPrefix(stdout, "UNKNOWN") || !strings.Contains(stdout, nativeKubeletNote) || !strings.Contains(stdout, "passed; this is not a pass") || strings.Contains(stdout, "not shown served") {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }
@@ -73,14 +74,16 @@ func TestKubernetesNativeResource_ShapesOfInput(t *testing.T) {
 	}{
 		{"multi-document with one removed", "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: a\n---\napiVersion: extensions/v1beta1\nkind: Ingress\nmetadata:\n  name: b\n", ExitUnknown, "extensions/v1beta1 Ingress"},
 		{"List with one removed", `{"apiVersion":"v1","kind":"List","items":[{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"a"}},{"apiVersion":"batch/v1beta1","kind":"CronJob","metadata":{"name":"b"}}]}`, ExitUnknown, "batch/v1beta1 CronJob"},
-		{"List all served", `{"apiVersion":"v1","kind":"List","items":[{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"a"}},{"apiVersion":"v1","kind":"Service","metadata":{"name":"b"}}]}`, ExitOK, ""},
+		// A row whose gap is the kubelet note has no API gap: its rules pass and
+		// only the missing kubelet version keeps it UNKNOWN.
+		{"List all served", `{"apiVersion":"v1","kind":"List","items":[{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"a"}},{"apiVersion":"v1","kind":"Service","metadata":{"name":"b"}}]}`, ExitUnknown, nativeKubeletNote},
 		// This case expected exit 0 before. A custom resource alone leaves no
 		// object of the Kubernetes API groups to evaluate, so the pass was a
 		// pass over nothing: nothing evaluated is UNKNOWN (exit 11), the same
 		// rule as scan.
 		{"custom resource alone is unknown", `{"apiVersion":"example.com/v1","kind":"Widget","metadata":{"name":"a"}}`, ExitUnknown, noObjectsStep},
 		{"custom resources in a List are unknown", `{"apiVersion":"v1","kind":"List","items":[{"apiVersion":"example.com/v1","kind":"Widget","metadata":{"name":"a"}},{"apiVersion":"example.com/v1","kind":"Widget","metadata":{"name":"b"}}]}`, ExitUnknown, noObjectsStep},
-		{"custom resource beside a Deployment passes", "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: a\n---\napiVersion: example.com/v1\nkind: Widget\nmetadata:\n  name: b\n", ExitOK, ""},
+		{"custom resource beside a Deployment has no API gap", "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: a\n---\napiVersion: example.com/v1\nkind: Widget\nmetadata:\n  name: b\n", ExitUnknown, nativeKubeletNote},
 		{"uppercase group", `{"apiVersion":"Extensions/v1beta1","kind":"Ingress","metadata":{"name":"a"}}`, ExitUnknown, ""},
 		{"whitespace group", `{"apiVersion":" extensions/v1beta1","kind":"Ingress","metadata":{"name":"a"}}`, ExitUnknown, ""},
 	} {
@@ -90,7 +93,8 @@ func TestKubernetesNativeResource_ShapesOfInput(t *testing.T) {
 				path = writeCNCFFile(t, "kubernetes.yaml", []byte(test.raw), 0o600)
 			}
 			code, stdout, stderr := runCNCFCLI(t, kubernetesNativeAPIArgs(path, "1.31.0", "1.32.0", "human")...)
-			if code != test.want || (test.gap != "" && !strings.Contains(stdout, test.gap)) || (test.want == ExitOK && !strings.HasPrefix(stdout, "PASS")) {
+			noAPIGap := test.gap == nativeKubeletNote
+			if code != test.want || (test.gap != "" && !strings.Contains(stdout, test.gap)) || (noAPIGap && (!strings.Contains(stdout, "passed; this is not a pass") || strings.Contains(stdout, "not shown served"))) {
 				t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 			}
 		})
@@ -226,7 +230,11 @@ func TestKubernetesNativeResource_StoreRouteCLI(t *testing.T) {
 			"--knowledge-db", fixture.store, "--knowledge-revision", "1", "--knowledge-bundle-digest", fixture.manifest.Revisions[0].BundleDigest,
 			"--knowledge-trust-receipt-digest", fixture.receipt1.TrustReceiptDigest, "--format", format}
 		code, stdout, stderr := runCNCFCLI(t, args...)
-		if code != ExitUnknown || strings.Contains(stdout, "PASS") || stderr != "" {
+		wantStderr := ""
+		if format == "json" {
+			wantStderr = nativeStderr(ExitUnknown)
+		}
+		if code != ExitUnknown || strings.Contains(stdout, "PASS") || stderr != wantStderr || format == "human" && !strings.Contains(stdout, nativeKubeletNote) {
 			t.Fatalf("%s code=%d stdout=%q stderr=%q", format, code, stdout, stderr)
 		}
 	}

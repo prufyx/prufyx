@@ -8,25 +8,308 @@
           "name": "prufyx",
           "version": "development",
           "informationUri": "https://github.com/prufyx/prufyx",
-          "rules": []
+          "rules": [
+            {
+              "id": "prufyx/gap/DECLARATION_MISSING",
+              "shortDescription": {
+                "text": "Area not checked: DECLARATION_MISSING"
+              },
+              "help": {
+                "text": "Prufyx could not decide this area (DECLARATION_MISSING), so the scan is UNKNOWN for it. It is not a blocker and not a pass. The result message says what to do."
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "basis": "none",
+                "kind": "gap"
+              }
+            }
+          ]
         }
       },
       "invocations": [
         {
           "executionSuccessful": true,
-          "exitCode": 0,
-          "exitCodeDescription": "PASS FOR THE DECLARED SCOPE (Kubernetes API versions in the supplied manifests only; not a whole-upgrade pass)",
+          "exitCode": 11,
+          "exitCodeDescription": "UNKNOWN: no blocker in the checks that ran; 6 areas were not checked (see NOT CHECKED)",
           "startTimeUtc": "2001-01-01T00:00:00Z",
-          "toolExecutionNotifications": []
+          "toolExecutionNotifications": [
+            {
+              "level": "warning",
+              "message": {
+                "text": "the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true"
+              },
+              "descriptor": {
+                "id": "DECLARATION_MISSING"
+              },
+              "properties": {
+                "kind": "gap",
+                "component": "kubernetes",
+                "hop": "1.24.17 -> 1.25"
+              }
+            },
+            {
+              "level": "warning",
+              "message": {
+                "text": "the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true"
+              },
+              "descriptor": {
+                "id": "DECLARATION_MISSING"
+              },
+              "properties": {
+                "kind": "gap",
+                "component": "kubernetes",
+                "hop": "1.25 -> 1.26"
+              }
+            },
+            {
+              "level": "warning",
+              "message": {
+                "text": "the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true"
+              },
+              "descriptor": {
+                "id": "DECLARATION_MISSING"
+              },
+              "properties": {
+                "kind": "gap",
+                "component": "kubernetes",
+                "hop": "1.26 -> 1.27"
+              }
+            },
+            {
+              "level": "warning",
+              "message": {
+                "text": "the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true"
+              },
+              "descriptor": {
+                "id": "DECLARATION_MISSING"
+              },
+              "properties": {
+                "kind": "gap",
+                "component": "kubernetes",
+                "hop": "1.27 -> 1.28"
+              }
+            },
+            {
+              "level": "warning",
+              "message": {
+                "text": "the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true"
+              },
+              "descriptor": {
+                "id": "DECLARATION_MISSING"
+              },
+              "properties": {
+                "kind": "gap",
+                "component": "kubernetes",
+                "hop": "1.28 -> 1.29"
+              }
+            },
+            {
+              "level": "warning",
+              "message": {
+                "text": "the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true"
+              },
+              "descriptor": {
+                "id": "DECLARATION_MISSING"
+              },
+              "properties": {
+                "kind": "gap",
+                "component": "kubernetes",
+                "hop": "1.29 -> 1.30.4"
+              }
+            }
+          ]
         }
       ],
-      "results": [],
+      "results": [
+        {
+          "ruleId": "prufyx/gap/DECLARATION_MISSING",
+          "ruleIndex": 0,
+          "level": "warning",
+          "message": {
+            "text": "the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "prufyx.yaml",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "prufyxResult/v1": "43eb86ba70cd00bc1606fd961e370181354c9f7a5124ceefa7d51f9b357d31a7"
+          },
+          "properties": {
+            "component": "kubernetes",
+            "hop": "1.24.17 -> 1.25",
+            "basis": "none",
+            "match": "gap"
+          }
+        },
+        {
+          "ruleId": "prufyx/gap/DECLARATION_MISSING",
+          "ruleIndex": 0,
+          "level": "warning",
+          "message": {
+            "text": "the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "prufyx.yaml",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "prufyxResult/v1": "97e631fd70bd2a15380f3b1db7e5b6ee7c20694ece41a474e5fac65482108526"
+          },
+          "properties": {
+            "component": "kubernetes",
+            "hop": "1.25 -> 1.26",
+            "basis": "none",
+            "match": "gap"
+          }
+        },
+        {
+          "ruleId": "prufyx/gap/DECLARATION_MISSING",
+          "ruleIndex": 0,
+          "level": "warning",
+          "message": {
+            "text": "the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "prufyx.yaml",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "prufyxResult/v1": "8f4a5abfad337f7b9fd48381b5aab7312fb714e7c645f0fb8f5e9efdff67afe0"
+          },
+          "properties": {
+            "component": "kubernetes",
+            "hop": "1.26 -> 1.27",
+            "basis": "none",
+            "match": "gap"
+          }
+        },
+        {
+          "ruleId": "prufyx/gap/DECLARATION_MISSING",
+          "ruleIndex": 0,
+          "level": "warning",
+          "message": {
+            "text": "the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "prufyx.yaml",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "prufyxResult/v1": "ca251bf02e9ede9da637414d2e0ee3c2f75f1fc28dd8f5aca82173879121c2c0"
+          },
+          "properties": {
+            "component": "kubernetes",
+            "hop": "1.27 -> 1.28",
+            "basis": "none",
+            "match": "gap"
+          }
+        },
+        {
+          "ruleId": "prufyx/gap/DECLARATION_MISSING",
+          "ruleIndex": 0,
+          "level": "warning",
+          "message": {
+            "text": "the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "prufyx.yaml",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "prufyxResult/v1": "51e6496278034b1019ed495ae8a0a6522dd64678c394b942565b2e158c222408"
+          },
+          "properties": {
+            "component": "kubernetes",
+            "hop": "1.28 -> 1.29",
+            "basis": "none",
+            "match": "gap"
+          }
+        },
+        {
+          "ruleId": "prufyx/gap/DECLARATION_MISSING",
+          "ruleIndex": 0,
+          "level": "warning",
+          "message": {
+            "text": "the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "prufyx.yaml",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "prufyxResult/v1": "30f381d83ab2e9fa541dbbd50af1d2a3e67443c270248ec798e980a0ac3f46aa"
+          },
+          "properties": {
+            "component": "kubernetes",
+            "hop": "1.29 -> 1.30.4",
+            "basis": "none",
+            "match": "gap"
+          }
+        }
+      ],
       "properties": {
-        "verdict": "SCOPE_COMPLETE_PASS",
-        "headline": "PASS FOR THE DECLARED SCOPE (Kubernetes API versions in the supplied manifests only; not a whole-upgrade pass)",
+        "verdict": "UNKNOWN",
+        "headline": "UNKNOWN: no blocker in the checks that ran; 6 areas were not checked (see NOT CHECKED)",
         "summary": {
           "blockers": 0,
-          "gaps": 0,
+          "gaps": 6,
           "passes": 11,
           "componentsDetected": 1,
           "componentsCovered": 1,

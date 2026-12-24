@@ -37,10 +37,19 @@ func formatRuns(t *testing.T) []formatRun {
 	in := func(dir string, knowledge Knowledge) func(format string, extra ...string) Result {
 		return inputs(dir, knowledge, "applyset.yaml")
 	}
+	onlyStep := func(format string, extra ...string) Result {
+		var result Result
+		inDir(t, passDir, func() {
+			result = mustScan(t, full, args([]string{"applyset.yaml"}, append([]string{"--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4", "--kubelet-version-min", "1.29.6", "--format", format}, extra...)...)...)
+		})
+		return result
+	}
 	return []formatRun{
 		{"blocked", scanreport.ExitBlocked, in(blockedDir, full)},
 		{"unknown", scanreport.ExitUnknown, in(passDir, partial)},
-		{"pass", scanreport.ExitPass, in(passDir, full)},
+		// The one passing run is one step with a declared kubelet: no one
+		// version is inside every step of the long span.
+		{"pass", scanreport.ExitPass, onlyStep},
 		{"blocked-templated", scanreport.ExitBlocked, inputs(templatedDir, full, "applyset.yaml", "chart")},
 	}
 }

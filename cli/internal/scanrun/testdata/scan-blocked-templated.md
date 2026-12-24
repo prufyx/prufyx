@@ -1,4 +1,4 @@
-# BLOCKED: 1 problem must be fixed; 2 areas were not checked
+# BLOCKED: 1 problem must be fixed; 8 areas were not checked
 
 ## PROBLEMS TO FIX (1)
 
@@ -12,25 +12,31 @@
 
 - kubernetes 1.24.17 -> 1.30.4: BLOCKED on the stepwise path (hop 1 decides); a direct skip was not evaluated
 - hop 1 1.24.17 -> 1.25: BLOCKED kubernetes.served-api-removal.batch-v1beta1.1-24-0-to-1-25-0
-- hop 2 1.25 -> 1.26: UNDECIDED (DOCUMENTS\_TEMPLATED, API\_VERSION\_NOT\_REVIEWED)
-- hop 3 1.26 -> 1.27: UNDECIDED (DOCUMENTS\_TEMPLATED, API\_VERSION\_NOT\_REVIEWED)
-- hop 4 1.27 -> 1.28: UNDECIDED (DOCUMENTS\_TEMPLATED, API\_VERSION\_NOT\_REVIEWED)
-- hop 5 1.28 -> 1.29: UNDECIDED (DOCUMENTS\_TEMPLATED, API\_VERSION\_NOT\_REVIEWED)
-- hop 6 1.29 -> 1.30.4: UNDECIDED (DOCUMENTS\_TEMPLATED, API\_VERSION\_NOT\_REVIEWED)
+- hop 2 1.25 -> 1.26: UNDECIDED (DOCUMENTS\_TEMPLATED, DECLARATION\_MISSING, API\_VERSION\_NOT\_REVIEWED)
+- hop 3 1.26 -> 1.27: UNDECIDED (DOCUMENTS\_TEMPLATED, DECLARATION\_MISSING, API\_VERSION\_NOT\_REVIEWED)
+- hop 4 1.27 -> 1.28: UNDECIDED (DECLARATION\_MISSING, DOCUMENTS\_TEMPLATED, API\_VERSION\_NOT\_REVIEWED)
+- hop 5 1.28 -> 1.29: UNDECIDED (DOCUMENTS\_TEMPLATED, DECLARATION\_MISSING, API\_VERSION\_NOT\_REVIEWED)
+- hop 6 1.29 -> 1.30.4: UNDECIDED (DECLARATION\_MISSING, DOCUMENTS\_TEMPLATED, API\_VERSION\_NOT\_REVIEWED)
 - decided by hop 1
-- missing for hop 2: DOCUMENTS\_TEMPLATED, API\_VERSION\_NOT\_REVIEWED; next: render them (for example with helm template) and scan the output
-- missing for hop 3: DOCUMENTS\_TEMPLATED, API\_VERSION\_NOT\_REVIEWED; next: render them (for example with helm template) and scan the output
-- missing for hop 4: DOCUMENTS\_TEMPLATED, API\_VERSION\_NOT\_REVIEWED; next: render them (for example with helm template) and scan the output
-- missing for hop 5: DOCUMENTS\_TEMPLATED, API\_VERSION\_NOT\_REVIEWED; next: render them (for example with helm template) and scan the output
-- missing for hop 6: DOCUMENTS\_TEMPLATED, API\_VERSION\_NOT\_REVIEWED; next: render them (for example with helm template) and scan the output
+- missing for hop 2: DOCUMENTS\_TEMPLATED, DECLARATION\_MISSING, API\_VERSION\_NOT\_REVIEWED; next: render them (for example with helm template) and scan the output
+- missing for hop 3: DOCUMENTS\_TEMPLATED, DECLARATION\_MISSING, API\_VERSION\_NOT\_REVIEWED; next: render them (for example with helm template) and scan the output
+- missing for hop 4: DECLARATION\_MISSING, DOCUMENTS\_TEMPLATED, API\_VERSION\_NOT\_REVIEWED; next: render them (for example with helm template) and scan the output
+- missing for hop 5: DOCUMENTS\_TEMPLATED, DECLARATION\_MISSING, API\_VERSION\_NOT\_REVIEWED; next: render them (for example with helm template) and scan the output
+- missing for hop 6: DECLARATION\_MISSING, DOCUMENTS\_TEMPLATED, API\_VERSION\_NOT\_REVIEWED; next: render them (for example with helm template) and scan the output
 - scope: composed from the hops of the planned path through the named releases, from the reviewed removed-API rules, line reviews and one-way notices that apply to each hop, for the objects of the manifests as they are today; a direct skip of a release line, other patch releases of an intermediate line, behaviour changes without a removed API, and gaps the report lists outside any hop are not part of a pass; kubelet skew not checked: no kubelet version is declared (--kubelet-version-min, --kubelet-version-max)
 
-## NOT CHECKED (2)
+## NOT CHECKED (8)
 
 | Area | What | Next step |
 | --- | --- | --- |
 | kubernetes | 1 manifest(s) use API versions that the review of Kubernetes 1.30 does not list as served | check those API versions against the Kubernetes 1.30 API reference by hand |
 | kubernetes | 2 document(s) contain unrendered templates | render them (for example with helm template) and scan the output |
+| kubernetes 1.24.17 -> 1.25 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
+| kubernetes 1.25 -> 1.26 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
+| kubernetes 1.26 -> 1.27 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
+| kubernetes 1.27 -> 1.28 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
+| kubernetes 1.28 -> 1.29 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
+| kubernetes 1.29 -> 1.30.4 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
 
 ## SOURCES
 

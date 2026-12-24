@@ -38,6 +38,15 @@ func kubernetesRuleExtra() int {
 	return 0
 }
 
+// nativeStderr is what the Kubernetes native-resource route writes beside a
+// JSON report: every UNKNOWN names where the kubelet version can be stated.
+func nativeStderr(code int) string {
+	if code == ExitUnknown {
+		return nativeKubeletNote + "\n"
+	}
+	return ""
+}
+
 func kubernetesNativeArgs(path string) []string {
 	return []string{"check", "cncf", "--project", "kubernetes", "--native-resource", path, "--from", "1.31.0", "--to", "1.32.0", "--distribution", "official_upstream", "--target-api-apply-required", "--resource-scope-complete", "--now", supersedeids.ClockString(), "--format", "json"}
 }
@@ -50,7 +59,9 @@ func TestKubernetesNativeFlowControlCheck_BoundedOutcomesAndPrivacy(t *testing.T
 		complete          bool
 	}{
 		{"removed blocks", `{"apiVersion":"flowcontrol.apiserver.k8s.io/v1beta3","kind":"FlowSchema","metadata":{"name":"private-flow"}}`, servedReason(), ExitBlocked, true},
-		{"v1 passes", `{"apiVersion":"v1","kind":"List","items":[{"apiVersion":"flowcontrol.apiserver.k8s.io/v1","kind":"PriorityLevelConfiguration","metadata":{"name":"private-flow"}},{"apiVersion":"v1","kind":"Service"}]}`, servedReason(), ExitOK, true},
+		// The rule passes; the route takes no kubelet version, so the answer
+		// is UNKNOWN.
+		{"v1 is not a pass without a kubelet version", `{"apiVersion":"v1","kind":"List","items":[{"apiVersion":"flowcontrol.apiserver.k8s.io/v1","kind":"PriorityLevelConfiguration","metadata":{"name":"private-flow"}},{"apiVersion":"v1","kind":"Service"}]}`, `"status":"PASS"`, ExitUnknown, true},
 		{"incomplete remains unknown", `{"apiVersion":"flowcontrol.apiserver.k8s.io/v1","kind":"FlowSchema"}`, "RULE_FACT_UNAVAILABLE", ExitUnknown, false},
 		{"unreviewed version remains unknown", `{"apiVersion":"flowcontrol.apiserver.k8s.io/v9","kind":"FlowSchema"}`, "RULE_FACT_UNAVAILABLE", ExitUnknown, true},
 		{"nested list remains unknown", `{"apiVersion":"v1","kind":"List","items":[{"apiVersion":"v1","kind":"List","items":[]}]}`, "RULE_FACT_UNAVAILABLE", ExitUnknown, true},
@@ -67,7 +78,7 @@ func TestKubernetesNativeFlowControlCheck_BoundedOutcomesAndPrivacy(t *testing.T
 				}
 			}
 			code, stdout, stderr := runCNCFCLI(t, args...)
-			if code != test.want || stderr != "" || !strings.Contains(stdout, test.reason) || !strings.Contains(stdout, `"assessment":"UNKNOWN"`) || strings.Contains(stdout, "private-flow") || strings.Contains(stdout, path) {
+			if code != test.want || stderr != nativeStderr(test.want) || !strings.Contains(stdout, test.reason) || !strings.Contains(stdout, `"assessment":"UNKNOWN"`) || strings.Contains(stdout, "private-flow") || strings.Contains(stdout, path) {
 				t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 			}
 		})
@@ -93,7 +104,7 @@ func TestKubernetesNativeFlowControlCheck_RejectsMalformedAndWrongRoute(t *testi
 		}
 	}
 	code, stdout, stderr = runCNCFCLI(t, args...)
-	if code != ExitUnknown || stderr != "" || !strings.Contains(stdout, "RULE_TRANSITION_NOT_REVIEWED") {
+	if code != ExitUnknown || stderr != nativeStderr(code) || !strings.Contains(stdout, "RULE_TRANSITION_NOT_REVIEWED") {
 		t.Fatalf("wrong pair code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }
@@ -109,7 +120,7 @@ func TestKubernetesNativeFlowControlExternalStoreHasNoEmbeddedFallback(t *testin
 		"--knowledge-db", fixture.store, "--knowledge-revision", "1", "--knowledge-bundle-digest", fixture.manifest.Revisions[0].BundleDigest, "--knowledge-trust-receipt-digest", fixture.receipt1.TrustReceiptDigest, "--format", "json",
 	}
 	code, stdout, stderr := runCNCFCLI(t, args...)
-	if code != ExitUnknown || stderr != "" || !strings.Contains(stdout, `"knowledgeOrigin":"external_declared"`) || strings.Contains(stdout, "private-flow") || strings.Contains(stdout, filepath.Base(path)) {
+	if code != ExitUnknown || stderr != nativeStderr(code) || !strings.Contains(stdout, `"knowledgeOrigin":"external_declared"`) || strings.Contains(stdout, "private-flow") || strings.Contains(stdout, filepath.Base(path)) {
 		t.Fatalf("external no-fallback code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }
@@ -138,7 +149,9 @@ func TestKubernetesPrepareFlowControlFeedsBatch(t *testing.T) {
 	}
 	prepared := writeCNCFFile(t, "kubernetes-canonical.json", []byte(canonical), 0o600)
 	code, report, stderr := runCNCFCLI(t, "check", "cncf", "--project", "kubernetes", "--input", prepared, "--input-digest", cncfDigest([]byte(canonical)), "--now", supersedeids.ClockString(), "--format", "json")
-	if code != ExitBlocked || stderr != "" || !strings.Contains(report, `"status":"BLOCKED"`) {
+	// The prepared input states nothing about the kubelet skew; the check
+	// says so beside the report and still blocks.
+	if code != ExitBlocked || !strings.HasPrefix(stderr, "the input does not state the kubelet version skew") || strings.Count(stderr, "\n") != 1 || !strings.Contains(report, `"status":"BLOCKED"`) {
 		t.Fatalf("batch code=%d stdout=%q stderr=%q", code, report, stderr)
 	}
 }
@@ -159,7 +172,7 @@ func TestKubernetesNativeItemsBesideARemovedVersion(t *testing.T) {
 	} {
 		path := writeCNCFFile(t, "applyset.yaml", []byte(tc.docs), 0o600)
 		code, stdout, stderr := runCNCFCLI(t, "check", "cncf", "--project", "kubernetes", "--native-resource", path, "--from", tc.from, "--to", tc.to, "--distribution", "official_upstream", "--target-api-apply-required", "--resource-scope-complete", "--now", supersedeids.ClockString(), "--format", "json")
-		if code != tc.want || stderr != "" || (tc.want == ExitBlocked) != strings.Contains(stdout, `"status":"BLOCKED"`) {
+		if code != tc.want || stderr != nativeStderr(tc.want) || (tc.want == ExitBlocked) != strings.Contains(stdout, `"status":"BLOCKED"`) {
 			t.Fatalf("%s: code=%d stdout=%q stderr=%q", tc.name, code, stdout, stderr)
 		}
 	}

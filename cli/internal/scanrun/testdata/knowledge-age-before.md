@@ -1,4 +1,4 @@
-# BLOCKED: 1 problem must be fixed; 1 area was not checked
+# BLOCKED: 1 problem must be fixed; 2 areas were not checked
 
 ## PROBLEMS TO FIX (1)
 
@@ -14,13 +14,14 @@
 
 | Hop | Status |
 | --- | --- |
-| 1.24.17 -> 1.25.3 | BLOCKED |
+| 1.24.17 -> 1.25.3 | BLOCKED (DECLARATION\_MISSING) |
 
-## NOT CHECKED (1)
+## NOT CHECKED (2)
 
 | Area | What | Next step |
 | --- | --- | --- |
 | kubernetes | 1 manifest(s) use API versions not in the Kubernetes 1.25 served list, stable (GA) versions only | check those API versions against the Kubernetes 1.25 API reference by hand |
+| kubernetes 1.24.17 -> 1.25.3 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
 
 ## PASSED (6)
 

@@ -340,6 +340,17 @@ func (r runtime) cncfNativeResourceCheck(project, nativePath, nativePin, current
 	} else if len(apiGaps) > 0 {
 		exit = ExitUnknown
 	}
+	// This route takes no kubelet version, so a Kubernetes step is never a
+	// pass here; a blocker stays a blocker.
+	kubeletNote, onlyKubelet := "", false
+	if project == "kubernetes" {
+		if exit == ExitOK {
+			exit, onlyKubelet = ExitUnknown, true
+		}
+		if exit == ExitUnknown {
+			kubeletNote = nativeKubeletNote
+		}
+	}
 	if format == "json" {
 		if encoded, err = spliceClaimLocations(encoded, locations); err != nil {
 			return r.fail("CNCF report integrity failure", ExitIntegrity)
@@ -351,6 +362,12 @@ func (r runtime) cncfNativeResourceCheck(project, nativePath, nativePin, current
 		}
 		if _, err := fmt.Fprintln(r.stdout, string(encoded)); err != nil {
 			return ExitIntegrity
+		}
+		// The report schema has no place for the sentence.
+		if kubeletNote != "" {
+			if _, err := fmt.Fprintln(r.stderr, kubeletNote); err != nil {
+				return ExitIntegrity
+			}
 		}
 	} else {
 		claims := report.Check.Claims
@@ -368,6 +385,12 @@ func (r runtime) cncfNativeResourceCheck(project, nativePath, nativePin, current
 			knowledge:  knowledgeFooter(report),
 			locations:  locationLines(locations),
 		}
+		if kubeletNote != "" {
+			route.trailer = append(route.trailer, kubeletNote)
+			if onlyKubelet {
+				route.exitReason = kubeletNote
+			}
+		}
 		if prometheusRemoteWriteMode {
 			route.scope = []string{"selected input: one literal-name remote_write entry from the caller-supplied full configuration", "scope: direct enable_http2 and declared endpoint requirement only; negotiation, delivery, runtime flags, includes, and whole-config validity remain unverified"}
 		} else if prometheusAlertmanagerMode {
@@ -383,6 +406,10 @@ func (r runtime) cncfNativeResourceCheck(project, nativePath, nativePin, current
 	}
 	return exit
 }
+
+// nativeKubeletNote is what the Kubernetes native-resource route says beside
+// its UNKNOWN answer.
+const nativeKubeletNote = "the kubelet version skew of this step is not checked: this route takes no kubelet version; use prufyx scan with --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) to state it, and declare only what is true"
 
 // kubernetesNativeAPIGaps runs the scan apiVersion backstop over the supplied
 // resources. A resource set that cannot be read again is a gap too.

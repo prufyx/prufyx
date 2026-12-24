@@ -46,13 +46,14 @@ func TestKubeletSkewFact(t *testing.T) {
 	for _, test := range []struct {
 		name, minimum, from, to, want string
 	}{
-		{"three minors behind the target is allowed", "1.33.2", "1.35.2", "1.36.0", "false"},
+		{"three minors behind the target is unresolved", "1.33.2", "1.35.2", "1.36.0", "unsupported"},
+		{"two minors behind the target is allowed", "1.34.2", "1.35.2", "1.36.0", "false"},
 		{"four minors behind the target is not", "1.32.3", "1.35.2", "1.36.0", "true"},
 		{"same minor as the target is newer than current", "1.36.0", "1.35.2", "1.36.0", "unsupported"},
 		{"same minor as the current control plane", "1.35.9", "1.35.2", "1.36.0", "false"},
-		{"patch level does not matter", "1.33.0", "1.35.0", "1.36.4", "false"},
+		{"patch level does not matter", "1.34.0", "1.35.0", "1.36.4", "false"},
 		{"kubelet newer than the target", "1.37.0", "1.35.2", "1.36.0", "true"},
-		{"edge of the window at 1.33", "1.30.2", "1.32.4", "1.33.0", "false"},
+		{"edge of the window at 1.33", "1.30.2", "1.32.4", "1.33.0", "unsupported"},
 		{"below the window at 1.33", "1.29.9", "1.32.4", "1.33.0", "true"},
 		{"below 1.25 only two minors are allowed", "1.22.0", "1.23.9", "1.24.0", "false"},
 		{"below 1.25 three minors are too many", "1.21.0", "1.23.9", "1.24.0", "true"},
@@ -89,7 +90,8 @@ func TestKubeletSkewFactWithMaximum(t *testing.T) {
 	}{
 		{"mixed fleet with a kubelet newer than the target", "1.34.0", "1.37.0", "1.36.0", "true"},
 		{"the same fleet without a maximum", "1.34.0", "", "1.36.0", "false"},
-		{"mixed fleet inside the window", "1.33.0", "1.35.0", "1.36.0", "false"},
+		{"mixed fleet inside the window", "1.34.0", "1.35.0", "1.36.0", "false"},
+		{"mixed fleet with its lowest three behind", "1.33.0", "1.35.0", "1.36.0", "unsupported"},
 		{"maximum patch above the current patch is not newer", "1.34.0", "1.35.9", "1.36.0", "false"},
 		// Inside the target's window, newer than the current 1.35.
 		{"maximum at the target version is newer than current", "1.34.0", "1.36.0", "1.36.0", "unsupported"},

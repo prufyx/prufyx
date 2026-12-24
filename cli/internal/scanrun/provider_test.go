@@ -50,7 +50,7 @@ func providerIndex(t testing.TB) distribution.Index {
 func providerScan(t *testing.T, knowledge Knowledge, distributionArgs ...string) Result {
 	t.Helper()
 	dir, _ := files(t, map[string]string{"applyset.yaml": cronjobV1})
-	command := append([]string{dir, "--now", testNow, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4", "--resource-scope-complete", "--target-api-apply-required"}, distributionArgs...)
+	command := append([]string{dir, "--now", testNow, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4", "--kubelet-version-min", "1.29.6", "--resource-scope-complete", "--target-api-apply-required"}, distributionArgs...)
 	return mustScan(t, knowledge, command...)
 }
 

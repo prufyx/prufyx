@@ -191,13 +191,50 @@ func KubeletSkewUnsupported(minimum, maximum, target [3]uint64) (present, resolv
 	if minimum[0] != target[0] || maximum[0] != target[0] {
 		return false, false
 	}
-	lowest, highest, line := minimum[1], maximum[1], target[1]
+	if maximum[1] > target[1] || KubeletTooOld(minimum, target) {
+		return true, true
+	}
+	// Three minors behind is inside one statement of the policy and outside
+	// the other: unresolved, never false.
+	if KubeletAtUpgradeEdge(minimum, target) {
+		return false, false
+	}
+	return false, true
+}
+
+// KubeletAtUpgradeEdge reports whether a kubelet is exactly three minor
+// versions behind a control plane of target (and not below 1.25). The
+// upstream version-skew policy says two things there: a kubelet "may be up to
+// three minor versions older" than kube-apiserver, and before kube-apiserver is
+// upgraded the kubelets are "within 2 minor versions of the new API server
+// version".
+func KubeletAtUpgradeEdge(lowest, target [3]uint64) bool {
+	return lowest[0] == target[0] && lowest[1] >= 25 && target[1] >= lowest[1] && target[1]-lowest[1] == 3
+}
+
+// KubeletTooOld reports whether a kubelet is older than a control plane of
+// target allows: on an older major, or more than three minor versions behind
+// (two when the kubelet is older than 1.25). Patch levels are ignored. It does
+// not depend on a published rule.
+func KubeletTooOld(lowest, target [3]uint64) bool {
+	if lowest[0] != target[0] {
+		return lowest[0] < target[0]
+	}
 	lag := uint64(3)
-	if lowest < 25 {
+	if lowest[1] < 25 {
 		lag = 2
 	}
-	tooOld := line >= lowest && line-lowest > lag
-	return highest > line || tooOld, true
+	return target[1] >= lowest[1] && target[1]-lowest[1] > lag
+}
+
+// KubeletAgeFor compares the lowest declared kubelet version with to, the
+// control plane of the upgrade's target: too old for it, or at the edge where
+// the policy says two things.
+func (s KubernetesComponentSelection) KubeletAgeFor(to string) (declared string, tooOld, edge bool) {
+	lowest, lowestOK := kubernetesVersionParts(s.MinimumKubeletVersion)
+	target, targetOK := kubernetesVersionParts(to)
+	ok := lowestOK && targetOK
+	return s.MinimumKubeletVersion, ok && KubeletTooOld(lowest, target), ok && KubeletAtUpgradeEdge(lowest, target)
 }
 
 // KubernetesComponentConfigFacts returns every fact the adapter can evaluate for

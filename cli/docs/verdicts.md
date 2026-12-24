@@ -57,12 +57,15 @@ It can be a blocked or undecided scan; the report headline shows which.
 
 - **Means:** the reviewed rules this check evaluated for that exact version
   pair, on that input, passed. It can be one rule (one setting in one file) or
-  the seven removed-API rules of one Kubernetes pair.
+  a few. A Kubernetes step is a scoped PASS only when the kubelet version skew
+  is stated (see [exit codes](exit-codes.md)).
 - **Does not mean:** the rest of the upgrade is fine. The report keeps
   `Whole upgrade: not proven` next to it, always.
 - **Do:** in CI add `--strict-exit`, so a scoped pass exits `14` and cannot be
   read as a complete pass.
-- **Kubernetes `--native-resource`:** a resource at an API version the target
+- **Kubernetes `--native-resource`:** it takes no kubelet version, so it is
+  never a scoped PASS: where its rules pass it exits `11` and names
+  `prufyx scan`. In addition, a resource at an API version the target
   does not serve (removed, alpha, not in the reviewed served-API list of the
   target line, or an `apiVersion` that is not a clean lowercase
   `group/version`) is never a scoped PASS. The check exits `11` (UNKNOWN), with

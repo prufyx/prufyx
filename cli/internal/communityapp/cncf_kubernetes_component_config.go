@@ -82,6 +82,30 @@ func (r runtime) cncfKubernetesComponentConfig(path, pin, from, to, distribution
 		gap := scanreport.NewGap("kubernetes", nil, scanreport.GapDeclarationKubeletAhead, declared, from)
 		aheadNote = gap.Detail + "\nnext action: " + gap.Action + "\n"
 	}
+	// A kubelet older than the policy allows blocks the step, whether or not a
+	// published rule reads it; three minors behind is never a pass.
+	lowest, tooOld, edge := selection.KubeletAgeFor(to)
+	switch {
+	case tooOld:
+		if distribution == "official_upstream" && exit != ExitIntegrity {
+			exit = ExitBlocked
+		} else if exit == ExitOK {
+			exit = ExitUnknown
+		}
+		aheadNote += "declared kubelet " + lowest + " is too old for Kubernetes " + to + ": outside the supported version skew\nnext action: upgrade the kubelets that are outside the Kubernetes version skew policy before the control plane\n"
+	case edge:
+		if exit == ExitOK {
+			exit = ExitUnknown
+		}
+		gap := scanreport.NewGap("kubernetes", nil, scanreport.GapDeclarationKubeletEdge, lowest, to, "raise the kubelets to at most two minor versions behind "+to+" (never newer than the control plane) before the step to "+to)
+		aheadNote += gap.Detail + "\nnext action: " + gap.Action + "\n"
+	}
+	// Nothing declared is never a pass: the step's kubelet skew was not
+	// compared, with or without a published rule.
+	if selection.MinimumKubeletVersion == "" && exit == ExitOK {
+		exit = ExitUnknown
+		aheadNote += "the kubelet version skew of this step is not checked: the lowest kubelet version is not declared\nnext action: add minimumKubeletVersion to the declarations of the component config selection; declare only what is true\n"
+	}
 	if format == "json" {
 		// The report schema has no place for the sentence, so it goes to
 		// standard error beside the report.

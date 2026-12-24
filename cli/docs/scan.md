@@ -65,15 +65,16 @@ prufyx scan applyset.yaml --from kubernetes=1.24.17 --to kubernetes=1.25.3 \
 ```
 
 ```
-BLOCKED: 1 problem must be fixed; 1 area was not checked
+BLOCKED: 1 problem must be fixed; 2 areas were not checked
 
 kubernetes 1.24.17 -> 1.25.3: 1 hop (path policy sequential_minor)
   1.24.17 -> 1.25.3   Kubernetes 1.25 stops serving CronJob through batch/v1beta1
                       applyset.yaml:1  CronJob default/nightly-report
                       fix: Migrate the named CronJob manifests to batch/v1. Reassess the complete target apply set. Validate admission, CRDs, stored objects, runtime clients, and API-server configuration separately.
 
-NOT CHECKED (1)
+NOT CHECKED (2)
   kubernetes   no reviewed list of the API versions Kubernetes 1.25 serves; 2 manifest(s) cannot be checked - check them against the API reference of that Kubernetes release by hand, or request coverage: https://github.com/prufyx/prufyx/issues/new?template=project-knowledge.yml
+  kubernetes 1.24.17 -> 1.25.3   the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true
 
 Read 2 documents over 1 hop; 1 of 1 component has rules (partially evaluated). 6 checks passed (--show-passes).
 Scope limits: node and kubelet version skew not evaluated; Kubernetes: only API versions in the supplied manifests are evaluated; live cluster objects, CRDs, stored versions, admission and component configuration are not.
@@ -559,8 +560,8 @@ Every gap has a reason, a detail and an action.
 | `PROJECT_NOT_IN_KNOWLEDGE` | With `--knowledge-db`, the selected per-project index has no target for a targeted project, so nothing about it was checked. | Update the knowledge database to a revision that covers it, or check by hand. |
 | `VERSION_NOT_DETECTED` | No current version was declared and none was [detected in the manifests](#detected-versions). | Pass `--from kubernetes=VERSION` or set `current:` in `prufyx.yaml`. |
 | `VERSION_CONFLICT` | The manifests give different versions for one project, or a usable version beside an unusable signal (`latest`, a pre-release, a label no container image confirms, a chart label the chart table cannot translate unless the same label value sits on a workload confirmed by its image), or a label that the container image of the same workload contradicts, or an image of the project in another workload at another version (a note names both versions), or one with no readable version (a note names the image, no image version). No version was detected. | Declare the version with `--from PROJECT=VERSION`. |
-| `DECLARATION_MISSING` | Scope completeness, target apply or the distribution is not declared, or the Helm values of a chart hop are not declared complete. | Declare it with the flag or in `prufyx.yaml`, if it is true. |
-| `DECLARATION_MISMATCH` | A declared kubelet version cannot be compared with the hop target (another major version) or with the distribution (not `official_upstream`), so the kubelet skew rule cannot decide; or a declared kubelet is on a newer minor than `--from`, which never passes. | Declare kubelet versions on the target's major version, or check the kubelet skew by hand. For a kubelet newer than `--from`, declare what runs now; if a node really runs it, check it by hand before the upgrade. |
+| `DECLARATION_MISSING` | Scope completeness, target apply or the distribution is not declared, the Helm values of a chart hop are not declared complete, or a Kubernetes hop has no declared lowest kubelet version. | Declare it with the flag or in `prufyx.yaml`, if it is true. |
+| `DECLARATION_MISMATCH` | A declared kubelet version cannot be compared with the hop target (another major version) or with the distribution (not `official_upstream`), so the kubelet skew rule cannot decide; a declared kubelet is on a newer minor than `--from`, which never passes; it is exactly three minors behind a hop target (1.25 or newer), where the version-skew policy says two things; or it is too old for the target and the distribution is not declared as `official_upstream`. | Declare kubelet versions on the target's major version, or check the kubelet skew by hand. For a kubelet newer than `--from`, declare what runs now; if a node really runs it, check it by hand before the upgrade. |
 | `DISTRIBUTION_NOT_COVERED` | The distribution is not `official_upstream` (`custom_build` or a provider: `eks`, `gke`, `aks`, `k3s`). | Check your distribution's release notes by hand. |
 | `DOCUMENTS_TEMPLATED` | Documents with `{{ ... }}` or `${...}`. | Render them (`helm template`, `kustomize build`) and scan the output. |
 | `DOCUMENTS_NOT_EVALUATED` | Nested or unresolved lists, paginated lists, objects of a kind other than `List` that hold a top-level `items` array, documents that are not Kubernetes objects, skipped symlinks or special files, hidden directories and files without a `.yaml`, `.yml` or `.json` name found in a scanned directory, or Helm values that set a key to `null`; for a project with custom-resource versions, also objects of custom-resource groups that no reviewed project owns; for a Kubernetes upgrade, also an input with no object of a Kubernetes API group. | Pass only rendered Kubernetes objects; check unowned custom resources by hand. |
@@ -668,11 +669,22 @@ it stands.
 
 ## Declared kubelet versions
 
-The Kubernetes version-skew rules need the kubelet versions, which a manifest
-does not hold. Without them each skew rule that applies to a hop is a gap,
-`DECLARATION_MISSING` with the action to add `--kubelet-version-min X.Y.Z`
-(and `--kubelet-version-max` for a mixed fleet) or `minimumKubeletVersion` in
+The Kubernetes version-skew policy needs the kubelet versions, which a manifest
+does not hold. Without them every hop has a `DECLARATION_MISSING` gap, whatever
+its target, with the action to add `--kubelet-version-min X.Y.Z` (and
+`--kubelet-version-max` for a mixed fleet) or `minimumKubeletVersion` in
 `prufyx.yaml`.
+
+The policy applies to every hop, with or without a published rule:
+
+| Lowest kubelet against the hop's target | Answer |
+|---|---|
+| more than three minors behind (two for a kubelet below 1.25) | `BLOCKED` |
+| exactly three minors behind (kubelet 1.25 or newer) | `UNKNOWN`: the policy says "up to three minor versions older" and, before upgrading `kube-apiserver`, "within 2 minor versions of the new API server version" |
+| at most two minors behind | no gap from this check |
+
+On a distribution other than `official_upstream` a kubelet that is too old is a
+gap, not a block.
 
 ```sh
 prufyx scan manifests/ --from kubernetes=1.35.2 --to kubernetes=1.37.0 \
@@ -686,6 +698,9 @@ prufyx scan manifests/ --from kubernetes=1.35.2 --to kubernetes=1.37.0 \
   the target (two when it is older than 1.25), and the highest (the maximum,
   else the minimum) is too new when its minor is above the target's. Patch
   levels are ignored.
+- Published skew rules exist for targets 1.33 and later only. On every other
+  hop (an earlier target, or a patch step) a block comes from the same policy
+  page and is listed as `kubernetes.kubelet-version-skew.policy.<line>`.
 - Declare the versions the nodes run now, not the versions you plan to roll out.
   A kubelet must never be newer than the control plane, before an upgrade as
   well as after it. When the highest declared version is on a newer minor than
@@ -704,7 +719,8 @@ prufyx scan manifests/ --from kubernetes=1.35.2 --to kubernetes=1.37.0 \
   covered without them, so these flags alone never produce a pass.
 - The declared versions are applied unchanged to every hop of the plan.
   Upgrading nodes between hops is not modelled. With 1.35.2 to 1.37.0 and a
-  minimum of 1.33.0, hop 1.36 passes the skew rule and hop 1.37 is `BLOCKED`.
+  minimum of 1.33.0, hop 1.36 is three minors behind and stays `UNKNOWN`, and
+  hop 1.37 is `BLOCKED`.
 - Everything that rests on the declaration says so: the finding and the
   `--show-passes` entries carry "declared kubelet versions, not observed" (a
   skew finding has no manifest location), the report ends with `kubelet

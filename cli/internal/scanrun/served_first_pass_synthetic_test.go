@@ -111,7 +111,8 @@ func installRecords(t *testing.T, set recordSet) Knowledge {
 func scanHop(t *testing.T, knowledge Knowledge, manifest string) Result {
 	t.Helper()
 	_, paths := files(t, map[string]string{"applyset.yaml": manifest})
-	return mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.28.6", "--to", "kubernetes=1.29.2")...)
+	// A kubelet inside the skew window is declared: without one no hop passes.
+	return mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.28.6", "--to", "kubernetes=1.29.2", "--kubelet-version-min", "1.28.0")...)
 }
 
 // TestScanFirstPassFromPackRecords: with a served list and a line attestation
@@ -171,7 +172,7 @@ func TestScanFirstPassNeedsEveryRecord(t *testing.T) {
 			var result Result
 			if tc.set.requireBasis != "" {
 				_, paths := files(t, map[string]string{"applyset.yaml": manifest})
-				result = mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.28.6", "--to", "kubernetes=1.29.2", "--require-basis", tc.set.requireBasis)...)
+				result = mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.28.6", "--to", "kubernetes=1.29.2", "--kubelet-version-min", "1.28.0", "--require-basis", tc.set.requireBasis)...)
 			} else {
 				result = scanHop(t, knowledge, manifest)
 			}

@@ -24,7 +24,7 @@ func TestSyntheticUnsupportedThroughTheCommandRoute(t *testing.T) {
 	}
 	pass := syntheticKubernetesEntry("kubernetes.synthetic-pass.1-38-0-to-1-39-0", "require_component_version", "REVIEWED_SOURCE_CONSTRAINT", "keep the reviewed version", `,"dependency":{"side":"proposed","component":"pkg:github/kubernetes/kubernetes","comparison":"gte","version":"1.39.0"}`)
 	blocker := syntheticKubernetesEntry("kubernetes.synthetic-blocked.1-38-0-to-1-39-0", "forbid_target_version", "REVIEWED_SOURCE_CONSTRAINT", "plan a reviewed route", "")
-	input := []byte(`{"schema":"` + constraintengine.InputSchema + `","authority":"` + constraintengine.InputAuthority + `","current":{"components":[{"component":"pkg:github/kubernetes/kubernetes","version":"1.38.0","facts":[]}]},"proposed":{"components":[{"component":"pkg:github/kubernetes/kubernetes","version":"1.39.0","facts":[]}]}}`)
+	input := []byte(`{"schema":"` + constraintengine.InputSchema + `","authority":"` + constraintengine.InputAuthority + `","current":{"components":[{"component":"pkg:github/kubernetes/kubernetes","version":"1.38.0","facts":[]}]},"proposed":{"components":[{"component":"pkg:github/kubernetes/kubernetes","version":"1.39.0","facts":[` + supportedSkewFact + `]}]}}`)
 	const headline = "1 component combination is outside its documented support range"
 	for _, tc := range []struct {
 		name     string

@@ -66,6 +66,11 @@ type kubernetesRun struct {
 	// kubeletAhead is true when a declared kubelet is newer than the control
 	// plane that runs now; no rule over the declaration can then pass.
 	kubeletAhead bool
+	// kubeletCompared is true once a declared kubelet was compared with the
+	// version-skew policy for some hop: only then does the report say so.
+	kubeletCompared bool
+	// kubeletRaise is the first kubelet upgrade the current path needs.
+	kubeletRaise kubeletRaise
 }
 
 func (r *kubernetesRun) evaluate(from, to string) error {
@@ -163,6 +168,7 @@ func (r *kubernetesRun) evaluate(from, to string) error {
 	for _, line := range enteredLines(from, to) {
 		entered[line] = true
 	}
+	r.kubeletRaise = r.firstKubeletRaise(plan.Hops)
 	for _, hop := range plan.Hops {
 		evaluated, err := r.hop(hop, unplanned)
 		if err != nil {
@@ -734,6 +740,10 @@ func (r *kubernetesRun) judge(rule cncfcheck.ScanRule, eval evaluation, ref scan
 	default:
 		return judgement{reasons: []string{r.gap(&ref, scanreport.GapRuleStatusNotUnderstood, rule.Scope.ID, quote(claim.Status))}}
 	}
+	if claim.ReasonCode == "RULE_FACT_UNAVAILABLE" && declarationOnly(rule) && r.declarations.distribution == "official_upstream" && r.kubeletAtEdge(ref.To) {
+		// The fact is left open on purpose; the hop's own gap says why.
+		return judgement{reasons: []string{scanreport.ReasonDeclarationMismatch}}
+	}
 	if claim.ReasonCode == "RULE_FACT_UNAVAILABLE" && declarationOnly(rule) && r.declarations.kubelet.Minimum != "" && r.declarations.distributionSet {
 		// The declared versions exist but the fact could not be built from
 		// them: the manifests' preparation reason says nothing about it.
@@ -750,6 +760,18 @@ func (r *kubernetesRun) judge(rule cncfcheck.ScanRule, eval evaluation, ref scan
 		return judgement{reasons: []string{r.gap(&ref, scanreport.GapEvidenceExpired, rule.Scope.ID, claim.EvidenceFreshness)}}
 	}
 	return judgement{reasons: []string{r.gap(&ref, scanreport.GapRuleNotDecided, rule.Scope.ID, claim.ReasonCode)}}
+}
+
+// kubeletAtEdge reports whether the lowest declared kubelet is three minor
+// versions behind to and the declaration can otherwise be compared with it.
+func (r *kubernetesRun) kubeletAtEdge(to string) bool {
+	lowest, lowestOK := versionParts(r.declarations.kubelet.Minimum)
+	highest := lowest
+	if maximum := r.declarations.kubelet.Maximum; maximum != "" {
+		highest, _ = versionParts(maximum)
+	}
+	target, targetOK := versionParts(to)
+	return lowestOK && targetOK && highest[0] == target[0] && cncfprepare.KubeletAtUpgradeEdge(lowest, target)
 }
 
 // kubeletMismatchGap names why a declared kubelet version could not be
@@ -884,6 +906,11 @@ func (r *kubernetesRun) hop(hop upgradepath.Hop, unplanned bool) (scanreport.Hop
 		if blocked {
 			result.Status = scanreport.HopBlocked
 		}
+		policy := r.kubeletPolicy(hop, ref, nil)
+		result.Reasons = append(result.Reasons, policy.reasons...)
+		if policy.blocked {
+			result.Status = scanreport.HopBlocked
+		}
 		return result, nil
 	}
 
@@ -985,6 +1012,10 @@ func (r *kubernetesRun) hop(hop upgradepath.Hop, unplanned bool) (scanreport.Hop
 	if preRelease != "" && !blocked {
 		result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapVersionPreRelease, preRelease))
 	}
+	skew := r.kubeletPolicy(hop, ref, applicable)
+	blocked = blocked || skew.blocked
+	decidedAll = decidedAll && !skew.undecided
+	result.Reasons = append(result.Reasons, skew.reasons...)
 	switch {
 	case blocked:
 		result.Status = scanreport.HopBlocked

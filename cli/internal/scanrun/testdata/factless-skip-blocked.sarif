@@ -27,6 +27,22 @@
               }
             },
             {
+              "id": "prufyx/gap/DECLARATION_MISSING",
+              "shortDescription": {
+                "text": "Area not checked: DECLARATION_MISSING"
+              },
+              "help": {
+                "text": "Prufyx could not decide this area (DECLARATION_MISSING), so the scan is UNKNOWN for it. It is not a blocker and not a pass. The result message says what to do."
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "basis": "none",
+                "kind": "gap"
+              }
+            },
+            {
               "id": "prufyx/gap/NO_REVIEWED_PATH_POLICY",
               "shortDescription": {
                 "text": "Area not checked: NO_REVIEWED_PATH_POLICY"
@@ -49,7 +65,7 @@
         {
           "executionSuccessful": true,
           "exitCode": 10,
-          "exitCodeDescription": "BLOCKED: 1 problem must be fixed; 1 area was not checked",
+          "exitCodeDescription": "BLOCKED: 1 problem must be fixed; 2 areas were not checked",
           "startTimeUtc": "2001-01-01T00:00:00Z",
           "toolExecutionNotifications": [
             {
@@ -63,6 +79,20 @@
               "properties": {
                 "kind": "gap",
                 "component": "kubernetes"
+              }
+            },
+            {
+              "level": "warning",
+              "message": {
+                "text": "the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true"
+              },
+              "descriptor": {
+                "id": "DECLARATION_MISSING"
+              },
+              "properties": {
+                "kind": "gap",
+                "component": "kubernetes",
+                "hop": "1.33.2 -> 1.37.1"
               }
             }
           ]
@@ -85,7 +115,7 @@
         },
         {
           "ruleId": "prufyx/gap/NO_REVIEWED_PATH_POLICY",
-          "ruleIndex": 1,
+          "ruleIndex": 2,
           "level": "warning",
           "message": {
             "text": "no reviewed upgrade-path policy for kubernetes, and 1.33.2 -> 1.37.1 skips release lines - upgrade one minor line at a time and scan each hop"
@@ -112,14 +142,44 @@
             "basis": "none",
             "match": "gap"
           }
+        },
+        {
+          "ruleId": "prufyx/gap/DECLARATION_MISSING",
+          "ruleIndex": 1,
+          "level": "warning",
+          "message": {
+            "text": "the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "cm.yaml",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "prufyxResult/v1": "a71c6b7e54d8496e1d4aec7140ea1aa6fdff72593244f94e099ef073eb3c0a3c"
+          },
+          "properties": {
+            "component": "kubernetes",
+            "hop": "1.33.2 -> 1.37.1",
+            "basis": "none",
+            "match": "gap"
+          }
         }
       ],
       "properties": {
         "verdict": "BLOCKED",
-        "headline": "BLOCKED: 1 problem must be fixed; 1 area was not checked",
+        "headline": "BLOCKED: 1 problem must be fixed; 2 areas were not checked",
         "summary": {
           "blockers": 1,
-          "gaps": 1,
+          "gaps": 2,
           "passes": 0,
           "componentsDetected": 1,
           "componentsCovered": 1,

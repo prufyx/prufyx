@@ -95,7 +95,7 @@ func TestScanServedLists(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			_, paths := files(t, map[string]string{"applyset.yaml": tc.manifest})
-			result := mustScan(t, newKnowledge(t, tc.knowledge), args(paths, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4")...)
+			result := mustScan(t, newKnowledge(t, tc.knowledge), args(paths, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4", "--kubelet-version-min", "1.29.6")...)
 			if result.Exit == scanreport.ExitPass || !hasGap(result.Report, "API_VERSION_NOT_REVIEWED", tc.detail) {
 				t.Fatalf("exit %d gaps %+v", result.Exit, result.Report.Gaps)
 			}
@@ -105,7 +105,7 @@ func TestScanServedLists(t *testing.T) {
 	// A Kubernetes object stands beside it: alone it is nothing evaluated,
 	// which is UNKNOWN (see empty_kubernetes_test.go).
 	_, paths := files(t, map[string]string{"applyset.yaml": cronjobV1 + "---\napiVersion: cert-manager.io/v1\nkind: Certificate\nmetadata: {name: a}\n"})
-	if result := mustScan(t, newKnowledge(t, full), args(paths, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4")...); result.Exit != scanreport.ExitPass {
+	if result := mustScan(t, newKnowledge(t, full), args(paths, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4", "--kubelet-version-min", "1.29.6")...); result.Exit != scanreport.ExitPass {
 		t.Fatalf("custom resource: exit %d gaps %v", result.Exit, gapReasons(result.Report))
 	}
 }
@@ -124,8 +124,8 @@ func TestScanReservedCustomResourceGroups(t *testing.T) {
 	alphaRoute := "apiVersion: gateway.networking.k8s.io/v1alpha2\nkind: TCPRoute\nmetadata: {name: a}\n"
 	snapshot := "apiVersion: snapshot.storage.k8s.io/v1\nkind: VolumeSnapshot\nmetadata: {name: a}\n"
 	command := func(paths []string) []string {
-		return args(paths, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4")
-	}
+		return args(paths, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4", "--kubelet-version-min", "1.29.6")
+	} // one step, with the kubelet it runs
 	// A Kubernetes object stands beside the custom resources: alone they are
 	// nothing evaluated, which is UNKNOWN (see empty_kubernetes_test.go).
 	for name, manifest := range map[string]string{"route": route, "alpha route": alphaRoute} {
@@ -211,7 +211,7 @@ func TestScanUnsupportedCombinations(t *testing.T) {
 	}{{cronjobV1, scanreport.ExitUnknown}, {cronjobV1beta1, scanreport.ExitBlocked}} {
 		_, paths := files(t, map[string]string{"applyset.yaml": base.manifest})
 		result := mustScan(t, outside, args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4")...)
-		hop := result.Report.Paths[0].Hops[1]
+		hop := kubeletUndeclared(t, result.Report, longSteps...).Paths[0].Hops[1]
 		if result.Exit != base.exit || len(result.Report.Unsupported) != 1 || hop.Status != scanreport.HopPartial || !reflect.DeepEqual(hop.Reasons, []string{"UNSUPPORTED_COMBINATION"}) {
 			t.Fatalf("exit %d unsupported %+v hop %+v", result.Exit, result.Report.Unsupported, hop)
 		}
@@ -229,9 +229,21 @@ func TestScanUnsupportedCombinations(t *testing.T) {
 			t.Fatalf("human:\n%s", human)
 		}
 		passing := mustScan(t, inside, args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4")...)
-		if want := map[int]int{scanreport.ExitUnknown: scanreport.ExitPass, scanreport.ExitBlocked: scanreport.ExitBlocked}[base.exit]; passing.Exit != want || len(passing.Report.Unsupported) != 0 {
-			t.Fatalf("inside the range: exit %d", passing.Exit)
+		// No kubelet is declared, so the long span stays UNKNOWN; apart from
+		// that nothing is left open.
+		rest := kubeletUndeclared(t, passing.Report, longSteps...)
+		if passing.Exit != base.exit || len(passing.Report.Unsupported) != 0 || base.exit == scanreport.ExitUnknown && len(rest.Gaps) != 0 || rest.Paths[0].Hops[1].Status != scanreport.HopCovered {
+			t.Fatalf("inside the range: exit %d gaps %+v", passing.Exit, rest.Gaps)
 		}
+	}
+	// On the one step the rule is about, with the kubelet declared, it passes.
+	_, short := files(t, map[string]string{"applyset.yaml": cronjobV1})
+	step := args(short, "--from", "kubernetes=1.25.0", "--to", "kubernetes=1.26.0", "--kubelet-version-min", "1.25.0")
+	if passing := mustScan(t, inside, step...); passing.Exit != scanreport.ExitPass || len(passing.Report.Unsupported) != 0 {
+		t.Fatalf("inside the range with a declared kubelet: exit %d gaps %+v", passing.Exit, passing.Report.Gaps)
+	}
+	if blocked := mustScan(t, outside, step...); blocked.Exit != scanreport.ExitUnknown || len(blocked.Report.Unsupported) != 1 {
+		t.Fatalf("outside the range with a declared kubelet: exit %d", blocked.Exit)
 	}
 	// UNSUPPORTED from a rule without the severity is an integrity failure.
 	_, paths := files(t, map[string]string{"applyset.yaml": cronjobV1})

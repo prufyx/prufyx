@@ -183,10 +183,18 @@ func TestSignatureOfRealGoldens(t *testing.T) {
 		t.Fatal(err)
 	}
 	summary := summarize(signature("quickstart-blocked.json", raw))
-	for _, want := range []string{"verdict=BLOCKED", "status=BLOCKED", "status=COVERED"} {
+	// No kubelet version is declared there, so no hop of it is covered.
+	for _, want := range []string{"verdict=BLOCKED", "status=BLOCKED", "status=PARTIAL"} {
 		if !strings.Contains(summary, want) {
 			t.Errorf("summary lacks %q: %s", want, summary)
 		}
+	}
+	raw, err = os.ReadFile("../../internal/scanrun/testdata/provider-eks.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary := summarize(signature("provider-eks.json", raw)); !strings.Contains(summary, "status=COVERED") {
+		t.Errorf("summary lacks a covered status: %s", summary)
 	}
 	raw, err = os.ReadFile("../../internal/communityapp/testdata/knowledge-age/check-cncf-after.json")
 	if err != nil {

@@ -149,7 +149,7 @@ func TestKubernetesNativeYAMLTemplatedAndMalformed(t *testing.T) {
 	t.Parallel()
 	templated := writeCNCFFile(t, "t.yaml", []byte("apiVersion: batch/v1\nkind: CronJob\nmetadata:\n  name: \"{{ .Values.name }}\"\n"), 0o600)
 	code, out, stderr := runCNCFCLI(t, quietArgs(templated, "1.24.0", "1.25.0", "--format", "json")...)
-	if code != ExitUnknown || stderr != "" || !strings.Contains(out, "RULE_FACT_UNAVAILABLE") {
+	if code != ExitUnknown || stderr != nativeStderr(code) || !strings.Contains(out, "RULE_FACT_UNAVAILABLE") {
 		t.Fatalf("templated: code=%d out=%q stderr=%q", code, out, stderr)
 	}
 	bad := writeCNCFFile(t, "bad.yaml", []byte("a: &x 1\nb: *x\n"), 0o600)

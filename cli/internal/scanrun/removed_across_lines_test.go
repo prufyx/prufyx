@@ -97,7 +97,8 @@ func TestScanC1RemovedAPIAcrossSkippedLines(t *testing.T) {
 	result := mustScan(t, embeddedOnly(t), args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4")...)
 	report := result.Report
 	notPassLike(t, report)
-	if result.Exit != scanreport.ExitBlocked || report.Verdict != scanreport.VerdictBlocked || report.Headline != "BLOCKED: 1 problem must be fixed; 2 areas were not checked" {
+	// The third area is the undeclared kubelet of the one direct hop.
+	if result.Exit != scanreport.ExitBlocked || report.Verdict != scanreport.VerdictBlocked || report.Headline != "BLOCKED: 1 problem must be fixed; 3 areas were not checked" || len(kubeletUndeclared(t, report, "1.24.17->1.30.4").Gaps) != 2 {
 		t.Fatalf("exit %d verdict %s headline %q gaps %v", result.Exit, report.Verdict, report.Headline, gapReasons(report))
 	}
 	finding := findingFor(t, report, cronjobRuleID)
@@ -220,7 +221,8 @@ func TestScanRemovedAPIUndecidedIsExplicitUnknown(t *testing.T) {
 	command := append(append([]string{}, paths...), "--distribution", "official_upstream", "--target-api-apply-required", "--now", testNow, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4")
 	result := mustScan(t, planned, command...)
 	notPassLike(t, result.Report)
-	if result.Exit != scanreport.ExitUnknown || !hasGap(result.Report, scanreport.ReasonAPIVersionNotServed, "removed on a line this upgrade enters") || !hasGap(result.Report, scanreport.ReasonDeclarationMissing, "") {
+	_, rest, _ := splitKubeletStepGaps(result.Report.Gaps)
+	if result.Exit != scanreport.ExitUnknown || !hasGap(result.Report, scanreport.ReasonAPIVersionNotServed, "removed on a line this upgrade enters") || !hasGap(scanreport.Report{Gaps: rest}, scanreport.ReasonDeclarationMissing, "") {
 		t.Fatalf("exit %d gaps %+v", result.Exit, result.Report.Gaps)
 	}
 	// With every declaration the same plan blocks, and the gap is gone.
@@ -243,9 +245,9 @@ func TestScanRemovedAPIAcrossSkippedLinesFormats(t *testing.T) {
 		exit      int
 		headline  string
 	}{
-		{"blocked", embeddedOnly(t), scanreport.ExitBlocked, "BLOCKED: 1 problem must be fixed; 2 areas were not checked"},
+		{"blocked", embeddedOnly(t), scanreport.ExitBlocked, "BLOCKED: 1 problem must be fixed; 3 areas were not checked"},
 		{"unknown", hiddenRules{Knowledge: embeddedOnly(t), hidden: map[string]bool{cronjobRuleID: true}}, scanreport.ExitUnknown,
-			"UNKNOWN: manifests use API versions the target does not serve; migrate them before upgrading (3 other areas were not checked)"},
+			"UNKNOWN: manifests use API versions the target does not serve; migrate them before upgrading (4 other areas were not checked)"},
 	}
 	for _, run := range runs {
 		dir, _ := files(t, map[string]string{"applyset.yaml": cronjobOnlyV1beta1})

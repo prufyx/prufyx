@@ -139,8 +139,9 @@ func TestPlanOldToLatestExample(t *testing.T) {
 		last    string
 		covered int
 	}{
-		{"1.32.0 to 1.35.0", []string{"--from", "kubernetes=1.32.0", "--to", "kubernetes=1.35.0", "--kubelet-version-min", "1.32.0"}, "1.35.0", 3},
-		{"1.35.0 to newest-covered", []string{"--from", "kubernetes=1.35.0", "--to", "kubernetes=newest-covered", "--kubelet-version-min", "1.35.0"}, "1.37.0", 2},
+		{"1.32.0 to 1.34.0", []string{"--from", "kubernetes=1.32.0", "--to", "kubernetes=1.34.0", "--kubelet-version-min", "1.32.0"}, "1.34.0", 2},
+		{"1.34.0 to 1.36.0", []string{"--from", "kubernetes=1.34.0", "--to", "kubernetes=1.36.0", "--kubelet-version-min", "1.34.0"}, "1.36.0", 2},
+		{"1.36.0 to newest-covered", []string{"--from", "kubernetes=1.36.0", "--to", "kubernetes=newest-covered", "--kubelet-version-min", "1.36.0"}, "1.37.0", 1},
 	} {
 		code, stdout, stderr := runPlan(t, append(append([]string{path}, tc.args...), declared...)...)
 		var plan upgradeplan.Plan
@@ -177,19 +178,16 @@ func TestPlanOldToLatestExample(t *testing.T) {
 	if !skew || last.Verdict != upgradeplan.VerdictBlocked {
 		t.Fatalf("full span last stage: verdict %s findings %+v", last.Verdict, last.Findings)
 	}
-	// Without the kubelet declaration the hops that carry a skew rule stay PARTIAL.
+	// Without the kubelet declaration every hop stays PARTIAL, with or without
+	// a published skew rule.
 	code, stdout, _ = runPlan(t, append([]string{path, "--from", "kubernetes=1.29.15", "--to", "kubernetes=1.36.0"}, declared...)...)
 	plan = upgradeplan.Plan{}
 	if err := json.Unmarshal([]byte(stdout), &plan); err != nil || code != ExitUnknown || len(plan.Stages) != 7 {
 		t.Fatalf("no kubelet %d %v", code, err)
 	}
-	for i, s := range plan.Stages {
-		want := "PARTIAL"
-		if i < 3 {
-			want = "COVERED"
-		}
-		if s.HopStatus != want {
-			t.Fatalf("no kubelet stage %d %s want %s", s.Index, s.HopStatus, want)
+	for _, s := range plan.Stages {
+		if s.HopStatus != "PARTIAL" {
+			t.Fatalf("no kubelet stage %d %s want PARTIAL", s.Index, s.HopStatus)
 		}
 	}
 }

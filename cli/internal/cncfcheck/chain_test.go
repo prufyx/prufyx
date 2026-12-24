@@ -299,7 +299,8 @@ func TestCheckChainPassesWhenEveryHopIsDecidedAndPasses(t *testing.T) {
 	}
 	now := currentKubernetesReviewClock(t, rangeReviewClock)
 	evaluate := func(raw []byte) (Report, error) { return b.check("kubernetes", "", raw, now) }
-	chain, err := checkChain(evaluate, "kubernetes", kubernetesInput(t, "1.70.0", "1.72.0", false), []string{"1.71.0"})
+	input := strings.Replace(string(kubernetesInput(t, "1.70.0", "1.72.0", false)), `"boolValue":false}]`, `"boolValue":false},`+kubeletSkewSupportedFact+`]`, 1)
+	chain, err := checkChain(evaluate, "kubernetes", []byte(input), []string{"1.71.0"})
 	if err != nil {
 		t.Fatal(err)
 	}

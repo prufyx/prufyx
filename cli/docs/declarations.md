@@ -24,9 +24,10 @@ of each undecided rule).
 | `--target-api-apply-required` | `targetApplyRequired: true` | These manifests are what you send to the Kubernetes API of the target version. | The files are a reference copy, or are applied to another cluster. |
 | `--distribution official_upstream` | `distribution: official_upstream` | The cluster runs an upstream Kubernetes build. | It runs a vendor or modified build: declare `custom_build`. |
 
-Two more declarations are optional. They feed only the Kubernetes version-skew
-rules of `scan`, are declared and not observed, and are labelled so in the
-report (see [Declared kubelet versions](scan.md#declared-kubelet-versions)):
+Two more declarations are about the Kubernetes version skew. They are declared
+and not observed, and are labelled so in the report (see
+[Declared kubelet versions](scan.md#declared-kubelet-versions)). Without the
+minimum no Kubernetes step passes:
 
 | Flag | In `prufyx.yaml` (`declarations.kubernetes.`) | True when | Leave it out when |
 | --- | --- | --- | --- |
@@ -60,7 +61,7 @@ prufyx scan rendered.yaml \
 ```
 
 `prufyx check cncf --project kubernetes --native-resource FILE ...` takes the
-same three flags.
+same three flags. It takes no kubelet version, so it never passes; use `scan`.
 
 ### In `prufyx.yaml`
 

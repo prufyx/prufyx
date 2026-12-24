@@ -164,7 +164,9 @@ A missing source is never read as absence. In particular:
 - The version-skew predicate needs `declarations.minimumKubeletVersion`, the
   lowest kubelet version of any node, written `x.y.z` (strip any distribution
   build suffix). The predicate applies to every one-minor control plane upgrade; reviewed
-  rules exist for targets 1.33 to 1.37 only, other targets stay UNKNOWN. It is
+  rules exist for targets 1.33 to 1.37 only; on other targets a kubelet older
+  than the limit still blocks (below), and nothing else about the skew is a pass
+  without a declared version. The predicate is
   true when that kubelet is more than three minor versions older than `--to`
   (two below 1.25), or when the highest kubelet is newer than it, as the
   upstream version-skew policy allows. The highest kubelet is
@@ -175,7 +177,14 @@ A missing source is never read as absence. In particular:
   the minimum the fact is not emitted and the rule stays `UNKNOWN`. Declare the
   versions the nodes run now: when the highest kubelet is on a newer minor than
   `--from` and the target alone does not block it, the rule stays `UNKNOWN`,
-  because a kubelet must never be newer than the control plane.
+  because a kubelet must never be newer than the control plane. A kubelet older
+  than the limit for `--to` blocks (exit `10`), with or without a rule, and one
+  exactly three minors behind (1.25 or newer) leaves the fact unresolved (exit
+  `11`), because the policy also says "within 2 minor versions of the new API
+  server version" before `kube-apiserver` is upgraded. The check says which
+  (with `--format json` on standard error). With `--input`, an input that
+  declares the skew unsupported blocks even where no rule of the transition
+  reads it, and one that states nothing about it is never exit `0`.
   A BLOCKED result means unsupported by the upstream version-skew policy, not
   a broken cluster: kind validation showed such clusters still join and run;
   the policy gives no support for them. Limits:
@@ -226,8 +235,8 @@ fleet, `--kubelet-version-max X.Y.Z`, or set `declarations.kubernetes.minimumKub
 and `declarations.kubernetes.maximumKubeletVersion` in `prufyx.yaml`. A flag
 overrides the same key in the file. A maximum needs a minimum and is not below
 it; any other value is a usage error (exit 2). The versions are applied to every
-hop of the plan. Without the minimum the skew rule is a `DECLARATION_MISSING`
-gap. See [scan.md](scan.md#declared-kubelet-versions) and
+hop of the plan. Without the minimum every hop is a `DECLARATION_MISSING` gap,
+with or without a published rule. See [scan.md](scan.md#declared-kubelet-versions) and
 [scan-config.md](scan-config.md).
 
 Route B: `check cncf --component-config`, below.
@@ -254,7 +263,11 @@ Route B: `check cncf --component-config`, below.
      --now "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
    ```
 
-Without `minimumKubeletVersion` the rule stays `UNKNOWN`; that is the expected
+In this example the minimum, 1.33.2, is three minors behind 1.36.0, so the
+answer is `UNKNOWN` (exit 11); with kubelets on 1.34 or newer the skew no longer
+keeps it from passing.
+
+Without `minimumKubeletVersion` the answer is `UNKNOWN`; that is the expected
 answer when the evidence is missing, not an error. Declare the maximum only
 when some node is newer than the minimum: the rule then also catches a kubelet
 newer than the target control plane.

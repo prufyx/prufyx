@@ -27,11 +27,11 @@
         "summary": {
           "blockers": 0,
           "gaps": 0,
-          "passes": 11,
+          "passes": 0,
           "componentsDetected": 1,
           "componentsCovered": 1,
           "componentsWithRules": 1,
-          "hops": 6,
+          "hops": 1,
           "documentsRead": 2,
           "documentsOmitted": 0,
           "notices": 0,
@@ -46,9 +46,14 @@
         "engineContractDigest": "sha256:0d46478e7a818c192fa57367bf17bf5a066ec7e414d0b745e0f900fd319fd463",
         "networkUsed": false,
         "omissions": [
-          "node and kubelet version skew not evaluated",
+          "kubelet version skew evaluated from declared versions only, nodes not observed",
           "Kubernetes: only API versions in the supplied manifests are evaluated; live cluster objects, CRDs, stored versions, admission and component configuration are not"
-        ]
+        ],
+        "kubeletVersions": {
+          "minimum": "1.29.6",
+          "source": "flag",
+          "observed": false
+        }
       }
     }
   ]

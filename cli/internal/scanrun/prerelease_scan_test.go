@@ -22,7 +22,9 @@ func TestScanPreReleaseNeverPasses(t *testing.T) {
 		verdict        string
 		pre            []string // versions the report labels
 	}{
-		{"release baseline passes", "1.24.17", "1.30.4", clean, scanreport.VerdictPass, nil},
+		// Six steps and no kubelet declared: the baseline is undecided by the
+		// kubelet gaps alone.
+		{"release baseline", "1.24.17", "1.30.4", clean, scanreport.VerdictUnknown, nil},
 		{"pre-release target", "1.24.17", "1.30.0-rc.1", clean, scanreport.VerdictUnknown, []string{"1.30.0-rc.1"}},
 		{"pre-release origin", "1.24.0-alpha.1", "1.30.4", clean, scanreport.VerdictUnknown, []string{"1.24.0-alpha.1"}},
 		{"both ends pre-release", "1.28.0-beta.0", "1.30.0-alpha.2", clean, scanreport.VerdictUnknown, []string{"1.28.0-beta.0", "1.30.0-alpha.2"}},
@@ -46,7 +48,12 @@ func TestScanPreReleaseNeverPasses(t *testing.T) {
 			if result.Exit != wantExit {
 				t.Fatalf("exit %d, want %d", result.Exit, wantExit)
 			}
-			for _, path := range report.Paths {
+			// Each hop has its kubelet gap; what follows is about the rest.
+			rest := kubeletUndeclared(t, report, hopNames(report)...)
+			if c.name == "release baseline" && (len(rest.Gaps) != 0 || len(rest.Findings) != 0) {
+				t.Fatalf("baseline gaps %v", gapReasons(report))
+			}
+			for _, path := range rest.Paths {
 				for _, hop := range path.Hops {
 					if hop.Status == scanreport.HopCovered && (constraintengine.PreRelease(hop.From.Version) || constraintengine.PreRelease(hop.To.Version)) {
 						t.Fatalf("hop %d with a pre-release end is COVERED: %+v", hop.Index, hop)
@@ -79,7 +86,7 @@ func TestScanPreReleaseNeverPasses(t *testing.T) {
 					t.Fatalf("no note %q in %v", line, report.Notes)
 				}
 			}
-			if c.verdict == scanreport.VerdictUnknown && !containsReason(report, "LINE_NOT_ATTESTED") {
+			if c.verdict == scanreport.VerdictUnknown && len(c.pre) > 0 && !containsReason(rest, "LINE_NOT_ATTESTED") {
 				t.Fatalf("no pre-release gap in %v", gapReasons(report))
 			}
 		})

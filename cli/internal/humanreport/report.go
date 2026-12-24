@@ -45,6 +45,9 @@ type Input struct {
 	// (before --strict-exit). It is passed in, never recomputed.
 	Exit   int
 	Claims []constraintengine.Claim
+	// ExitReason replaces the meaning of the exit code when something other
+	// than the claims decided it.
+	ExitReason string
 	// Project, From and To name the subject in the headline; From and To may
 	// be empty.
 	Project, From, To string
@@ -216,7 +219,11 @@ func Render(out io.Writer, in Input) error {
 		for _, line := range in.Provenance {
 			w.printf("  %s\n", line)
 		}
-		w.printf("  %s\n", ExitMeaning(in.Exit))
+		meaning := ExitMeaning(in.Exit)
+		if in.ExitReason != "" {
+			meaning = fmt.Sprintf("exit %d: %s", in.Exit, in.ExitReason)
+		}
+		w.printf("  %s\n", meaning)
 	} else {
 		footer := fmt.Sprintf("%s (show with -v).", plural(len(sources), "cited upstream source", "cited upstream sources"))
 		if counts.passed > 0 && !in.ShowPasses {

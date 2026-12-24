@@ -4,6 +4,7 @@ package scanrun
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -13,8 +14,13 @@ import (
 
 func k8sJumpOf(t *testing.T, manifest string, lines []string, extra ...string) (Result, *scanreport.Jump) {
 	t.Helper()
+	return k8sJumpSpan(t, manifest, lines, "1.24.17", "1.30.4", extra...)
+}
+
+func k8sJumpSpan(t *testing.T, manifest string, lines []string, from, to string, extra ...string) (Result, *scanreport.Jump) {
+	t.Helper()
 	_, paths := files(t, map[string]string{"applyset.yaml": manifest})
-	command := append([]string{"--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4"}, extra...)
+	command := append([]string{"--from", "kubernetes=" + from, "--to", "kubernetes=" + to}, extra...)
 	result := mustScan(t, newKnowledge(t, knowledgeOptions{lines: lines, policy: "current"}), args(paths, command...)...)
 	for _, path := range result.Report.Paths {
 		if path.Component == kubernetesSlug {
@@ -42,7 +48,8 @@ func TestKubernetesJumpStatus(t *testing.T) {
 		}
 	})
 	t.Run("every hop covered is a scoped stepwise pass", func(t *testing.T) {
-		result, jump := k8sJumpOf(t, cronjobV1, allLines)
+		// The span with one declared kubelet inside every step: two hops.
+		result, jump := k8sJumpSpan(t, cronjobV1, allLines, "1.24.17", "1.26.4", "--kubelet-version-min", "1.24.17")
 		if jump == nil || jump.Status != scanreport.JumpStepwisePass || len(jump.Hops) < 2 || jump.ObjectSetDigest == "" {
 			t.Fatalf("jump %+v", jump)
 		}
@@ -56,9 +63,16 @@ func TestKubernetesJumpStatus(t *testing.T) {
 		}
 	})
 	t.Run("the scope says whether kubelet skew was checked", func(t *testing.T) {
-		_, none := k8sJumpOf(t, cronjobV1, allLines)
-		if none == nil || none.Status != scanreport.JumpStepwisePass || !strings.Contains(none.Scope, "kubelet skew not checked") {
+		// Six hops and no declaration: every hop is undecided for that
+		// reason alone, so the jump is never a pass.
+		result, none := k8sJumpOf(t, cronjobV1, allLines)
+		if none == nil || none.Status != scanreport.JumpUnknown || !strings.Contains(none.Scope, "kubelet skew not checked") || len(none.Missing) != len(longSteps) || len(kubeletUndeclared(t, result.Report, longSteps...).Gaps) != 0 {
 			t.Fatalf("no declaration: %+v", none)
+		}
+		for _, hop := range none.Hops {
+			if hop.Status != scanreport.JumpHopUndecided || !reflect.DeepEqual(hop.Reasons, []string{scanreport.ReasonDeclarationMissing}) {
+				t.Fatalf("no declaration: hop %+v", hop)
+			}
 		}
 		_, declared := k8sJumpOf(t, cronjobV1, allLines, "--kubelet-version-min", "1.30.0")
 		if declared == nil || !strings.Contains(declared.Scope, "kubelet skew was checked against the declared kubelet version 1.30.0") || strings.Contains(declared.Scope, "not checked") {
@@ -223,7 +237,7 @@ func TestKubernetesJumpKubeletSkew(t *testing.T) {
 		t.Fatalf("jump %+v", jump)
 	}
 	last := jump.Hops[3]
-	if last.To != "1.33.1" || last.Status != scanreport.JumpHopAttention || len(last.Entries) == 0 || !strings.Contains(last.Entries[0], "upgrade kubelets to a version between 1.30.0 and 1.32") {
+	if last.To != "1.33.1" || last.Status != scanreport.JumpHopAttention || len(last.Entries) == 0 || !strings.Contains(last.Entries[0], "upgrade kubelets to a version between 1.31.0 and 1.32") {
 		t.Fatalf("last hop %+v", last)
 	}
 	for _, hop := range jump.Hops[:3] {
@@ -259,7 +273,7 @@ func TestKubernetesJumpKubeletSkew(t *testing.T) {
 	if !found {
 		t.Fatal("rule not in the knowledge")
 	}
-	if finding.Computed != "computed: declared kubelet 1.29.0; minimum for 1.33.1 is 1.30.0" {
+	if finding.Computed != "computed: declared kubelet 1.29.0; minimum for 1.33.1 is 1.30.0 (three minors behind is UNKNOWN; 1.31.0 or newer passes this check)" {
 		t.Fatalf("computed %q", finding.Computed)
 	}
 	for _, format := range []string{"human", "markdown", "json", "sarif"} {
@@ -293,7 +307,7 @@ func TestKubernetesJumpKubeletWindowEveryHop(t *testing.T) {
 	if jump == nil || len(jump.Hops) != 4 || jump.Status == scanreport.JumpStepwisePass {
 		t.Fatalf("jump %+v", jump)
 	}
-	want := []string{"between 1.27.0 and 1.29.6", "between 1.28.0 and 1.30", "between 1.29.0 and 1.31", "between 1.30.0 and 1.32"}
+	want := []string{"between 1.28.0 and 1.29.6", "between 1.29.0 and 1.30", "between 1.30.0 and 1.31", "between 1.31.0 and 1.32"}
 	for i, hop := range jump.Hops {
 		if hop.Status != scanreport.JumpHopAttention || len(hop.Entries) == 0 || !strings.Contains(hop.Entries[0], "before this hop ("+hop.From+" -> "+hop.To+"), upgrade kubelets to a version "+want[i]) {
 			t.Fatalf("hop %d %+v", i+1, hop)
@@ -305,7 +319,7 @@ func TestKubernetesJumpKubeletWindowEveryHop(t *testing.T) {
 		}
 	}
 	summary := jump.Hops[3].Entries[len(jump.Hops[3].Entries)-1]
-	if summary != "summary: kubelets must reach >= 1.30.0 by the hop to 1.33.1, rolled stepwise, never newer than the control plane" {
+	if summary != "summary: kubelets must reach >= 1.31.0 by the hop to 1.33.1, rolled stepwise, never newer than the control plane" {
 		t.Fatalf("summary %q", summary)
 	}
 	// With the signed rule at the last hop, its rule id is cited there.

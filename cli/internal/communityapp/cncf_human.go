@@ -27,6 +27,7 @@ type humanRoute struct {
 	preamble             []string
 	scope                []string
 	trailer              []string
+	exitReason           string
 	notEvaluated         []string
 	provenance           []string
 	knowledge            string
@@ -131,6 +132,7 @@ func writeHumanReport(out io.Writer, route humanRoute) error {
 		UndecidedNotes:  splitLines(notes.String()),
 		Scope:           scope,
 		Trailer:         route.trailer,
+		ExitReason:      route.exitReason,
 		NotEvaluated:    route.notEvaluated,
 		Provenance:      route.provenance,
 		Knowledge:       route.knowledge,

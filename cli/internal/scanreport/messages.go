@@ -75,6 +75,9 @@ const (
 	GapDeclarationKubeletMajor GapKey = ReasonDeclarationMismatch + "/kubelet-version"
 	GapDeclarationKubeletBuild GapKey = ReasonDeclarationMismatch + "/kubelet-distribution"
 	GapDeclarationKubeletAhead GapKey = ReasonDeclarationMismatch + "/kubelet-newer-than-current"
+	GapDeclarationKubeletOld   GapKey = ReasonDeclarationMismatch + "/kubelet-too-old"
+	GapDeclarationKubeletEdge  GapKey = ReasonDeclarationMismatch + "/kubelet-three-minors-behind"
+	GapDeclarationKubeletStep  GapKey = ReasonDeclarationMissing + "/kubelet-version-of-step"
 	GapDistributionNotCovered  GapKey = ReasonDistributionNotCovered
 	GapDocumentsTemplated      GapKey = ReasonDocumentsTemplated
 	GapDocumentsLists          GapKey = ReasonDocumentsNotEvaluated + "/lists"
@@ -264,6 +267,12 @@ var gapMessages = map[GapKey]gapMessage{
 		"check the kubelet skew of your distribution by hand", 3},
 	GapDeclarationKubeletAhead: {"declared kubelet %[1]s is newer than the current Kubernetes %[2]s; a kubelet must never be newer",
 		"declare what runs now; if a node really runs %[1]s, it is already outside the supported skew: check it by hand before the upgrade", 2},
+	GapDeclarationKubeletOld: {"declared kubelet %[1]s is too old for Kubernetes %[2]s; the distribution is not declared as official_upstream",
+		"check the kubelet skew of your distribution by hand", 2},
+	GapDeclarationKubeletEdge: {"declared kubelet %[1]s is three minors behind Kubernetes %[2]s; the version-skew policy says two things here",
+		"%[3]s: policy \"up to three minor versions older\"; before an apiserver upgrade \"within 2 minor versions of the new API server version\"", 3},
+	GapDeclarationKubeletStep: {"the kubelet version skew of this step is not checked: the lowest kubelet version is not declared",
+		"add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true", 0},
 	GapDistributionNotCovered: {"the %[1]s distribution is %[2]s; only official_upstream is evaluated",
 		"check your distribution's release notes by hand", 2},
 	GapDocumentsTemplated: {"%[1]d document(s) contain unrendered templates",

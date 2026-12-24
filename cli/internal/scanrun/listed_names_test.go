@@ -91,8 +91,8 @@ func TestScanListedNameLeavesOtherComponentsUntouched(t *testing.T) {
 	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
 	for name, manifest := range map[string]string{"blocked": cronjobV1beta1, "clean": cronjobV1} {
 		_, paths := files(t, map[string]string{"applyset.yaml": manifest})
-		plain := mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.25.3")...)
-		with := mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.25.3", "--from", "traefik=3.8.1", "--to", "traefik=3.8.2")...)
+		plain := mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.25.3", "--kubelet-version-min", "1.24.17")...)
+		with := mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.25.3", "--kubelet-version-min", "1.24.17", "--from", "traefik=3.8.1", "--to", "traefik=3.8.2")...)
 		requireSetAside(t, with, "traefik")
 		// The served list is named only where a PASS rests on it (Finalize), so
 		// it is the one member that differs once the call is no longer a PASS.

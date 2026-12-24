@@ -45,8 +45,15 @@ func TestScanCommand(t *testing.T) {
 	// reviewed Kubernetes path policy, and blocks on the reviewed removal of
 	// the line it enters (it used to answer "NO BLOCKERS FOUND").
 	code, stdout, _ = runScan(t, append([]string{path, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4"}, declared...)...)
-	if code != ExitBlocked || !strings.HasPrefix(stdout, "BLOCKED: 1 problem must be fixed; 1 area was not checked\n") || !strings.Contains(stdout, "kubernetes 1.24.17 -> 1.30.4: 6 hops (path policy sequential_minor)") {
+	// No kubelet version is declared: the one area not checked before is
+	// joined by the kubelet skew of each of the six steps.
+	if code != ExitBlocked || !strings.HasPrefix(stdout, "BLOCKED: 1 problem must be fixed; 7 areas were not checked\n") || !strings.Contains(stdout, "kubernetes 1.24.17 -> 1.30.4: 6 hops (path policy sequential_minor)") {
 		t.Fatalf("skipped lines: %d\n%s", code, stdout)
+	}
+	for _, step := range []string{"1.24.17 -> 1.25", "1.25 -> 1.26", "1.26 -> 1.27", "1.27 -> 1.28", "1.28 -> 1.29", "1.29 -> 1.30.4"} {
+		if !strings.Contains(stdout, "kubernetes "+step+"   the kubelet version skew of this step is not checked") {
+			t.Fatalf("no kubelet gap for %s:\n%s", step, stdout)
+		}
 	}
 	// Removed at or before the current line: no rule decides it, and the
 	// answer names it instead of "no blockers".

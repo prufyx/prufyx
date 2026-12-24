@@ -1,7 +1,8 @@
 verdict,rule_id,project,file,line,kind,namespace,name,title,fix
-BLOCKED,,,,,,,,BLOCKED: 1 problem must be fixed; 1 area was not checked,
+BLOCKED,,,,,,,,BLOCKED: 1 problem must be fixed; 2 areas were not checked,
 BLOCKED,kubernetes.served-api-removal.batch-v1beta1.1-24-0-to-1-25-0,kubernetes,applyset.yaml,1,CronJob,default,nightly-report,Kubernetes 1.25 stops serving CronJob through batch/v1beta1,"Migrate the named CronJob manifests to batch/v1. Reassess the complete target apply set. Validate admission, CRDs, stored objects, runtime clients, and API-server configuration separately."
 GAP,,kubernetes,,,,,,"1 manifest(s) use API versions not in the Kubernetes 1.25 served list, stable (GA) versions only; check those API versions against the Kubernetes 1.25 API reference by hand",
+GAP,,kubernetes,,,,,,the kubelet version skew of this step is not checked: the lowest kubelet version is not declared; add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true,
 PASS,kubernetes.served-api-removal.autoscaling-v2beta1.1-24-0-to-1-25-0,kubernetes,,,,,,,
 PASS,kubernetes.served-api-removal.discovery-k8s-io-v1beta1.1-24-0-to-1-25-0,kubernetes,,,,,,,
 PASS,kubernetes.served-api-removal.events-k8s-io-v1beta1.1-24-0-to-1-25-0,kubernetes,,,,,,,

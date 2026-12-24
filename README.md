@@ -137,16 +137,17 @@ Real output (exit `11`; the last line of the report, which carries a
 timestamp and digests, is left out here):
 
 ```
-UNKNOWN: manifests use API versions the target does not serve; migrate them before upgrading (4 other areas were not checked)
+UNKNOWN: manifests use API versions the target does not serve; migrate them before upgrading (5 other areas were not checked)
 
 kubernetes 1.24.0 -> 1.25.0: 1 hop (path policy sequential_minor)
 
-NOT CHECKED (5)
+NOT CHECKED (6)
   kubernetes   1 manifest(s) use API versions not in the Kubernetes 1.25 served list, stable (GA) versions only - check those API versions against the Kubernetes 1.25 API reference by hand
   kubernetes   1 manifest(s) use API versions Kubernetes 1.25 does not serve, removed on a line this upgrade enters - no reviewed rule decided them; migrate them to a served API version before upgrading, and the gaps for the step that enters the line say why
   kubernetes   it is not declared that these manifests are applied to the target kubernetes API - if they are, add targetApplyRequired: true to prufyx.yaml or pass --target-api-apply-required
   kubernetes   the kubernetes distribution is not declared - for upstream builds, add distribution: official_upstream to prufyx.yaml or pass --distribution official_upstream
   kubernetes   the kubernetes manifests are not declared to be the complete set you apply - if they are, add resourceScopeComplete: true to prufyx.yaml or pass --resource-scope-complete
+  kubernetes 1.24.0 -> 1.25.0   the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true
 
 Read 2 documents over 1 hop; 1 of 1 component has rules (partially evaluated).
 Scope limits: node and kubelet version skew not evaluated; Kubernetes: only API versions in the supplied manifests are evaluated; live cluster objects, CRDs, stored versions, admission and component configuration are not.
@@ -171,15 +172,16 @@ prufyx scan rendered.yaml --from kubernetes=1.24.0 --to kubernetes=1.25.0 \
 Real output (exit `10`):
 
 ```
-BLOCKED: 1 problem must be fixed; 1 area was not checked
+BLOCKED: 1 problem must be fixed; 2 areas were not checked
 
 kubernetes 1.24.0 -> 1.25.0: 1 hop (path policy sequential_minor)
   1.24.0 -> 1.25.0   Kubernetes 1.25 stops serving CronJob through batch/v1beta1
                      rendered.yaml:1  CronJob default/nightly-report
                      fix: Migrate the named CronJob manifests to batch/v1. Reassess the complete target apply set. Validate admission, CRDs, stored objects, runtime clients, and API-server configuration separately.
 
-NOT CHECKED (1)
+NOT CHECKED (2)
   kubernetes   1 manifest(s) use API versions not in the Kubernetes 1.25 served list, stable (GA) versions only - check those API versions against the Kubernetes 1.25 API reference by hand
+  kubernetes 1.24.0 -> 1.25.0   the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true
 
 Read 2 documents over 1 hop; 1 of 1 component has rules (partially evaluated). 6 checks passed (--show-passes).
 Scope limits: node and kubelet version skew not evaluated; Kubernetes: only API versions in the supplied manifests are evaluated; live cluster objects, CRDs, stored versions, admission and component configuration are not.
@@ -187,10 +189,11 @@ Evidence: every finding cites pinned upstream source (--verbose). No network use
 ```
 
 `BLOCKED` names the problem, where it is, and the fix. Fix it, run the same
-command again. The `NOT CHECKED` entry that remains is not a failure of the
+command again. The `NOT CHECKED` entries that remain are not a failure of the
 command: the reviewed list of the API versions Kubernetes 1.25 serves holds
 stable (GA) versions only, so a manifest that uses an API version outside it is
-listed as not checked rather than passed. Put the
+listed as not checked rather than passed, and no kubelet version was declared
+(add `--kubelet-version-min` with the version your nodes run). Put the
 declarations in a `prufyx.yaml` to stop typing them (see
 [scan-config.md](cli/docs/scan-config.md)).
 
@@ -228,9 +231,9 @@ prufyx plan "$demo_dir/rendered.yaml" \
   --distribution official_upstream --resource-scope-complete --target-api-apply-required
 ```
 
-With embedded knowledge revision `cncf-2026-09-13.8`, the plan prints seven stages, 1.29.15 to 1.30 through 1.35 to 1.36.0. The three stages through 1.32 show `hop status: COVERED`, because no kubelet skew rule applies to them; the stages from 1.33 onward are `PARTIAL` with a `DECLARATION_MISSING` gap, as no kubelet version is declared. Every stage has verdict `UNKNOWN`, and the plan verdict is `UNKNOWN` (exit `11`). It is not a whole-upgrade `PASS`: CRD stored-version migrations and similar hop actions are not checked, and node rolls are not planned. `--resource-scope-complete` and `--target-api-apply-required` declare that the manifests are the complete apply set.
+With embedded knowledge revision `cncf-2026-09-13.8`, the plan prints seven stages, 1.29.15 to 1.30 through 1.35 to 1.36.0. Every stage is `PARTIAL` with a `DECLARATION_MISSING` gap, as no kubelet version is declared. Every stage has verdict `UNKNOWN`, and the plan verdict is `UNKNOWN` (exit `11`). It is not a whole-upgrade `PASS`: CRD stored-version migrations and similar hop actions are not checked, and node rolls are not planned. `--resource-scope-complete` and `--target-api-apply-required` declare that the manifests are the complete apply set.
 
-`--kubelet-version-min` declares, it does not observe, the lowest kubelet version that runs now; declare only what is true. A kubelet is never newer than the API server and at most three minor lines older, so a version on a newer minor than `--from` never passes, and no one version fits every hop from 1.29 to 1.37. With `--to kubernetes=newest-covered` and `--kubelet-version-min 1.29.15` the plan resolves 1.37.0 and is `BLOCKED` (exit `10`). Plan the route in legs and roll the nodes between them yourself: `--from kubernetes=1.32.0 --to kubernetes=1.35.0 --kubelet-version-min 1.32.0` prints three stages, and then `--from kubernetes=1.35.0 --to kubernetes=newest-covered --kubelet-version-min 1.35.0` prints two stages to 1.37.0, all `COVERED`, still `UNKNOWN`.
+`--kubelet-version-min` declares, it does not observe, the lowest kubelet version that runs now; declare only what is true. A kubelet is never newer than the API server and at most three minor lines older, so a version on a newer minor than `--from` never passes, and no one version fits every hop from 1.29 to 1.37. With `--to kubernetes=newest-covered` and `--kubelet-version-min 1.29.15` the plan resolves 1.37.0 and is `BLOCKED` (exit `10`). Plan the route in legs and roll the nodes between them yourself: `--from kubernetes=1.32.0 --to kubernetes=1.34.0 --kubelet-version-min 1.32.0` prints two stages, `--from kubernetes=1.34.0 --to kubernetes=1.36.0 --kubelet-version-min 1.34.0` two more, and `--from kubernetes=1.36.0 --to kubernetes=newest-covered --kubelet-version-min 1.36.0` the last one to 1.37.0, all `COVERED`, still `UNKNOWN`. A leg of three minor versions leaves the kubelet three behind its last step, which is `UNKNOWN`: the version-skew policy allows that as a skew but asks for two before the API server is upgraded.
 
 **Never add a declaration flag that is not true.** Prufyx does not default any
 of them, because a false one turns `UNKNOWN` into an answer the evidence does

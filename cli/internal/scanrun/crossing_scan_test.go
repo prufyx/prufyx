@@ -96,12 +96,14 @@ func TestScanCrossingNeverPasses(t *testing.T) {
 	command := args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4")
 
 	only := mustScan(t, crossingKnowledge(t, crossingRule(crossingRuleID, false), "current"), command...)
-	if only.Exit == scanreport.ExitPass || only.Report.Verdict == scanreport.VerdictPass || len(only.Report.Findings) != 0 {
+	// No kubelet is declared over the six steps, so the crossing rule's own
+	// undecided hop must show as a gap beside the kubelet ones.
+	if only.Exit == scanreport.ExitPass || only.Report.Verdict == scanreport.VerdictPass || len(only.Report.Findings) != 0 || len(kubeletUndeclared(t, only.Report, longSteps...).Gaps) == 0 {
 		t.Fatalf("crossing-only rule with a false fact: exit %d verdict %s findings %d", only.Exit, only.Report.Verdict, len(only.Report.Findings))
 	}
 
 	ranged := mustScan(t, crossingKnowledge(t, crossingRule(crossingRuleID, true), "current"), command...)
-	if ranged.Exit != scanreport.ExitPass || ranged.Report.Verdict != scanreport.VerdictPass {
+	if ranged.Exit != scanreport.ExitUnknown || len(kubeletUndeclared(t, ranged.Report, longSteps...).Gaps) != 0 || len(ranged.Report.Findings) != 0 {
 		t.Fatalf("crossing with a range degraded the stepped scan: exit %d gaps %v", ranged.Exit, gapReasons(ranged.Report))
 	}
 	for _, gap := range ranged.Report.Gaps {

@@ -461,6 +461,9 @@ const kubernetesJumpScope = "composed from the hops of the planned path through 
 const (
 	kubeletSkewNotChecked = "; kubelet skew not checked: no kubelet version is declared (--kubelet-version-min, --kubelet-version-max)"
 	kubeletSkewChecked    = "; kubelet skew was checked against the declared kubelet version %s"
+	// A version is declared but was not compared (the distribution is not
+	// declared as official_upstream, or a version could not be read).
+	kubeletSkewNotCompared = "; kubelet skew not checked: the declared kubelet version was not compared (only official_upstream is)"
 )
 
 // objectSetDigest is the digest of the object content a hop was evaluated on
@@ -627,13 +630,18 @@ func (r *kubernetesRun) composeJump(path *scanreport.Path) {
 		}
 	}
 	jump := scanreport.NewJump(hops, digest, nil, actions)
+	// The same condition as the report's scope limit: "checked" only when the
+	// declared version was compared.
 	jump.Scope = kubernetesJumpScope + kubeletSkewNotChecked
 	if k := r.declarations.kubelet; k.Minimum != "" {
 		declared := k.Minimum
 		if k.Maximum != "" && k.Maximum != k.Minimum {
 			declared = k.Minimum + " to " + k.Maximum
 		}
-		jump.Scope = kubernetesJumpScope + fmt.Sprintf(kubeletSkewChecked, declared)
+		jump.Scope = kubernetesJumpScope + kubeletSkewNotCompared
+		if r.kubeletCompared {
+			jump.Scope = kubernetesJumpScope + fmt.Sprintf(kubeletSkewChecked, declared)
+		}
 	}
 	path.Jump = &jump
 }
@@ -642,7 +650,7 @@ func (r *kubernetesRun) composeJump(path *scanreport.Path) {
 // reads only the declared kubelet versions.
 func (r *kubernetesRun) skewRule(id string) bool {
 	rule, found := r.byID[id]
-	return found && declarationOnly(rule)
+	return found && declarationOnly(rule) || strings.HasPrefix(id, kubeletPolicyPrefix)
 }
 
 // minKubeletMinor is the lowest kubelet minor version the version-skew policy
@@ -746,7 +754,7 @@ func (r *kubernetesRun) hopSkews(hops []scanreport.Hop) []hopSkew {
 	high, highOK := versionParts(maximum)
 	for i, hop := range hops {
 		line, lineOK := endpointLine(upgradepath.Endpoint{Version: hop.To.Version, Line: hop.To.Line})
-		state := hopSkew{declared: declared, line: line, from: hop.From.String(), to: hop.To.String(), minimum: minKubelet(line)}
+		state := hopSkew{declared: declared, line: line, from: hop.From.String(), to: hop.To.String(), minimum: upgradeKubelet(line)}
 		target, targetOK := versionParts(hop.To.Version)
 		if !targetOK {
 			target, targetOK = versionParts(hop.To.Line)
@@ -793,14 +801,20 @@ func kubeletSummary(skews []hopSkew) [][]string {
 }
 
 // skewComputed is the line scan computes for a kubelet-skew finding: the
-// declared kubelet versions and the minimum for the target. It is labelled as
-// computed and never replaces the rule's own wording.
+// declared kubelet versions and the minimum for the target. Where the minimum
+// is three minors behind, which is not a pass, it also names the oldest version
+// that is. It is labelled as computed and never replaces the rule's own wording.
 func skewComputed(line, target, declaredMin, declaredMax string) string {
 	declared := declaredMin
 	if declaredMax != "" && declaredMax != declaredMin {
 		declared += " to " + declaredMax
 	}
-	return "computed: declared kubelet " + declared + "; minimum for " + target + " is " + minKubelet(line)
+	minimum := minKubelet(line)
+	out := "computed: declared kubelet " + declared + "; minimum for " + target + " is " + minimum
+	if passing := upgradeKubelet(line); passing != "" && passing != minimum {
+		out += " (three minors behind is UNKNOWN; " + passing + " or newer passes this check)"
+	}
+	return out
 }
 
 // notCoveredPath lists the requested path of a component the scan does not
