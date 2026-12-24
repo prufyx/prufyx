@@ -194,8 +194,10 @@ func TestCompareOptionsNothingFoundIsNotAPass(t *testing.T) {
 
 func TestCompareOptionsNameInNeitherListIsNotDone(t *testing.T) {
 	got := runOptions(t, writeRecords(t, oldRecord(), newRecord()), oldDemo(t), newDemo(t, "--mystery="+userValue, "--kept=1"))
-	if got.done || len(got.findings) != 0 || !strings.Contains(got.reasons, "not done for the option --mystery") ||
-		!strings.Contains(got.reasons, "registry.example/demo:v2.0.0 serve --mystery;") || !strings.Contains(got.reasons, "--prufyx-no-such-option") ||
+	// A name no record holds may be a value: its place is given, not the word.
+	if got.done || len(got.findings) != 0 || !strings.Contains(got.reasons, "not done for the option in word 2 of command and args") ||
+		!strings.Contains(got.reasons, "registry.example/demo:v2.0.0 serve --NAME;") || !strings.Contains(got.reasons, "--prufyx-no-such-option") ||
+		strings.Contains(got.out, "mystery") ||
 		!strings.Contains(got.notes, "options: 1 of 2 checked") || strings.Contains(got.notes, "nothing found") {
 		t.Fatalf("%s", got.out)
 	}

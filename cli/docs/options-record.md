@@ -33,8 +33,11 @@ the check is not done.
 
 Option values, options that exclude each other, the configuration file and
 environment variables are not checked. Variables are listed by name only. No
-value of an option or of a variable is printed. Only linux/amd64 records are
-used.
+value of an option or of a variable is printed. A word of a command line may be
+a value, even when it starts with a dash, so it is printed only when a record of
+that program holds it as an option name. For any other word the report gives its
+place among `command` and `args`, the first word being 1, and writes `NAME` in
+the command to try it. Only linux/amd64 records are used.
 
 ## Form
 

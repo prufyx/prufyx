@@ -24,7 +24,7 @@ func noPlanted(t *testing.T, refusal bool, name, old, next string, args ...strin
 	t.Helper()
 	switchCompare(t)
 	banned := []string{planted, base64.StdEncoding.EncodeToString([]byte(planted))}
-	for _, word := range []string{planted, "-" + planted, "--" + planted, "-x" + planted, "-p" + planted} {
+	for _, word := range []string{planted, "-" + planted, "--" + planted, "-x" + planted, "-p" + planted, "--x" + planted} {
 		for _, digest := range []string{scanreport.RedactValue(word), scanreport.RedactShort(word)} {
 			banned = append(banned, strings.TrimPrefix(digest, "sha256:"))
 		}
@@ -208,6 +208,7 @@ func TestCompareRefusalHoldsNoValue(t *testing.T) {
 		"bad tag":          "a: !!int " + planted + "\n",
 	} {
 		noPlanted(t, true, name, good, bad, args...)
-		noPlanted(t, true, name+" after an object", good, good+"# new\n---\n"+bad, args...)
+		// A scalar after an object is a document that is left unread, not a refusal.
+		noPlanted(t, name != "scalar", name+" after an object", good, good+"# new\n---\n"+bad, args...)
 	}
 }

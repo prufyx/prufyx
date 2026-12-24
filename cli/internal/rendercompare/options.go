@@ -12,7 +12,6 @@ import (
 
 	"github.com/prufyx/prufyx/cli/internal/intake"
 	"github.com/prufyx/prufyx/cli/internal/optionsrecord"
-	"github.com/prufyx/prufyx/cli/internal/scanreport"
 	"github.com/prufyx/prufyx/cli/internal/scanrun"
 )
 
@@ -360,19 +359,26 @@ func (c *comparison) oneOption(check *Check, where string, one oneContainer, opt
 		notDone(byHand, "an option is written with one dash and the record does not say the program takes that")
 		return false
 	}
-	shown := option.Spelled
-	if c.in.Redact && !known(name, x, y) {
-		shown = scanreport.RedactValue(option.Spelled)
+	// A word of the line may be a value, even one that starts with a dash: it is
+	// printed only when a record of this program holds it as an option name, and
+	// else only its place is given, not even a digest of it.
+	held := known(name, x, y)
+	said := "an option of command or args"
+	switch {
+	case held:
+		said = "the option " + option.Spelled
+	case option.At > 0:
+		said = "the option in word " + strconv.Itoa(option.At) + " of command and args"
 	}
 	if option.Dashes == 2 && flagIs(y.Forms.TwoDashes, false) || option.Equals && flagIs(y.Forms.Equals, false) {
-		notDone(byHand, "the record says the program does not take the spelling of %s", shown)
+		notDone(byHand, "the record says the program does not take the spelling of %s", said)
 		return false
 	}
 	if option.Word && !takesNextWord(option, y) {
-		notDone(byHand, "the command line was not read in full: the word after %s may not be its value", shown)
+		notDone(byHand, "the command line was not read in full: the word after %s may not be its value", said)
 	}
 	if ended {
-		notDone(byHand, "not done for the option %s: a word before it is not known to be a value, and the program may stop reading options there", shown)
+		notDone(byHand, "not done for %s: a word before it is not known to be a value, and the program may stop reading options there", said)
 	}
 	_, decided := y.Accepted(name)
 	newName, refused := y.Refused(name)
@@ -386,6 +392,8 @@ func (c *comparison) oneOption(check *Check, where string, one oneContainer, opt
 		return !ended && (decided || refused)
 	}
 	seen[name] = true
+	// Only a name a record holds is refused or deprecated: it may be printed.
+	shown := option.Spelled
 	field := fmt.Sprintf("container %s, option %s", one.name, shown)
 	source := fmt.Sprintf("option record of %s %s (%s), not signed", y.Project, y.Release, y.SHA256)
 	finding := func(blocked bool, message, action string) {
@@ -419,20 +427,22 @@ func (c *comparison) oneOption(check *Check, where string, one oneContainer, opt
 		finding(false, fmt.Sprintf("%s %s marks this option as deprecated", y.Project, y.Release), "plan to stop setting "+shown)
 	}
 	if !decided {
-		notDone(c.tryIt(line, y, option, shown), "not done for the option %s: the record of %s %s has it neither as accepted nor as refused", shown, y.Project, y.Release)
+		notDone(c.tryIt(line, y, option, held), "not done for %s: the record of %s %s has it neither as accepted nor as refused", said, y.Project, y.Release)
 	}
 	return decided && !ended
 }
 
 // tryIt is the command with which the user tries one option name on the image.
-// It never holds a value of the user's.
-func (c *comparison) tryIt(line scanrun.OptionLine, y *optionsrecord.Record, option scanrun.LineOption, shown string) string {
+// It never holds a value of the user's: a name no record holds is written NAME.
+func (c *comparison) tryIt(line scanrun.OptionLine, y *optionsrecord.Record, option scanrun.LineOption, held bool) string {
 	image := "IMAGE"
 	if !c.in.Redact && imageRef.MatchString(line.Image) {
 		image = line.Image
 	}
-	if shown != option.Spelled {
-		shown = "--NAME"
+	shown, what := option.Spelled, ""
+	if !held {
+		shown = strings.Repeat("-", option.Dashes) + "NAME"
+		what = " (NAME is the name you wrote there)"
 	}
 	words := []string{"docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534"}
 	if line.Command != "" && len(y.Entrypoint) > 0 && entrypointPath.MatchString(y.Entrypoint[0]) {
@@ -442,7 +452,7 @@ func (c *comparison) tryIt(line scanrun.OptionLine, y *optionsrecord.Record, opt
 	if y.Subcommand != "" {
 		words = append(words, y.Subcommand)
 	}
-	return "try it on the image (stop it if it keeps running): " + strings.Join(append(words, shown), " ") +
+	return "try it on the image (stop it if it keeps running)" + what + ": " + strings.Join(append(words, shown), " ") +
 		"; then the same with " + noSuchOption + " in its place: the same message with only the name replaced means the option is refused"
 }
 

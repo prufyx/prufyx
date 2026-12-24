@@ -14,10 +14,13 @@ import (
 
 // LineOption is one option as written.
 type LineOption struct {
-	// Name is without dashes; Spelled keeps them. Neither is printed before the
-	// name is known to be an option name and not a value.
+	// Name is without dashes; Spelled keeps them. Either may be a value of the
+	// user's: neither is printed unless a record of the program holds the name.
 	Name, Spelled string
 	Dashes        int
+	// At is the number of the word among command and args, the first being 1, or
+	// 0 when the two are not lists of words. It stands for a name not printed.
+	At int
 	// Equals is a value written in the same word, after "=".
 	Equals bool
 	// Word means that the next word does not start with a dash.
@@ -117,6 +120,10 @@ func ContainerOptions(container map[string]any) OptionLine {
 			option := LineOption{Name: name, Spelled: "-" + name, Dashes: 1, Equals: equals, AfterBare: previous, AfterStray: stray}
 			if strings.HasPrefix(word, "--") {
 				option.Dashes, option.Spelled = 2, "--"+name
+			}
+			// line starts after the first word of command, when there is one.
+			if followed {
+				option.At = index + 1 + min(len(command), 1)
 			}
 			// One word that holds several options would hide all but the first.
 			if strings.Contains(value, " -") {
