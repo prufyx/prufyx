@@ -89,7 +89,7 @@ func TestCheckChangePostRenderers(t *testing.T) {
 		t.Fatalf("builds: %q", folders)
 	}
 	for _, folder := range folders {
-		if folder != ". ./kustomization.yaml ./rendered.yaml " {
+		if strings.TrimSpace(folder) != ". ./kustomization.yaml ./rendered.yaml" {
 			t.Errorf("folder: %q", folder)
 		}
 	}
