@@ -156,6 +156,9 @@ func attestRun(t *testing.T, slugs ...string) *coreRun {
 			writeFile(t, filepath.Join(base.Root, rel), []byte(attestTarget(s, "")))
 			writeFile(t, filepath.Join(head.Root, rel), []byte(attestTarget(s, attestOn)))
 		}
+		// The published blocks follow the targets, as a real change carries them.
+		regenerateBlocks(t, base)
+		regenerateBlocks(t, head)
 	})
 }
 
