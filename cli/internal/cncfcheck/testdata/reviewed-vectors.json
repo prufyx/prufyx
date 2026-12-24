@@ -49766,6 +49766,107 @@
               {
                 "component": "pkg:github/thanos-io/thanos",
                 "facts": [],
+                "version": "0.37.2"
+              }
+            ]
+          },
+          "proposed": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [
+                  {
+                    "boolValue": true,
+                    "id": "component.thanos.removed_subcommand_flags_present",
+                    "state": "declared"
+                  }
+                ],
+                "version": "0.42.5"
+              }
+            ]
+          },
+          "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
+        },
+        "name": "blocked",
+        "status": "BLOCKED"
+      },
+      {
+        "input": {
+          "authority": "OPERATOR_DECLARED_MINIMIZED",
+          "current": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [],
+                "version": "0.37.2"
+              }
+            ]
+          },
+          "proposed": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [
+                  {
+                    "boolValue": false,
+                    "id": "component.thanos.removed_subcommand_flags_present",
+                    "state": "declared"
+                  }
+                ],
+                "version": "0.42.5"
+              }
+            ]
+          },
+          "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
+        },
+        "name": "absent-not-answered",
+        "status": "UNKNOWN"
+      },
+      {
+        "input": {
+          "authority": "OPERATOR_DECLARED_MINIMIZED",
+          "current": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [],
+                "version": "0.37.2"
+              }
+            ]
+          },
+          "proposed": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [
+                  {
+                    "id": "component.thanos.removed_subcommand_flags_present",
+                    "state": "unsupported"
+                  }
+                ],
+                "version": "0.42.5"
+              }
+            ]
+          },
+          "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
+        },
+        "name": "missing",
+        "status": "UNKNOWN"
+      }
+    ],
+    "project": "thanos",
+    "ruleId": "thanos.receive-store-flags-target-argv.0-37-2-to-0-42-5"
+  },
+  {
+    "cases": [
+      {
+        "input": {
+          "authority": "OPERATOR_DECLARED_MINIMIZED",
+          "current": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [],
                 "version": "0.38.0"
               }
             ]
@@ -49856,6 +49957,107 @@
     ],
     "project": "thanos",
     "ruleId": "thanos.receive-store-flags-target-argv.0-38-0-to-0-42-4"
+  },
+  {
+    "cases": [
+      {
+        "input": {
+          "authority": "OPERATOR_DECLARED_MINIMIZED",
+          "current": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [],
+                "version": "0.38.0"
+              }
+            ]
+          },
+          "proposed": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [
+                  {
+                    "boolValue": true,
+                    "id": "component.thanos.removed_subcommand_flags_present",
+                    "state": "declared"
+                  }
+                ],
+                "version": "0.42.5"
+              }
+            ]
+          },
+          "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
+        },
+        "name": "blocked",
+        "status": "BLOCKED"
+      },
+      {
+        "input": {
+          "authority": "OPERATOR_DECLARED_MINIMIZED",
+          "current": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [],
+                "version": "0.38.0"
+              }
+            ]
+          },
+          "proposed": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [
+                  {
+                    "boolValue": false,
+                    "id": "component.thanos.removed_subcommand_flags_present",
+                    "state": "declared"
+                  }
+                ],
+                "version": "0.42.5"
+              }
+            ]
+          },
+          "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
+        },
+        "name": "absent-not-answered",
+        "status": "UNKNOWN"
+      },
+      {
+        "input": {
+          "authority": "OPERATOR_DECLARED_MINIMIZED",
+          "current": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [],
+                "version": "0.38.0"
+              }
+            ]
+          },
+          "proposed": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [
+                  {
+                    "id": "component.thanos.removed_subcommand_flags_present",
+                    "state": "unsupported"
+                  }
+                ],
+                "version": "0.42.5"
+              }
+            ]
+          },
+          "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
+        },
+        "name": "missing",
+        "status": "UNKNOWN"
+      }
+    ],
+    "project": "thanos",
+    "ruleId": "thanos.receive-store-flags-target-argv.0-38-0-to-0-42-5"
   },
   {
     "cases": [
@@ -49968,6 +50170,107 @@
               {
                 "component": "pkg:github/thanos-io/thanos",
                 "facts": [],
+                "version": "0.39.2"
+              }
+            ]
+          },
+          "proposed": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [
+                  {
+                    "boolValue": true,
+                    "id": "component.thanos.removed_subcommand_flags_present",
+                    "state": "declared"
+                  }
+                ],
+                "version": "0.42.5"
+              }
+            ]
+          },
+          "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
+        },
+        "name": "blocked",
+        "status": "BLOCKED"
+      },
+      {
+        "input": {
+          "authority": "OPERATOR_DECLARED_MINIMIZED",
+          "current": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [],
+                "version": "0.39.2"
+              }
+            ]
+          },
+          "proposed": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [
+                  {
+                    "boolValue": false,
+                    "id": "component.thanos.removed_subcommand_flags_present",
+                    "state": "declared"
+                  }
+                ],
+                "version": "0.42.5"
+              }
+            ]
+          },
+          "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
+        },
+        "name": "absent-not-answered",
+        "status": "UNKNOWN"
+      },
+      {
+        "input": {
+          "authority": "OPERATOR_DECLARED_MINIMIZED",
+          "current": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [],
+                "version": "0.39.2"
+              }
+            ]
+          },
+          "proposed": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [
+                  {
+                    "id": "component.thanos.removed_subcommand_flags_present",
+                    "state": "unsupported"
+                  }
+                ],
+                "version": "0.42.5"
+              }
+            ]
+          },
+          "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
+        },
+        "name": "missing",
+        "status": "UNKNOWN"
+      }
+    ],
+    "project": "thanos",
+    "ruleId": "thanos.receive-store-flags-target-argv.0-39-2-to-0-42-5"
+  },
+  {
+    "cases": [
+      {
+        "input": {
+          "authority": "OPERATOR_DECLARED_MINIMIZED",
+          "current": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [],
                 "version": "0.40.1"
               }
             ]
@@ -50069,6 +50372,107 @@
               {
                 "component": "pkg:github/thanos-io/thanos",
                 "facts": [],
+                "version": "0.40.1"
+              }
+            ]
+          },
+          "proposed": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [
+                  {
+                    "boolValue": true,
+                    "id": "component.thanos.removed_subcommand_flags_present",
+                    "state": "declared"
+                  }
+                ],
+                "version": "0.42.5"
+              }
+            ]
+          },
+          "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
+        },
+        "name": "blocked",
+        "status": "BLOCKED"
+      },
+      {
+        "input": {
+          "authority": "OPERATOR_DECLARED_MINIMIZED",
+          "current": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [],
+                "version": "0.40.1"
+              }
+            ]
+          },
+          "proposed": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [
+                  {
+                    "boolValue": false,
+                    "id": "component.thanos.removed_subcommand_flags_present",
+                    "state": "declared"
+                  }
+                ],
+                "version": "0.42.5"
+              }
+            ]
+          },
+          "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
+        },
+        "name": "absent-not-answered",
+        "status": "UNKNOWN"
+      },
+      {
+        "input": {
+          "authority": "OPERATOR_DECLARED_MINIMIZED",
+          "current": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [],
+                "version": "0.40.1"
+              }
+            ]
+          },
+          "proposed": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [
+                  {
+                    "id": "component.thanos.removed_subcommand_flags_present",
+                    "state": "unsupported"
+                  }
+                ],
+                "version": "0.42.5"
+              }
+            ]
+          },
+          "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
+        },
+        "name": "missing",
+        "status": "UNKNOWN"
+      }
+    ],
+    "project": "thanos",
+    "ruleId": "thanos.receive-store-flags-target-argv.0-40-1-to-0-42-5"
+  },
+  {
+    "cases": [
+      {
+        "input": {
+          "authority": "OPERATOR_DECLARED_MINIMIZED",
+          "current": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [],
                 "version": "0.41.0"
               }
             ]
@@ -50122,8 +50526,8 @@
           },
           "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
         },
-        "name": "pass",
-        "status": "PASS"
+        "name": "absent-not-answered",
+        "status": "UNKNOWN"
       },
       {
         "input": {
@@ -50223,8 +50627,8 @@
           },
           "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
         },
-        "name": "pass",
-        "status": "PASS"
+        "name": "absent-not-answered",
+        "status": "UNKNOWN"
       },
       {
         "input": {
@@ -50324,8 +50728,8 @@
           },
           "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
         },
-        "name": "pass",
-        "status": "PASS"
+        "name": "absent-not-answered",
+        "status": "UNKNOWN"
       },
       {
         "input": {
@@ -50462,6 +50866,107 @@
     ],
     "project": "thanos",
     "ruleId": "thanos.receive-store-flags-target-argv.0-41-0-to-0-42-4"
+  },
+  {
+    "cases": [
+      {
+        "input": {
+          "authority": "OPERATOR_DECLARED_MINIMIZED",
+          "current": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [],
+                "version": "0.41.0"
+              }
+            ]
+          },
+          "proposed": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [
+                  {
+                    "boolValue": true,
+                    "id": "component.thanos.removed_subcommand_flags_present",
+                    "state": "declared"
+                  }
+                ],
+                "version": "0.42.5"
+              }
+            ]
+          },
+          "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
+        },
+        "name": "blocked",
+        "status": "BLOCKED"
+      },
+      {
+        "input": {
+          "authority": "OPERATOR_DECLARED_MINIMIZED",
+          "current": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [],
+                "version": "0.41.0"
+              }
+            ]
+          },
+          "proposed": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [
+                  {
+                    "boolValue": false,
+                    "id": "component.thanos.removed_subcommand_flags_present",
+                    "state": "declared"
+                  }
+                ],
+                "version": "0.42.5"
+              }
+            ]
+          },
+          "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
+        },
+        "name": "absent-not-answered",
+        "status": "UNKNOWN"
+      },
+      {
+        "input": {
+          "authority": "OPERATOR_DECLARED_MINIMIZED",
+          "current": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [],
+                "version": "0.41.0"
+              }
+            ]
+          },
+          "proposed": {
+            "components": [
+              {
+                "component": "pkg:github/thanos-io/thanos",
+                "facts": [
+                  {
+                    "id": "component.thanos.removed_subcommand_flags_present",
+                    "state": "unsupported"
+                  }
+                ],
+                "version": "0.42.5"
+              }
+            ]
+          },
+          "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1"
+        },
+        "name": "missing",
+        "status": "UNKNOWN"
+      }
+    ],
+    "project": "thanos",
+    "ruleId": "thanos.receive-store-flags-target-argv.0-41-0-to-0-42-5"
   },
   {
     "project": "the-update-framework-tuf",
