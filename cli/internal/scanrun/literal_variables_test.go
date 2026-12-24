@@ -84,6 +84,17 @@ func TestScanVariablesInConfigMapConfiguration(t *testing.T) {
 		"templated kubeconfig":        configMap("apiVersion: v1\nkind: Config\nclusters: ${CLUSTERS}"),
 		"templated JSON kind":         inline(`'{"kind": "{{ kind }}", "mode": "ipvs"}'`),
 		"templated API group only":    configMap("apiVersion: kubeproxy.config.k8s.io/v1alpha1\nmode: ${PROXY_MODE}"),
+		"unbraced kind":               configMap("apiVersion: ${API}\nkind: $KIND\nmode: userspace"),
+		"folded templated kind":       configMap("apiVersion: ${API}\nkind: >-\n  Kube${P}Configuration\nmode: userspace"),
+		"aliased kind":                configMap("x: &k ${KIND}\napiVersion: ${API}\nkind: *k\nmode: userspace"),
+		"unbraced kubeconfig kind":    configMap("apiVersion: v1\nkind: $KIND\nusers:\n- name: a\n  user:\n    auth-provider: {name: gcp, config: {x: '${X}'}}"),
+		"any kind":                    configMap("kind: $KIND\nmode: userspace\nx: ${X}"),
+		"any apiVersion":              configMap("apiVersion: $API\nmode: userspace\nx: ${X}"),
+		"line, tab before comment":    configMap("mode: userspace\n${REST}\t# more"),
+		"line starts unbraced":        configMap("$HEADER\nmode: userspace\nx: ${X}"),
+		"variable keys and values":    configMap("${K1}: ${V1}\n${K2}: ${V2}\nmode: userspace"),
+		"list item is a variable":     configMap("mode: userspace\nitems:\n- ${REST}"),
+		"flow starts with variable":   configMap("{${REST}, mode: userspace}"),
 	} {
 		t.Run(name, func(t *testing.T) { run(t, input, scanreport.ExitUnknown) })
 	}
