@@ -17,8 +17,7 @@ const (
 	reasonOCI    = "the OCI chart source is not one of a public registry without credentials"
 	reasonShared = "the OCI source is not used by exactly one HelmRelease"
 
-	reasonOCIDependency = "a dependency of the repository's own chart comes from an OCI registry, which is not read here"
-	reasonPinnedTag     = "the OCIRepository pins a digest beside the tag, which is not read here"
+	reasonPinnedTag = "the OCIRepository pins a digest beside the tag, which is not read here"
 )
 
 var ociRE = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z](/[a-z0-9]+([._-]+[a-z0-9]+)*)+$`)
