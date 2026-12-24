@@ -326,6 +326,12 @@ func importWithProfile(req ImportRequest, profile profileSpec, admit AdmitFunc, 
 	// exactly as they always were (so an older package is still a rollback).
 	// The package is then refused as expired below, after the write, and its
 	// own mark goes with it (nothing is selected, nothing is left to resume).
+	// A first import has no earlier state to protect, and recording its
+	// initial root would block every later package ("initial root already
+	// established"): there the expired package writes nothing.
+	if prior == nil && base == nil && verified.refreshErr != nil && errors.Is(classifyTUFError(verified.refreshErr), ErrExpired) {
+		return finishBeforeWrite(refused, classifyTUFError(verified.refreshErr))
+	}
 	// A package the pinned root signed but this build cannot read must not
 	// advance trust: a later, readable package with the same TUF versions
 	// would otherwise be refused as trust advanced beyond selection forever.
