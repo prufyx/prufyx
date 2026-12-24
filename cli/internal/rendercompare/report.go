@@ -56,13 +56,22 @@ type Finding struct {
 	Object  Object `json:"object"`
 	Field   string `json:"field"`
 	Message string `json:"message"`
-	// Old and New are nil when the render does not hold the object.
+	// Old and New are nil when the render does not hold the object, or when the
+	// finding is read from the other side and gives no line of this one.
 	Old *Place `json:"old,omitempty"`
 	New *Place `json:"new,omitempty"`
 	// Template is the file a document says it was written from.
 	Template string `json:"template,omitempty"`
 	Source   string `json:"source,omitempty"`
 	Action   string `json:"action,omitempty"`
+	// DeclaredEvidence says that the finding rests on a declaration of the
+	// caller, as in scan.
+	DeclaredEvidence string `json:"declaredEvidence,omitempty"`
+	// readFrom is the one side ("old" or "new") such a finding is read from, or
+	// "" when a side without a place does not hold the object.
+	readFrom string
+	// path is the field a finding about fields is about, as the check wrote it.
+	path string
 }
 
 // Image is the image of one container in both renders; an empty side is a
@@ -132,6 +141,7 @@ type Declared struct {
 	ClusterMatchesOld  bool     `json:"clusterMatchesOld"`
 	PlainFiles         bool     `json:"plainFiles"`
 	Components         []string `json:"components,omitempty"`
+	ProjectImages      []string `json:"projectImages,omitempty"`
 	RenderedFor        string   `json:"renderedFor,omitempty"`
 	RendersIncludeCRDs bool     `json:"rendersIncludeCRDs"`
 	From               string   `json:"from,omitempty"`

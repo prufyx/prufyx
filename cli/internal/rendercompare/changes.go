@@ -46,7 +46,8 @@ func withoutNamed(value any, grand, parent, at string, removed map[string]any) a
 	case []any:
 		out := make([]any, len(typed))
 		for index, item := range typed {
-			out[index] = withoutNamed(item, "", "", fmt.Sprintf("%s\x00%d", at, index), removed)
+			// \x01 marks an index, so that fieldOf can write it as one.
+			out[index] = withoutNamed(item, "", "", fmt.Sprintf("%s\x00\x01%d", at, index), removed)
 		}
 		return out
 	}
@@ -125,9 +126,62 @@ func namedPart(taken map[string]any, kind int) map[string]any {
 	return out
 }
 
+// namedEntry is one label or annotation that differs: its kind, the object and
+// the field it is.
+type namedEntry struct {
+	number, kind int
+	object       Object
+	field        string
+}
+
+// fieldOf writes the path of an entry as a finding about fields writes one.
+func fieldOf(path string) string {
+	var out strings.Builder
+	for _, step := range strings.Split(path, "\x00")[1:] {
+		index, isIndex := strings.CutPrefix(step, "\x01")
+		switch {
+		case isIndex:
+			out.WriteString("[" + index + "]")
+		case strings.ContainsAny(step, "./"):
+			out.WriteString(`["` + step + `"]`)
+		case out.Len() > 0:
+			out.WriteString("." + step)
+		default:
+			out.WriteString(step)
+		}
+	}
+	return out.String()
+}
+
+// within reports that the field is, or lies in, the field a finding is about.
+func within(field, about string) bool {
+	rest, found := strings.CutPrefix(field, about)
+	return about != "" && found && (rest == "" || rest[0] == '.' || rest[0] == '[')
+}
+
+// differingEntries are the entries of one object that differ between the sides.
+func differingEntries(number int, object Object, old, next map[string]any) []namedEntry {
+	var out []namedEntry
+	for kind := range namedKinds {
+		before, after := namedPart(old, kind), namedPart(next, kind)
+		paths := maps.Clone(before)
+		maps.Copy(paths, after)
+		for path := range paths {
+			was, inOld := before[path]
+			is, inNew := after[path]
+			if inOld != inNew || !reflect.DeepEqual(was, is) {
+				out = append(out, namedEntry{number, kind, object, fieldOf(path)})
+			}
+		}
+	}
+	return out
+}
+
 // namedText is one worded part of the label and annotation differences.
 type namedText struct {
 	text string
+	// kinds are the kinds of name the part counts together.
+	kinds []int
 	// checksum says that checksum annotations are among them.
 	checksum bool
 	// objects counts the objects, unsteady those of them with an entry that
@@ -152,6 +206,7 @@ func namedParts(objects, unsteady [namedKinds][]int) []namedText {
 			if !worded[other] && slices.Equal(objects[kind], objects[other]) && slices.Equal(unsteady[kind], unsteady[other]) {
 				worded[other] = true
 				words = append(words, namedWords[other])
+				part.kinds = append(part.kinds, other)
 				part.checksum = part.checksum || other == checksumAnnotation
 			}
 		}
@@ -223,6 +278,8 @@ type differences struct {
 	// unsteady holds, per kind of name, the objects of named in which the
 	// second render of the installed version differs from the first too.
 	unsteady [namedKinds][]int
+	// entries are the labels and annotations of named that differ.
+	entries []namedEntry
 	// moving are the images written the same way whose tag can move.
 	moving []string
 	// secrets counts the Secrets of both sides whose data may differ.
@@ -489,6 +546,7 @@ func (c *comparison) differences() differences {
 				out.named[kind] = append(out.named[kind], number)
 			}
 		}
+		out.entries = append(out.entries, differingEntries(number, c.objectOf(next), oldTaken, newTaken)...)
 		// An object the second render lacks shows nothing about its names.
 		if second, found := again[key]; found {
 			taken := map[string]any{}
