@@ -109,7 +109,12 @@ func TestPagesQuoteTheAnswerWithoutAChart(t *testing.T) {
 		c := change{dir: dir, before: filepath.Join(dir, "before"), after: filepath.Join(dir, "after")}
 		writeFile(t, filepath.Join(c.before, one.file), one.text, 0o600)
 		writeFile(t, filepath.Join(c.after, one.file), strings.Replace(one.text, one.old, one.new, 1), 0o600)
-		reports = append(reports, strings.TrimRight(c.unknown(t, "Nothing was compared", declared()...), "\n"))
+		report, note, code := c.check(t, declared()...)
+		// Only a change with no upgrade step ends with 0.
+		if wantStep := one.file == "web.yaml"; report == "" || (code == 0) != wantStep {
+			t.Fatalf("%s: %d\n%s\n%s", one.file, code, report, note)
+		}
+		reports = append(reports, strings.TrimRight(report, "\n"))
 	}
 	for _, one := range localPages {
 		quoted := pageFences(t, one.page, "text")
