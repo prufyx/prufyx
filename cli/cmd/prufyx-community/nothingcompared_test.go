@@ -36,9 +36,9 @@ type uncompared struct {
 	chart bool
 }
 
-// both writes a file into the before folder and another text into the after one.
-// An empty text writes no file.
-func (c change) both(t *testing.T, file, before, after string) {
+// sides writes a file into the before folder and another text into the after
+// one. An empty text writes no file.
+func (c change) sides(t *testing.T, file, before, after string) {
 	t.Helper()
 	if before != "" {
 		writeFile(t, filepath.Join(c.before, file), before, 0o600)
@@ -63,12 +63,12 @@ func uncomparedCases() []uncompared {
 		return func(t *testing.T, c change) { writeFile(t, filepath.Join(c.dir, "path", "helm"), script, 0o700) }
 	}
 	file := func(name, before, after string) func(*testing.T, change) {
-		return func(t *testing.T, c change) { c.both(t, name, before, after) }
+		return func(t *testing.T, c change) { c.sides(t, name, before, after) }
 	}
 	docsOnly := func(t *testing.T, c change) {
 		c.empty(t, c.before)
 		c.empty(t, c.after)
-		c.both(t, "README.md", "one\n", "two\n")
+		c.sides(t, "README.md", "one\n", "two\n")
 	}
 	manifest := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\ndata:\n  "
 	return []uncompared{
@@ -88,15 +88,15 @@ func uncomparedCases() []uncompared {
 			if err != nil {
 				t.Fatal(err)
 			}
-			c.both(t, "apps/other/release.yaml", string(raw), strings.Replace(string(raw), `"6.5.0"`, `"6.6.0"`, 1))
+			c.sides(t, "apps/other/release.yaml",string(raw), strings.Replace(string(raw), `"6.5.0"`, `"6.6.0"`, 1))
 		}},
 		{name: "a version that is no step", reason: "not a chart or image step", setUp: file("settings.yaml", manifest+"version: 1.0.0\n", manifest+"version: 1.1.0\n")},
 		{name: "a file that cannot be parsed", reason: "cannot tell", setUp: file("broken.yaml", "a: {{ .one }}\n", "a: {{ .two }}\n")},
 		{name: "a templated value", reason: "cannot tell", setUp: file("t.yaml", "a: \"{{ .one }}\"\n", "a: \"{{ .two }}\"\n")},
 		{name: "a text of several lines", reason: "cannot tell", setUp: file("m.yaml", manifest+"x: |\n    a: 1\n    b: 2\n", manifest+"x: |\n    a: 1\n    b: 3\n")},
 		{name: "a file of a chart", reason: "cannot tell", setUp: func(t *testing.T, c change) {
-			c.both(t, "c/Chart.yaml", "apiVersion: v2\nname: c\nversion: 1.0.0\n", "apiVersion: v2\nname: c\nversion: 1.0.0\n")
-			c.both(t, "c/templates/_helpers.tpl", "one\n", "two\n")
+			c.sides(t, "c/Chart.yaml", "apiVersion: v2\nname: c\nversion: 1.0.0\n", "apiVersion: v2\nname: c\nversion: 1.0.0\n")
+			c.sides(t, "c/templates/_helpers.tpl", "one\n", "two\n")
 		}},
 		{name: "a new manifest with an image", reason: "cannot tell", setUp: file("new.yaml", "", "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: n}\nspec: {template: {spec: {containers: [{name: n, image: 'n:1'}]}}}\n")},
 		{name: "an empty before folder", reason: "found nothing to compare in the before folder", setUp: func(t *testing.T, c change) { c.empty(t, c.before) }},
@@ -117,10 +117,10 @@ func noStepCases() []noStep {
 	return []noStep{
 		{name: "the same content", setUp: func(*testing.T, change) {}},
 		{name: "documentation only", setUp: func(t *testing.T, c change) {
-			c.both(t, "README.md", "version 1.0.0\n", "version 2.0.0\n")
-			c.both(t, "docs/a.png", "\x00one", "\x00two")
+			c.sides(t, "README.md", "version 1.0.0\n", "version 2.0.0\n")
+			c.sides(t, "docs/a.png", "\x00one", "\x00two")
 		}},
-		{name: "source code only", setUp: func(t *testing.T, c change) { c.both(t, "src/main.go", "package a\n", "package b\n") }},
+		{name: "source code only", setUp: func(t *testing.T, c change) { c.sides(t, "src/main.go", "package a\n", "package b\n") }},
 		{name: "values only", files: "apps/podinfo/release.yaml", setUp: func(t *testing.T, c change) {
 			c.edit(t, "apps/podinfo/release.yaml", "replicaCount: 2", "replicaCount: 3")
 		}},
