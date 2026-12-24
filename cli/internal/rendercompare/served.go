@@ -68,7 +68,7 @@ func apiVersions(c *comparison) (Check, error) {
 		for _, citation := range f.Citations {
 			source += fmt.Sprintf("; %s lines %d-%d", citation.URL, citation.StartLine, citation.EndLine)
 		}
-		base := Finding{Blocked: renderedForTarget, readFrom: "new", Field: "apiVersion",Message: forCompare.Replace(f.Title), Source: source, Action: forCompare.Replace(f.Fix)}
+		base := Finding{Blocked: renderedForTarget, readFrom: "new", Field: "apiVersion", Message: forCompare.Replace(f.Title), Source: source, Action: forCompare.Replace(f.Fix)}
 		if len(f.Locations) == 0 {
 			check.Findings = append(check.Findings, base)
 			continue
