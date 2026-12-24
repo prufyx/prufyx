@@ -19,20 +19,23 @@ out in the clone, so that a restart of the service starts the pinned program.
 dump prints a consistent copy of the database: "kind-lane-dump 1 BYTES SHA256", base64 lines, "kind-lane-dump end".
 
 The chart-version steps of kind_requests.json, what upgrade requests ask for, come before all other new work, the most
-asked first. requests prints them as tab-separated lines (chart, repository, both chart versions, result, pods, cluster,
+asked first. A requested step with a result runs a second time, an hour or more later and in another cluster; both runs
+are kept, and requests says how many there are and whether they agree. Both are runs of one machine: seen once by us
+until a clean machine agrees. requests prints the steps as tab-separated lines (chart, repository, both chart versions, result, pods, cluster,
 date and more): a result there is about exactly that pair, the pinned package bytes, the values the values column
 names ("default": the chart's own) and the documented definitions step the definitions column names, if any.
 pods says whether a pod of the new release was wanted and ready (ran), none was (none), or that was not observed
 (unknown); cluster says whether the step had a shared cluster or one alone.
 
-kind_watch.py follows the releases of the watched charts: a new release becomes chart steps that come before the
-requested ones, after disagreements. requests shows them with why "release" (else "requested") and the time the release
+kind_watch.py follows the releases of the watched charts: a new release becomes chart steps. requests shows them with why "release" (else "requested") and the time the release
 was first seen.
 
 A test has a key: project, from, to, the digests of the install sources, the Kubernetes version, the values set, our
 answer and the version of the step script. A change of any part makes it due.
-Order: a disagreement (run once more, alone), answers never confirmed, new releases and rows, the rest, then the
-steps we do not decide. A step that could not run is tried three more times at growing distance, then only listed.
+Order: a disagreement (run once more, alone; rare), new releases, requested steps without a result, results in doubt,
+second runs of requested steps, then the rest: answers never confirmed, new releases and rows of ours, what else we
+decide, the steps we do not decide. A step that could not run is tried three more times at growing distance, then only
+listed. No second run and no repeat starts for six hours after a failed pull.
 When nothing else is due, steps with a result are run again, one at a time and six an hour at most, the longest ago
 first and not within six hours, and none for six hours after a failed pull; a repeat that could not run leaves
 the earlier result standing, and one that ends differently is marked in the table. Of the disagreements of one test the
@@ -75,9 +78,14 @@ AGREED = ("agree", "agree-definitions-only")
 FINAL = AGREED + kq.OBSERVED + ("disagree",)  # what a run saw; the other results say no run got that far
 NOTHING_SEEN = ("could-not-run", kq.PULL_FAILED)  # a run that is tried again, at growing distance
 REPEAT = 5  # the rank of a repeat: behind everything else
-IN_DOUBT_RANK = -1  # a step whose result is in doubt: before everything else
 RELEASE = 0.25  # the rank of a step of a new chart release that is new work: behind a disagreement only
 REQUESTED = 0.5  # the rank of a requested step that is new work: behind those two
+IN_DOUBT_RANK = 0.6  # a step whose result is in doubt: behind what has no result yet of releases and requests
+SECOND = 0.7  # the second run of a requested step: behind those, before all other work
+SECOND_AFTER = 3600  # seconds between the first result of a requested step and its second run, at least
+# what a second run's record and the requests table say of it
+SAME_MACHINE = "the same machine as the first run"
+SEEN_ONCE = "both runs on one machine: seen once by us until a clean machine agrees"
 REPEAT_AFTER = 6 * 3600  # seconds since a step's last run before it is repeated
 REPEATS_AT_ONCE, REPEATS_PER_HOUR = 1, 6  # what pulls without an account bear
 PULL_PAUSE = 6 * 3600  # no repeat starts this long after a run that could not pull: the pulls go to new work
@@ -184,7 +192,7 @@ def add_variants(path, steps, entries):
 
 
 IN_DOUBT = "in doubt"
-DOUBT_REASON = "in doubt: the run read crds/ through `helm show crds`, which joins the files; it runs again first"
+DOUBT_REASON = "in doubt: the run read crds/ through `helm show crds`, which joins the files; it runs again"
 
 
 def due(answer, key, history, now, new):
@@ -236,6 +244,37 @@ def pull_paused(history, now):
     return any((r["result"] == kq.PULL_FAILED or r["result"] in ("could-not-run", "rerun", "not-attempted",
                                                                  "observed-failed") and PULL.search(str(r["reason"])))
                and now - seconds(r["finished"]) < PULL_PAUSE for rows in history.values() for r in rows)
+
+
+def runs_of(history, key):
+    """(the first result of this test, the first one that began an hour or more after it); None for what is not there.
+    A result in doubt is no run."""
+    seen = [r for r in history if r["key"] == key and r["result"] in FINAL and not old_reading(r)]
+    if not seen:
+        return None, None
+    after = seconds(seen[0]["finished"]) + SECOND_AFTER
+    return seen[0], next((r for r in seen[1:] if r["started"] and seconds(r["started"]) >= after), None)
+
+
+def second(history, key, now):
+    """(rank, alone) when the second run of a requested step is to start, else None. One that differed in a shared
+    cluster runs alone at once; one that could not run is tried again as any run that could not."""
+    first, other = runs_of(history, key)
+    if not first or other:
+        return None
+    at = next(n for n, r in enumerate(history) if r is first)
+    since = [r for r in history[at + 1:] if r["key"] == key]
+    alone = any(r["result"] == "rerun" for r in since)
+    last = since[-1] if since else None
+    if last and last["result"] == "rerun":
+        return SECOND, True
+    if last and last["result"] in NOTHING_SEEN:
+        tries = sum(r["result"] in NOTHING_SEEN for r in since)
+        if tries > len(BACKOFF) or now - seconds(last["finished"]) < BACKOFF[tries - 1]:
+            return None
+    elif now - seconds(first["finished"]) < SECOND_AFTER:
+        return None
+    return SECOND, alone
 
 
 def disagreed(history):
@@ -523,6 +562,7 @@ class Lane:
         self.plan, self.queue, self.revision, self.upgrade = None, None, None, None
         self.read_at, self.found_said = 0, ""
         self.repeating = set()  # the step ids the last look offered as repeats
+        self.second = set()  # and those it offered as second runs
         self.pool = concurrent.futures.ThreadPoolExecutor(4)
         self.resolving = {}  # address to future
 
@@ -640,7 +680,8 @@ class Lane:
         digests = self.digests(entry) or ("", "")
         return {"key": key_of(step, entry, digests, self.plan.lane), "from_digest": digests[0],
                 "to_digest": digests[1], "kubernetes": (entry or {}).get("line", ""), "answer": step["answer"],
-                "lane": self.plan.lane, "repeat": step["id"] in self.repeating}  # repeat: no column, not kept
+                "lane": self.plan.lane, "repeat": step["id"] in self.repeating,  # these two: no column
+                "second": step["id"] in self.second}
 
     def keep_disagreements(self):
         """DISAGREE.txt and the run directories hold the first and the latest of each step and key."""
@@ -660,6 +701,8 @@ class Lane:
         row = row_of(step, record, stamp)
         for side in ("from", "to"):
             row[side + "_digest"] = seen.get(side, row[side + "_digest"])
+        if stamp["second"]:
+            row["record"] = json.dumps(dict(record, secondRun=SAME_MACHINE), sort_keys=True)
         self.state.add(row)
         if record["result"] == "disagree":
             self.keep_disagreements()
@@ -668,6 +711,7 @@ class Lane:
         """((step, entry) in order, the ids that run alone)."""
         self.harvest()
         history, now, ranked, alone, waiting = self.state.history(), time.time(), [], set(), 0
+        paused = pull_paused(history, now)  # holds second runs and repeats
         for number, (step_id, step) in enumerate(self.plan.steps.items()):
             if step_id in running:
                 continue
@@ -680,16 +724,27 @@ class Lane:
             releases = kq.versions(step, entry)[0]
             new = bool(past) and (past[-1]["from_version"], past[-1]["to_version"]) != (releases["from"],
                                                                                          releases["to"])
-            found = due(step["answer"], key_of(step, entry, digests, self.plan.lane), past, now, new)
+            key = key_of(step, entry, digests, self.plan.lane)
+            found = due(step["answer"], key, past, now, new)
             # A step in doubt is due whatever the above says, unless this program has just tried it and added a row
             doubt = bool(past) and doubtful(past)
             if doubt and not found and old_reading(past[-1]):
                 found = (IN_DOUBT_RANK, past[-1]["result"] in ("disagree", "rerun"))
+            asked, seen = self.plan.requested.get(step_id), self.plan.released.get(step_id)
+            # a requested step with one result is not repeated: it waits for its second run
+            again = False
+            if asked and not doubt and (not found or found[0] == REPEAT):
+                first, other = runs_of(past, key)
+                if first and not other:
+                    found = second(past, key, now)
+                    again = bool(found) and not paused
+                    found = found if again else None
             if found:  # repeats among themselves: the one finished longest ago first
                 rank, order = found[0], (past[-1]["finished"], number) if found[0] == REPEAT else ("", number)
-                asked, seen = self.plan.requested.get(step_id), self.plan.released.get(step_id)
-                if doubt:  # before everything else
+                if doubt:
                     rank, order = IN_DOUBT_RANK, ("", number)
+                elif again:
+                    order = (-asked, number)
                 elif seen and 0 < rank < REPEAT:
                     rank, order = RELEASE, (-seen, number)
                 elif asked and 0 < rank < REPEAT:
@@ -702,8 +757,9 @@ class Lane:
             ranked = [item for item in ranked if item[0] < REPEAT]
         else:  # repeats only: a few, and none while pulls are refused
             room = min(REPEATS_AT_ONCE - repeats, REPEATS_PER_HOUR - len(self.repeat_starts()))
-            ranked = [] if pull_paused(history, now) else ranked[:max(0, room)]
+            ranked = [] if paused else ranked[:max(0, room)]
         self.repeating = {item[2]["id"] for item in ranked if item[0] == REPEAT}
+        self.second = {item[2]["id"] for item in ranked if item[0] == SECOND}
         alone &= {item[2]["id"] for item in ranked}
         self.state.set_meta("summary", json.dumps({"due": len(ranked), "waitingForDigest": waiting, "at": kq.now(),
                                                    "running": sorted(running), "revision": self.revision}))
@@ -869,7 +925,21 @@ def said(row, name, known):
 
 
 ASKED = ("chart", "repository", "from", "to", "requests", "result", "pods", "cluster", "date", "values", "kubernetes",
-         "definitions", "from_digest", "to_digest", "reason", "why", "first_seen")
+         "definitions", "from_digest", "to_digest", "reason", "why", "first_seen", "runs", "agree")
+
+
+def agreement(rows, key):
+    """(the number of runs of this test, 1 or 2 or "" for none; "yes", "no" or "" when nothing can be compared; what
+    the reason says of them)."""
+    first, other = runs_of(rows, key)
+    if not first:
+        return "", "", []
+    results = [r["result"] for r in rows if r["key"] == key and r["result"] in FINAL and not old_reading(r)]
+    said = [SEEN_ONCE] if other else []
+    if len(set(results)) > 1:
+        changes = [result for n, result in enumerate(results) if not n or result != results[n - 1]]
+        return 2 if other else 1, "no", said + ["the runs do not agree: %s" % ", then ".join(changes)]
+    return (2, "yes", said) if other else (1, "", said)
 
 
 def asked_table(state, path, hosts=HERE / kind_watch.HOSTS_FILE):
@@ -911,7 +981,10 @@ def asked_table(state, path, hosts=HERE / kind_watch.HOSTS_FILE):
                            reason="%s; %s" % (got["reason"], DOUBT_REASON))
             elif rows:
                 row, note = shown(rows)
-                got.update(result=row["result"], date=row["finished"], kubernetes=row["kubernetes"],
+                runs, agree, both = agreement(rows, row["key"])
+                note = "; ".join(filter(None, [note, *both]))
+                got.update(runs=runs, agree=agree, result=row["result"], date=row["finished"],
+                           kubernetes=row["kubernetes"],
                            pods=said(row, "pods", ("ran", "none")), cluster=said(row, "cluster", ("shared", "alone")),
                            definitions=kind_requests.definitions_said(chart_of(row)), from_digest=row["from_digest"],
                            to_digest=row["to_digest"],
@@ -959,7 +1032,7 @@ def table(state, hosts=HERE / kind_watch.HOSTS_FILE):
             kq.say("%s | %s | %s | %s | %s | %s | %s | %s" % (result, what, r["from_version"], r["to_version"], kind,
                                                               r["finished"], r["log"], note))
     kq.say("steps whose repeats ended differently: %d" % sum(differed))
-    kq.say("steps in doubt, to run again first and in no count below: %d" % len(doubt))
+    kq.say("steps in doubt, to run again and in no count below: %d" % len(doubt))
     count = collections.Counter(r["result"] for r in latest.values())
     kq.say("steps by their latest result: agree %d, agree definitions only %d, observed ok %d, observed failed %d, "
            "disagree %d, could not run %d, waiting to run alone %d, not attempted %d" % tuple(
