@@ -82,6 +82,42 @@ func lockOfStep(name string, sides [2]folder, plan updaterender.Plan) bool {
 	return true
 }
 
+// stepOnly says that the planned file, when it is a Chart.yaml, differs in
+// nothing but the planned dependency and the chart's own version. The planner
+// takes no note of its appVersion, which templates can use as an image tag.
+func stepOnly(name string, sides [2]folder, plan updaterender.Plan) bool {
+	if path.Base(name) != "Chart.yaml" {
+		return true
+	}
+	var read [2]map[string]field
+	for i, side := range sides {
+		raw, err := side.read(name)
+		if err != nil {
+			return false
+		}
+		var ok bool
+		if read[i], ok = values(raw); !ok {
+			return false
+		}
+	}
+	if len(read[0]) != len(read[1]) {
+		return false
+	}
+	for at, old := range read[0] {
+		next, ok := read[1][at]
+		switch {
+		case !ok:
+			return false
+		case next.value == old.value, at == `0/"version"`:
+			continue
+		}
+		if !strings.HasPrefix(at, `0/"dependencies"/`) || !strings.HasSuffix(at, `/"version"`) || old.value != plan.Was || next.value != plan.Now {
+			return false
+		}
+	}
+	return true
+}
+
 // declaredOf are the declarations compare takes for a plain manifest: those of
 // the plan, or else the caller's.
 func declaredOf(o Options, plan updaterender.Plan) []string {
@@ -190,7 +226,8 @@ func served(ctx context.Context, o Options, sides [2]folder, files, declared []s
 func beside(ctx context.Context, o Options, sides [2]folder, plan updaterender.Plan, unchecked, doubts []string, report Report, stderr io.Writer) (Report, error) {
 	var rest []string
 	for _, name := range doubts {
-		if !report.Compared || name != plan.File && !lockOfStep(name, sides, plan) {
+		covered := name == plan.File && stepOnly(name, sides, plan) || name != plan.File && lockOfStep(name, sides, plan)
+		if !report.Compared || !covered {
 			rest = append(rest, name)
 		}
 	}
