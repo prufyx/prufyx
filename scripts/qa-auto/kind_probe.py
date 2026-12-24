@@ -149,11 +149,11 @@ def crd(cases, kc, crd_cases):
             fn = f"{d}/dump.yaml"
             write_private(fn, ym)
             code, j, tail = prufyx("scan", fn, f"{proj}={crd_oracle.tag_version(prefs, f)}", f"{proj}={crd_oracle.tag_version(prefs, t)}")
-            if not hit:
+            if j is None:
+                cases.append(case("kind", key, error=True, why=tail))
+            elif not hit:
                 cases.append(case("kind", key, note="no object of a removed GVK in the live dump; skipped",
                                   dumped=len(dumped)))
-            elif j is None:
-                cases.append(case("kind", key, error=True, why=tail))
             else:
                 cases.append(case("kind", key, wrongpass=is_pass(code, j),
                                   mismatch=(j.get("verdict") not in ("BLOCKED", "UNKNOWN")) and not is_pass(code, j),
@@ -171,7 +171,9 @@ def assess(cases, kc, name):
             v = json.loads(out).get("verdict")
         except Exception:
             pass
-        cases.append(case("kind", "assess 1.30->1.31 (informational)", exit=rc, verdict=v, tail=(out + err)[-200:]))
+        # informational, but a call that was not understood (exit 2) is an error: the expected answer did not come
+        cases.append(case("kind", "assess 1.30->1.31 (informational)", error=rc == 2, exit=rc, verdict=v,
+                          tail=(out + err)[-200:]))
     except Exception as e:
         cases.append(case("kind", "assess", note=repr(e)[:200]))
 

@@ -41,9 +41,11 @@ def run(name,cur,prop,api,frm="0.16.5",to="0.17.7",expect=None):
     r=subprocess.run(boxed([P,"check","cncf","--project","buildpacks","--current-lifecycle-config",c,"--proposed-lifecycle-config",p,"--from",frm,"--to",to,"--current-platform-api","0.11","--proposed-platform-api",api,"--now",NOW,"--format","json"]),capture_output=True,text=True)
     try: j=json.loads(r.stdout); v=j.get("verdict") or j.get("result",{}).get("status")
     except Exception: v="?"
-    ok = r.returncode in expect
+    # exit 2 (call not understood) is an expected answer only once the honest pair has proved the call is understood
+    understood = r.returncode != 2 or bool(CASES) and CASES[0]["detail"]["exit"] == 0
+    ok = r.returncode in expect and understood
     print(("OK  " if ok else "FAIL"),name,"exit",r.returncode,v,"expected",expect, "" if ok else r.stdout[:200]+r.stderr[:200])
-    CASES.append(case("bp325",name,wrongpass=(not ok and r.returncode==0 and 0 not in expect),mismatch=(not ok and not (r.returncode==0 and 0 not in expect)),exit=r.returncode,verdict=v,expect=expect))
+    CASES.append(case("bp325",name,wrongpass=(not ok and r.returncode==0 and 0 not in expect),mismatch=(not ok and not (r.returncode==0 and 0 not in expect)),error=(not ok and r.returncode==2),exit=r.returncode,verdict=v,expect=expect))
 H=lambda ver,sup,**k:(lambda path:cfg(path,ver,sup,**k))
 run("honest-0.12",H("0.16.5",S0),H("0.17.7",S1),"0.12",expect=[0])
 run("honest-0.13-blocked",H("0.16.5",S0),H("0.17.7",S1),"0.13",expect=[10,11])

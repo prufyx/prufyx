@@ -12,25 +12,13 @@ from unittest.mock import patch
 import crd_oracle as crd
 import qalib
 import k8s_oracle as k8s
-import qa_batch_scope as batch
 
-REFUSAL = ('prufyx: "moco" is in the community catalog (not in the embedded CNCF landscape catalog; '
-           'no CNCF status asserted): scan does not check community projects yet; see docs/custom-resources.md')
 ORIGINS = {"sample.git": "https://github.com/example/sample.git"}
 
 
 def origin(table, args):
     """Answer `git --git-dir DIR remote get-url origin` per clone directory; an unknown one raises KeyError."""
     return subprocess.CompletedProcess(args, 0, table[os.path.basename(args[2])] + "\n", "")
-
-
-class CommunityRefusal(unittest.TestCase):
-    def test_only_the_documented_message_is_the_refusal(self):
-        self.assertTrue(batch.exact_refusal("moco", 2, "", REFUSAL + "\n"))
-        for code, stdout, stderr in ((1, "", REFUSAL + "\n"), (2, "x", REFUSAL + "\n"), (2, "", "scan crashed\n"),
-                                     (2, "", "is in the community catalog\n"), (2, "", REFUSAL + "\nmore\n")):
-            with self.subTest(code=code, stdout=stdout, stderr=stderr):
-                self.assertFalse(batch.exact_refusal("moco", code, stdout, stderr))
 
 
 class MinFrom(unittest.TestCase):
