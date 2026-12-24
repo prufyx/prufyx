@@ -361,7 +361,8 @@ keeps the table above. `blocked` exits `0` for an undecided scan (`11`) and
 still exits `10` for BLOCKED. `none` exits `0` for both. Exit `2` and `3` are
 never suppressed, and a report with an `API_VERSION_NOT_SERVED` gap (manifests
 use an API version the target does not serve) or a `REMOVED_IN_TARGET` gap keeps
-its `10` or `11` under every value. When the flag changes a non-zero code, `scan` prints a note on standard
+its `10` or `11` under every value. So does a block on a removed option or
+feature gate that a component was seen to refuse. When the flag changes a non-zero code, `scan` prints a note on standard
 error: that `0` is not a pass. See [exit-codes.md](exit-codes.md#scan---fail-on).
 
 The answers rank `BLOCKED` (`10`) over not checked (`11`) over `PASS` (`0`).

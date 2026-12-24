@@ -91,6 +91,9 @@ table above.
 - A report with a gap `REMOVED_IN_TARGET` (the manifests use something else the
   target removed, see [scan.md](scan.md#removed-things-other-than-api-versions))
   keeps its exit code in the same way.
+- So does a report that blocks on a removed option or feature gate that the
+  component was seen to refuse (rule ids `kubernetes.removed-flag.*` and
+  `kubernetes.removed-feature-gate.*`): it exits `10` under every value.
 - Usage (`2`) and integrity (`3`) errors are never changed.
 
 ## `--strict-exit`
