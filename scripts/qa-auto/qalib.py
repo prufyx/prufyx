@@ -67,6 +67,10 @@ class Tail(str):
         return self
 
 
+# exits that are no answer: the call was not understood (2) or prufyx or its knowledge cannot be used (3)
+NO_ANSWER = (2, 3)
+
+
 def prufyx(cmd, path, frm, to, bin_=None):
     """Run `prufyx scan|plan`; returns (exit, parsed-json-or-None, stderr tail)."""
     args = [bin_ or BIN, cmd, path, "--from", frm, "--to", to] + SCAN_FLAGS
@@ -82,14 +86,50 @@ def prufyx(cmd, path, frm, to, bin_=None):
             j = None
     except Exception:
         j = None
-    if r.returncode in (2, 3) and not is_pass(r.returncode, j):
-        j = None  # a call not understood (2) or unusable (3) is no answer, whatever it prints: the case is an error
+    # A NO_ANSWER exit is an error at every caller. What it prints is kept only when it claims a pass or a block, so that
+    # the claim is still judged and alarms.
+    if r.returncode in NO_ANSWER and not claims_something(r.returncode, j):
+        j = None
     return r.returncode, j, Tail(r.stdout, r.stderr)
 
 
 def is_pass(code, j):
     """exit 0 or any PASS-like verdict (PASS, SCOPE_COMPLETE_PASS, ...)"""
     return code == 0 or "PASS" in str((j or {}).get("verdict"))
+
+
+def _objects(value):
+    return [x for x in value if isinstance(x, dict)] if isinstance(value, list) else []
+
+
+def probe_claims(code, report):
+    """(pass claimed, block claimed), read from whatever parts of the answer are readable."""
+    report = report if isinstance(report, dict) else {}
+    summary = report.get("summary") if isinstance(report.get("summary"), dict) else {}
+    paths = _objects(report.get("paths"))
+    hops = [h for p in paths for h in _objects(p.get("hops"))]
+    families = [str(f.get("status")) for h in hops for f in _objects(h.get("families"))]
+    jumps = [p["jump"] for p in paths if isinstance(p.get("jump"), dict)]
+    jumps = [str(j.get("status")) for j in jumps] + [str(h.get("status")) for j in jumps for h in _objects(j.get("hops"))]
+    # a rule or line review applied to a resource, or a jump asking for attention, is a claim about an unread release
+    applied = any(r.get("status") == "EVALUATED" or "verdict" in r for r in _objects(report.get("customResources")))
+
+    def nonzero(key):
+        return isinstance(summary.get(key), (int, float)) and summary[key] != 0
+
+    passed = bool(is_pass(code, report) or nonzero("passes") or report.get("passes")
+                  or any("PASS" in x for x in families + jumps))
+    blocked = bool(code == 10 or "BLOCK" in str(report.get("verdict")) or report.get("findings") or nonzero("blockers")
+                   or any(str(h.get("status")) in ("COVERED", "BLOCKED") for h in hops)
+                   or any("BLOCK" in x for x in families + jumps) or applied or any("ATTENTION" in x for x in jumps))
+    return passed, blocked
+
+
+def claims_something(code, report):
+    """True when a scan or plan answer claims a pass or a block anywhere (a plan says it per stage)."""
+    stages = _objects(report.get("stages")) if isinstance(report, dict) else []
+    return any(probe_claims(code, report)) or any(
+        s.get("findings") or "PASS" in str(s.get("verdict")) or "BLOCK" in str(s.get("verdict")) for s in stages)
 
 
 def case(suite, key, wrongpass=False, mismatch=False, error=False, **detail):
