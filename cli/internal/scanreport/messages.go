@@ -513,7 +513,7 @@ const (
 	headlineRemovedNone   = "UNKNOWN: manifests use things the target release removed; fix them before upgrading"
 	headlineRemovedOne    = "UNKNOWN: manifests use things the target release removed; fix them before upgrading (1 other area was not checked)"
 	headlineRemovedMany   = "UNKNOWN: manifests use things the target release removed; fix them before upgrading (%d other areas were not checked)"
-	headlinePass          ="PASS FOR THE DECLARED SCOPE (Kubernetes API versions in the supplied manifests only; not a whole-upgrade pass)"
+	headlinePass          = "PASS FOR THE DECLARED SCOPE (Kubernetes API versions in the supplied manifests only; not a whole-upgrade pass)"
 )
 
 // somethingRan is true when at least one hop was checked against a component
@@ -752,7 +752,7 @@ const (
 	labelSarifGapHelp          = "Prufyx could not decide this area (%s), so the scan is UNKNOWN for it. It is not a blocker and not a pass. The result message says what to do."
 	labelSarifGapHelpNotServed = "A manifest uses an API version the target does not serve (%s). Migrate it to a served API version before you upgrade. The Prufyx GitHub Action fails the step on this."
 	labelSarifGapHelpRemoved   = "A manifest uses something the target release removed (%s). Fix it before you upgrade. The Prufyx GitHub Action fails the step on this."
-	labelSarifTruncated        ="SARIF output is limited to %d results; %d more are in the JSON report"
+	labelSarifTruncated        = "SARIF output is limited to %d results; %d more are in the JSON report"
 	labelMDProblems            = "PROBLEMS TO FIX (%d)"
 	labelMDScoped              = "SCOPED RESULTS (%d)"
 	labelMDPatchSteps          = "PATCH STEPS (%d)"

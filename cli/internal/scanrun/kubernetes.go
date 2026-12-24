@@ -42,7 +42,7 @@ type kubernetesRun struct {
 	// redact hides file paths in the gaps that name one.
 	redact bool
 
-	rules   []cncfcheck.ScanRule
+	rules    []cncfcheck.ScanRule
 	byID     map[string]cncfcheck.ScanRule
 	findings map[string]int // rule id -> index in report.Findings
 	passes   map[string]bool
