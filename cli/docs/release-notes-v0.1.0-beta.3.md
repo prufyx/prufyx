@@ -234,6 +234,7 @@ Until now the README and the site said that a person had read the evidence of th
 ## Known limits
 
 - For a project without a limit in our list, `check project` and `check batch` do not check the order of versions.
+- `scan` names an upgrade order limit less well than `check project` and `check batch`. For Ceph it only says that it knows nothing about the project. For mariadb-operator, on a step over several versions, its reason can name a version you did not ask for, such as `1.0.0`. The answer UNKNOWN is right in both cases.
 - `scan` does not find a version when the image comes from a mirror under another path, for example `registry.example.com/team/controller`. State it with `--from NAME=VERSION`.
 - Our list of removed parts was made from the Kubernetes changelogs by keyword, so it can miss one. `scan` sees only the files you give it: not the kubelet options in a systemd unit, the operating system or the container runtime of a node, nor your CI scripts. The [scan guide](https://github.com/prufyx/prufyx/blob/v0.1.0-beta.3/cli/docs/scan.md#removed-things-other-than-api-versions) names what it does not find.
 - Finished helm output that holds a literal `${...}`, for example a Grafana dashboard in a ConfigMap, is called an unrendered template, and the answer is UNKNOWN. We know no way round it yet.
