@@ -92,10 +92,17 @@ class Found(unittest.TestCase):
 FOREIGN = "https://charts.example.com/x"
 
 
-def foreign(files, project="tool", repo="github.com/a/tool", address=FOREIGN, chart="tool"):
-    """A project whose own file names an address of another publisher that lists a chart of its name."""
+NAMES_IT = "    home: https://github.com/a/tool\n"
+OWN_CHART = {"charts/tool/Chart.yaml": "name: tool\nsources:\n- https://github.com/a/tool/tree/main\n"}
+
+
+def foreign(files, project="tool", repo="github.com/a/tool", address=FOREIGN, chart="tool", says=NAMES_IT,
+            index=None):
+    """A project whose own file names an address of another publisher that lists a chart of its name; says: further
+    members of the index's entry."""
     files = dict(files, **{"README.md": "helm repo add other %s\nhelm install %s other/%s\n" % (address, chart, chart)})
-    index = "apiVersion: v1\nentries:\n  %s:\n  - version: 1.0.0\n    urls:\n    - a.tgz\n" % chart
+    if index is None:
+        index = "apiVersion: v1\nentries:\n  %s:\n  - version: 1.0.0\n%s    urls:\n    - a.tgz\n" % (chart, says)
     net = Recorded({repo[len("github.com/"):]: files}, {address + "/index.yaml": index})
     return kind_source.find(project, repo, net)
 
@@ -115,9 +122,36 @@ class Tied(unittest.TestCase):
         self.review(foreign({"charts/tool/Chart.yaml": "name: tool\n"}))
         self.review(foreign({"charts/tool/Chart.yaml": "name: tool\nhome: https://github.com/a/tool-other\n"}))
 
-    def test_the_projects_own_chart_ties_the_address(self):
-        got = foreign({"charts/tool/Chart.yaml": "name: tool\nsources:\n- https://github.com/a/tool/tree/main\n"})
-        self.assertEqual((got["state"], got["repository"]), ("runnable", FOREIGN))
+    def test_the_own_chart_and_an_entry_naming_the_repository_tie_the_address(self):
+        for says in (NAMES_IT, "    sources:\n    - https://example.com\n    - https://github.com/a/tool.git\n",
+                     "    sources:\n      - \"https://github.com/A/Tool/tree/main\"\n"):
+            got = foreign(OWN_CHART, says=says)
+            self.assertEqual((got["state"], got.get("repository")), ("runnable", FOREIGN), says)
+        index = json.dumps({"apiVersion": "v1", "entries": {"tool": [
+            {"version": "1.0.0", "sources": ["https://github.com/a/tool"], "urls": ["a.tgz"]}]}})
+        self.assertEqual(foreign(OWN_CHART, index=index)["state"], "runnable")
+
+    def test_an_entry_that_does_not_name_the_repository_ties_nothing(self):
+        for says in ("", "    home: https://github.com/b/tool\n", "    home: https://github.com/a/tool-other\n",
+                     "    home: https://example.com/?u=https://github.com/a/tool\n",
+                     "    description: https://github.com/a/tool\n",
+                     "    description: |\n      home: https://github.com/a/tool\n",
+                     "    keywords:\n    - https://github.com/a/tool\n",
+                     "    maintainers:\n    - name: x\n      url: https://github.com/a/tool\n"):
+            self.review(foreign(OWN_CHART, says=says))
+
+    def test_the_entry_of_the_newest_version_counts(self):
+        index = ("apiVersion: v1\nentries:\n  tool:\n  - version: 2.0.0\n    urls:\n    - b.tgz\n"
+                 "  - version: 1.0.0\n    home: https://github.com/a/tool\n    urls:\n    - a.tgz\n"
+                 "  other:\n  - version: 2.0.0\n    home: https://github.com/a/tool\n")
+        self.review(foreign(OWN_CHART, index=index))
+
+    def test_a_registry_has_no_entry_to_name_the_repository(self):
+        address = "oci://registry.example.com/x/tool"
+        net = Recorded({"a/tool": dict(OWN_CHART, **{"README.md": "helm install tool %s\n" % address})})
+        net.tags = lambda repository, chart: ["1.0.0"]
+        got = kind_source.find("tool", "github.com/a/tool", net)
+        self.assertEqual((got["state"], got.get("review")), ("none", ["oci://registry.example.com/x"]))
 
     def test_a_shared_organisation_ties_nothing(self):
         address = "https://kubernetes.github.io/x"
