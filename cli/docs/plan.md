@@ -72,14 +72,15 @@ is a synthetic apply set that uses only API versions Kubernetes 1.37 serves
 
 ```sh
 prufyx plan rendered.yaml --from kubernetes=1.29.15 --to kubernetes=1.36.0 \
-  --kubelet-version-min 1.33.0 \
   --distribution official_upstream --resource-scope-complete --target-api-apply-required
 ```
 
 What is printed (knowledge revision `cncf-2026-09-13.8`): 7 stages, 1.29.15 to 1.30
-up to 1.35 to 1.36.0; each `hop status: COVERED`, verdict `UNKNOWN`, reasons
-`HOP_ACTIONS_NOT_CHECKED` and `NODE_ROLLS_NOT_PLANNED`; plan verdict `UNKNOWN`,
-exit `11`. This is not a whole-upgrade `PASS`. What stays unknown: hop actions
+up to 1.35 to 1.36.0. The three stages through 1.32 show `hop status: COVERED`,
+because no kubelet skew rule applies to them; the stages from 1.33 onward are
+`PARTIAL` with a `DECLARATION_MISSING` gap, as no kubelet version is declared.
+Every stage has verdict `UNKNOWN`, and the plan verdict is `UNKNOWN`, exit `11`.
+This is not a whole-upgrade `PASS`. What stays unknown: hop actions
 (stored-version migrations and similar), node rolls, the live environment, and
 every component other than Kubernetes.
 
@@ -96,18 +97,17 @@ input from you:
   that are the whole set. A manifest that uses an API version removed on the
   route is reported, correctly, instead of being covered.
 
-The declared kubelet minimum is checked only on hops that have a kubelet-skew
-rule (1.33 onward). The first three hops are `COVERED` without testing the
-declared kubelet, so the declaration describes the nodes after the control plane
-reaches 1.33; a kubelet newer than the API server is not valid Kubernetes, and
-the early hops do not test for it. Kubernetes allows a kubelet up to three minor
-lines behind the API server and never newer.
-No single version satisfies the 1.33 and the 1.37.0 hops together, so a run to
-`newest-covered` (1.37.0) from 1.29.15 is `BLOCKED` by the skew rule on some hop
-whatever one version you declare. Plan the route in legs, each with the kubelet
-version the nodes will have then, for example
-`--from kubernetes=1.33.5 --to kubernetes=newest-covered --kubelet-version-min 1.34.0`
-(4 stages to 1.37.0, all `COVERED`, plan verdict `UNKNOWN`).
+`--kubelet-version-min` declares the lowest kubelet version that runs now.
+Kubernetes allows a kubelet up to three minor lines behind the API server and
+never newer, so a kubelet on a newer minor than `--from` never passes, and no
+one version fits every hop from 1.29 to 1.37. With
+`--to kubernetes=newest-covered --kubelet-version-min 1.29.15` the plan resolves
+1.37.0 and is `BLOCKED` (exit `10`). Plan the route in legs and roll the nodes
+between them yourself:
+`--from kubernetes=1.32.0 --to kubernetes=1.35.0 --kubelet-version-min 1.32.0`
+prints three stages, and then
+`--from kubernetes=1.35.0 --to kubernetes=newest-covered --kubelet-version-min 1.35.0`
+prints two stages to 1.37.0, all `COVERED`, still `UNKNOWN`.
 
 ## Provider support dates (advisory)
 

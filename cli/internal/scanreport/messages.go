@@ -873,7 +873,7 @@ with where it is and how to fix it, and every area that was not checked.
   --resource-scope-complete[=true|false]   the inputs are every manifest you apply
   --target-api-apply-required[=true|false] the inputs are applied to the target API
   --kubelet-version-min X.Y.Z  the lowest kubelet version of any node as it runs now (declared, not observed);
-                               a kubelet newer than the --from Kubernetes version never passes
+                               a kubelet on a newer minor than the --from Kubernetes version never passes
   --kubelet-version-max X.Y.Z  the highest kubelet version, for a mixed fleet (needs the minimum)
   --chart P=NAME[@SOURCE]   P's --from/--to versions are versions of Helm chart NAME, resolved
                             through the reviewed chart-source table; checks only the chart's

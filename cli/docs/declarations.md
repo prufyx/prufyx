@@ -30,7 +30,7 @@ report (see [Declared kubelet versions](scan.md#declared-kubelet-versions)):
 
 | Flag | In `prufyx.yaml` (`declarations.kubernetes.`) | True when | Leave it out when |
 | --- | --- | --- | --- |
-| `--kubelet-version-min X.Y.Z` | `minimumKubeletVersion: "X.Y.Z"` | No node will run an older kubelet than this after the control plane upgrade. | You do not know it: the skew rules then stay a named gap. |
+| `--kubelet-version-min X.Y.Z` | `minimumKubeletVersion: "X.Y.Z"` | No node runs an older kubelet than this now. | You do not know it: the skew rules then stay a named gap. |
 | `--kubelet-version-max X.Y.Z` | `maximumKubeletVersion: "X.Y.Z"` | No node runs a newer kubelet than this (mixed fleet). | The fleet is uniform: the maximum is then taken as the minimum. |
 
 Why Prufyx cannot infer them:
