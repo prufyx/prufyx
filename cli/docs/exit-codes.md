@@ -95,7 +95,12 @@ table above.
 
 Nothing read is never a green check. When nothing of the input was read or
 checked, `--fail-on blocked` keeps exit `11`; only `none` reports it as exit
-`0`. That is so when the files hold only unrendered templates, only files under
+`0`. An object of the input counts as checked only on positive evidence: the
+served-API list of the target line names its `apiVersion` and `kind`, a
+reviewed removal matches it, or, for a custom resource, the report lists it as
+evaluated. When there is no usable served list for the target line, the report
+says the manifests cannot be checked against it, and they do not count, even
+though the removal table was compared. That is so when the files hold only unrendered templates, only files under
 other names, hidden directories or symlinks, only documents that are not
 Kubernetes objects, only files a client or a component reads from disk (a
 kustomization, a kubeconfig, a component configuration), or only custom

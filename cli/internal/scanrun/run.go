@@ -634,15 +634,16 @@ func Run(request Request, options Options) (Result, error) {
 	return Result{Report: report, Exit: scanreport.Exit(report), KnowledgeAge: knowledgeAgeNote(knowledge, now), PinnedNowWarning: pinnedNowWarning, KnowledgeSource: knowledgeSource, KnowledgeNote: knowledgeNote, Unknown: unknown}, nil
 }
 
-// documentsChecked reports whether an object of the documents was checked: a
-// Kubernetes object the Kubernetes checks looked at, or a custom resource the
-// report lists as evaluated. It is true only on such positive evidence. A set
+// documentsChecked reports whether an object of the documents was checked: an
+// object the served list of the target names or a removal matched, a manifest
+// that uses something the target removed, or a custom resource the report
+// lists as evaluated. It is true only on such positive evidence. A set
 // that holds no object of a component may still count as complete and be
 // decided, and a declaration (a version, a kubelet version) is not the input:
 // neither is evidence here. Values of a declared chart are judged by the chart
 // run (helmChartRun.valuesChecked).
 func documentsChecked(report scanreport.Report, kubernetesObjects int) bool {
-	return kubernetesObjects > 0 || slices.ContainsFunc(report.CustomResources, func(resource scanreport.CustomResource) bool {
+	return kubernetesObjects > 0 || ReportHasNotServedGap(report) || slices.ContainsFunc(report.CustomResources, func(resource scanreport.CustomResource) bool {
 		return resource.Status == scanreport.CRStatusEvaluated
 	})
 }
