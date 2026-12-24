@@ -207,12 +207,12 @@ func TestOwnCheckVerdictScript(t *testing.T) {
 	}
 	check("the gate passed this head", nil, "success")
 	for name, change := range map[string]map[string]string{
-		"the gate failed":            {"GATE_JOB": "failure"},
-		"the gate was cancelled":     {"GATE_JOB": "cancelled"},
-		"the gate was skipped":       {"GATE_JOB": "skipped"},
-		"the report says fail":       {"GATE_RESULT": "fail"},
-		"no report":                  {"GATE_RESULT": "", "GATE_HEAD": "", "GATE_ATTEMPT": ""},
-		"another head":               {"GATE_HEAD": testParentSHA},
+		"the gate failed":             {"GATE_JOB": "failure"},
+		"the gate was cancelled":      {"GATE_JOB": "cancelled"},
+		"the gate was skipped":        {"GATE_JOB": "skipped"},
+		"the report says fail":        {"GATE_RESULT": "fail"},
+		"no report":                   {"GATE_RESULT": "", "GATE_HEAD": "", "GATE_ATTEMPT": ""},
+		"another head":                {"GATE_HEAD": testParentSHA},
 		"a verdict of an old attempt": {"GATE_ATTEMPT": "1"},
 	} {
 		check(name, change, "failure")
