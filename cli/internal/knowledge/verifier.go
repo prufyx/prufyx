@@ -41,6 +41,13 @@ type verificationResult struct {
 	// projects holds the verified project targets of a per-project profile,
 	// keyed by project. It is empty for single-target profiles.
 	projects map[string][]byte
+	// nothingAccepted is set when the package was refused because its own
+	// signed metadata has expired, with no root rotation: no part of it was
+	// accepted, material is empty, and refreshErr names the expiry.
+	nothingAccepted bool
+	// materialErr is the error building the material gave when nothingAccepted
+	// is set.
+	materialErr error
 }
 
 func verifyPackage(pkg importPackage, prior *trustMaterial, bootstrap []byte, initialDigest string, testRefTime *time.Time, fetchHook func(string) error) (verificationResult, error) {
@@ -56,6 +63,19 @@ func verifyPackageForProfile(pkg importPackage, profile profileSpec, prior *trus
 // selects every project. The index and its binding to the signed targets role
 // are always verified completely.
 func verifyPackageForProfileProjects(pkg importPackage, profile profileSpec, prior *trustMaterial, bootstrap []byte, initialDigest string, testRefTime *time.Time, fetchHook func(string) error, only map[string]bool) (verificationResult, error) {
+	result, err := verifyPackageDetailed(pkg, profile, prior, bootstrap, initialDigest, testRefTime, fetchHook, only)
+	if err == nil && result.nothingAccepted {
+		// Every caller but the import sees the answer it always had.
+		return verificationResult{}, result.materialErr
+	}
+	return result, err
+}
+
+// verifyPackageDetailed is verifyPackageForProfileProjects, except that a
+// package whose own metadata has expired is returned as a result with
+// nothingAccepted set (and the answer the other callers get in materialErr).
+// Only the import asks for it.
+func verifyPackageDetailed(pkg importPackage, profile profileSpec, prior *trustMaterial, bootstrap []byte, initialDigest string, testRefTime *time.Time, fetchHook func(string) error, only map[string]bool) (verificationResult, error) {
 	if !profile.valid() {
 		return verificationResult{}, ErrIntegrity
 	}
@@ -128,6 +148,15 @@ func verifyPackageForProfileProjects(pkg importPackage, profile profileSpec, pri
 	}
 	material, err := materialFromTrusted(trusted, prior, pkg, initialDigest, localRoot, accepted, resetDownstreamCache)
 	if err != nil {
+		// A package whose own timestamp, snapshot or targets have expired: the
+		// library holds the expired role without accepted bytes, which the
+		// material reports as an integrity failure. Nothing of such a package
+		// is accepted, so say that it expired. A root that rotated keeps the
+		// integrity answer, and every build of material that succeeds is
+		// untouched.
+		if refreshErr != nil && errors.Is(refreshErr, &metadata.ErrExpiredMetadata{}) && !resetDownstreamCache && trusted.Root != nil && trusted.Root.Signed.Version == parsedRoot.Signed.Version {
+			return verificationResult{verifiedAt: trusted.RefTime.UTC(), refreshErr: refreshErr, nothingAccepted: true, materialErr: err}, nil
+		}
 		return verificationResult{}, err
 	}
 	result := verificationResult{material: material, verifiedAt: trusted.RefTime.UTC(), refreshErr: refreshErr, served: fetcher.served}

@@ -63,20 +63,30 @@ func loadImportPending(store *storeFS) (*importPending, error) {
 	}
 	return &p, nil
 }
-func beginImportTransaction(store *storeFS, p importPending) (*importPending, error) {
+// pendingVersion sets the API version a mark of p has.
+func pendingVersion(p *importPending) {
 	if p.ExpectedVerificationAssertionsDigest == "" {
 		p.APIVersion = pendingV1
 	} else {
 		p.APIVersion = pendingV2
 	}
+}
+
+// samePending is true when the mark old belongs to the import p describes (the
+// same request, resumed).
+func samePending(old *importPending, p importPending) bool {
+	currentMatches := old.PriorTrustStateDigest == p.PriorTrustStateDigest || old.PublishedTrustStateDigest == p.PriorTrustStateDigest || old.AcceptedTrustStateDigest == p.PriorTrustStateDigest
+	return old.PackageDigest == p.PackageDigest && old.InitialRootDigest == p.InitialRootDigest && old.ExpectedRevision == p.ExpectedRevision && old.ExpectedBundleDigest == p.ExpectedBundleDigest && old.ExpectedVerificationAssertionsDigest == p.ExpectedVerificationAssertionsDigest && old.PriorSelectionDigest == p.PriorSelectionDigest && currentMatches
+}
+
+func beginImportTransaction(store *storeFS, p importPending) (*importPending, error) {
+	pendingVersion(&p)
 	old, e := loadImportPending(store)
 	if e != nil {
 		return nil, e
 	}
 	if old != nil {
-		currentMatches := old.PriorTrustStateDigest == p.PriorTrustStateDigest || old.PublishedTrustStateDigest == p.PriorTrustStateDigest || old.AcceptedTrustStateDigest == p.PriorTrustStateDigest
-		same := old.PackageDigest == p.PackageDigest && old.InitialRootDigest == p.InitialRootDigest && old.ExpectedRevision == p.ExpectedRevision && old.ExpectedBundleDigest == p.ExpectedBundleDigest && old.ExpectedVerificationAssertionsDigest == p.ExpectedVerificationAssertionsDigest && old.PriorSelectionDigest == p.PriorSelectionDigest && currentMatches
-		if !same {
+		if !samePending(old, p) {
 			return nil, fmt.Errorf("a different interrupted import must be resumed: %w", ErrRecoveryRequired)
 		}
 		return old, nil
