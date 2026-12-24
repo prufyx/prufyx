@@ -40,14 +40,18 @@ func TestExpiredPackageOnOrdinaryStoreControl(t *testing.T) {
 			}
 			receipt, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "6", nil), SignedAt: past}))
 			t.Logf("CONTROL %s: err=%v expired=%t integrity=%t status=%q selectionChanged=%t", name, err, errors.Is(err, ErrExpired), errors.Is(err, ErrIntegrity), receipt.Status, receipt.SelectionChanged)
-			// Observed on main without the older-store repair: a bare
-			// integrity failure and an empty receipt, and the refused package
-			// stays pending, so a different package needs recovery first.
-			if err == nil || !errors.Is(err, ErrIntegrity) || errors.Is(err, ErrExpired) || receipt.Status != "" {
+			// Before the fix (main): a bare integrity failure, an empty receipt,
+			// and the refused package stayed pending, so a different package
+			// needed recovery first. Now: refused as expired, nothing written,
+			// no mark, and a later good package imports.
+			if !errors.Is(err, ErrExpired) || errors.Is(err, ErrIntegrity) || receipt.Status != "REJECTED" || receipt.SelectionChanged || receipt.TrustStateAdvanced {
 				t.Fatalf("expired package: %v %+v", err, receipt)
 			}
-			if _, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "7", nil)})); !errors.Is(err, ErrRecoveryRequired) {
-				t.Fatalf("later package: %v", err)
+			if pendingExists(t, f.store) {
+				t.Fatal("the expired package left its mark")
+			}
+			if good, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "7", nil)})); err != nil || good.Status != "IMPORTED" {
+				t.Fatalf("later package: %+v %v", good, err)
 			}
 		})
 	}
