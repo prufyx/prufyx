@@ -26,6 +26,16 @@ func TestOwnWords(t *testing.T) {
 	}
 }
 
+// Every flag only the form over two renders has is rewritten, also one a
+// comparison of today does not name.
+func TestOwnWordsKnowsEveryRendersFlag(t *testing.T) {
+	for _, flag := range []string{"--old", "--new", "--old-again", "--new-again", "--plain-files", "--rendered-for", "--renders-include-crds", "--fail-on", "--option-records", "--kubernetes-not-stated"} {
+		if got := ownWords("add " + flag); got != ownStep {
+			t.Errorf("%s stays: %q", flag, got)
+		}
+	}
+}
+
 // Every flag the comparison names in its own sentences is one of check-change,
 // one of a tool the user runs, or one that is rewritten.
 func TestEveryFlagOfTheComparisonIsKnown(t *testing.T) {
