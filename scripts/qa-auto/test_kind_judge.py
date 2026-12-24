@@ -65,6 +65,10 @@ elif "get" in a:
 # helm upgrade moves the fake cluster on
 HELM = FAKES["helm"].replace(HEAD, HEAD + '[ "$1" != upgrade ] || : > "$FAKE_DIR/upgraded"\n')
 
+# a chart package address gives the made-up package, any other address its own text, as in test_kind_step
+CURL = FAKES["curl"].replace('echo "$url" > "$out"',
+                             'case "$url" in *.tgz) cp "$FAKE_DIR/demo-1.0.0.tgz" "$out";; *) echo "$url" > "$out";; esac')
+
 
 def versions(one):
     return isinstance(one, dict) and one and all(
@@ -136,6 +140,7 @@ class Judge(Base):
         run = self.new_run()
         run.executable("kubectl", KUBECTL)
         run.executable("helm", HELM)
+        run.executable("curl", CURL)
         one = step()
         line = ".".join(request["kubernetes"]["version"].split(".")[:2])
         one.update(project=request["project"], repo=case["repo"], answer=answer, answerSource="seeded test", line=line,
@@ -152,8 +157,6 @@ class Judge(Base):
             if manifest:
                 one[side] = {"manifestUrl": request[side]["address"], "appVersion": version}
             elif route == "package":
-                # the fake curl writes the address: the package it "fetches" is that line
-                digest = "sha256:" + hashlib.sha256((request[side]["address"] + "\n").encode()).hexdigest()
                 one[side] = {"chartArchive": request[side]["address"], "appVersion": version, "chartSha256": digest}
             else:
                 one[side] = {"chartRepository": "https://charts.example.org", "chartName": "demo",
@@ -179,8 +182,8 @@ class Judge(Base):
         return run.run(STEP, *extra)
 
     def routes(self, case):
-        # a package address cannot be made to hold crds/ with the fake curl
-        if case["definitionsStep"] == "apply":
+        # a chart package address takes no definitions step
+        if case["definitionsStep"] != "none":
             return ("own", "shared")
         return ("own", "shared") if case["request"]["from"]["address"].endswith((".yaml", ".yml")) \
             else ("own", "package", "shared")
