@@ -386,10 +386,10 @@ type evidence struct {
 	// Lease is optional: absent or "time" is the time lease, "pinned" the
 	// fixed-version lease (lease.go). A rule without it marshals, digests and
 	// evaluates exactly as before the field existed.
-	Lease      string           `json:"lease,omitempty"`
-	Extractor  *Extractor       `json:"extractor,omitempty"`
-	DerivedAt  string           `json:"derivedAt,omitempty"`
-	ReviewedAt string           `json:"reviewedAt"`
+	Lease      string     `json:"lease,omitempty"`
+	Extractor  *Extractor `json:"extractor,omitempty"`
+	DerivedAt  string     `json:"derivedAt,omitempty"`
+	ReviewedAt string     `json:"reviewedAt"`
 	// ValidUntil is absent only for a rule whose kind may omit its end
 	// (recordend.go).
 	ValidUntil string           `json:"validUntil,omitempty"`

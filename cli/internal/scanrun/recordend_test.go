@@ -17,7 +17,7 @@ type guardKnowledge struct {
 	err     error
 }
 
-func (k guardKnowledge) Store() *StoreInfo                        { return nil }
+func (k guardKnowledge) Store() *StoreInfo                         { return nil }
 func (k guardKnowledge) GuardEnds() ([]knowledgeage.Source, error) { return k.sources, k.err }
 
 // A --now in the past gets a gap, so no PASS, when a record that keeps an end

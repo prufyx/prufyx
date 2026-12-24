@@ -50,12 +50,12 @@ var recordEndTable = map[RecordKind]bool{
 	KindRuleAbsence:   false,
 	KindRuleOther:     false,
 	// Comparisons that name every release they read, with its commit.
-	LineKind("crd.custom_resource_versions"): true,
-	LineKind("changelog.listed_entries"):     true,
-	LineKind("changelog.attested_entries"):   false,
+	LineKind("crd.custom_resource_versions"):  true,
+	LineKind("changelog.listed_entries"):      true,
+	LineKind("changelog.attested_entries"):    false,
 	LineKind("kubernetes.removed_served_gvk"): false,
-	KindServedAPIList: false,
-	KindPathPolicy:    false,
+	KindServedAPIList:                         false,
+	KindPathPolicy:                            false,
 }
 
 // MayOmitEnd reports whether a record of the kind may carry no validUntil.

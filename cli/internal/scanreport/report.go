@@ -269,10 +269,10 @@ type PatchStep struct {
 
 // Attestation is the line review a hop relied on, or found not current.
 type Attestation struct {
-	Line       string `json:"line"`
-	Family     string `json:"family"`
-	Basis      string `json:"basis"`
-	Freshness  string `json:"freshness"`
+	Line      string `json:"line"`
+	Family    string `json:"family"`
+	Basis     string `json:"basis"`
+	Freshness string `json:"freshness"`
 	// ValidUntil is absent for a line review that carries no end.
 	ValidUntil string `json:"validUntil,omitempty"`
 }

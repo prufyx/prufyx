@@ -460,10 +460,10 @@ func hasRelease(list []Release, version string) bool {
 // (a versioned extractor derived it from pinned bytes, in which case
 // extractor and derivedAt are required and reviewedAt equals derivedAt).
 type Evidence struct {
-	Basis      string                            `json:"basis"`
-	Extractor  *constraintengine.Extractor       `json:"extractor,omitempty"`
-	DerivedAt  string                            `json:"derivedAt,omitempty"`
-	ReviewedAt string                            `json:"reviewedAt"`
+	Basis      string                      `json:"basis"`
+	Extractor  *constraintengine.Extractor `json:"extractor,omitempty"`
+	DerivedAt  string                      `json:"derivedAt,omitempty"`
+	ReviewedAt string                      `json:"reviewedAt"`
 	// ValidUntil is absent only for an attestation whose family may omit its
 	// end (constraintengine.MayOmitEnd).
 	ValidUntil string                            `json:"validUntil,omitempty"`
