@@ -1264,6 +1264,9 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 	if b.line < 1 || b.line > len(lines) || strings.TrimSuffix(lines[b.line-1], "\r") != b.oldText {
 		return Plan{}, unknown(reasonBase)
 	}
+	if helmfileName(b.file) && bytes.Contains(raw, []byte("{{")) {
+		return Plan{}, unknown(reasonHelmfile)
+	}
 	read := raw
 	templated := bytes.Contains(raw, []byte("{{")) && applicationRE.Match(raw) && p.chartTemplate(b.file)
 	if templated {
@@ -1329,6 +1332,9 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 			p.notes = append(p.notes, "the application is written by a chart template, which is not run; the chart's values, which may switch it off, are not read")
 		}
 		t, err = p.argo(h)
+	case helmfileName(b.file) && api == "" && kind == "" && b.key == "version" && len(h.keys) == 3 && h.keys[0] == "releases" && isIndex(h.keys[1]):
+		shape = "helmfile release"
+		t, err = p.helmfile(h, docs, b.file)
 	case base == "Chart.yaml" && len(h.keys) == 3 && h.keys[0] == "dependencies" && isIndex(h.keys[1]) && b.key == "version":
 		shape = "chart dependency"
 		t, err = p.umbrella(h, b.file)
