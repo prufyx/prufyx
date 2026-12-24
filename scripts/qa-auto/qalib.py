@@ -82,6 +82,8 @@ def prufyx(cmd, path, frm, to, bin_=None):
             j = None
     except Exception:
         j = None
+    if r.returncode in (2, 3) and not is_pass(r.returncode, j):
+        j = None  # a call not understood (2) or unusable (3) is no answer, whatever it prints: the case is an error
     return r.returncode, j, Tail(r.stdout, r.stderr)
 
 

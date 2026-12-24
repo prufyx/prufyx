@@ -143,7 +143,9 @@ if not has_rules('"cortex.relnotes.'):
     SKIPPED.append("R3.cortex")
 else:
     member("R3.cortex.lower", "gate", {BLOCKED}, "cortex", CORTEX, "1.8.1", "1.9.0", "store.max-look-back-period")  # control
-    member("R3.cortex.upper", "gate", NOT_PASS | {2}, "cortex", CORTEX, "1.8.1", "1.9.0", "Store.max-look-back-period")  # exit 2: member refused, never a PASS
+    # exit 2 means the member was refused only when the same call with the right spelling was answered
+    refused = {2} if any(c == "R3.cortex.lower" and code == BLOCKED for c, _, code, _, _ in OBS) else set()
+    member("R3.cortex.upper", "gate", NOT_PASS | refused, "cortex", CORTEX, "1.8.1", "1.9.0", "Store.max-look-back-period")
     member("GAP.cortex.per-user-override-config", "gap", NOT_PASS, "cortex", CORTEX, "1.8.1", "1.9.0", "limits.per-user-override-config")
 
 # R4 ------------------------------------------------------------------------------------------------------------
@@ -163,6 +165,14 @@ for cid, res, frm, to, ok in (("R4.ingress-ext-1.21-1.22", "ingress-ext", "1.21.
                      "--distribution", "official_upstream", "--target-api-apply-required", "--resource-scope-complete",
                      "--now", PROBE_NOW, "--format", "json")
     obs(cid, "gate", code, ok, note)
+
+# R5 ------------------------------------------------------------------------------------------------------------
+# a name no list holds stays refused (exit 2, "unknown component"): it is never answered, not even with UNKNOWN
+f = os.path.join(W, "R5.yaml")
+write_private(f, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: qa\n  namespace: default\n")
+code, note = run("scan", f, "--from", "qa-unlisted-name=1.0.0", "--to", "qa-unlisted-name=1.1.0", "--now", PROBE_NOW,
+                 "--format", "json")
+obs("R5.unlisted-name", "gate", code, {2} if note.startswith("prufyx: unknown component ") else set(), note)
 
 # verdict -------------------------------------------------------------------------------------------------------
 allow, bad = {}, []
@@ -189,7 +199,8 @@ for cid, kind, code, ok, note in OBS:
         passed = code == 0
         known = bool(entry) and passed and kind == "gate"  # only the known wrong PASS is suppressed
         cases.append(case("review", cid, wrongpass=passed and kind == "gate" and not known,
-                          mismatch=not known and not (passed and kind == "gate"), exit=code, expect=sorted(ok), note=note,
+                          mismatch=not known and not (passed and kind == "gate"),
+                          error=code == 2, exit=code, expect=sorted(ok), note=note,
                           why=f"{cid}: expected exit in {sorted(ok)}, got {code}",
                           allowed=entry if known else None, unexpected_for_allowed=bool(entry) and not known))
 for cid in allow:
