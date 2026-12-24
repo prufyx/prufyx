@@ -26,7 +26,7 @@ ALLOWED = 30
 PER_IMAGE = 2
 JOB_SECONDS = 900
 # Programs that stay up when an option is accepted; a refused one ends at once.
-START_SECONDS = {"cilium": 4}
+START_SECONDS = {"cilium": 4, "etcd": 4, "loki": 4}
 ARGOCD = ("argocd-server", "argocd-repo-server", "argocd-application-controller",
           "argocd-applicationset-controller", "argocd-notifications")
 

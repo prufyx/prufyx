@@ -370,8 +370,28 @@ def kept_lines(runner, asked, text):
     return kept
 
 
-def starts_of(spec, names, candidates):
-    """The arguments to try on one subcommand, fixed before any answer is known."""
+def version_key(release):
+    return [int(part) for part in re.findall(r"\d+", release)]
+
+
+def gone_names(names, release):
+    """(names older releases list and this one lacks, names of this one a newer release lacks).
+
+    `names` is {release: set of names}.
+    """
+    mine, at = names[release], version_key(release)
+    older = [found for other, found in names.items() if version_key(other) < at]
+    newer = [found for other, found in names.items() if version_key(other) > at]
+    return (set().union(*older) - mine if older else set(),
+            {name for name in mine if any(name not in found for found in newer)})
+
+
+def starts_of(spec, names, candidates, leaving=()):
+    """The arguments to try on one subcommand, fixed before any answer is known.
+
+    Every name that leaves between two releases is tried on both, alone and
+    with a value nothing takes.
+    """
     dash = "-" if all(info["dash"] == "-" for info in names.values()) else "--"
     typed = spec["typed"] if spec["typed"] in names else None
     switch = pick_switch(names)
@@ -383,16 +403,25 @@ def starts_of(spec, names, candidates):
                   ["-" + INVENTED + "=" + BAD], ["--" + INVENTED + "=" + BAD], [dash + typed, BAD]]
     if switch:
         asked.append([dash + "no-" + switch])
+    more = []
+    for name in sorted(set(leaving) | (set(candidates) - set(names))):
+        if len(name) >= 2 and OPTION_ARG.fullmatch(dash + name):
+            more += [[dash + name], [dash + name + "=" + BAD]]
+    if more:
+        more.append([dash + INVENTED + "=" + BAD])
+    for args in more:
+        if args not in asked:
+            asked.append(args)
     return asked
 
 
-def observe(runner, run, spec, helps, candidates):
+def observe(runner, run, spec, helps, candidates, leaving=None):
     """The version answer and, per subcommand, the help texts and the starts."""
     code, text = run([spec["version"]])
     subcommands = {}
     for sub in spec["subs"]:
         starts = []
-        for args in starts_of(spec, helps[sub]["names"], candidates[sub]):
+        for args in starts_of(spec, helps[sub]["names"], candidates[sub], (leaving or {}).get(sub, ())):
             answered, said = run(sub.split() + args)
             starts.append({"args": sub.split() + args, "code": answered, "lines": kept_lines(runner, args, said)})
         subcommands[sub] = {"help": helps[sub]["help"], "starts": starts}
@@ -485,14 +514,13 @@ def measure(runner, rows, out, report, pulled, observed_only=None, record=None, 
         spec = PROGRAMS[name]
         if observed_only is not None and release not in observed_only:
             continue
-        # Names any listed release of the program has in its help are tried.
-        candidates = {sub: set() for sub in spec["subs"]}
-        for (other, _), found in ready.items():
-            if other == name:
-                for sub in spec["subs"]:
-                    candidates[sub].update(found[3][sub]["names"])
+        candidates, leaving = {}, {}
+        for sub in spec["subs"]:
+            listed = {other: set(found[3][sub]["names"]) for (program, other), found in ready.items() if program == name}
+            candidates[sub], leaving[sub] = gone_names(listed, release)
         try:
-            write(out, document(name, release, digest, start, observe(runner, run, spec, helps, candidates)))
+            observed = observe(runner, run, spec, helps, candidates, leaving)
+            write(out, document(name, release, digest, start, observed))
         except (NoObservation, subprocess.TimeoutExpired) as error:
             report.append({"program": name, "release": release, "observed": False, "why": str(error)[:200]})
             continue
