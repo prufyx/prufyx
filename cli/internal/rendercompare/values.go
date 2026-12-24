@@ -36,7 +36,8 @@ const (
 // secretWords are looked for in a name written in lower case without its
 // separators.
 var secretWords = []string{"password", "passwd", "passphrase", "pass", "pwd", "pw", "key", "token", "secret", "credential", "cred",
-	"auth", "cert", "crt", "pem", "cabundle", "private", "salt", "cookie", "bearer", "jwt", "psk", "dsn", "connectionstring", "connstr", "webhookurl"}
+	"auth", "cert", "crt", "pem", "cabundle", "private", "salt", "cookie", "bearer", "jwt", "psk", "dsn", "connectionstring", "connstr", "webhookurl",
+	"license", "session", "pin", "hmac", "signature", "webhook"}
 
 // caWord finds the two letters of a certificate authority in one part of a
 // name: at its end (rootca, clientcas, but not replica), or before a word for a

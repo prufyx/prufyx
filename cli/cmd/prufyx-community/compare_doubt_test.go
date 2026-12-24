@@ -180,6 +180,24 @@ func TestFilesOutsideTheStep(t *testing.T) {
 	})
 }
 
+// The added manifest is named and fails, whether or not a lock or a folder
+// covers it, and whether or not the render worked.
+func TestAddedPodDisruptionBudgetBesideAChart(t *testing.T) {
+	const pdb = "apiVersion: policy/v1beta1\nkind: PodDisruptionBudget\nmetadata: {name: x, namespace: apps}\nspec: {minAvailable: 1}\n"
+	for _, mode := range []string{"", "fail"} {
+		c := twoFolders(t, "flux", fluxEdit)
+		c.sides(t, "apps/x/pdb.yaml", "", pdb)
+		writeFile(t, filepath.Join(c.dir, "helm.mode"), mode, 0o600)
+		t.Setenv("PATH", filepath.Join(c.dir, "path")+string(os.PathListSeparator)+os.Getenv("PATH"))
+		for _, policy := range []string{"unknown", "blocked", "none"} {
+			report, note, code := runArgs("compare", "--before", c.before, "--after", c.after, "--to", "kubernetes=1.31.0", "--fail-on", policy)
+			if code != 11 && code != 10 || !strings.Contains(report, "apps/x/pdb.yaml") || !strings.Contains(report, "policy/v1beta1") || !strings.Contains(note, "does not serve") {
+				t.Errorf("%s --fail-on %q: %d\n%s\n%s", mode, policy, code, report, note)
+			}
+		}
+	}
+}
+
 // The lock file of the planned dependency is covered only when nothing but that
 // dependency moved in it.
 func TestLockOfTheStep(t *testing.T) {
