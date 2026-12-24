@@ -202,6 +202,8 @@ func TestCompareNeverPrintsAValueOfAnObject(t *testing.T) {
 			for name, values := range map[string][2]string{"new value": {"before", planted}, "old value": {planted, "after"},
 				"same value": {planted, planted}} {
 				noPlanted(t, false, "objects, "+name, side(values[0], "v2.55.1", immutable), side(values[1], "v3.0.0", immutable)+"# new\n", args...)
+					// The same without the flag: the records in the program.
+					noPlanted(t, false, "objects, shipped, "+name, side(values[0], "v2.55.1", immutable), side(values[1], "v3.0.0", immutable)+"# new\n", args[2:]...)
 			}
 		}
 	}
