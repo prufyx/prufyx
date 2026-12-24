@@ -28,7 +28,7 @@ func TestScanLiteralVariablesInConfigMapData(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir, _ := files(t, map[string]string{"applyset.yaml": tc.input})
 			inDir(t, dir, func() {
-				result := mustScan(t, nil, args([]string{"applyset.yaml"}, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4", "--kubelet-version-min", "1.24.17")...)
+				result := mustScan(t, nil, args([]string{"applyset.yaml"}, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.25.16", "--kubelet-version-min", "1.24.17")...)
 				if result.Exit != tc.exit {
 					t.Fatalf("exit %d, want %d: %v", result.Exit, tc.exit, gapReasons(result.Report))
 				}
