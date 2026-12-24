@@ -67,21 +67,32 @@ func (r runtime) runCephLatestExample() (communityExampleResult, error) {
 	unknown := []byte(`{"id":7,"osd_objectstore":"memstore"}`)
 	var blockedCode, cleanCode, unknownCode int
 	var report map[string]any
+	cleanByOrigin := map[string]int{}
 	for _, from := range []string{"19.2.6", "18.2.8", "17.2.9", "16.2.15", "15.2.17"} {
 		blockedCode, report, err = r.checkCephLatestExample(work, from, blocked)
 		if err != nil || blockedCode != ExitBlocked || !communityClaim(report, "BLOCKED") {
 			return communityExampleResult{}, fmt.Errorf("Ceph %s FileStore witness did not produce scoped BLOCKED", from)
 		}
-		cleanCode, report, err = r.checkCephLatestExample(work, from, clean)
-		if err != nil || cleanCode != ExitOK || !communityClaim(report, "PASS") {
-			return communityExampleResult{}, fmt.Errorf("Ceph %s BlueStore witness did not produce scoped PASS", from)
+		// Upstream allows 20.2 from 18.2 or later only: an older source never
+		// passes.
+		wantClean, wantStatus := ExitOK, "PASS"
+		if from != "19.2.6" && from != "18.2.8" {
+			wantClean, wantStatus = ExitUnknown, "UNKNOWN"
+		}
+		code, report, err := r.checkCephLatestExample(work, from, clean)
+		if err != nil || code != wantClean || !communityClaim(report, wantStatus) {
+			return communityExampleResult{}, fmt.Errorf("Ceph %s BlueStore witness did not produce scoped %s", from, wantStatus)
+		}
+		cleanByOrigin[from] = code
+		if wantClean == ExitOK {
+			cleanCode = code
 		}
 		unknownCode, report, err = r.checkCephLatestExample(work, from, unknown)
 		if err != nil || unknownCode != ExitUnknown || !communityClaim(report, "UNKNOWN") {
 			return communityExampleResult{}, fmt.Errorf("Ceph %s unsupported backend did not remain UNKNOWN", from)
 		}
 	}
-	return communityExampleResult{Example: "project-ceph-latest", BlockedExit: blockedCode, CleanExit: cleanCode, UnknownExit: unknownCode, Aggregate: "UNKNOWN", NetworkUsed: false, ClusterUsed: false, PrivateRetained: false, RuntimeObserved: false, ProcessExecuted: false, ScopedClaimOnly: true}, nil
+	return communityExampleResult{Example: "project-ceph-latest", BlockedExit: blockedCode, CleanExit: cleanCode, CleanExitsByOrigin: cleanByOrigin, UnknownExit: unknownCode, Aggregate: "UNKNOWN", NetworkUsed: false, ClusterUsed: false, PrivateRetained: false, RuntimeObserved: false, ProcessExecuted: false, ScopedClaimOnly: true}, nil
 }
 
 func (r runtime) checkCephLatestExample(work, from string, raw []byte) (int, map[string]any, error) {

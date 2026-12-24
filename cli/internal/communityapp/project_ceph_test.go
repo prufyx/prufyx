@@ -16,7 +16,8 @@ func TestCephSelectedOSDProjectCLI(t *testing.T) {
 		want       int
 	}{
 		{"filestore-blocked", `{"id":7,"osd_objectstore":"filestore","hostname":"private-node"}`, true, ExitBlocked},
-		{"bluestore-pass", `{"id":7,"osd_objectstore":"bluestore"}`, true, ExitOK},
+		// 18.2.0 was released before 17.2.7: never a PASS.
+		{"bluestore-never-pass", `{"id":7,"osd_objectstore":"bluestore"}`, true, ExitUnknown},
 		{"unsupported-unknown", `{"id":7,"osd_objectstore":"memstore"}`, true, ExitUnknown},
 		{"incomplete-unknown", `{"id":7,"osd_objectstore":"filestore"}`, false, ExitUnknown},
 	} {
@@ -53,6 +54,10 @@ func TestCephLatestSelectedOSDAllExactOrigins(t *testing.T) {
 			{"unknown-backend", "memstore", "UNKNOWN", true, ExitUnknown},
 			{"incomplete-unknown", "filestore", "UNKNOWN", false, ExitUnknown},
 		} {
+			// Below 18.2 a source cannot go to 20.2 in one step.
+			if tc.name == "bluestore-pass" && from != "19.2.6" && from != "18.2.8" {
+				tc.name, tc.status, tc.want = "bluestore-never-pass", "UNKNOWN", ExitUnknown
+			}
 			t.Run(from+"/"+tc.name, func(t *testing.T) {
 				body := `{"id":7,"osd_objectstore":"` + tc.store + `","hostname":"private-node"}`
 				path := writePrivateProjectFixture(t, body)

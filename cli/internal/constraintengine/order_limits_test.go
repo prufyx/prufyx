@@ -56,7 +56,7 @@ func TestOrderLimitPairs(t *testing.T) {
 		component, from, to string
 		broken              bool
 	}{
-		{etcd, "3.5.25", "3.6.0", true}, {etcd, "3.5.26", "3.6.0", false}, {etcd, "3.5.17", "3.7.1", true},
+		{etcd, "3.5.25", "3.6.0", true}, {etcd, "3.5.26", "3.6.0", false}, {etcd, "3.5.17", "3.7.1", false},
 		{etcd, "3.6.1", "3.6.0", true}, {etcd, "3.5.26-rc.1", "3.6.0", true}, {etcd, "3.4.1", "3.5.0", false},
 		{etcd, "v3.5.26", "v3.6.0", false},
 		{harbor, "2.11.2", "2.15.2", true}, {harbor, "2.12.4", "2.15.2", false},

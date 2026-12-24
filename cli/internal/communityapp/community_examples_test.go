@@ -49,6 +49,12 @@ func TestCommunityExampleRunsNativeSyntheticCNCFJourneys(t *testing.T) {
 				if !reflect.DeepEqual(envelope.Data.CleanExitsByOrigin, wantByOrigin) {
 					t.Fatalf("clean exits by origin %v, want %v", envelope.Data.CleanExitsByOrigin, wantByOrigin)
 				}
+			} else if example == "project-ceph-latest" {
+				// 20.2 is one step from 18.2 or later only.
+				wantByOrigin := map[string]int{"19.2.6": ExitOK, "18.2.8": ExitOK, "17.2.9": ExitUnknown, "16.2.15": ExitUnknown, "15.2.17": ExitUnknown}
+				if !reflect.DeepEqual(envelope.Data.CleanExitsByOrigin, wantByOrigin) {
+					t.Fatalf("clean exits by origin %v, want %v", envelope.Data.CleanExitsByOrigin, wantByOrigin)
+				}
 			} else if envelope.Data.CleanExitsByOrigin != nil {
 				t.Fatalf("clean exits by origin on %s: %v", example, envelope.Data.CleanExitsByOrigin)
 			}

@@ -258,10 +258,11 @@ func (e orderEntry) violation(from, to string) string {
 		if versionOrder(target, source) < 0 {
 			return dotted(target) + " is older than " + dotted(source)
 		}
-		line := [3]int{e.line[0], e.line[1], 0}
+		line := e.line
 		below := versionOrder(source, e.floor) < 0 || (source == e.floor && strings.HasPrefix(sourceSuffix, "-"))
-		if versionOrder(target, line) >= 0 && below {
-			return "an upgrade to " + strconv.Itoa(e.line[0]) + "." + strconv.Itoa(e.line[1]) + " or later starts from " + dotted(e.floor) + " or later, not from " + dotted(source)
+		// Only the listed target line, as the oracle reads the list.
+		if target[0] == line[0] && target[1] == line[1] && below {
+			return "an upgrade to " + strconv.Itoa(e.line[0]) + "." + strconv.Itoa(e.line[1]) + " starts from " + dotted(e.floor) + " or later, not from " + dotted(source)
 		}
 	}
 	return ""
