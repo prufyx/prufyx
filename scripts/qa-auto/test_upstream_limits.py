@@ -210,6 +210,14 @@ class Probes(unittest.TestCase):
                                             "releases": {"from": [{"version": "3.6.10"}]}}])
         self.assertEqual(self.pairs(), {("3.5.0", "3.6.0"), ("3.5.0", "3.6.4"), ("3.6.10", "3.7.0")})
 
+    def test_an_attestation_is_probed_on_the_pack_that_has_the_rules(self):
+        attested = [{"component": ETCD, "line": "3.7", "releases": {"from": [{"version": "3.6.10"}]}}]
+        out = self.run_cases([rule("3.5.32", "3.6.0")], attested=attested)
+        self.assertEqual([c["key"] for c in out], ["limit|etcd|3.6.10->3.7.0|cncf"])
+        out = self.run_cases([rule("1.0.0", "1.1.0", component="pkg:github/x/y")], attested=attested)
+        self.assertEqual([(c["key"], c["error"]) for c in out], [("limit|etcd|attested-without-rules", True)])
+        self.assertTrue(self.run_cases([rule("3.5.32", "3.6.0")], attested=[{"component": ETCD}])[0]["error"])
+
     def test_what_cannot_be_probed_is_an_error(self):
         bad = [rule("3.5.1", "3.6.0", operator="something_new"), rule("3.5.1", "3.6", "m"),
                rule("3.5.1", "3.6.0", condition={"side": "proposed", "component": ETCD, "factId": "g",
