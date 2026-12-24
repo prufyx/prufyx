@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 import contextlib
 import email.message
+import gzip
 import hashlib
 import http.client
 import io
@@ -30,12 +31,12 @@ OCI = "oci://registry.example.org/team"
 
 def tgz(files):
     out = io.BytesIO()
-    with tarfile.open(fileobj=out, mode="w:gz") as tar:
+    with tarfile.open(fileobj=out, mode="w") as tar:
         for name, data in sorted(files.items()):
             info = tarfile.TarInfo("demo/" + name)
             info.size = len(data)
             tar.addfile(info, io.BytesIO(data))
-    return out.getvalue()
+    return gzip.compress(out.getvalue(), mtime=0)  # no time of packing: the same files give the same digest
 
 
 def chart_bytes(version, mark="", crd=""):
