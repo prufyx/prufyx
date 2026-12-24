@@ -240,7 +240,7 @@ func TestNextPublicationAfterACapabilityChange(t *testing.T) {
 		t.Fatalf("the next publication after a capability change is refused: %v", err)
 	}
 	document := indexDocumentOf(t, index.Bytes)
-	if document.EngineCapabilityDigest != own || document.BaseCapabilityDigest == "" || document.Revision != "10" {
+	if document.EngineCapabilityDigest != own || document.BaseCapabilityDigest != baseCapabilityDigest(base) || document.BaseCapabilityDigest == "" || document.Revision != "10" {
 		t.Fatalf("capability %q mark %q revision %q", document.EngineCapabilityDigest, document.BaseCapabilityDigest, document.Revision)
 	}
 	got := map[string]bool{}
