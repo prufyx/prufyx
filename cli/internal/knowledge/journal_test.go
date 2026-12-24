@@ -251,8 +251,18 @@ func TestImportSIGKILLRecoveryMatrix(t *testing.T) {
 				}
 				wrong := req
 				wrong.PackagePath = wrongPackage
+				// A different package is refused: either as before (recovery
+				// required) or, now that it may replace the mark of a stopped
+				// import, by its own checks before it writes anything (here the
+				// pins of the request do not match it). Either way the stopped
+				// import is still there to be resumed exactly.
 				wrongReceipt, err := Import(wrong, journalAdmission)
-				t.Logf("MATRIX %s-%s: different package: status=%q err=%v recovery=%t", mode, stage, wrongReceipt.Status, err, errors.Is(err, ErrRecoveryRequired))
+				if err == nil || wrongReceipt.Status == "IMPORTED" {
+					t.Fatalf("different package accepted: %+v %v", wrongReceipt, err)
+				}
+				if !pendingExists(t, storeRoot) {
+					t.Fatalf("the mark of the stopped import is gone after %v", err)
+				}
 				receipt, retryErr := Import(req, journalAdmission)
 				if retryErr != nil || receipt.Status != "IMPORTED" {
 					t.Fatalf("exact retry receipt=%#v err=%v", receipt, retryErr)
