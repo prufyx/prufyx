@@ -42,7 +42,7 @@ def served(project, tag):
     if project == "pempty" and tag.startswith("v1.0."):
         return set()
     rows = {("example.io", "v1", "Widget"), ("example.io", "v1beta1", "Widget")}
-    if project == "pwrong" and tag == "v1.2.0":
+    if project in ("pwrong", "pcrash") and tag == "v1.2.0":
         rows.discard(("example.io", "v1beta1", "Widget"))  # removed: a PASS here is a wrong PASS
     return rows
 
@@ -109,7 +109,9 @@ class SameResultsCrd(unittest.TestCase):
         self.assertNotEqual(one[4].order, six[4].order)  # the runs really finished their work in another order
         cases, scope = six[0], six[1]
         by_key = {c["key"]: c for c in cases}
-        self.assertTrue(by_key["pwrong|v1.0.0|v1.2.0" if "pwrong|v1.0.0|v1.2.0" in by_key else "pwrong|v1.1.0|v1.2.0"]["wrongpass"])
+        self.assertEqual([k for k, c in by_key.items() if k.startswith("pwrong|") and c["wrongpass"]],
+                         ["pwrong|v1.1.0|v1.2.0"])
+        self.assertFalse(any(c["wrongpass"] or c["mismatch"] or c["error"] for k, c in by_key.items() if k.startswith("pclean")))
         self.assertTrue(by_key["ptimeout|v1.0.0|v1.1.0"]["error"])
         self.assertTrue(by_key["pnofetch"]["error"])
         self.assertTrue(by_key["pcrash"]["error"])
