@@ -19,10 +19,27 @@ HERE = Path(__file__).resolve().parent
 UNKNOWN_NAME = 'prufyx: unknown component "qa-unlisted-name"; closest: x\n'
 REMOVED = "prufyx: this command is gone\n"
 SERVED = {("sample.example", "v1", "Widget")}
+RULE_EXT = "kubernetes.served-api-removal.extensions-v1beta1.1-21-0-to-1-22-0"
+RULE_BATCH = "kubernetes.served-api-removal.batch-v1beta1.1-24-0-to-1-25-0"
+GAP_EXT = "extensions/v1beta1 Ingress was removed in Kubernetes 1.22 and is not served by 1.26"
+# what each negative R4 case must be told: the answer that names the removed API
+NAMED = {
+    "R4.ingress-ext-1.21-1.22": {"check": {"claims": [{"ruleId": RULE_EXT, "status": "BLOCKED"}]}},
+    "R4.ingress-ext-1.25-1.26": {"apiVersionGaps": [GAP_EXT]},
+    "R4.cronjob-beta-1.24-1.25": {"check": {"claims": [{"ruleId": RULE_BATCH, "status": "BLOCKED"}]}},
+}
 
 
 def done(code, stdout="", stderr=""):
     return subprocess.CompletedProcess([], code, stdout, stderr)
+
+
+def removal_report(args):
+    """The report of a program that names the removed API, for the R4 case these arguments belong to; else nothing."""
+    for cid, report in NAMED.items():
+        if any(str(a).endswith(cid + ".yaml") for a in args):
+            return json.dumps(report)
+    return ""
 
 
 class Scan(unittest.TestCase):
@@ -115,11 +132,50 @@ class Review(unittest.TestCase):
 
     @staticmethod
     def good(args):
+        if any("R4.ctl." in str(a) for a in args):
+            return done(0)
         if "scan" in args:
             return done(2, stderr=UNKNOWN_NAME)
         if any("R3.cortex.upper" in str(a) for a in args):
             return done(2, stderr="member refused\n")
-        return done(0 if any("R4.ctl." in str(a) for a in args) else 10)
+        return done(10, removal_report(args))
+
+    def test_a_negative_r4_case_needs_the_removed_api_named(self):
+        other = {"check": {"claims": [{"ruleId": "other.rule", "status": "BLOCKED"}]}, "apiVersionGaps": ["other"]}
+        passed = {"check": {"claims": [{"ruleId": RULE_EXT, "status": "PASS"},
+                                       {"ruleId": RULE_BATCH, "status": "PASS"}]}, "apiVersionGaps": []}
+        for code in (10, 11):
+            for stdout in ("", "x", "[]", "{}", json.dumps(other), json.dumps(passed)):
+                with self.subTest(code=code, stdout=stdout):
+                    cases = self.run_cases(lambda args: done(code, stdout) if "--native-resource" in args
+                                           else self.good(args))
+                    for key in NAMED:
+                        self.assertTrue(cases[key]["mismatch"], key)
+                        self.assertFalse(cases[key]["wrongpass"], key)
+
+    def test_a_negative_r4_case_that_passes_stays_a_wrong_pass(self):
+        cases = self.run_cases(lambda args: done(0, removal_report(args)) if "--native-resource" in args
+                               else self.good(args))
+        for key in NAMED:
+            self.assertTrue(cases[key]["wrongpass"], key)
+
+    def test_the_controls_ask_scan_with_the_kubelet_at_the_source_version(self):
+        calls = []
+
+        def answer(args):
+            calls.append(args)
+            return self.good(args)
+
+        self.run_cases(answer)
+        for source, target in (("1.21.0", "1.22.0"), ("1.25.0", "1.26.0")):
+            cid = "R4.ctl.ingress-v1-%s-%s.yaml" % (source[:4], target[:4])
+            got = [a for a in calls if any(str(x).endswith(cid) for x in a)]
+            self.assertEqual(len(got), 1, cid)
+            args = list(got[0])
+            self.assertIn("scan", args)
+            self.assertEqual(args[args.index("--kubelet-version-min") + 1], source)
+            self.assertEqual(args[args.index("--from") + 1], "kubernetes=" + source)
+            self.assertEqual(args[args.index("--to") + 1], "kubernetes=" + target)
 
     def harness(self, observed):
         """The run with these R1 observations from the Go harness, which the source tree is said to carry."""
