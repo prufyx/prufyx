@@ -27,8 +27,9 @@ const (
 	minEqual = 4
 	minHeld  = 6
 	// maxWalk bounds the nodes read from one stream, aliases written out.
-	maxWalk  = 2_000_000
-	withheld = "[withheld]"
+	maxWalk = 2_000_000
+	// heldMark stands where a text of a Secret was.
+	heldMark = "[withheld]"
 )
 
 type secretReader struct {
