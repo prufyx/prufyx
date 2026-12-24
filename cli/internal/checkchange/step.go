@@ -92,9 +92,9 @@ func inChartOrKustomization(name string, sides [2]folder) bool {
 }
 
 // withoutStep reads every changed file. unchecked are the deployment files that
-// changed, were read and name no other version. doubt is the first file of
-// which that cannot be said; when it is empty the change holds no upgrade step.
-func withoutStep(sides [2]folder) (unchecked []string, doubt string, _ error) {
+// changed, were read and name no other version. doubts are the files of which
+// that cannot be said; without one the change holds no upgrade step.
+func withoutStep(sides [2]folder) (unchecked, doubts []string, _ error) {
 	names := slices.Collect(maps.Keys(sides[0].entries))
 	for name := range sides[1].entries {
 		if _, ok := sides[0].entries[name]; !ok {
@@ -109,10 +109,17 @@ func withoutStep(sides [2]folder) (unchecked []string, doubt string, _ error) {
 			continue
 		}
 		if inBefore && a.kind != regular || inAfter && b.kind != regular {
-			return nil, name, nil
+			doubts = append(doubts, name)
+			continue
 		}
 		base, ext := path.Base(name), strings.ToLower(path.Ext(name))
-		if slices.Contains(documentation, ext) || slices.Contains(documentationNames, base) {
+		// Inside a chart or a kustomization any file can be read by the renderer.
+		if (slices.Contains(documentation, ext) || slices.Contains(documentationNames, base)) && !inChartOrKustomization(name, sides) {
+			continue
+		}
+		// Of a file that is neither YAML nor documentation nothing can be told.
+		if !yamlName(name) {
+			doubts = append(doubts, name)
 			continue
 		}
 		var raw [2][]byte
@@ -122,24 +129,17 @@ func withoutStep(sides [2]folder) (unchecked []string, doubt string, _ error) {
 			}
 			read, err := sides[i].read(name)
 			if err != nil {
-				return nil, "", err
+				return nil, nil, err
 			}
 			raw[i] = read
 		}
-		if !yamlName(name) {
-			manifest := ext == ".json" && (bytes.Contains(raw[0], []byte(`"apiVersion"`)) || bytes.Contains(raw[1], []byte(`"apiVersion"`)))
-			if ext == ".tpl" || manifest || inChartOrKustomization(name, sides) {
-				return nil, name, nil
-			}
-			// No deployment file: it holds no step compare knows.
-			continue
-		}
 		if !noVersionMoved(raw[0], raw[1]) {
-			return nil, name, nil
+			doubts = append(doubts, name)
+			continue
 		}
 		unchecked = append(unchecked, name)
 	}
-	return unchecked, "", nil
+	return unchecked, doubts, nil
 }
 
 // noVersionMoved compares the values of two YAML files. It is false when either
@@ -160,13 +160,21 @@ func noVersionMoved(before, after []byte) bool {
 	return true
 }
 
-// field is one value of a file and the name of the field that holds it.
-type field struct{ name, value string }
+// field is one value of a file, the name of the field that holds it and, in
+// under, the names of all fields it sits below, that one included.
+type field struct{ name, value, under string }
+
+// versionMarks in a field name, or in one above it, make any value a version.
+var versionMarks = []string{"version", "tag", "image", "revision", "chart", "release", "channel"}
 
 // harmless says that a value that differs cannot name a version.
 func harmless(f field) bool {
-	name := strings.ToLower(f.name)
-	if slices.Contains(versionNames, name) || strings.ContainsAny(f.value, "\n") || strings.Contains(f.value, "{{") || strings.Contains(f.value, "${") {
+	name, under := strings.ToLower(f.name), strings.ToLower(f.under)
+	// Another apiVersion or kind, or an object more or less.
+	if name == "apiversion" || name == "kind" || slices.ContainsFunc(versionMarks, func(mark string) bool { return strings.Contains(under, mark) }) {
+		return false
+	}
+	if slices.Contains(versionNames, name) ||strings.ContainsAny(f.value, "\n") || strings.Contains(f.value, "{{") || strings.Contains(f.value, "${") {
 		return false
 	}
 	if (name == "cpu" || name == "memory") && quantity.MatchString(f.value) {
@@ -184,27 +192,27 @@ func values(raw []byte) (map[string]field, bool) {
 		return nil, false
 	}
 	decoder := yaml.NewDecoder(bytes.NewReader(raw))
-	var walk func(node *yaml.Node, at, name string) bool
-	walk = func(node *yaml.Node, at, name string) bool {
+	var walk func(node *yaml.Node, at, name, under string) bool
+	walk = func(node *yaml.Node, at, name, under string) bool {
 		switch node.Kind {
 		case yaml.DocumentNode:
-			return len(node.Content) == 1 && walk(node.Content[0], at, name)
+			return len(node.Content) == 1 && walk(node.Content[0], at, name, under)
 		case yaml.ScalarNode:
-			out[at] = field{name, node.Value}
+			out[at] = field{name, node.Value, under}
 			return true
 		case yaml.SequenceNode:
 			if len(node.Content) == 0 {
-				out[at] = field{name, "[]"}
+				out[at] = field{name, "[]", under}
 			}
 			for i, child := range node.Content {
-				if !walk(child, at+"/"+strconv.Itoa(i), name) {
+				if !walk(child, at+"/"+strconv.Itoa(i), name, under) {
 					return false
 				}
 			}
 			return true
 		case yaml.MappingNode:
 			if len(node.Content) == 0 {
-				out[at] = field{name, "{}"}
+				out[at] = field{name, "{}", under}
 			}
 			seen := map[string]bool{}
 			for i := 0; i+1 < len(node.Content); i += 2 {
@@ -213,7 +221,7 @@ func values(raw []byte) (map[string]field, bool) {
 					return false
 				}
 				seen[key.Value] = true
-				if !walk(node.Content[i+1], at+"/"+strconv.Quote(key.Value), key.Value) {
+				if !walk(node.Content[i+1], at+"/"+strconv.Quote(key.Value), key.Value, under+" "+key.Value) {
 					return false
 				}
 			}
@@ -227,7 +235,7 @@ func values(raw []byte) (map[string]field, bool) {
 		if errors.Is(err, io.EOF) {
 			return out, true
 		}
-		if err != nil || !walk(&document, strconv.Itoa(i), "") {
+		if err != nil || !walk(&document, strconv.Itoa(i), "", "") {
 			return nil, false
 		}
 	}
