@@ -441,7 +441,9 @@ def run_case(spec, helm, work, env):
     cid, repo, commit, release, namespace, old, new, sources = spec.split("|")
     if not re.fullmatch(r"[A-Za-z0-9._-]+", cid):
         raise ValueError("bad id")
-    out = {"id": cid, "repo": repo, "old": {"ref": old}, "new": {"ref": new}, "sources": sources.split(",")}
+    if new.startswith("@"):  # the same chart at another version
+        new = old.rsplit("@", 1)[0] + new
+    out = {"id": cid, "repo": repo, "release": release, "namespace": namespace,"old": {"ref": old}, "new": {"ref": new}, "sources": sources.split(",")}
     git, ref = repo_dir(work, repo, commit)
     out["commit"] = git("rev-parse", ref).stdout.decode().strip()
     values = {}
