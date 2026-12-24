@@ -254,6 +254,10 @@ func imageSettings(path []string, object map[string]any) map[string]imageSetting
 				text, _ := word.(string)
 				before := previous
 				previous = text
+				// No word after "--" is a flag.
+				if text == "--" {
+					break
+				}
 				if !strings.HasPrefix(text, "-") {
 					continue
 				}
