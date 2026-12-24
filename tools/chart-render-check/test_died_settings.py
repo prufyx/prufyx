@@ -103,7 +103,7 @@ class WithHelm(unittest.TestCase):
                                        "  same: {{ .Values.same | quote }}\n  f: {{ .Values.flip | quote }}\n")
             new = self.chart(t, "new", "  keep: {{ .Values.keep | quote }}\n  same: {{ .Values.same | quote }}\n"
                                        "  f: {{ .Values.flip | default true | quote }}\n")
-            values = {"keep": "mine", "old": "mine", "same": "s", "never": "x"}
+            values = {"keep": "mine \U0001F600", "old": "mine","same": "s", "never": "x"}
             res = ds.measure(os.environ["HELM"], old, new, values, ds.chart_defaults_dir(old),
                              ds.chart_defaults_dir(new), t, os.environ.copy(), "rt", "rt")
             got = {r["path"]: r["class"] for r in res["keys"]}

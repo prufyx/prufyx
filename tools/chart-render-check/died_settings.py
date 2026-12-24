@@ -307,8 +307,9 @@ class Renderer:
     def __call__(self, values):
         fd, path = tempfile.mkstemp(dir=self.tmp, suffix=".json")
         try:
-            with os.fdopen(fd, "w") as f:
-                json.dump(values, f)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                # helm's YAML reader refuses the surrogate pairs of ASCII-only JSON
+                json.dump(values, f, ensure_ascii=False)
             return subprocess.run(self.cmd + ["--values", path], capture_output=True, text=True,
                                   env=self.env, timeout=180)
         finally:
