@@ -271,7 +271,7 @@ func importWithProfile(req ImportRequest, profile profileSpec, admit AdmitFunc, 
 			return runImportHook(hook, "refresh-timestamp-fetch", store)
 		}
 		return nil
-	})
+	}, nil)
 	if err != nil {
 		return ImportReceipt{}, err
 	}
