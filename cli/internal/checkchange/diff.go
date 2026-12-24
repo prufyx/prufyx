@@ -23,8 +23,8 @@ var errTooLarge = &refusal{"a changed file is too large to compare", "check the 
 // existing reader takes, without context lines. The reader and the planner
 // decide what it means; this only says which lines differ. A file that is new
 // or gone, and any change of a link, is named by one placeholder line: of those
-// only the name counts.
-func unified(before, after folder) ([]byte, error) {
+// only the name counts. The files of aside are left out.
+func unified(before, after folder, aside map[string]bool) ([]byte, error) {
 	names := slices.Collect(maps.Keys(before.entries))
 	for name := range after.entries {
 		if _, ok := before.entries[name]; !ok {
@@ -50,7 +50,7 @@ func unified(before, after folder) ([]byte, error) {
 		}
 		a, inBefore := before.entries[name]
 		b, inAfter := after.entries[name]
-		if inBefore && inAfter && a == b {
+		if inBefore && inAfter && a == b || aside[name] {
 			continue
 		}
 		if inAfter && !inBefore {
