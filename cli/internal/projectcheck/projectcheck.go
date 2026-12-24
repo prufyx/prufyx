@@ -562,6 +562,11 @@ func checkWithBundleRoute(b bundle, project string, inputRaw []byte, now time.Ti
 	} else if selected == 0 {
 		nextAction = "no reviewed rule matches this exact project transition; retain UNKNOWN or add independently reviewed embedded rule metadata"
 	}
+	// The engine has already withheld every PASS of such a pair; say why here
+	// too, also when no rule matches it.
+	if why, broken := constraintengine.UpgradeOrderLimit(identity.Component, from, to); broken {
+		nextAction = why
+	}
 	// Explain the native input without changing the engine's sealed claim.
 	if native && project == "mariadb-operator" && requestedRuleID == "mariadb-operator.upgrade-26-6.requires-dataplane-prerequisite" && selectedRuleID == requestedRuleID && len(result.Claims) == 1 {
 		claim := result.Claims[0]

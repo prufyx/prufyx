@@ -1,6 +1,6 @@
 # Prufyx Community v0.1.0-beta.3
 
-**`v0.1.0-beta.1` and `v0.1.0-beta.2` can say PASS for a Kubernetes upgrade although they did not understand your files.** Please upgrade the program: new knowledge alone does not correct this.
+**`v0.1.0-beta.1` and `v0.1.0-beta.2` can say PASS where they must not: for a Kubernetes upgrade although they did not understand your files, and for a step that the project itself does not support.** Please upgrade the program: new knowledge alone does not correct this.
 
 A PASS covers only the rules and the inputs that were evaluated. It never means that a whole upgrade is safe.
 
@@ -15,6 +15,7 @@ A PASS covers only the rules and the inputs that were evaluated. It never means 
 - `check cncf --native-resource` said PASS for a Kubernetes upgrade although it cannot know your kubelet version. When nothing blocks, it now says UNKNOWN and points to `prufyx scan` with `--kubelet-version-min` and `--kubelet-version-max`. A BLOCKED answer stays BLOCKED.
 - `scan` looked at API versions, but not at other things that Kubernetes removes: volume types such as `rbd`, `cephfs` and `glusterfs`, the `PodSecurityPolicy` admission plugin, options such as `--insecure-port`, or, on the step to `v1.24`, the path to the Docker socket of a node. It said PASS although a file used one of them. When your files use something from [our list](https://github.com/prufyx/prufyx/blob/v0.1.0-beta.3/cli/docs/scan.md#removed-things-other-than-api-versions) that the target release no longer has, the answer is now UNKNOWN. It names the thing, the place in your files, the release that removed it and the source. Feature gates set for a Kubernetes component also give UNKNOWN when the minor version changes: check those by hand.
 - `scan` could say PASS for a Kubernetes upgrade over several minor versions, for example `v1.29` to `v1.32`, as if it were one step. The control plane moves one minor version at a time. The answer is now UNKNOWN and its first line names the versions to go through, or BLOCKED when one of the steps breaks.
+- `check project` and `check batch` said PASS for a step that the project itself does not support, for example Ceph from `15.2.17` straight to `20.2.4`, or mariadb-operator from `0.38.1` to `25.0.0`. They had looked only at the settings their rules name, not at the order in which the versions have to be installed. When we know such a limit for a project and the step breaks it, or goes back to an older release, the answer is now UNKNOWN. It names the limit and its source. That includes a step to a release that is older than the one you run although its number is higher, such as Ceph `17.2.7` to `18.2.0`. A BLOCKED stays BLOCKED. `scan` did not have this fault.
 
 **What to do:** do not rely on a PASS from an earlier release. Run every scan or check that ended with PASS again with this release, with the same files and options as before.
 
@@ -36,6 +37,7 @@ For `scan`, zero is a PASS for the declared scope, ten is BLOCKED, eleven is UNK
 | a declared kubelet of `v1.25` or newer, exactly three minors older than the target | zero, when all else passed | eleven, naming both upstream sentences |
 | the files use a volume type, plugin, option or other part that the target release no longer has | zero, when all else passed | eleven, naming it |
 | a Kubernetes upgrade over several minor versions | zero, when all else passed | eleven, or ten when one of the steps breaks |
+| `check project` or `check batch`, for a step that the project does not support, or to a release that is older than the one you run | zero, when all else passed | eleven, naming the limit |
 | the version comes from a label alone, and no container image confirms it | judged from the label: ten or eleven | eleven, with the request to state `--from`. **A BLOCKED can be lost here until you state it** |
 | the version label and the image disagree | judged from the label | eleven, naming both versions |
 | a project that Prufyx lists but `scan` knows nothing about, for example `traefik`, `loki` or `grafana` | two, the whole call refused | eleven; the other components are answered as usual, so ten when one of them is BLOCKED |
@@ -229,6 +231,7 @@ Until now the README and the site said that a person had read the evidence of th
 
 ## Known limits
 
+- For a project without a limit in our list, `check project` and `check batch` do not check the order of versions.
 - `scan` does not find a version when the image comes from a mirror under another path, for example `registry.example.com/team/controller`. State it with `--from NAME=VERSION`.
 - Our list of removed parts was made from the Kubernetes changelogs by keyword, so it can miss one. `scan` sees only the files you give it: not the kubelet options in a systemd unit, the operating system or the container runtime of a node, nor your CI scripts. The [scan guide](https://github.com/prufyx/prufyx/blob/v0.1.0-beta.3/cli/docs/scan.md#removed-things-other-than-api-versions) names what it does not find.
 - Finished helm output that holds a literal `${...}`, for example a Grafana dashboard in a ConfigMap, is called an unrendered template, and the answer is UNKNOWN. We know no way round it yet.

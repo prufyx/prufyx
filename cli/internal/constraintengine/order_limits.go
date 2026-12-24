@@ -1,0 +1,279 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package constraintengine
+
+import (
+	_ "embed"
+	"encoding/json"
+	"strconv"
+	"strings"
+)
+
+// A rule reviews settings of one version pair. It says nothing about the order
+// in which a project wants its versions installed. The limits below are the
+// upstream limits the quality oracle probes (scripts/qa-auto/source_floors.json,
+// of which data/source_floors.json is an exact copy, held equal by a test). A
+// pair that breaks one is never PASS: the claim becomes UNKNOWN. Nothing else
+// changes, so the limits can only tighten a report. A list, an entry or a
+// version this file cannot interpret counts as breaking the limit.
+
+//go:embed data/source_floors.json
+var orderLimitData []byte
+
+const (
+	orderLimitReason = "RULE_TRANSITION_NOT_REVIEWED"
+	orderLimitPrefix = "upgrade order limit: "
+	orderLimitSchema = "prufyx.io/qa-source-floors/v1"
+
+	orderNoSkip       = "no-skip"
+	orderReleaseOrder = "release-order"
+)
+
+type orderEntry struct {
+	kind, source string
+	readable     bool
+	line, floor  [3]int
+	below        [3]int
+	listed       [][3]int
+	days         map[[3]int]string
+}
+
+type orderLimits struct {
+	broken      bool
+	byComponent map[string][]orderEntry
+}
+
+var packagedOrderLimits = parseOrderLimits(orderLimitData)
+
+// UpgradeOrderLimit reports whether the pair of component versions breaks a
+// known upstream upgrade order limit, and if so says which one and where
+// upstream states it.
+func UpgradeOrderLimit(component, from, to string) (string, bool) {
+	return packagedOrderLimits.check(component, from, to)
+}
+
+func parseOrderLimits(raw []byte) orderLimits {
+	var document struct {
+		Schema      string                       `json:"schema"`
+		RuleSources json.RawMessage              `json:"ruleSources"`
+		Floors      []map[string]json.RawMessage `json:"floors"`
+	}
+	out := orderLimits{byComponent: map[string][]orderEntry{}}
+	if json.Unmarshal(raw, &document) != nil || document.Schema != orderLimitSchema || len(document.Floors) == 0 {
+		out.broken = true
+		return out
+	}
+	for _, floor := range document.Floors {
+		var component string
+		if json.Unmarshal(floor["component"], &component) != nil || component == "" {
+			// The entry could belong to any component.
+			out.broken = true
+			continue
+		}
+		out.byComponent[component] = append(out.byComponent[component], parseOrderEntry(floor))
+	}
+	return out
+}
+
+func parseOrderEntry(fields map[string]json.RawMessage) orderEntry {
+	entry := orderEntry{}
+	known := map[string]bool{"id": true, "project": true, "component": true, "basis": true, "note": true, "probes": true, "citations": true}
+	text := func(key string) string {
+		var value string
+		known[key] = true
+		if json.Unmarshal(fields[key], &value) != nil {
+			return ""
+		}
+		return value
+	}
+	var citations []struct {
+		URL  string `json:"url"`
+		Line int    `json:"line"`
+	}
+	if json.Unmarshal(fields["citations"], &citations) == nil && len(citations) > 0 && citations[0].URL != "" {
+		entry.source = citations[0].URL + "#L" + strconv.Itoa(citations[0].Line)
+	}
+	if _, ordered := fields["kind"]; ordered {
+		entry.kind = text("kind")
+	}
+	readable := entry.source != ""
+	switch {
+	case fields["kind"] == nil:
+		known["safeFacts"] = true
+		line, lineOK := plainVersion(text("targetLine") + ".0")
+		floor, floorOK := plainVersion(text("minimumSource"))
+		entry.line, entry.floor = line, floor
+		readable = readable && lineOK && floorOK
+	case entry.kind == orderNoSkip:
+		known["releases"] = true
+		below, ok := plainVersion(text("blockedBelow"))
+		entry.below = below
+		var releases []string
+		readable = readable && ok && json.Unmarshal(fields["releases"], &releases) == nil && len(releases) > 1
+		for _, release := range releases {
+			version, ok := plainVersion(release)
+			readable = readable && ok
+			entry.listed = append(entry.listed, version)
+		}
+	case entry.kind == orderReleaseOrder:
+		known["releases"] = true
+		var releases map[string]string
+		readable = readable && json.Unmarshal(fields["releases"], &releases) == nil && len(releases) > 1
+		entry.days = map[[3]int]string{}
+		for release, day := range releases {
+			version, ok := plainVersion(release)
+			readable = readable && ok && len(day) == len("2006-01-02")
+			entry.days[version] = day
+		}
+	default:
+		readable = false
+	}
+	for key := range fields {
+		readable = readable && known[key]
+	}
+	entry.readable = readable
+	return entry
+}
+
+// plainVersion reads exactly X.Y.Z.
+func plainVersion(value string) ([3]int, bool) {
+	var out [3]int
+	parts := strings.Split(value, ".")
+	if len(parts) != 3 {
+		return out, false
+	}
+	for index, part := range parts {
+		number, err := strconv.Atoi(part)
+		if err != nil || number < 0 || strconv.Itoa(number) != part {
+			return out, false
+		}
+		out[index] = number
+	}
+	return out, true
+}
+
+// looseVersion splits an optional leading v and a pre-release or build suffix
+// from X.Y.Z.
+func looseVersion(value string) (version [3]int, suffix string, ok bool) {
+	value = strings.TrimPrefix(value, "v")
+	if cut := strings.IndexAny(value, "-+"); cut >= 0 {
+		value, suffix = value[:cut], value[cut:]
+	}
+	version, ok = plainVersion(value)
+	return version, suffix, ok
+}
+
+func versionOrder(a, b [3]int) int {
+	for index := range a {
+		if a[index] != b[index] {
+			if a[index] < b[index] {
+				return -1
+			}
+			return 1
+		}
+	}
+	return 0
+}
+
+func dotted(v [3]int) string {
+	return strconv.Itoa(v[0]) + "." + strconv.Itoa(v[1]) + "." + strconv.Itoa(v[2])
+}
+
+func (l orderLimits) check(component, from, to string) (string, bool) {
+	if l.broken {
+		return orderLimitPrefix + "the list of upstream limits cannot be read, so no pair is confirmed; use a build whose list reads", true
+	}
+	for _, entry := range l.byComponent[component] {
+		if why := entry.violation(from, to); why != "" {
+			return boundedAction(orderLimitPrefix+why+"; upstream source: "+entry.source,
+				orderLimitPrefix+"this pair is not an upgrade the project allows; read the project's upgrade notes"), true
+		}
+	}
+	return "", false
+}
+
+// violation says why the pair breaks the entry, or "".
+func (e orderEntry) violation(from, to string) string {
+	if !e.readable {
+		return "this program cannot read the upstream limit of this project, so the pair is not confirmed"
+	}
+	source, sourceSuffix, sourceOK := looseVersion(from)
+	target, targetSuffix, targetOK := looseVersion(to)
+	if !sourceOK || !targetOK {
+		return "the versions cannot be compared with the upstream limit; declare them as X.Y.Z"
+	}
+	plain := sourceSuffix == "" && targetSuffix == ""
+	switch e.kind {
+	case orderNoSkip:
+		if versionOrder(source, target) >= 0 {
+			return dotted(target) + " is not newer than " + dotted(source)
+		}
+		if versionOrder(source, e.below) >= 0 {
+			return ""
+		}
+		if !plain {
+			return "below " + dotted(e.below) + " only listed releases can be compared"
+		}
+		found := map[[3]int]bool{}
+		var skipped []string
+		for _, release := range e.listed {
+			found[release] = true
+			if versionOrder(source, release) < 0 && versionOrder(release, target) < 0 {
+				skipped = append(skipped, dotted(release))
+			}
+		}
+		for _, version := range [][3]int{source, target} {
+			if versionOrder(version, e.below) < 0 && !found[version] {
+				return dotted(version) + " is not a release upstream lists, so the step cannot be confirmed"
+			}
+		}
+		if len(skipped) > 0 {
+			return "upstream says not to skip versions below " + dotted(e.below) + "; this step skips " + strings.Join(skipped, ", ")
+		}
+	case orderReleaseOrder:
+		if versionOrder(source, target) >= 0 {
+			return dotted(target) + " is not newer than " + dotted(source)
+		}
+		if !plain || e.days[source] == "" || e.days[target] == "" {
+			return "one of the two versions is not a release upstream lists, so the step cannot be confirmed"
+		}
+		if e.days[source] > e.days[target] {
+			return dotted(target) + " was released on " + e.days[target] + ", before " + dotted(source) + " (" + e.days[source] + "), although its number is higher; that step was never tested upstream"
+		}
+	default:
+		if versionOrder(target, source) < 0 {
+			return dotted(target) + " is older than " + dotted(source)
+		}
+		line := [3]int{e.line[0], e.line[1], 0}
+		below := versionOrder(source, e.floor) < 0 || (source == e.floor && strings.HasPrefix(sourceSuffix, "-"))
+		if versionOrder(target, line) >= 0 && below {
+			return "an upgrade to " + strconv.Itoa(e.line[0]) + "." + strconv.Itoa(e.line[1]) + " or later starts from " + dotted(e.floor) + " or later, not from " + dotted(source)
+		}
+	}
+	return ""
+}
+
+// withholdPass turns the PASS of a claim whose component pair breaks an upgrade
+// order limit into UNKNOWN. Every other status is left as it is.
+func withholdPass(input inputDocument, limits orderLimits, component string, claim Claim) Claim {
+	if claim.Status != "PASS" {
+		return claim
+	}
+	current, currentFound := findComponent(input, "current", component)
+	proposed, proposedFound := findComponent(input, "proposed", component)
+	from, to := current.Version, proposed.Version
+	// A chart hop declares chart versions, not the versions a limit is about.
+	if current.Chart != nil || proposed.Chart != nil {
+		from, to = "", ""
+	}
+	if !currentFound || !proposedFound {
+		return claim
+	}
+	why, broken := limits.check(component, from, to)
+	if !broken {
+		return claim
+	}
+	claim.Status, claim.ReasonCode, claim.NextAction = "UNKNOWN", orderLimitReason, why
+	claim.SubjectMatch, claim.CrossingMatch = nil, nil
+	return claim
+}

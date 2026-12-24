@@ -106,6 +106,11 @@ It can be a blocked or undecided scan; the report headline shows which.
   boundary is outside what was reviewed, or a fact the rule needs is not in the
   input. `scan` lists every cause under `NOT CHECKED`; `check` prints each
   undecided rule with a `to decide:` action (the reason code is behind `-v`).
+  A step that breaks an upstream upgrade order limit in
+  [our list](../../scripts/qa-auto/source_floors.json), or goes back to an older
+  release of a listed project, is never a PASS; the action names the limit and
+  its source. For a project without a limit in the list, the order of versions
+  is not checked.
 - **Does not mean:** the upgrade is fine, and does not mean it is broken. It
   means the evidence did not decide, so the answer is "do not assume".
 - **Do:** read the `to decide:` line or the `NOT CHECKED` entries. Add a missing

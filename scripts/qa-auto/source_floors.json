@@ -23,6 +23,7 @@
     "support": [
       "cli/internal/chartidentity/data/chart-app-versions.json",
       "cli/internal/chartidentity/data/chart-sources.json",
+      "cli/internal/constraintengine/data/source_floors.json",
       "cli/internal/cncfcheck/data/corpus-attestation.json",
       "cli/internal/cncfcheck/data/landscape-components.json",
       "cli/internal/cncfcheck/data/landscape-projects.json",
