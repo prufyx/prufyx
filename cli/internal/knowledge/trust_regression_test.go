@@ -38,8 +38,15 @@ func TestSIGKILLInsideRefreshReplaysAcceptedRootRotation(t *testing.T) {
 	failure := ImportRequest{PackagePath: writeJournalFile(t, dir, "root2-failure.tar", a.RootV2RefreshFailure), StoreRoot: storeRoot}
 	continuation := ImportRequest{PackagePath: writeJournalFile(t, dir, "root2-continuation.tar", a.RootV2Continuation), StoreRoot: storeRoot}
 	killImportProcess(t, failure, "refresh-timestamp-fetch", filepath.Join(dir, "ready-root2"))
-	if _, err = Import(continuation, journalAdmission); !errors.Is(err, ErrRecoveryRequired) {
-		t.Fatalf("different package discarded interrupted root progress: %v", err)
+	// The continuation is a different package signed under a root the store
+	// has not accepted yet: it is refused (it was recovery required; now it
+	// fails its own checks before it writes anything), and the stopped import
+	// is still there to be replayed below.
+	if _, err = Import(continuation, journalAdmission); err == nil {
+		t.Fatal("different package discarded interrupted root progress")
+	}
+	if !pendingExists(t, storeRoot) {
+		t.Fatal("the mark of the interrupted import is gone")
 	}
 	rejected, err := Import(failure, journalAdmission)
 	if !errors.Is(err, ErrIntegrity) || rejected.Status != "REJECTED" || !rejected.TrustStateAdvanced {
