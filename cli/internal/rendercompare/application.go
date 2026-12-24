@@ -142,7 +142,7 @@ func (c *comparison) customWorkloads(check *Check) {
 			customImages(next.Value, "", 0, newImages)
 			for _, path := range slices.Sorted(maps.Keys(newImages)) {
 				if image := newImages[path]; oldImages[path] == image && movingTag(image) {
-					reasons = append(reasons, fmt.Sprintf("%s: %s", c.objectOf(next), movingWords(c.shownImage(image)))+nextMark+fixImage)
+					reasons = append(reasons, fmt.Sprintf("%s: %s", c.objectOf(next), movingWords(c.shownCustomImage(next, path, image)))+nextMark+fixImage)
 				}
 			}
 		}
@@ -921,6 +921,30 @@ func (c *comparison) configuration() []string {
 	return append(out, alone...)
 }
 
+// secretName matches the name of a field or a key that speaks of a secret. It is
+// wide on purpose: a value wrongly withheld costs less than one printed.
+var secretName = regexp.MustCompile(`(?i)password|passwd|secret|token|key|credential|certificate`)
+
+// withheld stands where a value of the files is not printed: neither the value
+// nor a digest of it.
+const withheld = "(value not shown)"
+
+// secretValue reports that the value at path of a document is not to be printed:
+// the document is of kind Secret, of any group, or a name on the path speaks of
+// a secret.
+func secretValue(d intake.Document, path string) bool {
+	return d.Kind == "Secret" || secretName.MatchString(path)
+}
+
+// shownCustomImage is an image written in a custom resource as the report prints
+// it.
+func (c *comparison) shownCustomImage(d intake.Document, path, image string) string {
+	if secretValue(d, path) {
+		return withheld
+	}
+	return c.shownImage(image)
+}
+
 // customImages returns the image references written in a custom resource, keyed
 // by the path of the field.
 func customImages(node any, path string, depth int, out map[string]string) {
@@ -980,6 +1004,15 @@ func (c *comparison) operatorImages() []string {
 		}
 		slices.Sort(paths)
 		for _, path := range paths {
+			if secretValue(next, path) {
+				change := "changed"
+				if was[path] == "" {
+					change = "added"
+				}
+				out = append(out, fmt.Sprintf("%s, image field %s: %s %s: its command line is made by an operator and is not in your files",
+					c.objectOf(next), c.fieldPath(strings.TrimPrefix(path, ".")), change, withheld))
+				continue
+			}
 			from := "not written"
 			if was[path] != "" {
 				from = c.shownImage(was[path])
