@@ -29,8 +29,21 @@ const (
 	orderReleaseOrder = "release-order"
 )
 
+// OrderLimitText reports whether a next action is the sentence of an upgrade
+// order limit.
+func OrderLimitText(action string) bool { return strings.HasPrefix(action, orderLimitPrefix) }
+
+// OrderLimitWithheld reports whether a claim is UNKNOWN because an upgrade
+// order limit withheld its PASS. It shares its reason code with rules for
+// other transitions, so a renderer must ask this before it collapses one:
+// the sentence naming the limit and its source has to stay visible.
+func OrderLimitWithheld(claim Claim) bool {
+	return claim.Status == "UNKNOWN" && claim.ReasonCode == orderLimitReason && OrderLimitText(claim.NextAction)
+}
+
 type orderEntry struct {
 	kind, source string
+	basis        string
 	readable     bool
 	line, floor  [3]int
 	below        [3]int
@@ -96,7 +109,8 @@ func parseOrderEntry(fields map[string]json.RawMessage) orderEntry {
 	if _, ordered := fields["kind"]; ordered {
 		entry.kind = text("kind")
 	}
-	readable := entry.source != ""
+	entry.basis = text("basis")
+	readable := entry.source != "" && (entry.basis == "upstream" || entry.basis == "derived")
 	switch {
 	case fields["kind"] == nil:
 		known["safeFacts"] = true
@@ -195,11 +209,28 @@ func (l orderLimits) check(component, from, to string) (string, bool) {
 	}
 	for _, entry := range l.byComponent[component] {
 		if why := entry.violation(from, to); why != "" {
-			return boundedAction(orderLimitPrefix+why+"; source: "+entry.source,
-				orderLimitPrefix+"this pair is not an upgrade the project allows; read the project's upgrade notes"), true
+			return entry.sentence(why), true
 		}
 	}
 	return "", false
+}
+
+func (e orderEntry) sentence(why string) string {
+	return boundedAction(orderLimitPrefix+why+"; source: "+e.source,
+		orderLimitPrefix+"this step could not be confirmed against the project's upgrade limit; read its upgrade notes")
+}
+
+// chartHop is the sentence for a chart hop of a limited component: a chart
+// version is not the version the limit is about.
+func (l orderLimits) chartHop(component string) (string, bool) {
+	if l.broken {
+		return l.check(component, "", "")
+	}
+	entries := l.byComponent[component]
+	if len(entries) == 0 {
+		return "", false
+	}
+	return entries[0].sentence("a chart hop cannot be checked against the project's upgrade limit"), true
 }
 
 // violation says why the pair breaks the entry, or "".
@@ -234,7 +265,7 @@ func (e orderEntry) violation(from, to string) string {
 		}
 		for _, version := range [][3]int{source, target} {
 			if versionOrder(version, e.below) < 0 && !found[version] {
-				return dotted(version) + " is not a release upstream lists"
+				return dotted(version) + " is not in this program's list of releases"
 			}
 		}
 		if len(skipped) > 0 {
@@ -249,20 +280,28 @@ func (e orderEntry) violation(from, to string) string {
 			return dotted(target) + " is not newer than " + dotted(source)
 		}
 		if !plain || e.days[source] == "" || e.days[target] == "" {
-			return "one of the two versions is not a release upstream lists"
+			return "one of the two versions is not in this program's list of releases"
 		}
 		if e.days[source] > e.days[target] {
-			return dotted(target) + " was released on " + e.days[target] + ", before " + dotted(source) + " (" + e.days[source] + "), although its number is higher"
+			latest := strconv.Itoa(target[0]) + "." + strconv.Itoa(target[1])
+			return dotted(target) + " was published before " + dotted(source) + " (" + e.days[target] + ", " + e.days[source] + "); upstream supports the latest " + latest + " release only"
 		}
 	default:
-		if versionOrder(target, source) < 0 {
-			return dotted(target) + " is older than " + dotted(source)
+		// A pre-release of the source's own numbers is older than the source.
+		backwardsPreRelease := source == target && strings.HasPrefix(targetSuffix, "-") &&
+			(!strings.HasPrefix(sourceSuffix, "-") || targetSuffix < sourceSuffix)
+		if versionOrder(target, source) < 0 || backwardsPreRelease {
+			return to + " is older than " + from
 		}
-		line := e.line
 		below := versionOrder(source, e.floor) < 0 || (source == e.floor && strings.HasPrefix(sourceSuffix, "-"))
-		// Only the listed target line, as the oracle reads the list.
-		if target[0] == line[0] && target[1] == line[1] && below {
-			return "an upgrade to " + strconv.Itoa(e.line[0]) + "." + strconv.Itoa(e.line[1]) + " starts from " + dotted(e.floor) + " or later, not from " + dotted(source)
+		// The listed line and every later one: a hop beyond the line skips
+		// the floor just the same.
+		if versionOrder([3]int{target[0], target[1], 0}, e.line) >= 0 && below {
+			line := strconv.Itoa(e.line[0]) + "." + strconv.Itoa(e.line[1])
+			if e.basis == "derived" {
+				return "this program's bound for " + line + " is " + dotted(e.floor) + " or later, not " + dotted(source) + " (upstream names no number)"
+			}
+			return "upstream's steps to " + line + " start at " + dotted(e.floor) + " or later, not at " + dotted(source)
 		}
 	}
 	return ""
@@ -276,15 +315,16 @@ func withholdPass(input inputDocument, limits orderLimits, component string, cla
 	}
 	current, currentFound := findComponent(input, "current", component)
 	proposed, proposedFound := findComponent(input, "proposed", component)
-	from, to := current.Version, proposed.Version
-	// A chart hop declares chart versions, not the versions a limit is about.
-	if current.Chart != nil || proposed.Chart != nil {
-		from, to = "", ""
-	}
 	if !currentFound || !proposedFound {
 		return claim
 	}
-	why, broken := limits.check(component, from, to)
+	var why string
+	var broken bool
+	if current.Chart != nil || proposed.Chart != nil {
+		why, broken = limits.chartHop(component)
+	} else {
+		why, broken = limits.check(component, current.Version, proposed.Version)
+	}
 	if !broken {
 		return claim
 	}

@@ -81,11 +81,13 @@ func TestCephLatestSelectedOSDAllExactOrigins(t *testing.T) {
 			})
 		}
 	}
-	for _, tc := range []struct{ from, to string }{{"19.2.5", "20.2.4"}, {"19.2.6", "20.2.3"}} {
+	// 20.2.3 was published before 19.2.6, so that pair is named with the
+	// upgrade order limit instead.
+	for _, tc := range []struct{ from, to, want string }{{"19.2.5", "20.2.4", "no reviewed rule matches"}, {"19.2.6", "20.2.3", "upgrade order limit: 20.2.3 was published before 19.2.6"}} {
 		path := writePrivateProjectFixture(t, `{"id":7,"osd_objectstore":"filestore"}`)
 		args := []string{"check", "project", "--project", "ceph", "--selected-osd-metadata", path, "--selected-osd-id", "7", "--from", tc.from, "--to", tc.to, "--selected-osd-metadata-complete", "--now", "2026-09-12T09:20:00Z", "--format", "json"}
 		var stdout, stderr bytes.Buffer
-		if exit := Run(t.Context(), floorNowArgs(args), &stdout, &stderr, "test"); exit != ExitUnknown || stderr.Len() != 0 || !strings.Contains(stdout.String(), "no reviewed rule matches") || strings.Contains(stdout.String()+stderr.String(), path) {
+		if exit := Run(t.Context(), floorNowArgs(args), &stdout, &stderr, "test"); exit != ExitUnknown || stderr.Len() != 0 || !strings.Contains(stdout.String(), tc.want) || strings.Contains(stdout.String()+stderr.String(), path) {
 			t.Fatalf("pair=%s/%s exit=%d stdout=%q stderr=%q", tc.from, tc.to, exit, stdout.String(), stderr.String())
 		}
 	}
@@ -120,7 +122,7 @@ func TestCephSelectedOSDProjectAdmissionAndHumanScope(t *testing.T) {
 			badPair[index] = "17.2.8"
 		}
 	}
-	if exit := Run(t.Context(), floorNowArgs(badPair), &stdout, &stderr, "test"); exit != ExitUnknown || !strings.Contains(stdout.String(), "no reviewed rule matches") {
+	if exit := Run(t.Context(), floorNowArgs(badPair), &stdout, &stderr, "test"); exit != ExitUnknown || !strings.Contains(stdout.String(), "0 reviewed rules") || !strings.Contains(stdout.String(), "upgrade order limit: 18.2.0 was published before 17.2.8") {
 		t.Fatalf("wrong pair exit/output=%d %q", exit, stdout.String())
 	}
 }

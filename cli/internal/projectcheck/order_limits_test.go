@@ -118,7 +118,7 @@ func TestOrderLimitSixRuns(t *testing.T) {
 // A step that goes forward by number but back in time says so.
 func TestOrderLimitNamesTheReleaseDate(t *testing.T) {
 	_, _, next := orderOutcome(t, "ceph", "17.2.7", "18.2.0")
-	for _, part := range []string{"18.2.0 was released on 2023-08-07", "17.2.7 (2023-10-30)", "although its number is higher"} {
+	for _, part := range []string{"18.2.0 was published before 17.2.7", "2023-08-07, 2023-10-30", "latest 18.2 release"} {
 		if !strings.Contains(next, part) {
 			t.Errorf("missing %q: %s", part, next)
 		}
@@ -191,20 +191,23 @@ func TestOrderLimitStaticRulePairs(t *testing.T) {
 	}
 }
 
-// The three mariadb-operator line reviews the static check names: no release of
-// the reviewed lines is confirmed from any of their sources.
+// The three mariadb-operator line reviews the static check names. `check` does
+// not read line reviews, so these pairs have no claim there: what is asserted
+// here is that the report names the limit for the steps that skip a release
+// (scanrun tests the review itself), and not for the steps that skip none.
 func TestOrderLimitStaticLineReviewPairs(t *testing.T) {
 	for _, c := range []struct {
 		from, to string
+		skips    bool
 	}{
-		{"0.34.0", "0.35.0"}, {"0.34.0", "0.35.1"},
-		{"0.35.0", "0.36.0"}, {"0.35.1", "0.36.0"},
-		{"0.37.0", "0.38.0"}, {"0.37.0", "0.38.1"}, {"0.37.1", "0.38.0"}, {"0.37.1", "0.38.1"},
+		{"0.34.0", "0.35.0", false}, {"0.34.0", "0.35.1", true},
+		{"0.35.0", "0.36.0", true}, {"0.35.1", "0.36.0", false},
+		{"0.37.0", "0.38.0", true}, {"0.37.1", "0.38.0", false},
 	} {
-		exit, statuses, _ := orderOutcome(t, "mariadb-operator", c.from, c.to)
-		t.Logf("%s -> %s: exit %d, claims %v", c.from, c.to, exit, statuses)
-		if exit == 0 || statuses["PASS"] != 0 {
-			t.Errorf("mariadb-operator %s -> %s: exit %d, claims %v", c.from, c.to, exit, statuses)
+		exit, statuses, next := orderOutcome(t, "mariadb-operator", c.from, c.to)
+		t.Logf("%s -> %s: exit %d, claims %v, %s", c.from, c.to, exit, statuses, next)
+		if exit != 11 || statuses["PASS"] != 0 || strings.HasPrefix(next, "upgrade order limit: ") != c.skips {
+			t.Errorf("mariadb-operator %s -> %s: exit %d, claims %v, next %s", c.from, c.to, exit, statuses, next)
 		}
 	}
 }

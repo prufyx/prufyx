@@ -147,7 +147,8 @@ func chainHop(evaluate func([]byte) (Report, error), project string, inputRaw []
 func decidedClaims(report Report) int {
 	decided := 0
 	for _, claim := range report.Check.Claims {
-		if !claim.IsVerdictNeutral() && !claim.IsBoundaryCovered() && claim.ReasonCode != reasonTransitionNotReviewed {
+		// A withheld PASS is a rule that matched the pair: never "no rule".
+		if !claim.IsVerdictNeutral() && !claim.IsBoundaryCovered() && (claim.ReasonCode != reasonTransitionNotReviewed || constraintengine.OrderLimitWithheld(claim)) {
 			decided++
 		}
 	}

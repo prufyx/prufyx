@@ -56,7 +56,9 @@ func TestOrderLimitPairs(t *testing.T) {
 		component, from, to string
 		broken              bool
 	}{
-		{etcd, "3.5.25", "3.6.0", true}, {etcd, "3.5.26", "3.6.0", false}, {etcd, "3.5.17", "3.7.1", false},
+		{etcd, "3.5.25", "3.6.0", true}, {etcd, "3.5.26", "3.6.0", false}, {etcd, "3.5.17", "3.7.1", true},
+		{ceph, "17.2.9", "21.2.0", true}, {cilium, "1.18.6", "1.20.0", true}, {cilium, "1.18.14", "1.20.0", false},
+		{etcd, "3.6.0", "3.6.0-rc.1", true}, {etcd, "3.6.0-rc.1", "3.6.0", false}, {etcd, "3.6.0-rc.2", "3.6.0-rc.1", true},
 		{etcd, "3.6.1", "3.6.0", true}, {etcd, "3.5.26-rc.1", "3.6.0", true}, {etcd, "3.4.1", "3.5.0", false},
 		{etcd, "v3.5.26", "v3.6.0", false},
 		{harbor, "2.11.2", "2.15.2", true}, {harbor, "2.12.4", "2.15.2", false},
@@ -81,9 +83,37 @@ func TestOrderLimitPairs(t *testing.T) {
 	}
 }
 
+// The sentences say what is true and always fit, with their source.
+func TestOrderLimitSentences(t *testing.T) {
+	for _, c := range []struct {
+		component, from, to string
+		parts               []string
+	}{
+		{"pkg:github/ceph/ceph", "17.2.7", "18.2.0", []string{"18.2.0 was published before 17.2.7", "2023-08-07, 2023-10-30", "latest 18.2 release"}},
+		{"pkg:github/cilium/cilium", "1.18.6", "1.19.0", []string{"this program's bound", "upstream names no number"}},
+		{"pkg:github/mariadb-operator/mariadb-operator", "0.38.1", "25.0.0", []string{"25.0.0 is not in this program's list of releases"}},
+		{"pkg:github/mariadb-operator/mariadb-operator", "25.8.4", "25.10.4", []string{"no skipping below 26.0.0"}},
+		{"pkg:github/goharbor/harbor", "2.11.2", "2.15.2", []string{"upstream's steps to 2.15 start at 2.12.0"}},
+	} {
+		why, broken := UpgradeOrderLimit(c.component, c.from, c.to)
+		for _, part := range append(c.parts, "; source: https://github.com/") {
+			if !broken || !strings.Contains(why, part) {
+				t.Errorf("%s %s -> %s: missing %q: %s", c.component, c.from, c.to, part, why)
+			}
+		}
+	}
+	why, broken := packagedOrderLimits.chartHop("pkg:github/cilium/cilium")
+	if !broken || !strings.Contains(why, "a chart hop cannot be checked") || strings.Contains(why, "X.Y.Z") {
+		t.Errorf("chart hop: %t %s", broken, why)
+	}
+	if _, broken := packagedOrderLimits.chartHop("pkg:github/example/unlisted"); broken {
+		t.Error("chart hop of an unlisted component")
+	}
+}
+
 // A list or an entry this program cannot interpret never lets a pair pass.
 func TestOrderLimitUnknownFormsFailClosed(t *testing.T) {
-	const good = `{"component":"pkg:github/a/b","targetLine":"2.0","minimumSource":"1.5.0","citations":[{"url":"https://github.com/a/b","line":1}]}`
+	const good = `{"basis":"upstream","component":"pkg:github/a/b","targetLine":"2.0","minimumSource":"1.5.0","citations":[{"url":"https://github.com/a/b","line":1}]}`
 	list := func(entry string) []byte {
 		return []byte(`{"schema":"` + orderLimitSchema + `","floors":[` + entry + `]}`)
 	}
@@ -96,6 +126,7 @@ func TestOrderLimitUnknownFormsFailClosed(t *testing.T) {
 		"unknown key":     list(strings.Replace(good, `{`, `{"exceptFrom":"1.0.0",`, 1)),
 		"bad minimum":     list(strings.Replace(good, `"1.5.0"`, `"1.5"`, 1)),
 		"no target":       list(strings.Replace(good, `"targetLine":"2.0",`, ``, 1)),
+		"unknown basis":   list(strings.Replace(good, `"upstream"`, `"guess"`, 1)),
 		"no citation":     list(strings.Replace(good, `[{"url":"https://github.com/a/b","line":1}]`, `[]`, 1)),
 		"no component":    list(strings.Replace(good, `"component":"pkg:github/a/b",`, ``, 1)),
 		"wrong schema":    []byte(`{"schema":"other","floors":[` + good + `]}`),

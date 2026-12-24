@@ -61,8 +61,9 @@ func TestEtcdLatestPreparationCLIAllExactOrigins(t *testing.T) {
 				if code != tc.checkCode || stderr != "" || !strings.Contains(output, tc.wantStatus) || !strings.Contains(output, `"assessment":"UNKNOWN"`) {
 					t.Fatalf("check code=%d stderr=%q output=%s", code, stderr, output)
 				}
-				if tc.name == "replacement" && from != "3.6.14" && !strings.Contains(output, `"status":"PASS"`) {
-					t.Fatalf("replacement predicate should pass while hop blocks: %s", output)
+				// Below 3.5.26 the flag claim beside the block is withheld.
+				if tc.name == "replacement" && from != "3.6.14" && strings.Contains(output, `"status":"PASS"`) != (from == "3.5.33") {
+					t.Fatalf("replacement predicate beside the hop block: %s", output)
 				}
 			})
 		}

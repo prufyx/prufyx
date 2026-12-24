@@ -404,7 +404,11 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 	// the whole upgrade is not a hop of the path.
 	// A line review reads definitions, not the order of versions: a step an
 	// upstream limit does not allow is not decided by it.
-	_, outOfOrder := constraintengine.UpgradeOrderLimit(r.component, fromVersion, toVersion)
+	// The step is named with its limit, also when no rule matches it.
+	why, outOfOrder := constraintengine.UpgradeOrderLimit(r.component, fromVersion, toVersion)
+	if only == nil && outOfOrder {
+		result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapUpgradeOrderLimit, why))
+	}
 	if only == nil && hop.From.Exact() && hop.To.Exact() && !outOfOrder {
 		// A patch step (result.PatchStep) is its own answer: no family result,
 		// so nothing below marks the hop or an object as decided.

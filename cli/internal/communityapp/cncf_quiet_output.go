@@ -58,6 +58,8 @@ func summarizeClaims(claims []constraintengine.Claim, showPasses bool) claimSumm
 		}
 		verdicts++
 		switch {
+		case constraintengine.OrderLimitWithheld(claim):
+			summary.shown = append(summary.shown, claim)
 		case claim.Status == "UNKNOWN" && claim.ReasonCode == reasonTransitionNotReviewed:
 			summary.unreviewed++
 		case claim.Status == "UNKNOWN" && claim.ReasonCode == constraintengine.ReasonReleaseBoundaryNotReviewed:

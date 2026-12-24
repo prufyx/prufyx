@@ -3,6 +3,9 @@
 package scanrun
 
 import (
+	"bytes"
+	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -23,6 +26,14 @@ func TestScanLineReviewNeverDecidesAStepUpstreamDoesNotAllow(t *testing.T) {
 		result, hop := lineHop(t, knowledge, "mariadb-operator", line)
 		if len(hop.Families) != 0 || result.Exit != 11 {
 			t.Errorf("%s: families %+v exit %d", line, hop.Families, result.Exit)
+		}
+		// The scan says which limit and where upstream states it.
+		var report bytes.Buffer
+		if err := json.NewEncoder(&report).Encode(result.Report); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(report.String(), "upgrade order limit: no skipping below 26.0.0") || !strings.Contains(report.String(), "UPGRADE_25.10.0.md#L6") {
+			t.Errorf("%s: the report names no limit: %s", line, report.String())
 		}
 	}
 }

@@ -143,6 +143,9 @@ const (
 	GapRuleTrustPolicy         GapKey = ReasonRuleNotDecided + "/trust-policy"
 	GapRuleStatusNotUnderstood GapKey = ReasonRuleNotDecided + "/status"
 	GapProjectNotInKnowledge   GapKey = ReasonProjectNotInKnowledge
+	// GapUpgradeOrderLimit: the step breaks an upstream upgrade order limit;
+	// the second argument is the engine's sentence naming it and its source.
+	GapUpgradeOrderLimit GapKey = ReasonRuleNotDecided + "/order-limit"
 	// GapCustomResourcesOnly: a project whose custom-resource versions
 	// scan checks, and nothing else.
 	GapCustomResourcesOnly GapKey = ReasonComponentNotCovered + "/custom-resources-only"
@@ -370,6 +373,9 @@ var gapMessages = map[GapKey]gapMessage{
 		"check this change by hand, or wait for reviewed or mechanical evidence", 2},
 	GapRuleTrustPolicy: {"rule %[1]s applies but its evidence basis (%[2]s) is left out by --require-basis",
 		"add %[2]s to --require-basis if you accept that evidence, or check this change by hand", 2},
+	// The sentence alone: it fits MaxText with its source, a prefix would not.
+	GapUpgradeOrderLimit: {"%[1]s",
+		"take the steps the project supports, or check by hand against the cited source", 1},
 	GapRuleStatusNotUnderstood: {"rule %[1]s returned a result this version of scan does not understand (%[2]s)",
 		"use a newer Prufyx release, or check by hand", 2},
 	GapCustomResourcesOnly: {"scan checks %[1]s only for custom-resource versions its target release no longer serves; nothing else about it is evaluated yet",
