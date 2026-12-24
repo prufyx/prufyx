@@ -112,15 +112,26 @@ func (p *planner) substitution() (*substitution, error) {
 			}
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(wanted)) {
+	// One walk of the tree answers for every name.
+	if len(wanted) > 0 {
+		sorted := slices.Sorted(maps.Keys(wanted))
 		err := p.yamlFiles([]string{"ConfigMap"}, func(file string, raw []byte, docs []document, err error) error {
 			if err != nil {
-				s.unread[name] = s.unread[name] || names(raw, name)
+				for _, name := range sorted {
+					if s.unread[name] {
+						continue
+					}
+					if err := p.spend(len(raw)); err != nil {
+						return err
+					}
+					s.unread[name] = names(raw, name)
+				}
 				return nil
 			}
 			for _, doc := range docs {
 				n := doc.node
-				if text(n, "kind") != "ConfigMap" || text(n, "apiVersion") != "v1" || text(n, "metadata", "name") != name {
+				name := text(n, "metadata", "name")
+				if text(n, "kind") != "ConfigMap" || text(n, "apiVersion") != "v1" || !wanted[name] {
 					continue
 				}
 				found := settingsMap{file: file, namespace: text(n, "metadata", "namespace")}
@@ -170,9 +181,17 @@ func (s *substitution) folder(file string, n *yaml.Node, posts bool) {
 		folder.post = true
 		folder.inline = plainMap(child(post, "substitute"))
 		if list := child(post, "substituteFrom"); list != nil {
-			for _, entry := range list.Content {
-				folder.from = append(folder.from, varSource{text(entry, "kind"), text(entry, "name")})
+			// The later source wins, so of one named twice only the last
+			// place counts.
+			seen := map[varSource]bool{}
+			for i := len(list.Content) - 1; i >= 0; i-- {
+				source := varSource{text(list.Content[i], "kind"), text(list.Content[i], "name")}
+				if !seen[source] {
+					seen[source] = true
+					folder.from = append(folder.from, source)
+				}
 			}
+			slices.Reverse(folder.from)
 		}
 	}
 	s.folders = append(s.folders, folder)
@@ -260,6 +279,8 @@ func (s *substitution) lookup(folder fluxFolder, name string) (string, variableS
 
 // resolver sets the variables of one file.
 type resolver struct {
+	p       *planner
+	known   map[[3]string]resolved
 	s       *substitution
 	folders []fluxFolder
 	applies bool
@@ -267,10 +288,30 @@ type resolver struct {
 	open    map[string]bool
 }
 
-// value is what every covering Kustomization gives the expression.
+// resolved is what an expression was found to give.
+type resolved struct {
+	value string
+	ok    bool
+}
+
+// value is what every covering Kustomization gives the expression, looked up
+// once for each.
 func (r *resolver) value(name, operator, fallback string) (string, bool) {
+	key := [3]string{name, operator, fallback}
+	found, asked := r.known[key]
+	if !asked {
+		found.value, found.ok = r.look(name, operator, fallback)
+		r.known[key] = found
+	}
+	return found.value, found.ok
+}
+
+func (r *resolver) look(name, operator, fallback string) (string, bool) {
 	var out string
 	for i, folder := range r.folders {
+		if r.p.spend(workUnit*(1+len(folder.from))) != nil {
+			return "", false
+		}
 		value, state := r.s.lookup(folder, name)
 		switch {
 		case state == variableUnknown:
@@ -300,6 +341,10 @@ func (r *resolver) expand(text string) string {
 		case strings.HasPrefix(rest, "${"):
 			if found := expressionRE.FindStringSubmatch(rest); found != nil && r.applies {
 				if value, ok := r.value(found[1], found[2], found[3]); ok {
+					// The plan is then refused as a whole.
+					if r.p.spend(len(value)) != nil {
+						return ""
+					}
 					r.set[found[1]] = true
 					out.WriteString(value)
 					i += len(found[0])
@@ -327,18 +372,38 @@ func (p *planner) resolver(file string) (*resolver, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &resolver{s: s, folders: s.covering(file), set: map[string]bool{}, open: map[string]bool{}}
-	r.applies = !s.override && len(r.folders) > 0
-	for _, folder := range r.folders {
-		r.applies = r.applies && folder.post
+	folders, asked := p.covered[file]
+	if !asked {
+		if err := p.spend(workUnit * len(s.folders)); err != nil {
+			return nil, err
+		}
+		folders = s.covering(file)
+		p.covered[file] = folders
 		// What a value comes from is read: a change of it is more than the
 		// version.
-		p.reads = append(p.reads, folder.file)
-		for _, source := range folder.from {
-			for _, one := range s.configs[source.name] {
-				p.reads = append(p.reads, one.file)
+		added := map[string]bool{}
+		read := func(name string) {
+			if !added[name] {
+				added[name] = true
+				p.reads = append(p.reads, name)
 			}
 		}
+		for _, folder := range folders {
+			read(folder.file)
+			for _, source := range folder.from {
+				if err := p.spend(workUnit * len(s.configs[source.name])); err != nil {
+					return nil, err
+				}
+				for _, one := range s.configs[source.name] {
+					read(one.file)
+				}
+			}
+		}
+	}
+	r := &resolver{p: p, known: map[[3]string]resolved{}, s: s, folders: folders, set: map[string]bool{}, open: map[string]bool{}}
+	r.applies = !s.override && len(folders) > 0
+	for _, folder := range folders {
+		r.applies = r.applies && folder.post
 	}
 	return r, nil
 }
