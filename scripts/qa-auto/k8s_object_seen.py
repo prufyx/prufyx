@@ -170,6 +170,13 @@ cloud("58-vsphere-cp", 30, "vsphere")
 cloud("63-gce", 31, "gce")
 cloud("68-external-only", 32, "aws")
 
+# The same values where the old side only allows them behind a feature gate.
+for _rid, _rel, _value in (("58-azure-gate", 30, "azure"), ("58-vsphere-cp-gate", 30, "vsphere"),
+                           ("63-gce-gate", 31, "gce")):
+    _gate = {"gates": "DisableCloudProviders=false"}
+    row(_rid, _rel, "kube-controller-manager --cloud-provider=%s with DisableCloudProviders=false" % _value,
+        "component", ("kcm", dict(_gate, value=_value)), ("kcm", dict(_gate, value="external")))
+
 row("59-unlimitedswap", 30, "kubelet memorySwap.swapBehavior UnlimitedSwap", "kubelet",
     ("kubeletconfig", {"swap": "UnlimitedSwap"}), ("kubeletconfig", {"swap": "LimitedSwap"}))
 row("78-gitrepo-gate", 36, "gitRepo volume re-enabled by feature gate GitRepoVolumeDriver", "kubelet",
@@ -181,6 +188,9 @@ for _rid, _rel, _plugin in (("36-psp", 25, "PodSecurityPolicy"), ("57-scdeny", 3
                             ("66-pvlabel", 31, "PersistentVolumeLabel")):
     row(_rid, _rel, "admission plugin " + _plugin, "apiserver",
         ("admission", {"plugin": _plugin}), ("admission", {"plugin": "AlwaysPullImages"}))
+row("57-scdeny-gate", 30, "admission plugin SecurityContextDeny, old side with its feature gate", "apiserver",
+    ("admission", {"plugin": "SecurityContextDeny", "old_gate": "SecurityContextDeny=true"}),
+    ("admission", {"plugin": "AlwaysPullImages"}))
 for _kind in ("WebhookAdmission", "WebhookAdmissionConfiguration"):
     row("79-" + _kind.lower(), 36, "%s apiserver.config.k8s.io/v1alpha1" % _kind, "apiserver",
         ("admissionfile", {"api": "v1alpha1", "kind": _kind}),
@@ -557,8 +567,15 @@ def check_kcm(node, name, p):
                " --leader-elect=false --secure-port=0 --controllers=namespace --cloud-provider=%s" % p["value"])
     if node.minor < 24:
         command += " --port=0"
-    return run_component(node, name, node.image("kube-controller-manager"), command,
-                         r"controllermanager\.go|Version: v")
+    if p.get("gates"):
+        command += " --feature-gates=" + p["gates"]
+    # The controller manager inside a kind node is built without the in-tree
+    # cloud providers, so the upstream release image is pulled instead.
+    image = "registry.k8s.io/kube-controller-manager-amd64:v" + node.patch
+    code, _, err = node.run("ctr -n k8s.io images pull %s >/dev/null" % image, timeout=600)
+    if code != 0:
+        return {"state": "error", "message": "cannot pull %s: %s" % (image, err[-300:])}
+    return run_component(node, name, image, command, r"controllermanager\.go|Version: v")
 
 
 CLIENT = {"execcred": check_execcred, "authprovider": check_authprovider, "prune": check_prune,
@@ -620,6 +637,14 @@ def install_git_stub(node):
     """The node has no git. A stand-in shows whether the kubelet calls it."""
     node.write("/usr/local/bin/git-stub", "#!/bin/sh\necho \"$@\" >> /var/k8sobj-git.log\nexit 0\n")
     node.run("test -e /usr/bin/git || { cp /usr/local/bin/git-stub /usr/bin/git; chmod 0755 /usr/bin/git; }")
+
+
+def install_quobyte_stub(node):
+    """The Quobyte plugin claims a volume only when mount.quobyte exists. The
+    stand-in answers -h and fails every mount."""
+    node.write("/sbin/mount.quobyte", "#!/bin/sh\n[ \"$1\" = -h ] && exit 0\n"
+                                      "echo 'stand-in: there is no Quobyte backend' >&2\nexit 32\n")
+    node.run("chmod 0755 /sbin/mount.quobyte; cp -n /sbin/mount.quobyte /usr/bin/mount.quobyte")
 
 
 def check_gitrepogate(node, name, p):
@@ -738,7 +763,11 @@ def check_admission(node, name, p):
     plugin = p["plugin"]
 
     def change(text):
-        return re.sub(r"(--enable-admission-plugins=\S+)", r"\1,%s" % plugin, text)
+        text = re.sub(r"(--enable-admission-plugins=\S+)", r"\1,%s" % plugin, text)
+        if p.get("old_gate") and node.minor < p["removed"]:
+            text = re.sub(r"(?m)^(\s*)(- kube-apiserver\s*)$", r"\1\2\n\1- --feature-gates=%s" % p["old_gate"],
+                          text)
+        return text
 
     def probe():
         if plugin == "PodSecurityPolicy":
@@ -872,6 +901,8 @@ def run_version(minor, checks, results):
             time.sleep(2)
         if any(e[0]["id"] == "71-gitrepo" for e in checks):
             install_git_stub(node)
+        if any(e[0]["id"] == "35-quobyte" for e in checks):
+            install_quobyte_stub(node)
         for phase in PHASES:
             todo = [e for e in checks if e[0]["phase"] == phase]
             if not todo:
