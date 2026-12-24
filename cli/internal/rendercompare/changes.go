@@ -488,9 +488,15 @@ func (c *comparison) differences() differences {
 		next, inNew := after[key]
 		switch {
 		case !inOld:
+			if c.namedAtRandom(c.nextAgain, key, next) {
+				continue
+			}
 			out.others = append(out.others, objectChange{c.objectOf(next), objectNew})
 			continue
 		case !inNew:
+			if c.namedAtRandom(c.again, key, old) {
+				continue
+			}
 			out.others = append(out.others, objectChange{c.objectOf(old), objectGone})
 			continue
 		}
@@ -499,11 +505,10 @@ func (c *comparison) differences() differences {
 		if key.group == "" && key.kind == "Secret" && !intake.SameSecretPayload(c.old.raw, c.next.raw, key.namespace, key.name) {
 			out.secrets++
 		}
-		was, _ := deepCopy(old.Value).(map[string]any)
-		is, _ := deepCopy(next.Value).(map[string]any)
+		was, is := c.stable(key, old, next)
 		if isWorkload(old) && isWorkload(next) {
-			oldImages, oldRead := containers(podPath(old), old.Value)
-			newImages, newRead := containers(podPath(next), next.Value)
+			oldImages, oldRead := containers(podPath(old), was)
+			newImages, newRead := containers(podPath(next), is)
 			out.unreadContainers = out.unreadContainers || !oldRead || !newRead
 			for which, image := range newImages {
 				previous, found := oldImages[which]
@@ -525,8 +530,8 @@ func (c *comparison) differences() differences {
 		}
 		if custom(next) {
 			oldImages, newImages := map[string]string{}, map[string]string{}
-			customImages(old.Value, "", 0, oldImages)
-			customImages(next.Value, "", 0, newImages)
+			customImages(was, "", 0, oldImages)
+			customImages(is, "", 0, newImages)
 			secret := secretDocument(old) || secretDocument(next)
 			listed := map[string]bool{}
 			for _, path := range slices.Sorted(maps.Keys(newImages)) {
@@ -652,6 +657,9 @@ func (c *comparison) opening() string {
 	}
 	if found.unreadContainers {
 		unseen = append(unseen, "a container that cannot be read")
+	}
+	if random := c.randomParts(); random != "" {
+		unseen = append(unseen, random)
 	}
 	if found.secrets > 0 {
 		unseen = append(unseen, "the data of "+plural(found.secrets, "Secret"))

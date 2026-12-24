@@ -20,7 +20,7 @@ import (
 )
 
 const compareUsage = "Usage: prufyx " + compareCommand + " --old FILE|DIR --new FILE|DIR --to kubernetes=X.Y.Z\n" +
-	"  rendered files:  --old-again FILE|DIR --rendered-for X.Y [--renders-include-crds]\n" +
+	"  rendered files:  --old-again FILE|DIR [--new-again FILE|DIR] --rendered-for X.Y [--renders-include-crds]\n" +
 	"  plain files:     --plain-files\n" +
 	"  declarations:    [--cluster-matches-old] [--from kubernetes=X.Y.Z] [--distribution NAME]\n" +
 	"  no version:      --kubernetes-not-stated instead of --to kubernetes=X.Y.Z (checks that need it are not done)\n" +
@@ -92,14 +92,15 @@ func componentVersions(values []string) (kubernetesVersionGiven string, componen
 // two into ExitOK, and says so on standard error.
 func (r runtime) compare(args []string) int {
 	var in rendercompare.Input
-	var oldPath, newPath, againPath, format, failOn string
+	var oldPath, newPath, againPath, newAgainPath, format, failOn string
 	var from, to, images repeated
 	fs := flag.NewFlagSet(compareCommand, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&oldPath, "old", "", "render of the installed version")
 	fs.StringVar(&newPath, "new", "", "render of the proposed version")
 	fs.StringVar(&againPath, "old-again", "", "second render of the installed version")
-	fs.Var(&to, "to", "kubernetes=X.Y.Z or COMPONENT=X.Y.Z")
+	fs.StringVar(&newAgainPath, "new-again", "", "second render of the proposed version")
+	fs.Var(&to, "to","kubernetes=X.Y.Z or COMPONENT=X.Y.Z")
 	fs.Var(&from, "from", "kubernetes=X.Y.Z or COMPONENT=X.Y.Z")
 	fs.Var(&images, "project-image", "COMPONENT=REPOSITORY")
 	fs.BoolVar(&in.PlainFiles, "plain-files", false, "no tool rendered these files")
@@ -153,8 +154,10 @@ func (r runtime) compare(args []string) int {
 		return r.usage(compareUsage)
 	}
 	switch {
-	case in.PlainFiles && (againPath != "" || renderedForGiven || in.CRDsIncluded):
-		return r.usage("--plain-files declares that no tool rendered the files: it takes no --old-again, --rendered-for or --renders-include-crds")
+	case in.PlainFiles && (againPath != "" || newAgainPath != "" || renderedForGiven || in.CRDsIncluded):
+		return r.usage("--plain-files declares that no tool rendered the files: it takes no --old-again, --new-again, --rendered-for or --renders-include-crds")
+	case newAgainPath != "" && sameFile(newPath, newAgainPath):
+		return r.usage("--new-again is the same file or folder as --new: render the proposed version a second time")
 	case againPath != "" && sameFile(oldPath, againPath):
 		return r.usage("--old-again is the same file or folder as --old: render the installed version a second time; for files no tool rendered, use --plain-files")
 	}
@@ -165,6 +168,7 @@ func (r runtime) compare(args []string) int {
 		{"--old", oldPath, func(s rendercompare.Side) { in.Old = s }},
 		{"--old-again", againPath, func(s rendercompare.Side) { in.OldAgain = &s }},
 		{"--new", newPath, func(s rendercompare.Side) { in.New = s }},
+		{"--new-again", newAgainPath, func(s rendercompare.Side) { in.NewAgain = &s }},
 	} {
 		if input.path == "" {
 			continue
