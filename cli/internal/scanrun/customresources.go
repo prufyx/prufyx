@@ -114,6 +114,9 @@ func (r *customResourceRun) evaluate(from, to string) error {
 
 	path := scanreport.Path{Component: r.slug, From: from, To: to}
 	defer func() {
+		if from != "" && to != "" {
+			r.refuseAskedStep(&path, from, to)
+		}
 		r.report.Paths = append(r.report.Paths, path)
 		if len(r.excluded) > 0 {
 			if r.report.TrustPolicy == nil {
@@ -311,6 +314,8 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 	for _, rule := range r.rules {
 		overSet[rule.Scope.ID] = true
 	}
+	// No pass is listed for a step upstream does not allow.
+	refusal, refused := refusedStep(r.component, fromVersion, toVersion)
 	// applicableIDs are the verdict rules that overlap the hop; decided
 	// those that the hop's claim decided (PASS or BLOCKED) while covering
 	// the whole hop under the trust policy; blocks those that blocked.
@@ -361,7 +366,7 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 			r.finding(rule, claim, prepared, ref)
 		case "PASS":
 			key := rule.Scope.ID + "\x00" + ref.From + "\x00" + ref.To
-			if !r.passes[key] {
+			if !refused && !r.passes[key] {
 				r.passes[key] = true
 				r.report.Passes = append(r.report.Passes, scanreport.Pass{RuleID: rule.Scope.ID, Component: r.slug, Hop: ref})
 			}
@@ -413,7 +418,11 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 	if only == nil && outOfOrder {
 		result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapUpgradeOrderLimit, r.askedStepLimit(why, fromVersion, toVersion)))
 	}
-	if only == nil && hop.From.Exact() && hop.To.Exact() && !outOfOrder {
+	// So is a step of a project that list does not hold.
+	if only == nil && refused && !outOfOrder {
+		result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapUpgradeOrderLimit, refusal.action()))
+	}
+	if only == nil && hop.From.Exact() && hop.To.Exact() && !refused {
 		// A patch step (result.PatchStep) is its own answer: no family result,
 		// so nothing below marks the hop or an object as decided.
 		if family := r.lineReview(hop, ref, fromVersion, toVersion, prepared, applicableIDs, decided, blocks, &result); family != nil {
