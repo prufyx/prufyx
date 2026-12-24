@@ -85,8 +85,16 @@ input and do not establish runtime behavior. `PROVENANCE.txt` in each fixture
 directory lists every release tag, commit and file with the digest of the
 unmodified upstream file.
 
+The extractor's group-removal tests include modified copies of the Traefik and
+grafana-operator CustomResourceDefinition manifests at two releases each, in
+`cli/internal/extract/crdversions/testdata/group-removal`, with the schema
+bodies replaced in the same way. `PROVENANCE.txt` there lists every release,
+commit, file and upstream digest.
+
 | Retained material and attribution | Immutable source identity | Upstream terms included with the Community source |
 | --- | --- | --- |
+| Traefik CustomResourceDefinition manifests (`kubernetes-crd-definition-v1.yml`), Containous SAS and Traefik Labs; modified (schema bodies replaced) | [github.com/traefik/traefik](https://github.com/traefik/traefik) at `v2.11.0` `0c8778639a3cade0cf73aa26f56f822a4fb835e8` and `v3.0.0` `d99d2f95e66a28ee8180634dc80fdf13ba68c62a`, in `cli/internal/extract/crdversions/testdata/group-removal` | MIT; [license](LICENSES/Source-Traefik-MIT.txt) |
+| grafana-operator CustomResourceDefinition manifests (`config/crd/bases`), the grafana-operator authors; modified (schema bodies replaced) | [github.com/grafana/grafana-operator](https://github.com/grafana/grafana-operator) at `v4.10.1` `70a9b41f3778cca532c749448ac67c82664b0f2e` and `v5.0.0` `590931c43e071ebd88ba28a079e1da198de53f67`, in `cli/internal/extract/crdversions/testdata/group-removal`; the upstream repository has no NOTICE file | Apache-2.0; [license](LICENSES/Source-Grafana-Operator-Apache-2.0.txt) |
 | Strimzi CustomResourceDefinition manifests (`040-Crd-kafka.yaml` to `049-Crd-kafkarebalance.yaml`, ten files per commit), Strimzi authors; modified (schema bodies replaced) | [`install/cluster-operator` at `54081abf97d0e5e524de773b88343756934db1a8`](https://github.com/strimzi/strimzi-kafka-operator/tree/54081abf97d0e5e524de773b88343756934db1a8/install/cluster-operator) (0.51.0) and [at `4836c7dd74ce973f06d97936916ed7f20c1a2ff0`](https://github.com/strimzi/strimzi-kafka-operator/tree/4836c7dd74ce973f06d97936916ed7f20c1a2ff0/install/cluster-operator) (1.0.0), in `cli/internal/extract/crdversions/testdata/strimzi` | Apache-2.0; [license](LICENSES/Source-Strimzi-Apache-2.0.txt) |
 | Cilium CustomResourceDefinition manifests (`pkg/k8s/apis/cilium.io/client/crds/v2` and `v2alpha1`), Authors of Cilium; modified (schema bodies replaced) | [github.com/cilium/cilium](https://github.com/cilium/cilium) at the commits of `v1.19.0` to `v1.19.8` and `v1.20.0` to `v1.20.2` listed in `cli/internal/extract/crdversions/testdata/oracle/PROVENANCE.txt` | Apache-2.0; [license](LICENSES/Source-Cilium-Apache-2.0.txt) |
 | Kyverno CustomResourceDefinition manifests (`config/crds`), The Kyverno Authors; modified (schema bodies replaced) | [github.com/kyverno/kyverno](https://github.com/kyverno/kyverno) at the commits of `v1.15.0` to `v1.15.20` and `v1.16.0` to `v1.16.4` listed in `cli/internal/extract/crdversions/testdata/oracle/PROVENANCE.txt` | Apache-2.0; [license](LICENSES/Source-Kyverno-Apache-2.0.txt) |
