@@ -169,6 +169,9 @@ type Report struct {
 	// kinds do not read.
 	NotCovered []KindCount `json:"notCovered"`
 	NotChecked []string    `json:"notChecked"`
+	// noneToCheck says that containers were seen and none of them changes, so
+	// no application was there to check.
+	noneToCheck bool
 }
 
 // Blocked reports whether a finding is BLOCKED.
@@ -246,6 +249,7 @@ func (r *Report) conclude(c *comparison) {
 		}
 		r.Unchecked = fmt.Sprintf("%d of %d %s NOT checked.", open, c.appAsked, word)
 	}
+	r.noneToCheck = !c.appUnread && c.appAsked == 0 && c.appSame > 0
 	r.Verdict = VerdictUnknown
 	switch {
 	case len(blocked) > 0:
