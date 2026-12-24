@@ -759,7 +759,7 @@ func taggedVersions(containers map[containerID]podContainer, ties scanrun.Projec
 	out := map[string][]string{}
 	for _, container := range containers {
 		image, _ := container.value["image"].(string)
-		if slug, version, known := scanrun.TaggedVersion(image, ties);known && version != "" && !slices.Contains(out[slug], version) {
+		if slug, version, known := scanrun.TaggedVersion(image, ties); known && version != "" && !slices.Contains(out[slug], version) {
 			out[slug] = append(out[slug], version)
 		}
 	}
