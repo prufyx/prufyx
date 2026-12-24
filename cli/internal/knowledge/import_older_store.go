@@ -210,6 +210,8 @@ func verifyStoredTrustStatesAllowingOneUnfinished(store *storeFS, profile profil
 	return nil
 }
 
+var stateDirName = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
 // writeTempName is the exact form storeFS.write (randomTemp) gives the
 // temporary file of a write: ".write-" and 32 lower-case hex digits.
 var writeTempName = regexp.MustCompile(`^\.write-[0-9a-f]{32}$`)
@@ -226,6 +228,11 @@ func isWriteTemp(entry os.DirEntry) bool {
 // matching the name of the directory, and every other file matching what
 // state.json says of it.
 func unfinishedStateIsRight(store *storeFS, name string, profile profileSpec) error {
+	// A directory without state.json has no content to match its name, so the
+	// name must be exactly the 64 lower-case hex digits of a digest.
+	if !stateDirName.MatchString(name) {
+		return ErrIntegrity
+	}
 	rel := "trust/states/" + name
 	dir, err := store.openDir(rel, false)
 	if err != nil {
