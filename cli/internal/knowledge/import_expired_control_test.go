@@ -12,8 +12,8 @@ import (
 
 // Control for the older-store tests: an ordinary readable store, with fresh
 // metadata and with expired metadata, receives a new package whose own
-// metadata has expired. The answer is logged exactly; it must not depend on
-// the older-store repair.
+// metadata has expired. The answer is logged and asserted exactly; it must not
+// depend on the older-store repair.
 func TestExpiredPackageOnOrdinaryStoreControl(t *testing.T) {
 	for _, storeExpired := range []bool{false, true} {
 		name := "fresh store"
