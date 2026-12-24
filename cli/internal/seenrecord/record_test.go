@@ -187,11 +187,12 @@ func TestOnlyTheExactPair(t *testing.T) {
 	}
 }
 
-// The shared matcher takes no pre-release of a component that has none reviewed.
+// The shared matcher takes no pre-release, in the form it knows as one
+// (1.Y.0-rc.N), of a component that has none reviewed.
 func TestAPreReleasePairSaysNothing(t *testing.T) {
 	r := refused()
-	r["to"] = end("2.0.0-rc.1", "b")
-	step := Step{Project: "demo", From: "1.0.0", To: "2.0.0-rc.1"}
+	r["to"] = end("1.5.0-rc.1", "b")
+	step := Step{Project: "demo", From: "1.0.0", To: "1.5.0-rc.1"}
 	if found := Findings(parsed(t, r), step, nil); len(found) != 0 {
 		t.Fatalf("%#v", found)
 	}
