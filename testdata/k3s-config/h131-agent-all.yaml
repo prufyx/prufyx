@@ -1,6 +1,6 @@
 kubelet-arg:
   - "keep-terminated-pod-volumes=false"
-  - "feature-gates=ReadWriteOncePod=true"
+  - "feature-gates=ReadWriteOncePod=true,KubeletInUserNamespace=true"
 kube-proxy-arg:
   - "proxy-port-range=30000-32000"
   - "feature-gates=ReadWriteOncePod=true"
