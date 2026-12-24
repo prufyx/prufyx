@@ -233,8 +233,12 @@ def scalar(text):
 
 
 def entry_of(found, version, digest, urls):
-    if not isinstance(version, str) or version in found:
-        raise Broken("the index lists a version twice or without a name")
+    if not isinstance(version, str):
+        raise Broken("the index lists an entry without a version")
+    if not release_key(version):
+        return  # never taken, so a repeat of it says nothing either
+    if version in found:
+        raise Broken("the index lists a version twice")
     digest = str(digest or "").lower().removeprefix("sha256:")
     found[version] = ("sha256:" + digest if re.fullmatch(r"[0-9a-f]{64}", digest) else "",
                       urls[0] if urls and isinstance(urls[0], str) else "")

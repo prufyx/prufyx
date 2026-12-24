@@ -1,4 +1,26 @@
 {"schema": "prufyx.io/kind-watch/v1",
- "note": "hosts other than the repository's own that a watched chart's package may come from; written by hand, one entry per chart",
- "charts": []
+ "note": "hosts other than the repository's own that a watched chart's package may come from: GitHub release downloads (github.com and the two hosts it redirects to) and the blob store of ghcr.io; written by hand, one entry per chart",
+ "charts": [
+  {"repository": "https://prometheus-community.github.io/helm-charts", "chart": "kube-prometheus-stack", "packageHosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]},
+  {"repository": "https://prometheus-community.github.io/helm-charts", "chart": "prometheus-node-exporter", "packageHosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]},
+  {"repository": "https://argoproj.github.io/argo-helm", "chart": "argo-cd", "packageHosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]},
+  {"repository": "https://argoproj.github.io/argo-helm", "chart": "argo-workflows", "packageHosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]},
+  {"repository": "https://grafana-community.github.io/helm-charts", "chart": "grafana", "packageHosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]},
+  {"repository": "https://grafana-community.github.io/helm-charts", "chart": "loki", "packageHosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]},
+  {"repository": "https://grafana-community.github.io/helm-charts", "chart": "tempo-distributed", "packageHosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]},
+  {"repository": "https://kubernetes-sigs.github.io/headlamp", "chart": "headlamp", "packageHosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]},
+  {"repository": "https://kubernetes-sigs.github.io/external-dns", "chart": "external-dns", "packageHosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]},
+  {"repository": "https://victoriametrics.github.io/helm-charts", "chart": "victoria-metrics-k8s-stack", "packageHosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]},
+  {"repository": "https://victoriametrics.github.io/helm-charts", "chart": "victoria-metrics-single", "packageHosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]},
+  {"repository": "https://charts.netbox.oss.netboxlabs.com", "chart": "netbox", "packageHosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]},
+  {"repository": "https://docs.renovatebot.com/helm-charts", "chart": "renovate", "packageHosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]},
+  {"repository": "https://percona.github.io/percona-helm-charts", "chart": "ps-operator", "packageHosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]},
+  {"repository": "https://www.librenms.org/helm-charts", "chart": "librenms", "packageHosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]},
+  {"repository": "https://koordinator-sh.github.io/charts", "chart": "koordinator", "packageHosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]},
+  {"repository": "oci://ghcr.io/prometheus-community/charts", "chart": "kube-prometheus-stack", "packageHosts": ["pkg-containers.githubusercontent.com"]},
+  {"repository": "oci://ghcr.io/grafana-community/helm-charts", "chart": "grafana", "packageHosts": ["pkg-containers.githubusercontent.com"]},
+  {"repository": "oci://ghcr.io/intel", "chart": "intel-gpu-resource-driver-chart", "packageHosts": ["pkg-containers.githubusercontent.com"]},
+  {"repository": "oci://ghcr.io/element-hq/ess-helm", "chart": "matrix-stack", "packageHosts": ["pkg-containers.githubusercontent.com"]},
+  {"repository": "oci://ghcr.io/kagent-dev/kagent/helm", "chart": "kagent-crds", "packageHosts": ["pkg-containers.githubusercontent.com"]}
+ ]
 }
