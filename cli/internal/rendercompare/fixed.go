@@ -94,7 +94,7 @@ func fixedFields(c *comparison) (Check, error) {
 	}
 	for _, f := range result.Findings {
 		finding := Finding{
-			Object: c.shown(f.Object), Field: c.fieldPath(f.Path),
+			Object: c.shown(f.Object), Field: c.fieldPath(f.Path), path: f.Path,
 			Old: fieldPlace(f.Old), New: fieldPlace(f.New),
 			Source: fmt.Sprintf("Kubernetes %s, %s line %s, commit %s", f.Evidence.Tag, f.Evidence.File, f.Evidence.Line, f.Evidence.Commit),
 		}

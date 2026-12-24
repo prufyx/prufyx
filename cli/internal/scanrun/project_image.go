@@ -39,6 +39,12 @@ var repositoryText = regexp.MustCompile(`^[A-Za-z0-9._:/\[\]-]+$`)
 
 const usageProjectImageComponent = "--project-image: unknown component %s; known: %s"
 
+// AddProjectImage records one --project-image value for a command other than
+// scan, with the parsing and the refusals of scan.
+func AddProjectImage(target *ProjectImages, value string) error {
+	return addProjectImage(target, value)
+}
+
 // addProjectImage records COMPONENT=REPOSITORY. A repository carries no tag
 // and no digest, and belongs to one component.
 func addProjectImage(target *ProjectImages, value string) error {
