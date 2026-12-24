@@ -113,7 +113,7 @@ func TestOlderStoreResumesAfterAKilledWrite(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					if err := verifyStoredTrustStatesAllowingOneUnfinished(store, p, selected); err != nil {
+					if err := verifyStoredTrustStatesAllowingUnfinished(store, p, selected); err != nil {
 						t.Fatalf("older-store check over every state: %v", err)
 					}
 				})
