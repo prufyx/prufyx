@@ -370,7 +370,7 @@ func TestCompareProjectImageRefusalsAndRedact(t *testing.T) {
 		"a tag":             {[]string{"--project-image", "thanos=" + own("0.41.0")}, "invalid value for --project-image"},
 		"a digest":          {[]string{"--project-image", "thanos=" + ownRepository + "@sha256:" + strings.Repeat("a", 64)}, "invalid value for --project-image"},
 		"no component":      {[]string{"--project-image", ownRepository}, "invalid value for --project-image"},
-		"two components":    {append([]string{"--project-image", "cortex=" + ownRepository}, tie...), "--project-image is given two different"},
+		"two components":    {append([]string{"--project-image", "cortex=" + ownRepository}, tie...), "--project-image declares one repository for two components"},
 	}
 	for name, one := range refused {
 		code, stdout, stderr := compareRun(t, stepArgs(t, old, next, one.extra...)...)

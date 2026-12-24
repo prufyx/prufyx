@@ -35,6 +35,8 @@ var projectImageComponents = []string{"cortex", "prometheus", "thanos"}
 
 const usageProjectImageComponent = "--project-image: unknown component %s; known: %s"
 
+const usageProjectImageTwice = "--project-image declares one repository for two components, %s and %s: declare it once, for the component whose images it holds"
+
 // AddProjectImage records one --project-image value for a command other than
 // scan, with the parsing and the refusals of scan.
 func AddProjectImage(target *ProjectImages, value string) error {
@@ -64,7 +66,7 @@ func addProjectImage(target *ProjectImages, value string) error {
 		*target = ProjectImages{}
 	}
 	if existing := (*target)[repository]; existing != "" && existing != component {
-		return usage(scanreport.UsageConflict, "--project-image", quote(component))
+		return usage(usageProjectImageTwice, existing, component)
 	}
 	(*target)[repository] = component
 	return nil
