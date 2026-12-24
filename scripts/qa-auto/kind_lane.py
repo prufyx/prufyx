@@ -25,6 +25,10 @@ names ("default": the chart's own) and the documented definitions step the defin
 pods says whether a pod of the new release was wanted and ready (ran), none was (none), or that was not observed
 (unknown); cluster says whether the step had a shared cluster or one alone.
 
+kind_watch.py follows the releases of the watched charts: a new release becomes chart steps that come before the
+requested ones, after disagreements. requests shows them with why "release" (else "requested") and the time the release
+was first seen.
+
 A test has a key: project, from, to, the digests of the install sources, the Kubernetes version, the values set, our
 answer and the version of the step script. A change of any part makes it due.
 Order: a disagreement (run once more, alone), answers never confirmed, new releases and rows, the rest, then the
@@ -56,6 +60,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 
 HERE = Path(__file__).resolve().parent
@@ -63,6 +68,7 @@ sys.path.insert(0, str(HERE))
 import kind_queue as kq  # noqa: E402  (the program beside this one, also under python -I)
 import kind_found  # noqa: E402
 import kind_requests  # noqa: E402
+import kind_watch  # noqa: E402
 
 BACKOFF = (600, 3600, 6 * 3600)  # seconds before the first, second and third retry of "could not run"
 AGREED = ("agree", "agree-definitions-only")
@@ -70,13 +76,14 @@ FINAL = AGREED + kq.OBSERVED + ("disagree",)  # what a run saw; the other result
 NOTHING_SEEN = ("could-not-run", kq.PULL_FAILED)  # a run that is tried again, at growing distance
 REPEAT = 5  # the rank of a repeat: behind everything else
 IN_DOUBT_RANK = -1  # a step whose result is in doubt: before everything else
-REQUESTED = 0.5  # the rank of a requested step that is new work: behind a disagreement only
+RELEASE = 0.25  # the rank of a step of a new chart release that is new work: behind a disagreement only
+REQUESTED = 0.5  # the rank of a requested step that is new work: behind those two
 REPEAT_AFTER = 6 * 3600  # seconds since a step's last run before it is repeated
 REPEATS_AT_ONCE, REPEATS_PER_HOUR = 1, 6  # what pulls without an account bear
 PULL_PAUSE = 6 * 3600  # no repeat starts this long after a run that could not pull: the pulls go to new work
 PULL = re.compile(r"pull fail|toomanyrequests|too many requests|pull rate limit|failed to pull|ErrImagePull|"
                   r"ImagePullBackOff", re.I)
-CODE = ("kind_lane.py", "kind_queue.py", "kind_found.py", "kind_requests.py")
+CODE = ("kind_lane.py", "kind_queue.py", "kind_found.py", "kind_requests.py", "kind_watch.py")
 RUNNING = {name: (HERE / name).read_bytes() for name in CODE}  # as started: a checkout may change the files
 PIN_SUPPORT = b"kind-lane-pin-1"  # a commit whose program lacks this mark would follow a branch again: never pinned
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
@@ -466,7 +473,7 @@ def derive(steps, entries, reviews):
 class Plan:
     """The steps, their inputs and the step script of one revision."""
 
-    def __init__(self, tree, rules, rest, found="none", requests=None):
+    def __init__(self, tree, rules, rest, found="none", requests=None, database=None):
         argv = ["--out", "unused", "--queue", str(tree / "kind_queue.json"), "--rows",
                 str(tree / "kind_queue_rows.json"), "--public-inputs", str(tree / "kind_queue_inputs.json"),
                 "--definitions", str(tree / "kind_queue_definitions.json"), "--base-inputs",
@@ -489,6 +496,12 @@ class Plan:
         if requests != "none":  # last: each names its own inputs, no project default is put on it
             doc = kind_requests.read(requests or tree / "kind_requests.json")
             self.requested = kind_requests.add_to(doc, self.steps, self.entries)
+        # the release watcher: the steps it has made, and the charts of the hand-written files it reads
+        self.released = kind_watch.add_to(database, self.steps, self.entries)
+        self.watched = kind_watch.addresses(
+            None if requests == "none" else requests or tree / "kind_requests.json",
+            None if self.args.public_inputs == "none" else self.args.public_inputs, self.steps,
+            tree / kind_watch.HOSTS_FILE)
         script =Path(self.args.kind_step)
         compare = script.with_name("kind_step_compare.sh")
         try:
@@ -517,7 +530,7 @@ class Lane:
         try:
             if not self.source:
                 self.plan = Plan(Path(self.args.tree).resolve(), Path(self.args.rules).resolve(), self.rest,
-                                 self.args.found_results, self.args.requests)
+                                 self.args.found_results, self.args.requests, self.dir / "state.db")
             else:
                 rules = self.source.fetch()
                 revision = self.state.pin() or self.first_pin(rules)
@@ -529,7 +542,8 @@ class Lane:
                 if any(not (tree / name).is_file() or (tree / name).read_bytes() != RUNNING[name] for name in CODE):
                     self.upgrade = tree
                     return
-                self.plan = Plan(tree, rules, self.rest, self.args.found_results, self.args.requests)
+                self.plan = Plan(tree, rules, self.rest, self.args.found_results, self.args.requests,
+                                 self.dir / "state.db")
                 self.revision = revision
                 self.clean(tree)
         except (kq.Refused, OSError, subprocess.TimeoutExpired, tarfile.TarError) as e:
@@ -671,9 +685,11 @@ class Lane:
                 found = (IN_DOUBT_RANK, past[-1]["result"] in ("disagree", "rerun"))
             if found:  # repeats among themselves: the one finished longest ago first
                 rank, order = found[0], (past[-1]["finished"], number) if found[0] == REPEAT else ("", number)
-                asked = self.plan.requested.get(step_id)
+                asked, seen = self.plan.requested.get(step_id), self.plan.released.get(step_id)
                 if doubt:  # before everything else
                     rank, order = IN_DOUBT_RANK, ("", number)
+                elif seen and 0 < rank < REPEAT:
+                    rank, order = RELEASE, (-seen, number)
                 elif asked and 0 < rank < REPEAT:
                     rank, order = REQUESTED, (-asked, number)
                 ranked.append((rank, order, step, entry))
@@ -738,6 +754,9 @@ class Lane:
         for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             signal.signal(sig, stop)
         watcher = kq.start_guard(out, kind)
+        unwatch = threading.Event()
+        if not (self.args.once or self.args.no_release_watch):
+            kind_watch.start(self.dir / "state.db", lambda: self.plan.watched, unwatch)
         try:
             kq.say("kind lane up, state in %s" % self.dir)
             idle_said = False
@@ -754,6 +773,7 @@ class Lane:
                     idle_said = True
                 time.sleep(min(args.poll, 1))
         finally:
+            unwatch.set()
             lock.close()
             watcher.stdin.close()
             watcher.wait()
@@ -773,7 +793,7 @@ class Lane:
         """Adds the runs of a results.jsonl, once each."""
         self.refresh()
         plan = self.plan or Plan(self.upgrade, self.dir / "rules.json", self.rest, self.args.found_results,
-                                 self.args.requests)
+                                 self.args.requests, self.dir / "state.db")
         self.plan = plan
         have = {(r["step"], r["finished"], r["inputs"]) for rows in self.state.history().values() for r in rows}
         added = 0
@@ -846,11 +866,12 @@ def said(row, name, known):
 
 
 ASKED = ("chart", "repository", "from", "to", "requests", "result", "pods", "cluster", "date", "values", "kubernetes",
-         "definitions", "from_digest", "to_digest", "reason")
+         "definitions", "from_digest", "to_digest", "reason", "why", "first_seen")
 
 
 def asked_table(state, path):
-    """One tab-separated line for every requested pair, also those not run or left out. A row of the history counts
+    """One tab-separated line for every requested pair, also those not run or left out, and for every pair of a new
+    release. A row of the history counts
     only when it names exactly this chart, repository and both chart versions, the same values and definitions step,
     and its from and to digests are the pinned ones."""
     database = Path(state).resolve() / "state.db"
@@ -859,15 +880,20 @@ def asked_table(state, path):
     doc = kind_requests.read(path)
     history = State(database).history()
     pairs = [(one, False) for one in doc["steps"]] + [(one, True) for one in doc["leftOut"]]
+    for ident, seen, one, held in kind_watch.released(database):
+        pairs.append((dict(one, requests=0, id=ident, seen=kind_watch.iso(seen), held=held), False))
     kq.say("# results with the values the values column names (default: the chart's own); %s" % kq.NOTE)
+    for line in kind_watch.said(database):
+        kq.say("# " + line)
     kq.say("\t".join(ASKED))
-    for one, left in sorted(pairs, key=lambda pair: -pair[0]["requests"]):
+    for one, left in sorted(pairs, key=lambda pair: ("id" not in pair[0], -pair[0]["requests"])):
         got = {k: str(one[k]) for k in ("chart", "repository", "from", "to", "requests")}
+        got.update(why="release" if "id" in one else "requested", first_seen=one.get("seen", ""))
         if left:
             got.update(result="left out", reason=one["reason"])
         else:
             name = kind_requests.chart_of(one)
-            rows = [r for r in history.get(kind_requests.step_id(one), [])
+            rows = [r for r in history.get(one.get("id") or kind_requests.step_id(one), [])
                     if all((chart_of(r) or {}).get(k) == name[k] for k in ("name", "repository", "from", "to"))
                     and all(chart_of(r).get(k) == name.get(k) for k in ("values", "definitionsApply"))
                     and (r["from_digest"], r["to_digest"]) == (one["fromSha256"], one["toSha256"])]
@@ -886,6 +912,8 @@ def asked_table(state, path):
                            definitions=kind_requests.definitions_said(chart_of(row)), from_digest=row["from_digest"],
                            to_digest=row["to_digest"],
                            reason="; ".join(filter(None, (got["reason"], row["reason"], note))))
+            if one.get("held"):
+                got["reason"] = "no longer run: %s; %s" % (one["held"], got["reason"])
         kq.say("\t".join(" ".join(str(got.get(k) or "").split()) for k in ASKED))
 
 
@@ -989,6 +1017,7 @@ def arguments(argv):
                                 allow_abbrev=False)
     p.add_argument("command", choices=("run", "table", "requests", "import", "check", "pin", "dump"))
     p.add_argument("--requests", help="the requested chart steps, instead of kind_requests.json of the tree; or 'none'")
+    p.add_argument("--no-release-watch", action="store_true", help="do not read the watched chart repositories")
     p.add_argument("--state", help="the database, the logs and the trees")
     p.add_argument("--repo", help="a clone of the public repository; it is fetched by the lane")
     p.add_argument("--main-ref", default="main", help="the branch our answers are taken from")

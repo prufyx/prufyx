@@ -1,0 +1,629 @@
+"""The release watcher of the kind lane: offline repositories, no network and no cluster."""
+# SPDX-License-Identifier: AGPL-3.0-only
+import contextlib
+import email.message
+import hashlib
+import io
+import json
+from pathlib import Path
+import tarfile
+import tempfile
+import threading
+import time
+import unittest
+from unittest import mock
+import urllib.error
+
+import kind_lane
+import kind_watch as kw
+
+REPO = "https://charts.example.org/c"
+INDEX = REPO + "/index.yaml"
+OCI = "oci://registry.example.org/team"
+
+
+def tgz(files):
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz") as tar:
+        for name, data in sorted(files.items()):
+            info = tarfile.TarInfo("demo/" + name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return out.getvalue()
+
+
+def chart_bytes(version, mark="", crd=""):
+    files = {"Chart.yaml": ("version: %s\n%s" % (version, mark)).encode()}
+    if crd:
+        files["crds/a.yaml"] = crd.encode()
+    return tgz(files)
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+class Repo:
+    """An https repository and its packages, as the watcher fetches them."""
+
+    def __init__(self, *versions, base=REPO, chart="demo"):
+        self.base, self.chart = base, chart
+        self.packages, self.urls, self.calls, self.other, self.etag = {}, {}, [], {}, ""
+        for version in versions:
+            self.add(version)
+
+    def add(self, version, mark="", crd="", url=None):
+        self.packages[version] = chart_bytes(version, mark, crd)
+        self.urls[version] = url or "%s-%s.tgz" % (self.chart, version)
+
+    def index(self):
+        lines = ["apiVersion: v1", "entries:", "  %s:" % self.chart]
+        for version, data in self.packages.items():
+            lines += ["  - apiVersion: v2", "    dependencies:", "    - name: other", "      version: 9.9.9",
+                      "    description: |", "      version: 8.8.8", "    digest: %s" % sha(data), "    urls:",
+                      "    - %s" % self.urls[version], "    version: %s" % json.dumps(version)]
+        return ("\n".join(lines) + "\ngenerated: \"2026-01-01T00:00:00Z\"\n").encode()
+
+    def __call__(self, url, headers, limit, allowed=()):
+        self.calls.append((url, dict(headers), tuple(allowed)))
+        if url in self.other:
+            return self.other[url]
+        if url == self.base + "/index.yaml":
+            if self.etag and headers.get("If-None-Match") == self.etag:
+                return 304, {}, b""
+            return 200, {"etag": self.etag} if self.etag else {}, self.index()
+        for version, address in self.urls.items():
+            if url in (address, self.base + "/" + address):
+                return 200, {}, self.packages[version]
+        return 404, {}, b""
+
+
+def watched(repository=REPO, chart="demo", froms=(), hosts=()):
+    return {"repository": repository, "chart": chart, "project": "demo", "repo": "github.com/demo/demo",
+            "line": "1.34", "requests": 1, "froms": list(froms), "hosts": list(hosts)}
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.db = self.dir / "state.db"
+        self.now = time.time()
+        self.lines = []
+        patch = mock.patch.object(kw.kq, "say", self.lines.append)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def watcher(self, fetch):
+        return kw.Watcher(self.db, fetch, lambda: self.now)
+
+    def read(self, watcher, one, hours=1):
+        watcher.schedule([one])
+        self.now += hours * kw.HOUR
+        watcher.look(one)
+
+    def seeded(self, repo, one=None):
+        one = one or watched()
+        watcher = self.watcher(repo)
+        self.read(watcher, one)
+        return watcher, one
+
+    def admit_all(self, watcher, one, rounds=20):
+        for _ in range(rounds):
+            watcher.admit({kw.key_of_address(one["repository"], one["chart"]): one})
+
+    def waiting(self, watcher):
+        return watcher.db.execute("SELECT from_version, to_version FROM watch_waiting ORDER BY rowid").fetchall()
+
+    def pairs(self):
+        return sorted((s["from"], s["to"]) for _, _, s, held in kw.released(self.db) if not held)
+
+    def said(self, words):
+        return [line for line in self.lines if words in line]
+
+
+class Index(unittest.TestCase):
+    def test_helm_form_nested_members_are_not_taken(self):
+        repo = Repo("1.0.0", "v1.0.1")
+        found = kw.parse_index(repo.index(), "demo")
+        self.assertEqual(sorted(found), ["1.0.0", "v1.0.1"])
+        self.assertEqual(found["1.0.0"], ("sha256:" + sha(repo.packages["1.0.0"]), "demo-1.0.0.tgz"))
+
+    def test_indented_lists_the_right_chart_and_json(self):
+        text = ("apiVersion: v1\nentries:\n  other:\n    - version: 2.0.0\n  demo:\n    - name: demo\n"
+                "      version: '1.0.0'\n      urls:\n        - https://x.example.org/a.tgz\n  zzz:\n"
+                "    - version: 3.0.0\n")
+        self.assertEqual(kw.parse_index(text.encode(), "demo"), {"1.0.0": ("", "https://x.example.org/a.tgz")})
+        doc = {"apiVersion": "v1", "entries": {"demo": [{"version": "1.0.0", "urls": ["a.tgz"]}]}}
+        self.assertEqual(kw.parse_index(json.dumps(doc).encode(), "demo"), {"1.0.0": ("", "a.tgz")})
+
+    def test_anything_else_refuses_the_whole_index(self):
+        good = Repo("1.0.0").index().decode()
+        bad = ["", "<html></html>", good.replace("apiVersion: v1\n", "", 1), good.replace("  demo:", "  other:"),
+               good + "entries:\n", good.replace("    urls:\n    - demo-1.0.0.tgz", "    urls: [demo-1.0.0.tgz]"),
+               good.replace("  - apiVersion: v2", "    apiVersion: v2"), good.replace("    digest:", "   digest:"),
+               good.replace('    version: "1.0.0"', '    version: "1.0.0"\n    version: "1.0.1"'), "{]"]
+        for text in bad:
+            with self.assertRaises(kw.Broken, msg=text[:80]):
+                kw.parse_index(text.encode(), "demo")
+        with self.assertRaises(kw.Broken):
+            kw.parse_index(b"\xff\xfe", "demo")
+
+
+class Strict(Base):
+    """(a) only version numbers in strict form; no index value becomes a word of a command."""
+
+    HOSTILE = ("1.0.1;rm -rf /", "$(id)", "`id`", "-1.0.1", "--post-renderer=x", "1.0.1 x", "1.0.1-rc1", "1.0",
+               "latest", "١.0.0", "1.0.1+a;b", "1.0.1\n--x")
+
+    def test_hostile_versions_are_not_taken(self):
+        repo = Repo("1.0.0")
+        watcher, one = self.seeded(repo)
+        for number, version in enumerate(self.HOSTILE):
+            self.assertIsNone(kw.release_key(version), repr(version))
+            repo.add(version, url="p%d.tgz" % number)
+        self.read(watcher, one)
+        self.admit_all(watcher, one)
+        self.assertEqual(self.waiting(watcher), [])
+        self.assertEqual(self.pairs(), [])
+        self.assertEqual(watcher.db.execute("SELECT version FROM watch_versions").fetchall(), [("1.0.0",)])
+
+    def test_only_version_and_digest_reach_the_step(self):
+        repo = Repo("1.0.0")
+        watcher, one = self.seeded(repo)
+        repo.add("1.0.1", url="a.tgz?x=$(id);y")
+        self.read(watcher, one)
+        self.admit_all(watcher, one)
+        steps, entries = {}, {}
+        kw.add_to(self.db, steps, entries)
+        entry, = entries.values()
+        self.assertEqual(entry["to"], {"chartRepository": REPO, "chartName": "demo", "chartVersion": "1.0.1",
+                                       "appVersion": "1.0.1", "chartSha256": "sha256:" + sha(repo.packages["1.0.1"])})
+        self.assertNotIn(".tgz", json.dumps([steps, entries]))
+
+
+class Releases(Base):
+    def test_the_first_reading_only_remembers(self):
+        watcher, one = self.seeded(Repo("1.0.0", "1.1.0", "1.2.0"))
+        self.admit_all(watcher, one)
+        self.assertEqual((self.waiting(watcher), self.pairs()), ([], []))
+        rows = watcher.db.execute("SELECT address, version, digest, seen FROM watch_versions ORDER BY version").fetchall()
+        self.assertEqual(rows[0], (REPO + " demo", "1.0.0", "sha256:" + sha(chart_bytes("1.0.0")), self.now))
+        self.assertEqual(len(rows), 3)
+
+    def test_previous_and_the_three_before_it(self):
+        repo = Repo("1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0")
+        watcher, one = self.seeded(repo)
+        repo.add("1.6.0")
+        repo.add("1.7.0-rc.1")
+        self.read(watcher, one)
+        self.admit_all(watcher, one)
+        self.assertEqual(self.pairs(), [(v, "1.6.0") for v in ("1.2.0", "1.3.0", "1.4.0", "1.5.0")])
+
+    def test_previous_and_the_versions_of_our_requests(self):
+        repo = Repo("1.0.0", "1.1.0", "1.2.0", "1.3.0")
+        watcher, one = self.seeded(repo, watched(froms=("1.0.0", "0.9.0", "1.3.0", "1.1.0")))
+        repo.add("1.4.0")
+        self.read(watcher, one)
+        self.admit_all(watcher, one)
+        self.assertEqual(self.pairs(), [("1.0.0", "1.4.0"), ("1.1.0", "1.4.0"), ("1.3.0", "1.4.0")])
+
+    def test_a_backport_starts_below_itself(self):
+        repo = Repo("1.5.0", "1.5.1", "2.0.0")
+        watcher, one = self.seeded(repo)
+        repo.add("1.5.2")
+        self.read(watcher, one)
+        self.assertEqual([w for w in self.waiting(watcher)], [("1.5.1", "1.5.2"), ("1.5.0", "1.5.2")])
+
+    def test_definitions_are_said_and_never_invented(self):
+        for old, new, expected in (("a", "a", "same"), ("a", "b", "differ"), ("", "", "none")):
+            repo = Repo(base=REPO + "/" + expected)
+            repo.add("1.0.0", crd=old)
+            one = watched(repo.base)
+            watcher, _ = self.seeded(repo, one)
+            repo.add("1.0.1", crd=new)
+            self.read(watcher, one)
+            self.admit_all(watcher, one)
+            steps, entries = {}, {}
+            kw.add_to(self.db, steps, entries)
+            step = next(s for s in steps.values() if s["chart"]["repository"] == repo.base)
+            entry = entries[step["id"]]
+            self.assertEqual(step["chart"]["definitions"], expected)
+            self.assertEqual("definitionsBy" in entry, expected == "same")
+            self.assertNotIn("definitionsApply", entry)
+            self.assertNotIn("values", entry)
+            self.assertEqual(entry["answer"], "observe")
+            self.assertRegex(step["id"], r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
+
+    def test_a_package_with_other_bytes_than_listed_gives_no_step(self):
+        repo = Repo("1.0.0")
+        watcher, one = self.seeded(repo)
+        repo.add("1.0.1")
+        self.read(watcher, one)
+        repo.packages["1.0.1"] = b"other"
+        self.admit_all(watcher, one)
+        self.assertEqual((self.waiting(watcher), self.pairs()), ([], []))
+        self.assertTrue(self.said("not the one the repository listed"))
+
+    def test_a_pair_a_file_asks_for_is_not_doubled(self):
+        repo = Repo("1.0.0")
+        watcher, one = self.seeded(repo)
+        repo.add("1.0.1")
+        self.read(watcher, one)
+        self.admit_all(watcher, one)
+        steps = {"x": {"chart": {"repository": REPO, "name": "demo", "from": "1.0.0", "to": "1.0.1"}}}
+        self.assertEqual(kw.add_to(self.db, steps, {}), {})
+
+
+class Hosts(Base):
+    """(b) a package only from the reviewed address or a host named in the reviewed entry."""
+
+    ELSEWHERE = "https://files.example.net/demo-1.0.1.tgz"
+
+    def release(self, hosts):
+        repo = Repo("1.0.0")
+        watcher, one = self.seeded(repo, watched(hosts=hosts))
+        repo.add("1.0.1", url=self.ELSEWHERE)
+        self.read(watcher, one)
+        self.admit_all(watcher, one)
+        return repo, watcher, one
+
+    def test_another_host_is_one_line_and_no_run(self):
+        repo, watcher, _ = self.release(())
+        self.assertEqual((self.waiting(watcher), self.pairs()), ([], []))
+        self.assertEqual(len(self.said("host that is not reviewed (files.example.net): no run")), 1)
+        self.assertNotIn(self.ELSEWHERE, [c[0] for c in repo.calls])
+
+    def test_a_named_host_is_allowed_for_the_address_and_for_a_redirect(self):
+        repo, _, _ = self.release(("files.example.net",))
+        self.assertEqual(self.pairs(), [("1.0.0", "1.0.1")])
+        call = next(c for c in repo.calls if c[0] == self.ELSEWHERE)
+        self.assertEqual(call[2], ("charts.example.org", "files.example.net"))
+
+    def test_an_index_that_moves_a_package_later_holds_the_step(self):
+        repo = Repo("1.0.0")
+        watcher, one = self.seeded(repo)
+        repo.add("1.0.1")
+        self.read(watcher, one)
+        self.admit_all(watcher, one)
+        repo.urls["1.0.1"] = self.ELSEWHERE
+        self.read(watcher, one)
+        self.assertEqual(self.pairs(), [])
+        self.assertEqual(kw.add_to(self.db, {}, {}), {})
+
+    def test_the_file_of_hosts_is_read_strictly(self):
+        path = self.dir / "hosts.json"
+        good = {"schema": kw.HOSTS_SCHEMA, "charts": [{"repository": REPO, "chart": "demo",
+                                                       "packageHosts": ["github.com"]}]}
+        path.write_text(json.dumps(good))
+        self.assertEqual(kw.package_hosts(path), {REPO + " demo": ["github.com"]})
+        for change in ({"extra": 1}, {"schema": "other"}, {"charts": [{"repository": REPO, "chart": "demo"}]},
+                       {"charts": [dict(good["charts"][0], packageHosts=["a b"])]}):
+            path.write_text(json.dumps(dict(good, **change)))
+            with self.assertRaises(kw.kq.Refused):
+                kw.package_hosts(path)
+        kw.package_hosts(Path(kw.__file__).with_name(kw.HOSTS_FILE))
+
+
+class Again(Base):
+    """(c) a version already seen with another digest is said, and never a quiet second run."""
+
+    def test_said_once_held_and_left_out_of_later_steps(self):
+        repo = Repo("1.0.0")
+        watcher, one = self.seeded(repo)
+        repo.add("1.0.1")
+        self.read(watcher, one)
+        self.admit_all(watcher, one)
+        repo.add("1.0.1", mark="changed: yes\n")
+        self.read(watcher, one)
+        self.read(watcher, one)
+        self.assertEqual(len(self.said("published again with other content")), 1)
+        self.assertEqual(self.pairs(), [])
+        self.assertEqual(kw.add_to(self.db, {}, {}), {})
+        self.assertTrue([line for line in kw.said(self.db) if "1.0.1: published again with other content" in line])
+        repo.add("1.0.2")
+        self.read(watcher, one)
+        self.assertEqual(self.waiting(watcher), [("1.0.0", "1.0.2")])  # not from 1.0.1
+
+    def test_a_run_that_saw_other_bytes_says_it_too(self):
+        repo = Repo("1.0.0")
+        watcher, one = self.seeded(repo)
+        repo.add("1.0.1")
+        self.read(watcher, one)
+        self.admit_all(watcher, one)
+        ident = kw.released(self.db)[0][0]
+        kind_lane.State(self.db).add({"step": ident, "result": "could-not-run", "reason_type": "hash-mismatch",
+                                      "reason": "hash mismatch: the to chart is sha256:" + "0" * 64,
+                                      "finished": "2026-01-01T00:00:00Z"})
+        watcher.mismatched()
+        watcher.mismatched()
+        self.assertEqual(len(self.said("published again with other content")), 1)
+        self.assertEqual(self.pairs(), [])
+
+
+class Oci(Base):
+    def setUp(self):
+        super().setUp()
+        self.packages = {"1.0.0": chart_bytes("1.0.0")}
+        self.calls = []
+        self.one = watched(OCI, hosts=("cdn.example.net",))
+
+    def fetch(self, url, headers, limit, allowed=()):
+        self.calls.append(url)
+        base = "https://registry.example.org/v2/team/demo/"
+        if url.startswith("https://auth.example.org/token?"):
+            return 200, {}, b'{"token": "t1"}'
+        if headers.get("Authorization") != "Bearer t1":
+            return 401, {"www-authenticate": 'Bearer realm="https://auth.example.org/token",service="s"'}, b""
+        if url == base + "tags/list?n=1000":
+            tags = [v.replace("+", "_") for v in self.packages] + ["latest", "sha256-abc.sig", "2.0.0-rc1"]
+            return 200, {}, json.dumps({"tags": tags}).encode()
+        for version, data in self.packages.items():
+            if url == base + "manifests/" + version.replace("+", "_"):
+                layers = [{"mediaType": kw.CHART_LAYER, "digest": "sha256:" + sha(data)}]
+                return 200, {}, json.dumps({"layers": layers}).encode()
+            if url == base + "blobs/sha256:" + sha(data):
+                return 200, {}, data
+        return 404, {}, b""
+
+    def test_tags_manifests_and_a_tag_that_changed(self):
+        watcher = self.watcher(self.fetch)
+        self.read(watcher, self.one)
+        self.assertFalse([c for c in self.calls if "manifests" in c])  # the first reading lists only
+        self.packages["1.0.1"] = chart_bytes("1.0.1")
+        self.read(watcher, self.one)
+        self.admit_all(watcher, self.one)
+        self.assertEqual(self.pairs(), [("1.0.0", "1.0.1")])
+        self.packages["1.0.1"] = chart_bytes("1.0.1", "changed: yes\n")
+        self.packages["1.0.2"] = chart_bytes("1.0.2")
+        self.read(watcher, self.one)
+        self.assertEqual(len(self.said("published again with other content")), 1)
+        self.assertEqual(self.waiting(watcher), [("1.0.0", "1.0.2")])
+        self.assertEqual(self.pairs(), [])
+
+
+class Limits(Base):
+    """(d) bytes and time per index, new steps per chart and per day, backoff."""
+
+    def test_a_flood_of_versions(self):
+        repo = Repo("1.0.0")
+        watcher, one = self.seeded(repo)
+        for n in range(1, 301):
+            repo.add("1.0.%d" % n)
+        self.read(watcher, one)
+        self.assertEqual(sorted({to for _, to in self.waiting(watcher)}), ["1.0.299", "1.0.300"])
+        self.assertLessEqual(len(self.waiting(watcher)), 8)
+        self.admit_all(watcher, one)
+        self.assertEqual(len(self.pairs()), kw.PER_CHART_HOUR)
+        self.now += kw.HOUR + 1
+        self.admit_all(watcher, one)
+        self.assertEqual(len(self.pairs()), kw.PER_CHART_DAY)
+
+    def many(self, count):
+        """count charts with a release each, admitted as far as the bounds let."""
+        repos, ones = {}, {}
+        for n in range(count):
+            repo = Repo("1.0.0", base="%s/%d" % (REPO, n))
+            one = watched(repo.base)
+            self.seeded(repo, one)
+            repo.add("1.0.1")
+            repos[repo.base], ones[repo.base + " demo"] = repo, one
+
+        def fetch(url, *args):
+            return repos[url.rpartition("/")[0]](url, *args)
+        watcher = self.watcher(fetch)
+        for one in ones.values():
+            self.read(watcher, one, 0)
+        return watcher, ones
+
+    def test_steps_per_hour_and_per_day_over_all_charts(self):
+        watcher, ones = self.many(10)
+        for _ in range(20):
+            watcher.admit(ones)
+        self.assertEqual(len(self.pairs()), kw.PER_HOUR)
+        with mock.patch.object(kw, "PER_DAY", 7):
+            self.now += kw.HOUR + 1
+            for _ in range(20):
+                watcher.admit(ones)
+        self.assertEqual(len(self.pairs()), 7)
+
+    def test_no_step_after_a_failed_pull(self):
+        watcher, ones = self.many(1)
+        kind_lane.State(self.db).add({"step": "x", "result": "pull-failed", "finished": kw.iso(self.now - 60)})
+        watcher.admit(ones)
+        self.assertEqual(self.pairs(), [])
+        self.now += kw.HOUR
+        watcher.admit(ones)
+        self.assertEqual(len(self.pairs()), 1)
+
+    def test_not_modified_and_the_change_tag(self):
+        repo = Repo("1.0.0")
+        repo.etag = '"e1"'
+        watcher, one = self.seeded(repo)
+        self.read(watcher, one)
+        self.assertEqual(repo.calls[1][1], {"If-None-Match": '"e1"'})
+        self.assertEqual(watcher.db.execute("SELECT failures, error FROM watch_charts").fetchone(), (0, ""))
+
+    def test_a_refusal_backs_off_also_for_the_host(self):
+        repo = Repo("1.0.0")
+        watcher, one = self.seeded(repo)
+        other = watched(chart="second")
+        watcher.schedule([one, other])
+        repo.other[INDEX] = (429, {"retry-after": "30000"}, b"")
+        self.read(watcher, one)
+        due = dict(watcher.db.execute("SELECT address, next FROM watch_charts"))
+        self.assertEqual(due, {REPO + " demo": self.now + 30000, REPO + " second": self.now + 30000})
+        repo.other[INDEX] = (500, {}, b"")
+        waits = []
+        for _ in range(6):
+            self.read(watcher, one)
+            waits.append(watcher.db.execute("SELECT next FROM watch_charts WHERE address = ?",
+                                            (REPO + " demo",)).fetchone()[0] - self.now)
+        self.assertEqual(waits, [h * kw.HOUR for h in (4, 8, 16, 24, 24, 24)])
+        self.assertTrue(kw.said(self.db))
+
+    def test_a_broken_index_stops_nothing(self):
+        def fetch(url, *args):
+            if url.startswith("https://broken."):
+                raise RuntimeError("anything")
+            return good(url, *args)
+        good = Repo("1.0.0")
+        ones = [watched("https://broken.example.org"), watched()]
+        watcher = self.watcher(fetch)
+        for _ in range(3):
+            self.now += kw.HOUR
+            watcher.tick(ones)
+        self.assertEqual(watcher.db.execute("SELECT count(*) FROM watch_versions").fetchone()[0], 1)
+
+    def test_the_thread_outlives_what_goes_wrong(self):
+        stop, asked = threading.Event(), []
+
+        def charts():
+            asked.append(1)
+            raise RuntimeError("no")
+        thread = kw.start(self.db, charts, stop, 0.01)
+        end = time.monotonic() + 30
+        while len(asked) < 3 and time.monotonic() < end:
+            time.sleep(0.01)
+        self.assertTrue(thread.is_alive())
+        stop.set()
+        thread.join(10)
+        self.assertGreaterEqual(len(asked), 3)
+
+
+class Response(io.BytesIO):
+    status, headers = 200, {}
+
+
+class Get(unittest.TestCase):
+    def opener(self, *answers):
+        seen, left = [], list(answers)
+
+        class Opener:
+            def open(self, request, timeout):
+                seen.append((request.full_url, request.get_header("Authorization")))
+                answer = left.pop(0)
+                if isinstance(answer, str):
+                    headers = email.message.Message()
+                    headers["Location"] = answer
+                    raise urllib.error.HTTPError(request.full_url, 302, "found", headers, None)
+                return answer
+        patch = mock.patch.object(kw.urllib.request, "build_opener", lambda *a: Opener())
+        patch.start()
+        self.addCleanup(patch.stop)
+        return seen
+
+    def test_only_https_with_a_host_name(self):
+        for url in ("http://a.example.org/x", "https://localhost/x", "https://127.0.0.1/x", "https://u@a.example.org/",
+                    "file:///etc/passwd", "https://a.example.org/x y"):
+            with self.assertRaises(kw.Broken, msg=url):
+                kw.get(url, {}, 10)
+
+    def test_a_redirect_to_another_host_is_said_and_not_followed(self):
+        seen = self.opener("https://b.example.org/x")
+        with self.assertRaisesRegex(kw.Broken, r"another host \(b.example.org\): not followed"):
+            kw.get("https://a.example.org/x", {}, 10)
+        self.assertEqual(len(seen), 1)
+
+    def test_a_named_host_is_followed_without_credentials(self):
+        seen = self.opener("https://b.example.org/x", Response(b"ok"))
+        got = kw.get("https://a.example.org/x", {"Authorization": "Bearer t"}, 10, ("b.example.org",))
+        self.assertEqual(got[2], b"ok")
+        self.assertEqual(seen, [("https://a.example.org/x", "Bearer t"), ("https://b.example.org/x", None)])
+
+    def test_the_byte_limit(self):
+        self.opener(Response(b"x" * 11))
+        with self.assertRaisesRegex(kw.Broken, "more than 10 bytes"):
+            kw.get("https://a.example.org/x", {}, 10)
+
+    def test_the_time_limit(self):
+        self.opener(Response(b"x" * 5))
+        with mock.patch.object(kw, "REQUEST_SECONDS", -1), self.assertRaisesRegex(kw.Broken, "too slow"):
+            kw.get("https://a.example.org/x", {}, 10)
+
+
+class Watched(Base):
+    def files(self, count=1):
+        requests = self.dir / "requests.json"
+        step = {"chart": "demo", "repository": REPO, "from": "1.0.0", "to": "1.0.1", "requests": 3, "project": "demo",
+                "repo": "github.com/demo/demo", "definitions": "none", "fromSha256": "sha256:" + "a" * 64,
+                "toSha256": "sha256:" + "b" * 64}
+        requests.write_text(json.dumps({"schema": kw.kind_requests.SCHEMA, "kubernetesLine": "1.34",
+                                        "steps": [step], "leftOut": []}))
+        inputs = self.dir / "inputs.json"
+        entries = [{"id": "s%d" % n, "line": "1.30", "to": {"chartRepository": "https://z.example.org/",
+                                                            "chartName": "c%03d" % n, "chartVersion": "1.0.0"}}
+                   for n in range(count)]
+        inputs.write_text(json.dumps({"schema": kw.kq.INPUTS_SCHEMA, "steps": entries}))
+        steps = {e["id"]: {"project": "other", "repo": "github.com/o/o"} for e in entries}
+        return requests, inputs, steps
+
+    def test_the_hand_files_most_requested_first_a_hundred_at_most(self):
+        requests, inputs, steps = self.files(150)
+        found = kw.addresses(requests, inputs, steps)
+        self.assertEqual(len(found), 100)
+        self.assertEqual((found[0]["chart"], found[0]["requests"], found[0]["froms"]), ("demo", 3, ["1.0.0"]))
+        self.assertEqual((found[1]["chart"], found[1]["line"]), ("c000", "1.30"))
+        self.assertEqual(kw.addresses(None, None, {}), [])
+
+    def test_the_real_files(self):
+        args = kw.kq.arguments(["--out", "unused"])
+        _, steps, _ = kw.kq.load(args)
+        found = kw.addresses(kw.kind_requests.FILE, args.public_inputs, steps,
+                             Path(kw.__file__).with_name(kw.HOSTS_FILE))
+        self.assertTrue(20 <= len(found) <= 100, len(found))
+
+
+class InTheLane(Base):
+    def release(self):
+        repo = Repo("1.0.0")
+        watcher, one = self.seeded(repo)
+        repo.add("1.0.1")
+        self.read(watcher, one)
+        self.admit_all(watcher, one)
+        return kw.released(self.db)[0]
+
+    def test_a_disagreement_first_then_releases_then_requests(self):
+        lane = kind_lane.Lane.__new__(kind_lane.Lane)
+
+        def step(ident):
+            return {"id": ident, "project": "p", "answer": "unknown", "from": {"line": "1.0"}, "to": {"line": "1.1"}}
+        lane.plan = type("Plan", (), {"steps": {i: step(i) for i in ("other", "asked", "new", "differs")},
+                                      "entries": {}, "requested": {"asked": 9}, "released": {"new": self.now},
+                                      "lane": "l"})
+        lane.state = kind_lane.State(self.db)
+        lane.resolving, lane.repeating, lane.revision = {}, set(), None
+        lane.state.add({"step": "differs", "key": "old", "result": "disagree", "from_version": "1.0",
+                        "to_version": "1.1", "finished": "2026-01-01T00:00:00Z"})
+        order, alone = lane.candidates()
+        self.assertEqual([s["id"] for s, _ in order], ["differs", "new", "asked", "other"])
+        self.assertEqual(alone, {"differs"})
+
+    def test_requests_shows_why_and_when(self):
+        ident, seen, one, _ = self.release()
+        empty = self.dir / "empty.json"
+        empty.write_text(json.dumps({"schema": kw.kind_requests.SCHEMA, "kubernetesLine": "1.34", "steps": [],
+                                     "leftOut": []}))
+        out = []
+        with mock.patch.object(kind_lane.kq, "say", out.append):
+            kind_lane.State(self.db)
+            kind_lane.asked_table(self.dir, empty)
+        head = next(line for line in out if line.startswith("chart\t")).split("\t")
+        row = dict(zip(head, out[-1].split("\t")))
+        self.assertEqual((row["why"], row["first_seen"], row["result"], row["from"], row["to"]),
+                         ("release", kw.iso(seen), "not run", "1.0.0", "1.0.1"))
+
+    def test_the_plan_holds_the_release_step(self):
+        ident = self.release()[0]
+        rules = self.dir / "rules.json"
+        rules.write_text('{"lineAttestations": [], "entries": []}')
+        with contextlib.redirect_stdout(io.StringIO()):
+            plan = kind_lane.Plan(Path(kind_lane.__file__).parent, rules, [], requests="none", database=self.db)
+        self.assertIn(ident, plan.steps)
+        self.assertEqual(list(plan.released), [ident])
+        self.assertTrue(plan.watched)
+
+
+if __name__ == "__main__":
+    unittest.main()

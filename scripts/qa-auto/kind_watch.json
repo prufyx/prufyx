@@ -1,0 +1,4 @@
+{"schema": "prufyx.io/kind-watch/v1",
+ "note": "hosts other than the repository's own that a watched chart's package may come from; written by hand, one entry per chart",
+ "charts": []
+}
