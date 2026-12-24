@@ -32,6 +32,7 @@ var (
 	applicationSetRE = regexp.MustCompile(`(?m)^kind:[ \t]*["']?ApplicationSet["']?[ \t]*\r?$`)
 	actionLineRE     = regexp.MustCompile(`^\{\{-?[^{}]*\}\}$`)
 	actionRE         = regexp.MustCompile(`\{\{[^{}]*\}\}`)
+	commentLineRE    = regexp.MustCompile(`^\{\{(-[ \t]+)?/\*([^*]|\*+[^*/])*\*+/\}\}$`)
 	ifRE             = regexp.MustCompile(`^\{\{-?\s*if\s`)
 	endRE            = regexp.MustCompile(`^\{\{-?\s*end\s*-?\}\}$`)
 	placeholderRE    = regexp.MustCompile(`\{\{[ \t]*(\.?)([A-Za-z_][A-Za-z0-9_.-]*)[ \t]*\}\}`)
@@ -54,6 +55,13 @@ func (p *planner) chartTemplate(file string) bool {
 // action gives nothing.
 func unrun(raw []byte) ([]byte, bool) {
 	lines := strings.Split(string(raw), "\n")
+	// A comment of the template that is a line of its own writes nothing. One
+	// that trims what follows would join lines and is not taken off.
+	for i, line := range lines {
+		if commentLineRE.MatchString(strings.TrimSpace(line)) {
+			lines[i] = ""
+		}
+	}
 	var content []int
 	for i, line := range lines {
 		if t := strings.TrimSpace(line); t != "" && !strings.HasPrefix(t, "#") && t != "---" {
@@ -102,11 +110,26 @@ func literalApplication(doc *yaml.Node) error {
 	spec := child(doc, "spec")
 	destination := child(spec, "destination")
 	if markedKey(doc, templateMark) || spec == nil || spec.Kind != yaml.MappingNode ||
-		marked(at(doc, "metadata", "name")) || marked(child(spec, "source")) || marked(child(spec, "sources")) ||
+		marked(at(doc, "metadata", "name")) && !releasesNamed(spec) || marked(child(spec, "source")) || marked(child(spec, "sources")) ||
 		destination != nil && destination.Kind != yaml.MappingNode || marked(child(destination, "namespace")) {
 		return unknown(reasonTemplate)
 	}
 	return nil
+}
+
+// releasesNamed says that every chart source states its release name, so the
+// name of the application is not needed.
+func releasesNamed(spec *yaml.Node) bool {
+	sources := []*yaml.Node{child(spec, "source")}
+	if many := child(spec, "sources"); many != nil {
+		sources = append(sources, many.Content...)
+	}
+	for _, source := range sources {
+		if child(source, "chart") != nil && text(source, "helm", "releaseName") == "" {
+			return false
+		}
+	}
+	return true
 }
 
 type appSet struct {
