@@ -4,6 +4,7 @@ package checkchange
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"maps"
@@ -91,10 +92,16 @@ func inChartOrKustomization(name string, sides [2]folder) bool {
 	}
 }
 
-// withoutStep reads every changed file. unchecked are the deployment files that
-// changed, were read and name no other version. doubts are the files of which
-// that cannot be said; without one the change holds no upgrade step.
-func withoutStep(sides [2]folder) (unchecked, doubts []string, _ error) {
+// step is what the changed files are. unchecked are the deployment files that
+// changed, were read and name no other version. notRead are the files that are
+// no YAML and no documentation. doubts are the files of which it cannot be said
+// that they hold no upgrade step; without one the change holds none.
+type step struct{ unchecked, notRead, doubts []string }
+
+// withoutStep reads every changed file.
+func withoutStep(ctx context.Context, o Options, sides [2]folder) (out step, _ error) {
+	files := &reader{sides: sides}
+	proofs := 0
 	names := slices.Collect(maps.Keys(sides[0].entries))
 	for name := range sides[1].entries {
 		if _, ok := sides[0].entries[name]; !ok {
@@ -109,17 +116,23 @@ func withoutStep(sides [2]folder) (unchecked, doubts []string, _ error) {
 			continue
 		}
 		if inBefore && a.kind != regular || inAfter && b.kind != regular {
-			doubts = append(doubts, name)
+			out.doubts = append(out.doubts, name)
 			continue
 		}
-		base, ext := path.Base(name), strings.ToLower(path.Ext(name))
-		// Inside a chart or a kustomization any file can be read by the renderer.
-		if (slices.Contains(documentation, ext) || slices.Contains(documentationNames, base)) && !inChartOrKustomization(name, sides) {
+		if documented, err := files.documentation(name); err != nil {
+			return step{}, err
+		} else if documented {
 			continue
 		}
-		// Of a file that is neither YAML nor documentation nothing can be told.
 		if !yamlName(name) {
-			doubts = append(doubts, name)
+			out.notRead = append(out.notRead, name)
+			deploys, err := files.deploys(name)
+			if err != nil {
+				return step{}, err
+			}
+			if deploys {
+				out.doubts = append(out.doubts, name)
+			}
 			continue
 		}
 		var raw [2][]byte
@@ -129,17 +142,32 @@ func withoutStep(sides [2]folder) (unchecked, doubts []string, _ error) {
 			}
 			read, err := sides[i].read(name)
 			if err != nil {
-				return nil, nil, err
+				return step{}, err
 			}
 			raw[i] = read
 		}
-		if !noVersionMoved(raw[0], raw[1]) {
-			doubts = append(doubts, name)
+		known := noVersionMoved(raw[0], raw[1])
+		if !known {
+			var err error
+			if known, err = chartVersionOnly(name, sides); err != nil {
+				return step{}, err
+			}
+		}
+		base := path.Base(name)
+		if !known && inAfter && base != "Chart.yaml" && !kustomizationName(base) && newObjects(raw[0], raw[1]) && proofs < maxServed {
+			proofs++
+			var err error
+			if known, err = provenServed(ctx, o, raw[1]); err != nil {
+				return step{}, err
+			}
+		}
+		if !known {
+			out.doubts = append(out.doubts, name)
 			continue
 		}
-		unchecked = append(unchecked, name)
+		out.unchecked = append(out.unchecked, name)
 	}
-	return unchecked, doubts, nil
+	return out, nil
 }
 
 // noVersionMoved compares the values of two YAML files. It is false when either
@@ -164,14 +192,11 @@ func noVersionMoved(before, after []byte) bool {
 // under, the names of all fields it sits below, that one included.
 type field struct{ name, value, under string }
 
-// versionMarks in a field name, or in one above it, make any value a version.
-var versionMarks = []string{"version", "tag", "image", "revision", "chart", "release", "channel"}
-
 // harmless says that a value that differs cannot name a version.
 func harmless(f field) bool {
-	name, under := strings.ToLower(f.name), strings.ToLower(f.under)
+	name := strings.ToLower(f.name)
 	// Another apiVersion or kind, or an object more or less.
-	if name == "apiversion" || name == "kind" || slices.ContainsFunc(versionMarks, func(mark string) bool { return strings.Contains(under, mark) }) {
+	if name == "apiversion" || name == "kind" || slices.ContainsFunc(strings.Split(f.under, "\x00"), versionName) {
 		return false
 	}
 	if slices.Contains(versionNames, name) || strings.ContainsAny(f.value, "\n") || strings.Contains(f.value, "{{") || strings.Contains(f.value, "${") {
@@ -221,7 +246,7 @@ func values(raw []byte) (map[string]field, bool) {
 					return false
 				}
 				seen[key.Value] = true
-				if !walk(node.Content[i+1], at+"/"+strconv.Quote(key.Value), key.Value, under+" "+key.Value) {
+				if !walk(node.Content[i+1], at+"/"+strconv.Quote(key.Value), key.Value, under+"\x00"+key.Value) {
 					return false
 				}
 			}
