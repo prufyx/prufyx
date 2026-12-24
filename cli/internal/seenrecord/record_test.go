@@ -187,6 +187,16 @@ func TestOnlyTheExactPair(t *testing.T) {
 	}
 }
 
+// The shared matcher takes no pre-release of a component that has none reviewed.
+func TestAPreReleasePairSaysNothing(t *testing.T) {
+	r := refused()
+	r["to"] = end("2.0.0-rc.1", "b")
+	step := Step{Project: "demo", From: "1.0.0", To: "2.0.0-rc.1"}
+	if found := Findings(parsed(t, r), step, nil); len(found) != 0 {
+		t.Fatalf("%#v", found)
+	}
+}
+
 func TestOnlySeenIsShown(t *testing.T) {
 	alone := refused()
 	alone["proof"], alone["status"] = arr{run("lane-1", "2", "1")}, "one-run"

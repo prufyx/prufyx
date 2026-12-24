@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 )
 
 // The words are ours. They are filled with checked members of a record and, for
@@ -46,8 +48,11 @@ func Findings(records []Record, step Step, objects []Object) []Finding {
 	said := map[string]bool{}
 	for _, record := range records {
 		w := record.w
-		if w.Status != "seen" || w.Component.Project != step.Project || w.From.Version != step.From ||
-			w.To.Version != step.To || held[identity(w)] {
+		// the shared matcher with no range and no crossing: the exact pair or nothing
+		tested := constraintengine.RuleTransition{Component: w.Component.Project, From: w.From.Version,
+			To: w.To.Version}
+		if w.Status != "seen" || w.Component.Project != step.Project ||
+			tested.Match(step.From, step.To) != constraintengine.MatchAnchor || held[identity(w)] {
 			continue
 		}
 		var more []Finding
