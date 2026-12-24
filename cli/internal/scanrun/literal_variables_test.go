@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package scanrun
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/prufyx/prufyx/cli/internal/scanreport"
+)
+
+// A literal ${...} or {{pod}} in ConfigMap data does not turn a Kubernetes
+// answer into UNKNOWN, and never hides a removed API beside it. The same text
+// in a workload stays UNKNOWN and the sentence says where it was found.
+func TestScanLiteralVariablesInConfigMapData(t *testing.T) {
+	const dashboard = "---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: dashboard}\ndata:\n  d.json: '{\"uid\": \"${datasource}\", \"legendFormat\": \"{{pod}}\"}'\n"
+	const workload = "---\napiVersion: apps/v1\nkind: Deployment\nmetadata: {name: d}\nspec:\n  template:\n    spec:\n      containers:\n      - {name: c, args: ['--x=${X}']}\n"
+	for name, tc := range map[string]struct {
+		input string
+		exit  int
+	}{
+		"literal data passes":      {cronjobV1 + dashboard, scanreport.ExitPass},
+		"literal data blocks":      {cronjobV1beta1 + dashboard, scanreport.ExitBlocked},
+		"workload stays unknown":   {cronjobV1 + dashboard + workload, scanreport.ExitUnknown},
+		"blocked beside unknown":   {cronjobV1beta1 + workload, scanreport.ExitBlocked},
+		"helm in data is unknown":  {cronjobV1 + "---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: c}\ndata: {k: '{{ .Values.x }}'}\n", scanreport.ExitUnknown},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, _ := files(t, map[string]string{"applyset.yaml": tc.input})
+			inDir(t, dir, func() {
+				result := mustScan(t, nil, args([]string{"applyset.yaml"}, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4")...)
+				if result.Exit != tc.exit {
+					t.Fatalf("exit %d, want %d: %v", result.Exit, tc.exit, gapReasons(result.Report))
+				}
+				said := ""
+				for _, gap := range result.Report.Gaps {
+					if strings.HasPrefix(gap.Reason, scanreport.ReasonDocumentsTemplated) {
+						said = gap.Detail + " | " + gap.Action
+					}
+				}
+				if strings.Contains(tc.input, "kind: Deployment") && !strings.Contains(said, "Deployment spec.template.spec.containers[].args[]") {
+					t.Fatalf("the gap does not say where: %q", said)
+				}
+				if !strings.Contains(tc.input, "kind: Deployment") && !strings.Contains(tc.input, ".Values") && said != "" {
+					t.Fatalf("literal data is called templated: %q", said)
+				}
+			})
+		})
+	}
+}

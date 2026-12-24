@@ -83,6 +83,10 @@ type Omission struct {
 	// open and close within one value. Such an action can span the other
 	// documents of the same file, so they may not be rendered at all.
 	OpenAction bool
+	// Where is set on a TEMPLATED omission: the kind, the field path and the
+	// line of the first template or variable syntax that keeps the document
+	// unread. It holds no value and no user-chosen map key.
+	Where string
 }
 
 // Workspace is the decoded content of one file (Decode) or of every input
