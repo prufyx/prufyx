@@ -57,7 +57,7 @@ func TestOlderStoreWithExpiredMetadataRefusesExpiredPackage(t *testing.T) {
 			// new package whose own metadata has expired is refused with a bare
 			// integrity failure and an empty receipt, not ErrExpired.
 			if err == nil || !errors.Is(err, ErrIntegrity) || errors.Is(err, ErrExpired) || receipt.Status != "" || receipt.SelectionChanged {
-				t.Fatalf("expired package: receipt=%+v err=%v", receipt, err)
+				t.Fatalf("expired package: status=%q selChanged=%t err=%v expired=%t rollback=%t behind=%t unsupported=%t", receipt.Status, receipt.SelectionChanged, err, errors.Is(err, ErrExpired), errors.Is(err, ErrRollback), errors.Is(err, ErrFeedBehind), errors.Is(err, ErrUnsupportedKnowledge))
 			}
 			assertSelectionKept(t, f.store, kept, receipt)
 			// The selection, its admission and the trust states are what they
