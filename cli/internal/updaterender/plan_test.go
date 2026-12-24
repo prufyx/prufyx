@@ -94,7 +94,7 @@ func pull(t *testing.T, fixture string, baseEdits []edit, edits ...edit) ([]byte
 }
 
 func options(t *testing.T, root string) Options {
-	return Options{Root: root, Out: t.TempDir(), To: "kubernetes=1.34.0", Repository: "example-org/gitops", BaseBranch: "main"}
+	return Options{Root: root, Out: t.TempDir(), To: "kubernetes=1.34.0", RepositoryURL: "https://github.com/example-org/gitops", BaseBranch: "main"}
 }
 
 func valuesOf(t *testing.T, args []string) []string {
@@ -450,15 +450,6 @@ func TestRawManifestImage(t *testing.T) {
 	for _, part := range []string{rawFile, "quay.io/thanos/thanos:v0.22.0 -> quay.io/thanos/thanos:v0.30.2", "no tool rendered", "no second render", "only this file", "not BLOCKED"} {
 		if !strings.Contains(note, part) {
 			t.Errorf("note does not say %q:\n%s", part, note)
-		}
-	}
-	out := t.TempDir()
-	if err := plan.Write(out); err != nil {
-		t.Fatal(err)
-	}
-	for name, want := range map[string]string{"plain-old.yaml": string(plan.PlainOld), "plain-new.yaml": string(plan.PlainNew), "helm-old": "", "helm-new": ""} {
-		if raw, err := os.ReadFile(filepath.Join(out, name)); err != nil || string(raw) != want {
-			t.Errorf("%s: %q %v", name, raw, err)
 		}
 	}
 

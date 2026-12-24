@@ -110,9 +110,10 @@ not documented for `pull_request_target`.
 | `require-basis` | no | Comma separated evidence bases, as for `--require-basis`. |
 | `knowledge-db` | no | A verified [knowledge database](scan.md#knowledge-database) directory. |
 | `fail-on` | no | When the step fails: `none`, `blocked`, or `unknown`, which means "unknown or worse" and also fails on BLOCKED (`blocked,unknown` is the same, and is the default). |
-| `update-pr` | no | `true` also answers an update pull request, see [update pull requests](#update-pull-requests). Off by default. |
-| `update-render` | no | With `update-pr`, `true` also renders both sides with `helm`, see [rendering both sides](#rendering-both-sides). Off by default. |
-| `update-render-cluster-matches-old` | no | With `update-render`, `true` declares that the cluster holds what the base commit renders. Default `false`. |
+| `compare` | no | `true` also compares the repository before and after a pull request, see [comparing a repository](compare-repository.md#github). Off by default. |
+| `compare-cluster-matches-old` | no | With `compare`, `true` declares that the cluster holds what the base renders. Default `false`. |
+| `compare-format` | no | With `compare`, the report format: `text` (default), `markdown` or `json`. |
+| `compare-fail-on` | no | With `compare`, `blocked` (default), `unknown` or `none`, see [when a CI job fails](compare-repository.md#when-a-ci-job-fails). |
 
 `blocked` is exit code `10` and `unknown` is exit code `11`, the answer
 `UNKNOWN`: no blocker in the checks that ran, but not every area was checked.
@@ -173,8 +174,7 @@ names the input and not its value.
 | `exit-code` | The exit code of `prufyx scan`. |
 | `verdict` | `pass`, `blocked`, `unknown`, `invalid-input`, `integrity-failure` or `error`. |
 | `report-file` | The report in the requested format. Empty when nothing was written. |
-| `update-verdict` | With `update-pr`, `pass`, `blocked` or `unknown`. Empty when `update-pr` is off or the check did not finish. |
-| `update-render-verdict` | With `update-render`, `blocked` or `unknown`. Empty when it is off or the check did not finish. |
+| `compare-report` | With `compare`, the path of the report file. Empty when `compare` is off or nothing was written. |
 
 Use `if: ${{ !cancelled() }}` on steps that read the report, so they run when
 the scan step failed because of a blocker. When an input is refused, or `prufyx`
@@ -191,88 +191,6 @@ rules, so a `|` or a backtick cannot break a table (see
 [Markdown](scan.md#markdown)). With a `format` other than `markdown` the action
 runs the scan a second time to produce it. A summary over 900 KB is replaced by
 a short note. With `redact: "true"` the summary has digests, not paths.
-
-## Update pull requests
-
-`update-pr: "true"` adds a step after the scan. It is off by default. It reads
-which version the pull request moves from the diff, and asks `prufyx` about that
-step against the files of the base commit. **With the built-in knowledge the
-answer is usually `UNKNOWN`.** `UNKNOWN` means no answer was reached; it is not
-a pass.
-
-- The added step reads only the diff from the base commit to the pull request
-  head, and the base commit's files named by `paths` and `config` (both relative
-  to the repository root). Check out with `fetch-depth: 0`.
-- It never fails a step for `UNKNOWN` alone. A `blocked` answer fails it unless
-  `fail-on` is `none`. A refused input or an error fails it.
-- The scan step is unchanged: it still scans the checkout, still needs its own
-  inputs such as `to`, and applies `fail-on` to its own result. With the default
-  `fail-on`, an undecided scan still fails the job; `fail-on: blocked` changes
-  that.
-- It uses the built-in knowledge. Of the other inputs it takes only `paths`,
-  `config` and `fail-on`; `knowledge-db` and `redact` do not apply to it.
-- The answer goes to the log, the job summary and the `update-verdict` output.
-  Nothing is written to the pull request.
-- The step needs a `prufyx` that has the `update-pr` command; `version: source`
-  builds one from the action's ref.
-
-### Rendering both sides
-
-`update-render: "true"` (with `update-pr: "true"`, off by default) also renders
-the installed and the proposed side with the runner's own `helm` and gives them
-to [`prufyx compare`](render-compare.md). **No release has been published with
-`compare`**; `version: source` builds a `prufyx` that has it. A `prufyx` without
-it answers one line, `UNKNOWN`, and renders nothing.
-
-Turning it on lets chart templates run on your runner and lets `helm` download
-charts.
-
-- Three kinds of update are read. A chart version in a Flux `HelmRelease` with a
-  `HelmRepository`, in an Argo CD `Application`, or in a `dependencies` entry of
-  a `Chart.yaml`. An image tag in the `values.yaml` of a chart of your own
-  repository that has `templates/`. Or the image tag of a container in a raw
-  `apps/v1` `Deployment` or `StatefulSet` manifest.
-- A raw manifest runs no `helm`. The old side is the base file and the new side
-  the same bytes with only the new tag (`compare --plain-files`, so there is no
-  second render). Only that file is compared. It is `UNKNOWN` when a chart or a
-  kustomization lies in its folder or above, when it holds `${`, when a digest
-  pins the image, or when the pull request changes it or a manifest beside it
-  in any other way. Labels that name the version keep the old one.
-- Chart, repository, release, namespace, values and templates come from the base
-  commit, from files anywhere in it, not only under `paths`. The pull request
-  head gives only the new version or tag. Nothing from the head is executed.
-- Values used: Flux `spec.values`, and `valuesFrom` a ConfigMap that a
-  `kustomization.yaml` beside the release makes from a file; Argo CD
-  `valuesObject` or `values`, and `valueFiles` through a `$ref` source that is
-  this repository; for a dependency, its section and `global` of the parent's
-  `values.yaml`. A dependency is rendered as its own release named after the
-  parent chart, in `default`.
-- The repository address is `https`, or an OCI registry that is public: a Flux
-  `OCIRepository` (`ref.tag`, used by one `HelmRelease`), a `HelmRepository` of
-  type `oci` or an Argo CD `repoURL` without a scheme, under the bounds of
-  [comparing a repository](compare-repository.md#helm). Private repositories give `UNKNOWN`. So
-  do values from a Secret or another ConfigMap, substitutions,
-  post renderers, chart parameters, more than one step, and a pull request that
-  changes other lines the render reads. Kustomize patches and settings made
-  elsewhere (for example a second values file for an environment) are not
-  applied and not detected.
-- A chart's `crds/` folder is rendered and compared even where your tool would
-  not apply it on an upgrade (Flux skips it by default).
-- The target Kubernetes comes from `to` (or `target` in `config`). `from` and
-  `distribution` are passed to `compare`, as is `redact`.
-- `update-render-cluster-matches-old: "true"` declares that your cluster holds
-  what the base commit renders. Without it a changed fixed field is not
-  `BLOCKED`.
-- `helm` runs without a cluster, with an empty kubeconfig and an environment
-  that holds `PATH` only, so no token and no proxy setting. A chart that reads
-  the cluster renders differently here than in an install. Each `helm` and
-  `compare` call has 120 seconds; memory is not limited. A render over 8 MiB or
-  256 documents gives `UNKNOWN`.
-- The renders stay in the runner's temporary directory and are deleted when the
-  step ends. They are not printed or uploaded. The log and job summary get the
-  `compare` report and what was rendered; `update-render-verdict` is `blocked`
-  or `unknown`, never a pass. `blocked` fails the step unless `fail-on` is
-  `none`; `unknown` does not fail it. A knowledge integrity failure does.
 
 ## How the binary is installed
 

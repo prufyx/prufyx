@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Package updaterender names the one chart or image step of an update pull
-// request and writes the arguments with which the runner's helm renders its two
-// sides, or, for a manifest no tool renders, the two sides themselves. It
+// Package updaterender names the one chart or image step of a change of a
+// repository and writes the arguments with which the caller's helm renders its
+// two sides, or, for a manifest no tool renders, the two sides themselves. It
 // renders nothing, runs no program and uses no network.
 //
 // The diff is untrusted and only says which line moved to which version. Every
@@ -15,7 +15,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/url"
 	"os"
@@ -45,13 +44,11 @@ type Options struct {
 	// Root holds the base revision's files and Out receives the values files.
 	Root, Out string
 	// Config is a prufyx.yaml relative to Root; To, From and Distribution are
-	// the Action inputs of those names, which win over the file.
+	// the caller's values of those names, which win over the file.
 	Config, To, From, Distribution string
-	// Repository is this repository as owner/name and BaseBranch the branch
-	// the pull request targets; they say which Argo CD source is this tree.
-	Repository, BaseBranch string
-	// RepositoryURL is the web address of this repository on any host, for a
-	// caller that has no owner/name on github.com.
+	// BaseBranch is the branch the change targets and RepositoryURL the web
+	// address of this repository; they say which Argo CD source is this tree.
+	BaseBranch        string
 	RepositoryURL     string
 	ClusterMatchesOld bool
 	Redact            bool
@@ -856,9 +853,6 @@ func (p *planner) thisRepository(source *yaml.Node) bool {
 // repository.
 func (p *planner) addresses() []string {
 	var out []string
-	if own := strings.ToLower(p.o.Repository); own != "" {
-		out = append(out, "https://github.com/"+own, "git@github.com:"+own, "ssh://git@github.com/"+own)
-	}
 	if web, ok := ParseRepositoryURL(p.o.RepositoryURL); ok {
 		host, name := strings.ToLower(web.Host), strings.ToLower(web.Path)
 		out = append(out, web.Scheme+"://"+host+"/"+name)
@@ -1482,35 +1476,4 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 		note = append(note, "postRenderers applied to both sides: "+strconv.Itoa(p.post.Patches)+" patch(es), "+strconv.Itoa(p.post.Images)+" image override(s)")
 	}
 	return p.finish(plan, note), nil
-}
-
-// Write puts the plan into dir as the files the Action reads: one argument a
-// line in helm-old, helm-new and compare, then note and expect, and for a raw
-// manifest plain-old.yaml and plain-new.yaml.
-func (p Plan) Write(dir string) error {
-	for name, raw := range map[string][]byte{"plain-old.yaml": p.PlainOld, "plain-new.yaml": p.PlainNew} {
-		if raw == nil {
-			continue
-		}
-		if err := os.WriteFile(filepath.Join(dir, name), raw, 0o600); err != nil {
-			return err
-		}
-	}
-	var expect []string
-	if p.Expect != "" {
-		expect = []string{p.Expect}
-	}
-	for name, lines := range map[string][]string{"helm-old": p.Old, "helm-new": p.New, "compare": p.Compare, "note": p.Note, "expect": expect} {
-		var out strings.Builder
-		for _, line := range lines {
-			if strings.ContainsAny(line, "\n\r\x00") {
-				return fmt.Errorf("a plan argument holds a line break")
-			}
-			out.WriteString(line + "\n")
-		}
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(out.String()), 0o600); err != nil {
-			return err
-		}
-	}
-	return nil
 }
