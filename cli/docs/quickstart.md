@@ -121,10 +121,13 @@ before the real date, `prufyx check cncf` (also `check project` and `check batch
 saved report (`--replay-report`) and runs with `--knowledge-db` keep their
 recorded time and get no warning.
 
-Example commands in these docs pin `--now`. Once the embedded knowledge
-expires (the first rules end on 2026-12-07 at the current data), a command
-with an earlier pinned `--now` warns and answers UNKNOWN; change the date in
-the example to the current time, or drop `--now`.
+Example commands in these docs pin `--now`. The embedded knowledge has a first
+and a last day: the pinned time must lie after the last review of its rules and
+lists and before the first rule ends (for the beta.3 build from 2026-12-24 to
+2027-01-25; `prufyx db status` names the end). A command with a pinned `--now`
+before the first day answers UNKNOWN (`clock_before_review`), and one after the
+end warns and answers UNKNOWN; change the date in the example to the current
+time, or drop `--now` where the command allows it.
 
 ## 4. Run the check: Kubernetes 1.24 → 1.25
 
@@ -132,7 +135,7 @@ the example to the current time, or drop `--now`.
 /tmp/prufyx check cncf --project kubernetes --native-resource applyset.json \
   --from 1.24.0 --to 1.25.0 \
   --distribution official_upstream --target-api-apply-required --resource-scope-complete \
-  --now 2026-11-20T00:00:00Z --format human
+  --now 2026-12-25T00:00:00Z --format human
 ```
 
 Verified output (the complete human output; the six other removals
@@ -264,7 +267,7 @@ chmod 600 applyset.yaml
 /tmp/prufyx check cncf --project kubernetes --native-resource applyset.yaml \
   --from 1.24.0 --to 1.25.0 \
   --distribution official_upstream --target-api-apply-required --resource-scope-complete \
-  --now 2026-11-20T00:00:00Z --format human
+  --now 2026-12-25T00:00:00Z --format human
 ```
 
 Verified output:
@@ -302,7 +305,7 @@ line and exits `11`:
 /tmp/prufyx check cncf --project kubernetes --native-resource applyset.json \
   --from 1.21.0 --to 1.25.0 \
   --distribution official_upstream --target-api-apply-required --resource-scope-complete \
-  --now 2026-11-20T00:00:00Z --format human
+  --now 2026-12-25T00:00:00Z --format human
 ```
 
 ```
@@ -348,7 +351,7 @@ chmod 600 applyset-1-22.json
 /tmp/prufyx check cncf --project kubernetes --native-resource applyset-1-22.json \
   --from 1.21.0 --to 1.22.0 \
   --distribution official_upstream --target-api-apply-required --resource-scope-complete \
-  --now 2026-11-20T00:00:00Z --format human
+  --now 2026-12-25T00:00:00Z --format human
 ```
 
 Verified output:
@@ -384,7 +387,7 @@ the YAML file from step 5a:
 cd /tmp/prufyx-quickstart
 /tmp/prufyx scan applyset.yaml --from kubernetes=1.24.17 --to kubernetes=1.25.3 \
   --distribution official_upstream --resource-scope-complete --target-api-apply-required \
-  --now 2026-11-20T00:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 Verified output:
@@ -398,13 +401,13 @@ kubernetes 1.24.17 -> 1.25.3: 1 hop (path policy sequential_minor)
                       fix: Migrate the named CronJob manifests to batch/v1. Reassess the complete target apply set. Validate admission, CRDs, stored objects, runtime clients, and API-server configuration separately.
 
 NOT CHECKED (2)
-  kubernetes   no reviewed list of the API versions Kubernetes 1.25 serves; 2 manifest(s) cannot be checked - check them against the API reference of that Kubernetes release by hand, or request coverage: https://github.com/prufyx/prufyx/issues/new?template=project-knowledge.yml
+  kubernetes   1 manifest(s) use API versions not in the Kubernetes 1.25 served list, stable (GA) versions only - check those API versions against the Kubernetes 1.25 API reference by hand
   kubernetes 1.24.17 -> 1.25.3   the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true
 
 Read 2 documents over 1 hop; 1 of 1 component has rules (partially evaluated). 6 checks passed (--show-passes).
 Scope limits: node and kubelet version skew not evaluated; Kubernetes: only API versions in the supplied manifests are evaluated; live cluster objects, CRDs, stored versions, admission and component configuration are not.
 Evidence: every finding cites pinned upstream source (--verbose). No network used.
-evaluated at 2026-11-20T00:00:00Z; input sha256:cac5facf042643aa2ca473b53dbc8e3de6e3001562dc1a16c4a0d15115aa07b0; knowledge embedded cncf-2026-09-13.8 sha256:4798d687e1680cc93cb0827634daa52f7f13091878edb66f2e1b00d9fb1a8e2e
+evaluated at 2026-12-25T00:00:00Z; input sha256:cac5facf042643aa2ca473b53dbc8e3de6e3001562dc1a16c4a0d15115aa07b0; knowledge embedded cncf-2026-09-13.8 sha256:cccb9d895f315f25396d081e0ce718ac5ebbf063e6fe5ad887070924b3f8928e
 ```
 
 The exit code is `10`, and the finding names the file, the line of the
