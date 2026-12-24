@@ -211,10 +211,14 @@ func buildOlderStoreAt(t *testing.T, kind, skewProject string, at time.Time) *pr
 		if _, err := f.importAtTime(f.write(t, knowledgefixture.ProjectsPackage{Targets: base, SignedAt: at}), at); err != nil {
 			t.Fatal(err)
 		}
-		withBuildVersion(t, "v0.1.0-beta.0")
 	default:
 		t.Fatal(kind)
 	}
+	// The same release build for both kinds once the older store stands: it
+	// is below the minimum of the min-client store (v0.2.0) and above the
+	// minimum that mixed project revisions put in an index (v0.1.0-beta.2),
+	// so a refusal below comes from the rule named by the case.
+	withBuildVersion(t, "v0.1.0-beta.2")
 	return f
 }
 
