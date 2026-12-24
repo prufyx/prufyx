@@ -185,12 +185,12 @@ func TestCompareNeverPrintsAValueOfAnObject(t *testing.T) {
 		for _, immutable := range []bool{false, true} {
 			for name, values := range map[string][2]string{"new value": {"before", planted}, "old value": {planted, "after"},
 				"same value": {planted, planted}} {
-				noPlanted(t, false, "objects, "+name,side(values[0], "v2.55.1", immutable), side(values[1], "v3.0.0", immutable)+"# new\n", args...)
+				noPlanted(t, false, "objects, "+name, side(values[0], "v2.55.1", immutable), side(values[1], "v3.0.0", immutable)+"# new\n", args...)
 			}
 		}
 	}
 	// The encoded form is a value too.
-	noPlanted(t, false, "encoded",side(encoded, "v1.0.0", true), side("x", "v2.0.0", true), compareBase...)
+	noPlanted(t, false, "encoded", side(encoded, "v1.0.0", true), side("x", "v2.0.0", true), compareBase...)
 }
 
 // A render that is refused is refused without a word of its content.
