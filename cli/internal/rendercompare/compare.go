@@ -34,6 +34,9 @@ type Input struct {
 	CRDsIncluded bool
 	// Redact replaces names, namespaces, images and file names with digests.
 	Redact bool
+	// OptionRecords is a directory of program option records, or "": then the
+	// options check does not run.
+	OptionRecords string
 	// From is the version the cluster runs now, X.Y.Z, and Distribution its
 	// distribution, or "". The scan's reviewed rules need both to block.
 	From, Distribution string
@@ -225,6 +228,9 @@ func Compare(in Input) (Result, error) {
 		}
 		report.Checks = append(report.Checks, check)
 	}
+	if err := c.options(&report); err != nil {
+		return Result{}, err
+	}
 	report.NotCovered = countByKind(c.customs)
 	report.NotRead = countByKind(c.notRead)
 	if in.Redact {
@@ -272,7 +278,7 @@ func (c *comparison) notChecked() []string {
 		"how the application itself behaves",
 		"whether the cluster holds what the old render shows",
 		"options in container arguments and in configuration files beyond the rules for " + strings.Join(scanrun.ReaderComponents(), ", "),
-		"options, their values, defaults and image start settings against a record of each program (not built yet)",
+		c.optionsNotChecked(),
 		"the application version that comes with a chart (not built yet)",
 		"values you set that a new version no longer reads",
 		"fields that may not change and API versions of custom resources",
