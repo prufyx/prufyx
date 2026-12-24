@@ -181,6 +181,18 @@ class Reading(unittest.TestCase):
         os.mkfifo(self.path)
         self.assertEqual(fed().read(self.path), ([], {}, "not a small file"))
 
+    def test_reading_what_is_no_file_leaves_nothing_open(self):
+        def opened():
+            return len(os.listdir("/proc/self/fd"))
+
+        for make in (self.path.mkdir, lambda: os.mkfifo(self.path)):
+            make()
+            before = opened()
+            for _ in range(20):
+                self.assertEqual(fed().read(self.path), ([], {}, "not a small file"))
+            self.assertEqual(opened(), before)
+            self.path.rmdir() if self.path.is_dir() else self.path.unlink()
+
 
 def lane_step(ident, repo="github.com/demo/demo", **change):
     return dict(entry(ident, repo=repo), **change)
