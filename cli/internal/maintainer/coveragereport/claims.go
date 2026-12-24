@@ -116,7 +116,7 @@ func RenderBasisSentence(packs ...[]byte) (string, error) {
 		return "", err
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "Of the %d active rules shipped today, %s. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule.", nRules, rc)
+	fmt.Fprintf(&b, "Of the %d active rules shipped today, %s. A `reviewed` rule cites its source; the cited source was checked in our own process, mostly by automated programs. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted.", nRules, rc)
 	if nAtts > 0 {
 		fmt.Fprintf(&b, " The %d release-line attestations and served-API lists are separate records: %s.", nAtts, ac)
 	}
@@ -172,5 +172,5 @@ func RenderValiditySentence(packs ...[]byte) (string, error) {
 			bulk++
 		}
 	}
-	return fmt.Sprintf("The %d active rules shipped today stop being valid, rule by rule, between %s and %s unless their review is renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. %d of the %d stop being valid on or before %s, in the %d days starting on the earliest.\n", n, first, last, bulk, n, bulkEnd, ExpiryBulkDays), nil
+	return fmt.Sprintf("The %d active rules shipped today stop being valid, rule by rule, between %s and %s unless they are renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. %d of the %d stop being valid on or before %s, in the %d days starting on the earliest.\n", n, first, last, bulk, n, bulkEnd, ExpiryBulkDays), nil
 }

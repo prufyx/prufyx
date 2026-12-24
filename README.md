@@ -12,7 +12,7 @@ a change is accepted and again every night. One person, the maintainer, answers
 for the project. See [How rules are checked](#how-rules-are-checked).
 
 <!-- basis-counts:begin -->
-Of the 308 active rules shipped today, 262 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 409 release-line attestations and served-API lists are separate records: 409 with basis `mechanical`.
+Of the 308 active rules shipped today, 262 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule cites its source; the cited source was checked in our own process, mostly by automated programs. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted. The 409 release-line attestations and served-API lists are separate records: 409 with basis `mechanical`.
 <!-- basis-counts:end -->
 
 For rules marked `reviewed`, the cited source was checked in our own process, mostly by automated programs. We cannot show for each rule that a person read it. Where the paragraph above says otherwise, this sentence is right.
@@ -387,8 +387,7 @@ without a signature.
 
 Correction of 2026-12-23: until then this README and our first page said that a
 person read the evidence of every rule marked reviewed. Our records do not show
-that, so the words were changed. One sentence above is written by our own
-generator and still says the old thing; it will be corrected in a later release.
+that, so the words were changed.
 
 ## How we verify
 
@@ -766,7 +765,7 @@ Velero and others.
 Every rule in the CNCF and community-project packs is time-limited.
 
 <!-- validity-window:begin -->
-The 308 active rules shipped today stop being valid, rule by rule, between 2027-01-26 and 2027-03-16 unless their review is renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. 34 of the 308 stop being valid on or before 2027-01-31, in the 6 days starting on the earliest.
+The 308 active rules shipped today stop being valid, rule by rule, between 2027-01-26 and 2027-03-16 unless they are renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. 34 of the 308 stop being valid on or before 2027-01-31, in the 6 days starting on the earliest.
 <!-- validity-window:end -->
 
 The named cert-manager and Prometheus checks are pinned to
