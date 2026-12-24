@@ -31,7 +31,7 @@ func profileAtt(derivedAt, validUntil string, from, to []profileRelease) lineatt
 		Completeness: lineattest.Completeness, RuleIDs: []string{},
 		Releases: &lineattest.Releases{},
 		Evidence: lineattest.Evidence{Basis: constraintengine.BasisMechanical,
-			Extractor: &constraintengine.Extractor{ID: "crd.version-removal", Version: "1", CodeDigest: digest},
+			Extractor: &constraintengine.Extractor{ID: "crd.version-removal", Version: "1.0.0", CodeDigest: digest},
 			DerivedAt: derivedAt, ReviewedAt: derivedAt, ValidUntil: validUntil,
 			Sources: []constraintengine.SourceEvidence{source("s1", commit(1), "config/crd.yaml", digest)}},
 	}
