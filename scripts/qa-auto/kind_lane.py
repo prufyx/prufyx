@@ -9,6 +9,10 @@
   kind_lane.py check --tree DIR --rules FILE
   kind_lane.py pin   FULL-SHA --state DIR --repo CLONE --by WHO --review TEXT
   kind_lane.py dump  --state DIR
+  kind_lane.py option-starts --state DIR LABELS.tsv STARTS.tsv [LABELS.tsv STARTS.tsv ...]
+
+option-starts takes the answers two releases of a program gave to each of its options into the table option_starts of
+the database, so that dump carries them: hints from one machine, proof of nothing.
 
 With --repo the lane fetches by itself the rule data of the main branch (our answers, new releases). The step script,
 the rows and this program come from one pinned commit: no fetched branch moves it, only the pin command does, and every
@@ -1223,10 +1227,97 @@ def dump(state):
                      (len(data), hashlib.sha256(data).hexdigest(), base64.encodebytes(data).decode()))
 
 
+LABEL_FIELDS = ("program", "option", "type", "value", "old", "new", "label", "forms", "old_results", "new_results",
+                "old_lines", "new_lines", "image", "new_image")
+START_FIELDS = ("image", "entrypoint", "argument", "result", "exit", "line")
+START_RESULTS = ("refused", "bad-value", "accepted", "not-decided")
+ROW_RESULTS = START_RESULTS + ("not-run", "no-control")
+OPTION_LABELS = ("refused-on-new-only", "refused-on-new-only-old-rejects-value", "refused-on-both", "accepted-on-both",
+                 "not-decided", "not-pulled")
+INVENTED_OPTION = "prufyx-no-such-option"  # the start that shows whether an image refuses what it does not know
+HINT = "hint from one machine"
+OPTION_COLUMNS = ("mark",) + LABEL_FIELDS + ("old_control", "new_control")
+OPTION_CELL, OPTION_FILE = 400, 4 << 20
+
+
+def option_rows(path, fields):
+    """The rows of a tab-separated file with exactly these columns, whole lines only; anything else is refused."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read(OPTION_FILE + 1)
+        lines = data.decode("utf-8").split("\n")
+    except (OSError, UnicodeError) as e:
+        raise kq.Refused("%s cannot be read (%s)" % (path, type(e).__name__))
+    if len(data) > OPTION_FILE or lines.pop() != "" or not lines or lines[0] != "\t".join(fields):
+        raise kq.Refused("%s is too long, cut short or has other columns" % path)
+    rows = []
+    for number, line in enumerate(lines[1:], 2):
+        cells = line.split("\t")
+        if len(cells) != len(fields) or any(len(cell) > OPTION_CELL for cell in cells):
+            raise kq.Refused("%s line %d: not a row of these columns" % (path, number))
+        # what a program printed is kept as words only
+        rows.append({name: "".join(c if c.isprintable() else " " for c in cell) for name, cell in zip(fields, cells)})
+    return rows
+
+
+def option_observations(labels, starts):
+    """The rows of one labels file, each with what its two images said to an invented option ("-": not known)."""
+    said = collections.defaultdict(set)
+    for one in option_rows(starts, START_FIELDS):
+        if one["result"] not in START_RESULTS:
+            raise kq.Refused("%s holds a result that is not known" % starts)
+        said[one["image"], one["argument"]].add(one["result"])
+    rows = option_rows(labels, LABEL_FIELDS)
+    if not rows:
+        raise kq.Refused("%s holds no row" % labels)
+    for number, row in enumerate(rows, 2):
+        count = 2 if row["type"] == "bool" or not row["value"] else 1
+        results = [row[side + "_results"].split(" ") for side in ("old", "new")]
+        if row["type"] not in ("bool", "value") or row["label"] not in OPTION_LABELS \
+                or not all(row[name] for name in ("program", "option", "image", "new_image")) \
+                or any(len(one) != count or set(one) - set(ROW_RESULTS) for one in results):
+            raise kq.Refused("%s line %d: not an option row" % (labels, number))
+        fake = "%s%s=true" % ("--" if row["option"].startswith("--") else "-", INVENTED_OPTION)
+        for side, image in (("old", row["image"]), ("new", row["new_image"])):
+            answers = said.get((image, fake), set())
+            row[side + "_control"] = next(iter(answers)) if len(answers) == 1 else "-"
+        row["mark"] = HINT
+    return rows
+
+
+def option_starts(state, files):
+    """Takes option starts, given as LABELS STARTS pairs, into the state: all of them or, when a file is out of form,
+    none. A row held already is not added again. dump carries them with the database."""
+    if not files or len(files) % 2:
+        raise kq.Refused("option-starts takes pairs of a labels file and its starts file")
+    path = Path(state).resolve() / "state.db"
+    if not path.is_file():
+        raise kq.Refused("no state in %s" % state)
+    rows = [row for at in range(0, len(files), 2) for row in option_observations(*files[at:at + 2])]
+    db = State(path).db
+    names = ", ".join(OPTION_COLUMNS)
+    with db:
+        db.execute("CREATE TABLE IF NOT EXISTS option_starts (id INTEGER PRIMARY KEY, added, %s, UNIQUE (%s))"
+                   % (names, names))
+        for act in ("UPDATE", "DELETE"):
+            db.execute("CREATE TRIGGER IF NOT EXISTS option_starts_%s BEFORE %s ON option_starts BEGIN SELECT "
+                       "RAISE(ABORT, 'the history is only added to'); END" % (act.lower(), act))
+        before = db.execute("SELECT count(*) FROM option_starts").fetchone()[0]
+        db.executemany("INSERT OR IGNORE INTO option_starts (added, %s) VALUES (?, %s)"
+                       % (names, ", ".join("?" * len(OPTION_COLUMNS))),
+                       [[kq.now()] + [row[name] for name in OPTION_COLUMNS] for row in rows])
+        held = db.execute("SELECT count(*) FROM option_starts").fetchone()[0]
+    db.close()
+    kq.say("option starts: %d rows read, %d added, %d held" % (len(rows), held - before, held))
+    kq.say("rows without a refused invented option on both images: %d"
+           % sum((row["old_control"], row["new_control"]) != ("refused", "refused") for row in rows))
+
+
 def arguments(argv):
     p = argparse.ArgumentParser(prog="kind_lane.py", description="The kind lane. " + kq.NOTE + ".",
                                 allow_abbrev=False)
-    p.add_argument("command", choices=("run", "table", "requests", "import", "check", "pin", "dump"))
+    p.add_argument("command", choices=("run", "table", "requests", "import", "check", "pin", "dump",
+                                       "option-starts"))
     p.add_argument("--requests", help="the requested chart steps, instead of kind_requests.json of the tree; or 'none'")
     p.add_argument("--no-release-watch", action="store_true", help="do not read the watched chart repositories")
     p.add_argument("--state", help="the database, the logs and the trees")
@@ -1243,7 +1334,11 @@ def arguments(argv):
     p.add_argument("--by", default="", help="with pin: who pins")
     p.add_argument("--review", default="", help="with pin: the review that passed the commit")
     args, rest = p.parse_known_args(argv)
-    args.commit = None
+    args.commit, args.files = None, []
+    if args.command == "option-starts" and not any(one.startswith("-") for one in rest):
+        args.files, rest = rest, []
+    elif args.command == "option-starts":
+        p.error("option-starts takes --state and files only")
     if args.command == "pin" and rest and not rest[0].startswith("-"):
         args.commit, rest = rest[0], rest[1:]
     args.argv = list(argv)
@@ -1251,7 +1346,8 @@ def arguments(argv):
         p.error("--state is needed")
     if args.command == "pin" and (not args.repo or not args.commit or rest):
         p.error("pin takes one full commit id, with --state, --repo, --by and --review")
-    if args.command not in ("table", "requests", "dump", "pin") and not (args.repo or args.tree and args.rules):
+    if args.command not in ("table", "requests", "dump", "pin", "option-starts") \
+            and not (args.repo or args.tree and args.rules):
         p.error("--repo, or --tree with --rules, is needed")
     if args.command == "import" and not args.results:
         p.error("--results is needed")
@@ -1269,6 +1365,8 @@ def main(argv):
             pin(args)
         elif args.command == "dump":
             dump(args.state)
+        elif args.command == "option-starts":
+            option_starts(args.state, args.files)
         elif args.command == "check":
             tree = Path(args.tree).resolve()
             plan = Plan(tree, Path(args.rules).resolve(), rest, args.found_results, args.requests)
