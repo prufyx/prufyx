@@ -839,7 +839,7 @@ const (
 	labelRemovedGateFix = "remove %s from --feature-gates of %s before upgrading to Kubernetes %s; upstream: %s"
 	// Arguments: date, component, accepting release, refusing release, the
 	// message word for word.
-	labelRemovedGateSeen        = "seen %s: %s %s took the gate, %s did not start: %s"
+	labelRemovedGateSeen = "seen %s: %s %s took the gate, %s did not start: %s"
 	// Arguments: option or gate, component, release, upstream source.
 	labelRemovedSettingFix      = "remove the option %s from the %s settings in this file before upgrading to Kubernetes %s; upstream: %s"
 	labelRemovedSettingGateFix  = "remove the feature gate %s from the %s settings in this file before upgrading to Kubernetes %s; upstream: %s"
