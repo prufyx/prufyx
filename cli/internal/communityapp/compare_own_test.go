@@ -163,8 +163,10 @@ func TestCompareProjectImageVersions(t *testing.T) {
 		"from": {"--from", "thanos=0.40.0"},
 		"to":   {"--to", "thanos=0.42.0"},
 	} {
+		// The tag of a declared image never refuses a flag, and never passes
+		// for it either.
 		code, stdout, stderr := compareRun(t, stepArgs(t, old, next, append(extra, tie...)...)...)
-		if code != ExitUsage || stdout != "" || !strings.Contains(stderr, "contradicts the image tag") {
+		if code != ExitUnknown || strings.Contains(stderr, "contradicts") {
 			t.Errorf("%s: %d %q %q", name, code, stdout, stderr)
 		}
 	}
