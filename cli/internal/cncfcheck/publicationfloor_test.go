@@ -25,6 +25,19 @@ func TestPublicationFloorIsAVersionAtOrAboveTheOtherFloors(t *testing.T) {
 	}
 }
 
+// The floor and the pin go together: with the pin below the floor every
+// publication is refused, and no knowledge is published at all.
+func TestPinnedOldestClientIsNotBelowThePublicationFloor(t *testing.T) {
+	pin := communityPinVersion(t)
+	if !buildidentity.ValidVersion(pin) || !buildidentity.AtLeast(pin, PublicationClientFloor) {
+		t.Fatalf("the oldest supported client %q is below the publication floor %s: every publication would be refused; move cli/knowledge/oldest-supported-client.txt with the floor", pin, PublicationClientFloor)
+	}
+	// The publisher accepts the pinned client as it is.
+	if _, _, _, err := BuildEmbeddedExternalTargetsForClient("1", nil, pin); err != nil {
+		t.Fatalf("the package cannot be built for the pinned client %s: %v", pin, err)
+	}
+}
+
 func TestPublicationRefusesAnOldestClientBelowTheFloor(t *testing.T) {
 	t.Parallel()
 	plain := plainShippedBundle(t)
