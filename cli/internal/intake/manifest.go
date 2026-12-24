@@ -85,7 +85,10 @@ type Omission struct {
 	OpenAction bool
 	// Where is set on a TEMPLATED omission: the kind, the field path and the
 	// line of the first template or variable syntax that keeps the document
-	// unread. It holds no value and no user-chosen map key.
+	// unread. It holds no value. A map key is written only when it looks like a
+	// field name, and no key under data, stringData, binaryData, annotations,
+	// labels, matchLabels or nodeSelector is written; other maps whose keys the
+	// author chooses are not told apart from fields.
 	Where string
 }
 
