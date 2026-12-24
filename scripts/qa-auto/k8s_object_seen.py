@@ -4,8 +4,10 @@
 For each row the thing is created or configured on a kind cluster of the last
 minor that had it and of the first one without it, next to a control with a
 supported equivalent. Judging is in k8s_object_judge.py. A measurement, not
-proof. Only kind clusters named k8sobj-* are made and deleted, at most two at a
-time; node images must already be present (nothing is pulled).
+proof. Only kind clusters named k8sobj-* are made and deleted, at most PARALLEL
+(default two) at a time. Node images must already be present unless PULL=1,
+which pulls a missing one from NODE_REPO by digest and removes it afterwards.
+Release binaries are those of the machine's own architecture.
 
 Run in an isolated box with docker and kind:
   k8s_object_seen.py run [--only ID,ID] | report | cleanup
@@ -13,6 +15,7 @@ Run in an isolated box with docker and kind:
 import concurrent.futures
 import json
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -25,7 +28,11 @@ import k8s_object_judge as j
 KIND = os.environ.get("KIND", os.path.expanduser("~/work/kind-tools/bin/kind"))
 OUT = os.environ.get("OUT", os.path.expanduser("~/work/lc-k8sobj/out"))
 PREFIX = "k8sobj-"
-PARALLEL = 2
+PARALLEL = int(os.environ.get("PARALLEL", "2"))
+# An unknown machine fails here rather than fetching a binary that cannot run.
+ARCH = {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
+NODE_REPO = os.environ.get("NODE_REPO", "kindest/node")
+PULL = os.environ.get("PULL") == "1"
 ADMIN = "/etc/kubernetes/admin.conf"
 WORK = "/var/k8sobj"
 POD_WAIT = 170
@@ -216,6 +223,7 @@ class Node:
         self.patch = NODES[minor][0]
         self.cluster = "%s%d" % (PREFIX, minor)
         self.name = self.cluster + "-control-plane"
+        self.pulled = None
 
     def run(self, script, stdin=None, timeout=300):
         args = ["docker", "exec"] + (["-i"] if stdin is not None else []) + [self.name, "sh", "-c", script]
@@ -450,7 +458,7 @@ def kubeconfig(user):
 def release_kubectl(node):
     """kind builds kubectl without the in-tree gcp and azure auth plugins, so
     those rows use the upstream release."""
-    url = "https://dl.k8s.io/release/v%s/bin/linux/amd64/kubectl" % node.patch
+    url = "https://dl.k8s.io/release/v%s/bin/linux/%s/kubectl" % (node.patch, ARCH)
     path = WORK + "/kubectl"
     code, _, err = node.run(
         "set -e; mkdir -p %s; test -x %s && exit 0; curl -fsSLo %s.tmp %s;"
@@ -595,7 +603,7 @@ def check_kcm(node, name, p):
         command += " --feature-gates=" + gates
     # The controller manager inside a kind node is built without the in-tree
     # cloud providers, so the upstream release image is pulled instead.
-    image = "registry.k8s.io/kube-controller-manager-amd64:v" + node.patch
+    image = "registry.k8s.io/kube-controller-manager-%s:v%s" % (ARCH, node.patch)
     code, _, err = node.run("ctr -n k8s.io images pull %s >/dev/null" % image, timeout=600)
     if code != 0:
         return {"state": "error", "message": "cannot pull %s: %s" % (image, err[-300:])}
@@ -883,11 +891,26 @@ def key_of(item, role, minor):
     return "%s|%s|%d" % (item["id"], role, minor)
 
 
+def node_image(node):
+    """The image reference to run. One that was already on the box is used as
+    it is and never removed."""
+    digest = NODES[node.minor][1]
+    for repo in ("kindest/node", NODE_REPO):
+        image = "%s@sha256:%s" % (repo, digest)
+        if sh(["docker", "image", "inspect", image])[0] == 0:
+            return image
+    if not PULL:
+        raise RuntimeError("image of %s is not on the box" % node.patch)
+    code, _, err = sh(["docker", "pull", "-q", image], timeout=900)
+    if code != 0:
+        raise RuntimeError("cannot pull the image of %s: %s" % (node.patch, err[-400:]))
+    node.pulled = image
+    return image
+
+
 def create_cluster(node):
     config = os.path.join(OUT, node.cluster + ".kubeconfig")
-    image = "kindest/node@sha256:" + NODES[node.minor][1]
-    if sh(["docker", "image", "inspect", image])[0] != 0:
-        raise RuntimeError("image of %s is not on the box" % node.patch)
+    image = node_image(node)
     code, _, err = sh([KIND, "create", "cluster", "--name", node.cluster, "--image", image,
                        "--kubeconfig", config, "--wait", "120s"], timeout=600)
     if code != 0:
@@ -897,13 +920,15 @@ def create_cluster(node):
 def delete_cluster(node):
     sh([KIND, "delete", "cluster", "--name", node.cluster,
         "--kubeconfig", os.path.join(OUT, node.cluster + ".kubeconfig")])
+    if node.pulled:
+        sh(["docker", "rmi", node.pulled])
 
 
 def use_release_binaries(node):
     """kind builds the kubelet and the controller manager without some in-tree
     volume plugins (rbd among them). Volume rows need the upstream release."""
-    base = "https://dl.k8s.io/release/v%s/bin/linux/amd64/kubelet" % node.patch
-    image = "registry.k8s.io/kube-controller-manager-amd64:v" + node.patch
+    base = "https://dl.k8s.io/release/v%s/bin/linux/%s/kubelet" % (node.patch, ARCH)
+    image = "registry.k8s.io/kube-controller-manager-%s:v%s" % (ARCH, node.patch)
     manifest = "/etc/kubernetes/manifests/kube-controller-manager.yaml"
     code, _, err = node.run(
         "set -e; cd /tmp; curl -fsSLo kubelet %s; test \"$(curl -fsSL %s.sha256)\" = \"$(sha256sum kubelet | cut -c1-64)\";"
