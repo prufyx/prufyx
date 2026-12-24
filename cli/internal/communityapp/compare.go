@@ -100,7 +100,7 @@ func (r runtime) compare(args []string) int {
 	fs.StringVar(&newPath, "new", "", "render of the proposed version")
 	fs.StringVar(&againPath, "old-again", "", "second render of the installed version")
 	fs.StringVar(&newAgainPath, "new-again", "", "second render of the proposed version")
-	fs.Var(&to, "to","kubernetes=X.Y.Z or COMPONENT=X.Y.Z")
+	fs.Var(&to, "to", "kubernetes=X.Y.Z or COMPONENT=X.Y.Z")
 	fs.Var(&from, "from", "kubernetes=X.Y.Z or COMPONENT=X.Y.Z")
 	fs.Var(&images, "project-image", "COMPONENT=REPOSITORY")
 	fs.BoolVar(&in.PlainFiles, "plain-files", false, "no tool rendered these files")
