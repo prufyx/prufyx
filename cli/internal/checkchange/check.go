@@ -278,6 +278,7 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (result Report, _ 
 	if code != communityapp.ExitOK {
 		fmt.Fprintln(stderr, NotServed)
 	}
+	inOwnWords(&compared)
 	// The digests are of files of this run, which nobody has.
 	compared.Inputs = []rendercompare.InputFile{}
 	report := Report{Schema: Schema, Verdict: compared.Verdict, Compared: true, Step: plan.Note, RenderedWith: renderedWith, Comparison: &compared}
