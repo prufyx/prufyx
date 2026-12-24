@@ -271,6 +271,49 @@ class Generic(Base):
             applied = next(i for i, c in enumerate(calls) if " apply " in c and c.endswith("new-crds.yaml"))
             self.assertEqual(applied < upgrade, when == "before", calls)
 
+    def documented(self, when="before", digest=None, **change):
+        url = "https://example.org/crd.yaml"
+        by_hand = {"when": when, "source": "https://example.org/upgrade",
+                   "files": [{"url": url, "sha256": digest or "sha256:" + hashlib.sha256((url + "\n").encode()).hexdigest()}]}
+        run = self.one(lambda s: (s["to"].pop("chartSha256"), s.update(definitionsApply=by_hand)))
+        (run.dir / "demo-1.1.0.tgz").write_bytes(package("demo/crds/widget.yaml"))
+        run.executable("kubectl", change.get("kubectl", KUBECTL_MANIFEST))
+        return run
+
+    def test_the_documented_definitions_command_is_run_as_written(self):
+        for when in ("before", "after"):
+            run = self.documented(when)
+            code, out = run.run()
+            self.assert_verdict((code, out), 0, "agree")
+            self.assertIn("definitions applied by hand %s the upgrade" % when, out)
+            calls = run.calls()
+            upgrade = next(i for i, c in enumerate(calls) if c.startswith("helm ") and " upgrade " in c)
+            applied = next(i for i, c in enumerate(calls) if c.endswith("definitions-0.yaml"))
+            self.assertIn(" apply --server-side -f ", calls[applied])
+            self.assertNotIn("--force-conflicts", calls[applied])
+            self.assertEqual(applied < upgrade, when == "before", calls)
+            self.assertEqual(run.find("helm", "show"), "", "the documented files, not the package's")
+            self.assertIn("fetched definitions sha256:", (run.dir / "out" / "fetched.txt").read_text())
+
+    def test_a_refused_definitions_command_is_not_an_upgrade_result(self):
+        refusing = KUBECTL_MANIFEST.replace("marker = os.environ", 'if a[-1].endswith("definitions-0.yaml"):\n'
+                                            '    sys.exit("conflict with helm")\nmarker = os.environ', 1)
+        run = self.documented(kubectl=refusing)
+        self.assert_verdict(run.run(), 3, "could not run (the documented definitions step was refused: conflict")
+        self.assertEqual(run.find("helm", "upgrade"), "")
+
+    def test_a_definitions_file_of_other_bytes_makes_no_cluster(self):
+        run = self.documented(digest=DIGEST)
+        self.assert_verdict(run.run(), 3, "could not run (hash mismatch: a definitions file")
+        self.assertEqual(run.find("kind", "create"), "")
+
+    def test_a_definitions_file_of_an_unknown_form_runs_nothing(self):
+        good = {"url": "https://example.org/crd.yaml", "sha256": DIGEST}
+        for files in ([], "x", [dict(good, url="http://example.org/c")], [dict(good, sha256="")], [dict(good, more=1)]):
+            run = self.one(lambda s: s.update(definitionsApply={"when": "before", "source": "https://example.org",
+                                                                "files": files}))
+            self.assert_verdict(run.run(), 3, "could not run (field definitionsApply")
+
     def test_a_chart_package_address_is_installed_and_judged_here(self):
         def archives(s):
             for side, app in (("from", "1.0.0"), ("to", "1.1.0")):

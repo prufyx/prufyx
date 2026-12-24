@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-"""The chart-version steps of kind_requests.json: what upgrade requests ask for, run with the chart's default values.
+"""The chart-version steps of kind_requests.json: what upgrade requests ask for.
 
 A step is named by chart, repository and both chart versions. It is observed only: no answer or rule of ours is claimed
 for it. "requests" says how many different upgrade requests asked for the pair; the lane runs the most asked first.
 "leftOut" names the pairs asked for that the lane does not take, and why.
 
+A step runs with the chart's default values, unless it sets "values": then "valuesFrom" says where the chart's own
+documentation asks for them. "definitionsApply" (only when the crds/ folders differ) is the documented upgrade step for
+the definitions: the files at "files", pinned by digest, each applied with `kubectl apply --server-side -f` as "source"
+has it. A result names both, so it is never read as a result of the default values.
+
   kind_requests.py [FILE]   no cluster: fetches both packages of every step, compares each digest with its pin and, for
-                            an https repository, with the repository's index, and compares the crds/ folders of the two
-                            packages with "definitions". Needs helm and curl; exit 1 on any difference.
+                            an https repository, with the repository's index, compares the crds/ folders of the two
+                            packages with "definitions", and each definitions file with its digest. Needs helm and
+                            curl; exit 1 on any difference.
 """
 import hashlib
 import io
@@ -44,6 +50,54 @@ def step_id(one):
                                     ".oci" if one["repository"].startswith("oci://") else "")
 
 
+OPTIONAL = {"values", "valuesFrom", "definitionsApply"}  # steps only
+
+
+def known(one):
+    """The optional members of a step have a known form."""
+    if ("values" in one) != ("valuesFrom" in one):
+        return False
+    if "values" in one and not (isinstance(one["values"], dict) and one["values"]
+                                and isinstance(one["valuesFrom"], str) and one["valuesFrom"].strip()):
+        return False
+    if "definitionsApply" not in one:
+        return True
+    by_hand = one["definitionsApply"]
+
+    def pinned(f):
+        return isinstance(f, dict) and set(f) == {"url", "sha256"} and all(isinstance(v, str) for v in f.values()) \
+            and re.fullmatch(r"https://\S+", f["url"]) and re.fullmatch(r"sha256:[0-9a-f]{64}", f["sha256"])
+
+    return one["definitions"] == "differ" and isinstance(by_hand, dict) \
+        and set(by_hand) == {"when", "source", "files"} and by_hand["when"] in ("before", "after") \
+        and isinstance(by_hand["source"], str) and bool(re.fullmatch(r"https://\S+", by_hand["source"])) \
+        and isinstance(by_hand["files"], list) and bool(by_hand["files"]) and all(map(pinned, by_hand["files"]))
+
+
+def set_values(chart):
+    """The values a step or a result sets, as the values column says them."""
+    values = chart.get("values")
+    return json.dumps(values, sort_keys=True, separators=(",", ":")) if values else "default"
+
+
+def definitions_said(chart):
+    """The definitions column: what the crds/ folders are and, when the documented step is run, what is applied."""
+    said, by_hand = chart.get("definitions", ""), chart.get("definitionsApply")
+    if not by_hand:
+        return said
+    return "%s; kubectl apply --server-side -f %s %s helm upgrade, as %s has it" % (
+        said, " -f ".join(f["url"] for f in by_hand["files"]), by_hand["when"], by_hand["source"])
+
+
+def suffix(chart):
+    """What follows the chart's name in a table, so that no result of set values reads as one of the defaults."""
+    said = " with values %s" % set_values(chart) if chart.get("values") else ""
+    by_hand = chart.get("definitionsApply")
+    if by_hand:
+        said += " definitions applied %s the upgrade as %s has it" % (by_hand["when"], by_hand["source"])
+    return said
+
+
 def read(path):
     """The file, read strictly: anything unknown refuses it whole."""
     try:
@@ -54,9 +108,10 @@ def read(path):
         for name, form in (("steps", STEP), ("leftOut", LEFT)):
             seen = set()
             for one in doc[name]:
-                if set(one) != set(form) | {"requests"} or type(one["requests"]) is not int or one["requests"] < 1 \
-                        or one["from"] == one["to"] \
-                        or not all(isinstance(one[k], str) and re.fullmatch(f, one[k]) for k, f in form.items()):
+                if set(one) - (OPTIONAL if name == "steps" else set()) != set(form) | {"requests"} \
+                        or type(one["requests"]) is not int or one["requests"] < 1 or one["from"] == one["to"] \
+                        or not all(isinstance(one[k], str) and re.fullmatch(f, one[k]) for k, f in form.items()) \
+                        or name == "steps" and not known(one):
                     raise kq.Refused("%s: a member of %s has an unknown form: %.200s" % (path, name, json.dumps(one)))
                 pair = tuple(one[k] for k in ("chart", "repository", "from", "to"))
                 if pair in seen or name == "steps" and step_id(one) in seen:
@@ -70,7 +125,7 @@ def read(path):
 def chart_of(one):
     """What names the pair: a result is about this and nothing else."""
     return {"name": one["chart"], "repository": one["repository"], "from": one["from"], "to": one["to"],
-            "definitions": one["definitions"]}
+            "definitions": one["definitions"], **{k: one[k] for k in ("values", "definitionsApply") if k in one}}
 
 
 def add_to(doc, steps, entries):
@@ -84,7 +139,8 @@ def add_to(doc, steps, entries):
                 "answerSource": "", "source": "", "chart": chart_of(one)}
         entry = {"id": ident, "project": one["project"], "repo": one["repo"], "answer": kq.OBSERVE, "answerSource": "",
                  "line": doc["kubernetesLine"], "release": one["project"], "namespace": one["project"],
-                 "timeoutSeconds": 900}  # no values: the chart's defaults; no sample object
+                 "timeoutSeconds": 900,  # no sample object; without "values", the chart's defaults
+                 **{k: one[k] for k in ("values", "definitionsApply") if k in one}}
         for side in ("from", "to"):
             plain = one[side].lstrip("v")
             step[side] = {"line": ".".join(plain.split(".")[:2]), "releases": [plain]}
@@ -151,6 +207,11 @@ def verify(doc):
             seen = definitions(packages["from"], packages["to"])
             if seen != one["definitions"]:
                 said.append("definitions are %s" % seen)
+        for f in one.get("definitionsApply", {}).get("files", []):
+            with tempfile.TemporaryDirectory() as tmp:
+                got = fetch(["curl", "-fsSL", "--proto", "=https", "--max-time", "240", f["url"]], tmp)
+            if got is None or "sha256:" + hashlib.sha256(got).hexdigest() != f["sha256"]:
+                said.append("definitions file differs: %s" % f["url"])
         wrong += bool(said)
         kq.say("%s %s %s" % ("BAD" if said else "ok", step_id(one), "; ".join(said)))
     kq.say("%d steps, %d differ" % (len(doc["steps"]), wrong))

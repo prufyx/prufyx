@@ -20,7 +20,8 @@ dump prints a consistent copy of the database: "kind-lane-dump 1 BYTES SHA256", 
 
 The chart-version steps of kind_requests.json, what upgrade requests ask for, come before all other new work, the most
 asked first. requests prints them as tab-separated lines (chart, repository, both chart versions, result, pods, cluster,
-date and more): a result there is about exactly that pair, the pinned package bytes and the chart's default values.
+date and more): a result there is about exactly that pair, the pinned package bytes, the values the values column
+names ("default": the chart's own) and the documented definitions step the definitions column names, if any.
 pods says whether a pod of the new release was wanted and ready (ran), none was (none), or that was not observed
 (unknown); cluster says whether the step had a shared cluster or one alone.
 
@@ -774,15 +775,15 @@ ASKED = ("chart", "repository", "from", "to", "requests", "result", "pods", "clu
 
 def asked_table(state, path):
     """One tab-separated line for every requested pair, also those not run or left out. A row of the history counts
-    only when it names exactly this chart, repository and both chart versions, and its from and to digests are the
-    pinned ones."""
+    only when it names exactly this chart, repository and both chart versions, the same values and definitions step,
+    and its from and to digests are the pinned ones."""
     database = Path(state).resolve() / "state.db"
     if not database.exists():
         raise kq.Refused("no state in %s" % state)
     doc = kind_requests.read(path)
     history = State(database).history()
     pairs = [(one, False) for one in doc["steps"]] + [(one, True) for one in doc["leftOut"]]
-    kq.say("# results with the chart's default values; %s" % kq.NOTE)
+    kq.say("# results with the values the values column names (default: the chart's own); %s" % kq.NOTE)
     kq.say("\t".join(ASKED))
     for one, left in sorted(pairs, key=lambda pair: -pair[0]["requests"]):
         got = {k: str(one[k]) for k in ("chart", "repository", "from", "to", "requests")}
@@ -792,14 +793,18 @@ def asked_table(state, path):
             name = kind_requests.chart_of(one)
             rows = [r for r in history.get(kind_requests.step_id(one), [])
                     if all((chart_of(r) or {}).get(k) == name[k] for k in ("name", "repository", "from", "to"))
+                    and all(chart_of(r).get(k) == name.get(k) for k in ("values", "definitionsApply"))
                     and (r["from_digest"], r["to_digest"]) == (one["fromSha256"], one["toSha256"])]
-            got.update(result="not run", values="default", definitions=one["definitions"])
+            values = kind_requests.set_values(name)
+            got.update(result="not run", values=values, definitions=kind_requests.definitions_said(name),
+                       reason="values: " + values)
             if rows:
                 row, note = shown(rows)
                 got.update(result=row["result"], date=row["finished"], kubernetes=row["kubernetes"],
                            pods=said(row, "pods", ("ran", "none")), cluster=said(row, "cluster", ("shared", "alone")),
-                           definitions=chart_of(row).get("definitions", ""), from_digest=row["from_digest"],
-                           to_digest=row["to_digest"], reason="; ".join(filter(None, (row["reason"], note))))
+                           definitions=kind_requests.definitions_said(chart_of(row)), from_digest=row["from_digest"],
+                           to_digest=row["to_digest"],
+                           reason="; ".join(filter(None, (got["reason"], row["reason"], note))))
         kq.say("\t".join(" ".join(str(got.get(k) or "").split()) for k in ASKED))
 
 
@@ -820,7 +825,8 @@ def table(state):
                                                           one[0]["finished"])):
         if r["result"] != "not-attempted":
             chart = chart_of(r)  # a chart version is never shown as a version of the project
-            what = "chart %s %s" % (chart["name"], chart["repository"]) if chart else r["project"]
+            what = "chart %s %s%s" % (chart["name"], chart["repository"],
+                                      kind_requests.suffix(chart)) if chart else r["project"]
             if record_of(r, "pods") == "none":
                 note = "; ".join(filter(None, (kq.NO_POD, note)))
             kq.say("%s | %s | %s | %s | %s | %s | %s | %s" % (r["result"], what, r["from_version"],

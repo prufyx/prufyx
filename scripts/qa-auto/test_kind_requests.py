@@ -60,8 +60,36 @@ class Read(base.Base):
             requests().add_to(self.load(document([one(definitions=said)])), {}, entries)
             self.assertEqual("definitionsBy" in entries["chart.demo.2.0.0-to-2.0.1"], has, said)
 
+    def test_values_and_documented_definitions_reach_the_step_and_its_name(self):
+        by_hand = {"when": "before", "source": "https://example.org/upgrade",
+                   "files": [{"url": "https://example.org/crd.yaml", "sha256": base.DIGEST}]}
+        doc = self.load(document([one(values={"a": {"b": True}}, valuesFrom="README.md of the chart",
+                                      definitions="differ", definitionsApply=by_hand)]))
+        steps, entries = {}, {}
+        requests().add_to(doc, steps, entries)
+        step, entry = steps["chart.demo.2.0.0-to-2.0.1"], entries["chart.demo.2.0.0-to-2.0.1"]
+        self.assertEqual((entry["values"], entry["definitionsApply"]), ({"a": {"b": True}}, by_hand))
+        self.assertEqual((step["chart"]["values"], step["chart"]["definitionsApply"]), ({"a": {"b": True}}, by_hand))
+
+    def test_values_without_a_citation_and_unknown_definition_steps_are_refused(self):
+        files = [{"url": "https://example.org/crd.yaml", "sha256": base.DIGEST}]
+        good = {"when": "before", "source": "https://example.org/upgrade", "files": files}
+        bad = [one(values={"a": 1}), one(valuesFrom="README.md"), one(values={}, valuesFrom="README.md"),
+               one(values=[1], valuesFrom="README.md"), one(values={"a": 1}, valuesFrom=" "),
+               one(definitionsApply=good), one(definitions="same", definitionsApply=good),
+               one(definitions="differ", definitionsApply={k: v for k, v in good.items() if k != "files"}),
+               one(definitions="differ", definitionsApply=dict(good, when="later")),
+               one(definitions="differ", definitionsApply=dict(good, files=[])),
+               one(definitions="differ", definitionsApply=dict(good, more=1)),
+               one(definitions="differ", definitionsApply=dict(good, files=[{"url": "http://example.org/c",
+                                                                             "sha256": base.DIGEST}])),
+               one(definitions="differ", definitionsApply=dict(good, files=[{"url": "https://example.org/c"}]))]
+        for made in bad:
+            with self.assertRaises(requests().kq.Refused, msg=json.dumps(made)):
+                self.load(document([made]))
+
     def test_anything_unknown_is_refused(self):
-        bad = [document([one(values={"a": 1})]), document([one(fromSha256="")]), document([one(count=0)]),
+        bad = [document([one(other={"a": 1})]), document([one(fromSha256="")]), document([one(count=0)]),
                document([one(definitions="maybe")]), document([one(repository="http://charts.example.org")]),
                document([one(old="latest")]), document([one(new="2.0.0")]), document([one(), one()]),
                dict(document([]), schema="prufyx.io/kind-requests/v2"), dict(document([]), more=1),
@@ -153,6 +181,46 @@ class Lane(lanes.Lane):
         self.requested(one(new="2.0.2"))
         self.assertEqual([(r["to"], r["result"], r["date"]) for r in self.tsv()], [("2.0.2", "not run", "")])
 
+    def test_a_result_of_default_values_is_never_shown_for_set_values(self):
+        self.steps(0)
+        self.requested(one("a", count=2), one("b"))
+        for chart in "ab":
+            self.behave("chart.%s.2.0.0-to-2.0.1" % chart, "observed-ok")
+        code, out = self.run_queue("--once")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([r["values"] for r in self.tsv()], ["default", "default"])
+        self.assertTrue(all(r["reason"].startswith("values: default; ") for r in self.tsv()))
+        self.requested(one("a", count=2, values={"x": {"y": 1}}, valuesFrom="README.md"), one("b"))
+        rows = self.tsv()
+        self.assertEqual([(r["chart"], r["result"], r["values"]) for r in rows],
+                         [("a", "not run", '{"x":{"y":1}}'), ("b", "observed-ok", "default")])
+        self.assertEqual(rows[0]["reason"], 'values: {"x":{"y":1}}')
+        # the changed key runs again, and only that step
+        code, out = self.run_queue("--once")
+        self.assertEqual(code, 0, out)
+        rows = self.tsv()
+        self.assertEqual((rows[0]["result"], rows[0]["values"]), ("observed-ok", '{"x":{"y":1}}'))
+        self.assertTrue(rows[0]["reason"].startswith('values: {"x":{"y":1}}; '), rows[0]["reason"])
+        self.assertEqual(self.started().count("chart.b.2.0.0-to-2.0.1"), 1)
+        self.assertIn('with values {"x":{"y":1}}', "\n".join(self.table("table")))
+
+    def test_the_table_names_the_documented_definitions_step(self):
+        self.steps(0)
+        by_hand = {"when": "before", "source": "https://example.org/upgrade",
+                   "files": [{"url": "https://example.org/crd.yaml", "sha256": base.DIGEST}]}
+        self.requested(one(definitions="differ", definitionsApply=by_hand))
+        self.behave("chart.demo.2.0.0-to-2.0.1", "observed-ok")
+        code, out = self.run_queue("--once")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.tsv()[0]["definitions"],
+                         "differ; kubectl apply --server-side -f https://example.org/crd.yaml before helm upgrade, "
+                         "as https://example.org/upgrade has it")
+        self.assertIn("definitions applied before the upgrade as https://example.org/upgrade has it",
+                      "\n".join(self.table("table")))
+        # without the step it is another test
+        self.requested(one(definitions="differ"))
+        self.assertEqual(self.tsv()[0]["result"], "not run")
+
     def table_before(self):
         self.state.mkdir(exist_ok=True)
         lanes.lane().State(self.state / "state.db")
@@ -207,6 +275,18 @@ class Lane(lanes.Lane):
 # the class it builds on brings its own tests along: they belong to test_kind_lane only
 for name in [n for n in dir(lanes.Lane) if n.startswith("test_")]:
     setattr(Lane, name, None)
+
+
+class Documented(unittest.TestCase):
+    def test_every_committed_value_is_cited_and_no_value_is_a_credential(self):
+        doc = requests().read(COMMITTED)
+        valued = {s["chart"]: s for s in doc["steps"] if "values" in s}
+        self.assertEqual(sorted(valued), ["cert-manager", "loki", "matrix-stack", "renovate"])
+        for s in valued.values():
+            self.assertIn("https://", s["valuesFrom"])
+        self.assertEqual(json.loads(valued["renovate"]["values"]["renovate"]["config"]), {"token": "..."})
+        self.assertEqual(sorted(s["chart"] for s in doc["steps"] if "definitionsApply" in s),
+                         ["kube-prometheus-stack", "ps-operator"])
 
 
 class Verify(base.Base):

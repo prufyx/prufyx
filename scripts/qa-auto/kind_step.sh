@@ -21,7 +21,10 @@
 #             the definitions in its crds/ folder; without it such a chart is "could not run"), or else definitionsApply
 #             {when: before|after, source (https:// address of the project's own upgrade instruction)}: the project has
 #             them applied by hand. This script then applies the new chart's definitions before or after `helm upgrade`
-#             and judges the step itself, as a manifest step, without the harness controls.
+#             and judges the step itself, as a manifest step, without the harness controls. With
+#             definitionsApply.files [{url (https://), sha256}] it applies those files instead, each with
+#             `kubectl apply --server-side -f` as written in the project's instruction, without --force-conflicts; a
+#             refusal there is "could not run". The files are fetched and checked before any cluster is made.
 #
 # SHARED mode (--cluster-kubeconfig FILE --namespace NS): the step runs inside a cluster the caller made and will delete.
 # FILE must be a kind cluster of our own (context kind-kind-upgrade-<id>, server on 127.0.0.1, no exec or auth plugin) of
@@ -225,8 +228,14 @@ method = methods[0] if methods else "chart"
 if method == "manifest" and values:
     bad.append("field values has no use with a manifest")
 by_hand = s.get("definitionsApply")
-if "definitionsApply" in s and not (isinstance(by_hand, dict) and sorted(by_hand) == ["source", "when"]
+def pinned_file(f):
+    return (isinstance(f, dict) and sorted(f) == ["sha256", "url"] and all(isinstance(v, str) for v in f.values())
+            and re.fullmatch(r"https://\S+", f["url"]) and re.fullmatch(r"sha256:[0-9a-f]{64}", f["sha256"]))
+
+if "definitionsApply" in s and not (isinstance(by_hand, dict) and sorted(set(by_hand) - {"files"}) == ["source", "when"]
         and by_hand["when"] in ("before", "after") and str(by_hand["source"]).startswith("https://")
+        and ("files" not in by_hand or isinstance(by_hand["files"], list) and by_hand["files"]
+             and all(map(pinned_file, by_hand["files"])))
         and method == "chart" and "definitionsBy" not in s):
     bad.append("field definitionsApply has no known form")
     by_hand = None
@@ -353,6 +362,12 @@ for side in ("from", "to"):
             die("the new chart package cannot be read")
         if any(re.match(r"[^/]+(/charts/[^/]+)*/crds/.+\.(ya?ml|json)$", n) for n in names):
             die("the chart ships definitions in crds/, which helm upgrade does not update")
+for n, f in enumerate((step.get("definitionsApply") or {}).get("files", [])):
+    with open(tmp + "/definitions-%d.yaml" % n, "rb") as got:
+        digest = "sha256:" + hashlib.sha256(got.read()).hexdigest()
+    if digest != f["sha256"]:
+        die("hash mismatch: a definitions file is %s, %s" % (digest, f["url"]))
+    lines.append("fetched definitions %s %s" % (digest, f["url"]))
 json.dump(doc, open(tmp + "/extra.claims.json", "w"), indent=1)
 open(out + "/fetched.txt", "w").write("\n".join(lines) + "\n")
 print("\n".join(lines))
@@ -500,12 +515,18 @@ def install(side):
         r = chart()
         if r.returncode:
             return r
-    shown = helm("show", "crds", package(side))
-    if shown.returncode or not shown.stdout.strip():
-        end("could not run", "the new definitions cannot be read")
-    with open(tmp + "/new-crds.yaml", "w") as f:
-        f.write(shown.stdout)
-    applied = apply(tmp + "/new-crds.yaml")
+    if "files" in by_hand:  # the documented command as written, one per file: no --force-conflicts
+        for n in range(len(by_hand["files"])):
+            applied = kubectl("apply", "--server-side", "-f", tmp + "/definitions-%d.yaml" % n, seconds=600)
+            if applied.returncode:
+                end("could not run", "the documented definitions step was refused: " + applied.stderr)
+    else:
+        shown = helm("show", "crds", package(side))
+        if shown.returncode or not shown.stdout.strip():
+            end("could not run", "the new definitions cannot be read")
+        with open(tmp + "/new-crds.yaml", "w") as f:
+            f.write(shown.stdout)
+        applied = apply(tmp + "/new-crds.yaml")
     print("definitions applied by hand %s the upgrade, as %s has it" % (by_hand["when"], by_hand["source"]))
     return chart() if by_hand["when"] == "before" and not applied.returncode else applied
 
@@ -821,6 +842,11 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/kind-upgrade.XXXXXXXXXX") || stop "no temporary
 why=$(plan_or_write write "$tmp") || stop "${why:-the step cannot be read}"
 { read -r line; read -r image; read -r claim; read -ra packages; read -r method; read -r sampled; read -r definitions; read -r answer; } < "$tmp/facts"
 if [ "$method" = chart ]; then needed=(kubectl helm timeout); else needed=(kubectl timeout curl); fi
+# the definitions files of a documented upgrade step, one address a line
+documented=$(python3 -I -c 'import json,sys
+for f in (json.load(open(sys.argv[1])).get("definitionsApply") or {}).get("files", []):
+    print(f["url"])' "$tmp/step.json") || stop "the step cannot be read"
+[ -z "$documented" ] || needed+=(curl)
 if [ -z "$given" ]; then
   needed+=(kind docker)
   [ "$method" != chart ] || [ "$definitions" = here ] || needed+=("$kindval")
@@ -885,6 +911,11 @@ for side in from to; do
     url=$(member "$side" manifestUrl)
     call 300 "$side manifest not fetched" curl -fsSL --proto =https --proto-redir =https -o "$tmp/$side.yaml" "$url"
   fi
+done
+n=0
+for url in $documented; do  # checked above: no address holds a space
+  call 300 "definitions file not fetched" curl -fsSL --proto =https --proto-redir =https -o "$tmp/definitions-$n.yaml" "$url"
+  n=$((n+1))
 done
 pinned=$("${method}_pin" 2>>"$log") || stop "${pinned:-what was fetched cannot be read}"
 printf '%s\n' "$pinned" | tee -a "$log"
