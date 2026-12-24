@@ -369,5 +369,44 @@ class ArgumentsTest(unittest.TestCase):
         self.assertTrue(saved)
 
 
+class HubTest(unittest.TestCase):
+    HUB = "docker.io/a/b@sha256:" + "0" * 64
+
+    def test_hub_needs_its_own_ledger(self):
+        with self.assertRaises(f.Stop):
+            f.allowed_ref(self.HUB)
+        f.allowed_ref(self.HUB, hub=True)
+        for ref in ("index.docker.io/a/b@sha256:" + "0" * 64, "a/b@sha256:" + "0" * 64):
+            with self.assertRaises(f.Stop):
+                f.allowed_ref(ref, hub=True)
+
+    def test_hub_pulls_are_never_more_than_thirty(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            args = mock.Mock(ledger=tmp + "/l", hub_ledger=tmp + "/h", max_pulls=80, pull_interval=0)
+            self.assertEqual(f.ledger_for(self.HUB, args).most, 30)
+            self.assertEqual(f.ledger_for(self.HUB, args).path, tmp + "/h")
+            self.assertEqual(f.ledger_for("ghcr.io/a/b@sha256:" + "0" * 64, args).path, tmp + "/l")
+
+    def test_digest_is_asked_with_head(self):
+        seen = []
+
+        def fetch(url, headers=None, method="GET"):
+            seen.append(method)
+            return b"", {"Docker-Content-Digest": "sha256:" + "0" * 64}
+
+        with mock.patch.object(f, "fetch", fetch):
+            f.resolve_digest("docker.io/a/b", "v1")
+        self.assertEqual(seen, ["HEAD"])
+
+    def test_tags_follow_pages_and_filter(self):
+        def fetch(url, headers=None, method="GET"):
+            if "last=" in url:
+                return json.dumps({"tags": ["v2.0"]}).encode(), {}
+            return json.dumps({"tags": ["v1.0", "other"]}).encode(), {"Link": '</v2/a/b/tags/list?last=v1>; rel="next"'}
+
+        with mock.patch.object(f, "fetch", fetch):
+            self.assertEqual(f.list_tags("ghcr.io/a/b", r"^v\d"), ["v1.0", "v2.0"])
+
+
 if __name__ == "__main__":
     unittest.main()

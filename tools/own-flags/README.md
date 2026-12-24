@@ -19,9 +19,11 @@ name. `testdata/flag-names.tsv` is such a list, made of public release facts.
 
 `digest IMAGE TAG...` prints image digests, and `one` asks about a single flag
 with everything on the command line (`--project --name=--x --old --new --raw
---ledger`, optionally `--entry-old/new` and `--words-old/new`). Both refuse
-Docker Hub. Pulls of `one` are counted and paced in the ledger file, and
-`clean LEDGER` removes the pulled images.
+--ledger`, optionally `--entry-old/new` and `--words-old/new`). Pulls are
+counted and paced in the ledger file, and `clean LEDGER` removes the pulled
+images. `one` pulls from Docker Hub only with `--hub-ledger PATH`, which never
+counts more than 30 pulls. `tags IMAGE PATTERN` lists tag names; it and
+`digest` pull nothing.
 
 `resolve` takes the newest release of each of the last six release lines from
 the project's release list and records the image digest. `run` prints the help

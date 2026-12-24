@@ -209,12 +209,54 @@ def allowed_host(host):
         raise Stop("Docker Hub or unclear registry is not asked: " + host)
 
 
-def allowed_ref(ref):
-    """Only a digest reference on a registry other than Docker Hub."""
+def allowed_ref(ref, hub=False):
+    """A digest reference; Docker Hub only as docker.io and only when asked for."""
     m = REF.match(ref)
     if not m:
         raise Stop("not a digest reference with a registry name: " + ref)
-    allowed_host(m.group("host"))
+    if not (hub and m.group("host") == "docker.io"):
+        allowed_host(m.group("host"))
+
+
+HUB_MOST = 30  # pulls from Docker Hub that one Hub ledger may ever count
+
+
+def ledger_for(ref, args):
+    if ref.startswith("docker.io/"):
+        return Ledger(args.hub_ledger, HUB_MOST, args.pull_interval)
+    return Ledger(args.ledger, args.max_pulls, args.pull_interval)
+
+
+def list_tags(image, pattern):
+    """Tag names of a repository that match; a tag list is not a pull."""
+    host, _, path = image.partition("/")
+    api = "registry-1.docker.io" if host == "docker.io" else host
+    url, headers, found = "https://%s/v2/%s/tags/list?n=1000" % (api, path), {}, []
+    for _ in range(100):
+        try:
+            body, got = fetch(url, headers)
+        except urllib.error.HTTPError as error:
+            if error.code != 401 or headers:
+                raise
+            headers = authorization(error)
+            body, got = fetch(url, headers)
+        found += [t for t in json.loads(body).get("tags") or [] if re.search(pattern, t)]
+        following = re.search(r'<([^>]+)>;\s*rel="next"', got.get("Link", "") or "")
+        if not following:
+            break
+        url = urllib.parse.urljoin("https://%s/" % api, following.group(1))
+        if urllib.parse.urlsplit(url).netloc != api:
+            break
+    return sorted(found)
+
+
+def authorization(error):
+    """The anonymous token a registry's 401 asks for."""
+    challenge = dict(re.findall(r'(\w+)="([^"]*)"', error.headers.get("WWW-Authenticate", "")))
+    query = {k: v for k, v in challenge.items() if k in ("service", "scope")}
+    body, _ = fetch(challenge["realm"] + "?" + urllib.parse.urlencode(query))
+    data = json.loads(body)
+    return {"Authorization": "Bearer " + (data.get("token") or data["access_token"])}
 
 
 def words_of(text):
@@ -354,8 +396,8 @@ def pull(ref, ledger=None):
 
 # ---------------------------------------------------------------- network
 
-def fetch(url, headers=None):
-    request = urllib.request.Request(url, headers=dict(headers or {}, **{"User-Agent": "own-flags"}))
+def fetch(url, headers=None, method="GET"):
+    request = urllib.request.Request(url, headers=dict(headers or {}, **{"User-Agent": "own-flags"}), method=method)
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
             return response.read(64 * OUTPUT_CAP), response.headers
@@ -376,17 +418,14 @@ def resolve_digest(image, tag):
         "application/vnd.docker.distribution.manifest.v2+json",
     ])
     headers = {"Accept": accept}
+    # HEAD: Docker Hub counts a manifest GET as a pull, not a HEAD.
     try:
-        _, got = fetch(url, headers)
+        _, got = fetch(url, headers, method="HEAD")
     except urllib.error.HTTPError as error:
         if error.code != 401:
             raise
-        challenge = dict(re.findall(r'(\w+)="([^"]*)"', error.headers.get("WWW-Authenticate", "")))
-        query = {k: v for k, v in challenge.items() if k in ("service", "scope")}
-        body, _ = fetch(challenge["realm"] + "?" + urllib.parse.urlencode(query))
-        data = json.loads(body)
-        headers["Authorization"] = "Bearer " + (data.get("token") or data["access_token"])
-        _, got = fetch(url, headers)
+        headers.update(authorization(error))
+        _, got = fetch(url, headers, method="HEAD")
     digest = got.get("Docker-Content-Digest", "")
     if not re.match(r"^sha256:[0-9a-f]{64}$", digest):
         raise RuntimeError("no digest for %s:%s" % (image, tag))
@@ -1060,7 +1099,7 @@ def cmd_start(args):
 
 def cmd_digest(args):
     """Print the digest of each tag; asks the registry's manifest list only."""
-    allowed_host(args.image.partition("/")[0])
+    metadata_host(args.image)
     for tag in args.tags:
         if not re.match(r"^\w[\w.\-]*$", tag):
             raise Stop("not a tag: " + tag)
@@ -1069,6 +1108,22 @@ def cmd_digest(args):
         except (urllib.error.URLError, RuntimeError, KeyError) as error:
             print(tag, "none", str(error), flush=True)
         time.sleep(args.pause)
+
+
+def metadata_host(image):
+    """Digest and tag questions are not pulls, so docker.io may be asked."""
+    host = image.partition("/")[0]
+    if host != "docker.io":
+        allowed_host(host)
+
+
+def cmd_tags(args):
+    metadata_host(args.image)
+    try:
+        found = list_tags(args.image, args.pattern)
+        print(args.image, len(found), " ".join(found[-args.last:]))
+    except (urllib.error.URLError, KeyError, ValueError) as error:
+        print(args.image, "none", str(error))
 
 
 def saving(run, rawdir, project):
@@ -1092,16 +1147,15 @@ def cmd_one(args):
     check_name(args.name)
     sides = []
     for ref, entry, words in ((args.old, args.entry_old, args.words_old), (args.new, args.entry_new, args.words_new)):
-        allowed_ref(ref)
+        allowed_ref(ref, hub=bool(args.hub_ledger))
         sides.append([ref, entry, words_of(words)])
     os.makedirs(args.raw, exist_ok=True)
-    ledger = Ledger(args.ledger, args.max_pulls, args.pull_interval)
     row = {"project": args.project, "name": args.name, "old": args.old, "new": args.new}
     plain = docker_run
     docker_run = saving(plain, args.raw, args.project)
     try:
         for side in sides:
-            pull(side[0], ledger)
+            pull(side[0], ledger_for(side[0], args))
             row.setdefault("declared", []).append(declared_by(side[0]) if side[1] == "?" else side[1])
             if side[1] == "?":
                 program, start = image_command(row["declared"][-1])
@@ -1173,9 +1227,15 @@ def main(argv=None):
         one.add_argument(flag, default="?", help="program in the image; ? reads the declared command")
     for flag in ("--words-old", "--words-new"):
         one.add_argument(flag, default="", help="subcommand words")
+    one.add_argument("--hub-ledger", help="allows docker.io, at most %d pulls" % HUB_MOST)
     one.add_argument("--max-pulls", type=int, default=80)
     one.add_argument("--pull-interval", type=int, default=60)
     one.set_defaults(func=cmd_one)
+    tags = commands.add_parser("tags")
+    tags.add_argument("image")
+    tags.add_argument("pattern")
+    tags.add_argument("--last", type=int, default=40)
+    tags.set_defaults(func=cmd_tags)
     clean = commands.add_parser("clean")
     clean.add_argument("ledger")
     clean.set_defaults(func=cmd_clean)
