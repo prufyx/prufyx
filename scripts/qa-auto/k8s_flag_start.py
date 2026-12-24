@@ -15,7 +15,7 @@ parser is judged:
 A row counts as seen removed only when the old version accepts, the new one
 refuses, and the controls of both starts hold. This is a measurement, not proof.
 
-Run (in an isolated box with docker): k8s_flag_start.py run | cleanup
+Run (in an isolated box with docker): k8s_flag_start.py run | report | cleanup
 """
 import concurrent.futures
 import json
@@ -387,82 +387,30 @@ def main_run():
     path = os.path.join(run.WORK, "results.json")
     with open(path, "w") as handle:
         json.dump(report, handle, indent=1)
-    summary = os.path.join(run.WORK, "summary.txt")
-    with open(summary, "w") as handle:
-        handle.write(render(report))
-    print("wrote %s and %s" % (path, summary))
+    print("wrote %s" % path)
+    write_report()
 
 
-def render(report):
-    results = report["results"]
-    lines = []
-    for kind in ("flag", "gate"):
-        counts = {}
-        for item in results:
-            if item["kind"] == kind:
-                counts[item["outcome"]] = counts.get(item["outcome"], 0) + 1
-        lines.append("counts %s (component, name): %s" % (kind, json.dumps(counts, sort_keys=True)))
-    lines.append("hub pulls: %d; proxy flags gone at 1.34: %s" % (report["hub_pulls"], report["proxy_flags_gone_1_34"]))
-    lines.append("controls failed:")
-    for item in report["controls"]:
-        if not item["ok"]:
-            lines.append("  %s %s baseline=%s flag=%s gate=%s" % (
-                item["component"], item["version"], item["baseline"], item["fake_flag"], item["fake_gate"]))
-    lines.append("")
-    lines.append("flags: component | flag=value | old version result | new version result | outcome | new message")
-    for item in results:
-        if item["kind"] != "flag":
-            continue
-        detail = item.get("new_message", "")
-        if item["outcome"] not in ("seen removed", "still accepted"):
-            detail = "old: %s || new: %s" % (item.get("old_message", ""), item.get("new_message", ""))
-        elif item["outcome"] == "still accepted":
-            detail = "-"
-        lines.append("%s | %s=%s | %s %s | %s %s | %s | %s" % (
-            item["component"], item["name"], item["value"], item.get("old_version", "-"), item.get("old", "-"),
-            item.get("new_version", "-"), item.get("new", "-"), item["outcome"], detail))
-    lines.append("")
-    lines.append("gates seen removed, one line per message form (GATE stands for the name):")
-    forms = {}
-    other = {}
-    for item in results:
-        if item["kind"] != "gate":
-            continue
-        where = "1.%d %s %s->%s" % (item["minor"], item["component"], item.get("old_version"), item.get("new_version"))
-        if "table_minor" in item:
-            where += " (table says 1.%d)" % item["table_minor"]
-        if item["outcome"] == "seen removed":
-            form = item["new_message"].replace(item["name"], "GATE")
-            name = item["name"] + ("(=false)" if item["value"] == "false" else "")
-            forms.setdefault((where, form), []).append(name)
-        else:
-            why = "%s [old %s, new %s]" % (item["outcome"], item.get("old", "-"), item.get("new", "-"))
-            other.setdefault((where, why), []).append(item["name"])
-    for (where, form), names in sorted(forms.items()):
-        lines.append("%s | %s | %s" % (where, form, " ".join(names)))
-    lines.append("")
-    lines.append("gates, everything else:")
-    for (where, why), names in sorted(other.items()):
-        lines.append("%s | %s | %s" % (where, why, " ".join(names)))
-    lines.append("")
-    lines.append("images (version: component digest):")
-    by_version = {}
-    for item in report["controls"]:
-        text = "%s %s" % (item["component"], item["image"].split("@")[1])
-        if item["binary_sha256"]:
-            text += " (run without file capability, binary sha256 %s)" % item["binary_sha256"]
-        by_version.setdefault(item["version"], []).append(text)
-    for version, texts in sorted(by_version.items(), key=lambda pair: [int(p) for p in pair[0].split(".")]):
-        lines.append("%s: %s" % (version, "; ".join(texts)))
-    return "\n".join(lines) + "\n"
+def write_report():
+    import k8s_flag_report
+    import k8s_flag_run as run
+
+    with open(os.path.join(run.WORK, "results.json")) as handle:
+        report = json.load(handle)
+    path = os.path.join(run.WORK, "report.md")
+    with open(path, "w") as handle:
+        handle.write(k8s_flag_report.render(report))
+    print("wrote %s" % path)
 
 
 if __name__ == "__main__":
     command = sys.argv[1:]
     if command == ["run"]:
         main_run()
+    elif command == ["report"]:
+        write_report()
     elif command == ["cleanup"]:
         import k8s_flag_run
         k8s_flag_run.cleanup()
     else:
-        sys.exit("usage: k8s_flag_start.py run | cleanup")
+        sys.exit("usage: k8s_flag_start.py run | report | cleanup")

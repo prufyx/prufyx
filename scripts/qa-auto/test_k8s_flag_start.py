@@ -1,6 +1,7 @@
 """Judging of component start output; the fixtures are real messages."""
 import unittest
 
+import k8s_flag_report
 import k8s_flag_start as k
 
 PREFIX = "E1224 07:31:26.092140       1 run.go:72] "
@@ -90,6 +91,20 @@ class Outcome(unittest.TestCase):
         new = Fake("1.1.0", {"false": "refused"})
         row = k.measure({"minor": 1, "component": k.KCM, "name": "G"}, "gate", old, new)
         self.assertEqual((row["value"], row["outcome"]), ("false", "seen removed"))
+
+
+class Report(unittest.TestCase):
+    def test_the_furthest_step_back_decides_a_gate(self):
+        base = {"kind": "gate", "component": k.KCM, "name": "G", "value": "true", "old": "refused",
+                "new": "refused", "new_message": "unrecognized feature gate: G"}
+        first = dict(base, minor=23, outcome="old version already refuses")
+        back = dict(base, minor=22, table_minor=23, old="accepted", outcome="seen removed",
+                    old_version="1.21.14", new_version="1.22.0")
+        report = {"results": [first, back], "controls": [], "hub_pulls": 0, "proxy_flags_gone_1_34": []}
+        text = k8s_flag_report.render(report)
+        self.assertIn("pairs: 1; seen removed 1", text)
+        self.assertIn("1.22 (table 1.23) kcm: G", text)
+        self.assertIn("unrecognized feature gate: NAME", text)
 
 
 class Rows(unittest.TestCase):
