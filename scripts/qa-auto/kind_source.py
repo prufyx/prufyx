@@ -200,14 +200,25 @@ def steps(project, repo, source, net):
     return made
 
 
-def insert(text, made):
+def reviewed_pairs(directory):
+    """(the two package digests) of every chart step a hand-written file beside kind_requests.json has."""
+    pairs = set()
+    for name in ("kind_queue_inputs.json", "kind_step.json"):
+        path = Path(directory) / name
+        if path.exists():
+            pairs |= {tuple(one.get(side, {}).get("chartSha256") for side in ("from", "to"))
+                      for one in json.loads(path.read_text())["steps"]}
+    return pairs
+
+
+def insert(text, made, reviewed=frozenset()):
     """The text of kind_requests.json with the steps put behind the last requested one, before every other step. A pair
-    or a step id that is there already is not added."""
+    or a step id that is there already, or in a hand-written entry (reviewed: its two digests), is not added."""
     doc = json.loads(text)
     have = {kind_requests.step_id(s) for s in doc["steps"]}
     new = []
     for one in made:
-        if kind_requests.step_id(one) not in have:
+        if kind_requests.step_id(one) not in have and (one["fromSha256"], one["toSha256"]) not in reviewed:
             have.add(kind_requests.step_id(one))
             new.append(one)
     if not new:
@@ -327,7 +338,7 @@ def main(argv):
     if args.out:
         Path(args.out).write_text(json.dumps(out, indent=1))
     if path:
-        path.write_text(insert(path.read_text(), made))
+        path.write_text(insert(path.read_text(), made, reviewed_pairs(path.parent)))
         kind_requests.read(path)
     kq.say("%d projects, %d steps" % (len(out), len(made)))
     return 0

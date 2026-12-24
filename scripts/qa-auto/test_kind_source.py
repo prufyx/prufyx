@@ -137,6 +137,8 @@ class Insert(unittest.TestCase):
         got = kind_source.insert(text, [step])
         self.assertEqual([s["chart"] for s in json.loads(got)["steps"]], ["asked", "a", "old"])
         self.assertEqual(kind_source.insert(got, [step]), got)  # there already: nothing added
+        hand = {(step["fromSha256"], step["toSha256"])}
+        self.assertEqual(kind_source.insert(text, [step], hand), text)  # a hand-written entry has these packages
 
 
 if __name__ == "__main__":
