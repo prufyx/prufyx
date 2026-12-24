@@ -69,6 +69,7 @@ AGREED = ("agree", "agree-definitions-only")
 FINAL = AGREED + kq.OBSERVED + ("disagree",)  # what a run saw; the other results say no run got that far
 NOTHING_SEEN = ("could-not-run", kq.PULL_FAILED)  # a run that is tried again, at growing distance
 REPEAT = 5  # the rank of a repeat: behind everything else
+IN_DOUBT_RANK = -1  # a step whose result is in doubt: before everything else
 REQUESTED = 0.5  # the rank of a requested step that is new work: behind a disagreement only
 REPEAT_AFTER = 6 * 3600  # seconds since a step's last run before it is repeated
 REPEATS_AT_ONCE, REPEATS_PER_HOUR = 1, 6  # what pulls without an account bear
@@ -80,7 +81,8 @@ RUNNING = {name: (HERE / name).read_bytes() for name in CODE}  # as started: a c
 PIN_SUPPORT = b"kind-lane-pin-1"  # a commit whose program lacks this mark would follow a branch again: never pinned
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 ADDRESS = ("chartRepository", "chartName", "chartVersion", "chartArchive", "manifestUrl")
-VALUES = ("release", "namespace", "values", "seed", "conditions", "nodePackages", "definitionsBy", "definitionsApply")
+VALUES = ("release", "namespace", "values", "seed", "conditions", "nodePackages", "definitionsBy", "definitionsApply",
+          "beforeUpgrade")
 UNFETCHABLE = "unfetchable"
 FRESH, FRESH_FAILED = 24 * 3600, 3600  # seconds a source digest is believed, and a failed fetch
 KEEP_LOGS = 7 * 24 * 3600
@@ -111,6 +113,69 @@ def key_of(step, entry, digests, lane):
              "digests": list(digests), "kubernetes": [entry.get("line", ""), entry.get("nodeImages")],
              "values": {k: entry[k] for k in VALUES if k in entry}, "lane": lane}
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
+
+
+def no_definitions(path=HERE / "kind_no_definitions.json"):
+    """The digests of the chart packages known to hold no crds/ folder; none when the file cannot be read."""
+    try:
+        doc = json.loads(Path(path).read_text())
+        if doc["schema"] != "prufyx.io/kind-no-definitions/v1":
+            return frozenset()
+        return frozenset(doc["packages"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return frozenset()
+
+
+NO_DEFINITIONS = no_definitions()
+
+
+def old_reading(row):
+    """Did this run use what `helm show crds` printed? Helm 3 joins the files of crds/ there without a separator, so
+    that definitions were lost. A run of this program says it reads the package; for an earlier one its log says
+    whether the command was run, and a log that cannot be read is taken to say so. Nothing was used when both packages
+    are known to have no crds/."""
+    if not row["ran"] or record_of(row, "definitionsRead") == "package" \
+            or {row["from_digest"], row["to_digest"]} <= NO_DEFINITIONS:
+        return False
+    try:
+        return "helm show crds " in (Path(row["log"]).parent / "run" / "run.log").read_text(errors="replace")
+    except (OSError, TypeError, ValueError):
+        return True
+
+
+def doubtful(rows):
+    """Is what the table would show for these rows in doubt? Then the step runs again first."""
+    for end in range(len(rows), 0, -1):
+        row = shown(rows[:end])[0]
+        if row["result"] not in ("rerun", "not-attempted"):
+            return old_reading(row)
+    return False
+
+
+def add_variants(path, steps, entries):
+    """A step that is also run with a step the project documents before the upgrade: two steps, and each result says
+    which it is."""
+    try:
+        doc = json.loads(Path(path).read_text())
+        if set(doc) - {"note"} != {"schema", "variants"} or doc["schema"] != "prufyx.io/kind-variants/v1" \
+                or not all(set(v) == {"of", "id", "without", "with", "beforeUpgrade"} for v in doc["variants"]):
+            raise kq.Refused("%s: unknown schema or member" % path)
+        for v in doc["variants"]:
+            base = v["of"]
+            if base not in steps or base not in entries:
+                continue
+            ident = "%s.%s" % (base, v["id"])
+            if ident in steps:
+                raise kq.Refused("step %s is in the queue already" % ident)
+            steps[ident] = dict(steps[base], id=ident, variant=v["with"])
+            entries[ident] = dict(entries[base], id=ident, beforeUpgrade=v["beforeUpgrade"])
+            steps[base] = dict(steps[base], variant=v["without"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        raise kq.Refused("%s cannot be read (%s)" % (path, type(e).__name__))
+
+
+IN_DOUBT = "in doubt"
+DOUBT_REASON = "in doubt: the run read crds/ through `helm show crds`, which joins the files; it runs again first"
 
 
 def due(answer, key, history, now, new):
@@ -418,6 +483,8 @@ class Plan:
             self.found_note = kind_found.add_to(found, hand, self.steps, self.entries)
             if self.args.definitions != "none":
                 kq.add_definitions(self.args.definitions, self.entries)
+        if (tree / "kind_variants.json").exists():
+            add_variants(tree / "kind_variants.json", self.steps, self.entries)
         self.requested = {}  # step id to the number of requests that ask for it
         if requests != "none":  # last: each names its own inputs, no project default is put on it
             doc = kind_requests.read(requests or tree / "kind_requests.json")
@@ -510,7 +577,10 @@ class Lane:
 
     def clean(self, tree):
         """Old logs and old trees go; the database stays."""
-        keep = {row["log"] for row in disagreed(self.state.history())[0]}
+        history = self.state.history()
+        keep = {row["log"] for row in disagreed(history)[0]}
+        # the log of a run in doubt is what says so: it stays until the step has run again
+        keep |= {row["log"] for rows in history.values() if doubtful(rows) for row in rows}
         old = time.time() - KEEP_LOGS
         for run_dir in (self.dir / "out").glob("steps/*/*"):
             if (run_dir / "done").exists() and run_dir.stat().st_mtime < old and str(run_dir / "queue.log") not in keep:
@@ -565,7 +635,7 @@ class Lane:
             if r["log"] not in logs and steps in run_dir.parents and (run_dir / "done").exists():
                 shutil.rmtree(run_dir, ignore_errors=True)
         part = self.dir / "DISAGREE.txt.part"
-        part.write_text("".join("%s %s %s\n" % (r["finished"], r["step"], r["reason"])
+        part.write_text("".join("%s %s %s\n" % (r["finished"], r["step"], DOUBT_REASON if old_reading(r) else r["reason"])
                                 for r in sorted(kept, key=lambda r: r["finished"])))
         part.replace(self.dir / "DISAGREE.txt")
 
@@ -598,7 +668,9 @@ class Lane:
             if found:  # repeats among themselves: the one finished longest ago first
                 rank, order = found[0], (past[-1]["finished"], number) if found[0] == REPEAT else ("", number)
                 asked = self.plan.requested.get(step_id)
-                if asked and 0 < rank < REPEAT:
+                if past and doubtful(past):  # before everything else
+                    rank, order = IN_DOUBT_RANK, ("", number)
+                elif asked and 0 < rank < REPEAT:
                     rank, order = REQUESTED, (-asked, number)
                 ranked.append((rank, order, step, entry))
                 if found[1]:
@@ -798,7 +870,12 @@ def asked_table(state, path):
             values = kind_requests.set_values(name)
             got.update(result="not run", values=values, definitions=kind_requests.definitions_said(name),
                        reason="values: " + values)
-            if rows:
+            if rows and doubtful(rows):
+                row = shown(rows)[0]
+                got.update(result=IN_DOUBT, date=row["finished"], kubernetes=row["kubernetes"],
+                           from_digest=row["from_digest"], to_digest=row["to_digest"],
+                           reason="%s; %s" % (got["reason"], DOUBT_REASON))
+            elif rows:
                 row, note = shown(rows)
                 got.update(result=row["result"], date=row["finished"], kubernetes=row["kubernetes"],
                            pods=said(row, "pods", ("ran", "none")), cluster=said(row, "cluster", ("shared", "alone")),
@@ -813,8 +890,10 @@ def table(state):
     if not path.exists():
         raise kq.Refused("no state in %s" % state)
     db = State(path)
-    seen = {step: shown(rows) for step, rows in db.history().items()}
-    latest = {step: row for step, (row, _) in seen.items()}
+    history = db.history()
+    seen = {step: shown(rows) for step, rows in history.items()}
+    doubt = {step for step, rows in history.items() if doubtful(rows)}
+    latest = {step: row for step, (row, _) in seen.items() if step not in doubt}
     total = db.db.execute("SELECT count(*), max(finished) FROM runs").fetchone()
     pinned = db.db.execute("SELECT commit_id, by, at FROM pins ORDER BY id DESC LIMIT 1").fetchone()
     kq.say("pinned: %s" % ("%s by %s at %s" % pinned if pinned else "nothing"))
@@ -827,12 +906,17 @@ def table(state):
             chart = chart_of(r)  # a chart version is never shown as a version of the project
             what = "chart %s %s%s" % (chart["name"], chart["repository"],
                                       kind_requests.suffix(chart)) if chart else r["project"]
+            if record_of(r, "variant"):
+                what = "%s (%s)" % (what, record_of(r, "variant"))
             if record_of(r, "pods") == "none":
                 note = "; ".join(filter(None, (kq.NO_POD, note)))
-            kq.say("%s | %s | %s | %s | %s | %s | %s | %s" % (r["result"], what, r["from_version"],
-                                                              r["to_version"], r["reason_type"], r["finished"],
-                                                              r["log"], note))
+            result, kind = r["result"], r["reason_type"]
+            if r["step"] in doubt:  # nothing of the old result is said
+                result, kind, note = IN_DOUBT, "", DOUBT_REASON
+            kq.say("%s | %s | %s | %s | %s | %s | %s | %s" % (result, what, r["from_version"], r["to_version"], kind,
+                                                              r["finished"], r["log"], note))
     kq.say("steps whose repeats ended differently: %d" % sum(differed))
+    kq.say("steps in doubt, to run again first and in no count below: %d" % len(doubt))
     count = collections.Counter(r["result"] for r in latest.values())
     kq.say("steps by their latest result: agree %d, agree definitions only %d, observed ok %d, observed failed %d, "
            "disagree %d, could not run %d, waiting to run alone %d, not attempted %d" % tuple(

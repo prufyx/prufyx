@@ -1,0 +1,24 @@
+{"schema": "prufyx.io/kind-variants/v1",
+ "note": "steps run a second time with what the project documents before the upgrade; the 1.0.x chart README says to upgrade the definitions first and links the conversion section, whose Job this is",
+ "variants": [
+  {"of": "strimzi.0.51-to-1.0", "id": "converted",
+   "without": "without the documented v1 conversion",
+   "with": "with the documented v1 conversion run before the upgrade",
+   "beforeUpgrade": {"source": "https://strimzi.io/docs/operators/1.0.1/deploying.html#assembly-api-conversion-str",
+    "groups": [
+     [
+      {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": {"name": "strimzi-v1-api-conversion", "namespace": "<namespace>"}},
+      {"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "ClusterRole", "metadata": {"name": "strimzi-v1-api-conversion"}, "rules": [
+       {"apiGroups": ["kafka.strimzi.io"], "resources": ["kafkas", "kafkanodepools", "kafkaconnects", "kafkaconnectors", "kafkabridges", "kafkamirrormaker2s", "kafkarebalances", "kafkatopics", "kafkausers"], "verbs": ["get", "list", "patch", "update"]},
+       {"apiGroups": ["core.strimzi.io"], "resources": ["strimzipodsets"], "verbs": ["get", "list", "patch", "update"]},
+       {"apiGroups": ["apiextensions.k8s.io"], "resources": ["customresourcedefinitions", "customresourcedefinitions/status"], "resourceNames": ["kafkabridges.kafka.strimzi.io", "kafkaconnectors.kafka.strimzi.io", "kafkaconnects.kafka.strimzi.io", "kafkamirrormaker2s.kafka.strimzi.io", "kafkanodepools.kafka.strimzi.io", "kafkarebalances.kafka.strimzi.io", "kafkas.kafka.strimzi.io", "kafkatopics.kafka.strimzi.io", "kafkausers.kafka.strimzi.io", "strimzipodsets.core.strimzi.io"], "verbs": ["get", "list", "patch", "update"]},
+       {"apiGroups": [""], "resources": ["configmaps"], "verbs": ["get", "list", "create", "patch", "update"]}
+      ]},
+      {"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "ClusterRoleBinding", "metadata": {"name": "strimzi-v1-api-conversion"}, "subjects": [{"kind": "ServiceAccount", "name": "strimzi-v1-api-conversion", "namespace": "<namespace>"}], "roleRef": {"kind": "ClusterRole", "name": "strimzi-v1-api-conversion", "apiGroup": "rbac.authorization.k8s.io"}},
+      {"apiVersion": "batch/v1", "kind": "Job", "metadata": {"name": "strimzi-v1-api-conversion", "namespace": "<namespace>"}, "spec": {"template": {"spec": {"serviceAccountName": "strimzi-v1-api-conversion", "restartPolicy": "OnFailure", "containers": [{"name": "strimzi-v1-api-conversion", "image": "quay.io/strimzi/operator@sha256:9c32dfe22d8602f43e8d8780706fbf65f023bcde3cef272688f35d1eead2640f", "command": ["/opt/v1-api-conversion/bin/v1-api-conversion.sh", "convert-resource"]}]}}}}
+     ],
+     [
+      {"apiVersion": "batch/v1", "kind": "Job", "metadata": {"name": "strimzi-v1-api-conversion", "namespace": "<namespace>"}, "spec": {"template": {"spec": {"serviceAccountName": "strimzi-v1-api-conversion", "restartPolicy": "OnFailure", "containers": [{"name": "strimzi-v1-api-conversion", "image": "quay.io/strimzi/operator@sha256:9c32dfe22d8602f43e8d8780706fbf65f023bcde3cef272688f35d1eead2640f", "command": ["/opt/v1-api-conversion/bin/v1-api-conversion.sh", "crd-upgrade"]}]}}}}
+     ]
+    ]}}
+ ]}

@@ -413,6 +413,9 @@ def record(out, public, step, entry, inputs, result, reason, started, log, ran, 
                        "comparison": comparison(answer_for(public, step, releases), result), "reason": reason,
                        "objects": objects(entry), **render_facts(log), "pods": pods_of(log), "cluster": cluster,
                        "definitionsApplied": ((entry or {}).get("definitionsApply") or {}).get("when"),
+                       # crds/ read from the chart package, not from `helm show crds` (kind_lane.old_reading)
+                       "definitionsRead": "package",
+                       **({"variant": step["variant"]} if "variant" in step else {}),
                        "started": started, "finished": now(), "log": log, "ran": ran, "inputs": inputs}) + "\n"
     with open(out / "results.jsonl", "ab") as f:
         f.write(line.encode())

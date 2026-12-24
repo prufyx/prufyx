@@ -210,6 +210,20 @@ class Lane(lanes.Lane):
         self.assertEqual(self.started().count("chart.b.2.0.0-to-2.0.1"), 1)
         self.assertIn('with values {"x":{"y":1}}', "\n".join(self.table("table")))
 
+    def test_a_requested_result_in_doubt_is_not_printed_as_a_result(self):
+        self.steps(0)
+        self.requested(one())
+        self.behave("chart.demo.2.0.0-to-2.0.1", "observed-ok")
+        code, out = self.run_queue("--once")
+        self.assertEqual(code, 0, out)
+        db = lanes.lane().State(self.state / "state.db")
+        row = db.history()["chart.demo.2.0.0-to-2.0.1"][-1]
+        record = {k: v for k, v in json.loads(row["record"]).items() if k != "definitionsRead"}
+        db.add(dict(row, record=json.dumps(record), log=str(self.dir / "gone" / "queue.log")))
+        shown, = self.tsv()
+        self.assertEqual((shown["result"], shown["pods"], shown["cluster"]), ("in doubt", "", ""))
+        self.assertIn("in doubt: ", shown["reason"])
+
     def test_the_table_names_the_documented_definitions_step(self):
         self.steps(0)
         by_hand = {"when": "before", "source": "https://example.org/upgrade", "listed": False, "says": "by hand",

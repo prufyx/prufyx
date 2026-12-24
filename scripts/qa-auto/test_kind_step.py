@@ -276,10 +276,8 @@ class Generic(Base):
         for when in ("before", "after"):
             run = self.one(lambda s: (s["to"].pop("chartSha256"), s.update(
                 definitionsApply={"when": when, "source": "https://example.org/upgrade"})))
-            (run.dir / "demo-1.1.0.tgz").write_bytes(package("demo/crds/widget.yaml"))
+            (run.dir / "demo-1.1.0.tgz").write_bytes(package_of({"demo/crds/w.yaml": b"kind: CustomResourceDefinition\n"}))
             run.executable("kubectl", KUBECTL_MANIFEST)
-            shows = HEAD + '[ "$1" != show ] || { echo "kind: CustomResourceDefinition"; exit 0; }\n'
-            run.executable("helm", FAKES["helm"].replace(HEAD, shows))
             code, out = run.run()
             self.assert_verdict((code, out), 0, "agree")
             self.assertIn("definitions applied by hand %s the upgrade" % when, out)
@@ -342,11 +340,56 @@ class Generic(Base):
         (run.dir / "shown").write_bytes(b"".join(files.values()))
         run.executable("kubectl", KUBECTL_MANIFEST.replace("marker = os.environ", KEEP_APPLIED + "marker = os.environ", 1))
         run.executable("helm", FAKES["helm"].replace(HEAD, HEAD + '[ "$1" != show ] || { cat "$FAKE_DIR/shown"; exit 0; }\n'))
-        self.assert_verdict(run.run(), 0, "agree")
+        self.assert_verdict(run.run(), 0, "agree")  # a helm that would print them joined is never asked
         for name in ("saw-new-crds.yaml", "saw-rendered-to.yaml"):
             documents = [d for d in (run.dir / name).read_text().split("\n---\n") if "CustomResourceDefinition" in d]
-            self.assertEqual([re.findall(r"name: (\S+)", d) for d in documents], [["bs.demo.io"], ["as.demo.io"]], name)
+            self.assertEqual([re.findall(r"name: (\S+)", d) for d in documents], [["as.demo.io"], ["bs.demo.io"]], name)
         self.assertEqual(run.find("helm", "show"), "")
+
+    def before(self, groups=None, kubectl=None):
+        job = {"apiVersion": "batch/v1", "kind": "Job", "metadata": {"name": "convert", "namespace": "<namespace>"},
+               "spec": {"template": {"spec": {"containers": [{"name": "c", "image": "quay.io/x/y@" + DIGEST}]}}}}
+        account = {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": {"name": "convert"}}
+        run = self.one(lambda s: s.update(beforeUpgrade={"source": "https://example.org/convert",
+                                                         "groups": groups or [[account, job], [job]]}))
+        run.executable("kubectl", (kubectl or KUBECTL_MANIFEST).replace("marker = os.environ",
+                                                                        KEEP_APPLIED + "marker = os.environ", 1))
+        return run
+
+    def test_what_the_project_runs_before_its_upgrade_is_run_and_waited_for(self):
+        run = self.before()
+        code, out = run.run()
+        self.assert_verdict((code, out), 0, "agree")
+        self.assertIn("run before the upgrade, as https://example.org/convert has it", out)
+        self.assertEqual(run.find("kindval", "hop"), "", "the harness cannot run it")
+        said = []
+        for c in run.calls():
+            words = c.split()
+            if words[0] == "kubectl" and {"wait", "delete"} & set(words) and any("job" in w for w in words):
+                said.append("wait" if "wait" in words else "delete")
+            elif words[0] == "kubectl" and re.search(r"before-\d\.json$", c):
+                said.append("apply")
+            elif words[0] == "helm" and words[2] == "upgrade":
+                said.append("upgrade")
+        self.assertEqual(said, ["delete", "apply", "wait", "delete", "apply", "wait", "upgrade"])
+        self.assertIn('"namespace": "demo"', (run.dir / "saw-before-0.json").read_text())
+
+    def test_a_job_that_does_not_complete_stops_before_the_upgrade(self):
+        failing = KUBECTL_MANIFEST.replace("marker = os.environ", 'if "wait" in a and "job/convert" in a:\n'
+                                           '    sys.exit("timed out")\nmarker = os.environ', 1)
+        run = self.before(kubectl=failing)
+        self.assert_verdict(run.run(), 3, "could not run (the documented step before the upgrade did not complete")
+        self.assertEqual(run.find("helm", "upgrade"), "")
+
+    def test_a_step_before_the_upgrade_of_an_unknown_form_runs_nothing(self):
+        def job(image):
+            return {"apiVersion": "batch/v1", "kind": "Job", "metadata": {"name": "j"},
+                    "spec": {"template": {"spec": {"containers": [{"name": "c", "image": image}]}}}}
+        for groups in ([], [[]], [[{"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "s"}}]],
+                       [[job("quay.io/x/y:1.0.1")]], [[job("")]]):
+            run = self.one(lambda s: s.update(beforeUpgrade={"source": "https://example.org", "groups": groups}))
+            self.assert_verdict(run.run(), 3, "could not run (field beforeUpgrade")
+            self.assertEqual(run.find("kind", "create"), "")
 
     def test_a_chart_package_address_is_installed_and_judged_here(self):
         def archives(s):

@@ -26,6 +26,10 @@
 #             `kubectl apply --server-side -f`, without --force-conflicts; a refusal there is "could not run". The
 #             files are fetched and checked before any cluster is made. "listed" and "says" may stand beside them: whether
 #             the page at source lists these files and, if not, what it says (kind_requests.py).
+#             beforeUpgrade {source, groups [[object, ...], ...]} (chart only): what the project's instruction at source has
+#             run in the cluster before the upgrade; ServiceAccounts, their rights and Jobs with images pinned by digest,
+#             "<namespace>" standing for the step's. The step is then judged by this script, without the controls.
+#             What crds/ holds is read from the chart packages, never from `helm show crds` (Helm 3 joins the files).
 #
 # SHARED mode (--cluster-kubeconfig FILE --namespace NS): the step runs inside a cluster the caller made and will delete.
 # FILE must be a kind cluster of our own (context kind-kind-upgrade-<id>, server on 127.0.0.1, no exec or auth plugin) of
@@ -161,7 +165,8 @@ s = found[0]
 bad = []
 text = ["id", "project", "repo", "answer", "answerSource", "line", "release", "namespace"]
 need = text + ["timeoutSeconds", "from", "to"]
-optional = ["values", "seed", "conditions", "nodePackages", "nodeImages", "definitionsBy", "definitionsApply"]
+optional = ["values", "seed", "conditions", "nodePackages", "nodeImages", "definitionsBy", "definitionsApply",
+            "beforeUpgrade"]
 bad += ["missing field " + k for k in need if k not in s]
 bad += ["unknown field " + k for k in sorted(s) if k not in need + optional]
 observe = s.get("answer") == "observe"
@@ -241,6 +246,24 @@ if "definitionsApply" in s and not (isinstance(by_hand, dict) and sorted(set(by_
         and method == "chart" and "definitionsBy" not in s):
     bad.append("field definitionsApply has no known form")
     by_hand = None
+
+def before_object(o):
+    """A ServiceAccount, its rights, or a Job whose every image is pinned by digest."""
+    if not (isinstance(o, dict) and o.get("kind") in ("ServiceAccount", "ClusterRole", "ClusterRoleBinding", "Job")
+            and isinstance(o.get("metadata"), dict) and re.fullmatch(r"[a-z0-9][a-z0-9-]*", str(o["metadata"].get("name")))):
+        return False
+    if o["kind"] != "Job":
+        return True
+    pod = o.get("spec", {}).get("template", {}).get("spec", {})
+    images = [c.get("image", "") for c in pod.get("containers", []) + pod.get("initContainers", [])]
+    return bool(images) and all(re.fullmatch(r"\S+@sha256:[0-9a-f]{64}", str(i)) for i in images)
+
+before = s.get("beforeUpgrade")
+if "beforeUpgrade" in s and not (isinstance(before, dict) and sorted(before) == ["groups", "source"]
+        and str(before["source"]).startswith("https://") and isinstance(before["groups"], list) and before["groups"]
+        and all(isinstance(g, list) and g and all(map(before_object, g)) for g in before["groups"])
+        and method == "chart"):
+    bad.append("field beforeUpgrade has no known form")
 
 seed = s.get("seed", [])
 if not isinstance(seed, list):
@@ -324,7 +347,8 @@ with open(out + "/facts", "w") as f:
     f.write("%s\n%s\n%s\n%s\n%s\n%s\n%s\n" % (s["line"], image, "step." + s["id"]," ".join(packages), "manifest" if method == "manifest" else "chart",
                                              "objects" if seed else "none",
                                              # the harness takes a chart only by repository and leaves crds/ to helm
-                                             "here" if by_hand or method == "archive" or observe else "harness"))
+                                             "here" if by_hand or method == "archive" or observe or "beforeUpgrade" in s
+                                             else "harness"))
     f.write("observe\n" if observe else "%s (%s)\n" % (s["answer"], " ".join(s["answerSource"].split())))
 PY
 }
@@ -401,7 +425,7 @@ PY
 # kubectl and helm call names this run's kubeconfig. The last line is the verdict.
 judge_hop() {
   python3 -I - "$tmp" "$kubeconfig" "$log" "$method" "$given_ns" <<'PY'
-import glob, json, os, re, subprocess, sys, time
+import glob, json, os, re, subprocess, sys, tarfile, time
 
 tmp, kubeconfig, log_path, method, shared = sys.argv[1:6]
 step = json.load(open(tmp + "/step.json"))
@@ -481,26 +505,55 @@ def helm(*args):
 def package(side):
     return glob.glob(tmp + "/chart-" + side + "/*.tgz")[0]
 
+# The files under crds/ of the package and its subcharts, one document after the other. Not `helm show crds`: Helm 3
+# prints the files with no separator between them, and a reader of that keeps the last definition only.
+def definitions(side):
+    parts = []
+    with tarfile.open(package(side)) as tar:
+        for member in tar:
+            if re.match(r"[^/]+(/charts/[^/]+)*/charts/[^/]+\.tgz$", member.name):
+                end("could not run", "a subchart is a package inside the chart: its definitions are not read")
+            if member.isfile() and re.match(r"[^/]+(/charts/[^/]+)*/crds/.+\.(ya?ml|json)$", member.name):
+                parts.append(tar.extractfile(member).read().decode("utf-8-sig"))
+    return "\n---\n".join(parts)
+
 # what one side of the release ships: its definitions and the namespaces its objects name
 def shipped_by(side):
     if method == "manifest":
         path = tmp + "/" + side + ".yaml"
     else:  # asked right after that side was installed, so the cluster knows every kind it renders
-        texts = []
-        for args in (("get", "manifest", step["release"], "--namespace", ns), ("show", "crds", package(side))):
-            r = helm(*args)
-            if r.returncode:
-                end("could not run", "the release cannot be read: " + r.stderr)
-            texts.append(r.stdout)
+        r = helm("get", "manifest", step["release"], "--namespace", ns)
+        if r.returncode:
+            end("could not run", "the release cannot be read: " + r.stderr)
         path = tmp + "/rendered-" + side + ".yaml"
         with open(path, "w") as f:
-            f.write("\n---\n".join(texts))
+            f.write("\n---\n".join((r.stdout, definitions(side))))
     r = kubectl("create", "--dry-run=client", "-f", path, "-o", "json")
     if r.returncode:
         end("could not run", "the %s release cannot be read: %s" % (side, r.stderr))
     found = objects(r.stdout)
     spaces.update(o.get("metadata", {}).get("namespace") or ns for o in found)
     return {o["metadata"]["name"] for o in found if o.get("kind") == "CustomResourceDefinition"}
+
+# What the project has run before its upgrade: the objects of each group applied, in order, and every Job among them
+# waited for. A Job of the same name is deleted first, as its command cannot be changed in place.
+def documented_before(before):
+    for number, group in enumerate(before["groups"]):
+        path = tmp + "/before-%d.json" % number
+        with open(path, "w") as f:
+            f.write(json.dumps({"apiVersion": "v1", "kind": "List", "items": group}).replace("<namespace>", ns))
+        jobs = [o["metadata"]["name"] for o in group if o["kind"] == "Job"]
+        for job in jobs:
+            kubectl("delete", "job", job, "--namespace", ns, "--ignore-not-found")
+        r = kubectl("apply", "-f", path)
+        for job in jobs if not r.returncode else []:
+            r = kubectl("wait", "--for=condition=complete", "job/" + job, "--namespace", ns, "--timeout=600s",
+                        seconds=630)
+            if r.returncode:
+                break
+        if r.returncode:
+            end("could not run", "the documented step before the upgrade did not complete: " + r.stderr)
+    print("run before the upgrade, as %s has it" % before["source"])
 
 def install(side):
     if method == "manifest":
@@ -510,6 +563,8 @@ def install(side):
     def chart():
         return helm(*verb, step["release"], package(side), "--namespace", ns, *create_ns, "--values",
                     tmp + "/values.json", "--wait", "--timeout", "%ds" % budget)
+    if side == "to" and "beforeUpgrade" in step:
+        documented_before(step["beforeUpgrade"])
     by_hand = step.get("definitionsApply") if side == "to" else None
     if not by_hand:
         return chart()
@@ -523,11 +578,11 @@ def install(side):
             if applied.returncode:
                 end("could not run", "the documented definitions step was refused: " + applied.stderr)
     else:
-        shown = helm("show", "crds", package(side))
-        if shown.returncode or not shown.stdout.strip():
+        text = definitions(side)
+        if not text.strip():
             end("could not run", "the new definitions cannot be read")
         with open(tmp + "/new-crds.yaml", "w") as f:
-            f.write(shown.stdout)
+            f.write(text)
         applied = apply(tmp + "/new-crds.yaml")
     said = ", on updating them see %s" if "files" in by_hand else ", as %s has it"
     print("definitions applied by hand %s the upgrade" % by_hand["when"] + said % by_hand["source"])
@@ -743,7 +798,7 @@ try:
     if not seed:
         end("agree-definitions-only", "served versions kept, %s, no object tested" % state)
     end("agree", "" if pods else state)
-except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+except (OSError, ValueError, KeyError, TypeError, AttributeError, tarfile.TarError) as e:
     end("could not run", "the manifest run failed: %s" % type(e).__name__)
 PY
 }

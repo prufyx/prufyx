@@ -164,6 +164,21 @@ class State(unittest.TestCase):
             self.assertEqual(lane().reason_type(reason), kind)
 
 
+class Variants(unittest.TestCase):
+    def test_strimzi_runs_without_and_with_the_documented_conversion_and_each_says_which(self):
+        steps = {"strimzi.0.51-to-1.0": {"id": "strimzi.0.51-to-1.0", "project": "strimzi"}}
+        entries = {"strimzi.0.51-to-1.0": {"id": "strimzi.0.51-to-1.0"}}
+        lane().add_variants(HERE / "kind_variants.json", steps, entries)
+        plain, converted = "strimzi.0.51-to-1.0", "strimzi.0.51-to-1.0.converted"
+        self.assertEqual(sorted(steps), [plain, converted])
+        self.assertTrue(steps[plain]["variant"].startswith("without"))
+        self.assertTrue(steps[converted]["variant"].startswith("with "))
+        self.assertNotIn("beforeUpgrade", entries[plain])
+        groups = entries[converted]["beforeUpgrade"]["groups"]
+        self.assertEqual([o["spec"]["template"]["spec"]["containers"][0]["command"][1] for g in groups for o in g
+                          if o["kind"] == "Job"], ["convert-resource", "crd-upgrade"])
+
+
 class Unit(unittest.TestCase):
     def test_the_command_of_the_service_parses(self):
         import shlex
@@ -223,6 +238,55 @@ class Lane(base.Base):
             db.add(dict(old[step_id][-1], finished="2026-01-01T00:00:00Z"))
         (self.dir / "started").unlink()
         return db
+
+    def read_before(self, step_id, said="helm show crds /x.tgz\n", **change):
+        """The step's last row once more, as a run of the earlier reading of crds/ left it."""
+        db = lane().State(self.state / "state.db")
+        row = db.history()[step_id][-1]
+        run = self.dir / "earlier" / step_id
+        (run / "run").mkdir(parents=True, exist_ok=True)
+        (run / "run" / "run.log").write_text(said)
+        record = {k: v for k, v in json.loads(row["record"]).items() if k != "definitionsRead"}
+        db.add(dict(row, record=json.dumps(record), log=str(run / "queue.log"), **change))
+
+    def table_lines(self):
+        r = subprocess.run([sys.executable, str(LANE), "table", "--state", str(self.state)], env=self.environment(),
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r.stdout
+
+    def test_a_result_read_through_helm_show_crds_is_in_doubt_and_runs_first(self):
+        ids = self.steps(2)
+        code, out = self.run_queue("--once")
+        self.assertEqual(code, 0, out)
+        self.read_before(ids[1])
+        said = self.table_lines()
+        self.assertIn("in doubt | demo |", said)
+        self.assertIn("steps in doubt, to run again first and in no count below: 1", said)
+        self.assertIn("agree 1,", said)
+        (self.dir / "started").unlink()
+        more = self.steps(3)[2]
+        code, out = self.run_queue("--once", "--max", "1")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.started()[:2], [ids[1], more], "before new work")
+        self.assertNotIn("in doubt |", self.table_lines())
+
+    def test_a_run_that_read_nothing_is_not_in_doubt(self):
+        ids = self.steps(2)
+        code, out = self.run_queue("--once")
+        self.assertEqual(code, 0, out)
+        bare = sorted(lane().NO_DEFINITIONS)[0]
+        self.read_before(ids[0], said="helm install demo\n")
+        self.read_before(ids[1], from_digest=bare, to_digest=bare)
+        self.assertNotIn("in doubt |", self.table_lines())
+
+    def test_a_later_run_that_could_not_leaves_the_old_result_in_doubt_and_a_lost_log_too(self):
+        row = {"ran": 1, "key": "k", "result": "agree", "reason_type": "", "record": "{}", "log": "/nowhere/queue.log",
+               "from_digest": "a", "to_digest": "b"}
+        self.assertTrue(lane().doubtful([row]))
+        self.assertTrue(lane().doubtful([row, dict(row, result="rerun", record='{"definitionsRead": "package"}')]))
+        self.assertFalse(lane().doubtful([dict(row, record='{"definitionsRead": "package"}')]))
+        self.assertFalse(lane().doubtful([dict(row, ran=0, result="not-attempted")]))
 
     def test_one_repeat_at_a_time(self):
         ids = self.steps(4)
@@ -331,10 +395,12 @@ class Lane(base.Base):
         given = json.loads((self.dir / "inputs.json").read_text())["steps"][0]
         given.update(project="demo", repo="github.com/demo/demo", answer="ready", answerSource="test")
         old = self.dir / "results.jsonl"
+        (self.dir / "old" / "run").mkdir(parents=True)
+        (self.dir / "old" / "run" / "run.log").write_text("helm install demo\n")
         old.write_text(json.dumps({
             "step": ids[0], "project": "demo", "versions": {"from": "1.0.0", "to": "1.1.0"}, "answer": "ready",
             "result": "agree", "reason": "", "started": "2026-12-23T10:00:00Z", "finished": "2026-12-23T10:01:00Z",
-            "log": "", "ran": True, "inputs": kind_queue.digest(given, script)}) + "\n")
+            "log": str(self.dir / "old" / "queue.log"), "ran": True, "inputs": kind_queue.digest(given, script)}) + "\n")
         command = self.command()
         command[2] = "import"
         for _ in range(2):
