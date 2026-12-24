@@ -39,10 +39,24 @@ func (c *comparison) shown(o fixedfields.Object) Object {
 // an entry of a map or a bracketed key, is a name the user chose.
 var namedByUser = regexp.MustCompile(`(?:^|\.)(?:data|binaryData|stringData|labels|annotations|matchLabels|nodeSelector|parameters|selector)(?:\.|\[)|\[\D`)
 
+// readsAsName reports that a path reads as names alone; a quoted key counts by
+// what is between the quotes.
+func readsAsName(path string) bool { return isFieldName(strings.ReplaceAll(path, `"`, "")) }
+
 // fieldPath shows a field path; under --redact the names of the user in it are
-// one digest. A name of the user with a colon or a space in it can hold a value
-// and is not printed.
+// one digest. A key that is no name, such as a flow entry written without a
+// space, can hold a value: it is not printed, wherever it stands in the path.
 func (c *comparison) fieldPath(path string) string {
+	if !readsAsName(path) {
+		head := path[:strings.IndexAny(path+".", ".[")]
+		if at := namedByUser.FindStringIndex(path); at != nil && readsAsName(path[:at[1]-1]) {
+			head = path[:at[1]-1]
+		}
+		if !readsAsName(head) {
+			return withheld
+		}
+		return clean(head) + "." + withheld
+	}
 	if at := namedByUser.FindStringIndex(path); at != nil {
 		// The name starts after the dot or the bracket that was matched.
 		cut := at[1]
@@ -50,10 +64,7 @@ func (c *comparison) fieldPath(path string) string {
 			cut = open + 1
 		}
 		name := strings.Trim(path[cut:], `"]`)
-		switch {
-		case strings.ContainsAny(name, ": \t\r\n"):
-			return clean(path[:cut-1]) + "." + withheld
-		case c.in.Redact:
+		if c.in.Redact {
 			return clean(path[:cut-1]) + "." + c.private(name)
 		}
 	}

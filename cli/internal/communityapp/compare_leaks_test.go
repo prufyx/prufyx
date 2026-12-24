@@ -226,12 +226,19 @@ func TestCompareLeaksFieldPathOfAKeyThatHoldsAValue(t *testing.T) {
 		}
 	}
 	// A field that is a name is still named.
-	config := func(value string) string {
-		return "---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: c, namespace: shop}\nimmutable: true\ndata: {app.example_key-1: " + value + "}\n"
+	set := func(value string) string {
+		return "---\napiVersion: apps/v1\nkind: StatefulSet\nmetadata: {name: db, namespace: shop}\nspec: {serviceName: db, app.example_key-1: " + value +
+			", selector: {matchLabels: {app: db}}, template: {metadata: {labels: {app: db}}, spec: {containers: [{name: a, image: \"a:1.0.0\"}]}}}\n"
 	}
-	_, stdout, _ := compareRun(t, stepArgs(t, deployment+config("a"), deployment+config("b"), "--cluster-matches-old")...)
-	if !strings.Contains(stdout, `data["app.example_key-1"]`) && !strings.Contains(stdout, `data[?app.example_key-1?]`) {
+	_, stdout, _ := compareRun(t, stepArgs(t, deployment+set("a"), deployment+set("b"), "--cluster-matches-old")...)
+	if !strings.Contains(stdout, `spec[?app.example_key-1?]`) {
 		t.Errorf("control: the field is not named\n%s", stdout)
+	}
+	// What is not a name is withheld and its place is still said.
+	_, stdout, _ = compareRun(t, stepArgs(t, deployment+strings.ReplaceAll(set("a"), "app.example_key-1", "key=word"),
+		deployment+strings.ReplaceAll(set("b"), "app.example_key-1", "key=word"), "--cluster-matches-old")...)
+	if !strings.Contains(stdout, "StatefulSet shop/db spec."+"(value not shown)") {
+		t.Errorf("control: the place of the withheld key is not said\n%s", stdout)
 	}
 }
 
@@ -306,7 +313,17 @@ func TestCompareLeaksProjectImageValues(t *testing.T) {
 		"long":             "thanos=" + strings.Repeat("a", 600) + word,
 		"nothing after it": "thanos=",
 	} {
-		noLeak(t, name, stepArgs(t, old, next, "--project-image", value), []string{word}, nil)
+		args := stepArgs(t, old, next, "--project-image", value)
+		if code, stdout, _ := compareRun(t, args...); code != ExitUsage || stdout != "" {
+			t.Errorf("%s: the value is accepted: %d\n%s", name, code, stdout)
+		}
+		noLeak(t, name, args, []string{word}, nil)
+	}
+	// A repository, with a registry port too, is still taken.
+	for _, value := range []string{"thanos=registry.example:5000/team/thanos_x-1.y", "thanos=thanos"} {
+		if code, stdout, stderr := compareRun(t, stepArgs(t, old, next, "--project-image", value)...); code == ExitUsage || stdout == "" {
+			t.Errorf("control %s: refused: %d\n%s", value, code, stderr)
+		}
 	}
 }
 

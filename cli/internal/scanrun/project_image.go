@@ -3,6 +3,7 @@
 package scanrun
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -33,6 +34,9 @@ func (p ProjectImages) Tied(reference string) bool {
 // count with nothing reading it, so such a name is refused.
 var projectImageComponents = []string{"cortex", "prometheus", "thanos"}
 
+// repositoryText are the characters a repository is written with.
+var repositoryText = regexp.MustCompile(`^[A-Za-z0-9._:/\[\]-]+$`)
+
 const usageProjectImageComponent = "--project-image: unknown component %s; known: %s"
 
 // addProjectImage records COMPONENT=REPOSITORY. A repository carries no tag
@@ -50,8 +54,10 @@ func addProjectImage(target *ProjectImages, value string) error {
 	if strings.Contains(reference, "@") || strings.LastIndexByte(reference, ':') > strings.LastIndexByte(reference, '/') {
 		return refused
 	}
+	// The repository is repeated in the report: a text that holds more than a
+	// repository, such as a query or an assignment, could hold a credential.
 	repository, ok := repositoryOf(reference)
-	if !ok || reference == "" {
+	if !ok || reference == "" || !repositoryText.MatchString(reference) {
 		return refused
 	}
 	if *target == nil {
