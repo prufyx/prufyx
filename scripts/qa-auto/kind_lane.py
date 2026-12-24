@@ -9,10 +9,10 @@
   kind_lane.py check --tree DIR --rules FILE
   kind_lane.py pin   FULL-SHA --state DIR --repo CLONE --by WHO --review TEXT
   kind_lane.py dump  --state DIR
-  kind_lane.py option-starts --state DIR LABELS.tsv STARTS.tsv [LABELS.tsv STARTS.tsv ...]
+  kind_lane.py option-starts --state DIR --project PROGRAM=NAME ... LABELS.tsv STARTS.tsv [LABELS.tsv STARTS.tsv ...]
 
-option-starts takes the answers two releases of a program gave to each of its options into the table option_starts of
-the database, so that dump carries them: hints from one machine, proof of nothing.
+option-starts takes the answers two releases of a program gave to each of its options into the table starts of the
+database, so that dump carries them: hints from one machine, proof of nothing.
 
 With --repo the lane fetches by itself the rule data of the main branch (our answers, new releases). The step script,
 the rows and this program come from one pinned commit: no fetched branch moves it, only the pin command does, and every
@@ -1235,8 +1235,18 @@ ROW_RESULTS = START_RESULTS + ("not-run", "no-control")
 OPTION_LABELS = ("refused-on-new-only", "refused-on-new-only-old-rejects-value", "refused-on-both", "accepted-on-both",
                  "not-decided", "not-pulled")
 INVENTED_OPTION = "prufyx-no-such-option"  # the start that shows whether an image refuses what it does not know
-HINT = "hint from one machine"
-OPTION_COLUMNS = ("mark",) + LABEL_FIELDS + ("old_control", "new_control")
+HINT = "hints from one machine, proof of nothing"
+# the columns of the table starts, and no other: what reads the dump takes exactly these
+STARTS_COLUMNS = ("project", "program", "old_image", "new_image", "option", "type", "old_control", "new_control",
+                  "old_true", "old_false", "new_true", "new_false")
+# what a start said, in the words of that table: "accepted", "refused" (not known to the release) or "not_measured"
+# ("no-control" is an accepted start of an image whose invented option was not refused: the control column says that)
+WORDS = {"accepted": "accepted", "no-control": "accepted", "refused": "refused", "bad-value": "not_measured",
+         "not-decided": "not_measured", "not-run": "not_measured"}
+STARTS_FORM = {"project": r"[a-z0-9][a-z0-9._-]{0,99}", "program": r"/?[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}",
+               "old_image": r"[a-z0-9][a-z0-9._/:-]{0,250}(:[A-Za-z0-9._-]{1,128})?@sha256:[0-9a-f]{64}",
+               "option": r"-{0,2}[A-Za-z0-9_][A-Za-z0-9._\[\]-]{0,199}"}
+STARTS_FORM["new_image"] = STARTS_FORM["old_image"]
 OPTION_CELL, OPTION_FILE = 400, 4 << 20
 
 
@@ -1255,60 +1265,90 @@ def option_rows(path, fields):
         cells = line.split("\t")
         if len(cells) != len(fields) or any(len(cell) > OPTION_CELL for cell in cells):
             raise kq.Refused("%s line %d: not a row of these columns" % (path, number))
-        # what a program printed is kept as words only
-        rows.append({name: "".join(c if c.isprintable() else " " for c in cell) for name, cell in zip(fields, cells)})
+        rows.append(dict(zip(fields, cells)))
     return rows
 
 
-def option_observations(labels, starts):
-    """The rows of one labels file, each with what its two images said to an invented option ("-": not known)."""
+def one_word(words):
+    """One word for the two values an option without a known value was started with."""
+    if len(set(words)) == 1:
+        return words[0]
+    return "accepted" if "accepted" in words and "refused" not in words else "not_measured"
+
+
+def option_observations(labels, starts, projects):
+    """The rows of the table starts for one labels file, each with what its two images said to an invented option.
+    A value option has its value's answer under "true" and "-" under "false"."""
     said = collections.defaultdict(set)
     for one in option_rows(starts, START_FIELDS):
         if one["result"] not in START_RESULTS:
             raise kq.Refused("%s holds a result that is not known" % starts)
-        said[one["image"], one["argument"]].add(one["result"])
-    rows = option_rows(labels, LABEL_FIELDS)
+        said[one["image"], one["argument"]].add(WORDS[one["result"]])
+    rows, out = option_rows(labels, LABEL_FIELDS), []
     if not rows:
         raise kq.Refused("%s holds no row" % labels)
     for number, row in enumerate(rows, 2):
         count = 2 if row["type"] == "bool" or not row["value"] else 1
         results = [row[side + "_results"].split(" ") for side in ("old", "new")]
         if row["type"] not in ("bool", "value") or row["label"] not in OPTION_LABELS \
-                or not all(row[name] for name in ("program", "option", "image", "new_image")) \
                 or any(len(one) != count or set(one) - set(ROW_RESULTS) for one in results):
             raise kq.Refused("%s line %d: not an option row" % (labels, number))
+        if row["program"] not in projects:
+            raise kq.Refused("%s line %d: no --project %.200s=NAME for this program" % (labels, number, row["program"]))
+        made = {"project": projects[row["program"]], "program": row["program"], "old_image": row["image"],
+                "new_image": row["new_image"], "option": row["option"], "type": row["type"]}
+        wrong = [name for name, form in STARTS_FORM.items() if not re.fullmatch(form, made[name])]
+        if wrong:
+            raise kq.Refused("%s line %d: not of the expected form: %s" % (labels, number, " ".join(wrong)))
         fake = "%s%s=true" % ("--" if row["option"].startswith("--") else "-", INVENTED_OPTION)
-        for side, image in (("old", row["image"]), ("new", row["new_image"])):
-            answers = said.get((image, fake), set())
-            row[side + "_control"] = next(iter(answers)) if len(answers) == 1 else "-"
-        row["mark"] = HINT
-    return rows
+        for side, image, answered in (("old", row["image"], results[0]), ("new", row["new_image"], results[1])):
+            control = said.get((image, fake), set())
+            made[side + "_control"] = next(iter(control)) if len(control) == 1 else "not_measured"
+            words = [WORDS[one] for one in answered]
+            made[side + "_true"], made[side + "_false"] = words if row["type"] == "bool" else (one_word(words), "-")
+        out.append(made)
+    return out
 
 
-def option_starts(state, files):
-    """Takes option starts, given as LABELS STARTS pairs, into the state: all of them or, when a file is out of form,
-    none. A row held already is not added again. dump carries them with the database."""
+def option_starts(state, files, projects):
+    """Takes option starts, given as LABELS STARTS pairs, into the table starts of the state: all of them or, when
+    anything is out of form, none. A row held already is not added again; one that answers otherwise than the held row
+    of its option is refused. dump carries the table with the database."""
+    named = dict(one.split("=", 1) for one in projects if "=" in one)
+    if len(named) != len(projects):
+        raise kq.Refused("--project takes PROGRAM=NAME, once for each program")
     if not files or len(files) % 2:
         raise kq.Refused("option-starts takes pairs of a labels file and its starts file")
     path = Path(state).resolve() / "state.db"
     if not path.is_file():
         raise kq.Refused("no state in %s" % state)
-    rows = [row for at in range(0, len(files), 2) for row in option_observations(*files[at:at + 2])]
-    db = State(path).db
-    names = ", ".join(OPTION_COLUMNS)
-    with db:
-        db.execute("CREATE TABLE IF NOT EXISTS option_starts (id INTEGER PRIMARY KEY, added, %s, UNIQUE (%s))"
-                   % (names, names))
-        for act in ("UPDATE", "DELETE"):
-            db.execute("CREATE TRIGGER IF NOT EXISTS option_starts_%s BEFORE %s ON option_starts BEGIN SELECT "
-                       "RAISE(ABORT, 'the history is only added to'); END" % (act.lower(), act))
-        before = db.execute("SELECT count(*) FROM option_starts").fetchone()[0]
-        db.executemany("INSERT OR IGNORE INTO option_starts (added, %s) VALUES (?, %s)"
-                       % (names, ", ".join("?" * len(OPTION_COLUMNS))),
-                       [[kq.now()] + [row[name] for name in OPTION_COLUMNS] for row in rows])
-        held = db.execute("SELECT count(*) FROM option_starts").fetchone()[0]
-    db.close()
-    kq.say("option starts: %d rows read, %d added, %d held" % (len(rows), held - before, held))
+    rows = [row for at in range(0, len(files), 2) for row in option_observations(*files[at:at + 2], named)]
+    state_db = State(path)
+    db = state_db.db
+    names, marks = ", ".join(STARTS_COLUMNS), ", ".join("?" * len(STARTS_COLUMNS))
+    of = ("project", "program", "old_image", "new_image", "option", "type")  # what one row is about
+    try:
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("CREATE TABLE IF NOT EXISTS starts (%s)" % names)
+            for act in ("UPDATE", "DELETE"):
+                db.execute("CREATE TRIGGER IF NOT EXISTS starts_%s BEFORE %s ON starts BEGIN SELECT "
+                           "RAISE(ABORT, 'the history is only added to'); END" % (act.lower(), act))
+            added = 0
+            for row in rows:
+                held = db.execute("SELECT %s FROM starts WHERE %s" % (names, " AND ".join("%s = ?" % n for n in of)),
+                                  [row[n] for n in of]).fetchall()
+                values = tuple(row[n] for n in STARTS_COLUMNS)
+                if held and values not in held:
+                    raise kq.Refused("another answer is held or given for %s %s" % (row["program"], row["option"]))
+                if not held:
+                    db.execute("INSERT INTO starts (%s) VALUES (%s)" % (names, marks), values)
+                    added += 1
+            total = db.execute("SELECT count(*) FROM starts").fetchone()[0]
+        state_db.set_meta("starts", HINT)
+    finally:
+        db.close()
+    kq.say("option starts: %d rows read, %d added, %d held" % (len(rows), added, total))
     kq.say("rows without a refused invented option on both images: %d"
            % sum((row["old_control"], row["new_control"]) != ("refused", "refused") for row in rows))
 
@@ -1333,6 +1373,7 @@ def arguments(argv):
     p.add_argument("--results", help="with import: a results.jsonl of kind_queue.py")
     p.add_argument("--by", default="", help="with pin: who pins")
     p.add_argument("--review", default="", help="with pin: the review that passed the commit")
+    p.add_argument("--project", action="append", default=[], help="with option-starts: PROGRAM=NAME, once each")
     args, rest = p.parse_known_args(argv)
     args.commit, args.files = None, []
     if args.command == "option-starts" and not any(one.startswith("-") for one in rest):
@@ -1366,7 +1407,7 @@ def main(argv):
         elif args.command == "dump":
             dump(args.state)
         elif args.command == "option-starts":
-            option_starts(args.state, args.files)
+            option_starts(args.state, args.files, args.project)
         elif args.command == "check":
             tree = Path(args.tree).resolve()
             plan = Plan(tree, Path(args.rules).resolve(), rest, args.found_results, args.requests)

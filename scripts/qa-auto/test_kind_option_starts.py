@@ -13,12 +13,14 @@ import test_kind_lane as lanes
 LABELS = ("program option type value old new label forms old_results new_results old_lines new_lines image "
           "new_image").split()
 STARTS = "image entrypoint argument result exit line".split()
+TABLE = ("project program old_image new_image option type old_control new_control old_true old_false new_true "
+         "new_false").split()
 OLD, NEW = "docker.io/a/b:v1@sha256:" + "1" * 64, "docker.io/a/b:v2@sha256:" + "2" * 64
 
 
 def row(**change):
     return dict({"program": "b", "option": "--x", "type": "bool", "value": "", "old": "v1", "new": "v2",
-                 "label": "refused-on-new-only", "forms": "true false", "old_results": "accepted accepted",
+                 "label": "refused-on-new-only", "forms": "true false", "old_results": "accepted bad-value",
                  "new_results": "refused refused", "old_lines": "up || up", "new_lines": "unknown || unknown",
                  "image": OLD, "new_image": NEW}, **change)
 
@@ -47,52 +49,49 @@ class OptionStarts(unittest.TestCase):
         return [self.tsv("labels%s.tsv" % tag, LABELS, [row()] if rows is None else rows),
                 self.tsv("starts%s.tsv" % tag, STARTS, [control(OLD), control(NEW)] if starts is None else starts)]
 
-    def run_lane(self, *files):
+    def run_lane(self, *files, projects=("b=bee",)):
         out = io.StringIO()
+        named = [word for one in projects for word in ("--project", one)]
         with contextlib.redirect_stdout(out):
-            code = lanes.lane().main(["option-starts", "--state", str(self.state), *files])
+            code = lanes.lane().main(["option-starts", "--state", str(self.state), *named, *files])
         return code, out.getvalue()
 
     def held(self, database=None):
         db = sqlite3.connect(str(database or self.state / "state.db"))
-        db.row_factory = sqlite3.Row
         try:
-            if not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'option_starts'").fetchone():
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'starts'").fetchone():
                 return []
-            return [dict(r) for r in db.execute("SELECT * FROM option_starts ORDER BY id")]
+            self.assertEqual([c[1] for c in db.execute("PRAGMA table_xinfo(starts)")], TABLE)
+            return [dict(zip(TABLE, r)) for r in db.execute("SELECT * FROM starts ORDER BY rowid")]
         finally:
             db.close()
 
-    def test_rows_and_controls_are_taken_once_and_marked(self):
-        files = self.files() + self.files([row(option="-y", type="value", value="3", forms="3", old_results="accepted",
-                                               new_results="refused")],
-                                          [control(OLD, "accepted", "-prufyx-no-such-option=true")], tag="-rest")
+    def test_rows_and_controls_are_taken_once(self):
+        value = row(option="-y", type="value", value="3", forms="3", old_results="accepted", new_results="refused")
+        files = self.files() + self.files([value], [control(OLD, "accepted", "-prufyx-no-such-option=true")], "-rest")
         code, said = self.run_lane(*files)
         self.assertEqual(code, 0, said)
         self.assertIn("2 rows read, 2 added, 2 held", said)
         first, second = self.held()
-        self.assertEqual({k: first[k] for k in LABELS}, row())
-        self.assertEqual((first["old_control"], first["new_control"]), ("refused", "refused"))
-        self.assertEqual((second["old_control"], second["new_control"]), ("accepted", "-"))
-        self.assertEqual(first["mark"], "hint from one machine")
+        self.assertEqual([first[k] for k in TABLE], ["bee", "b", OLD, NEW, "--x", "bool", "refused", "refused",
+                                                     "accepted", "not_measured", "refused", "refused"])
+        self.assertEqual([second[k] for k in TABLE[6:]], ["accepted", "not_measured", "accepted", "-", "refused", "-"])
         self.assertIn("2 rows read, 0 added, 2 held", self.run_lane(*files)[1])
 
-    def test_a_control_that_differs_by_entrypoint_is_not_said(self):
-        self.assertEqual(self.run_lane(*self.files(starts=[control(OLD), control(OLD, "accepted", entrypoint="/b"),
-                                                           control(NEW)]))[0], 0)
-        self.assertEqual((self.held()[0]["old_control"], self.held()[0]["new_control"]), ("-", "refused"))
+    def test_an_option_without_a_known_value_has_one_answer(self):
+        rows = [row(type="value", old_results="bad-value accepted", new_results="refused bad-value")]
+        self.assertEqual(self.run_lane(*self.files(rows))[0], 0)
+        one = self.held()[0]
+        self.assertEqual((one["old_true"], one["old_false"], one["new_true"], one["new_false"]),
+                         ("accepted", "-", "not_measured", "-"))
 
-    def test_dump_carries_the_rows_and_the_runs_table_is_as_it_was(self):
-        def form():
-            db = sqlite3.connect(str(self.state / "state.db"))
-            try:
-                return db.execute("SELECT type, sql FROM sqlite_master WHERE type != 'trigger' AND "
-                                  "(lower(name) = 'runs' OR lower(tbl_name) = 'runs')").fetchall()
-            finally:
-                db.close()
-        before = form()
+    def test_a_control_that_differs_by_entrypoint_is_not_measured(self):
+        starts = [control(OLD), control(OLD, "accepted", entrypoint="/b"), control(NEW)]
+        self.assertEqual(self.run_lane(*self.files(starts=starts))[0], 0)
+        self.assertEqual((self.held()[0]["old_control"], self.held()[0]["new_control"]), ("not_measured", "refused"))
+
+    def test_dump_carries_the_table(self):
         self.run_lane(*self.files())
-        self.assertEqual(form(), before)
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             lanes.lane().main(["dump", "--state", str(self.state)])
@@ -100,11 +99,14 @@ class OptionStarts(unittest.TestCase):
         copy.write_bytes(base64.b64decode("".join(out.getvalue().split("\n")[1:-2])))
         self.assertEqual(len(self.held(copy)), 1)
 
-    def test_rows_are_only_added(self):
+    def test_rows_are_only_added_and_no_second_answer_is_taken(self):
         self.run_lane(*self.files())
+        code, said = self.run_lane(*self.files([row(new_results="accepted accepted")], tag="-other"))
+        self.assertEqual(code, 2, said)
+        self.assertEqual([one["new_true"] for one in self.held()], ["refused"])
         db = sqlite3.connect(str(self.state / "state.db"))
         self.addCleanup(db.close)
-        for act in ("DELETE FROM option_starts", "UPDATE option_starts SET label = ''"):
+        for act in ("DELETE FROM starts", "UPDATE starts SET project = 'c'"):
             with self.assertRaises(sqlite3.DatabaseError):
                 db.execute(act)
 
@@ -123,7 +125,8 @@ class OptionStarts(unittest.TestCase):
             "label": self.files([row(label="sure")]),
             "result word": self.files([row(old_results="accepted yes")]),
             "result number": self.files([row(old_results="accepted")]),
-            "no image": self.files([row(image="")]),
+            "image without digest": self.files([row(image="docker.io/a/b:v1")]),
+            "program without project": self.files([row(program="c")]),
             "long cell": self.files([row(old_lines="x" * 401)]),
             "start result": self.files(starts=[control(OLD, "yes")]),
             "no rows": self.files([]),
