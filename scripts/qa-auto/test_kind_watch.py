@@ -10,6 +10,7 @@ import lzma
 import os
 from pathlib import Path
 import socket
+import subprocess
 import tarfile
 import tempfile
 import threading
@@ -421,6 +422,23 @@ class Kept(Base):
         self.assertIn("verdict: could not run (hash mismatch", out)
         self.assertEqual(run.find("kind", "create"), "")
 
+    def test_the_shim_passes_on_every_other_call_with_the_program_gone(self):
+        """A pin taken back leaves the shim in the state and no kind_watch.py beside it."""
+        real, seen = self.dir / "real helm", self.dir / "seen"
+        real.write_text('#!/bin/sh\necho "$@" >> "%s"\n' % seen)
+        real.chmod(0o700)
+        with mock.patch.object(kw.shutil, "which", return_value=str(real)), \
+                mock.patch.object(kw, "__file__", str(self.dir / "gone" / "kind_watch.py")):
+            kw.write_helm_shim(self.dir, self.dir / kw.PACKAGES)
+
+        def shim(*args):
+            return subprocess.run([str(self.dir / "helm"), *args], capture_output=True, timeout=60).returncode
+        self.assertEqual(shim("pull", "demo", "--repo", REPO, "--version", "1.0.0", "--destination", "a b"), 0)
+        self.assertEqual(seen.read_text(), "pull demo --repo %s --version 1.0.0 --destination a b\n" % REPO)
+        self.assertNotEqual(shim("pull", "demo", "--repo", kw.KEPT + "a" * 64, "--version", "1.0.0",
+                                 "--destination", str(self.dir)), 0)
+        self.assertEqual(len(seen.read_text().splitlines()), 1)  # a kept package is never asked of helm
+
     def test_helm_answers_only_the_form_the_step_script_asks_in(self):
         with mock.patch.object(kw.os, "execv") as execv, contextlib.redirect_stderr(io.StringIO()):
             for args in (["pull", "demo", "--repo", kw.KEPT + "a" * 64],
@@ -462,6 +480,57 @@ class Admission(Base):
                 self.now += 4 * kw.HOUR
                 watcher.admit(ones)
             self.assertEqual(self.waiting(watcher), [], repr(error))
+
+
+class Outage(Base):
+    """A limit or an outage uses up no try: the step waits as long as any step may."""
+
+    def waiting_release(self, status, headers):
+        repo = Repo("1.0.0")
+        watcher, one = self.seeded(repo)
+        repo.add("1.0.1")
+        self.read(watcher, one)
+        repo.other[REPO + "/demo-1.0.0.tgz"] = (status, headers, b"")
+        return repo, watcher, {REPO + " demo": one}
+
+    def tries(self, watcher):
+        return watcher.db.execute("SELECT tries FROM watch_waiting").fetchall()
+
+    def test_a_limit_or_a_server_error_is_tried_until_the_step_expires(self):
+        for number, (status, headers) in enumerate(((429, {}), (503, {}), (403, {"retry-after": "60"}))):
+            self.db = self.dir / ("%d.db" % number)
+            repo, watcher, known = self.waiting_release(status, headers)
+            for _ in range(kw.PACKAGE_TRIES + 3):
+                self.now += 2 * kw.HOUR
+                watcher.admit(known)
+            self.assertEqual(self.tries(watcher), [(0,)], status)
+            repo.other.clear()
+            self.now += 2 * kw.HOUR
+            watcher.admit(known)
+            self.assertEqual(len(kw.released(self.db)), 1, status)
+
+    def test_an_outage_ends_with_the_waiting_time(self):
+        _, watcher, known = self.waiting_release(500, {})
+        self.now += kw.WAITING_FOR + 1
+        watcher.admit(known)
+        self.assertEqual(self.waiting(watcher), [])
+
+    def test_a_connection_that_fails_is_an_outage(self):
+        def refuse(*args, **kwargs):
+            raise urllib.error.URLError("no route")
+        for failure in (refuse, mock.Mock(side_effect=http.client.IncompleteRead(b""))):
+            opener = mock.Mock(open=failure)
+            with mock.patch.object(kw.urllib.request, "build_opener", lambda *a: opener), \
+                    self.assertRaises(kw.Broken) as caught:
+                kw.get("https://a.example.org/x", {}, 10)
+            self.assertTrue(caught.exception.transient)
+
+    def test_an_address_that_is_gone_uses_up_the_tries(self):
+        _, watcher, known = self.waiting_release(404, {})
+        for _ in range(kw.PACKAGE_TRIES):
+            self.now += 4 * kw.HOUR
+            watcher.admit(known)
+        self.assertEqual(self.waiting(watcher), [])
 
 
 class Oci(Base):
@@ -740,6 +809,28 @@ class InTheLane(Base):
         order, alone = lane.candidates()
         self.assertEqual([s["id"] for s, _ in order], ["differs", "new", "asked", "other"])
         self.assertEqual(alone, {"differs"})
+
+    def test_a_result_in_doubt_comes_before_every_release(self):
+        lane = kind_lane.Lane.__new__(kind_lane.Lane)
+
+        def step(ident):
+            return {"id": ident, "project": "p", "answer": "unknown", "from": {"line": "1.0"}, "to": {"line": "1.1"}}
+        lane.plan = type("Plan", (), {"steps": {i: step(i) for i in ("new", "differs", "doubted", "both")},
+                                      "entries": {}, "requested": {}, "lane": "l",
+                                      "released": {"new": self.now, "both": self.now}})
+        lane.state = kind_lane.State(self.db)
+        lane.resolving, lane.repeating, lane.revision = {}, set(), None
+        lane.state.add({"step": "differs", "key": "old", "result": "disagree", "from_version": "1.0",
+                        "to_version": "1.1", "finished": "2026-01-01T00:00:00Z"})
+        log = self.dir / "run" / "run.log"
+        log.parent.mkdir()
+        log.write_text("helm show crds chart.tgz\n")
+        for ident in ("doubted", "both"):  # "both": a release step whose result is in doubt
+            lane.state.add({"step": ident, "key": "old", "result": "observed-ok", "ran": 1, "record": "{}",
+                            "from_version": "1.0", "to_version": "1.1", "from_digest": "a", "to_digest": "b",
+                            "log": str(self.dir / "queue.log"), "finished": "2026-01-01T00:00:00Z"})
+        order = [s["id"] for s, _ in lane.candidates()[0]]
+        self.assertEqual(order, ["doubted", "both", "differs", "new"])
 
     def test_requests_shows_why_and_when(self):
         ident, seen, one, _ = self.release()
