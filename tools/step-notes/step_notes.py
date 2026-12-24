@@ -23,7 +23,7 @@ import time
 FLOOR = 3000
 PAUSE = 1.1
 TRIGGER = re.compile(r"break|remov|deprecat|upgrad|actions? required|migrat", re.I)
-SEMVER = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:\+[0-9A-Za-z.-]+)?$")
+SEMVER = re.compile(r"^v?(\d+)([._])(\d+)\2(\d+)(?:\+[0-9A-Za-z.-]+)?$")
 ATX = re.compile(r"^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
 BOLD = re.compile(r"^ {0,3}(\*\*|__)([^*_].*?)\1\s*:?\s*$")
 HTML_HEADING = re.compile(r"^\s*<h([1-6])[^>]*>(.*?)</h\1>\s*$", re.I)
@@ -36,7 +36,7 @@ class Stop(Exception):
 
 def version(text):
     match = SEMVER.match(text.strip())
-    return tuple(int(part) for part in match.groups()) if match else None
+    return tuple(int(match.group(n)) for n in (1, 3, 4)) if match else None
 
 
 def versions_between(tags, prefix, old, new):
@@ -228,6 +228,7 @@ def flat_yaml(text):
         while stack and stack[-1][0] >= indent:
             stack.pop()
         value = scalar(match.group(3) or "")
+        value = re.sub(r"^&\S+\s*", "", value)  # an anchor is not a value
         name = ".".join([key for _, key in stack] + [match.group(2)])
         if value and not value.startswith("#"):
             out[name] = value

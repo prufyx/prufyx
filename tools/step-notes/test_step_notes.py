@@ -16,6 +16,10 @@ class Versions(unittest.TestCase):
         self.assertIsNone(problem)
         self.assertEqual(got, [("1.22.0", "v1.22.0")])
 
+    def test_underscore_tags(self):
+        got, _ = s.versions_between(["curl-8_23_0", "curl-8_24_0"], "curl-", "8.23.0", "8.24.0")
+        self.assertEqual(got, [("8.24.0", "curl-8_24_0")])
+
     def test_missing_new_version_is_a_problem(self):
         _, problem = s.versions_between(["1.0.0", "1.0.1"], "", "1.0.0", "1.0.2")
         self.assertIn("1.0.2", problem)
@@ -100,6 +104,10 @@ class Charts(unittest.TestCase):
         chart = "appVersion: \"2\"\ndependencies:\n  - name: x\n    version: \"1.0.0\"\n  - version: 2.0.0\n    name: y\nhome: z\n"
         self.assertEqual(s.app_version(chart), "2")
         self.assertEqual(s.dependencies(chart), {"x": "1.0.0", "y": "2.0.0"})
+
+
+    def test_anchored_mapping_keeps_its_name(self):
+        self.assertEqual(s.images("image: &main\n  repository: a/b\n  tag: \"\"\n", "3"), {"a/b": "3"})
 
 
 class Budget(unittest.TestCase):
