@@ -436,6 +436,9 @@ func application(c *comparison) (Check, error) {
 	// those that only the tags of declared images give.
 	fromTag := [2]map[string]bool{{}, {}}
 	declaredTag := [2]map[string]bool{{}, {}}
+	// several names, per side and component, two or more versions that the tags
+	// of its images give: one run asks about one.
+	several := [2]map[string][]string{{}, {}}
 	for side, documents := range [][]intake.Document{c.old.documents, c.next.documents} {
 		found, err := scanrun.DetectedVersions(documents, scanrun.ReaderComponents(), c.now())
 		if err != nil {
@@ -451,14 +454,23 @@ func application(c *comparison) (Check, error) {
 				// A tag of the user's own build may name anything: only the tags
 				// of the project's own repositories stand against a flag.
 				if len(upstream) > 0 && !slices.Contains(named, version) {
-					return Check{}, refusal(fmt.Sprintf("%s %s=%s contradicts the image tag in the %s render, which names %s %s; "+
-						"give the version the tag names, or leave the flag out", []string{"--from", "--to"}[side], slug, version,
-						[]string{"old", "new"}[side], slug, strings.Join(upstream, " and ")))
+					advice := "give the version the tag names, or leave the flag out"
+					if len(upstream) > 1 {
+						advice = "one run takes one version of " + slug + ": " + separateRuns
+					}
+					return Check{}, refusal(fmt.Sprintf("%s %s=%s contradicts the image tag in the %s render, which names %s %s; %s",
+						[]string{"--from", "--to"}[side], slug, version, []string{"old", "new"}[side], slug, strings.Join(upstream, " and "), advice))
+				}
+				if len(upstream) > 1 {
+					several[side][slug] = upstream
 				}
 				found[slug] = version
 			case found[slug] == "" && len(named) == 1:
 				found[slug], fromTag[side][slug] = named[0], true
 				declaredTag[side][slug] = !slices.Contains(upstream, named[0])
+			}
+			if declared[slug] == "" && len(named) > 1 {
+				several[side][slug] = named
 			}
 		}
 		versions[side] = found
@@ -545,7 +557,19 @@ func application(c *comparison) (Check, error) {
 		}
 		if from == "" || to == "" || !own(0, was.value, from) || !own(1, is.value, to) {
 			// Versions alone do not make an image of another repository the
-			// project's.
+			// project's, and one version of two cannot be asked for.
+			said := false
+			for side, version := range []string{from, to} {
+				if names := several[side][slug]; version == "" && names != nil && other == (unplaced{}) {
+					check.notDone(separateRuns, "%s: %s: the %s render names two or more versions of %s (%s), and one run takes one",
+						who, step, []string{"old", "new"}[side], slug, strings.Join(names, ", "))
+					said = true
+					break
+				}
+			}
+			if said {
+				continue
+			}
 			if other != (unplaced{}) {
 				check.notDone(fmt.Sprintf("if %s %s %s, add --project-image %s=REPOSITORY %s, and --from %s=X.Y.Z and --to %s=X.Y.Z where the tags do not give the versions, then run again",
 					other.the, other.are, slug, slug, other.their, slug, slug),
@@ -563,6 +587,8 @@ func application(c *comparison) (Check, error) {
 			case c.in.ProjectImages.Has(slug, image) && c.in.FromComponents[slug] != "":
 				check.notDone(fmt.Sprintf("check this change by hand against the %s release notes from %s to %s", slug, clean(from), clean(to)),
 					"%s: %s: the tag of the old image, which you declared, is not %s %s of --from, so no rule was asked", who, step, slug, clean(from))
+			case several[0][slug] != nil:
+				check.notDone(separateRuns, "%s: %s: the tag of the old image names another version than %s %s, which the step is asked from", who, step, slug, clean(from))
 			default:
 				check.notDone("give --from "+slug+"=X.Y.Z with the version of the old image",
 					"%s: %s: the tag of the old image names another version than %s %s, which the step is asked from", who, step, slug, clean(from))
@@ -834,6 +860,9 @@ func flagsWritten(container map[string]any, slug string) []string {
 }
 
 func isConfigMap(d intake.Document) bool { return d.APIVersion == "v1" && d.Kind == "ConfigMap" }
+
+// separateRuns is the next step where one component runs two versions.
+const separateRuns = "compare the objects of each version in a run of their own"
 
 // installedReader is the component whose reader judges the configuration file
 // of the installed version: it takes a render whose image is that version. The
