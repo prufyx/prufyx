@@ -2,8 +2,9 @@
 
 package constraintengine
 
-// orderLimitData is the list of upgrade order limits, held equal to the list of
-// the quality oracle by a test.
+// orderLimitData is the list of upgrade order limits. A test holds every limit
+// of the quality oracle's list to be in it, identical or stricter, and names
+// every limit it holds beyond that list.
 var orderLimitData = []byte(`{
   "schema": "prufyx.io/qa-source-floors/v1",
   "ruleSources": {
@@ -52,13 +53,25 @@ var orderLimitData = []byte(`{
   },
   "floors": [
     {
+      "id": "etcd-3.7",
+      "project": "etcd",
+      "component": "pkg:github/etcd-io/etcd",
+      "targetLine": "3.7",
+      "minimumSource": "3.6.11",
+      "basis": "upstream",
+      "note": "All 3.6 members must be at 3.6.11 or later before 3.7; etcd upgrades one minor version at a time.",
+      "citations": [
+        {"url": "https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/upgrades/upgrade_3_7.md", "line": 19}
+      ]
+    },
+    {
       "id": "etcd-3.6",
       "project": "etcd",
       "component": "pkg:github/etcd-io/etcd",
       "targetLine": "3.6",
-      "minimumSource": "3.5.26",
+      "minimumSource": "3.5.32",
       "basis": "upstream",
-      "note": "All 3.5 members must be at 3.5.26 or later before 3.6.",
+      "note": "All 3.5 members must be at 3.5.32 or later before 3.6.",
       "probes": [
         {"from": "3.5.17", "to": "3.6.0"},
         {"from": "3.5.25", "to": "3.6.0"}
@@ -67,7 +80,7 @@ var orderLimitData = []byte(`{
         {"side": "proposed", "id": "component.etcd.removed_v2_proxy_flags_present", "boolValue": false}
       ],
       "citations": [
-        {"url": "https://github.com/etcd-io/website/blob/71c99c6729f1bb9f007ef7dca9f3aed484229844/content/en/docs/v3.7/upgrades/upgrade_3_6.md", "line": 19}
+        {"url": "https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/upgrades/upgrade_3_6.md", "line": 20}
       ]
     },
     {
