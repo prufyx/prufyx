@@ -22,7 +22,7 @@ import (
 // container of a recorded program is decided and each line was read in full.
 
 const (
-	optionsID = "options"
+	optionsID      = "options"
 	// recordPlatform is the only platform whose records are used.
 	recordPlatform = "linux/amd64"
 	recordsStep    = "add the record of that program and release to the --option-records directory, then run again"

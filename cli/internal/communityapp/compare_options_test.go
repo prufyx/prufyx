@@ -149,7 +149,7 @@ func TestCompareOptionsBlocksARefusedOptionTheOldVersionTakes(t *testing.T) {
 	records := writeRecords(t, oldRecord(), newRecord())
 	got := runOptions(t, records, oldDemo(t), newDemo(t, "--gone="+userValue, "--old-name="+userValue, "--kept="+userValue))
 	if got.code != ExitBlocked || got.report.Verdict != "BLOCKED" || !got.done || !slices.Equal(got.blocked, []bool{true, true}) ||
-		got.report.Headline != "BLOCKED: a program does not start with an option you set." ||
+		got.report.Headline != "BLOCKED: a program does not start with an option you set. 1 of 1 application NOT checked." ||
 		!slices.Equal(got.findings, []string{"container app, option --gone", "container app, option --old-name"}) ||
 		!strings.Contains(got.out, "write --new-name instead of --old-name") || !strings.Contains(got.out, "no new name is known") ||
 		!strings.Contains(got.notes, "options: 3 of 3 checked") || !strings.Contains(got.notes, "matched by tag only") {
@@ -162,7 +162,9 @@ func TestCompareOptionsHumanReport(t *testing.T) {
 	code, stdout, stderr := compareRun(t, "--old", renderFile(t, "old.yaml", oldDemo(t)),
 		"--new", renderFile(t, "new.yaml", newDemo(t, "--gone="+userValue, "--mystery=1")),
 		"--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--option-records", writeRecords(t, oldRecord(), newRecord()))
-	if code != ExitBlocked || !strings.HasPrefix(stdout, "BLOCKED: a program does not start with an option you set.\n") ||
+	// What changes comes first, the verdict on the line after it.
+	if code != ExitBlocked || !strings.HasPrefix(stdout, "With your files ") ||
+		!strings.Contains(stdout, "\nBLOCKED: a program does not start with an option you set. 1 of 1 application NOT checked.\n") ||
 		!strings.Contains(stdout, "- BLOCKED: Deployment shop/web, container app, option --gone\n") ||
 		!strings.Contains(stdout, "- options of the program: not done\n") || strings.Contains(stdout, userValue) {
 		t.Fatalf("%d %q\n%s", code, stderr, stdout)
@@ -288,7 +290,8 @@ func TestCompareOptionsNamesTheVariables(t *testing.T) {
 
 func TestCompareOptionsRedactHidesUnknownNamesAndImage(t *testing.T) {
 	got := runOptions(t, writeRecords(t, oldRecord(), newRecord()), oldDemo(t), newDemo(t, "--private-name=1"), "--redact")
-	if got.done || strings.Contains(got.out, "private-name") || strings.Contains(got.out, "registry.example") || !strings.Contains(got.reasons, "--NAME") {
+	if got.done || strings.Contains(got.out, "private-name") || strings.Contains(got.out, "registry.example") ||
+		!strings.Contains(got.reasons, "the option in word 2 of command and args") || !strings.Contains(got.reasons, "check that option by hand") {
 		t.Fatalf("%s", got.out)
 	}
 }
