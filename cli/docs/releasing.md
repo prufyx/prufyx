@@ -551,6 +551,28 @@ that `install.sh` and `release.yml` agree on the archive name, the binary path,
 the checksum file name, the signer workflow and the platform matrix. A change
 to either file that breaks that contract fails the test before a tag is pushed.
 
+## Old local knowledge store (every release)
+
+Run this before every release, on a Linux machine with network access, against
+the candidate built as `release.yml` builds it:
+
+```bash
+scripts/old-store-move.sh CANDIDATE
+```
+
+For each released program and knowledge revision in
+`scripts/old-store-move.fixtures`, the released program builds a local store and
+the candidate then runs `scan`, `db update`, `db status` and `scan` on it,
+follows every remedy the first scan prints, and must keep refusing a damaged or
+changed store (exit 3) and an older package. It prints one PASS, FAIL or NA line
+per case and exits non-zero on any FAIL. An NA rollback line means that case
+proved only that the store did not change.
+
+Signed metadata expires 14 days after a revision is published, so add the newer
+revisions and released programs to the fixtures for each release. The packages
+are fetched from the "Knowledge publish" workflow artifacts with `gh`
+(`--fetch-packages DIR`, then `--packages DIR` on a machine without it).
+
 ## Release dry run (CI)
 
 `.github/workflows/release-dry-run.yml` rehearses the release on every pull
