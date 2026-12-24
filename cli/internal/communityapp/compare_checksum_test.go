@@ -15,7 +15,7 @@ func TestCompareChecksumThatDiffersOnItsOwn(t *testing.T) {
 		own     = "at least one also differs between two renders of the installed version; no check judges them"
 		ownOf2  = "at least one in each of them also differs between two renders of the installed version; no check judges them"
 		oneOf2  = "in 1 of them at least one also differs between two renders of the installed version, in the others the two sides write them differently; no check judges them"
-		plain= "the two sides write them differently; no check judges them"
+		plain   = "the two sides write them differently; no check judges them"
 		hint    = "(a checksum can change on every render: rendering the installed version twice and passing --old-again shows that)"
 		marked  = " (differing between two renders of the installed version too)"
 		oneMark = " (in 1 of them differing between two renders of the installed version too)"
@@ -30,7 +30,7 @@ func TestCompareChecksumThatDiffersOnItsOwn(t *testing.T) {
 	for name, tc := range map[string]struct {
 		old, again, next, what, how string
 	}{
-		"random":    {noted("a", "sum-one", "s"), noted("a", "sum-two", "s"), noted("a", "sum-three", "s"), "checksum annotations in 1 object" + marked, own},
+		"random": {noted("a", "sum-one", "s"), noted("a", "sum-two", "s"), noted("a", "sum-three", "s"), "checksum annotations in 1 object" + marked, own},
 		// Only one of the two entries of the object differs on its own.
 		"one of two entries": {noted("a", "sum-one", "sum-x"), noted("a", "sum-two", "sum-x"), noted("a", "sum-three", "sum-y"), "checksum annotations in 1 object" + marked, own},
 		"two of two": {noted("a", "sum-one", "s") + noted("b", "sum-one", "s"), noted("a", "sum-two", "s") + noted("b", "sum-two", "s"),
