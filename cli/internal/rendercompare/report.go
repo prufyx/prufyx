@@ -253,6 +253,8 @@ func (r *Report) conclude(c *comparison) {
 		switch {
 		case blocked["fixed-fields"] || blocked["api-versions"]:
 			r.Headline = "BLOCKED: this step is refused by the API server."
+		case blocked[optionsID]:
+			r.Headline = "BLOCKED: a program does not start with an option you set."
 		default:
 			r.Headline = "BLOCKED: a rule stops this step."
 		}
