@@ -1,0 +1,32 @@
+"""Tests of the sequencing; nothing is started."""
+
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import run_all as r  # noqa: E402
+
+
+class Ledger(unittest.TestCase):
+    def test_window_and_allowance(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = os.path.join(temporary, "ledger")
+            with open(path, "w", encoding="ascii") as handle:
+                handle.write("1000\tpull\ta\n" + "30000\tpull\tb\n" * 28 + "30000\tother\tc\n")
+            missing = os.path.join(temporary, "none")
+            self.assertEqual(r.used([path, missing], 30000), 28)
+            self.assertTrue(r.allowed_now([path], 1, 30000))
+            self.assertFalse(r.allowed_now([path], 2, 30000))
+            self.assertTrue(r.allowed_now([path], 15, 30000 + r.WINDOW))
+            self.assertFalse(r.allowed_now([path], 16, 30000 + r.WINDOW))
+
+    def test_observed_releases(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            open(os.path.join(temporary, "loki@3.7.1.json"), "w").close()
+            self.assertEqual(r.observed([temporary, temporary + "-none"]), {"3.7.1"})
+
+
+if __name__ == "__main__":
+    unittest.main()
