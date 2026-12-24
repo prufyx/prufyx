@@ -286,6 +286,16 @@ func botAnnouncerFor(configured string) (botAnnouncer, error) {
 	return botAnnouncer{appID: id}, nil
 }
 
+// ownAnnouncerAppID is what the report says of the run's app id: the own App it
+// takes the announcement from, or nothing.
+func ownAnnouncerAppID(configured string) string {
+	by, err := botAnnouncerFor(configured)
+	if err != nil || by.login != "" {
+		return ""
+	}
+	return configured
+}
+
 func (a botAnnouncer) posted(c BotComment) bool {
 	if c.UserType != "Bot" || c.AppID != a.appID {
 		return false

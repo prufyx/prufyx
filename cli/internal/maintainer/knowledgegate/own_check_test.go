@@ -66,8 +66,8 @@ func TestOwnCheckKeyHasTwoHolders(t *testing.T) {
 				t.Errorf("%s: job %s is named like the check of the own App", filepath.Base(file), id)
 			}
 			// An environment named by an expression could become this one.
-			if env, ok := job["environment"]; ok && filepath.Base(file) == "knowledge-gate.yml" && strings.Contains(fmt.Sprint(env), "${{") {
-				t.Errorf("job %s names its environment by an expression", id)
+			if namedByExpression(job["environment"]) {
+				t.Errorf("%s: job %s names its environment by an expression", filepath.Base(file), id)
 			}
 			if strings.Contains(string(text), ownKeySecret) || strings.Contains(string(text), ownEnvironment) || strings.Contains(string(text), "secrets: inherit") {
 				holders = append(holders, filepath.Base(file)+"/"+id)
@@ -77,6 +77,102 @@ func TestOwnCheckKeyHasTwoHolders(t *testing.T) {
 	sort.Strings(holders)
 	if want := []string{"knowledge-gate.yml/pending", "knowledge-gate.yml/verdict"}; !reflect.DeepEqual(holders, want) {
 		t.Fatalf("jobs that reach the check App key: %v, want %v", holders, want)
+	}
+}
+
+// namedByExpression reports whether a job's environment, a name or a mapping
+// with a name, is named by an expression. A url may be one.
+func namedByExpression(environment any) bool {
+	if m, ok := environment.(map[string]any); ok {
+		environment = m["name"]
+	}
+	return environment != nil && strings.Contains(fmt.Sprint(environment), "${{")
+}
+
+func TestNamedByExpression(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		yaml string
+		want bool
+	}{
+		"none":                   {"runs-on: x", false},
+		"a name":                 {"environment: release", false},
+		"a mapping with a url":   {"environment:\n  name: pages\n  url: ${{ steps.d.outputs.url }}", false},
+		"an expression":          {"environment: ${{ inputs.env }}", true},
+		"an expression inside":   {"environment: gate-${{ inputs.env }}", true},
+		"a mapping's expression": {"environment:\n  name: ${{ inputs.env }}", true},
+	} {
+		var job map[string]any
+		if err := yaml.Unmarshal([]byte(tc.yaml), &job); err != nil {
+			t.Fatal(err)
+		}
+		if got := namedByExpression(job["environment"]); got != tc.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
+// An edited title or text waits for a running gate, every other event replaces
+// it. The expression is pinned whole: the run is never skipped instead.
+func TestEditDoesNotCancelTheGate(t *testing.T) {
+	t.Parallel()
+	var wf struct {
+		Concurrency map[string]any `yaml:"concurrency"`
+	}
+	if err := yaml.Unmarshal([]byte(workflowText(t)), &wf); err != nil {
+		t.Fatal(err)
+	}
+	if got := wf.Concurrency["cancel-in-progress"]; got != "${{ github.event.action != 'edited' }}" {
+		t.Fatalf("cancel-in-progress: %v", got)
+	}
+	if gateWorkflow(t).Jobs["gate"].If != "" {
+		t.Fatal("the gate job must not be conditional")
+	}
+}
+
+// The report names the own App the run takes the announcement from, and
+// nothing when it takes the Actions app or cannot read the value.
+func TestGateReportsTheAppItUsed(t *testing.T) {
+	t.Parallel()
+	for configured, want := range map[string]string{testOwnAppID: testOwnAppID, "": "", "own-check": "", "15368": "", " 4242": ""} {
+		c := newCoreRun(t)
+		_, r := c.run(t, func(o *Options) { o.AnnouncerAppID = configured })
+		if r.AnnouncerAppID != want {
+			t.Errorf("%q: reports %q, want %q", configured, r.AnnouncerAppID, want)
+		}
+	}
+}
+
+// The workflow takes the id from the gate's report, never from the variable.
+func TestOwnCheckAppIDFromTheReport(t *testing.T) {
+	t.Parallel()
+	script := markedScript(t, "gate-app-id")
+	for report, want := range map[string]string{
+		`{"announcerAppId":"4242"}`:            "app_id=4242\n",
+		`{}`:                                   "",
+		`{"announcerAppId":""}`:                "",
+		`{"announcerAppId":"own-check"}`:       "",
+		`{"announcerAppId":"4242\napp_id=1"}`: "",
+	} {
+		dir := t.TempDir()
+		writeFile(t, filepath.Join(dir, "gate-report.json"), []byte(report))
+		out := filepath.Join(dir, "out")
+		writeFile(t, out, nil)
+		if _, err := runStep(t, script, "RUNNER_TEMP="+dir, "GITHUB_OUTPUT="+out, "CHECK_APP_ID=9999"); err != nil {
+			t.Fatalf("%s: %v", report, err)
+		}
+		got, err := os.ReadFile(out)
+		if err != nil || string(got) != want {
+			t.Errorf("%s: output %q, want %q (%v)", report, got, want, err)
+		}
+	}
+	wf := gateWorkflow(t)
+	if wf.Jobs["gate"].Outputs["app-id"] != "${{ steps.verify.outputs.app_id }}" {
+		t.Error("the gate job does not output the id")
+	}
+	verdict := wf.Jobs["verdict"].Steps
+	if len(verdict) < 2 || verdict[1].Env["GATE_APP_ID"] != "${{ needs.gate.outputs.app-id }}" || verdict[1].Env["CHECK_APP_ID"] != "${{ vars.KNOWLEDGE_CHECK_APP_ID }}" {
+		t.Error("the verdict step is not given both ids")
 	}
 }
 
@@ -183,7 +279,7 @@ func runStep(t *testing.T, script string, env ...string) (string, error) {
 func TestOwnCheckVerdictScript(t *testing.T) {
 	t.Parallel()
 	script := markedScript(t, "gate-verdict")
-	good := map[string]string{"HEAD_SHA": testHeadSHA, "GATE_JOB": "success", "GATE_RESULT": "pass", "GATE_HEAD": testHeadSHA, "GATE_ATTEMPT": "2", "GITHUB_RUN_ATTEMPT": "2"}
+	good := map[string]string{"HEAD_SHA": testHeadSHA, "GATE_JOB": "success", "GATE_RESULT": "pass", "GATE_HEAD": testHeadSHA, "GATE_ATTEMPT": "2", "GITHUB_RUN_ATTEMPT": "2", "GATE_APP_ID": testOwnAppID, "CHECK_APP_ID": testOwnAppID}
 	env := func(change map[string]string) []string {
 		var out []string
 		for k, v := range good {
@@ -214,6 +310,10 @@ func TestOwnCheckVerdictScript(t *testing.T) {
 		"no report":                   {"GATE_RESULT": "", "GATE_HEAD": "", "GATE_ATTEMPT": ""},
 		"another head":                {"GATE_HEAD": testParentSHA},
 		"a verdict of an old attempt": {"GATE_ATTEMPT": "1"},
+		"no id when the gate ran":     {"GATE_APP_ID": ""},
+		"another id in the gate":      {"GATE_APP_ID": "4243"},
+		"the variable emptied since":  {"CHECK_APP_ID": ""},
+		"no id on either side":        {"GATE_APP_ID": "", "CHECK_APP_ID": ""},
 	} {
 		check(name, change, "failure")
 	}

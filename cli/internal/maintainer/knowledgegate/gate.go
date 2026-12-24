@@ -251,7 +251,11 @@ type Report struct {
 	// CoreAnnouncement is the comment the hosted job posts about it.
 	CoreContentDigest string    `json:"coreContentDigest,omitempty"`
 	CoreAnnouncement  string    `json:"coreAnnouncement,omitempty"`
-	AutoMerge         AutoMerge `json:"autoMerge"`
+	// AnnouncerAppID is the own App this run takes the announcement from, empty
+	// when it takes GitHub's Actions app. The job that writes the verdict as the
+	// own App compares it with the id it uses.
+	AnnouncerAppID    string    `json:"announcerAppId,omitempty"`
+	AutoMerge        AutoMerge `json:"autoMerge"`
 	Author            string    `json:"author,omitempty"`
 	Sender            string    `json:"sender,omitempty"`
 	// HeadSHA is the head commit this result is for. A merge must be made
@@ -412,6 +416,7 @@ func newReport(cls *Classification, opts Options) *Report {
 		Limits:  LimitReport{MaxLoosening: opts.MaxLoosening, Loosening: l, OK: l <= opts.MaxLoosening},
 		Changes: cls.Changes, Supersedes: supersedeReport(cls), Checks: []Check{}, Alarms: []string{}, ChangedPaths: []string{}, ChainsChanged: append([]string{}, cls.ChainsChanged...),
 		Author: opts.Author, Sender: opts.Sender, HeadSHA: opts.HeadSHA, BaseSHA: opts.BaseSHA,
+		AnnouncerAppID: ownAnnouncerAppID(opts.AnnouncerAppID),
 	}
 }
 
