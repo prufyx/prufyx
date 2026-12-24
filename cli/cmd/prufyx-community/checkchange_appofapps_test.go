@@ -105,6 +105,41 @@ func TestCheckChangeRunsNoApplicationTemplate(t *testing.T) {
 	}
 }
 
+// A comment of the template writes nothing, and a name the template writes is
+// not needed when the source names its release.
+func TestCheckChangeReadsACommentAndATemplatedName(t *testing.T) {
+	named := "      releaseName: metrics\n      values: |\n"
+	for name, edits := range map[string][][2]string{
+		"a comment line":         {{"  project:", "{{/* replicas: 0 */}}\n  project:"}},
+		"a comment at the left":  {{"        replicas: 2", "{{/*      other: 0*/}}\n        replicas: 2"}},
+		"a left trimmed comment": {{"  project:", "  {{- /* why * so */}}\n  project:"}},
+		"a templated name": {{"      values: |\n", named},
+			{"name: grafana\n", "name: {{ .Chart.Name }}-grafana\n"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			text := templated
+			for _, edit := range edits {
+				text = strings.Replace(text, edit[0], edit[1], 1)
+			}
+			c := repo(t, map[string]string{"apps/Chart.yaml": "apiVersion: v2\nname: apps\nversion: 0.1.0\n", templatedFile: text},
+				templatedFile, "targetRevision: 7.3.0", "targetRevision: 7.4.0")
+			if report := c.named(t); !strings.Contains(report, "7.3.0 -> 7.4.0") {
+				t.Error(report)
+			}
+		})
+	}
+	for name, edit := range map[string][2]string{
+		"a comment that trims the next line": {"  project:", "{{/* a */ -}}\n  project:"},
+		"a comment over two lines":           {"  project:", "{{/* a\n  b */}}\n  project:"},
+		"an action after a comment":          {"  project:", "{{/* a */}}{{ .Values.x }}{{/* b */}}\n  project:"},
+		"a templated release name":           {"      values: |\n", "      releaseName: {{ .Values.r }}\n      values: |\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			templatedRepo(t, edit[0], edit[1]).nothing(t, "chart template")
+		})
+	}
+}
+
 const generated = `apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata: {name: apps, namespace: argocd}
