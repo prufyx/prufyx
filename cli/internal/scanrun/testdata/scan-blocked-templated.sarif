@@ -100,7 +100,7 @@
             {
               "level": "warning",
               "message": {
-                "text": "2 document(s) contain unrendered templates - render them (for example with helm template) and scan the output"
+                "text": "2 document(s) may hold unrendered templates or unresolved variables; first: a file that does not parse as YAML - render them (for example with helm template, after any variable substitution) and scan the output; if they are already rendered, check those documents by hand"
               },
               "descriptor": {
                 "id": "DOCUMENTS_TEMPLATED"
@@ -270,7 +270,7 @@
           "ruleIndex": 3,
           "level": "warning",
           "message": {
-            "text": "2 document(s) contain unrendered templates - render them (for example with helm template) and scan the output"
+            "text": "2 document(s) may hold unrendered templates or unresolved variables; first: a file that does not parse as YAML - render them (for example with helm template, after any variable substitution) and scan the output; if they are already rendered, check those documents by hand"
           },
           "locations": [
             {

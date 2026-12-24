@@ -19,16 +19,16 @@ func TestScanLiteralVariablesInConfigMapData(t *testing.T) {
 		input string
 		exit  int
 	}{
-		"literal data passes":      {cronjobV1 + dashboard, scanreport.ExitPass},
-		"literal data blocks":      {cronjobV1beta1 + dashboard, scanreport.ExitBlocked},
-		"workload stays unknown":   {cronjobV1 + dashboard + workload, scanreport.ExitUnknown},
-		"blocked beside unknown":   {cronjobV1beta1 + workload, scanreport.ExitBlocked},
-		"helm in data is unknown":  {cronjobV1 + "---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: c}\ndata: {k: '{{ .Values.x }}'}\n", scanreport.ExitUnknown},
+		"literal data passes":     {cronjobV1 + dashboard, scanreport.ExitPass},
+		"literal data blocks":     {cronjobV1beta1 + dashboard, scanreport.ExitBlocked},
+		"workload stays unknown":  {cronjobV1 + dashboard + workload, scanreport.ExitUnknown},
+		"blocked beside unknown":  {cronjobV1beta1 + workload, scanreport.ExitBlocked},
+		"helm in data is unknown": {cronjobV1 + "---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: c}\ndata: {k: '{{ .Values.x }}'}\n", scanreport.ExitUnknown},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir, _ := files(t, map[string]string{"applyset.yaml": tc.input})
 			inDir(t, dir, func() {
-				result := mustScan(t, nil, args([]string{"applyset.yaml"}, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4")...)
+				result := mustScan(t, nil, args([]string{"applyset.yaml"}, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4", "--kubelet-version-min", "1.24.17")...)
 				if result.Exit != tc.exit {
 					t.Fatalf("exit %d, want %d: %v", result.Exit, tc.exit, gapReasons(result.Report))
 				}
