@@ -1,6 +1,6 @@
 """A call the binary does not understand (exit 2) where an answer is expected is an ERROR, never a quiet "did not
-pass": a removed command or flag must not read as a correct result. A name no list holds stays refused. Synthetic
-binary answers only; no candidate binary, no cluster.
+pass": a removed command or flag must not read as a correct result. A pass or block claimed under such an exit still
+alarms. A name no list holds stays refused. Synthetic binary answers only; no candidate binary, no cluster.
 """
 import json
 import runpy
@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import crd_oracle as crd
 import kind_probe
 import qalib
 
@@ -17,6 +18,7 @@ import qalib
 HERE = Path(__file__).resolve().parent
 UNKNOWN_NAME = 'prufyx: unknown component "qa-unlisted-name"; closest: x\n'
 REMOVED = "prufyx: this command is gone\n"
+SERVED = {("sample.example", "v1", "Widget")}
 
 
 def done(code, stdout="", stderr=""):
@@ -28,28 +30,82 @@ class Scan(unittest.TestCase):
         with patch.object(subprocess, "run", return_value=done(code, stdout, "x")):
             return qalib.prufyx("scan", "f", "a=1.0.0", "a=1.1.0")
 
-    def test_exit_2_and_3_are_no_answer_whatever_is_printed(self):
+    def test_exit_2_and_3_without_a_claim_are_no_answer(self):
         for code in (2, 3):
-            for stdout in ("", '{"verdict":"UNKNOWN"}', '{"verdict":"BLOCKED"}'):
+            for stdout in ("", "x", "[]", '{"verdict":"UNKNOWN"}',
+                           '{"verdict":"UNKNOWN","findings":[],"passes":[],"summary":{"passes":0,"blockers":0}}'):
                 with self.subTest(code=code, stdout=stdout):
                     self.assertIsNone(self.scan(code, stdout)[1])
 
-    def test_a_pass_claim_is_never_dropped(self):
+    def test_a_pass_or_block_claim_is_never_dropped(self):
+        def hop(**members):
+            return {"paths": [{"component": "a", "hops": [members]}]}
+
+        claims = [{"verdict": "SCOPE_COMPLETE_PASS"}, {"verdict": "BLOCKED"}, {"summary": {"passes": 1}},
+                  {"summary": {"blockers": 1}}, {"passes": [{}]}, {"findings": [{}]},
+                  hop(families=[{"status": "PASS"}]), hop(families=[{"status": "BLOCKED"}]), hop(status="BLOCKED"),
+                  {"stages": [{"verdict": "SCOPE_COMPLETE_PASS"}]}, {"stages": [{"verdict": "BLOCKED"}]},
+                  {"stages": [{"verdict": "UNKNOWN", "findings": [{}]}]}]
         for code in (2, 3):
-            report = self.scan(code, '{"verdict":"SCOPE_COMPLETE_PASS"}')[1]
-            self.assertTrue(qalib.is_pass(code, report))
+            for claim in claims:
+                with self.subTest(code=code, claim=claim):
+                    self.assertEqual(self.scan(code, json.dumps(claim))[1], claim)
 
     def test_answers_are_kept(self):
         for code in (0, 10, 11):
             self.assertEqual(self.scan(code, '{"verdict":"UNKNOWN"}')[1], {"verdict": "UNKNOWN"})
 
 
+class KeptClaims(unittest.TestCase):
+    """A claim kept from an exit 2 or 3 answer is judged as before and the case is an error as well."""
+    PASSING = {"verdict": "UNKNOWN", "findings": [], "omitted": [],
+               "summary": {"documentsRead": 1, "documentsOmitted": 0},
+               "paths": [{"component": "sample", "hops": [{"families": [{"family": crd.FAMILY, "status": "PASS"}]}]}]}
+    BLOCKING = {"verdict": "BLOCKED", "findings": [{"component": "sample"}], "paths": [], "omitted": [],
+                "summary": {"documentsRead": 1, "documentsOmitted": 0}}
+
+    def execute(self, code, report, removed=(), probe=False):
+        plan = dict(proj="sample", prefs=["v"], metadata=set(), excluded=[], jobs=[])
+        if probe:
+            plan["probes"] = [("crd-ceiling-probe|sample", "v1.0.0", "v1.1.0", SERVED)]
+        else:
+            plan["jobs"] = [("crd|sample", "v1.0.0", "v1.1.0", SERVED, list(removed), [])]
+        with tempfile.TemporaryDirectory() as temp, patch.object(crd, "TMP", temp), patch.object(
+                crd, "listed_groups", return_value=set()), patch.object(crd, "prufyx", return_value=(code, report, "")):
+            cases, _, omitted = crd.execute(plan)
+        self.assertEqual(len(omitted), 1)
+        return cases[0]
+
+    def test_crd_pairs_and_probes(self):
+        for code in (2, 3):
+            for probe in (False, True):
+                with self.subTest(code=code, probe=probe):
+                    passed = self.execute(code, self.PASSING, sorted(SERVED), probe)
+                    self.assertTrue(passed["wrongpass"] and passed["error"])
+                    blocked = self.execute(code, self.BLOCKING, probe=probe)
+                    self.assertTrue(blocked["mismatch"] and blocked["error"])
+
+    def test_live_probe(self):
+        for code in (2, 3):
+            cases = []
+            with self.subTest(code=code), tempfile.TemporaryDirectory() as temp, patch.object(
+                    kind_probe, "TMP", temp), patch.object(
+                    kind_probe, "prufyx", return_value=(code, {"verdict": "SCOPE_COMPLETE_PASS"}, "")):
+                kind_probe.builtin(cases)
+                self.assertTrue(all(c["error"] for c in cases))
+                self.assertTrue(any(c["wrongpass"] for c in cases))
+
+
 class Review(unittest.TestCase):
-    def run_cases(self, answer):
+    def run_cases(self, answer, harness=False):
         with tempfile.TemporaryDirectory() as temp:
             rules = Path(temp, "cli/internal/cncfcheck/data/rules.json")
             rules.parent.mkdir(parents=True)
             rules.write_text('["falco.relnotes.x","cortex.relnotes.x"]')
+            if harness:
+                source = Path(temp, "cli/internal/communityapp/qa_review_synthetic_test.go")
+                source.parent.mkdir(parents=True)
+                source.touch()
             out = Path(temp, "out.json")
             with patch.object(qalib, "SRC", temp), patch.object(qalib, "TMP", str(Path(temp, "tmp"))), patch.object(
                     qalib, "sh", side_effect=lambda *a, **k: answer(a)), patch(
@@ -64,6 +120,26 @@ class Review(unittest.TestCase):
         if any("R3.cortex.upper" in str(a) for a in args):
             return done(2, stderr="member refused\n")
         return done(0 if any("R4.ctl." in str(a) for a in args) else 10)
+
+    def harness(self, observed):
+        """The run with these R1 observations from the Go harness, which the source tree is said to carry."""
+        def answer(args):
+            if "-w" not in args:
+                return self.good(args)
+            Path(args[2], "qa-review-out.json").write_text(json.dumps(observed))
+            return done(0)
+
+        return self.run_cases(answer, harness=True)
+
+    def test_exit_2_equals_only_a_reference_that_exited_2(self):
+        for ref, got, accepted in ((2, 2, True), (10, 10, True), (10, 2, False), (11, 2, False), (2, 10, False)):
+            with self.subTest(ref=ref, got=got):
+                cases = self.harness({"R1.ref": dict(exit=ref, text="", want="info"),
+                                      "R1x.same": dict(exit=got, text="", want="equal:R1.ref")})
+                self.assertIs("R1x.same" not in cases, accepted)
+                if not accepted:
+                    self.assertTrue(cases["R1x.same"]["mismatch"])
+                    self.assertIs(cases["R1x.same"]["error"], got == 2)
 
     def test_the_expected_answers_raise_nothing(self):
         cases = self.run_cases(self.good)
