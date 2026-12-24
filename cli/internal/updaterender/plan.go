@@ -77,8 +77,9 @@ type Plan struct {
 }
 
 // Unknown is a pull request that gets no plan. Reason is one line of fixed text.
-// Skipped, when set, says which files were left out before the plan failed.
-type Unknown struct{ Reason, Skipped string }
+// Skipped, when set, says which files were left out before the plan failed;
+// Detail names what of the repository stopped it.
+type Unknown struct{ Reason, Skipped, Detail string }
 
 func (u *Unknown) Error() string { return u.Reason }
 
@@ -100,7 +101,7 @@ const (
 	reasonRepository = "the chart repository is not named exactly once in the base commit"
 	reasonCluster    = "values come from a cluster object"
 	reasonSubstitute = "values or names use substitution"
-	reasonPost       = "the release changes the objects after rendering"
+	reasonPost       = "the release changes the objects after rendering (postRenderers, which are not run here)"
 	reasonChartFiles = "the release takes values files from inside the chart"
 	reasonValuesFile = "a values file is not a file of this repository at the base commit"
 	reasonParameters = "the application sets chart parameters, which the renderer does not pass on"
@@ -197,6 +198,8 @@ type planner struct {
 	files   int
 	// What is left of the bounds of written-out aliases.
 	aliasNodes, aliasBytes int
+	// variables is what the repository holds for Flux substitutions.
+	variables *substitution
 }
 
 // open returns the bytes of a regular file of the base tree. name is a slash
@@ -508,6 +511,28 @@ func (p *planner) skippedLine() string {
 // declared hands every document of the base tree's YAML files that hold one of
 // the kinds to visit, to find the object of that name.
 func (p *planner) declared(kinds []string, name string, visit func(file string, n *yaml.Node) error) error {
+	return p.yamlFiles(kinds, func(file string, raw []byte, docs []document, err error) error {
+		if err != nil {
+			// One that names the object may declare it: there is then no
+			// answer. Any other unreadable file is left out and said.
+			if names(raw, name) {
+				return unknown(reasonRepository)
+			}
+			p.skip(file)
+			return nil
+		}
+		for _, doc := range docs {
+			if err := visit(file, doc.node); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// yamlFiles hands each YAML file of the base tree that holds one of the words to
+// visit, with its documents or with why they cannot be read.
+func (p *planner) yamlFiles(words []string, visit func(file string, raw []byte, docs []document, err error) error) error {
 	total := 0
 	p.files = 0
 	return filepath.WalkDir(p.o.Root, func(full string, d os.DirEntry, err error) error {
@@ -540,25 +565,11 @@ func (p *planner) declared(kinds []string, name string, visit func(file string, 
 		if err != nil {
 			return unknown(reasonBase)
 		}
-		if !slices.ContainsFunc(kinds, func(kind string) bool { return bytes.Contains(raw, []byte(kind)) }) {
+		if !slices.ContainsFunc(words, func(word string) bool { return bytes.Contains(raw, []byte(word)) }) {
 			return nil
 		}
 		docs, err := p.documents(raw)
-		if err != nil {
-			// One that names the object may declare it: there is then no
-			// answer. Any other unreadable file is left out and said.
-			if names(raw, name) {
-				return unknown(reasonRepository)
-			}
-			p.skip(filepath.ToSlash(relative))
-			return nil
-		}
-		for _, doc := range docs {
-			if err := visit(filepath.ToSlash(relative), doc.node); err != nil {
-				return err
-			}
-		}
-		return nil
+		return visit(filepath.ToSlash(relative), raw, docs, err)
 	})
 }
 
@@ -698,17 +709,14 @@ func (p *planner) flux(h hit, file string) (target, error) {
 // release reads what a HelmRelease in file says about its render, wherever its
 // chart comes from: the release name, the namespace and the values.
 func (p *planner) release(t *target, doc *yaml.Node, file string) error {
-	spec := child(doc, "spec")
-	if child(spec, "postRenderers") != nil {
+	if child(child(doc, "spec"), "postRenderers") != nil {
 		return unknown(reasonPost)
 	}
-	raw, err := yaml.Marshal(doc)
+	doc, err := p.substituteDocument(doc, file)
 	if err != nil {
-		return unknown(reasonYAML)
+		return err
 	}
-	if bytes.Contains(raw, []byte("${")) {
-		return unknown(reasonSubstitute)
-	}
+	spec := child(doc, "spec")
 	own := text(doc, "metadata", "namespace")
 	onto := text(spec, "targetNamespace")
 	t.release = text(spec, "releaseName")
@@ -740,8 +748,8 @@ func (p *planner) release(t *target, doc *yaml.Node, file string) error {
 			if err != nil {
 				return err
 			}
-			if bytes.Contains(values, []byte("${")) {
-				return unknown(reasonSubstitute)
+			if values, err = p.substituteText(values, file); err != nil {
+				return err
 			}
 			args, err := p.values(values)
 			if err != nil {
