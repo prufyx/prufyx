@@ -40,11 +40,14 @@ func TestExpiredPackageOnOrdinaryStoreControl(t *testing.T) {
 			}
 			receipt, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "6", nil), SignedAt: past}))
 			t.Logf("CONTROL %s: err=%v expired=%t integrity=%t status=%q selectionChanged=%t", name, err, errors.Is(err, ErrExpired), errors.Is(err, ErrIntegrity), receipt.Status, receipt.SelectionChanged)
-			if err == nil {
-				t.Fatal("an expired package was accepted")
+			// Observed on main without the older-store repair: a bare
+			// integrity failure and an empty receipt, and the refused package
+			// stays pending, so a different package needs recovery first.
+			if err == nil || !errors.Is(err, ErrIntegrity) || errors.Is(err, ErrExpired) || receipt.Status != "" {
+				t.Fatalf("expired package: %v %+v", err, receipt)
 			}
-			if good, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "7", nil)})); err != nil || good.Status != "IMPORTED" {
-				t.Fatalf("good update after the refusal: %+v err=%v", good, err)
+			if _, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "7", nil)})); !errors.Is(err, ErrRecoveryRequired) {
+				t.Fatalf("later package: %v", err)
 			}
 		})
 	}

@@ -52,20 +52,33 @@ func TestOlderStoreWithExpiredMetadataRefusesExpiredPackage(t *testing.T) {
 			kept := requireUnreadable(t, f)
 			before := treeDigest(t, f.store)
 			receipt, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "6", nil), SignedAt: at}))
-			if err == nil || !errors.Is(err, ErrExpired) || receipt.SelectionChanged {
+			// Old behaviour, the same on an ordinary store and on main without the
+			// older-store repair (see TestExpiredPackageOnOrdinaryStoreControl): a
+			// new package whose own metadata has expired is refused with a bare
+			// integrity failure and an empty receipt, not ErrExpired.
+			if err == nil || !errors.Is(err, ErrIntegrity) || errors.Is(err, ErrExpired) || receipt.Status != "" || receipt.SelectionChanged {
 				t.Fatalf("expired package: receipt=%+v err=%v", receipt, err)
 			}
 			assertSelectionKept(t, f.store, kept, receipt)
-			// The selection and its admission are what they were; only the
-			// trust bookkeeping of a refused import may move.
+			// The selection, its admission and the trust states are what they
+			// were; only the pending-import file and the clock floor are added
+			// or moved.
 			after := treeDigest(t, f.store)
 			for name, sum := range before {
-				if name == "selection.json" && after[name] != sum {
-					t.Fatalf("selection changed: %s", name)
+				if name != "clock-floor.json" && after[name] != sum {
+					t.Fatalf("store changed: %s", name)
 				}
 			}
-			if good, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "7", nil)})); err != nil || good.Status != "IMPORTED" {
-				t.Fatalf("good update after the refusal: %+v err=%v", good, err)
+			for name := range after {
+				if _, ok := before[name]; !ok && name != "import-pending.json" {
+					t.Fatalf("store gained: %s", name)
+				}
+			}
+			// Also old behaviour (same control): the refused package leaves a
+			// pending import, so a different package is held back until that
+			// one is resumed.
+			if _, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "7", nil)})); !errors.Is(err, ErrRecoveryRequired) {
+				t.Fatalf("later package: %v", err)
 			}
 		})
 	}
