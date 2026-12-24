@@ -353,6 +353,56 @@ func TestExpiredPackageAfterAStopThatAcceptedKeepsTheFloor(t *testing.T) {
 	}
 }
 
+// Does refusing an expired package without writing open a way back? Store at
+// state N. Package N+2 is genuine, but one of its roles has expired: refused,
+// nothing written (so the store never held N+2). Then a package N-1 is offered
+// (refused, before and after), and a genuine unexpired package N+1 (imports:
+// it is newer than N, and N+2 was never accepted, so the floor of the store is
+// still N; the result is the same as if N+2 had never been offered).
+func TestExpiredNewerPackageOpensNoWayBack(t *testing.T) {
+	for _, role := range []string{"timestamp", "snapshot", "targets"} {
+		t.Run(role, func(t *testing.T) {
+			f := newProjectsFixture(t)
+			if _, err := f.importPackage(versioned(t, f, 6, 6, 6, "6", nil)); err != nil {
+				t.Fatal(err)
+			}
+			current := fileBytes(t, f.store, "trust/current.json")
+			selection := fileBytes(t, f.store, "selection.json")
+			unchanged := func(when string) {
+				t.Helper()
+				if !bytes.Equal(fileBytes(t, f.store, "trust/current.json"), current) || !bytes.Equal(fileBytes(t, f.store, "selection.json"), selection) {
+					t.Fatalf("%s: the store changed", when)
+				}
+				if pendingExists(t, f.store) {
+					t.Fatalf("%s: a mark was left", when)
+				}
+			}
+			receipt, err := f.importPackage(versioned(t, f, 8, 8, 8, "8", func(p *knowledgefixture.ProjectsPackage) { p.Expired = []string{role} }))
+			t.Logf("ANSWER %s expired N+2: status=%q err=%v", role, receipt.Status, err)
+			if !errors.Is(err, ErrExpired) {
+				t.Fatalf("N+2 expired in %s: %+v %v", role, receipt, err)
+			}
+			unchanged("after N+2")
+			older, err := f.importPackage(versioned(t, f, 5, 5, 5, "5", nil))
+			t.Logf("ANSWER %s N-1 after N+2: status=%q err=%v rollback=%t", role, older.Status, err, errors.Is(err, ErrRollback))
+			if err == nil || older.Status == "IMPORTED" {
+				t.Fatalf("N-1 accepted after the expired N+2: %+v", older)
+			}
+			unchanged("after N-1")
+			newer, err := f.importPackage(versioned(t, f, 7, 7, 7, "7", nil))
+			t.Logf("ANSWER %s N+1 after N+2: status=%q err=%v", role, newer.Status, err)
+			if err != nil || newer.Status != "IMPORTED" || newer.TrustReceipt.KnowledgeRevision != "7" {
+				t.Fatalf("N+1 after the expired N+2: %+v %v", newer, err)
+			}
+			older, err = f.importPackage(versioned(t, f, 5, 5, 5, "5", nil))
+			t.Logf("ANSWER %s N-1 after N+1: status=%q err=%v rollback=%t", role, older.Status, err, errors.Is(err, ErrRollback))
+			if err == nil || older.Status == "IMPORTED" {
+				t.Fatalf("N-1 accepted after N+1: %+v", older)
+			}
+		})
+	}
+}
+
 // The same for a stop that accepted nothing: the mark of that stop is not the
 // expired package's to remove.
 func TestExpiredPackageKeepsTheMarkOfAStopThatAcceptedNothing(t *testing.T) {
