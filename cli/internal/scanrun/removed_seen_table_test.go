@@ -25,6 +25,9 @@ func TestSeenEntriesAreComplete(t *testing.T) {
 	}
 	total, once := 0, map[string]bool{}
 	for _, row := range rows {
+		if row.Carrier == "feature-gate" {
+			continue // removed_gates_test.go
+		}
 		for _, s := range row.Seen {
 			total++
 			id := s.Component + " --" + s.Name
@@ -91,8 +94,11 @@ func TestEverySeenEntryBlocks(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, row := range rows {
+		if row.Carrier == "feature-gate" {
+			continue // removed_gates_test.go
+		}
 		for _, s := range row.Seen {
-			release := "1." + strconv.FormatUint(row.minor, 10)
+			release :="1." + strconv.FormatUint(row.minor, 10)
 			before := "1." + strconv.FormatUint(row.minor-1, 10)
 			t.Run(fmt.Sprintf("%s/%s/%s", release, s.Component, s.Name), func(t *testing.T) {
 				t.Parallel()

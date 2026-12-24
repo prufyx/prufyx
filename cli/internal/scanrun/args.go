@@ -84,10 +84,11 @@ const (
 // version the target no longer serves) or a REMOVED_IN_TARGET gap (they use
 // something else it removed) always keeps its verdict code: those are the
 // gaps the GitHub Action also fails on, whatever fail-on says. A finding of a
-// removed option keeps it too: the same manifests had such a gap.
+// removed option or feature gate keeps it too: no --fail-on value hides a
+// component that will not start.
 func (r Request) ExitCode(report scanreport.Report, verdict int) int {
 	removedOption := slices.ContainsFunc(report.Findings, func(f scanreport.Finding) bool {
-		return strings.HasPrefix(f.RuleID, scanreport.RemovedFlagRulePrefix)
+		return scanreport.IsSeenRefusalRule(f.RuleID)
 	})
 	if verdict == scanreport.ExitPass || removedOption || ReportHasNotServedGap(report) {
 		return verdict
