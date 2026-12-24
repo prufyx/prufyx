@@ -107,7 +107,7 @@ It can be a blocked or undecided scan; the report headline shows which.
   input. `scan` lists every cause under `NOT CHECKED`; `check` prints each
   undecided rule with a `to decide:` action (the reason code is behind `-v`).
   A step that breaks an upstream upgrade order limit in
-  [our list](../../scripts/qa-auto/source_floors.json), goes back to an older
+  [our list](../internal/constraintengine/order_limits_data.go), goes back to an older
   release of a listed project, or names a version that its list of releases does
   not hold, is never a PASS; the action names the limit and its source. For a
   project without a limit in the list, the order of versions is not checked.
