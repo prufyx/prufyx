@@ -8,8 +8,9 @@ parser is judged:
   refused   the component's own message names the tested flag or gate as unknown
   accepted  no such message, and the start reached a later step that fails for
             lack of a cluster (see PAST_PARSING)
-  locked    the gate is known but only takes the other value
-  unclear   anything else
+  locked    the gate is known but this value is not allowed (locked, or another
+            gate it depends on is off); the other value is tried
+  unclear  anything else
 
 A row counts as seen removed only when the old version accepts, the new one
 refuses, and the controls of both starts hold. This is a measurement, not proof.
@@ -39,8 +40,12 @@ PAST_PARSING = {
     KCM: (r"invalid configuration: no configuration has been provided",),
     SCHEDULER: (r"invalid configuration: no configuration has been provided",),
     PROXY: (r"unable to load in-cluster configuration, KUBERNETES_SERVICE_HOST",),
-    KUBELET: (r"mkdir /var/lib/kubelet: read-only file system",),
+    KUBELET: (r"mkdir /var/lib/kubelet: read-only file system",
+              # 1.26 has no default endpoint and stops one step earlier, after
+              # the feature gates are set.
+              r"failed to validate kubelet flags: the container runtime endpoint address was not specified"),
 }
+OLDEST_MINOR = 20
 
 KLOG_PREFIX = re.compile(r"^[IWEF]\d{4} [\d:.]+\s+\d+ [\w./-]+:\d+\] ")
 
@@ -63,7 +68,8 @@ def judge(out, component, kind, name):
         found = re.search(r"unrecognized feature[- ]gate: %s(?![\w])" % escaped, out)
         if found:
             return "refused", message_at(out, found.start())
-        found = re.search(r"cannot set feature gate %s to (?:true|false), feature is locked to" % escaped, out)
+        found = re.search(r"cannot set feature gate %s to (?:true|false), feature is locked to"
+                          r"|(?<!\w)%s is enabled, but depends on features that are disabled" % (escaped, escaped), out)
         if found:
             return "locked", message_at(out, found.start())
     # A complaint about something else, or about the value, decides nothing.
@@ -76,7 +82,7 @@ def judge(out, component, kind, name):
         found = re.search(marker, out)
         if found:
             return "accepted", message_at(out, found.start())
-    lines = [line for line in out.splitlines() if line.strip()]
+    lines = [line for line in out.splitlines() if line.strip() and "running command: exit status" not in line]
     return "unclear", KLOG_PREFIX.sub("", lines[-1])[:300] if lines else "no output"
 
 
@@ -132,7 +138,7 @@ def flag_rows():
     add("memcg 1.25", 25, KUBELET, "experimental-kernel-memcg-notification=false")
     for component in COMPONENTS:
         add("klog 1.26", 26, component, "logtostderr=true", "log-dir=/tmp", "log-file=/tmp/l",
-            "alsologtostderr=false", "stderrthreshold=2", "log-backtrace-at=:0", "add-dir-header=false",
+            "alsologtostderr=false", "stderrthreshold=2", "log-backtrace-at=a.go:1", "add-dir-header=false",
             "log-file-max-size=1800", "one-output=false", "skip-headers=false", "skip-log-headers=false")
     add("KCM 1.27", 27, KCM, "enable-taint-manager=true", "pod-eviction-timeout=5m",
         "master-service-namespace=default")
@@ -303,34 +309,43 @@ def main_run():
     flags = flag_rows()
     kubelet_minors = {m for row in flags if row["component"] == KUBELET for m in (row["minor"] - 1, row["minor"])}
     nodes = run.node_images(state, kubelet_minors)
+    labs = {}
+    by_image = {}
 
     def lookup(component, minor, new):
         if component == KUBELET:
+            if minor not in nodes:
+                nodes.update(run.node_images(state, set(nodes) | {minor}))
             return nodes.get(minor)
-        version = "1.%d.0" % minor if new else state["patches"][str(minor)]
-        return images.get((component, minor, version))
+        version = "1.%d.0" % minor if new else run.latest_patch(state, minor)
+        if (component, minor, version) not in images:
+            try:
+                images[component, minor, version] = run.registry_image(state, component, version)
+            except RuntimeError as error:
+                print("no image %s %s: %s" % (component, version, error))
+                return None
+            run.save_state(state)
+        return images[component, minor, version]
 
-    keys = set()
-    for row in flags + gate_rows():
-        keys.add((row["component"], row["minor"] - 1, False))
-        keys.add((row["component"], row["minor"], True))
+    def prepare(keys):
+        jobs = {}
+        for component, minor, new in sorted(keys):
+            record = lookup(component, minor, new)
+            if record is None:
+                continue
+            ident = (component, record["run"])
+            if ident not in by_image:
+                by_image[ident] = pool.submit(Lab, record, component, run.start)
+            jobs[component, minor, new] = by_image[ident]
+        for key, job in jobs.items():
+            labs[key] = job.result()
+
+    def keys_of(rows):
+        return {key for row in rows for key in ((row["component"], row["minor"] - 1, False),
+                                                (row["component"], row["minor"], True))}
+
     # The proxy row does not name its flag, so read it off the two flag dumps.
-    keys.update({(PROXY, 33, False), (PROXY, 34, True)})
-
-    labs = {}
-    by_image = {}
-    jobs = {}
-    for component, minor, new in sorted(keys):
-        record = lookup(component, minor, new)
-        if record is None:
-            continue
-        ident = (component, record["run"])
-        if ident not in by_image:
-            by_image[ident] = pool.submit(Lab, record, component, run.start)
-        jobs[component, minor, new] = by_image[ident]
-    for key, job in jobs.items():
-        labs[key] = job.result()
-
+    prepare(keys_of(flags + gate_rows()) | {(PROXY, 33, False), (PROXY, 34, True)})
     gone = []
     if (PROXY, 33, False) in labs and (PROXY, 34, True) in labs:
         gone = sorted(labs[PROXY, 33, False].flags - labs[PROXY, 34, True].flags)
@@ -346,7 +361,22 @@ def main_run():
         return measure(row, kind, old_lab, new_lab)
 
     results = list(pool.map(lambda row: one(row, "flag"), flags))
-    results += list(pool.map(lambda row: one(row, "gate"), gate_rows()))
+    gates = list(pool.map(lambda row: one(row, "gate"), gate_rows()))
+    results += gates
+
+    # A gate the old version already refuses left earlier than the table says:
+    # step back one minor at a time until a version still takes it.
+    pending = gates
+    while True:
+        rows = [{"minor": item["minor"] - 1, "component": item["component"], "name": item["name"],
+                 "table_minor": item.get("table_minor", item["minor"])}
+                for item in pending
+                if item["outcome"] == "old version already refuses" and item["minor"] - 2 >= OLDEST_MINOR]
+        if not rows:
+            break
+        prepare(keys_of(rows))
+        pending = list(pool.map(lambda row: one(row, "gate"), rows))
+        results += pending
 
     controls = [{"component": c, "version": lab.record["version"], "image": lab.record["digest"],
                  "binary_sha256": lab.record.get("binary_sha256"), "ok": lab.ok, "baseline": lab.baseline,
@@ -399,6 +429,8 @@ def render(report):
         if item["kind"] != "gate":
             continue
         where = "1.%d %s %s->%s" % (item["minor"], item["component"], item.get("old_version"), item.get("new_version"))
+        if "table_minor" in item:
+            where += " (table says 1.%d)" % item["table_minor"]
         if item["outcome"] == "seen removed":
             form = item["new_message"].replace(item["name"], "GATE")
             name = item["name"] + ("(=false)" if item["value"] == "false" else "")

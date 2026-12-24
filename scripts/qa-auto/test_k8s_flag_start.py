@@ -42,6 +42,12 @@ class Judge(unittest.TestCase):
         bad = 'Error: invalid argument "x" for "--port" flag: strconv.ParseInt\n' + KCM_PAST
         self.assertEqual(k.judge(bad, k.KCM, "flag", "port")[0], "unclear")
 
+    def test_gate_with_a_disabled_dependency_takes_the_other_value(self):
+        out = PREFIX + ('"command failed" err="GangScheduling is enabled, but depends on features that are '
+                        'disabled: [GenericWorkload]"\n2026/12/24 07:38:47 running command: exit status 1\n')
+        self.assertEqual(k.judge(out, k.APISERVER, "gate", "GangScheduling")[0], "locked")
+        self.assertEqual(k.judge(out, k.APISERVER, "gate", "Scheduling")[0], "unclear")
+
     def test_past_parsing_needs_the_component_marker(self):
         self.assertEqual(k.judge(KCM_PAST, k.KCM, "flag", "port")[0], "accepted")
         self.assertEqual(k.judge(PROXY_PAST, k.PROXY, "none", "")[0], "accepted")
