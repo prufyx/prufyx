@@ -85,7 +85,9 @@ func TestCompareShowsChangedValues(t *testing.T) {
 // info or of an opaque string is shown; the field is still named as changed.
 func TestCompareNeverShowsSecretValues(t *testing.T) {
 	switchCompare(t)
-	env := func(name, value string) string { return valuesHead + "        env: [{name: " + name + ", value: \"" + value + "\"}]\n" }
+	env := func(name, value string) string {
+		return valuesHead + "        env: [{name: " + name + ", value: \"" + value + "\"}]\n"
+	}
 	args := func(list string) string { return valuesHead + "        args: [" + list + "]\n" }
 	annotated := func(key, value string) string {
 		return strings.Replace(valuesHead, "  namespace: shop\n", "  namespace: shop\n  annotations: {"+key+": \""+value+"\"}\n", 1)
