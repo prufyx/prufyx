@@ -203,12 +203,12 @@ func (c *comparison) selected(f fixedfields.Finding) string {
 	var changed []string
 	for key, value := range was {
 		if !reflect.DeepEqual(value, is[key]) {
-			changed = append(changed, c.private(key))
+			changed = append(changed, c.shownKey(key))
 		}
 	}
 	for key := range is {
 		if _, found := was[key]; !found {
-			changed = append(changed, c.private(key))
+			changed = append(changed, c.shownKey(key))
 		}
 	}
 	text := "with it, put back the labels of the pod template"
