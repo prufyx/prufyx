@@ -975,6 +975,22 @@ func omissionCounts(omissions []intake.Omission) map[scanreport.GapKey]int {
 	return counts
 }
 
+// omissionArgs are the arguments of the gap that counts n omissions of key:
+// the templated gap also names the field of the first templated one.
+func omissionArgs(key scanreport.GapKey, n int, omissions []intake.Omission) []any {
+	if key != scanreport.GapDocumentsTemplated {
+		return []any{n}
+	}
+	where := "a document that was not read"
+	for _, omission := range omissions {
+		if omission.Where != "" {
+			where = omission.Where
+			break
+		}
+	}
+	return []any{n, where}
+}
+
 func omitted(source intake.Source, reason string) scanreport.Omitted {
 	return scanreport.Omitted{File: source.Display, Document: source.Document, Item: source.Item, Line: source.Line, Reason: reason}
 }
