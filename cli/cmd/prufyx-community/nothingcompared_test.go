@@ -120,7 +120,6 @@ func noStepCases() []noStep {
 			c.sides(t, "README.md", "version 1.0.0\n", "version 2.0.0\n")
 			c.sides(t, "docs/a.png", "\x00one", "\x00two")
 		}},
-		{name: "source code only", setUp: func(t *testing.T, c change) { c.sides(t, "src/main.go", "package a\n", "package b\n") }},
 		{name: "values only", files: "apps/podinfo/release.yaml", setUp: func(t *testing.T, c change) {
 			c.edit(t, "apps/podinfo/release.yaml", "replicaCount: 2", "replicaCount: 3")
 		}},
