@@ -71,7 +71,7 @@ class KeptClaims(unittest.TestCase):
         else:
             plan["jobs"] = [("crd|sample", "v1.0.0", "v1.1.0", SERVED, list(removed), [])]
         with tempfile.TemporaryDirectory() as temp, patch.object(crd, "TMP", temp), patch.object(
-                crd, "listed_groups", return_value=set()), patch.object(crd, "prufyx", return_value=(code, report, "")):
+                crd, "listed_groups", return_value={}),patch.object(crd, "prufyx", return_value=(code, report, "")):
             cases, _, omitted = crd.execute(plan)
         self.assertEqual(len(omitted), 1)
         return cases[0]
