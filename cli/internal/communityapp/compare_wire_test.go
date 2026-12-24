@@ -96,7 +96,7 @@ func TestCompareCountLine(t *testing.T) {
 		"--new", renderFile(t, "new.yaml", compareDeployment+"# new\n"), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--renders-include-crds"}
 	code, stdout, stderr := compareRun(t, args...)
 	const want = "With your files no object differs between the two sides.\nUNKNOWN: No application was checked: no image or option of a container changes.\n" +
-		"Checks done: manifests 2 of 3, application: nothing to ask (1 container with the same image and options).\n"
+		"Checks done: manifests 2 of 2 (no definitions to compare), application: nothing to ask (1 container with the same image and options).\n"
 	if code != ExitUnknown || !strings.HasPrefix(stdout, want) || strings.Contains(stdout, "chart package") {
 		t.Fatalf("%d\n%s\n%s", code, stdout, stderr)
 	}
