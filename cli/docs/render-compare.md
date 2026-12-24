@@ -140,9 +140,18 @@ name, or `--renders-include-crds` is not given.
 Under "Changed" the report names, for each of those objects, the fields that
 differ (of a container: `ports`, the probes, `env`, `securityContext`,
 `volumeMounts` and the rest; of the pod: `volumes` and the rest; labels and
-annotations by name), and objects that are new or gone. It shows names, never
-values: compare the two sides to read the old and the new value. It goes no
-deeper than the field named, so a change inside `env` or `ports` is one line.
+annotations by name), and objects that are new or gone. Under a changed field
+it writes the old and the new value, at most three differences for a field, for
+example `ports changed ([http].containerPort 8989 -> 3001)`. It only says that
+a field changed, without a value, for a Secret or a copy of a Secret's value,
+for a variable, key, argument, annotation or field whose name speaks of a
+password, key, token, secret or credential, for a URL, user info, a long or
+opaque string, unusual characters, an argument list that holds a word which is
+not a flag, and, with `--redact`, always. These tests read names and shapes: a
+secret written under a name that says nothing, short and plain, is not known as
+one, so read the report before you pass it on. What is added or removed is named
+without its value, except an entry of a list without names, such as a rule of a
+role.
 The list holds 30 entries and says how many more there are. Where the two sides
 differ, "nothing found" is not said.
 
@@ -177,8 +186,10 @@ through `--fail-on blocked` or `--fail-on none`, with a note on standard error,
 though not while the new side uses an API version the target does not serve without
 a BLOCKED finding for it.
 
-The report names objects, field paths, line numbers, image references and the names of environment variables and ConfigMap entries. It
-prints none of your values except image references. `--redact` replaces names,
+The report names objects, field paths, line numbers, image references and the names of environment variables and ConfigMap entries. Of
+your values it prints image references and, under a changed field, the old and
+new value as described above; ConfigMap entries and Secret data are never
+printed. `--redact` leaves changed values out, replaces names,
 namespaces, images, file names and entry names with digests;
 field paths stay, with the names you chose in them (map entries such as data,
 label and annotation keys) replaced too.
