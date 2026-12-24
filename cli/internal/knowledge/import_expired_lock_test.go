@@ -137,7 +137,7 @@ func TestExpiredPackageKeepsTheMarkOfAnotherImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "7", nil), Expired: []string{"timestamp"}}))
-	if !errors.Is(err, ErrRecoveryRequired) {
+	if !errors.Is(err, ErrExpired) || errors.Is(err, ErrRecoveryRequired) {
 		t.Fatalf("other package: %v", err)
 	}
 	if got, err := os.ReadFile(mark); err != nil || string(got) != string(want) {
@@ -177,11 +177,11 @@ func TestExpiredRetryKeepsAMarkThatAcceptedSomething(t *testing.T) {
 	}
 }
 
-// The way out of a store that an older program locked is the printed one: a
-// mark with nothing accepted looks exactly like an import cut at
-// "refresh-returned", so it is not told apart; removing the store directory
-// works.
-func TestLockedStoreWayOutIsToRemoveTheDirectory(t *testing.T) {
+// A store that an older program locked (a mark with nothing accepted, as an
+// import cut at "refresh-returned" leaves it) is no longer locked: a
+// different package replaces the mark and imports. Removing the store
+// directory still works.
+func TestLockedStoreIsFreedByADifferentPackage(t *testing.T) {
 	f := buildLockStore(t, "fresh store")
 	cut := errors.New("cut")
 	p := constraintsProjectsProfile()
@@ -195,8 +195,8 @@ func TestLockedStoreWayOutIsToRemoveTheDirectory(t *testing.T) {
 	if _, err := importWithProfile(req, p, p.admit, time.Time{}, nil, hook); !errors.Is(err, cut) {
 		t.Fatalf("cut: %v", err)
 	}
-	if _, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "7", nil)})); !errors.Is(err, ErrRecoveryRequired) {
-		t.Fatalf("a different package after the cut: %v", err)
+	if got, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "7", nil)})); err != nil || got.Status != "IMPORTED" {
+		t.Fatalf("a different package after the cut: %+v %v", got, err)
 	}
 	if err := os.RemoveAll(f.store); err != nil {
 		t.Fatal(err)
