@@ -45,7 +45,7 @@ func TestScanIntermediateOutsideTheSetIsNamedWhenTheRouteSkipsIt(t *testing.T) {
 	}
 	for _, gap := range report.Gaps {
 		if gap.Reason == scanreport.ReasonComponentNotCovered && strings.Contains(gap.Detail, crdIntermediateID) {
-			if !strings.Contains(gap.Detail, "0.52") || !strings.Contains(gap.Action, "prufyx check cncf --project strimzi") {
+			if !strings.Contains(gap.Detail, "0.52") || !strings.Contains(gap.Action, "plan the upgrade through 0.52.x first, or check by hand what that rule describes for strimzi") {
 				t.Fatalf("the gap does not say what is missing and what to do: %+v", gap)
 			}
 		}
