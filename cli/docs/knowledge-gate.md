@@ -1540,25 +1540,33 @@ to one only when all of this holds; anything missing or unreadable refuses:
   digest, and the unsigned head commit;
 - the head commit has exactly that commit as its one parent and adds only the
   approval and its ledger entry;
-- at most two `gatePaths` ledger entries count inside the daily window,
-  including the new one;
+- at most two core changes per four days: the window is a day plus the three-day
+  age bound of a bot approval, and every `gatePaths` ledger entry counts in it,
+  data ones included;
 - the change holds no trust material;
 - on the unsigned head, `Build, vet, test`, `Secret scan (gitleaks)` and
-  `Merge policy` succeeded from their own workflows, and the gate report's only
-  failure is `gate-paths`;
-- two pull request comments of an owner login, by two different readers, neither
-  the writer, say `pass` for the statement digest, and none says otherwise:
+  `Merge policy` succeeded in their own Actions jobs and workflows, and the gate
+  report's only failure is `gate-paths`;
+- two readings are claimed: two pull request comments of an owner login, naming
+  two different readers, neither the writer, say `pass` for the statement and
+  content digests, and no comment says otherwise about this content, whatever
+  commit it read:
 
   ```
   bot-gate-reading v1
   statement: sha256:<statement digest>
+  content: sha256:<content digest>
   reader: <name>
   writer: <name>
   verdict: pass
   ```
 
-- the workflow's announcement of the content digest, which mentions the owner,
-  is unedited and at least 12 hours old by GitHub's creation time.
+- the workflow's announcement of the content digest is unedited, is exactly the
+  text the gate builds, and is at least 12 hours old by GitHub's creation time.
+
+The content digest covers every file the change touches, with its modes, except
+the approval and its ledger entry. The announcement mentions the owner, names
+those files and links the announced commit.
 
 The reader and writer names are what the comments say; the gate cannot prove who
 wrote them. A comment that was deleted is not seen.

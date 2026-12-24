@@ -188,7 +188,7 @@ func botOnlyGateOpenControl(ev *BotCoreEvidence, baseSHA string) error {
 
 var (
 	readerNameRE   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
-	readingFieldRE = regexp.MustCompile(`^(statement|reader|writer|verdict): (\S+)$`)
+	readingFieldRE = regexp.MustCompile(`^(statement|content|reader|writer|verdict): (\S+)$`)
 )
 
 // commentLines is a comment body as lines, without carriage returns.
@@ -198,13 +198,14 @@ func commentLines(body string) []string {
 
 func commentUnedited(c BotComment) bool { return c.CreatedAt != "" && c.CreatedAt == c.UpdatedAt }
 
-// botReadingsControl requires two readings of the statement by two different
-// readers, neither of them the writer. A reading is a comment of an owner login
-// that starts with the header and then, in any order, has one line each of
-// statement, reader, writer and verdict. A reading of this statement whose
-// verdict is not "pass" refuses, edited or not; so does a comment with the
+// botReadingsControl requires two claimed readings of the statement by two
+// different readers, neither of them the writer: the names are what the
+// comments say. A reading is a comment of an owner login that starts with the
+// header and then, in any order, has one line each of statement, content,
+// reader, writer and verdict. A verdict other than "pass" on this content
+// refuses, whatever commit it named, edited or not; so does a comment with the
 // header that cannot be read.
-func botReadingsControl(ev *BotCoreEvidence, keys *ApprovalKeys, statementDigest string) error {
+func botReadingsControl(ev *BotCoreEvidence, keys *ApprovalKeys, statementDigest, contentDigest string) error {
 	if ev.CommentsTotal != len(ev.Comments) {
 		return errors.New("the list of comments is incomplete")
 	}
@@ -217,7 +218,7 @@ func botReadingsControl(ev *BotCoreEvidence, keys *ApprovalKeys, statementDigest
 		fields := map[string]string{}
 		for _, l := range lines[1:] {
 			l = strings.TrimRight(l, " \t")
-			if l == "" && len(fields) == 4 {
+			if l == "" && len(fields) == 5 {
 				break
 			}
 			m := readingFieldRE.FindStringSubmatch(l)
@@ -229,14 +230,17 @@ func botReadingsControl(ev *BotCoreEvidence, keys *ApprovalKeys, statementDigest
 			}
 			fields[m[1]] = m[2]
 		}
-		if len(fields) != 4 || !approvalDigestRE.MatchString(fields["statement"]) {
+		if len(fields) != 5 || !approvalDigestRE.MatchString(fields["statement"]) || !approvalDigestRE.MatchString(fields["content"]) {
 			return errors.New("a reading cannot be read")
 		}
-		if fields["statement"] != statementDigest {
+		if fields["verdict"] != "pass" {
+			if fields["content"] == contentDigest || fields["statement"] == statementDigest {
+				return errors.New("a reading of this content says no")
+			}
 			continue
 		}
-		if fields["verdict"] != "pass" {
-			return errors.New("a reading of this statement says no")
+		if fields["statement"] != statementDigest || fields["content"] != contentDigest {
+			continue
 		}
 		reader, writer := strings.ToLower(fields["reader"]), strings.ToLower(fields["writer"])
 		if !readerNameRE.MatchString(reader) || !readerNameRE.MatchString(writer) {
@@ -256,14 +260,21 @@ func botReadingsControl(ev *BotCoreEvidence, keys *ApprovalKeys, statementDigest
 	return nil
 }
 
-// botAnnouncements are the unedited announcements of the content digest posted
-// by the hosted job.
-func botAnnouncements(ev *BotCoreEvidence, contentDigest string) []BotComment {
+// botAnnouncements are the unedited comments of the hosted job whose whole body
+// is the announcement text of this content. announced builds that text for the
+// commit the comment names; no other byte may differ.
+func botAnnouncements(ev *BotCoreEvidence, announced func(commit string) (string, error)) []BotComment {
 	var out []BotComment
 	for _, c := range ev.Comments {
-		lines := commentLines(c.Body)
-		if c.Login != announcerLogin || c.UserType != "Bot" || c.AppID != githubActionsAppID || !commentUnedited(c) ||
-			len(lines) < 2 || lines[0] != announcementHeader || lines[1] != "content: "+contentDigest {
+		lines := strings.Split(c.Body, "\n")
+		if c.Login != announcerLogin || c.UserType != "Bot" || c.AppID != githubActionsAppID || !commentUnedited(c) || len(lines) < 3 {
+			continue
+		}
+		commit, ok := strings.CutPrefix(lines[2], announcementCommitPrefix)
+		if !ok {
+			continue
+		}
+		if want, err := announced(commit); err != nil || c.Body != want {
 			continue
 		}
 		out = append(out, c)
@@ -278,41 +289,17 @@ func stoodLongEnough(c BotComment, now time.Time) bool {
 	return err == nil && !at.After(now.Add(-BotCoreWaitingTime))
 }
 
-// botWaitingControl requires an announcement of the content digest that has
-// stood for the waiting time.
-func botWaitingControl(ev *BotCoreEvidence, contentDigest string, now time.Time) error {
+// botAnnouncedControl requires an announcement of this content that has stood
+// for the waiting time. The text mentions every owner, so one control holds
+// both the waiting time and that the owner was told.
+func botAnnouncedControl(ev *BotCoreEvidence, contentDigest string, announced func(commit string) (string, error), now time.Time) error {
 	if ev.CommentsTotal != len(ev.Comments) {
 		return errors.New("the list of comments is incomplete")
 	}
-	for _, c := range botAnnouncements(ev, contentDigest) {
+	for _, c := range botAnnouncements(ev, announced) {
 		if stoodLongEnough(c, now) {
 			return nil
 		}
 	}
-	return fmt.Errorf("no announcement of content %s by the hosted job has stood for %s", contentDigest, BotCoreWaitingTime)
-}
-
-// botOwnerToldControl requires an announcement that has stood for the waiting
-// time to mention every owner of the key file.
-func botOwnerToldControl(ev *BotCoreEvidence, keys *ApprovalKeys, contentDigest string, now time.Time) error {
-	if len(keys.Owners) == 0 {
-		return errors.New("the key file names no owner")
-	}
-next:
-	for _, c := range botAnnouncements(ev, contentDigest) {
-		if !stoodLongEnough(c, now) {
-			continue
-		}
-		words := map[string]bool{}
-		for _, w := range strings.Fields(c.Body) {
-			words[strings.ToLower(strings.TrimRight(w, ".,:;"))] = true
-		}
-		for _, o := range keys.Owners {
-			if !words["@"+strings.ToLower(o)] {
-				continue next
-			}
-		}
-		return nil
-	}
-	return errors.New("no announcement that has stood for the waiting time mentions the owner")
+	return fmt.Errorf("no announcement of content %s by the hosted job, unchanged, has stood for %s", contentDigest, BotCoreWaitingTime)
 }

@@ -17,24 +17,28 @@ import (
 const headCommitReadTimeout = time.Minute
 
 type botRunFlags struct {
-	gitDir, event, evidence string
+	gitDir, event, evidence, repository string
 }
 
 func (b *botRunFlags) register(f *flag.FlagSet) {
 	f.StringVar(&b.gitDir, "head-git-dir", "", "object store holding --head-sha; without it no bot approval of a rule, line attestation, member or core gate file is admitted")
 	f.StringVar(&b.event, "event-name", "", "the workflow event of the run; a bot approval of a core gate file is admitted only in a pull_request_target run")
 	f.StringVar(&b.evidence, "core-evidence", "", "what the hosted job collected from GitHub; without it no bot approval of a core gate file is admitted")
+	f.StringVar(&b.repository, "repository", "", "owner/name of the repository; without it and --head-git-dir and --base-sha no core change is announced or bot-approved")
 }
 
 // apply never fails the run: what cannot be read is left empty, and the checks
 // that need it refuse.
 func (b botRunFlags) apply(opts *Options) {
-	opts.EventName = b.event
+	opts.EventName, opts.Repository = b.event, b.repository
 	if b.gitDir != "" {
 		ctx, stop := context.WithTimeout(context.Background(), headCommitReadTimeout)
 		defer stop()
 		if c, err := ReadHeadCommit(ctx, b.gitDir, opts.HeadSHA); err == nil {
 			opts.HeadCommit = c
+		}
+		if c, err := ReadTreeChanges(ctx, b.gitDir, opts.BaseSHA, opts.HeadSHA); err == nil {
+			opts.TreeChanges = c
 		}
 	}
 	if b.evidence != "" {
@@ -54,10 +58,12 @@ type PathsStatement struct {
 
 func cmdPathsStatement(args []string, layout Layout, stdout io.Writer) (int, error) {
 	var t treeFlags
-	var candidateID, headCommit string
+	var candidateID, headCommit, baseCommit, gitDir string
 	f := newFlags("gate paths-statement", &t)
 	f.StringVar(&candidateID, "candidate-id", "", "pr-<number>")
 	f.StringVar(&headCommit, "head-commit", "", "the unsigned head commit, the one --head was exported from")
+	f.StringVar(&baseCommit, "base-commit", "", "the base commit, the one --base was exported from")
+	f.StringVar(&gitDir, "git-dir", "", "object store holding both commits")
 	if err := parse(f, args); err != nil {
 		return 2, err
 	}
@@ -73,7 +79,13 @@ func cmdPathsStatement(args []string, layout Layout, stdout io.Writer) (int, err
 	if err != nil {
 		return 2, err
 	}
-	content, err := gatePathsContentDigest(st.Files)
+	ctx, stop := context.WithTimeout(context.Background(), headCommitReadTimeout)
+	defer stop()
+	changes, err := ReadTreeChanges(ctx, gitDir, baseCommit, headCommit)
+	if err != nil {
+		return 2, err
+	}
+	content, _, err := coreContent(changes, changed, nil)
 	if err != nil {
 		return 2, err
 	}
