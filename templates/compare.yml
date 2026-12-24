@@ -37,11 +37,11 @@ spec:
     fail-on:
       default: blocked
       description: >-
-        When the job fails: blocked (on BLOCKED), unknown (on UNKNOWN too, also
-        when nothing was compared) or none. The words mean what --fail-on means
-        for the command, whose own default is unknown; this job passes blocked.
-        It always fails on an API version the target does not serve. A green job
-        is not a pass.
+        When the job fails: blocked (on BLOCKED), unknown (on UNKNOWN too) or
+        none. When nothing was compared it fails under blocked and unknown. The
+        words mean what --fail-on means for the command, whose own default is
+        unknown; this job passes blocked. It always fails on an API version the
+        target does not serve. A green job is not a pass.
 ---
 prufyx-compare:
   stage: $[[ inputs.stage ]]
@@ -119,11 +119,16 @@ prufyx-compare:
       lowered() {
         said "prufyx: note: verdict $1 (exit $2) reported as exit 0 by --fail-on $fail_on; this is not a PASS"
       }
+      nothing='nothing was compared: see the reason and the next step above; the job fails because no check ran'
       case "$code" in
-        10 | 11) exit "$code" ;;
+        10 | 11)
+          if said 'prufyx: nothing was compared'; then printf 'prufyx: %s\n' "$nothing" >&2; fi
+          exit "$code"
+          ;;
         0) ;;
         *) die "prufyx compare failed with exit code $code" ;;
       esac
+      if [ "$fail_on" != none ] && said 'prufyx: nothing was compared'; then die "$nothing"; fi
       if said 'prufyx: the new side uses an API version the target does not serve'; then
         die "prufyx compare: exit 0 for an API version the target does not serve"
       fi
