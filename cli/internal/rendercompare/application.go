@@ -402,6 +402,7 @@ func (c *comparison) declaredOnly(d intake.Document, slug string) bool {
 
 func application(c *comparison) (Check, error) {
 	check := Check{ID: "application", Name: "application rules on arguments and configuration files", Done: true}
+	check.Findings = append(check.Findings, c.seenRefusals...)
 	c.unreadReasons(&check, c.renders()...)
 	before, unpairedOld := c.old.byIdentity(isWorkload)
 	after, unpairedNew := c.next.byIdentity(isWorkload)
@@ -526,6 +527,12 @@ func application(c *comparison) (Check, error) {
 		if first, found := again[id]; c.again != nil && (!found || !reflect.DeepEqual(first.value["image"], was.value["image"]) || !sameOptions(first.value, was.value)) {
 			check.notDone("compare your two renders of the old version (diff OLDFILE OLDAGAINFILE), fix the value that is made anew and render again",
 				"%s: two renders of the old version write it differently", who)
+			continue
+		}
+		if component, _, ok := scanrun.ComponentImage(imageOf(is.value)); ok && !known {
+			if err := c.componentImage(&check, who, step, component, was, is); err != nil {
+				return Check{}, err
+			}
 			continue
 		}
 		if !known {
@@ -935,7 +942,7 @@ func (c *comparison) askScan(slug, from, to string) (componentAnswer, error) {
 		for _, citation := range f.Citations {
 			source += fmt.Sprintf("; %s lines %d-%d", citation.URL, citation.StartLine, citation.EndLine)
 		}
-		base := Finding{Blocked: c.renderedForTarget(), Field: "container arguments or configuration file", Message: forCompare.Replace(f.Title), Source: source, Action: forCompare.Replace(f.Fix),
+		base := Finding{Blocked: c.renderedForTarget(), Field: argumentsField, Message: forCompare.Replace(f.Title), Source: source, Action: forCompare.Replace(f.Fix),
 			DeclaredEvidence: f.DeclaredEvidence, readFrom: "new"}
 		if slug == installedReader {
 			base.readFrom = "old"

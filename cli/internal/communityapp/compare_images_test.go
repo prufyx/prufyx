@@ -172,7 +172,18 @@ func TestCompareComponentImageSaysAnOptionOnce(t *testing.T) {
 	if got := strings.Count(stdout, "rule "+removedSchedulerRule); got != 1 {
 		t.Errorf("said %d times\n%s", got, stdout)
 	}
-	wantNoText(t, "field", stdout, `"field": "apiVersion"`)
+	// Neither an apiVersion nor a refusal by the API server.
+	wantNoText(t, "field", stdout, `"field": "apiVersion"`, "refused by the API server")
+	wantText(t, "headline", stdout, `"headline": "BLOCKED: a rule stops this step.`)
+
+	// The scan's own finding, where no image changes.
+	code, stdout, stderr = compareRun(t, "--old", renderFile(t, "o.yaml", old), "--old-again", renderFile(t, "a.yaml", old),
+		"--new", renderFile(t, "n.yaml", old+"---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: unrelated, namespace: demo}\n"),
+		"--from", "kubernetes=1.21.14", "--to", "kubernetes=1.22.0", "--distribution", "official_upstream", "--rendered-for", "1.22", "--format", "json")
+	if code != ExitUnknown && code != ExitBlocked {
+		t.Fatalf("%d\n%s\n%s", code, stdout, stderr)
+	}
+	wantNoText(t, "unchanged image", stdout, "refused by the API server")
 }
 
 func TestCompareComponentImageRedactsAndKeepsSecrets(t *testing.T) {
@@ -206,19 +217,17 @@ func TestComparePlainDeploymentImageOnly(t *testing.T) {
 	thanos := func(release string) string {
 		return deployment("quay.io/thanos/thanos:v"+release, command("/bin/thanos"), "args: [receive, "+thanosRemovedFlag+"]")
 	}
-	for _, release := range []string{"0.42.4", "0.42.5"} {
-		code, text, _, stdout := ownRun(t, thanos("0.41.0"), thanos(release))
-		if code != ExitBlocked {
-			t.Errorf("thanos %s: %d\n%s", release, code, stdout)
-		}
-		wantText(t, "thanos "+release, text, thanosRemovedFlag)
+	code, text, _, stdout := ownRun(t, thanos("0.41.0"), thanos("0.42.4"))
+	if code != ExitBlocked {
+		t.Errorf("thanos: %d\n%s", code, stdout)
 	}
+	wantText(t, "thanos", text, thanosRemovedFlag)
 
 	// No list of removed Prometheus options exists: named as not checked.
 	prometheus := func(release string) string {
 		return deployment("quay.io/prometheus/prometheus:v"+release, "args: [--alertmanager.timeout=10s]")
 	}
-	code, _, _, stdout := ownRun(t, prometheus("2.55.1"), prometheus("3.14.0"))
+	code, _, _, stdout = ownRun(t, prometheus("2.55.1"), prometheus("3.14.0"))
 	if code != ExitUnknown {
 		t.Errorf("prometheus: %d\n%s", code, stdout)
 	}

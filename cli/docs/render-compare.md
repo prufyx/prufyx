@@ -182,6 +182,15 @@ upgrade notes say. A refused upgrade can be partly applied.
 | Custom resource definitions the renders hold | renders with `crds/` | no |
 | Rules on removed container arguments and configuration keys | both sides | yes, as the rule says |
 
+A container of an upstream Kubernetes component image (`registry.k8s.io` or
+`k8s.gcr.io`, a tag `vX.Y.Z`, no digest) whose image changes is also held against
+the options and feature gates that component was seen to refuse (see
+[check-a-row.md](check-a-row.md)). The command must be the program followed by
+its options. This can only say BLOCKED: the application is never counted as
+checked, other options and environment variables are not looked at, and a part
+of the command line that comes from a variable is not read. The same image from
+another registry is not taken for the upstream one.
+
 The Prometheus configuration keys are read from the file of the installed
 version. The answer holds for the new side when the file, the way it is mounted
 and the container's command and arguments stay the same; otherwise it is "not

@@ -125,6 +125,9 @@ type comparison struct {
 	notRead   map[identity]Object
 	scan      scanrun.Result
 	notServed bool
+	// seenRefusals are the options and feature gates the scan of the new render
+	// blocks on: the application check reports them.
+	seenRefusals []Finding
 	// The applications, by image repository, that the application check asks
 	// about and those it answers in full, and the containers that do not change;
 	// appUnread says that not all were seen.

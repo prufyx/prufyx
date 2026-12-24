@@ -69,8 +69,17 @@ func apiVersions(c *comparison) (Check, error) {
 			source += fmt.Sprintf("; %s lines %d-%d", citation.URL, citation.StartLine, citation.EndLine)
 		}
 		base := Finding{Blocked: renderedForTarget, readFrom: "new", Field: "apiVersion", Message: forCompare.Replace(f.Title), Source: source, Action: forCompare.Replace(f.Fix)}
+		// The scan also blocks on an option or a feature gate that was seen
+		// refused. That is no apiVersion and no refusal by the API server: the
+		// application check says it, and the object is still held against the
+		// served versions.
+		seen := scanreport.IsSeenRefusalRule(f.RuleID)
+		into := &check.Findings
+		if seen {
+			base.Field, into = argumentsField, &c.seenRefusals
+		}
 		if len(f.Locations) == 0 {
-			check.Findings = append(check.Findings, base)
+			*into = append(*into, base)
 			continue
 		}
 		for _, location := range f.Locations {
@@ -82,8 +91,8 @@ func apiVersions(c *comparison) (Check, error) {
 				finding.Object = c.objectOf(d)
 			}
 			finding.Action = "NEW " + where(c.in.New.place(finding.New, c.private)) + ": " + base.Action
-			named[key] = true
-			check.Findings = append(check.Findings, finding)
+			named[key] = named[key] || !seen
+			*into = append(*into, finding)
 		}
 	}
 	builtIn, customs := 0, 0
