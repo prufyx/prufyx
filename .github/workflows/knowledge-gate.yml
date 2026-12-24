@@ -8,9 +8,10 @@ name: Knowledge gate
 # change's files: nothing from the change is executed. That is why this
 # workflow runs on pull_request_target (the workflow definition and the gate
 # code come from the base branch, so a change cannot weaken its own gate).
-# It holds no secrets beyond read-only tokens and never merges anything; it
-# reports whether the change would be eligible for automatic merging, and
-# for which head commit.
+# The gate job holds no secret beyond read-only tokens and never merges
+# anything; it reports whether the change would be eligible for automatic
+# merging, and for which head commit. The one key that can write (the check
+# App's, below) reaches only jobs that run no code of the change.
 #
 # Both trees are exported from git objects (never checked out), so the
 # change's own .gitattributes cannot make the files the gate checks differ
@@ -64,7 +65,9 @@ permissions:
 
 concurrency:
   group: knowledge-gate-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # An edited title or text must not cancel a running gate: the new run waits.
+  # The job is never skipped instead, a skipped required check counts as passed.
+  cancel-in-progress: ${{ github.event.action != 'edited' }}
 
 jobs:
   gate:
@@ -131,6 +134,8 @@ jobs:
       # The run attempt that judged: a later attempt that does not judge again
       # must not repeat the verdict.
       attempt: ${{ steps.verify.outputs.attempt }}
+      # The own App the gate took the announcement from, as the gate reports it.
+      app-id: ${{ steps.verify.outputs.app_id }}
     steps:
       - name: Resolve the base
         id: base
@@ -600,6 +605,12 @@ jobs:
             echo "auto_merge_eligible=$(jq -r 'if .autoMerge.eligible == true then "true" else "false" end' "${RUNNER_TEMP}/gate-report.json")" >> "${GITHUB_OUTPUT}"
             echo "head_sha=${HEAD_SHA}" >> "${GITHUB_OUTPUT}"
             echo "attempt=${GITHUB_RUN_ATTEMPT}" >> "${GITHUB_OUTPUT}"
+            # gate-app-id:begin
+            app_id="$(jq -r '.announcerAppId // empty' "${RUNNER_TEMP}/gate-report.json")"
+            if [[ "${app_id}" =~ ^[1-9][0-9]*$ ]]; then
+              echo "app_id=${app_id}" >> "${GITHUB_OUTPUT}"
+            fi
+            # gate-app-id:end
             # The announcement the gate built, encoded so it stays one line.
             core_announcement="$(jq -r '.coreAnnouncement // empty' "${RUNNER_TEMP}/gate-report.json" | base64 -w0)"
             if [[ "${core_announcement}" =~ ^[A-Za-z0-9+/]+={0,2}$ ]]; then
@@ -707,7 +718,7 @@ jobs:
   # Writes the gate's verdict as the own App, and the announcement of a core
   # gate change. No checkout, no code of the change, no workflow token: the
   # conclusion is success only when the gate job of this very attempt passed
-  # this very head.
+  # this very head, and took the announcement from the App this job writes as.
   verdict:
     name: Post the gate verdict
     needs: [gate, pending]
@@ -734,12 +745,16 @@ jobs:
           GATE_RESULT: ${{ needs.gate.outputs.result }}
           GATE_HEAD: ${{ needs.gate.outputs.head-sha }}
           GATE_ATTEMPT: ${{ needs.gate.outputs.attempt }}
+          # The id the gate reports against the id this job was given. A
+          # variable changed or emptied during the run fails the verdict.
+          GATE_APP_ID: ${{ needs.gate.outputs.app-id }}
+          CHECK_APP_ID: ${{ vars.KNOWLEDGE_CHECK_APP_ID }}
         run: |
           set -euo pipefail
           # gate-verdict:begin
           [[ "${HEAD_SHA}" =~ ^[0-9a-f]{40}$ ]]
           conclusion=failure
-          if [ "${GATE_JOB}" = success ] && [ "${GATE_RESULT}" = pass ] && [ "${GATE_HEAD}" = "${HEAD_SHA}" ] && [ "${GATE_ATTEMPT}" = "${GITHUB_RUN_ATTEMPT}" ]; then
+          if [ "${GATE_JOB}" = success ] && [ "${GATE_RESULT}" = pass ] && [ "${GATE_HEAD}" = "${HEAD_SHA}" ] && [ "${GATE_ATTEMPT}" = "${GITHUB_RUN_ATTEMPT}" ] && [ -n "${CHECK_APP_ID}" ] && [ "${GATE_APP_ID}" = "${CHECK_APP_ID}" ]; then
             conclusion=success
           fi
           gh api "repos/${GITHUB_REPOSITORY}/check-runs" -f name='Knowledge gate verdict' -f head_sha="${HEAD_SHA}" -f status=completed -f conclusion="${conclusion}" \
