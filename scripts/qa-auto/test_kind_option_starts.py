@@ -75,8 +75,47 @@ class OptionStarts(unittest.TestCase):
         first, second = self.held()
         self.assertEqual([first[k] for k in TABLE], ["bee", "b", OLD, NEW, "--x", "bool", "refused", "refused",
                                                      "accepted", "not_measured", "refused", "refused"])
-        self.assertEqual([second[k] for k in TABLE[6:]], ["accepted", "not_measured", "accepted", "-", "refused", "-"])
-        self.assertIn("2 rows read, 0 added, 2 held", self.run_lane(*files)[1])
+        self.assertEqual([second[k] for k in TABLE[6:]], ["accepted", "not_measured", "not_measured", "-", "refused",
+                                                          "-"])
+        self.assertIn("2 rows read, 0 added, 0 filled, 2 held", self.run_lane(*files)[1])
+
+    def test_accepted_counts_only_beside_a_refused_invented_option(self):
+        rows = [row(old_results="no-control no-control", new_results="accepted accepted")]
+        self.assertEqual(self.run_lane(*self.files(rows, [control(OLD), control(NEW, "accepted")]))[0], 0)
+        one = self.held()[0]
+        self.assertEqual([one[k] for k in TABLE[6:]], ["refused", "accepted"] + ["not_measured"] * 4)
+
+    def test_a_later_answer_fills_what_was_not_measured(self):
+        unread = row(label="not-pulled", old_results="not-run not-run", new_results="refused not-decided")
+        first = self.files([unread], [control(NEW)], "-first")
+        self.assertEqual(self.run_lane(*first)[0], 0)
+        full = self.files([row(old_results="accepted accepted")], tag="-full")
+        code, said = self.run_lane(*full)
+        self.assertEqual(code, 0, said)
+        self.assertIn("1 rows read, 0 added, 1 filled, 1 held", said)
+        want = ["refused", "refused", "accepted", "accepted", "refused", "refused"]
+        self.assertEqual([self.held()[0][k] for k in TABLE[6:]], want)
+        # the poorer run again takes nothing away
+        code, said = self.run_lane(*first)
+        self.assertEqual(code, 0, said)
+        self.assertIn("0 added, 0 filled, 1 held", said)
+        self.assertEqual([self.held()[0][k] for k in TABLE[6:]], want)
+
+    def test_a_filling_row_that_also_answers_otherwise_is_refused(self):
+        rows = [row(new_results="refused not-decided")]
+        self.assertEqual(self.run_lane(*self.files(rows))[0], 0)
+        before = self.held()
+        code, said = self.run_lane(*self.files([row(new_results="accepted refused")], tag="-other"))
+        self.assertEqual(code, 2, said)
+        self.assertEqual(self.held(), before)
+
+    def test_the_six_key_columns_have_an_index(self):
+        self.run_lane(*self.files())
+        db = sqlite3.connect(str(self.state / "state.db"))
+        self.addCleanup(db.close)
+        indexed = [[c[2] for c in db.execute("PRAGMA index_info(%s)" % one[1])]
+                   for one in db.execute("PRAGMA index_list(starts)")]
+        self.assertIn(["project", "program", "old_image", "new_image", "option", "type"], indexed)
 
     def test_an_option_without_a_known_value_has_one_answer(self):
         rows = [row(type="value", old_results="bad-value accepted", new_results="refused bad-value")]
@@ -89,6 +128,7 @@ class OptionStarts(unittest.TestCase):
         starts = [control(OLD), control(OLD, "accepted", entrypoint="/b"), control(NEW)]
         self.assertEqual(self.run_lane(*self.files(starts=starts))[0], 0)
         self.assertEqual((self.held()[0]["old_control"], self.held()[0]["new_control"]), ("not_measured", "refused"))
+        self.assertEqual(self.held()[0]["old_true"], "not_measured")
 
     def test_dump_carries_the_table(self):
         self.run_lane(*self.files())
@@ -106,7 +146,8 @@ class OptionStarts(unittest.TestCase):
         self.assertEqual([one["new_true"] for one in self.held()], ["refused"])
         db = sqlite3.connect(str(self.state / "state.db"))
         self.addCleanup(db.close)
-        for act in ("DELETE FROM starts", "UPDATE starts SET project = 'c'"):
+        for act in ("DELETE FROM starts", "UPDATE starts SET project = 'c'", "UPDATE starts SET new_true = 'accepted'",
+                    "UPDATE starts SET old_true = 'not_measured'"):
             with self.assertRaises(sqlite3.DatabaseError):
                 db.execute(act)
 
