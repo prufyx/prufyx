@@ -40,16 +40,21 @@ func (c *comparison) shown(o fixedfields.Object) Object {
 var namedByUser = regexp.MustCompile(`(?:^|\.)(?:data|binaryData|stringData|labels|annotations|matchLabels|nodeSelector|parameters|selector)(?:\.|\[)|\[\D`)
 
 // fieldPath shows a field path; under --redact the names of the user in it are
-// one digest.
+// one digest. A name of the user with a colon or a space in it can hold a value
+// and is not printed.
 func (c *comparison) fieldPath(path string) string {
-	if c.in.Redact {
-		if at := namedByUser.FindStringIndex(path); at != nil {
-			// The name starts after the dot or the bracket that was matched.
-			cut := at[1]
-			if open := strings.LastIndexByte(path[:cut], '['); open >= at[0] {
-				cut = open + 1
-			}
-			return clean(path[:cut-1]) + "." + c.private(strings.Trim(path[cut:], `"]`))
+	if at := namedByUser.FindStringIndex(path); at != nil {
+		// The name starts after the dot or the bracket that was matched.
+		cut := at[1]
+		if open := strings.LastIndexByte(path[:cut], '['); open >= at[0] {
+			cut = open + 1
+		}
+		name := strings.Trim(path[cut:], `"]`)
+		switch {
+		case strings.ContainsAny(name, ": \t\r\n"):
+			return clean(path[:cut-1]) + "." + withheld
+		case c.in.Redact:
+			return clean(path[:cut-1]) + "." + c.private(name)
 		}
 	}
 	return clean(path)
