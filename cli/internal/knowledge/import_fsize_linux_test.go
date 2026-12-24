@@ -37,8 +37,11 @@ func TestFileSizeLimitChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	signal.Ignore(syscall.SIGXFSZ)
-	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: limit, Max: limit}); err != nil {
-		t.Fatal(err)
+	// A limit of 0 is the control run: no limit at all.
+	if limit > 0 {
+		if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: limit, Max: limit}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	_, importErr := importAtClock(t, store, os.Getenv("PRUFYX_FSIZE_CHILD_PACKAGE"), time.Time{}, nil)
 	// Written to a pipe, which the limit does not cover.
@@ -81,6 +84,17 @@ func TestFirstStateWriteFailsForReal(t *testing.T) {
 	}
 	limit := (markSize + maxState) / 2
 
+	// Control: the same child without a limit imports.
+	t.Run("control without a limit", func(t *testing.T) {
+		store := filepath.Join(t.TempDir(), "store")
+		copyTree(t, base.store, store)
+		cmd := exec.Command(os.Args[0], "-test.run=^TestFileSizeLimitChild$", "-test.v")
+		cmd.Env = append(os.Environ(), fsizeChildEnv+"="+store, "PRUFYX_FSIZE_CHILD_LIMIT=0", "PRUFYX_FSIZE_CHILD_PACKAGE="+pkg)
+		out, err := cmd.CombinedOutput()
+		if err != nil || !strings.Contains(string(out), "CHILD-IMPORT-ERROR: <nil>") {
+			t.Fatalf("control child: %v\n%s", err, out)
+		}
+	})
 	for _, same := range []bool{true, false} {
 		name := "a different package imports"
 		if same {
