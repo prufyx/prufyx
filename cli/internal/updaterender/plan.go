@@ -131,7 +131,7 @@ var (
 	kubeRE      = regexp.MustCompile(`^(1\.(?:0|[1-9][0-9]?))\.(?:0|[1-9][0-9]{0,2})$`)
 )
 
-var versionKeys = []string{"version", "targetRevision", "tag", "image"}
+var versionKeys = []string{"version", "chartVersion", "targetRevision", "tag", "image"}
 
 // bump is the one changed version line.
 type bump struct {
@@ -1264,8 +1264,19 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 	if b.line < 1 || b.line > len(lines) || strings.TrimSuffix(lines[b.line-1], "\r") != b.oldText {
 		return Plan{}, unknown(reasonBase)
 	}
-	docs, err := p.documents(raw)
+	read := raw
+	templated := bytes.Contains(raw, []byte("{{")) && applicationRE.Match(raw) && p.chartTemplate(b.file)
+	if templated {
+		var safe bool
+		if read, safe = unrun(raw); !safe {
+			return Plan{}, unknown(reasonTemplate)
+		}
+	}
+	docs, err := p.documents(read)
 	if err != nil {
+		if templated {
+			return Plan{}, unknown(reasonTemplate)
+		}
 		return Plan{}, err
 	}
 	h, ok := find(docs, b.key, b.line)
@@ -1311,6 +1322,12 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 	case kind == "Application" && strings.HasPrefix(api, "argoproj.io/") && b.key == "targetRevision" &&
 		(keys == "spec.source.targetRevision" || len(h.keys) == 4 && h.keys[0] == "spec" && h.keys[1] == "sources" && isIndex(h.keys[2])):
 		shape = "Argo CD Application"
+		if templated {
+			if err := literalApplication(h.doc); err != nil {
+				return Plan{}, err
+			}
+			p.notes = append(p.notes, "the application is written by a chart template, which is not run; the chart's values, which may switch it off, are not read")
+		}
 		t, err = p.argo(h)
 	case base == "Chart.yaml" && len(h.keys) == 3 && h.keys[0] == "dependencies" && isIndex(h.keys[1]) && b.key == "version":
 		shape = "chart dependency"
@@ -1319,7 +1336,8 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 		shape = "image of the repository's own chart"
 		t, override, expect, err = p.image(h, b)
 	default:
-		return Plan{}, unknown(reasonNotAStep)
+		shape = "Argo CD ApplicationSet"
+		t, err = p.generated(h, b)
 	}
 	if err != nil {
 		return Plan{}, err
