@@ -2,9 +2,9 @@
   "schema": "prufyx.io/cncf-corpus-attestation/v1alpha1",
   "attestation": "COMPLETE_REVIEWED_RULES_FOR_LISTED_COMPONENTS",
   "revision": "cncf-2026-09-13.8",
-  "packDigest": "sha256:e6c7d5376b3dafa4bfa0f36f46fcfef2d78e809899b6e9d08e13d7cce5f3c3bd",
-  "ruleSetDigest": "sha256:4bcffc301adf9127870ff8bbc27bb7c7e04547b1a3f1df62b516c31583c5e310",
-  "ruleCount": 275,
+  "packDigest": "sha256:76f8e6f9a7739f8aa27ab72f8206cecd7dc799d7130a2631e6346ebbcf2230cd",
+  "ruleSetDigest": "sha256:60b8bf66d4a8c3e28b65340ab2031a76b87f05de7b417684a966c2aa333a9d31",
+  "ruleCount": 280,
   "components": [
     "pkg:generic/cni-configuration-spec",
     "pkg:github/argoproj/argo-cd",
