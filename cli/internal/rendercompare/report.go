@@ -226,7 +226,7 @@ func (r *Report) conclude(c *comparison) {
 	}
 	applications := fmt.Sprintf("applications %d of %d", c.appDone, c.appAsked)
 	switch {
-	case c.appUnread:
+	case c.appUnread || c.foundUnasked:
 		applications = "application not done"
 	case c.appAsked == 0:
 		applications = "application: " + c.nothingToAsk()
@@ -242,7 +242,7 @@ func (r *Report) conclude(c *comparison) {
 	}
 	r.ChecksDone = "Checks done: " + manifests + ", " + applications + "."
 	switch open := c.appAsked - c.appDone; {
-	case c.appUnread:
+	case c.appUnread || c.foundUnasked:
 		r.Unchecked = "NOT every application checked (reasons under Checks)."
 	case c.helperOpen && open == 0:
 		r.Unchecked = "An init helper image was NOT checked (reasons under Checks)."
@@ -259,7 +259,7 @@ func (r *Report) conclude(c *comparison) {
 		}
 		r.Unchecked = fmt.Sprintf("%d of %d %s NOT checked.", open, c.appAsked, word)
 	}
-	r.noneToCheck = !c.appUnread && c.appAsked == 0 && c.appSame > 0
+	r.noneToCheck = !c.appUnread && !c.foundUnasked && c.appAsked == 0 && c.appSame > 0
 	r.Verdict = VerdictUnknown
 	switch {
 	case len(blocked) > 0:

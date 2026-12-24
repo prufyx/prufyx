@@ -57,6 +57,8 @@ func (r *Report) summarize(c *comparison) {
 		r.NotAnswered = "Not checked: rules for the programs themselves were not asked for every workload (reasons under Checks)."
 	case open > 0:
 		r.NotAnswered = fmt.Sprintf("Not checked: rules for the programs themselves, for %d of %d application(s) (reasons under Checks).", open, c.appAsked)
+	case c.foundUnasked:
+		r.NotAnswered = "Not checked: rules for the programs themselves, beyond what Findings names (reasons under Checks)."
 	case c.appAsked == 0 && c.appSame > 0:
 		r.NotAnswered = "Not checked: rules for the programs themselves; no image or option of a container changes, so none was asked."
 	}

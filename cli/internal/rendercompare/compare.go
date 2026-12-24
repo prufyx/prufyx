@@ -128,6 +128,9 @@ type comparison struct {
 	// seenRefusals are the options and feature gates the scan of the new render
 	// blocks on: the application check reports them.
 	seenRefusals []Finding
+	// foundUnasked says that the application check holds a finding although no
+	// application was asked about.
+	foundUnasked bool
 	// The applications, by image repository, that the application check asks
 	// about and those it answers in full, and the containers that do not change;
 	// appUnread says that not all were seen.

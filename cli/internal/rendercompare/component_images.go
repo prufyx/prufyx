@@ -4,6 +4,9 @@ package rendercompare
 
 import (
 	"fmt"
+	"maps"
+	"reflect"
+	"slices"
 
 	"github.com/prufyx/prufyx/cli/internal/scanrun"
 )
@@ -11,32 +14,45 @@ import (
 // argumentsField is the field of a finding about an option or a feature gate.
 const argumentsField = "container arguments or configuration file"
 
-// A container of an upstream Kubernetes component image is held against the
-// options and feature gates that component was seen to refuse. It can only
-// block: the application is never counted as checked.
+// componentContainers holds every container of the new render that runs an
+// upstream Kubernetes component image against the options and feature gates
+// that component was seen to refuse, whatever changes in the step. It can only
+// block: the application is never counted as checked. What was not looked at
+// is said for a container that is new or changes.
+func (c *comparison) componentContainers(check *Check, old, next map[containerID]podContainer) error {
+	for _, id := range slices.SortedFunc(maps.Keys(next), containerID.compare) {
+		is := next[id]
+		component, release, ok := scanrun.ComponentImage(imageOf(is.value))
+		if !ok {
+			continue
+		}
+		if _, known := scanrun.ContainerProject(is.value, c.in.ProjectImages); known {
+			continue
+		}
+		was, existed := old[id]
+		changed := !existed
+		for _, member := range []string{"image", "command", "args", "env", "envFrom"} {
+			changed = changed || !reflect.DeepEqual(was.value[member], is.value[member])
+		}
+		who := fmt.Sprintf("%s, container %s", c.objectOf(is.document), c.private(id.name))
+		if err := c.componentContainer(check, who, component, release, id.name, is, changed); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
-// componentImage adds to check what the step of one such container shows.
-func (c *comparison) componentImage(check *Check, who, step, component string, was, is podContainer) error {
-	before, from, old := scanrun.ComponentImage(imageOf(was.value))
-	_, to, _ := scanrun.ComponentImage(imageOf(is.value))
-	switch {
-	case !old || before != component:
-		check.notDone("write the old image as it is deployed, from registry.k8s.io if it is the upstream one, then run again",
-			"%s: %s: the old image is not an upstream %s image, so the step is not known and no option was checked", who, step, component)
-		return nil
-	case from == "" || to == "":
-		check.notDone("write both images with their release tag vX.Y.Z and no digest, then run again",
-			"%s: %s: the two releases of %s are not read from the image tags (no tag vX.Y.Z, or a digest), so no option was checked", who, step, component)
+func (c *comparison) componentContainer(check *Check, who, component, release, name string, is podContainer, changed bool) error {
+	if release == "" {
+		if changed {
+			check.notDone("write the image with its release tag vX.Y.Z and no digest, then run again",
+				"%s: the release of %s is not read from the image tag (no tag vX.Y.Z, or a digest), so no option was checked", who, component)
+		}
 		return nil
 	}
-	options, err := scanrun.SeenRefusedOnImageStep(is.value, from, to)
+	options, err := scanrun.SeenRefusedByImage(is.value, release, secretPath)
 	if err != nil {
 		return err
-	}
-	notes := "read the Kubernetes changelog from " + from + " to " + to + " for " + component
-	if !options.Read {
-		check.notDone(notes, "%s: %s: the command line is not written as %s followed by its options, so no option was checked", who, step, component)
-		return nil
 	}
 	document := is.document.Source
 	for _, refused := range options.Refused {
@@ -48,11 +64,46 @@ func (c *comparison) componentImage(check *Check, who, step, component string, w
 			Message: forCompare.Replace(refused.Title), Source: "rule " + refused.Rule + "; " + refused.Source,
 			New: placeOf(is.document), readFrom: "new",
 		}
-		finding.Action = fmt.Sprintf("NEW %s: %s\n%s", where(c.in.New.place(finding.New, c.private)), forCompare.Replace(refused.Fix), forCompare.Replace(refused.Seen))
+		finding.Action = fmt.Sprintf("NEW %s, container %s: %s\n%s", where(c.in.New.place(finding.New, c.private)), c.private(name),
+			forCompare.Replace(refused.Fix), forCompare.Replace(refused.Seen))
 		check.Findings = append(check.Findings, finding)
 	}
-	check.notDone(notes, "%s: %s: only the options and feature gates %s was seen to refuse were looked for; other options and environment variables were not checked",
-		who, step, component)
+	if !changed {
+		return nil
+	}
+	notes := "read the Kubernetes changelog for " + component + " up to " + release
+	if !options.Read {
+		check.notDone(notes, "%s: the command line is not written as %s followed by its options, so no option was checked", who, component)
+		return nil
+	}
+	looked := ""
+	switch {
+	case options.LookedOptions && options.LookedGates:
+		looked = "options and feature gates"
+	case options.LookedOptions:
+		looked = "options"
+	case options.LookedGates:
+		looked = "feature gates"
+	}
+	written := ""
+	if options.Variables {
+		written = ", in the words that could be read"
+	}
+	if looked == "" {
+		check.notDone(notes, "%s: no option or feature gate was looked for: compare has no refusal of %s %s to look for in this command line", who, component, release)
+	} else {
+		check.notDone(notes, "%s: only the %s %s %s was seen to refuse were looked for%s; other options and environment variables were not checked",
+			who, looked, component, release, written)
+	}
+	for _, removal := range options.Listed {
+		kind := "option --"
+		if removal.Gate {
+			kind = "feature gate "
+		}
+		check.notDone("check it against "+removal.Source+" before the upgrade",
+			"%s: the %s%s is listed as %s Kubernetes %s, and %s was not seen on two machines to refuse it, so it does not block",
+			who, kind, removal.Name, removal.Verb, removal.Release, component)
+	}
 	if options.Variables {
 		check.notDone("write every option out in the command and args, then run again",
 			"%s: part of the command line comes from a variable or a file, which is not read, so it was not checked", who)

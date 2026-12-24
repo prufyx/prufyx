@@ -426,6 +426,9 @@ func application(c *comparison) (Check, error) {
 	}
 	c.appUnread = !check.Done
 	old, next := podContainers(before), podContainers(after)
+	if err := c.componentContainers(&check, old, next); err != nil {
+		return Check{}, err
+	}
 	var again map[containerID]podContainer
 	if c.again != nil {
 		second, _ := c.again.byIdentity(isWorkload)
@@ -529,10 +532,8 @@ func application(c *comparison) (Check, error) {
 				"%s: two renders of the old version write it differently", who)
 			continue
 		}
-		if component, _, ok := scanrun.ComponentImage(imageOf(is.value)); ok && !known {
-			if err := c.componentImage(&check, who, step, component, was, is); err != nil {
-				return Check{}, err
-			}
+		// componentContainers says what was looked at of these.
+		if _, _, ok := scanrun.ComponentImage(imageOf(is.value)); ok && !known {
 			continue
 		}
 		if !known {
@@ -657,7 +658,14 @@ func application(c *comparison) (Check, error) {
 	if c.appUnread {
 		check.Done = false
 	}
-	if c.appAsked == 0 && !c.appUnread {
+	switch {
+	case c.appAsked != 0 || c.appUnread:
+	case len(check.Findings) > 0:
+		// A check that holds a finding never says that nothing was asked.
+		c.foundUnasked = true
+		check.notDone("read the release notes of the programs you run for this step",
+			"no container has a step to ask about, so no application was checked beyond what the finding names")
+	default:
 		check.Done, check.State = false, StateNothing
 		check.Notes = append(check.Notes, c.nothingToAsk())
 	}
