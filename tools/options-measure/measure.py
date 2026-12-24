@@ -1,0 +1,453 @@
+#!/usr/bin/env python3
+"""Start released programs with their options and write down what they say.
+
+    measure.py --runner own_flags.py --releases releases.tsv --out DIR --report FILE
+               [--only PROGRAM,...] [--container NAME]
+
+The programs are foreign. Every start goes through the locked-down runner of
+own_flags.py, which is loaded as it is (its bytes are pinned) and only
+tightened here: 64 processes, 30 s for a help text, 20 minutes per image, at
+most 2 GiB unpacked. Each command line is compared with the one that is allowed
+before it starts.
+
+The output is observations, one file per program and release: what was run and
+what was printed. Nothing is concluded from it here. What a program prints is
+data.
+"""
+
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+SCHEMA = "prufyx.io/option-observations/v1"
+PLATFORM = "linux/amd64"
+# own_flags.py as committed at 2e065c599; another file is not run.
+RUNNER_SHA256 = "c8af1e5fbb29a18e8fb1a04418fd8639a02b352b99d8f1aa864e115da9f9da23"
+
+HELP_TIMEOUT = 30
+IMAGE_SECONDS = 20 * 60
+MAX_IMAGE_BYTES = 2 * 1024 ** 3
+INVENTED = "prufyx-no-such-option"
+BAD = "prufyx-bad-value"
+CONTAINER_NAME = re.compile(r"options-measure-[a-z0-9-]{1,40}")
+
+# Bounds of what is kept of one start.
+MAX_LINES = 400
+NAMING_LINES = 20
+MAX_LINE = 4096
+
+# Every flag a start must carry, in this order, and no other.
+REQUIRED = [
+    "--rm", "--pull", "never", "--network", "none", "--read-only",
+    "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+    "--user", "65534:65534", "--memory", "512m", "--memory-swap", "512m",
+    "--cpus", "1", "--pids-limit", "64", "--log-driver", "none",
+    "--hostname", "own-flags",
+]
+
+THANOS = "quay.io/thanos/thanos"
+ARGOCD = "quay.io/argoproj/argocd"
+
+
+def program(repository, path, subs=("",), help="--help", version="--version", typed=""):
+    return {"repository": repository, "path": path, "subs": subs, "help": help, "version": version, "typed": typed}
+
+
+# The only programs that are started. `typed` is an option with a value of a
+# kind, so that a value of another kind shows that the option was read.
+PROGRAMS = {
+    "thanos": program(THANOS, "/bin/thanos",
+                      subs=("query", "sidecar", "store", "rule", "compact", "receive", "query-frontend"),
+                      typed="http-grace-period"),
+    "prometheus": program("quay.io/prometheus/prometheus", "/bin/prometheus", typed="web.max-connections"),
+    "cortex": program("quay.io/cortexproject/cortex", "/bin/cortex", help="-help", version="-version",
+                      typed="server.http-listen-port"),
+    "alertmanager": program("quay.io/prometheus/alertmanager", "/bin/alertmanager", typed="data.retention"),
+    "argocd-server": program(ARGOCD, "/usr/local/bin/argocd-server", typed="port"),
+    "argocd-repo-server": program(ARGOCD, "/usr/local/bin/argocd-repo-server", typed="port"),
+    "argocd-application-controller": program(ARGOCD, "/usr/local/bin/argocd-application-controller",
+                                             typed="status-processors"),
+    "argocd-applicationset-controller": program(ARGOCD, "/usr/local/bin/argocd-applicationset-controller",
+                                                typed="concurrent-reconciliations"),
+    "argocd-notifications": program(ARGOCD, "/usr/local/bin/argocd-notifications", subs=("controller",),
+                                    typed="processors-count"),
+    "vault": program("docker.io/hashicorp/vault", "/bin/vault", subs=("server", "agent", "proxy"),
+                     help="-help", version="-version", typed="log-rotate-max-files"),
+}
+
+NAME = r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
+OPTION = re.compile(r"(-{1,2})(" + NAME + r")")
+OPTION_ARG = re.compile(r"-{1,2}" + NAME + r"(=" + BAD + r")?")
+IDENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,127}")
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f  ​-‏‪-‮⁦-⁩]")
+UNKNOWN_WORDING = re.compile(r"unknown (long |short |shorthand )?flag|flag provided but not defined|unexpected argument")
+
+
+class Refuse(Exception):
+    """A rule of the isolation or of the input is not met; the run ends."""
+
+
+class NoObservation(Exception):
+    """Nothing is written for this program and release; never half a file."""
+
+
+# ---------------------------------------------------------------- the runner
+
+def load_runner(path, expected=None):
+    with open(path, "rb") as handle:
+        content = handle.read()
+    if hashlib.sha256(content).hexdigest() != (expected or RUNNER_SHA256):
+        raise Refuse("the runner is not the expected own_flags.py")
+    spec = importlib.util.spec_from_file_location("own_flags", path)
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    return runner
+
+
+def arguments_allowed(spec, args):
+    for sub in spec["subs"]:
+        words = sub.split()
+        if args[:len(words)] != words:
+            continue
+        rest = args[len(words):]
+        if len(rest) == 1 and (rest[0] in (spec["help"], spec["version"]) or OPTION_ARG.fullmatch(rest[0])):
+            return True
+        if len(rest) == 2 and OPTION.fullmatch(rest[0]) and rest[1] == BAD:
+            return True
+    return args == [spec["help"]] or args == [spec["version"]]
+
+
+def check_command(command, container):
+    """Refuse every command line that is not exactly an allowed start."""
+    head = ["docker", "run", "--name", container] + REQUIRED + ["--entrypoint"]
+    if not CONTAINER_NAME.fullmatch(container) or command[:len(head)] != head or len(command) < len(head) + 3:
+        raise Refuse("a start without exactly the required flags")
+    path, image, args = command[len(head)], command[len(head) + 1], command[len(head) + 2:]
+    repository, at, digest = image.partition("@")
+    if not (at and DIGEST.fullmatch(digest)):
+        raise Refuse("an image without a digest")
+    for spec in PROGRAMS.values():
+        if spec["repository"] == repository and spec["path"] == path and arguments_allowed(spec, args):
+            return
+    raise Refuse("a program or arguments that are not on the list")
+
+
+class Guarded:
+    """subprocess as the runner sees it: no start without the check."""
+
+    def __init__(self, real, container):
+        self.real, self.container = real, container
+
+    def __getattr__(self, name):
+        return getattr(self.real, name)
+
+    def Popen(self, command, **options):
+        check_command(list(command), self.container)
+        if set(options) - {"stdin", "stdout", "stderr"}:
+            raise Refuse("a start with settings of its own")
+        return self.real.Popen(command, **options)
+
+
+def tighten(runner, container):
+    """Set the runner to the limits used here. Only ever stricter."""
+    if not CONTAINER_NAME.fullmatch(container):
+        raise Refuse("not a container name")
+    flags = list(runner.SANDBOX)
+    flags[flags.index("--pids-limit") + 1] = "64"
+    if flags != REQUIRED:
+        raise Refuse("the runner's flags are not the required ones")
+    runner.SANDBOX = flags
+    runner.CONTAINER = container
+    runner.OUTPUT_CAP = min(runner.OUTPUT_CAP, 4 * 1024 * 1024)
+    runner.subprocess = Guarded(subprocess, container)
+
+
+class Docker:
+    """Starts of one program of one image, within the time of that image."""
+
+    def __init__(self, runner, ref, spec, spent, clock=time.monotonic):
+        self.runner, self.ref, self.spec, self.spent, self.clock = runner, ref, spec, spent, clock
+
+    def __call__(self, args, timeout=None):
+        if self.spent.get(self.ref, 0) >= IMAGE_SECONDS:
+            raise NoObservation("over 20 minutes for one image")
+        timeout = self.runner.START_TIMEOUT if timeout is None else timeout
+        begun = self.clock()
+        code, text = self.runner.docker_run(self.ref, self.spec["path"], args, min(timeout, HELP_TIMEOUT))
+        self.spent[self.ref] = self.spent.get(self.ref, 0) + self.clock() - begun
+        if len(text) >= self.runner.OUTPUT_CAP - 8:
+            raise NoObservation("more output than the limit")
+        if code == 125:
+            raise NoObservation("the container did not start")
+        return code, text
+
+
+# ---------------------------------------------------------------- the images
+
+def manifest(runner, repository, reference):
+    """(digest, document) of one manifest, fetched without a login."""
+    host, _, path = repository.partition("/")
+    api = "registry-1.docker.io" if host == "docker.io" else host
+    url = "https://%s/v2/%s/manifests/%s" % (api, path, reference)
+    headers = {"Accept": ", ".join([
+        "application/vnd.oci.image.index.v1+json",
+        "application/vnd.docker.distribution.manifest.list.v2+json",
+        "application/vnd.oci.image.manifest.v1+json",
+        "application/vnd.docker.distribution.manifest.v2+json"])}
+    try:
+        body, _ = runner.fetch(url, headers)
+    except runner.urllib.error.HTTPError as error:
+        if error.code != 401:
+            raise
+        challenge = dict(re.findall(r'(\w+)="([^"]*)"', error.headers.get("WWW-Authenticate", "")))
+        query = {k: v for k, v in challenge.items() if k in ("service", "scope")}
+        token = json.loads(runner.fetch(challenge["realm"] + "?" + runner.urllib.parse.urlencode(query))[0])
+        headers["Authorization"] = "Bearer " + (token.get("token") or token["access_token"])
+        body, _ = runner.fetch(url, headers)
+    digest = "sha256:" + hashlib.sha256(body).hexdigest()
+    if reference.startswith("sha256:") and reference != digest:
+        raise NoObservation("the manifest does not have the digest asked for")
+    return digest, json.loads(body)
+
+
+def platform_digest(runner, repository, reference):
+    """The digest of the linux/amd64 manifest behind a tag or digest."""
+    digest, document = manifest(runner, repository, reference)
+    if "manifests" not in document:
+        return digest
+    found = [item["digest"] for item in document["manifests"]
+             if (item.get("platform") or {}).get("os") == "linux"
+             and (item.get("platform") or {}).get("architecture") == "amd64"
+             and not (item.get("platform") or {}).get("variant")]
+    if len(found) != 1 or not DIGEST.fullmatch(found[0]):
+        raise NoObservation("no single linux/amd64 manifest")
+    return found[0]
+
+
+def start_of(config):
+    """The image's own start settings, or None when they are not readable."""
+    words = {}
+    for key, source in (("entrypoint", "Entrypoint"), ("args", "Cmd")):
+        found = config.get(source)
+        found = [] if found is None else found
+        if not isinstance(found, list) or not all(
+                isinstance(word, str) and len(word) <= MAX_LINE and not CONTROL.search(word) for word in found):
+            return None
+        words[key] = found
+    if words["entrypoint"] and not re.fullmatch(r"[A-Za-z0-9._/-]{1,256}", words["entrypoint"][0]):
+        return None
+    return words
+
+
+def inspect(ref):
+    done = subprocess.run(["docker", "image", "inspect", ref], capture_output=True, text=True, timeout=60)
+    if done.returncode != 0:
+        raise NoObservation("the image cannot be inspected")
+    return json.loads(done.stdout)[0]
+
+
+def checked_image(found, digest):
+    """The start settings of a pulled image that may be started."""
+    if found.get("Os") != "linux" or found.get("Architecture") != "amd64":
+        raise NoObservation("not a linux/amd64 image")
+    if not any(item.endswith("@" + digest) for item in found.get("RepoDigests") or ()):
+        raise NoObservation("the image here is not the one asked for")
+    if not 0 < found.get("Size", 0) <= MAX_IMAGE_BYTES:
+        raise NoObservation("unpacked size over 2 GiB or unknown")
+    return start_of(found.get("Config") or {})
+
+
+# -------------------------------------------------------------- observations
+
+def read_help(runner, run, words, help):
+    """The help text, read twice, and the names it lists, which choose the starts."""
+    seen, names = [], []
+    for _ in range(2):
+        code, text = run(words + [help], HELP_TIMEOUT)
+        if code is None:
+            raise NoObservation("the help did not end")
+        text = runner.untimed(text)
+        found = {}
+        for spelled, info in runner.parse_flags(text).items():
+            option = OPTION.fullmatch(spelled)
+            if option:
+                marked = re.search(r"(?<![\w-])--\[no-\]" + re.escape(option.group(2)) + r"(?![\w.-])", text)
+                found[option.group(2)] = {"dash": option.group(1), "switch": marked is not None,
+                                          "takes": bool(info["takes_value"]) or bool(info["default"])}
+        seen.append({"code": code, "output": text})
+        names.append(found)
+    if not names[0]:
+        raise NoObservation("no options read from the help")
+    return {"help": seen, "names": names[0]}
+
+
+def pick_switch(names):
+    """An option without a value, to be tried with no- in front."""
+    bare = sorted(name for name, info in names.items() if info["switch"])
+    if not bare:
+        bare = sorted(name for name, info in names.items()
+                      if not info["takes"] and name not in ("help", "version", "help-long", "help-man"))
+    return bare[0] if bare else None
+
+
+def kept_lines(runner, asked, text):
+    """The lines of an answer that say something about what was asked."""
+    named = [re.compile(r"(?<![\w.\-])-{0,2}" + re.escape(name) + r"(?![\w\-])")
+             for name in (word.lstrip("-").partition("=")[0] for word in asked)]
+    kept, naming = [], 0
+    for line in runner.untimed(text).splitlines():
+        says = BAD in line or UNKNOWN_WORDING.search(line) is not None
+        if not says:
+            if naming >= NAMING_LINES or not any(pattern.search(line) for pattern in named):
+                continue
+            naming += 1
+        if len(line) > MAX_LINE or len(kept) >= MAX_LINES:
+            raise NoObservation("an answer too long to keep")
+        kept.append(line)
+    return kept
+
+
+def starts_of(spec, names, candidates):
+    """The arguments to try on one subcommand, fixed before any answer is known."""
+    dash = "-" if all(info["dash"] == "-" for info in names.values()) else "--"
+    typed = spec["typed"] if spec["typed"] in names else None
+    switch = pick_switch(names)
+    asked = [[dash + INVENTED], [dash + (typed or sorted(names)[0])]]
+    asked += [[dash + name] for name in sorted(candidates - set(names))
+              if len(name) >= 2 and OPTION_ARG.fullmatch(dash + name)]
+    if typed:
+        asked += [[dash + typed + "=" + BAD], ["-" + typed + "=" + BAD], ["--" + typed + "=" + BAD],
+                  ["-" + INVENTED + "=" + BAD], ["--" + INVENTED + "=" + BAD], [dash + typed, BAD]]
+    if switch:
+        asked.append([dash + "no-" + switch])
+    return asked
+
+
+def observe(runner, run, spec, helps, candidates):
+    """The version answer and, per subcommand, the help texts and the starts."""
+    code, text = run([spec["version"]])
+    subcommands = {}
+    for sub in spec["subs"]:
+        starts = []
+        for args in starts_of(spec, helps[sub]["names"], candidates[sub]):
+            answered, said = run(sub.split() + args)
+            starts.append({"args": sub.split() + args, "code": answered, "lines": kept_lines(runner, args, said)})
+        subcommands[sub] = {"help": helps[sub]["help"], "starts": starts}
+    return {"version": {"code": code, "output": runner.untimed(text)[:MAX_LINE]}, "subcommands": subcommands}
+
+
+def document(name, release, digest, start, observed):
+    out = {"schema": SCHEMA, "program": name, "release": release, "start": start,
+           "image": {"repository": PROGRAMS[name]["repository"], "digest": digest, "platform": PLATFORM}}
+    out.update(observed)
+    return out
+
+
+def canonical(value):
+    return (json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode("ascii")
+
+
+def write(out, observed):
+    os.makedirs(out, exist_ok=True)
+    os.chmod(out, 0o755)
+    path = os.path.join(out, "%s@%s.json" % (observed["program"], observed["release"]))
+    with open(path, "xb") as handle:
+        handle.write(canonical(observed))
+    os.chmod(path, 0o644)
+
+
+def read_releases(path, only):
+    rows = []
+    with open(path, encoding="ascii") as handle:
+        for line in handle.read().splitlines():
+            if not line or line.startswith("#"):
+                continue
+            cells = line.split("\t")
+            if len(cells) != 3 or cells[0] not in PROGRAMS or not IDENT.fullmatch(cells[1]) \
+                    or not (IDENT.fullmatch(cells[2]) or DIGEST.fullmatch(cells[2])):
+                raise Refuse("not a release row: %r" % line[:100])
+            if only is None or cells[0] in only:
+                rows.append(tuple(cells))
+    return rows
+
+
+def measure(runner, rows, out, report, pulled):
+    """Observations of the listed releases; what gets none is in the report."""
+    spent, ready = {}, {}
+    for name, release, reference in rows:
+        spec = PROGRAMS[name]
+        try:
+            digest = platform_digest(runner, spec["repository"], reference)
+            ref = "%s@%s" % (spec["repository"], digest)
+            if runner.pull(ref):
+                pulled.append(ref)
+            start = checked_image(inspect(ref), digest)
+            run = Docker(runner, ref, spec, spent)
+            helps = {sub: read_help(runner, run, sub.split(), spec["help"]) for sub in spec["subs"]}
+        except (NoObservation, RuntimeError, subprocess.TimeoutExpired) as error:
+            report.append({"program": name, "release": release, "observed": False, "why": str(error)[:200]})
+            continue
+        ready[(name, release)] = (run, digest, start, helps)
+        print("help read: %s %s" % (name, release), flush=True)
+    for (name, release), (run, digest, start, helps) in ready.items():
+        spec = PROGRAMS[name]
+        # Names any listed release of the program has in its help are tried.
+        candidates = {sub: set() for sub in spec["subs"]}
+        for (other, _), found in ready.items():
+            if other == name:
+                for sub in spec["subs"]:
+                    candidates[sub].update(found[3][sub]["names"])
+        try:
+            write(out, document(name, release, digest, start, observe(runner, run, spec, helps, candidates)))
+        except (NoObservation, subprocess.TimeoutExpired) as error:
+            report.append({"program": name, "release": release, "observed": False, "why": str(error)[:200]})
+            continue
+        report.append({"program": name, "release": release, "observed": True, "seconds": round(spent.get(run.ref, 0))})
+        print("observed: %s %s" % (name, release), flush=True)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--runner", required=True, help="own_flags.py")
+    parser.add_argument("--releases", required=True, help="program, release, tag or digest")
+    parser.add_argument("--out", required=True, help="new or empty directory for the observations")
+    parser.add_argument("--report", required=True, help="what was and was not observed")
+    parser.add_argument("--only", help="program names, comma separated")
+    parser.add_argument("--container", default="options-measure-run")
+    args = parser.parse_args(argv)
+    pulled, report = [], []
+    try:
+        if os.path.lexists(args.out) and os.listdir(args.out):
+            raise Refuse("the output directory is not new or empty")
+        runner = load_runner(args.runner)
+        tighten(runner, args.container)
+        rows = read_releases(args.releases, set(args.only.split(",")) if args.only else None)
+        # An empty client directory: no login, and no proxy settings put into containers.
+        with tempfile.TemporaryDirectory() as client:
+            os.environ["DOCKER_CONFIG"] = client
+            try:
+                measure(runner, rows, args.out, report, pulled)
+            except runner.Stop as error:
+                raise Refuse(str(error))
+            finally:
+                for ref in pulled:
+                    subprocess.run(["docker", "rmi", ref], capture_output=True)
+                with open(args.report, "w", encoding="utf-8") as handle:
+                    json.dump(report, handle, indent=1, sort_keys=True)
+    except (Refuse, OSError) as error:
+        print("refused: %s" % error, file=sys.stderr)
+        return 1
+    print("done: %d without observations" % sum(1 for item in report if not item["observed"]))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
