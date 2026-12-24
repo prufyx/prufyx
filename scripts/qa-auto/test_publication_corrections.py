@@ -104,6 +104,9 @@ def publication_runner():
                       summary=dict(documentsRead=requested, documentsOmitted=0), omitted=[], provenance=provenance)
         if no_removals:
             report.update(verdict="SCOPE_COMPLETE_PASS", findings=[])
+        if mode == "range-exit-2" and Path(path).stem == "range":
+            report.update(verdict="SCOPE_COMPLETE_PASS", findings=[])
+            return 2, report, ""
         # Mutate only the companion scan: earlier range/single controls stay clean.
         if Path(path).stem == "plan":
             if mode == "plan-omitted":
@@ -162,7 +165,7 @@ def publication_runner():
 
 class PublicationCorrectionTests(unittest.TestCase):
     def test_clean_baseline_and_one_variable_negatives_reach_gate(self):
-        for mode, expected in (("clean", 0), ("review-pass", 2), ("rules-pass", 2), ("plan-unknown", 3),
+        for mode, expected in (("clean", 0), ("review-pass", 2), ("rules-pass", 2), ("range-exit-2", 2), ("plan-unknown", 3),
                                ("plan-no-finding", 3), ("plan-wrong-rule", 3), ("plan-wrong-object", 3),
                                ("plan-omitted", 3), ("plan-foreign-input", 3), ("plan-gap", 3),
                                ("plan-empty-stages", 3), ("plan-line-endpoint", 0),
@@ -191,7 +194,12 @@ class PublicationCorrectionTests(unittest.TestCase):
                 self.assertEqual(calls[-2][0], "scan")
                 self.assertEqual(calls[-1][0], "plan")
                 self.assertEqual(calls[-2][1:], calls[-1][1:])
-                if mode in ("clean", "review-pass", "rules-pass", "retained-clean", "retained-unknown-scope-limit", "plan-line-endpoint"):
+                if mode == "range-exit-2":  # the claim still alarms, and the case is an error too
+                    case = summary["wrongpass_cases"][0]
+                    self.assertEqual((case["suite"], case["error"]), ("k8s-range", True))
+                    self.assertTrue(any(item["target"].startswith("k8s-range|") for item in scope["omitted"]))
+                elif mode in ("clean", "review-pass", "rules-pass", "retained-clean", "retained-unknown-scope-limit",
+                              "plan-line-endpoint"):
                     self.assertIn(PLAN + " overall", scope["executed"])
                     self.assertEqual(scope["omitted"], [])
                 else:
