@@ -187,13 +187,19 @@ class Lane(lanes.Lane):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.started(),
                          ["chart.often.2.0.0-to-2.0.1", *ids, "chart.old.2.0.0-to-2.0.1"])
-        self.an_hour_ago()
-        code, out = self.run_queue("--once")  # the requested step runs again, the other does not
-        self.assertEqual(code, 0, out)
-        self.assertEqual(self.started().count("chart.old.2.0.0-to-2.0.1"), 1)
-        self.assertEqual(self.started().count("chart.often.2.0.0-to-2.0.1"), 2)
         self.assertEqual([(r["chart"], r["requests"], r["why"], r["runs"]) for r in self.tsv()],
-                         [("often", "9", "requested", "2"), ("old", "", "older line", "1")])
+                         [("often", "9", "requested", "1"), ("old", "", "older line", "1")])
+        db = self.an_hour_ago()
+        before = len(self.started())
+        code, out = self.run_queue("--once")
+        self.assertEqual(code, 0, out)
+        # the requested step gets its second run first; the other has none, it only repeats like any step
+        self.assertEqual(self.started()[before], "chart.often.2.0.0-to-2.0.1")
+        history = db.history()
+        second = {chart: ["secondRun" in json.loads(r["record"]) for r in history["chart.%s.2.0.0-to-2.0.1" % chart]]
+                  for chart in ("often", "old")}
+        self.assertEqual(second["often"][:2], [False, True])
+        self.assertNotIn(True, second["old"])
 
     def an_hour_ago(self):
         """The runs so far, as of long ago. Only a test may change the history."""
