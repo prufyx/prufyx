@@ -1,0 +1,26 @@
+# Fixtures of scripts/old-store-move.sh. Every digest is checked before use.
+#
+# package REVISION ACTIONS_ARTIFACT_ID SHA256
+#   the signed package the "Knowledge publish" workflow uploaded for that
+#   revision (artifact knowledge-REVISION-SHA256, kept 90 days).
+# program TAG ARCH SHA256
+#   the release archive prufyx_TAG_linux_ARCH.tar.gz.
+# start REVISION
+#   old stores are built from this revision on; older packages are only used
+#   to try a rollback.
+
+start 30
+
+package 29 17224899832 f5feab15fdaee07f29a136e855a48037749fb459b04d40e7629cfd7ca10203d9
+package 30 17356651228 c20f0abf527d031ecbc59ea7b92ebc6763206917b147195968d374dc7614df23
+package 31 17368814825 cffd1ac9f2eeb19e803e674c544010b04b9b162b2d81e178c121d6b737d762ac
+package 32 17370832564 494cad928bde3015e9a8df2ebe8c0b9f3639b6be4150a67e5a8a4ac61a27060b
+package 33 17372682575 e3eed7af0d65e1845491c57df0515b609faf2dc5d77f14efdecb226b6e39c803
+package 34 17438109662 2069fd2503e9629b01bdf4e43fd5966bbe3d71bc2a6f80982b841d3c00b9c108
+package 35 17646276712 618736ae3ff369369be7544555b68ca3f33213ac5f28cc40012c3640c83de065
+package 36 17726580961 cce418342fa7a59eee2de94e26196d02027c88c19289c5200267762b2bbb59d7
+
+program v0.1.0-beta.1 amd64 615d74ac39ced769dc217a7e9742eda5cb1c5c343206a78a8a76b056d0246a16
+program v0.1.0-beta.1 arm64 d32fe0f5e5248ba0ec98000de278e5e7a15cf3ac1b10107fbe1ab44c0a9571b9
+program v0.1.0-beta.2 amd64 daf3c799098eca8eb5374501945990d83f3bfa848cc4e2af265c1c00d1c435e5
+program v0.1.0-beta.2 arm64 6b96eb0de5dec4dbe496f1d3f880ffa928b95078785ef8681c6014b0a1081fc3
