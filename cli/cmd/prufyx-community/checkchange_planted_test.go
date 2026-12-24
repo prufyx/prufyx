@@ -103,6 +103,59 @@ echo 'Error: template: chart/x.yaml:3: password PLANTerror is not accepted' >&2
 exit 1
 `
 
+// copiedHelm writes, under names that say nothing, what a Secret of the same
+// render holds: as it is, inside a longer text, decoded from data, as the data
+// itself, as an image tag and, in the new render alone, what only the old one
+// keeps in a Secret.
+const copiedHelm = `#!/usr/bin/env bash
+if [ "$1" = version ]; then echo v3.99.0; exit 0; fi
+s=a other=b data=UExBTlRkZWNvZGVk
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = --version ] && [ "$2" = 6.6.0 ]; then s=b; other=a; fi
+  shift
+done
+cat <<END
+apiVersion: v1
+kind: Secret
+metadata: {name: s, namespace: apps}
+data: {p: $data}
+stringData: {q: PLANTshared$s, r: PLANTlines-$s}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web, namespace: apps, annotations: {note: PLANTshared$s}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec:
+      containers:
+      - name: web
+        image: example.com/web:PLANTshared$s
+        args: [--mode=PLANTshared$s]
+        env:
+        - {name: MODE, value: PLANTshared$s}
+        - {name: LONGER, value: x-PLANTshared$s-y}
+        - {name: ONLY_OTHER_SIDE, value: PLANTshared$other}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: web, namespace: apps}
+spec: {type: PLANTshared$s, clusterIP: PLANTlines-$s}
+---
+apiVersion: example.com/v1
+kind: Widget
+metadata: {name: w, namespace: apps}
+spec: {mode: PLANTshared$s, list: [PLANTshared$s], rules: [{verbs: [PLANTshared$s]}]}
+---
+apiVersion: example.com/v1
+kind: Widget
+metadata: {name: d, namespace: apps}
+spec: {mode: PLANTdecoded, coded: $data, step: $s}
+END
+`
+
 // brokenHelm writes a stream of the given shape in which a secret sits where
 // the reader stops.
 func brokenHelm(body string) string {
@@ -170,7 +223,12 @@ func TestCheckChangeShowsNoPlantedSecret(t *testing.T) {
 		writeFile(t, filepath.Join(c.dir, "path", "helm"), plantedHelm, 0o700)
 		c.noPlanted(t)
 	})
-	t.Run("render failure", func(t *testing.T) {
+	t.Run("a copy under a neutral name", func(t *testing.T) {
+		c := twoFolders(t, "flux", fluxEdit)
+		writeFile(t, filepath.Join(c.dir, "path", "helm"), copiedHelm, 0o700)
+		c.noPlanted(t)
+	})
+	t.Run("render failure",func(t *testing.T) {
 		c := twoFolders(t, "flux", fluxEdit)
 		values(t, c)
 		writeFile(t, filepath.Join(c.dir, "path", "helm"), failingHelm, 0o700)
