@@ -149,7 +149,7 @@ func (c *comparison) shownScalar(value any) (string, bool) {
 }
 
 // shownKey reports a key of a map that may be written into the report.
-func shownKey(key string) bool { return len(key) <= maxShown && !opaque(key) }
+func shownKey(key string) bool { return len(key) <= maxShown && !opaque(key) && isFieldName(key) }
 
 // shownEntry writes one entry of a list without names, when all of it may be
 // shown.
@@ -312,14 +312,14 @@ func (c *comparison) diff(path, name string, a, b any, depth int, out *[]string)
 		switch {
 		case oldOK && newOK:
 			for _, entry := range differing(oldNamed, newNamed) {
-				label := path + "[" + c.private(entry) + "]"
+				label := path + "[" + c.shownKey(entry) + "]"
 				old, had := oldNamed[entry]
 				next, has := newNamed[entry]
 				switch {
 				case !had:
-					say("+ [" + c.private(entry) + "]")
+					say("+ [" + c.shownKey(entry) + "]")
 				case !has:
-					say("- [" + c.private(entry) + "]")
+					say("- [" + c.shownKey(entry) + "]")
 				case speaks(entry):
 					*out = append(*out, label+" changed")
 				default:
@@ -402,7 +402,7 @@ func (c *comparison) shownValues(name string, wasIn, isIn map[string]any) string
 	a, had := wasIn[name]
 	b, has := isIn[name]
 	// A selector holds the labels a user chose, and a check of its own reads it.
-	if c.noValues || c.in.Redact || !had || !has || name == "selector" || speaks(name) || marked(wasIn) || marked(isIn) {
+	if c.noValues || c.in.Redact || !had || !has || name == "selector" || !isFieldName(name) || speaks(name) || marked(wasIn) || marked(isIn) {
 		return ""
 	}
 	var parts []string
