@@ -285,6 +285,15 @@ func TestMarkedPackageKindsAreAClosedList(t *testing.T) {
 		"prufyx.io/cncf-source-rule-pack/v1alpha10", "prufyx.io/cncf-source-rule-pack/v1alpha11",
 		"prufyx.io/cncf-source-rule-pack/v1alpha12", "prufyx.io/cncf-source-rule-pack/v1alpha13",
 		"prufyx.io/cncf-source-rule-pack/v1alpha14", "prufyx.io/cncf-source-rule-pack/v1alpha15",
+		// The release notes address section. Held back from old clients: a
+		// package that carries it names ReleaseNotesFloor (relnotesfloor.go) as
+		// its minimum client version, and the publisher leaves the section out
+		// below that (ExcludeReleaseNotes). The records take no part in any rule
+		// or verdict. TestPinnedBuildShipsNotesOnlyFromTheFloor and
+		// TestPackageForTheOldestClientWithNotesRecordsHoldsNoSectionAndNoLevel
+		// hold a package for the client of v0.1.0-beta.3 with records present to
+		// no section and no such schema.
+		"prufyx.io/cncf-source-rule-pack/v1alpha16",
 	}
 	var gotSchemas []string
 	for _, feature := range packFeatureLevels {
