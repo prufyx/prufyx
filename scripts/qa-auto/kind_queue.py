@@ -299,6 +299,23 @@ def objects(entry):
 
 # ---- results ----
 
+# A step with local values ("localValues" in the step): what its tools wrote may repeat a value, so of a reason only
+# these words of our own are kept
+FIXED_WORDS = ("time limit", "no verdict", "hash mismatch", "install failed", "upgrade refused",
+               "upgrade apply refused", "not ready at from", "not ready after the upgrade", "controller not ready",
+               "controller ready", "no pod scheduled", "no served version removed", "served versions removed",
+               "served version removed", "crds/", "definitions", "not fetched", "cluster create failed",
+               "no custom-resource definitions", "pull rate limit", "ImagePullBackOff", "ErrImagePull",
+               "failed to pull", "objects kept", "no object tested")
+
+
+def fixed_words(reason):
+    low = str(reason).lower()
+    found = [w for w in FIXED_WORDS if w.lower() in low]
+    kept = [w for w in found if not any(w != other and w in other for other in found)]
+    return "; ".join(kept + ["reason withheld: local values, see the step's log"])
+
+
 def read_results(path):
     """Step id to its latest record. A last line cut short by a crash is dropped; any other bad line refuses."""
     latest = {}
@@ -808,6 +825,8 @@ class Queue:
             why = one["dir"] / "why"
             if result == "could-not-run" and why.exists():
                 reason = why.read_text()
+        if "localValues" in step:
+            reason = fixed_words(reason)
         if cluster and result in ("disagree", "could-not-run", "observed-failed"):
             # a neighbour may be the cause: nothing is recorded as the step's result until it has run alone
             result, reason = "rerun", "%s in a shared cluster: %s" % (result, reason)
@@ -859,7 +878,9 @@ class Queue:
                 continue
             if len(self.running) >= self.args.max:
                 break
-            alone = not self.sharing or step["project"] in self.alone or step["id"] in self.alone_now
+            # local values are a stranger's: such a step shares its cluster with nobody
+            alone = not self.sharing or step["project"] in self.alone or step["id"] in self.alone_now \
+                or "localValues" in step
             if not alone:
                 image, why = self.plan(step, entry)
                 if why:
@@ -892,6 +913,8 @@ class Queue:
 
     def give_up(self, item, reason):
         step, entry = item
+        if "localValues" in step:
+            reason = fixed_words(reason)
         line = record(self.out, self.public, step, entry, digest(entry, self.script), "could-not-run", reason, now(),
                       "", False)
         if self.on_result:
@@ -907,7 +930,8 @@ class Queue:
                 continue
             joins = cluster["used"] < self.args.per_cluster and any(
                 e and e.get("line") == cluster["line"] and s["project"] not in cluster["projects"]
-                and s["project"] not in self.alone and s["id"] not in self.alone_now and has_source(e)
+                and s["project"] not in self.alone and s["id"] not in self.alone_now and "localValues" not in s
+                and has_source(e)
                 for s, e in self.pending)
             if not joins:
                 self.close_cluster(cluster)

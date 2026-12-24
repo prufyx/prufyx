@@ -100,6 +100,8 @@ def definitions_said(chart):
 def suffix(chart):
     """What follows the chart's name in a table, so that no result of set values reads as one of the defaults."""
     said = " with values %s" % set_values(chart) if chart.get("values") else ""
+    if chart.get("localValues"):  # values of one machine: named by their digest only
+        said = " with local values %s" % chart["localValues"]
     by_hand = chart.get("definitionsApply")
     if by_hand:
         said += " definitions applied %s the upgrade, on updating them see %s" % (by_hand["when"], by_hand["source"])

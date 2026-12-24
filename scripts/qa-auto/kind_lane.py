@@ -31,6 +31,13 @@ pods says whether a pod of the new release was wanted and ready (ran), none was 
 kind_watch.py follows the releases of the watched charts: a new release becomes chart steps. requests shows them with why "release" (else "requested") and the time the release
 was first seen.
 
+A file STATE/values/*.json holds values of this machine for one pair of a reviewed chart address:
+{"schema": "prufyx.io/kind-local-values/v1", "chart", "repository", "from", "to", "definitions", "fromSha256",
+"toSha256", "requests", "values"}. It makes a step of its own, beside the step with the default or cited values: it
+runs in a cluster alone, its key holds the file's sha256, and neither the values nor what the step's tools wrote about
+it is printed or recorded: only fixed words of the reason, and that sha256. A file of another form, or of a chart
+address that no reviewed file names, is not used.
+
 A test has a key: project, from, to, the digests of the install sources, the Kubernetes version, the values set, our
 answer and the version of the step script. A change of any part makes it due.
 Order: a disagreement (run once more, alone; rare), new releases, requested steps without a result, results in doubt,
@@ -132,6 +139,8 @@ def key_of(step, entry, digests, lane):
                          for side in ("from", "to")],
              "digests": list(digests), "kubernetes": [entry.get("line", ""), entry.get("nodeImages")],
              "values": {k: entry[k] for k in VALUES if k in entry}, "lane": lane}
+    if "localValues" in step:  # only then, so that the key of every other step stays what it was
+        parts["localValues"] = step["localValues"]
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
 
 
@@ -192,6 +201,54 @@ def add_variants(path, steps, entries):
             steps[base] = dict(steps[base], variant=v["without"])
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise kq.Refused("%s cannot be read (%s)" % (path, type(e).__name__))
+
+
+LOCAL_VALUES, LOCAL_SCHEMA, LOCAL_MAX = "values", "prufyx.io/kind-local-values/v1", 256 << 10
+LOCAL_FORM = {k: kind_requests.STEP[k] for k in ("chart", "repository", "from", "to", "definitions", "fromSha256",
+                                                 "toSha256")}
+
+
+def add_local_values(directory, reviewed, steps, entries, requested):
+    """Puts a step for each file of this machine's values beside the others (see above). reviewed: {address:
+    (project, repo, Kubernetes line)}. Returns what to say: counts and file names, never what a file holds."""
+    used, unused = 0, []
+    for path in sorted(Path(directory).glob("*.json")):
+        try:
+            data = path.read_bytes()
+            one = json.loads(data) if len(data) <= LOCAL_MAX else None
+            if set(one) != {"schema", "requests", "values", *LOCAL_FORM} or one["schema"] != LOCAL_SCHEMA \
+                    or type(one["requests"]) is not int or one["requests"] < 1 or one["from"] == one["to"] \
+                    or not isinstance(one["values"], dict) \
+                    or not all(isinstance(one[k], str) and re.fullmatch(f, one[k]) for k, f in LOCAL_FORM.items()):
+                raise ValueError
+            project, repo, line = reviewed[kind_watch.key_of_address(one["repository"], one["chart"])]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            unused.append(path.name)
+            continue
+        said = "sha256:" + hashlib.sha256(data).hexdigest()
+        ident = "%s.values-%s" % (kind_requests.step_id(one), said[7:19])
+        if ident in steps:
+            continue
+        # the documented definitions step of the pair, where a reviewed file names one for these very packages
+        base = entries.get(kind_requests.step_id(one), {})
+        same = all(base.get(side, {}).get("chartSha256") == one[side + "Sha256"] for side in ("from", "to"))
+        made = dict({k: v for k, v in one.items() if k not in ("schema", "values")}, project=project, repo=repo)
+        if same and "definitionsApply" in base:
+            made["definitionsApply"] = base["definitionsApply"]
+        one_step, one_entry = {}, {}
+        kind_requests.add_to({"kubernetesLine": line, "steps": [made]}, one_step, one_entry)
+        step, entry = one_step.popitem()[1], one_entry.popitem()[1]
+        step.update(id=ident, localValues=said)
+        step["chart"]["localValues"] = said
+        entry["id"] = ident
+        if one["values"]:
+            entry["values"] = one["values"]
+        steps[ident], entries[ident], requested[ident] = step, entry, one["requests"]
+        used += 1
+    if not used and not unused:
+        return ""
+    return "local values: %d steps%s" % (used, "; not used, form or chart address unknown: %s" % " ".join(unused)
+                                         if unused else "")
 
 
 IN_DOUBT = "in doubt"
@@ -559,6 +616,15 @@ class Plan:
             None if requests == "none" else requests or tree / "kind_requests.json",
             None if self.args.public_inputs == "none" else self.args.public_inputs, self.steps,
             tree / kind_watch.HOSTS_FILE)
+        self.local_note = ""
+        if database:  # last of all: values of this machine change no other step and nothing that is watched
+            reviewed = {kind_watch.key_of_address(one["repository"], one["chart"]):
+                        (one["project"], one["repo"], one["line"]) for one in self.watched}
+            if requests != "none":
+                reviewed.update({kind_watch.key_of_address(one["repository"], one["chart"]):
+                                 (one["project"], one["repo"], doc["kubernetesLine"]) for one in doc["steps"]})
+            self.local_note = add_local_values(Path(database).parent / LOCAL_VALUES, reviewed, self.steps,
+                                               self.entries, self.requested)
         script =Path(self.args.kind_step)
         compare = script.with_name("kind_step_compare.sh")
         try:
@@ -576,7 +642,7 @@ class Lane:
         self.source = Source(args.repo, args.main_ref, self.dir) if args.repo else None
         self.state = State(self.dir / "state.db")
         self.plan, self.queue, self.revision, self.upgrade = None, None, None, None
-        self.read_at, self.found_said = 0, ""
+        self.read_at, self.found_said, self.local_said = 0, "", ""
         self.repeating = set()  # the step ids the last look offered as repeats
         self.second = set()  # and those it offered as second runs
         self.pool = concurrent.futures.ThreadPoolExecutor(4)
@@ -612,6 +678,9 @@ class Lane:
         if self.plan.found_note != self.found_said:  # said once, and again when it changes
             self.found_said = self.plan.found_note
             kq.say(self.found_said)
+        if self.plan.local_note != self.local_said:
+            self.local_said = self.plan.local_note
+            kq.say(self.local_said)
         if self.queue:
             self.adopt()
 
