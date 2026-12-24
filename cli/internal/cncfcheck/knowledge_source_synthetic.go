@@ -188,57 +188,6 @@ func UseSyntheticCrossingReplacement(before, after Entry, records SyntheticRecor
 	return installSyntheticPack(pack, nil, records)
 }
 
-// UseSyntheticRangeWidening is a test-only in-place widening fixture for
-// reviewed ranges. Every given entry must be an embedded entry, without a
-// range, to which only a range was added. The embedded pack's record sections
-// are kept, and nothing else changes.
-func UseSyntheticRangeWidening(widened []Entry) (func(), error) {
-	raw, err := packagedFiles.ReadFile("data/rules.json")
-	if err != nil {
-		return nil, err
-	}
-	var pack rulePack
-	if strictJSON(raw, &pack) != nil || len(widened) == 0 {
-		return nil, ErrInvalid
-	}
-	for _, after := range widened {
-		afterID, err := ruleEntryID(after)
-		if err != nil {
-			return nil, ErrInvalid
-		}
-		var rule map[string]json.RawMessage
-		if json.Unmarshal(after.Rule, &rule) != nil {
-			return nil, ErrInvalid
-		}
-		if added, present := rule["range"]; !present || string(added) == "null" {
-			return nil, ErrInvalid
-		}
-		delete(rule, "range")
-		unchanged := after
-		if unchanged.Rule, err = json.Marshal(rule); err != nil {
-			return nil, ErrInvalid
-		}
-		count := 0
-		for i, e := range pack.Entries {
-			id, err := ruleEntryID(e)
-			if err != nil {
-				return nil, ErrInvalid
-			}
-			if id == afterID {
-				if canonicalEntry(e) != canonicalEntry(unchanged) {
-					return nil, ErrIntegrity
-				}
-				count++
-				pack.Entries[i] = after
-			}
-		}
-		if count != 1 {
-			return nil, ErrInvalid
-		}
-	}
-	return installSyntheticPack(pack, nil, SyntheticRecords{LineAttestations: pack.LineAttestations, PathPolicies: pack.PathPolicies, ServedAPIs: pack.ServedAPIs})
-}
-
 func installSyntheticPack(pack rulePack, definitions []constraintengine.FactDefinition, records SyntheticRecords) (func(), error) {
 	pack.LineAttestations, pack.PathPolicies, pack.ServedAPIs = records.LineAttestations, records.PathPolicies, records.ServedAPIs
 	ruleIDs := make([]string, len(pack.Entries))
