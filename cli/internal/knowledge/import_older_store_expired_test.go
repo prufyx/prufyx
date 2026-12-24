@@ -36,7 +36,7 @@ func TestOlderStoreWithExpiredMetadataIsReplaced(t *testing.T) {
 			if err != nil || !expires.Before(time.Now().UTC()) {
 				t.Fatalf("the stored timestamp is not expired: %v %v", expires, err)
 			}
-			receipt, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "6", nil)}))
+			receipt, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "6", nil)}))
 			if err != nil || receipt.Status != "IMPORTED" || !receipt.SelectionChanged || receipt.TrustReceipt.KnowledgeRevision != "6" {
 				t.Fatalf("receipt=%+v err=%v", receipt, err)
 			}
@@ -51,7 +51,7 @@ func TestOlderStoreWithExpiredMetadataRefusesExpiredPackage(t *testing.T) {
 			f := buildOlderStoreAt(t, kind, "", at)
 			kept := requireUnreadable(t, f)
 			before := treeDigest(t, f.store)
-			receipt, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "6", nil), SignedAt: at}))
+			receipt, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "6", nil), SignedAt: at}))
 			if err == nil || !errors.Is(err, ErrExpired) || receipt.SelectionChanged {
 				t.Fatalf("expired package: receipt=%+v err=%v", receipt, err)
 			}
@@ -64,7 +64,7 @@ func TestOlderStoreWithExpiredMetadataRefusesExpiredPackage(t *testing.T) {
 					t.Fatalf("selection changed: %s", name)
 				}
 			}
-			if good, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "7", nil)})); err != nil || good.Status != "IMPORTED" {
+			if good, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "7", nil)})); err != nil || good.Status != "IMPORTED" {
 				t.Fatalf("good update after the refusal: %+v err=%v", good, err)
 			}
 		})
@@ -75,7 +75,7 @@ func TestOlderStoreWithExpiredMetadataRefusesExpiredPackage(t *testing.T) {
 // store (integrity failure), never a bad request.
 func TestChangedTrustPointerIsIntegrityNotInvalid(t *testing.T) {
 	f := newProjectsFixture(t)
-	if _, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "5", nil)})); err != nil {
+	if _, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "5", nil)})); err != nil {
 		t.Fatal(err)
 	}
 	pointer := filepath.Join(f.store, "trust", "current.json")
@@ -100,7 +100,7 @@ func TestChangedTrustPointerIsIntegrityNotInvalid(t *testing.T) {
 	if _, err := InspectConstraintsProjects(f.store); !errors.Is(err, ErrIntegrity) || errors.Is(err, ErrInvalid) {
 		t.Fatalf("status err=%v", err)
 	}
-	if _, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "6", nil)})); !errors.Is(err, ErrIntegrity) || errors.Is(err, ErrInvalid) {
+	if _, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "6", nil)})); !errors.Is(err, ErrIntegrity) || errors.Is(err, ErrInvalid) {
 		t.Fatalf("import err=%v", err)
 	}
 }

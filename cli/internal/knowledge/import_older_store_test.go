@@ -6,11 +6,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,7 +32,7 @@ import (
 // project's rollback floor at the same revision.
 func installForeignCapability(t *testing.T, f *projectsFixture, revision, skewProject string, at time.Time) {
 	t.Helper()
-	readable := projectsTargets(t, revision, nil)
+	readable := cachedTargets(t, revision, nil)
 	index := readable[ConstraintsProjectsIndexTargetPath]
 	foreign := regexp.MustCompile(`"engineCapabilityDigest":"sha256:[0-9a-f]{64}"`).ReplaceAll(index, []byte(`"engineCapabilityDigest":"sha256:`+strings.Repeat("cd", 32)+`"`))
 	foreign = regexp.MustCompile(`"baseCapabilityDigest":"sha256:[0-9a-f]{64}"`).ReplaceAll(foreign, []byte(`"baseCapabilityDigest":"sha256:`+strings.Repeat("ef", 32)+`"`))
@@ -141,6 +143,31 @@ func installForeignCapability(t *testing.T, f *projectsFixture, revision, skewPr
 	}
 }
 
+var (
+	cachedTargetsMu sync.Mutex
+	cachedTargetsBy = map[string]map[string][]byte{}
+)
+
+// cachedTargets is projectsTargets, built once per revision and project
+// revisions for the whole run (building the pack is the slow step) and handed
+// out as a fresh map, so a caller may replace entries.
+func cachedTargets(t *testing.T, revision string, projectRevisions map[string]string) map[string][]byte {
+	t.Helper()
+	key := fmt.Sprintf("%s|%v|%t", revision, projectRevisions, projectRevisions == nil)
+	cachedTargetsMu.Lock()
+	defer cachedTargetsMu.Unlock()
+	built, ok := cachedTargetsBy[key]
+	if !ok {
+		built = projectsTargets(t, revision, projectRevisions)
+		cachedTargetsBy[key] = built
+	}
+	out := make(map[string][]byte, len(built))
+	for name, raw := range built {
+		out[name] = append([]byte(nil), raw...)
+	}
+	return out
+}
+
 // olderStores are the two ways a store is intact but unreadable here.
 var olderStoreKinds = []string{"capability", "min-client"}
 
@@ -170,16 +197,16 @@ func buildOlderStoreAt(t *testing.T, kind, skewProject string, at time.Time) *pr
 	f := newProjectsFixture(t)
 	switch kind {
 	case "capability":
-		if _, err := f.importAtTime(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "4", nil), SignedAt: at}), at); err != nil {
+		if _, err := f.importAtTime(f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "4", nil), SignedAt: at}), at); err != nil {
 			t.Fatal(err)
 		}
 		installForeignCapability(t, f, "5", skewProject, at)
 	case "min-client":
 		withBuildVersion(t, "dev")
-		if _, err := f.importAtTime(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "4", nil), SignedAt: at}), at); err != nil {
+		if _, err := f.importAtTime(f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "4", nil), SignedAt: at}), at); err != nil {
 			t.Fatal(err)
 		}
-		base := projectsTargets(t, "5", nil)
+		base := cachedTargets(t, "5", nil)
 		base[ConstraintsProjectsIndexTargetPath] = indexWithExtra(t, base[ConstraintsProjectsIndexTargetPath], `"minClientVersion":"v0.2.0"`)
 		if _, err := f.importAtTime(f.write(t, knowledgefixture.ProjectsPackage{Targets: base, SignedAt: at}), at); err != nil {
 			t.Fatal(err)
@@ -259,7 +286,7 @@ func TestOlderStoreIsReplacedByReadablePackage(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			f := buildOlderStore(t, kind, "")
 			requireUnreadable(t, f)
-			receipt, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "6", nil)}))
+			receipt, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "6", nil)}))
 			if err != nil || receipt.Status != "IMPORTED" || !receipt.SelectionChanged || receipt.TrustReceipt.KnowledgeRevision != "6" {
 				t.Fatalf("receipt=%+v err=%v", receipt, err)
 			}
@@ -267,7 +294,7 @@ func TestOlderStoreIsReplacedByReadablePackage(t *testing.T) {
 			if err != nil || status.State != "READY" || status.SelectedRevision != "6" {
 				t.Fatalf("status=%+v err=%v", status, err)
 			}
-			first, _ := firstProjects(projectsTargets(t, "6", nil))
+			first, _ := firstProjects(cachedTargets(t, "6", nil))
 			if _, err := OpenSelectedCNCF(SelectionRequest{StoreRoot: f.store}, []string{projectOf(t, first)}); err != nil {
 				t.Fatalf("open after the replacement: %v", err)
 			}
@@ -282,7 +309,7 @@ func TestOlderStoreRefusesUnreadablePackage(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			f := buildOlderStore(t, kind, "")
 			kept := requireUnreadable(t, f)
-			bad := projectsTargets(t, "6", nil)
+			bad := cachedTargets(t, "6", nil)
 			bad[ConstraintsProjectsIndexTargetPath] = indexWithExtra(t, bad[ConstraintsProjectsIndexTargetPath], `"minClientVersion":"v0.9.0"`)
 			receipt, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: bad}))
 			if !errors.Is(err, ErrUnsupportedKnowledge) {
@@ -387,7 +414,9 @@ func TestOlderStoreTamperStaysIntegrity(t *testing.T) {
 				selected := requireUnreadable(t, f)
 				tc.do(t, f.store, selected)
 				before := treeDigest(t, f.store)
-				_, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "6", nil)}))
+				// No bootstrap root: the store already has its trust established,
+				// whatever the tamper left of the selection pointer.
+				_, err := ImportConstraintsProjects(ImportRequest{PackagePath: f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "6", nil)}), StoreRoot: f.store})
 				if !errors.Is(err, ErrIntegrity) || errors.Is(err, ErrUnsupportedKnowledge) {
 					t.Fatalf("tampered store: err=%v", err)
 				}
@@ -400,7 +429,7 @@ func TestOlderStoreTamperStaysIntegrity(t *testing.T) {
 // Rollback floors live in the trust state, not in the index, so they hold
 // for a store whose index cannot be read.
 func TestOlderStoreKeepsRollbackFloors(t *testing.T) {
-	base := projectsTargets(t, "5", nil)
+	base := cachedTargets(t, "5", nil)
 	first, _ := firstProjects(base)
 	project := projectOf(t, first)
 	type attempt struct {
@@ -413,11 +442,11 @@ func TestOlderStoreKeepsRollbackFloors(t *testing.T) {
 		return f.write(t, knowledgefixture.ProjectsPackage{Targets: targets})
 	}
 	attempts := []attempt{
-		{"older revision", "", func(t *testing.T) map[string][]byte { return projectsTargets(t, "3", nil) }, plain},
-		{"same revision other digest", "", func(t *testing.T) map[string][]byte { return projectsTargets(t, "5", nil) }, plain},
-		{"one project older", "", func(t *testing.T) map[string][]byte { return projectsTargets(t, "6", map[string]string{project: "4"}) }, plain},
-		{"project same revision other digest", project, func(t *testing.T) map[string][]byte { return projectsTargets(t, "6", map[string]string{project: "5"}) }, plain},
-		{"older timestamp, snapshot and targets metadata", "", func(t *testing.T) map[string][]byte { return projectsTargets(t, "6", nil) }, func(f *projectsFixture, t *testing.T, targets map[string][]byte) string {
+		{"older revision", "", func(t *testing.T) map[string][]byte { return cachedTargets(t, "3", nil) }, plain},
+		{"same revision other digest", "", func(t *testing.T) map[string][]byte { return cachedTargets(t, "5", nil) }, plain},
+		{"one project older", "", func(t *testing.T) map[string][]byte { return cachedTargets(t, "6", map[string]string{project: "4"}) }, plain},
+		{"project same revision other digest", project, func(t *testing.T) map[string][]byte { return cachedTargets(t, "6", map[string]string{project: "5"}) }, plain},
+		{"older timestamp, snapshot and targets metadata", "", func(t *testing.T) map[string][]byte { return cachedTargets(t, "6", nil) }, func(f *projectsFixture, t *testing.T, targets map[string][]byte) string {
 			raw, err := f.repo.Package(knowledgefixture.ProjectsPackage{Version: 1, Targets: targets})
 			if err != nil {
 				t.Fatal(err)
@@ -461,7 +490,7 @@ func TestOlderStoreKeepsRollbackFloors(t *testing.T) {
 				}
 				// The floors are the ones of the kept state: a second, good
 				// update above them still imports.
-				good, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "7", nil)}))
+				good, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "7", nil)}))
 				if err != nil || good.Status != "IMPORTED" || good.TrustReceipt.KnowledgeRevision != "7" {
 					t.Fatalf("second good update refused: %+v err=%v", good, err)
 				}
@@ -480,7 +509,7 @@ func TestOlderStoreInterruptedImportResumes(t *testing.T) {
 			t.Run(kind+"/"+stage, func(t *testing.T) {
 				f := buildOlderStore(t, kind, "")
 				kept := requireUnreadable(t, f)
-				next := f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "6", nil)})
+				next := f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "6", nil)})
 				p := constraintsProjectsProfile()
 				hook := func(got string, _ *storeFS) error {
 					if got == stage {
