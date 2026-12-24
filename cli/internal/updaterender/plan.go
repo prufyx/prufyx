@@ -72,6 +72,8 @@ type Plan struct {
 	Expect                  string
 	PlainOld, PlainNew      []byte
 	Build                   [2]string
+	// Post is applied by the caller to each render, in order, with kustomize.
+	Post PostRender
 	// Skipped is the line of Note about files that could not be read.
 	Skipped string
 }
@@ -101,7 +103,7 @@ const (
 	reasonRepository = "the chart repository is not named exactly once in the base commit"
 	reasonCluster    = "values come from a cluster object"
 	reasonSubstitute = "values or names use substitution"
-	reasonPost       = "the release changes the objects after rendering (postRenderers, which are not run here)"
+	reasonPost       = "the release changes the objects after rendering (postRenderers, not applied here)"
 	reasonChartFiles = "the release takes values files from inside the chart"
 	reasonValuesFile = "a values file is not a file of this repository at the base commit"
 	reasonParameters = "the application sets chart parameters, which the renderer does not pass on"
@@ -200,6 +202,8 @@ type planner struct {
 	aliasNodes, aliasBytes int
 	// variables is what the repository holds for Flux substitutions.
 	variables *substitution
+	// post are the post renderers of the release, when the caller applies them.
+	post PostRender
 }
 
 // open returns the bytes of a regular file of the base tree. name is a slash
@@ -709,14 +713,16 @@ func (p *planner) flux(h hit, file string) (target, error) {
 // release reads what a HelmRelease in file says about its render, wherever its
 // chart comes from: the release name, the namespace and the values.
 func (p *planner) release(t *target, doc *yaml.Node, file string) error {
-	if renderers := child(child(doc, "spec"), "postRenderers"); renderers != nil {
-		return postRendered(renderers)
-	}
 	doc, err := p.substituteDocument(doc, file)
 	if err != nil {
 		return err
 	}
 	spec := child(doc, "spec")
+	if renderers := child(spec, "postRenderers"); renderers != nil {
+		if err := p.postRendered(renderers); err != nil {
+			return err
+		}
+	}
 	own := text(doc, "metadata", "namespace")
 	onto := text(spec, "targetNamespace")
 	t.release = text(spec, "releaseName")
@@ -1396,6 +1402,10 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 		rendered += "; the renderer was given no Kubernetes version and used its own default"
 	}
 	note := []string{"step: " + shape + name, targetNote(kube, rendered)}
+	if len(p.post.Kustomizations) > 0 {
+		plan.Post = p.post
+		note = append(note, "postRenderers applied to both sides: "+strconv.Itoa(p.post.Patches)+" patch(es), "+strconv.Itoa(p.post.Images)+" image override(s)")
+	}
 	return p.finish(plan, note), nil
 }
 
