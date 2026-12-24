@@ -16,7 +16,7 @@ and our answer come from the queue. A step with no chart or manifest source is r
 A step with no decided answer is observed only: it runs like any other and is recorded as "observed-ok" or
 "observed-failed" with what happened, is compared with nothing and is counted apart.
 
-Eight clusters at once, at most ten. When kind_step.sh takes --cluster-kubeconfig and --namespace, several projects
+Eight clusters at once, at most sixteen. When kind_step.sh takes --cluster-kubeconfig and --namespace, several projects
 share one of them, each in its own namespace: the same Kubernetes line, never one project twice. A project whose
 webhooks or definitions reach everything gets a cluster alone. A step that disagrees or cannot run in a shared cluster
 is recorded as "rerun" and run again alone. Without those options every step has a cluster of its own.
@@ -1012,7 +1012,7 @@ def arguments(argv):
     p.add_argument("--export-rows", help="write the public values of --tsv here and stop")
     p.add_argument("--tools", help="directory of kind, kubectl, helm and kindval, searched first")
     p.add_argument("--max", type=int, choices=range(1, 101), default=50, metavar="N", help="steps at once, at most")
-    p.add_argument("--clusters", type=int, choices=range(1, 11), default=8, metavar="N", help="clusters at once, at most")
+    p.add_argument("--clusters", type=int, choices=range(1, 17), default=8, metavar="N", help="clusters at once, at most")
     p.add_argument("--per-cluster", type=int, choices=range(1, 11), default=5, metavar="N",
                    help="steps one shared cluster serves")
     p.add_argument("--max-load", type=float, default=0,
