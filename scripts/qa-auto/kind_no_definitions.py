@@ -26,6 +26,8 @@ SCHEMA = "prufyx.io/kind-no-definitions/v1"
 # where release downloads and registry blobs are served from; what is fetched counts only with its listed digest
 HOSTS = ("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com",
          "pkg-containers.githubusercontent.com")
+# where a listed repository sends a reader of its index (cloudnative-pg.github.io/charts)
+INDEX_HOSTS = ("cloudnative-pg.io",)
 
 
 def read(repository, chart, version, fetch, indexes):
@@ -36,7 +38,7 @@ def read(repository, chart, version, fetch, indexes):
         return digest, lambda: registry.get(url, "application/octet-stream", kw.PACKAGE_MAX, HOSTS)[1]
     base = repository.rstrip("/") + "/"
     if base not in indexes:
-        status, _, body = fetch(base + "index.yaml", {}, kw.INDEX_MAX, ())
+        status, _, body = fetch(base + "index.yaml", {}, kw.INDEX_MAX, INDEX_HOSTS)
         if status != 200:
             raise kw.Broken("%sindex.yaml: status %s" % (base, status))
         indexes[base] = body
