@@ -77,7 +77,10 @@ func TestExpiredPackageLeavesNoMarkAndNextPackageImports(t *testing.T) {
 				// Expired targets (timestamp and snapshot proven) keep the proven
 				// timestamp and snapshot recorded, as they always did; the
 				// timestamp or snapshot expired record nothing.
-				recorded := role == "targets"
+				// A first import (empty store) has nothing to protect and
+				// records nothing, or its initial root would block every later
+				// package.
+				recorded := role == "targets" && kind != "empty store"
 				if receipt.Status != "REJECTED" || receipt.SelectionChanged || receipt.TrustStateAdvanced != recorded {
 					t.Fatalf("receipt=%+v", receipt)
 				}
