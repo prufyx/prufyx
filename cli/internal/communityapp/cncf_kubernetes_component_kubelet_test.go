@@ -3,6 +3,7 @@
 package communityapp
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -36,13 +37,17 @@ func TestKubernetesComponentConfigKubeletNewerThanCurrent(t *testing.T) {
 					args = append(args, "--format", "json")
 				}
 				code, stdout, stderr := runCNCFCLI(t, args...)
-				if stderr != "" {
-					t.Fatalf("stderr %q", stderr)
+				// The sentence is part of the human output; beside a JSON
+				// report it is written to standard error.
+				said, quiet := stdout, stderr
+				if format == "json" {
+					said, quiet = stderr, stdout
 				}
-				if format == "human" {
-					if got := strings.Contains(stdout, "is newer than the current Kubernetes 1.35.2"); got != row.ahead {
-						t.Fatalf("sentence %v, want %v: %s", got, row.ahead, stdout)
-					}
+				if got := strings.Contains(said, "declared kubelet 1.36.0 is newer than the current Kubernetes 1.35.2"); got != row.ahead {
+					t.Fatalf("sentence %v, want %v: %s", got, row.ahead, said)
+				}
+				if format == "human" && quiet != "" || format == "json" && (!row.ahead && stderr != "" || !json.Valid([]byte(stdout)) || strings.Contains(quiet, "is newer than")) {
+					t.Fatalf("stdout %q stderr %q", stdout, stderr)
 				}
 				if row.ahead && code == ExitOK {
 					t.Fatalf("exit 0: %s", stdout)

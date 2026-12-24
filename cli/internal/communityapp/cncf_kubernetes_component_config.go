@@ -77,16 +77,21 @@ func (r runtime) cncfKubernetesComponentConfig(path, pin, from, to, distribution
 	if ahead && exit == ExitOK {
 		exit = ExitUnknown
 	}
-	if format == "json" {
-		if _, err := fmt.Fprintln(r.stdout, string(encoded)); err != nil {
-			return ExitIntegrity
-		}
-		return exit
-	}
 	aheadNote := ""
 	if ahead {
 		gap := scanreport.NewGap("kubernetes", nil, scanreport.GapDeclarationKubeletAhead, declared, from)
 		aheadNote = gap.Detail + "\nnext action: " + gap.Action + "\n"
+	}
+	if format == "json" {
+		// The report schema has no place for the sentence, so it goes to
+		// standard error beside the report.
+		if _, err := fmt.Fprintln(r.stdout, string(encoded)); err != nil {
+			return ExitIntegrity
+		}
+		if _, err := io.WriteString(r.stderr, aheadNote); err != nil {
+			return ExitIntegrity
+		}
+		return exit
 	}
 	if done, err := writeTrustPolicyOutcome(r.stdout, report.Check.Claims, report.TrustPolicy); err != nil {
 		return ExitIntegrity
