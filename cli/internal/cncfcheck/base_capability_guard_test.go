@@ -238,7 +238,7 @@ func TestMarkedPackageKindsAreAClosedList(t *testing.T) {
 		// require_set_member. A rule with require_kubernetes_window is not held
 		// back: an old client refuses the whole package that carries one as an
 		// unknown operator (a stopped feed, not a wrong PASS).
-		{"rule operators","../constraintengine", "Operator", map[string]string{
+		{"rule operators", "../constraintengine", "Operator", map[string]string{
 			"OperatorForbidSetMember":        "forbid_set_member",
 			"OperatorRequireSetMember":       "require_set_member",
 			"OperatorKubernetesWindow":       "require_kubernetes_window",
