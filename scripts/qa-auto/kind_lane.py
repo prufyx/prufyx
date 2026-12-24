@@ -1239,9 +1239,10 @@ HINT = "hints from one machine, proof of nothing"
 # the columns of the table starts, and no other: what reads the dump takes exactly these
 STARTS_COLUMNS = ("project", "program", "old_image", "new_image", "option", "type", "old_control", "new_control",
                   "old_true", "old_false", "new_true", "new_false")
+STARTS_KEY = STARTS_COLUMNS[:6]  # what one row is about
 # what a start said, in the words of that table: "accepted", "refused" (not known to the release) or "not_measured"
-# ("no-control" is an accepted start of an image whose invented option was not refused: the control column says that)
-WORDS = {"accepted": "accepted", "no-control": "accepted", "refused": "refused", "bad-value": "not_measured",
+# ("no-control" is a start that passed in an image not shown to refuse what it does not know: it shows nothing)
+WORDS = {"accepted": "accepted", "no-control": "not_measured", "refused": "refused", "bad-value": "not_measured",
          "not-decided": "not_measured", "not-run": "not_measured"}
 STARTS_FORM = {"project": r"[a-z0-9][a-z0-9._-]{0,99}", "program": r"/?[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}",
                "old_image": r"[a-z0-9][a-z0-9._/:-]{0,250}(:[A-Za-z0-9._-]{1,128})?@sha256:[0-9a-f]{64}",
@@ -1305,6 +1306,8 @@ def option_observations(labels, starts, projects):
             control = said.get((image, fake), set())
             made[side + "_control"] = next(iter(control)) if len(control) == 1 else "not_measured"
             words = [WORDS[one] for one in answered]
+            if made[side + "_control"] != "refused":  # silence about an option then proves nothing
+                words = ["not_measured" if one == "accepted" else one for one in words]
             made[side + "_true"], made[side + "_false"] = words if row["type"] == "bool" else (one_word(words), "-")
         out.append(made)
     return out
@@ -1312,8 +1315,9 @@ def option_observations(labels, starts, projects):
 
 def option_starts(state, files, projects):
     """Takes option starts, given as LABELS STARTS pairs, into the table starts of the state: all of them or, when
-    anything is out of form, none. A row held already is not added again; one that answers otherwise than the held row
-    of its option is refused. dump carries the table with the database."""
+    anything is out of form, none. There is one row for an option of a program and its two images. A later answer only
+    fills the cells of that row that say "not_measured", and takes nothing away; one that says otherwise than a
+    measured cell is refused. dump carries the table with the database."""
     named = dict(one.split("=", 1) for one in projects if "=" in one)
     if len(named) != len(projects):
         raise kq.Refused("--project takes PROGRAM=NAME, once for each program")
@@ -1326,29 +1330,39 @@ def option_starts(state, files, projects):
     state_db = State(path)
     db = state_db.db
     names, marks = ", ".join(STARTS_COLUMNS), ", ".join("?" * len(STARTS_COLUMNS))
-    of = ("project", "program", "old_image", "new_image", "option", "type")  # what one row is about
+    where = " AND ".join("%s = ?" % n for n in STARTS_KEY)
+    # a cell stays as it is, or was not measured before
+    kept = " AND ".join("(NEW.%s IS OLD.%s OR OLD.%s IS 'not_measured')" % (n, n, n) for n in STARTS_COLUMNS)
     try:
         with db:
             db.execute("BEGIN IMMEDIATE")
             db.execute("CREATE TABLE IF NOT EXISTS starts (%s)" % names)
-            for act in ("UPDATE", "DELETE"):
-                db.execute("CREATE TRIGGER IF NOT EXISTS starts_%s BEFORE %s ON starts BEGIN SELECT "
-                           "RAISE(ABORT, 'the history is only added to'); END" % (act.lower(), act))
-            added = 0
+            db.execute("CREATE INDEX IF NOT EXISTS starts_of ON starts (%s)" % ", ".join(STARTS_KEY))
+            db.execute("CREATE TRIGGER IF NOT EXISTS starts_delete BEFORE DELETE ON starts BEGIN SELECT "
+                       "RAISE(ABORT, 'the history is only added to'); END")
+            db.execute("CREATE TRIGGER IF NOT EXISTS starts_update BEFORE UPDATE ON starts WHEN NOT (%s) BEGIN SELECT "
+                       "RAISE(ABORT, 'a measured answer stays'); END" % kept)
+            added = filled = 0
             for row in rows:
-                held = db.execute("SELECT %s FROM starts WHERE %s" % (names, " AND ".join("%s = ?" % n for n in of)),
-                                  [row[n] for n in of]).fetchall()
-                values = tuple(row[n] for n in STARTS_COLUMNS)
-                if held and values not in held:
-                    raise kq.Refused("another answer is held or given for %s %s" % (row["program"], row["option"]))
+                of = [row[n] for n in STARTS_KEY]
+                held = db.execute("SELECT %s FROM starts WHERE %s" % (names, where), of).fetchone()
                 if not held:
-                    db.execute("INSERT INTO starts (%s) VALUES (%s)" % (names, marks), values)
+                    db.execute("INSERT INTO starts (%s) VALUES (%s)" % (names, marks),
+                               [row[n] for n in STARTS_COLUMNS])
                     added += 1
+                    continue
+                pairs = [(was, row[n]) for was, n in zip(held, STARTS_COLUMNS)]
+                if any(was != now and "not_measured" not in (was, now) for was, now in pairs):
+                    raise kq.Refused("another answer is held or given for %s %s" % (row["program"], row["option"]))
+                merged = tuple(now if was == "not_measured" else was for was, now in pairs)
+                if merged != tuple(held):
+                    db.execute("UPDATE starts SET (%s) = (%s) WHERE %s" % (names, marks, where), [*merged, *of])
+                    filled += 1
             total = db.execute("SELECT count(*) FROM starts").fetchone()[0]
         state_db.set_meta("starts", HINT)
     finally:
         db.close()
-    kq.say("option starts: %d rows read, %d added, %d held" % (len(rows), added, total))
+    kq.say("option starts: %d rows read, %d added, %d filled, %d held" % (len(rows), added, filled, total))
     kq.say("rows without a refused invented option on both images: %d"
            % sum((row["old_control"], row["new_control"]) != ("refused", "refused") for row in rows))
 
