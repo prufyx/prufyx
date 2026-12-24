@@ -93,7 +93,7 @@ func TestCheckChangeKustomize(t *testing.T) {
 			unknownLines(t, report)
 			c.noTraces(t, report, stderr)
 			calls := strings.Split(strings.TrimSuffix(c.read("kustomize.argv"), "--end--\n"), "--end--\n")
-			if len(calls) != 3 || calls[0] != calls[1] || calls[0] == calls[2] {
+			if len(calls) != 4 || calls[0] != calls[1] || calls[0] == calls[2] || calls[2] != calls[3] {
 				t.Fatalf("calls: %q", calls)
 			}
 			for _, call := range calls {
