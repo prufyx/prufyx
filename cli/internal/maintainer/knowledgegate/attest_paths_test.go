@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/prufyx/prufyx/cli/internal/extract/crdversions"
 )
 
 // A target file that attests decides which release lines may be attested
@@ -24,11 +26,22 @@ func attestTarget(slug, extra string) string {
 	name := strings.ReplaceAll(slug, "-", "_")
 	return fmt.Sprintf(`{"schema": "prufyx.io/crd-version-targets/v1", "target": {"project": %q, "name": %q,
   "repo": "github.com/acme/%s", "component": "pkg:github/acme/%s", "factProject": %q,
-  "tagPrefixes": ["v"], %s "paths": [{"path": "crds", "dir": true}]}}
+  "tagPrefixes": ["v"], "minFrom": "1.0", %s "paths": [{"path": "crds/widgets.yaml"}]}}
 `, slug, slug, slug, slug, name, extra)
 }
 
 const attestOn = `"attest": true,`
+
+// The cases below are about what a target says, so the fixture has to load.
+func TestAttestTargetFixtureLoads(t *testing.T) {
+	t.Parallel()
+	for extra, want := range map[string]bool{"": false, attestOn: true, `"Attest": true,`: true, attestOn + ` "declaredChannel": "",`: true} {
+		target, err := crdversions.LoadTarget("target-acme.json", []byte(attestTarget("acme", extra)))
+		if err != nil || target.Attest != want {
+			t.Fatalf("%q: attest=%v err=%v", extra, target.Attest, err)
+		}
+	}
+}
 
 // attestChange is a change of one target file: base "" is a new file, head ""
 // a removed one.
@@ -64,7 +77,7 @@ func TestAttestingTargetNeedsAnApproval(t *testing.T) {
 	for _, tc := range []struct{ name, base, head string }{
 		{"attestation turned on", off, on},
 		{"a new attesting target", "", on},
-		{"an attesting target changes", on, strings.Replace(on, `"path": "crds"`, `"path": "deploy"`, 1)},
+		{"an attesting target changes", on, strings.Replace(on, `"path": "crds/`, `"path": "deploy/`, 1)},
 		{"a member name in other case", off, attestTarget("acme", `"Attest": true,`)},
 		{"a target that does not load", off, "{"},
 		{"an unknown member", off, attestTarget("acme", `"later": true,`)},
@@ -89,7 +102,7 @@ func TestTargetThatDoesNotAttestStaysData(t *testing.T) {
 	off, on := attestTarget("acme", ""), attestTarget("acme", attestOn)
 	for _, tc := range []struct{ name, base, head string }{
 		{"a new target", "", off},
-		{"a target changes", off, strings.Replace(off, `"path": "crds"`, `"path": "deploy"`, 1)},
+		{"a target changes", off, strings.Replace(off, `"path": "crds/`, `"path": "deploy/`, 1)},
 		{"attestation turned off", on, off},
 		{"an attesting target removed", on, ""},
 	} {
@@ -172,7 +185,7 @@ func TestBotAttestApprovalRefused(t *testing.T) {
 		{name: "switched off unless the run says otherwise", want: "KNOWLEDGE_BOT_ATTEST", opts: func(o *Options) { o.BotAttest = false }},
 		{name: "the gate kind is paused", want: "paused", opts: func(o *Options) { o.BotSignerPausedKinds = "gatePaths" }},
 		{name: "the bot signer is paused", want: "paused", opts: func(o *Options) { o.BotSignerPaused = true }},
-		{name: "inside the waiting time", want: "hours", break_: func(c *coreRun) {
+		{name: "inside the waiting time", want: "has stood for 12h0m0s", break_: func(c *coreRun) {
 			c.evidence.Comments[0] = c.announcementAt(gateNow.Add(-11 * time.Hour))
 		}},
 		{name: "no announcement", want: "announce", break_: func(c *coreRun) { c.evidence.Comments = c.evidence.Comments[1:] }},
