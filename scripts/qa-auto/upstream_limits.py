@@ -284,9 +284,34 @@ def error(key, exc):
     return qalib.case("rules", "limit|" + key, error=True, why=repr(exc)[:300])
 
 
-def probes(data, project, rel, entries, attested, runner):
+def attestations(project, knowledge):
+    """(pairs, error cases): every release a line attestation of any pack lists, to the first release of its line."""
+    pairs, out = set(), []
+    for rel, _, attested in knowledge:
+        for i, att in enumerate(attested):
+            try:
+                if att["component"] != project["component"]:
+                    continue
+                target = line_of(att["line"]) + (0,)
+                for release in att["releases"]["from"]:
+                    pairs.add((version(release["version"]), target))
+            except (ValueError, KeyError, TypeError, AttributeError) as e:
+                out.append(error("%s|unreadable|%s|attestation-%d" % (project["project"], rel, i), e))
+    return pairs, out
+
+
+def named(project, entries):
+    """Whether a pack holds any rule of the component: only such a pack's check route knows the project."""
+    return any(isinstance(e, dict) and isinstance(e.get("rule"), dict) and isinstance(e["rule"].get("subject"), dict)
+               and e["rule"]["subject"].get("component") == project["component"] for e in entries)
+
+
+def probes(data, project, rel, entries, attested_pairs, runner):
     component, route = project["component"], ROUTES[rel]
     out, rules, pairs = [], {}, {}
+    if named(project, entries):
+        for pair in attested_pairs:
+            pairs.setdefault(pair, set()).add(project["project"])
     for i, entry in enumerate(entries):
         try:
             rule = entry["rule"]
@@ -298,15 +323,6 @@ def probes(data, project, rel, entries, attested, runner):
                 pairs.setdefault(pair, set()).add(entry["project"])
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             out.append(error("%s|unreadable|%s|entry-%d" % (project["project"], rel, i), e))
-    for i, att in enumerate(attested):
-        try:
-            if att["component"] != component:
-                continue
-            target = line_of(att["line"]) + (0,)
-            for release in att["releases"]["from"]:
-                pairs.setdefault((version(release["version"]), target), set()).add(project["project"])
-        except (ValueError, KeyError, TypeError, AttributeError) as e:
-            out.append(error("%s|unreadable|%s|attestation-%d" % (project["project"], rel, i), e))
     for (source, target), slugs in sorted(pairs.items()):
         if source >= target:
             continue
@@ -367,8 +383,12 @@ def cases(src, path=LIMITS, runner=sf.run_probe):
     if not qalib.NOW:
         return out + [error("no-clock", ValueError("QA_NOW is not set"))]
     for project in data["projects"]:
-        for rel, entries, attested in knowledge:
-            out += probes(data, project, rel, entries, attested, runner)
+        pairs, unreadable = attestations(project, knowledge)
+        out += unreadable
+        if pairs and not any(named(project, entries) for _, entries, _ in knowledge):
+            out.append(error(project["project"] + "|attested-without-rules", ValueError("no pack can probe it")))
+        for rel, entries, _ in knowledge:
+            out += probes(data, project, rel, entries, pairs, runner)
     return out
 
 
