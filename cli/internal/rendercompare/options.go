@@ -25,15 +25,10 @@ const (
 	optionsID = "options"
 	// recordPlatform is the only platform whose records are used.
 	recordPlatform = "linux/amd64"
-	// noSuchOption is the invented option the user's own trial compares with.
-	noSuchOption = "--prufyx-no-such-option"
-	recordsStep  = "add the record of that program and release to the --option-records directory, then run again"
+	recordsStep    = "add the record of that program and release to the --option-records directory, then run again"
 )
 
-var (
-	environmentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]{0,253}$`)
-	entrypointPath  = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,256}$`)
-)
+var environmentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]{0,253}$`)
 
 // oneContainer is a container of the new render and, when there is one, the
 // same container of the old render.
@@ -57,7 +52,7 @@ func (c *comparison) options(report *Report) error {
 	}
 	records := set.Records()
 	check := Check{ID: optionsID, Name: "options of the program", Done: true}
-	unreadReasons(&check, c.old, c.next)
+	c.unreadReasons(&check, c.old, c.next)
 	before, unpairedOld := c.old.byIdentity(isWorkload)
 	after, unpairedNew := c.next.byIdentity(isWorkload)
 	if unpairedOld || unpairedNew {
@@ -427,33 +422,15 @@ func (c *comparison) oneOption(check *Check, where string, one oneContainer, opt
 		finding(false, fmt.Sprintf("%s %s marks this option as deprecated", y.Project, y.Release), "plan to stop setting "+shown)
 	}
 	if !decided {
-		notDone(c.tryIt(line, y, option, held), "not done for %s: the record of %s %s has it neither as accepted nor as refused", said, y.Project, y.Release)
+		notDone(byHandStep(y),"not done for %s: the record of %s %s has it neither as accepted nor as refused", said, y.Project, y.Release)
 	}
 	return decided && !ended
 }
 
-// tryIt is the command with which the user tries one option name on the image.
-// It never holds a value of the user's: a name no record holds is written NAME.
-func (c *comparison) tryIt(line scanrun.OptionLine, y *optionsrecord.Record, option scanrun.LineOption, held bool) string {
-	image := "IMAGE"
-	if !c.in.Redact && imageRef.MatchString(line.Image) {
-		image = line.Image
-	}
-	shown, what := option.Spelled, ""
-	if !held {
-		shown = strings.Repeat("-", option.Dashes) + "NAME"
-		what = " (NAME is the name you wrote there)"
-	}
-	words := []string{"docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534"}
-	if line.Command != "" && len(y.Entrypoint) > 0 && entrypointPath.MatchString(y.Entrypoint[0]) {
-		words = append(words, "--entrypoint", y.Entrypoint[0])
-	}
-	words = append(words, image)
-	if y.Subcommand != "" {
-		words = append(words, y.Subcommand)
-	}
-	return "try it on the image (stop it if it keeps running)" + what + ": " + strings.Join(append(words, shown), " ") +
-		"; then the same with " + noSuchOption + " in its place: the same message with only the name replaced means the option is refused"
+// byHandStep is the next step for a name no record decides. No command is
+// given: none that starts the image has been seen to work.
+func byHandStep(y *optionsrecord.Record) string {
+	return "check that option by hand: see whether the help or the notes of " + y.Project + " " + y.Release + " list it"
 }
 
 // environmentOf words the variables of a container, by name only. They are
