@@ -1531,6 +1531,9 @@
           "items": {
             "$ref": "#/$defs/jumpMissing"
           }
+        },
+        "stepNotAllowed": {
+          "type": "string"
         }
       }
     },
