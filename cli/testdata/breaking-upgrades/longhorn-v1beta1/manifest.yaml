@@ -1,0 +1,10 @@
+apiVersion: longhorn.io/v1beta1
+kind: RecurringJob
+metadata:
+  name: nightly
+  namespace: longhorn-system
+spec:
+  cron: "0 2 * * *"
+  task: backup
+  retain: 3
+  concurrency: 1

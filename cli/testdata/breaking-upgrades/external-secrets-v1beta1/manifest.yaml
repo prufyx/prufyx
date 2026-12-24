@@ -1,0 +1,12 @@
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  name: app
+  namespace: default
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {name: store, kind: ClusterSecretStore}
+  target: {name: app}
+  data:
+    - secretKey: token
+      remoteRef: {key: app/token}

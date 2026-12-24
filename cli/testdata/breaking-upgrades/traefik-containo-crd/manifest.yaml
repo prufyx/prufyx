@@ -1,0 +1,13 @@
+apiVersion: traefik.containo.us/v1alpha1
+kind: IngressRoute
+metadata:
+  name: web
+  namespace: default
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: Host(`web.example.com`)
+      kind: Rule
+      services:
+        - name: web
+          port: 80
