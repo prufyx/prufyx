@@ -505,6 +505,18 @@ run_install PRUFYX_IN_VERSION=source PRUFYX_IN_ARCHIVE_SHA256="$(printf 'a%.0s' 
 [ "$RC" -ne 0 ] && ok "pin with source rejected" || bad "pin+source" "accepted"
 
 
+# --- compare is true or false -------------------------------------------------
+new_env; mk_curl; mk_release v0.1.0
+for v in yes TRUE True 1 on '' 'true '; do
+  run_install PRUFYX_IN_VERSION=v0.1.0 PRUFYX_IN_COMPARE="$v"
+  if [ "$RC" -ne 0 ] && [ ! -s "$root/w/curl.log" ] && grep -q "'compare' must be true or false" "$root/w/log"; then ok "compare '$v' refused"; else bad "compare '$v'" "rc=$RC"; fi
+done
+for v in true false; do
+  run_install PRUFYX_IN_VERSION=v0.1.0 PRUFYX_IN_COMPARE="$v"
+  [ "$RC" -eq 0 ] && ok "compare $v accepted" || bad "compare $v" "$(cat "$root/w/log")"
+done
+grep -qF 'PRUFYX_IN_COMPARE: ${{ inputs.compare }}' "$here/../../action.yml" && ok "action.yml hands compare to the install step" || bad "action.yml compare" "not passed"
+
 # --- attestation ---------------------------------------------------------------
 new_env; mk_curl; mk_release v0.1.0
 run_install PRUFYX_IN_VERSION=v0.1.0
