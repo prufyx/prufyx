@@ -22,7 +22,7 @@ import (
 // container of a recorded program is decided and each line was read in full.
 
 const (
-	optionsID      = "options"
+	optionsID = "options"
 	// recordPlatform is the only platform whose records are used.
 	recordPlatform = "linux/amd64"
 	recordsStep    = "add the record of that program and release to the --option-records directory, then run again"
@@ -422,7 +422,7 @@ func (c *comparison) oneOption(check *Check, where string, one oneContainer, opt
 		finding(false, fmt.Sprintf("%s %s marks this option as deprecated", y.Project, y.Release), "plan to stop setting "+shown)
 	}
 	if !decided {
-		notDone(byHandStep(y),"not done for %s: the record of %s %s has it neither as accepted nor as refused", said, y.Project, y.Release)
+		notDone(byHandStep(y), "not done for %s: the record of %s %s has it neither as accepted nor as refused", said, y.Project, y.Release)
 	}
 	return decided && !ended
 }
