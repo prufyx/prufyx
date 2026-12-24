@@ -83,7 +83,7 @@ func (c *comparison) walkFields(prefix string, a, b map[string]any, out []string
 			for _, name := range differing(was, is) {
 				_, had := was[name]
 				_, has := is[name]
-				text := path + " " + c.private(name) + " " + fieldState(had, has)
+				text := path + " " + c.shownKey(name) + " " + fieldState(had, has)
 				// A label is what a selector matches: its value is not written.
 				if key == "annotations" {
 					text += c.shownValues(name, was, is)
