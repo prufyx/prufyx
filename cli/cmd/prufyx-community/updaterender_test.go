@@ -185,8 +185,11 @@ func TestRenderStepChart(t *testing.T) {
 	r := renderStep(t, "flux", fluxEdit, nil)
 	wantRender(t, r, "unknown", false, "COMPARE ANSWER TEXT")
 	calls := strings.Split(strings.TrimSuffix(r.read("helm.argv"), "--end--\n"), "--end--\n")
-	if len(calls) != 3 || !strings.Contains(calls[0], "6.5.0") || calls[0] == calls[2] || !strings.Contains(calls[2], "6.6.0") {
+	if len(calls) != 4 || !strings.Contains(calls[0], "6.5.0") || calls[0] == calls[2] || !strings.Contains(calls[2], "6.6.0") {
 		t.Fatalf("helm calls: %q", calls)
+	}
+	if strings.ReplaceAll(calls[2], "\n", " ") != strings.ReplaceAll(calls[3], "\n", " ") {
+		t.Errorf("new and new-again differ: %q %q", calls[2], calls[3])
 	}
 	if strings.ReplaceAll(calls[0], "\n", " ") != strings.ReplaceAll(calls[1], "\n", " ") {
 		t.Errorf("old and old-again differ: %q %q", calls[0], calls[1])
@@ -203,7 +206,7 @@ func TestRenderStepChart(t *testing.T) {
 	if r.read("helm.bad") != "" || r.read("helm.cwd") != "" {
 		t.Errorf("kubeconfig or working directory not empty: %q %q", r.read("helm.bad"), r.read("helm.cwd"))
 	}
-	want := "compare\n--old\nrender-old.yaml\n--old-again\nrender-old-again.yaml\n--new\nrender-new.yaml\n--to\nkubernetes=1.34.0\n--rendered-for\n1.34\n--renders-include-crds\n"
+	want := "compare\n--old\nrender-old.yaml\n--old-again\nrender-old-again.yaml\n--new\nrender-new.yaml\n--new-again\nrender-new-again.yaml\n--to\nkubernetes=1.34.0\n--rendered-for\n1.34\n--renders-include-crds\n"
 	if got := r.read("compare.argv"); got != want {
 		t.Errorf("compare: %q", got)
 	}
