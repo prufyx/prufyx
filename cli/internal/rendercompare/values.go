@@ -19,8 +19,7 @@ import (
 // A changed field is shown with its old and its new value. The files are not
 // trusted and may hold secrets, so a value is shown only when it passes every
 // test here; otherwise the field is only said to have changed. Never shown: a
-// value of a Secret (the reader of the files drops their data, and nothing else
-// of a Secret is written either), a value under a name that speaks of a
+// value of a Secret or a copy of one (see secrets.go), a value under a name that speaks of a
 // password, key, token, secret, credential or certificate, a URL, user info, a long or
 // opaque string, a character that could shape a terminal or a Markdown page,
 // and, under --redact, any value. What is added or removed is named without its
@@ -92,7 +91,7 @@ func opaque(text string) bool {
 }
 
 // shownScalar writes one scalar, or reports that it is not to be shown.
-func shownScalar(value any) (string, bool) {
+func (c *comparison) shownScalar(value any) (string, bool) {
 	switch typed := value.(type) {
 	case nil:
 		return "null", true
@@ -100,11 +99,11 @@ func shownScalar(value any) (string, bool) {
 		return strconv.FormatBool(typed), true
 	case json.Number:
 		out := typed.String()
-		return out, len(out) <= 20 && plainValue.MatchString(out)
+		return out, len(out) <= 20 && plainValue.MatchString(out) && !c.holdsSecret(out)
 	case string:
 		safe := len(typed) <= maxValue && (plainValue.MatchString(typed) || scheduleValue.MatchString(typed)) &&
 			!strings.Contains(typed, "://") && !strings.HasPrefix(strings.ToLower(typed), "www.") &&
-			!(strings.ContainsAny(typed, "=:") && speaks(typed)) && !opaque(typed)
+			!(strings.ContainsAny(typed, "=:") && speaks(typed)) && !opaque(typed) && !c.holdsSecret(typed)
 		return `"` + typed + `"`, safe
 	}
 	return "", false
@@ -115,7 +114,7 @@ func shownKey(key string) bool { return len(key) <= maxShown && !opaque(key) }
 
 // shownEntry writes one entry of a list without names, when all of it may be
 // shown.
-func shownEntry(value any, depth int) (string, bool) {
+func (c *comparison) shownEntry(value any, depth int) (string, bool) {
 	if depth > maxDepth {
 		return "", false
 	}
@@ -126,7 +125,7 @@ func shownEntry(value any, depth int) (string, bool) {
 		}
 		var parts []string
 		for _, key := range slices.Sorted(maps.Keys(typed)) {
-			inner, ok := shownEntry(typed[key], depth+1)
+			inner, ok := c.shownEntry(typed[key], depth+1)
 			if !ok || speaks(key) || !shownKey(key) {
 				return "", false
 			}
@@ -139,7 +138,7 @@ func shownEntry(value any, depth int) (string, bool) {
 		}
 		var parts []string
 		for _, item := range typed {
-			inner, ok := shownEntry(item, depth+1)
+			inner, ok := c.shownEntry(item, depth+1)
 			if !ok {
 				return "", false
 			}
@@ -147,7 +146,7 @@ func shownEntry(value any, depth int) (string, bool) {
 		}
 		return strings.Join(parts, ","), true
 	}
-	return shownScalar(value)
+	return c.shownScalar(value)
 }
 
 // argumentList reports a list that reads as the arguments of a program.
@@ -307,7 +306,7 @@ func (c *comparison) diff(path, name string, a, b any, depth int, out *[]string)
 				items []any
 			}{{"- ", gone}, {"+ ", added}} {
 				for _, item := range one.items {
-					text, safe := shownScalar(item)
+					text, safe := c.shownScalar(item)
 					if !safe {
 						hidden()
 						return
@@ -338,7 +337,7 @@ func (c *comparison) diff(path, name string, a, b any, depth int, out *[]string)
 			items []any
 		}{{"- ", gone}, {"+ ", added}} {
 			for _, item := range one.items {
-				text, safe := shownEntry(item, 0)
+				text, safe := c.shownEntry(item, 0)
 				if !safe || len(text) > maxEntry {
 					text = "1 entry"
 				}
@@ -347,8 +346,8 @@ func (c *comparison) diff(path, name string, a, b any, depth int, out *[]string)
 		}
 		return
 	}
-	old, oldSafe := shownScalar(a)
-	next, newSafe := shownScalar(b)
+	old, oldSafe := c.shownScalar(a)
+	next, newSafe := c.shownScalar(b)
 	if !oldSafe || !newSafe {
 		hidden()
 		return
