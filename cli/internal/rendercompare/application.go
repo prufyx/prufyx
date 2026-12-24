@@ -445,18 +445,20 @@ func application(c *comparison) (Check, error) {
 		tags := taggedVersions([]map[containerID]podContainer{old, next}[side], c.in.ProjectImages)
 		upstreamTags := taggedVersions([]map[containerID]podContainer{old, next}[side], nil)
 		for _, slug := range scanrun.ReaderComponents() {
-			named := tags[slug]
+			named, upstream := tags[slug], upstreamTags[slug]
 			switch version := declared[slug]; {
 			case version != "":
-				if len(named) > 0 && !slices.Contains(named, version) {
+				// A tag of the user's own build may name anything: only the tags
+				// of the project's own repositories stand against a flag.
+				if len(upstream) > 0 && !slices.Contains(named, version) {
 					return Check{}, refusal(fmt.Sprintf("%s %s=%s contradicts the image tag in the %s render, which names %s %s; "+
 						"give the version the tag names, or leave the flag out", []string{"--from", "--to"}[side], slug, version,
-						[]string{"old", "new"}[side], slug, strings.Join(named, " and ")))
+						[]string{"old", "new"}[side], slug, strings.Join(upstream, " and ")))
 				}
 				found[slug] = version
 			case found[slug] == "" && len(named) == 1:
 				found[slug], fromTag[side][slug] = named[0], true
-				declaredTag[side][slug] = !slices.Contains(upstreamTags[slug], named[0])
+				declaredTag[side][slug] = !slices.Contains(upstream, named[0])
 			}
 		}
 		versions[side] = found
@@ -556,8 +558,15 @@ func application(c *comparison) (Check, error) {
 			continue
 		}
 		if slug != installedReader && tagNamesOther(imageOf(was.value), from) {
-			check.notDone("give --from "+slug+"=X.Y.Z with the version of the old image",
-				"%s: %s: the tag of the old image names another version than %s %s, which the step is asked from", who, step, slug, clean(from))
+			image, _ := was.value["image"].(string)
+			switch {
+			case c.in.ProjectImages.Has(slug, image) && c.in.FromComponents[slug] != "":
+				check.notDone(fmt.Sprintf("check this change by hand against the %s release notes from %s to %s", slug, clean(from), clean(to)),
+					"%s: %s: the tag of the old image, which you declared, is not %s %s of --from, so no rule was asked", who, step, slug, clean(from))
+			default:
+				check.notDone("give --from "+slug+"=X.Y.Z with the version of the old image",
+					"%s: %s: the tag of the old image names another version than %s %s, which the step is asked from", who, step, slug, clean(from))
+			}
 			continue
 		}
 		// No step: there is nothing to ask a rule about. Whether a rule applies

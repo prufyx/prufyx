@@ -68,8 +68,8 @@ A version is read from the tag only for the project's own repositories
 (`quay.io/cortexproject/cortex`, `quay.io/prometheus/prometheus`,
 `quay.io/thanos/thanos` and their Docker Hub names) and for those you declare
 with `--project-image`, when the tag is a plain X.Y.Z without a digest; the report then says "read from the image tag". Any
-other tag or repository gives no version. A flag that contradicts such a tag
-is refused with exit 2.
+other tag or repository gives no version. A flag that contradicts the tag of
+one of the project's own repositories is refused with exit 2.
 
 ## Images from your own registry
 
@@ -83,9 +83,13 @@ prufyx compare --old old/ --new new/ --plain-files --to kubernetes=1.34.0 \
 
 The flag takes the same names as in scan and may be repeated; one repository
 belongs to one of them. The rules of that project are then asked about the
-containers of that image, and a plain X.Y.Z tag of it is read as the version
-(and a flag that contradicts it is refused), as for the project's own
-repositories. A finding or a rule that holds on the strength of the
+containers of that image. Without `--from` and `--to`, a plain X.Y.Z tag of it
+is read as the version, and the report says it was read from an image you
+declared. A tag of your own build may name anything, so a flag stands against
+it and is never refused for it; the rules still read a declared image only
+where its tag is the version, and the report says when they were not asked.
+
+A finding or a rule that holds on the strength of the
 declaration says "rests on your --project-image declaration, not on a
 recognised image". The declaration never makes a pass.
 
