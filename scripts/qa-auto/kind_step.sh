@@ -86,7 +86,7 @@ done
 
 final="could not run (stopped early)"
 answer=""; cluster=""; tmp=""; kubeconfig=""; log=/dev/null
-pull_refused='toomanyrequests|too many requests|pull rate limit|failed to pull'
+pull_refused='toomanyrequests|too many requests|pull rate limit|failed to pull|(status( code)?:?|HTTP(/[0-9.]+)?) *429'
 finish() {
   set +e
   trap - EXIT
@@ -435,26 +435,40 @@ log = open(log_path, "a")
 
 PULL = re.compile(r"toomanyrequests|too many requests|pull rate limit|failed to pull|ErrImagePull|ImagePullBackOff", re.I)
 
-# what says that an image could not be pulled: the words of an error, or a container that waits for its image
-def pull_failure(why):
-    said = PULL.search(why)
-    if said:
-        return said.group(0)
+# the words of a rate limit, as kind_lane.py reads them: it pauses other work, a missing image does not
+RATE = re.compile(r"toomanyrequests|too many requests|pull rate limit|rate limit exceeded|"
+                  r"(?:HTTP(?:/[\d.]+)?|status(?: code)?:?) *429\b", re.I)
+
+def listed(kind):
     try:
-        r = subprocess.run(["kubectl", "--kubeconfig", kubeconfig, "get", "pods", "-A", "-o", "json"],
+        r = subprocess.run(["kubectl", "--kubeconfig", kubeconfig, "get", kind, "-A", "-o", "json"],
                            capture_output=True, text=True, timeout=60)
-        for pod in json.loads(r.stdout)["items"]:
-            # in a shared cluster only the step's own namespaces: a neighbour's image says nothing here
-            if shared and pod.get("metadata", {}).get("namespace") not in spaces:
-                continue
+        # in a shared cluster only the step's own namespaces: a neighbour's image says nothing here
+        return [one for one in json.loads(r.stdout)["items"] if not shared or
+                (one.get("involvedObject") or one.get("metadata", {})).get("namespace") in spaces]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired):
+        return []
+
+# what says that an image could not be pulled: the words of an error, or a container that waits for its image. A rate
+# limit is often named only by the kubelet: in the waiting message or in the event of the failed pull
+def pull_failure(why):
+    said = PULL.search(why) or RATE.search(why)
+    word, texts = said.group(0) if said else "", [why]
+    try:
+        for pod in listed("pods"):
             status = pod.get("status", {})
             for c in status.get("initContainerStatuses", []) + status.get("containerStatuses", []):
-                reason = c.get("state", {}).get("waiting", {}).get("reason")
-                if reason in ("ErrImagePull", "ImagePullBackOff"):
-                    return "%s %s" % (reason, c.get("image", ""))
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired):
+                waiting = c.get("state", {}).get("waiting", {})
+                if waiting.get("reason") in ("ErrImagePull", "ImagePullBackOff"):
+                    word = word or "%s %s" % (waiting["reason"], c.get("image", ""))
+                    texts.append(str(waiting.get("message", "")))
+        if not word:
+            return ""
+        texts += [str(e.get("message", "")) for e in listed("events")
+                  if e.get("reason") == "Failed" and "pull" in str(e.get("message", "")).lower()]
+    except (KeyError, TypeError, AttributeError):
         pass
-    return ""
+    return "pull rate limit; " + word if word and any(map(RATE.search, texts)) else word
 
 def end(word, why=""):
     if word in ("could not run", "observed-failed"):  # a failed pull is never something seen of the upgrade
