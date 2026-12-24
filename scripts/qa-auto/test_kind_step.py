@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tarfile
@@ -67,6 +68,23 @@ def package(*names):
             t.addfile(tarfile.TarInfo(name), io.BytesIO())
     return gzip.compress(raw.getvalue(), mtime=0)
 
+
+def package_of(files):
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w") as t:
+        for name, data in files.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            t.addfile(info, io.BytesIO(data))
+    return gzip.compress(raw.getvalue(), mtime=0)
+
+
+# added to the fake kubectl: what it was given with -f stays, under FAKE_DIR
+KEEP_APPLIED = """if "-f" in a and os.path.isfile(a[a.index("-f") + 1]):
+    given = a[a.index("-f") + 1]
+    with open(given) as g, open(os.environ["FAKE_DIR"] + "/saw-" + os.path.basename(given), "w") as s:
+        s.write(g.read())
+"""
 
 PACKAGE = package("demo/Chart.yaml", "demo/templates/crds/widget.yaml")
 
@@ -313,6 +331,22 @@ class Generic(Base):
             run = self.one(lambda s: s.update(definitionsApply={"when": "before", "source": "https://example.org",
                                                                 "files": files}))
             self.assert_verdict(run.run(), 3, "could not run (field definitionsApply")
+
+    def test_every_definition_of_two_files_without_a_separator_is_read(self):
+        # as Helm 3 `helm show crds` prints them: one after the other, so that a reader takes them for one object
+        files = {"demo/crds/a.yaml": b"kind: CustomResourceDefinition\nmetadata:\n  name: as.demo.io\n",
+                 "demo/charts/sub/crds/b.yaml": b"kind: CustomResourceDefinition\nmetadata:\n  name: bs.demo.io\n"}
+        run = self.one(lambda s: (s["to"].pop("chartSha256"), s.update(
+            definitionsApply={"when": "before", "source": "https://example.org/upgrade"})))
+        (run.dir / "demo-1.1.0.tgz").write_bytes(package_of(files))
+        (run.dir / "shown").write_bytes(b"".join(files.values()))
+        run.executable("kubectl", KUBECTL_MANIFEST.replace("marker = os.environ", KEEP_APPLIED + "marker = os.environ", 1))
+        run.executable("helm", FAKES["helm"].replace(HEAD, HEAD + '[ "$1" != show ] || { cat "$FAKE_DIR/shown"; exit 0; }\n'))
+        self.assert_verdict(run.run(), 0, "agree")
+        for name in ("saw-new-crds.yaml", "saw-rendered-to.yaml"):
+            documents = [d for d in (run.dir / name).read_text().split("\n---\n") if "CustomResourceDefinition" in d]
+            self.assertEqual([re.findall(r"name: (\S+)", d) for d in documents], [["bs.demo.io"], ["as.demo.io"]], name)
+        self.assertEqual(run.find("helm", "show"), "")
 
     def test_a_chart_package_address_is_installed_and_judged_here(self):
         def archives(s):
