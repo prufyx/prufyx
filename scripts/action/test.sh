@@ -77,6 +77,30 @@ grep -q '^verdict=pass$' "$root/w/out" && grep -q '^exit-code=0$' "$root/w/out" 
 [ "$(grep -c -- '--call--' "$root/w/argv")" = 2 ] && ok "second run for markdown summary" || bad "summary run" "calls: $(grep -c -- '--call--' "$root/w/argv")"
 [ -s "$root/w/summary" ] && ok "summary written" || bad "summary" "empty"
 
+# --- declared kubelet versions -------------------------------------------------
+new_env
+run_scan PRUFYX_IN_KUBELET_VERSION_MIN=1.34.0 PRUFYX_IN_KUBELET_VERSION_MAX=1.34.2
+expect_ok "kubelet versions run"
+argv_has --kubelet-version-min=1.34.0 && argv_has --kubelet-version-max=1.34.2 && ok "kubelet versions reach the binary as flags" || bad "kubelet argv" "$(cat "$root/w/argv")"
+[ "$(grep -cxF -- --kubelet-version-min=1.34.0 "$root/w/argv")" = 2 ] && ok "the summary run declares the same kubelet version" || bad "kubelet summary run" "$(cat "$root/w/argv")"
+new_env; run_scan PRUFYX_IN_KUBELET_VERSION_MIN='' PRUFYX_IN_KUBELET_VERSION_MAX=''
+expect_ok "empty kubelet inputs run"
+grep -q kubelet "$root/w/argv" && bad "empty kubelet inputs" "an argument was added: $(cat "$root/w/argv")" || ok "empty kubelet inputs add nothing"
+# The program validates the value, so the script passes any value as one
+# argument: never a second flag, never code.
+new_env; nasty="1.34.0 --redact \$(touch $root/PWNED3) \`touch $root/PWNED4\`"
+run_scan PRUFYX_IN_KUBELET_VERSION_MIN="$nasty" PRUFYX_IN_KUBELET_VERSION_MAX=--redact
+expect_ok "adversarial kubelet values are data"
+argv_has "--kubelet-version-min=$nasty" && argv_has --kubelet-version-max=--redact && ! argv_has --redact && ok "adversarial kubelet values stay one argument each" || bad "kubelet verbatim" "$(cat "$root/w/argv")"
+if [ -e "$root/PWNED3" ] || [ -e "$root/PWNED4" ]; then bad "no command execution from a kubelet value" "a command substitution ran"; else ok "no command execution from a kubelet value"; fi
+yml="$here/../../action.yml"
+for name in min max; do
+  upper="$(printf '%s' "$name" | tr a-z A-Z)"
+  if grep -q "^  kubelet-version-$name:\$" "$yml" && grep -qF "PRUFYX_IN_KUBELET_VERSION_$upper: \${{ inputs.kubelet-version-$name }}" "$yml" && [ "$(grep -cF "inputs.kubelet-version-$name" "$yml")" = 1 ]; then
+    ok "action.yml hands kubelet-version-$name to the script through env only"
+  else bad "action.yml kubelet-version-$name" "input or env mapping missing, or used elsewhere"; fi
+done
+
 # --- multiple paths, spaces and shell characters are plain data --------------
 new_env
 nasty_path="dir with space/it's \"q\" \$(touch $root/PWNED) \`touch $root/PWNED2\` ;&|"
