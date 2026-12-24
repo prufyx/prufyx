@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/prufyx/prufyx/cli/internal/extract/supersedeids"
 )
 
 // TestNothingReadIsNeverGreen runs the program and the action over every known
@@ -33,10 +35,17 @@ func TestNothingReadIsNeverGreen(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	binary := filepath.Join(work, "bin", "prufyx")
-	build := exec.Command("go", "build", "-o", binary, "github.com/prufyx/prufyx/cli/cmd/prufyx-community")
+	program := filepath.Join(runner, "program")
+	build := exec.Command("go", "build", "-o", program, "github.com/prufyx/prufyx/cli/cmd/prufyx-community")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
+	}
+	// The controls rest on served lists and line reviews that end: the
+	// program is run at a fixed time, also by the action.
+	binary := filepath.Join(work, "bin", "prufyx")
+	wrapper := "#!/bin/sh\nexec '" + program + "' \"$@\" --now '" + supersedeids.ClockString() + "'\n"
+	if err := os.WriteFile(binary, []byte(wrapper), 0o700); err != nil {
+		t.Fatal(err)
 	}
 	// A PATH that holds the tools the script uses and no jq.
 	noJQ := t.TempDir()
@@ -58,7 +67,10 @@ func TestNothingReadIsNeverGreen(t *testing.T) {
 		cert      = "apiVersion: cert-manager.io/v1\nkind: Certificate\nmetadata:\n  name: a\n"
 		widget    = "apiVersion: example.com/v1\nkind: Widget\nmetadata:\n  name: a\n"
 		holder    = "apiVersion: example.com/v1\nkind: Bundle\nmetadata:\n  name: a\nitems: []\n"
+		kustomize = "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: [../base]\n"
 	)
+	// cert-manager 1.20.5 to 1.21.0 has a reviewed line in the knowledge.
+	reviewedLine := []string{"cert-manager=1.20.5", "cert-manager=1.21.0"}
 	kube := []string{"kubernetes=1.24.17", "kubernetes=1.25.3"}
 	sameKube := []string{"kubernetes=1.25.3", "kubernetes=1.25.3"}
 	certManager := []string{"cert-manager=1.14.0", "cert-manager=1.15.0"}
@@ -71,6 +83,7 @@ func TestNothingReadIsNeverGreen(t *testing.T) {
 		links    map[string]string
 		versions []string // from, to
 		extra    []string
+		scope    bool // resource scope declared complete
 		// blocked is the exit under --fail-on blocked: 0 something was
 		// checked, 11 nothing was, 2 the input is refused.
 		blocked int
@@ -94,8 +107,13 @@ func TestNothingReadIsNeverGreen(t *testing.T) {
 		{name: "nested list only", files: files{"a.yaml": "apiVersion: v1\nkind: List\nitems:\n- apiVersion: v1\n  kind: List\n  items: []\n"}, versions: kube, blocked: 11},
 		{name: "paginated empty list", files: files{"a.yaml": "apiVersion: v1\nkind: ConfigMapList\nmetadata:\n  continue: abc\nitems: []\n"}, versions: kube, blocked: 11},
 		{name: "object holding items only", files: files{"a.yaml": holder}, versions: kube, blocked: 11},
-		{name: "kustomization only", files: files{"kustomization.yaml": "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: []\n"}, versions: kube, blocked: 11},
-		{name: "cert-manager scope complete, ConfigMap only", files: files{"a.yaml": cm}, versions: certManager, extra: []string{"--resource-scope-complete"}, blocked: 11},
+		{name: "kustomization only", files: files{"kustomization.yaml": kustomize}, versions: kube, blocked: 11},
+		{name: "kustomization beside values.yaml", files: files{"kustomization.yaml": kustomize, "values.yaml": "replicas: 1\n"}, versions: kube, blocked: 11},
+		{name: "kubeconfig only", files: files{"config.yaml": "apiVersion: v1\nkind: Config\nclusters: []\n"}, versions: kube, blocked: 11},
+		{name: "skaffold configuration only", files: files{"skaffold.yaml": "apiVersion: skaffold/v4beta11\nkind: Config\n"}, versions: kube, blocked: 11},
+		{name: "kustomization, reviewed line, scope complete", files: files{"kustomization.yaml": kustomize}, versions: reviewedLine, scope: true, blocked: 11},
+		{name: "ConfigMap, reviewed line, scope complete", files: files{"a.yaml": cm}, versions: reviewedLine, scope: true, blocked: 11},
+		{name: "ConfigMap, no served list for the target", files: files{"a.yaml": cm}, versions: []string{"kubernetes=1.98.0", "kubernetes=1.99.0"}, blocked: 11},
 		{name: "unparseable file only", files: files{"a.yaml": "foo: [\n"}, versions: kube, blocked: 2},
 		{name: "templated, kubelet declared", files: files{"a.yaml": templated}, versions: kube, extra: []string{"--kubelet-version-min", "1.24.17"}, blocked: 11},
 		{name: "same version, templated", files: files{"a.yaml": templated}, versions: sameKube, blocked: 11},
@@ -111,6 +129,7 @@ func TestNothingReadIsNeverGreen(t *testing.T) {
 		{name: "chart declared, not rendered", files: files{"Chart.yaml": chartYAML, "templates/a.yaml": templated}, versions: keda, extra: kedaChart, blocked: 11},
 		// Controls: something of the input was read and checked.
 		{name: "one ConfigMap", files: files{"a.yaml": cm}, versions: kube, blocked: 0},
+		{name: "Certificate on a reviewed line", files: files{"a.yaml": cert}, versions: reviewedLine, scope: true, blocked: 0},
 		{name: "ConfigMap beside templated", files: files{"a.yaml": cm, "b.yaml": templated}, versions: kube, blocked: 0},
 		{name: "same version, ConfigMap", files: files{"a.yaml": cm}, versions: sameKube, blocked: 0},
 		{name: "ConfigMap beside a component without rules", files: files{"a.yaml": cm}, versions: kube, extra: []string{"--from", "falco=0.40.0", "--to", "falco=0.41.0"}, blocked: 0},
@@ -137,6 +156,9 @@ func TestNothingReadIsNeverGreen(t *testing.T) {
 			args = append(args, "--distribution", "official_upstream", "--resource-scope-complete=true", "--target-api-apply-required=true")
 		}
 		args = append(args, tc.extra...)
+		if tc.scope {
+			args = append(args, "--resource-scope-complete")
+		}
 		run := func(more ...string) (int, []byte, string) {
 			command := exec.Command(binary, append(append([]string{}, args...), more...)...)
 			var stderr strings.Builder
@@ -185,6 +207,9 @@ func TestNothingReadIsNeverGreen(t *testing.T) {
 				}
 				if kubernetes {
 					env = append(env, "PRUFYX_IN_DISTRIBUTION=official_upstream", "PRUFYX_IN_RESOURCE_SCOPE_COMPLETE=true", "PRUFYX_IN_TARGET_API_APPLY_REQUIRED=true")
+				}
+				if tc.scope {
+					env = append(env, "PRUFYX_IN_RESOURCE_SCOPE_COMPLETE=true")
 				}
 				command := exec.Command(bash, script)
 				command.Env = env

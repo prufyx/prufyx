@@ -114,6 +114,31 @@ func TestNothingCheckedClientSideConfiguration(t *testing.T) {
 	}
 }
 
+// TestNothingCheckedNeedsPositiveEvidence: an object counts only when the
+// served list of the target names it or a removal matched it. With no served
+// list the manifests cannot be checked, and an object no list names (another
+// tool's file) was not checked either.
+func TestNothingCheckedNeedsPositiveEvidence(t *testing.T) {
+	t.Parallel()
+	listed := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
+	unlisted := newKnowledge(t, knowledgeOptions{lines: without(allLines, "1.30"), policy: "current"})
+	configMap := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\n"
+	for name, c := range map[string]struct {
+		knowledge Knowledge
+		manifest  string
+		nothing   bool
+	}{
+		"listed object":                     {listed, configMap, false},
+		"no served list":                    {unlisted, configMap, true},
+		"removal matched, no served list":   {unlisted, "apiVersion: batch/v1beta1\nkind: CronJob\nmetadata: {name: a}\n", false},
+		"group without a dot":               {listed, "apiVersion: skaffold/v4beta11\nkind: Config\n", true},
+		"unlisted kind of a listed version": {listed, "apiVersion: v1\nkind: Nothing\nmetadata: {name: a}\n", true},
+	} {
+		_, paths := files(t, map[string]string{"applyset.yaml": c.manifest})
+		wantNothingChecked(t, name, mustScan(t, c.knowledge, args(paths, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4")...), c.nothing)
+	}
+}
+
 // TestNothingCheckedChartWithoutRules: values are read, but the knowledge has
 // no rule for the chart, so nothing was checked.
 func TestNothingCheckedChartWithoutRules(t *testing.T) {
