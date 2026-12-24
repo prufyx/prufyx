@@ -73,8 +73,9 @@ type kubernetesRun struct {
 	kubeletCompared bool
 	// kubeletRaise is the first kubelet upgrade the current path needs.
 	kubeletRaise kubeletRaise
-	// inputObjects counts the objects of the Kubernetes API groups that were
-	// checked against the target; an object holding unread items is not one.
+	// inputObjects counts the objects of the input with positive evidence of
+	// a check: named by the usable served list of the target, or matched by a
+	// removal.
 	inputObjects int
 }
 
@@ -370,10 +371,12 @@ func (r *kubernetesRun) apiVersionGaps(to string, entered map[string]bool) *scan
 		if !found {
 			group, version = "", document.APIVersion
 		}
+		matched := false
 		for _, removal := range removed {
 			if !removalApplies(removal, group, version, document.Kind, targetLine) {
 				continue
 			}
+			matched = true
 			switch {
 			case r.blocked[document.Source]:
 			case entered[removal.Line]:
@@ -384,13 +387,17 @@ func (r *kubernetesRun) apiVersionGaps(to string, entered map[string]bool) *scan
 			}
 			break
 		}
+		// Positive evidence only: a removal matched the object, or the served
+		// list of the target names it. The shape of a group name shows nothing,
+		// and without a usable list an object cannot be checked. An object
+		// holding unread items is not counted.
+		if _, holder := document.Value["items"].([]any); !holder && (matched || usable && status.List.APIs[document.APIVersion+" "+document.Kind]) {
+			r.inputObjects++
+		}
 		if !builtInGroup(group, servedGroups) {
 			continue
 		}
 		kubernetesObjects++
-		if _, holder := document.Value["items"].([]any); !holder && !clientSideConfiguration(group, document.Kind) {
-			r.inputObjects++
-		}
 		if alphaVersionRE.MatchString(version) {
 			continue
 		}
@@ -465,20 +472,6 @@ func (r *kubernetesRun) apiVersionGaps(to string, entered map[string]bool) *scan
 		Line: status.List.Line, Basis: constraintengine.EffectiveBasis(status.List.Basis), Freshness: status.Freshness,
 		ValidUntil: status.List.ValidUntil, Partial: status.List.Partial, Digest: servedListDigest(status.List.APIs),
 	}
-}
-
-// clientSideConfiguration reports a file that a client, a build tool or a
-// component reads from disk (a kustomization, a kubeconfig, a component
-// configuration): it has the shape of an object but is none of the cluster, so
-// it alone is not evidence that anything was checked.
-func clientSideConfiguration(group, kind string) bool {
-	switch group {
-	case "":
-		return kind == "Config"
-	case "kubeadm.k8s.io", "client.authentication.k8s.io", "audit.k8s.io", "apiserver.k8s.io":
-		return true
-	}
-	return strings.HasSuffix(group, ".config.k8s.io")
 }
 
 // removalApplies reports whether a reviewed removal covers an object at the
