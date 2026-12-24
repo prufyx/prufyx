@@ -101,7 +101,7 @@ func notesScan(t *testing.T, record relnotes.Record, from, to string) Result {
 	return mustScan(t, k, args(paths, "--from", nSlug+"="+from, "--to", nSlug+"="+to)...)
 }
 
-func renderAll(t *testing.T, report scanreport.Report) map[string]string {
+func renderEveryFormat(t *testing.T, report scanreport.Report) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	for _, format := range scanreport.Formats() {
@@ -155,7 +155,7 @@ func TestReleaseNotesStepAcrossThreeReleasesOneWithoutText(t *testing.T) {
 	if !hasComponentGap(report, nSlug, scanreport.ReasonComponentNotCovered, "") {
 		t.Fatalf("gaps %v", gapReasons(report))
 	}
-	rendered := renderAll(t, report)
+	rendered := renderEveryFormat(t, report)
 	requireNoForbidden(t, rendered)
 	human := rendered["human"]
 	for _, want := range []string{
@@ -243,7 +243,7 @@ func TestReleaseNotesExpiredRecordSaysNotReadAgain(t *testing.T) {
 	if result.Exit != scanreport.ExitUnknown || len(result.Report.ReleaseNotes) != 1 || !result.Report.ReleaseNotes[0].NotReadAgain {
 		t.Fatalf("exit %d sections %+v", result.Exit, result.Report.ReleaseNotes)
 	}
-	rendered := renderAll(t, result.Report)
+	rendered := renderEveryFormat(t, result.Report)
 	requireNoForbidden(t, rendered)
 	want := "Not read again since " + record.ReadAt
 	if !strings.Contains(rendered["human"], want) || !strings.Contains(rendered["markdown"], want) {
@@ -255,7 +255,7 @@ func TestReleaseNotesExpiredRecordSaysNotReadAgain(t *testing.T) {
 	}
 	// A current record says nothing of the kind.
 	fresh := notesScan(t, notesRecordAt(t, clockDay(t), "3.5.0", "3.5.1", "3.6.0"), "3.5.0", "3.6.0")
-	if strings.Contains(renderAll(t, fresh.Report)["human"], "Not read again") {
+	if strings.Contains(renderEveryFormat(t, fresh.Report)["human"], "Not read again") {
 		t.Fatal("a current record is called stale")
 	}
 }
@@ -276,7 +276,7 @@ func TestReleaseNotesNeverBesideAChangeList(t *testing.T) {
 	if _, jump := clJump(t, result.Report); jump == nil || jump.Status != scanreport.JumpAttention {
 		t.Fatalf("the change-list answer changed: %+v", jump)
 	}
-	if strings.Contains(renderAll(t, result.Report)["human"], "releases/tag/") {
+	if strings.Contains(renderEveryFormat(t, result.Report)["human"], "releases/tag/") {
 		t.Fatal("an address is printed beside a change list")
 	}
 }
@@ -288,8 +288,8 @@ func TestReleaseNotesAbsentChangesNothing(t *testing.T) {
 	other := notesRecordFor(t, "pkg:github/someone/else", "https://github.com/someone/else", clockDay(t), "1.0.0")
 	_, paths := files(t, map[string]string{"cm.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: m}\n"})
 	command := args(paths, "--from", nSlug+"=3.4.0", "--to", nSlug+"=3.6.0")
-	want := renderAll(t, mustScan(t, plain, command...).Report)
-	got := renderAll(t, mustScan(t, notesKnowledge{Knowledge: plain, record: other}, command...).Report)
+	want := renderEveryFormat(t, mustScan(t, plain, command...).Report)
+	got := renderEveryFormat(t, mustScan(t, notesKnowledge{Knowledge: plain, record: other}, command...).Report)
 	for format, text := range want {
 		if got[format] != text {
 			t.Errorf("%s differs without a record for the project", format)
@@ -325,7 +325,7 @@ func requireNamesNothing(t *testing.T, name string, knowledge Knowledge, command
 	if len(result.Report.ReleaseNotes) != 0 {
 		t.Errorf("%s: sections %+v", name, result.Report.ReleaseNotes)
 	}
-	for format, text := range renderAll(t, result.Report) {
+	for format, text := range renderEveryFormat(t, result.Report) {
 		for _, sentence := range []string{"Prufyx evaluated nothing for this project", "Upstream published release notes", "inside this step"} {
 			if strings.Contains(text, sentence) {
 				t.Errorf("%s: %s output says %q", name, format, sentence)

@@ -25,7 +25,7 @@ func TestDetectCurrentSkipsListedProjects(t *testing.T) {
 	detect := func(key string) (scanconfig.Effective, *scanreport.Report) {
 		effective := scanconfig.Effective{Target: map[string]scanconfig.Value[string]{key: target}}
 		report := &scanreport.Report{}
-		if err := detectCurrent(&effective, nil, docs, now, report, lookup); err != nil {
+		if err := detectCurrent(&effective, nil, docs, now, report, lookup, false); err != nil {
 			t.Fatal(err)
 		}
 		return effective, report
