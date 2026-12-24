@@ -93,6 +93,10 @@ PROGRAMS = {
     "grafana": program("docker.io/grafana/grafana", "/usr/share/grafana/bin/grafana", subs=("server",)),
     "cert-manager": program("quay.io/jetstack/cert-manager-controller", "/app/cmd/controller/controller",
                             typed="max-concurrent-challenges"),
+    "cloudnativepg": program("ghcr.io/cloudnative-pg/cloudnative-pg", "/manager", subs=("controller",),
+                             typed="leader-elect"),
+    "cilium": program("quay.io/cilium/cilium", "/usr/bin/cilium-agent", typed="cluster-id"),
+    "valkey": program("ghcr.io/valkey-io/valkey", "valkey-server"),
 }
 
 NAME = r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
