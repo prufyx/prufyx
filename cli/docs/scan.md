@@ -696,14 +696,32 @@ rule id `kubernetes.removed-flag.<component>.<option>`, evidence basis
 - the container image is named after the component (an architecture suffix is
   allowed) and tagged `v1.N.P`, with `N` not below the `--from` minor version.
 
-Anything else stays the `REMOVED_IN_TARGET` gap described above: kubeadm
-`extraArgs`, configuration files, a shell or another wrapper, an `args` list
-that does not start with the program, an underscore spelling, another image, an
-image without a release tag or pinned behind the cluster, a provider
-distribution, and every option without a `seen` entry. An option that was seen
-accepted and without effect gets no `seen` entry and stays a gap. The entry
-says what the two releases named in it did; other releases are decided by the
-release in the table.
+The same options also block in kubeadm `extraArgs`: `apiServer`,
+`controllerManager` and `scheduler` of a `ClusterConfiguration`, and
+`nodeRegistration.kubeletExtraArgs` of an `InitConfiguration` or
+`JoinConfiguration` (also when a ConfigMap holds the document). The conditions
+on the command line and the image are then replaced by these:
+
+- the `apiVersion` is `kubeadm.k8s.io/v1beta1` to `v1beta3` with a map, or
+  `v1beta4` with a list of `name` and `value`, and every entry of the section
+  can be read;
+- the option name is spelled as it was seen, without leading dashes;
+- no `ClusterConfiguration` among the inputs (also inside Cluster API objects)
+  names another `imageRepository` than `registry.k8s.io` or `k8s.gcr.io`, a
+  `kubernetesVersion` that is not `v1.N.P` or `stable`, or one below the `--from`
+  minor version, and none is held in a ConfigMap that cannot be decoded.
+
+kubeadm configuration embedded in Cluster API objects does not block. Images
+replaced by kubeadm `patches`, and a templated or unsupplied
+`ClusterConfiguration`, are not seen.
+
+Anything else stays the `REMOVED_IN_TARGET` gap described above: configuration
+files, a shell or another wrapper, an `args` list that does not start with the
+program, an underscore spelling, another image, an image without a release tag
+or pinned behind the cluster, a provider distribution, and every option without
+a `seen` entry. An option that was seen accepted and without effect gets no
+`seen` entry and stays a gap. The entry says what the two releases named in it
+did; other releases are decided by the release in the table.
 
 A finding of a removed option cites no pinned source lines: it quotes the
 refusal and links the upstream changelog. It keeps exit code `10` under every
@@ -723,11 +741,32 @@ earlier or later than the one upstream documents. The gate is read from
 `--feature-gates`, with the list attached or in the next word, from every
 occurrence, as `Name=true` or `Name=false`.
 
-Everything else stays the feature gates gap (`UNKNOWN`): `featureGates` in a
-`KubeletConfiguration` or `KubeProxyConfiguration`, kubeadm, a `kube-proxy`
-with `--config`, any other gate or value, an empty or missing value, and a list
-with an entry the component cannot parse. That gap is also kept beside a
-finding, because the other gates are not judged.
+Gates in the `feature-gates` entry of kubeadm `extraArgs` block under the
+kubeadm conditions of the section above.
+
+A gate set in `featureGates` of a `KubeletConfiguration` or
+`KubeProxyConfiguration` (also inside a ConfigMap) that the table lists as
+removed is named in a `REMOVED_IN_TARGET` gap. It blocks only when the table
+records, in `configSeen`, that the component was seen twice not to start with it
+from a configuration file. The table records no such sighting today, so these
+stay `UNKNOWN`.
+
+Everything else stays the feature gates gap (`UNKNOWN`): a `kube-proxy` with
+`--config`, any other gate or value, an empty or missing value, and a list with
+an entry the component cannot parse. That gap is also kept beside a finding,
+because the other gates are not judged.
+
+### k3s and RKE2 configuration files
+
+Of a document without `apiVersion` and `kind`, `scan` reads the keys
+`kube-apiserver-arg`, `kube-controller-manager-arg`, `kube-scheduler-arg`,
+`kubelet-arg` and `kube-proxy-arg` (also with a `+` suffix) and nothing else.
+Removed options and feature gates in them are named in `REMOVED_IN_TARGET` gaps;
+the document is still reported as not a Kubernetes object. They block only when
+the table records, in `distributionSeen`, a refusal on the declared
+distribution. The table records none today, so these stay `UNKNOWN`. RKE2 cannot
+be declared as a distribution, so an RKE2 file never blocks. Talos machine
+configuration and Kubespray variables are not read.
 
 ## One-way changes
 
