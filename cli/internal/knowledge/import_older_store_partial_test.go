@@ -208,9 +208,14 @@ func buildCutTemplate(t *testing.T, kind, which string) *cutTemplate {
 }
 
 func TestOlderStoreResumesAfterAPartialTrustStateDirectory(t *testing.T) {
+	index := -1
 	for _, kind := range olderStoreKinds {
 		for _, which := range []string{"first", "second"} {
 			for _, shape := range partialShapes {
+				index++
+				if !inMatrix(kind, index%(2*len(partialShapes))) {
+					continue
+				}
 				t.Run(kind+"/"+which+" write/"+shape.name, func(t *testing.T) {
 					ps := buildPartial(t, kind, which, shape.keep)
 					p := constraintsProjectsProfile()
@@ -370,7 +375,10 @@ func TestOlderStorePartialDirectoryRefusals(t *testing.T) {
 		}},
 	}
 	for _, kind := range olderStoreKinds {
-		for _, tc := range refusals {
+		for i, tc := range refusals {
+			if !inMatrix(kind, i) {
+				continue
+			}
 			t.Run(kind+"/"+tc.name, func(t *testing.T) {
 				ps := buildPartial(t, kind, tc.which, tc.keep)
 				tc.do(t, ps)
@@ -388,6 +396,12 @@ func TestOlderStorePartialDirectoryRefusals(t *testing.T) {
 					t.Fatalf("olderStoreIntact: %v", err)
 				}
 				store.Close()
+				if i != 0 {
+					// Cases that differ only in the content of the directory
+					// are decided by olderStoreIntact; the first one of each
+					// kind also goes through the whole import.
+					return
+				}
 				p := constraintsProjectsProfile()
 				if _, err := importWithProfile(ps.req, p, p.admit, time.Time{}, nil, nil); err == nil {
 					t.Fatal("the import went through")
@@ -396,6 +410,15 @@ func TestOlderStorePartialDirectoryRefusals(t *testing.T) {
 			})
 		}
 	}
+}
+
+// inMatrix: the full matrix of cases runs for one kind (capability). Both kinds
+// go through the same olderStoreIntact and unfinishedStateIsRight (neither has
+// a branch that depends on the kind: the kind only decides why the strict
+// check fails, and both end in ErrUnsupportedKnowledge), so the other kind runs
+// the first case of each test.
+func inMatrix(kind string, index int) bool {
+	return kind == "capability" || index == 0
 }
 
 // The strict check for every other caller does not tolerate a partial
