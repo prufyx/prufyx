@@ -6,6 +6,12 @@ its checks reach. It runs no template, starts nothing and makes no network
 request. The answer is BLOCKED or UNKNOWN. It never says that an upgrade is
 fine.
 
+This page is about that form, `--old` and `--new`. The other form of the
+command, `--before DIR --after DIR`, takes a repository before and after a change
+and does run `helm` and `kustomize`: see
+[compare-repository.md](compare-repository.md). The flags of the two forms cannot
+be mixed.
+
 ## Run it on two renders
 
 Render both sides with your own Helm and your own values, and the installed
