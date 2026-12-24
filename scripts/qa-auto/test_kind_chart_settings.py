@@ -1,0 +1,101 @@
+"""What the lane sets for a chart on a kind cluster: cited values and the documented definitions step. No cluster."""
+# SPDX-License-Identifier: AGPL-3.0-only
+import copy
+import json
+from pathlib import Path
+import unittest
+
+import kind_requests
+import test_kind_queue as base
+import test_kind_requests as asked
+
+HERE = Path(__file__).resolve().parent
+REPOSITORY = "https://charts.example.org"
+VALUES = {"service": {"type": "NodePort"}}
+BY_HAND = {"when": "before", "source": "https://example.org/upgrade"}
+STEP = "chart.demo.2.0.0-to-2.0.1"
+
+
+def setting(**change):
+    made = {"chart": "demo", "repository": REPOSITORY, "values": VALUES, "valuesFrom": "the documented values",
+            "definitionsApply": BY_HAND}
+    made.update(change)
+    return {k: v for k, v in made.items() if v is not None}
+
+
+def document(*charts):
+    return {"schema": "prufyx.io/kind-chart-settings/v1", "charts": list(charts)}
+
+
+def made(*steps):
+    found, entries = {}, {}
+    kind_requests.add_to(asked.document(steps), found, entries)
+    return found, entries
+
+
+class ChartSettings(base.Base):
+    def load(self, doc):
+        path = self.dir / "settings.json"
+        path.write_text(json.dumps(doc))
+        return kind_requests.read_settings(path)
+
+    def test_a_chart_gets_its_values_and_definitions_step_and_says_so(self):
+        steps, entries = made(asked.one(definitions="differ"))
+        kind_requests.apply_settings(self.load(document(setting())), steps, entries)
+        step, entry = steps[STEP], entries[STEP]
+        self.assertEqual((entry["values"], entry["definitionsApply"]), (VALUES, BY_HAND))
+        self.assertEqual((step["chart"]["values"], step["chart"]["definitionsApply"]), (VALUES, BY_HAND))
+        said = kind_requests.definitions_said(step["chart"])
+        self.assertIn("the new chart's crds/ applied with kubectl apply --server-side before helm upgrade", said)
+        self.assertIn(BY_HAND["source"], said)
+        self.assertIn(BY_HAND["source"], kind_requests.suffix(step["chart"]))
+
+    def test_no_definitions_step_where_the_definitions_do_not_differ(self):
+        for same in ("same", "none"):
+            steps, entries = made(asked.one(definitions=same))
+            kind_requests.apply_settings(self.load(document(setting())), steps, entries)
+            self.assertNotIn("definitionsApply", entries[STEP], same)
+            self.assertNotIn("definitionsApply", steps[STEP]["chart"], same)
+
+    def test_what_a_step_names_itself_stays(self):
+        own = {"own": True}
+        steps, entries = made(asked.one(values=own, valuesFrom="its own page"))
+        kind_requests.apply_settings(self.load(document(setting())), steps, entries)
+        self.assertEqual(entries[STEP]["values"], own)
+
+    def test_another_chart_or_repository_and_a_step_of_releases_are_not_touched(self):
+        steps, entries = made(asked.one(repository="https://other.example.org"), asked.one("else"))
+        steps["demo.2.0-to-2.1"], entries["demo.2.0-to-2.1"] = {"id": "demo.2.0-to-2.1"}, {"id": "demo.2.0-to-2.1"}
+        before = copy.deepcopy((steps, entries))
+        kind_requests.apply_settings(self.load(document(setting())), steps, entries)
+        self.assertEqual((steps, entries), before)
+
+    def test_a_missing_file_sets_nothing_and_an_unknown_form_is_refused(self):
+        self.assertEqual(kind_requests.read_settings(self.dir / "absent.json"), {})
+        bad = [{}, {"schema": "x", "charts": []}, document(setting(extra=1)), document(setting(valuesFrom=None)),
+               document(setting(valuesFrom=" ")), document(setting(values={})), document(setting(), setting()),
+               document(setting(definitionsApply={"when": "later", "source": BY_HAND["source"]})),
+               document(setting(definitionsApply=dict(BY_HAND, source="http://example.org"))),
+               document(setting(definitionsApply=dict(BY_HAND, files=[]))),
+               document(setting(values=None, valuesFrom=None, definitionsApply=None))]
+        for doc in bad:
+            with self.assertRaises(kind_requests.kq.Refused, msg=json.dumps(doc)):
+                self.load(doc)
+
+    def test_the_committed_file_loads_and_names_only_charts_of_the_requests(self):
+        table = kind_requests.read_settings(HERE / "kind_chart_settings.json")
+        doc = kind_requests.read(HERE / "kind_requests.json")
+        known = {(one["chart"], one["repository"].rstrip("/")) for one in doc["steps"]}
+        self.assertTrue(table)
+        self.assertEqual(set(table) - known, set())
+
+
+class Committed(unittest.TestCase):
+    def test_project_steps_apply_the_documented_definitions(self):
+        doc = json.loads((HERE / "kind_queue_definitions.json").read_text())
+        for project in ("antrea", "node-feature-discovery", "scylla-operator"):
+            self.assertEqual(doc["projects"][project]["definitionsApply"]["when"], "before", project)
+
+
+if __name__ == "__main__":
+    unittest.main()
