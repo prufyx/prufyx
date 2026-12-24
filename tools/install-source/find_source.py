@@ -28,6 +28,7 @@ MAX_BYTES = 20 * 1024 * 1024
 PACE = 3.0
 MAX_IMAGES = 12
 
+DIGEST_KINDS = ("", "bytes", "registry", "index", "dir_file")
 STATES = ("found", "found_without_digest", "proposal", "none_found")
 REASONS = (
     "no_repo_known", "no_index", "no_chart_name", "no_chart_for_version",
@@ -464,6 +465,7 @@ class Side:
         self.reason = "no_repo_known"
 
     def to_dict(self):
+        assert self.digest_kind in DIGEST_KINDS, self.digest_kind
         return {
             "state": self.state, "reason": self.reason, "kind": self.kind,
             "address": self.address, "version_wanted": self.version,
@@ -474,6 +476,27 @@ class Side:
             "manifestUrl": self.manifestUrl, "images": self.images,
             "evidence": self.evidence, "notes": self.notes,
         }
+
+
+def compare_digests(a, b):
+    """Two result sides of the same package: one with a bytes digest, one with
+    an index digest. Equal values give "agree", different ones "differ". Any
+    other pair, a missing digest or unknown input gives "" (not compared)."""
+    try:
+        by = {}
+        for s in (a, b):
+            by[s["digest_kind"]] = s["digest"]
+        if (a["digest_kind"], b["digest_kind"]) not in (("bytes", "index"), ("index", "bytes")):
+            return ""
+
+        def norm_d(d):
+            d = d.strip().lower()
+            return d if d.startswith("sha256:") else "sha256:" + d
+        if not by["bytes"] or not by["index"]:
+            return ""
+        return "agree" if norm_d(by["bytes"]) == norm_d(by["index"]) else "differ"
+    except (TypeError, KeyError, AttributeError):
+        return ""
 
 
 def step_class(old, new):
@@ -814,7 +837,7 @@ class Finder:
         if e.get("digest"):
             d = e["digest"]
             side.digest = d if d.startswith("sha256:") else "sha256:" + d
-            side.digest_kind = "index field"
+            side.digest_kind = "index"
             side.state = "found"
         else:
             side.state = "found_without_digest"
@@ -937,7 +960,7 @@ class Finder:
             side.notes.append("registry address guessed from the repository owner; the registry confirms the tag")
         if dg:
             side.digest = dg
-            side.digest_kind = "registry digest"
+            side.digest_kind = "registry"
             side.state = "found"
         else:
             side.state = "found_without_digest"
@@ -1033,7 +1056,7 @@ class Finder:
             side.notes.append("over_limit: asset over 20 MB, bytes not hashed")
         else:
             side.digest = "sha256:" + hashlib.sha256(r.body).hexdigest()
-            side.digest_kind = "computed sha256 of the bytes (%d bytes)" % len(r.body)
+            side.digest_kind = "bytes"
             side.state = "found"
             self.add_images(side, r.body.decode("utf-8", "replace"))
         return True
@@ -1111,15 +1134,15 @@ class Finder:
                 av = yaml_scalar(text, "appVersion")
                 if av:
                     side.appVersion = av
-                side.digest_kind = "computed sha256 of Chart.yaml"
+                side.digest_kind = "dir_file"
                 side.notes.append("chart is the directory %s at tag %s" % (path.rsplit("/", 1)[0] or ".", tag))
             elif path.endswith(".clusterserviceversion.yaml"):
                 side.kind = "olm_bundle"
-                side.digest_kind = "computed sha256 of the bundle manifest"
+                side.digest_kind = "bytes"
                 self.add_images(side, text)
             else:
                 side.kind = "git_dir_at_tag"
-                side.digest_kind = "computed sha256 of the manifest"
+                side.digest_kind = "bytes"
                 self.add_images(side, text)
             if r.truncated:
                 side.state = "found_without_digest"
@@ -1128,6 +1151,11 @@ class Finder:
             else:
                 side.digest = "sha256:" + hashlib.sha256(r.body).hexdigest()
                 side.state = "found"
+            if side.kind == "git_dir_at_tag" and path.endswith("Chart.yaml"):
+                # the digest is of ONE file: the tarball of a directory is not
+                # stable, so a directory at a tag is only ever a proposal
+                side.state = "proposal"
+                side.notes.append("digest is of Chart.yaml only, not of the chart directory")
             return True
         with self._cl:
             if not st["path"]:
@@ -1233,7 +1261,7 @@ class Finder:
                 side.version_used = e.get("version", "")
                 if e.get("digest"):
                     side.digest = e["digest"] if e["digest"].startswith("sha256:") else "sha256:" + e["digest"]
-                    side.digest_kind = "index field"
+                    side.digest_kind = "index"
             else:
                 side.address = "oci://%s:%s" % (cand["ref"][len("oci://"):], e.get("version", ""))
                 side.version_used = e.get("version", "")
@@ -1264,7 +1292,7 @@ class Finder:
             side.notes.append("over 20 MB: bytes not hashed")
         else:
             side.digest = "sha256:" + hashlib.sha256(r.body).hexdigest()
-            side.digest_kind = "computed sha256 of the bytes (%d bytes)" % len(r.body)
+            side.digest_kind = "bytes"
             side.state = "found"
             self.add_images(side, r.body.decode("utf-8", "replace"))
         return True
