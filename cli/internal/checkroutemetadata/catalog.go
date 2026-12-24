@@ -644,6 +644,11 @@ func descriptorsWith(kubernetes []descriptor) []descriptor {
 		{"0.41.0", "0.42.1", "thanos.receive-store-flags-target-argv.0-41-0-to-0-42-1"},
 		{"0.41.0", "0.42.2", "thanos.receive-store-flags-target-argv.0-41-0-to-0-42-2"},
 		{"0.41.0", "0.42.3", "thanos.receive-store-flags-target-argv.0-41-0-to-0-42-3"},
+		{"0.37.2", "0.42.5", "thanos.receive-store-flags-target-argv.0-37-2-to-0-42-5"},
+		{"0.38.0", "0.42.5", "thanos.receive-store-flags-target-argv.0-38-0-to-0-42-5"},
+		{"0.39.2", "0.42.5", "thanos.receive-store-flags-target-argv.0-39-2-to-0-42-5"},
+		{"0.40.1", "0.42.5", "thanos.receive-store-flags-target-argv.0-40-1-to-0-42-5"},
+		{"0.41.0", "0.42.5", "thanos.receive-store-flags-target-argv.0-41-0-to-0-42-5"},
 		{"0.37.2", "0.42.4", "thanos.receive-store-flags-target-argv.0-37-2-to-0-42-4"},
 		{"0.38.0", "0.42.4", "thanos.receive-store-flags-target-argv.0-38-0-to-0-42-4"},
 		{"0.39.2", "0.42.4", "thanos.receive-store-flags-target-argv.0-39-2-to-0-42-4"},
@@ -918,7 +923,7 @@ func discover(cncf []cncfcheck.RuleIdentity, community []projectcheck.RuleIdenti
 		knownProjects[item.Project] = true
 		known[identityKey(FamilyCommunity, item.Project, item.Component, item.RuleID, item.From, item.To)] = true
 	}
-	if want := 189 + len(kubernetes); len(descriptors) != want {
+	if want := 194 + len(kubernetes); len(descriptors) != want {
 		return Result{}, fmt.Errorf("%w: descriptor count=%d", ErrIntegrity, len(descriptors))
 	}
 	for key := range descriptors {
