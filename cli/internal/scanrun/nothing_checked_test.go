@@ -100,14 +100,14 @@ func TestNothingCheckedClientSideConfiguration(t *testing.T) {
 	t.Parallel()
 	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
 	for name, manifest := range map[string]string{
-		"kustomization":          "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: [a.yaml]\n",
-		"kustomize component":    "apiVersion: kustomize.config.k8s.io/v1alpha1\nkind: Component\n",
-		"kubeconfig":             "apiVersion: v1\nkind: Config\nclusters: []\n",
-		"kubeadm configuration":  "apiVersion: kubeadm.k8s.io/v1beta3\nkind: ClusterConfiguration\n",
-		"kubelet configuration":  "apiVersion: kubelet.config.k8s.io/v1beta1\nkind: KubeletConfiguration\n",
-		"audit policy":           "apiVersion: audit.k8s.io/v1\nkind: Policy\nrules: []\n",
-		"egress selector":        "apiVersion: apiserver.k8s.io/v1beta1\nkind: EgressSelectorConfiguration\n",
-		"client authentication":  "apiVersion: client.authentication.k8s.io/v1\nkind: ExecCredential\n",
+		"kustomization":         "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: [a.yaml]\n",
+		"kustomize component":   "apiVersion: kustomize.config.k8s.io/v1alpha1\nkind: Component\n",
+		"kubeconfig":            "apiVersion: v1\nkind: Config\nclusters: []\n",
+		"kubeadm configuration": "apiVersion: kubeadm.k8s.io/v1beta3\nkind: ClusterConfiguration\n",
+		"kubelet configuration": "apiVersion: kubelet.config.k8s.io/v1beta1\nkind: KubeletConfiguration\n",
+		"audit policy":          "apiVersion: audit.k8s.io/v1\nkind: Policy\nrules: []\n",
+		"egress selector":       "apiVersion: apiserver.k8s.io/v1beta1\nkind: EgressSelectorConfiguration\n",
+		"client authentication": "apiVersion: client.authentication.k8s.io/v1\nkind: ExecCredential\n",
 	} {
 		_, paths := files(t, map[string]string{"kustomization.yaml": manifest})
 		wantNothingChecked(t, name, mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4")...), true)
