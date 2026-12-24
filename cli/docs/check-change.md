@@ -8,6 +8,10 @@ command.
 The answer is BLOCKED or UNKNOWN. It never says that an upgrade is fine. Every
 UNKNOWN line names one next step.
 
+To put it into a repository, start with the page for
+[GitHub Actions](put-in-your-repository-github.md) or
+[GitLab CI](put-in-your-repository-gitlab.md).
+
 The command is new, is not listed in `prufyx --help` and is not in a release:
 build prufyx from source to use it. Its name will change: it will move under
 `prufyx compare --old-repo DIR --new-repo DIR`.
