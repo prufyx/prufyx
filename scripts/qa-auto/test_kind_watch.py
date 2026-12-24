@@ -854,7 +854,27 @@ class OwnEntries(Base):
             "https://open-telemetry.github.io/opentelemetry-helm-charts opentelemetry-collector": ([], github, ""),
             "https://charts.fairwinds.com/stable goldilocks": ([], [], ""),
             "oci://ghcr.io/stacklok/toolhive toolhive-operator": ([], blobs, ""),
-            "oci://ghcr.io/fluxerapp/charts fluxer": ([], blobs, "")})
+            "oci://ghcr.io/fluxerapp/charts fluxer": ([], blobs, ""),
+            "https://vmware-tanzu.github.io/helm-charts velero": ([], github, ""),
+            "https://charts.rook.io/release rook-ceph": ([], [], ""),
+            "https://charts.longhorn.io longhorn": ([], github, ""),
+            "https://cloudnative-pg.github.io/charts cloudnative-pg": (["cloudnative-pg.io"], github, ""),
+            "https://seaweedfs.github.io/seaweedfs/helm seaweedfs": ([], [], ""),
+            "https://argoproj.github.io/argo-helm argo-events": ([], github, ""),
+            "https://ceph.github.io/csi-charts ceph-csi-rbd": ([], [], ""),
+            "https://helm.coder.com/v2 coder": ([], [], ""),
+            "https://charts.crossplane.io/stable crossplane": ([], [], ""),
+            "oci://ghcr.io/controlplaneio-fluxcd/charts flux-operator": ([], blobs, ""),
+            "https://hub.jupyter.org/helm-chart jupyterhub": ([], ["jupyterhub.github.io"], ""),
+            "https://knative.github.io/operator knative-operator": ([], github, ""),
+            "https://charts.konghq.com kong": ([], github, ""),
+            "https://metallb.github.io/metallb metallb": ([], github, ""),
+            "https://kubernetes-sigs.github.io/metrics-server metrics-server": ([], github, ""),
+            "https://nats-io.github.io/k8s/helm/charts nats": ([], github, ""),
+            "https://root-gg.github.io/plik plik": ([], github, ""),
+            "https://charts.signoz.io signoz": ([], github, ""),
+            "https://victoriametrics.github.io/helm-charts victoria-logs-single": ([], github, ""),
+            "https://victoriametrics.github.io/helm-charts victoria-metrics-distributed": ([], github, "")})
 
 
 class ThirdPublisher(Base):
