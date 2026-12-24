@@ -41,7 +41,7 @@ type ProjectsPackage struct {
 func (p ProjectsPackage) expiry(role string, base time.Time, lifetime time.Duration) time.Time {
 	for _, name := range p.Expired {
 		if name == role {
-			return time.Now().UTC().Add(-time.Hour)
+			return time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
 		}
 	}
 	return base.Add(lifetime)
