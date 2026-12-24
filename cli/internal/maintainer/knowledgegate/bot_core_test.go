@@ -39,6 +39,7 @@ type coreRun struct {
 	approval, ledger string
 	statement        string
 	content          string
+	paths            []string
 	commit           *HeadCommit
 	evidence         BotCoreEvidence
 	report           map[string]any
@@ -48,12 +49,67 @@ func coreComment(login, userType string, app int64, body string, at time.Time) B
 	return BotComment{Login: login, UserType: userType, AppID: app, Body: body, CreatedAt: rfc(at), UpdatedAt: rfc(at)}
 }
 
-func reading(statement, reader, writer, verdict string) BotComment {
-	return coreComment(obOwner, "User", 0, "bot-gate-reading v1\nstatement: "+statement+"\nreader: "+reader+"\nwriter: "+writer+"\nverdict: "+verdict+"\n\nnotes", gateNow.Add(-2*time.Hour))
+const testRepository = "example/repo"
+
+func reading(statement, content, reader, writer, verdict string) BotComment {
+	return coreComment(obOwner, "User", 0, "bot-gate-reading v1\nstatement: "+statement+"\ncontent: "+content+"\nreader: "+reader+"\nwriter: "+writer+"\nverdict: "+verdict+"\n\nnotes", gateNow.Add(-2*time.Hour))
 }
 
-func announcement(content string, at time.Time) BotComment {
-	return coreComment(announcerLogin, "Bot", githubActionsAppID, "bot-gate-announcement v1\ncontent: "+content+"\n\n@"+obOwner+": stop it with the pause variable.", at)
+// reading is a reading of the change as it was built.
+func (c *coreRun) reading(reader, writer, verdict string) BotComment {
+	return reading(c.statement, c.content, reader, writer, verdict)
+}
+
+func (c *coreRun) announcementAt(at time.Time) BotComment {
+	c.t.Helper()
+	body, err := botAnnouncementBody([]string{obOwner}, testRepository, c.content, testParentSHA, c.paths)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return coreComment(announcerLogin, "Bot", githubActionsAppID, body, at)
+}
+
+// treeChanges stands in for git's list: the changed files of two trees with
+// their modes and a digest for the object id.
+func treeChanges(t *testing.T, base, head Tree) []TreeChange {
+	t.Helper()
+	changed, err := ChangedPaths(base, head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	side := func(tr Tree, p string) (string, string) {
+		raw, err := os.ReadFile(filepath.Join(tr.Root, filepath.FromSlash(p)))
+		if err != nil {
+			return "000000", "absent"
+		}
+		if tr.executable(p) {
+			return "100755", CandidateDigest(raw)
+		}
+		return "100644", CandidateDigest(raw)
+	}
+	out := []TreeChange{}
+	for _, p := range changed {
+		c := TreeChange{Path: p}
+		c.BaseMode, c.BaseID = side(base, p)
+		c.HeadMode, c.HeadID = side(head, p)
+		out = append(out, c)
+	}
+	return out
+}
+
+// contentNow is the content digest of the change as the trees are now.
+func (c *coreRun) contentNow() (string, []string) {
+	c.t.Helper()
+	changed, err := ChangedPaths(c.base, c.head)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	excluded := map[string]bool{c.approval: true, c.ledger: true}
+	content, paths, err := coreContent(treeChanges(c.t, c.base, c.head), changed, excluded)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return content, paths
 }
 
 func goodCheckRuns(head string) []BotCheckRun {
@@ -64,9 +120,12 @@ func goodCheckRuns(head string) []BotCheckRun {
 	return runs
 }
 
-func newCoreRun(t *testing.T) *coreRun {
+func newCoreRun(t *testing.T, more ...func(base, head Tree)) *coreRun {
 	t.Helper()
 	f := newGatePathFixture(t, coreFile)
+	for _, prepare := range more {
+		prepare(f.base, f.head)
+	}
 	l := newBotLab(t)
 	l.base, l.head = f.base, f.head
 	l.pin()
@@ -75,14 +134,12 @@ func newCoreRun(t *testing.T) *coreRun {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, canonical, err := gatePathsStatementV2(l.layout, l.base, l.head, "pr-42", testParentSHA, changed)
+	_, canonical, err := gatePathsStatementV2(l.layout, l.base, l.head, "pr-42", testParentSHA, changed)
 	if err != nil {
 		t.Fatal(err)
 	}
 	c.statement = CandidateDigest(canonical)
-	if c.content, err = gatePathsContentDigest(st.Files); err != nil {
-		t.Fatal(err)
-	}
+	c.content, c.paths = c.contentNow()
 	c.sign(l.gate, botG, c.statement)
 	c.commit = &HeadCommit{SHA: testHeadSHA, Parents: []string{testParentSHA}, Changes: []HeadCommitChange{
 		{Status: "A", Mode: "100644", Path: c.approval},
@@ -92,9 +149,9 @@ func newCoreRun(t *testing.T) *coreRun {
 		"checks": []map[string]any{{"name": "schema", "ok": true}, {"name": checkGatePaths, "ok": false}}, "changes": []any{}}
 	c.evidence = BotCoreEvidence{Schema: BotCoreEvidenceSchema, PR: 42, Head: testParentSHA, CheckRuns: goodCheckRuns(testParentSHA),
 		Comments: []BotComment{
-			announcement(c.content, gateNow.Add(-13*time.Hour)),
-			reading(c.statement, "reader-one", "writer-one", "pass"),
-			reading(c.statement, "reader-two", "writer-one", "pass"),
+			c.announcementAt(gateNow.Add(-13 * time.Hour)),
+			c.reading("reader-one", "writer-one", "pass"),
+			c.reading("reader-two", "writer-one", "pass"),
 		}}
 	return c
 }
@@ -125,7 +182,7 @@ func (c *coreRun) options(t *testing.T) Options {
 		t.Fatal(err)
 	}
 	return Options{Base: c.base, Head: c.head, CandidateID: "pr-42", BotBaseIsTip: true, HeadSHA: testHeadSHA, BaseSHA: testBaseCommit,
-		HeadCommit: c.commit, EventName: "pull_request_target", CoreEvidence: raw}
+		HeadCommit: c.commit, EventName: "pull_request_target", CoreEvidence: raw, TreeChanges: treeChanges(t, c.base, c.head), Repository: testRepository}
 }
 
 // run returns the gate-paths check of a whole gate run.
@@ -190,16 +247,160 @@ func TestBotCoreAdmitted(t *testing.T) {
 	}
 }
 
-// The hosted job announces from the report of the unsigned head, so the digest
-// is there with no approval at all.
-func TestBotCoreContentDigestWithoutApproval(t *testing.T) {
-	t.Parallel()
+// unsignedRun is a gate run of the unsigned head of a core change, with what
+// the announcement needs.
+func unsignedRun(t *testing.T, more ...func(base, head Tree)) *Report {
+	t.Helper()
 	f := newGatePathFixture(t, coreFile)
-	r := f.run(t, "pr-42")
+	for _, prepare := range more {
+		prepare(f.base, f.head)
+	}
+	return runGate(t, Options{Base: f.base, Head: f.head, ApprovalKeysDigest: f.keysDigest, CandidateID: "pr-42",
+		HeadSHA: testHeadSHA, BaseSHA: testBaseCommit, TreeChanges: treeChanges(t, f.base, f.head), Repository: testRepository})
+}
+
+// The hosted job posts what the report of the unsigned head says: the digest,
+// the files by name and the exact commit, with no approval at all.
+func TestBotCoreAnnouncementInReport(t *testing.T) {
+	t.Parallel()
+	r := unsignedRun(t, func(_, head Tree) {
+		writeFile(t, filepath.Join(head.Root, "cli", "internal", "newpkg", "x.go"), []byte("package newpkg\n"))
+	})
 	requireGatePathFail(t, r)
 	if !approvalDigestRE.MatchString(r.CoreContentDigest) {
 		t.Fatalf("no content digest: %q", r.CoreContentDigest)
 	}
+	for _, want := range []string{
+		"content: " + r.CoreContentDigest + "\n", "commit: " + testHeadSHA + "\n", "@airstand:",
+		"https://github.com/example/repo/commit/" + testHeadSHA + "\n",
+		"https://github.com/example/repo/compare/main..." + testHeadSHA + "\n",
+		"Changed files (2):\n```\n.github/workflows/ci.yml\ncli/internal/newpkg/x.go\n```",
+	} {
+		if !strings.Contains(r.CoreAnnouncement, want) {
+			t.Errorf("announcement lacks %q:\n%s", want, r.CoreAnnouncement)
+		}
+	}
+}
+
+// Why no announcement can be made is said, not passed over.
+func TestBotCoreUnannouncedIsReported(t *testing.T) {
+	t.Parallel()
+	for name, prepare := range map[string]func(base, head Tree){
+		"an unreadable gate file": func(_, head Tree) {
+			if err := os.Symlink("ci.yml", filepath.Join(head.Root, ".github", "workflows", "link.yml")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a file that cannot be named safely": func(_, head Tree) {
+			writeFile(t, filepath.Join(head.Root, "docs", "```.md"), []byte("x\n"))
+		},
+		"too many files to name": func(_, head Tree) {
+			for i := 0; i < 600; i++ {
+				writeFile(t, filepath.Join(head.Root, "docs", strings.Repeat("n", 120)+strconv.Itoa(i)), []byte("x\n"))
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := unsignedRun(t, prepare)
+			requireFail(t, r, "no announcement for a bot approval can be made")
+			if r.CoreAnnouncement != "" || r.CoreContentDigest != "" {
+				t.Fatalf("announced: %s", r.CoreAnnouncement)
+			}
+		})
+	}
+}
+
+// The content digest covers every file of the change. A file outside the gate
+// list, swapped after the wait, is not the announced change any more.
+func TestBotCoreContentCoversEveryFile(t *testing.T) {
+	t.Parallel()
+	const pkg = "cli/internal/newpkg/x.go"
+	if DefaultLayout().gatePath(pkg) {
+		t.Fatal("the planted file is a gate path")
+	}
+	start := func(t *testing.T) *coreRun {
+		return newCoreRun(t, func(_, head Tree) {
+			writeFile(t, filepath.Join(head.Root, filepath.FromSlash(pkg)), []byte("package newpkg // harmless\n"))
+		})
+	}
+	// later is the new unsigned head after the wait: fresh readings and a fresh
+	// signature, the old announcement.
+	later := func(c *coreRun) {
+		content, _ := c.contentNow()
+		c.evidence.Comments[1] = reading(c.statement, content, "reader-one", "writer-one", "pass")
+		c.evidence.Comments[2] = reading(c.statement, content, "reader-two", "writer-one", "pass")
+	}
+	t.Run("unchanged is admitted", func(t *testing.T) {
+		c := start(t)
+		later(c)
+		if chk, _ := c.run(t, nil); !chk.OK {
+			t.Fatal(chk.Detail)
+		}
+	})
+	t.Run("package bytes replaced after the wait", func(t *testing.T) {
+		c := start(t)
+		writeFile(t, filepath.Join(c.head.Root, filepath.FromSlash(pkg)), []byte("package newpkg // something else\n"))
+		later(c)
+		c.refused(t, "has stood for 12h", nil)
+	})
+	t.Run("a mode flipped after the wait", func(t *testing.T) {
+		c := start(t)
+		later(c)
+		if err := os.Chmod(filepath.Join(c.head.Root, filepath.FromSlash(pkg)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		c.refused(t, "has stood for 12h", nil)
+	})
+	t.Run("a file added after the wait", func(t *testing.T) {
+		c := start(t)
+		writeFile(t, filepath.Join(c.head.Root, "cli", "internal", "newpkg", "y.go"), []byte("package newpkg\n"))
+		later(c)
+		c.refused(t, "has stood for 12h", nil)
+	})
+	t.Run("the change not read from the object store", func(t *testing.T) {
+		start(t).refused(t, "could not read the change", func(o *Options) { o.TreeChanges = nil })
+	})
+	t.Run("a list that lacks a changed file", func(t *testing.T) {
+		start(t).refused(t, "does not list the changed file", func(o *Options) { o.TreeChanges = o.TreeChanges[1:] })
+	})
+}
+
+// The whole comment must be the hosted job's text: a mention that GitHub would
+// not deliver does not count.
+func TestBotCoreAnnouncementIsExact(t *testing.T) {
+	t.Parallel()
+	edit := func(f func(body string) string) func(c *coreRun) {
+		return func(c *coreRun) { c.evidence.Comments[0].Body = f(c.evidence.Comments[0].Body) }
+	}
+	// around keeps the first three lines and wraps the rest.
+	around := func(open, close string) func(string) string {
+		return func(body string) string {
+			lines := strings.SplitN(body, "\n", 4)
+			return strings.Join(lines[:3], "\n") + "\n" + open + "\n" + lines[3] + "\n" + close
+		}
+	}
+	want := "has stood for 12h"
+	runRefused(t, []refusedCase{
+		{name: "mention inside an HTML comment", want: want, break_: edit(around("<!--", "-->"))},
+		{name: "mention inside a code block", want: want, break_: edit(around("```", "```"))},
+		{name: "no mention", want: want, break_: edit(func(b string) string { return strings.Replace(b, "@"+obOwner, obOwner, 1) })},
+		{name: "a longer login", want: want, break_: edit(func(b string) string { return strings.Replace(b, "@"+obOwner, "@"+obOwner+"x", 1) })},
+		{name: "a file left out", want: want, break_: edit(func(b string) string { return strings.Replace(b, coreFile, "docs/x.md", 1) })},
+		{name: "a line added", want: want, break_: edit(func(b string) string { return b + "\n" })},
+		{name: "another commit in one link only", want: want, break_: edit(func(b string) string {
+			return strings.Replace(b, "/commit/"+testParentSHA, "/commit/"+testOtherSHA, 1)
+		})},
+	})
+}
+
+// A "no" is about the content: another commit with the same files does not
+// clear it.
+func TestBotCoreNoStaysWithTheContent(t *testing.T) {
+	t.Parallel()
+	c := newCoreRun(t)
+	earlier := "sha256:" + strings.Repeat("9", 64)
+	c.evidence.Comments = append(c.evidence.Comments, reading(earlier, c.content, "reader-three", "writer-one", "fail"))
+	c.refused(t, "says no", nil)
 }
 
 func TestBotCoreStatementControl(t *testing.T) {
@@ -255,10 +456,8 @@ func TestBotCoreStatementV2Fields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, _ := gatePathsContentDigest(st.Files)
-	b, _ := gatePathsContentDigest(other.Files)
-	if bytes.Equal(one, two) || a != b {
-		t.Fatal("the statement must follow the commit and the content digest must not")
+	if bytes.Equal(one, two) || other.HeadCommit != testOtherSHA {
+		t.Fatal("the statement must follow the commit")
 	}
 	for name, call := range map[string]func() error{
 		"short commit": func() error {
@@ -435,16 +634,22 @@ func TestBotCoreReadingsControl(t *testing.T) {
 	runRefused(t, []refusedCase{
 		{name: "none", want: two, break_: func(c *coreRun) { c.evidence.Comments = c.evidence.Comments[:1] }},
 		{name: "one", want: two, break_: func(c *coreRun) { c.evidence.Comments = c.evidence.Comments[:2] }},
-		{name: "one reader twice", want: two, break_: body(2, func(c *coreRun) BotComment { return reading(c.statement, "Reader-One", "writer-one", "pass") })},
-		{name: "a reader is the writer", want: two, break_: body(2, func(c *coreRun) BotComment { return reading(c.statement, "writer-one", "writer-one", "pass") })},
+		{name: "one reader twice", want: two, break_: body(2, func(c *coreRun) BotComment { return c.reading("Reader-One", "writer-one", "pass") })},
+		{name: "a reader is the writer", want: two, break_: body(2, func(c *coreRun) BotComment { return c.reading("writer-one", "writer-one", "pass") })},
 		{name: "another statement", want: two, break_: body(2, func(c *coreRun) BotComment {
-			return reading("sha256:"+strings.Repeat("0", 64), "reader-two", "writer-one", "pass")
+			return reading("sha256:"+strings.Repeat("0", 64), c.content, "reader-two", "writer-one", "pass")
+		})},
+		{name: "another content", want: two, break_: body(2, func(c *coreRun) BotComment {
+			return reading(c.statement, "sha256:"+strings.Repeat("0", 64), "reader-two", "writer-one", "pass")
 		})},
 		{name: "not an owner login", want: two, break_: func(c *coreRun) { c.evidence.Comments[2].Login = "someone" }},
 		{name: "an edited pass", want: two, break_: func(c *coreRun) { c.evidence.Comments[2].UpdatedAt = rfc(gateNow) }},
-		{name: "a no beside two passes", want: "says no", break_: add(func(c *coreRun) BotComment { return reading(c.statement, "reader-three", "writer-one", "fail") })},
+		{name: "a no beside two passes", want: "says no", break_: add(func(c *coreRun) BotComment { return c.reading("reader-three", "writer-one", "fail") })},
+		{name: "a no that names another content but this statement", want: "says no", break_: add(func(c *coreRun) BotComment {
+			return reading(c.statement, "sha256:"+strings.Repeat("0", 64), "reader-three", "writer-one", "fail")
+		})},
 		{name: "an edited no", want: "says no", break_: add(func(c *coreRun) BotComment {
-			r := reading(c.statement, "reader-three", "writer-one", "fail")
+			r := c.reading("reader-three", "writer-one", "fail")
 			r.UpdatedAt = rfc(gateNow)
 			return r
 		})},
@@ -464,29 +669,19 @@ func TestBotCoreWaitingControl(t *testing.T) {
 	want := "has stood for 12h"
 	runRefused(t, []refusedCase{
 		{name: "none", want: want, break_: func(c *coreRun) { c.evidence.Comments = c.evidence.Comments[1:] }},
-		{name: "eleven hours", want: want, break_: func(c *coreRun) { c.evidence.Comments[0] = announcement(c.content, gateNow.Add(-11*time.Hour)) }},
+		{name: "eleven hours", want: want, break_: func(c *coreRun) { c.evidence.Comments[0] = c.announcementAt(gateNow.Add(-11 * time.Hour)) }},
 		{name: "one second short", want: want, break_: func(c *coreRun) {
-			c.evidence.Comments[0] = announcement(c.content, gateNow.Add(-BotCoreWaitingTime+time.Second))
+			c.evidence.Comments[0] = c.announcementAt(gateNow.Add(-BotCoreWaitingTime + time.Second))
 		}},
 		{name: "another content", want: want, break_: func(c *coreRun) {
-			c.evidence.Comments[0] = announcement("sha256:"+strings.Repeat("0", 64), gateNow.Add(-13*time.Hour))
+			c.content = "sha256:" + strings.Repeat("0", 64)
+			c.evidence.Comments[0] = c.announcementAt(gateNow.Add(-13 * time.Hour))
 		}},
+		{name: "no repository", want: "has stood for 12h", opts: func(o *Options) { o.Repository = "" }},
 		{name: "edited", want: want, break_: set(func(a *BotComment) { a.UpdatedAt = rfc(gateNow) })},
 		{name: "posted by the owner login", want: want, break_: set(func(a *BotComment) { a.Login, a.UserType = obOwner, "User" })},
 		{name: "posted by another app", want: want, break_: set(func(a *BotComment) { a.AppID = 1 })},
 		{name: "unreadable time", want: want, break_: set(func(a *BotComment) { a.CreatedAt, a.UpdatedAt = "yesterday", "yesterday" })},
-	})
-}
-
-func TestBotCoreOwnerToldControl(t *testing.T) {
-	t.Parallel()
-	runRefused(t, []refusedCase{
-		{name: "no mention", want: "mentions the owner", break_: func(c *coreRun) {
-			c.evidence.Comments[0].Body = "bot-gate-announcement v1\ncontent: " + c.content
-		}},
-		{name: "a longer login", want: "mentions the owner", break_: func(c *coreRun) {
-			c.evidence.Comments[0].Body = "bot-gate-announcement v1\ncontent: " + c.content + "\n@" + obOwner + "x"
-		}},
 	})
 }
 
@@ -572,6 +767,15 @@ func TestReadHeadCommit(t *testing.T) {
 	if c.SHA != second || len(c.Parents) != 1 || c.Parents[0] != first || len(c.Changes) != 2 || c.Changes[0] != want[0] || c.Changes[1] != want[1] {
 		t.Fatalf("read %+v", c)
 	}
+	trees, err := ReadTreeChanges(t.Context(), gitDir, first, second)
+	if err != nil || len(trees) != 2 || trees[0].Path != "a.txt" || trees[0].BaseID == trees[0].HeadID || trees[1].BaseMode != "000000" || trees[1].HeadMode != "100644" {
+		t.Fatalf("tree changes %+v, %v", trees, err)
+	}
+	for name, call := range map[string][3]string{"no store": {"", first, second}, "no base": {gitDir, "", second}, "unknown head": {gitDir, first, testOtherSHA}} {
+		if _, err := ReadTreeChanges(t.Context(), call[0], call[1], call[2]); err == nil {
+			t.Errorf("%s: read", name)
+		}
+	}
 	// A replace ref must not rewrite what the commit is.
 	git("replace", second, first)
 	if c, err = ReadHeadCommit(t.Context(), gitDir, second); err != nil || len(c.Parents) != 1 || c.Parents[0] != first {
@@ -605,21 +809,42 @@ func TestReadHeadCommit(t *testing.T) {
 func TestBotCoreCommands(t *testing.T) {
 	t.Parallel()
 	c := newCoreRun(t)
-	// The statement is of the unsigned head: the trees before the approval.
-	f := newGatePathFixture(t, coreFile)
+	// The statement is of the unsigned head: the trees before the approval, in a
+	// repository that holds both commits.
+	work := t.TempDir()
+	git := func(args ...string) string {
+		cmd := exec.Command("git", append([]string{"-C", work, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"}, args...)...)
+		raw, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+		return strings.TrimSpace(string(raw))
+	}
+	f := struct{ base, head Tree }{Tree{Root: t.TempDir()}, Tree{Root: t.TempDir()}}
+	commit := func(tr Tree, content string) string {
+		writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(coreFile)), []byte(content))
+		writeFile(t, filepath.Join(work, filepath.FromSlash(coreFile)), []byte(content))
+		git("add", "-A")
+		git("commit", "-qm", "c")
+		return git("rev-parse", "HEAD")
+	}
+	git("init", "-q", "-b", "main")
+	baseSHA := commit(f.base, "name: old\n")
+	headSHA := commit(f.head, "name: new\n")
+	statementArgs := []string{"paths-statement", "--base", f.base.Root, "--head", f.head.Root, "--git-dir", filepath.Join(work, ".git"), "--base-commit", baseSHA, "--head-commit", headSHA, "--candidate-id", "pr-42"}
 	var out, errOut bytes.Buffer
-	if code := Main([]string{"paths-statement", "--base", f.base.Root, "--head", f.head.Root, "--head-commit", testParentSHA, "--candidate-id", "pr-42"}, os.Getenv, &out, &errOut); code != 0 {
+	if code := Main(statementArgs, os.Getenv, &out, &errOut); code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut.String())
 	}
 	var st PathsStatement
 	if err := json.Unmarshal(out.Bytes(), &st); err != nil {
 		t.Fatal(err)
 	}
-	_, canonical, err := gatePathsStatementV2(c.layout, f.base, f.head, "pr-42", testParentSHA, []string{coreFile})
+	_, canonical, err := gatePathsStatementV2(c.layout, f.base, f.head, "pr-42", headSHA, []string{coreFile})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.StatementDigest != CandidateDigest(canonical) || !approvalDigestRE.MatchString(st.ContentDigest) || st.Statement.HeadCommit != testParentSHA {
+	if st.StatementDigest != CandidateDigest(canonical) || !approvalDigestRE.MatchString(st.ContentDigest) || st.Statement.HeadCommit != headSHA {
 		t.Fatalf("statement %+v", st)
 	}
 	out.Reset()
@@ -639,6 +864,7 @@ func TestBotCoreCommands(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"paths-statement", "--base", f.base.Root, "--head", f.head.Root, "--candidate-id", "pr-42"},
+		statementArgs[:len(statementArgs)-8],
 		{"bot-ledger"},
 		{"bot-ledger", "--approval", filepath.Join(f.base.Root, "nothing.json")},
 	} {

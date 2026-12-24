@@ -87,6 +87,11 @@ type Options struct {
 	// RerunWorklist is the worklist this job's own evidence repin run
 	// produced, required to admit a reattestation statement.
 	RerunWorklist []byte
+	// TreeChanges is git's own list from BaseSHA to HeadSHA and Repository the
+	// "owner/name" the run belongs to; the announcement of a core change needs
+	// both.
+	TreeChanges []TreeChange
+	Repository  string
 	// RederiveAll re-derives every active mechanical rule of the head,
 	// changed or not (the scheduled run on the main branch).
 	RederiveAll bool
@@ -238,9 +243,10 @@ type Report struct {
 	Daily         DailyReport `json:"daily"`
 	ChangedPaths  []string    `json:"changedPaths"`
 	ChainsChanged []string    `json:"chainsChanged"`
-	// CoreContentDigest names the change of core gate files, when there is
-	// one; the hosted job announces it.
+	// CoreContentDigest names what a change of core gate files does and
+	// CoreAnnouncement is the comment the hosted job posts about it.
 	CoreContentDigest string    `json:"coreContentDigest,omitempty"`
+	CoreAnnouncement  string    `json:"coreAnnouncement,omitempty"`
 	AutoMerge         AutoMerge `json:"autoMerge"`
 	Author            string    `json:"author,omitempty"`
 	Sender            string    `json:"sender,omitempty"`

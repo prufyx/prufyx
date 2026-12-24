@@ -20,10 +20,7 @@ const (
 	// GatePathsSchemaV2 is the schema of the statement a bot approval of a
 	// core gate file binds.
 	GatePathsSchemaV2 = "prufyx.io/gate-paths-change/v2"
-	// gatePathsContentSchema is the schema of the content digest: the same
-	// files and digests without the commit and the pull request.
-	gatePathsContentSchema = "prufyx.io/gate-paths-content/v1"
-	gatePathAbsent         = "absent"
+	gatePathAbsent    = "absent"
 )
 
 // GatePathsChangeV2 is the v2 statement.
@@ -97,18 +94,4 @@ func gatePathsStatementV2(layout Layout, base, head Tree, candidateID, headCommi
 		return none, nil, err
 	}
 	return st, canonical, nil
-}
-
-// gatePathsContentDigest names what a change does to the gate files and nothing
-// else: a rebase that leaves those files alone keeps it, so a waiting time bound
-// to it does not restart for another pull request's merge.
-func gatePathsContentDigest(files []GatePathsFileV2) (string, error) {
-	canonical, err := extract.Canonical(struct {
-		Schema string            `json:"schema"`
-		Files  []GatePathsFileV2 `json:"files"`
-	}{gatePathsContentSchema, files})
-	if err != nil {
-		return "", err
-	}
-	return CandidateDigest(canonical), nil
 }
