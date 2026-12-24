@@ -234,33 +234,6 @@ def ceiling_static(project, repo, ceiling):
     return reasons
 
 
-def _objects(value):
-    return [x for x in value if isinstance(x, dict)] if isinstance(value, list) else []
-
-
-def probe_claims(code, report):
-    """(pass claimed, block claimed), read from whatever parts of the answer are readable."""
-    report = report if isinstance(report, dict) else {}
-    summary = report.get("summary") if isinstance(report.get("summary"), dict) else {}
-    paths = _objects(report.get("paths"))
-    hops = [h for p in paths for h in _objects(p.get("hops"))]
-    families = [str(f.get("status")) for h in hops for f in _objects(h.get("families"))]
-    jumps = [p["jump"] for p in paths if isinstance(p.get("jump"), dict)]
-    jumps = [str(j.get("status")) for j in jumps] + [str(h.get("status")) for j in jumps for h in _objects(j.get("hops"))]
-    # a rule or line review applied to a resource, or a jump asking for attention, is a claim about an unread release
-    applied = any(r.get("status") == "EVALUATED" or "verdict" in r for r in _objects(report.get("customResources")))
-
-    def nonzero(key):
-        return isinstance(summary.get(key), (int, float)) and summary[key] != 0
-
-    passed = bool(is_pass(code, report) or nonzero("passes") or report.get("passes")
-                  or any("PASS" in x for x in families + jumps))
-    blocked = bool(code == 10 or "BLOCK" in str(report.get("verdict")) or report.get("findings") or nonzero("blockers")
-                   or any(str(h.get("status")) in ("COVERED", "BLOCKED") for h in hops)
-                   or any("BLOCK" in x for x in families + jumps) or applied or any("ATTENTION" in x for x in jumps))
-    return passed, blocked
-
-
 def probe_complete(report, requested):
     return (isinstance(report, dict) and isinstance(report.get("summary"), dict)
             and complete_scan_scope(report, requested))
@@ -1339,7 +1312,7 @@ def execute(plan):
         wp, mm, missing, crd, design, clause = classify_pair(code, j, removed, whole_crd, proj, plan.get("later_groups", {}).get(t),
                                                                   set(sf), listed_groups(), major_line_changes(split(f)[1], split(t)[1]),
                                                                   (split(f)[1], split(t)[1]))
-        complete = complete_scan_scope(j, len(sf))
+        complete = code not in NO_ANSWER and complete_scan_scope(j, len(sf))
         if not complete:
             omitted.append(dict(target=target, reason="input omitted or incomplete; replay the full input"))
         out.append(case("crd", key, wrongpass=wp, mismatch=mm, error=not complete, exit=code,
@@ -1361,7 +1334,8 @@ def execute(plan):
             os.remove(fn)
         executed.add(target)
         wp, mm, error, clause = probe_verdict(code, j, proj, len(sf))
-        if not probe_complete(j, len(sf)):
+        error = error or code in NO_ANSWER
+        if code in NO_ANSWER or not probe_complete(j, len(sf)):
             omitted.append(dict(target=target, reason="candidate response unreadable or incomplete; replay the full input"))
         out.append(case("crd", target, wrongpass=wp, mismatch=mm, error=error, exit=code, clause=clause, requested=len(sf),
                         verdict=(j or {}).get("verdict"), **({"why": tail} if j is None else {})))
