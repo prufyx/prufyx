@@ -48,16 +48,16 @@ func TestKubeadmForms(t *testing.T) {
 		manifest string
 		want     []string
 	}{
-		"no version named":          {clusterV3 + portArgs, []string{port}},
-		"join alone":                {joinPlug, []string{plugin}},
-		"old default registry":      {clusterV3 + "imageRepository: k8s.gcr.io\n" + portArgs, []string{port}},
-		"empty registry":            {clusterV3 + "imageRepository: \"\"\n" + portArgs, []string{port}},
-		"stable of the line":        {clusterV3 + "kubernetesVersion: stable-1.23\n" + portArgs, []string{port}},
-		"target version written":    {clusterV3 + "kubernetesVersion: v1.24.0\n" + portArgs, []string{port}},
-		"value false":               {clusterV3 + "apiServer:\n  extraArgs: {insecure-port: false}\n", []string{port}},
-		"value empty":               {clusterV3 + "apiServer:\n  extraArgs: {insecure-port: }\n", []string{port}},
-		"value a number":            {clusterV3 + "apiServer:\n  extraArgs: {insecure-port: 0}\n", []string{port}},
-		"multi-document":            {"---\n---\n" + clusterV3 + portArgs + "---\n" + joinPlug + "---\n", []string{port, plugin}},
+		"no version named":           {clusterV3 + portArgs, []string{port}},
+		"join alone":                 {joinPlug, []string{plugin}},
+		"old default registry":       {clusterV3 + "imageRepository: k8s.gcr.io\n" + portArgs, []string{port}},
+		"empty registry":             {clusterV3 + "imageRepository: \"\"\n" + portArgs, []string{port}},
+		"stable of the line":         {clusterV3 + "kubernetesVersion: stable-1.23\n" + portArgs, []string{port}},
+		"target version written":     {clusterV3 + "kubernetesVersion: v1.24.0\n" + portArgs, []string{port}},
+		"value false":                {clusterV3 + "apiServer:\n  extraArgs: {insecure-port: false}\n", []string{port}},
+		"value empty":                {clusterV3 + "apiServer:\n  extraArgs: {insecure-port: }\n", []string{port}},
+		"value a number":             {clusterV3 + "apiServer:\n  extraArgs: {insecure-port: 0}\n", []string{port}},
+		"multi-document":             {"---\n---\n" + clusterV3 + portArgs + "---\n" + joinPlug + "---\n", []string{port, plugin}},
 		"another section ill-formed": {clusterV3 + portArgs + "scheduler:\n  extraArgs: [a]\n", []string{port}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -213,7 +213,9 @@ func TestNodeRouteNeedsTheSeenDistribution(t *testing.T) {
 	}{
 		{"seen", "k3s", one(base), []string{port}},
 		{"one string", "k3s", one("kube-apiserver-arg: insecure-port=0\n"), []string{port}},
-		{"added by a drop-in", "k3s", k3s(map[string]string{"a.yaml": "kube-apiserver-arg: [v=2]\n", "b.yaml": "kube-apiserver-arg+: [insecure-port=0]\n"}), []string{port}},
+		{"added by a drop-in", "k3s", one("kube-apiserver-arg+: [insecure-port=0]\n"), []string{port}},
+		// Which file is read last is not known from the input.
+		{"added beside a list without it", "k3s", k3s(map[string]string{"a.yaml": "kube-apiserver-arg: [v=2]\n", "b.yaml": "kube-apiserver-arg+: [insecure-port=0]\n"}), nil},
 		{"gate", "k3s", one("kubelet-arg: [\"feature-gates=RuntimeClass=true\"]\n"), []string{"feature-gate.kubelet.RuntimeClass"}},
 		{"not seen", "", one(base), nil},
 		{"another distribution seen", "rke2", one(base), nil},
