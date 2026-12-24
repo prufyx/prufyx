@@ -13,7 +13,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 )
 
-const genericIntegrityNextAction = "inspect store integrity; `prufyx db update` replaces a database that an older prufyx made but refuses a damaged one; use a matching CLI capability, or provision a separate store with an independently verified bootstrap; preserve the old store"
+const genericIntegrityNextAction = "inspect store integrity; `prufyx db update` replaces a database made by another prufyx version but refuses a damaged one; use a matching CLI capability, or provision a separate store with an independently verified bootstrap; preserve the old store"
 
 // noSelectionNextAction is the next action of a store that holds no
 // selection: nothing is installed locally. It names the official feed first and
