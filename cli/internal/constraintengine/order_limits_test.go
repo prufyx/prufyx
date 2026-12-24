@@ -17,7 +17,7 @@ func TestOrderLimitDataIsTheOracleList(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(oracle, orderLimitData) {
-		t.Fatal("data/source_floors.json differs from scripts/qa-auto/source_floors.json; copy the oracle file")
+		t.Fatal("orderLimitData differs from scripts/qa-auto/source_floors.json; copy the oracle file")
 	}
 }
 

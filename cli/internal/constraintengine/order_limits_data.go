@@ -1,4 +1,10 @@
-{
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package constraintengine
+
+// orderLimitData is the list of upgrade order limits, held equal to the list of
+// the quality oracle by a test.
+var orderLimitData = []byte(`{
   "schema": "prufyx.io/qa-source-floors/v1",
   "ruleSources": {
     "rules": {
@@ -23,7 +29,6 @@
     "support": [
       "cli/internal/chartidentity/data/chart-app-versions.json",
       "cli/internal/chartidentity/data/chart-sources.json",
-      "cli/internal/constraintengine/data/source_floors.json",
       "cli/internal/cncfcheck/data/corpus-attestation.json",
       "cli/internal/cncfcheck/data/landscape-components.json",
       "cli/internal/cncfcheck/data/landscape-projects.json",
@@ -219,3 +224,4 @@
     }
   ]
 }
+`)

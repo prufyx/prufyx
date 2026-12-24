@@ -3,7 +3,6 @@
 package constraintengine
 
 import (
-	_ "embed"
 	"encoding/json"
 	"strconv"
 	"strings"
@@ -12,13 +11,10 @@ import (
 // A rule reviews settings of one version pair. It says nothing about the order
 // in which a project wants its versions installed. The limits below are the
 // upstream limits the quality oracle probes (scripts/qa-auto/source_floors.json,
-// of which data/source_floors.json is an exact copy, held equal by a test). A
+// of which orderLimitData is an exact copy, held equal by a test). A
 // pair that breaks one is never PASS: the claim becomes UNKNOWN. Nothing else
 // changes, so the limits can only tighten a report. A list, an entry or a
 // version this file cannot interpret counts as breaking the limit.
-
-//go:embed data/source_floors.json
-var orderLimitData []byte
 
 const (
 	orderLimitReason = "RULE_TRANSITION_NOT_REVIEWED"
