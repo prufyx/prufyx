@@ -194,7 +194,7 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (result Report, _ 
 	var unplanned *updaterender.Unknown
 	if errors.As(err, &unplanned) {
 		report, err := none(stderr, unplanned.Reason, updaterender.NextStep(unplanned.Reason))
-		return skipped(report, unplanned.Skipped), err
+		return skipped(skipped(report, unplanned.Detail), unplanned.Skipped), err
 	}
 	if err != nil {
 		return fail(errWork)

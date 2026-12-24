@@ -88,6 +88,20 @@ cannot be read as plain YAML (a template, anchors, over 1 MiB) and does not give
 the source's name is skipped, and the report says which. One that gives the name
 answers UNKNOWN, as do two readable declarations that disagree.
 
+## Anchors and Flux variables
+
+YAML anchors and aliases are read, within bounds: an alias that reaches itself,
+a merge key (`<<:`) and aliases that expand past the bounds give no comparison,
+and so does a version that an alias uses a second time.
+
+`${NAME}` in a `HelmRelease` or its `valuesFrom` ConfigMap is set only from the
+repository: `postBuild` of the Flux `Kustomization` whose `path` is nearest
+above the file, and the ConfigMaps its `substituteFrom` names. Secrets, the
+environment and a cluster are never read. A variable that the repository does
+not decide (a Secret or a missing object may give it, two declarations differ,
+a patch can change `postBuild`) is named and nothing is compared.
+`spec.postRenderers` are not run; a release that has them is not compared.
+
 ## Helm
 
 For a chart, the command runs the `helm` on your `PATH`: the old side twice and
