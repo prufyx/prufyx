@@ -15,11 +15,11 @@ import (
 const CompareFoldersUsage = "Usage: prufyx " + compareCommand + " --before DIR --after DIR [--to kubernetes=X.Y.Z]\n" +
 	"  declarations:    [--from kubernetes=X.Y.Z] [--distribution NAME] [--cluster-matches-old]\n" +
 	"  repository:      [--config FILE] [--repository-url URL] [--branch NAME]\n" +
-	"  report:          [--format text|markdown|json] [--redact]"
+	"  report:          [--format text|markdown|json] [--redact] [--fail-on blocked|unknown|none]"
 
 // rendersFlags are the flags only the form over two renders has.
 var rendersFlags = []string{"old", "new", "old-again", "new-again", "plain-files", "rendered-for",
-	"renders-include-crds", "fail-on", "option-records", "kubernetes-not-stated"}
+	"renders-include-crds", "option-records", "kubernetes-not-stated"}
 
 // foldersFlags are the flags only the form over two folders has.
 var foldersFlags = []string{"before", "after", "config", "repository-url", "branch"}
@@ -28,7 +28,7 @@ var foldersFlags = []string{"before", "after", "config", "repository-url", "bran
 var compareSwitches = []string{"plain-files", "renders-include-crds", "kubernetes-not-stated", "cluster-matches-old", "redact"}
 
 // compareShared are the flags both forms have.
-var compareShared = []string{"to", "from", "distribution", "cluster-matches-old", "redact", "format"}
+var compareShared = []string{"to", "from", "distribution", "cluster-matches-old", "redact", "format", "fail-on"}
 
 // CompareForm reads which form the arguments after "compare" ask for. mixed is
 // set, and nothing may run, when they hold flags of both. It names only flags
