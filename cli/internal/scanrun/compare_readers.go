@@ -3,6 +3,7 @@
 package scanrun
 
 import (
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -41,6 +42,65 @@ func ContainerProject(container map[string]any, ties ProjectImages) (string, boo
 		}
 	}
 	return "", false
+}
+
+// ReadsContainer reports whether the reader of slug itself reads the container
+// called name in the list of the workload document: its command and args, or
+// for prometheus the configuration it is started with. A finding of another
+// workload says nothing about a container this reports false for.
+func ReadsContainer(document intake.Document, list, name, slug, from, to string, ties ProjectImages, now time.Time) (bool, error) {
+	if list != "containers" {
+		return false, nil
+	}
+	if slug == promConfigSlug {
+		// The paths the configuration reader follows.
+		for _, at := range [][]string{{"spec"}, {"spec", "template", "spec"}, {"spec", "jobTemplate", "spec", "template", "spec"}} {
+			pod := document.Value
+			for _, key := range at {
+				pod, _ = pod[key].(map[string]any)
+			}
+			if container := containerNamed(pod, name); container != nil {
+				image, _ := container["image"].(string)
+				upstream, _ := promImage(ties, image)
+				return upstream, nil
+			}
+		}
+		return false, nil
+	}
+	project, ok := argsProjects[slug]
+	if !ok {
+		return false, nil
+	}
+	// The reader is asked about this document alone, without the containers that
+	// run before or beside the program and would mark the workload as not read.
+	spec, _ := document.Value["spec"].(map[string]any)
+	template, _ := spec["template"].(map[string]any)
+	pod, _ := template["spec"].(map[string]any)
+	container := containerNamed(pod, name)
+	if image, _ := container["image"].(string); container == nil || !isProjectContainer(container, slug) && !ties.Has(slug, image) {
+		return false, nil
+	}
+	pod, template, spec, value := maps.Clone(pod), maps.Clone(template), maps.Clone(spec), maps.Clone(document.Value)
+	delete(pod, "initContainers")
+	delete(pod, "ephemeralContainers")
+	template["spec"], spec["template"], value["spec"] = pod, template, spec
+	document.Value = value
+	found, err := readContainerArgs(project, intake.Workspace{Documents: []intake.Document{document}}, ties, slug, from, to, now)
+	if err != nil {
+		return false, err
+	}
+	return found.read && len(found.notRead) == 0, nil
+}
+
+// containerNamed is the container called name in the containers of a pod.
+func containerNamed(pod map[string]any, name string) map[string]any {
+	containers, _ := pod["containers"].([]any)
+	for _, item := range containers {
+		if container, _ := item.(map[string]any); container["name"] == name {
+			return container
+		}
+	}
+	return nil
 }
 
 // knownRepositories are the repositories whose tags compare reads as the

@@ -89,6 +89,10 @@ repositories. A finding or a rule that holds on the strength of the
 declaration says "rests on your --project-image declaration, not on a
 recognised image". The declaration never makes a pass.
 
+A finding in one workload does not make another one count as checked: a
+workload whose arguments or configuration file were not read is named, with the
+next step.
+
 Without the flag, `--from` and `--to` alone do not make a rule read an image
 of your own repository.
 
