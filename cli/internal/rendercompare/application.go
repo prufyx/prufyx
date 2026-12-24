@@ -574,10 +574,10 @@ func releaseStep(before, after any) string {
 	if !imageRef.MatchString(old) || !imageRef.MatchString(next) {
 		return ""
 	}
-	from, to := tagOf(old), tagOf(next)
+	was, is := tagOf(old), tagOf(next)
 	name, _, _ := strings.Cut(next, "@")
 	at := strings.LastIndexByte(name, '/')
-	if at < 0 || !releaseTag.MatchString(from) || !releaseTag.MatchString(to) || from == to {
+	if at < 0 || !differentReleases(was, is) {
 		return ""
 	}
 	space := name[:at]
@@ -586,7 +586,25 @@ func releaseStep(before, after any) string {
 	if strings.ContainsAny(host, ".:") && !nested || last == "library" || last == "bitnami" {
 		return ""
 	}
-	return space + "\x00" + from + "\x00" + to
+	return space + "\x00" + was + "\x00" + is
+}
+
+// differentReleases reports that both tags name a version and that the engine
+// orders the two apart; a tag of two numbers is read as X.Y.0. Tags of one
+// version, or of numbers the engine does not order, are no step.
+func differentReleases(was, is string) bool {
+	version := func(tag string) string {
+		match := releaseTag.FindStringSubmatch(tag)
+		switch {
+		case match == nil:
+			return ""
+		case strings.Count(match[1], ".") == 1:
+			return match[1] + ".0"
+		}
+		return match[1]
+	}
+	order, ordered := constraintengine.CompareVersions(version(was), version(is))
+	return ordered && order != 0
 }
 
 // countApplications counts programs, not images or containers: images of one
