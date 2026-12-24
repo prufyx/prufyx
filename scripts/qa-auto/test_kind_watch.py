@@ -316,13 +316,21 @@ class Hosts(Base):
         good = {"schema": kw.HOSTS_SCHEMA, "charts": [{"repository": REPO, "chart": "demo",
                                                        "packageHosts": ["github.com"]}]}
         path.write_text(json.dumps(good))
-        self.assertEqual(kw.package_hosts(path), {REPO + " demo": ["github.com"]})
-        for change in ({"extra": 1}, {"schema": "other"}, {"charts": [{"repository": REPO, "chart": "demo"}]},
-                       {"charts": [dict(good["charts"][0], packageHosts=["a b"])]}):
+        self.assertEqual(kw.entries(path)[REPO + " demo"]["packageHosts"], ["github.com"])
+        one = good["charts"][0]
+        own = {"project": "demo", "repo": "github.com/demo/demo", "line": "1.34"}
+        bad = [{"extra": 1}, {"schema": "other"}, {"charts": [{"repository": REPO, "chart": "demo"}]},
+               {"charts": [dict(one, packageHosts=["a b"])]}, {"charts": [dict(one, extra="x")]},
+               {"charts": [dict(one, indexHosts=["a b"])]}, {"charts": [dict(one, indexHosts="a.example.org")]},
+               {"charts": [dict(one, project="demo")]}, {"charts": [dict(one, **dict(own, line="latest"))]},
+               {"charts": [dict(one, **dict(own, repo="example.org/x"))]},
+               {"charts": [dict(one, **own), dict(one, **own)]}]
+        bad += [{"charts": [dict(one, publisher=p)]} for p in ("", " x", "a\nb", "a\tb", "x" * 81, 1, None)]
+        for change in bad:
             path.write_text(json.dumps(dict(good, **change)))
-            with self.assertRaises(kw.kq.Refused):
-                kw.package_hosts(path)
-        kw.package_hosts(Path(kw.__file__).with_name(kw.HOSTS_FILE))
+            with self.assertRaises(kw.kq.Refused, msg=json.dumps(change)):
+                kw.entries(path)
+        kw.entries(Path(kw.__file__).with_name(kw.HOSTS_FILE))
 
 
 class Again(Base):
@@ -784,6 +792,137 @@ class Watched(Base):
         found = kw.addresses(kw.kind_requests.FILE, args.public_inputs, steps,
                              Path(kw.__file__).with_name(kw.HOSTS_FILE))
         self.assertTrue(20 <= len(found) <= 100, len(found))
+
+
+def hosts_file(path, **more):
+    entry = dict({"repository": REPO, "chart": "demo", "packageHosts": []}, **more)
+    path.write_text(json.dumps({"schema": kw.HOSTS_SCHEMA, "charts": [entry]}))
+    return path
+
+
+OWN = {"project": "demo", "repo": "github.com/demo/demo", "line": "1.34"}
+THIRD = "chart published by Example Charts, not by the project"
+
+
+class OwnEntries(Base):
+    """An entry of the watcher's file that names its project is watched without any request."""
+
+    def test_watched_without_a_request(self):
+        path = hosts_file(self.dir / "hosts.json", indexHosts=["example.org"], **OWN)
+        one, = kw.addresses(None, None, {}, path)
+        self.assertEqual((one["chart"], one["requests"], one["froms"], one["line"], one["indexHosts"], one["publisher"]),
+                         ("demo", 0, [], "1.34", ["example.org"], ""))
+        self.assertEqual(kw.addresses(None, None, {}, hosts_file(path)), [])  # hosts alone watch nothing
+
+    def test_a_request_keeps_its_line_and_from_versions(self):
+        requests = self.dir / "requests.json"
+        step = {"chart": "demo", "repository": REPO, "from": "1.0.0", "to": "1.0.1", "requests": 3, "project": "asked",
+                "repo": "github.com/demo/demo", "definitions": "none", "fromSha256": "sha256:" + "a" * 64,
+                "toSha256": "sha256:" + "b" * 64}
+        requests.write_text(json.dumps({"schema": kw.kind_requests.SCHEMA, "kubernetesLine": "1.30",
+                                        "steps": [step], "leftOut": []}))
+        path = hosts_file(self.dir / "hosts.json", publisher="Example Charts", **OWN)
+        one, = kw.addresses(requests, None, {}, path)
+        self.assertEqual((one["project"], one["line"], one["froms"], one["publisher"]),
+                         ("asked", "1.30", ["1.0.0"], "Example Charts"))
+
+    def test_with_no_request_the_release_before_and_three_before_it(self):
+        one, = kw.addresses(None, None, {}, hosts_file(self.dir / "hosts.json", **OWN))
+        repo = Repo("1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0")
+        watcher, _ = self.seeded(repo, one)
+        repo.add("1.6.0")
+        self.read(watcher, one)
+        self.admit_all(watcher, one)
+        self.assertEqual(self.pairs(), [(v, "1.6.0") for v in ("1.2.0", "1.3.0", "1.4.0", "1.5.0")])
+
+    def test_an_index_may_redirect_only_to_the_hosts_named_for_it(self):
+        for hosts in ([], ["example.org"]):
+            repo = Repo("1.0.0")
+            kw.read_chart(dict(watched(), indexHosts=hosts), "", "", repo)
+            self.assertEqual(repo.calls[0][2], tuple(hosts))
+
+    def test_the_new_entries_of_the_real_file(self):
+        found = {kw.key_of_address(o["repository"], o["chart"]): o
+                 for o in kw.addresses(None, None, {}, Path(kw.__file__).with_name(kw.HOSTS_FILE))}
+        github = ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]
+        blobs = ["pkg-containers.githubusercontent.com"]
+        istio = ["istio-release.r2.istio.io"]
+        self.assertEqual({key: (o["indexHosts"], o["hosts"], o["publisher"]) for key, o in found.items()}, {
+            "https://charts.external-secrets.io external-secrets": (["external-secrets.io"], github, ""),
+            "https://blob.istio.io/istio-release/charts istiod": (istio, istio, ""),
+            "https://helm.linkerd.io/edge linkerd-crds": ([], [], ""),
+            "https://open-telemetry.github.io/opentelemetry-helm-charts opentelemetry-collector": ([], github, ""),
+            "https://charts.fairwinds.com/stable goldilocks": ([], [], ""),
+            "oci://ghcr.io/stacklok/toolhive toolhive-operator": ([], blobs, ""),
+            "oci://ghcr.io/fluxerapp/charts fluxer": ([], blobs, "")})
+
+
+class ThirdPublisher(Base):
+    """A chart that someone else than the project publishes is named so wherever it is shown."""
+
+    def setUp(self):
+        super().setUp()
+        self.hosts = hosts_file(self.dir / "hosts.json", publisher="Example Charts", **OWN)
+        self.one, = kw.addresses(None, None, {}, self.hosts)
+        repo = Repo("1.0.0")
+        watcher, _ = self.seeded(repo, self.one)
+        repo.add("1.0.1")
+        self.read(watcher, self.one)
+        self.admit_all(watcher, self.one)
+
+    def requests_table(self, hosts, **doc):
+        path = self.dir / "requests.json"
+        path.write_text(json.dumps(dict({"schema": kw.kind_requests.SCHEMA, "kubernetesLine": "1.34", "steps": [],
+                                         "leftOut": []}, **doc)))
+        out = []
+        with mock.patch.object(kind_lane.kq, "say", out.append):
+            kind_lane.State(self.db)
+            kind_lane.asked_table(self.dir, path, hosts)
+        at = next(n for n, line in enumerate(out) if line.startswith("chart\t"))
+        head = out[at].split("\t")
+        return out[:at], [dict(zip(head, line.split("\t"))) for line in out[at + 1:]]
+
+    def test_the_watcher_says_it(self):
+        lines = self.said("release watch: ")
+        self.assertTrue(lines)
+        self.assertEqual([line for line in lines if not line.endswith("; " + THIRD)], [])
+
+    def test_every_row_of_the_requests_table_names_the_publisher(self):
+        asked = {"chart": "demo", "repository": REPO, "from": "0.9.0", "to": "1.0.0", "requests": 1, "project": "demo",
+                 "repo": "github.com/demo/demo", "definitions": "none", "fromSha256": "sha256:" + "a" * 64,
+                 "toSha256": "sha256:" + "b" * 64}
+        left = {"chart": "demo", "repository": REPO, "from": "0.8.0", "to": "0.9.0", "requests": 1, "reason": "why"}
+        _, rows = self.requests_table(self.hosts, steps=[asked], leftOut=[left])
+        self.assertEqual(sorted((r["why"], r["result"]) for r in rows),
+                         [("release", "not run"), ("requested", "left out"), ("requested", "not run")])
+        for row in rows:
+            self.assertTrue(row["reason"].startswith(THIRD + "; "), row["reason"])
+
+    def test_the_lines_above_the_table_name_the_publisher(self):
+        watcher = self.watcher(lambda *args: (404, {}, b""))
+        self.read(watcher, self.one)
+        above, _ = self.requests_table(self.hosts)
+        about = [line for line in above if REPO in line]
+        self.assertTrue(about)
+        self.assertEqual([line for line in about if not line.endswith("; " + THIRD)], [])
+
+    def test_a_chart_of_the_project_says_nothing_more(self):
+        _, rows = self.requests_table(hosts_file(self.hosts, **OWN))
+        self.assertNotIn("published by", json.dumps(rows))
+
+    def test_the_table_of_results_names_the_publisher(self):
+        steps, entries = {}, {}
+        kw.add_to(self.db, steps, entries)
+        ident, = steps
+        chart = steps[ident]["chart"]
+        kind_lane.State(self.db).add({"step": ident, "key": "k", "result": "observed-ok", "ran": 1, "project": "demo",
+                                      "from_version": "1.0.0", "to_version": "1.0.1", "reason_type": "", "log": "l",
+                                      "record": json.dumps({"chart": chart}), "finished": "2026-01-01T00:00:00Z"})
+        out = []
+        with mock.patch.object(kind_lane.kq, "say", out.append):
+            kind_lane.table(self.dir, self.hosts)
+        row, = [line for line in out if line.startswith("observed-ok |")]
+        self.assertIn(THIRD, row.split(" | ")[1])
 
 
 class InTheLane(Base):
