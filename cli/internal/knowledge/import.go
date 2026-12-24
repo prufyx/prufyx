@@ -213,7 +213,7 @@ func importWithProfile(req ImportRequest, profile profileSpec, admit AdmitFunc, 
 	if prior != nil {
 		priorDigest = prior.stateDigest
 	}
-	priorSelection, e := selectionDigestForProfile(store, profile, admit)
+	priorSelection, e := selectionDigestForImport(store, profile, admit)
 	if e != nil {
 		return ImportReceipt{}, e
 	}
@@ -415,7 +415,7 @@ func durableFailureReceipt(store *storeFS, active *importPending, profile profil
 		}
 		return ImportReceipt{}, errors.Join(cause, fmt.Errorf("read durable trust outcome: %w", ErrIntegrity))
 	}
-	selectedDigest, err := selectionDigestForProfile(store, profile, admit)
+	selectedDigest, err := selectionDigestForImport(store, profile, admit)
 	if err != nil || selectedDigest == "" && active.PriorSelectionDigest != "" {
 		return ImportReceipt{}, errors.Join(cause, fmt.Errorf("read durable selection outcome: %w", ErrIntegrity))
 	}
@@ -454,22 +454,11 @@ func validateStoredSelection(store *storeFS, selected selectionPointer, profile 
 	if admit == nil {
 		return ErrIntegrity
 	}
-	material, err := loadTrustByDigestForProfile(store, selected.TrustStateDigest, profile)
+	parts, err := readStoredSelectionParts(store, selected, profile)
 	if err != nil {
 		return ErrIntegrity
 	}
-	rel := admissionRelative(selected.BundleDigest, selected.TrustReceiptDigest)
-	target, targetErr := store.read(rel+"/target.json", maxPackageEntry)
-	receiptRaw, receiptErr := store.read(rel+"/trust-receipt.json", maxStateFile)
-	binding, bindingErr := loadDigestPointer(store, rel+"/trust-state.json")
-	var receipt TrustReceipt
-	if targetErr != nil || receiptErr != nil || bindingErr != nil || binding != selected.TrustStateDigest || digestBytes(target) != selected.BundleDigest || digestBytes(receiptRaw) != selected.TrustReceiptDigest || decodeCanonicalStrict(receiptRaw, &receipt) != nil || validateTrustReceiptForProfile(receipt, selected, material, int64(len(target)), profile) != nil {
-		return ErrIntegrity
-	}
-	verifiedAt, err := parseTime(receipt.VerifiedAt)
-	if err != nil {
-		return ErrIntegrity
-	}
+	material, rel, target, receipt, verifiedAt := parts.material, parts.rel, parts.target, parts.receipt, parts.verifiedAt
 	var projects map[string][]byte
 	if profile.split {
 		if projects, err = readStoredProjects(store, rel, target, nil); err != nil {
