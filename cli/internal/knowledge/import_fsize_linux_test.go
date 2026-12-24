@@ -53,9 +53,9 @@ func errString(err error) string {
 }
 
 func TestFirstStateWriteFailsForReal(t *testing.T) {
-	past := pastNow()
-	base := buildOlderStoreAt(t, "capability", "", past)
-	requireUnreadable(t, base)
+	// An ordinary store: the older-store fixtures rest on test state of this
+	// process, which a child process does not have.
+	base := buildLockStore(t, "fresh store")
 	pkg := base.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "6", nil)})
 
 	// Sizes of the mark and of the first state.json from a finished import.
@@ -87,7 +87,7 @@ func TestFirstStateWriteFailsForReal(t *testing.T) {
 			name = "the same package resumes"
 		}
 		t.Run(name, func(t *testing.T) {
-			f := &projectsFixture{repo: base.repo, dir: base.dir, store: filepath.Join(t.TempDir(), "store"), root: base.root, version: base.version, unreadable: base.unreadable}
+			f := &projectsFixture{repo: base.repo, dir: base.dir, store: filepath.Join(t.TempDir(), "store"), root: base.root, version: base.version}
 			copyTree(t, base.store, f.store)
 			cmd := exec.Command(os.Args[0], "-test.run=^TestFileSizeLimitChild$", "-test.v")
 			cmd.Env = append(os.Environ(), fsizeChildEnv+"="+f.store, "PRUFYX_FSIZE_CHILD_LIMIT="+strconv.FormatInt(limit, 10), "PRUFYX_FSIZE_CHILD_PACKAGE="+pkg)
