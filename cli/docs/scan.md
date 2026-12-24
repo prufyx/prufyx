@@ -618,33 +618,43 @@ It never gives a pass, and a transition it does not match gets no claim from it.
 
 ## Removed things other than API versions
 
-A Kubernetes scan also names these uses in the manifests. No rule decides
-them: each is a gap, so the answer is never a pass. The volume sources are read
-in PersistentVolumes and in every `volumes` list at any depth (every workload
-kind with a pod template, List items, custom resources); the drivers also in a
-StorageClass `provisioner`; the options in any `command` or `args` (both
-`--name=value` and `--name value`) and in kubeadm `apiServer.extraArgs`.
+A Kubernetes scan also names uses of things that a release removed. No rule
+decides them: each is a gap, so the answer is never a pass. What was removed,
+from which release and where it can stand is in one data file, with the
+upstream source of every row:
+[kubernetes-removed.json](../internal/scanrun/data/kubernetes-removed.json).
+A thing is read only from its carrier:
 
-| Use | Release | Gap | Source |
-| --- | --- | --- | --- |
-| Volume `photonPersistentDisk`, `scaleIO`, `flocker`, `quobyte`, `storageos`, `glusterfs`, `cephfs`, `rbd` | 1.16, 1.22, 1.25, 1.25, 1.25, 1.26, 1.31, 1.31 | `REMOVED_IN_TARGET` | [removed volume types](https://kubernetes.io/docs/reference/storage/volume-types/#removed-volume-types) |
-| Volume `gitRepo` (disabled by default) | 1.33 | `REMOVED_IN_TARGET` | [CHANGELOG-1.33](https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.33.md) |
-| `--insecure-port`, `--insecure-bind-address` | 1.24 | `REMOVED_IN_TARGET` | [CHANGELOG-1.24](https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.24.md) |
-| Host path to `docker.sock`, `dockershim.sock` or their Windows pipes, on an upgrade that crosses the release | 1.24 | `REMOVED_IN_TARGET` | [CHANGELOG-1.24](https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.24.md) |
-| Admission plugin `PodSecurityPolicy` in an admission plugin list | 1.25 | `REMOVED_IN_TARGET` | [CHANGELOG-1.25](https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.25.md) |
-| Admission plugin `SecurityContextDeny` in an admission plugin list | 1.30 | `REMOVED_IN_TARGET` | [CHANGELOG-1.30](https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.30.md) |
-| Volume `cinder`, `awsElasticBlockStore`, `azureDisk`, `gcePersistentDisk`, `azureFile`, `vsphereVolume`, `portworxVolume`, on an upgrade that crosses the release (the operations are redirected to a CSI driver the scan cannot see) | 1.26, 1.27, 1.27, 1.28, 1.30, 1.30, 1.36 | `RULE_NOT_DECIDED` | [removed volume types](https://kubernetes.io/docs/reference/storage/volume-types/#removed-volume-types) |
+- volume types in PersistentVolumes and in every `volumes` list at any depth
+  (every workload kind with a pod template, List items, custom resources), and
+  the in-tree drivers also in a StorageClass `provisioner`;
+- host paths to the Docker or dockershim socket (and their Windows pipes);
+- options and feature gates in the `command` or `args` of a Kubernetes
+  component (known by its program, image name or container name) and in the
+  options kubeadm passes on; removed admission plugin names are read from the
+  admission plugin list of any container;
+- fields, API versions, scheduler plugins and feature gates of component
+  configuration documents, also when a ConfigMap holds one as text;
+- Kubernetes annotation keys, and kubeconfig credential plugins.
 
-Unless the table says "crosses", the gap is named for every target at or past
-the release; below it nothing changes. A `REMOVED_IN_TARGET` gap keeps its exit
-code under every `--fail-on` value and fails the GitHub Action step, like
-`API_VERSION_NOT_SERVED`. The gap names the kind, the field, the file and the
-line the object starts on, never a value.
+| Gap | When |
+| --- | --- |
+| `REMOVED_IN_TARGET` | The target release is at or past the row's release. It keeps its exit code under every `--fail-on` value and fails the GitHub Action step, like `API_VERSION_NOT_SERVED`. A Docker socket path is named only on an upgrade that crosses 1.24. |
+| `RULE_NOT_DECIDED` (redirected in-tree driver) | The upgrade crosses the release that removed the in-tree driver: a CSI driver the scan cannot see has to serve the volume. |
+| `RULE_NOT_DECIDED` (feature gates) | A Kubernetes component sets any feature gate and the upgrade crosses a release line. Gates are not judged one by one. |
+| `RULE_NOT_DECIDED` (unread configuration) | A ConfigMap names a component configuration that cannot be decoded, and the upgrade crosses a release line. |
 
-Not found: a host path that mounts a whole directory holding the socket (such
-as `/var/run`), a volume or option set only by a Helm value or a tool that is
-not rendered into the manifests, text inside a ConfigMap, removed options of
-other components, and removed feature gates.
+Below a row's release nothing changes. The gap names the kind, the field, the
+file and the line the object starts on, the release and the upstream source,
+never a value from the manifests.
+
+Not found: kubelet options set in systemd units or environment files, the node
+operating system and container runtime (cgroup v1, CRI v1alpha2), CI scripts,
+a host path that mounts a whole directory holding the socket (such as
+`/var/run`), anything set only by a Helm value or a tool and not rendered into
+the manifests, static Pods that reference API objects (1.34), the kube-proxy
+iptables wait-interval option (1.34, its name is not in the release note) and
+kubeadm's flex-volume support (1.36).
 
 ## One-way changes
 
