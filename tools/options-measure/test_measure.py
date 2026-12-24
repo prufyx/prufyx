@@ -155,9 +155,24 @@ class Observations(unittest.TestCase):
             ["-prufyx-no-such-option"], ["-port"], ["-gone"],
             ["-port=prufyx-bad-value"], ["-port=prufyx-bad-value"], ["--port=prufyx-bad-value"],
             ["-prufyx-no-such-option=prufyx-bad-value"], ["--prufyx-no-such-option=prufyx-bad-value"],
-            ["-port", "prufyx-bad-value"], ["-no-debug"]])
+            ["-port", "prufyx-bad-value"], ["-no-debug"], ["-gone=prufyx-bad-value"]])
         for start in sub["starts"]:
             self.assertEqual(sorted(start), ["args", "code", "lines"])
+
+    def test_a_name_that_a_newer_release_lacks_is_started_too(self):
+        run = fake()
+        helps = {"": m.read_help(RUNNER, run, [], "-help")}
+        got = m.observe(RUNNER, run, SPEC, helps, {"": set()}, {"": {"debug"}})
+        asked = [start["args"] for start in got["subcommands"][""]["starts"]]
+        self.assertIn(["-debug"], asked)
+        self.assertIn(["-debug=prufyx-bad-value"], asked)
+        self.assertIn(["-prufyx-no-such-option=prufyx-bad-value"], asked)
+
+    def test_which_names_each_release_is_started_with(self):
+        names = {"1.0.0": {"a", "b"}, "1.1.0": {"a", "c"}, "1.2.0": {"a"}}
+        self.assertEqual(m.gone_names(names, "1.0.0"), (set(), {"b"}))
+        self.assertEqual(m.gone_names(names, "1.1.0"), ({"b"}, {"c"}))
+        self.assertEqual(m.gone_names(names, "1.2.0"), ({"b", "c"}, set()))
 
     def test_no_judgement_in_it(self):
         text = json.dumps(self.one(["gone"]))

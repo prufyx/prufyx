@@ -37,11 +37,14 @@ class Rows(unittest.TestCase):
         self.runner = m.load_runner(RUNNER)
 
     def test_types_values_and_the_two_files(self):
-        gone = [("--" + name, 1, [t.said(name)]) for name in ("switch-one", "level", "bare")]
+        names = ("switch-one", "level", "bare")
+        gone = [start for name in names for start in t.both(name, 1, [t.said(name)])]
+        taken = t.INVENTED + [("--added", 1, []), ("--kept", 1, []), ("--bare", 1, [])]
+        taken += [start for name in names for start in t.both(name, 1, [])]
         with tempfile.TemporaryDirectory() as top:
-            m.write(os.path.join(top, "root", "a"), dict(observed("1.0.0", OLD, t.control()), release="1.0.0"))
+            m.write(os.path.join(top, "root", "a"), dict(observed("1.0.0", OLD, taken), release="1.0.0"))
             m.write(os.path.join(top, "root", "b"),
-                    dict(observed("2.0.0", NEW, t.control(*gone)), release="2.0.0"))
+                    dict(observed("2.0.0", NEW, t.control(gone)), release="2.0.0"))
             # A second look at the newer release that tried nothing adds nothing and hides nothing.
             m.write(os.path.join(top, "root", "c"), dict(observed("2.0.0", NEW, t.control()), release="2.0.0"))
             out, rest = os.path.join(top, "out.tsv"), os.path.join(top, "rest.tsv")
