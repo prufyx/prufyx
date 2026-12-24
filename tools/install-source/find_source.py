@@ -499,6 +499,28 @@ def compare_digests(a, b):
         return ""
 
 
+def annotate_compare(old, new):
+    """Sides of one step that are the same package at the same version, one
+    with a bytes digest and one with an index digest: both dicts get
+    digest_compare (agree|differ). Anything else: no field."""
+    vo, vn = norm(old.get("version_used", "")), norm(new.get("version_used", ""))
+    if not vo or vo != vn:
+        return
+    c = compare_digests(old, new)
+    if c:
+        old["digest_compare"] = new["digest_compare"] = c
+
+
+def compare_summary(done):
+    """Count line over the finished steps (one count per step)."""
+    agree = differ = 0
+    for rec in done.values():
+        c = (rec.get("old_side") or {}).get("digest_compare", "")
+        agree += c == "agree"
+        differ += c == "differ"
+    return "digest_compare agree %d/differ %d" % (agree, differ)
+
+
 def step_class(old, new):
     """both found with digest / found without digest / proposal only / none."""
     s = (old["state"], new["state"])
@@ -1151,11 +1173,15 @@ class Finder:
             else:
                 side.digest = "sha256:" + hashlib.sha256(r.body).hexdigest()
                 side.state = "found"
-            if side.kind == "git_dir_at_tag" and path.endswith("Chart.yaml"):
+            if side.kind == "git_dir_at_tag":
                 # the digest is of ONE file: the tarball of a directory is not
-                # stable, so a directory at a tag is only ever a proposal
+                # stable and one file says nothing about the other files of the
+                # version, so anything at a tag is only ever a proposal
+                side.digest_kind = "dir_file"
+                if r.truncated:
+                    side.digest_kind = ""
                 side.state = "proposal"
-                side.notes.append("digest is of Chart.yaml only, not of the chart directory")
+                side.notes.append("digest is of %s only, not of the whole version" % path.rsplit("/", 1)[-1])
             return True
         with self._cl:
             if not st["path"]:
@@ -1302,6 +1328,7 @@ class Finder:
         n = self.find_side(project, hints, new)
         od, nd = o.to_dict(), n.to_dict()
         cls = step_class(od, nd)
+        annotate_compare(od, nd)
         return {"project": project, "old": old, "new": new, "hints": hints,
                 "step_class": cls, "old_side": od, "new_side": nd}
 
@@ -1470,6 +1497,7 @@ def main(argv=None):
     total = len(steps)
     have = sum(1 for s in steps if step_key(s[0], s[1], s[2]) in done)
     print("steps %d, done %d, stopped: %s" % (total, have, stopped or "no"))
+    print(compare_summary(done))
     if stopped and "stop-after" not in stopped:
         return 2
     return 0 if have == total or "stop-after" in stopped else 1
