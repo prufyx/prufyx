@@ -5,6 +5,7 @@ package knowledge
 import (
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 	"syscall"
@@ -209,6 +210,16 @@ func verifyStoredTrustStatesAllowingOneUnfinished(store *storeFS, profile profil
 	return nil
 }
 
+// writeTempName is the exact form storeFS.write (randomTemp) gives the
+// temporary file of a write: ".write-" and 32 lower-case hex digits.
+var writeTempName = regexp.MustCompile(`^\.write-[0-9a-f]{32}$`)
+
+// isWriteTemp is true for a regular file with such a name; a link, a
+// directory or another name is not one.
+func isWriteTemp(entry os.DirEntry) bool {
+	return entry.Type().IsRegular() && writeTempName.MatchString(entry.Name())
+}
+
 // unfinishedStateIsRight reports nil only for a state directory that is
 // missing at least one of its files and in which everything present is
 // right: only the names persistTrustMaterial writes, regular files, state.json
@@ -226,19 +237,33 @@ func unfinishedStateIsRight(store *storeFS, name string, profile profileSpec) er
 		return ErrIntegrity
 	}
 	roleFiles := map[string]bool{"root": true, "timestamp": true, "snapshot": true, "targets": true}
+	hasState, onlyTemp := false, true
 	for _, entry := range entries {
 		switch {
+		case isWriteTemp(entry):
+			// A write cut by a kill: never read, never counted.
 		case entry.Name() == "roots":
+			onlyTemp = false
 			if !entry.IsDir() {
 				return ErrIntegrity
 			}
 		case entry.Name() == "state.json" || roleFiles[strings.TrimSuffix(entry.Name(), ".json")] && strings.HasSuffix(entry.Name(), ".json"):
+			onlyTemp = false
+			hasState = hasState || entry.Name() == "state.json"
 			if !entry.Type().IsRegular() {
 				return ErrIntegrity
 			}
 		default:
 			return ErrIntegrity
 		}
+	}
+	if !hasState {
+		// Stopped before state.json was renamed into place: the directory may
+		// hold nothing but such temporary files.
+		if onlyTemp {
+			return nil
+		}
+		return ErrIntegrity
 	}
 	raw, err := store.read(rel+"/state.json", maxStateFile)
 	if err != nil || digestBytes(raw) != "sha256:"+name {
@@ -259,7 +284,12 @@ func unfinishedStateIsRight(store *storeFS, name string, profile profileSpec) er
 		if readErr != nil {
 			return ErrIntegrity
 		}
+		wanted := 0
 		for _, entry := range rootEntries {
+			if isWriteTemp(entry) {
+				continue
+			}
+			wanted++
 			want, ok := wantRoots[entry.Name()]
 			if !ok || !entry.Type().IsRegular() {
 				return ErrIntegrity
@@ -269,7 +299,7 @@ func unfinishedStateIsRight(store *storeFS, name string, profile profileSpec) er
 				return ErrIntegrity
 			}
 		}
-		missing += len(wantRoots) - len(rootEntries)
+		missing += len(wantRoots) - wanted
 	} else if errors.Is(openErr, syscall.ENOENT) {
 		missing += len(wantRoots)
 	} else {
