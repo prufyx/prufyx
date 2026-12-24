@@ -234,8 +234,22 @@ func TestCheckChangeShowsNoPlantedSecret(t *testing.T) {
 		writeFile(t, filepath.Join(c.dir, "path", "helm"), failingHelm, 0o700)
 		c.noPlanted(t)
 	})
+	// The post renderers hold a secret; kustomize gets the render and quotes all
+	// of it when it fails.
+	for name, fail := range map[string]bool{"post renderers": false, "post renderers that fail": true} {
+		t.Run(name, func(t *testing.T) {
+			c := twoFolders(t, "flux", fluxEdit)
+			c.both(t, release, releaseInterval, releaseInterval+"  postRenderers:\n    - kustomize:\n        patches:\n          - patch: |\n              {kind: Secret, apiVersion: v1, metadata: {name: s}, stringData: {p: PLANTpatch}}\n")
+			writeFile(t, filepath.Join(c.dir, "path", "helm"), plantedHelm, 0o700)
+			writeFile(t, filepath.Join(c.dir, "path", "kustomize"), postKustomize, 0o700)
+			if fail {
+				writeFile(t, filepath.Join(c.dir, "kustomize.fail"), "", 0o600)
+			}
+			c.noPlanted(t)
+		})
+	}
 	for name, body := range map[string]string{
-		"an open quote":    "apiVersion: v1\nkind: Secret\nmetadata: {name: s}\nstringData:\n  p: \"PLANTopen$s",
+		"an open quote":   "apiVersion: v1\nkind: Secret\nmetadata: {name: s}\nstringData:\n  p: \"PLANTopen$s",
 		"a tab":            "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: c}\ndata:\n\tpassword: PLANTtab$s",
 		"a key twice":      "apiVersion: v1\nkind: Secret\nmetadata: {name: s}\nstringData:\n  PLANTkey: x$s\n  PLANTkey: y",
 		"an unknown alias": "apiVersion: v1\nkind: Secret\nmetadata: {name: s}\nstringData:\n  p: *PLANTalias$s",
