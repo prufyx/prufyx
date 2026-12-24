@@ -158,9 +158,10 @@ func (c *comparison) differences() differences {
 			oldImages, newImages := map[string]string{}, map[string]string{}
 			customImages(old.Value, "", 0, oldImages)
 			customImages(next.Value, "", 0, newImages)
+			secret := secretDocument(old) || secretDocument(next)
 			for path, image := range newImages {
 				if oldImages[path] == image && movingTag(image) {
-					out.moving = append(out.moving, c.shownCustomImage(next, path, image))
+					out.moving = append(out.moving, c.shownCustomImage(secret, path, image))
 				}
 			}
 		}
