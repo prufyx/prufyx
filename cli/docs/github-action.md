@@ -6,7 +6,7 @@ the binary is installed: it reads the manifests you name and sends nothing
 anywhere.
 
 > **Releases are pre-releases.** The action installs a release binary by its
-> full tag, and accepts a pre-release tag such as `v0.1.0-beta.2`. A tag that
+> full tag, and accepts a pre-release tag such as `v0.1.0-beta.3`. A tag that
 > does not exist, or a release without the files the action needs, stops the
 > job with a clear message. Use `version: source` to build the binary from
 > the ref the action was loaded from.
