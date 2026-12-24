@@ -250,7 +250,8 @@ func (r render) carriesSource() bool {
 // "# Source:" comment of the render before the document's apiVersion line, as
 // Helm writes it; "" when there is none. A comment counts only where Helm writes
 // one, ahead of the text of a document: a line of that form inside a quoted
-// value is a value, and is never printed.
+// value is a value, and is never printed. Only a "---" that starts its line
+// separates documents, and a document may begin on that line.
 func (r render) sourceFile(d intake.Document) string {
 	found, head := "", true
 	for number, line := range strings.Split(string(r.raw), "\n") {
@@ -261,8 +262,11 @@ func (r render) sourceFile(d intake.Document) string {
 			found, head = "", true
 		}
 		switch trimmed := strings.TrimSpace(line); {
-		case trimmed == "---" || strings.HasPrefix(line, "--- "):
+		case strings.TrimRight(line, " \t\r") == "---":
 			head = true
+		case strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "---\t"):
+			rest := strings.TrimSpace(line[3:])
+			head = rest == "" || strings.HasPrefix(rest, "#")
 		case trimmed == "":
 		case strings.HasPrefix(trimmed, "#"):
 			if match := sourceComment.FindStringSubmatch(line); head && match != nil {
