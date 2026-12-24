@@ -320,7 +320,7 @@ func TestStopAtEveryStageWhileReplacingTheMarkKeepsTheFloor(t *testing.T) {
 			}
 			requireNotBelow(t, floorState, loadState(t, stopped, mark.AcceptedTrustStateDigest))
 			// A package below the floor is still refused.
-			lower := versioned(t, f, 9, 9, 5, "9", nil)
+			lower := versioned(t, f, 10, 10, 5, "10", nil)
 			if done, err := importAtClock(t, stopped, lower, time.Time{}, nil); err == nil || done.Status == "IMPORTED" {
 				t.Fatalf("a package below the floor after the stop: %+v err=%v", done, err)
 			}
