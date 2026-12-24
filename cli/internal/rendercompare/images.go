@@ -122,7 +122,7 @@ func images(c *comparison) (Check, error) {
 		}
 	}
 	if len(check.Images) == 0 {
-		check.notDone("check that --old and --new hold everything that is applied", "no render holds a container of a built-in workload")
+		check.notDone("check that both sides hold everything that is applied", "no render holds a container of a built-in workload")
 	}
 	return check, nil
 }

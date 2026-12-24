@@ -132,7 +132,7 @@ func apiVersions(c *comparison) (Check, error) {
 	lookUp := "check the apiVersion of each object of the new render against Kubernetes " + c.in.Target + " (" + deprecationGuide + ")"
 	switch {
 	case builtIn == 0:
-		check.notDone("give everything that is applied as --new, not only its custom resources", "the new render holds no built-in object")
+		check.notDone("give everything that is applied in the new version, not only its custom resources", "the new render holds no built-in object")
 	case !evaluated:
 		check.notDone(lookUp, "the scan did not evaluate the new render for Kubernetes %s", c.in.Target)
 	}
