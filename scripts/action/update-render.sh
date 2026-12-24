@@ -119,7 +119,8 @@ else
   render "$dir/render-old-again.yaml"
   read_args "$dir/plan/helm-new"
   render "$dir/render-new.yaml"
-  sides=(--old render-old.yaml --old-again render-old-again.yaml --new render-new.yaml)
+  render "$dir/render-new-again.yaml"
+  sides=(--old render-old.yaml --old-again render-old-again.yaml --new render-new.yaml --new-again render-new-again.yaml)
 fi
 
 expect="$(head -n 1 "$dir/plan/expect")"

@@ -190,9 +190,10 @@ func (c *comparison) changes(checks []Check) []Change {
 		var changed []string
 		// oneText says that an entry is written by one side only.
 		oneText := false
+		stableOld, stableNew := c.stable(key, old, next)
 		for _, field := range []string{"data", "binaryData"} {
-			was, _ := old.Value[field].(map[string]any)
-			is, _ := next.Value[field].(map[string]any)
+			was, _ := stableOld[field].(map[string]any)
+			is, _ := stableNew[field].(map[string]any)
 			for name, value := range is {
 				previous, found := was[name]
 				if !found || !reflect.DeepEqual(previous, value) {

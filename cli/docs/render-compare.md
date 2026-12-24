@@ -18,9 +18,11 @@ helm template RELEASE CHART --version OLD --namespace NS -f values.yaml \
   --is-upgrade --include-crds --kube-version 1.34.0 > old-again.yaml
 helm template RELEASE CHART --version NEW --namespace NS -f values.yaml \
   --is-upgrade --include-crds --kube-version 1.34.0 > new.yaml
-chmod go-w old.yaml old-again.yaml new.yaml
+helm template RELEASE CHART --version NEW --namespace NS -f values.yaml \
+  --is-upgrade --include-crds --kube-version 1.34.0 > new-again.yaml
+chmod go-w old.yaml old-again.yaml new.yaml new-again.yaml
 
-prufyx compare --old old.yaml --old-again old-again.yaml --new new.yaml \
+prufyx compare --old old.yaml --old-again old-again.yaml --new new.yaml --new-again new-again.yaml \
   --to kubernetes=1.34.0 --rendered-for 1.34 --renders-include-crds \
   --from kubernetes=1.33.0 --distribution official_upstream \
   --cluster-matches-old
@@ -155,6 +157,13 @@ without its value, except an entry of a list without names, such as a rule of a
 role.
 The list holds 30 entries and says how many more there are. Where the two sides
 differ, "nothing found" is not said.
+
+Some charts make a certificate, a password, a name or a time anew on every
+render. A field that differs between two renders of one version (`--old` and
+`--old-again`, `--new` and `--new-again`) is not compared between the versions:
+the first line names it once, as something that was not seen. The other fields
+of the same object are compared. Without `--new-again`, a value the new version
+alone makes anew reads as a change.
 
 An application is one image repository. While any was not checked, the line with
 the verdict says how many, and "nothing found" is not said; nor is it when no

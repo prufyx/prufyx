@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package rendercompare
+
+import (
+	"fmt"
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/prufyx/prufyx/cli/internal/intake"
+)
+
+// A chart may make a value anew on every render: a certificate, a password, a
+// name with a random end or the time. Each version is rendered twice where the
+// caller gives both. A field that differs between two renders of one version is
+// not compared between the versions, and the report names it once as such. Only
+// that field is left out: the other fields of the object are compared.
+
+const (
+	// maxRandom objects are named, with maxRandomFields fields each.
+	maxRandom       = 5
+	maxRandomFields = 3
+)
+
+// step is one step down an object: a key of a map, the entry of a list that
+// holds a name, or a place in a list.
+type step struct {
+	key, name string
+	index     int
+}
+
+// moving collects the paths at which a and b, two renders of one object, differ.
+func movingPaths(a, b any, at []step, out *[][]step) {
+	if reflect.DeepEqual(a, b) {
+		return
+	}
+	whole := func() { *out = append(*out, slices.Clone(at)) }
+	switch first := a.(type) {
+	case map[string]any:
+		second, ok := b.(map[string]any)
+		if !ok {
+			whole()
+			return
+		}
+		all := maps.Clone(first)
+		maps.Copy(all, second)
+		for _, key := range slices.Sorted(maps.Keys(all)) {
+			movingPaths(first[key], second[key], append(at, step{key: key}), out)
+		}
+	case []any:
+		second, ok := b.([]any)
+		if !ok || len(first) != len(second) {
+			whole()
+			return
+		}
+		one, order, oneOK := byName(first)
+		two, other, twoOK := byName(second)
+		if oneOK && twoOK && slices.Equal(order, other) {
+			for _, name := range order {
+				movingPaths(one[name], two[name], append(at, step{name: name}), out)
+			}
+			return
+		}
+		for i := range first {
+			movingPaths(first[i], second[i], append(at, step{index: i}), out)
+		}
+	default:
+		whole()
+	}
+}
+
+// blank writes the same mark over what is at path in both objects, when both
+// hold something there.
+func blank(was, is any, path []step) {
+	if len(path) == 0 {
+		return
+	}
+	next, last := path[0], len(path) == 1
+	switch {
+	case next.key != "":
+		a, _ := was.(map[string]any)
+		b, _ := is.(map[string]any)
+		old, had := a[next.key]
+		new, has := b[next.key]
+		switch {
+		case !had || !has:
+		case last:
+			a[next.key], b[next.key] = notAReference, notAReference
+		default:
+			blank(old, new, path[1:])
+		}
+		return
+	}
+	a, _ := was.([]any)
+	b, _ := is.([]any)
+	i, j := next.index, next.index
+	if next.name != "" {
+		named := func(list []any) int {
+			return slices.IndexFunc(list, func(item any) bool {
+				fields, _ := item.(map[string]any)
+				return fields["name"] == next.name
+			})
+		}
+		i, j = named(a), named(b)
+	} else if len(a) != len(b) {
+		// Places of lists of unlike length do not match up.
+		return
+	}
+	switch {
+	case i < 0 || j < 0 || i >= len(a) || j >= len(b):
+	case last:
+		a[i], b[j] = notAReference, notAReference
+	default:
+		blank(a[i], b[j], path[1:])
+	}
+}
+
+// secondOf is the object of the second render with the identity of d.
+func secondOf(again *render, key identity) (intake.Document, bool) {
+	for _, document := range again.documents {
+		if identityOf(document) == key {
+			return document, true
+		}
+	}
+	return intake.Document{}, false
+}
+
+// writePath is a path as the report writes it.
+func (c *comparison) writePath(path []step) string {
+	var out strings.Builder
+	for _, one := range path {
+		switch {
+		case one.name != "":
+			out.WriteString("[" + c.private(one.name) + "]")
+		case one.key != "":
+			if out.Len() > 0 {
+				out.WriteString(".")
+			}
+			if shownKey(one.key) {
+				out.WriteString(c.private(one.key))
+			} else {
+				out.WriteString("?")
+			}
+		default:
+			fmt.Fprintf(&out, "[%d]", one.index)
+		}
+	}
+	return out.String()
+}
+
+// stable returns copies of the two versions of one object in which every field
+// that differs between two renders of the same version holds the same mark, and
+// records those fields.
+func (c *comparison) stable(key identity, old, next intake.Document) (map[string]any, map[string]any) {
+	was, _ := deepCopy(old.Value).(map[string]any)
+	is, _ := deepCopy(next.Value).(map[string]any)
+	var paths [][]step
+	if c.again != nil {
+		if second, found := secondOf(c.again, key); found {
+			movingPaths(old.Value, second.Value, nil, &paths)
+		}
+	}
+	if c.nextAgain != nil {
+		if second, found := secondOf(c.nextAgain, key); found {
+			movingPaths(next.Value, second.Value, nil, &paths)
+		}
+	}
+	var fields []string
+	for _, path := range paths {
+		blank(was, is, path)
+		fields = append(fields, c.writePath(path))
+	}
+	slices.Sort(fields)
+	if fields = slices.Compact(fields); len(fields) > 0 {
+		if len(fields) > maxRandomFields {
+			fields = append(fields[:maxRandomFields], fmt.Sprintf("and %d more", len(fields)-maxRandomFields))
+		}
+		c.random[c.objectOf(next).String()+": "+strings.Join(fields, ", ")] = true
+	}
+	return was, is
+}
+
+// namedAtRandom reports an object that only one side writes and whose name the
+// second render of that side does not write: its name is made on each render.
+func (c *comparison) namedAtRandom(again *render, key identity, document intake.Document) bool {
+	if again == nil {
+		return false
+	}
+	if _, found := secondOf(again, key); found {
+		return false
+	}
+	c.random[c.objectOf(document).String()+": its name"] = true
+	return true
+}
+
+// randomParts is what was not compared because it is made anew on each render,
+// or "".
+func (c *comparison) randomParts() string {
+	if len(c.random) == 0 {
+		return ""
+	}
+	all := slices.Sorted(maps.Keys(c.random))
+	if len(all) > maxRandom {
+		all = append(all[:maxRandom], fmt.Sprintf("and %d more", len(all)-maxRandom))
+	}
+	return "what is made anew on each render and was not compared, as these differ between two renders of the same version (" +
+		strings.Join(all, "; ") + ")"
+}

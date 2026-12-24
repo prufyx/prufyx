@@ -50,7 +50,7 @@ func refusalFor(flag string, err error) error {
 }
 
 // sideFlags names the flag that gave each render.
-var sideFlags = map[string]string{"old": "--old", "new": "--new", "second old": "--old-again"}
+var sideFlags = map[string]string{"old": "--old", "new": "--new", "second old": "--old-again", "second new": "--new-again"}
 
 // emptySide refuses a render without one readable object: nothing could be
 // compared with it.
