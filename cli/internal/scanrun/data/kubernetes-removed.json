@@ -7,7 +7,7 @@
     {"release": "1.22", "carrier": "provisioner", "names": ["kubernetes.io/scaleio"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.22.md"},
     {"release": "1.22", "carrier": "flag", "components": ["kube-scheduler"], "names": ["hard-pod-affinity-symmetric-weight", "scheduler-name", "algorithm-provider"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.22.md"},
     {"release": "1.22", "carrier": "flag", "components": ["kube-controller-manager"], "names": ["horizontal-pod-autoscaler-use-rest-clients"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.22.md"},
-    {"release": "1.22", "carrier": "flag", "components": ["kube-apiserver"], "names": ["ssh-user", "ssh-key", "ssh-keyfile"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.22.md"},
+    {"release": "1.22", "carrier": "flag", "components": ["kube-apiserver"], "names": ["ssh-user", "ssh-keyfile"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.22.md"},
     {"release": "1.22", "carrier": "flag", "components": ["kubelet"], "names": ["chaos-chance"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.22.md"},
 
     {"release": "1.23", "carrier": "flag", "components": ["kube-scheduler"], "names": ["policy-config-file", "policy-configmap", "policy-configmap-namespace", "use-legacy-policy-config"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.23.md"},
@@ -79,8 +79,6 @@
 
     {"release": "1.32", "carrier": "scheduler-plugin", "kinds": ["KubeSchedulerConfiguration"], "names": ["AzureDiskLimits", "CinderLimits", "EBSLimits", "GCEPDLimits"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.32.md"},
     {"release": "1.32", "carrier": "flag-value", "verb": "not accepted since", "components": ["kube-controller-manager"], "names": ["cloud-provider"], "except": ["external", ""], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.32.md"},
-    {"release": "1.32", "carrier": "flag", "components": ["kubelet"], "names": ["runonce"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.32.md"},
-    {"release": "1.32", "carrier": "config-field", "kinds": ["KubeletConfiguration"], "path": "runOnce", "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.32.md"},
 
     {"release": "1.33", "carrier": "flag", "components": ["kube-apiserver"], "names": ["cloud-provider", "cloud-config"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.33.md"},
     {"release": "1.33", "carrier": "volume", "verb": "disabled by default since", "names": ["gitRepo"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.33.md"},
