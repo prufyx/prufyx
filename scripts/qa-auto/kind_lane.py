@@ -83,7 +83,9 @@ REPEATS_AT_ONCE, REPEATS_PER_HOUR = 1, 6  # what pulls without an account bear
 PULL_PAUSE = 6 * 3600  # no repeat starts this long after a run that could not pull: the pulls go to new work
 PULL = re.compile(r"pull fail|toomanyrequests|too many requests|pull rate limit|failed to pull|ErrImagePull|"
                   r"ImagePullBackOff", re.I)
-CODE = ("kind_lane.py", "kind_queue.py", "kind_found.py", "kind_requests.py", "kind_watch.py")
+# what is read when the program starts: a pin that changes one of these starts the pinned program
+CODE = ("kind_lane.py", "kind_queue.py", "kind_found.py", "kind_requests.py", "kind_watch.py",
+        "kind_no_definitions.json")
 RUNNING = {name: (HERE / name).read_bytes() for name in CODE}  # as started: a checkout may change the files
 PIN_SUPPORT = b"kind-lane-pin-1"  # a commit whose program lacks this mark would follow a branch again: never pinned
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
