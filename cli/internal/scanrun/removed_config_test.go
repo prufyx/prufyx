@@ -87,17 +87,19 @@ func TestConfigFileGateIsNamed(t *testing.T) {
 }
 
 // TestNodeConfigFileIsNamed: the options of a k3s or RKE2 configuration file
-// are read and named; no record says the distribution was seen, so they stay
-// UNKNOWN, and nothing else of the file is shown.
+// are read; one the declared distribution was seen to refuse blocks, the others
+// are named, and nothing else of the file is shown.
 func TestNodeConfigFileIsNamed(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		file, distribution string
-		named              []string
+		named, blocked     []string
+		exit               int
 	}{
-		"k3s": {"k3s-config.yaml", "k3s", []string{"--insecure-port", "feature gate PodSecurity"}},
+		"k3s": {"k3s-config.yaml", "k3s", []string{"feature gate PodSecurity"},
+			[]string{"flag.kube-apiserver.insecure-port"}, scanreport.ExitBlocked},
 		"rke2": {"rke2-config.yaml", "official_upstream", []string{
-			"kube-apiserver-arg", "kube-controller-manager-arg", "kube-scheduler-arg"}},
+			"kube-apiserver-arg", "kube-controller-manager-arg", "kube-scheduler-arg"}, nil, scanreport.ExitUnknown},
 	} {
 		t.Run(name, func(t *testing.T) {
 			to := "1.24.0"
@@ -108,7 +110,7 @@ func TestNodeConfigFileIsNamed(t *testing.T) {
 				"--distribution", c.distribution, "--resource-scope-complete", "--target-api-apply-required",
 				"--kubelet-version-min", "1.23.17", "--now", embeddedNow)
 			result := mustScan(t, nil, scanArgs...)
-			if got := refusedIDs(result.Report); result.Exit != scanreport.ExitUnknown || len(got) != 0 {
+			if got := refusedIDs(result.Report); result.Exit != c.exit || !slices.Equal(got, c.blocked) {
 				t.Fatalf("exit %d, findings %v\n%s", result.Exit, got, gapText(result.Report, ""))
 			}
 			for _, words := range c.named {

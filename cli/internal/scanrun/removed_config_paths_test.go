@@ -232,6 +232,7 @@ func TestNodeRouteNeedsTheSeenDistribution(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			withSightings(t, func(row *removedRow) {
+				row.DistributionSeen = nil // only the invented sightings count here
 				switch {
 				case c.sighted == "":
 				case row.Carrier == "flag" && slices.Contains(row.Components, "kube-apiserver") && slices.Contains(row.Names, "insecure-port"):
@@ -254,8 +255,8 @@ func TestNodeRouteNeedsTheSeenDistribution(t *testing.T) {
 	}
 }
 
-// TestNoSightingOfOtherRoutesInTheTable: the embedded table marks no
-// configuration file route and no distribution as seen.
+// TestNoSightingOfOtherRoutesInTheTable: the embedded table marks no component
+// configuration file route as seen (removed_k3s_test.go: the distributions).
 func TestNoSightingOfOtherRoutesInTheTable(t *testing.T) {
 	t.Parallel()
 	rows, err := removedTable()
@@ -263,7 +264,7 @@ func TestNoSightingOfOtherRoutesInTheTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, row := range rows {
-		if len(row.ConfigSeen) != 0 || len(row.DistributionSeen) != 0 {
+		if len(row.ConfigSeen) != 0 {
 			t.Errorf("%s %v", row.Release, row.Names)
 		}
 	}
