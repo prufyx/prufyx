@@ -52,7 +52,9 @@ func TestCompareNoUncheckedApplicationWhereNoneWas(t *testing.T) {
 	const said = "the applications that were not checked"
 	for _, format := range []string{"human", "markdown"} {
 		_, stdout, _ := compareRun(t, stepArgs(t, compareDeployment, compareDeployment+"# new\n", "--renders-include-crds", "--format", format)...)
-		if strings.Contains(stdout, said) || !strings.Contains(stdout, "No application was checked") {
+		if strings.Contains(stdout, said) || !strings.Contains(stdout, "No application was checked") ||
+			!strings.Contains(stdout, "\nNot covered: the programs themselves, as no image or option of a container changes.\n") ||
+			!strings.Contains(stdout, "\nNot done: the application rules, which had nothing to ask.\n") {
 			t.Errorf("none to check:\n%s", stdout)
 		}
 		// One was there to check, or none could be seen at all: it stays said.

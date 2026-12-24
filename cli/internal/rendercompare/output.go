@@ -34,10 +34,9 @@ func (r Report) notCoveredLine() string {
 		parts = append(parts, counted(r.NotCovered)+" (custom resources: fields that may not change and API versions are checked for built-in kinds only)")
 	}
 	if len(parts) == 0 {
-		// The lines above say that nothing changed to ask about; "nothing"
-		// here would read as a pass.
+		// "nothing" here would read as a pass.
 		if r.noneToCheck {
-			return ""
+			return "Not covered: the programs themselves, as no image or option of a container changes."
 		}
 		if r.Unchecked != "" {
 			return "Not covered: the applications that were not checked (see above)."
@@ -173,14 +172,13 @@ func Render(r Report, format string) ([]byte, error) {
 	switch {
 	case notDone != "":
 	case r.noneToCheck:
+		notDone = "the application rules, which had nothing to ask"
 	case r.Unchecked != "":
 		notDone = "the applications that were not checked"
 	default:
 		notDone = "nothing"
 	}
-	if notDone != "" {
-		line("\nNot done: %s.", notDone)
-	}
+	line("\nNot done: %s.", notDone)
 	line("\nNot checked: %s.", strings.Join(r.NotChecked, "; "))
 	return out.Bytes(), nil
 }
