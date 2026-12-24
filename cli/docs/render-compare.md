@@ -75,22 +75,43 @@ will be applied.
 
 ## The answer
 
-The first line is the verdict. The line under it says how many checks were done:
+The first line says what differs between the two sides. The line under it is the
+verdict, and the next one says how many checks were done:
 
 ```text
-Checks done: manifests 2 of 3, application 0 of 1 image.
+With your files this step changes only: image example/web:1.0.0 becomes example/web:2.0.0; version and chart labels and checksum annotations in 7 objects.
+UNKNOWN: 1 of 1 application NOT checked.
+Checks done: manifests 2 of 3, applications 0 of 1.
 ```
 
-While any application was not checked, the first line says how many, and
-"nothing found" is not said.
+The first line is a fact about the two sides, not a promise that the step works.
+It says "only" when every difference is one it names (images of containers in
+built-in workloads, the `version`, `chart`, `helm.sh/chart` and
+`app.kubernetes.io/version` labels of objects, and `checksum/` annotations) and
+nothing was left unseen. Anything else is counted as "other changes in N
+objects", a changed selector among them. "only" is also not said when a document
+was not read, a side holds a Secret (its data is not read), a tag that can move
+is written the same way on both sides, an object is written twice or has no
+name, or `--renders-include-crds` is not given.
+
+An application is one image repository. While any was not checked, the line with
+the verdict says how many, and "nothing found" is not said; nor is it when no
+image or option changes, since no application was checked then.
+
+An image written the same way on both sides is not taken as the same when its
+tag can move: no tag, `latest`, `stable`, a major or major.minor tag, or any
+other tag without a full version or a date, and no digest.
 
 A check counts as done when it could have found the break. Otherwise it is "not
 done", with the reason, or "done in part" when the only thing left out is
 objects of a built-in kind the fields table does not know (for one, a
 NetworkPolicy): they are counted under "Not covered", and the check is not
-counted as done. The application count is over the containers whose image, command or
-arguments change, and those of a component whose version changes although the
-image is written the same way (a mutable tag).
+counted as done. Where neither side holds a definition, the definitions check
+says "nothing to compare" and is not counted as done; definitions applied by
+hand, outside the files, are not seen. The application count is over the images
+whose container changes image, command or arguments, those of a component whose
+version changes although the image is written the same way, and those whose tag
+can move.
 
 The application rules are "not done" when an image that is not an image
 reference is written differently on the two sides, when the old image's tag
@@ -116,10 +137,6 @@ The checks of fields, API versions and definitions do not depend on the program.
 The report names at the top what was checked, what no rule answered, and the
 images and ConfigMap entries that changed, each with a next step.
 
-When the two sides differ in nothing but version and chart labels and checksum
-annotations, and hold no Secret, the report says so in one sentence. It does not
-say that the upgrade works.
-
 ## Next steps
 
 Every finding has a "do:" line and every reason of a check that is not done has
@@ -128,14 +145,8 @@ is marked as your own upgrade action, and no step deletes a volume, a claim or a
 definition. Names and namespaces are filled into commands; with `--redact` they
 are not.
 
-Where compare did not check, a step may name
-`kubectl apply --dry-run=server -f NEWFILE`. It changes nothing only with
-`--dry-run=server`. On a Helm release, a warning about a missing last-applied
-annotation is normal and "configured" does not mean changed. "no matches for
-kind" means that the definition is not installed; a very large definition can
-be refused with "Too long", a limit of the command; a test pod of the chart is
-treated as a real pod. It checks against the version the cluster runs now and
-does not catch everything a new version refuses.
+Advice about `helm template` is given only where the files carry Helm's
+`# Source:` lines.
 
 No command is printed for a definition from `crds/`: update it as the project's
 upgrade notes say. A refused upgrade can be partly applied.

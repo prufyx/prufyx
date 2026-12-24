@@ -77,15 +77,16 @@ func TestCompareFirstLineCountsUnchecked(t *testing.T) {
 		for _, format := range []string{"human", "markdown"} {
 			args := append(stepArgs(t, tc.old, tc.next, append(tc.extra, "--renders-include-crds")...), "--format", format)
 			_, stdout, stderr := compareRun(t, args...)
-			first, _, _ := strings.Cut(strings.TrimPrefix(stdout, "# "), "\n")
-			if !strings.HasPrefix(first, tc.first) || saysAll.MatchString(stdout) {
+			// The verdict is the paragraph under what changes.
+			_, under, _ := strings.Cut(strings.ReplaceAll(stdout, "\n\n", "\n"), "\n")
+			if !strings.HasPrefix(under, tc.first) || saysAll.MatchString(stdout) {
 				t.Errorf("%s, %s:\n%s\n%s", name, format, stdout, stderr)
 			}
 		}
 	}
-	// Nothing changes in any image: the old words stay.
+	// Nothing changes in any image: no application was checked, and that leads.
 	_, stdout, _ := compareRun(t, stepArgs(t, compareDeployment, compareDeployment+"# new\n", "--renders-include-crds")...)
-	if !strings.HasPrefix(stdout, "UNKNOWN: nothing found in the checks that were done.\n") || !strings.Contains(stdout, "Not covered: nothing.") {
+	if !strings.Contains(stdout, "\nUNKNOWN: No application was checked: ") || saysAll.MatchString(stdout) {
 		t.Errorf("%s", stdout)
 	}
 }
@@ -100,18 +101,6 @@ func TestCompareDefinitionStepNamesNoApply(t *testing.T) {
 	if strings.Contains(stdout, "helm show crds") || strings.Contains(stdout, "--server-side -f") || strings.Contains(stdout, "--force-conflicts") ||
 		!strings.Contains(stdout, "helm upgrade does not install or update it") || !strings.Contains(stdout, "upgrade notes") {
 		t.Errorf("%s", stdout)
-	}
-}
-
-// The dry run is printed with the limits that were seen.
-func TestCompareDryRunLimits(t *testing.T) {
-	switchCompare(t)
-	_, stdout, _ := compareRun(t, stepArgs(t, compareDeployment, strings.Replace(compareDeployment, "web:1.0.0", "web:2.0.0", 1))...)
-	for _, want := range []string{"kubectl apply --dry-run=server -f NEWFILE", "it changes nothing only with --dry-run=server",
-		"no matches for kind", "Too long", "test pod", "does not catch everything the new version refuses", "does not mean changed"} {
-		if !strings.Contains(stdout, want) {
-			t.Errorf("no %q in\n%s", want, stdout)
-		}
 	}
 }
 
