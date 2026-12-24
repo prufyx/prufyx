@@ -168,7 +168,13 @@ func TestEveryRemovedRowNeverPasses(t *testing.T) {
 				_, paths := files(t, map[string]string{"m.yaml": manifestText(t, manifest)})
 				result := mustScan(t, nil, kubernetesPair(paths, before+".0", release+".0")...)
 				text := gapText(result.Report, "")
-				if result.Exit == scanreport.ExitPass || !strings.Contains(text, row.Source) && !strings.Contains(text, "in-tree driver") {
+				// An option value removed by an earlier row too is named
+				// once, with the earlier release.
+				named := row.Source
+				if row.Carrier == "flag-value" {
+					named = "--" + row.Names[0]
+				}
+				if result.Exit == scanreport.ExitPass || !strings.Contains(text, named) && !strings.Contains(text, "in-tree driver") {
 					t.Fatalf("exit %d, gaps:\n%s", result.Exit, text)
 				}
 			})
