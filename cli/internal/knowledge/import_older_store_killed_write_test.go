@@ -117,6 +117,56 @@ func TestOlderStoreResumesAfterAKilledWrite(t *testing.T) {
 	}
 }
 
+// A state directory without state.json has no content to match its name, so
+// the name itself must be exactly the 64 lower-case hex digits of a digest.
+func TestOlderStoreUnfinishedDirectoryNameRefusals(t *testing.T) {
+	names := []struct {
+		name, dir string
+		temp      bool
+	}{
+		{"foo, empty", "foo", false},
+		{"foo, with a good temp file", "foo", true},
+		{"63 digits, empty", strings.Repeat("a", 63), false},
+		{"65 digits, empty", strings.Repeat("a", 65), false},
+		{"64 upper-case digits, empty", strings.Repeat("A", 64), false},
+		{"64 upper-case digits, with a good temp file", strings.Repeat("A", 64), true},
+		{"64 characters, one not hex", strings.Repeat("a", 63) + "g", false},
+	}
+	for _, kind := range olderStoreKinds {
+		for _, tc := range names {
+			t.Run(kind+"/"+tc.name, func(t *testing.T) {
+				ps := buildPartial(t, kind, "first", noFiles)
+				dir := filepath.Join(ps.f.store, "trust", "states", tc.dir)
+				if err := os.MkdirAll(dir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if tc.temp {
+					writeTempFile(t, filepath.Join(dir, killedTemp))
+				}
+				before := treeDigest(t, ps.f.store)
+				store, err := ensureStoreRoot(ps.f.store)
+				if err != nil {
+					t.Fatal(err)
+				}
+				selected, err := loadSelection(store)
+				if err != nil {
+					t.Fatal(err)
+				}
+				profile := constraintsProjectsProfile()
+				if err := olderStoreIntact(store, selected, profile, profile.admit); !errors.Is(err, ErrIntegrity) {
+					t.Fatalf("olderStoreIntact: %v", err)
+				}
+				store.Close()
+				p := constraintsProjectsProfile()
+				if _, err := importWithProfile(ps.req, p, p.admit, time.Time{}, nil, nil); err == nil {
+					t.Fatal("the import went through")
+				}
+				requireSameTree(t, before, treeDigest(t, ps.f.store))
+			})
+		}
+	}
+}
+
 func TestOlderStoreKilledWriteRefusals(t *testing.T) {
 	type refusal struct {
 		name string
