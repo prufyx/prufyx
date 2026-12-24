@@ -53,6 +53,28 @@ const (
 	ReasonSpanNotOneStep = "NOT_ONE_STEP"
 )
 
+// RemovedFlagRulePrefix starts the rule id of a finding of a removed option
+// that its component was seen to refuse.
+const RemovedFlagRulePrefix = "kubernetes.removed-flag."
+
+// RemovedFlagText words such a finding: its title, its fix and the line that
+// says what was seen.
+func RemovedFlagText(component, option, release, accepted, refused, date, message, source string) (title, fix, seen string) {
+	return fmt.Sprintf(labelRemovedFlagTitle, component, release, option),
+		fmt.Sprintf(labelRemovedFlagFix, option, component, release, source),
+		fmt.Sprintf(labelRemovedFlagSeen, date, component, accepted, refused, message)
+}
+
+// evidenceFooter is the closing line about the evidence of the findings.
+func evidenceFooter(report Report) string {
+	for _, finding := range report.Findings {
+		if strings.HasPrefix(finding.RuleID, RemovedFlagRulePrefix) {
+			return labelEvidenceWithRemoved
+		}
+	}
+	return labelEvidence
+}
+
 // GapKey selects one gap message: a reason, or a reason and a variant.
 type GapKey string
 
@@ -734,37 +756,48 @@ func PermissionNote(files int) string {
 
 // Human labels.
 const (
-	labelPath                   = "%s %s -> %s: %s"
-	labelDetectedCurrent        = " (current version detected from the manifests; see notes)"
-	labelChartPath              = "%s chart %s %s -> %s: %s"
-	labelChartHop               = "chart %s %s -> %s"
-	labelKeys                   = "keys: %s"
-	labelHelmValues             = "helm values for %s chart %s: %d file(s), %d assignment(s), digest %s"
-	labelHops                   = "%d hops"
-	labelHopOne                 = "1 hop"
-	labelPolicy                 = "%s (path policy %s)"
-	labelNoPolicy               = "%s (no reviewed path policy)"
-	labelNoPath                 = "no path (%s)"
-	labelWholeUpgrade           = "whole upgrade"
-	labelMore                   = "... and %d more"
-	labelFix                    = "fix: %s"
-	labelEvidenceReviewed       = "evidence: reviewed"
-	labelEvidenceMech           = "evidence: mechanical (%s)"
-	labelSource                 = "source: %s lines %d-%d; revision %s; digest %s"
-	labelSharedSources          = "Sources cited by several findings:"
-	labelNotChecked             = "NOT CHECKED (%d)"
-	labelOnlyBlocked            = "Hidden by --only-blocked: %d not-checked gap(s), %d other item(s) (notices, unsupported, leads). Run without the flag or use --format json to see them."
-	labelPassed                 = "PASSED (%d)"
-	labelAllowlistSkipped       = " %d non-manifest files skipped (allowlisted)."
-	labelChecked                = "Read %s over %s; %s."
-	labelComponentsRulesOne     = "%d of 1 component has rules"
-	labelComponentsRulesMany    = "%d of %d components have rules"
-	labelPartiallyEvaluated     = " (partially evaluated)"
-	labelNothingEvaluated       = " (nothing evaluated)"
-	labelPassCount              = " %d checks passed (--show-passes)."
-	labelPassCountOne           = " 1 check passed (--show-passes)."
-	labelNotEvaluated           = "Scope limits: %s."
-	labelEvidence               = "Evidence: every finding cites pinned upstream source (--verbose). No network used."
+	labelPath                = "%s %s -> %s: %s"
+	labelDetectedCurrent     = " (current version detected from the manifests; see notes)"
+	labelChartPath           = "%s chart %s %s -> %s: %s"
+	labelChartHop            = "chart %s %s -> %s"
+	labelKeys                = "keys: %s"
+	labelHelmValues          = "helm values for %s chart %s: %d file(s), %d assignment(s), digest %s"
+	labelHops                = "%d hops"
+	labelHopOne              = "1 hop"
+	labelPolicy              = "%s (path policy %s)"
+	labelNoPolicy            = "%s (no reviewed path policy)"
+	labelNoPath              = "no path (%s)"
+	labelWholeUpgrade        = "whole upgrade"
+	labelMore                = "... and %d more"
+	labelFix                 = "fix: %s"
+	labelEvidenceReviewed    = "evidence: reviewed"
+	labelEvidenceMech        = "evidence: mechanical (%s)"
+	labelSource              = "source: %s lines %d-%d; revision %s; digest %s"
+	labelSharedSources       = "Sources cited by several findings:"
+	labelNotChecked          = "NOT CHECKED (%d)"
+	labelOnlyBlocked         = "Hidden by --only-blocked: %d not-checked gap(s), %d other item(s) (notices, unsupported, leads). Run without the flag or use --format json to see them."
+	labelPassed              = "PASSED (%d)"
+	labelAllowlistSkipped    = " %d non-manifest files skipped (allowlisted)."
+	labelChecked             = "Read %s over %s; %s."
+	labelComponentsRulesOne  = "%d of 1 component has rules"
+	labelComponentsRulesMany = "%d of %d components have rules"
+	labelPartiallyEvaluated  = " (partially evaluated)"
+	labelNothingEvaluated    = " (nothing evaluated)"
+	labelPassCount           = " %d checks passed (--show-passes)."
+	labelPassCountOne        = " 1 check passed (--show-passes)."
+	labelNotEvaluated        = "Scope limits: %s."
+	labelEvidence            = "Evidence: every finding cites pinned upstream source (--verbose). No network used."
+	// A finding of a removed option cites no pinned lines: it quotes the
+	// refusal and links the changelog.
+	labelEvidenceWithRemoved = "Evidence: a finding of a removed option quotes the component's own refusal and links the upstream changelog; every other finding cites pinned upstream source (--verbose). No network used."
+	labelEvidenceRefusal     = "evidence: empirical (the refusal quoted above was reproduced; no pinned upstream lines)"
+	// Arguments: component, release, option.
+	labelRemovedFlagTitle = "%s of Kubernetes %s refuses the option --%s"
+	// Arguments: option, component, release, upstream source.
+	labelRemovedFlagFix = "remove --%s from the %s command line before upgrading to Kubernetes %s; upstream: %s"
+	// Arguments: date, component, accepting release, refusing release, the
+	// message word for word.
+	labelRemovedFlagSeen        = "seen %s: %s %s accepted the option, %s refused it: %s"
 	labelKubeletVersions        = "kubelet versions: declared min %s%s via %s; declared by you, not observed"
 	labelProvenance             = "evaluated at %s; input %s; knowledge %s %s %s"
 	labelKnowledgeStore         = "knowledge database %s; layout %s; target %s; trust receipt %s"
