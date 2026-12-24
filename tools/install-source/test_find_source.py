@@ -348,6 +348,16 @@ class GithubTests(unittest.TestCase):
         self.assertEqual(r2.state, "none_found")        # path absent at v0.7.1
         self.assertLessEqual(len(web.calls) - n, 16)    # probe list grew in v2
 
+    def test_chart_of_another_product_is_not_taken(self):
+        chart = b"apiVersion: v2\nname: helper\nversion: 0.0.1\nappVersion: 0.0.0\n"
+        r = self.routes()
+        del r["https://github.com/acme/demo/releases/download/v0.8.0/install.yaml"]
+        r["https://raw.githubusercontent.com/acme/demo/v0.8.0/deploy/helm/demo/Chart.yaml"] = (200, {}, chart)
+        f, *_ = make(r)
+        s = f.find_side("demo", "repo=acme/demo", "0.8.0")
+        self.assertNotEqual(s.kind, "git_dir_at_tag")
+        self.assertEqual(s.state, "none_found")
+
     def test_nothing_at_tag(self):
         r = self.routes()
         del r["https://github.com/acme/demo/releases/download/v0.8.0/install.yaml"]
