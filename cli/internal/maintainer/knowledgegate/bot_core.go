@@ -180,6 +180,9 @@ func botCoreAdmission(opts Options, keys *ApprovalKeys, changed []string, raw []
 	if err := botCoreEventControl(opts.EventName); err != nil {
 		return "", err
 	}
+	if err := botAttestControl(opts.Layout, opts.Head, changed); err != nil {
+		return "", err
+	}
 	if err := botCoreCapControl(opts.Layout, opts.Base, opts.Now); err != nil {
 		return "", err
 	}
