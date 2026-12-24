@@ -12,8 +12,10 @@ import (
 func TestCompareChecksumThatDiffersOnItsOwn(t *testing.T) {
 	switchCompare(t)
 	const (
-		both    = "they differ on their own between two renders of the installed version; no check judges them"
-		plain   = "the two sides write them differently; no check judges them"
+		own     = "at least one also differs between two renders of the installed version; no check judges them"
+		ownOf2  = "at least one in each of them also differs between two renders of the installed version; no check judges them"
+		oneOf2  = "in 1 of them at least one also differs between two renders of the installed version, in the others the two sides write them differently; no check judges them"
+		plain= "the two sides write them differently; no check judges them"
 		hint    = "(a checksum can change on every render: rendering the installed version twice and passing --old-again shows that)"
 		marked  = " (differing between two renders of the installed version too)"
 		oneMark = " (in 1 of them differing between two renders of the installed version too)"
@@ -28,15 +30,19 @@ func TestCompareChecksumThatDiffersOnItsOwn(t *testing.T) {
 	for name, tc := range map[string]struct {
 		old, again, next, what, how string
 	}{
-		"random":    {noted("a", "sum-one", "s"), noted("a", "sum-two", "s"), noted("a", "sum-three", "s"), "checksum annotations in 1 object" + marked, both},
+		"random":    {noted("a", "sum-one", "s"), noted("a", "sum-two", "s"), noted("a", "sum-three", "s"), "checksum annotations in 1 object" + marked, own},
+		// Only one of the two entries of the object differs on its own.
+		"one of two entries": {noted("a", "sum-one", "sum-x"), noted("a", "sum-two", "sum-x"), noted("a", "sum-three", "sum-y"), "checksum annotations in 1 object" + marked, own},
+		"two of two": {noted("a", "sum-one", "s") + noted("b", "sum-one", "s"), noted("a", "sum-two", "s") + noted("b", "sum-two", "s"),
+			noted("a", "sum-three", "s") + noted("b", "sum-three", "s"), "checksum annotations in 2 objects" + marked, ownOf2},
 		"steady":    {noted("a", "sum-one", "s"), noted("a", "sum-one", "s"), noted("a", "sum-three", "s"), "checksum annotations in 1 object", plain},
 		"not given": {noted("a", "sum-one", "s"), "", noted("a", "sum-three", "s"), "checksum annotations in 1 object", plain + " " + hint},
 		// The entry that differs on its own is not the one that differs here.
 		"other entry": {noted("a", "sum-one", "sum-x"), noted("a", "sum-one", "sum-y"), noted("a", "sum-three", "sum-x"), "checksum annotations in 1 object", plain},
 		"one of two": {noted("a", "sum-one", "s") + noted("b", "sum-one", "s"), noted("a", "sum-two", "s") + noted("b", "sum-one", "s"),
-			noted("a", "sum-three", "s") + noted("b", "sum-three", "s"), "checksum annotations in 2 objects" + oneMark, both},
+			noted("a", "sum-three", "s") + noted("b", "sum-three", "s"), "checksum annotations in 2 objects" + oneMark, oneOf2},
 		"label":        {chart("v1"), chart("v1"), chart("v2"), "chart labels in 1 object", plain},
-		"random label": {chart("v1"), chart("v9"), chart("v2"), "chart labels in 1 object" + marked, both},
+		"random label": {chart("v1"), chart("v9"), chart("v2"), "chart labels in 1 object" + marked, own},
 	} {
 		args := []string{"--old", renderFile(t, "old.yaml", compareDeployment+tc.old), "--new", renderFile(t, "new.yaml", webImage("2.0.0")+tc.next),
 			"--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--renders-include-crds"}
