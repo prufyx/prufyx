@@ -199,7 +199,7 @@ func TestCoreEvidenceCollector(t *testing.T) {
 		"readings": func() error {
 			return botReadingsControl(ev, keys, "sha256:"+strings.Repeat("d", 64), content)
 		},
-		"announced": func() error { return botAnnouncedControl(ev, content, announced, now) },
+		"announced": func() error { return botAnnouncedControl(ev, botAnnouncer{login: announcerLogin, appID: githubActionsAppID}, content, announced, now) },
 	} {
 		if err := control(); err != nil {
 			t.Errorf("%s: %v", name, err)
@@ -317,7 +317,7 @@ func TestCoreAnnouncement(t *testing.T) {
 	post := func(t *testing.T, existing []map[string]any) (string, bool) {
 		stub := t.TempDir()
 		stubJSON(t, stub, "comments", existing)
-		runScript(t, markedScript(t, "core-announce"), stub, "PR_NUMBER=42", "ANNOUNCEMENT="+encoded)
+		runScript(t, markedScript(t, "core-announce"), stub, "PR_NUMBER=42", "ANNOUNCEMENT="+encoded, "ANNOUNCER_LOGIN="+announcerLogin)
 		raw, err := os.ReadFile(filepath.Join(stub, "posted"))
 		return string(raw), err == nil
 	}
