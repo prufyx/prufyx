@@ -17,10 +17,11 @@ import (
 )
 
 // This file names the things in the manifests, other than API versions, that a
-// Kubernetes release removed. It decides nothing: each one is a gap, so the
-// answer can never pass over it. No rule, no knowledge revision and no patch
-// version takes part. What was removed, when and where it can stand is data
-// (data/kubernetes-removed.json), with an upstream source for every row.
+// Kubernetes release removed. Each one is a gap, so the answer can never pass
+// over it, except an option a component was seen to refuse (removed_seen.go),
+// which blocks. No rule and no knowledge revision takes part. What was
+// removed, when and where it can stand is data (data/kubernetes-removed.json),
+// with an upstream source for every row.
 //
 // A thing is read only from its carrier: a volume or provisioner field, the
 // command or args of a Kubernetes component, a component configuration of its
@@ -51,6 +52,8 @@ type removedRow struct {
 	Verb string `json:"verb,omitempty"`
 	// Redirected marks an in-tree driver whose operations a CSI driver takes.
 	Redirected bool `json:"redirected,omitempty"`
+	// Seen are the refusals observed for options of a flag row.
+	Seen []seenRefusal `json:"seen,omitempty"`
 
 	minor uint64
 }
@@ -88,6 +91,10 @@ type removedUse struct {
 	// that crosses the release asks about it. Otherwise any target at or past
 	// the release does.
 	crossingOnly bool
+	// seen is set when the manifests give the option to the component that was
+	// seen to refuse it; imageMinor is then the minor version of its image.
+	seen       *seenRefusal
+	imageMinor uint64
 }
 
 // featureGatesSource is the upstream list of removed feature gates.
@@ -95,9 +102,10 @@ const featureGatesSource = "https://kubernetes.io/docs/reference/command-line-to
 
 // removedThingGaps adds one gap for each removed thing the manifests use and
 // the target release no longer has. It names the first object that uses it and
-// counts the others. It never removes or changes anything else in the report.
-// A table that cannot be read is an integrity failure, never an empty one.
-func (r *kubernetesRun) removedThingGaps(from, to string, redact bool) error {
+// counts the others. A use that blocks (blocksSeen) is a finding on the path
+// instead. A table that cannot be read is an integrity failure, never an empty
+// one.
+func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string, redact bool) error {
 	rows, err := removedTable()
 	if err != nil {
 		return ErrIntegrity
@@ -125,20 +133,57 @@ func (r *kubernetesRun) removedThingGaps(from, to string, redact bool) error {
 	}
 	seen := map[string]*found{}
 	var order []string
+	add := func(use removedUse, source intake.Source, kind string) {
+		id := string(use.key) + "\x00" + use.what
+		if existing := seen[id]; existing != nil {
+			existing.count++
+			return
+		}
+		seen[id] = &found{use: use, source: source, kind: kind, count: 1}
+		order = append(order, id)
+	}
+	// blocking are the uses that block, by component and option; held keeps
+	// each of them for the gap it becomes if no hop reaches its release.
+	blocking := map[string]*seenBlock{}
+	held := map[string][]func(){}
 	for _, document := range r.workspace.Documents {
 		counted := map[string]bool{}
 		for _, use := range removedUses(rows, document.Value) {
+			if !applies(use) {
+				continue
+			}
+			if r.blocksSeen(use, from, to) {
+				id := use.seen.Component + "\x00" + use.seen.Name
+				block := blocking[id]
+				if block == nil {
+					block = &seenBlock{use: use}
+					blocking[id] = block
+				}
+				if !slices.Contains(block.sources, document.Source) {
+					block.sources = append(block.sources, document.Source)
+					source, kind := document.Source, document.Kind
+					held[id] = append(held[id], func() { add(use, source, kind) })
+				}
+				continue
+			}
 			id := string(use.key) + "\x00" + use.what
-			if !applies(use) || counted[id] {
+			if counted[id] {
 				continue
 			}
 			counted[id] = true
-			if existing := seen[id]; existing != nil {
-				existing.count++
-				continue
+			add(use, document.Source, document.Kind)
+		}
+	}
+	ids := make([]string, 0, len(blocking))
+	for id := range blocking {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		if !r.addSeenFinding(path, *blocking[id]) {
+			for _, gap := range held[id] {
+				gap()
 			}
-			seen[id] = &found{use: use, source: document.Source, kind: document.Kind, count: 1}
-			order = append(order, id)
 		}
 	}
 	slices.Sort(order)
@@ -242,6 +287,9 @@ func removedUses(rows []removedRow, document map[string]any) []removedUse {
 type collector struct {
 	rows []removedRow
 	uses []removedUse
+	// direct is the command of the container being read, when it runs a
+	// component by name from its own image.
+	direct *directCommand
 }
 
 func (c *collector) add(row removedRow, what, field string) {
@@ -457,7 +505,9 @@ func (c *collector) container(object map[string]any) {
 	if len(tokens) == 0 {
 		return
 	}
+	c.direct = directCommandOf(object)
 	c.arguments(componentOf(object, command, args), tokens, "command/args")
+	c.direct = nil
 }
 
 // componentOf names the Kubernetes component a container runs, or "". The
@@ -538,6 +588,10 @@ func (c *collector) arguments(component string, tokens []string, field string) {
 			case "flag":
 				if ofComponent && slices.Contains(row.Names, name) {
 					c.add(row, "--"+name, field)
+					if d := c.direct; d != nil && d.component == component && d.options[name] {
+						use := &c.uses[len(c.uses)-1]
+						use.seen, use.imageMinor = row.seenFor(component, name), d.minor
+					}
 				}
 			case "flag-value":
 				if !ofComponent || !slices.Contains(row.Names, name) {
