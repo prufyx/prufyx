@@ -134,7 +134,11 @@ func fixedFields(c *comparison) (Check, error) {
 		}
 		text := fmt.Sprintf("%s: %d", words, count[reason])
 		if len(examples[reason]) > 0 {
-			text += " (" + strings.Join(examples[reason], "; ") + ")"
+			list := strings.Join(examples[reason], "; ")
+			if count[reason] > len(examples[reason]) {
+				list += "; and others"
+			}
+			text += " (" + list + ")"
 		}
 		check.notDone(c.gapStep(reason), "%s", text)
 	}
