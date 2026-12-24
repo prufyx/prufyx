@@ -78,11 +78,6 @@ func shortCA(name string) bool {
 // speaks reports a name that may be that of a secret. A name with a character
 // that is not ASCII is taken as one, as it may only look like another.
 func speaks(name string) bool {
-	// The list of a webhook configuration: its fields, such as failurePolicy,
-	// are no secret, and each name below it is still looked at.
-	if name == "webhooks" {
-		return false
-	}
 	if shortCA(name) {
 		return true
 	}
@@ -97,6 +92,20 @@ func speaks(name string) bool {
 	}
 	text := plain.String()
 	return slices.ContainsFunc(secretWords, func(word string) bool { return strings.Contains(text, word) })
+}
+
+// speaksFor is speaks for a name whose values are known. The list of a webhook
+// configuration is no secret: its fields, such as failurePolicy, are shown, and
+// each name below it is still looked at. Any other value under that name may be
+// an address that holds a token.
+func speaksFor(name string, held ...any) bool {
+	if name == "webhooks" && !slices.ContainsFunc(held, func(value any) bool {
+		list, ok := value.([]any)
+		return !ok || slices.ContainsFunc(list, func(item any) bool { _, object := item.(map[string]any); return !object })
+	}) {
+		return false
+	}
+	return speaks(name)
 }
 
 // marked reports a map whose own name field speaks of a secret, as an
@@ -171,7 +180,7 @@ func (c *comparison) shownEntry(value any, depth int) (string, bool) {
 		var parts []string
 		for _, key := range slices.Sorted(maps.Keys(typed)) {
 			inner, ok := c.shownEntry(typed[key], depth+1)
-			if !ok || speaks(key) || !shownKey(key) {
+			if !ok || speaksFor(key, typed[key]) || !shownKey(key) {
 				return "", false
 			}
 			parts = append(parts, clean(key)+"="+inner)
@@ -323,7 +332,7 @@ func (c *comparison) diff(path, name string, a, b any, depth int, out *[]string)
 				*out = append(*out, "+ "+below)
 			case !has:
 				*out = append(*out, "- "+below)
-			case speaks(key):
+			case speaksFor(key, old, next):
 				*out = append(*out, below+" changed")
 			default:
 				c.diff(below, key, old, next, depth+1, out)
@@ -431,7 +440,7 @@ func (c *comparison) shownValues(name string, wasIn, isIn map[string]any) string
 	a, had := wasIn[name]
 	b, has := isIn[name]
 	// A selector holds the labels a user chose, and a check of its own reads it.
-	if c.noValues || c.in.Redact || !had || !has || name == "selector" || !isFieldName(name) || speaks(name) || marked(wasIn) || marked(isIn) {
+	if c.noValues || c.in.Redact || !had || !has || name == "selector" || !isFieldName(name) || speaksFor(name, a, b) || marked(wasIn) || marked(isIn) {
 		return ""
 	}
 	// The command and the arguments of a container are one line: a command that
