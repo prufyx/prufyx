@@ -15,7 +15,10 @@ import (
 //
 //   - a string value directly under data of a v1 ConfigMap may hold ${...}
 //     and a bare {{name}} placeholder (dashboard legends). Every other {{
-//     keeps the document unread.
+//     keeps the document unread. The Kubernetes check decodes component
+//     configurations and kubeconfigs held in such values, so a value that is,
+//     or may render to, one of them keeps the document unread too (see
+//     mayRenderToConfiguration).
 //   - the expr, annotations and labels strings of a PrometheusRule rule may
 //     hold ${...}; annotations and labels may also hold the Prometheus alert
 //     template actions of promActionsOnly.
@@ -87,7 +90,7 @@ func findSyntax(value any, path []pathStep, literal literalText) (at []pathStep,
 
 // userKeyed names the maps whose keys the author of a manifest chooses; a path
 // stops there, so no chosen key is repeated in a report.
-var userKeyed = map[string]bool{"data": true, "stringData": true, "binaryData": true, "annotations": true, "labels": true, "matchLabels": true}
+var userKeyed = map[string]bool{"data": true, "stringData": true, "binaryData": true, "annotations": true, "labels": true, "matchLabels": true, "nodeSelector": true}
 
 var fieldNameRE = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,40}$`)
 
@@ -138,8 +141,63 @@ var templateWords = map[string]bool{
 	"block": true, "template": true, "include": true, "break": true, "continue": true,
 }
 
+var (
+	// configNameRE finds what names a component configuration or a kubeconfig:
+	// one of its kinds, one of its API groups, or the value Config.
+	configNameRE = regexp.MustCompile(`(?m)\b(?:KubeletConfiguration|KubeProxyConfiguration|KubeSchedulerConfiguration|KubeControllerManagerConfiguration|ClusterConfiguration|InitConfiguration|JoinConfiguration)\b` +
+		`|\b(?:kubelet|kubeproxy|kubescheduler|kubecontrollermanager)\.config\.k8s\.io\b|\bkubeadm\.k8s\.io\b` +
+		`|\bkind["']?[ \t]*:\s*["']?Config\b|:[ \t]*["']?Config["']?[ \t]*(?:[,}#]|$)`)
+	// templatedKindRE finds a kind that is or holds a variable or a template.
+	templatedKindRE = regexp.MustCompile(`\bkind["']?\s*:\s*(?:[!&]\S*\s+)*["']?[^\s"',}\]]*(?:\$\{|\{\{)`)
+)
+
+// lineBreaks are the line breaks YAML reads besides the newline.
+var lineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\u0085", "\n", "\u2028", "\n", "\u2029", "\n")
+
+// mayRenderToConfiguration reports whether a data value with template or
+// variable syntax is, or may render to, a component configuration or a
+// kubeconfig, whose text the Kubernetes check reads.
+func mayRenderToConfiguration(text string) bool {
+	text = lineBreaks.Replace(text)
+	if configNameRE.MatchString(text) || templatedKindRE.MatchString(text) {
+		return true
+	}
+	// A line, or a whole value, that is nothing but variables can render to
+	// any text, a kind included.
+	for _, line := range strings.Split(text, "\n") {
+		line, _, _ = strings.Cut(strings.TrimPrefix(strings.TrimSpace(line), "--- "), " #")
+		if onlyVariables(line) {
+			return true
+		}
+	}
+	return false
+}
+
+// onlyVariables reports whether text holds a variable or a template and nothing
+// else but space and quotes. One left open counts as running to the end.
+func onlyVariables(text string) bool {
+	found, depth := false, 0
+	for i := 0; i < len(text); i++ {
+		switch rest := text[i:]; {
+		case strings.HasPrefix(rest, "${"):
+			found, depth, i = true, depth+1, i+1
+		case strings.HasPrefix(rest, "{{"):
+			found, depth, i = true, depth+2, i+1
+		case depth > 0:
+			if text[i] == '{' {
+				depth++
+			} else if text[i] == '}' {
+				depth--
+			}
+		case !strings.ContainsRune(" \t\"'", rune(text[i])):
+			return false
+		}
+	}
+	return found
+}
+
 func configMapLiteral(path []pathStep, text string) bool {
-	if len(path) != 2 || path[0] != (pathStep{key: "data"}) || path[1].item {
+	if len(path) != 2 || path[0] != (pathStep{key: "data"}) || path[1].item || mayRenderToConfiguration(text) {
 		return false
 	}
 	rest := placeholderRE.ReplaceAllStringFunc(text, func(match string) string {
