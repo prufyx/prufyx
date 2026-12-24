@@ -54,7 +54,9 @@ func inOwnWords(r *rendercompare.Report) {
 			list[i] = ownWords(list[i])
 		}
 	}
-	r.Headline, r.NotAnswered, r.Checked = ownWords(r.Headline), ownWords(r.NotAnswered), ownWords(r.Checked)
+	for _, text := range []*string{&r.Opening, &r.Headline, &r.ChecksDone, &r.Unchecked, &r.PartlyApplied, &r.NotAnswered, &r.Checked} {
+		*text = ownWords(*text)
+	}
 	each(r.Notes)
 	each(r.NotChecked)
 	for i := range r.Checks {
