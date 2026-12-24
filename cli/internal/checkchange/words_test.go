@@ -19,8 +19,8 @@ func TestOwnWords(t *testing.T) {
 		"remove --web.enable-admin-api from the args":                 "remove --web.enable-admin-api from the args",
 		"add --cluster-matches-old":                                   "add --cluster-matches-old",
 		// A flag both forms have stays.
-		"--fail-on cannot lower this": "--fail-on cannot lower this",
-		"a\nnext: add it to the --option-records directory":           "a\nnext: " + ownStep,
+		"--fail-on cannot lower this":                       "--fail-on cannot lower this",
+		"a\nnext: add it to the --option-records directory": "a\nnext: " + ownStep,
 	} {
 		if got := ownWords(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)

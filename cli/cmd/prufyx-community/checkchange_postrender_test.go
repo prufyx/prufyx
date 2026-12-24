@@ -199,7 +199,7 @@ func TestCheckChangePostRenderersWithKustomize(t *testing.T) {
 	if err := os.Remove(filepath.Join(c.dir, "path", "kustomize")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(installed,filepath.Join(c.dir, "path", "kustomize")); err != nil {
+	if err := os.Symlink(installed, filepath.Join(c.dir, "path", "kustomize")); err != nil {
 		t.Fatal(err)
 	}
 	report, stderr, code := c.check(t, declared()...)

@@ -249,7 +249,7 @@ func TestCheckChangeShowsNoPlantedSecret(t *testing.T) {
 		})
 	}
 	for name, body := range map[string]string{
-		"an open quote":   "apiVersion: v1\nkind: Secret\nmetadata: {name: s}\nstringData:\n  p: \"PLANTopen$s",
+		"an open quote":    "apiVersion: v1\nkind: Secret\nmetadata: {name: s}\nstringData:\n  p: \"PLANTopen$s",
 		"a tab":            "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: c}\ndata:\n\tpassword: PLANTtab$s",
 		"a key twice":      "apiVersion: v1\nkind: Secret\nmetadata: {name: s}\nstringData:\n  PLANTkey: x$s\n  PLANTkey: y",
 		"an unknown alias": "apiVersion: v1\nkind: Secret\nmetadata: {name: s}\nstringData:\n  p: *PLANTalias$s",
