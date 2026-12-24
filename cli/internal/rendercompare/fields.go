@@ -13,7 +13,8 @@ import (
 )
 
 // The fields in which two versions of one object differ are named, so that no
-// difference is only counted. A name of a field is shown, never its value.
+// difference is only counted. After the name, the old and the new value are
+// written where values.go allows it.
 
 // firstNamed are the fields of a container that are named before the others.
 var firstNamed = []string{"ports", "livenessProbe", "readinessProbe", "startupProbe"}
@@ -73,12 +74,16 @@ func (c *comparison) walkFields(prefix string, a, b map[string]any, out []string
 			for _, name := range differing(was, is) {
 				_, had := was[name]
 				_, has := is[name]
-				out = append(out, path+" "+c.private(name)+" "+fieldState(had, has))
+				out = append(out, path+" "+c.private(name)+" "+fieldState(had, has)+c.shownValues(name, was, is))
 			}
 		case both && slices.Contains([]string{"spec", "metadata", "template", "jobTemplate"}, key):
+			// A name that speaks of a secret hides what is below it too.
+			hidden := c.noValues
+			c.noValues = hidden || marked(a) || marked(b) || marked(was) || marked(is)
 			out = c.walkFields(path+".", was, is, out)
+			c.noValues = hidden
 		default:
-			out = append(out, path+" "+fieldState(inOld, inNew))
+			out = append(out, path+" "+fieldState(inOld, inNew)+c.shownValues(key, a, b))
 		}
 	}
 	return out
@@ -112,7 +117,7 @@ func (c *comparison) containerFields(noun string, a, b any) []string {
 			for _, key := range differing(was, is) {
 				_, had := was[key]
 				_, has := is[key]
-				fields = append(fields, clean(key)+" "+fieldState(had, has))
+				fields = append(fields, clean(key)+" "+fieldState(had, has)+c.shownValues(key, was, is))
 			}
 			out = append(out, noun+" "+c.private(name)+": "+strings.Join(fields, ", "))
 		}
@@ -141,6 +146,7 @@ func takePod(object map[string]any, path []string) map[string]any {
 // nothing is left to name.
 func (c *comparison) fieldChange(d intake.Document, was, is map[string]any) (Change, bool) {
 	var parts []string
+	c.noValues = secretObject(d)
 	a, _ := deepCopy(was).(map[string]any)
 	b, _ := deepCopy(is).(map[string]any)
 	if isConfigMap(d) {
@@ -160,7 +166,7 @@ func (c *comparison) fieldChange(d intake.Document, was, is map[string]any) (Cha
 			}
 			_, had := old[key]
 			_, has := next[key]
-			pod = append(pod, clean(key)+" "+fieldState(had, has))
+			pod = append(pod, clean(key)+" "+fieldState(had, has)+c.shownValues(key, old, next))
 		}
 		if len(pod) > 0 {
 			parts = append(parts, "pod: "+strings.Join(pod, ", "))
