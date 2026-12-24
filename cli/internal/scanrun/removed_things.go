@@ -52,7 +52,8 @@ type removedRow struct {
 	Verb string `json:"verb,omitempty"`
 	// Redirected marks an in-tree driver whose operations a CSI driver takes.
 	Redirected bool `json:"redirected,omitempty"`
-	// Seen are the refusals observed for options of a flag row.
+	// Seen are the refusals observed for options of a flag row, or for the
+	// gates of a feature-gate row.
 	Seen []seenRefusal `json:"seen,omitempty"`
 
 	minor uint64
@@ -95,6 +96,9 @@ type removedUse struct {
 	// seen to refuse it; imageMinor is then the minor version of its image.
 	seen       *seenRefusal
 	imageMinor uint64
+	// gate marks a use of one seen feature gate. It only ever blocks: where it
+	// does not, the gap for feature gates stands for it.
+	gate bool
 }
 
 // featureGatesSource is the upstream list of removed feature gates.
@@ -152,8 +156,15 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 			if !applies(use) {
 				continue
 			}
-			if r.blocksSeen(use, from, to) {
+			blocks := r.blocksSeen(use, from, to)
+			if use.gate && !blocks {
+				continue
+			}
+			if blocks {
 				id := use.seen.Component + "\x00" + use.seen.Name
+				if use.gate {
+					id = "gate\x00" + id
+				}
 				block := blocking[id]
 				if block == nil {
 					block = &seenBlock{use: use}
@@ -162,7 +173,9 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 				if !slices.Contains(block.sources, document.Source) {
 					block.sources = append(block.sources, document.Source)
 					source, kind := document.Source, document.Kind
-					held[id] = append(held[id], func() { add(use, source, kind) })
+					if !use.gate {
+						held[id] = append(held[id], func() { add(use, source, kind) })
+					}
 				}
 				continue
 			}
@@ -279,7 +292,14 @@ func removedUses(rows []removedRow, document map[string]any) []removedUse {
 		if n := strings.Compare(a.field, b.field); n != 0 {
 			return n
 		}
-		return int(a.minor) - int(b.minor)
+		if n := int(a.minor) - int(b.minor); n != 0 {
+			return n
+		}
+		// One gate with two values: the message differs.
+		if a.seen != nil && b.seen != nil {
+			return strings.Compare(a.seen.Message, b.seen.Message)
+		}
+		return 0
 	})
 	return c.uses
 }
@@ -507,7 +527,25 @@ func (c *collector) container(object map[string]any) {
 	}
 	c.direct = directCommandOf(object)
 	c.arguments(componentOf(object, command, args), tokens, "command/args")
+	c.seenGates("command/args")
 	c.direct = nil
+}
+
+// seenGates adds a use for each gate of the direct command that its component
+// was seen to refuse.
+func (c *collector) seenGates(field string) {
+	d := c.direct
+	if d == nil {
+		return
+	}
+	for _, gate := range d.gates {
+		for _, row := range c.rows {
+			if seen := row.seenForGate(d.component, gate.name, gate.value); seen != nil {
+				c.uses = append(c.uses, removedUse{what: "feature gate " + gate.name, field: field, key: scanreport.GapRemovedThing,
+					source: row.Source, verb: "removed in", minor: row.minor, seen: seen, imageMinor: d.minor, gate: true})
+			}
+		}
+	}
 }
 
 // componentOf names the Kubernetes component a container runs, or "". The

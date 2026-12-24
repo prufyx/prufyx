@@ -688,7 +688,7 @@ A thing is read only from its carrier:
 | --- | --- |
 | `REMOVED_IN_TARGET` | The target release is at or past the row's release. It keeps its exit code under every `--fail-on` value and fails the GitHub Action step, like `API_VERSION_NOT_SERVED`. A Docker socket path is named only on an upgrade that crosses 1.24. |
 | `RULE_NOT_DECIDED` (redirected in-tree driver) | The upgrade crosses the release that removed the in-tree driver: a CSI driver the scan cannot see has to serve the volume. |
-| `RULE_NOT_DECIDED` (feature gates) | A Kubernetes component sets any feature gate and the upgrade crosses a release line. Gates are not judged one by one. |
+| `RULE_NOT_DECIDED` (feature gates) | A Kubernetes component sets any feature gate and the upgrade crosses a release line. Only the gates a component was [seen not to start with](#feature-gates-a-component-was-seen-not-to-start-with) are judged. |
 | `RULE_NOT_DECIDED` (unread configuration) | A ConfigMap names a component configuration that cannot be decoded, and the upgrade crosses a release line. |
 
 Below a row's release nothing changes. The gap names the kind, the field, the
@@ -742,6 +742,30 @@ A finding of a removed option cites no pinned source lines: it quotes the
 refusal and links the upstream changelog. It keeps exit code `10` under every
 `--fail-on` value of the command line.
 
+### Feature gates a component was seen not to start with
+
+The same holds for feature gates that `kube-apiserver`,
+`kube-controller-manager`, `kube-scheduler`, `kubelet` or `kube-proxy` took at
+one release and did not start with at a later one. The rows of the table with
+carrier `feature-gate` list the gates; their `seen` entry per component has the
+refusal message (`NAME` and `VALUE` stand for the gate and its value), both
+releases and the date. The scan is then `BLOCKED` (rule id
+`kubernetes.removed-feature-gate.<component>.<gate>`) under the conditions
+above, where the release is the one the refusal was seen in, which can be
+earlier or later than the one upstream documents. The gate is read from
+`--feature-gates`, with the list attached or in the next word, from every
+occurrence, as `Name=true` or `Name=false`.
+
+`IPv6DualStack` on `kube-controller-manager` was still taken with a warning
+through `1.26` and is blocked only from `1.27`; before that it stays
+`UNKNOWN`.
+
+Everything else stays the feature gates gap (`UNKNOWN`): `featureGates` in a
+`KubeletConfiguration` or `KubeProxyConfiguration`, kubeadm, a `kube-proxy`
+with `--config`, any other gate or value, an empty or missing value, and a list
+with an entry the component cannot parse. That gap is also kept beside a
+finding, because the other gates are not judged.
+
 ## One-way changes
 
 Some reviewed transitions cannot be rolled back. When such a notice applies to
@@ -794,8 +818,9 @@ it stands.
   types and in-tree provisioners, Docker socket paths, options, admission and
   scheduler plugins, configuration formats and fields, annotations, credential
   plugins and feature gates. It does not judge them: the answer for such a use
-  is `UNKNOWN`, never `BLOCKED` (another rule may still block the scan). The
-  list was made from the upstream changelogs by keyword and can miss one, so
+  is `UNKNOWN`, never `BLOCKED` (another rule may still block the scan), except
+  an option or a feature gate that its component was
+  [seen to refuse](#options-a-component-was-seen-to-refuse). The list was made from the upstream changelogs by keyword and can miss one, so
   no gap does not mean nothing was removed.
 - Projects other than Kubernetes (reported as `COMPONENT_NOT_COVERED`); for
   the 23 CNCF projects of the custom-resource table only custom-resource versions are

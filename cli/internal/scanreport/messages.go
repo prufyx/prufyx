@@ -65,10 +65,38 @@ func RemovedFlagText(component, option, release, accepted, refused, date, messag
 		fmt.Sprintf(labelRemovedFlagSeen, date, component, accepted, refused, message)
 }
 
+// RemovedGateRulePrefix starts the rule id of a finding of a removed feature
+// gate that its component was seen not to start with.
+const RemovedGateRulePrefix = "kubernetes.removed-feature-gate."
+
+// IsSeenRefusalRule reports whether the rule id is that of a finding of a
+// removed option or feature gate that was seen refused.
+func IsSeenRefusalRule(id string) bool {
+	return strings.HasPrefix(id, RemovedFlagRulePrefix) || strings.HasPrefix(id, RemovedGateRulePrefix)
+}
+
+// RemovedGateText words a finding of a removed feature gate: its title, its
+// fix and the line that says what was seen.
+func RemovedGateText(component, gate, release, accepted, refused, date, message, source string) (title, fix, seen string) {
+	return removedGateText(labelRemovedGateSeen, component, gate, release, accepted, refused, date, message, source)
+}
+
+// RemovedWarnedGateText is RemovedGateText for a gate the accepting release
+// started with and warned about.
+func RemovedWarnedGateText(component, gate, release, accepted, refused, date, message, source string) (title, fix, seen string) {
+	return removedGateText(labelRemovedGateWarned, component, gate, release, accepted, refused, date, message, source)
+}
+
+func removedGateText(format, component, gate, release, accepted, refused, date, message, source string) (title, fix, seen string) {
+	return fmt.Sprintf(labelRemovedGateTitle, component, release, gate),
+		fmt.Sprintf(labelRemovedGateFix, gate, component, release, source),
+		fmt.Sprintf(format, date, component, accepted, refused, message)
+}
+
 // evidenceFooter is the closing line about the evidence of the findings.
 func evidenceFooter(report Report) string {
 	for _, finding := range report.Findings {
-		if strings.HasPrefix(finding.RuleID, RemovedFlagRulePrefix) {
+		if IsSeenRefusalRule(finding.RuleID) {
 			return labelEvidenceWithRemoved
 		}
 	}
@@ -794,9 +822,9 @@ const (
 	labelPassCountOne        = " 1 check passed (--show-passes)."
 	labelNotEvaluated        = "Scope limits: %s."
 	labelEvidence            = "Evidence: every finding cites pinned upstream source (--verbose). No network used."
-	// A finding of a removed option cites no pinned lines: it quotes the
-	// refusal and links the changelog.
-	labelEvidenceWithRemoved = "Evidence: a finding of a removed option quotes the component's own refusal and links the upstream changelog; every other finding cites pinned upstream source (--verbose). No network used."
+	// A finding of a removed option or feature gate cites no pinned lines: it
+	// quotes the refusal and links an upstream page.
+	labelEvidenceWithRemoved = "Evidence: a finding of a removed option or feature gate quotes the component's own refusal and links an upstream page; every other finding cites pinned upstream source (--verbose). No network used."
 	labelEvidenceRefusal     = "evidence: empirical (the refusal quoted above was reproduced; no pinned upstream lines)"
 	// Arguments: component, release, option.
 	labelRemovedFlagTitle = "%s of Kubernetes %s refuses the option --%s"
@@ -804,7 +832,15 @@ const (
 	labelRemovedFlagFix = "remove --%s from the %s command line before upgrading to Kubernetes %s; upstream: %s"
 	// Arguments: date, component, accepting release, refusing release, the
 	// message word for word.
-	labelRemovedFlagSeen        = "seen %s: %s %s accepted the option, %s refused it: %s"
+	labelRemovedFlagSeen = "seen %s: %s %s accepted the option, %s refused it: %s"
+	// Arguments: component, release, gate.
+	labelRemovedGateTitle = "%s of Kubernetes %s does not start with the feature gate %s"
+	// Arguments: gate, component, release, upstream source.
+	labelRemovedGateFix = "remove %s from --feature-gates of %s before upgrading to Kubernetes %s; upstream: %s"
+	// Arguments: date, component, accepting release, refusing release, the
+	// message word for word.
+	labelRemovedGateSeen   = "seen %s: %s %s still took the gate, %s did not start with it: %s"
+	labelRemovedGateWarned = "seen %s: %s %s still took the gate with a warning, %s did not start with it: %s"
 	labelKubeletVersions        = "kubelet versions: declared min %s%s via %s; declared by you, not observed"
 	labelProvenance             = "evaluated at %s; input %s; knowledge %s %s %s"
 	labelKnowledgeStore         = "knowledge database %s; layout %s; target %s; trust receipt %s"

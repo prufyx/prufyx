@@ -21,7 +21,7 @@ func TestRemovedTableRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	carriers := []string{"volume", "provisioner", "host-socket", "flag", "flag-value", "admission-plugin", "config-api", "config-field", "scheduler-plugin", "annotation"}
+	carriers := []string{"volume", "provisioner", "host-socket", "flag", "flag-value", "admission-plugin", "config-api", "config-field", "scheduler-plugin", "annotation", "feature-gate"}
 	for i, row := range rows {
 		id := fmt.Sprintf("row %d (%s %s %v)", i, row.Release, row.Carrier, row.Names)
 		minor, ok := strings.CutPrefix(row.Release, "1.")
@@ -40,6 +40,8 @@ func TestRemovedTableRows(t *testing.T) {
 			complete = len(row.Names) > 0
 		case "flag":
 			complete = len(row.Names) > 0 && len(row.Components) > 0
+		case "feature-gate":
+			complete = len(row.Names) > 0 && len(row.Components) > 0 && len(row.Seen) == len(row.Components)
 		case "flag-value":
 			complete = len(row.Names) > 0 && len(row.Components) > 0 && len(row.Values)+len(row.Except) > 0
 		case "config-api":
@@ -110,6 +112,12 @@ func manifestsFor(t *testing.T, row removedRow) []map[string]any {
 		for _, component := range row.Components {
 			for _, name := range row.Names {
 				out = append(out, componentPod(component, "--"+name+"="+value))
+			}
+		}
+	case "feature-gate":
+		for _, component := range row.Components {
+			for _, name := range row.Names {
+				out = append(out, componentPod(component, "--feature-gates="+name+"=true"))
 			}
 		}
 	case "admission-plugin":

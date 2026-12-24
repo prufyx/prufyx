@@ -431,7 +431,7 @@ func writeFinding(out *bytes.Buffer, finding Finding, options HumanOptions, shar
 	}
 	if finding.Basis == "mechanical" {
 		fmt.Fprintf(out, "%s"+labelEvidenceMech+"\n", sanitizeArgs([]any{indent, finding.Extractor})...)
-	} else if strings.HasPrefix(finding.RuleID, RemovedFlagRulePrefix) {
+	} else if IsSeenRefusalRule(finding.RuleID) {
 		fmt.Fprintf(out, "%s%s\n", sanitizeArgs([]any{indent, labelEvidenceRefusal})...)
 	} else {
 		fmt.Fprintf(out, "%s%s\n", sanitizeArgs([]any{indent, labelEvidenceReviewed})...)

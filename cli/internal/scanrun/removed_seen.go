@@ -25,6 +25,10 @@ import (
 // seenRefusal records that one component refused one option of its row: the
 // message word for word, the release that accepted the option, the release
 // that refused it and the date. The upstream source is the row's.
+//
+// In a feature gate row one entry holds what a component did with every gate of
+// the row: it has no name, and NAME and VALUE in its message stand for the
+// gate and the value given to it.
 type seenRefusal struct {
 	Component string `json:"component"`
 	Name      string `json:"name"`
@@ -32,7 +36,12 @@ type seenRefusal struct {
 	Accepted  string `json:"accepted"`
 	Refused   string `json:"refused"`
 	Date      string `json:"date"`
+	// Warned: the accepting release warned about the gate and started.
+	Warned bool `json:"warned,omitempty"`
 }
+
+// gateRefusal ends the message of every entry of a feature gate row.
+const gateRefusal = "unrecognized feature gate: NAME"
 
 var exactReleaseRE = regexp.MustCompile(`^1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
 
@@ -40,9 +49,19 @@ var exactReleaseRE = regexp.MustCompile(`^1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
 // with its row: accepted on the line before the row's release and refused on
 // that release. An entry that does not can never block.
 func (s seenRefusal) complete(row removedRow) bool {
-	if row.Carrier != "flag" || row.minor == 0 || !strings.HasPrefix(row.Source, "https://") ||
-		!slices.Contains(row.Components, s.Component) || !slices.Contains(row.Names, s.Name) ||
-		!strings.Contains(s.Message, "--"+s.Name) {
+	if row.minor == 0 || !strings.HasPrefix(row.Source, "https://") || !slices.Contains(row.Components, s.Component) {
+		return false
+	}
+	switch row.Carrier {
+	case "flag":
+		if !slices.Contains(row.Names, s.Name) || !strings.Contains(s.Message, "--"+s.Name) || s.Warned {
+			return false
+		}
+	case "feature-gate":
+		if s.Name != "" || !strings.HasSuffix(strings.TrimSuffix(s.Message, `"`), gateRefusal) {
+			return false
+		}
+	default:
 		return false
 	}
 	if _, err := time.Parse("2006-01-02", s.Date); err != nil {
@@ -67,13 +86,82 @@ func (row removedRow) seenFor(component, name string) *seenRefusal {
 	return nil
 }
 
+// seenForGate returns the complete entry of the row for the component and the
+// gate, its message worded with the gate and its value.
+func (row removedRow) seenForGate(component, gate, value string) *seenRefusal {
+	if row.Carrier != "feature-gate" || !slices.Contains(row.Names, gate) {
+		return nil
+	}
+	for i := range row.Seen {
+		if s := row.Seen[i]; s.Component == component && s.complete(row) {
+			s.Name = gate
+			s.Message = strings.NewReplacer("NAME", gate, "VALUE", value).Replace(s.Message)
+			return &s
+		}
+	}
+	return nil
+}
+
 // directCommand is a container that runs a Kubernetes component by name, from
 // an image of that component at a readable release: the component, the minor
-// version of the image and the long options given to it, spelled as written.
+// version of the image, the long options given to it, spelled as written, and
+// the feature gates its command line sets.
 type directCommand struct {
 	component string
 	minor     uint64
 	options   map[string]bool
+	gates     []gateSetting
+}
+
+// gateSetting is one Name=true or Name=false of --feature-gates.
+type gateSetting struct{ name, value string }
+
+// gateSettings reads the --feature-gates options of a command line as the
+// components read them: every occurrence counts, the value is attached or is
+// the next word, and it is a comma-separated list. A list with an entry the
+// component cannot parse gives nothing: the component stops on that entry, with
+// another message than the one seen.
+func gateSettings(words []string) []gateSetting {
+	var out []gateSetting
+	for i := 0; i < len(words) && words[i] != "--"; i++ {
+		option, ok := strings.CutPrefix(words[i], "--")
+		if !ok {
+			continue
+		}
+		option, value, attached := strings.Cut(option, "=")
+		if option != "feature-gates" {
+			continue
+		}
+		if !attached {
+			if i+1 >= len(words) {
+				break
+			}
+			i++
+			value = words[i]
+		}
+		out = append(out, gateList(value)...)
+	}
+	return out
+}
+
+// gateList reads one value of --feature-gates. Only the values that were seen,
+// true and false, are returned.
+func gateList(list string) []gateSetting {
+	var out []gateSetting
+	for _, entry := range strings.Split(list, ",") {
+		if entry == "" {
+			continue
+		}
+		name, value, ok := strings.Cut(entry, "=")
+		name, value = strings.TrimSpace(name), strings.TrimSpace(value)
+		if _, err := strconv.ParseBool(value); !ok || err != nil {
+			return nil
+		}
+		if value == "true" || value == "false" {
+			out = append(out, gateSetting{name: name, value: value})
+		}
+	}
+	return out
 }
 
 var imageReleaseRE = regexp.MustCompile(`^v1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
@@ -132,6 +220,11 @@ func directCommandOf(object map[string]any) *directCommand {
 			command.options[option] = true
 		}
 	}
+	// kube-proxy with a configuration file takes its gates from the file and
+	// not from the command line, which was not seen to refuse them.
+	if !(program == "kube-proxy" && command.options["config"]) {
+		command.gates = gateSettings(argv[1:])
+	}
 	return command
 }
 
@@ -178,9 +271,19 @@ func (r *kubernetesRun) addSeenFinding(path *scanreport.Path, block seenBlock) b
 	}
 	seen := *block.use.seen
 	release := "1." + strconv.FormatUint(block.use.minor, 10)
+	domain := "prufyx/removed-flag/v1"
 	id := scanreport.RemovedFlagRulePrefix + seen.Component + "." + seen.Name
-	title, fix, computed := scanreport.RemovedFlagText(seen.Component, seen.Name, release, seen.Accepted, seen.Refused, seen.Date, seen.Message, block.use.source)
-	sum := sha256.Sum256([]byte(strings.Join([]string{"prufyx/removed-flag/v1", id, seen.Message, seen.Accepted, seen.Refused, seen.Date, block.use.source}, "\x00")))
+	text := scanreport.RemovedFlagText
+	if block.use.gate {
+		domain = "prufyx/removed-feature-gate/v1"
+		id = scanreport.RemovedGateRulePrefix + seen.Component + "." + seen.Name
+		text = scanreport.RemovedGateText
+		if seen.Warned {
+			text = scanreport.RemovedWarnedGateText
+		}
+	}
+	title, fix, computed := text(seen.Component, seen.Name, release, seen.Accepted, seen.Refused, seen.Date, seen.Message, block.use.source)
+	sum := sha256.Sum256([]byte(strings.Join([]string{domain, id, seen.Message, seen.Accepted, seen.Refused, seen.Date, block.use.source}, "\x00")))
 	finding := scanreport.Finding{
 		RuleID: id, Component: kubernetesSlug, Hop: refs[0], AlsoAt: refs[1:], Title: title, Fix: fix, Computed: computed,
 		Match: "range", Locations: []scanreport.Location{}, Basis: constraintengine.BasisEmpirical,
