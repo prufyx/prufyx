@@ -24,7 +24,7 @@ func orderInput(t *testing.T, project, from, to string) ([]byte, time.Time) {
 	values := map[string]map[string]bool{"current": {}, "proposed": {}}
 	for _, e := range b.pack.Entries {
 		var rule struct {
-			Subject struct{ From, To string }
+			Subject   struct{ From, To string }
 			Condition *struct {
 				Side, FactID string
 				BoolValue    bool
@@ -142,19 +142,19 @@ func TestOrderLimitAllowedStepsStillPass(t *testing.T) {
 // upstream does not allow. None of them may PASS here.
 func TestOrderLimitStaticRulePairs(t *testing.T) {
 	want := map[string]bool{
-		"ceph.selected-osd-filestore.15-2-17-to-20-2-4":                                                    true,
-		"ceph.selected-osd-filestore.16-2-15-to-20-2-4":                                                    true,
-		"ceph.selected-osd-filestore.17-2-9-to-20-2-4":                                                     true,
-		"ceph.selected-osd-filestore.17-2-to-18-2":                                                         true,
-		"mariadb-operator.removed-field-embedded-max-scale.25-8-4-to-25-10-4":                              true,
-		"mariadb-operator.removed-field-galera-primary-automatic-failover.25-8-4-to-25-10-4":               true,
-		"mariadb-operator.removed-field-replication-primary-automatic-failover-delay.25-8-4-to-25-10-4":    true,
-		"mariadb-operator.removed-field-replication-primary-automatic-failover.25-8-4-to-25-10-4":          true,
-		"mariadb-operator.removed-field-replication-probes-enabled.25-8-4-to-25-10-4":                      true,
-		"mariadb-operator.removed-field-replication-replica-connection-retries.25-8-4-to-25-10-4":          true,
-		"mariadb-operator.removed-field-replication-replica-connection-timeout.25-8-4-to-25-10-4":          true,
-		"mariadb-operator.removed-field-replication-replica-wait-point.25-8-4-to-25-10-4":                  true,
-		"mariadb-operator.sync-binlog-retyped-integer.0-38-1-to-25-0-0":                                    true,
+		"ceph.selected-osd-filestore.15-2-17-to-20-2-4":                                                 true,
+		"ceph.selected-osd-filestore.16-2-15-to-20-2-4":                                                 true,
+		"ceph.selected-osd-filestore.17-2-9-to-20-2-4":                                                  true,
+		"ceph.selected-osd-filestore.17-2-to-18-2":                                                      true,
+		"mariadb-operator.removed-field-embedded-max-scale.25-8-4-to-25-10-4":                           true,
+		"mariadb-operator.removed-field-galera-primary-automatic-failover.25-8-4-to-25-10-4":            true,
+		"mariadb-operator.removed-field-replication-primary-automatic-failover-delay.25-8-4-to-25-10-4": true,
+		"mariadb-operator.removed-field-replication-primary-automatic-failover.25-8-4-to-25-10-4":       true,
+		"mariadb-operator.removed-field-replication-probes-enabled.25-8-4-to-25-10-4":                   true,
+		"mariadb-operator.removed-field-replication-replica-connection-retries.25-8-4-to-25-10-4":       true,
+		"mariadb-operator.removed-field-replication-replica-connection-timeout.25-8-4-to-25-10-4":       true,
+		"mariadb-operator.removed-field-replication-replica-wait-point.25-8-4-to-25-10-4":               true,
+		"mariadb-operator.sync-binlog-retyped-integer.0-38-1-to-25-0-0":                                 true,
 	}
 	rules, err := EmbeddedRuleIdentities()
 	if err != nil {
