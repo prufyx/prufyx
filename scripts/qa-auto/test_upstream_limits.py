@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The oracle's own upgrade order limits: every acceptance path has a negative test. The last class holds the program's
 list to the file: it fails while the program lets through a pair upstream does not allow."""
-import copy, json, pathlib, sys, tempfile, unittest
+import copy, json, os, pathlib, subprocess, sys, tempfile, unittest
 from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -228,6 +228,43 @@ class Probes(unittest.TestCase):
     def test_an_unreadable_file_is_one_error(self):
         self.assertEqual([(c["key"], c["error"]) for c in ul.cases(".", "/nonexistent")],
                          [("limit|file-unreadable", True)])
+
+
+STUB = """#!%s
+import json, sys
+if PASSES:
+    sys.exit(0)
+print(json.dumps({"project": "etcd", "check": {"claims": []}}))
+sys.exit(11)
+"""
+
+
+class OracleRun(unittest.TestCase):
+    """The shipped rules_oracle.py asks these limits on every run, whatever its project and rule-id filters say."""
+
+    def oracle(self, passes):
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d)
+            stub = d / "prufyx"
+            stub.write_text((STUB % sys.executable).replace("PASSES", repr(passes)))
+            stub.chmod(0o700)
+            for rel, entries in ((sf.RULES, [rule("3.5.31", "3.6.0")]),
+                                 (sf.PROJECT_RULES, [rule("1.0.0", "1.1.0", component="pkg:github/x/y")])):
+                path = d / "src" / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps({"entries": entries}))
+            env = dict(os.environ, QA_BIN=str(stub), QA_SRC=str(d / "src"), QA_TMP=str(d / "tmp"), QA_STATE=str(d),
+                       QA_NOW="2026-12-24T00:00:00Z", QA_RUNBOX="", QA_BASE="", QA_PROJECTS="nats", QA_RULES_IDS="none")
+            subprocess.run([sys.executable, str(HERE / "rules_oracle.py"), "--out", str(d / "out.json")], env=env,
+                           check=True, capture_output=True, timeout=300)
+            return {c["key"]: c for c in json.loads((d / "out.json").read_text())}
+
+    def test_a_passing_forbidden_pair_is_a_wrong_pass(self):
+        self.assertTrue(self.oracle(True)["limit|etcd|3.5.31->3.6.0|cncf"]["wrongpass"])
+
+    def test_a_withheld_forbidden_pair_is_clean(self):
+        got = self.oracle(False)["limit|etcd|3.5.31->3.6.0|cncf"]
+        self.assertFalse(got["wrongpass"] or got["error"])
 
 
 class ProgramList(unittest.TestCase):
