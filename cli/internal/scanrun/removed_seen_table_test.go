@@ -98,7 +98,7 @@ func TestEverySeenEntryBlocks(t *testing.T) {
 			continue // removed_gates_test.go
 		}
 		for _, s := range row.Seen {
-			release :="1." + strconv.FormatUint(row.minor, 10)
+			release := "1." + strconv.FormatUint(row.minor, 10)
 			before := "1." + strconv.FormatUint(row.minor-1, 10)
 			t.Run(fmt.Sprintf("%s/%s/%s", release, s.Component, s.Name), func(t *testing.T) {
 				t.Parallel()
