@@ -75,7 +75,7 @@ type kubernetesRun struct {
 	kubeletRaise kubeletRaise
 }
 
-func (r *kubernetesRun) evaluate(from, to string) error {
+func (r *kubernetesRun) evaluate(from, to string) (err error) {
 	r.rules = r.knowledge.Rules(kubernetesSlug)
 	r.byID = make(map[string]cncfcheck.ScanRule, len(r.rules))
 	for _, rule := range r.rules {
@@ -117,7 +117,9 @@ func (r *kubernetesRun) evaluate(from, to string) error {
 	jumpable := false
 	defer func() {
 		path.ServedList = r.apiVersionGaps(to, entered)
-		r.removedThingGaps(from, to, r.redact)
+		if removedErr := r.removedThingGaps(from, to, r.redact); removedErr != nil {
+			err = removedErr
+		}
 		if gap, found := r.rootGaps[scanreport.GapNoKubernetesObjects]; found {
 			r.nothingEvaluated(&path, gap.Reason)
 		}
