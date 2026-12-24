@@ -334,7 +334,7 @@ var gapMessages = map[GapKey]gapMessage{
 		"check each gate for every release crossed: %[2]s", 2},
 	GapConfigUnread: {"component configuration that could not be read: %[1]s",
 		"check it by hand for removed fields and feature gates", 1},
-	GapStepNotDecided: {"step%[2]s -> %[3]s (enters %[1]s) decided nothing: %[4]s",
+	GapStepNotDecided: {"step %[2]s -> %[3]s (enters %[1]s) decided nothing: %[4]s",
 		"check the Kubernetes %[1]s release notes for the removed APIs by hand, or scan with knowledge that reviews this line", 4},
 	GapLineNoScanRules: {"Kubernetes %[1]s removed API versions that scan has no removal rules for",
 		"check the Kubernetes %[1]s release notes for removed APIs by hand", 1},
