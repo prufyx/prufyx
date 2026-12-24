@@ -24,7 +24,7 @@ func attestTargetPath(slug string) string {
 // attestTarget is a loadable target of slug; extra is added inside "target".
 func attestTarget(slug, extra string) string {
 	name := strings.ReplaceAll(slug, "-", "_")
-	return fmt.Sprintf(`{"schema": "prufyx.io/crd-version-targets/v1", "target": {"project": %q, "name": %q,
+	return fmt.Sprintf(`{"schema": "prufyx.io/crd-version-target/v1", "target": {"project": %q, "name": %q,
   "repo": "github.com/acme/%s", "component": "pkg:github/acme/%s", "factProject": %q,
   "tagPrefixes": ["v"], "minFrom": "1.0", %s "paths": [{"path": "crds/widgets.yaml"}]}}
 `, slug, slug, slug, slug, name, extra)
