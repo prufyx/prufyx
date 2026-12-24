@@ -29,6 +29,9 @@ const compareUsage = "Usage: prufyx " + compareCommand + " --old FILE|DIR --new 
 
 const compareHelp = compareUsage + "\n\n" +
 	"The answer is BLOCKED or UNKNOWN. A finding covers only what its check read.\n" +
+	"Options of a container are held against records of what a program takes:\n" +
+	"the records this version carries, if any; --option-records DIR replaces them\n" +
+	"with yours. Without a record of the program and release they are not checked.\n" +
 	"Exit status: 10 BLOCKED, 11 otherwise, 2 input not accepted, 3 knowledge integrity failure.\n" +
 	"Guide: " + docsURL + "/render-compare.md"
 
@@ -89,7 +92,7 @@ func componentVersions(values []string) (kubernetesVersionGiven string, componen
 // BLOCKED finding and ExitUnknown otherwise; only --fail-on turns one of the
 // two into ExitOK, and says so on standard error.
 func (r runtime) compare(args []string) int {
-	var in rendercompare.Input
+	in := rendercompare.Input{Shipped: compareShipped}
 	var oldPath, newPath, againPath, format, failOn string
 	var from, to repeated
 	fs := flag.NewFlagSet(compareCommand, flag.ContinueOnError)

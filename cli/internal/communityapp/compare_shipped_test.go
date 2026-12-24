@@ -20,7 +20,10 @@ func shippedFile(t *testing.T, records ...map[string]any) []byte {
 	t.Helper()
 	entries := []any{}
 	for _, record := range records {
-		entries = append(entries, map[string]any{"basis": shipped.BasisReleased, "record": record, "seen": []any{"2026-01-02", "2026-01-03"}})
+		entries = append(entries, map[string]any{"basis": shipped.BasisReleased, "record": record, "seen": []any{
+			map[string]any{"platform": "linux/amd64", "digest": record["image"].(map[string]any)["digest"], "date": "2026-01-02"},
+			map[string]any{"platform": "linux/arm64", "digest": "sha256:" + strings.Repeat("a", 64), "date": "2026-01-03"},
+		}})
 	}
 	raw, err := json.Marshal(map[string]any{"records": entries, "schema": shipped.Schema})
 	if err != nil {
@@ -92,7 +95,7 @@ func TestCompareShippedBlocksAndNamesBasisAndDates(t *testing.T) {
 	if got.code != ExitBlocked || !got.done || !slices.Equal(got.blocked, []bool{true}) {
 		t.Fatalf("%d\n%s", got.code, got.out)
 	}
-	const basis = "shipped with prufyx, not signed, seen by starting the released program on 2026-01-02 and 2026-01-03"
+	const basis = "shipped with prufyx, not signed, seen by starting the released program on linux/amd64 (2026-01-02) and linux/arm64 (2026-01-03)"
 	// Both records are used, in the notes and in the source of the finding.
 	for _, release := range []string{"demo 1.0.0", "demo 2.0.0"} {
 		if !strings.Contains(got.notes, release+", record sha256:") || !strings.Contains(got.out, "option record of "+release+" (sha256:") {

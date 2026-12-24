@@ -173,7 +173,9 @@ information and is not counted.
 - How the application itself behaves.
 - Whether your cluster holds what the old side shows.
 - Options, their values, defaults and start settings of an image, beyond the
-  rules for cortex, prometheus and thanos.
+  rules for cortex, prometheus and thanos. Whether a program still takes an
+  option is checked only against a record of that program and release
+  ([options record](options-record.md)); this version ships none.
 - Environment variables. Their names are listed; their values are not read.
 - Configuration files, beyond the Prometheus configuration keys of the rules. A
   ConfigMap entry that changes is named, and so is a ConfigMap that only one

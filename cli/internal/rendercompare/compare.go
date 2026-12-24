@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/intake"
+	"github.com/prufyx/prufyx/cli/internal/optionsrecord/shipped"
 	"github.com/prufyx/prufyx/cli/internal/scanrun"
 )
 
@@ -35,8 +36,11 @@ type Input struct {
 	// Redact replaces names, namespaces, images and file names with digests.
 	Redact bool
 	// OptionRecords is a directory of program option records, or "": then the
-	// options check does not run.
+	// records built into the program are used. A directory replaces them.
 	OptionRecords string
+	// Shipped gives the records built into the program; nil is shipped.Load.
+	// Only tests set it.
+	Shipped func() (*shipped.Set, error)
 	// From is the version the cluster runs now, X.Y.Z, and Distribution its
 	// distribution, or "". The scan's reviewed rules need both to block.
 	From, Distribution string
@@ -131,6 +135,10 @@ type comparison struct {
 	helperOpen bool
 	// found is what the two sides differ in, as the first line says it.
 	found differences
+	// shipped is the records built into the program, when they are the ones
+	// used; recordsStep is what to do where no record answers.
+	shipped     *shipped.Set
+	recordsStep string
 }
 
 // renders are the streams given, the old ones first.

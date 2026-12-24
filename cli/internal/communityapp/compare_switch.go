@@ -2,7 +2,15 @@
 
 package communityapp
 
-import "time"
+import (
+	"time"
+
+	"github.com/prufyx/prufyx/cli/internal/optionsrecord/shipped"
+)
+
+// compareShipped replaces the option records built into the program. Test seam;
+// nil is those records, and no flag or variable of the environment sets it.
+var compareShipped func() (*shipped.Set, error)
 
 // compareClock is the clock of the knowledge check of compare. Test seam; nil
 // is the real time.

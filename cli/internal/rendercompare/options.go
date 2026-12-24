@@ -12,20 +12,26 @@ import (
 
 	"github.com/prufyx/prufyx/cli/internal/intake"
 	"github.com/prufyx/prufyx/cli/internal/optionsrecord"
+	"github.com/prufyx/prufyx/cli/internal/optionsrecord/shipped"
 	"github.com/prufyx/prufyx/cli/internal/scanrun"
 )
 
 // The options check holds each option set on a container against the record of
-// the program in the new version, and of the old one. It runs only when a
-// directory of records is named. It never passes, never reads a value of an
-// option or of a variable, and is done only when every option of every
-// container of a recorded program is decided and each line was read in full.
+// the program in the new version, and of the old one. The records are those
+// built into the program, or those of the directory the caller names; with no
+// record at all it does not run, and "Not checked" says so. It never passes,
+// never reads a value of an option or of a variable, and is done only when every
+// option of every container of a recorded program is decided and each line was
+// read in full. With the built-in records, a container of a program without one
+// leaves it not done as well.
 
 const (
 	optionsID = "options"
 	// recordPlatform is the only platform whose records are used.
 	recordPlatform = "linux/amd64"
-	recordsStep    = "add the record of that program and release to the --option-records directory, then run again"
+	directoryStep  = "add the record of that program and release to the --option-records directory, then run again"
+	shippedStep    = "check the options of that program by hand against the help or the notes of its release, " +
+		"or give your own records with --option-records DIR (they are used instead of the shipped ones)"
 )
 
 var environmentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]{0,253}$`)
@@ -41,16 +47,64 @@ type oneContainer struct {
 	oldPlace *Place
 }
 
+// optionRecords are the records the check runs on: those of the directory, or
+// else those built into the program. Built-in records that are not accepted stop
+// the comparison.
+func (c *comparison) optionRecords() ([]*optionsrecord.Record, error) {
+	if c.in.OptionRecords != "" {
+		set, err := optionsrecord.Load(c.in.OptionRecords)
+		if err != nil {
+			return nil, refusal("--option-records: " + err.Error())
+		}
+		c.recordsStep = directoryStep
+		return set.Records(), nil
+	}
+	load := c.in.Shipped
+	if load == nil {
+		load = shipped.Load
+	}
+	set, err := load()
+	if err != nil {
+		return nil, err
+	}
+	c.shipped, c.recordsStep = set, shippedStep
+	return set.Records(), nil
+}
+
+// noRecordBuiltIn reports that the built-in records are the ones used and there
+// is none.
+func (c *comparison) noRecordBuiltIn() bool {
+	return c.shipped != nil && len(c.shipped.Records()) == 0
+}
+
+// basisOf says what a record that was used rests on.
+func (c *comparison) basisOf(record *optionsrecord.Record) string {
+	if c.shipped == nil {
+		return "from --option-records, not signed, no basis or date stated"
+	}
+	seen, found := c.shipped.Seen(record)
+	if !found {
+		return "not signed, no basis or date stated"
+	}
+	return fmt.Sprintf("shipped with prufyx, not signed, %s on %s (%s) and %s (%s)",
+		seen.Basis, seen.First.Platform, seen.First.Date, seen.Second.Platform, seen.Second.Date)
+}
+
+// sourceOf names a record as the source of a finding.
+func (c *comparison) sourceOf(record *optionsrecord.Record) string {
+	basis := "not signed"
+	if c.shipped != nil {
+		basis = c.basisOf(record)
+	}
+	return fmt.Sprintf("option record of %s %s (%s), %s", record.Project, record.Release, record.SHA256, basis)
+}
+
 // options adds the options check to the report.
 func (c *comparison) options(report *Report) error {
-	if c.in.OptionRecords == "" {
-		return nil
+	records, err := c.optionRecords()
+	if err != nil || c.noRecordBuiltIn() {
+		return err
 	}
-	set, err := optionsrecord.Load(c.in.OptionRecords)
-	if err != nil {
-		return refusal("--option-records: " + err.Error())
-	}
-	records := set.Records()
 	check := Check{ID: optionsID, Name: "options of the program", Done: true}
 	c.unreadReasons(&check, c.old, c.next)
 	before, unpairedOld := c.old.byIdentity(isWorkload)
@@ -86,10 +140,16 @@ func (c *comparison) options(report *Report) error {
 			}
 		}
 	}
-	if recognised == 0 {
-		check.notDone(recordsStep, "no container of the new render is of a program with a record")
+	switch {
+	case recognised == 0 && c.shipped != nil:
+		check.notDone(c.recordsStep, "no container of the new render is of a program with a shipped record")
+	case recognised == 0:
+		check.notDone(c.recordsStep, "no container of the new render is of a program with a record")
 	}
-	if others > 0 {
+	switch {
+	case others > 0 && c.shipped != nil:
+		check.notDone(c.recordsStep, "%d container(s) are of no program with a shipped record: their options are not checked", others)
+	case others > 0:
 		check.Notes = append(check.Notes, strconv.Itoa(others)+" container(s) are of no program with a record: their options are not checked")
 	}
 	check.State = StateNotDone
@@ -110,8 +170,8 @@ func (c *comparison) options(report *Report) error {
 
 // optionsNotChecked is the line about options under "Not checked".
 func (c *comparison) optionsNotChecked() string {
-	if c.in.OptionRecords == "" {
-		return "options, their values, defaults and image start settings against a record of each program (not built yet)"
+	if c.noRecordBuiltIn() {
+		return "options, their values, defaults and image start settings against a record of each program (this version of prufyx carries no such record; --option-records DIR takes yours)"
 	}
 	return "values and defaults of options, options that exclude each other, environment variables and image start settings against the program's record"
 }
@@ -214,9 +274,9 @@ func (c *comparison) containerOptions(check *Check, records []*optionsrecord.Rec
 	ofThis := ofImage(records, line)
 	if len(ofThis) == 0 {
 		if line.Digest != "" {
-			notDone(recordsStep, "no linux/amd64 record holds the digest this image is pinned to")
+			notDone(c.recordsStep, "no linux/amd64 record holds the digest this image is pinned to")
 		} else {
-			notDone(recordsStep, "no linux/amd64 record is of this image repository and version tag")
+			notDone(c.recordsStep, "no linux/amd64 record is of this image repository and version tag")
 		}
 		return
 	}
@@ -236,9 +296,13 @@ func (c *comparison) containerOptions(check *Check, records []*optionsrecord.Rec
 	matching := slices.DeleteFunc(slices.Clone(started), func(r *optionsrecord.Record) bool { return r.Subcommand != subcommand })
 	if len(matching) != 1 {
 		if len(matching) == 0 {
-			notDone(recordsStep, "no record is of the subcommand the container runs")
+			notDone(c.recordsStep, "no record is of the subcommand the container runs")
 		} else {
-			notDone("keep one record of each image, program and subcommand in the directory, then run again", "more than one record matches")
+			next := "keep one record of each image, program and subcommand in the directory, then run again"
+			if c.shipped != nil {
+				next = c.recordsStep
+			}
+			notDone(next, "more than one record matches")
 		}
 		return
 	}
@@ -256,10 +320,13 @@ func (c *comparison) containerOptions(check *Check, records []*optionsrecord.Rec
 	if line.Digest == "" {
 		matched = "by tag only: this holds for the image published as " + y.Release
 	}
-	check.Notes = append(check.Notes, fmt.Sprintf("%s: %s %s, record %s (%s, not signed), image matched %s",
-		where, y.Project, y.Release, y.SHA256, recordPlatform, matched))
+	check.Notes = append(check.Notes, fmt.Sprintf("%s: %s %s, record %s (%s, %s), image matched %s",
+		where, y.Project, y.Release, y.SHA256, recordPlatform, c.basisOf(y), matched))
 	if x == nil {
 		check.Notes = append(check.Notes, where+": no record of the old version's program: nothing here can be BLOCKED")
+	} else {
+		check.Notes = append(check.Notes, fmt.Sprintf("%s: old version: %s %s, record %s (%s, %s)",
+			where, x.Project, x.Release, x.SHA256, recordPlatform, c.basisOf(x)))
 	}
 	seen := map[string]bool{}
 	// ended is set once the program may have stopped reading options: what
@@ -390,7 +457,7 @@ func (c *comparison) oneOption(check *Check, where string, one oneContainer, opt
 	// Only a name a record holds is refused or deprecated: it may be printed.
 	shown := option.Spelled
 	field := fmt.Sprintf("container %s, option %s", one.name, shown)
-	source := fmt.Sprintf("option record of %s %s (%s), not signed", y.Project, y.Release, y.SHA256)
+	source := c.sourceOf(y)
 	finding := func(blocked bool, message, action string) {
 		check.Findings = append(check.Findings, Finding{Blocked: blocked, Object: one.object, Field: field,
 			Message: message, Old: one.oldPlace, New: one.newPlace, Source: source, Action: action})
@@ -411,7 +478,7 @@ func (c *comparison) oneOption(check *Check, where string, one oneContainer, opt
 				"check how the program reads this line; "+takeOut)
 		case was:
 			// A BLOCKED rests on both records.
-			source += fmt.Sprintf("; the old version: option record of %s %s (%s), not signed", x.Project, x.Release, x.SHA256)
+			source += "; the old version: " + c.sourceOf(x)
 			finding(true, fmt.Sprintf("%s %s does not start with this option; %s, the old version, takes it", y.Project, y.Release, x.Release), takeOut)
 		default:
 			finding(false, fmt.Sprintf("%s %s does not start with this option, and the old version is not known to take it: is --old the version you run?", y.Project, y.Release),

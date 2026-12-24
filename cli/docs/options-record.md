@@ -1,9 +1,25 @@
 # Options record
 
-`prufyx compare --option-records DIR` adds one check, "options of the program".
-It holds each option you set on a container against a record of what that
-program takes. Without the flag the check does not run. No records are included,
-and a record is not signed: use only records you trust.
+`prufyx compare` has one check, "options of the program". It holds each option
+you set on a container against a record of what that program takes.
+
+## Which records are used
+
+| Run | Records |
+|---|---|
+| without the flag | the records built into the program |
+| `--option-records DIR` | only those of `DIR`; the built-in ones are not used |
+
+This version ships no records. Without the flag the check does not run, and the
+report says under "Not checked" that options were not checked.
+
+A record is not signed. With `--option-records`, use only records you trust.
+
+Where built-in records exist, the report names for each record used its basis,
+"seen by starting the released program", and the two sightings: linux/amd64 and
+linux/arm64, each with its date. A container of a program or release without a
+record leaves the check not done. A record from your directory states no basis
+and no date, and the report says so.
 
 ## What the check answers
 
@@ -38,6 +54,20 @@ a value, even when it starts with a dash, so it is printed only when a record of
 that program holds it as an option name. For any other word the report gives its
 place among `command` and `args`, the first word being 1, and writes `NAME` in
 the command to try it. Only linux/amd64 records are used.
+
+A BLOCKED comes only from a name in a record's `refused` list. A name that is
+merely absent from the help of a program never blocks.
+
+## Built-in records
+
+One file, `cli/internal/optionsrecord/shipped/records.json`, pinned by its
+digest in the code. Its schema is `prufyx.io/shipped-program-options/v1`: an
+object with `records` and `schema`. Each entry holds `basis`, `record` (a record
+of the form below, of a linux/amd64 image) and `seen`: two objects with `date`,
+`digest` and `platform`, linux/amd64 first with the record's image digest, then
+linux/arm64 with another. The fields stand in this order and the entries in
+ascending order of project, version, program and subcommand. Anything else
+refuses the whole file, and `compare` stops with exit status 3.
 
 ## Form
 

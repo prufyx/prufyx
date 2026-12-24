@@ -108,6 +108,9 @@ func defaultGatePaths() []string {
 		"cli/cmd/prufyx-maintainer/subprojects.go",
 		"cli/internal/maintainer/knowledgepacket/classify.go",
 		"cli/internal/maintainer/knowledgepacket/classify_overlay_test.go",
+		// The option records built into the program: their data, the digest that
+		// pins it, the loader and its tests. A record there can BLOCK.
+		"cli/internal/optionsrecord/shipped/",
 	}
 }
 
