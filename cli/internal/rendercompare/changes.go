@@ -125,27 +125,68 @@ func namedPart(taken map[string]any, kind int) map[string]any {
 	return out
 }
 
+// namedText is one worded part of the label and annotation differences.
+type namedText struct {
+	text string
+	// checksum says that checksum annotations are among them, unsteady that
+	// some also differ between the two renders of the installed version.
+	checksum, unsteady bool
+}
+
 // namedParts words the label and annotation differences. Only a kind that does
 // differ is named, and kinds are counted together only when the same objects
-// differ in them.
-func namedParts(objects [namedKinds][]int) []string {
-	var out []string
+// differ in them. unsteady holds, per kind, the objects in which an entry that
+// differs also differs between two renders of the installed version.
+func namedParts(objects, unsteady [namedKinds][]int) []namedText {
+	var out []namedText
 	var worded [namedKinds]bool
 	for kind := range namedKinds {
 		if worded[kind] || len(objects[kind]) == 0 {
 			continue
 		}
 		var words []string
+		var part namedText
 		for other := kind; other < namedKinds; other++ {
-			if !worded[other] && slices.Equal(objects[kind], objects[other]) {
+			if !worded[other] && slices.Equal(objects[kind], objects[other]) && slices.Equal(unsteady[kind], unsteady[other]) {
 				worded[other] = true
 				words = append(words, namedWords[other])
+				part.checksum = part.checksum || other == checksumAnnotation
 			}
 		}
 		text := strings.Replace(strings.Join(words, " and "), "version labels and chart labels", "version and chart labels", 1)
-		out = append(out, text+" in "+plural(len(objects[kind]), "object"))
+		part.text = text + " in " + plural(len(objects[kind]), "object")
+		if count := len(unsteady[kind]); count > 0 {
+			part.unsteady = true
+			which := ""
+			if count < len(objects[kind]) {
+				which = fmt.Sprintf("in %d of them ", count)
+			}
+			part.text += " (" + which + "differing between two renders of the installed version too)"
+		}
+		out = append(out, part)
 	}
 	return out
+}
+
+// unsteadyNames records, for one object, the kinds of name in which an entry
+// that differs between old and new also differs between old and again.
+func unsteadyNames(found *differences, number int, old, next, again map[string]any) {
+	for kind := range namedKinds {
+		before, after, second := namedPart(old, kind), namedPart(next, kind), namedPart(again, kind)
+		differs := func(other map[string]any, path string) bool {
+			was, inOld := before[path]
+			is, inOther := other[path]
+			return inOld != inOther || !reflect.DeepEqual(was, is)
+		}
+		paths := maps.Clone(before)
+		maps.Copy(paths, after)
+		for path := range paths {
+			if differs(after, path) && differs(second, path) {
+				found.unsteady[kind] = append(found.unsteady[kind], number)
+				break
+			}
+		}
+	}
 }
 
 // How an object differs in more than its images and the names above.
@@ -176,6 +217,9 @@ type differences struct {
 	// objects that differ in anything else.
 	named  [namedKinds][]int
 	others []objectChange
+	// unsteady holds, per kind of name, the objects of named in which the
+	// second render of the installed version differs from the first too.
+	unsteady [namedKinds][]int
 	// moving are the images written the same way whose tag can move.
 	moving []string
 	// secrets counts the Secrets of both sides whose data may differ.
@@ -362,6 +406,10 @@ func (c *comparison) differences() differences {
 	before, unpairedOld := c.old.byIdentity(all)
 	after, unpairedNew := c.next.byIdentity(all)
 	out.unpaired = unpairedOld || unpairedNew
+	var again map[identity]intake.Document
+	if c.again != nil {
+		again, _ = c.again.byIdentity(all)
+	}
 	for number, key := range keys(before, after) {
 		old, inOld := before[key]
 		next, inNew := after[key]
@@ -438,6 +486,12 @@ func (c *comparison) differences() differences {
 				out.named[kind] = append(out.named[kind], number)
 			}
 		}
+		// An object the second render lacks shows nothing about its names.
+		if second, found := again[key]; found {
+			taken := map[string]any{}
+			withoutNamed(second.Value, "", "", "", taken)
+			unsteadyNames(&out, number, oldTaken, newTaken, taken)
+		}
 		if !reflect.DeepEqual(was, is) {
 			out.others = append(out.others, objectChange{c.objectOf(next), objectChanged})
 		}
@@ -484,7 +538,9 @@ func (c *comparison) opening() string {
 		said[pair] = true
 		parts = append(parts, "image "+image.before+" becomes "+image.after+" ("+image.where+")")
 	}
-	parts = append(parts, namedParts(found.named)...)
+	for _, part := range namedParts(found.named, found.unsteady) {
+		parts = append(parts, part.text)
+	}
 	for _, group := range []struct{ how, one, many string }{
 		{objectNew, "1 new object", "%d new objects"},
 		{objectGone, "1 object gone", "%d objects gone"},
