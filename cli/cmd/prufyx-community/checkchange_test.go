@@ -96,7 +96,7 @@ func (c change) check(t *testing.T, args ...string) (string, string, int) {
 	t.Helper()
 	t.Setenv("PATH", filepath.Join(c.dir, "path")+string(os.PathListSeparator)+os.Getenv("PATH"))
 	var stdout, stderr bytes.Buffer
-	all := append([]string{"check-change", "--before", c.before, "--after", c.after}, args...)
+	all := append([]string{"compare", "--before", c.before, "--after", c.after}, args...)
 	code := run(context.Background(), all, &stdout, &stderr)
 	return stdout.String(), stderr.String(), code
 }
@@ -159,7 +159,7 @@ func TestCheckChangeAnswers(t *testing.T) {
 			}
 			unknownLines(t, markdown)
 			encoded, _, code := c.check(t, append(args, "--format", "json")...)
-			if code != 11 || !strings.Contains(encoded, `"schema": "prufyx.io/check-change/v1alpha1"`) || !strings.Contains(encoded, `"verdict": "UNKNOWN"`) || !strings.Contains(encoded, `"nextStep": "`) || !strings.Contains(encoded, `"compared": true`) {
+			if code != 11 || !strings.Contains(encoded, `"schema": "prufyx.io/compare-repository/v1alpha1"`) || !strings.Contains(encoded, `"verdict": "UNKNOWN"`) || !strings.Contains(encoded, `"nextStep": "`) || !strings.Contains(encoded, `"compared": true`) {
 				t.Errorf("json %d\n%s", code, encoded)
 			}
 			c.noTraces(t, markdown, encoded)
@@ -445,7 +445,7 @@ func (c change) github(t *testing.T, repo, base, head string, env ...string) ski
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(temp, "prufyx-action", "bin", "prufyx"), wrapperPrufyx, 0o700)
-	script, err := filepath.Abs(filepath.Join("..", "..", "..", "scripts", "action", "check-change.sh"))
+	script, err := filepath.Abs(filepath.Join("..", "..", "..", "scripts", "action", "compare.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -457,7 +457,7 @@ func (c change) github(t *testing.T, repo, base, head string, env ...string) ski
 	r := skinRun{log: log, code: code}
 	out, _ := os.ReadFile(filepath.Join(temp, "out"))
 	for _, line := range strings.Split(string(out), "\n") {
-		if path, ok := strings.CutPrefix(line, "check-change-report="); ok {
+		if path, ok := strings.CutPrefix(line, "compare-report="); ok {
 			raw, _ := os.ReadFile(path)
 			r.report = string(raw)
 		}
@@ -487,7 +487,7 @@ type component struct {
 
 func readComponent(t *testing.T) component {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "templates", "check-change.yml"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "templates", "compare.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -500,7 +500,7 @@ func readComponent(t *testing.T) component {
 	if err := decoder.Decode(&jobs); err != nil {
 		t.Fatal(err)
 	}
-	job, ok := jobs["prufyx-check-change"]
+	job, ok := jobs["prufyx-compare"]
 	if !ok {
 		t.Fatal("the component has no job")
 	}
@@ -739,9 +739,9 @@ func TestCheckChangeSkinText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, after, found := strings.Cut(string(action), "\n  check-change:\n")
-	block, _, _ := strings.Cut(after, "\n  check-change-")
-	if !found || !strings.Contains(block, `default: "false"`) || !strings.Contains(string(action), "if: ${{ !cancelled() && inputs.check-change == 'true' }}") {
+	_, after, found := strings.Cut(string(action), "\n  compare:\n")
+	block, _, _ := strings.Cut(after, "\n  compare-")
+	if !found || !strings.Contains(block, `default: "false"`) || !strings.Contains(string(action), "if: ${{ !cancelled() && inputs.compare == 'true' }}") {
 		t.Error("the step is not off by default")
 	}
 	for _, name := range []string{"to", "from", "distribution", "config", "cluster-matches-old", "redact", "format", "fail-on"} {
@@ -749,7 +749,7 @@ func TestCheckChangeSkinText(t *testing.T) {
 			t.Errorf("the component has no input %s", name)
 		}
 	}
-	for _, name := range []string{"check-change-cluster-matches-old", "check-change-format", "check-change-fail-on"} {
+	for _, name := range []string{"compare-cluster-matches-old", "compare-format", "compare-fail-on"} {
 		if !strings.Contains(string(action), "\n  "+name+":\n") {
 			t.Errorf("the Action has no input %s", name)
 		}
@@ -757,9 +757,9 @@ func TestCheckChangeSkinText(t *testing.T) {
 	if part.spec.Spec.Inputs["fail-on"].Default != "blocked" {
 		t.Errorf("the component's fail-on default is %v", part.spec.Spec.Inputs["fail-on"].Default)
 	}
-	_, tail, _ := strings.Cut(string(action), "\n  check-change-fail-on:\n")
+	_, tail, _ := strings.Cut(string(action), "\n  compare-fail-on:\n")
 	input, _, _ := strings.Cut(tail, "\noutputs:")
 	if !strings.HasSuffix(strings.TrimSpace(input), "default: blocked") {
-		t.Errorf("the Action's check-change-fail-on default:\n%s", input)
+		t.Errorf("the Action's compare-fail-on default:\n%s", input)
 	}
 }

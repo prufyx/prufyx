@@ -14,10 +14,6 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/communityapp"
 )
 
-const checkChangeUsage = "usage: prufyx check-change --before DIR --after DIR [--to kubernetes=X.Y.Z] [--from kubernetes=X.Y.Z]" +
-	" [--distribution NAME] [--config FILE] [--repository-url URL] [--branch NAME] [--cluster-matches-old] [--redact]" +
-	" [--format text|markdown|json]"
-
 // once is a flag that may be given one time; lines one that adds a line each
 // time.
 type once struct {
@@ -42,9 +38,10 @@ func (l lines) Set(value string) error {
 	return nil
 }
 
-func runCheckChange(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+// runCompareFolders is compare over two folders of a repository.
+func runCompareFolders(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	o := checkchange.Options{Format: checkchange.FormatText, Version: buildidentity.Version}
-	flags := flag.NewFlagSet("check-change", flag.ContinueOnError)
+	flags := flag.NewFlagSet("compare", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	for name, value := range map[string]*string{
 		"before": &o.Before, "after": &o.After, "distribution": &o.Distribution, "config": &o.Config,
@@ -57,7 +54,7 @@ func runCheckChange(ctx context.Context, args []string, stdout, stderr io.Writer
 	flags.BoolVar(&o.ClusterMatchesOld, "cluster-matches-old", false, "")
 	flags.BoolVar(&o.Redact, "redact", false, "")
 	if flags.Parse(args) != nil || flags.NArg() != 0 {
-		fmt.Fprintf(stderr, "prufyx: arguments not accepted\n%s\n", checkChangeUsage)
+		fmt.Fprintf(stderr, "prufyx: arguments not accepted\n%s\n", communityapp.CompareFoldersUsage)
 		return communityapp.ExitUsage
 	}
 	return checkchange.Run(ctx, o, stdout, stderr)
