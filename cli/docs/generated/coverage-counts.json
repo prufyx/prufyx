@@ -2,12 +2,12 @@
   "schema": "prufyx.io/coverage-readme-counts/v2",
   "report": {
     "schema": "prufyx.io/coverage-report/v1",
-    "now": "2026-12-24T03:44:00Z",
+    "now": "2026-12-24T18:20:00Z",
     "window": 6,
     "pack": {
       "revision": "cncf-2026-09-13.8",
       "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:cccb9d895f315f25396d081e0ce718ac5ebbf063e6fe5ad887070924b3f8928e"
+      "digest": "sha256:e6c7d5376b3dafa4bfa0f36f46fcfef2d78e809899b6e9d08e13d7cce5f3c3bd"
     },
     "lines": {
       "capturedOn": "2026-12-23",
@@ -18,7 +18,7 @@
       "entries": 9,
       "clockOn": "2026-12-23"
     },
-    "clockAttestedAt": "2026-12-24T03:44:00Z",
+    "clockAttestedAt": "2026-12-24T18:20:00Z",
     "packProjectsCovered": 76,
     "crdVersionProjects": 118,
     "crdPublishedProjects": 48,
@@ -36,7 +36,7 @@
       "vcPairs": 0.0995,
       "vcMean": 0.096,
       "sPairs": 0.0263,
-      "rulesInWindow": 146
+      "rulesInWindow": 149
     },
     "priorityProjects": {
       "projects": 30,
@@ -52,7 +52,7 @@
       "vcPairs": 0.3,
       "vcMean": 0.3,
       "sPairs": 0.12,
-      "rulesInWindow": 101
+      "rulesInWindow": 104
     },
     "communityCatalog": {
       "projects": 18,
@@ -13259,8 +13259,8 @@
         "vc": 0,
         "vcA": 0,
         "covered": true,
-        "validRules": 7,
-        "rulesInWindow": 6,
+        "validRules": 10,
+        "rulesInWindow": 9,
         "expiring14d": 0
       },
       {
@@ -14363,7 +14363,7 @@
   },
   "inventoryCounts": {
     "cncfRuleProjects": 53,
-    "cncfSourceRules": 257,
+    "cncfSourceRules": 260,
     "cncfSourceRulesWithdrawn": 15,
     "communityProjectRuleProjects": 10,
     "communityProjectSourceRules": 51,
@@ -17402,5 +17402,5 @@
       "g": 45
     }
   },
-  "readmeBlockSha256": "24df0b4318b0b99eaa1a6dd018d720ca14e22fb0a5029143eb7b624892dec73d"
+  "readmeBlockSha256": "170cf96cadf59fc6b31a5c352df2031cb6951dffd9d72a648305db3ac7ec4bc1"
 }
