@@ -3630,8 +3630,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-01-26T12:00:00Z",
+          "reviewedAt": "2026-12-24T20:19:00Z",
+          "validUntil": "2027-03-23T12:00:00Z",
           "sources": [
             {
               "id": "source-2efdb03ae80f-79",
@@ -8946,8 +8946,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-01-26T12:00:00Z",
+          "reviewedAt": "2026-12-24T20:19:00Z",
+          "validUntil": "2027-03-23T12:00:00Z",
           "sources": [
             {
               "id": "jaeger-v2-20-default-config-fallback",
@@ -21030,7 +21030,7 @@
           "version": "1.31.0"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-24T20:19:00Z",
           "sources": [
             {
               "id": "rook-1-20-7-kubernetes-minimum",
@@ -21042,7 +21042,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-26T09:50:12Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "rook.minimum-kubernetes.1-20-7",
         "nextAction": "Supply proposed Kubernetes 1.31 or newer; CSI migration, Ceph state, chart order and runtime behavior remain UNKNOWN.",
