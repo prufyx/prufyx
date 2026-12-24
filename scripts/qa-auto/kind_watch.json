@@ -22,6 +22,8 @@
   {"repository": "oci://ghcr.io/grafana-community/helm-charts", "chart": "grafana", "packageHosts": ["pkg-containers.githubusercontent.com"]},
   {"repository": "oci://ghcr.io/intel", "chart": "intel-gpu-resource-driver-chart", "packageHosts": ["pkg-containers.githubusercontent.com"]},
   {"repository": "oci://ghcr.io/element-hq/ess-helm", "chart": "matrix-stack", "packageHosts": ["pkg-containers.githubusercontent.com"]},
-  {"repository": "oci://ghcr.io/kagent-dev/kagent/helm", "chart": "kagent-crds", "packageHosts": ["pkg-containers.githubusercontent.com"]}
+  {"repository": "oci://ghcr.io/kagent-dev/kagent/helm", "chart": "kagent-crds", "packageHosts": ["pkg-containers.githubusercontent.com"]},
+  {"repository": "oci://ghcr.io/stacklok/toolhive", "chart": "toolhive-operator-crds", "packageHosts": ["pkg-containers.githubusercontent.com"]},
+  {"repository": "https://grafana.github.io/helm-charts", "chart": "loki", "packageHosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]}
  ]
 }

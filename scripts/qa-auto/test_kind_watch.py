@@ -386,7 +386,8 @@ class Kept(Base):
     def step_run(self, change=None):
         """kind_step.sh with the lane's helm in front of the fake one, on a release step."""
         run = test_kind_step.Run(tempfile.mkdtemp(dir=self.dir))
-        real = run.dir / "helm-real"
+        real = run.dir / "real" / "helm"  # the same name: the fake logs its calls under it
+        real.parent.mkdir()
         (run.bin / "helm").rename(real)
         kept = run.dir / kw.PACKAGES
         kept.mkdir()
