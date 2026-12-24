@@ -20,7 +20,7 @@ func TestProbeExpiredNewerPackage(t *testing.T) {
 			f := newProjectsFixture(t)
 			pkg := func(version int64, rev string, expired []string) string {
 				f.version = version - 1
-				return f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, rev, nil), SnapshotVersion: version, TimestampVersion: version, Expired: expired})
+				return f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, rev, nil), SnapshotVersion: version, TimestampVersion: version, Expired: expired})
 			}
 			if _, err := f.importPackage(pkg(6, "6", nil)); err != nil {
 				t.Fatal(err)
@@ -35,7 +35,8 @@ func TestProbeExpiredNewerPackage(t *testing.T) {
 			before := state()
 			receipt, err := f.importPackage(pkg(8, "8", []string{role}))
 			t.Logf("PROBE %s: N+2 expired: status=%q advanced=%t expired=%t err=%v", role, receipt.Status, receipt.TrustStateAdvanced, errors.Is(err, ErrExpired), err)
-			t.Logf("PROBE %s: trust pointer moved=%t mark=%t", role, state() != before, pendingExists(t, f.store))
+			_, markErr := os.Stat(filepath.Join(f.store, "import-pending.json"))
+			t.Logf("PROBE %s: trust pointer moved=%t mark=%t", role, state() != before, markErr == nil)
 			for _, c := range []struct {
 				name    string
 				version int64
