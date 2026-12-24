@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -439,7 +439,7 @@ func mustScan(t testing.TB, knowledge Knowledge, args ...string) Result {
 // setAsideSpan is that step of mustScan.
 func setAsideSpan(t testing.TB, result Result) Result {
 	t.Helper()
-	span :=slices.IndexFunc(result.Report.Gaps, func(gap scanreport.Gap) bool { return gap.Reason == scanreport.ReasonSpanNotOneStep })
+	span := slices.IndexFunc(result.Report.Gaps, func(gap scanreport.Gap) bool { return gap.Reason == scanreport.ReasonSpanNotOneStep })
 	if span < 0 {
 		return result
 	}

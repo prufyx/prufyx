@@ -105,7 +105,7 @@ const (
 	// GapAPIVersionNotServedCrossed: the removal is on a release line the
 	// upgrade enters, and no reviewed rule decided the object.
 	GapAPIVersionNotServedCrossed GapKey = ReasonAPIVersionNotServed + "/crossed-undecided"
-	GapSpanNotOneStep GapKey = ReasonSpanNotOneStep
+	GapSpanNotOneStep             GapKey = ReasonSpanNotOneStep
 	// The removed things of the manifests, one gap for each.
 	GapRemovedThing        GapKey = ReasonRemovedInTarget
 	GapRemovedDockerSocket GapKey = ReasonRemovedInTarget + "/docker-socket"
