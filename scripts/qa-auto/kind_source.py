@@ -307,14 +307,17 @@ def main(argv):
         project, _, repo = line.partition("\t")
         if not project:
             continue
-        got = dict(find(project, repo, net), project=project, repo=repo)
-        if got["state"] == "runnable":
-            address = (got["repository"], got["chart"])
-            if any((s["repository"].rstrip("/"), s["chart"]) == address for s in have):
-                got["covered"] = True
-            else:
-                got["steps"] = steps(project, repo, got, net)
-                made += got["steps"]
+        try:
+            got = dict(find(project, repo, net), project=project, repo=repo)
+            if got["state"] == "runnable":
+                address = (got["repository"], got["chart"])
+                if any((s["repository"].rstrip("/"), s["chart"]) == address for s in have):
+                    got["covered"] = True
+                else:
+                    got["steps"] = steps(project, repo, got, net)
+                    made += got["steps"]
+        except Exception as e:  # one project that cannot be read gives nothing and stops no other
+            got = {"state": "unreadable", "why": "%s: %.120s" % (type(e).__name__, e), "project": project, "repo": repo}
         out.append(got)
         kq.say("%s | %s | %s | %s %s | %s" % (project, got["state"], got.get("route", ""), got.get("repository", ""),
                                              got.get("chart", ""), "covered" if got.get("covered")
