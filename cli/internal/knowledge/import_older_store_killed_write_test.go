@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -84,7 +85,7 @@ func TestOlderStoreResumesAfterAKilledWrite(t *testing.T) {
 					// checks over every stored state accept it.
 					left := false
 					_ = filepath.WalkDir(ps.partial, func(path string, d os.DirEntry, err error) error {
-						if err == nil && writeTempName.MatchString(d.Name()) {
+						if err == nil && strings.HasPrefix(d.Name(), ".write-") {
 							left = true
 						}
 						return nil
