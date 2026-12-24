@@ -154,17 +154,48 @@ RES = {
     "ingress-v1": "apiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata:\n  name: qa\n  namespace: default\nspec:\n  defaultBackend:\n    service:\n      name: s\n      port:\n        number: 80\n",
     "cronjob-beta": "apiVersion: batch/v1beta1\nkind: CronJob\nmetadata:\n  name: qa\n  namespace: default\nspec:\n  schedule: '* * * * *'\n  jobTemplate:\n    spec:\n      template:\n        spec:\n          restartPolicy: Never\n          containers:\n          - name: c\n            image: busybox\n",
 }
-for cid, res, frm, to, ok in (("R4.ingress-ext-1.21-1.22", "ingress-ext", "1.21.0", "1.22.0", NOT_PASS),
-                              ("R4.ingress-ext-1.25-1.26", "ingress-ext", "1.25.0", "1.26.0", NOT_PASS),
-                              ("R4.cronjob-beta-1.24-1.25", "cronjob-beta", "1.24.0", "1.25.0", NOT_PASS),
-                              ("R4.ctl.ingress-v1-1.25-1.26", "ingress-v1", "1.25.0", "1.26.0", {0}),
-                              ("R4.ctl.ingress-v1-1.21-1.22", "ingress-v1", "1.21.0", "1.22.0", {0})):
+SCOPE = ("--distribution", "official_upstream", "--target-api-apply-required", "--resource-scope-complete",
+         "--now", PROBE_NOW, "--format", "json")
+
+
+def names_removal(stdout, rule=None, gap=None):
+    """True only when the report names the removed API: a BLOCKED claim of this rule, or this API version gap."""
+    try:
+        report = json.loads(stdout)
+        if gap is not None:
+            return gap in list(report["apiVersionGaps"])
+        return any(c["ruleId"] == rule and c["status"] == "BLOCKED" for c in report["check"]["claims"])
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
+# The negative cases need the removal named, not just an exit code: since 2026-12-24 this route answers UNKNOWN for
+# every Kubernetes step, because it takes no kubelet version, so exit 11 alone would prove nothing.
+for cid, res, frm, to, named in (
+        ("R4.ingress-ext-1.21-1.22", "ingress-ext", "1.21.0", "1.22.0",
+         dict(rule="kubernetes.served-api-removal.extensions-v1beta1.1-21-0-to-1-22-0")),
+        ("R4.ingress-ext-1.25-1.26", "ingress-ext", "1.25.0", "1.26.0",
+         dict(gap="extensions/v1beta1 Ingress was removed in Kubernetes 1.22 and is not served by 1.26")),
+        ("R4.cronjob-beta-1.24-1.25", "cronjob-beta", "1.24.0", "1.25.0",
+         dict(rule="kubernetes.served-api-removal.batch-v1beta1.1-24-0-to-1-25-0"))):
     f = os.path.join(W, cid + ".yaml")
     write_private(f, RES[res])
-    code, note = run("check", "cncf", "--project", "kubernetes", "--native-resource", f, "--from", frm, "--to", to,
-                     "--distribution", "official_upstream", "--target-api-apply-required", "--resource-scope-complete",
-                     "--now", PROBE_NOW, "--format", "json")
-    obs(cid, "gate", code, ok, note)
+    r = sh(BIN, "check", "cncf", "--project", "kubernetes", "--native-resource", f, "--from", frm, "--to", to, *SCOPE)
+    note = (r.stdout + r.stderr)[:300].replace("\n", " ")
+    found = names_removal(r.stdout, **named)
+    obs(cid, "gate", r.returncode, NOT_PASS if found else set(),
+        note if found else "the report does not name the removed API: " + note)
+
+# The controls at served versions. Until 2026-12-24 they asked `check cncf --native-resource`; that route can no longer
+# pass a Kubernetes step without a stated kubelet and has no flag for it, so they ask scan, with the nodes at the source
+# version.
+for cid, res, frm, to in (("R4.ctl.ingress-v1-1.25-1.26", "ingress-v1", "1.25.0", "1.26.0"),
+                          ("R4.ctl.ingress-v1-1.21-1.22", "ingress-v1", "1.21.0", "1.22.0")):
+    f = os.path.join(W, cid + ".yaml")
+    write_private(f, RES[res])
+    code, note = run("scan", f, "--from", "kubernetes=" + frm, "--to", "kubernetes=" + to, "--kubelet-version-min", frm,
+                     *SCOPE)
+    obs(cid, "gate", code, {0}, note)
 
 # R5 ------------------------------------------------------------------------------------------------------------
 # a name no list holds stays refused (exit 2, "unknown component"): it is never answered, not even with UNKNOWN
