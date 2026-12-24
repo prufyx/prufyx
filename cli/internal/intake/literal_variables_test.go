@@ -68,7 +68,6 @@ func TestDecodeLiteralVariablesAreNotTemplates(t *testing.T) {
 		"public rule":               publicRule,
 		"block scalar variable":     literalConfigMapHead + "|\n    a=${A}\n    b=${B:-x}\n",
 		"legend with spaces":        literalConfigMapHead + "'{{ pod }}/{{ container }}'\n",
-		"list item config map":      "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: a}, data: {k: '${X}'}}\n",
 		"rule label variable":       "apiVersion: monitoring.coreos.com/v1\nkind: PrometheusRule\nmetadata: {name: r}\nspec:\n  groups:\n  - name: g\n    rules:\n    - {record: a, expr: up, labels: {cluster: '${cluster}'}}\n",
 		"variable in annotation":    literalRuleHead + "'${X} and {{ $labels.a }}'\n",
 		"with else free with block": literalRuleHead + "'{{ with $labels.a }}{{ . }}{{ end }}'\n",
@@ -87,7 +86,9 @@ func TestDecodeLiteralVariablesAreNotTemplates(t *testing.T) {
 // unread.
 func TestDecodeUnresolvedTextStaysTemplated(t *testing.T) {
 	for name, in := range map[string]string{
-		"apiVersion variable":       "apiVersion: ${V}\nkind: ConfigMap\nmetadata: {name: a}\ndata: {k: v}\n",
+		// A List is checked as one object, so its items stay unread.
+		"list item config map":      "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: a}, data: {k: '${X}'}}\n",
+		"apiVersion variable":"apiVersion: ${V}\nkind: ConfigMap\nmetadata: {name: a}\ndata: {k: v}\n",
 		"apiVersion action":         "apiVersion: '{{pod}}'\nkind: ConfigMap\nmetadata: {name: a}\n",
 		"kind variable":             "apiVersion: v1\nkind: ${K}\nmetadata: {name: a}\ndata: {k: v}\n",
 		"name variable":             "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: '${X}'}\n",
