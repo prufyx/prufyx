@@ -15,7 +15,7 @@ import (
 // finding can name, is none of them and stays.
 
 const (
-	foreignFlag = `--(?:old|new|old-again|new-again|renders-include-crds|plain-files|rendered-for|project-image|require-basis|fail-on|option-records|kubernetes-not-stated)\b`
+	foreignFlag = `--(?:old|new|old-again|new-again|renders-include-crds|plain-files|rendered-for|project-image|require-basis|option-records|kubernetes-not-stated)\b`
 	ownStep     = "check this by hand, or render both versions yourself and give them to prufyx compare"
 )
 
