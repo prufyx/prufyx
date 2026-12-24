@@ -164,7 +164,7 @@ func gatePathsStatement(layout Layout, base, head Tree, candidateID string) (Gat
 func gatePathsStatementOf(layout Layout, head Tree, candidateID string, changed []string) (GatePathsChange, []byte, error) {
 	st := GatePathsChange{Schema: GatePathsSchema, CandidateID: candidateID, Files: []GatePathsFile{}}
 	for _, p := range changed {
-		if !layout.gatePath(p) {
+		if !layout.gateChange(head, p) {
 			continue
 		}
 		raw, err := head.ReadOptional(p, MaxFileBytes)
@@ -228,29 +228,25 @@ func gatePathsApprovalPath(layout Layout, candidateID string) string {
 // gatePathsApprovalReason is the records check of one file under the
 // gate-paths approval directory: only this change's own approval, and only
 // next to a gate file change, belongs there.
-func gatePathsApprovalReason(name string, opts Options, changed []string) string {
+func gatePathsApprovalReason(name string, opts Options, changed []string, onboarded bool) string {
 	if !gateCandidateRE.MatchString(opts.CandidateID) || name != opts.CandidateID+".json" {
 		return "not the approval of this change (" + GatePathsPack + "/pr-<number>.json)"
 	}
-	for _, p := range changed {
-		if opts.Layout.gatePath(p) {
-			return ""
-		}
+	if len(gateChanges(opts.Layout, opts.Head, changed, onboarded)) > 0 {
+		return ""
 	}
 	return "a gate-paths approval without a change to a gate file"
 }
+
+// onboarded reports whether the run admitted an onboarding batch.
+func (r *Report) onboarded() bool { return r.onboarding != nil && r.onboarding.ok }
 
 // gatePathCheck refuses a change to a gate file unless an owner approval of
 // subject gatePaths for this change arrives with it, verifies under the
 // base's pinned owner keys and binds the exact bytes of every gate file the
 // change touches. It always runs and says what it saw.
 func (r *Report) gatePathCheck(opts Options, loadKeys func() (*ApprovalKeys, error)) {
-	var touched []string
-	for _, p := range r.ChangedPaths {
-		if opts.Layout.gatePath(p) {
-			touched = append(touched, p)
-		}
-	}
+	touched := gateChanges(opts.Layout, opts.Head, r.ChangedPaths, r.onboarded())
 	if len(touched) == 0 {
 		r.add(checkGatePaths, true, "0 gate files changed")
 		return
