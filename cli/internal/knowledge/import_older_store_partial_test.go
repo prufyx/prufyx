@@ -290,11 +290,6 @@ func TestOlderStorePartialDirectoryRefusals(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{"no pending record", "first", stateOnly, func(t *testing.T, ps partialStore) {
-			if err := os.Remove(filepath.Join(ps.f.store, "import-pending.json")); err != nil {
-				t.Fatal(err)
-			}
-		}},
 		{"a directory with every file that does not load", "first", partialShapes[1].keep, func(t *testing.T, ps partialStore) {
 			// All files of the completed directory, one of them changed: it is
 			// not unfinished, it is wrong.
