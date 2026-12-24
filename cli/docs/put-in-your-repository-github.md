@@ -47,7 +47,7 @@ git worktree remove ../prufyx-before
 git worktree remove ../prufyx-after
 ```
 
-Put your branch for `main`, your Kubernetes version for `1.34.0` and your
+Put the base branch of the pull request in place of `main`, your Kubernetes version for `1.34.0` and your
 repository for `OWNER/REPO`. You get the change check of the workflow, from the
 same flags. The line that names the `helm` version can differ. The command
 ends with status 10 for `BLOCKED` and 11 for `UNKNOWN`. It takes any
@@ -106,6 +106,9 @@ Open the run and look at the job summary. The report's first line starts with
 - reasons for each check that did not run, each with a next step;
 - `What was rendered`: which files and which step were used.
 
+When the change holds no upgrade step, the report starts differently: see
+[section 6](#6-when-no-chart-is-found).
+
 ## 5. What the words mean
 
 | Word | Meaning |
@@ -142,7 +145,9 @@ Nothing was compared. This is not a pass: no check ran.
 
 There the job fails, by default too; only `compare-fail-on: none` lets it pass.
 The same holds when a changed file cannot be read well enough to say which of
-the two cases it is.
+the two cases it is. It also fails when a version step was compared and another
+changed file was not: the report names it. Which files count is in
+[compare-repository.md](compare-repository.md#no-upgrade-step-or-not-checked).
 
 ## 7. What it reads, and what it does not
 

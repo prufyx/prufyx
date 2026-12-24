@@ -64,7 +64,7 @@ status is 11 and only `--fail-on none` gives 0: unlike `scan`, `blocked` does
 not, because no check ran.
 
 **The change holds no upgrade step.** The exit status is 0 under every
-`--fail-on`, and the report is
+`--fail-on`, and the report starts
 
 ```text
 no upgrade step in this change; nothing was compared
@@ -73,13 +73,25 @@ These files changed without a version change and were not checked: FILE, ...
 
 The second line is there when a deployment file changed. The verdict in the
 JSON report stays `UNKNOWN`. It is said only when every changed file is
-documentation, a file that no chart or kustomization holds and that is no
-deployment file, or a YAML file that was read and in which no value that
-differs can name a version. A value can name one when its field is named like
-one (`version`, `tag`, `image`, `revision`, `ref`, `repository`, `url` and the
-like) or when it reads like one (a dotted number, a digest, an address, a name
-with a tag). A template, a text of several lines, an alias or a new file with
-such a value counts as cannot be told.
+documentation (Markdown, text, images, `LICENSE` and the like) that no chart or
+kustomization holds, or a YAML file that was read and in which no value that
+differs can name a version. Any other file, source code and Terraform included,
+counts as cannot be told. A value can name a version when its field, or a field
+above it, has `version`, `tag`, `image`, `revision`, `chart`, `release` or
+`channel` in its name, when its field is `ref`, `repository`, `url` or the like,
+or when it reads like one (a dotted number, a digest, an address, a name with a
+tag). A changed `apiVersion` or `kind`, an added or removed object, a template,
+a text of several lines and an alias count as cannot be told too.
+
+**One step was compared and other files changed.** The step speaks only for the
+file that holds its version line (and for `Chart.lock` when nothing but that
+dependency moved in it). Every other changed file of which it cannot be said
+that it holds no upgrade step is named under `These changed files were not
+compared`, and the exit status is 11 under `blocked` and `unknown`.
+
+With a target version, each changed manifest that was not compared is also held
+against the API versions the target serves. One that it does not serve is named,
+and no `--fail-on` value lowers that.
 
 ## Without a target version
 
@@ -108,7 +120,7 @@ upgrade step passes under every value. When nothing was compared the report says
 that does not fail is not a pass.
 
 Without `--redact` the report prints image references and, under a changed field, the old and the new value where it is not withheld as [render-compare.md](render-compare.md) describes, so values from your configuration can appear in it; ConfigMap entries and Secret data are never printed.
-Flag names and environment variable names can be.
+Flag names and environment variable names can be printed.
 
 ## What it reads
 
@@ -192,15 +204,15 @@ report says so.
 
 ## Helm
 
-For a chart, the command runs the `helm` on your `PATH`: the old side twice and
-the new side once, with an empty kubeconfig and environment. Helm downloads the
+For a chart, the command runs the `helm` on your `PATH`: each side twice, with
+an empty kubeconfig and environment. Helm downloads the
 chart from the address written in the before folder; there is no other network
 request. The chart's templates run on your machine.
 
 A chart in an OCI registry (a Flux `OCIRepository`, a `HelmRepository` of type
 `oci`, an Argo CD `repoURL` without a scheme, or an `oci://` dependency of your
 own chart) is taken from a public registry
-only. The address has a host name with a top level domain and no port or user,
+only, and an `https` chart repository from a public host only. The address has a host name with a top level domain and no port or user,
 and a source that names a secret, a service account, a cloud provider or an
 insecure connection answers UNKNOWN. helm gets no registry configuration. What
 a public host name resolves to is not checked.
@@ -208,14 +220,14 @@ a public host name resolves to is not checked.
 ## Kustomization folders
 
 For a kustomization folder the command runs the `kustomize` on your `PATH`, or
-`kubectl kustomize` when there is none: the old side twice and the new side
-once. Both sides are built from the before folder; the new side differs in the
+`kubectl kustomize` when there is none: each side twice. Both sides are built
+from the before folder; the new side differs in the
 one version line. It builds a copy that holds only the kustomization files,
 written again from what was read, and the files they name. A name that is not a
 plain relative path (a URL, a git address), a chart, a generator, transformer or
 validator plugin, or a field the command does not know answers UNKNOWN and
 nothing is run. The program gets no flag, so plugins, exec functions and charts
-stay off, and a `PATH` with no program on it. Only that folder is built: overlays
+stay off, and it gets a `PATH` with no program on it. Only that folder is built: overlays
 elsewhere that use it, and what a deploy tool adds, are not read.
 
 No template of the after folder is run. So a chart of your own repository is
@@ -270,6 +282,9 @@ request. The inputs are `to`, `from`, `config`, `distribution`,
 
 The component has been run only as a script with the variables of a merge
 request pipeline set by a test, not on a GitLab server.
+
+Both write the two folders with git 2.41 or newer. No `.gitattributes` of the
+change applies to them, and a request that changes a submodule fails.
 
 ## No comment on the request
 
