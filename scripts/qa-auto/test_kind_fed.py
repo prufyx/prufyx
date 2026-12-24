@@ -166,9 +166,10 @@ class InTheLane(base.Base):
         ids = self.projects("alpha", "beta", "gamma", "bare")
         self.feed(self.of("gamma", 1), self.of("beta", 2), self.of("bare", 3), self.of("unknown", 4),
                   self.of("BAD", 5))
-        code, out = self.run_queue("--once", "--max", "2")
-        self.assertEqual(code, 0, out)
-        self.assertEqual(self.started(), [ids[2], ids[1]], out)
+        for so_far in ([ids[2]], [ids[2], ids[1]]):  # one at a time: the order they start in
+            code, out = self.run_queue("--once", "--max", "1")
+            self.assertEqual(code, 0, out)
+            self.assertEqual(self.started(), so_far, out)
         said = self.table_lines()
         self.assertIn("fed queue: 4 rows, 2 with a reviewed source, 2 waiting, 1 refused (project 1)", said)
         self.assertIn("fed: waiting | bare | https://github.com/o/bare | 1.0 | 1.1 | 3 | no reviewed source", said)
