@@ -22,7 +22,7 @@ type Block struct {
 }
 
 // Blocks reads the changed lines of a unified diff, under the bounds and the
-// refusals of Read. Its error is always an *Unreadable.
+// refusals of read. Its error is always an *Unreadable.
 func Blocks(diff []byte) ([]Block, error) {
 	var out []Block
 	name := func(header, prefix string) string {
@@ -32,7 +32,7 @@ func Blocks(diff []byte) ([]Block, error) {
 		}
 		return strings.TrimPrefix(header, prefix)
 	}
-	_, err := read(diff, func(oldName, newName string, oldStart int, body []string) {
+	err := read(diff, func(oldName, newName string, oldStart int, body []string) {
 		block := Block{OldPath: name(oldName, "a/"), NewPath: name(newName, "b/")}
 		current, at := block, oldStart
 		flush := func() {
