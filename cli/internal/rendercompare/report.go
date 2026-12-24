@@ -2,8 +2,9 @@
 
 // Package rendercompare answers what two rendered manifest streams of a user,
 // of the installed and of the proposed version, show about an upgrade. It
-// renders nothing, reads only the bytes it is given and never copies a value
-// of them into its answer, except image references.
+// renders nothing and reads only the bytes it is given. Of their values it
+// copies into its answer image references and, under a changed field, the old
+// and new value where values.go allows it.
 //
 // The answer is BLOCKED or UNKNOWN, never a pass. A check is done only when it
 // could have found the break it looks for.
