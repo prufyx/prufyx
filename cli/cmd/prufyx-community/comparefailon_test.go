@@ -38,7 +38,7 @@ func TestCompareFoldersFailOn(t *testing.T) {
 		{"compared, unknown", fluxEdit, fakeHelm, false, "UNKNOWN", [4]int{11, 11, 0, 0}},
 		{"blocked", fluxEdit, blockingHelm, true, "BLOCKED", [4]int{10, 10, 10, 0}},
 		{"API version not served", fluxEdit, removedAPIHelm, false, "", [4]int{-1, -1, -1, -1}},
-		{"nothing compared", nil, fakeHelm, false, "UNKNOWN", [4]int{11, 11, 11, 0}},
+		{"nothing compared", fluxEdit, "#!/bin/sh\nexit 1\n", false, "UNKNOWN", [4]int{11, 11, 11, 0}},
 	} {
 		t.Run(one.name, func(t *testing.T) {
 			c := twoFolders(t, "flux", one.edits)
@@ -144,6 +144,9 @@ func TestCompareSkinsRefuseAnUnexplainedZero(t *testing.T) {
 		{"part of a line", "blocked", "x " + loweredNote("UNKNOWN", "blocked")},
 		{"not served", "none", notServed + loweredNote("UNKNOWN", "none")},
 		{"nothing compared under blocked", "blocked", "prufyx: nothing was compared\n" + loweredNote("UNKNOWN", "blocked")},
+		{"no step and nothing compared", "blocked", "prufyx: no upgrade step in this change; nothing was compared\nprufyx: nothing was compared\n"},
+		{"no step and not served", "blocked", notServed + "prufyx: no upgrade step in this change; nothing was compared\n"},
+		{"part of the no step line", "blocked", "x prufyx: no upgrade step in this change; nothing was compared\n"},
 	} {
 		c.binary = "#!/usr/bin/env bash\nprintf 'a report\\n'\nprintf '%s' '" + one.notes + "' >&2\nexit 0\n"
 		github := c.github(t, repo, base, head, "PRUFYX_IN_CHECK_FAIL_ON="+one.failOn)

@@ -132,7 +132,7 @@ func TestCompareHelpSaysBothForms(t *testing.T) {
 				t.Errorf("the renders form lacks %q:\n%s", want, renders)
 			}
 		}
-		for _, want := range []string{"This form RUNS helm and kustomize", "[--fail-on blocked|unknown|none]", "--fail-on means what it means for scan and defaults to unknown.", "When nothing was compared, only none gives exit 0."} {
+		for _, want := range []string{"This form RUNS helm and kustomize", "[--fail-on blocked|unknown|none]", "--fail-on means what it means for scan and defaults to unknown.", "What was there to compare and was not: only none gives exit 0.", "A change with no upgrade step in it exits 0; its report says so."} {
 			if !strings.Contains(folders, want) {
 				t.Errorf("the folder form lacks %q:\n%s", want, folders)
 			}
@@ -152,7 +152,8 @@ func TestPagesSayWhatEachFormRuns(t *testing.T) {
 			"`prufyx compare --before DIR --after DIR` RUNS `helm` and `kustomize` (or `kubectl kustomize`) on your machine.",
 			"`prufyx compare --old FILE --new FILE`, on renders you made yourself, runs no program.",
 			"Both forms take `--fail-on blocked|unknown|none`, with the meaning it has for `scan`; it defaults to `unknown`.",
-			"When nothing was compared, the job fails under `blocked` and `unknown`; only `none` lets it pass.",
+			"When something was there to compare and was not compared, the job fails under `blocked` and `unknown`; only `none` lets it pass.",
+			"A change with no upgrade step passes, and its report starts `no upgrade step in this change; nothing was compared`.",
 		} {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s lacks %q", one.page, want)
