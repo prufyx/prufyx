@@ -26,6 +26,7 @@
  "dex": {
   "repo": "github.com/dexidp/dex",
   "trees": {
+   "dexidp/dex": {},
    "dexidp/helm-charts": {
     "README.md": "helm repo add dex https://charts.dexidp.io\n",
     "charts/dex/README.md": "helm repo add dex https://charts.dexidp.io\nhelm install --generate-name --wait dex/dex\nhelm repo add jetstack https://charts.jetstack.io\nhelm install \\\n",
