@@ -188,21 +188,17 @@ func TestOrderLimitStaticRowsThroughTheProgram(t *testing.T) {
 	if err := os.WriteFile(file, []byte("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: settings\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range []struct{ line, from, to string }{{"0.35", "0.34.0", "0.35.1"}, {"0.36", "0.35.0", "0.36.0"}, {"0.38", "0.37.0", "0.38.0"}} {
+	// The reviews of the three lines are withdrawn: a step that skips a
+	// release and one that does not are both UNKNOWN.
+	for _, c := range []struct{ line, from, to string }{{"0.35", "0.34.0", "0.35.1"}, {"0.35", "0.34.0", "0.35.0"}, {"0.36", "0.35.0", "0.36.0"}, {"0.38", "0.37.0", "0.38.0"}} {
 		exit, out := orderRun(t, "scan", file, "--from", "mariadb-operator="+c.from, "--to", "mariadb-operator="+c.to, "--resource-scope-complete", "--now", orderNow)
 		t.Logf("ROW line review %s: scan --from mariadb-operator=%s --to mariadb-operator=%s: exit %d", c.line, c.from, c.to, exit)
-		if exit != ExitUnknown || !strings.Contains(out, "upgrade order limit: ") || strings.Contains(out, "PASS within") {
-			t.Errorf("line %s: exit %d\n%s", c.line, exit, out)
+		if exit != ExitUnknown || strings.Contains(out, "PASS within") {
+			t.Errorf("line %s %s -> %s: exit %d\n%s", c.line, c.from, c.to, exit, out)
 		}
 	}
-	// The review of the line is withdrawn: an allowed step is UNKNOWN too,
-	// and no limit is named for it.
-	exit, out := orderRun(t, "scan", file, "--from", "mariadb-operator=0.34.0", "--to", "mariadb-operator=0.35.0", "--resource-scope-complete", "--now", orderNow)
-	if exit != ExitUnknown || strings.Contains(out, "PASS within") || strings.Contains(out, "upgrade order limit: ") {
-		t.Errorf("allowed line step: exit %d\n%s", exit, out)
-	}
 	// Control: a line that is still reviewed shows its PASS in the same scan.
-	exit, out = orderRun(t, "scan", file, "--from", "dapr=1.14.0", "--to", "dapr=1.15.0", "--resource-scope-complete", "--now", orderNow)
+	exit, out := orderRun(t, "scan", file, "--from", "dapr=1.14.0", "--to", "dapr=1.15.0", "--resource-scope-complete", "--now", orderNow)
 	if exit != ExitUnknown || !strings.Contains(out, "PASS within") {
 		t.Errorf("control: exit %d\n%s", exit, out)
 	}

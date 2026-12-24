@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -33,12 +34,25 @@ func TestScanWithdrawnMariaDBOperatorLinesAreUnknown(t *testing.T) {
 		if got := knowledge.AttestationsFor(mariadbOperator, line, lineattest.FamilyCustomResourceVersions, now); len(got) != 0 {
 			t.Errorf("%s is reviewed: %+v", line, got)
 		}
-		result, hop := lineHop(t, knowledge, "mariadb-operator", line)
+		// Without a review the project may have no path at all, so this
+		// reads every hop there is instead of asking for one.
+		major, minor, _ := strings.Cut(line, ".")
+		n, err := strconv.Atoi(minor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, paths := files(t, map[string]string{"settings.yaml": settingsDoc})
+		result := mustScan(t, knowledge, append(append([]string{}, paths...), "--now", testNow, "--resource-scope-complete",
+			"--from", fmt.Sprintf("mariadb-operator=%s.%d.0", major, n-1), "--to", fmt.Sprintf("mariadb-operator=%s.0", line))...)
 		if result.Exit != 11 || result.Report.Verdict == scanreport.VerdictPass || result.Report.Verdict == scanreport.VerdictBlocked {
 			t.Errorf("%s: exit %d verdict %s", line, result.Exit, result.Report.Verdict)
 		}
-		if len(hop.Families) != 0 || hop.Attestation != nil || hop.Status == scanreport.HopCovered || hop.Status == scanreport.HopBlocked {
-			t.Errorf("%s: hop %+v", line, hop)
+		for _, path := range result.Report.Paths {
+			for _, hop := range path.Hops {
+				if len(hop.Families) != 0 || hop.Attestation != nil || hop.Status == scanreport.HopCovered || hop.Status == scanreport.HopBlocked {
+					t.Errorf("%s: hop %+v", line, hop)
+				}
+			}
 		}
 		if human := string(scanreport.Human(result.Report, scanreport.HumanOptions{})); strings.Contains(human, "PASS within") {
 			t.Errorf("%s: a scoped pass:\n%s", line, human)
