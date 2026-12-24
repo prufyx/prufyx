@@ -25,6 +25,8 @@ type Input struct {
 	// second rendering, the rendered version and the crds/ folder.
 	PlainFiles bool
 	// To is the Kubernetes version of the step, X.Y.Z, and Target its minor.
+	// Both are "" when the caller says that no version is stated: then no check
+	// that needs one is done, and nothing is BLOCKED.
 	To, Target string
 	// RenderedFor is the minor all renders were made for, or "" when it is not
 	// declared: then, as scan does, the checks take the renders as they are.
@@ -66,7 +68,15 @@ type Result struct {
 // renderedForTarget reports that the sides are declared to be what the target
 // version reads: rendered for it, or not rendered at all.
 func (c *comparison) renderedForTarget() bool {
-	return c.in.PlainFiles || c.in.RenderedFor == c.in.Target
+	return c.in.Target != "" && (c.in.PlainFiles || c.in.RenderedFor == c.in.Target)
+}
+
+// NotStated is said once in a report made without a Kubernetes version.
+const NotStated = "Kubernetes version not stated: checks that need it were not done"
+
+// needsVersion records that a check was not done because no version is stated.
+func (c *comparison) needsVersion(check *Check) {
+	check.notDone("give the Kubernetes version of the step (--to kubernetes=X.Y.Z) and run again", "this check needs the version of the cluster, and none was given")
 }
 
 // now is the instant labels are read at.
@@ -204,14 +214,20 @@ func Compare(in Input) (Result, error) {
 		}
 	}
 	report := Report{Schema: Schema, Target: in.To, Notes: []string{}, Inputs: c.inputs(), Declared: Declared{
-		To: kubernetes + "=" + in.To, ClusterMatchesOld: in.ClusterMatchesOld, RenderedFor: in.RenderedFor,
+		ClusterMatchesOld: in.ClusterMatchesOld, RenderedFor: in.RenderedFor,
 		RendersIncludeCRDs: in.CRDsIncluded && !in.PlainFiles, Distribution: in.Distribution, PlainFiles: in.PlainFiles,
 		Components: declaredComponents(in), ProjectImages: declaredImages(in),
 	}}
 	if in.From != "" {
 		report.Declared.From = kubernetes + "=" + in.From
 	}
-	if in.RenderedFor == "" && !in.PlainFiles {
+	switch {
+	case in.Target == "":
+		report.Notes = append(report.Notes, NotStated)
+	default:
+		report.Declared.To = kubernetes + "=" + in.To
+	}
+	if in.Target != "" && in.RenderedFor == "" && !in.PlainFiles {
 		report.Notes = append(report.Notes, "the Kubernetes version these files were rendered for is not known")
 	}
 	report.Notes = append(report.Notes, c.repeatNotes()...)

@@ -23,6 +23,7 @@ const compareUsage = "Usage: prufyx " + compareCommand + " --old FILE|DIR --new 
 	"  rendered files:  --old-again FILE|DIR --rendered-for X.Y [--renders-include-crds]\n" +
 	"  plain files:     --plain-files\n" +
 	"  declarations:    [--cluster-matches-old] [--from kubernetes=X.Y.Z] [--distribution NAME]\n" +
+	"  no version:      --kubernetes-not-stated instead of --to kubernetes=X.Y.Z (checks that need it are not done)\n" +
 	"                   [--from COMPONENT=X.Y.Z] [--to COMPONENT=X.Y.Z] (" + compareComponents + ")\n" +
 	"  own registry:    [--project-image COMPONENT=REPOSITORY] (repeatable; no tag or digest)\n" +
 	"  report:          [--format human|json|markdown] [--redact] [--fail-on blocked|unknown|none]\n" +
@@ -110,6 +111,8 @@ func (r runtime) compare(args []string) int {
 	fs.BoolVar(&in.CRDsIncluded, "renders-include-crds", false, "the renders hold the crds/ folder")
 	fs.StringVar(&in.Distribution, "distribution", "", "distribution of the cluster")
 	fs.Func("option-records", "directory of program option records", optionRecords(&in))
+	var notStated bool
+	fs.BoolVar(&notStated, "kubernetes-not-stated", false, "no Kubernetes version is stated")
 	if compareDuplicates(args) || fs.Parse(args) != nil || fs.NArg() != 0 || oldPath == "" || newPath == "" {
 		return r.usage(compareUsage)
 	}
@@ -117,14 +120,20 @@ func (r runtime) compare(args []string) int {
 	current, fromComponents, fromRead := componentVersions(from)
 	renderedForGiven := false
 	fs.Visit(func(f *flag.Flag) { renderedForGiven = renderedForGiven || f.Name == "rendered-for" })
-	if !toRead || !fromRead || target == "" ||
+	// Without a version, nothing may be declared that only means something with one.
+	if notStated && (target != "" || current != "" || renderedForGiven || in.Distribution != "") {
+		return r.usage(compareUsage)
+	}
+	if !toRead || !fromRead || (target == "" && !notStated) ||
 		(renderedForGiven && !kubernetesMinor.MatchString(in.RenderedFor)) ||
 		!slices.Contains([]string{rendercompare.FormatHuman, rendercompare.FormatMarkdown, rendercompare.FormatJSON}, format) ||
 		!slices.Contains([]string{scanrun.FailOnBlocked, scanrun.FailOnUnknown, scanrun.FailOnNone}, failOn) ||
 		(in.Distribution != "" && !scanconfig.ValidDistribution(in.Distribution)) {
 		return r.usage(compareUsage)
 	}
-	in.To, in.Target = target, kubernetesVersion.FindStringSubmatch(target)[1]
+	if target != "" {
+		in.To, in.Target = target, kubernetesVersion.FindStringSubmatch(target)[1]
+	}
 	in.From, in.FromComponents, in.ToComponents = current, fromComponents, toComponents
 	for _, value := range images {
 		if err := scanrun.AddProjectImage(&in.ProjectImages, value); err != nil {

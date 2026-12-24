@@ -199,9 +199,6 @@ func TestCheckChangeNoAnswer(t *testing.T) {
 	t.Run("identical folders", func(t *testing.T) {
 		twoFolders(t, "flux", nil).unknown(t, "no version update", declared()...)
 	})
-	t.Run("no target", func(t *testing.T) {
-		twoFolders(t, "flux", fluxEdit).unknown(t, "no target Kubernetes version")
-	})
 	t.Run("argo values without the repository address", func(t *testing.T) {
 		c := twoFolders(t, "argo", argoEdit)
 		c.unknown(t, "a values file is not a file of this repository", declared()...)

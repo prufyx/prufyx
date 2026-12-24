@@ -57,6 +57,9 @@ type Options struct {
 	Redact            bool
 	// Kustomize says that the caller can build a kustomization folder.
 	Kustomize bool
+	// TargetOptional makes a plan also when no target Kubernetes version is
+	// stated at all. One that is stated and not readable is still refused.
+	TargetOptional bool
 }
 
 // Plan is the two helm argument lists (without the program), the declarations
@@ -394,7 +397,31 @@ func (t target) args(chart, version string, extra []string) []string {
 	if t.crds {
 		args = append(args, "--include-crds")
 	}
-	return append(args, "--kube-version", t.kube)
+	if t.kube != "" {
+		args = append(args, "--kube-version", t.kube)
+	}
+	return args
+}
+
+// versionArgs are what compare is told about the Kubernetes version. minor is ""
+// for files no tool rendered.
+func versionArgs(to, minor string) []string {
+	if to == "" {
+		return []string{"--kubernetes-not-stated"}
+	}
+	out := []string{"--to", "kubernetes=" + to}
+	if minor != "" {
+		out = append(out, "--rendered-for", minor)
+	}
+	return out
+}
+
+// targetNote opens a line of the report with the target, when one is stated.
+func targetNote(to, rest string) string {
+	if to == "" {
+		return rest
+	}
+	return "target Kubernetes " + to + "; " + rest
 }
 
 func (p *planner) namespace(value string) (string, error) {
@@ -978,14 +1005,14 @@ func (p *planner) raw(b bump, raw []byte, other map[string]bool) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
-	compare := append([]string{"--to", "kubernetes=" + to, "--plain-files"}, declared...)
+	compare := append(append(versionArgs(to, ""), "--plain-files"), declared...)
 	name := " in " + b.file + ", " + b.old + " -> " + b.new
 	if p.o.Redact {
 		name = ""
 	}
 	note := []string{
 		"step: image of a raw manifest" + name,
-		"target Kubernetes " + to + "; no tool rendered these files: the base file and the same bytes with only the new tag, so there is no second render",
+		targetNote(to, "no tool rendered these files: the base file and the same bytes with only the new tag, so there is no second render"),
 		"only this file is compared; other manifests of the repository are not read",
 	}
 	return p.finish(Plan{PlainOld: raw, PlainNew: changed, Expect: ":" + newTag, Compare: compare}, note), nil
@@ -1106,8 +1133,11 @@ func (p *planner) declarations() (string, string, []string, error) {
 	if err != nil {
 		return "", "", nil, err
 	}
+	// Not stated means that nothing is written; anything written has to read.
+	_, inFile := config.Target["kubernetes"]
+	absent := p.o.TargetOptional && !inFile && strings.TrimSpace(p.o.To) == ""
 	step := kubeRE.FindStringSubmatch(to)
-	if step == nil {
+	if step == nil && !absent {
 		return "", "", nil, unknown(reasonTarget)
 	}
 	current, err := pick(p.o.From, config.Current["kubernetes"], reasonCurrent)
@@ -1122,7 +1152,7 @@ func (p *planner) declarations() (string, string, []string, error) {
 	if current != "" {
 		running := kubeRE.FindStringSubmatch(current)
 		minor := func(v string) int { n, _ := strconv.Atoi(strings.TrimPrefix(v, "1.")); return n }
-		if running == nil || minor(running[1]) > minor(step[1]) {
+		if running == nil || !absent && minor(running[1]) > minor(step[1]) {
 			return "", "", nil, unknown(reasonCurrent)
 		}
 		extra = append(extra, "--from", "kubernetes="+current)
@@ -1132,6 +1162,12 @@ func (p *planner) declarations() (string, string, []string, error) {
 			return "", "", nil, unknown(reasonDistro)
 		}
 		extra = append(extra, "--distribution", distribution)
+	}
+	if absent {
+		if len(extra) > 0 {
+			p.notes = append(p.notes, "the current version and the distribution are not used without a target version")
+		}
+		return "", "", nil, nil
 	}
 	return to, step[1], extra, nil
 }
@@ -1195,7 +1231,7 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
-	compare := append([]string{"--to", "kubernetes=" + kube, "--rendered-for", minor}, declared...)
+	compare := append(versionArgs(kube, minor), declared...)
 	keys := strings.Join(h.keys, ".")
 	base, dir := path.Base(b.file), path.Dir(b.file)
 	var t target
@@ -1251,7 +1287,10 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 	chart := t.chart
 	plan := Plan{Old: t.args(chart, b.old, nil), New: t.args(chart, b.new, override), Expect: expect, Compare: compare}
 	if t.crds {
-		at := slices.Index(plan.Compare, "--rendered-for") + 2
+		at := len(plan.Compare)
+		if i := slices.Index(plan.Compare, "--rendered-for"); i >= 0 {
+			at = i + 2
+		}
 		plan.Compare = slices.Insert(plan.Compare, at, "--renders-include-crds")
 	}
 	name := " " + t.release + " in " + t.namespace + ", " + b.old + " -> " + b.new
@@ -1264,7 +1303,11 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 	if p.o.Redact {
 		name = ""
 	}
-	note := []string{"step: " + shape + name, "target Kubernetes " + kube + "; rendered without a cluster, so lookups in the chart are empty"}
+	rendered := "rendered without a cluster, so lookups in the chart are empty"
+	if kube == "" {
+		rendered += "; the renderer was given no Kubernetes version and used its own default"
+	}
+	note := []string{"step: " + shape + name, targetNote(kube, rendered)}
 	return p.finish(plan, note), nil
 }
 

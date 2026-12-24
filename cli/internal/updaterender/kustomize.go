@@ -356,7 +356,7 @@ func (p *planner) kustomize(h hit, b bump, raw []byte, entry string, other map[s
 	if err != nil {
 		return Plan{}, err
 	}
-	plan := Plan{Expect: expect, Compare: append([]string{"--to", "kubernetes=" + kube, "--rendered-for", minor}, declared...)}
+	plan := Plan{Expect: expect, Compare: append(versionArgs(kube, minor), declared...)}
 	for i, name := range []string{"kustomize-old", "kustomize-new"} {
 		dir := filepath.Join(p.o.Out, name)
 		if err := sides[i].write(dir); err != nil {
@@ -370,7 +370,7 @@ func (p *planner) kustomize(h hit, b bump, raw []byte, entry string, other map[s
 	}
 	note := []string{
 		"step: " + shape + name,
-		"target Kubernetes " + kube + "; only one kustomization folder and what it names was built, from the files before the change",
+		targetNote(kube, "only one kustomization folder and what it names was built, from the files before the change"),
 		"other folders that use it, and settings a deploy tool adds, are not read",
 	}
 	return p.finish(plan, note), nil

@@ -189,7 +189,7 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (result Report, _ 
 	plan, err := updaterender.Make(diff, updaterender.Options{
 		Root: dirs["tree"], Out: dirs["plan"], Config: o.Config, To: o.To, From: o.From, Distribution: o.Distribution,
 		RepositoryURL: o.RepositoryURL, BaseBranch: o.Branch, ClusterMatchesOld: o.ClusterMatchesOld, Redact: o.Redact,
-		Kustomize: true,
+		Kustomize: true, TargetOptional: true,
 	})
 	var unplanned *updaterender.Unknown
 	if errors.As(err, &unplanned) {
@@ -278,6 +278,8 @@ func comparedNext(o Options, compared rendercompare.Report) string {
 		}
 	}
 	switch {
+	case compared.Target == "":
+		return "give the version the cluster will run with to (flag --to kubernetes=X.Y.Z) and run again"
 	case !o.ClusterMatchesOld:
 		return "if the cluster runs what the before folder renders, declare cluster-matches-old (flag --cluster-matches-old) and run again"
 	case o.From == "" || o.Distribution == "":

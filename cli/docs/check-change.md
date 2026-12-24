@@ -22,7 +22,7 @@ prufyx check-change --before ./before --after ./after \
 
 | Flag | Meaning |
 |---|---|
-| `--to kubernetes=X.Y.Z` | the target Kubernetes version; may come from `--config` |
+| `--to kubernetes=X.Y.Z` | the target Kubernetes version; may come from `--config`; see below when you give none |
 | `--from kubernetes=X.Y.Z`, `--distribution` | what the cluster runs now |
 | `--config FILE` | a `prufyx.yaml`, relative to the before folder |
 | `--repository-url`, `--branch` | how an Argo CD source names this repository; without them a values file behind `$ref` is not read |
@@ -33,6 +33,15 @@ prufyx check-change --before ./before --after ./after \
 The exit status is the verdict's: 10 for BLOCKED, 11 for UNKNOWN, also when
 nothing was compared; 2 for input that is not accepted and 3 for a knowledge
 integrity failure. It is never 0.
+
+## Without a target version
+
+With no target version anywhere the change is still compared, and the report
+says once: `Kubernetes version not stated: checks that need it were not done`.
+The checks of fields that may not change and of API versions are then `not done`,
+nothing is BLOCKED, and `--from` and `--distribution` are not used. No version is
+filled in; helm renders with its own default. A target that is written but cannot
+be read (for example `kubernetes=1.34`) still gives no comparison.
 
 ## When a CI job fails
 
