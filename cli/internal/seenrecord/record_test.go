@@ -288,6 +288,73 @@ func TestUnlessTheFilesShow(t *testing.T) {
 	one(t, r, conditional, true, definition("v1"))
 }
 
+func TestImmutableFormHasNoRoomForOtherWords(t *testing.T) {
+	want := head + upgraded + "; the message is in the record." + tail
+	const known = `Deployment.apps "demo" is invalid: spec.selector: Invalid value: (value): field is immutable`
+	const patch = `Error: UPGRADE FAILED: cannot patch "demo" with kind Deployment: `
+	for name, message := range map[string]string{
+		"a group of the chart":    strings.Replace(known, "Deployment.apps", "Deployment.example.test", 1),
+		"a kind of the chart":     strings.Replace(known, "Deployment.apps", "Visit.apps", 1),
+		"words in the field":      strings.Replace(known, "spec.selector", "spec.call us", 1),
+		"a key in the field":      strings.Replace(known, "spec.selector", "spec.x[run.this]", 1),
+		"another name in front":   strings.Replace(patch, `"demo"`, `"other"`, 1) + known,
+		"another kind in front":   strings.Replace(patch, "Deployment", "StatefulSet", 1) + known,
+		"a name not listed":       strings.Replace(known, `"demo"`, `"example.test"`, 1),
+		"text after it":           known + " see example.test",
+		"a value of its own":      strings.Replace(known, "(value)", `"example.test"`, 1),
+		"words in front of it":    "See example.test. " + known,
+		"another command's error": "Error: INSTALLATION FAILED: " + known,
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := refused()
+			r["message"] = message
+			r["object"] = arr{obj{"kind": "Deployment", "name": "demo", "version": nil}}
+			one(t, r, want, false)
+		})
+	}
+}
+
+func TestOnlyTheNamedDefinitionCanSilence(t *testing.T) {
+	right := Object{APIVersion: "apiextensions.k8s.io/v1", Kind: "CustomResourceDefinition", Name: crd,
+		StoredVersions: []string{"v1"}}
+	for name, change := range map[string]func(*Object){
+		"another name":       func(o *Object) { o.Name = "others.kafka.example.io" },
+		"another kind":       func(o *Object) { o.Kind = "Kafka" },
+		"another apiVersion": func(o *Object) { o.APIVersion = "example.test/v1" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			o := right
+			change(&o)
+			found := words(t, stale(), o)
+			if len(found) != 1 || !found[0].Conditional {
+				t.Fatalf("%#v", found)
+			}
+		})
+	}
+}
+
+func TestOtherSourceShapes(t *testing.T) {
+	for _, member := range []string{"manifestUrl", "chartArchive"} {
+		r := refused()
+		r["to"].(obj)["source"] = obj{member: "https://example.test/all.yaml"}
+		if _, err := Parse(bytesOf(t, r)); err != nil {
+			t.Errorf("%s: %v", member, err)
+		}
+		for name, source := range map[string]obj{
+			"two":       {"manifestUrl": "https://example.test/a", "chartArchive": "https://example.test/b"},
+			"a chart":   {member: "https://example.test/a", "chartName": "demo"},
+			"a path":    {member: "/home/someone/all.yaml"},
+			"plain web": {member: "http://example.test/a"},
+			"empty":     {},
+		} {
+			r["to"].(obj)["source"] = source
+			if _, err := Parse(bytesOf(t, r)); err == nil {
+				t.Errorf("%s, %s: read", member, name)
+			}
+		}
+	}
+}
+
 // Each case changes one thing of a record that is read.
 func TestHostileRecords(t *testing.T) {
 	set := func(key string, value any) func(obj) { return func(r obj) { r[key] = value } }
