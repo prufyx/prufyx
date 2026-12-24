@@ -93,7 +93,9 @@ func buildPartial(t *testing.T, kind, which string, keep func(string) bool) part
 		olderMu.Unlock()
 	}
 	// Each case works on its own copy of the cut store; the package file and
-	// the completed copy are only read.
+	// the completed copy are only read. The build is the one that made the
+	// store unreadable (see buildOlderStoreAt).
+	withBuildVersion(t, "v0.1.0-beta.2")
 	f := &projectsFixture{repo: tpl.repo, dir: t.TempDir(), version: tpl.version}
 	f.store = filepath.Join(f.dir, "projects-store")
 	copyTree(t, tpl.store, f.store)
