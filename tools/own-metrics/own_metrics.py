@@ -187,6 +187,15 @@ def registry_of(image):
     return "docker.io" if "." not in host or host.endswith("docker.io") else host
 
 
+# Said by the local image store when another user of the machine disturbs it.
+# Only these are tried again; every other failure closes the registry.
+LOCAL_STORE = re.compile(r"lease does not exist|failed commit on ref")
+
+
+def local_store_error(message):
+    return bool(LOCAL_STORE.search(message)) and not own_flags.rate_limited(message)
+
+
 class Puller:
     """One pull at a time; the first refusal closes a registry for the whole run."""
 
@@ -197,6 +206,8 @@ class Puller:
                 self.state = json.load(handle)
         except FileNotFoundError:
             self.state = {"hub_pulls": 0, "pulled": [], "closed": {}}
+        # A registry never refused anything when only the local store failed.
+        self.state["closed"] = {k: v for k, v in self.state["closed"].items() if not local_store_error(v)}
 
     def save(self):
         with open(self.path, "w", encoding="utf-8") as handle:
@@ -226,9 +237,17 @@ class Puller:
         reason = self.why_not(registry, time.time())
         if reason:
             return reason
-        if registry == "docker.io":
-            self.state["hub_pulls"] += 1
-        done = subprocess.run(["docker", "pull", "-q", ref], capture_output=True, text=True, timeout=900)
+        for attempt in (1, 2):
+            if registry == "docker.io":
+                reason = self.why_not(registry, time.time())
+                if reason:
+                    return reason
+                self.state["hub_pulls"] += 1
+            done = subprocess.run(["docker", "pull", "-q", ref], capture_output=True, text=True, timeout=900)
+            if done.returncode == 0 or attempt == 2 or not local_store_error(done.stderr):
+                break
+            print("local image store: " + done.stderr.strip(), flush=True)
+            time.sleep(20)
         if done.returncode != 0:
             self.state["closed"][registry] = done.stderr.strip()[:300]
             self.save()

@@ -106,6 +106,12 @@ class Pulls(unittest.TestCase):
         puller.state["closed"]["quay.io"] = "toomanyrequests"
         self.assertIn("closed", puller.why_not("quay.io", 0))
 
+    def test_only_the_local_store_is_tried_again(self):
+        self.assertTrue(m.local_store_error("Error response from daemon: lease does not exist: not found"))
+        self.assertFalse(m.local_store_error("toomanyrequests: You have reached your pull rate limit"))
+        self.assertFalse(m.local_store_error("denied: requested access to the resource is denied"))
+        self.assertFalse(m.local_store_error("something new"))
+
     def test_registry(self):
         self.assertEqual(m.registry_of("docker.io/grafana/loki"), "docker.io")
         self.assertEqual(m.registry_of("alpine"), "docker.io")
