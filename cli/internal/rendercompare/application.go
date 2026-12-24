@@ -140,9 +140,10 @@ func (c *comparison) customWorkloads(check *Check) {
 			oldImages, newImages := map[string]string{}, map[string]string{}
 			customImages(old.Value, "", 0, oldImages)
 			customImages(next.Value, "", 0, newImages)
+			secret := secretDocument(old) || secretDocument(next)
 			for _, path := range slices.Sorted(maps.Keys(newImages)) {
 				if image := newImages[path]; oldImages[path] == image && movingTag(image) {
-					reasons = append(reasons, fmt.Sprintf("%s: %s", c.objectOf(next), movingWords(c.shownCustomImage(next, path, image)))+nextMark+fixImage)
+					reasons = append(reasons, fmt.Sprintf("%s: %s", c.objectOf(next), movingWords(c.shownCustomImage(secret, path, image)))+nextMark+fixImage)
 				}
 			}
 		}
@@ -899,12 +900,12 @@ func (c *comparison) configuration() []string {
 			is, _ := next.Value[field].(map[string]any)
 			for name, value := range is {
 				if previous, found := was[name]; !found || !reflect.DeepEqual(previous, value) {
-					changed = append(changed, c.private(name))
+					changed = append(changed, c.shownKey(name))
 				}
 			}
 			for name := range was {
 				if _, found := is[name]; !found {
-					changed = append(changed, c.private(name))
+					changed = append(changed, c.shownKey(name))
 				}
 			}
 		}
@@ -921,25 +922,70 @@ func (c *comparison) configuration() []string {
 	return append(out, alone...)
 }
 
-// secretName matches the name of a field or a key that speaks of a secret. It is
-// wide on purpose: a value wrongly withheld costs less than one printed.
-var secretName = regexp.MustCompile(`(?i)password|passwd|secret|token|key|credential|certificate`)
+// secretName matches the name of a field, a key or a kind that speaks of a
+// secret. It is wide on purpose: a value wrongly withheld costs less than one
+// printed.
+var secretName = regexp.MustCompile(`(?i)password|passwd|pwd|secret|token|key|credential|cert|auth|cabundle|pem|crt`)
+
+// shortSecretName matches "pw" and "ca" where they stand as a word of a name
+// (pw, db-pw, dbPw, ca, client-ca, clientCA, caImage) and not as a part of one
+// (capacity, cache).
+var shortSecretName = regexp.MustCompile(`(?:(?:^|[._\[\]-])(?:[Pp][Ww]|[Cc][Aa])|[a-z0-9](?:Pw|PW|Ca|CA))(?:$|[._\[\]A-Z0-9-])`)
+
+// holdsSecretKind reports a map anywhere under node whose kind speaks of a
+// secret, such as a Secret that a custom resource embeds.
+func holdsSecretKind(node any) bool {
+	switch value := node.(type) {
+	case map[string]any:
+		if kind, _ := value["kind"].(string); secretName.MatchString(kind) {
+			return true
+		}
+		for _, item := range value {
+			if holdsSecretKind(item) {
+				return true
+			}
+		}
+	case []any:
+		return slices.ContainsFunc(value, holdsSecretKind)
+	}
+	return false
+}
 
 // withheld stands where a value of the files is not printed: neither the value
 // nor a digest of it.
 const withheld = "(value not shown)"
 
-// secretValue reports that the value at path of a document is not to be printed:
-// the document is of kind Secret, of any group, or a name on the path speaks of
-// a secret.
-func secretValue(d intake.Document, path string) bool {
-	return d.Kind == "Secret" || secretName.MatchString(path)
+// secretDocument reports that the kind of a document, or of anything it holds,
+// speaks of a secret: no value of it is printed. It walks the whole document, so
+// a caller asks once for each.
+func secretDocument(d intake.Document) bool {
+	return secretName.MatchString(d.Kind) || holdsSecretKind(d.Value)
+}
+
+// fieldName is the form of a key, or of a path of keys, that is printed.
+var fieldName = regexp.MustCompile(`^[A-Za-z0-9._/\[\]-]*$`)
+
+// isFieldName reports that a key reads as a name. Anything else, such as a flow
+// entry written without a space, can hold a value and is not printed.
+func isFieldName(key string) bool { return fieldName.MatchString(key) }
+
+// shownKey is a key of a map as the report prints it.
+func (c *comparison) shownKey(key string) string {
+	if !isFieldName(key) {
+		return withheld
+	}
+	return c.private(key)
+}
+
+// secretPath reports that a name on the path of a field speaks of a secret.
+func secretPath(path string) bool {
+	return secretName.MatchString(path) || shortSecretName.MatchString(path)
 }
 
 // shownCustomImage is an image written in a custom resource as the report prints
-// it.
-func (c *comparison) shownCustomImage(d intake.Document, path, image string) string {
-	if secretValue(d, path) {
+// it; secret says that nothing of the resource is printed.
+func (c *comparison) shownCustomImage(secret bool, path, image string) string {
+	if secret || secretPath(path) {
 		return withheld
 	}
 	return c.shownImage(image)
@@ -992,8 +1038,11 @@ func (c *comparison) operatorImages() []string {
 			continue
 		}
 		was, is := map[string]string{}, map[string]string{}
+		secret := secretDocument(next)
 		if old, inOld := before[key]; inOld {
 			customImages(old.Value, "", 0, was)
+			// What the old side holds is printed too.
+			secret = secret || secretDocument(old)
 		}
 		customImages(next.Value, "", 0, is)
 		paths := make([]string, 0, len(is))
@@ -1004,13 +1053,17 @@ func (c *comparison) operatorImages() []string {
 		}
 		slices.Sort(paths)
 		for _, path := range paths {
-			if secretValue(next, path) {
+			if secret || secretPath(path) {
 				change := "changed"
 				if was[path] == "" {
 					change = "added"
 				}
+				field := c.fieldPath(strings.TrimPrefix(path, "."))
+				if !isFieldName(path) {
+					field = withheld
+				}
 				out = append(out, fmt.Sprintf("%s, image field %s: %s %s: its command line is made by an operator and is not in your files",
-					c.objectOf(next), c.fieldPath(strings.TrimPrefix(path, ".")), change, withheld))
+					c.objectOf(next), field, change, withheld))
 				continue
 			}
 			from := "not written"
