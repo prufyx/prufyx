@@ -64,9 +64,13 @@ class Fixture(unittest.TestCase):
                log=(), key=None, pods="ran", command=HELM, **change):
         """A row of the runs table, with its logs on disk."""
         self.number += 1
-        run = self.tmp / "out" / str(self.number)
+        run = self.tmp / "out" / "steps" / self.step["id"] / str(self.number)
         (run / "run").mkdir(parents=True)
-        (run / "queue.log").write_text("verdict: %s (%s) %d\n" % (result, reason, self.number))
+        word = {"could-not-run": "could not run", "pull-failed": "pull failed"}.get(result, result)
+        (run / "queue.log").write_text("run %d\nverdict: %s%s\n" % (self.number, word,
+                                                                   " (%s)" % reason if reason else ""))
+        if pods in ("ran", "none"):
+            (run / "run" / "pods").write_text(pods + "\n")
         (run / "run" / "run.log").write_text("\n".join(
             [command, *log, "kubectl get crd -o json", "run %d" % self.number]) + "\n")
         (run / "run" / "fetched.txt").write_text("fetched from %s a\nfetched to %s b\n" % (FROM, TO))
@@ -312,6 +316,70 @@ class Reader(Fixture):
                 rec.decode(bad)
 
 
+class Findings(Fixture):
+    """What must never come out, or never be claimed."""
+
+    def gone(self, messages):
+        for message in messages:
+            said = kind_seen.clean(message, ())
+            self.assertNotIn("hunter2", said, message)
+
+    def test_names_of_keys_and_certificates(self):
+        self.gone(["bad accessKey=hunter2", 'env {Name:"ENCRYPTION_KEY",Value:"hunter2"} refused',
+                   'tls.certificate: "hunter2" refused', "cert=hunter2", "ssh_key: hunter2", "key=hunter2",
+                   "--client-cert hunter2"])
+
+    def test_json_headers_and_any_userinfo(self):
+        self.gone(['{"password":"hunter2"}', '{\\"token\\":\\"hunter2\\"}', "Authorization: Bearer hunter2",
+                   "dial redis://u:hunter2@cache:6379", "dial amqp://:hunter2@q", "password: correct hunter2"])
+        good = self.one([self.refused()])
+        for message in ("x accessKey=hunter2", '{"password":"hunter2"}', "Authorization: Bearer hunter2"):
+            with self.assertRaises(rec.Refused, msg=message):
+                rec.check(dict(good, message=message))
+
+    def test_free_text_of_the_run_is_not_published(self):
+        line = 'Error: UPGRADE FAILED: admission webhook "v.example.io" denied the request: the database is hunter2'
+        one = self.one([self.refused([line])])
+        self.assertNotIn("hunter2", json.dumps(one))
+        with self.assertRaises(rec.Refused):
+            rec.check(dict(one, message="the database is hunter2"))
+
+    def test_a_refusal_or_a_wait_beside_an_accepted_run(self):
+        for reason in ("upgrade apply refused: x", "the release is not ready after the upgrade",
+                       "could-not-run in a shared cluster: upgrade apply refused: x"):
+            result = "rerun" if "shared" in reason else "could-not-run"
+            self.disputed([self.run_of(result, reason), self.run_of()])
+
+    def test_one_state_is_not_two_machines(self):
+        made = rec.merge([self.one([self.run_of()]), self.one([self.run_of()], machine="lane-2")])[0]
+        self.assertEqual([r["status"] for r in made], ["one-run"])
+
+    def test_a_log_outside_the_state(self):
+        for change in ("moved", "linked"):
+            row = self.run_of()
+            run, away = Path(row["log"]).parent, self.tmp / ("away-" + change)
+            run.rename(away)
+            if change == "linked":
+                run.symlink_to(away)
+            else:
+                row["log"] = str(away / "queue.log")
+            made, _ = self.records([row])
+            self.assertEqual(made, [], change)
+
+    def test_the_result_and_the_pods_are_the_runs_own(self):
+        row = self.run_of()
+        Path(row["log"]).write_text("verdict: could not run (x)\n")
+        self.assertEqual(self.records([row])[0], [])
+        row = self.run_of()
+        (Path(row["log"]).parent / "run" / "pods").write_text("none\n")
+        self.assertEqual(self.records([row])[0], [])
+
+    def test_no_digest_of_a_log_that_held_a_secret(self):
+        row = self.run_of(log=["password=hunter2"])
+        one = self.one([row])
+        self.assertEqual([(p["runLog"], p["verdictLog"]) for p in one["proof"]], [(None, None)])
+
+
 class Merge(Fixture):
     def test_a_second_machine_makes_it_seen(self):
         first, second = self.one([self.run_of()]), self.one([self.run_of()], machine="lane-2")
@@ -385,9 +453,10 @@ class Command(unittest.TestCase):
         db = kind_lane.State(self.state / "state.db")
         db.add_pin(COMMIT, "test", "test")
         for number in (1, 2):
-            run = self.state / "out" / str(number)
+            run = self.state / "out" / "steps" / step_id / str(number)
             (run / "run").mkdir(parents=True)
-            (run / "queue.log").write_text("verdict: observed-ok %d\n" % number)
+            (run / "queue.log").write_text("run %d\nverdict: observed-ok\n" % number)
+            (run / "run" / "pods").write_text("ran\n")
             (run / "run" / "run.log").write_text("run %d\n" % number)
             (run / "run" / "fetched.txt").write_text("fetched from %s a\nfetched to %s b\n" % digests)
             record = {"versions": {"from": entry["from"]["appVersion"], "to": entry["to"]["appVersion"]},
@@ -413,6 +482,11 @@ class Command(unittest.TestCase):
         self.assertEqual(len(files), 1, first.stdout)
         self.assertEqual(files[0].read_bytes(), (self.state.parent / "two" / files[0].name).read_bytes())
         self.assertEqual(rec.read_set(self.state.parent / "one")[0]["status"], "one-run")
+
+    def test_a_tree_that_is_not_the_commits_writes_nothing(self):
+        with open(self.tree / "kind_queue_rows.json", "ab") as f:
+            f.write(b"\n")
+        self.assertEqual(self.write("one").returncode, 2)
 
     def test_other_code_than_the_pinned_writes_nothing(self):
         with open(self.tree / "kind_step.sh", "ab") as f:
