@@ -93,6 +93,13 @@ cannot be read as plain YAML (a template, anchors, over 1 MiB) and does not give
 the source's name is skipped, and the report says which. One that gives the name
 answers UNKNOWN, as do two readable declarations that disagree.
 
+## Values from a ConfigMap
+
+`valuesFrom` of a `HelmRelease` is read for a `ConfigMap` only, and only from the
+release's own folder: a file that a `configMapGenerator` of the kustomization
+there names, or one `ConfigMap` manifest of that name. Beside a manifest, a
+kustomization may only list files and set a namespace, and it has to list it.
+
 ## Anchors and Flux variables
 
 YAML anchors and aliases are read, within bounds: an alias that reaches itself,

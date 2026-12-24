@@ -621,9 +621,10 @@ func (p *planner) repositoryOf(name, namespace string) (string, error) {
 	return https(urls[0])
 }
 
-// fromConfigMap reads a values file that a kustomization beside the release
-// turns into the named ConfigMap.
-func (p *planner) fromConfigMap(dir, name, key string) ([]byte, error) {
+// fromConfigMap reads the values of the named ConfigMap: a values file that a
+// kustomization beside the release turns into it, or else the one manifest of it
+// in the release's folder. namespace is the one the release states.
+func (p *planner) fromConfigMap(dir, namespace, name, key string) ([]byte, error) {
 	for _, file := range []string{"kustomization.yaml", "kustomization.yml"} {
 		source := path.Join(dir, file)
 		if !p.exists(source) {
@@ -639,7 +640,7 @@ func (p *planner) fromConfigMap(dir, name, key string) ([]byte, error) {
 		}
 		generators := child(docs[0].node, "configMapGenerator")
 		if generators == nil {
-			break
+			return p.fromManifest(dir, namespace, name, key, docs[0].node, source)
 		}
 		var found []string
 		for _, generator := range generators.Content {
@@ -674,7 +675,77 @@ func (p *planner) fromConfigMap(dir, name, key string) ([]byte, error) {
 		p.reads = append(p.reads, source, values)
 		return out, nil
 	}
-	return nil, unknown(reasonCluster)
+	if p.exists(path.Join(dir, "kustomization.yaml")) || p.exists(path.Join(dir, "kustomization.yml")) || p.exists(path.Join(dir, "Kustomization")) {
+		return nil, unknown(reasonCluster)
+	}
+	return p.fromManifest(dir, namespace, name, key, nil, "")
+}
+
+// fromManifest reads one key of the one ConfigMap manifest of that name in the
+// folder of the release. A kustomization of the folder may do nothing but list
+// files and set a namespace, and it has to list the manifest: anything else of
+// it could change what the cluster holds.
+func (p *planner) fromManifest(dir, namespace, name, key string, kustomization *yaml.Node, source string) ([]byte, error) {
+	refused := unknown(reasonCluster)
+	if name == "" || kustomization != nil && !only(kustomization, "apiVersion", "kind", "resources", "namespace") {
+		return nil, refused
+	}
+	entries, err := os.ReadDir(filepath.Join(p.o.Root, filepath.FromSlash(dir)))
+	if err != nil {
+		return nil, refused
+	}
+	var found []*yaml.Node
+	var file string
+	for _, entry := range entries {
+		lower := strings.ToLower(entry.Name())
+		if entry.IsDir() || !strings.HasSuffix(lower, ".yaml") && !strings.HasSuffix(lower, ".yml") {
+			continue
+		}
+		relative := path.Join(dir, entry.Name())
+		raw, err := p.open(relative)
+		if err != nil {
+			return nil, refused
+		}
+		if !bytes.Contains(raw, []byte("ConfigMap")) {
+			continue
+		}
+		docs, err := p.documents(raw)
+		if err != nil {
+			// One that names the object may declare it.
+			if names(raw, name) {
+				return nil, refused
+			}
+			continue
+		}
+		for _, doc := range docs {
+			n := doc.node
+			own := text(n, "metadata", "namespace")
+			if text(n, "kind") == "ConfigMap" && text(n, "apiVersion") == "v1" && text(n, "metadata", "name") == name &&
+				(own == "" || namespace == "" || own == namespace) {
+				found, file = append(found, n), relative
+			}
+		}
+	}
+	if len(found) != 1 || child(at(found[0], "metadata", "annotations"), "kustomize.toolkit.fluxcd.io/substitute") != nil {
+		return nil, refused
+	}
+	if kustomization != nil {
+		list := child(kustomization, "resources")
+		if list == nil || !slices.ContainsFunc(list.Content, func(n *yaml.Node) bool { return path.Join(dir, n.Value) == file }) {
+			return nil, refused
+		}
+		p.reads = append(p.reads, source)
+	}
+	value := at(found[0], "data", key)
+	if value == nil || value.Kind != yaml.ScalarNode || value.Tag != "!!str" {
+		return nil, refused
+	}
+	out := []byte(value.Value)
+	if err := p.bounded(out); err != nil {
+		return nil, err
+	}
+	p.reads = append(p.reads, file)
+	return out, nil
 }
 
 // flux reads a HelmRelease whose chart comes from a HelmRepository.
@@ -750,7 +821,7 @@ func (p *planner) release(t *target, doc *yaml.Node, file string) error {
 			if key == "" {
 				key = "values.yaml"
 			}
-			values, err := p.fromConfigMap(path.Dir(file), text(ref, "name"), key)
+			values, err := p.fromConfigMap(path.Dir(file), own, text(ref, "name"), key)
 			if err != nil {
 				return err
 			}
