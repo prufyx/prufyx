@@ -17,18 +17,25 @@ import (
 const marker = "zzmarkerword"
 
 func markerForms() []string {
+	forms := []string{marker, hex.EncodeToString([]byte(marker))}
+	// base64 of the marker at each of the three offsets it can stand at inside a
+	// longer encoded text.
+	for skip := range 3 {
+		body := []byte(marker[skip:])
+		body = body[:len(body)/3*3]
+		forms = append(forms, base64.StdEncoding.EncodeToString(body), base64.URLEncoding.EncodeToString(body))
+	}
 	encoded := base64.StdEncoding.EncodeToString([]byte(marker))
-	forms := []string{marker, strings.TrimRight(encoded, "=")}
 	for _, value := range []string{marker, encoded} {
 		sum := sha256.Sum256([]byte(value))
 		// A shortened digest is a digest too.
-		forms = append(forms, hex.EncodeToString(sum[:])[:12])
+		forms = append(forms, hex.EncodeToString(sum[:])[:12], base64.StdEncoding.EncodeToString(sum[:])[:16])
 	}
 	return forms
 }
 
 // noMarker runs compare over the arguments in every format, with and without
-// --redact, and reports each output that holds the marker.
+// --redact, and reports every place of every output that holds the marker.
 func noMarker(t *testing.T, name string, args []string) {
 	t.Helper()
 	for _, format := range []string{"human", "markdown", "json"} {
@@ -39,12 +46,15 @@ func noMarker(t *testing.T, name string, args []string) {
 			}
 			for where, text := range map[string]string{"stdout": stdout, "stderr": stderr} {
 				for _, form := range markerForms() {
-					at := strings.Index(text, form)
-					if at < 0 {
-						continue
+					for from := 0; ; {
+						at := strings.Index(text[from:], form)
+						if at < 0 {
+							break
+						}
+						at += from
+						t.Errorf("LEAK %s | %s %s %s | %q", name, format, redact, where, text[max(0, at-120):min(len(text), at+60)])
+						from = at + len(form)
 					}
-					t.Errorf("LEAK %s | %s %s %s | %q", name, format, redact, where, text[max(0, at-120):min(len(text), at+60)])
-					break
 				}
 			}
 		}
@@ -213,6 +223,16 @@ data:
 	quoted := "apiVersion: v1\nkind: Secret\nmetadata: {name: creds}\nstringData:\n  note: \"a\n# Source: " + marker + "\nb\"\n---\n"
 	noMarker(t, "quoted source line", stepArgs(t, quoted+thanosDeployment("0.41.0", "--tsdb.path=/a"),
 		quoted+thanosDeployment("0.42.4", "--tsdb.path=/a", thanosRemovedFlag)))
+	// The same with an indented --- inside the value, and with a document that
+	// starts on its --- line.
+	for name, text := range map[string]string{
+		"indented separator in a value": "apiVersion: v1\nkind: Secret\nmetadata: {name: creds}\nstringData:\n  note: \"a\n  ---\n# Source: " + marker + "\n  b\"\n---\n",
+		"document on the --- line":      "--- {apiVersion: v1, kind: Secret, metadata: {name: creds}, stringData: {note: \"a\n# Source: " + marker + "\nb\"}}\n---\n",
+		"document after --- and a tab":  "---\t{apiVersion: v1, kind: Secret, metadata: {name: creds}, stringData: {note: \"a\n# Source: " + marker + "\nb\"}}\n---\n",
+	} {
+		noMarker(t, name, stepArgs(t, text+thanosDeployment("0.41.0", "--tsdb.path=/a"),
+			text+thanosDeployment("0.42.4", "--tsdb.path=/a", thanosRemovedFlag)))
+	}
 	for name, sides := range map[string][2]string{
 		"prometheus to 3.0": {prom("2.55.1"), prom("3.0.1")},
 		"prometheus to 3.1": {prom("2.55.1"), prom("3.1.0")},
@@ -220,6 +240,118 @@ data:
 	} {
 		noMarker(t, name, stepArgs(t, sides[0], sides[1], "--renders-include-crds"))
 	}
+}
+
+// An image written in a custom resource is not printed where the resource is or
+// holds a Secret, or where a name on the way to it speaks of one.
+func TestCompareWithholdsImagesOfSecretFields(t *testing.T) {
+	switchCompare(t)
+	resource := func(api, kind, spec string) string {
+		return "---\napiVersion: " + api + "\nkind: " + kind + "\nmetadata: {name: w, namespace: shop}\nspec: " + spec + "\n"
+	}
+	cases := map[string]func(value string) string{
+		"secret held by a resource": func(v string) string {
+			return resource("example.io/v1", "Widget", "{manifest: {apiVersion: v1, kind: Secret, stringData: {image: "+v+"}}}")
+		},
+		"secret held in a list": func(v string) string {
+			return resource("example.io/v1", "Widget", "{image: "+v+", resources: [{apiVersion: v1, kind: Secret}]}")
+		},
+		"sealed secret": func(v string) string {
+			return resource("bitnami.com/v1alpha1", "SealedSecret", "{template: {image: "+v+"}}")
+		},
+	}
+	for _, field := range []string{"password", "passwd", "pwd", "pw", "db-pw", "dbPw", "auth", "cert", "certificates", "caBundle",
+		"ca", "client-ca", "clientCA", "caImage", "pem", "crt", "token", "apiKey", "credentials"} {
+		cases["field "+field] = func(v string) string {
+			return resource("example.io/v1", "Widget", "{"+field+": {image: "+v+"}}")
+		}
+	}
+	for name, build := range cases {
+		deployment := thanosDeployment("0.41.0", "--tsdb.path=/a")
+		// Written the same on both sides with a tag that can move, changed, and
+		// added.
+		noMarker(t, name+", same", stepArgs(t, deployment+build(marker), thanosDeployment("0.42.4", "--tsdb.path=/a")+build(marker), "--renders-include-crds"))
+		noMarker(t, name+", changed", stepArgs(t, deployment+build(marker), deployment+build(marker+"x"), "--renders-include-crds"))
+		noMarker(t, name+", added", stepArgs(t, deployment, deployment+build(marker), "--renders-include-crds"))
+	}
+}
+
+// A key that is no name, such as a flow entry written without a space, can hold a
+// value: it is not printed.
+func TestCompareNeverPrintsAKeyThatHoldsAValue(t *testing.T) {
+	switchCompare(t)
+	key := "password:" + marker
+	head := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: c, namespace: shop}\n"
+	good := renderFile(t, "good.yaml", compareDeployment)
+	for name, text := range map[string]string{
+		"repeated":              head + "data: {" + key + ", " + key + "}\n",
+		"repeated in two cases": head + "data: {" + key + ", " + strings.ToUpper("password:") + marker + "}\n",
+	} {
+		bad := renderFile(t, "bad.yaml", text)
+		noMarker(t, name+", old", []string{"--old", bad, "--new", good, "--to", "kubernetes=1.34.0"})
+		noMarker(t, name+", new", []string{"--old", good, "--new", bad, "--to", "kubernetes=1.34.0"})
+		noMarker(t, name+", folder", []string{"--old", filepath.Dir(good), "--new", filepath.Dir(bad), "--to", "kubernetes=1.34.0"})
+	}
+	deployment := thanosDeployment("0.41.0", "--tsdb.path=/a")
+	labelled := "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: c\n  namespace: shop\n  annotations:\n    " + key + ": a\n    " + key + ": b\n"
+	noMarker(t, "repeated annotation", stepArgs(t, deployment+labelled, thanosDeployment("0.42.4", "--tsdb.path=/a")+labelled))
+	entry := func(value string) string { return "---\n" + head + "data: {\"" + key + "\": " + value + "}\n" }
+	noMarker(t, "configuration entry", stepArgs(t, deployment+entry("a"), deployment+entry("b")))
+	custom := func(tag string) string {
+		return "---\napiVersion: example.io/v1\nkind: Widget\nmetadata: {name: w, namespace: shop}\nspec: {\"" + key + "\": {image: \"op:" + tag + "\"}}\n"
+	}
+	noMarker(t, "custom field", stepArgs(t, deployment+custom("1.0.0"), deployment+custom("1.1.0")))
+}
+
+// The planted word under every name that speaks of a password, token, key,
+// credential or certificate, wherever a file can keep one.
+func TestCompareNeverPrintsAPlantedWord(t *testing.T) {
+	switchCompare(t)
+	workload := func(name, image, extra string) string {
+		return "---\napiVersion: apps/v1\nkind: Deployment\nmetadata: {name: " + name + ", namespace: shop}\nspec:\n  selector: {matchLabels: {app: a}}\n" +
+			"  template:\n    metadata: {labels: {app: a}}\n    spec:\n      containers:\n      - name: a\n        image: " + image + "\n" + extra
+	}
+	var env, args []string
+	for _, name := range []string{"DB_PASSWORD", "API_TOKEN", "SIGNING_KEY", "TLS_CERT", "CA_CERTIFICATE", "DB_PWD", "APIKEY", "SERVER_PEM", "DB_PW"} {
+		env = append(env, "{name: "+name+", value: "+marker+"}")
+	}
+	for _, flag := range []string{"--password", "--api-token", "--signing-key", "--tls-cert", "--certificate", "--client-ca", "--requirepass", "--auth", "--pw", "-p"} {
+		args = append(args, `"`+flag+"="+marker+`"`, `"`+flag+`"`, `"`+marker+`"`)
+	}
+	workloads := func(image string) string {
+		return workload("env", image, "        env: ["+strings.Join(env, ", ")+"]\n") +
+			workload("args", image, "        args: ["+strings.Join(args, ", ")+"]\n") +
+			workload("command", image, "        command: [sh, -c, \"DB_PASSWORD="+marker+" run\"]\n") +
+			workload("words", image, "        args: --tls-cert="+marker+"\n")
+	}
+	object := func(api, kind, name, rest string) string {
+		return "---\napiVersion: " + api + "\nkind: " + kind + "\nmetadata: {name: " + name + ", namespace: shop}\n" + rest + "\n"
+	}
+	others := func(value, change string) string {
+		out := object("v1", "Service", "s", "spec: {ports: [{port: "+change+"}]}")
+		out += object("v1", "ConfigMap", "c", "data: {password: "+value+", api_token: "+value+", signing.key: "+value+", tls.crt: "+value+
+			", ca.crt: "+value+", cert: "+value+", redis.conf: \"requirepass "+value+"\", app.yaml: \"tls_certificate: "+value+"\"}\nbinaryData: {tls.crt: "+
+			base64.StdEncoding.EncodeToString([]byte(value))+"}")
+		out += object("example.io/v1", "Widget", "w", "spec: {replicas: "+change+", password: "+value+", apiKey: "+value+", tls: {certificate: "+value+"}, caCert: "+value+
+			", env: [{name: TLS_CERT, value: "+value+"}], items: [{certificate: "+value+"}], certificates: ["+value+"], args: [\"--tls-cert="+value+"\"], extraArgs: {tls-cert: "+value+"}}")
+		out += object("admissionregistration.k8s.io/v1", "ValidatingWebhookConfiguration", "h",
+			"webhooks: [{name: a.example.com, clientConfig: {caBundle: "+value+", url: \"https://h.example.com/x?token="+value+"\"}, timeoutSeconds: "+change+"}]")
+		out += object("apiregistration.k8s.io/v1", "APIService", "v1.example.com", "spec: {caBundle: "+value+", versionPriority: "+change+"}")
+		out += object("apiextensions.k8s.io/v1", "CustomResourceDefinition", "widgets.example.io",
+			"spec: {group: example.io, scope: Namespaced, names: {plural: widgets, kind: Widget}, conversion: {strategy: Webhook, webhook: {clientConfig: {caBundle: "+value+
+				"}}}, versions: [{name: v1, served: true, storage: true, schema: {openAPIV3Schema: {type: object, properties: {password: {type: string, default: "+value+
+				"}, tlsCert: {type: string, enum: ["+value+"]}, n"+change+": {type: string}}}}}]}")
+		out += object("storage.k8s.io/v1", "StorageClass", "sc", "provisioner: x.example.com\nparameters: {secretKey: "+value+", clientCert: "+value+", n: \""+change+"\"}")
+		out += "---\napiVersion: v1\nkind: Service\nmetadata: {name: noted, namespace: shop, annotations: {example.com/certificate: " + value +
+			", example.com/api-token: " + value + ", example.com/tls-cert: " + value + "}, labels: {token: " + value + "}}\nspec: {ports: [{port: " + change + "}]}\n"
+		return out
+	}
+	old := workloads("registry.example/a:1.0.0") + others(marker, "1")
+	next := workloads("registry.example/a:2.0.0") + others(marker+"x", "2")
+	noMarker(t, "planted", stepArgs(t, old, next, "--renders-include-crds", "--cluster-matches-old",
+		"--from", "kubernetes=1.33.0", "--distribution", "official_upstream"))
+	noMarker(t, "planted, plain files", []string{"--old", renderFile(t, "old.yaml", old), "--new", renderFile(t, "new.yaml", next),
+		"--to", "kubernetes=1.34.0", "--plain-files", "--cluster-matches-old"})
 }
 
 // A refusal of an input names the place, never what is written there.
