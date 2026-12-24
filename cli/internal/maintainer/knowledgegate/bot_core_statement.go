@@ -54,7 +54,7 @@ func gatePathDigest(tr Tree, p string) (string, error) {
 func gatePathFiles(layout Layout, base, head Tree, changed []string) ([]GatePathsFileV2, error) {
 	files := []GatePathsFileV2{}
 	for _, p := range changed {
-		if !layout.gatePath(p) {
+		if !layout.gateChange(head, p) {
 			continue
 		}
 		b, err := gatePathDigest(base, p)
