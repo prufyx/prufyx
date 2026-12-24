@@ -192,7 +192,7 @@ func TestCompareCountsApplications(t *testing.T) {
 			"      - name: third\n        image: registry.example/other:" + tag + "\n"
 	}
 	first, stdout, _ := opening(t, three("1.0.0"), three("2.0.0"))
-	if !strings.Contains(stdout, "\nUNKNOWN: 2 of 2 applications NOT checked.\nChecks done: manifests 2 of 3, applications 0 of 2.\n") {
+	if !strings.Contains(stdout, "\nUNKNOWN: 2 of 2 applications NOT checked.\nChecks done: manifests 2 of 2 (no definitions to compare), applications 0 of 2.\n") {
 		t.Errorf("%s\n%s", first, stdout)
 	}
 	if strings.Contains(stdout, "3 of 3") || strings.Contains(stdout, "changed container(s)") {
