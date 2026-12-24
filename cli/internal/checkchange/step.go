@@ -174,7 +174,7 @@ func harmless(f field) bool {
 	if name == "apiversion" || name == "kind" || slices.ContainsFunc(versionMarks, func(mark string) bool { return strings.Contains(under, mark) }) {
 		return false
 	}
-	if slices.Contains(versionNames, name) ||strings.ContainsAny(f.value, "\n") || strings.Contains(f.value, "{{") || strings.Contains(f.value, "${") {
+	if slices.Contains(versionNames, name) || strings.ContainsAny(f.value, "\n") || strings.Contains(f.value, "{{") || strings.Contains(f.value, "${") {
 		return false
 	}
 	if (name == "cpu" || name == "memory") && quantity.MatchString(f.value) {
