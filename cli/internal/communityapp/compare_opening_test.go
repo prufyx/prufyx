@@ -42,7 +42,7 @@ func TestCompareOpensWithWhatChanges(t *testing.T) {
 	next := webImage("2.0.0") + labelled("a", "2", "y", "v") + labelled("b", "2", "y", "v")
 	first, stdout, code := opening(t, old, next)
 	const want = "With your files this step changes only: image registry.example/web:1.0.0 becomes registry.example/web:2.0.0; " +
-		"version and chart labels and checksum annotations in 2 objects."
+		"chart labels and checksum annotations in 2 objects."
 	lines := strings.Split(stdout, "\n")
 	if code != ExitUnknown || first != want || !strings.HasPrefix(lines[1], "UNKNOWN:") || !strings.HasPrefix(lines[2], "Checks done: ") {
 		t.Fatalf("%d\n%s", code, stdout)
@@ -114,8 +114,8 @@ func TestCompareOpeningWithoutOnly(t *testing.T) {
 		extra           []string
 	}{
 		"data":            {compareDeployment + configMap("a"), image + configMap("b"), "other changes in 1 object (ConfigMap shop/c)", nil},
-		"added":           {compareDeployment, image + configMap("a"), "other changes in 1 object (ConfigMap shop/c, new)", nil},
-		"removed":         {compareDeployment + configMap("a"), image, "other changes in 1 object (ConfigMap shop/c, gone)", nil},
+		"added":           {compareDeployment, image + configMap("a"), "1 new object (ConfigMap shop/c)", nil},
+		"removed":         {compareDeployment + configMap("a"), image, "1 object gone (ConfigMap shop/c)", nil},
 		"new container":   {compareDeployment, image + sidecar, "other changes in 1 object (Deployment shop/web)", nil},
 		"argument":        {compareDeployment, strings.Replace(image, "VALUE-FROM-THE-USER", "OTHER", 1), "other changes in 1 object", nil},
 		"other label":     {compareDeployment + teamLabel("a"), image + teamLabel("b"), "other changes in 1 object", nil},
@@ -322,7 +322,7 @@ func TestCompareNoDefinitionToCompare(t *testing.T) {
 		t.Errorf("%s", stdout)
 	}
 	_, stdout, _ = compareRun(t, stepArgs(t, compareDeployment, webImage("2.0.0"), "--renders-include-crds")...)
-	for _, want := range []string{"- custom resource definitions: nothing to compare", "none to compare", "applied by hand", "manifests 2 of 3"} {
+	for _, want := range []string{"- custom resource definitions: nothing to compare", "none to compare", "applied by hand", "manifests 2 of 2 (no definitions to compare)", "None to compare: custom resource definitions"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("no %q in\n%s", want, stdout)
 		}
