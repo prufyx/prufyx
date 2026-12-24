@@ -25,10 +25,10 @@ import (
 // failure and every rollback floor still holds.
 
 // installForeignCapability adds, on top of the store the fixture already
-// holds, one revision whose index carries another engine capability. It does
-// by hand what the import does after verification, because this build's
-// import refuses such an index; the resulting files are those an older
-// program writes. skewProject, when set, stores another digest in that
+// holds, one revision whose index carries another engine capability. This
+// store is hand-built, because this build's import refuses such an index: the
+// function does by hand what the import does after verification, and the
+// resulting files are those an older program writes. skewProject, when set, stores another digest in that
 // project's rollback floor at the same revision.
 func installForeignCapability(t *testing.T, f *projectsFixture, revision, skewProject string, at time.Time) {
 	t.Helper()
