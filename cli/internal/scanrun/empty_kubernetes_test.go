@@ -151,16 +151,19 @@ func TestScanZeroKubernetesObjectsKeepsOtherComponent(t *testing.T) {
 	}
 }
 
-// TestScanZeroKubernetesObjectsFailOn: the default exits 11; --fail-on blocked
-// and none report the undecided scan as 0 and say on standard error that it is
-// not a pass.
+// TestScanZeroKubernetesObjectsFailOn: nothing of the input was checked, so
+// the default and --fail-on blocked exit 11 (blocked says why on standard
+// error); only none reports the scan as 0 and says that it is not a pass.
 func TestScanZeroKubernetesObjectsFailOn(t *testing.T) {
 	t.Parallel()
 	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
 	_, paths := files(t, map[string]string{"applyset.yaml": fooDoc})
 	result := mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4")...)
-	note := "prufyx: note: verdict UNKNOWN (exit 11) reported as exit 0 by --fail-on "
-	for failOn, want := range map[string]int{FailOnUnknown: scanreport.ExitUnknown, FailOnBlocked: scanreport.ExitPass, FailOnNone: scanreport.ExitPass} {
+	notes := map[string]string{
+		FailOnBlocked: "prufyx: note: nothing of the input was read or checked, so --fail-on blocked keeps exit 11; only --fail-on none reports it as exit 0",
+		FailOnNone:    "prufyx: note: verdict UNKNOWN (exit 11) reported as exit 0 by --fail-on none; this is not a PASS",
+	}
+	for failOn, want := range map[string]int{FailOnUnknown: scanreport.ExitUnknown, FailOnBlocked: scanreport.ExitUnknown, FailOnNone: scanreport.ExitPass} {
 		request, err := ParseArgs([]string{"--to", "kubernetes=1.30.4", "--fail-on", failOn})
 		if err != nil {
 			t.Fatal(err)
@@ -168,12 +171,8 @@ func TestScanZeroKubernetesObjectsFailOn(t *testing.T) {
 		if got := request.ExitCode(result.Report, result.Exit); got != want {
 			t.Errorf("--fail-on %s: exit %d, want %d", failOn, got, want)
 		}
-		wantNote := ""
-		if want == scanreport.ExitPass {
-			wantNote = note + failOn + "; this is not a PASS"
-		}
-		if got := request.ExitNote(result.Report, result.Exit); got != wantNote {
-			t.Errorf("--fail-on %s: note %q, want %q", failOn, got, wantNote)
+		if got := request.ExitNote(result.Report, result.Exit); got != notes[failOn] {
+			t.Errorf("--fail-on %s: note %q, want %q", failOn, got, notes[failOn])
 		}
 	}
 }
