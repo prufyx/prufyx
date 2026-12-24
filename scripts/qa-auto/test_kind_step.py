@@ -292,7 +292,7 @@ class Generic(Base):
             self.assertIn(" apply --server-side -f ", calls[applied])
             self.assertNotIn("--force-conflicts", calls[applied])
             self.assertEqual(applied < upgrade, when == "before", calls)
-            self.assertEqual(run.find("helm", "show"), "", "the documented files, not the package's")
+            self.assertFalse([c for c in calls if c.endswith("new-crds.yaml")], "the documented files only")
             self.assertIn("fetched definitions sha256:", (run.dir / "out" / "fetched.txt").read_text())
 
     def test_a_refused_definitions_command_is_not_an_upgrade_result(self):
