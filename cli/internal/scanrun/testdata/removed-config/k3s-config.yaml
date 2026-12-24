@@ -1,0 +1,8 @@
+write-kubeconfig-mode: "0644"
+tls-san:
+  - "foo.local"
+token: example-token-not-real
+kube-apiserver-arg:
+  - "insecure-port=0"
+kubelet-arg:
+  - "feature-gates=PodSecurity=true"
