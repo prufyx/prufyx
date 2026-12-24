@@ -131,8 +131,10 @@ func TestStatedMinClientVersionRefusesAnIncompleteStatement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if indexDocumentOf(t, other.Bytes).MinClientVersion != "" {
-		t.Fatal("a builder that is not a publication writes the stated minimum")
+	// Only the listed family may name a floor here (the shipped data carries it);
+	// never the stated minimum.
+	if got := indexDocumentOf(t, other.Bytes).MinClientVersion; got != "" && got != ListedFamilyFloor {
+		t.Fatalf("a builder that is not a publication writes the minimum %q", got)
 	}
 }
 
