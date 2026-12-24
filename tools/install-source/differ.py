@@ -13,11 +13,13 @@ Counts only; no request.
 """
 import argparse
 import json
+import os
 import re
 import sys
 from collections import Counter, defaultdict
 
-import compare_hand as ch
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import compare_hand as ch  # noqa: E402
 
 VER = re.compile(r"v?(\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.\-]+)?)")
 

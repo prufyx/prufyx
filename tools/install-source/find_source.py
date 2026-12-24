@@ -565,7 +565,9 @@ class Project:
         self.name = name
         self.hints = parse_hints(hints)
         self.charts = []        # dicts: {"kind": "index"|"oci", ...}
-        self.gh = []            # owner/repo
+        self.gh = []            # owner/repo from the row's hints
+        self.ah_charts = []     # candidates from Artifact Hub
+        self.gh_ah = []         # owner/repo from the Artifact Hub package page
         self.ah_done = False
         self.ah_fail = ""
         self.ah_pkg = None
@@ -682,26 +684,26 @@ class Finder:
                 if ru.startswith("oci://"):
                     # an OCI repository url on Artifact Hub is the chart itself
                     ref = ru if ru.endswith("/" + nm) else ru + "/" + nm
-                    p.charts.append({"kind": "oci", "ref": ref, "name": nm,
-                                     "src": "artifacthub", "ah": (repo.get("name"), nm)})
+                    p.ah_charts.append({"kind": "oci", "ref": ref, "name": nm,
+                                        "src": "artifacthub", "ah": (repo.get("name"), nm)})
                 else:
-                    p.charts.append({"kind": "index", "repo": ru, "name": nm,
-                                     "src": "artifacthub", "ah": (repo.get("name"), nm)})
+                    p.ah_charts.append({"kind": "index", "repo": ru, "name": nm,
+                                        "src": "artifacthub", "ah": (repo.get("name"), nm)})
             uniq = []
-            keys = set()
-            for c in p.charts:
+            keys = set((c["kind"], c.get("ref") or c.get("repo"), c.get("name")) for c in p.charts)
+            for c in p.ah_charts:
                 k = (c["kind"], c.get("ref") or c.get("repo"), c.get("name"))
                 if k not in keys:
                     keys.add(k)
                     uniq.append(c)
-            p.charts[:] = uniq
-            if not p.charts:
+            p.ah_charts[:] = uniq
+            if not p.ah_charts:
                 p.ah_fail = "no_repo_known"
 
     def ah_source_repo(self, p, side):
         """GitHub owner/repo of the project from the Artifact Hub package page
         (links, home url): used for tag lists, release assets and files."""
-        for c in p.charts:
+        for c in p.ah_charts:
             ah = c.get("ah")
             if not ah:
                 continue
@@ -725,8 +727,8 @@ class Finder:
             urls += [d.get("home_url") or ""]
             for u in urls:
                 g = gh_owner_repo(u)
-                if g and g not in p.gh:
-                    p.gh.append(g)
+                if g and g not in p.gh_ah:
+                    p.gh_ah.append(g)
                     break
 
     # -- strategy 3: chart repository index
@@ -1122,13 +1124,11 @@ class Finder:
                 st["negative"] += 1
         return False
 
-    def try_github(self, side, p, version):
-        if not p.gh:
-            self.ah_source_repo(p, side)
-        if not p.gh:
+    def try_github(self, side, p, version, repos):
+        if not repos:
             side.fail("no_repo_known", "no source repository known for %s" % p.name)
             return False
-        for repo in p.gh[:2]:
+        for repo in repos[:2]:
             tags, st = self.tag_list(repo, side)
             if tags is None:
                 code = {"refused": "refused", "absent": "no_repo_known",
@@ -1181,19 +1181,31 @@ class Finder:
         for tpl in p.hints["manifest"]:
             if self.try_hint_manifest(side, tpl, version):
                 return side
-        # strategy 2: Artifact Hub when the row gives no chart
-        if not p.charts:
-            self.artifact_hub(p, side)
-            if p.ah_fail and not p.charts:
-                side.fail(p.ah_fail, "Artifact Hub: %s" % p.ah_fail)
-        # strategies 3 and 4: chart index, OCI chart
-        for cand in p.charts[:8]:
-            ok = (self.try_index(side, cand, version, proposals) if cand["kind"] == "index"
-                  else self.try_oci(side, cand, version, proposals))
-            if ok:
-                return side
-        # strategies 6, 5, 7, 8: tag list, release assets, files at the tag
-        if self.try_github(side, p, version):
+        # strategies 3 and 4 on what the hints give (chart repository, registry
+        # guesses under the owner), then the hinted repository: the hints come
+        # first and ADD to the Artifact Hub route, they do not replace it
+        def charts(cands):
+            for cand in cands:
+                ok = (self.try_index(side, cand, version, proposals) if cand["kind"] == "index"
+                      else self.try_oci(side, cand, version, proposals))
+                if ok:
+                    return True
+            return False
+        if charts(p.charts[:8]):
+            return side
+        if p.gh and self.try_github(side, p, version, p.gh):
+            return side
+        # strategy 2, then 3 and 4 again on its candidates: Artifact Hub
+        self.artifact_hub(p, side)
+        if p.ah_fail and not p.ah_charts and (not p.gh or p.ah_fail in ("refused", "fetch_error")):
+            side.fail(p.ah_fail, "Artifact Hub: %s" % p.ah_fail)
+        if charts(p.ah_charts[:4]):
+            return side
+        # strategies 6, 5, 7, 8 on the repository Artifact Hub names
+        if p.ah_charts and not p.gh_ah:
+            self.ah_source_repo(p, side)
+        repos = [r for r in p.gh_ah if r not in p.gh]
+        if (repos or not p.gh) and self.try_github(side, p, version, repos):
             return side
         if proposals:
             kind, cand, name2, e, field = proposals[0]

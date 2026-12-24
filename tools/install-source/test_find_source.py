@@ -408,6 +408,30 @@ class HintTests(unittest.TestCase):
         raws = [c[1] for c in web.calls if "raw.githubusercontent.com" in c[1]]
         self.assertTrue(raws[0].endswith("cmd/x/charts/kueue/Chart.yaml"))
 
+    def test_hint_adds_to_artifact_hub_it_does_not_replace_it(self):
+        search = {"packages": [{"name": "kueue", "repository": {"name": "off", "url": "https://off.test/charts", "official": True}}]}
+        f, web, *_ = make({
+            self.TL: (200, {}, self.TAGS),                 # hinted repository: no asset, no files
+            "https://artifacthub.io/api/v1/packages/search?ts_query_web=kueue&kind=0&sort=relevance&limit=20&offset=0":
+                (200, {}, json.dumps(search).encode()),
+            "https://off.test/charts/index.yaml": (200, {}, INDEX.replace("demo", "kueue").encode())})
+        s = f.find_side("kueue", "repo=acme/kueue", "1.4.2")
+        self.assertEqual((s.state, s.kind, s.chartRepository), ("found", "chart_index", "https://off.test/charts"))
+        urls = [c[1] for c in web.calls]
+        self.assertLess(urls.index(self.TL), [i for i, u in enumerate(urls) if "artifacthub" in u][0])
+
+    def test_hint_route_comes_first(self):
+        search = {"packages": [{"name": "kueue", "repository": {"name": "off", "url": "https://off.test/charts"}}]}
+        f, web, *_ = make({
+            self.TL: (200, {}, self.TAGS),
+            "https://github.com/acme/kueue/releases/download/v0.15.8/manifests.yaml": (200, {}, b"kind: x\n"),
+            "https://artifacthub.io/api/v1/packages/search?ts_query_web=kueue&kind=0&sort=relevance&limit=20&offset=0":
+                (200, {}, json.dumps(search).encode()),
+            "https://off.test/charts/index.yaml": (200, {}, INDEX.replace("demo", "kueue").encode())})
+        s = f.find_side("kueue", "repo=acme/kueue", "0.15.8")
+        self.assertEqual(s.kind, "release_manifest")
+        self.assertFalse(any("artifacthub" in c[1] for c in web.calls))
+
     def test_asset_and_path_names_of_the_hand_tables(self):
         for url, kind in (
                 ("https://github.com/acme/capi/releases/download/v1.0.0/capi-components.yaml", "release_manifest"),
@@ -435,7 +459,7 @@ class ArtifactHubTests(unittest.TestCase):
         s = f.find_side("demo", "", "1.4.2")
         self.assertEqual((s.state, s.chartRepository), ("found", "https://off.test/charts"))
         p = f.project("demo", "")
-        self.assertEqual(p.charts[0]["repo"], "https://off.test/charts")   # official first
+        self.assertEqual(p.ah_charts[0]["repo"], "https://off.test/charts")   # official first
 
     def test_oci_repository_url_is_not_given_the_name_twice(self):
         search = {"packages": [
@@ -445,7 +469,7 @@ class ArtifactHubTests(unittest.TestCase):
             "https://artifacthub.io/api/v1/packages/search?ts_query_web=demo&kind=0&sort=relevance&limit=20&offset=0":
                 (200, {}, json.dumps(search).encode())})
         f.find_side("demo", "", "1.0.0")
-        refs = [c["ref"] for c in f.project("demo", "").charts]
+        refs = [c["ref"] for c in f.project("demo", "").ah_charts]
         self.assertEqual(refs, ["oci://ghcr.io/acme/charts/demo"])
 
     def test_unknown_project_fails_closed(self):
