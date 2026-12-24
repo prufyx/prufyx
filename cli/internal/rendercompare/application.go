@@ -625,7 +625,29 @@ func application(c *comparison) (Check, error) {
 			answers[slug] = answer
 		}
 		if answer.decided {
-			answered[application]++
+			// The answer may rest on another workload alone: a finding stands
+			// whatever else was not read.
+			read, input := is, "its arguments were"
+			if slug == installedReader {
+				read, input = was, "its configuration file was"
+			}
+			ok, err := scanrun.ReadsContainer(read.document, id.list, id.name, slug, from, to, c.in.ProjectImages, c.now())
+			if err != nil {
+				return Check{}, err
+			}
+			if ok {
+				answered[application]++
+				continue
+			}
+			next := fmt.Sprintf("check its arguments against the %s release notes from %s to %s", slug, clean(from), clean(to))
+			if slug == installedReader {
+				next = promtool(to)
+			}
+			if other != (unplaced{}) {
+				next = fmt.Sprintf("if %s %s %s, declare %s with --project-image %s=REPOSITORY and run again; else %s",
+					other.the, other.are, slug, other.them, slug, next)
+			}
+			check.notDone(next, "%s: %s: %s not read, so it is not counted as checked", who, step, input)
 			continue
 		}
 		next := strings.Join(answer.next, "; ")
