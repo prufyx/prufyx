@@ -368,36 +368,46 @@ func TestExpiredNewerPackageOpensNoWayBack(t *testing.T) {
 			}
 			current := fileBytes(t, f.store, "trust/current.json")
 			selection := fileBytes(t, f.store, "selection.json")
-			unchanged := func(when string) {
-				t.Helper()
-				if !bytes.Equal(fileBytes(t, f.store, "trust/current.json"), current) || !bytes.Equal(fileBytes(t, f.store, "selection.json"), selection) {
-					t.Fatalf("%s: the store changed", when)
-				}
-				if pendingExists(t, f.store) {
-					t.Fatalf("%s: a mark was left", when)
-				}
-			}
+			// With targets expired and timestamp and snapshot good, the proven
+			// timestamp and snapshot stay recorded (as they always were): trust
+			// advances, the selection does not. With timestamp or snapshot
+			// expired nothing is recorded.
+			recorded := role == "targets"
 			receipt, err := f.importPackage(versioned(t, f, 8, 8, 8, "8", func(p *knowledgefixture.ProjectsPackage) { p.Expired = []string{role} }))
-			t.Logf("ANSWER %s expired N+2: status=%q err=%v", role, receipt.Status, err)
-			if !errors.Is(err, ErrExpired) {
+			t.Logf("ANSWER %s expired N+2: status=%q advanced=%t err=%v", role, receipt.Status, receipt.TrustStateAdvanced, err)
+			if !errors.Is(err, ErrExpired) || errors.Is(err, ErrIntegrity) || receipt.Status != "REJECTED" || receipt.SelectionChanged || receipt.TrustStateAdvanced != recorded {
 				t.Fatalf("N+2 expired in %s: %+v %v", role, receipt, err)
 			}
-			unchanged("after N+2")
+			if !bytes.Equal(fileBytes(t, f.store, "selection.json"), selection) || pendingExists(t, f.store) {
+				t.Fatalf("N+2 expired in %s: selection changed or a mark was left", role)
+			}
+			if moved := !bytes.Equal(fileBytes(t, f.store, "trust/current.json"), current); moved != recorded {
+				t.Fatalf("N+2 expired in %s: trust pointer moved=%t, want %t", role, moved, recorded)
+			}
 			older, err := f.importPackage(versioned(t, f, 5, 5, 5, "5", nil))
 			t.Logf("ANSWER %s N-1 after N+2: status=%q err=%v rollback=%t", role, older.Status, err, errors.Is(err, ErrRollback))
-			if err == nil || older.Status == "IMPORTED" {
-				t.Fatalf("N-1 accepted after the expired N+2: %+v", older)
+			if err == nil || older.Status == "IMPORTED" || !errors.Is(err, ErrRollback) {
+				t.Fatalf("N-1 after the expired N+2: %+v %v", older, err)
 			}
-			unchanged("after N-1")
 			newer, err := f.importPackage(versioned(t, f, 7, 7, 7, "7", nil))
-			t.Logf("ANSWER %s N+1 after N+2: status=%q err=%v", role, newer.Status, err)
-			if err != nil || newer.Status != "IMPORTED" || newer.TrustReceipt.KnowledgeRevision != "7" {
+			t.Logf("ANSWER %s N+1 after N+2: status=%q err=%v rollback=%t", role, newer.Status, err, errors.Is(err, ErrRollback))
+			if recorded {
+				// Below the recorded timestamp and snapshot: a rollback.
+				if !errors.Is(err, ErrRollback) || newer.Status == "IMPORTED" {
+					t.Fatalf("N+1 after the recorded N+2: %+v %v", newer, err)
+				}
+			} else if err != nil || newer.Status != "IMPORTED" || newer.TrustReceipt.KnowledgeRevision != "7" {
 				t.Fatalf("N+1 after the expired N+2: %+v %v", newer, err)
 			}
 			older, err = f.importPackage(versioned(t, f, 5, 5, 5, "5", nil))
 			t.Logf("ANSWER %s N-1 after N+1: status=%q err=%v rollback=%t", role, older.Status, err, errors.Is(err, ErrRollback))
-			if err == nil || older.Status == "IMPORTED" {
-				t.Fatalf("N-1 accepted after N+1: %+v", older)
+			if err == nil || older.Status == "IMPORTED" || !errors.Is(err, ErrRollback) {
+				t.Fatalf("N-1 after N+1: %+v %v", older, err)
+			}
+			later, err := f.importPackage(versioned(t, f, 9, 9, 9, "9", nil))
+			t.Logf("ANSWER %s N+3: status=%q err=%v", role, later.Status, err)
+			if err != nil || later.Status != "IMPORTED" || later.TrustReceipt.KnowledgeRevision != "9" {
+				t.Fatalf("N+3: %+v %v", later, err)
 			}
 		})
 	}
