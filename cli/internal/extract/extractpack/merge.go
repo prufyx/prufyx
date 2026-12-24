@@ -461,7 +461,12 @@ func renewable(old, nw lineattest.LineAttestation) bool {
 	if err1 != nil || err2 != nil || !nd.After(od) {
 		return false
 	}
-	if !reflect.DeepEqual(old.InstallProfiles, nw.InstallProfiles) && !installProfilesExtend(old, nw) {
+	// Profiles that differ, and releases that differ on a record that holds
+	// profiles (a new release with no profile leaves the profiles equal), are
+	// decided by installProfilesExtend.
+	profilesMove := !reflect.DeepEqual(old.InstallProfiles, nw.InstallProfiles) ||
+		(len(nw.InstallProfiles) > 0 && !equalReleases(old.Releases, nw.Releases))
+	if profilesMove && !installProfilesExtend(old, nw) {
 		return false
 	}
 	if sameBuild && equalReleases(old.Releases, nw.Releases) {
