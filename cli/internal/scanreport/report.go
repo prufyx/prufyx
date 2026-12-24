@@ -273,8 +273,9 @@ type Attestation struct {
 	Family    string `json:"family"`
 	Basis     string `json:"basis"`
 	Freshness string `json:"freshness"`
-	// ValidUntil is absent for a line review that carries no end.
-	ValidUntil string `json:"validUntil,omitempty"`
+	// ValidUntil is empty for a line review that carries no end. The member
+	// stays: the published report schema requires it.
+	ValidUntil string `json:"validUntil"`
 }
 
 // HopRef names a hop of a component's path. WholeUpgrade marks the

@@ -37,13 +37,41 @@ func TestScanPinnedNowCannotHideWallClockExpiry(t *testing.T) {
 		checkInvariants(t, result.Report)
 		return result
 	}
+	// The guard counts every record that keeps an end, not only rules, so the
+	// window in which nothing has ended closes at the earliest of them all.
+	embedded, err := LoadEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources, err := embedded.GuardEnds()
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstRecord := first
+	for _, source := range sources {
+		for _, end := range source.Expiries {
+			if end.Before(firstRecord) {
+				firstRecord = end
+			}
+		}
+	}
+	if !pinned.Before(firstRecord.Add(-time.Hour)) {
+		t.Fatalf("pinned instant %s is not before the earliest end of any record %s", pinned.Format(time.RFC3339), firstRecord.Format(time.RFC3339))
+	}
 	inDir(t, dir, func() {
+		// A record other than a rule that ends before the first rule does
+		// stops the PASS as well.
+		if firstRecord.Before(first) {
+			if result := run(firstRecord.Add(time.Second)); result.Exit != scanreport.ExitUnknown || result.PinnedNowWarning == "" {
+				t.Errorf("after the first record end: exit %d warning %q", result.Exit, result.PinnedNowWarning)
+			}
+		}
 		for _, c := range []struct {
 			name string
 			wall time.Time
 		}{
 			{"wall clock equals --now", pinned},
-			{"wall clock inside the validity window", first.Add(-24 * time.Hour)},
+			{"wall clock inside the validity window", firstRecord.Add(-time.Hour)},
 		} {
 			result := run(c.wall)
 			if result.Exit != scanreport.ExitPass || result.PinnedNowWarning != "" {
