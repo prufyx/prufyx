@@ -29,7 +29,7 @@ evidence does not decide the question, the answer is `UNKNOWN`, not a guess.
 > embedded knowledge. Results are scoped findings, not a guarantee that a whole
 > upgrade is safe.
 
-**Known problem in beta.1 and beta.2.** `prufyx scan` can answer PASS for a Kubernetes upgrade although it did not understand your files: when they hold only custom resources, or a document of another kind that carries Kubernetes objects inside it. If your files hold any object that is not built into Kubernetes, read a PASS as UNKNOWN. A PASS can also be wrong when you declare a kubelet newer than the current control plane. The next release corrects this.
+**Known problem in beta.1 and beta.2.** `prufyx scan` can answer PASS for a Kubernetes upgrade although it did not understand your files: when they hold only custom resources, or a document of another kind that carries Kubernetes objects inside it. If your files hold any object that is not built into Kubernetes, read a PASS as UNKNOWN. A PASS can also be wrong when you declare kubelet versions. Check by hand that no kubelet is newer than your current control plane, and that none is too old for the new one. The next release corrects this.
 
 ## See it in a minute
 
