@@ -119,8 +119,8 @@ func TestRunClassifiesThreeWaySplit(t *testing.T) {
 	if code != ExitOK {
 		t.Fatalf("Run failed: code=%d stderr=%s", code, stderr.String())
 	}
-	if report.RouteCatalog.TotalNativeRoutes != 211+kubernetesExtra() {
-		t.Fatalf("totalNativeRoutes=%d want %d", report.RouteCatalog.TotalNativeRoutes, 211+kubernetesExtra())
+	if report.RouteCatalog.TotalNativeRoutes != 214+kubernetesExtra() {
+		t.Fatalf("totalNativeRoutes=%d want %d", report.RouteCatalog.TotalNativeRoutes, 214+kubernetesExtra())
 	}
 	// Without a declared component scope there is no auditable applicable set,
 	// so the aggregate must stay UNKNOWN however many routes classified as
@@ -138,8 +138,8 @@ func TestRunClassifiesThreeWaySplit(t *testing.T) {
 	if ctxReport.CollectionStatus != "complete_for_declared_surface" {
 		t.Fatalf("collectionStatus=%q", ctxReport.CollectionStatus)
 	}
-	if len(ctxReport.Checks) != 211+kubernetesExtra() {
-		t.Fatalf("checks=%d want %d", len(ctxReport.Checks), 211+kubernetesExtra())
+	if len(ctxReport.Checks) != 214+kubernetesExtra() {
+		t.Fatalf("checks=%d want %d", len(ctxReport.Checks), 214+kubernetesExtra())
 	}
 
 	// Prometheus is observed at exactly 2.55.1 with a recognized predicate
@@ -198,8 +198,8 @@ func TestRunClassifiesThreeWaySplit(t *testing.T) {
 	// Summary counts must add up to the total.
 	s := ctxReport.Summary
 	total := s.ApplicableFullySatisfied + s.ApplicableNeedsDeclaration + s.NotApplicableVersionMismatch + s.NotApplicableComponentAbsent + s.IndeterminateNotObservable + s.IndeterminatePartialCollection
-	if total != 211+kubernetesExtra() {
-		t.Fatalf("summary total=%d want %d (%+v)", total, 211+kubernetesExtra(), s)
+	if total != 214+kubernetesExtra() {
+		t.Fatalf("summary total=%d want %d (%+v)", total, 214+kubernetesExtra(), s)
 	}
 	if s.ApplicableFullySatisfied != 0 {
 		t.Fatalf("applicableFullySatisfied=%d, want 0 for the current catalog (see TestNoNativeRouteIsFullySatisfiedByVersionAlone)", s.ApplicableFullySatisfied)
@@ -277,8 +277,8 @@ func TestNoNativeRouteIsFullySatisfiedByVersionAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	routes := nativeRoutes(result)
-	if len(routes) != 211+kubernetesExtra() {
-		t.Fatalf("native routes=%d want %d", len(routes), 211+kubernetesExtra())
+	if len(routes) != 214+kubernetesExtra() {
+		t.Fatalf("native routes=%d want %d", len(routes), 214+kubernetesExtra())
 	}
 	for _, route := range routes {
 		if len(missingDeclarations(route.NativeDescriptor.Command)) == 0 {
