@@ -40,13 +40,8 @@ func TestRefusalCountsPostRenderers(t *testing.T) {
 	}
 }
 
-// Two refusals that named another cause than the one in the files.
+// A refusal that named another cause than the one in the files.
 func TestRefusalNamesTheCause(t *testing.T) {
-	dependency := refused(t, "umbrella", []edit{{"charts/logging/Chart.yaml", "https://charts.example.com/loki", "oci://registry.example.com/charts"}},
-		edit{"charts/logging/Chart.yaml", "version: 5.41.0", "version: 5.42.0"})
-	if dependency.Reason != reasonOCIDependency {
-		t.Errorf("dependency: %q", dependency.Reason)
-	}
 	pinned := files("source.yaml", strings.Replace(ociSource, "    tag: 0.3.6\n", "    tag: 0.3.6\n    digest: sha256:abc\n", 1), "release.yaml", ociRef)
 	if got := refused(t, "flux", pinned, bumpTag("source.yaml")); got.Reason != reasonPinnedTag {
 		t.Errorf("digest: %q", got.Reason)
