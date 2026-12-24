@@ -20,6 +20,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - This changes an exit code for pipelines: a Kubernetes `scan` whose input has no Kubernetes API objects now exits 11 where it exited 0. `--fail-on blocked` or `none` still exits 0, with the note that this is not a PASS. With a blocker elsewhere in the scan the exit is 10. The Kubernetes hops of such a scan read PARTIAL and no Kubernetes rule is listed as passed.
 - This changes an exit code for pipelines: `check cncf --project kubernetes --native-resource` on an input with no object of the Kubernetes API groups (custom resources only) now exits 11 with the same next step, where it used to exit 0 (exit 14 with `--strict-exit`). An input with at least one Kubernetes object is unchanged.
 - Fixed: `scan` asked for commands the program then refused. Its next steps no longer print `prufyx check cncf` without the inputs that command needs; where checks can be listed they name `prufyx catalog cncf --project NAME`. A project the catalog lists without a component identity (`curiefense`) is no longer refused: it is UNKNOWN with a gap, never a pass, so such a call exits 11 (10 with a blocker elsewhere) where it exited 2.
+- Fixed: the GitHub Action had no way to state the kubelet versions, so every Kubernetes upgrade step in it was UNKNOWN. New inputs `kubelet-version-min` and `kubelet-version-max` are passed to `scan` as the flags of the same name; `scan` itself refuses a malformed value. Left empty, nothing changes and no version is assumed.
 
 ## [0.1.0-beta.2] - 2026-12-18
 
