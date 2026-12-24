@@ -1,0 +1,20 @@
+apiVersion: kubeadm.k8s.io/v1beta3
+kind: InitConfiguration
+nodeRegistration:
+  kubeletExtraArgs:
+    network-plugin: cni
+---
+apiVersion: kubeadm.k8s.io/v1beta3
+kind: ClusterConfiguration
+kubernetesVersion: v1.23.17
+apiServer:
+  extraArgs:
+    insecure-port: "0"
+    authorization-mode: Node,RBAC
+controllerManager:
+  extraArgs:
+    port: "0"
+    node-cidr-mask-size: "20"
+scheduler:
+  extraArgs:
+    address: 0.0.0.0
