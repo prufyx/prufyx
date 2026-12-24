@@ -21,11 +21,14 @@ FROM, TO = "sha256:" + "a" * 64, "sha256:" + "b" * 64
 COMMIT = "c" * 40
 SCRIPT = b"#!/bin/sh\nv1.35.8@" + b"d" * 64 + b"\n"
 LANE = hashlib.sha256(SCRIPT).hexdigest()
+HELM = "helm upgrade demo /home/x/to.tgz --namespace demo"
+OURS = "kubectl apply --server-side --force-conflicts -f /home/x/new-crds.yaml"
 STORED = ('CustomResourceDefinition.apiextensions.k8s.io "%s" is invalid: status.storedVersions[0]: Invalid value: '
           '"v1beta2": missing from spec.versions; v1beta2 was previously a storage version, and must remain in '
           'spec.versions until a storage migration ensures no data remains persisted in v1beta2')
 REFUSED = ["Error from server (Invalid): " + STORED % name for name in ("kafkas.kafka.example.io",
                                                                          "users.kafka.example.io")]
+CLOSED_MEMBERS = ("result", "message", "appliesWhen", "stepScript", "key")
 
 
 def verdict_of(lines):
@@ -58,19 +61,18 @@ class Fixture(unittest.TestCase):
         return kind_lane.key_of(self.step, self.entry, (FROM, TO), LANE)
 
     def run_of(self, result="observed-ok", reason="no object tested; controller ready; no served version removed",
-               log=(), key=None, **change):
+               log=(), key=None, pods="ran", command=HELM, **change):
         """A row of the runs table, with its logs on disk."""
         self.number += 1
         run = self.tmp / "out" / str(self.number)
         (run / "run").mkdir(parents=True)
         (run / "queue.log").write_text("verdict: %s (%s) %d\n" % (result, reason, self.number))
         (run / "run" / "run.log").write_text("\n".join(
-            ["helm upgrade demo /home/x/to.tgz", "kubectl apply --server-side -f /home/x/crds.yaml", *log,
-             "kubectl get crd -o json", "run %d" % self.number]) + "\n")
+            [command, *log, "kubectl get crd -o json", "run %d" % self.number]) + "\n")
         (run / "run" / "fetched.txt").write_text("fetched from %s a\nfetched to %s b\n" % (FROM, TO))
-        finished = "2026-12-24T0%d:00:00Z" % self.number
-        record = {"versions": {"from": "1.0.0", "to": "2.0.0"}, "objects": 0, "pods": "ran", "cluster": "alone",
-                  "started": "2026-12-24T0%d:00:00Z" % (self.number - 1), "definitionsRead": "package"}
+        finished = "2026-12-24T%02d:00:00Z" % self.number
+        record = {"versions": {"from": "1.0.0", "to": "2.0.0"}, "objects": 0, "pods": pods, "cluster": "alone",
+                  "started": "2026-12-24T%02d:00:00Z" % (self.number - 1), "definitionsRead": "package"}
         return dict({"step": self.step["id"], "key": key or self.key(), "result": result, "reason": reason,
                      "from_digest": FROM, "to_digest": TO, "lane": LANE, "finished": finished, "ran": 1,
                      "log": str(run / "queue.log"), "record": json.dumps(record)}, **change)
@@ -92,14 +94,20 @@ class Fixture(unittest.TestCase):
         made, left = self.records(rows)
         self.assertEqual((made, dict(left)), ([], {why: 1}))
 
+    def disputed(self, rows):
+        one = self.one(rows)
+        self.assertEqual([one[k] for k in ("status", "object") + CLOSED_MEMBERS],
+                         ["disputed", []] + [None] * len(CLOSED_MEMBERS))
+        return one
+
 
 class Results(Fixture):
-    def test_one_run_is_one_run_and_two_are_seen(self):
+    def test_runs_of_one_machine_are_one_run(self):
         first = self.one([self.run_of()])
         self.assertEqual((first["result"], first["status"], first["message"], first["kubernetes"], first["values"]),
                          ("install-ok", "one-run", None, "1.35.8", "default"))
         both = self.one([self.run_of(), self.run_of()])
-        self.assertEqual((both["status"], len(both["proof"])), ("seen", 2))
+        self.assertEqual((both["status"], len(both["proof"])), ("one-run", 2))
         self.assertIsNone(both["action"])
 
     def test_the_same_state_gives_the_same_bytes(self):
@@ -108,7 +116,7 @@ class Results(Fixture):
 
     def test_a_refusal_has_the_servers_words_from_the_log(self):
         one = self.one([self.refused(), self.refused()])
-        self.assertEqual((one["result"], one["status"]), ("apply-refused", "seen"))
+        self.assertEqual(one["result"], "apply-refused")
         self.assertEqual(one["message"], REFUSED[0][:300].rstrip())
         self.assertEqual([o["name"] for o in one["object"]], ["kafkas.kafka.example.io", "users.kafka.example.io"])
         self.assertEqual(one["appliesWhen"], {
@@ -116,16 +124,12 @@ class Results(Fixture):
             "definitions": [{"name": "kafkas.kafka.example.io", "version": "v1beta2"},
                             {"name": "users.kafka.example.io", "version": "v1beta2"}]})
 
-    def test_a_removed_version_and_a_cut_list(self):
-        reason = "no object tested; controller ready; served versions removed: " + ", ".join(
-            "things%02d.example.io v1beta1" % n for n in range(20))
-        one = self.one([self.run_of("observed-failed", reason[:300])])
-        self.assertEqual((one["result"], one["message"], one["objectListComplete"]),
-                         ("version-not-served", None, False))
-        self.assertEqual(one["appliesWhen"], {"when": "file-holds", "apiVersion": ["example.io/v1beta1"]})
-        self.assertTrue(all(o["version"] == "v1beta1" for o in one["object"]))
-        whole = self.one([self.run_of("disagree", "served version removed: a.example.io v1")])
-        self.assertTrue(whole["objectListComplete"])
+    def test_the_other_refusal_forms(self):
+        for line in ('Error: UPGRADE FAILED: cannot patch "j" with kind Job: Job.batch "j" is invalid: spec.template: '
+                     "Invalid value: x: field is immutable",
+                     'Error: UPGRADE FAILED: things.example.io "a" is forbidden: User "u" cannot patch',
+                     'Error: UPGRADE FAILED: admission webhook "v.example.io" denied the request: no'):
+            self.assertEqual(self.one([self.refused([line])])["result"], "apply-refused", line)
 
     def test_not_ready(self):
         state = self.one([self.run_of("observed-failed",
@@ -135,32 +139,75 @@ class Results(Fixture):
         waited = self.one([self.refused(lines)])
         self.assertEqual((waited["result"], waited["message"]), ("not-ready", lines[0]))
 
-    def test_values_and_the_documented_step_are_part_of_the_record(self):
+    def test_a_documented_step_is_part_of_the_record(self):
         plain = self.one([self.run_of()])
-        self.entry = an_entry(values={"auth": {"adminPassword": "hunter2"}, "replicas": 2},
-                              definitionsApply={"when": "before", "source": "https://example.test/upgrade"})
+        self.entry = an_entry(definitionsApply={"when": "before", "source": "https://example.test/upgrade"},
+                              beforeUpgrade={"source": "https://example.test/upgrade", "groups": []})
         self.step = a_step(variant="with the documented step")
         other = self.one([self.run_of()])
-        self.assertEqual(other["values"], {"auth": {"adminPassword": "(value)"}, "replicas": 2})
         self.assertEqual(other["definitionsApplied"]["when"], "before")
         self.assertNotEqual(rec.file_name(plain), rec.file_name(other))
 
 
 class Excluded(Fixture):
+    def test_what_a_condition_cannot_say(self):
+        self.entry = an_entry(values={"replicas": 2})
+        self.none([self.run_of()], "set values")
+        self.entry = an_entry(seed=[{"kind": "Thing"}])
+        self.none([self.run_of()], "seeded objects")
+        self.entry, self.step = an_entry(), a_step(variant="without the documented step")
+        self.none([self.refused()], "a variant without the documented step")
+
+    def test_accepted_only_when_every_run_had_pods(self):
+        why = "accepted, but not every run saw its pods run"
+        for pods in ("none", "unknown", None):
+            self.none([self.run_of(), self.run_of(pods=pods)], why)
+
+    def test_a_version_no_longer_served_has_no_kind_in_the_state(self):
+        why = "the state does not give the kind of a version no longer served"
+        self.none([self.run_of("observed-failed", "no object tested; controller ready; served versions removed: "
+                                                  "a.example.io v1")], why)
+        self.none([self.run_of("disagree", "served version removed: a.example.io v1")], why)
+        self.none([self.run_of("observed-failed", "no object tested; controller not ready; served versions removed: "
+                                                  "a.example.io v1")], why)
+
+    def test_the_error_of_a_step_of_ours_is_not_the_charts(self):
+        self.entry = an_entry(definitionsApply={"when": "after", "source": "https://example.test/upgrade"})
+        self.none([self.refused(command=OURS)], "the server's words are not in the upgrade's own output")
+        self.assertEqual(self.one([self.refused()])["result"], "apply-refused")
+
+    def test_a_manifest_is_refused_only_by_its_own_apply(self):
+        for side in ("from", "to"):
+            end = self.entry[side]
+            self.entry[side] = {"manifestUrl": "https://example.test/%s.yaml" % side,
+                                "appVersion": end["appVersion"], "manifestSha256": end["chartSha256"]}
+        self.step.pop("chart")
+        apply = "kubectl apply --server-side --force-conflicts -f /home/x/to.yaml"
+        self.assertEqual(self.one([self.refused(command=apply)])["result"], "apply-refused")
+        self.none([self.refused(command=OURS)], "the server's words are not in the upgrade's own output")
+
     def test_nothing_but_a_result_of_the_present_key(self):
         self.none([self.run_of(key="0" * 64)], "no run of the present key")
         self.none([self.run_of(lane="0" * 64)], "no run of the present key")
         for result in ("could-not-run", "pull-failed", "not-attempted"):
             self.none([self.run_of(result, "x")], "no run of the present key saw anything")
 
-    def test_a_run_that_waits_to_run_alone(self):
-        self.none([self.run_of(), self.run_of("rerun", "observed-failed in a shared cluster: x")],
+    def test_a_rerun_with_no_later_result(self):
+        waits = "observed-failed in a shared cluster: x"
+        self.none([self.run_of(), self.run_of("rerun", waits)], "waiting to run alone")
+        self.none([self.run_of(), self.run_of("rerun", waits), self.run_of("could-not-run", "x")],
                   "waiting to run alone")
+        self.one([self.run_of("rerun", waits), self.run_of()])
 
-    def test_runs_that_disagree(self):
-        self.none([self.run_of(), self.refused()], "runs disagree")
+    def test_runs_that_disagree_stay_as_disputed(self):
+        self.disputed([self.run_of(), self.refused()])
+        self.disputed([self.run_of(pods="none"), self.refused()])
         other = ['Error from server (Forbidden): things is forbidden']
-        self.none([self.refused(), self.refused(other)], "runs disagree")
+        self.disputed([self.refused(), self.refused(other)])
+
+    def test_digests_of_the_key(self):
+        row = self.run_of(to_digest="sha256:" + "e" * 64)
+        self.none([row], "a run fetched other bytes than its key names")
 
     def test_in_doubt(self):
         row = self.run_of()
@@ -174,10 +221,15 @@ class Excluded(Fixture):
         self.none([self.run_of("observed-failed", "objects kept 0 of 1, lost X/y; controller ready; "
                                                   "no served version removed")],
                   "a failure this program cannot name")
-        lines = ["Error: UPGRADE FAILED: pre-upgrade hooks failed: job failed: BackoffLimitExceeded"]
-        self.none([self.refused(lines)], "a failure that is no known refusal")
-        lines = ['Error from server (InternalError): failed calling webhook "x": connection refused']
-        self.none([self.refused(lines)], "a failure that is no known refusal")
+        for line in ("Error: UPGRADE FAILED: pre-upgrade hooks failed: job failed: BackoffLimitExceeded",
+                     'Error from server (InternalError): failed calling webhook "x": connection refused',
+                     "Error from server (InternalError): Internal error occurred: x is invalid",
+                     "Error from server (ServiceUnavailable): x is forbidden",
+                     'Error from server (Conflict): Operation cannot be fulfilled on x "y": the object has been '
+                     "modified",
+                     'Error: UPGRADE FAILED: unable to build: no matches for kind "X" in version "a.io/v1"',
+                     'Error: UPGRADE FAILED: things "a" already exists'):
+            self.none([self.refused([line])], "a failure that is no known refusal")
 
     def test_logs_and_digests(self):
         row = self.run_of()
@@ -187,32 +239,45 @@ class Excluded(Fixture):
         (Path(row["log"]).parent / "run" / "fetched.txt").write_text("fetched from %s a\n" % FROM)
         self.none([row], "the digests of a run are not the ones it fetched")
         self.none([self.run_of("observed-failed", verdict_of(REFUSED), log=["other words"])],
-                  "the server's words are not in the run log")
+                  "the server's words are not in the upgrade's own output")
+
+    def test_an_object_named_after_the_run_namespace(self):
+        line = 'Error: UPGRADE FAILED: Deployment.apps "demo" is invalid: spec.selector: field is immutable'
+        self.none([self.refused([line])], "an object name holds something of the run")
+
+    def test_machines_are_a_closed_list(self):
+        with self.assertRaises(kind_lane.kq.Refused):
+            kind_seen.write(str(self.tmp), "buildbox7", str(self.tmp / "o"))
 
 
 class Words(unittest.TestCase):
     def test_nothing_of_the_run_or_of_a_secret_stays(self):
         said = kind_seen.clean(
             'error: namespaces "x": open /home/pfgate/work/tmp/kind-upgrade.abc/values.json\n in namespace "demo" at '
-            '127.0.0.1:4433 by web.demo.svc of kind-upgrade-q1', "demo")
-        for gone in ("/home", "pfgate", "kind-upgrade", "127.0.0.1", '"demo"', ".demo."):
+            "127.0.0.1:4433 by web.demo.svc and api.demo of kind-upgrade-q1 for demo. or demo/x (demo)", ("demo",))
+        for gone in ("/home", "pfgate", "kind-upgrade", "127.0.0.1", "demo"):
             self.assertNotIn(gone, said)
         self.assertNotIn("\n", said)
+        kept = "things.kafka.demo.io demo-webhook demo.example.io"
+        self.assertEqual(kind_seen.clean(kept, ("demo",)), kept)
 
     def test_secret_values(self):
         for message in ('spec.adminPassword: Invalid value: "hunter2": too short',
                         'Secret "s" is invalid: data.x: Invalid value: "hunter2": bad',
                         "login failed: token=hunter2 was refused",
+                        'env {Name:"DB_PASSWORD", Value:"hunter2"} refused',
+                        'env {"name":"api_token","value":"hunter2"} refused',
+                        "env {value: hunter2, name: clientSecret} refused",
                         'Job "j" is invalid: spec.template: Invalid value: core.PodTemplateSpec{Value:"hunter2"}: '
                         "field is immutable",
                         "see https://user:hunter2@example.test/x",
                         "bad Zm9vYmFyQmF6MTIzNDU2Nzg5MGFiY2RlZkdISg"):
-            said = kind_seen.clean(message, "")
+            said = kind_seen.clean(message, ())
             self.assertNotIn("hunter2", said, message)
             self.assertIn("(value)", said, message)
         kept = 'status.storedVersions[0]: Invalid value: "v1beta2": missing from spec.versions'
-        self.assertEqual(kind_seen.clean(kept, "demo"), kept)
-        self.assertEqual(len(kind_seen.clean("a " * 400, "")), 299)
+        self.assertEqual(kind_seen.clean(kept, ("demo",)), kept)
+        self.assertEqual(len(kind_seen.clean("a " * 400, ())), 299)
 
 
 class Reader(Fixture):
@@ -224,10 +289,21 @@ class Reader(Fixture):
                    {"message": "open /home/a/b"}, {"message": None}, {"kubernetes": "1.35"},
                    {"from": dict(good["from"], digest="sha256:1")}, {"to": dict(good["to"], version="latest")},
                    {"appliesWhen": {"when": "sometimes"}}, {"seen": "2026-01-01"}, {"proof": []},
-                   {"proof": good["proof"] * 2}]
+                   {"proof": good["proof"] * 2}, {"values": {"a": 1}}, {"objectsCreated": "yes"},
+                   {"variant": "without it"}, {"status": "disputed"},
+                   {"proof": [dict(good["proof"][0], machine="buildbox7")]}]
         for change in changes:
             with self.assertRaises(rec.Refused, msg=change):
                 rec.check(dict(copy.deepcopy(good), **change))
+        accepted = self.one([self.run_of()])
+        with self.assertRaises(rec.Refused):
+            rec.check(dict(accepted, pods="none"))
+        unserved = dict(good, result="version-not-served", message=None,
+                        object=[{"kind": "CustomResourceDefinition", "name": "a.example.io", "version": "v1"}],
+                        appliesWhen={"when": "file-holds", "holds": [{"apiVersion": "example.io/v1", "kind": "A"}]})
+        rec.check(unserved)
+        with self.assertRaises(rec.Refused):
+            rec.check(dict(unserved, appliesWhen={"when": "file-holds", "holds": [{"apiVersion": "example.io/v1"}]}))
         data = rec.encode(good)
         self.assertEqual(rec.decode(data), good)
         for bad in (b"[]", b"{", data.replace(b'"action": null', b'"action": null, "action": null'),
@@ -239,25 +315,54 @@ class Reader(Fixture):
 class Merge(Fixture):
     def test_a_second_machine_makes_it_seen(self):
         first, second = self.one([self.run_of()]), self.one([self.run_of()], machine="lane-2")
-        made, clash = rec.merge([first, second])
-        self.assertEqual((len(made), clash, made[0]["status"]), (1, [], "seen"))
+        made, left = rec.merge([first, second])
+        self.assertEqual((len(made), left, made[0]["status"]), (1, [], "seen"))
         self.assertEqual({p["machine"] for p in made[0]["proof"]}, {"lane-1", "lane-2"})
-        self.assertEqual(rec.merge([first, copy.deepcopy(first)])[0][0]["status"], "one-run")
+        rows = [self.run_of()]
+        same = rec.merge([self.one(rows), self.one(rows, machine="lane-2")])[0]
+        self.assertEqual(same[0]["status"], "one-run")
 
-    def test_sets_that_disagree_or_are_out_of_date(self):
+    def test_other_digests_are_another_pair(self):
+        first = self.one([self.run_of()])
+        other = self.one([self.run_of()], machine="lane-2")
+        other["to"] = dict(other["to"], digest="sha256:" + "e" * 64)
+        self.assertEqual([r["status"] for r in rec.merge([first, other])[0]], ["one-run", "one-run"])
+
+    def test_disputed_and_withdrawn_win_every_later_merge(self):
         first, other = self.one([self.run_of()]), self.one([self.refused()], machine="lane-2")
-        self.assertEqual(rec.merge([first, other])[0], [])
+        disputed = rec.merge([first, other])[0]
+        self.assertEqual([r["status"] for r in disputed], ["disputed"])
+        rec.check(disputed[0])
+        third = self.one([self.run_of()], machine="lane-2")
+        self.assertEqual([r["status"] for r in rec.merge(disputed + [first, third])[0]], ["disputed"])
+        withdrawn = rec.closed([first], "withdrawn")
+        for records in ([withdrawn, third], disputed + [withdrawn]):
+            self.assertEqual([r["status"] for r in rec.merge(records)[0]], ["withdrawn"])
+        later = dict(third, stepScript="0" * 64)  # a closed entry also holds against a newer step script
+        self.assertEqual([r["status"] for r in rec.merge([withdrawn, later])[0]], ["withdrawn"])
+
+    def test_the_same_words_of_another_test_give_nothing(self):
+        first = self.one([self.run_of()])
+        made, left = rec.merge([first, dict(first, key="0" * 64)])
+        self.assertEqual((made, len(left)), ([], 1))
+
+    def test_sets_out_of_date(self):
+        first = self.one([self.run_of()])
         with self.assertRaises(rec.Refused):
             rec.merge([first, dict(first, stepScript="0" * 64)])
 
     def test_sets_on_disk(self):
         rec.write_set(self.tmp / "a", [self.one([self.run_of()])])
         rec.write_set(self.tmp / "b", [self.one([self.run_of()], machine="lane-2")])
-        self.assertEqual(kind_seen.main(["merge", "--out", str(self.tmp / "c"), str(self.tmp / "a"),
-                                         str(self.tmp / "b")]), 0)
-        self.assertEqual([r["status"] for r in rec.read_set(self.tmp / "c")], ["seen"])
-        self.assertEqual(kind_seen.main(["merge", "--out", str(self.tmp / "c"), str(self.tmp / "a"),
-                                         str(self.tmp / "b")]), 2)
+        merge = ["merge", "--out", str(self.tmp / "c"), str(self.tmp / "a"), str(self.tmp / "b")]
+        self.assertEqual(kind_seen.main(merge), 0)
+        record, = rec.read_set(self.tmp / "c")
+        self.assertEqual(record["status"], "seen")
+        self.assertEqual(kind_seen.main(merge), 2)
+        withdraw = ["withdraw", "--out", str(self.tmp / "d"), str(self.tmp / "c")]
+        self.assertEqual(kind_seen.main(withdraw + ["--record", "none.json"]), 2)
+        self.assertEqual(kind_seen.main(withdraw + ["--record", rec.file_name(record)]), 0)
+        self.assertEqual([r["status"] for r in rec.read_set(self.tmp / "d")], ["withdrawn"])
         (self.tmp / "c" / "note.txt").write_text("x")
         self.assertEqual(kind_seen.main(["check", str(self.tmp / "c")]), 2)
 
@@ -273,7 +378,8 @@ class Command(unittest.TestCase):
         shutil.copytree(HERE, self.tree, ignore=shutil.ignore_patterns("__pycache__", "testdata"))
         shutil.copyfile(RULES, self.state / "rules.json")
         plan = kind_lane.Plan(self.tree, self.state / "rules.json", [], "none", None, None)
-        step_id = next(i for i in plan.requested)
+        step_id = next(i for i in plan.requested
+                       if not {"values", "seed"} & set(plan.entries[i]) and not plan.steps[i].get("variant"))
         step, entry = plan.steps[step_id], plan.entries[step_id]
         digests = (entry["from"]["chartSha256"], entry["to"]["chartSha256"])
         db = kind_lane.State(self.state / "state.db")
@@ -306,7 +412,7 @@ class Command(unittest.TestCase):
         files = sorted((self.state.parent / "one").iterdir())
         self.assertEqual(len(files), 1, first.stdout)
         self.assertEqual(files[0].read_bytes(), (self.state.parent / "two" / files[0].name).read_bytes())
-        self.assertEqual(rec.read_set(self.state.parent / "one")[0]["status"], "seen")
+        self.assertEqual(rec.read_set(self.state.parent / "one")[0]["status"], "one-run")
 
     def test_other_code_than_the_pinned_writes_nothing(self):
         with open(self.tree / "kind_step.sh", "ab") as f:

@@ -3,8 +3,12 @@
 """The record "seen on a test cluster": its form, its strict reader, its bytes and how two sets of records become one.
 
 A record is an observation on a throwaway test cluster. It is never a PASS and says nothing about any pair of versions
-but its own. Anything unknown in a record refuses it: an unknown member, an unknown word, an over-long text, a path or a
+but its own. It is about a step with default values and no object of the user's kind; nothing else can be said by its
+condition. Anything unknown in a record refuses it: an unknown member, an unknown word, an over-long text, a path or a
 cluster name of the machine that ran it.
+
+A record is seen only when two machines saw the same. A pair whose runs disagree stays as a "disputed" entry, and one
+taken back as "withdrawn": such an entry claims nothing and wins every later merge.
 """
 import datetime
 import hashlib
@@ -14,7 +18,9 @@ import re
 
 SCHEMA = "prufyx.io/kind-seen/v1"
 RESULTS = ("apply-refused", "not-ready", "version-not-served", "install-ok")
-STATUSES = ("seen", "one-run")
+CLOSED = ("withdrawn", "disputed")  # the first wins over the second
+STATUSES = ("seen", "one-run") + CLOSED
+MACHINES = ("lane-1", "lane-2")  # labels, never host names
 MESSAGE_MAX = 300
 FILE_MAX = 64 << 10
 FILES_MAX = 20000
@@ -29,6 +35,9 @@ IDENTITY = ("component", "from", "to", "kubernetes", "values", "definitionsAppli
             "variant", "objectsCreated")
 # what two runs have to agree on
 SAID = ("result", "message", "object", "objectListComplete", "appliesWhen")
+# what a disputed or withdrawn entry holds in place of a claim
+NOTHING = {"result": None, "message": None, "object": [], "objectListComplete": False, "appliesWhen": None,
+           "stepScript": None, "key": None, "pods": "unknown"}
 
 VERSION = re.compile(r"v?\d{1,9}(\.\d{1,9}){1,3}([-+][0-9A-Za-z.+-]{1,64})?\Z")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
@@ -39,7 +48,6 @@ REPO = re.compile(r"github\.com/[\w.-]{1,100}/[\w.-]{1,100}\Z")
 ADDRESS = re.compile(r"(https|oci)://[A-Za-z0-9._~/%+:-]{1,500}\Z")
 CHART = re.compile(r"[a-z0-9][a-z0-9._-]{0,100}\Z")
 KUBERNETES = re.compile(r"\d{1,3}\.\d{1,3}\.\d{1,3}\Z")
-MACHINE = re.compile(r"[a-z0-9][a-z0-9-]{0,31}\Z")
 TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\Z")
 KIND = re.compile(r"[A-Za-z][A-Za-z0-9]{0,62}\Z")
 NAME = re.compile(r"[a-z0-9]([a-z0-9._:-]{0,251}[a-z0-9])?\Z")
@@ -75,23 +83,6 @@ def listed(value, where, longest, shortest=0):
     need(isinstance(value, list) and shortest <= len(value) <= longest, "%s is not a bounded list" % where)
 
 
-def plain(value, where, depth=0):
-    """Values a step sets: JSON of bounded depth and size."""
-    need(depth <= 8, "%s is too deep" % where)
-    if isinstance(value, dict):
-        need(len(value) <= 100, "%s is too large" % where)
-        for k, v in value.items():
-            line(k, where, 200)
-            plain(v, where, depth + 1)
-    elif isinstance(value, list):
-        need(len(value) <= 100, "%s is too large" % where)
-        for v in value:
-            plain(v, where, depth + 1)
-    else:
-        need(value is None or isinstance(value, (bool, int, float)) or isinstance(value, str) and len(value) <= 2000,
-             "%s holds an unknown value" % where)
-
-
 def check_end(end, where):
     members(end, ("version", "source", "digest"), where)
     text(end["version"], VERSION, where + ".version", 100)
@@ -114,11 +105,13 @@ def check_condition(record):
         need(result != "version-not-served", "a version that is not served is shown only for a file that holds it")
         return
     if isinstance(when, dict) and when.get("when") == "file-holds":
-        members(when, ("when", "apiVersion"), "appliesWhen")
+        members(when, ("when", "holds"), "appliesWhen")
         need(result == "version-not-served", "file-holds belongs to version-not-served")
-        listed(when["apiVersion"], "appliesWhen.apiVersion", OBJECTS_MAX, 1)
-        for one in when["apiVersion"]:
-            text(one, API_VERSION, "appliesWhen.apiVersion")
+        listed(when["holds"], "appliesWhen.holds", OBJECTS_MAX, 1)
+        for one in when["holds"]:
+            members(one, ("apiVersion", "kind"), "appliesWhen.holds")
+            text(one["apiVersion"], API_VERSION, "appliesWhen.holds.apiVersion")
+            text(one["kind"], KIND, "appliesWhen.holds.kind")
         return
     members(when, ("when", "unless", "definitions"), "appliesWhen")
     need(when["when"] == "unless" and when["unless"] == "stored-versions-lack" and result == "apply-refused",
@@ -130,41 +123,14 @@ def check_condition(record):
         text(one["version"], SERVED, "appliesWhen.definitions.version")
 
 
-def check(record):
-    """The record, or Refused."""
-    members(record, MEMBERS, "a record")
-    need(record["schema"] == SCHEMA, "unknown schema")
-    members(record["component"], ("project", "repo"), "component")
-    text(record["component"]["project"], PROJECT, "component.project")
-    text(record["component"]["repo"], REPO, "component.repo")
-    check_end(record["from"], "from")
-    check_end(record["to"], "to")
-    text(record["kubernetes"], KUBERNETES, "kubernetes", 20)
+def check_claim(record):
+    """What a record that is neither disputed nor withdrawn says."""
     text(record["stepScript"], HEX64, "stepScript")
     text(record["key"], HEX64, "key")
-    if record["values"] != "default":
-        need(isinstance(record["values"], dict) and record["values"], "values is neither default nor set values")
-        plain(record["values"], "values")
-    applied = record["definitionsApplied"]
-    if applied is not None:
-        members(applied, ("when", "source", "files"), "definitionsApplied")
-        need(applied["when"] in ("before", "after"), "definitionsApplied.when is unknown")
-        text(applied["source"], ADDRESS, "definitionsApplied.source")
-        listed(applied["files"], "definitionsApplied.files", 100)
-        for one in applied["files"]:
-            members(one, ("url", "sha256"), "definitionsApplied.files")
-            text(one["url"], ADDRESS, "definitionsApplied.files.url")
-            text(one["sha256"], DIGEST, "definitionsApplied.files.sha256")
-    for name, longest in (("definitionsBy", 400), ("variant", 200)):
-        if record[name] is not None:
-            line(record[name], name, longest)
-    if record["beforeUpgrade"] is not None:
-        members(record["beforeUpgrade"], ("source",), "beforeUpgrade")
-        text(record["beforeUpgrade"]["source"], ADDRESS, "beforeUpgrade.source")
-    need(record["objectsCreated"] in ("yes", "no"), "objectsCreated is unknown")
     need(record["pods"] in ("ran", "none", "unknown"), "pods is unknown")
     result, message = record["result"], record["message"]
     need(result in RESULTS, "unknown result")
+    need(result != "install-ok" or record["pods"] == "ran", "accepted without pods seen to run")
     if message is None:
         need(result != "apply-refused", "a refusal without the server's words")
     else:
@@ -181,12 +147,44 @@ def check(record):
              "%s names no object" % result)
     need(type(record["objectListComplete"]) is bool, "objectListComplete is no boolean")
     check_condition(record)
+    need(record["status"] == status_of(record["proof"]), "status does not follow from the runs")
+
+
+def check(record):
+    """The record, or Refused."""
+    members(record, MEMBERS, "a record")
+    need(record["schema"] == SCHEMA, "unknown schema")
+    members(record["component"], ("project", "repo"), "component")
+    text(record["component"]["project"], PROJECT, "component.project")
+    text(record["component"]["repo"], REPO, "component.repo")
+    check_end(record["from"], "from")
+    check_end(record["to"], "to")
+    text(record["kubernetes"], KUBERNETES, "kubernetes", 20)
+    need(record["values"] == "default", "only a step with default values gives a record")
+    need(record["objectsCreated"] == "no", "only a step without objects gives a record")
+    applied = record["definitionsApplied"]
+    if applied is not None:
+        members(applied, ("when", "source", "files"), "definitionsApplied")
+        need(applied["when"] in ("before", "after"), "definitionsApplied.when is unknown")
+        text(applied["source"], ADDRESS, "definitionsApplied.source")
+        listed(applied["files"], "definitionsApplied.files", 100)
+        for one in applied["files"]:
+            members(one, ("url", "sha256"), "definitionsApplied.files")
+            text(one["url"], ADDRESS, "definitionsApplied.files.url")
+            text(one["sha256"], DIGEST, "definitionsApplied.files.sha256")
+    for name, longest in (("definitionsBy", 400), ("variant", 200)):
+        if record[name] is not None:
+            line(record[name], name, longest)
+    if record["beforeUpgrade"] is not None:
+        members(record["beforeUpgrade"], ("source",), "beforeUpgrade")
+        text(record["beforeUpgrade"]["source"], ADDRESS, "beforeUpgrade.source")
+    need(record["variant"] is None or record["beforeUpgrade"] is not None, "a variant without its documented step")
     need(record["action"] is None, "an action is not written by this program")
     listed(record["proof"], "proof", PROOF_MAX, 1)
     runs = set()
     for one in record["proof"]:
         members(one, ("machine", "pinnedCommit", "cluster", "started", "finished", "runLog", "verdictLog"), "proof")
-        text(one["machine"], MACHINE, "proof.machine")
+        need(one["machine"] in MACHINES, "proof.machine is not a known label")
         text(one["pinnedCommit"], COMMIT, "proof.pinnedCommit")
         need(one["cluster"] in ("shared", "alone", "unknown"), "proof.cluster is unknown")
         for name in ("started", "finished"):
@@ -201,7 +199,10 @@ def check(record):
     need(len(runs) == len(record["proof"]), "a run is named twice")
     need(record["proof"] == sorted(record["proof"], key=proof_order), "the runs are out of order")
     need(record["seen"] == max(one["finished"] for one in record["proof"])[:10], "seen is not the latest run's date")
-    need(record["status"] == status_of(record["proof"]), "status does not follow from the runs")
+    if record["status"] in CLOSED:
+        need(all(record[k] == v for k, v in NOTHING.items()), "a %s entry claims nothing" % record["status"])
+    else:
+        check_claim(record)
     for found in strings(record):
         need(not LOCAL.search(found), "a text names something of the machine that ran it")
     return record
@@ -229,7 +230,7 @@ def proof_order(proof):
 
 
 def status_of(proof):
-    return "seen" if len({run_of(one) for one in proof}) >= 2 else "one-run"
+    return "seen" if len({one["machine"] for one in proof}) >= 2 else "one-run"
 
 
 def identity(record):
@@ -265,24 +266,45 @@ def decode(data):
         raise Refused("a record has an unknown form")
 
 
-def together(records):
-    """One record of several about the same pair and variant, or None when they do not say the same."""
-    first = records[0]
-    if any(r[k] != first[k] for r in records for k in SAID + ("stepScript", "key")):
-        return None
-    proofs = {}
+def proofs_of(records):
+    """Each run once; the latest of every machine stays when there are too many."""
+    runs = {}
     for one in sorted((p for r in records for p in r["proof"]), key=proof_order):
-        proofs.setdefault(run_of(one), one)
-    proof = sorted(proofs.values(), key=proof_order)[-PROOF_MAX:]
+        runs.setdefault(run_of(one), one)
+    ordered = sorted(runs.values(), key=proof_order)
+    kept = list({one["machine"]: one for one in ordered}.values())
+    rest = [one for one in ordered if one not in kept]
+    return sorted(kept + rest[len(rest) - min(len(rest), PROOF_MAX - len(kept)):], key=proof_order)
+
+
+def closed(records, status):
+    """The disputed or withdrawn entry of a pair and variant: it says which, and claims nothing."""
+    proof = proofs_of(records)
+    return dict(records[0], **NOTHING, proof=proof, seen=max(p["finished"] for p in proof)[:10], status=status)
+
+
+def together(records):
+    """One entry of several of one identity, or None when they say the same of two different tests."""
+    need(len({identity(r) for r in records}) == 1, "records of different pairs are not put together")
+    for status in CLOSED:
+        if any(r["status"] == status for r in records):
+            return closed(records, status)
+    first = records[0]
+    if any(r[k] != first[k] for r in records for k in SAID):
+        return closed(records, "disputed")
+    if any(r[k] != first[k] for r in records for k in ("stepScript", "key")):
+        return None
+    proof = proofs_of(records)
     pods = {r["pods"] for r in records}
     return dict(first, proof=proof, seen=max(p["finished"] for p in proof)[:10], status=status_of(proof),
                 pods=pods.pop() if len(pods) == 1 else "unknown")
 
 
 def merge(records):
-    """(the records by identity, the identities left out because their runs disagree). Records of two versions of the
-    step script are never put together: one of the sets is out of date."""
-    need(len({r["stepScript"] for r in records}) <= 1, "the records come from two versions of the step script")
+    """(the entries by identity, the identities left out). Claims of two versions of the step script are never put
+    together: one of the sets is out of date. Disputed and withdrawn entries hold whatever the script."""
+    need(len({r["stepScript"] for r in records if r["status"] not in CLOSED}) <= 1,
+         "the records come from two versions of the step script")
     same = {}
     for record in records:
         same.setdefault(identity(record), []).append(record)
