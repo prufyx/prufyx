@@ -105,6 +105,11 @@ jobs:
       BOT_SIGNER_PAUSED_KINDS: ${{ vars.KNOWLEDGE_BOT_SIGNER_PAUSED_KINDS }}
       # Only the word "on" admits a bot approval of an attesting target.
       BOT_ATTEST: ${{ vars.KNOWLEDGE_BOT_ATTEST }}
+      # Only the word "on" admits a bot approval of a core gate file.
+      BOT_CORE: ${{ vars.KNOWLEDGE_BOT_CORE }}
+      # The account the two readings of such an approval come from: not the
+      # owner's and not a bot's. Unset admits none.
+      BOT_READER_LOGIN: ${{ vars.KNOWLEDGE_BOT_READER_LOGIN }}
       # The raw value is passed to the gate on every run, pull request and queue
       # alike: empty and "false" pause nothing, any other value (a typo
       # included) pauses every content-bound approval.
@@ -518,6 +523,14 @@ jobs:
           if [ "${BOT_ATTEST}" = on ]; then
             args+=(--bot-attest on)
           fi
+          # bot-core:begin
+          if [ "${BOT_CORE}" = on ]; then
+            args+=(--bot-core on)
+          fi
+          if [ -n "${BOT_READER_LOGIN}" ]; then
+            args+=(--bot-reader-login "${BOT_READER_LOGIN}")
+          fi
+          # bot-core:end
           # base-is-tip:begin
           # The gate may admit a bot approval only when the base it counts the
           # caps from is the live tip of main. The statement is derived here,
