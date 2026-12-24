@@ -25,6 +25,13 @@ func isDefinition(d intake.Document) bool {
 
 func spec(object map[string]any) any { return object["spec"] }
 
+// noDefinition reports that neither side holds a definition.
+func (c *comparison) noDefinition() bool {
+	before, _ := c.old.byIdentity(isDefinition)
+	after, _ := c.next.byIdentity(isDefinition)
+	return len(before) == 0 && len(after) == 0
+}
+
 // versions returns the versions of an apiextensions.k8s.io/v1 definition and
 // whether each is served.
 func versions(d intake.Document) (map[string]bool, bool) {
@@ -50,18 +57,27 @@ func versions(d intake.Document) (map[string]bool, bool) {
 // hold. It says only what the renders show.
 func definitions(c *comparison) (Check, error) {
 	check := Check{ID: "definitions", Name: "custom resource definitions", Done: true}
-	if !c.in.CRDsIncluded {
+	switch {
+	case c.in.CRDsIncluded:
+	case c.helm:
 		check.notDone("render all sides with helm template --include-crds and add --renders-include-crds",
 			"it is not declared that the renders hold the chart's crds/ folder (helm template --include-crds, then --renders-include-crds)")
+	default:
+		check.notDone("if both sides hold every definition the step applies, add --renders-include-crds; if a tool leaves some out, make it write them",
+			"it is not declared that both sides hold every definition the step applies (--renders-include-crds)")
 	}
-	unreadReasons(&check, c.renders()...)
+	c.unreadReasons(&check, c.renders()...)
+	noSource := "render with helm template, which writes # Source: lines; if no tool renders these files, use --plain-files"
+	if !c.helm {
+		noSource = "find out how this definition is installed and update it the same way; if no tool made these files, use --plain-files"
+	}
 	before, unpairedOld := c.old.byIdentity(isDefinition)
 	after, unpairedNew := c.next.byIdentity(isDefinition)
 	if unpairedOld || unpairedNew {
 		check.notDone("keep one definition of each name in each render, then run again", "a render writes a definition twice or without a name")
 	}
 	if c.onlyAgain(before, isDefinition) {
-		check.notDone("render the installed version twice with the same values, --kube-version and --api-versions, then run again",
+		check.notDone("render the installed version twice with the same command, then run again",
 			"two renders of the old version write different sets of definitions")
 	}
 	for _, key := range keys(before, after) {
@@ -72,7 +88,7 @@ func definitions(c *comparison) (Check, error) {
 			shownObject = c.objectOf(old)
 		}
 		if inOld && c.again != nil && !c.sameAs(old, spec) {
-			check.notDone("compare your two renders of the old version (diff OLDFILE OLDAGAINFILE), fix the value the chart makes anew in your values and render again",
+			check.notDone("compare your two renders of the old version (diff OLDFILE OLDAGAINFILE), fix the value that is made anew and render again",
 				"two renders of the old version write %s differently", shownObject)
 		}
 		if inOld && inNew && reflect.DeepEqual(spec(old.Value), spec(next.Value)) {
@@ -83,15 +99,13 @@ func definitions(c *comparison) (Check, error) {
 		if inOld {
 			finding.Old, oldFile = placeOf(old), c.old.sourceFile(old)
 			if oldFile == "" && !c.in.PlainFiles {
-				check.notDone("render with helm template, which writes # Source: lines; if no tool renders these files, use --plain-files",
-					"the old render does not say which file %s was written from", shownObject)
+				check.notDone(noSource, "the old render does not say which file %s was written from", shownObject)
 			}
 		}
 		if inNew {
 			finding.New, newFile = placeOf(next), c.next.sourceFile(next)
 			if newFile == "" && !c.in.PlainFiles {
-				check.notDone("render with helm template, which writes # Source: lines; if no tool renders these files, use --plain-files",
-					"the new render does not say which file %s was written from", shownObject)
+				check.notDone(noSource, "the new render does not say which file %s was written from", shownObject)
 			}
 		}
 		// Under --redact, and for a text that is no name, no name is filled into
@@ -119,6 +133,9 @@ func definitions(c *comparison) (Check, error) {
 			switch {
 			case crdsFolder.MatchString(oldFile):
 				finding.Action = "it was written from crds/: helm upgrade leaves it in the cluster as it is; check that the new version no longer needs it"
+			case !c.helm:
+				finding.Action = "check before the upgrade that the new version no longer needs it: removing a definition removes every object of its kind. " +
+					"Look (reads only): kubectl get crd " + argument + " -o yaml"
 			default:
 				finding.Action = "check before the upgrade whether the release would delete it, and with it every object of its kind (reads only): kubectl get crd " + argument + " -o yaml\n" +
 					"look for the annotation helm.sh/resource-policy: keep; without it, expect Helm to delete the definition: STOP and read the project's migration guide"
@@ -163,8 +180,12 @@ func definitions(c *comparison) (Check, error) {
 		}
 		check.Findings = append(check.Findings, finding)
 	}
+	// Nothing to compare is not a check done.
 	if len(before) == 0 && len(after) == 0 {
-		check.Notes = append(check.Notes, "neither render holds a definition")
+		check.Notes = append(check.Notes, "neither render holds a definition, so there was none to compare; definitions applied by hand, outside these files, are not seen")
+		if check.Done {
+			check.Done, check.State = false, StateNone
+		}
 	}
 	return check, nil
 }

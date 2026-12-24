@@ -124,11 +124,10 @@ func apiVersions(c *comparison) (Check, error) {
 	for _, path := range result.Report.Paths {
 		evaluated = evaluated || path.Component == kubernetes
 	}
-	lookUp := "check the apiVersion of each object of the new render against Kubernetes " + c.in.Target + " (" + deprecationGuide +
-		"); on a test cluster of that version, " + dryRun
+	lookUp := "check the apiVersion of each object of the new render against Kubernetes " + c.in.Target + " (" + deprecationGuide + ")"
 	switch {
 	case builtIn == 0:
-		check.notDone("give the whole release as --new, not only its custom resources", "the new render holds no built-in object")
+		check.notDone("give everything that is applied as --new, not only its custom resources", "the new render holds no built-in object")
 	case !evaluated:
 		check.notDone(lookUp, "the scan did not evaluate the new render for Kubernetes %s", c.in.Target)
 	}
@@ -141,7 +140,7 @@ func apiVersions(c *comparison) (Check, error) {
 		check.notDone("compare the apiVersion of each with the versions its new definition serves (in the new render if it holds it; "+
 			"the installed one, reads only: kubectl get crd NAME -o yaml)", "%d custom resources have no list of served versions here", customs)
 	}
-	unreadReasons(&check, c.next)
+	c.unreadReasons(&check, c.next)
 	if len(result.Report.Omitted) > 0 && c.next.unread == "" {
 		check.notDone(lookUp, "the scan left %d document(s) of the new render out", len(result.Report.Omitted))
 	}
