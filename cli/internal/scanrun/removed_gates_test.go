@@ -63,15 +63,8 @@ func TestSeenGateEntries(t *testing.T) {
 					!strings.Contains(seen.Message, "unrecognized feature gate: "+name) {
 					t.Errorf("%s: %+v", id, seen)
 				}
-				if seen.Warned != (id == "kube-controller-manager IPv6DualStack") {
-					t.Errorf("%s: warned %v", id, seen.Warned)
-				}
 				release := "1." + strconv.FormatUint(row.minor, 10)
-				words := scanreport.RemovedGateText
-				if seen.Warned {
-					words = scanreport.RemovedWarnedGateText
-				}
-				title, fix, computed := words(component, name, release, seen.Accepted, seen.Refused, seen.Date, seen.Message, row.Source)
+				title, fix, computed := scanreport.RemovedGateText(component, name, release, seen.Accepted, seen.Refused, seen.Date, seen.Message, row.Source)
 				for _, text := range []string{title, fix, computed} {
 					if len(text) > scanreport.MaxText {
 						t.Errorf("%s: %d bytes: %s", id, len(text), text)
@@ -80,12 +73,14 @@ func TestSeenGateEntries(t *testing.T) {
 			}
 		}
 	}
-	if len(pairs) != 950 || len(names) != 190 {
+	if len(pairs) != 949 || len(names) != 190 {
 		t.Errorf("%d pairs of %d gates", len(pairs), len(names))
 	}
-	// Gates per release, times five components; IPv6DualStack is four at
-	// 1.25 and one at 1.27.
-	want := map[string]int{"1.21": 75, "1.22": 65, "1.23": 45, "1.24": 40, "1.25": 74, "1.26": 60, "1.27": 71, "1.28": 85,
+	if pairs["kube-controller-manager IPv6DualStack"] {
+		t.Error("the controller manager was seen to refuse IPv6DualStack by one run only")
+	}
+	// Gates per release, times five components; IPv6DualStack is four.
+	want := map[string]int{"1.21": 75, "1.22": 65, "1.23": 45, "1.24": 40, "1.25": 74, "1.26": 60, "1.27": 70, "1.28": 85,
 		"1.29": 65, "1.30": 60, "1.31": 85, "1.32": 75, "1.33": 80, "1.34": 10, "1.35": 25, "1.36": 20, "1.37": 15}
 	for release, count := range want {
 		if perRelease[release] != count {
@@ -190,18 +185,19 @@ func TestSeenGateBlocks(t *testing.T) {
 	}
 }
 
-// TestWarnedGateBlocksOnlyFromTheRefusal: the controller manager still started
-// with IPv6DualStack, with a warning, up to 1.26.
-func TestWarnedGateBlocksOnlyFromTheRefusal(t *testing.T) {
+// TestGateSeenRefusedOnceStaysUnknown: the controller manager's refusal of
+// IPv6DualStack was seen by one run only, so no step blocks on it. The other
+// components block.
+func TestGateSeenRefusedOnceStaysUnknown(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		component, image, from, to string
 		exit                       int
 	}{
-		"controller manager, the table's release": {"kube-controller-manager", "v1.24.17", "1.24.17", "1.25.0", scanreport.ExitUnknown},
-		"controller manager, still warned":        {"kube-controller-manager", "v1.25.16", "1.25.16", "1.26.0", scanreport.ExitUnknown},
-		"controller manager, refused":             {"kube-controller-manager", "v1.26.15", "1.26.15", "1.27.0", scanreport.ExitBlocked},
-		"apiserver, refused":                      {"kube-apiserver", "v1.24.17", "1.24.17", "1.25.0", scanreport.ExitBlocked},
+		"controller manager, the documented release": {"kube-controller-manager", "v1.24.17", "1.24.17", "1.25.0", scanreport.ExitUnknown},
+		"controller manager, the next release":       {"kube-controller-manager", "v1.25.16", "1.25.16", "1.26.0", scanreport.ExitUnknown},
+		"controller manager, refused once":           {"kube-controller-manager", "v1.26.15", "1.26.15", "1.27.0", scanreport.ExitUnknown},
+		"apiserver":                                  {"kube-apiserver", "v1.24.17", "1.24.17", "1.25.0", scanreport.ExitBlocked},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, paths := files(t, map[string]string{"m.yaml": componentManifest(t, "registry.k8s.io/"+c.component+":"+c.image, c.component, "--feature-gates=IPv6DualStack=true")})
@@ -209,10 +205,6 @@ func TestWarnedGateBlocksOnlyFromTheRefusal(t *testing.T) {
 			found := gateFindings(result.Report)
 			if result.Exit != c.exit || (len(found) == 1) != (c.exit == scanreport.ExitBlocked) {
 				t.Fatalf("exit %d, findings %+v\n%s", result.Exit, found, gapText(result.Report, ""))
-			}
-			warns := c.exit == scanreport.ExitBlocked && c.component == "kube-controller-manager"
-			if len(found) == 1 && strings.Contains(found[0].Computed, "with a warning") != warns {
-				t.Errorf("computed: %s", found[0].Computed)
 			}
 		})
 	}

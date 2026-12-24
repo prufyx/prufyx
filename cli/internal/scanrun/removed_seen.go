@@ -36,8 +36,6 @@ type seenRefusal struct {
 	Accepted  string `json:"accepted"`
 	Refused   string `json:"refused"`
 	Date      string `json:"date"`
-	// Warned: the accepting release warned about the gate and started.
-	Warned bool `json:"warned,omitempty"`
 }
 
 // gateRefusal ends the message of every entry of a feature gate row.
@@ -54,7 +52,7 @@ func (s seenRefusal) complete(row removedRow) bool {
 	}
 	switch row.Carrier {
 	case "flag":
-		if !slices.Contains(row.Names, s.Name) || !strings.Contains(s.Message, "--"+s.Name) || s.Warned {
+		if !slices.Contains(row.Names, s.Name) || !strings.Contains(s.Message, "--"+s.Name) {
 			return false
 		}
 	case "feature-gate":
@@ -278,9 +276,6 @@ func (r *kubernetesRun) addSeenFinding(path *scanreport.Path, block seenBlock) b
 		domain = "prufyx/removed-feature-gate/v1"
 		id = scanreport.RemovedGateRulePrefix + seen.Component + "." + seen.Name
 		text = scanreport.RemovedGateText
-		if seen.Warned {
-			text = scanreport.RemovedWarnedGateText
-		}
 	}
 	title, fix, computed := text(seen.Component, seen.Name, release, seen.Accepted, seen.Refused, seen.Date, seen.Message, block.use.source)
 	sum := sha256.Sum256([]byte(strings.Join([]string{domain, id, seen.Message, seen.Accepted, seen.Refused, seen.Date, block.use.source}, "\x00")))

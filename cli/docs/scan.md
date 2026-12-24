@@ -736,10 +736,6 @@ earlier or later than the one upstream documents. The gate is read from
 `--feature-gates`, with the list attached or in the next word, from every
 occurrence, as `Name=true` or `Name=false`.
 
-`IPv6DualStack` on `kube-controller-manager` was still taken with a warning
-through `1.26` and is blocked only from `1.27`; before that it stays
-`UNKNOWN`.
-
 Everything else stays the feature gates gap (`UNKNOWN`): `featureGates` in a
 `KubeletConfiguration` or `KubeProxyConfiguration`, kubeadm, a `kube-proxy`
 with `--config`, any other gate or value, an empty or missing value, and a list
