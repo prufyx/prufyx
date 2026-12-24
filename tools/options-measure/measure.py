@@ -80,6 +80,19 @@ PROGRAMS = {
                                     typed="processors-count"),
     "vault": program("docker.io/hashicorp/vault", "/bin/vault", subs=("server", "agent", "proxy"),
                      help="-help", version="-version", typed="log-rotate-max-files"),
+    "traefik": program("ghcr.io/traefik/traefik", "traefik", typed="ping.terminatingstatuscode"),
+    "prometheus-operator": program("quay.io/prometheus-operator/prometheus-operator", "/bin/operator",
+                                   typed="kubelet-endpoints"),
+    "postgres": program("docker.io/library/postgres", "postgres"),
+    "renovate": program("ghcr.io/renovatebot/renovate", "renovate"),
+    "external-secrets": program("ghcr.io/external-secrets/external-secrets", "/bin/external-secrets",
+                                typed="concurrent"),
+    "loki": program("docker.io/grafana/loki", "/usr/bin/loki", help="-help", version="-version",
+                    typed="server.http-listen-port"),
+    "mariadb": program("docker.io/library/mariadb", "mariadbd"),
+    "grafana": program("docker.io/grafana/grafana", "/usr/share/grafana/bin/grafana", subs=("server",)),
+    "cert-manager": program("quay.io/jetstack/cert-manager-controller", "/app/cmd/controller/controller",
+                            typed="max-concurrent-challenges"),
 }
 
 NAME = r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
