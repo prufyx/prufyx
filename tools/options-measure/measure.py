@@ -490,6 +490,7 @@ def main(argv=None):
     parser.add_argument("--observe", help="releases to start further, comma separated; default all")
     parser.add_argument("--keep", action="store_true", help="leave the pulled images; the caller removes them")
     parser.add_argument("--pulled", help="file that gets one line per pulled image")
+    parser.add_argument("--start-seconds", type=int, help="shorter time limit of one start, for programs that stay up")
     args = parser.parse_args(argv)
     pulled, report = [], []
 
@@ -503,6 +504,9 @@ def main(argv=None):
             raise Refuse("the output directory is not new or empty")
         runner = load_runner(args.runner)
         tighten(runner, args.container)
+        if args.start_seconds:
+            # Only ever stricter than the runner's own limit.
+            runner.START_TIMEOUT = max(1, min(runner.START_TIMEOUT, args.start_seconds))
         rows = read_releases(args.releases, set(args.only.split(",")) if args.only else None)
         # An empty client directory: no login, and no proxy settings put into containers.
         with tempfile.TemporaryDirectory() as client:
