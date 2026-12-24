@@ -39,7 +39,7 @@ func TestActionKubeletInputsWithTheProgram(t *testing.T) {
 	const notDeclared = "the lowest kubelet version is not declared"
 	for name, tc := range map[string]struct {
 		minimum, maximum string
-		verdict          string // "" when any answer but pass and invalid-input will do
+		verdict          string // "" when any answer but invalid-input will do
 		declared         bool
 	}{
 		"empty":                   {"", "", "unknown", false},
