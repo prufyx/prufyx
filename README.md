@@ -740,7 +740,10 @@ In plain terms: the rules are exact transitions, mostly for older
 releases. Only a minority of upgrades between two release lines are decided as a
 whole (see the table above).
 Kubernetes API removals exist for upgrades to 1.22, 1.25-1.27, 1.29,
-1.32-1.34 and 1.37, plus the in-tree dockershim removal in 1.24.
+1.32-1.34 and 1.37, plus the in-tree dockershim removal in 1.24. Other removed
+things in the manifests (volume types, component options, admission plugins and
+more) are [named and never passed](cli/docs/scan.md#removed-things-other-than-api-versions),
+not decided by a rule.
 Each served-API removal rule covers every patch release of the previous line
 going to every patch release of the line that stops serving the API, so a
 manifest at the removed version answers `BLOCKED` for any such pair (for
