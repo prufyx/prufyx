@@ -37,7 +37,7 @@ const (
 // secretWords are looked for in a name written in lower case without its
 // separators.
 var secretWords = []string{"password", "passwd", "passphrase", "pass", "pwd", "key", "token", "secret", "credential", "cred",
-	"auth", "cert", "crt", "pem", "cabundle", "private","salt", "cookie", "bearer", "jwt", "psk", "dsn", "connectionstring", "connstr", "webhookurl"}
+	"auth", "cert", "crt", "pem", "cabundle", "private", "salt", "cookie", "bearer", "jwt", "psk", "dsn", "connectionstring", "connstr", "webhookurl"}
 
 // speaks reports a name that may be that of a secret. A name with a character
 // that is not ASCII is taken as one, as it may only look like another.
