@@ -9,7 +9,7 @@ folders and call this command.
 
 | Form | Runs | `--fail-on` |
 |---|---|---|
-| `--before DIR --after DIR` (this page) | `helm` and `kustomize` (or `kubectl kustomize`) from your `PATH` | none: the exit status is 10 or 11, never 0 |
+| `--before DIR --after DIR` (this page) | `helm` and `kustomize` (or `kubectl kustomize`) from your `PATH` | defaults to `unknown` |
 | `--old FILE --new FILE` ([render-compare.md](render-compare.md)) | no program | defaults to `unknown` |
 
 The flags of the two forms cannot be mixed: a command that holds both is refused
@@ -42,10 +42,14 @@ prufyx compare --before ./before --after ./after \
 | `--cluster-matches-old` | the cluster holds what the before folder renders; without it a changed fixed field is not BLOCKED |
 | `--redact` | names and paths are replaced |
 | `--format text\|markdown\|json` | the report; `text` is the default |
+| `--fail-on blocked\|unknown\|none` | which verdicts give a failing exit status, as for `scan`; `unknown` is the default |
 
 The exit status is the verdict's: 10 for BLOCKED, 11 for UNKNOWN, also when
 nothing was compared; 2 for input that is not accepted and 3 for a knowledge
-integrity failure. It is never 0.
+integrity failure. With the default `--fail-on unknown` it is never 0. With
+`blocked` an UNKNOWN ends with 0, with `none` a BLOCKED does too, and a note on
+standard error says so: that is not a pass. An API version the target does not
+serve is never lowered, and neither are 2 and 3.
 
 ## Without a target version
 
@@ -58,13 +62,14 @@ be read (for example `kubernetes=1.34`) still gives no comparison.
 
 ## When a CI job fails
 
-With two folders, `fail-on` is an option of the GitHub step
-(`compare-fail-on`) and of the GitLab component, not of the command:
+The GitHub step (`compare-fail-on`) and the GitLab component (`fail-on`) give
+their value to the command as `--fail-on`. Their default is `blocked`; the
+command's own default is `unknown`.
 
 | `fail-on` | BLOCKED | UNKNOWN after a comparison | nothing was compared |
 |---|---|---|---|
 | `blocked` (default) | fails | does not fail | does not fail |
-| `unknown` | fails | fails | does not fail |
+| `unknown` | fails | fails | fails |
 | `none` | does not fail | does not fail | does not fail |
 
 The job always fails when the new side uses an API version the target does not
