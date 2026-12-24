@@ -195,6 +195,8 @@ type planner struct {
 	notes   []string
 	skipped []string
 	files   int
+	// What is left of the bounds of written-out aliases.
+	aliasNodes, aliasBytes int
 }
 
 // open returns the bytes of a regular file of the base tree. name is a slash
@@ -245,33 +247,46 @@ func (p *planner) exists(name string) bool {
 }
 
 // document is one YAML document of a base file, checked by the strict decoder.
+// node has every alias written out; written is the document as the file has it.
 type document struct {
-	node  *yaml.Node
-	value map[string]any
+	node, written *yaml.Node
+	value         map[string]any
 }
 
-func documents(raw []byte) ([]document, error) {
-	if _, err := intake.DecodeDocuments(raw); err != nil {
+// Bounds of the aliases one plan writes out, over all files it reads.
+const (
+	maxAliasNodes = 4 * intake.MaxNodes
+	maxAliasBytes = 16 << 20
+)
+
+func (p *planner) documents(raw []byte) ([]document, error) {
+	decoded, err := intake.DecodeAliased(raw, &p.aliasNodes, &p.aliasBytes)
+	if err != nil {
 		return nil, unknown(reasonYAML)
 	}
 	var out []document
-	decoder := yaml.NewDecoder(bytes.NewReader(raw))
-	for {
-		var node yaml.Node
-		if err := decoder.Decode(&node); errors.Is(err, io.EOF) {
-			return out, nil
-		} else if err != nil {
-			return nil, unknown(reasonYAML)
-		}
-		if len(node.Content) != 1 || node.Content[0].Kind != yaml.MappingNode {
+	for _, one := range decoded {
+		if one.Root.Kind != yaml.MappingNode {
 			continue
 		}
 		var value map[string]any
-		if err := node.Content[0].Decode(&value); err != nil {
+		if err := one.Root.Decode(&value); err != nil {
 			return nil, unknown(reasonYAML)
 		}
-		out = append(out, document{node.Content[0], value})
+		out = append(out, document{one.Root, one.Written, value})
 	}
+	return out, nil
+}
+
+// bounded refuses a values file that helm reads as it is when its aliases
+// expand past the bounds or reach themselves. What helm makes of a file that
+// is no strict YAML otherwise is helm's.
+func (p *planner) bounded(raw []byte) error {
+	_, err := intake.DecodeAliased(raw, &p.aliasNodes, &p.aliasBytes)
+	if refused := intake.RenderedRefusal(err); err != nil && (errors.Is(refused, intake.ErrAliasExpansion) || errors.Is(refused, intake.ErrRecursiveAlias)) {
+		return unknown(reasonYAML)
+	}
+	return nil
 }
 
 // child is the value of key in a mapping node, or nil.
@@ -304,36 +319,61 @@ func text(node *yaml.Node, keys ...string) string {
 }
 
 // hit is the mapping entry of the changed line: the path to it (list indices as
-// "[n]") and the mapping that holds it.
+// "[n]") and the mapping that holds it. shared says that an alias uses the
+// changed value, or something that holds it, a second time.
 type hit struct {
 	doc    *yaml.Node
 	keys   []string
 	holder *yaml.Node
 	value  *yaml.Node
+	shared bool
 }
 
+// aliased are the nodes some alias of the documents names.
+func aliased(docs []document) map[*yaml.Node]bool {
+	out := map[*yaml.Node]bool{}
+	var walk func(node *yaml.Node)
+	walk = func(node *yaml.Node) {
+		if node.Kind == yaml.AliasNode {
+			out[node.Alias] = true
+		}
+		for _, child := range node.Content {
+			walk(child)
+		}
+	}
+	for _, d := range docs {
+		walk(d.written)
+	}
+	return out
+}
+
+// find looks for the line in the documents as they are written, where each line
+// stands once, and returns the place with its aliases written out.
 func find(docs []document, key string, line int) (hit, bool) {
 	var found []hit
-	var walk func(doc, node *yaml.Node, keys []string)
-	walk = func(doc, node *yaml.Node, keys []string) {
-		switch node.Kind {
+	named := aliased(docs)
+	var walk func(doc, written, node *yaml.Node, keys []string, shared bool)
+	walk = func(doc, written, node *yaml.Node, keys []string, shared bool) {
+		shared = shared || named[written]
+		switch written.Kind {
 		case yaml.MappingNode:
-			for i := 0; i+1 < len(node.Content); i += 2 {
-				k, v := node.Content[i], node.Content[i+1]
-				next := append(slices.Clone(keys), k.Value)
-				if k.Line == line && v.Line == line && k.Value == key && v.Kind == yaml.ScalarNode {
-					found = append(found, hit{doc, next, node, v})
+			for i := 0; i+1 < len(written.Content); i += 2 {
+				k, v := written.Content[i], written.Content[i+1]
+				name, value := node.Content[i].Value, node.Content[i+1]
+				next := append(slices.Clone(keys), name)
+				if k.Line == line && v.Line == line && name == key && v.Kind == yaml.ScalarNode {
+					found = append(found, hit{doc, next, node, value, shared || named[k] || named[v]})
 				}
-				walk(doc, v, next)
+				walk(doc, v, value, next, shared)
 			}
 		case yaml.SequenceNode:
-			for i, v := range node.Content {
-				walk(doc, v, append(slices.Clone(keys), "["+strconv.Itoa(i)+"]"))
+			for i, v := range written.Content {
+				walk(doc, v, node.Content[i], append(slices.Clone(keys), "["+strconv.Itoa(i)+"]"), shared)
 			}
 		}
 	}
 	for _, d := range docs {
-		walk(d.node, d.node, nil)
+		walk(d.node, d.written, d.node, nil, false)
 	}
 	if len(found) != 1 {
 		return hit{}, false
@@ -360,7 +400,7 @@ func (p *planner) values(raw []byte) ([]string, error) {
 // user's tool does.
 func (p *planner) node(node *yaml.Node) ([]string, error) {
 	raw, err := yaml.Marshal(node)
-	if err != nil {
+	if err != nil || len(raw) > 4*maxFileBytes {
 		return nil, unknown(reasonYAML)
 	}
 	return p.values(raw)
@@ -503,7 +543,7 @@ func (p *planner) declared(kinds []string, name string, visit func(file string, 
 		if !slices.ContainsFunc(kinds, func(kind string) bool { return bytes.Contains(raw, []byte(kind)) }) {
 			return nil
 		}
-		docs, err := documents(raw)
+		docs, err := p.documents(raw)
 		if err != nil {
 			// One that names the object may declare it: there is then no
 			// answer. Any other unreadable file is left out and said.
@@ -578,7 +618,7 @@ func (p *planner) fromConfigMap(dir, name, key string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		docs, err := documents(raw)
+		docs, err := p.documents(raw)
 		if err != nil || len(docs) != 1 {
 			return nil, unknown(reasonCluster)
 		}
@@ -612,6 +652,9 @@ func (p *planner) fromConfigMap(dir, name, key string) ([]byte, error) {
 		out, err := p.open(values)
 		if err != nil {
 			return nil, unknown(reasonValuesFile)
+		}
+		if err := p.bounded(out); err != nil {
+			return nil, err
 		}
 		p.reads = append(p.reads, source, values)
 		return out, nil
@@ -821,6 +864,9 @@ func (p *planner) argo(h hit) (target, error) {
 			if err != nil {
 				return t, unknown(reasonValuesFile)
 			}
+			if err := p.bounded(raw); err != nil {
+				return t, err
+			}
 			p.reads = append(p.reads, rest)
 			args, err := p.values(raw)
 			if err != nil {
@@ -834,6 +880,9 @@ func (p *planner) argo(h hit) (target, error) {
 	if object := child(helm, "valuesObject"); object != nil {
 		inline, err = p.node(object)
 	} else if written := text(helm, "values"); written != "" {
+		if err := p.bounded([]byte(written)); err != nil {
+			return t, err
+		}
 		inline, err = p.values([]byte(written))
 	}
 	t.values = append(t.values, inline...)
@@ -883,7 +932,7 @@ func (p *planner) umbrella(h hit, file string) (target, error) {
 		if err != nil {
 			return t, err
 		}
-		docs, err := documents(raw)
+		docs, err := p.documents(raw)
 		if err != nil || len(docs) > 1 {
 			return t, unknown(reasonYAML)
 		}
@@ -994,7 +1043,7 @@ func (p *planner) raw(b bump, raw []byte, other map[string]bool) (Plan, error) {
 	}
 	lines[b.line-1] = strings.Replace(lines[b.line-1], b.old, newRepo+":"+newTag, 1)
 	changed := []byte(strings.Join(lines, "\n"))
-	docs, err := documents(changed)
+	docs, err := p.documents(changed)
 	if err != nil {
 		return Plan{}, err
 	}
@@ -1053,7 +1102,7 @@ func (p *planner) image(h hit, b bump) (target, []string, string, error) {
 	if err != nil {
 		return t, nil, "", err
 	}
-	docs, err := documents(raw)
+	docs, err := p.documents(raw)
 	if err != nil || len(docs) != 1 {
 		return t, nil, "", unknown(reasonYAML)
 	}
@@ -1175,7 +1224,7 @@ func (p *planner) declarations() (string, string, []string, error) {
 // Make makes the plan of one diff. A pull request it cannot plan is an
 // *Unknown and the plan is then empty; other errors are failures to write Out.
 func Make(diff []byte, o Options) (Plan, error) {
-	p := &planner{o: o}
+	p := &planner{o: o, aliasNodes: maxAliasNodes, aliasBytes: maxAliasBytes}
 	plan, err := p.plan(diff)
 	if err != nil {
 		var refused *Unknown
@@ -1207,13 +1256,17 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 	if b.line < 1 || b.line > len(lines) || strings.TrimSuffix(lines[b.line-1], "\r") != b.oldText {
 		return Plan{}, unknown(reasonBase)
 	}
-	docs, err := documents(raw)
+	docs, err := p.documents(raw)
 	if err != nil {
 		return Plan{}, err
 	}
 	h, ok := find(docs, b.key, b.line)
 	if !ok || h.value.Value != b.old {
 		return Plan{}, unknown(reasonNotAStep)
+	}
+	// A step changes one value; an alias would change a second one with it.
+	if h.shared {
+		return Plan{}, unknown(reasonMore)
 	}
 	api, kind := text(h.doc, "apiVersion"), text(h.doc, "kind")
 	if p.o.Kustomize {
