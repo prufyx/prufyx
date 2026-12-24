@@ -26,7 +26,7 @@
 #   QA_LOCK_WAIT      seconds to wait for the run lock before exit 75 (integer 0..7200; default and invalid = 0, no wait).
 #                     Ignored when QA_POLL=1 or QA_BASE is set, so poll and gate runs never queue behind each other
 #   QA_MAXLOAD        skip (exit 75) when the 1-minute load is not below this (default 8)
-#   QA_JOBS           parallel projects in the CRD oracle (default 3)
+#   QA_JOBS           parallel workers of the CRD and Kubernetes oracles: clones and candidate calls at a time (default 3)
 #   QA_ORACLE_BOX     optional command prefix (one absolute path to an existing regular executable, owned by root or the current user,
 #                     not group/world-writable) that wraps ONLY the nightly/poll rules-suite invocation:
 #                       "$QA_ORACLE_BOX" python3 -X utf8 rules_oracle.py --out FILE --allow FILE

@@ -6,6 +6,7 @@ QA_NOW pinned scan time, QA_TMP per-run scratch.
 A case is {"suite","key","wrongpass","mismatch","error","detail"}.
 """
 import hashlib, json, os, re, shlex, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 
 ENV = os.environ.get
@@ -130,6 +131,19 @@ def claims_something(code, report):
     stages = _objects(report.get("stages")) if isinstance(report, dict) else []
     return any(probe_claims(code, report)) or any(
         s.get("findings") or "PASS" in str(s.get("verdict")) or "BLOCK" in str(s.get("verdict")) for s in stages)
+
+
+def pool_run(units, jobs):
+    """Call every unit (no arguments) on at most `jobs` threads. One (result, None) or (None, exception) per unit, in unit
+    order whatever order they finished in: a unit that raised is reported, never dropped. jobs below 1 raises."""
+    def one(unit):
+        try:
+            return unit(), None
+        except BaseException as error:  # also SystemExit: it is that unit's failure, not the end of the others
+            return None, error
+
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        return list(pool.map(one, units))
 
 
 def case(suite, key, wrongpass=False, mismatch=False, error=False, **detail):

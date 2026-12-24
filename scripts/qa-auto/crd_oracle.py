@@ -8,8 +8,9 @@ is not in it, from consecutive minor lines found in the tags.
 WRONGPASS: a served GVK is gone at TO and the scan exits 0 / says PASS.
 MISMATCH: any other disagreement (missed finding, false finding, CRD family not PASS).
 """
-import argparse, glob, hashlib, json, os, re, shutil, subprocess, sys, time
-from concurrent.futures import ThreadPoolExecutor
+import argparse, glob, hashlib, json, os, re, shutil, subprocess, sys, threading, time
+from functools import partial
+from itertools import islice
 from qalib import *
 import qa_scope
 import qa_batch_scope
@@ -665,7 +666,7 @@ def run(proj, cov):
     try:
         return _run(proj, cov)
     except Exception as e:  # fail closed: an error case, never a skip
-        return [case("crd", proj, error=True, why="oracle failed: %s" % e)]
+        return [case("crd", proj, error=True, why="oracle failed: %s" % e)] + getattr(e, "cases", [])
 
 
 FETCH_BACKOFF = (2, 5)  # pause before attempt 2 and 3 of the tag fetch
@@ -688,6 +689,79 @@ def fetch_tags(proj, gd):
         FETCH_RETRIES[proj] = FETCH_RETRIES.get(proj, 0) + 1
         time.sleep(FETCH_BACKOFF[attempt])
     return r
+
+
+_CLONE_LOCKS, _CLONE_LOCKS_GUARD = {}, threading.Lock()
+
+
+def clone_lock(path):
+    """One lock per clone directory: projects that declare the same remote repository share its clone."""
+    with _CLONE_LOCKS_GUARD:
+        return _CLONE_LOCKS.setdefault(path, threading.Lock())
+
+
+def tree_blobs(gd, ref, paths):
+    """{path: object id} of the files below `paths` at ref. Trees are part of a blob:none clone, so nothing is fetched."""
+    found = {}
+    for entry in checked("git", "-C", gd, "ls-tree", "-r", "-z", "--end-of-options", ref, *paths).split("\0"):
+        meta, _, path = entry.partition("\t")
+        fields = meta.split()
+        if len(fields) == 3 and fields[1] == "blob":
+            found[path] = fields[2]
+    return found
+
+
+def fetch_blobs(gd, oids):
+    """Ask the clone's origin for every object of oids that is not local yet, in one request."""
+    local = set(checked("git", "-C", gd, "cat-file", "--batch-all-objects", "--unordered",
+                        "--batch-check=%(objectname)").split())
+    missing = sorted(set(oids) - local)
+    if missing:
+        sh("git", "-C", gd, "-c", "fetch.negotiationAlgorithm=noop", "-c", "gc.auto=0", "-c", "maintenance.auto=false",
+           "fetch", "-q", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none", "--stdin",
+           "origin", inp="".join(oid + "\n" for oid in missing))
+
+
+def prefetch(tj, gd, refs, rgd=None):
+    """Bring the definition files of the releases `refs` [(ref, tag name)] into the clone with one request per clone, instead
+    of one request per file. Only a cache warm-up: nothing is judged here and every failure is ignored, because crd_text reads
+    each file itself afterwards (git fetches one that is still missing, and a file it cannot get is an error there)."""
+    try:
+        local_refs, remote_refs = [], []
+        for ref, name in dict.fromkeys(refs):
+            try:
+                (remote_refs if remote_applies(tj, name) else local_refs).append(ref)
+            except ValueError:
+                continue
+        wanted = set()
+        paths = [p["path"] for p in tj["paths"]]
+        below = {}  # path -> object ids, over all releases
+        for ref in local_refs:
+            for name, oid in tree_blobs(gd, ref, paths).items():
+                below.setdefault(name, set()).add(oid)
+        for p in tj["paths"]:
+            if p.get("directory"):
+                names = match_names(p["match"], sorted(n for n in below if n.startswith(p["path"] + "/")))
+            else:
+                names = [p["path"]] if p["path"] in below else []
+            for name in names:
+                wanted |= below[name]
+        for ref in remote_refs:
+            wanted |= set(tree_blobs(gd, ref, [tj["remote"]["kustomization"]]).values())
+        if wanted:
+            fetch_blobs(gd, wanted)
+        if remote_refs and rgd:
+            remote = set()
+            for pin in tj["remote"]["pins"]:
+                try:
+                    remote |= set(tree_blobs(rgd, pin["commit"], [tj["remote"]["directory"] + "/"]).values())
+                except ValueError:
+                    continue
+            if remote:
+                with clone_lock(rgd):
+                    fetch_blobs(rgd, remote)
+    except Exception:
+        return
 
 
 def prepare(proj, cov, plan):
@@ -739,16 +813,17 @@ def prepare(proj, cov, plan):
         rrepo = str(tj["remote"]["repo"]).removeprefix("github.com/")
         rurl = f"https://github.com/{rrepo}.git"
         rgd = f"{GITROOT}/remote--{rrepo.replace('/', '--')}.git"  # keyed by the declared remote repository, never the project
-        if not os.path.isdir(rgd):
-            r = sh("git", "clone", "-q", "--bare", "--filter=blob:none", "--", rurl, rgd)
+        with clone_lock(rgd):
+            if not os.path.isdir(rgd):
+                r = sh("git", "clone", "-q", "--bare", "--filter=blob:none", "--", rurl, rgd)
+                if r.returncode:
+                    shutil.rmtree(rgd, ignore_errors=True)
+                    raise ValueError("remote clone failed")
+            if checked("git", "--git-dir", rgd, "remote", "get-url", "origin").strip() != rurl:
+                raise ValueError("remote clone belongs to another repository")
+            r = fetch_tags(proj, rgd)
             if r.returncode:
-                shutil.rmtree(rgd, ignore_errors=True)
-                raise ValueError("remote clone failed")
-        if checked("git", "--git-dir", rgd, "remote", "get-url", "origin").strip() != rurl:
-            raise ValueError("remote clone belongs to another repository")
-        r = fetch_tags(proj, rgd)
-        if r.returncode:
-            raise ValueError("remote fetch tags failed" + (f" (after {FETCH_RETRIES[proj]} retries)" if FETCH_RETRIES.get(proj) else ""))
+                raise ValueError("remote fetch tags failed" + (f" (after {FETCH_RETRIES[proj]} retries)" if FETCH_RETRIES.get(proj) else ""))
     pinned = {}
     for pair in plan.get("proof_pairs", {}).values():
         for side in ("from", "to"):
@@ -840,6 +915,9 @@ def prepare(proj, cov, plan):
         known_pairs.extend((line_target, f, t) for f, t in exact)
     if missing_line:
         raise ValueError("requested release line missing")
+    wanted = [tag for _, f, t in known_pairs for tag in (f, t)]
+    wanted += [pair[side + "Tag"] for pair in plan.get("proof_pairs", {}).values() for side in ("from", "to")]
+    prefetch(tj, gd, [(pinned.get(tag, tag), tag) for tag in wanted], rgd)
     # The envelope's exact pair may be neither the first nor last patch of a
     # release line. Keep it as its own immutable, mandatory execution.
     for target, pair in plan.get("proof_pairs", {}).items():
@@ -1268,8 +1346,9 @@ def refusal_expected(proj):
         return False
 
 
-def execute(plan):
-    out, executed, omitted = [], set(plan["metadata"]), []
+def scan_units(plan):
+    """[(target, case key, unit)], one per scan of a prepared plan, in case order. unit() runs the scan and returns
+    (case, omission or None); it shares no state with another unit, so units may run in any order and at the same time."""
     proj, prefs = plan["proj"], plan.get("prefs", [])
 
     def split(tag):  # (prefix, version) of this very tag
@@ -1280,7 +1359,7 @@ def execute(plan):
         return f"{proj}={scan_version(plan.get('gd'), prefix, version)}"
 
     no_data = plan.get("catalog") == "community" and refusal_expected(proj)
-    for n, (target, f, t, sf, removed, whole_crd) in enumerate(plan["jobs"]):
+    def job(n, target, f, t, sf, removed, whole_crd, key):
         docs = "---\n".join(doc(g, v, k) for (g, v, k) in sorted(sf))
         fn = f"{TMP}/crd/{proj}-{n}.yaml"
         write_private(fn, docs)
@@ -1288,57 +1367,84 @@ def execute(plan):
             code, j, tail = prufyx("scan", fn, scan_arg(f), scan_arg(t))
         finally:
             os.remove(fn)
-        executed.add(target)
-        key = target if target.startswith("crd-proof|") else f"{proj}|{f}|{t}"
         if no_data:
             # the head holds no data for this community project: the one right answer is UNKNOWN, naming it not checked
             versions = [scan_arg(f).partition("=")[2], scan_arg(t).partition("=")[2]]
             stdout = getattr(tail, "stdout", None)
             if qa_batch_scope.exact_not_checked(proj, versions, code, stdout, len(sf)):
-                out.append(case("crd", key, status=qa_batch_scope.REFUSED_STATUS, exit=code, why=tail,
-                                stdout=stdout, versions=versions, requested=len(sf),
-                                **({"proof_pair": plan["proof_pairs"][target]} if target in plan.get("proof_pairs", {}) else {})))
-            else:
-                passed, blocked = probe_claims(code, j)
-                reason = "community project without data was not answered as not checked"
-                omitted.append(dict(target=target, reason=reason))
-                out.append(case("crd", key, wrongpass=passed, mismatch=blocked and not passed, error=True, exit=code,
-                                why=reason + ": " + tail))
-            continue
+                return case("crd", key, status=qa_batch_scope.REFUSED_STATUS, exit=code, why=tail,
+                            stdout=stdout, versions=versions, requested=len(sf),
+                            **({"proof_pair": plan["proof_pairs"][target]} if target in plan.get("proof_pairs", {}) else {})), None
+            passed, blocked = probe_claims(code, j)
+            reason = "community project without data was not answered as not checked"
+            return case("crd", key, wrongpass=passed, mismatch=blocked and not passed, error=True, exit=code,
+                        why=reason + ": " + tail), dict(target=target, reason=reason)
         if j is None:
-            omitted.append(dict(target=target, reason="candidate response unreadable; replay the full input"))
-            out.append(case("crd", key, error=True, why=tail))
-            continue
+            return (case("crd", key, error=True, why=tail),
+                    dict(target=target, reason="candidate response unreadable; replay the full input"))
         wp, mm, missing, crd, design, clause = classify_pair(code, j, removed, whole_crd, proj, plan.get("later_groups", {}).get(t),
                                                                   set(sf), listed_groups(), major_line_changes(split(f)[1], split(t)[1]),
                                                                   (split(f)[1], split(t)[1]))
         complete = code not in NO_ANSWER and complete_scan_scope(j, len(sf))
-        if not complete:
-            omitted.append(dict(target=target, reason="input omitted or incomplete; replay the full input"))
-        out.append(case("crd", key, wrongpass=wp, mismatch=mm, error=not complete, exit=code,
-                        **({"wholeCrdCandidate": True, "whole": whole_diagnostics(code, j, proj, whole_crd, clause)} if whole_crd else {}),
-                        **({"wholeCrdRemoved": ["/".join(x) for x in whole_crd]} if design else {}),
-                        **({"status": UNOWNED_STATUS, "unownedRemoved": ["/".join(x) for x in split_unowned(removed, listed_groups(), set(whole_crd))[1]]}
-                           if clause == "UNOWNED_UNKNOWN" else ({"status": DESIGN_STATUS} if design else {})),
-                        clause=clause, verdict=j.get("verdict"), crd=crd, missing=missing, requested=len(sf),
-                        executed=j.get("summary", {}).get("documentsRead"), expectRemoved=["/".join(x) for x in removed],
-                        nExpect=len(removed), nFindings=len(j.get("findings", [])),
-                        **({"proof_pair": plan["proof_pairs"][target]} if target in plan.get("proof_pairs", {}) else {})))
+        omission = None if complete else dict(target=target, reason="input omitted or incomplete; replay the full input")
+        return case("crd", key, wrongpass=wp, mismatch=mm, error=not complete, exit=code,
+                    **({"wholeCrdCandidate": True, "whole": whole_diagnostics(code, j, proj, whole_crd, clause)} if whole_crd else {}),
+                    **({"wholeCrdRemoved": ["/".join(x) for x in whole_crd]} if design else {}),
+                    **({"status": UNOWNED_STATUS, "unownedRemoved": ["/".join(x) for x in split_unowned(removed, listed_groups(), set(whole_crd))[1]]}
+                       if clause == "UNOWNED_UNKNOWN" else ({"status": DESIGN_STATUS} if design else {})),
+                    clause=clause, verdict=j.get("verdict"), crd=crd, missing=missing, requested=len(sf),
+                    executed=j.get("summary", {}).get("documentsRead"), expectRemoved=["/".join(x) for x in removed],
+                    nExpect=len(removed), nFindings=len(j.get("findings", [])),
+                    **({"proof_pair": plan["proof_pairs"][target]} if target in plan.get("proof_pairs", {}) else {})), omission
+
     # Ceiling probes take no "not checked" answer, with or without data: such a probe stays an error (fail closed).
-    for n, (target, f, t, sf) in enumerate(plan.get("probes", [])):
-        fn =f"{TMP}/crd/{proj}-probe-{n}.yaml"
+    def probe(n, target, f, t, sf):
+        fn = f"{TMP}/crd/{proj}-probe-{n}.yaml"
         write_private(fn, "---\n".join(doc(g, v, k) for (g, v, k) in sorted(sf)))
         try:
             code, j, tail = prufyx("scan", fn, scan_arg(f), scan_arg(t))
         finally:
             os.remove(fn)
-        executed.add(target)
         wp, mm, error, clause = probe_verdict(code, j, proj, len(sf))
         error = error or code in NO_ANSWER
+        omission = None
         if code in NO_ANSWER or not probe_complete(j, len(sf)):
-            omitted.append(dict(target=target, reason="candidate response unreadable or incomplete; replay the full input"))
-        out.append(case("crd", target, wrongpass=wp, mismatch=mm, error=error, exit=code, clause=clause, requested=len(sf),
-                        verdict=(j or {}).get("verdict"), **({"why": tail} if j is None else {})))
+            omission = dict(target=target, reason="candidate response unreadable or incomplete; replay the full input")
+        return case("crd", target, wrongpass=wp, mismatch=mm, error=error, exit=code, clause=clause, requested=len(sf),
+                    verdict=(j or {}).get("verdict"), **({"why": tail} if j is None else {})), omission
+
+    units = []
+    for n, (target, f, t, sf, removed, whole_crd) in enumerate(plan["jobs"]):
+        key = target if target.startswith("crd-proof|") else f"{proj}|{f}|{t}"
+        units.append((target, key, partial(job, n, target, f, t, sf, removed, whole_crd, key)))
+    for n, (target, f, t, sf) in enumerate(plan.get("probes", [])):
+        units.append((target, target, partial(probe, n, target, f, t, sf)))
+    return units
+
+
+class ScanFailure(Exception):
+    """At least one scan of a project raised. .cases holds what the project's scans did answer (a wrong PASS stays
+    visible) and one error case for every scan that raised, so no requested scan is missing from the case list."""
+    def __init__(self, error, cases):
+        super().__init__(str(error))
+        self.cases = cases
+
+
+def assemble(plan, units, results):
+    """(cases, executed, omitted) of one project from its units' results, in unit order. A unit that raised makes this
+    raise ScanFailure: nothing of that project then counts as executed."""
+    out, executed, omitted, failure = [], set(plan["metadata"]), [], None
+    for (target, key, _), (result, error) in zip(units, results, strict=True):
+        if error is not None:
+            failure = failure or error
+            out.append(case("crd", key, error=True, why="execution failed: " + (str(error) or type(error).__name__)))
+            continue
+        record, omission = result
+        executed.add(target)
+        out.append(record)
+        if omission:
+            omitted.append(omission)
+    proj = plan["proj"]
     if plan.get("unsupported_scheme"):
         out.append(case("crd", f"crd-release-scheme|{proj}", status=UNSUPPORTED_SCHEME_STATUS, **plan["unsupported_scheme"]))
     if plan.get("ceiling_static"):
@@ -1349,7 +1455,14 @@ def execute(plan):
         out.append(case("crd", exclusion["target"], status="EXCLUDED", **exclusion))
     if plan.get("floor_unknown"):
         out.append(case("crd", f"crd-floor|{proj}", status="UNKNOWN_EARLIEST_SERVED", **plan["floor_unknown"]))
+    if failure is not None:
+        raise ScanFailure(failure, out)
     return out, executed, omitted
+
+
+def execute(plan, jobs=1):
+    units = scan_units(plan)
+    return assemble(plan, units, pool_run([unit for _, _, unit in units], jobs))
 
 
 def new_plan():
@@ -1387,7 +1500,6 @@ def main():
         raise ValueError("requested project inventory empty")
     plans = {}
     cases = []
-    # All source plans, including failed requests, exist before any scan.
     for project in ps:
         plan = plans[project] = new_plan()
         if project in bindings:
@@ -1396,9 +1508,10 @@ def main():
             target = qa_batch_scope.proof_target(project, pair)
             plan["proof_pairs"] = {target: pair}
             plan["requested"].update({"crd-project|" + project, target})
-        try:
-            prepare(project, cov, plan)
-        except Exception as error:
+    # All source plans, including failed requests, exist before any scan.
+    prepared = pool_run([partial(prepare, project, cov, plan) for project, plan in plans.items()], a.jobs)
+    for plan, (_, error) in zip(plans.values(), prepared, strict=True):
+        if error is not None:
             plan["error"] = str(error)
     requested = set().union(*(plan["requested"] for plan in plans.values()))
     excluded = [entry for plan in plans.values() if "error" not in plan for entry in plan["excluded"]]
@@ -1420,18 +1533,30 @@ def main():
         executed.update(requested)
         cases.append(case("crd", "no-changed-projects", status="VERIFIED_ABSENCE",
                           next_test="reselect projects on the next changed target or rule diff"))
+    # The scans of all projects share one pool; their results are read back project by project, in request order.
+    units = {}
+    for project, plan in plans.items():
+        if "error" not in plan:
+            try:
+                units[project] = scan_units(plan)
+            except Exception as error:
+                plan["execution_error"] = error
+    results = iter(pool_run([unit for scans in units.values() for _, _, unit in scans], a.jobs))
     for project, plan in plans.items():
         first = len(cases)
         if "error" in plan:
             cases.append(case("crd", project, error=True, why=plan["error"]))
         else:
             try:
-                result, completed, omitted = execute(plan)
+                if "execution_error" in plan:
+                    raise plan["execution_error"]
+                result, completed, omitted = assemble(plan, units[project], list(islice(results, len(units[project]))))
                 cases.extend(result)
                 executed.update(completed)
                 scope["omitted"].extend(omitted)
             except Exception as error:
                 cases.append(case("crd", project, error=True, why="execution failed: " + str(error)))
+                cases.extend(getattr(error, "cases", []))
         if FETCH_RETRIES.get(project) and len(cases) > first:
             cases[first]["detail"]["fetch_retries"] = FETCH_RETRIES[project]  # visible flakiness; summarize sums it
     qa_scope.remaining_omitted(scope, executed, "source or execution failed; repair and replay this target")

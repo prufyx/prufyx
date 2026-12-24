@@ -7,6 +7,7 @@ non-alpha GVK alone), k8s-plan (multi-hop `prufyx plan`, per-stage verdicts).
 WRONGPASS: a removed GVK is in the input and scan/plan exits 0 / says PASS.
 """
 import argparse, json, os, re, subprocess, sys, urllib.error, urllib.request
+from functools import partial
 from qalib import *
 import qa_scope
 import target_json
@@ -394,11 +395,47 @@ def required_single_targets(singles):
         required.update(added)
     return required
 
+def scan_calls(lo, hi, windows, unavailable, source_errors):
+    """{key: (command, path, from, to)} of every candidate call of the run, with every input file written. Each input has
+    its own file; the plan of a window and its bound scan read the same one."""
+    calls = {}
+
+    def path(gvks, name):
+        return inp(gvks, f"{len(calls)}/{name}")
+
+    for m in range(lo, hi):
+        if source_errors or m in unavailable or m + 1 in unavailable:
+            continue
+        sa, sb = swagger(m), swagger(m + 1)
+        fr, to = f"kubernetes=1.{m}.0", f"kubernetes=1.{m+1}.0"
+        calls["range", m] = ("scan", path(sa, "range"), fr, to)
+        for x in sorted(sa - sb):
+            if "alpha" not in x[1]:
+                calls["single", m, x] = ("scan", path({x}, "single"), fr, to)
+    for start, end in windows:
+        if source_errors or any(minor in unavailable for minor in range(start, end + 1)):
+            continue
+        file = path({x for x in swagger(start) if "alpha" not in x[1]}, "plan")
+        frm, to = f"kubernetes=1.{start}.0", f"kubernetes=1.{end}.0"
+        calls["scan", start, end] = ("scan", file, frm, to)
+        calls["plan", start, end] = ("plan", file, frm, to)
+    return calls
+
+
+def run_calls(calls, jobs):
+    """{key: (exit, report, tail)} for every call, at most `jobs` at a time. A call that raised is an answer no caller
+    accepts (exit 124, no report): its case is an error and the other calls keep theirs."""
+    results = pool_run([partial(prufyx, *call) for call in calls.values()], jobs)
+    return {key: result if error is None else (124, None, "call failed: " + type(error).__name__)
+            for key, (result, error) in zip(calls, results, strict=True)}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--lo", type=int, default=int(ENV("QA_K8S_LO", "20")))
     ap.add_argument("--hi", type=int, default=int(ENV("QA_K8S_HI", "37")))
+    ap.add_argument("--jobs", type=int, default=int(ENV("QA_JOBS", "3")))
     a = ap.parse_args()
     hi = a.hi
     # An unavailable version is a pre-execution exclusion, never a lower maximum.
@@ -462,13 +499,14 @@ def main():
     if source_errors:
         for minor, reason in source_errors.items():
             cases.append(case("k8s", f"version-1.{minor}.0", error=True, why=reason))
+    # every call runs first, on the pool; the cases are then built in the order below, whatever order the calls ended in
+    answers = run_calls(scan_calls(a.lo, hi, windows, unavailable, source_errors), a.jobs)
     for m in range(a.lo, hi):
         if source_errors or m in unavailable or m + 1 in unavailable:
             continue
         sa, sb = swagger(m), swagger(m + 1)
         removed = sorted(sa - sb)
-        fr, to = f"kubernetes=1.{m}.0", f"kubernetes=1.{m+1}.0"
-        code, j, tail = prufyx("scan", inp(sa, "range"), fr, to)
+        code, j, tail = answers["range", m]
         key = f"1.{m}->1.{m+1}"
         executed.add("k8s-range|" + key)
         record_input(scope, "k8s-range|" + key, None if code in NO_ANSWER else j, len(sa))
@@ -484,7 +522,7 @@ def main():
         for x in removed:
             if "alpha" in x[1]:
                 continue
-            code, j, tail = prufyx("scan", inp({x}, "single"), fr, to)
+            code, j, tail = answers["single", m, x]
             key = f"1.{m}->1.{m+1} {'/'.join(x)}"
             executed.add("k8s-single|" + key)
             record_input(scope, "k8s-single|" + key, None if code in NO_ANSWER else j, 1)
@@ -499,12 +537,10 @@ def main():
         if source_errors or any(minor in unavailable for minor in range(lo, h + 1)):
             continue
         gv = {x for x in swagger(lo) if "alpha" not in x[1]}
-        path = inp(gv, "plan")
-        frm, to = f"kubernetes=1.{lo}.0", f"kubernetes=1.{h}.0"
         # Plans omit intake counts and object locations. Bind their stages to a complete scan
         # of the same file and range, including the scan's exact object/removal-rule findings.
-        scan_code, scan, scan_tail = prufyx("scan", path, frm, to)
-        code, j, tail = prufyx("plan", path, frm, to)
+        scan_code, scan, scan_tail = answers["scan", lo, h]
+        code, j, tail = answers["plan", lo, h]
         if j is None:
             cases.append(case("k8s-plan", f"1.{lo}->1.{h}", error=True, why=tail))
             continue
