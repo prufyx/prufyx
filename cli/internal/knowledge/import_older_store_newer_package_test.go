@@ -53,7 +53,7 @@ func TestOlderStoreAfterAKilledUpdateOtherPackageOrLaterClock(t *testing.T) {
 	p := constraintsProjectsProfile()
 	for _, kind := range olderStoreKinds {
 		for i, sh := range shapes {
-			if !inMatrix(kind, i) {
+			if !inMatrix(t, kind, i) {
 				continue
 			}
 			t.Run(kind+"/"+sh.name+"/newer package", func(t *testing.T) {
@@ -63,8 +63,7 @@ func TestOlderStoreAfterAKilledUpdateOtherPackageOrLaterClock(t *testing.T) {
 				receipt, err := importWithProfile(ImportRequest{PackagePath: newer, StoreRoot: ps.f.store}, p, p.admit, time.Time{}, nil, nil)
 				t.Logf("ANSWER a %s/%s newer package: %s status=%q err=%v", kind, sh.name, answerClass(err), receipt.Status, err)
 				// (a) A different package is not taken while the cut one is
-				// pending: the same answer as an ordinary store gives (see
-				// TestOrdinaryStoreAfterAKilledUpdateOtherPackageOrLaterClock).
+				// pending: the same answer as an ordinary store gives.
 				if !errors.Is(err, ErrRecoveryRequired) || receipt.Status != "" {
 					t.Fatalf("newer package: status=%q err=%v", receipt.Status, err)
 				}

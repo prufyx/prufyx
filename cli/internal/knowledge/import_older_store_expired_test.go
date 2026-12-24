@@ -19,6 +19,9 @@ import (
 // package is still refused.
 func TestOlderStoreWithExpiredMetadataIsReplaced(t *testing.T) {
 	for _, kind := range olderStoreKinds {
+		if !raceCase(t, kind, 0) {
+			continue
+		}
 		t.Run(kind, func(t *testing.T) {
 			at := time.Now().UTC().Truncate(time.Second).Add(-5 * 24 * time.Hour)
 			f := buildOlderStoreAt(t, kind, "", at)
@@ -46,6 +49,9 @@ func TestOlderStoreWithExpiredMetadataIsReplaced(t *testing.T) {
 
 func TestOlderStoreWithExpiredMetadataRefusesExpiredPackage(t *testing.T) {
 	for _, kind := range olderStoreKinds {
+		if !raceCase(t, kind, 0) {
+			continue
+		}
 		t.Run(kind, func(t *testing.T) {
 			at := time.Now().UTC().Truncate(time.Second).Add(-5 * 24 * time.Hour)
 			f := buildOlderStoreAt(t, kind, "", at)
