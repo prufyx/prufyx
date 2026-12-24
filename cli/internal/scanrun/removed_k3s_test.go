@@ -100,7 +100,12 @@ func TestK3sSeenRowsBlock(t *testing.T) {
 			t.Parallel()
 			manifest := k3sManifest(row.component, row.arg)
 			result := scanPathCase(t, k3sCase(row.accepted, row.refused, manifest))
-			found := removedFindings(result.Report)
+			var found []scanreport.Finding // of options and of gates
+			for _, finding := range result.Report.Findings {
+				if scanreport.IsSeenRefusalRule(finding.RuleID) {
+					found = append(found, finding)
+				}
+			}
 			if got := refusedIDs(result.Report); result.Exit != scanreport.ExitBlocked || !slices.Equal(got, []string{row.id()}) || len(found) != 1 {
 				t.Fatalf("exit %d, findings %v\n%s", result.Exit, got, gapText(result.Report, ""))
 			}
