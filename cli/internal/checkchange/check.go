@@ -67,7 +67,7 @@ const (
 )
 
 // notComparedText is what the report says when nothing was compared.
-const notComparedText = "Nothing was compared. This is not a pass, also where a CI job does not fail for it."
+const notComparedText = "Nothing was compared. This is not a pass: no check ran."
 
 // Report is the answer. Reason is set when nothing was compared.
 type Report struct {
@@ -106,7 +106,8 @@ func (o Options) check() error {
 // Run writes the report to stdout and returns the exit code of the verdict: 10
 // BLOCKED, 11 otherwise, also when nothing was compared; 2 input not accepted,
 // 3 knowledge integrity failure. It is 0 only when FailOn lowers a verdict, as
-// for scan, and then says so on stderr.
+// for scan, and then says so on stderr. Unlike scan, blocked does not lower a
+// check in which nothing was compared: only none does.
 func Run(ctx context.Context, o Options, stdout, stderr io.Writer) int {
 	report, err := answer(ctx, o, stderr)
 	if err != nil {
@@ -128,9 +129,13 @@ func Run(ctx context.Context, o Options, stdout, stderr io.Writer) int {
 	if report.Verdict == rendercompare.VerdictBlocked {
 		verdict = communityapp.ExitBlocked
 	}
-	// The policy of --fail-on is the one of scan.
-	lowered := o.FailOn == scanrun.FailOnNone || (o.FailOn == scanrun.FailOnBlocked && verdict == communityapp.ExitUnknown)
+	// The policy of --fail-on is the one of scan, but blocked lowers the UNKNOWN
+	// of a comparison only: where nothing was compared, no check ran.
+	lowered := o.FailOn == scanrun.FailOnNone || (o.FailOn == scanrun.FailOnBlocked && verdict == communityapp.ExitUnknown && report.Compared)
 	if report.notServed || !lowered {
+		if !report.Compared {
+			fmt.Fprintf(stderr, "prufyx: nothing was compared: %s; next: %s; exit %d, because no check ran\n", report.Reason, report.NextStep, verdict)
+		}
 		return verdict
 	}
 	fmt.Fprintf(stderr, "prufyx: note: verdict %s (exit %d) reported as exit %d by --fail-on %s; this is not a PASS\n", report.Verdict, verdict, communityapp.ExitOK, o.FailOn)
@@ -212,10 +217,11 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (result Report, _ 
 	if err != nil {
 		return fail(errWork)
 	}
-	// What the plan left out is said also when nothing is compared.
+	// The step that was not checked is named, and what the plan left out is said
+	// also when nothing is compared.
 	defer func() {
 		if !result.Compared && result.Schema != "" {
-			result = skipped(result, plan.Skipped)
+			result = skipped(skipped(result, "not checked, "+plan.Note[0]), plan.Skipped)
 		}
 	}()
 
