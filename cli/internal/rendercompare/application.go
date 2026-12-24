@@ -149,7 +149,7 @@ func (c *comparison) customWorkloads(check *Check) {
 					if helperImage(image) {
 						helped++
 					}
-					reasons = append(reasons, fmt.Sprintf("%s: %s", c.objectOf(next), movingWords(c.shownCustomImage(secret, path, image)))+nextMark+fixImage)
+					reasons = append(reasons, fmt.Sprintf("%s: %s", c.objectOf(next), movingWords(c.shownCustomImage(secret, path, image)))+nextMark+c.fixImage())
 				}
 			}
 		}
@@ -194,8 +194,18 @@ func movingWords(image string) string {
 	return "image " + image + " is written the same on both sides, but its tag can move: it may change without the file changing, and it was not checked"
 }
 
-// fixImage is the next step for a tag that can move.
-const fixImage = "write the image with a full version or with its digest, then run again"
+// fixImage is the next step for a tag that can move. A render does not say from
+// which setting a tool wrote an image, so no key is named.
+func (c *comparison) fixImage() string {
+	const step = "write the image with a full version or with its digest, then run again"
+	switch {
+	case c.in.PlainFiles:
+		return step
+	case c.helm:
+		return step + " (if a chart sets it, these files do not say by which value: search the chart's values.yaml and your values files for the name of this image)"
+	}
+	return step + " (if a tool writes it for you, these files do not say from which setting: search your settings for the name of this image)"
+}
 
 // repositoryKey names the application of a container: the repository of its
 // image, or the container itself where the image is no reference.
@@ -433,7 +443,7 @@ func application(c *comparison) (Check, error) {
 		object := c.objectOf(is.document)
 		who := fmt.Sprintf("%s, container %s", object, c.private(id.name))
 		if unchanged {
-			check.notDone(fixImage, "%s: %s", who, movingWords(c.shownImage(imageOf(is.value))))
+			check.notDone(c.fixImage(), "%s: %s", who, movingWords(c.shownImage(imageOf(is.value))))
 			continue
 		}
 		if moving {
