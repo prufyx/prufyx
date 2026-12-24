@@ -117,6 +117,8 @@ row("39-seccomp-static", 25, "seccomp alpha annotation on a static pod", "static
     ("seccomp", {"static": True, "annotation": True}), ("seccomp", {"static": True, "annotation": False}))
 row("47-seccomp", 27, "seccomp alpha annotation on a pod", "pods",
     ("seccomp", {"static": False, "annotation": True}), ("seccomp", {"static": False, "annotation": False}))
+row("39-seccomp-static-124", 24, "seccomp alpha annotation on a static pod (one pair earlier)", "static",
+    ("seccomp", {"static": True, "annotation": True}), ("seccomp", {"static": True, "annotation": False}))
 for _ref in ("configmap", "serviceaccount", "envfrom"):
     row("74-static-" + _ref, 34, "static pod referencing an API object (%s)" % _ref, "static",
         ("staticref", {"ref": _ref}), ("staticref", {"ref": "none"}))
@@ -408,10 +410,14 @@ def check_staticref(node, name, p):
     def read():
         if any(c.get("state") == "CONTAINER_RUNNING" for c in node.containers(name)):
             return {"state": "working", "message": "static pod container running"}
-        lines = [line for line in node.journal(name) if "err=" in line or "rror" in line]
-        lines.sort(key=lambda line: not re.search(r"static pod|mirror|reference|referenc", line, re.I))
-        return {"state": "dead" if lines else "error",
-                "message": lines[0][-600:] if lines else "not running and no message"}
+        # The mirror pod of a static pod carries the node name; its events and
+        # the kubelet's error lines say why nothing runs. Info lines do not.
+        found = [m for _, m in node.events(name + "-" + node.name)]
+        lines = [line[-600:] for line in node.journal(name) if re.match(r"E\d{4}", line)]
+        lines.sort(key=lambda line: not re.search(r"may not reference", line))
+        said = [line for line in lines if "may not reference" in line] + found + lines
+        return {"state": "dead" if said else "error",
+                "message": said[0][-600:] if said else "not running and no message"}
     return read
 
 
@@ -540,7 +546,8 @@ def check_scheduler(node, name, p):
     if node.minor < 23:
         command += " --port=0"
     result = run_component(node, name, node.image("kube-scheduler"), command,
-                           r"Starting Kubernetes Scheduler")
+                           r"Starting Kubernetes Scheduler|Serving healthz|Serving securely|Version: v|"
+                           r"\"Version\"|attempting to acquire|Caches are synced|Waiting for caches")
     result["config"] = api
     return result
 
@@ -588,6 +595,8 @@ def restart_kubelet(node, values):
     failed = [line for line in lines if re.search(r"command failed|Failed to run kubelet|failed to run Kubelet|"
                                                   r"Failed to set feature gates|failed to validate", line)]
     if failed or not active:
+        if not failed:
+            failed = [line for line in lines if re.search(r"GitRepoVolumeDriver|feature ?gate|^Error|^E\d{4}", line)]
         return False, (failed[0] if failed else "kubelet not active")[-600:]
     return True, "kubelet active with this config"
 
@@ -643,7 +652,9 @@ def check_proxy(node, name, p):
         time.sleep(40)
 
     put(re.sub(r"(?m)^mode: .*$", 'mode: %s' % p["mode"], original))
-    address = node.run("hostname -i")[1].split()[0]
+    # The node may have an IPv6 address first; the Service here is IPv4.
+    addresses = node.get("nodes")["items"][0]["status"]["addresses"]
+    address = [a["address"] for a in addresses if a["type"] == "InternalIP" and "." in a["address"]][0]
     code, _, err = node.apply([
         {"apiVersion": "v1", "kind": "Service", "metadata": {"name": name, "namespace": "default"},
          "spec": {"ports": [{"port": 443, "targetPort": 6443}]}},
@@ -752,10 +763,12 @@ def check_admission(node, name, p):
 
 def check_admissionfile(node, name, p):
     path = "/etc/kubernetes/pki/%s.yaml" % name
+    webhook = "/etc/kubernetes/pki/webhook-client.kubeconfig"
+    node.write(webhook, kubeconfig({}))
     node.write(path, "apiVersion: apiserver.config.k8s.io/v1\nkind: AdmissionConfiguration\nplugins:\n"
                      "- name: ValidatingAdmissionWebhook\n  configuration:\n"
-                     "    apiVersion: apiserver.config.k8s.io/%s\n    kind: %s\n    kubeConfigFile: \"\"\n"
-               % (p["api"], p["kind"]))
+                     "    apiVersion: apiserver.config.k8s.io/%s\n    kind: %s\n    kubeConfigFile: %s\n"
+               % (p["api"], p["kind"], webhook))
 
     def change(text):
         return re.sub(r"(?m)^(\s*)(- kube-apiserver\s*)$", r"\1\2\n\1- --admission-control-config-file=%s" % path,
