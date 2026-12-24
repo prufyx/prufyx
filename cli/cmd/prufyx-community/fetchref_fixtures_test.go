@@ -207,10 +207,10 @@ func (c change) localOnly(t *testing.T) {
 
 func flux(version, values string) string {
 	return "apiVersion: source.toolkit.fluxcd.io/v1\nkind: HelmRepository\nmetadata: {name: cache, namespace: apps}\nspec: {url: " + indexRepo + "}\n---\n" +
-		release("cache", "apps", "cache", version, values)
+		helmRelease("cache", "apps", "cache", version, values)
 }
 
-func release(name, namespace, chart, version, values string) string {
+func helmRelease(name, namespace, chart, version, values string) string {
 	return "apiVersion: helm.toolkit.fluxcd.io/v2\nkind: HelmRelease\nmetadata: {name: " + name + ", namespace: " + namespace + "}\nspec:\n  chart:\n    spec:\n      chart: " + chart +
 		"\n      version: \"" + version + "\"\n      sourceRef: {kind: HelmRepository, name: cache, namespace: apps}\n  values:\n" + values
 }

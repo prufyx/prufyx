@@ -318,8 +318,8 @@ func three(t *testing.T, edit func(after map[string]string)) (change, []string, 
 	var pairs [][2]locked
 	for i, name := range names {
 		old, next := "1."+strconv.Itoa(i)+".0", "2."+strconv.Itoa(i)+".0"
-		before[name+".yaml"] = release(name, "apps", "cache", old, marker("old-"+name))
-		after[name+".yaml"] = release(name, "apps", "cache", next, marker("new-"+name))
+		before[name+".yaml"] = helmRelease(name, "apps", "cache", old, marker("old-"+name))
+		after[name+".yaml"] = helmRelease(name, "apps", "cache", next, marker("new-"+name))
 		pairs = append(pairs, [2]locked{record(t, "before", "apps/"+name, indexRepo, "cache", old), record(t, "after", "apps/"+name, indexRepo, "cache", next)})
 	}
 	if edit != nil {
@@ -353,8 +353,8 @@ func TestFetchRefSeveralPairs(t *testing.T) {
 	t.Run("same name in two namespaces", func(t *testing.T) {
 		source := "apiVersion: source.toolkit.fluxcd.io/v1\nkind: HelmRepository\nmetadata: {name: cache, namespace: apps}\nspec: {url: " + indexRepo + "}\n"
 		c := refFolders(t,
-			map[string]string{"s.yaml": source, "a.yaml": release("cache", "one", "cache", "1.0.0", marker("old-one")), "b.yaml": release("cache", "two", "cache", "1.1.0", marker("old-two"))},
-			map[string]string{"s.yaml": source, "a.yaml": release("cache", "two", "cache", "2.1.0", marker("new-two")), "b.yaml": release("cache", "one", "cache", "2.0.0", marker("new-one"))})
+			map[string]string{"s.yaml": source, "a.yaml": helmRelease("cache", "one", "cache", "1.0.0", marker("old-one")), "b.yaml": helmRelease("cache", "two", "cache", "1.1.0", marker("old-two"))},
+			map[string]string{"s.yaml": source, "a.yaml": helmRelease("cache", "two", "cache", "2.1.0", marker("new-two")), "b.yaml": helmRelease("cache", "one", "cache", "2.0.0", marker("new-one"))})
 		records := []locked{
 			record(t, "before", "one/cache", indexRepo, "cache", "1.0.0"), record(t, "after", "one/cache", indexRepo, "cache", "2.0.0"),
 			record(t, "before", "two/cache", indexRepo, "cache", "1.1.0"), record(t, "after", "two/cache", indexRepo, "cache", "2.1.0"),
