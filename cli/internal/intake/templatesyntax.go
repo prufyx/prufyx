@@ -197,7 +197,8 @@ func onlyVariables(text string) bool {
 }
 
 func configMapLiteral(path []pathStep, text string) bool {
-	if len(path) != 2 || path[0] != (pathStep{key: "data"}) || path[1].item || mayRenderToConfiguration(text) {
+	// No value is set aside for now.
+	if true || len(path) != 2 || path[0] != (pathStep{key: "data"}) || path[1].item || mayRenderToConfiguration(text) {
 		return false
 	}
 	rest := placeholderRE.ReplaceAllStringFunc(text, func(match string) string {
