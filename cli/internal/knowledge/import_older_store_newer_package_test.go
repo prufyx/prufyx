@@ -69,7 +69,11 @@ func TestOlderStoreAfterAKilledUpdateOtherPackageOrLaterClock(t *testing.T) {
 				// asks for recovery, and the cut package still imports.
 				before := treeDigest(t, ps.f.store)
 				assertAfterwards(t, kind+"/"+sh.name+"/newer", ps)
-				requireSameTree(t, before, treeDigest(t, ps.f.store))
+				after := treeDigest(t, ps.f.store)
+				// Only the clock floor moves (it only ever moves forward).
+				delete(before, "clock-floor.json")
+				delete(after, "clock-floor.json")
+				requireSameTree(t, before, after)
 				done, err := importWithProfile(ps.req, p, p.admit, time.Time{}, nil, nil)
 				if err != nil || done.Status != "IMPORTED" || done.TrustReceipt.KnowledgeRevision != "6" {
 					t.Fatalf("the cut package again: %+v err=%v", done, err)
