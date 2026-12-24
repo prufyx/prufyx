@@ -271,7 +271,7 @@ func copyFixtureFile(t *testing.T, src, dir string) string {
 
 func buildOlderStoreUncached(t *testing.T, kind, skewProject string, at time.Time) *projectsFixture {
 	t.Helper()
-	f := newProjectsFixture(t)
+	f := newProjectsFixtureKeys(t, false)
 	switch kind {
 	case "capability":
 		if _, err := f.importAtTime(f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "4", nil), SignedAt: at}), at); err != nil {
