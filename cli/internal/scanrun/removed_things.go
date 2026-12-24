@@ -55,6 +55,11 @@ type removedRow struct {
 	// Seen are the refusals observed for options of a flag row, or for the
 	// gates of a feature-gate row.
 	Seen []seenRefusal `json:"seen,omitempty"`
+	// ConfigSeen are the gates of a feature-gate row refused from a component
+	// configuration file; DistributionSeen the refusals seen on a distribution
+	// from its own configuration file.
+	ConfigSeen       []configSighting       `json:"configSeen,omitempty"`
+	DistributionSeen []distributionSighting `json:"distributionSeen,omitempty"`
 
 	minor uint64
 }
@@ -96,9 +101,13 @@ type removedUse struct {
 	// seen to refuse it; imageMinor is then the minor version of its image.
 	seen       *seenRefusal
 	imageMinor uint64
-	// gate marks a use of one seen feature gate. It only ever blocks: where it
-	// does not, the gap for feature gates stands for it.
-	gate bool
+	// isGate marks a use of one feature gate. blockOnly marks one that only
+	// ever blocks: where it does not, the gap for feature gates stands for it.
+	isGate, blockOnly bool
+	// route is how the setting reaches the component; distribution is the
+	// declared one a routeNode sighting is of.
+	route        removedRoute
+	distribution string
 }
 
 // featureGatesSource is the upstream list of removed feature gates.
@@ -150,19 +159,43 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 	// each of them for the gap it becomes if no hop reaches its release.
 	blocking := map[string]*seenBlock{}
 	held := map[string][]func(){}
+	// What the cluster configurations say about the images holds for every
+	// document, so all are read before any use is judged.
+	type read struct {
+		source intake.Source
+		kind   string
+		uses   []removedUse
+	}
+	var reads []read
+	var images kubeadmImages
 	for _, document := range r.workspace.Documents {
+		uses, said := removedUses(rows, document.Value)
+		images.add(said)
+		reads = append(reads, read{document.Source, document.Kind, uses})
+	}
+	var nodes []map[string]any
+	for _, document := range r.workspace.NodeConfigs {
+		nodes = append(nodes, document.Value)
+		distribution := ""
+		if r.declarations.distributionSet {
+			distribution = r.declarations.distribution
+		}
+		reads = append(reads, read{document.Source, "k3s/RKE2 config", nodeUses(rows, document.Value, distribution)})
+	}
+	upstream := fromOK && fromMajor == 1 && images.upstream(fromMinor)
+	for _, document := range reads {
 		counted := map[string]bool{}
-		for _, use := range removedUses(rows, document.Value) {
+		for _, use := range document.uses {
 			if !applies(use) {
 				continue
 			}
-			blocks := r.blocksSeen(use, from, to)
-			if use.gate && !blocks {
+			blocks := r.blocksSeen(use, from, to, upstream) && !(use.route == routeNode && nodeReplaced(nodes, use))
+			if use.blockOnly && !blocks {
 				continue
 			}
 			if blocks {
 				id := use.seen.Component + "\x00" + use.seen.Name
-				if use.gate {
+				if use.isGate {
 					id = "gate\x00" + id
 				}
 				block := blocking[id]
@@ -170,10 +203,11 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 					block = &seenBlock{use: use}
 					blocking[id] = block
 				}
-				if !slices.Contains(block.sources, document.Source) {
-					block.sources = append(block.sources, document.Source)
-					source, kind := document.Source, document.Kind
-					if !use.gate {
+				block.indirect = block.indirect || use.route != routeCommand
+				if !slices.Contains(block.sources, document.source) {
+					block.sources = append(block.sources, document.source)
+					source, kind := document.source, document.kind
+					if !use.blockOnly {
 						held[id] = append(held[id], func() { add(use, source, kind) })
 					}
 				}
@@ -184,7 +218,7 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 				continue
 			}
 			counted[id] = true
-			add(use, document.Source, document.Kind)
+			add(use, document.source, document.kind)
 		}
 	}
 	ids := make([]string, 0, len(blocking))
@@ -274,8 +308,9 @@ var clusterAPIKinds = []string{"KubeadmControlPlane", "KubeadmControlPlaneTempla
 
 // removedUses finds every use in one document, at any depth, so that every pod
 // template, List item and embedded specification is read, whatever kind holds
-// it. Configuration held as text in a ConfigMap is decoded and read too.
-func removedUses(rows []removedRow, document map[string]any) []removedUse {
+// it. Configuration held as text in a ConfigMap is decoded and read too. It
+// also returns what the document says about the kubeadm images.
+func removedUses(rows []removedRow, document map[string]any) ([]removedUse, kubeadmImages) {
 	c := &collector{rows: rows}
 	c.object(document)
 	if kind, _ := document["kind"].(string); kind == "ConfigMap" {
@@ -284,8 +319,13 @@ func removedUses(rows []removedRow, document map[string]any) []removedUse {
 			c.configText(value)
 		}
 	}
-	// Map order must not reach the report.
-	slices.SortFunc(c.uses, func(a, b removedUse) int {
+	sortUses(c.uses)
+	return c.uses, c.images
+}
+
+// sortUses keeps map order out of the report.
+func sortUses(uses []removedUse) {
+	slices.SortFunc(uses, func(a, b removedUse) int {
 		if n := strings.Compare(a.what, b.what); n != 0 {
 			return n
 		}
@@ -301,7 +341,6 @@ func removedUses(rows []removedRow, document map[string]any) []removedUse {
 		}
 		return 0
 	})
-	return c.uses
 }
 
 type collector struct {
@@ -310,6 +349,10 @@ type collector struct {
 	// direct is the command of the container being read, when it runs a
 	// component by name from its own image.
 	direct *directCommand
+	// route is that of the options being read.
+	route        removedRoute
+	distribution string
+	images       kubeadmImages
 }
 
 func (c *collector) add(row removedRow, what, field string) {
@@ -339,6 +382,8 @@ func (c *collector) configText(value any) {
 	}
 	documents, err := intake.DecodeDocuments([]byte(text))
 	if err != nil {
+		// It may name another image registry.
+		c.images.other = c.images.other || strings.Contains(text, "ClusterConfiguration")
 		c.uses = append(c.uses, removedUse{what: "unread configuration", field: "data", key: scanreport.GapConfigUnread})
 		return
 	}
@@ -403,10 +448,20 @@ func (c *collector) object(document map[string]any) {
 		}
 	}
 	if isConfig {
-		if gates, _ := document["featureGates"].(map[string]any); len(gates) > 0 {
-			c.featureGates("featureGates")
+		switch gates := document["featureGates"].(type) {
+		case nil:
+		case map[string]any:
+			if len(gates) > 0 {
+				c.featureGates("featureGates")
+			}
+		default:
+			// Gates that cannot be read are still set.
+			if gates != "" {
+				c.featureGates("featureGates")
+			}
 		}
-		c.kubeadm(kind, document)
+		c.configGates(kind, document["featureGates"])
+		c.kubeadm(kind, apiVersion, document)
 	}
 	if strings.HasSuffix(group, ".cluster.x-k8s.io") && slices.Contains(clusterAPIKinds, kind) {
 		c.clusterAPI(document)
@@ -499,22 +554,23 @@ func (c *collector) clusterAPI(document map[string]any) {
 			if gates, _ := section["featureGates"].(map[string]any); len(gates) > 0 {
 				c.featureGates(key + ".featureGates")
 			}
-			c.kubeadm(kind, section)
+			c.kubeadm(kind, "", section)
 		}
 	})
 }
 
 // kubeadm reads the component options a kubeadm configuration passes on.
-func (c *collector) kubeadm(kind string, document map[string]any) {
+func (c *collector) kubeadm(kind, apiVersion string, document map[string]any) {
 	switch kind {
 	case "ClusterConfiguration":
+		c.images.add(clusterImages(document))
 		for key, component := range map[string]string{"apiServer": "kube-apiserver", "controllerManager": "kube-controller-manager", "scheduler": "kube-scheduler"} {
 			section, _ := document[key].(map[string]any)
-			c.arguments(component, extraArgTokens(section["extraArgs"]), key+".extraArgs")
+			c.kubeadmSection(component, apiVersion, section["extraArgs"], key+".extraArgs")
 		}
 	case "InitConfiguration", "JoinConfiguration":
 		registration, _ := document["nodeRegistration"].(map[string]any)
-		c.arguments("kubelet", extraArgTokens(registration["kubeletExtraArgs"]), "nodeRegistration.kubeletExtraArgs")
+		c.kubeadmSection("kubelet", apiVersion, registration["kubeletExtraArgs"], "nodeRegistration.kubeletExtraArgs")
 	}
 }
 
@@ -542,7 +598,7 @@ func (c *collector) seenGates(field string) {
 		for _, row := range c.rows {
 			if seen := row.seenForGate(d.component, gate.name, gate.value); seen != nil {
 				c.uses = append(c.uses, removedUse{what: "feature gate " + gate.name, field: field, key: scanreport.GapRemovedThing,
-					source: row.Source, verb: "removed in", minor: row.minor, seen: seen, imageMinor: d.minor, gate: true})
+					source: row.Source, verb: "removed in", minor: row.minor, seen: seen, imageMinor: d.minor, isGate: true, blockOnly: true, route: c.route})
 			}
 		}
 	}
@@ -628,7 +684,12 @@ func (c *collector) arguments(component string, tokens []string, field string) {
 					c.add(row, "--"+name, field)
 					if d := c.direct; d != nil && d.component == component && d.options[name] {
 						use := &c.uses[len(c.uses)-1]
-						use.seen, use.imageMinor = row.seenFor(component, name), d.minor
+						use.route, use.distribution, use.imageMinor = c.route, d.distribution, d.minor
+						if c.route == routeNode {
+							use.seen = row.seenForDistribution(d.distribution, component, name, "")
+						} else {
+							use.seen = row.seenFor(component, name)
+						}
 					}
 				}
 			case "flag-value":
