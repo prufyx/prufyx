@@ -665,10 +665,14 @@ class Lane:
             new = bool(past) and (past[-1]["from_version"], past[-1]["to_version"]) != (releases["from"],
                                                                                          releases["to"])
             found = due(step["answer"], key_of(step, entry, digests, self.plan.lane), past, now, new)
+            # A step in doubt is due whatever the above says, unless this program has just tried it and added a row
+            doubt = bool(past) and doubtful(past)
+            if doubt and not found and old_reading(past[-1]):
+                found = (IN_DOUBT_RANK, past[-1]["result"] in ("disagree", "rerun"))
             if found:  # repeats among themselves: the one finished longest ago first
                 rank, order = found[0], (past[-1]["finished"], number) if found[0] == REPEAT else ("", number)
                 asked = self.plan.requested.get(step_id)
-                if past and doubtful(past):  # before everything else
+                if doubt:  # before everything else
                     rank, order = IN_DOUBT_RANK, ("", number)
                 elif asked and 0 < rank < REPEAT:
                     rank, order = REQUESTED, (-asked, number)

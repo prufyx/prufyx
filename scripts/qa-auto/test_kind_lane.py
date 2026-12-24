@@ -268,7 +268,7 @@ class Lane(base.Base):
         more = self.steps(3)[2]
         code, out = self.run_queue("--once", "--max", "1")
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.started()[:2], [ids[1], more], "before new work")
+        self.assertEqual(self.started(), [ids[1], more], "before new work, also with the key it already has")
         self.assertNotIn("in doubt |", self.table_lines())
 
     def test_a_run_that_read_nothing_is_not_in_doubt(self):
