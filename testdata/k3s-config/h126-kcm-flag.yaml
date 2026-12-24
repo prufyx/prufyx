@@ -1,0 +1,2 @@
+kube-controller-manager-arg:
+  - "logtostderr=true"

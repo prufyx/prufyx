@@ -1,0 +1,5 @@
+kubelet-arg:
+  - "container-runtime=remote"
+  - "feature-gates=CSIMigration=true"
+kube-proxy-arg:
+  - "feature-gates=CSIMigration=true"

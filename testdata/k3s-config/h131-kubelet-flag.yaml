@@ -1,0 +1,2 @@
+kubelet-arg:
+  - "keep-terminated-pod-volumes=false"

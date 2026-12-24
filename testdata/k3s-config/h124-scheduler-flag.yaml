@@ -1,0 +1,2 @@
+kube-scheduler-arg:
+  - "port=0"

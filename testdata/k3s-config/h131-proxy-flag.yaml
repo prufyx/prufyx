@@ -1,0 +1,2 @@
+kube-proxy-arg:
+  - "proxy-port-range=30000-32000"

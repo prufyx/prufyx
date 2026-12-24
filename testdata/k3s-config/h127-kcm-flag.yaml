@@ -1,0 +1,2 @@
+kube-controller-manager-arg:
+  - "pod-eviction-timeout=5m"

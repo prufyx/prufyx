@@ -1,0 +1,2 @@
+kube-controller-manager-arg:
+  - "volume-host-cidr-denylist=127.0.0.0/8"

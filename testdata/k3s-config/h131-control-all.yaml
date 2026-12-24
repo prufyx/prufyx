@@ -1,0 +1,7 @@
+kube-apiserver-arg:
+  - "feature-gates=ReadWriteOncePod=true"
+kube-controller-manager-arg:
+  - "volume-host-cidr-denylist=127.0.0.0/8"
+  - "feature-gates=ReadWriteOncePod=true"
+kube-scheduler-arg:
+  - "feature-gates=ReadWriteOncePod=true"

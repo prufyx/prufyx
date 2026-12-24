@@ -1,0 +1,2 @@
+kube-proxy-arg:
+  - "feature-gates=DefaultPodTopologySpread=true"

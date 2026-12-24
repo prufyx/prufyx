@@ -1,0 +1,2 @@
+kube-apiserver-arg:
+  - "feature-gates=ZzMadeUpGate=true"

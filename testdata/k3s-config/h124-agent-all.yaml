@@ -1,0 +1,5 @@
+kubelet-arg:
+  - "network-plugin=cni"
+  - "feature-gates=NamespaceDefaultLabelName=true"
+kube-proxy-arg:
+  - "feature-gates=NamespaceDefaultLabelName=true"

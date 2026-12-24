@@ -1,0 +1,2 @@
+kube-scheduler-arg:
+  - "feature-gates=ReadWriteOncePod=true"

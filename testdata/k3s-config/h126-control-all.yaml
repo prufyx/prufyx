@@ -1,0 +1,9 @@
+kube-apiserver-arg:
+  - "logtostderr=true"
+  - "feature-gates=DefaultPodTopologySpread=true"
+kube-controller-manager-arg:
+  - "logtostderr=true"
+  - "feature-gates=DefaultPodTopologySpread=true"
+kube-scheduler-arg:
+  - "logtostderr=true"
+  - "feature-gates=DefaultPodTopologySpread=true"

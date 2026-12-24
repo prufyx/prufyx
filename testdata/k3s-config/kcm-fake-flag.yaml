@@ -1,0 +1,2 @@
+kube-controller-manager-arg:
+  - "zz-made-up-flag=1"

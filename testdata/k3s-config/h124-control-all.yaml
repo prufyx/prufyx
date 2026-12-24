@@ -1,0 +1,9 @@
+kube-apiserver-arg:
+  - "insecure-port=0"
+  - "feature-gates=NamespaceDefaultLabelName=true"
+kube-controller-manager-arg:
+  - "port=0"
+  - "feature-gates=NamespaceDefaultLabelName=true"
+kube-scheduler-arg:
+  - "port=0"
+  - "feature-gates=NamespaceDefaultLabelName=true"

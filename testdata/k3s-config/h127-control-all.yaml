@@ -1,0 +1,7 @@
+kube-apiserver-arg:
+  - "feature-gates=CSIMigration=true"
+kube-controller-manager-arg:
+  - "pod-eviction-timeout=5m"
+  - "feature-gates=CSIMigration=true"
+kube-scheduler-arg:
+  - "feature-gates=CSIMigration=true"
