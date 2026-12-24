@@ -3,7 +3,7 @@
 package rendercompare
 
 import (
-	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"reflect"
@@ -19,7 +19,8 @@ import (
 // A changed field is shown with its old and its new value. The files are not
 // trusted and may hold secrets, so a value is shown only when it passes every
 // test here; otherwise the field is only said to have changed. Never shown: a
-// value of a Secret or a copy of one, a value under a name that speaks of a
+// value of a Secret (the reader of the files drops their data, and nothing else
+// of a Secret is written either), a value under a name that speaks of a
 // password, key, token, secret or credential, a URL, user info, a long or
 // opaque string, a character that could shape a terminal or a Markdown page,
 // and, under --redact, any value. What is added or removed is named without its
@@ -90,73 +91,31 @@ func opaque(text string) bool {
 		strings.IndexFunc(text, unicode.IsLower) >= 0 && strings.IndexFunc(text, unicode.IsDigit) >= 0
 }
 
-// secretValues are the values the Secrets of the renders hold, as written and
-// decoded.
-func (c *comparison) secretValues() []string {
-	var out []string
-	add := func(text string) {
-		if text = strings.TrimSpace(text); len(text) >= 4 {
-			out = append(out, text)
-		}
-	}
-	for _, r := range c.renders() {
-		for _, d := range r.documents {
-			if id := identityOf(d); id.group != "" || id.kind != "Secret" {
-				continue
-			}
-			for _, field := range []string{"data", "stringData"} {
-				entries, _ := d.Value[field].(map[string]any)
-				for _, value := range entries {
-					text := fmt.Sprint(value)
-					add(text)
-					if decoded, err := base64.StdEncoding.DecodeString(text); err == nil && field == "data" {
-						add(string(decoded))
-					}
-				}
-			}
-		}
-	}
-	return out
-}
-
-// valuesOf says whether a value of one object may be shown, and writes it.
-type values struct {
-	secrets []string
-}
-
-// copied reports a text that is, holds or is a long part of a Secret's value.
-func (v values) copied(text string) bool {
-	return slices.ContainsFunc(v.secrets, func(secret string) bool {
-		return strings.Contains(text, secret) || len(text) >= 6 && strings.Contains(secret, text)
-	})
-}
-
-// text writes one scalar, or reports that it is not to be shown.
-func (v values) text(value any) (string, bool) {
+// shownScalar writes one scalar, or reports that it is not to be shown.
+func shownScalar(value any) (string, bool) {
 	switch typed := value.(type) {
 	case nil:
 		return "null", true
 	case bool:
 		return strconv.FormatBool(typed), true
-	case int, int64, uint64, float64:
-		out := fmt.Sprint(typed)
-		return out, len(out) <= 20 && !v.copied(out)
+	case json.Number:
+		out := typed.String()
+		return out, len(out) <= 20 && plainValue.MatchString(out)
 	case string:
 		safe := len(typed) <= maxValue && (plainValue.MatchString(typed) || scheduleValue.MatchString(typed)) &&
 			!strings.Contains(typed, "://") && !strings.HasPrefix(strings.ToLower(typed), "www.") &&
-			!(strings.ContainsAny(typed, "=:") && speaks(typed)) && !opaque(typed) && !v.copied(typed)
+			!(strings.ContainsAny(typed, "=:") && speaks(typed)) && !opaque(typed)
 		return `"` + typed + `"`, safe
 	}
 	return "", false
 }
 
-// name reports a key of a map that may be written into the report.
-func (v values) name(key string) bool {
-	return len(key) <= maxShown && !opaque(key) && !v.copied(key)
-}
+// shownKey reports a key of a map that may be written into the report.
+func shownKey(key string) bool { return len(key) <= maxShown && !opaque(key) }
 
-// entry writes one entry of a list without names, when all of it may be shown.
-func (v values) entry(value any, depth int) (string, bool) {
+// shownEntry writes one entry of a list without names, when all of it may be
+// shown.
+func shownEntry(value any, depth int) (string, bool) {
 	if depth > maxDepth {
 		return "", false
 	}
@@ -167,8 +126,8 @@ func (v values) entry(value any, depth int) (string, bool) {
 		}
 		var parts []string
 		for _, key := range slices.Sorted(maps.Keys(typed)) {
-			inner, ok := v.entry(typed[key], depth+1)
-			if !ok || speaks(key) || !v.name(key) {
+			inner, ok := shownEntry(typed[key], depth+1)
+			if !ok || speaks(key) || !shownKey(key) {
 				return "", false
 			}
 			parts = append(parts, clean(key)+"="+inner)
@@ -180,7 +139,7 @@ func (v values) entry(value any, depth int) (string, bool) {
 		}
 		var parts []string
 		for _, item := range typed {
-			inner, ok := v.entry(item, depth+1)
+			inner, ok := shownEntry(item, depth+1)
 			if !ok {
 				return "", false
 			}
@@ -188,7 +147,7 @@ func (v values) entry(value any, depth int) (string, bool) {
 		}
 		return strings.Join(parts, ","), true
 	}
-	return v.text(value)
+	return shownScalar(value)
 }
 
 // argumentList reports a list that reads as the arguments of a program.
@@ -258,7 +217,7 @@ func without(list, other []any) (left []any, at []int) {
 
 // diff adds to out how b differs from a. path is where they are below the field
 // that is named, and name is the last field on the way there.
-func (c *comparison) diff(v values, path, name string, a, b any, depth int, out *[]string) {
+func (c *comparison) diff(path, name string, a, b any, depth int, out *[]string) {
 	if reflect.DeepEqual(a, b) {
 		return
 	}
@@ -282,7 +241,7 @@ func (c *comparison) diff(v values, path, name string, a, b any, depth int, out 
 			return
 		}
 		for _, key := range differing(was, is) {
-			if !v.name(key) {
+			if !shownKey(key) {
 				hidden()
 				continue
 			}
@@ -300,7 +259,7 @@ func (c *comparison) diff(v values, path, name string, a, b any, depth int, out 
 			case speaks(key):
 				*out = append(*out, below+" changed")
 			default:
-				c.diff(v, below, key, old, next, depth+1, out)
+				c.diff(below, key, old, next, depth+1, out)
 			}
 		}
 		return
@@ -326,7 +285,7 @@ func (c *comparison) diff(v values, path, name string, a, b any, depth int, out 
 				case speaks(entry):
 					*out = append(*out, label+" changed")
 				default:
-					c.diff(v, label, name, old, next, depth+1, out)
+					c.diff(label, name, old, next, depth+1, out)
 				}
 			}
 			if reflect.DeepEqual(oldNamed, newNamed) && !slices.Equal(oldOrder, newOrder) {
@@ -348,7 +307,7 @@ func (c *comparison) diff(v values, path, name string, a, b any, depth int, out 
 				items []any
 			}{{"- ", gone}, {"+ ", added}} {
 				for _, item := range one.items {
-					text, safe := v.text(item)
+					text, safe := shownScalar(item)
 					if !safe {
 						hidden()
 						return
@@ -366,7 +325,7 @@ func (c *comparison) diff(v values, path, name string, a, b any, depth int, out 
 		// Entries without names: one for one, they are compared in order.
 		if len(gone) == len(added) && len(gone) > 0 {
 			for i := range gone {
-				c.diff(v, fmt.Sprintf("%s[%d]", path, goneAt[i]), name, gone[i], added[i], depth+1, out)
+				c.diff(fmt.Sprintf("%s[%d]", path, goneAt[i]), name, gone[i], added[i], depth+1, out)
 			}
 			return
 		}
@@ -379,7 +338,7 @@ func (c *comparison) diff(v values, path, name string, a, b any, depth int, out 
 			items []any
 		}{{"- ", gone}, {"+ ", added}} {
 			for _, item := range one.items {
-				text, safe := v.entry(item, 0)
+				text, safe := shownEntry(item, 0)
 				if !safe || len(text) > maxEntry {
 					text = "1 entry"
 				}
@@ -388,8 +347,8 @@ func (c *comparison) diff(v values, path, name string, a, b any, depth int, out 
 		}
 		return
 	}
-	old, oldSafe := v.text(a)
-	next, newSafe := v.text(b)
+	old, oldSafe := shownScalar(a)
+	next, newSafe := shownScalar(b)
 	if !oldSafe || !newSafe {
 		hidden()
 		return
@@ -407,11 +366,8 @@ func (c *comparison) shownValues(name string, wasIn, isIn map[string]any) string
 	if c.noValues || c.in.Redact || !had || !has || speaks(name) || marked(wasIn) || marked(isIn) {
 		return ""
 	}
-	if c.secrets == nil {
-		c.secrets = append([]string{}, c.secretValues()...)
-	}
 	var parts []string
-	c.diff(values{c.secrets}, "", name, a, b, 0, &parts)
+	c.diff("", name, a, b, 0, &parts)
 	if len(parts) == 0 {
 		return ""
 	}
