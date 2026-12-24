@@ -8,9 +8,10 @@
 #
 # compare-fail-on (blocked here) is given to prufyx as --fail-on: exit 10 and
 # 11 fail the step, and 0 is accepted only with prufyx's note that this policy
-# lowered the verdict. When nothing was compared the step fails unless the
-# policy is none. An API version the target does not serve and any error always
-# fail the step.
+# lowered the verdict, or that the change holds no upgrade step. When something
+# was there to compare and was not, the step fails unless the policy is none.
+# An API version the target does not serve, one commit on both sides and any
+# error always fail the step.
 set -euo pipefail
 here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
 # shellcheck source=lib.sh
@@ -49,6 +50,7 @@ head_sha="${PRUFYX_IN_HEAD_SHA:-}"
 [ -x "$bin" ] || die "the prufyx binary is missing; the install step did not run"
 gitdir="$(git rev-parse --absolute-git-dir 2>/dev/null)" || die "the repository is not checked out"
 base="$(git merge-base "$base" "$head_sha" 2>/dev/null)" || die "the two commits cannot be read (check out with fetch-depth: 0)"
+[ "$base" != "$head_sha" ] || die "before and after are the same commit; check the checkout step"
 
 # A commit is written from its own index into an empty folder: the checkout of
 # the pull request changes no byte of it.
@@ -96,6 +98,7 @@ case "$code" in
   0) ;;
   *) die "prufyx compare failed with exit code $code" ;;
 esac
+if said 'prufyx: no upgrade step in this change; nothing was compared' && ! said 'prufyx: nothing was compared'; then exit 0; fi
 if [ "$fail_on" != none ] && said 'prufyx: nothing was compared'; then die "$nothing"; fi
 if said 'prufyx: the new side uses an API version the target does not serve'; then
   die "prufyx compare: exit 0 for an API version the target does not serve"

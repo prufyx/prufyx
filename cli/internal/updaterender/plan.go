@@ -85,7 +85,7 @@ func (u *Unknown) Error() string { return u.Reason }
 func unknown(reason string) error { return &Unknown{Reason: reason} }
 
 const (
-	reasonNoVersion  = "no version update the renderer knows is in the diff"
+	ReasonNoVersion  = "no version update the renderer knows is in the diff"
 	reasonSteps      = "the pull request updates more than one component or step"
 	reasonMore       = "the pull request changes more than the version in files the render reads"
 	reasonNotAStep   = "the changed version is not a chart or image step the renderer knows"
@@ -1329,7 +1329,7 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 	}
 	switch {
 	case len(bumps) == 0:
-		return Plan{}, unknown(reasonNoVersion)
+		return Plan{}, unknown(ReasonNoVersion)
 	case len(bumps) > 1:
 		return Plan{}, unknown(reasonSteps)
 	}

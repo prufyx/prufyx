@@ -30,8 +30,11 @@ and commit it. These commands make the same two folders as the workflow does:
 
 Both forms take `--fail-on blocked|unknown|none`, with the meaning it has for
 `scan`; it defaults to `unknown`. The workflow below passes `blocked`.
-When nothing was compared, the job fails under `blocked` and `unknown`; only
-`none` lets it pass. The flags of the two forms cannot be mixed otherwise.
+When something was there to compare and was not compared, the job fails under
+`blocked` and `unknown`; only `none` lets it pass. A change with no upgrade
+step passes, and its report starts
+`no upgrade step in this change; nothing was compared`. The flags of the two
+forms cannot be mixed otherwise.
 
 ```sh
 git fetch --quiet origin
@@ -114,21 +117,19 @@ Open the run and look at the job summary. The report's first line starts with
 
 The answer is never "safe".
 
-The job fails on `BLOCKED`, when nothing was compared, on an API version the
-target does not serve, and on errors. It does not fail on the `UNKNOWN` of a
+The job fails on `BLOCKED`, when something was not compared, on an API version
+the target does not serve, and on errors. It does not fail on the `UNKNOWN` of a
 comparison. **A green job is not a pass.** To also fail on that `UNKNOWN`, add
 `compare-fail-on: unknown`.
 
 ## 6. When no chart is found
 
-The check looks for one version step. When the change holds none that it knows,
-for example only a replica count changes, or your repository has no chart and
-no image change, the report is:
+The check looks for one version step. When the change holds none, for example
+only a replica count changes, the job passes and the report is:
 
 ```text
-Prufyx change check: UNKNOWN: no version update the renderer knows is in the diff. Next step: compare what you apply before and after the change with prufyx compare.
-
-Nothing was compared. This is not a pass: no check ran.
+no upgrade step in this change; nothing was compared
+These files changed without a version change and were not checked: web.yaml
 ```
 
 When a version changes in a place the check does not read, the report is:
@@ -139,9 +140,9 @@ Prufyx change check: UNKNOWN: the changed version is not a chart or image step t
 Nothing was compared. This is not a pass: no check ran.
 ```
 
-In both cases the job fails, by default too; only `compare-fail-on: none` lets
-it pass. So a request that changes no version has a failing job. To run the
-check only where versions are written, limit the workflow to those folders.
+There the job fails, by default too; only `compare-fail-on: none` lets it pass.
+The same holds when a changed file cannot be read well enough to say which of
+the two cases it is.
 
 ## 7. What it reads, and what it does not
 

@@ -10,7 +10,7 @@ const (
 )
 
 var nextSteps = map[string]string{
-	reasonNoVersion:  "compare what you apply before and after the change with prufyx compare",
+	ReasonNoVersion:  "compare what you apply before and after the change with prufyx compare",
 	reasonSteps:      stepOneStep,
 	reasonMore:       stepOneStep,
 	reasonNotAStep:   stepBothSide,
