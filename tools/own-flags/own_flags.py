@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -256,10 +257,45 @@ def docker_run(image, entrypoint, args, timeout):
 
 def rate_limited(message):
     """Whether a registry says that too much was asked of it."""
-    return re.search(r"toomanyrequests|429 Too Many|pull rate limit", message, re.I) is not None
+    return re.search(r"toomanyrequests|429 Too Many|rate limit", message, re.I) is not None
 
 
-def pull(ref):
+# Faults of the local image store, not answers of a registry.
+STORE_FAULT = re.compile(r"failed commit on ref|failed to extract layer|failed to Lchown")
+
+
+class Ledger:
+    """Pulls made so far, kept in a file so that separate runs share one allowance."""
+
+    def __init__(self, path, most, interval, clock=time.time, sleep=time.sleep):
+        self.path, self.most, self.interval = path, most, interval
+        self.clock, self.sleep = clock, sleep
+
+    def records(self):
+        try:
+            with open(self.path, encoding="utf-8") as handle:
+                return [line.split("\t") for line in handle.read().splitlines() if line]
+        except FileNotFoundError:
+            return []
+
+    def note(self, outcome, ref):
+        with open(self.path, "a", encoding="utf-8") as handle:
+            handle.write("%.0f\t%s\t%s\n" % (self.clock(), outcome, ref))
+
+    def take(self, ref):
+        """Wait until the next pull is allowed and count it; stop when none is."""
+        records = self.records()
+        if any(r[1] == "refused" for r in records):
+            raise Stop("a registry already refused a pull; no further pulls")
+        made = [float(r[0]) for r in records if r[1] == "pull"]
+        if len(made) >= self.most:
+            raise Stop("the allowance of %d pulls is used" % self.most)
+        if made:
+            self.sleep(max(0, max(made) + self.interval - self.clock()))
+        self.note("pull", ref)
+
+
+def pull(ref, ledger=None):
     """Pull by digest; return True if the image was not here before."""
     if "@sha256:" not in ref:
         raise Stop("refusing an image reference without a digest: " + ref)
@@ -269,13 +305,17 @@ def pull(ref):
     if shutil.disk_usage(".").free < MIN_FREE_BYTES:
         raise Stop("free disk below the floor")
     for _ in range(2):
+        if ledger:
+            ledger.take(ref)
         done = subprocess.run(["docker", "pull", "-q", ref], capture_output=True, text=True, timeout=900)
+        if done.returncode != 0 and rate_limited(done.stderr):
+            if ledger:
+                ledger.note("refused", ref)
+            raise Stop("registry rate limit: " + done.stderr.strip())
         # Another user of the same machine can disturb the image store once.
-        if done.returncode == 0 or "failed commit on ref" not in done.stderr:
+        if done.returncode == 0 or not STORE_FAULT.search(done.stderr):
             break
     if done.returncode != 0:
-        if rate_limited(done.stderr):
-            raise Stop("registry rate limit: " + done.stderr.strip())
         raise RuntimeError(done.stderr.strip())
     return True
 
@@ -679,6 +719,7 @@ def cmd_run(args):
         if only is None or release["program"] in only:
             programs.setdefault(release["program"], []).append(release)
     pulled = []
+    ledger = Ledger(args.ledger, args.max_pulls, args.pull_interval) if args.ledger else None
 
     def save():
         write_tsv(os.path.join(args.out, "FLAGS.tsv"), FLAG_FIELDS, flags_rows)
@@ -693,7 +734,7 @@ def cmd_run(args):
                 summary.append(entry)
                 ref = "%s@%s" % (release["image"], release["digest"])
                 try:
-                    if pull(ref):
+                    if pull(ref, ledger):
                         pulled.append(ref)
                     if release["entrypoint"] == "?":
                         program_path, words = image_command(declared_by(ref))
@@ -706,6 +747,8 @@ def cmd_run(args):
                 except (RuntimeError, subprocess.TimeoutExpired) as error:
                     entry.update(status="failed", detail=str(error))
                     previous = None
+                    if ledger:
+                        break  # with counted pulls, the rest of this program is not worth one
                     continue
                 current = {s: v[0] for s, v in helped.items() if v[0]}
                 root = sorted(helped)[0]
@@ -995,6 +1038,9 @@ def main(argv=None):
     run.add_argument("--notes", help="directory with <program>-<version>.md")
     run.add_argument("--keep-images", action="store_true")
     run.add_argument("--only", help="program names, comma separated")
+    run.add_argument("--ledger", help="file that counts and paces pulls across runs")
+    run.add_argument("--max-pulls", type=int, default=32)
+    run.add_argument("--pull-interval", type=int, default=180, help="seconds between two pulls")
     run.add_argument("--help-timeout", type=int, default=HELP_TIMEOUT)
     run.set_defaults(func=cmd_run)
     names = commands.add_parser("names")

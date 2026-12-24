@@ -1,6 +1,8 @@
 """Fixture tests. The help texts here are written for the tests."""
 
+import tempfile
 import unittest
+from unittest import mock
 
 import own_flags as f
 
@@ -255,6 +257,53 @@ class SafetyTest(unittest.TestCase):
         self.assertTrue(f.rate_limited("error from registry: You have reached your unauthenticated pull rate limit."))
         self.assertTrue(f.rate_limited("toomanyrequests: slow down"))
         self.assertFalse(f.rate_limited("sha256:429abc: not found"))
+
+    def fake_docker(self, message, calls):
+        class Done:
+            def __init__(self, code, stderr=""):
+                self.returncode, self.stderr = code, stderr
+
+        def run(cmd, **_):
+            calls.append(cmd[1])
+            return Done(1, "" if cmd[1] == "image" else message)
+
+        return mock.patch.object(f.subprocess, "run", run)
+
+    def test_refused_pull_stops_at_once_and_for_good(self):
+        for message in ("Error response from daemon: error from registry: You have reached your "
+                        "unauthenticated pull rate limit. Sign in for a higher limit",
+                        "toomanyrequests: You have reached your pull rate limit",
+                        "error from registry: rate limit exceeded"):
+            with tempfile.TemporaryDirectory() as tmp:
+                ledger = f.Ledger(tmp + "/ledger", 32, 0)
+                calls = []
+                with self.fake_docker(message, calls):
+                    with self.assertRaises(f.Stop):
+                        f.pull("docker.io/x/y@sha256:" + "0" * 64, ledger)
+                    with self.assertRaises(f.Stop):
+                        f.pull("docker.io/x/z@sha256:" + "1" * 64, ledger)
+                self.assertEqual(calls.count("pull"), 1, message)
+
+    def test_store_fault_is_retried_once_and_counted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = f.Ledger(tmp + "/ledger", 32, 0)
+            calls = []
+            with self.fake_docker("failed commit on ref x", calls):
+                with self.assertRaises(RuntimeError):
+                    f.pull("docker.io/x/y@sha256:" + "0" * 64, ledger)
+            self.assertEqual(calls.count("pull"), 2)
+            self.assertEqual(len(ledger.records()), 2)
+
+    def test_allowance_and_pace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            now, waits = [1000.0], []
+            ledger = f.Ledger(tmp + "/ledger", 2, 180, clock=lambda: now[0], sleep=waits.append)
+            ledger.take("a")
+            now[0] += 50
+            ledger.take("b")
+            self.assertEqual(waits, [130])
+            with self.assertRaises(f.Stop):
+                ledger.take("c")
 
     def test_tag_reference_is_refused(self):
         with self.assertRaises(f.Stop):
