@@ -718,8 +718,9 @@ replaced by kubeadm `patches`, and a templated or unsupplied
 Anything else stays the `REMOVED_IN_TARGET` gap described above: configuration
 files, a shell or another wrapper, an `args` list that does not start with the
 program, an underscore spelling, another image, an image without a release tag
-or pinned behind the cluster, a provider distribution, and every option without
-a `seen` entry. An option that was seen accepted and without effect gets no
+or pinned behind the cluster, a provider distribution (except as said under
+[k3s and RKE2 configuration files](#k3s-and-rke2-configuration-files)), and every
+option without a `seen` entry. An option that was seen accepted and without effect gets no
 `seen` entry and stays a gap. The entry says what the two releases named in it
 did; other releases are decided by the release in the table.
 
@@ -762,12 +763,30 @@ Of a document without `apiVersion` and `kind`, `scan` reads the keys
 `kube-apiserver-arg`, `kube-controller-manager-arg`, `kube-scheduler-arg`,
 `kubelet-arg` and `kube-proxy-arg` (also with a `+` suffix) and nothing else.
 Removed options and feature gates in them are named in `REMOVED_IN_TARGET` gaps;
-the document is still reported as not a Kubernetes object. They block only when
-the table records, in `distributionSeen`, a refusal on the declared
-distribution, and no file of the input sets the same key (without `+`) without
-that option or gate. The table records none today, so these stay `UNKNOWN`. RKE2 cannot
-be declared as a distribution, so an RKE2 file never blocks. Talos machine
-configuration and Kubespray variables are not read.
+the document is still reported as not a Kubernetes object. They block (exit `10`)
+only when the table records, in `distributionSeen`, that the declared
+distribution refused that option or gate of that component. The other conditions
+of a block stay: the upgrade crosses the release, neither end is a pre-release,
+and `--require-basis`, when given, includes `empirical`. No file of the input may
+set the same key (without `+`) without that option or gate, because the order in
+which files are read is not known. A gate blocks only when it is set to `true`,
+the list has one `feature-gates` entry whose every gate can be read, and no other
+list of the component gives feature gates without setting it to `true`.
+
+With `--distribution k3s`, these block today, and nothing else in these files
+does:
+
+| Upgrade crosses | `kube-apiserver-arg` | `kube-controller-manager-arg` | `kubelet-arg` |
+| --- | --- | --- | --- |
+| 1.24 | `insecure-port`, gate `NamespaceDefaultLabelName` | `port`, gate `NamespaceDefaultLabelName` | none |
+| 1.26 | `logtostderr`, gate `DefaultPodTopologySpread` | `logtostderr`, gate `DefaultPodTopologySpread` | `logtostderr`, gate `DefaultPodTopologySpread` |
+| 1.27 | gate `CSIMigration` | `pod-eviction-timeout`, gate `CSIMigration` | `container-runtime`, gate `CSIMigration` |
+
+Each was seen on k3s: one release took it from the configuration file and the
+next refused to start with it. Settings that disable a component (such as
+`disable-controller-manager`) are not read, so a list of a disabled component is
+judged like any other. RKE2 cannot be declared as a distribution, so an RKE2 file
+never blocks. Talos machine configuration and Kubespray variables are not read.
 
 ## One-way changes
 

@@ -240,7 +240,9 @@ func TestNodeRouteNeedsTheSeenDistribution(t *testing.T) {
 					sighting.Name, sighting.Message = "insecure-port", "test message: --insecure-port"
 					row.DistributionSeen = []distributionSighting{{seenRefusal: sighting, Distribution: c.sighted}}
 				case row.Carrier == "feature-gate" && slices.Contains(row.Names, "RuntimeClass"):
-					row.DistributionSeen = []distributionSighting{{seenRefusal: gateSighting("kubelet"), Distribution: c.sighted}}
+					sighting := gateSighting("kubelet")
+					sighting.Name, sighting.Message = "RuntimeClass", "test message: unrecognized feature gate: RuntimeClass"
+					row.DistributionSeen = []distributionSighting{{seenRefusal: sighting, Distribution: c.sighted, Value: "true"}}
 				}
 			})
 			result := scanPathCase(t, c.input)
