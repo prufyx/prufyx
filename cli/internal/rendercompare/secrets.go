@@ -199,12 +199,12 @@ func (c *comparison) withhold(value reflect.Value) {
 		for _, secret := range c.held {
 			switch {
 			case text == secret:
-				text = withheld
+				text = heldMark
 			case len(secret) >= minHeld:
-				text = strings.ReplaceAll(text, secret, withheld)
+				text = strings.ReplaceAll(text, secret, heldMark)
 				// A name or a field path is written with other characters.
 				if written := clean(secret); written != secret && len(written) >= minHeld {
-					text = strings.ReplaceAll(text, written, withheld)
+					text = strings.ReplaceAll(text, written, heldMark)
 				}
 			}
 		}
