@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//go:build linux
+
+package knowledge
+
+import (
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/prufyx/prufyx/cli/internal/knowledgefixture"
+)
+
+// A real failing write in the first trust state. A child process runs the
+// import under a file size limit (RLIMIT_FSIZE) that lets the mark through but
+// not state.json, so the write really fails (EFBIG) inside storeFS.write; no
+// switch in program code is involved. The store it leaves must not lock: the
+// same package resumes and a different package imports.
+
+const fsizeChildEnv = "PRUFYX_FSIZE_CHILD_STORE"
+
+// TestFileSizeLimitChild is the child half; it does nothing in a normal run.
+func TestFileSizeLimitChild(t *testing.T) {
+	store := os.Getenv(fsizeChildEnv)
+	if store == "" {
+		t.Skip("child of TestFirstStateWriteFailsForReal")
+	}
+	limit, err := strconv.ParseUint(os.Getenv("PRUFYX_FSIZE_CHILD_LIMIT"), 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signal.Ignore(syscall.SIGXFSZ)
+	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: limit, Max: limit}); err != nil {
+		t.Fatal(err)
+	}
+	_, importErr := importAtClock(t, store, os.Getenv("PRUFYX_FSIZE_CHILD_PACKAGE"), time.Time{}, nil)
+	// Written to a pipe, which the limit does not cover.
+	os.Stdout.WriteString("CHILD-IMPORT-ERROR: " + errString(importErr) + "\n")
+}
+
+func errString(err error) string {
+	if err == nil {
+		return "<nil>"
+	}
+	return err.Error()
+}
+
+func TestFirstStateWriteFailsForReal(t *testing.T) {
+	past := pastNow()
+	base := buildOlderStoreAt(t, "capability", "", past)
+	requireUnreadable(t, base)
+	pkg := base.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "6", nil)})
+
+	// Sizes of the mark and of the first state.json from a finished import.
+	probe := filepath.Join(t.TempDir(), "probe")
+	copyTree(t, base.store, probe)
+	before := stateNames(t, probe)
+	if done, err := importAtClock(t, probe, pkg, time.Time{}, nil); err != nil || done.Status != "IMPORTED" {
+		t.Fatalf("probe import: %+v %v", done, err)
+	}
+	maxState := int64(0)
+	for name := range stateNames(t, probe) {
+		if before[name] {
+			continue
+		}
+		if info, err := os.Stat(filepath.Join(probe, "trust", "states", name, "state.json")); err == nil && info.Size() > maxState {
+			maxState = info.Size()
+		}
+	}
+	// The mark with the accepted and published digests is the largest it gets.
+	markSize := int64(900)
+	if maxState <= markSize+100 {
+		t.Skipf("state.json (%d bytes) is not clearly larger than the mark: the limit cannot tell them apart", maxState)
+	}
+	limit := (markSize + maxState) / 2
+
+	for _, same := range []bool{true, false} {
+		name := "a different package imports"
+		if same {
+			name = "the same package resumes"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := &projectsFixture{repo: base.repo, dir: base.dir, store: filepath.Join(t.TempDir(), "store"), root: base.root, version: base.version, unreadable: base.unreadable}
+			copyTree(t, base.store, f.store)
+			cmd := exec.Command(os.Args[0], "-test.run=^TestFileSizeLimitChild$", "-test.v")
+			cmd.Env = append(os.Environ(), fsizeChildEnv+"="+f.store, "PRUFYX_FSIZE_CHILD_LIMIT="+strconv.FormatInt(limit, 10), "PRUFYX_FSIZE_CHILD_PACKAGE="+pkg)
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("child: %v\n%s", err, out)
+			}
+			var childErr string
+			for _, line := range strings.Split(string(out), "\n") {
+				if rest, ok := strings.CutPrefix(line, "CHILD-IMPORT-ERROR: "); ok {
+					childErr = rest
+				}
+			}
+			if childErr == "" || childErr == "<nil>" {
+				t.Fatalf("the import under the size limit did not fail:\n%s", out)
+			}
+			t.Logf("the write failed for real: %s", childErr)
+			if !pendingExists(t, f.store) {
+				t.Fatal("the stopped import left no mark")
+			}
+			target := pkg
+			if !same {
+				target = f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "7", nil)})
+			}
+			receipt, err := importAtClock(t, f.store, target, time.Time{}, nil)
+			if err != nil || receipt.Status != "IMPORTED" {
+				t.Fatalf("locked after a real failing write: status=%q err=%v", receipt.Status, err)
+			}
+		})
+	}
+}
