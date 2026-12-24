@@ -4,8 +4,10 @@ package knowledge
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
@@ -167,5 +169,130 @@ func olderStoreIntact(store *storeFS, selected selectionPointer, profile profile
 	if verified.material.stateDigest != selected.TrustStateDigest {
 		return ErrIntegrity
 	}
-	return verifyStoredTrustStates(store, profile)
+	return verifyStoredTrustStatesAllowingOneUnfinished(store, profile, selected)
+}
+
+// verifyStoredTrustStatesAllowingOneUnfinished is verifyStoredTrustStates for
+// the older-store check only. It lets ONE trust state directory be unfinished
+// (files missing, as a stop between two writes of persistTrustMaterial leaves
+// it) when an import is pending and the directory is not the current state,
+// not the selected one and not one the pending record names as accepted or
+// published. Every other directory must load as before. Without a valid
+// pending record, with a second unfinished directory, or with anything in
+// the directory that is changed, extra or a link, it is refused.
+func verifyStoredTrustStatesAllowingOneUnfinished(store *storeFS, profile profileSpec, selected selectionPointer) error {
+	dir, err := store.openDir("trust/states", false)
+	if err != nil {
+		return fmt.Errorf("trust states: %w", ErrIntegrity)
+	}
+	names, err := dir.Readdirnames(-1)
+	dir.Close()
+	if err != nil {
+		return fmt.Errorf("trust states: %w", ErrIntegrity)
+	}
+	unfinished := 0
+	for _, name := range names {
+		digest := "sha256:" + name
+		if _, loadErr := loadTrustByDigestForProfile(store, digest, profile); loadErr == nil {
+			continue
+		}
+		pending, pendingErr := loadImportPending(store)
+		current, currentErr := loadDigestPointer(store, "trust/current.json")
+		if unfinished > 0 || pendingErr != nil || pending == nil || currentErr != nil || digest == current || digest == selected.TrustStateDigest || digest == pending.AcceptedTrustStateDigest || digest == pending.PublishedTrustStateDigest {
+			return fmt.Errorf("stored trust state: %w", ErrIntegrity)
+		}
+		if unfinishedStateIsRight(store, name, profile) != nil {
+			return fmt.Errorf("stored trust state: %w", ErrIntegrity)
+		}
+		unfinished++
+	}
+	return nil
+}
+
+// unfinishedStateIsRight reports nil only for a state directory that is
+// missing at least one of its files and in which everything present is
+// right: only the names persistTrustMaterial writes, regular files, state.json
+// matching the name of the directory, and every other file matching what
+// state.json says of it.
+func unfinishedStateIsRight(store *storeFS, name string, profile profileSpec) error {
+	rel := "trust/states/" + name
+	dir, err := store.openDir(rel, false)
+	if err != nil {
+		return ErrIntegrity
+	}
+	entries, err := dir.ReadDir(-1)
+	dir.Close()
+	if err != nil {
+		return ErrIntegrity
+	}
+	roleFiles := map[string]bool{"root": true, "timestamp": true, "snapshot": true, "targets": true}
+	for _, entry := range entries {
+		switch {
+		case entry.Name() == "roots":
+			if !entry.IsDir() {
+				return ErrIntegrity
+			}
+		case entry.Name() == "state.json" || roleFiles[strings.TrimSuffix(entry.Name(), ".json")] && strings.HasSuffix(entry.Name(), ".json"):
+			if !entry.Type().IsRegular() {
+				return ErrIntegrity
+			}
+		default:
+			return ErrIntegrity
+		}
+	}
+	raw, err := store.read(rel+"/state.json", maxStateFile)
+	if err != nil || digestBytes(raw) != "sha256:"+name {
+		return ErrIntegrity
+	}
+	var state trustState
+	if decodeCanonicalStrict(raw, &state) != nil || validateTrustState(state) != nil {
+		return ErrIntegrity
+	}
+	missing := 0
+	wantRoots := map[string]string{}
+	for _, entry := range state.RootHistory {
+		wantRoots[fmt.Sprintf("%d.root.json", entry.Version)] = entry.Digest
+	}
+	if rootsDir, openErr := store.openDir(rel+"/roots", false); openErr == nil {
+		rootEntries, readErr := rootsDir.ReadDir(-1)
+		rootsDir.Close()
+		if readErr != nil {
+			return ErrIntegrity
+		}
+		for _, entry := range rootEntries {
+			want, ok := wantRoots[entry.Name()]
+			if !ok || !entry.Type().IsRegular() {
+				return ErrIntegrity
+			}
+			got, readErr := store.read(rel+"/roots/"+entry.Name(), maxStateFile)
+			if readErr != nil || digestBytes(got) != want {
+				return ErrIntegrity
+			}
+		}
+		missing += len(wantRoots) - len(rootEntries)
+	} else if errors.Is(openErr, syscall.ENOENT) {
+		missing += len(wantRoots)
+	} else {
+		return ErrIntegrity
+	}
+	for role, receipt := range map[string]RoleReceipt{"root": state.Root, "timestamp": state.Timestamp, "snapshot": state.Snapshot, "targets": state.Targets} {
+		got, readErr := store.read(rel+"/"+role+".json", maxStateFile)
+		present := readErr == nil
+		if readErr != nil && !errors.Is(readErr, syscall.ENOENT) {
+			return ErrIntegrity
+		}
+		switch {
+		case receipt.Version == 0 && present:
+			return ErrIntegrity
+		case receipt.Version == 0:
+		case !present:
+			missing++
+		case digestBytes(got) != receipt.Digest || validateTUFJSONForTarget(got, profile.targetPath) != nil || roleReceiptFromRaw(role, got) != receipt:
+			return ErrIntegrity
+		}
+	}
+	if missing < 1 {
+		return ErrIntegrity
+	}
+	return nil
 }
