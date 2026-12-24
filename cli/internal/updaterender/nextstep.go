@@ -48,6 +48,7 @@ var nextSteps = map[string]string{
 	reasonShared:     "render each release that uses the source yourself and give the renders to prufyx compare",
 	reasonTemplate:   stepBothSide,
 	reasonGenerator:  stepBothSide,
+	reasonHelmfile:   stepBothSide,
 }
 
 // NextStep is what a user does about a plan that was not made. A reason of the
