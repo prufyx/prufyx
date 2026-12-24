@@ -2,12 +2,12 @@
   "schema": "prufyx.io/coverage-readme-counts/v2",
   "report": {
     "schema": "prufyx.io/coverage-report/v1",
-    "now": "2026-12-24T03:44:00Z",
+    "now": "2026-12-24T18:20:00Z",
     "window": 6,
     "pack": {
       "revision": "cncf-2026-09-13.8",
       "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:010e29ccd3b288e39d2fd9fe8637e6471a1b3f88baeee66a9f69205bded954ca"
+      "digest": "sha256:e413b66a1a2c8a38cd9df760b231a1e1c995d2990ab5439c64cadc892572a3af"
     },
     "lines": {
       "capturedOn": "2026-12-23",
@@ -18,9 +18,9 @@
       "entries": 9,
       "clockOn": "2026-12-23"
     },
-    "clockAttestedAt": "2026-12-24T03:44:00Z",
+    "clockAttestedAt": "2026-12-24T18:20:00Z",
     "packProjectsCovered": 76,
-    "crdVersionProjects": 128,
+    "crdVersionProjects": 118,
     "crdPublishedProjects": 48,
     "fleet": {
       "projects": 258,
@@ -36,7 +36,7 @@
       "vcPairs": 0.0979,
       "vcMean": 0.0944,
       "sPairs": 0.0263,
-      "rulesInWindow": 146
+      "rulesInWindow": 149
     },
     "priorityProjects": {
       "projects": 30,
@@ -52,7 +52,7 @@
       "vcPairs": 0.3,
       "vcMean": 0.3,
       "sPairs": 0.12,
-      "rulesInWindow": 101
+      "rulesInWindow": 104
     },
     "communityCatalog": {
       "projects": 18,
@@ -13253,8 +13253,8 @@
         "vc": 0,
         "vcA": 0,
         "covered": true,
-        "validRules": 7,
-        "rulesInWindow": 6,
+        "validRules": 10,
+        "rulesInWindow": 9,
         "expiring14d": 0
       },
       {
@@ -14357,7 +14357,7 @@
   },
   "inventoryCounts": {
     "cncfRuleProjects": 53,
-    "cncfSourceRules": 257,
+    "cncfSourceRules": 260,
     "cncfSourceRulesWithdrawn": 15,
     "communityProjectRuleProjects": 10,
     "communityProjectSourceRules": 51,
@@ -17397,5 +17397,5 @@
       "g": 45
     }
   },
-  "readmeBlockSha256": "83515d076310c2da8e019bc372484cc321489c0b3b630c83a0b38a73504e54c5"
+  "readmeBlockSha256": "524491d6ab360448a6bb07fdfb9e60ae891287a6f19e87a630518356774416cf"
 }
