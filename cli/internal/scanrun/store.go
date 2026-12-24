@@ -321,6 +321,15 @@ func (k *Store) KnowledgeAge() []knowledgeage.Source {
 	return k.snapshot.KnowledgeAge()
 }
 
+// GuardEnds is the end dates of the opened targets. A scan with a database
+// takes no --now, so its guard never reads them.
+func (k *Store) GuardEnds() ([]knowledgeage.Source, error) {
+	if k.verifyOnly {
+		return nil, nil
+	}
+	return k.snapshot.GuardEnds()
+}
+
 // Store describes the database.
 func (k *Store) Store() *StoreInfo {
 	info := k.info

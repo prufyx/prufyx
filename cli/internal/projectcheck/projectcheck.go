@@ -302,9 +302,19 @@ func loadRaw(registryRaw, packRaw []byte, factDefinitions []constraintengine.Fac
 		previousProject, previousRuleID = e.Project, binding.ID
 		entryCounts[e.Project]++
 		reviewed, reviewedErr := time.Parse(time.RFC3339, binding.Evidence.ReviewedAt)
-		validUntil, validUntilErr := time.Parse(time.RFC3339, binding.Evidence.ValidUntil)
-		if reviewedErr != nil || validUntilErr != nil || validUntil.Sub(reviewed) > 90*24*time.Hour {
+		if reviewedErr != nil {
 			return bundle{}, ErrIntegrity
+		}
+		// Only a rule whose kind may omit its end has no window to check.
+		noEnd, err := constraintengine.RuleWithoutEnd(e.Rule)
+		if err != nil {
+			return bundle{}, ErrIntegrity
+		}
+		if !noEnd {
+			validUntil, validUntilErr := time.Parse(time.RFC3339, binding.Evidence.ValidUntil)
+			if validUntilErr != nil || validUntil.Sub(reviewed) > 90*24*time.Hour {
+				return bundle{}, ErrIntegrity
+			}
 		}
 	}
 	for project := range b.identities {

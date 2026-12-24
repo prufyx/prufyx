@@ -20,8 +20,12 @@ func EmbeddedKnowledgeEntries() ([]knowledgeage.Entry, error) {
 	if err != nil {
 		return nil, err
 	}
+	return knowledgeEntries(b.pack.Entries)
+}
+
+func knowledgeEntries(entries []entry) ([]knowledgeage.Entry, error) {
 	var out []knowledgeage.Entry
-	for _, e := range b.pack.Entries {
+	for _, e := range entries {
 		var shape struct {
 			ID       string `json:"id"`
 			Evidence struct {
@@ -31,6 +35,11 @@ func EmbeddedKnowledgeEntries() ([]knowledgeage.Entry, error) {
 			} `json:"evidence"`
 		}
 		if json.Unmarshal(e.Rule, &shape) != nil || shape.Evidence.State != "active" {
+			continue
+		}
+		if none, err := constraintengine.RuleWithoutEnd(e.Rule); err != nil {
+			return nil, ErrIntegrity
+		} else if none {
 			continue
 		}
 		end, err := time.Parse(time.RFC3339, shape.Evidence.ValidUntil)

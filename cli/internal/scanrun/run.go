@@ -629,19 +629,18 @@ func knowledgeAgeNote(knowledge Knowledge, now time.Time) string {
 // wall but not at the --now the request pinned: the pin hides them. It
 // returns the warning for standard error and the gap that stops a PASS, or
 // nothing when no --now was given, --now is not earlier than wall, a
-// knowledge database fixes the time, or no rule expired in between. It uses
-// the same expiry count as the knowledge age note.
+// knowledge database fixes the time, or nothing expired in between. It counts
+// every record that keeps an end (GuardEnds), and ends that cannot be read
+// stop the PASS too.
 func pinnedNowExpiry(knowledge Knowledge, pinned, wall time.Time) (string, *scanreport.Gap) {
 	if pinned.IsZero() || knowledge.Store() != nil || !pinned.Before(wall) {
 		return "", nil
 	}
-	aged, ok := knowledge.(interface {
-		KnowledgeAge() []knowledgeage.Source
-	})
-	if !ok {
-		return "", nil
+	sources, err := knowledge.GuardEnds()
+	if err != nil {
+		return fmt.Sprintf("warning: the end dates of the knowledge cannot be read, so what --now %s hides is unknown. Drop --now to evaluate at the real time", pinned.Format(time.RFC3339)),
+			gapPtr(scanreport.NewGap("knowledge", nil, scanreport.GapPinnedNowUnreadable, pinned.Format(time.RFC3339)))
 	}
-	sources := aged.KnowledgeAge()
 	expired := knowledgeage.Summarize(sources, wall).Expired
 	if expired <= knowledgeage.Summarize(sources, pinned).Expired {
 		return "", nil

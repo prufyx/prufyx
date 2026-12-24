@@ -109,7 +109,7 @@ func coverDecisionKey(r rule) (string, string, bool) {
 
 func coverableClaim(claim Claim) bool {
 	return (claim.Status == "PASS" || claim.Status == "BLOCKED") && claim.SubjectMatch == nil && claim.CrossingMatch == nil && claim.CoveringRuleID == "" &&
-		(claim.EvidenceFreshness == "current" || claim.EvidenceFreshness == FreshnessPinned) && !claim.IsVerdictNeutral() && BasisMayPass(claim.EvidenceBasis)
+		(claim.EvidenceFreshness == "current" || claim.EvidenceFreshness == FreshnessPinned || claim.EvidenceFreshness == FreshnessNoEnd) &&!claim.IsVerdictNeutral() && BasisMayPass(claim.EvidenceBasis)
 }
 
 // coverBoundaryClaims rewrites, in place, every boundary claim an exact

@@ -464,7 +464,9 @@ type Evidence struct {
 	Extractor  *constraintengine.Extractor       `json:"extractor,omitempty"`
 	DerivedAt  string                            `json:"derivedAt,omitempty"`
 	ReviewedAt string                            `json:"reviewedAt"`
-	ValidUntil string                            `json:"validUntil"`
+	// ValidUntil is absent only for an attestation whose family may omit its
+	// end (constraintengine.MayOmitEnd).
+	ValidUntil string                            `json:"validUntil,omitempty"`
 	Sources    []constraintengine.SourceEvidence `json:"sources"`
 }
 
@@ -632,7 +634,7 @@ func (a LineAttestation) Validate() error {
 			return err
 		}
 	}
-	if err := a.Evidence.Validate(); err != nil {
+	if err := a.Evidence.validate(a.mayOmitEnd()); err != nil {
 		return err
 	}
 	return a.validateInstallProfiles()
@@ -672,8 +674,18 @@ func (r *Releases) validate(component, line string) error {
 
 // Validate checks the evidence on its own: basis, extractor and derivation,
 // the validity window and the cited sources. Records of other kinds that
-// carry the same provenance (served lists) use it.
-func (e Evidence) Validate() error {
+// carry the same provenance (served lists) use it. It always requires an end;
+// only LineAttestation.Validate asks whether its family may omit one.
+func (e Evidence) Validate() error { return e.validate(false) }
+
+// mayOmitEnd is the closed table's answer for the attestation's family. A
+// family this build does not know is not in the table.
+func (a LineAttestation) mayOmitEnd() bool {
+	_, known := families[a.FactFamily]
+	return known && constraintengine.MayOmitEnd(constraintengine.LineKind(a.FactFamily))
+}
+
+func (e Evidence) validate(mayOmitEnd bool) error {
 	if e.Basis != constraintengine.BasisReviewed && e.Basis != constraintengine.BasisMechanical {
 		return fmt.Errorf("%w: evidence.basis must be %q or %q", ErrInvalid, constraintengine.BasisReviewed, constraintengine.BasisMechanical)
 	}
@@ -685,7 +697,7 @@ func (e Evidence) Validate() error {
 		return fmt.Errorf("%w: evidence.reviewedAt", ErrInvalid)
 	}
 	until, err := constraintengine.ParseUTC(e.ValidUntil)
-	if err != nil || !until.After(reviewed) || until.Sub(reviewed) > MaxWindow {
+	if !(e.ValidUntil == "" && mayOmitEnd) && (err != nil || !until.After(reviewed) || until.Sub(reviewed) > MaxWindow) {
 		return fmt.Errorf("%w: evidence.validUntil must be after reviewedAt and at most %s later", ErrInvalid, MaxWindow)
 	}
 	if e.Basis == constraintengine.BasisMechanical && e.DerivedAt != e.ReviewedAt {
@@ -702,7 +714,7 @@ var (
 	recordFields    = fields("component", "line", "factFamily", "completeness", "ruleIds", "releases?", "installProfiles?", "evidence")
 	releasesFields  = fields("from", "to")
 	releaseFields   = fields("version", "commit")
-	evidenceFields  = fields("basis", "extractor?", "derivedAt?", "reviewedAt", "validUntil", "sources")
+	evidenceFields  = fields("basis", "extractor?", "derivedAt?", "reviewedAt", "validUntil?", "sources")
 	extractorFields = fields("id", "version", "codeDigest")
 	sourceFields    = fields("id", "url", "revision", "contentDigest", "startLine", "endLine")
 )
@@ -771,6 +783,11 @@ func checkShape(raw []byte) error {
 			case "evidence":
 				return object(v, evidenceFields, func(name string, v any) error {
 					switch name {
+					case "validUntil":
+						// An empty end is not a missing one.
+						if v == "" {
+							return fmt.Errorf("validUntil is empty")
+						}
 					case "extractor":
 						return object(v, extractorFields, nil)
 					case "sources":

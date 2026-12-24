@@ -171,6 +171,9 @@ const (
 	// GapPinnedNowStale: --now pins the evaluation time before the end date
 	// of knowledge rules that have expired at the real time.
 	GapPinnedNowStale GapKey = ReasonEvidenceExpired + "/pinned-now"
+	// GapPinnedNowUnreadable: --now pins the evaluation time in the past and
+	// the knowledge's end dates cannot be read.
+	GapPinnedNowUnreadable GapKey = ReasonEvidenceExpired + "/pinned-now-unreadable"
 	// GapIntermediateNotVisited: a rule without facts outside the custom-resource
 	// set requires an intermediate version, and the planned route does not
 	// stop on its line. Scan does not judge that rule for the component; it
@@ -371,6 +374,8 @@ var gapMessages = map[GapKey]gapMessage{
 		"check the chart's values rules by hand, and report the rule", 2},
 	GapPinnedNowStale: {"--now %[1]s hides that %[3]d knowledge rules have expired since (today: %[2]s)",
 		"drop --now to evaluate at the real time, or use newer knowledge (build from newer source, or `prufyx db import` a signed package you trust)", 3},
+	GapPinnedNowUnreadable: {"the knowledge's end dates cannot be read, so what --now %[1]s hides is unknown",
+		"drop --now to evaluate at the real time", 1},
 	GapChartKubernetesVersion: {"rule %[1]s needs the Kubernetes version the chart is installed on",
 		"give the cluster's target version with --to kubernetes=X.Y.Z and scan again", 1},
 }

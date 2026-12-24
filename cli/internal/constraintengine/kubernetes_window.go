@@ -364,7 +364,7 @@ func validateKubernetesWindowRule(r rule) error {
 			return fmt.Errorf("window rule patch range: %w", ErrInvalid)
 		}
 	}
-	if err := validateEvidence(r.Evidence); err != nil {
+	if err := validateEvidence(r.Evidence, false); err != nil {
 		return fmt.Errorf("rule evidence: %w", err)
 	}
 	if basis := EffectiveBasis(r.Evidence.Basis); basis != BasisReviewed && basis != BasisMechanical {

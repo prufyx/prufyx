@@ -20,8 +20,22 @@ const (
 // Freshness evaluates the attestation's validity window at now, exactly as
 // the engine evaluates a rule's: before reviewedAt it is not yet usable, at
 // or after validUntil it is stale. Only a current attestation may be relied
-// on; any other state must be treated as if the attestation were absent.
-func (a LineAttestation) Freshness(now time.Time) string { return a.Evidence.Freshness(now) }
+// on; any other state must be treated as if the attestation were absent. An
+// attestation without an end, of a family that may omit it, is current from
+// its review on.
+func (a LineAttestation) Freshness(now time.Time) string {
+	if a.Evidence.ValidUntil == "" && a.mayOmitEnd() {
+		reviewed, err := constraintengine.ParseUTC(a.Evidence.ReviewedAt)
+		switch {
+		case err != nil:
+			return FreshnessStale
+		case now.Before(reviewed):
+			return FreshnessClockBeforeReview
+		}
+		return FreshnessCurrent
+	}
+	return a.Evidence.Freshness(now)
+}
 
 // Freshness evaluates the evidence's validity window at now (see
 // LineAttestation.Freshness).

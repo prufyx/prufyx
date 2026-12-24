@@ -587,6 +587,13 @@ func validateCNCFReviewWindows(rules []json.RawMessage) error {
 			}
 			continue
 		}
+		// A rule that may omit its end has no window; one that needs an end
+		// and lacks it is refused here too.
+		if none, err := constraintengine.RuleWithoutEnd(raw); err != nil {
+			return ErrInvalid
+		} else if none {
+			continue
+		}
 		validUntil, err := parseCNCFUTC(shape.Evidence.ValidUntil)
 		if err != nil || !validUntil.After(reviewed) || validUntil.Sub(reviewed) > maxCNCFReviewWindow {
 			return ErrInvalid

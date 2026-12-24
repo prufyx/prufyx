@@ -9,6 +9,7 @@ import (
 
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/knowledgeage"
+	"github.com/prufyx/prufyx/cli/internal/lineattest"
 )
 
 // EmbeddedEvidenceEntries lists the end dates EmbeddedEvidenceAge reports,
@@ -63,6 +64,11 @@ func ruleEntries(entries []Entry) ([]knowledgeage.Entry, error) {
 		if shape.Evidence.State != "active" {
 			continue
 		}
+		if none, err := constraintengine.RuleWithoutEnd(entry.Rule); err != nil {
+			return nil, ErrIntegrity
+		} else if none {
+			continue
+		}
 		end, err := time.Parse(time.RFC3339, shape.Evidence.ValidUntil)
 		if err != nil {
 			return nil, ErrIntegrity
@@ -107,10 +113,21 @@ func sectionEntries(section json.RawMessage, kind string) ([]knowledgeage.Entry,
 	if err := json.Unmarshal(section, &items); err != nil {
 		return nil, ErrIntegrity
 	}
+	var raws []json.RawMessage
+	if err := json.Unmarshal(section, &raws); err != nil {
+		return nil, ErrIntegrity
+	}
 	var out []knowledgeage.Entry
-	for _, item := range items {
+	for i, item := range items {
 		if item.Evidence.State != "" && item.Evidence.State != "active" {
 			continue
+		}
+		if kind == knowledgeage.KindLineAttestation {
+			if none, err := lineattest.RecordWithoutEnd(raws[i]); err != nil {
+				return nil, ErrIntegrity
+			} else if none {
+				continue
+			}
 		}
 		end, err := time.Parse(time.RFC3339, item.Evidence.ValidUntil)
 		if err != nil {

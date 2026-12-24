@@ -153,9 +153,12 @@ func (r runtime) pinnedNowGuard(args []string, sources func() ([]knowledgeage.So
 	}
 	pinned = pinned.UTC()
 	wall := autoClock().UTC().Truncate(time.Second)
-	aged, err := sources()
-	if err != nil || !pinned.Before(wall) {
+	if !pinned.Before(wall) {
 		return run(r, args)
+	}
+	aged, err := sources()
+	if err != nil {
+		return r.pinnedWithoutEnds(args, run)
 	}
 	expired := knowledgeage.Summarize(aged, wall).Expired
 	if expired <= knowledgeage.Summarize(aged, pinned).Expired {
@@ -187,6 +190,22 @@ func (r runtime) pinnedNowGuard(args []string, sources func() ([]knowledgeage.So
 	r.stdout.Write(out.Bytes())
 	r.stderr.Write(errs.Bytes())
 	fmt.Fprint(r.stderr, warning)
+	return exit
+}
+
+// pinnedWithoutEnds runs a check with a --now in the past when the end dates
+// cannot be read: what the pin hides is then unknown, so a PASS is withheld.
+// Any other result only tells more caution and is given.
+func (r runtime) pinnedWithoutEnds(args []string, run func(runtime, []string) int) int {
+	var out, errs bytes.Buffer
+	pinnedRun := r
+	pinnedRun.stdout, pinnedRun.stderr = &out, &errs
+	exit := run(pinnedRun, args)
+	if exit == ExitOK {
+		return r.fail("the end dates of the built-in knowledge cannot be read, so a PASS at a --now in the past is not given", ExitUnknown)
+	}
+	r.stdout.Write(out.Bytes())
+	r.stderr.Write(errs.Bytes())
 	return exit
 }
 

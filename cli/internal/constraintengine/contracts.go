@@ -390,7 +390,9 @@ type evidence struct {
 	Extractor  *Extractor       `json:"extractor,omitempty"`
 	DerivedAt  string           `json:"derivedAt,omitempty"`
 	ReviewedAt string           `json:"reviewedAt"`
-	ValidUntil string           `json:"validUntil"`
+	// ValidUntil is absent only for a rule whose kind may omit its end
+	// (recordend.go).
+	ValidUntil string           `json:"validUntil,omitempty"`
 	Sources    []SourceEvidence `json:"sources"`
 }
 
@@ -515,7 +517,7 @@ type Claim struct {
 	ReasonCode         string `json:"reasonCode"`
 	NextAction         string `json:"nextAction"`
 	EvidenceReviewedAt string `json:"evidenceReviewedAt"`
-	EvidenceValidUntil string `json:"evidenceValidUntil"`
+	EvidenceValidUntil string `json:"evidenceValidUntil,omitempty"`
 	EvidenceFreshness  string `json:"evidenceFreshness"`
 	// EvidenceBasis, EvidenceExtractor and EvidenceDerivedAt disclose how the
 	// rule was produced. They are present only when the rule declares a basis,

@@ -8,6 +8,7 @@ import (
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
+	"github.com/prufyx/prufyx/cli/internal/knowledgeage"
 	"github.com/prufyx/prufyx/cli/internal/lineattest"
 	"github.com/prufyx/prufyx/cli/internal/servedapis"
 	"github.com/prufyx/prufyx/cli/internal/upgradepath"
@@ -35,6 +36,9 @@ type Knowledge interface {
 	// Store describes the verified knowledge database the knowledge was
 	// selected from; nil for the embedded knowledge.
 	Store() *StoreInfo
+	// GuardEnds is the end dates of all evidence that keeps an end, for the
+	// --now guard. An error means no PASS.
+	GuardEnds() ([]knowledgeage.Source, error)
 }
 
 // Evaluation is the result of one engine evaluation.
@@ -68,6 +72,20 @@ func (k Embedded) Evaluate(policy cncfcheck.TrustPolicy, project string, facts [
 
 // Store is nil: the embedded knowledge comes from no database.
 func (k Embedded) Store() *StoreInfo { return nil }
+
+// GuardEnds adds the built-in chart and image tables to the snapshot's ends: a
+// scan reads them at the same instant.
+func (k Embedded) GuardEnds() ([]knowledgeage.Source, error) {
+	snapshot, err := k.ScanKnowledge.GuardEnds()
+	if err != nil {
+		return nil, err
+	}
+	tables, err := identityTableEnds()
+	if err != nil {
+		return nil, err
+	}
+	return knowledgeage.Merge(snapshot, tables), nil
+}
 
 // evaluateSnapshot evaluates one prepared input over a snapshot and checks
 // that the report is intact and came from the expected knowledge: its

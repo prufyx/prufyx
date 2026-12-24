@@ -677,7 +677,9 @@ func (b bundle) identities() map[string]projectIdentity {
 }
 
 // earliestExternalExpiry is the earliest evidence validUntil over the pack's
-// rules and records.
+// rules and records that have an end. Only a record whose kind may omit it
+// (constraintengine.MayOmitEnd) is left out; any other missing or unreadable
+// end is refused, and so is a pack in which no record has one.
 func earliestExternalExpiry(pack rulePack) (string, error) {
 	var earliest time.Time
 	type evidenceShape struct {
@@ -685,31 +687,45 @@ func earliestExternalExpiry(pack rulePack) (string, error) {
 			ValidUntil string `json:"validUntil"`
 		} `json:"evidence"`
 	}
-	documents := make([]json.RawMessage, 0, len(pack.Entries))
-	for _, entry := range pack.Entries {
-		documents = append(documents, entry.Rule)
-	}
-	for _, section := range []json.RawMessage{pack.LineAttestations, pack.PathPolicies, pack.ServedAPIs} {
-		if len(section) == 0 {
-			continue
+	add := func(document json.RawMessage, withoutEnd func([]byte) (bool, error)) error {
+		if withoutEnd != nil {
+			if none, err := withoutEnd(document); err != nil || none {
+				return err
+			}
 		}
-		var items []json.RawMessage
-		if err := json.Unmarshal(section, &items); err != nil {
-			return "", ErrIntegrity
-		}
-		documents = append(documents, items...)
-	}
-	for _, document := range documents {
 		var shape evidenceShape
 		if err := json.Unmarshal(document, &shape); err != nil {
-			return "", ErrIntegrity
+			return ErrIntegrity
 		}
 		value, err := time.Parse(time.RFC3339, shape.Evidence.ValidUntil)
 		if err != nil || value.Location() != time.UTC || value.Format(time.RFC3339) != shape.Evidence.ValidUntil {
-			return "", ErrIntegrity
+			return ErrIntegrity
 		}
 		if earliest.IsZero() || value.Before(earliest) {
 			earliest = value
+		}
+		return nil
+	}
+	for _, entry := range pack.Entries {
+		if add(entry.Rule, constraintengine.RuleWithoutEnd) != nil {
+			return "", ErrIntegrity
+		}
+	}
+	for _, section := range []struct {
+		raw        json.RawMessage
+		withoutEnd func([]byte) (bool, error)
+	}{{pack.LineAttestations, lineattest.RecordWithoutEnd}, {pack.PathPolicies, nil}, {pack.ServedAPIs, nil}} {
+		if len(section.raw) == 0 {
+			continue
+		}
+		var items []json.RawMessage
+		if err := json.Unmarshal(section.raw, &items); err != nil {
+			return "", ErrIntegrity
+		}
+		for _, item := range items {
+			if add(item, section.withoutEnd) != nil {
+				return "", ErrIntegrity
+			}
 		}
 	}
 	if earliest.IsZero() {

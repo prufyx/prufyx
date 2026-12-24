@@ -255,7 +255,7 @@ func validateRule(rule rule, registry Registry) error {
 	if !idRE.MatchString(rule.ID) || !reasonRE.MatchString(rule.ReasonCode) || !publicText(rule.NextAction) || !componentRE.MatchString(rule.Subject.Component) || !validVersion(rule.Subject.From) || !validVersion(rule.Subject.To) || sameVersion(rule.Subject.From, rule.Subject.To) {
 		return fmt.Errorf("rule base fields: %w", ErrInvalid)
 	}
-	if err := validateEvidence(rule.Evidence); err != nil {
+	if err := validateEvidence(rule.Evidence, MayOmitEnd(ruleKind(rule))); err != nil {
 		return fmt.Errorf("rule evidence: %w", err)
 	}
 	if err := validateLease(rule); err != nil {
@@ -411,7 +411,10 @@ func validateDependency(dependency componentCheck) error {
 	return nil
 }
 
-func validateEvidence(evidence evidence) error {
+// validateEvidence checks a rule's evidence. mayOmitEnd is the closed table's
+// answer for the rule's kind (recordend.go); it never admits an end that is
+// present and unreadable.
+func validateEvidence(evidence evidence, mayOmitEnd bool) error {
 	if evidence.State != "active" && evidence.State != "withdrawn" {
 		return fmt.Errorf("evidence state: %w", ErrInvalid)
 	}
@@ -419,14 +422,15 @@ func validateEvidence(evidence evidence) error {
 	if err != nil {
 		return fmt.Errorf("review time: %w", err)
 	}
+	noEnd := evidence.ValidUntil == "" && mayOmitEnd && evidence.Lease == ""
 	validUntil, err := parseUTC(evidence.ValidUntil)
-	if err != nil || !validUntil.After(reviewed) {
+	if !noEnd && (err != nil || !validUntil.After(reviewed)) {
 		return fmt.Errorf("validity time: %w", ErrInvalid)
 	}
 	if err := ValidateBasis(evidence.Basis, evidence.Extractor, evidence.DerivedAt); err != nil {
 		return err
 	}
-	if evidence.DerivedAt != "" {
+	if !noEnd && evidence.DerivedAt != "" {
 		if derived, _ := parseUTC(evidence.DerivedAt); !derived.Before(validUntil) {
 			return fmt.Errorf("derivedAt is not before validUntil: %w", ErrInvalid)
 		}
@@ -649,14 +653,15 @@ func validateRuleShape(raw []byte) error {
 				return err
 			}
 		}
-		evidence, err := exactObject(rule["evidence"], []string{"state", "reviewedAt", "validUntil", "sources"}, []string{"basis", "extractor", "derivedAt", "lease"})
+		evidence, err := exactObject(rule["evidence"], []string{"state", "reviewedAt", "sources"}, []string{"validUntil", "basis", "extractor", "derivedAt", "lease"})
 		if err != nil {
 			return err
 		}
-		// A present basis, derivedAt or lease must be a real value: an empty
-		// string would otherwise decode to the same zero value as an absent
-		// field.
-		for _, key := range []string{"basis", "derivedAt", "lease"} {
+		// A present validUntil, basis, derivedAt or lease must be a real value:
+		// an empty string would otherwise decode to the same zero value as an
+		// absent field. Whether validUntil may be absent is the rule kind's
+		// question, asked in validateEvidence.
+		for _, key := range []string{"validUntil", "basis", "derivedAt", "lease"} {
 			if raw, ok := evidence[key]; ok {
 				var value string
 				if json.Unmarshal(raw, &value) != nil || value == "" {

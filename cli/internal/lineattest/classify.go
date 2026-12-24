@@ -198,6 +198,9 @@ func Renewable(a LineAttestation) bool {
 // ExpiresWithin reports whether the attestation is stale at now+d (or its
 // validUntil cannot be read), for listing attestations that need renewal.
 func (a LineAttestation) ExpiresWithin(now time.Time, d time.Duration) bool {
+	if a.Evidence.ValidUntil == "" && a.mayOmitEnd() {
+		return false
+	}
 	until, err := constraintengine.ParseUTC(a.Evidence.ValidUntil)
 	return err != nil || !now.Add(d).Before(until)
 }

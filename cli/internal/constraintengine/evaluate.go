@@ -95,6 +95,10 @@ func freshClaim(rule rule, now time.Time) (Claim, bool) {
 		// A pinned lease does not end on time (it was validated against the
 		// fixed-version predicate when the rule set was parsed).
 		claim.EvidenceFreshness = FreshnessPinned
+	} else if rule.Evidence.ValidUntil == "" && MayOmitEnd(ruleKind(rule)) {
+		// A fact about named releases (recordend.go). Any other rule without
+		// an end falls through: the unread date is the zero time, so stale.
+		claim.EvidenceFreshness = FreshnessNoEnd
 	} else if !now.Before(validUntil) {
 		claim.Status, claim.ReasonCode, claim.EvidenceFreshness = "UNKNOWN", "RULE_EVIDENCE_STALE", "stale"
 		claim.NextAction = staleAction(rule.Evidence.ValidUntil)
@@ -450,7 +454,14 @@ func validClaims(claims []Claim) bool {
 		if ValidateBasis(claim.EvidenceBasis, claim.EvidenceExtractor, claim.EvidenceDerivedAt) != nil {
 			return false
 		}
-		if (i > 0 && claims[i-1].RuleID >= claim.RuleID) || !idRE.MatchString(claim.RuleID) || !digestRE.MatchString(claim.RuleDigest) || (claim.Status != "PASS" && claim.Status != "BLOCKED" && claim.Status != "UNKNOWN" && claim.Status != StatusNotice && claim.Status != StatusNoKnownIssue && claim.Status != StatusUnsupported && claim.Status != StatusWithinStatedWindow) || !reasonRE.MatchString(claim.ReasonCode) || !publicText(claim.NextAction) || !validRequiredFacts(claim.RequiredFacts) || reviewedErr != nil || validUntilErr != nil || !validUntil.After(reviewed) || (claim.EvidenceFreshness != "current" && claim.EvidenceFreshness != "stale" && claim.EvidenceFreshness != "withdrawn" && claim.EvidenceFreshness != "clock_before_review" && claim.EvidenceFreshness != FreshnessPinned) {
+		if (i > 0 && claims[i-1].RuleID >= claim.RuleID) || !idRE.MatchString(claim.RuleID) || !digestRE.MatchString(claim.RuleDigest) || (claim.Status != "PASS" && claim.Status != "BLOCKED" && claim.Status != "UNKNOWN" && claim.Status != StatusNotice && claim.Status != StatusNoKnownIssue && claim.Status != StatusUnsupported && claim.Status != StatusWithinStatedWindow) || !reasonRE.MatchString(claim.ReasonCode) || !publicText(claim.NextAction) || !validRequiredFacts(claim.RequiredFacts) || reviewedErr != nil {
+			return false
+		}
+		if claim.EvidenceValidUntil == "" {
+			if !noEndClaim(claim) {
+				return false
+			}
+		} else if validUntilErr != nil || !validUntil.After(reviewed) || (claim.EvidenceFreshness != "current" && claim.EvidenceFreshness != "stale" && claim.EvidenceFreshness != "withdrawn" && claim.EvidenceFreshness != "clock_before_review" && claim.EvidenceFreshness != FreshnessPinned) {
 			return false
 		}
 		// A pinned claim's validUntil is exactly its reviewedAt plus the
