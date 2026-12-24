@@ -50,6 +50,7 @@ jobs:
           distribution: official_upstream
           resource-scope-complete: "true"
           target-api-apply-required: "true"
+          kubelet-version-min: 1.24.17 # what your nodes really run
           format: sarif
 
       - name: Upload SARIF
@@ -86,6 +87,8 @@ not documented for `pull_request_target`.
 | `distribution` | no | `official_upstream` or `custom_build`. |
 | `resource-scope-complete` | no | `true` or `false`. Empty leaves it to `prufyx.yaml`. |
 | `target-api-apply-required` | no | `true` or `false`. Empty leaves it to `prufyx.yaml`. |
+| `kubelet-version-min` | no | The lowest kubelet version that runs now, `x.y.z`, as for [`--kubelet-version-min`](scan.md). It is declared, not observed: give only what is true. Without it (here or in `prufyx.yaml`) a Kubernetes upgrade step stays `UNKNOWN`, which fails the step by default. Empty leaves it to `prufyx.yaml`. |
+| `kubelet-version-max` | no | The highest kubelet version that runs now, `x.y.z`, as for `--kubelet-version-max`, for a mixed fleet. It needs a minimum. Empty leaves it to `prufyx.yaml`. |
 | `format` | no | The report file format: `json` (default), `sarif` or `markdown`. |
 | `redact` | no | `true` replaces paths and object names with digests in the report and the summary. Default `false`. |
 | `require-basis` | no | Comma separated evidence bases, as for `--require-basis`. |
@@ -175,8 +178,9 @@ a short note. With `redact: "true"` the summary has digests, not paths.
 ## How inputs are handled
 
 Inputs reach the scripts as environment variables, never inside a shell
-command line. Each one is checked against a fixed pattern, then added to an
-argument list and passed to `prufyx` without a shell, so a quote, `$(...)`, a
+command line. Each one is checked against a fixed pattern (the two kubelet
+versions are checked by `prufyx` itself, which refuses a malformed one with
+exit `2`), then added to an argument list and passed to `prufyx` without a shell, so a quote, `$(...)`, a
 backtick, a semicolon or a newline in a value is treated as text. Text printed
 by `prufyx` can contain file names from your repository, so it is printed inside
 a `stop-commands` block with a random token and cannot create workflow
