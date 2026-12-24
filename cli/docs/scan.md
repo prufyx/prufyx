@@ -83,10 +83,10 @@ evaluated at 2026-11-20T00:00:00Z; input sha256:706abd92d4968558d52e272d3f490af7
 ```
 
 The exit code is `10`. The built-in knowledge attests the removed-API rules of
-every Kubernetes line from 1.20 to 1.37 as complete, but does not yet carry
-reviewed lists of served API versions, so the answer also names
-`API_VERSION_NOT_REVIEWED`: it can be `BLOCKED` or "not every area checked",
-but not yet a pass. `applyset.yaml:1` is the line of the CronJob's
+every Kubernetes line from 1.20 to 1.37 as complete. Its reviewed lists of
+served API versions name stable (GA) versions only, and are not current at this
+evaluation time, so the answer also names `API_VERSION_NOT_REVIEWED`: it can be
+`BLOCKED` or "not every area checked", but not a pass on that basis. `applyset.yaml:1` is the line of the CronJob's
 `apiVersion`; for a document without a known line the location is
 `file#document` (and `/item` for an object inside a `List`).
 
@@ -99,14 +99,15 @@ a top-level `items` field; without that field it is read as a resource. A
 ```text
 prufyx scan [PATH ...] [-] --to COMPONENT=VERSION [--from COMPONENT=VERSION ...]
     [--config FILE]
-    [--distribution official_upstream|custom_build]
+    [--distribution official_upstream|custom_build|eks|gke|aks|k3s]
     [--resource-scope-complete[=true|false]] [--target-api-apply-required[=true|false]]
     [--kubelet-version-min X.Y.Z [--kubelet-version-max X.Y.Z]]
     [--chart PROJECT=NAME[@SOURCE]] [--helm-values FILE ...] [--helm-set KEY=VALUE ...]
     [--helm-values-complete[=true|false]]
     [--format human|json|sarif|markdown|csv] [--show-passes] [--verbose] [--redact]
     [--only-blocked] [--fail-on blocked|unknown|none]
-    [--input-permissions strict|refuse-writable] [--require-basis LIST]
+    [--input-permissions strict|refuse-writable] [--max-memory-profile default|small]
+    [--require-basis LIST] [--knowledge auto|embedded]
     [--knowledge-db DIR | --now RFC3339]
 ```
 
@@ -128,21 +129,21 @@ prufyx scan [PATH ...] [-] --to COMPONENT=VERSION [--from COMPONENT=VERSION ...]
 | `--format` | `human` (default), `json`, `sarif`, `markdown` or `csv` (a header row, a summary row with the verdict and the headline, then one row per blocking finding location, then one row per gap and, with passes shown, per pass; cells are escaped and guarded against spreadsheet formulas). The format changes only what is printed: the verdict and the exit code are the same. |
 | `--show-passes` | Lists every passed check (human and Markdown output). |
 | `--only-blocked` | Human and Markdown output list only BLOCKED findings and end with one line counting the hidden not-checked gaps and other items (notices, unsupported combinations, leads); the headline, verdict and exit code are unchanged. Gaps for API versions the target does not serve (the removed-API case) stay visible. Comparable to Pluto's `--only-show-removed`. Not applied to `csv`, `json` and `sarif`, which always stay complete. |
-| `--fail-on` | `unknown` (default), `blocked` or `none`: which verdicts give a failing exit code; other than the default, an exit `0` can be a blocked or undecided scan (a note on standard error says so), except when manifests use an API version the target does not serve. See "Answers and exit codes". |
+| `--fail-on` | `unknown` (default), `blocked` or `none`: which verdicts give a failing exit code; other than the default, an exit `0` can be a blocked or undecided scan (a note on standard error says so), except when manifests use an API version the target does not serve or something else it removed. See "Answers and exit codes". |
 | `--verbose` | Shows the status of every hop and the pinned sources of each finding (human and Markdown output). |
 | `--redact` | Prints `sha256:` digests instead of file paths, object names and namespaces, and in the notes about a detected version also instead of image repositories (the versions stay readable). Human and Markdown output show the first 12 hex characters; SARIF uses a name under `redacted/`. |
 | `--input-permissions` | `refuse-writable` (default) or `strict`. See below. |
 | `--max-memory-profile` | `default` or `small`. `small` lowers the input limits to 32 MiB in all, 2048 files, 8192 documents and 500000 YAML nodes (about 150 MB at the limit) so a machine with little memory refuses an input instead of being killed; it can never raise a limit. |
 | `--require-basis` | The evidence bases whose rules are evaluated, a comma-separated subset of `reviewed`, `mechanical`, `empirical`, `consensus`, `lead`. Default: `reviewed,mechanical,empirical,consensus`, the same as `prufyx check cncf`. A rule left out that applies to a hop keeps the hop undecided (`RULE_NOT_DECIDED`) and the report says how many were left out. |
 | `--knowledge-db` | Read the knowledge from this verified local knowledge database instead of the knowledge built into the binary. See "Knowledge database" below. |
+| `--knowledge` | `auto` (default) or `embedded`. With `auto`, and without `--knowledge-db` and `--now`, `scan` uses the verified database that `prufyx db update` installed when there is one, and the built-in knowledge when there is none. `embedded` forces the built-in knowledge, and the report says it was forced; `--knowledge=embedded` together with `--knowledge-db` is refused. See "Knowledge database" below. |
 | `--now` | The evaluation instant, canonical UTC with whole seconds (`2026-10-04T00:00:00Z`). Default: the current time, truncated to the second. It is printed in every report; pass it to replay a scan exactly. Not accepted with `--knowledge-db`. |
 
 `--now` pins the evaluation time but never hides real-time expiry. When the
 knowledge built into the binary has rules that ended after the pinned time and
 before the real date, `prufyx scan` prints a warning on standard error naming the pinned
-`--now`, today's date and the number of rules that expired. The report then holds an `EVIDENCE_EXPIRED` gap, so it cannot be a PASS (exit 11). Replays of a
-saved report (`--replay-report`) and runs with `--knowledge-db` keep their
-recorded time and get no warning.
+`--now`, today's date and the number of rules that expired. The report then holds an `EVIDENCE_EXPIRED` gap, so it cannot be a PASS (exit 11). A run
+with `--knowledge-db` cannot pin `--now` and gets no warning.
 
 Example commands in these docs pin `--now`. Once the embedded knowledge
 expires, a command with an earlier pinned `--now` warns and answers UNKNOWN;
@@ -213,7 +214,11 @@ pre-release, and `check cncf` never exits 0 for a report decided on one.
 ## Knowledge database
 
 Without `--knowledge-db`, `scan` uses the knowledge built into the binary, and
-its rules expire with that binary's reviews. With `--knowledge-db DIR`, `scan`
+its rules expire with that binary's reviews. The exception is an automatic scan
+(no `--now`, no `--knowledge`): when a verified database that `prufyx db update`
+installed is present in the default store, `scan` uses it, and the report's
+`knowledgeSelection` says which knowledge it chose. `--knowledge=embedded`
+ignores the store. With `--knowledge-db DIR`, `scan`
 reads the rules from a local CNCF knowledge database that
 `prufyx db update` or `prufyx db import` filled, in either layout: `cncf` (one
 target) or `cncf-projects` (one target per project). A renewed or withdrawn
@@ -570,7 +575,7 @@ Every gap has a reason, a detail and an action.
 | `API_VERSION_NOT_SERVED` | A manifest uses an API version that was removed on a release line at or below the target (every removal Prufyx has reviewed, including those before 1.22 such as `extensions/v1beta1` workloads), and no reviewed rule decided it: it was removed at or before your current line, or on a line the upgrade enters where the rule is missing, left out by `--require-basis`, or could not decide (for example a missing declaration). The headline then says so instead of "no blockers". | Migrate it to a served version before upgrading and scan again; the `RULE_NOT_DECIDED` gaps for the step that enters the line say why no rule decided it (no rule for the line, a rule left out by `--require-basis`, a rule that covers only part of the step, or a rule that could not decide). |
 | `NOT_ONE_STEP` | A Kubernetes upgrade goes over several minor versions. | Upgrade one minor version at a time. |
 | `REMOVED_IN_TARGET` | The manifests use something other than an API version that the target release removed. See [removed things](#removed-things-other-than-api-versions). | Take it out before upgrading, then scan again. |
-| `API_VERSION_NOT_REVIEWED` | A manifest uses a version of a reviewed kind that the reviewed removals do not name, or a version and kind of a Kubernetes API group that the reviewed list of the target line does not name as served; or that list is missing, not current, for another line or component, or rests on a basis `--require-basis` leaves out. The built-in knowledge does not carry such lists yet, so today every scan with Kubernetes manifests names this gap. | Check those versions against the target's API reference by hand, or request coverage. |
+| `API_VERSION_NOT_REVIEWED` | A manifest uses a version of a reviewed kind that the reviewed removals do not name, or a version and kind of a Kubernetes API group that the reviewed list of the target line does not name as served; or that list is missing, not current, for another line or component, or rests on a basis `--require-basis` leaves out. The built-in lists name stable (GA) versions only (see "Served-API lists"), so a manifest whose pair is absent from the list of the target line is named here and never passes on that basis. | Check those versions against the target's API reference by hand, or request coverage. |
 | `ALPHA_API_NOT_COVERED` | A manifest uses an alpha version of a Kubernetes API group (core, `apps`, `batch`, `autoscaling`, `policy`, `extensions` or `*.k8s.io`); removed-API reviews cover beta and stable versions only. | Check alpha APIs by hand for every line. |
 | `EVIDENCE_EXPIRED` | The review of a rule is stale, withdrawn or not yet valid at `--now`. | Use a release with current knowledge, or check by hand. |
 | `RULE_NOT_DECIDED` | A rule that applies could not reach a verdict, needs evidence `scan` does not collect, rests on consensus evidence that found nothing, or was left out by `--require-basis`; for a chart hop, also a Kubernetes version that was not declared, or values rules that name more keys than a set can hold. | Run the matching `prufyx check cncf` route, or check by hand. |
@@ -1052,7 +1057,9 @@ of a Kubernetes API group that it does not name is `API_VERSION_NOT_REVIEWED`.
 A pack that holds the member uses the schema
 `prufyx.io/cncf-source-rule-pack/v1alpha10` (see
 [upgrade-paths.md](upgrade-paths.md#in-a-knowledge-pack)); a pack without it is
-byte-for-byte what it was before. The built-in knowledge carries no list yet.
+byte-for-byte what it was before. The built-in knowledge carries one such list
+for each of a range of Kubernetes release lines (the `servedAPIs` member of
+`cli/internal/cncfcheck/data/rules.json`); each is partial, see below.
 
 The loader refuses the whole pack when a list for line L names an API that the
 removal table marks as removed on a line at or below L. The table covers the

@@ -775,9 +775,16 @@ documents every input contract.
 `prufyx scan` reads your rendered Kubernetes manifests and a target version and
 reports which API versions in them a Kubernetes release on the way to the
 target stops serving. It covers Kubernetes only; other projects are reported as
-not covered, with the `prufyx check cncf` command that does cover them. It does
-not look at a live cluster, stored versions, admission or component
-configuration, or node version skew. Custom resources are evaluated only for
+not covered, with the `prufyx check cncf` command that does cover them. It also
+names other things a release removed that it finds in the manifests, such as
+volume types or component options; it never decides them (see
+[removed things](cli/docs/scan.md#removed-things-other-than-api-versions)). It
+does not look at a live cluster, stored versions or admission behaviour, and it
+reads component configuration only in the places that guide lists. Node
+version skew is not observed: `scan` applies the kubelet version-skew policy
+only to the kubelet versions you declare with `--kubelet-version-min` (see
+[declared kubelet versions](cli/docs/scan.md#declared-kubelet-versions)), and
+without them no Kubernetes step can pass. Custom resources are evaluated only for
 the projects whose reviewed custom-resource version knowledge covers the
 upgrade (see [custom resources](cli/docs/custom-resources.md)); a custom
 resource of any other group is not evaluated.
