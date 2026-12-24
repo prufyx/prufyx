@@ -72,7 +72,7 @@ func TestCompareFirstLineCountsUnchecked(t *testing.T) {
 		"no record":   {compareDeployment, changed, "UNKNOWN: 1 of 1 application NOT checked.", nil},
 		"blocked":     {compareDeployment, compareChanged(), "BLOCKED: this step is refused by the API server. 1 of 1 application NOT checked.", []string{"--cluster-matches-old"}},
 		"not all":     {compareDeployment, changed + customResource("Prometheus", "main", "  version: v3\n"), "UNKNOWN: NOT every application checked", nil},
-		"no workload": {customResource("Widget", "w", "  a: 1\n"), customResource("Widget", "w", "  a: 2\n"), "UNKNOWN: NOT every application checked", nil},
+		"no workload": {customResource("Widget", "w", "  a: 1\n"), customResource("Widget", "w", "  a: 2\n"), "UNKNOWN: no check could be done. NOT every application checked", nil},
 	} {
 		for _, format := range []string{"human", "markdown"} {
 			args := append(stepArgs(t, tc.old, tc.next, append(tc.extra, "--renders-include-crds")...), "--format", format)
