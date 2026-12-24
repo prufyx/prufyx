@@ -115,6 +115,15 @@ folder or file name), and its template only names those values
 (`{{name}}`, or `{{ .name }}` with `goTemplate`). Functions, other generators,
 `templatePatch` and two sets that read the same file give no comparison.
 
+## Helmfile
+
+A release of a `helmfile.yaml` (or of a file in `helmfile.d`) is read for its
+plain static fields: `name`, `namespace`, `chart` (from `repositories` or
+`oci://`), `version`, and `values` as YAML files inside the repository or as
+written maps. helmfile is not run. A template, `environments`, `helmfiles`,
+`hooks`, `set`, `secrets`, a post renderer or any other field gives no
+comparison.
+
 ## Helm
 
 For a chart, the command runs the `helm` on your `PATH`: the old side twice and
