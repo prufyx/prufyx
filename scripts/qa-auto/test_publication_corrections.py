@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from seeded_support import write_seeded
 from test_batch_envelope_scope import gate_source
+from test_usage_exit import removal_report
 from unittest.mock import patch
 
 import crd_oracle as crd
@@ -55,9 +56,9 @@ def publication_runner():
             code = 0
         else:
             code = 0 if any("R4.ctl." in str(arg) for arg in args) else 10
-            if "scan" in args:  # the unlisted name of R5 stays refused
+            if "scan" in args and code:  # the unlisted name of R5 stays refused
                 return subprocess.CompletedProcess(args, 2, "", 'prufyx: unknown component "qa-unlisted-name"\n')
-        return subprocess.CompletedProcess(args, code, "", "")
+        return subprocess.CompletedProcess(args, code, removal_report(args), "")
 
     with patch.object(q, "SRC", str(source)), patch.object(q, "TMP", str(out / "tmp")), patch.object(
             q, "sh", side_effect=review_command), patch("sys.argv", ["review_cases.py", "--out",
