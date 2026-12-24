@@ -40,9 +40,9 @@ type varSource struct{ kind, name string }
 // cannot be taken as it stands.
 type fluxFolder struct {
 	file, path, namespace string
-	inline          map[string]*string
-	from            []varSource
-	post            bool
+	inline                map[string]*string
+	from                  []varSource
+	post                  bool
 }
 
 // settingsMap is one ConfigMap of the repository; data is nil when it cannot
