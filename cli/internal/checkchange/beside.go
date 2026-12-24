@@ -107,6 +107,18 @@ func declaredOf(o Options, plan updaterender.Plan) []string {
 	return out
 }
 
+// unserved are the findings of a comparison about API versions the target does
+// not serve. A rule that blocks one makes it no less so.
+func unserved(compared rendercompare.Report) []rendercompare.Finding {
+	var out []rendercompare.Finding
+	for _, check := range compared.Checks {
+		if check.ID == "api-versions" {
+			out = append(out, check.Findings...)
+		}
+	}
+	return out
+}
+
 // served holds each changed manifest of files against the target, as a plain
 // file. It only raises: lines name the manifests on an API version the target
 // does not serve, and blocked says that a rule decides one of them.
@@ -145,35 +157,28 @@ func served(ctx context.Context, o Options, sides [2]folder, files, declared []s
 		}
 		args := append([]string{"compare", "--old", old, "--new", next, "--plain-files", "--format", "json", "--fail-on", scanrun.FailOnNone}, declared...)
 		var out bytes.Buffer
-		// Exit 0 under --fail-on none: nothing the target does not serve. A file
-		// compare does not accept stays a file that was not compared.
+		// A file compare does not accept stays a file that was not compared.
 		code := communityapp.RunCLI(ctx, args, &out, io.Discard, o.Version)
 		if code == communityapp.ExitIntegrity {
 			return nil, false, fmt.Errorf("the comparison failed the knowledge integrity check")
 		}
 		var compared rendercompare.Report
-		if code != communityapp.ExitBlocked && code != communityapp.ExitUnknown ||
-			json.Unmarshal(out.Bytes(), &compared) != nil || compared.Schema != rendercompare.Schema {
+		if json.Unmarshal(out.Bytes(), &compared) != nil || compared.Schema != rendercompare.Schema {
 			continue
 		}
 		file := name
 		if o.Redact {
 			file = "a changed file"
 		}
-		found := false
-		for _, check := range compared.Checks {
-			if check.ID != "api-versions" {
-				continue
-			}
-			for _, finding := range check.Findings {
-				found = true
-				lines = append(lines, "not served by the target, "+file+": "+finding.Message)
-			}
+		findings := unserved(compared)
+		for _, finding := range findings {
+			lines = append(lines, "not served by the target, "+file+": "+finding.Message)
+			blocked = blocked || finding.Blocked
 		}
-		if !found {
+		// Under --fail-on none any other exit than 0 says the same.
+		if len(findings) == 0 && code != communityapp.ExitOK {
 			lines = append(lines, "not served by the target, "+file+": an API version of it")
 		}
-		blocked = blocked || compared.Verdict == rendercompare.VerdictBlocked
 	}
 	if len(lines) > maxUnchecked {
 		lines = lines[:maxUnchecked]
