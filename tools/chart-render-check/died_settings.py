@@ -330,8 +330,9 @@ def measure(helm, old_chart, new_chart, values, old_defaults, new_defaults, tmp,
             runs.append(r.stdout)
         try:
             prefixes = rc.random_prefixes(runs)
-        except rc.Unstable:
-            return {"status": "NOT_MEASURABLE", "reason": "%s chart renders unstably" % name, "keys": []}
+        except rc.Unstable as e:
+            return {"status": "NOT_MEASURABLE",
+                    "reason": "%s chart renders unstably: %s" % (name, redact(str(e), values)), "keys": []}
         sides[name] = (render, prefixes, runs[0], rc.mask(runs[0], prefixes))
 
     def differs(name, vals):
