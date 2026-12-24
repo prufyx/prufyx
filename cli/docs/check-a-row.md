@@ -93,29 +93,7 @@ ends with `failed to parse kubelet flag: unknown flag: --logtostderr`.
 
 ## k3s with a configuration file
 
-The `distributionSeen` entry for `logtostderr` of `kube-apiserver` on k3s. The
-file [k3s-config.yaml](../testdata/row-check/k3s-config.yaml) holds:
-
-```yaml
-kube-apiserver-arg:
-  - logtostderr=true
-```
-
-Run from the root of a clone of this repository:
-
-```sh
-docker run -d --name row-check --init --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/cli/testdata/row-check/k3s-config.yaml:/etc/rancher/k3s/config.yaml:ro" rancher/k3s:v1.25.16-k3s4 server --disable-agent --disable-cloud-controller --node-ip 127.0.0.1 --advertise-address 127.0.0.1 --flannel-backend none
-```
-
-1.25.16 stays up. Wait a minute, then read the log with `docker logs row-check`
-and search it for `logtostderr`: it warns that the option is deprecated. Remove
-the container with `docker rm -f row-check`. Then start the next release:
-
-```sh
-docker run -d --name row-check --init --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/cli/testdata/row-check/k3s-config.yaml:/etc/rancher/k3s/config.yaml:ro" rancher/k3s:v1.26.15-k3s1 server --disable-agent --disable-cloud-controller --node-ip 127.0.0.1 --advertise-address 127.0.0.1 --flannel-backend none
-docker wait row-check
-docker logs --tail 3 row-check
-docker rm row-check
-```
-
-The log ends with `Error: unknown flag: --logtostderr`.
+A `distributionSeen` entry was seen with the setting in a k3s configuration
+file (`kube-apiserver-arg`, `kubelet-arg` and the like) and the
+`rancher/k3s` image of both releases. This page does not give commands for it
+yet.
