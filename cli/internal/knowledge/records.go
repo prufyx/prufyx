@@ -63,6 +63,7 @@ func loadImportPending(store *storeFS) (*importPending, error) {
 	}
 	return &p, nil
 }
+
 // pendingVersion sets the API version a mark of p has.
 func pendingVersion(p *importPending) {
 	if p.ExpectedVerificationAssertionsDigest == "" {
