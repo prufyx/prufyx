@@ -100,6 +100,10 @@ func fixedFields(c *comparison) (Check, error) {
 	count := map[fixedfields.Reason]int{}
 	examples := map[fixedfields.Reason][]string{}
 	for _, gap := range result.NotChecked {
+		// Over plain files the second old side is the old side itself.
+		if c.in.PlainFiles && gap.Side == "old-again" {
+			continue
+		}
 		if count[gap.Reason] == 0 {
 			order = append(order, gap.Reason)
 		}
