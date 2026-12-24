@@ -27,6 +27,9 @@ PER_IMAGE = 2
 JOB_SECONDS = 900
 # Programs that stay up when an option is accepted; a refused one ends at once.
 START_SECONDS = {"cilium": 4, "etcd": 4, "loki": 4}
+# With --every-name: the parts all names are cut into, so that a job can finish.
+PARTS = {"cilium": 8, "thanos": 4}
+DEFAULT_PARTS = 2
 ARGOCD = ("argocd-server", "argocd-repo-server", "argocd-application-controller",
           "argocd-applicationset-controller", "argocd-notifications")
 
@@ -69,6 +72,8 @@ class Run:
         self.args = args
         self.own_ledger = os.path.join(args.out, "hub.ledger")
         self.booked = set()
+        self.every = getattr(args, "every_name", False)
+        self.part = None
         self.owed = [tuple(int(part) for part in item.split("@")) for item in getattr(args, "owed", [])]
 
     def say(self, text):
@@ -95,12 +100,16 @@ class Run:
         command = [self.args.slot] if self.args.slot else []
         command += ["timeout", "-k", "30", str(JOB_SECONDS), sys.executable, os.path.join(HERE, "measure.py"),
                     "--runner", self.args.runner, "--releases", releases, "--only", ",".join(only),
-                    "--out", out, "--report", out + ".report.json", "--container", "options-measure-ls",
+                    "--out", out, "--report", out + ".report.json",
+                    # Its own container, so it can run beside a run without --every-name.
+                    "--container", "options-measure-ls-every" if self.every else "options-measure-ls",
                     "--observe", ",".join(observe), "--keep",
                     "--pulled", os.path.join(self.args.out, name + ".pulled"),
                     "--resolved", os.path.join(self.args.out, "resolved")]
         if name in START_SECONDS:
             command += ["--start-seconds", str(START_SECONDS[name])]
+        if self.part:
+            command += ["--every-name", self.part]
         done = subprocess.run(command, capture_output=True, text=True)
         self.say("%s job %s: exit %d" % (name, os.path.basename(out), done.returncode))
         refused = [line for line in done.stderr.splitlines() if line.startswith("refused:")]
@@ -119,7 +128,8 @@ class Run:
             missing = [release for release in releases if release not in observed(directories[skip:])]
             if not missing:
                 return
-            out = os.path.join(self.args.out, "%s.%d" % (name, len(directories) + 1))
+            label = name + ("." + self.part.replace("/", "of") if getattr(self, "part", None) else "")
+            out = os.path.join(self.args.out, "%s.%d" % (label, len(directories) + 1))
             before = len(observed(directories[skip:]))
             directories.append(out)
             self.job(name, rows, only, missing, out)
@@ -133,6 +143,13 @@ class Run:
         releases = list(dict.fromkeys(row[1] for row in rows))
         hub = m.PROGRAMS[only[0]]["repository"].startswith("docker.io/")
         directories, skip = [], 0
+        if self.every:
+            # No docker.io pull for this: it is a second look, not worth the allowance.
+            if hub:
+                self.say("%s not started: every-name runs do not pull from docker.io" % name)
+                return
+            self.every_name(name, rows, only, releases)
+            return
         try:
             if hub:
                 # One release first: a program that gives nothing costs one image.
@@ -150,6 +167,26 @@ class Run:
             # The full observations go first: the count keeps the first of a release.
             self.finish(name, directories[skip:] + directories[:skip])
 
+    def every_name(self, name, rows, only, releases):
+        """One part of the names after another; counts after each, so none is lost."""
+        parts = PARTS.get(name, DEFAULT_PARTS)
+        groups = []
+        try:
+            for number in range(1, parts + 1):
+                self.part = "%d/%d" % (number, parts)
+                directories = []
+                self.jobs(name, rows, only, releases, directories)
+                present = [directory for directory in directories if os.path.isdir(directory)]
+                if present:
+                    groups.append(",".join(present))
+                if groups:
+                    with open(os.path.join(self.args.out, name + ".counts.txt"), "w", encoding="utf-8") as handle:
+                        handle.write("parts %d of %d\n" % (number, parts) + self.counted(groups, "--still-listed"))
+        finally:
+            self.part = None
+            self.remove_pulled(name)
+            self.say("%s done" % name)
+
     def usable(self, directories):
         for directory in directories:
             if os.path.isdir(directory) and os.listdir(directory):
@@ -157,8 +194,8 @@ class Run:
                 return ",control" in text
         return False
 
-    def counted(self, directories):
-        command = [sys.executable, os.path.join(HERE, "count.py"), "--runner", self.args.runner]
+    def counted(self, directories, *more):
+        command = [sys.executable, os.path.join(HERE, "count.py"), "--runner", self.args.runner, *more]
         for directory in directories:
             command += ["--observations", directory]
         done = subprocess.run(command, capture_output=True, text=True, timeout=600)
@@ -174,12 +211,15 @@ class Run:
                     text += "report %s %s\n" % (os.path.basename(directory), " ".join(handle.read().split())[:1500])
         with open(os.path.join(self.args.out, name + ".counts.txt"), "w", encoding="utf-8") as handle:
             handle.write(text)
+        self.remove_pulled(name)
+        self.say("%s done" % name)
+
+    def remove_pulled(self, name):
         pulled = os.path.join(self.args.out, name + ".pulled")
         if os.path.exists(pulled):
             with open(pulled, encoding="ascii") as handle:
                 for ref in handle.read().split():
                     subprocess.run(["docker", "rmi", ref], capture_output=True)
-        self.say("%s done" % name)
 
 
 def main(argv=None):
@@ -192,6 +232,8 @@ def main(argv=None):
     parser.add_argument("--hub-ledger", action="append", default=[], help="another lane's pull ledger, read only")
     parser.add_argument("--owed", action="append", default=[], metavar="COUNT@TIME",
                         help="docker.io reads made at TIME (seconds) that no ledger holds")
+    parser.add_argument("--every-name", action="store_true",
+                        help="also start the names that stay listed; no docker.io program")
     args = parser.parse_args(argv)
     os.makedirs(args.out, exist_ok=True)
     table = m.read_releases(args.releases, None)

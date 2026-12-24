@@ -13,6 +13,7 @@ does not refuse it; "unknown" when that cannot be told.
 """
 
 import argparse
+import collections
 import json
 import os
 import re
@@ -112,6 +113,47 @@ def judge(old, new, before, after, name):
 version_key = m.version_key
 
 
+def why(old, new, before, after, name):
+    """The rule that keeps a name undecided."""
+    if entry(old) is None or entry(old) != entry(new):
+        return "entrypoint"
+    if after[1](name)[0] == "refused" and not before[3](name):
+        return "older-release-not-shown-to-take-it"
+    if not after[2]:
+        return "newer-release-without-control"
+    return "newer-release-answer"
+
+
+def hints(runner, groups):
+    """{(program, sub, old, new): {name: (state, message)}} of names both helps list.
+
+    A group holds the documents of one set of names; only names the newer
+    release was started with are counted. A refusal wins over another group.
+    """
+    out = {}
+    for documents in groups:
+        releases = {}
+        for document in documents:
+            releases.setdefault(document["program"], []).append(document)
+        for program, listed in sorted(releases.items()):
+            listed.sort(key=lambda item: version_key(item["release"]))
+            typed = m.PROGRAMS[program]["typed"]
+            for old, new in zip(listed, listed[1:]):
+                for sub in sorted(set(old["subcommands"]) & set(new["subcommands"])):
+                    before = read(runner, old["subcommands"][sub], typed)
+                    after = read(runner, new["subcommands"][sub], typed)
+                    if not before or not after:
+                        continue
+                    started = {start["args"][-1].lstrip("-") for start in new["subcommands"][sub]["starts"]
+                               if start["args"]}
+                    found = out.setdefault((program, sub, old["release"], new["release"]), {})
+                    for name in set(before[0]) & set(after[0]) & started:
+                        got = judge(old, new, before, after, name)
+                        if name not in found or got[0] == "refused":
+                            found[name] = got
+    return out
+
+
 def steps(runner, documents):
     """One row per program, subcommand and pair of neighbouring observed releases."""
     releases = {}
@@ -128,11 +170,14 @@ def steps(runner, documents):
                 if not before or not after:
                     continue
                 gone = sorted(set(before[0]) - set(after[0]))
+                judged = [(name,) + judge(old, new, before, after, name) for name in gone]
+                undecided = collections.Counter(why(old, new, before, after, name)
+                                                for name, state, _ in judged if state == "unknown")
                 out.append({"program": program, "sub": sub, "old": old["release"], "new": new["release"],
                             "old_digest": old["image"]["digest"], "new_digest": new["image"]["digest"],
                             "names_old": len(before[0]), "names_new": len(after[0]),
                             "added": len(set(after[0]) - set(before[0])), "control": after[2],
-                            "gone": [(name,) + judge(old, new, before, after, name) for name in gone]})
+                            "gone": judged, "why": dict(undecided)})
     return out
 
 
@@ -157,10 +202,25 @@ def main(argv=None):
     parser.add_argument("--runner", required=True)
     parser.add_argument("--observations", required=True, action="append")
     parser.add_argument("--refusals", type=int, default=30)
+    parser.add_argument("--still-listed", action="store_true",
+                        help="count names both helps list; each --observations is DIR[,DIR] of one set of names")
     args = parser.parse_args(argv)
-    documents = load(args.observations)
     runner = m.load_runner(args.runner)
     print("note\t%s" % MEANS)
+    if args.still_listed:
+        found = hints(runner, [load(group.split(",")) for group in args.observations])
+        for key, names in sorted(found.items()):
+            states = [state for state, _ in names.values()]
+            print("hint-step\t%s\t%s\t%s\t%s\tlisted_tried=%d refused=%d accepted=%d unknown=%d" % (
+                key[0], key[1] or "-", key[2], key[3], len(states), states.count("refused"),
+                states.count("accepted"), states.count("unknown")))
+        for key, names in sorted(found.items()):
+            for name, (state, line) in sorted(names.items()):
+                if state == "refused":
+                    print("hint\t%s\t%s\t%s\t%s\t%s\t%s" % (key[0], key[1] or "-", key[2], key[3],
+                                                            shown(name), shown(line)))
+        return 0
+    documents = load(args.observations)
     for document in sorted(documents, key=lambda d: (d["program"], version_key(d["release"]))):
         sizes = []
         for sub, found in sorted(document["subcommands"].items()):
@@ -174,6 +234,10 @@ def main(argv=None):
         print("step\t%s\t%s\t%s\t%s\tgone=%d refused=%d accepted=%d unknown=%d added=%d" % (
             row["program"], row["sub"] or "-", row["old"], row["new"], len(states), states.count("refused"),
             states.count("accepted"), states.count("unknown"), row["added"]))
+    for row in rows:
+        for reason, number in sorted(row["why"].items()):
+            print("why\t%s\t%s\t%s\t%s\t%s=%d" % (row["program"], row["sub"] or "-", row["old"], row["new"],
+                                                  reason, number))
     for row in rows:
         for name, state, _ in row["gone"]:
             print("gone\t%s\t%s\t%s\t%s\t%s\t%s" % (row["program"], row["sub"] or "-", row["old"], row["new"],
