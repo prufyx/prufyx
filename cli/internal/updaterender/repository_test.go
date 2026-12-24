@@ -52,7 +52,7 @@ func TestEveryReasonHasANextStep(t *testing.T) {
 		reasonRelease, reasonNamespace, reasonHTTPS, reasonPrivate, reasonRepository, reasonCluster, reasonSubstitute,
 		reasonPost, reasonChartFiles, reasonValuesFile, reasonParameters, reasonSourceKind, reasonOff, reasonImport,
 		reasonGlobal, reasonDigest, reasonList, reasonTag, reasonImage, reasonTarget, reasonCurrent, reasonDistro,
-		reasonConfig, reasonBuilt, reasonKustomize, reasonNotBuilt, reasonOCI, reasonShared,
+		reasonConfig, reasonBuilt, reasonKustomize, reasonNotBuilt, reasonOCI, reasonShared, reasonTemplate, reasonGenerator,
 	} {
 		if NextStep(reason) == "" || NextStep(reason) == NextStep("not a reason") {
 			t.Errorf("%q has no next step of its own", reason)
