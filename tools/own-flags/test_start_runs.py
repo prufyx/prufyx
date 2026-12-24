@@ -122,6 +122,12 @@ class StartRuns(unittest.TestCase):
         self.assertEqual(start_runs.more_values(None)[0], "1")
         self.assertNotIn("true", start_runs.more_values("true"))
 
+    def test_no_start_while_the_machine_is_busy(self):
+        loads, slept = [(40.0, 0, 0), (25.0, 0, 0), (24.0, 0, 0)], []
+        start_runs.wait_for_room(read=lambda: loads.pop(0), sleep=slept.append)
+        self.assertEqual((len(slept), loads), (2, []))
+        self.assertEqual(start_runs.WORKERS, 2)
+
     def test_hub_images_come_from_the_mirror(self):
         self.assertEqual(start_runs.reference("docker.io/a/b@sha256:1"), "mirror.gcr.io/a/b@sha256:1")
         self.assertEqual(start_runs.reference("quay.io/a/b@sha256:1"), "quay.io/a/b@sha256:1")
