@@ -83,7 +83,7 @@ fail on `UNKNOWN`, add `check-change-fail-on: unknown`.
 ## 5. What it never does
 
 - It posts no comment on your pull request.
-- It asks for no write permission and no token of yours.
+- It asks for no write permission, and you give it no secret.
 - It does not talk to your cluster.
 - It changes no file in your repository.
 
