@@ -310,7 +310,13 @@ func (r *kubernetesRun) addSeenFinding(path *scanreport.Path, block seenBlock) b
 	if block.indirect {
 		fix = scanreport.RemovedSettingFix(seen.Component, seen.Name, release, block.use.source, block.use.isGate)
 	}
-	sum := sha256.Sum256([]byte(strings.Join([]string{domain, id, seen.Message, seen.Accepted, seen.Refused, seen.Date, block.use.source}, "\x00")))
+	digested := []string{domain, id, seen.Message, seen.Accepted, seen.Refused, seen.Date, block.use.source}
+	if block.use.route == routeNode {
+		// The releases are those of the distribution, not of upstream.
+		computed = scanreport.RemovedDistributionSeenText(block.use.distribution, seen.Component, seen.Accepted, seen.Refused, seen.Date, seen.Message, block.use.isGate)
+		digested = append(digested, block.use.distribution)
+	}
+	sum := sha256.Sum256([]byte(strings.Join(digested, "\x00")))
 	finding := scanreport.Finding{
 		RuleID: id, Component: kubernetesSlug, Hop: refs[0], AlsoAt: refs[1:], Title: title, Fix: fix, Computed: computed,
 		Match: "range", Locations: []scanreport.Location{}, Basis: constraintengine.BasisEmpirical,
