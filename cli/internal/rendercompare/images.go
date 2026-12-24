@@ -73,7 +73,7 @@ func containers(path []string, object map[string]any) (map[container]string, boo
 // images lists the image of each container before and after.
 func images(c *comparison) (Check, error) {
 	check := Check{ID: "images", Name: "container images", Done: true}
-	unreadReasons(&check, c.renders()...)
+	c.unreadReasons(&check, c.renders()...)
 	before, unpairedOld := c.old.byIdentity(isWorkload)
 	after, unpairedNew := c.next.byIdentity(isWorkload)
 	if unpairedOld || unpairedNew {
@@ -93,7 +93,7 @@ func images(c *comparison) (Check, error) {
 			object, read = c.objectOf(old), read && ok
 			part := func(value map[string]any) any { found, _ := containers(podPath(old), value); return found }
 			if c.again != nil && !c.sameAs(old, part) {
-				check.notDone("compare your two renders of the old version (diff OLDFILE OLDAGAINFILE), set the image in your values and render again",
+				check.notDone("compare your two renders of the old version (diff OLDFILE OLDAGAINFILE), fix the image that differs and render again",
 					"two renders of the old version write the images of %s differently", object)
 			}
 		}
@@ -122,7 +122,7 @@ func images(c *comparison) (Check, error) {
 		}
 	}
 	if len(check.Images) == 0 {
-		check.notDone("check that --old and --new are the whole release", "no render holds a container of a built-in workload")
+		check.notDone("check that --old and --new hold everything that is applied", "no render holds a container of a built-in workload")
 	}
 	return check, nil
 }

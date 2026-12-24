@@ -20,11 +20,13 @@ type Change struct {
 
 // summarize sets the lines at the top of the report from the checks.
 func (r *Report) summarize(c *comparison) {
-	var full, part, some []string
+	var full, part, some, none []string
 	for _, check := range r.Checks {
 		for _, id := range manifestChecks {
 			switch {
 			case check.ID != id:
+			case check.State == StateNone:
+				none = append(none, check.Name)
 			case check.State == StatePart:
 				some = append(some, check.Name)
 			case check.Done:
@@ -38,6 +40,9 @@ func (r *Report) summarize(c *comparison) {
 	if len(full) > 0 {
 		lines = append(lines, "Checked: "+strings.Join(full, "; ")+".")
 	}
+	if len(none) > 0 {
+		lines = append(lines, "None to compare: "+strings.Join(none, "; ")+" (neither side holds one; those applied by hand are not seen).")
+	}
 	if len(some) > 0 {
 		lines = append(lines, "Checked in part: "+strings.Join(some, "; ")+" (the kinds under Not covered were not read).")
 	}
@@ -49,12 +54,11 @@ func (r *Report) summarize(c *comparison) {
 	case c.appUnread:
 		r.NotAnswered = "Not checked: rules for the programs themselves were not asked for every workload (reasons under Checks)."
 	case open > 0:
-		r.NotAnswered = fmt.Sprintf("Not checked: rules for the programs themselves, for %d of %d changed container(s) (reasons under Checks).", open, c.appAsked)
+		r.NotAnswered = fmt.Sprintf("Not checked: rules for the programs themselves, for %d of %d application(s) (reasons under Checks).", open, c.appAsked)
+	case c.appAsked == 0:
+		r.NotAnswered = "Not checked: rules for the programs themselves; no image or option of a container changes, so none was asked."
 	}
 	r.Changes = c.changes(r.Checks)
-	if c.onlyLabels() {
-		r.OnlyLabels = onlyLabelsSentence
-	}
 }
 
 // changes lists the images and the ConfigMap entries that differ.
@@ -106,7 +110,7 @@ func (c *comparison) changes(checks []Check) []Change {
 		}
 	}
 	if len(out) > maxNamed {
-		out = append(out[:maxNamed], Change{What: fmt.Sprintf("%d more changes", len(out)-maxNamed), Next: "compare the two renders by hand"})
+		out = append(out[:maxNamed], Change{What: fmt.Sprintf("%d more changes", len(out)-maxNamed), Next: "compare the two sides by hand"})
 	}
 	return out
 }

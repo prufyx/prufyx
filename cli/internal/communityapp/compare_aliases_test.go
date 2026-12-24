@@ -100,27 +100,35 @@ spec:
   - port: metrics
 ` + image
 	}
-	const sentence = "differ in nothing but version and chart labels and checksum annotations"
-	_, report, stdout := compareForm(t, stepArgs(t, monitor("v0.14.0", "0.17.1", ""), monitor("v0.15.0", "0.18.0", ""))...)
+	const sentence = "With your files this step changes only: version and chart labels and checksum annotations in 1 object."
+	// The selector of the monitor stays as it is: labels alone differ.
+	fixed := func(text string) string {
+		return strings.NewReplacer("      app.kubernetes.io/version: \"v0.14.0\"\n", "      app: exporter\n",
+			"      app.kubernetes.io/version: \"v0.15.0\"\n", "      app: exporter\n").Replace(text)
+	}
+	old, next := fixed(monitor("v0.14.0", "0.17.1", "")), fixed(monitor("v0.15.0", "0.18.0", ""))
+	_, report, stdout := compareForm(t, stepArgs(t, old, next, "--renders-include-crds")...)
 	if report.state(t, "application") != "nothing to ask" || strings.Contains(stdout, "image or version field") || !strings.Contains(stdout, sentence) {
 		t.Errorf("labels only:\n%s", stdout)
 	}
-	_, human, _ := compareRun(t, stepArgs(t, monitor("v0.14.0", "0.17.1", ""), monitor("v0.15.0", "0.18.0", ""))...)
-	if !strings.Contains(human, sentence) || !strings.Contains(human, "\nNot done: ") || !strings.HasPrefix(human, "UNKNOWN") {
+	_, human, _ := compareRun(t, stepArgs(t, old, next, "--renders-include-crds")...)
+	if !strings.HasPrefix(human, sentence+"\nUNKNOWN: ") || !strings.Contains(human, "\nNot done: ") {
 		t.Errorf("text:\n%s", human)
 	}
-	_, report, stdout = compareForm(t, stepArgs(t, monitor("v0.14.0", "0.17.1", "  version: \"1\"\n"), monitor("v0.15.0", "0.18.0", "  version: \"2\"\n"))...)
-	if report.state(t, "application") != "not done" || !strings.Contains(report.reasons("application"), "image or version field") || strings.Contains(stdout, sentence) {
+	_, report, stdout = compareForm(t, stepArgs(t, monitor("v0.14.0", "0.17.1", "  version: \"1\"\n"), monitor("v0.15.0", "0.18.0", "  version: \"2\"\n"), "--renders-include-crds")...)
+	if report.state(t, "application") != "not done" || !strings.Contains(report.reasons("application"), "image or version field") || strings.Contains(stdout, "changes only") {
 		t.Errorf("spec version:\n%s", stdout)
 	}
-	// Another field, or a Secret, whose data is not read: the sentence is not said.
+	// A selector, another field, or a Secret, whose data is not read: "only" is
+	// not said.
 	secret := "---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: s\ndata:\n  k: "
 	for name, pair := range map[string][2]string{
-		"port":   {monitor("v0.14.0", "0.17.1", ""), strings.Replace(monitor("v0.15.0", "0.18.0", ""), "port: metrics", "port: other", 1)},
-		"secret": {monitor("v0.14.0", "0.17.1", "") + secret + "YQ==\n", monitor("v0.15.0", "0.18.0", "") + secret + "Yg==\n"},
+		"selector": {monitor("v0.14.0", "0.17.1", ""), monitor("v0.15.0", "0.18.0", "")},
+		"port":     {old, strings.Replace(next, "port: metrics", "port: other", 1)},
+		"secret":   {old + secret + "YQ==\n", next + secret + "Yg==\n"},
 	} {
-		_, _, stdout := compareForm(t, stepArgs(t, pair[0], pair[1])...)
-		if strings.Contains(stdout, sentence) {
+		_, _, stdout := compareForm(t, stepArgs(t, pair[0], pair[1], "--renders-include-crds")...)
+		if strings.Contains(stdout, "changes only") {
 			t.Errorf("%s:\n%s", name, stdout)
 		}
 	}
