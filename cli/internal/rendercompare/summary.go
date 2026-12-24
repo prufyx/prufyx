@@ -88,8 +88,17 @@ func (c *comparison) namedChanges() []Change {
 		// Why a name differs is not known: nothing is laid on the new version.
 		next := "the two sides write them differently; no check judges them"
 		switch {
-		case part.unsteady:
-			next = "they differ on their own between two renders of the installed version; no check judges them"
+		case part.unsteady > 0:
+			// Say it only of the objects, and the entries, where it holds.
+			const own = " also differs between two renders of the installed version"
+			switch {
+			case part.unsteady < part.objects:
+				next = fmt.Sprintf("in %d of them at least one%s, in the others the two sides write them differently; no check judges them", part.unsteady, own)
+			case part.objects > 1:
+				next = "at least one in each of them" + own + "; no check judges them"
+			default:
+				next = "at least one" + own + "; no check judges them"
+			}
 		case part.checksum && c.again == nil:
 			next += " (a checksum can change on every render: rendering the installed version twice and passing --old-again shows that)"
 		}

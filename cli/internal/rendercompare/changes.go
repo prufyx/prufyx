@@ -128,9 +128,11 @@ func namedPart(taken map[string]any, kind int) map[string]any {
 // namedText is one worded part of the label and annotation differences.
 type namedText struct {
 	text string
-	// checksum says that checksum annotations are among them, unsteady that
-	// some also differ between the two renders of the installed version.
-	checksum, unsteady bool
+	// checksum says that checksum annotations are among them.
+	checksum bool
+	// objects counts the objects, unsteady those of them with an entry that
+	// also differs between two renders of the installed version.
+	objects, unsteady int
 }
 
 // namedParts words the label and annotation differences. Only a kind that does
@@ -154,11 +156,12 @@ func namedParts(objects, unsteady [namedKinds][]int) []namedText {
 			}
 		}
 		text := strings.Replace(strings.Join(words, " and "), "version labels and chart labels", "version and chart labels", 1)
-		part.text = text + " in " + plural(len(objects[kind]), "object")
+		part.objects = len(objects[kind])
+		part.text = text + " in " + plural(part.objects, "object")
 		if count := len(unsteady[kind]); count > 0 {
-			part.unsteady = true
+			part.unsteady = count
 			which := ""
-			if count < len(objects[kind]) {
+			if count < part.objects {
 				which = fmt.Sprintf("in %d of them ", count)
 			}
 			part.text += " (" + which + "differing between two renders of the installed version too)"
