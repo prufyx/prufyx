@@ -31,9 +31,12 @@ ARGOCD = ("argocd-server", "argocd-repo-server", "argocd-application-controller"
           "argocd-applicationset-controller", "argocd-notifications")
 
 
-def used(ledgers, now):
-    """Entries of all ledgers within the window."""
-    count = 0
+def used(ledgers, now, owed=()):
+    """Entries of all ledgers within the window, and reads no ledger holds.
+
+    `owed` is a list of (count, time). Every manifest read counts as a pull.
+    """
+    count = sum(number for number, when in owed if now - when < WINDOW)
     for path in ledgers:
         if not os.path.exists(path):
             continue
@@ -45,8 +48,8 @@ def used(ledgers, now):
     return count
 
 
-def allowed_now(ledgers, images, now):
-    return used(ledgers, now) + PER_IMAGE * images <= ALLOWED
+def allowed_now(ledgers, images, now, owed=()):
+    return used(ledgers, now, owed) + PER_IMAGE * images <= ALLOWED
 
 
 def observed(directories):
@@ -65,6 +68,8 @@ class Run:
     def __init__(self, args):
         self.args = args
         self.own_ledger = os.path.join(args.out, "hub.ledger")
+        self.booked = set()
+        self.owed = [tuple(int(part) for part in item.split("@")) for item in getattr(args, "owed", [])]
 
     def say(self, text):
         line = "%s %s" % (time.strftime("%m-%d %H:%MZ", time.gmtime()), text)
@@ -74,9 +79,11 @@ class Run:
     def book(self, rows):
         """Wait until the images of these rows fit the window, then note them."""
         ledgers = [self.own_ledger] + self.args.hub_ledger
-        refs = sorted({row[2] for row in rows})
-        while not allowed_now(ledgers, len(refs), time.time()):
+        # An image booked before is kept and its manifest is cached: no further read.
+        refs = sorted({row[2] for row in rows} - self.booked)
+        while refs and not allowed_now(ledgers, len(refs), time.time(), self.owed):
             time.sleep(300)
+        self.booked.update(refs)
         with open(self.own_ledger, "a", encoding="ascii") as handle:
             for ref in refs:
                 handle.write("%d\tpull\t%s\n" % (time.time(), ref) * PER_IMAGE)
@@ -90,7 +97,8 @@ class Run:
                     "--runner", self.args.runner, "--releases", releases, "--only", ",".join(only),
                     "--out", out, "--report", out + ".report.json", "--container", "options-measure-ls",
                     "--observe", ",".join(observe), "--keep",
-                    "--pulled", os.path.join(self.args.out, name + ".pulled")]
+                    "--pulled", os.path.join(self.args.out, name + ".pulled"),
+                    "--resolved", os.path.join(self.args.out, "resolved")]
         if name in START_SECONDS:
             command += ["--start-seconds", str(START_SECONDS[name])]
         done = subprocess.run(command, capture_output=True, text=True)
@@ -134,7 +142,7 @@ class Run:
                 if not self.usable(directories):
                     self.say("%s probe: no control, the other releases are not pulled" % name)
                     return
-                # The probed release is read again, with the others' names: one more read.
+                # The probed release is observed again, with the others' names.
                 self.book(rows)
                 skip = len(directories)
             self.jobs(name, rows, only, releases, directories, skip)
@@ -182,6 +190,8 @@ def main(argv=None):
     parser.add_argument("--out", required=True)
     parser.add_argument("--slot", help="queue command put in front of each job")
     parser.add_argument("--hub-ledger", action="append", default=[], help="another lane's pull ledger, read only")
+    parser.add_argument("--owed", action="append", default=[], metavar="COUNT@TIME",
+                        help="docker.io reads made at TIME (seconds) that no ledger holds")
     args = parser.parse_args(argv)
     os.makedirs(args.out, exist_ok=True)
     table = m.read_releases(args.releases, None)

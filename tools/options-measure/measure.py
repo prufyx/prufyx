@@ -434,7 +434,28 @@ def read_releases(path, only):
     return rows
 
 
-def measure(runner, rows, out, report, pulled, observed_only=None, record=None):
+def resolved_digest(runner, repository, reference, cache):
+    """platform_digest, read from the registry once per digest when `cache` names a file.
+
+    A registry may count every manifest read as a pull. Only a reference that is
+    a digest is kept: what stands behind it cannot change.
+    """
+    if not cache or not DIGEST.fullmatch(reference):
+        return platform_digest(runner, repository, reference)
+    key = "%s@%s" % (repository, reference)
+    if os.path.exists(cache):
+        with open(cache, encoding="ascii") as handle:
+            for line in handle.read().splitlines():
+                cells = line.split(" ")
+                if len(cells) == 2 and cells[0] == key and DIGEST.fullmatch(cells[1]):
+                    return cells[1]
+    digest = platform_digest(runner, repository, reference)
+    with open(cache, "a", encoding="ascii") as handle:
+        handle.write("%s %s\n" % (key, digest))
+    return digest
+
+
+def measure(runner, rows, out, report, pulled, observed_only=None, record=None, cache=None):
     """Observations of the listed releases; what gets none is in the report.
 
     Every listed release has its help read, since names come from all of them;
@@ -445,7 +466,7 @@ def measure(runner, rows, out, report, pulled, observed_only=None, record=None):
     for name, release, reference in rows:
         spec = PROGRAMS[name]
         try:
-            digest = platform_digest(runner, spec["repository"], reference)
+            digest = resolved_digest(runner, spec["repository"], reference, cache)
             ref = "%s@%s" % (spec["repository"], digest)
             if runner.pull(ref):
                 pulled.append(ref)
@@ -491,6 +512,7 @@ def main(argv=None):
     parser.add_argument("--keep", action="store_true", help="leave the pulled images; the caller removes them")
     parser.add_argument("--pulled", help="file that gets one line per pulled image")
     parser.add_argument("--start-seconds", type=int, help="shorter time limit of one start, for programs that stay up")
+    parser.add_argument("--resolved", help="file that keeps the platform manifest of each digest read")
     args = parser.parse_args(argv)
     pulled, report = [], []
 
@@ -513,7 +535,7 @@ def main(argv=None):
             os.environ["DOCKER_CONFIG"] = client
             try:
                 measure(runner, rows, args.out, report, pulled,
-                        set(args.observe.split(",")) if args.observe else None, args.pulled)
+                        set(args.observe.split(",")) if args.observe else None, args.pulled, args.resolved)
             except runner.Stop as error:
                 raise Refuse(str(error))
             finally:
