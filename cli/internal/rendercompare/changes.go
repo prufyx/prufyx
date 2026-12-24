@@ -286,6 +286,19 @@ type differences struct {
 	secrets          int
 	unreadContainers bool
 	unpaired         bool
+	// fields names, per object, what the others differ in.
+	fields []Change
+	// seen says that nothing of the two sides was left out of the comparison.
+	seen bool
+}
+
+// differ says that the two sides are not the same in something that was read.
+func (d differences) differ() bool {
+	named := 0
+	for _, objects := range d.named {
+		named += len(objects)
+	}
+	return len(d.images)+len(d.elsewhere)+len(d.others)+named > 0
 }
 
 // imageSetting is an image given to a container in an argument or a variable;
@@ -555,6 +568,9 @@ func (c *comparison) differences() differences {
 		}
 		if !reflect.DeepEqual(was, is) {
 			out.others = append(out.others, objectChange{c.objectOf(next), objectChanged})
+			if change, named := c.fieldChange(next, was, is); named {
+				out.fields = append(out.fields, change)
+			}
 		}
 	}
 	return out
@@ -652,6 +668,9 @@ func (c *comparison) opening() string {
 	if !c.in.CRDsIncluded {
 		unseen = append(unseen, "whether both sides hold every definition, those of a crds/ folder too (--renders-include-crds is not given)")
 	}
+
+	found.seen = len(unseen) == 0
+	c.found = found
 
 	const start = "With your files "
 	switch complete := len(unseen) == 0 && len(found.others) == 0 && cut <= 0; {

@@ -137,6 +137,15 @@ was not read, a side holds a Secret (its data is not read), a tag that can move
 is written the same way on both sides, an object is written twice or has no
 name, or `--renders-include-crds` is not given.
 
+Under "Changed" the report names, for each of those objects, the fields that
+differ (of a container: `ports`, the probes, `env`, `securityContext`,
+`volumeMounts` and the rest; of the pod: `volumes` and the rest; labels and
+annotations by name), and objects that are new or gone. It shows names, never
+values: compare the two sides to read the old and the new value. It goes no
+deeper than the field named, so a change inside `env` or `ports` is one line.
+The list holds 30 entries and says how many more there are. Where the two sides
+differ, "nothing found" is not said.
+
 An application is one image repository. While any was not checked, the line with
 the verdict says how many, and "nothing found" is not said; nor is it when no
 image or option changes, since no application was checked then.
