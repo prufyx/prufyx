@@ -25,6 +25,8 @@ ALLOWED = 30
 # One manifest read and one pull per image.
 PER_IMAGE = 2
 JOB_SECONDS = 900
+# Programs that stay up when an option is accepted; a refused one ends at once.
+START_SECONDS = {"cilium": 4}
 ARGOCD = ("argocd-server", "argocd-repo-server", "argocd-application-controller",
           "argocd-applicationset-controller", "argocd-notifications")
 
@@ -89,6 +91,8 @@ class Run:
                     "--out", out, "--report", out + ".report.json", "--container", "options-measure-ls",
                     "--observe", ",".join(observe), "--keep",
                     "--pulled", os.path.join(self.args.out, name + ".pulled")]
+        if name in START_SECONDS:
+            command += ["--start-seconds", str(START_SECONDS[name])]
         done = subprocess.run(command, capture_output=True, text=True)
         self.say("%s job %s: exit %d" % (name, os.path.basename(out), done.returncode))
         refused = [line for line in done.stderr.splitlines() if line.startswith("refused:")]
