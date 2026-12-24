@@ -141,8 +141,8 @@ func newCollectLab(t *testing.T) collectLab {
 	digests := "statement: sha256:" + strings.Repeat("d", 64) + "\ncontent: sha256:" + strings.Repeat("c", 64)
 	stubJSON(t, l.stub, "comments", []map[string]any{
 		comment(announcerLogin, "Bot", collectorAnnouncement(t), map[string]any{"id": githubActionsAppID}),
-		comment("airstand", "User", "bot-gate-reading v1\r\n"+strings.ReplaceAll(digests, "\n", "\r\n")+"\r\nreader: one\r\nwriter: w\r\nverdict: pass", nil),
-		comment("airstand", "User", "bot-gate-reading v1\n"+digests+"\nreader: two\nwriter: w\nverdict: pass", nil),
+		comment(testReader, "User", "bot-gate-reading v1\r\n"+strings.ReplaceAll(digests, "\n", "\r\n")+"\r\nreader: one\r\nwriter: w\r\nverdict: pass", nil),
+		comment(testReader, "User", "bot-gate-reading v1\n"+digests+"\nreader: two\nwriter: w\nverdict: pass", nil),
 	})
 	stubJSON(t, l.stub, "issue", map[string]any{"comments": 3})
 	// The comment list is one JSON array, as one page of the API.
@@ -197,7 +197,7 @@ func TestCoreEvidenceCollector(t *testing.T) {
 		"checks":  func() error { return botRequiredChecksControl(ev) },
 		"only":    func() error { return botOnlyGateOpenControl(ev, l.base) },
 		"readings": func() error {
-			return botReadingsControl(ev, keys, "sha256:"+strings.Repeat("d", 64), content)
+			return botReadingsControl(ev, keys, testReader, "sha256:"+strings.Repeat("d", 64), content)
 		},
 		"announced": func() error {
 			return botAnnouncedControl(ev, botAnnouncer{login: announcerLogin, appID: githubActionsAppID}, content, announced, now)
