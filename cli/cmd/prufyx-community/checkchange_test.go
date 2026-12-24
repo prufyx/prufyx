@@ -35,7 +35,15 @@ printf 'apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: web, namespace: 
 `
 
 // change is a repository before and after a change, as two plain folders.
-type change struct{ dir, before, after string }
+// binary, when set, is the prufyx the skins call instead of the one under test.
+type change struct{ dir, before, after, binary string }
+
+func (c change) skinPrufyx() string {
+	if c.binary != "" {
+		return c.binary
+	}
+	return wrapperPrufyx
+}
 
 func writeFile(t *testing.T, path, text string, mode os.FileMode) {
 	t.Helper()
@@ -347,8 +355,8 @@ func TestCheckChangeUsage(t *testing.T) {
 	c := twoFolders(t, "flux", fluxEdit)
 	for _, args := range [][]string{
 		{"--format", "sarif"},
-		{"--fail-on", "blocked"},
-		{"--fail-on", "none"},
+		{"--fail-on", "never"},
+		{"--fail-on", "blocked,unknown"},
 		{"--password=hunter2secret"},
 		{"--repository-url", "https://user:hunter2secret@example.com/a/b"},
 		{"--repository-url", "git@example.com:a/b"},
@@ -444,7 +452,7 @@ func (c change) github(t *testing.T, repo, base, head string, env ...string) ski
 	if err := os.RemoveAll(temp); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(temp, "prufyx-action", "bin", "prufyx"), wrapperPrufyx, 0o700)
+	writeFile(t, filepath.Join(temp, "prufyx-action", "bin", "prufyx"), c.skinPrufyx(), 0o700)
 	script, err := filepath.Abs(filepath.Join("..", "..", "..", "scripts", "action", "compare.sh"))
 	if err != nil {
 		t.Fatal(err)
@@ -519,7 +527,7 @@ func (c change) gitlab(t *testing.T, repo, base, head string, inputs map[string]
 	part := readComponent(t)
 	script := filepath.Join(c.dir, "gitlab.sh")
 	writeFile(t, script, strings.Join(part.job.Script, "\n"), 0o600)
-	writeFile(t, filepath.Join(c.dir, "path", "prufyx"), wrapperPrufyx, 0o700)
+	writeFile(t, filepath.Join(c.dir, "path", "prufyx"), c.skinPrufyx(), 0o700)
 	given := map[string]string{"to": "kubernetes=1.34.0"}
 	for name, value := range inputs {
 		given[name] = value
@@ -624,7 +632,7 @@ done
 printf 'apiVersion: policy/v1beta1\nkind: PodDisruptionBudget\nmetadata: {name: web, namespace: apps, labels: {v: %s}}\nspec: {minAvailable: 1}\n' "$label"
 `
 
-// The skins, not the command, decide whether a job fails.
+// A job fails as --fail-on says; the default of both skins is blocked.
 func TestCheckChangeSkinsFailOn(t *testing.T) {
 	for _, one := range []struct {
 		name    string
@@ -633,11 +641,12 @@ func TestCheckChangeSkinsFailOn(t *testing.T) {
 		cluster bool
 		fails   map[string]bool
 	}{
-		// UNKNOWN never fails a job unless fail-on unknown asks for it.
+		// UNKNOWN, also when nothing was compared, fails a job only when
+		// fail-on unknown asks for it.
 		{"compared, unknown", fluxEdit, fakeHelm, false, map[string]bool{"": false, "unknown": true, "blocked": false, "none": false}},
 		{"blocked", fluxEdit, blockingHelm, true, map[string]bool{"": true, "unknown": true, "blocked": true, "none": false}},
 		{"API version not served", fluxEdit, removedAPIHelm, false, map[string]bool{"": true, "unknown": true, "blocked": true, "none": true}},
-		{"nothing compared", nil, fakeHelm, false, map[string]bool{"": false, "unknown": false, "blocked": false, "none": false}},
+		{"nothing compared", nil, fakeHelm, false, map[string]bool{"": false, "unknown": true, "blocked": false, "none": false}},
 	} {
 		t.Run(one.name, func(t *testing.T) {
 			c := twoFolders(t, "flux", one.edits)
