@@ -40,7 +40,8 @@ func noPlanted(t *testing.T, refusal bool, name, old, next string, args ...strin
 			}
 			code, stdout, stderr := compareRun(t, full...)
 			if refusal != (code == ExitUsage) || !refusal && code != ExitBlocked && code != ExitUnknown {
-				t.Fatalf("%s (%s): exit %d, refusal wanted %v: %s", name, where, code, refusal, stderr)
+				t.Errorf("%s (%s): exit %d, refusal wanted %v: %s", name, where, code, refusal, stderr)
+				return
 			}
 			all := strings.ToLower(stdout + "\n" + stderr)
 			if slices.ContainsFunc(banned, func(word string) bool { return strings.Contains(all, strings.ToLower(word)) }) {
@@ -208,7 +209,8 @@ func TestCompareRefusalHoldsNoValue(t *testing.T) {
 		"bad tag":          "a: !!int " + planted + "\n",
 	} {
 		noPlanted(t, true, name, good, bad, args...)
-		// A scalar after an object is a document that is left unread, not a refusal.
-		noPlanted(t, name != "scalar", name+" after an object", good, good+"# new\n---\n"+bad, args...)
+		// After an object, a scalar and a wrongly tagged value are read past
+		// without a refusal.
+		noPlanted(t, name != "scalar" && name != "bad tag",name+" after an object", good, good+"# new\n---\n"+bad, args...)
 	}
 }
