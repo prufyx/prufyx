@@ -2,57 +2,57 @@
   "schema": "prufyx.io/coverage-readme-counts/v2",
   "report": {
     "schema": "prufyx.io/coverage-report/v1",
-    "now": "2026-12-22T21:39:34Z",
+    "now": "2026-12-23T15:39:42Z",
     "window": 6,
     "pack": {
       "revision": "cncf-2026-09-13.8",
       "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:d0304706d5b792cfac5bcf167e3e217434e4c4320c762238085eb6623769a545"
+      "digest": "sha256:8c94dd77d9424be92aef7e4d330e65476c791d8c3d1b180207890ac9680a3d5f"
     },
     "lines": {
-      "capturedOn": "2026-12-19",
-      "digest": "sha256:ed1409f906bfe1cd9b78fa949c38f7c16dbad02f20f9d3441ef399fc2b6b470b"
+      "capturedOn": "2026-12-23",
+      "digest": "sha256:91467895de13201cf762334768045d31a66f14da43e11c215ad63b03103c71c8"
     },
     "additions": {
       "digest": "sha256:67d50ddab79abd641d43f21479f6f23055dafcbfae1bda38da6aa21a355e3899",
       "entries": 9,
-      "clockOn": "2026-12-19"
+      "clockOn": "2026-12-23"
     },
-    "clockAttestedAt": "2026-12-22T21:39:34Z",
+    "clockAttestedAt": "2026-12-23T15:39:42Z",
     "packProjectsCovered": 76,
     "crdVersionProjects": 118,
     "crdPublishedProjects": 48,
     "fleet": {
       "projects": 258,
       "pairs": 1216,
-      "a": 102,
-      "b": 16,
+      "a": 106,
+      "b": 15,
       "s": 32,
-      "g": 1066,
+      "g": 1063,
       "listedChangelog": 16,
       "c1": 66,
-      "c3": 24,
+      "c3": 26,
       "c5": 13,
-      "vcPairs": 0.097,
-      "vcMean": 0.0937,
+      "vcPairs": 0.0995,
+      "vcMean": 0.096,
       "sPairs": 0.0263,
-      "rulesInWindow": 149
+      "rulesInWindow": 146
     },
     "priorityProjects": {
       "projects": 30,
       "pairs": 150,
-      "a": 31,
-      "b": 12,
+      "a": 34,
+      "b": 11,
       "s": 18,
-      "g": 89,
+      "g": 87,
       "listedChangelog": 7,
       "c1": 28,
-      "c3": 9,
+      "c3": 10,
       "c5": 3,
-      "vcPairs": 0.2867,
-      "vcMean": 0.2867,
+      "vcPairs": 0.3,
+      "vcMean": 0.3,
       "sPairs": 0.12,
-      "rulesInWindow": 104
+      "rulesInWindow": 101
     },
     "communityCatalog": {
       "projects": 18,
@@ -72,8 +72,8 @@
     "families": [
       {
         "family": "crd.custom_resource_versions",
-        "a": 97,
-        "b": 3
+        "a": 101,
+        "b": 2
       },
       {
         "family": "kubernetes.removed_served_gvk",
@@ -1453,22 +1453,14 @@
         "project": "cert-manager",
         "priority": true,
         "window": [
-          "1.16",
           "1.17",
           "1.18",
           "1.19",
           "1.20",
-          "1.21"
+          "1.21",
+          "1.22"
         ],
         "pairs": [
-          {
-            "from": "1.16",
-            "to": "1.17",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
-          },
           {
             "from": "1.17",
             "to": "1.18",
@@ -1491,6 +1483,14 @@
             "status": "A",
             "families": [
               "crd.custom_resource_versions"
+            ]
+          },
+          {
+            "from": "1.20",
+            "to": "1.21",
+            "status": "A",
+            "families": [
+              "crd.custom_resource_versions"
             ],
             "cells": {
               "cli.flags": "open",
@@ -1504,8 +1504,8 @@
             "weight": 1.5
           },
           {
-            "from": "1.20",
-            "to": "1.21",
+            "from": "1.21",
+            "to": "1.22",
             "status": "G",
             "cells": {
               "cli.flags": "open",
@@ -2790,22 +2790,14 @@
         "project": "crossplane",
         "priority": true,
         "window": [
-          "1.20",
           "2.0",
           "2.1",
           "2.2",
           "2.3",
-          "2.4"
+          "2.4",
+          "2.5"
         ],
         "pairs": [
-          {
-            "from": "1.20",
-            "to": "2.0",
-            "status": "B",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
-          },
           {
             "from": "2.0",
             "to": "2.1",
@@ -2819,12 +2811,20 @@
           {
             "from": "2.2",
             "to": "2.3",
-            "status": "G",
+            "status": "G"
+          },
+          {
+            "from": "2.3",
+            "to": "2.4",
+            "status": "A",
+            "families": [
+              "crd.custom_resource_versions"
+            ],
             "cells": {
               "cli.flags": "open",
               "config.keys": "open",
               "crd.schema": "open",
-              "crd.versions": "open",
+              "crd.versions": "attested",
               "helm.values": "open",
               "k8s.api": "open",
               "k8s.min": "open"
@@ -2832,14 +2832,17 @@
             "weight": 1.5
           },
           {
-            "from": "2.3",
-            "to": "2.4",
-            "status": "G",
+            "from": "2.4",
+            "to": "2.5",
+            "status": "A",
+            "families": [
+              "crd.custom_resource_versions"
+            ],
             "cells": {
               "cli.flags": "open",
               "config.keys": "open",
               "crd.schema": "open",
-              "crd.versions": "open",
+              "crd.versions": "attested",
               "helm.values": "open",
               "k8s.api": "open",
               "k8s.min": "open"
@@ -2847,15 +2850,15 @@
             "weight": 3
           }
         ],
-        "a": 0,
-        "b": 1,
+        "a": 2,
+        "b": 0,
         "s": 0,
-        "g": 4,
-        "vc": 0.2,
-        "vcA": 0,
+        "g": 3,
+        "vc": 0.4,
+        "vcA": 0.4,
         "covered": true,
         "validRules": 3,
-        "rulesInWindow": 3,
+        "rulesInWindow": 0,
         "expiring14d": 0
       },
       {
@@ -5370,12 +5373,15 @@
           {
             "from": "1.31",
             "to": "1.32",
-            "status": "G",
+            "status": "A",
+            "families": [
+              "crd.custom_resource_versions"
+            ],
             "cells": {
               "cli.flags": "open",
               "config.keys": "open",
               "crd.schema": "open",
-              "crd.versions": "open",
+              "crd.versions": "attested",
               "helm.values": "open",
               "k8s.api": "open",
               "k8s.min": "open"
@@ -5383,12 +5389,12 @@
             "weight": 3
           }
         ],
-        "a": 2,
+        "a": 3,
         "b": 0,
         "s": 0,
-        "g": 3,
-        "vc": 0.4,
-        "vcA": 0.4,
+        "g": 2,
+        "vc": 0.6,
+        "vcA": 0.6,
         "covered": true,
         "validRules": 1,
         "rulesInWindow": 0,
@@ -8006,15 +8012,18 @@
           {
             "from": "3.1",
             "to": "3.2",
-            "status": "G"
+            "status": "A",
+            "families": [
+              "crd.custom_resource_versions"
+            ]
           }
         ],
-        "a": 2,
+        "a": 3,
         "b": 0,
         "s": 0,
-        "g": 3,
-        "vc": 0.4,
-        "vcA": 0.4,
+        "g": 2,
+        "vc": 0.6,
+        "vcA": 0.6,
         "covered": true,
         "validRules": 0,
         "rulesInWindow": 0,
@@ -14286,23 +14295,23 @@
       "projectsExcluded": [],
       "pairs": 60,
       "cells": 420,
-      "attested": 10,
+      "attested": 13,
       "bounded": 0,
-      "open": 410,
-      "reachable": 10,
+      "open": 407,
+      "reachable": 13,
       "declaredOnly": 0,
       "pairsFullyAttested": 0,
       "exemptCells": 0,
-      "dpcDeclared": 0.0222,
-      "dpcReachable": 0.0222,
+      "dpcDeclared": 0.0302,
+      "dpcReachable": 0.0302,
       "families": [
         {
           "family": "crd.versions",
           "producer": "manifest",
           "cells": 60,
-          "attested": 8,
+          "attested": 11,
           "bounded": 0,
-          "reachable": 8
+          "reachable": 11
         },
         {
           "family": "crd.schema",
@@ -14937,11 +14946,11 @@
         "project": "crossplane",
         "group": "fleet",
         "pairs": 5,
-        "ab": 1,
+        "ab": 2,
         "k8s": 0,
         "s": 0,
         "l": 0,
-        "g": 4,
+        "g": 3,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
       {
@@ -15458,11 +15467,11 @@
         "project": "istio",
         "group": "fleet",
         "pairs": 5,
-        "ab": 2,
+        "ab": 3,
         "k8s": 0,
         "s": 0,
         "l": 0,
-        "g": 3,
+        "g": 2,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
       {
@@ -16023,11 +16032,11 @@
         "project": "kuberhealthy",
         "group": "fleet",
         "pairs": 5,
-        "ab": 2,
+        "ab": 3,
         "k8s": 0,
         "s": 0,
         "l": 0,
-        "g": 3,
+        "g": 2,
         "gapReason": "NOT_DECIDED_FOR_THIS_PAIR"
       },
       {
@@ -17379,11 +17388,11 @@
       "projects": 258,
       "pairs": 1216,
       "projectsWithAnswer": 56,
-      "ab": 113,
+      "ab": 116,
       "k8s": 5,
       "s": 32,
       "l": 16,
-      "g": 1050
+      "g": 1047
     },
     "community": {
       "projects": 18,
@@ -17396,5 +17405,5 @@
       "g": 44
     }
   },
-  "readmeBlockSha256": "61b415bfe6a3bd54fd576f59154a3324b14bdf63c226da34e7bb964ca0e2d42c"
+  "readmeBlockSha256": "82eaf6f2f4c7c9b4c94de19d75fff76b88a24cf0afbbe88210fa120a36a686f4"
 }
