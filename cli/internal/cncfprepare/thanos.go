@@ -38,8 +38,8 @@ const (
 
 // PrepareThanos accepts only apps/v1 Deployment, StatefulSet, or DaemonSet
 // objects with one explicitly named "thanos" container. The retained
-// 0.41.0 -> 0.42.0 route requires command:["thanos"]. The exact 0.42.4
-// routes require command:["/bin/thanos"] or an omitted command bound to the
+// 0.41.0 -> 0.42.0 route requires command:["thanos"]. The routes to
+// 0.42.4 and later patches require command:["/bin/thanos"] or an omitted command bound to the
 // captured target Dockerfile ENTRYPOINT. All routes require an admitted
 // upstream image tagged for the target endpoint. Args begin with the literal
 // Receive or Store subcommand and have no argument delimiter or Kingpin @file
@@ -108,7 +108,7 @@ const (
 )
 
 // thanosReviewedTransition preserves the historical 0.41.0 -> 0.42.0
-// grammar exactly. The latest-target pairs accept only the source-qualified
+// grammar exactly. The 0.42.4 and later-patch pairs accept only the source-qualified
 // /bin/thanos command or its Dockerfile-derived omission. The exact origins
 // make this a target argv constraint, not a claim about every hop's behavior.
 // The later 0.42 patches use the same target grammar.
