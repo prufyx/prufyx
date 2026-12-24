@@ -724,6 +724,9 @@ option without a `seen` entry. An option that was seen accepted and without effe
 `seen` entry and stays a gap. The entry says what the two releases named in it
 did; other releases are decided by the release in the table.
 
+To repeat an entry yourself, see
+[Check a removed-setting row](check-a-row.md).
+
 A finding of a removed option cites no pinned source lines: it quotes the
 refusal and links the upstream changelog. It keeps exit code `10` under every
 `--fail-on` value of the command line.
