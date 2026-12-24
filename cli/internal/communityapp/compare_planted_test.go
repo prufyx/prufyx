@@ -59,9 +59,12 @@ func TestCompareNeverPrintsAWordOfTheCommandLine(t *testing.T) {
 		record["forms"].(map[string]any)["oneDash"] = true
 		return record
 	}
-	sets := map[string]string{
-		"two dashes": writeRecords(t, oldRecord(), newRecord()),
-		"one dash":   writeRecords(t, oneDash(oldRecord()), oneDash(newRecord())),
+	// The third set stands in for the records in the program.
+	plantShipped(t, oldRecord(), newRecord())
+	sets := map[string][]string{
+		"two dashes": {"--option-records", writeRecords(t, oldRecord(), newRecord())},
+		"one dash":   {"--option-records", writeRecords(t, oneDash(oldRecord()), oneDash(newRecord()))},
+		"shipped":    nil,
 	}
 	w := planted
 	spellings := map[string][]any{
@@ -104,8 +107,8 @@ func TestCompareNeverPrintsAWordOfTheCommandLine(t *testing.T) {
 	}
 	slices.Sort(names)
 	old := demoRender(t, map[string]any{"image": "registry.example/demo:v1.0.0", "args": []any{"serve", "--gone=" + w, "--kept", w}})
-	for _, set := range []string{"two dashes", "one dash"} {
-		args := append([]string{"--option-records", sets[set]}, compareBase...)
+	for _, set := range []string{"two dashes", "one dash", "shipped"} {
+		args := append(slices.Clone(sets[set]), compareBase...)
 		for _, name := range names {
 			noPlanted(t, false, set+": "+name, old, newDemo(t, spellings[name]...), args...)
 		}
@@ -187,6 +190,7 @@ func TestCompareNeverPrintsAValueOfAnObject(t *testing.T) {
 			workload("Deployment", "cortex", "quay.io/cortexproject/cortex:"+tagOfStep("v1.17.1", "v1.18.0"))
 	}
 	records := writeRecords(t, oldRecord(), newRecord())
+	plantShipped(t, oldRecord(), newRecord())
 	for _, step := range [][]string{
 		{"--from", "prometheus=2.55.1", "--to", "prometheus=3.0.0", "--from", "thanos=0.37.2", "--to", "thanos=0.38.0",
 			"--from", "cortex=1.17.1", "--to", "cortex=1.18.0"},

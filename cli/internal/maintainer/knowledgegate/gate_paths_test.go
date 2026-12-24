@@ -84,13 +84,16 @@ func TestGatePathsDefaultList(t *testing.T) {
 		"cli/internal/cncfcheck/subprojects_test.go", "cli/cmd/prufyx-maintainer/subprojects_test.go",
 		"cli/cmd/prufyx-maintainer/subprojects.go", "cli/internal/maintainer/knowledgepacket/classify.go",
 		"scripts/readme-coverage.sh", "scripts/publish-verify.sh", "scripts/action/run.sh", "scripts/brand-new.sh",
+		"cli/internal/optionsrecord/shipped/records.json", "cli/internal/optionsrecord/shipped/shipped.go",
+		"cli/internal/optionsrecord/shipped/shipped_test.go", "cli/internal/optionsrecord/shipped/brand_new.go",
 	} {
 		if !l.gatePath(p) {
 			t.Errorf("%s is not a gate path", p)
 		}
 	}
 	for _, p := range []string{"README.md", "cli/knowledge/approvals/cncf/x.json", ".github/ISSUE_TEMPLATE/a.md", ".github/workflowsx", "scriptsx/a.sh", "cli/gomod", "docs/action.md", "cli/internal/maintainer/releasenotesx/a.go", "cli/internal/maintainer/coveragereport.go",
-		"cli/internal/cncfcheck/data/landscape-projects.json", "cli/internal/cncfcheck/data/cncf-subprojects.json.bak"} {
+		"cli/internal/cncfcheck/data/landscape-projects.json", "cli/internal/cncfcheck/data/cncf-subprojects.json.bak",
+		"cli/internal/optionsrecord/record.go", "cli/internal/optionsrecord/shippedx/records.json", "cli/internal/optionsrecord/shipped"} {
 		if l.gatePath(p) {
 			t.Errorf("%s is a gate path", p)
 		}
@@ -176,6 +179,8 @@ func TestGatePathsNeedOwnerApproval(t *testing.T) {
 		"action.yml", "scripts/readme-coverage.sh", "scripts/not-listed-before.sh", "cli/vendor/modules.txt",
 		"cli/internal/cncfcheck/data/cncf-subprojects.json", "cli/cmd/prufyx-maintainer/subprojects.go",
 		"cli/internal/cncfcheck/subprojects.go", "cli/internal/cncfcheck/subprojects_test.go",
+		"cli/internal/optionsrecord/shipped/records.json", "cli/internal/optionsrecord/shipped/shipped.go",
+		"cli/internal/optionsrecord/shipped/shipped_test.go",
 	} {
 		t.Run(file, func(t *testing.T) {
 			f := newGatePathFixture(t, file)

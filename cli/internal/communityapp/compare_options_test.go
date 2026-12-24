@@ -303,19 +303,6 @@ func TestCompareOptionsWithoutARecordIsNotDone(t *testing.T) {
 	}
 }
 
-func TestCompareOptionsIsOffWithoutTheFlag(t *testing.T) {
-	switchCompare(t)
-	_, report, out := compareReport(t, oldDemo(t), "", newDemo(t, "--gone=1"), compareBase...)
-	for _, check := range report.Checks {
-		if check.ID == "options" {
-			t.Fatalf("the check ran without records:\n%s", out)
-		}
-	}
-	if !strings.Contains(out, "against a record of each program (not built yet)") {
-		t.Fatalf("%s", out)
-	}
-}
-
 func TestCompareOptionsRefusesABadDirectory(t *testing.T) {
 	switchCompare(t)
 	bad := newRecord()
