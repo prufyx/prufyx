@@ -17,6 +17,12 @@ two image digests each (columns `project name kind from to image digest_from
 digest_to binary subcommand`) and says what the two programs show for each
 name. `testdata/flag-names.tsv` is such a list, made of public release facts.
 
+`digest IMAGE TAG...` prints image digests, and `one` asks about a single flag
+with everything on the command line (`--project --name=--x --old --new --raw
+--ledger`, optionally `--entry-old/new` and `--words-old/new`). Both refuse
+Docker Hub. Pulls of `one` are counted and paced in the ledger file, and
+`clean LEDGER` removes the pulled images.
+
 `resolve` takes the newest release of each of the last six release lines from
 the project's release list and records the image digest. `run` prints the help
 of every release twice, compares each release with the one before, and starts

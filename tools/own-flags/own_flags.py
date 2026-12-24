@@ -194,7 +194,39 @@ UNKNOWN_FLAG = [
     r'"{dashed}": unknown flag',
     r"unexpected argument '{dashed}' found",
     r"unknown shorthand flag: '{bare}' in",
+    r"[Nn]o such option:? '?{dashed}(?![\w.\-])",
+    r"unrecognized arguments:(?:.* )?{dashed}(?![\w.\-])",
+    r"[Uu]n(?:known|recogni[sz]ed) option:? '?{dashed}(?![\w.\-])",
+    r"Unknown argument: {bare}(?![\w.\-])",
 ]
+
+HUB_HOSTS = ("docker.io", "index.docker.io", "registry-1.docker.io", "registry.hub.docker.com")
+REF = re.compile(r"^(?P<host>[A-Za-z0-9][A-Za-z0-9.\-]*\.[A-Za-z]+(?::\d+)?)/[a-z0-9._/\-]+@sha256:[0-9a-f]{64}$")
+
+
+def allowed_host(host):
+    if host.split(":")[0] in HUB_HOSTS or "." not in host or not re.match(r"^[A-Za-z0-9]", host):
+        raise Stop("Docker Hub or unclear registry is not asked: " + host)
+
+
+def allowed_ref(ref):
+    """Only a digest reference on a registry other than Docker Hub."""
+    m = REF.match(ref)
+    if not m:
+        raise Stop("not a digest reference with a registry name: " + ref)
+    allowed_host(m.group("host"))
+
+
+def words_of(text):
+    words = text.split()
+    if not all(map(WORD.match, words)):
+        raise Stop("not subcommand words: " + text)
+    return words
+
+
+def check_name(name):
+    if not re.match(r"^--?" + NAME + r"$", name):
+        raise Stop("not a flag name: " + name)
 
 
 def classify_start(flag, exit_code, text):
@@ -430,6 +462,8 @@ def read_tsv(path):
 
 
 def write_tsv(path, fields, rows):
+    fields = [f for f in fields if f != "line_old"]
+
     def clean(value):
         return re.sub(r"[\t\r\n]+", " ", "" if value is None else str(value))[:400]
     with open(path, "w", encoding="utf-8") as handle:
@@ -855,7 +889,7 @@ def judge_name(old, new, binary_old, binary_new, name, words_old, words_new, cac
         row["in_old"] = row["in_old"] if before else "unreadable"
         row["in_new"] = row["in_new"] if after else "unreadable"
     code, text = docker_run(old, binary_old, words_old + [name], START_TIMEOUT)
-    row["start_old"] = started(name, code, text, control_old)[0]
+    row["start_old"], row["line_old"] = started(name, code, text, control_old)
     code, text = docker_run(new, binary_new, words_new + [name], START_TIMEOUT)
     row["start_new"], row["line"] = started(name, code, text, control_new)
     gone = row["in_old"] == "yes" and row["in_new"] == "no"
@@ -1024,6 +1058,74 @@ def cmd_start(args):
                 subprocess.run(["docker", "rmi", ref], capture_output=True)
 
 
+def cmd_digest(args):
+    """Print the digest of each tag; asks the registry's manifest list only."""
+    allowed_host(args.image.partition("/")[0])
+    for tag in args.tags:
+        if not re.match(r"^\w[\w.\-]*$", tag):
+            raise Stop("not a tag: " + tag)
+        try:
+            print(tag, resolve_digest(args.image, tag), flush=True)
+        except (urllib.error.URLError, RuntimeError, KeyError) as error:
+            print(tag, "none", str(error), flush=True)
+        time.sleep(args.pause)
+
+
+def saving(run, rawdir, project):
+    """docker_run that also keeps each call's arguments, exit code and output."""
+    count = [0]
+
+    def wrapped(image, entrypoint, args, timeout):
+        code, text = run(image, entrypoint, args, timeout)
+        count[0] += 1
+        name = "%s-%d-%02d.txt" % (re.sub(r"[^\w.\-]", "_", project), time.time(), count[0])
+        with open(os.path.join(rawdir, name), "w", encoding="utf-8") as handle:
+            handle.write("%s %s %s\nexit %s\n%s" % (image, entrypoint, " ".join(args), code, text))
+        return code, text
+
+    return wrapped
+
+
+def cmd_one(args):
+    """One name, two releases, everything on the command line; prints one JSON line."""
+    global docker_run
+    check_name(args.name)
+    sides = []
+    for ref, entry, words in ((args.old, args.entry_old, args.words_old), (args.new, args.entry_new, args.words_new)):
+        allowed_ref(ref)
+        sides.append([ref, entry, words_of(words)])
+    os.makedirs(args.raw, exist_ok=True)
+    ledger = Ledger(args.ledger, args.max_pulls, args.pull_interval)
+    row = {"project": args.project, "name": args.name, "old": args.old, "new": args.new}
+    plain = docker_run
+    docker_run = saving(plain, args.raw, args.project)
+    try:
+        for side in sides:
+            pull(side[0], ledger)
+            row.setdefault("declared", []).append(declared_by(side[0]) if side[1] == "?" else side[1])
+            if side[1] == "?":
+                program, start = image_command(row["declared"][-1])
+                if program is None:
+                    raise RuntimeError(start)
+                side[1] = program
+                side[2] = start + side[2]
+        (old, entry_old, words_old), (new, entry_new, words_new) = sides
+        row.update(judge_name(old, new, entry_old, entry_new, args.name, words_old, words_new, {}))
+    except (RuntimeError, subprocess.TimeoutExpired) as error:
+        row.update(verdict="NO-RUN", line=str(error))
+    finally:
+        docker_run = plain
+    print(json.dumps(row), flush=True)
+
+
+def cmd_clean(args):
+    """Remove the images that the ledger says were pulled."""
+    for record in Ledger(args.ledger, 0, 0).records():
+        if record[1] == "pull":
+            done = subprocess.run(["docker", "rmi", record[2]], capture_output=True, text=True)
+            print("removed" if done.returncode == 0 else "not removed", record[2])
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -1059,6 +1161,24 @@ def main(argv=None):
     start.add_argument("out")
     start.add_argument("--keep-images", action="store_true")
     start.set_defaults(func=cmd_start)
+    digest = commands.add_parser("digest")
+    digest.add_argument("image")
+    digest.add_argument("tags", nargs="+")
+    digest.add_argument("--pause", type=float, default=2)
+    digest.set_defaults(func=cmd_digest)
+    one = commands.add_parser("one")
+    for flag in ("--project", "--name", "--old", "--new", "--raw", "--ledger"):
+        one.add_argument(flag, required=True)
+    for flag in ("--entry-old", "--entry-new"):
+        one.add_argument(flag, default="?", help="program in the image; ? reads the declared command")
+    for flag in ("--words-old", "--words-new"):
+        one.add_argument(flag, default="", help="subcommand words")
+    one.add_argument("--max-pulls", type=int, default=80)
+    one.add_argument("--pull-interval", type=int, default=60)
+    one.set_defaults(func=cmd_one)
+    clean = commands.add_parser("clean")
+    clean.add_argument("ledger")
+    clean.set_defaults(func=cmd_clean)
     args = parser.parse_args(argv)
     try:
         args.func(args)

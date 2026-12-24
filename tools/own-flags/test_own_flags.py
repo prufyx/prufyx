@@ -1,5 +1,8 @@
 """Fixture tests. The help texts here are written for the tests."""
 
+import io
+import json
+import os
 import tempfile
 import unittest
 from unittest import mock
@@ -308,6 +311,62 @@ class SafetyTest(unittest.TestCase):
     def test_tag_reference_is_refused(self):
         with self.assertRaises(f.Stop):
             f.pull("quay.io/x/y:v1")
+
+
+class ArgumentsTest(unittest.TestCase):
+    OLD = "ghcr.io/x/y@sha256:" + "0" * 64
+    NEW = "ghcr.io/x/y@sha256:" + "1" * 64
+
+    def test_unknown_option_wordings_of_other_parsers(self):
+        for line in ("Error: No such option: --old-one", "Error: No such option '--old-one'.",
+                     "app: error: unrecognized arguments: --old-one", "Unknown option: '--old-one'",
+                     "Unrecognized option: --old-one", "Unknown argument: old-one"):
+            self.assertEqual(f.classify_start("--old-one", 2, line)[0], "REFUSED", line)
+        for line in ("No such option: --old-one-more", "unrecognized arguments: --other"):
+            self.assertEqual(f.classify_start("--old-one", 2, line)[0], "NOT-REFUSED", line)
+
+    def test_no_docker_hub_and_only_digests(self):
+        for ref in ("docker.io/a/b@sha256:" + "0" * 64, "a/b@sha256:" + "0" * 64,
+                    "nginx@sha256:" + "0" * 64, "index.docker.io/a/b@sha256:" + "0" * 64,
+                    "registry-1.docker.io/a/b@sha256:" + "0" * 64, "ghcr.io/a/b:v1",
+                    "-x.io/a@sha256:" + "0" * 64):
+            with self.assertRaises(f.Stop, msg=ref):
+                f.allowed_ref(ref)
+        f.allowed_ref(self.OLD)
+
+    def test_name_and_words_are_checked(self):
+        self.assertEqual(f.words_of("a b-c"), ["a", "b-c"])
+        self.assertEqual(f.words_of(""), [])
+        for bad in ("a;b", "--x", "A"):
+            with self.assertRaises(f.Stop):
+                f.words_of(bad)
+        for bad in ("plain", "--a b", "--a=1", "---a"):
+            with self.assertRaises(f.Stop):
+                f.check_name(bad)
+
+    def test_one_reports_both_starts_and_keeps_raw_output(self):
+        def run(image, entrypoint, args, timeout):
+            if args[-1] == "--help":
+                return 0, "Usage:\n  app [flags]\n\nFlags:\n      --old-one   x\n" if image == self.OLD else \
+                    "Usage:\n  app [flags]\n\nFlags:\n      --other   x\n"
+            if args[-1].endswith(f.BOGUS) or image == self.NEW:
+                return 1, "Error: unknown flag: " + args[-1]
+            return None, ""
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(f, "docker_run", run), \
+                mock.patch.object(f, "pull", lambda ref, ledger=None: True), \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            code = f.main(["one", "--project", "x/y", "--name=--old-one", "--old", self.OLD, "--new", self.NEW,
+                           "--entry-old", "/app", "--entry-new", "/app", "--raw", tmp,
+                           "--ledger", tmp + "/ledger"])
+            saved = os.listdir(tmp)
+        self.assertEqual(code, 0)
+        row = json.loads(out.getvalue())
+        self.assertEqual(row["verdict"], "BLOCKED")
+        self.assertEqual(row["line_old"], "")
+        self.assertEqual(row["line"], "Error: unknown flag: --old-one")
+        self.assertEqual(row["invented_old"], "refused")
+        self.assertTrue(saved)
 
 
 if __name__ == "__main__":
