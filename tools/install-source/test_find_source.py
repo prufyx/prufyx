@@ -386,13 +386,27 @@ class DigestKindTests(unittest.TestCase):
         self.assertEqual(rec["step_class"], "proposal_only")
         self.assertEqual(rec["old_side"]["digest_kind"], "dir_file")
 
-    def test_single_file_at_tag_stays_bytes(self):
+    def test_single_file_at_tag_is_dir_file_and_proposal(self):
+        # a one-file digest says nothing about the other files of the version
+        for path in ("bundle.yaml", "manifest/manifest.yaml"):
+            f, *_ = make({
+                "https://github.com/acme/capi.git/info/refs?service=git-upload-pack":
+                    (200, {}, refs([("v1.0.0", "1" * 40)])),
+                "https://raw.githubusercontent.com/acme/capi/v1.0.0/" + path: (200, {}, b"kind: x\n")})
+            s = f.find_side("capi", "repo=acme/capi", "1.0.0")
+            self.assertEqual((s.kind, s.state, s.digest_kind), ("git_dir_at_tag", "proposal", "dir_file"), path)
+            self.assertEqual(s.digest, "sha256:" + hashlib.sha256(b"kind: x\n").hexdigest())
+            rec = f.find_step("capi", "1.0.0", "1.0.0", "repo=acme/capi")
+            self.assertEqual(rec["step_class"], "proposal_only", path)
+
+    def test_olm_bundle_file_stays_bytes(self):
         f, *_ = make({
             "https://github.com/acme/capi.git/info/refs?service=git-upload-pack":
                 (200, {}, refs([("v1.0.0", "1" * 40)])),
-            "https://raw.githubusercontent.com/acme/capi/v1.0.0/bundle.yaml": (200, {}, b"kind: x\n")})
+            "https://raw.githubusercontent.com/acme/capi/v1.0.0/bundle/manifests/capi.clusterserviceversion.yaml":
+                (200, {}, b"kind: x\n")})
         s = f.find_side("capi", "repo=acme/capi", "1.0.0")
-        self.assertEqual((s.state, s.digest_kind), ("found", "bytes"))
+        self.assertEqual((s.kind, s.state, s.digest_kind), ("olm_bundle", "found", "bytes"))
 
     def test_hint_manifest_is_bytes(self):
         f, *_ = make({"https://h.test/demo-1.0.0.yaml": (200, {}, b"kind: x\n")})
@@ -401,9 +415,15 @@ class DigestKindTests(unittest.TestCase):
 
     def test_proposal_from_index_is_index(self):
         f, *_ = make({"https://charts.test/repo/index.yaml": (200, {}, INDEX.encode())})
-        s = f.find_side("demo", "chart_repo=https://charts.test/repo chart=demo", "9.9.9")
-        if s.digest:
-            self.assertEqual(s.digest_kind, "index")
+        hint = "chart_repo=https://charts.test/repo chart=demo"
+        # nearest entry has no digest: the kind is empty, not left over
+        s = f.find_side("demo", hint, "9.9.9")
+        self.assertEqual(s.state, "proposal")
+        self.assertEqual((s.digest, s.digest_kind), ("", ""))
+        # nearest entry carries a digest: the kind is index
+        s = f.find_side("demo", hint, "1.5.1")
+        self.assertEqual(s.state, "proposal")
+        self.assertEqual((s.digest, s.digest_kind), ("sha256:cccc3333", "index"))
 
     def test_every_digest_has_an_allowed_kind(self):
         d = fs.Side("1").to_dict()
@@ -441,6 +461,46 @@ class CompareDigestTests(unittest.TestCase):
     def test_unknown_input_fails_closed(self):
         self.assertEqual(fs.compare_digests({}, {}), "")
         self.assertEqual(fs.compare_digests(None, None), "")
+
+
+class StepCompareTests(unittest.TestCase):
+    H = "a" * 64
+
+    def side(self, kind, digest, used="1.0.0"):
+        s = fs.Side("1.0.0")
+        s.state, s.digest, s.digest_kind, s.version_used = "found", digest, kind, used
+        return s
+
+    def step(self, old, new):
+        class F(fs.Finder):
+            def find_side(self, name, hints, version):
+                return old if version == "old" else new
+        return F(None).find_step("demo", "old", "new")
+
+    def test_both_sides_get_the_field(self):
+        rec = self.step(self.side("bytes", "sha256:" + self.H), self.side("index", "sha256:" + self.H))
+        self.assertEqual(rec["old_side"]["digest_compare"], "agree")
+        self.assertEqual(rec["new_side"]["digest_compare"], "agree")
+        rec = self.step(self.side("bytes", "sha256:" + self.H), self.side("index", "sha256:" + "b" * 64))
+        self.assertEqual(rec["old_side"]["digest_compare"], "differ")
+
+    def test_no_field_when_not_comparable(self):
+        rec = self.step(self.side("bytes", "sha256:" + self.H), self.side("bytes", "sha256:" + self.H))
+        self.assertNotIn("digest_compare", rec["old_side"])
+        # other version of the package: two different versions are never compared
+        rec = self.step(self.side("bytes", "sha256:" + self.H, "1.0.0"),
+                        self.side("index", "sha256:" + self.H, "1.1.0"))
+        self.assertNotIn("digest_compare", rec["new_side"])
+
+    def test_summary_count_line(self):
+        def rec(c):
+            d = {"old_side": {}, "new_side": {}}
+            if c:
+                d["old_side"]["digest_compare"] = d["new_side"]["digest_compare"] = c
+            return d
+        done = {"a": rec("agree"), "b": rec("agree"), "c": rec("differ"), "d": rec("")}
+        self.assertEqual(fs.compare_summary(done), "digest_compare agree 2/differ 1")
+        self.assertEqual(fs.compare_summary({}), "digest_compare agree 0/differ 0")
 
 
 class HintTests(unittest.TestCase):
