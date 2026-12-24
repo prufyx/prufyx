@@ -429,7 +429,7 @@ def main(argv):
     p.add_argument("--state", help="the lane's state directory, only read")
     p.add_argument("--machine", help="the label the runs of this state are told apart by")
     p.add_argument("--out", help="a new or empty directory")
-    args = p.parse_args(argv)
+    args = p.parse_intermixed_args(argv)
     try:
         if args.command == "write":
             if not (args.state and args.machine and args.out) or args.sets:
