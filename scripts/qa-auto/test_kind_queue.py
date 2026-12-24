@@ -442,10 +442,13 @@ class PublicInputs(Base):
         given = json.loads(text)["steps"]
         self.assertGreaterEqual(len(given), 20)
         for one in given:
-            self.assertTrue(one["seed"], one["id"])
+            # without sample objects an entry is there for its install source, and both ends are pinned
+            pinned = all(one.get(side, {}).get("chartSha256") or one.get(side, {}).get("manifestSha256")
+                         for side in ("from", "to"))
+            self.assertTrue(one.get("seed") or pinned, one["id"])
             self.assertTrue(kind_queue.has_source(entries[one["id"]]), one["id"])
             self.assertTrue(kind_queue.versions(queue[one["id"]], entries[one["id"]])[1], one["id"])
-            for o in one["seed"]:
+            for o in one.get("seed", []):
                 self.assertTrue(o["apiVersion"] and o["kind"] and o["metadata"]["name"], one["id"])
                 self.assertNotIn("namespace", o["metadata"])
                 self.assertFalse({"data", "stringData"} & set(o), one["id"])
