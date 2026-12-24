@@ -217,7 +217,8 @@ func TestOtherProjectsAreNotRead(t *testing.T) {
 	for name, manifest := range map[string]string{
 		"other controller": "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: a}\nspec:\n  selector: {matchLabels: {a: b}}\n  template:\n    metadata: {labels: {a: b}}\n    spec:\n      containers:\n      - name: controller\n        image: quay.io/jetstack/cert-manager-controller:v1.15.0\n        args: [\"--feature-gates=A=true\", \"--port=9402\", \"--address=0.0.0.0\", \"--logtostderr\", \"--log-dir=/x\", \"--insecure-port=0\", \"--cloud-provider=aws\", \"--containerd=/x\"]\n",
 		"a proxy sidecar":  "apiVersion: v1\nkind: Pod\nmetadata: {name: a}\nspec:\n  containers:\n  - name: kube-rbac-proxy\n    image: quay.io/brancz/kube-rbac-proxy:v0.18.0\n    args: [\"--logtostderr=true\", \"--port=8443\"]\n",
-		"words in text":    "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\ndata:\n  notes: \"rbd cephfs PodSecurityPolicy --insecure-port docker.sock featureGates\"\n",
+		"an option value that ends like a component": "apiVersion: v1\nkind: Pod\nmetadata: {name: a}\nspec:\n  containers:\n  - name: agent\n    image: example.org/agent:v1\n    args: [\"--kubeconfig=/var/lib/kube-proxy\", \"--port=1\", \"--feature-gates=A=true\"]\n",
+		"words in text":"apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\ndata:\n  notes: \"rbd cephfs PodSecurityPolicy --insecure-port docker.sock featureGates\"\n",
 		"keys elsewhere":   "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a, labels: {rbd: cephfs}}\ndata: {rbd: glusterfs, provisioner: kubernetes.io/rbd}\n",
 	} {
 		t.Run(name, func(t *testing.T) {

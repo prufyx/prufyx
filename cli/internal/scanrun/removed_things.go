@@ -444,13 +444,14 @@ func componentOf(object map[string]any, command, args []string) string {
 		words = args
 	}
 	program := ""
-	if len(words) > 0 {
+	// An option is never the program, though its value may end like one.
+	if len(words) > 0 && !strings.HasPrefix(words[0], "-") {
 		program = path.Base(words[0])
 	}
 	switch program {
 	case "sh", "bash", "exec", "env":
 		for _, word := range append(slices.Clone(command), args...) {
-			if slices.Contains(componentNames, path.Base(word)) {
+			if !strings.HasPrefix(word, "-") && slices.Contains(componentNames, path.Base(word)) {
 				return path.Base(word)
 			}
 		}
