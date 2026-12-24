@@ -3,7 +3,7 @@
 package knowledgegate
 
 import (
-	"errors"
+	"fmt"
 	"path"
 
 	"github.com/prufyx/prufyx/cli/internal/extract/crdversions"
@@ -15,8 +15,19 @@ import (
 // way the first derivation did, so it cannot find a definition the target or
 // the scan leaves out. The decision is made here, on the target file: a change
 // that adds or changes a target that attests is a gate change. It needs the
-// gate-paths approval of an owner key, unless an onboarding batch of this
-// change was admitted (the batch lists the project and binds the file's bytes).
+// gate-paths approval, unless an onboarding batch of this change was admitted
+// (the batch lists the project and binds the file's bytes). A bot approval of
+// such a change is refused unless the run switches it on.
+
+// MaxBotAttestTargets bounds the attesting targets one bot approval admits.
+// The cap of core changes (MaxBotCoreChangesInWindow) bounds the approvals.
+const MaxBotAttestTargets = 5
+
+// botAttestSwitch is the value of the run's switch that admits bot approvals
+// of attesting targets. Every other value leaves them refused.
+const botAttestSwitch = "on"
+
+func botAttestOn(value string) bool { return value == botAttestSwitch }
 
 // attestingTarget reports whether rel is a target file that attests in head,
 // read with the loader the extractor itself uses. A target that cannot be read
@@ -63,13 +74,22 @@ func gateChanges(layout Layout, head Tree, changed []string, onboarded bool) []s
 	return out
 }
 
-// botAttestControl refuses a bot approval over a change that holds an
-// attesting target: only an owner key decides what may be attested.
-func botAttestControl(layout Layout, head Tree, changed []string) error {
+// botAttestControl holds a bot approval of attesting targets to its switch and
+// its cap, beside every control of a core change.
+func botAttestControl(layout Layout, head Tree, changed []string, on bool) error {
+	n := 0
 	for _, p := range changed {
 		if layout.attestingTarget(head, p) {
-			return errors.New("an attesting target is approved by an owner key only: " + logSafe(p))
+			n++
 		}
+	}
+	switch {
+	case n == 0:
+		return nil
+	case !on:
+		return fmt.Errorf("a bot approval of an attesting target is switched off: it needs the repository variable KNOWLEDGE_BOT_ATTEST set to %q", botAttestSwitch)
+	case n > MaxBotAttestTargets:
+		return fmt.Errorf("a bot approval admits at most %d attesting targets, this change has %d", MaxBotAttestTargets, n)
 	}
 	return nil
 }

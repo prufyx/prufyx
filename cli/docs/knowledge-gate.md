@@ -1586,10 +1586,17 @@ A custom-resource version target (`target-<slug>.json`) that sets `attest`
 decides which release lines may be attested. Those attestations arrive later by
 re-derivation, with no approval of their own, and re-derivation reads the
 sources the same way the first derivation did. So a change that adds or changes
-a target that attests is a gate change: it needs the `gatePaths` approval of an
-owner key. No bot approval admits it. A target that does not load counts as
-attesting. Turning `attest` off and removing a target stay data changes. An
-admitted onboarding batch of the same change decides its own targets.
+a target that attests is a gate change: it needs the `gatePaths` approval. A
+target that does not load counts as attesting. Turning `attest` off and removing
+a target stay data changes. An admitted onboarding batch of the same change
+decides its own targets.
+
+A bot approval of such a change is a core one, with every control above, and
+two more:
+
+- the run carries `--bot-attest on`, which the workflow passes only when the
+  repository variable `KNOWLEDGE_BOT_ATTEST` is exactly `on` (off by default);
+- one approval covers at most 5 attesting targets.
 
 ## Commands
 
