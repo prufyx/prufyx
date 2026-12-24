@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"testing"
 	"time"
+
+	"github.com/prufyx/prufyx/cli/internal/knowledgeage"
 )
 
 const (
@@ -66,7 +68,7 @@ func TestEndListingsFailOnAMissingEndThatIsNeeded(t *testing.T) {
 	if got, err := sectionEnds(json.RawMessage(`[` + comparisonNoEnd + `]`)); err != nil || len(got) != 0 {
 		t.Fatalf("comparison without an end: %v %v", got, err)
 	}
-	if got, err := sectionEntries(json.RawMessage(`[`+comparisonNoEnd+`]`), "line_attestation"); err != nil || len(got) != 0 {
+	if got, err := sectionEntries(json.RawMessage(`[`+comparisonNoEnd+`]`), knowledgeage.KindLineAttestation); err != nil || len(got) != 0 {
 		t.Fatalf("comparison entries: %v %v", got, err)
 	}
 	for name, raw := range map[string]string{"removed APIs": removedNoEnd, "served list": listNoEnd, "path policy": policyNoEnd} {
@@ -162,8 +164,21 @@ func TestGuardEndsCountEveryKindThatKeepsAnEnd(t *testing.T) {
 		}
 		sections += len(ends)
 	}
-	if count <= rules+sections {
-		t.Fatalf("guard counts %d ends: %d rules, %d records, and no distribution record", count, rules, sections)
+	// The shipped pack holds no distribution record today.
+	if count != rules+sections || len(k.b.pack.Distributions) != 0 {
+		t.Fatalf("guard counts %d ends: %d rules, %d records", count, rules, sections)
+	}
+	k.b.pack.Distributions = validDistributions(t)
+	sources, err = k.GuardEnds()
+	if err != nil {
+		t.Fatal(err)
+	}
+	withRecords := 0
+	for _, source := range sources {
+		withRecords += len(source.Expiries)
+	}
+	if withRecords != count+4 {
+		t.Fatalf("with two distribution records and two statements the guard counts %d, want %d", withRecords, count+4)
 	}
 	k.b.pack.ServedAPIs = json.RawMessage(`[` + listNoEnd + `]`)
 	if _, err := k.GuardEnds(); err == nil {
