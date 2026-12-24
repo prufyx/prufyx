@@ -19,16 +19,7 @@ import (
 
 const (
 	// ownAction marks a command or a step that changes a cluster.
-	ownAction = "your own upgrade action, it changes the cluster"
-	// dryRun is the one command named where compare did not check, with the
-	// limits seen when it was run.
-	dryRun = "ask your cluster: kubectl apply --dry-run=server -f NEWFILE (NEWFILE is your new render; " +
-		"it changes nothing only with --dry-run=server, never leave that off. On a Helm release a warning about a " +
-		"missing last-applied annotation for each object is normal, and \"configured\" does not mean changed. " +
-		"\"no matches for kind\" says that the definition is not installed, not that the object is wrong; a very large " +
-		"definition can be refused with \"Too long\", a limit of this command itself; a test pod of the chart is " +
-		"treated as a real pod and can be refused. It checks against the version the cluster runs now and does not " +
-		"catch everything the new version refuses). This does not make the check done"
+	ownAction        = "your own upgrade action, it changes the cluster"
 	deprecationGuide = "https://kubernetes.io/docs/reference/using-api/deprecation-guide/"
 	// refusedIsPartial is said where a refusal is certain without a step by the
 	// user.
@@ -59,13 +50,21 @@ func (c *comparison) namespaceArg(namespace string) string {
 // renderAgain is the advice for renders whose Kubernetes version is not the
 // target or is not declared.
 func (c *comparison) renderAgain() string {
+	if !c.helm {
+		return "if a tool renders these files, render all sides for Kubernetes " + c.in.To + " and add --rendered-for " + c.in.Target +
+			" (if they were rendered that way already, just add it; do not add it otherwise); if no tool renders them, use --plain-files"
+	}
 	return "render all sides with: helm template ... --kube-version " + c.in.To + ", then add --rendered-for " + c.in.Target +
 		" (if they were rendered that way already, only add it; do not add it otherwise)"
 }
 
 // secondRender is the command of the second render of the installed version.
 func (c *comparison) secondRender() string {
-	return "render the installed version a second time with the command that made --old, for example: " +
+	if !c.helm {
+		return "render the installed version a second time with the command that made --old, write it to old-again.yaml, " +
+			"and add --old-again old-again.yaml"
+	}
+	return"render the installed version a second time with the command that made --old, for example: " +
 		"helm template RELEASE CHART --version OLD --namespace NS -f values.yaml --is-upgrade --include-crds --kube-version " +
 		c.in.To + " > old-again.yaml, and add --old-again old-again.yaml"
 }
@@ -74,13 +73,13 @@ func (c *comparison) secondRender() string {
 func (c *comparison) gapStep(reason fixedfields.Reason) string {
 	switch reason {
 	case fixedfields.DefaultNotCited:
-		return "write the field in the new version with the value the object in the cluster has (read it: kubectl get KIND NAME -n NS -o yaml), render and run again; or " + dryRun
+		return "write the field in the new version with the value the object in the cluster has (read it: kubectl get KIND NAME -n NS -o yaml), render and run again"
 	case fixedfields.SelfDifference:
-		return "compare your two renders of the old version (diff OLDFILE OLDAGAINFILE); if the chart makes the value at random or from the time, set it in your values, render all sides and run again; or " + dryRun
+		return "compare your two renders of the old version (diff OLDFILE OLDAGAINFILE); if a value is made at random or from the time, set it to a fixed one, render all sides and run again"
 	case fixedfields.NoSecondRender:
 		return c.secondRender()
 	case fixedfields.DocumentNotRead:
-		return "render that document with helm template, or take the template text out, and run again"
+		return "render that document, or take the template text out, and run again"
 	case fixedfields.DuplicateObject:
 		return "keep one of the two in that render and run again"
 	case fixedfields.NameMissing:
@@ -88,9 +87,9 @@ func (c *comparison) gapStep(reason fixedfields.Reason) string {
 	case fixedfields.NamespaceOneSide:
 		return "write metadata.namespace in both renders or in neither, and run again"
 	case fixedfields.TemplateText:
-		return "render that field with your tool and compare the rendered files; or " + dryRun
+		return "render that field with your tool and compare the rendered files"
 	}
-	return dryRun
+	return "compare that part of the two sides by hand and read the project's upgrade notes for that version"
 }
 
 // fixedStep is the next step of a finding of the fields check. old and next are

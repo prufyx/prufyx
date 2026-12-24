@@ -310,16 +310,17 @@ func TestCompareWords(t *testing.T) {
 		args := append([]string{"--old", old, "--new", next, "--old-again", renderFile(t, "again.yaml", compareDeployment), "--format", format}, compareDeclared...)
 		code, stdout, stderr := compareRun(t, args...)
 		lower := strings.ToLower(stdout)
-		if code != ExitUnknown || !strings.Contains(stdout, "UNKNOWN: nothing found in the checks that were done.") ||
-			!strings.Contains(stdout, "Checks done: manifests 3 of 3, application: nothing to ask (1 container with the same image and options).") ||
+		if code != ExitUnknown || !strings.Contains(stdout, "UNKNOWN: No application was checked: no image or option of a container changes.") ||
+			!strings.Contains(stdout, "Checks done: manifests 2 of 3, application: nothing to ask (1 container with the same image and options).") ||
+			strings.Contains(lower, "nothing found") ||
 			strings.Contains(lower, "safe") || strings.Contains(lower, "no changes") || (!strings.Contains(lower, "not checked") && !strings.Contains(stdout, `"notChecked"`)) ||
 			!strings.Contains(stdout, "registry.example/web:1.0.0") {
 			t.Fatalf("%s: %d\n%s\n%s", format, code, stdout, stderr)
 		}
 	}
-	// "Nothing found" never stands without the line of what was done.
+	// The verdict never stands without the line of what was done.
 	code, stdout, _ := compareRun(t, append([]string{"--old", old, "--new", next}, compareBase...)...)
-	if code != ExitUnknown || !strings.HasPrefix(stdout, "UNKNOWN: nothing found in the checks that were done.\nChecks done: manifests 1 of 3, application: nothing to ask (1 container with the same image and options).\n") ||
+	if code != ExitUnknown || !strings.Contains(stdout, "\nUNKNOWN: No application was checked: no image or option of a container changes.\nChecks done: manifests 1 of 3, application: nothing to ask (1 container with the same image and options).\n") ||
 		!strings.Contains(stdout, "\nNot done: fields that may not change; custom resource definitions.\n") {
 		t.Fatalf("%d\n%s", code, stdout)
 	}
@@ -354,9 +355,9 @@ func TestCompareText(t *testing.T) {
 	t.Log(code, "\n"+stdout)
 	// A changed list of versions of a definition may be refused depending on
 	// the cluster, so the check of fixed fields is not done either.
-	want := "BLOCKED: this step is refused by the API server. 1 of 1 application NOT checked.\nChecks done: manifests 1 of 3, application 0 of 1 image.\n\n" +
+	want := "\nBLOCKED: this step is refused by the API server. 1 of 1 application NOT checked.\nChecks done: manifests 1 of 3, applications 0 of 1.\n\n" +
 		"A refused upgrade can be partly applied"
-	if code != ExitBlocked || !strings.HasPrefix(stdout, want) || !strings.Contains(stdout, "\nNot covered: 2 Widget (custom resources:") ||
+	if code != ExitBlocked || !strings.HasPrefix(stdout, "With your files ") || !strings.Contains(stdout, want) || !strings.Contains(stdout, "\nNot covered: 2 Widget (custom resources:") ||
 		!strings.Contains(stdout, "- BLOCKED: Deployment shop/web, spec.selector") {
 		t.Fatalf("%d\n%s\n%s", code, stdout, stderr)
 	}

@@ -67,7 +67,7 @@ func fixedFields(c *comparison) (Check, error) {
 	})
 	switch {
 	case errors.Is(err, fixedfields.ErrTarget):
-		check.notDone("on a test cluster of Kubernetes "+c.in.Target+" that holds the old version ("+ownAction+"), "+dryRun,
+		check.notDone("check the changed fields against the notes of Kubernetes "+c.in.Target+" ("+deprecationGuide+")",
 			"the tables do not cover the target Kubernetes version %s", c.in.Target)
 		return check, nil
 	case errors.Is(err, fixedfields.ErrRenderedFor):
@@ -146,13 +146,16 @@ func fixedFields(c *comparison) (Check, error) {
 	}
 	c.notRead = unread
 	before := len(check.Reasons)
-	unreadReasons(&check, c.renders()...)
+	c.unreadReasons(&check, c.renders()...)
 	if !c.renderedForTarget() {
 		check.notDone(c.renderAgain(), "it is not declared which Kubernetes version the sides were rendered for (--rendered-for X.Y, or --plain-files)")
 	}
 	if len(result.Checked) == 0 {
-		check.notDone("check that both sides are the whole release, rendered with the same release name and namespace, then run again",
-			"no built-in object that the tables cover is written by both renders")
+		whole := "check that both sides hold everything that is applied, with the same names and namespaces, then run again"
+		if c.helm {
+			whole = "check that both sides are the whole release, rendered with the same release name and namespace, then run again"
+		}
+		check.notDone(whole, "no built-in object that the tables cover is written by both renders")
 	}
 	if len(unread) > 0 && others == 0 && len(check.Reasons) == before {
 		check.State = StatePart

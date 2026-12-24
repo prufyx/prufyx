@@ -136,6 +136,16 @@ func (c *comparison) customWorkloads(check *Check) {
 	for _, key := range keys(after, nil) {
 		next := after[key]
 		old, existed := before[key]
+		if existed {
+			oldImages, newImages := map[string]string{}, map[string]string{}
+			customImages(old.Value, "", 0, oldImages)
+			customImages(next.Value, "", 0, newImages)
+			for _, path := range slices.Sorted(maps.Keys(newImages)) {
+				if image := newImages[path]; oldImages[path] == image && movingTag(image) {
+					reasons = append(reasons, fmt.Sprintf("%s: %s", c.objectOf(next), movingWords(c.shownImage(image)))+nextMark+fixImage)
+				}
+			}
+		}
 		var was map[string]any
 		if existed {
 			was = content(old)
@@ -165,6 +175,24 @@ func (c *comparison) customWorkloads(check *Check) {
 		what, next, _ := strings.Cut(reason, nextMark)
 		check.notDone(next, "%s", what)
 	}
+}
+
+// movingWords says of an image written the same way on both sides that its tag
+// does not fix what runs.
+func movingWords(image string) string {
+	return "image " + image + " is written the same on both sides, but its tag can move: it may change without the file changing, and it was not checked"
+}
+
+// fixImage is the next step for a tag that can move.
+const fixImage = "write the image with a full version or with its digest, then run again"
+
+// repositoryKey names the application of a container: the repository of its
+// image, or the container itself where the image is no reference.
+func repositoryKey(image, container string) string {
+	if repository, ok := scanrun.Repository(image); ok && image != notAReference {
+		return repository
+	}
+	return "\x00" + container
 }
 
 // operatorNotes is the next step for what an operator makes.
@@ -297,7 +325,7 @@ func scanStep(action string) string {
 
 func application(c *comparison) (Check, error) {
 	check := Check{ID: "application", Name: "application rules on arguments and configuration files", Done: true}
-	unreadReasons(&check, c.renders()...)
+	c.unreadReasons(&check, c.renders()...)
 	before, unpairedOld := c.old.byIdentity(isWorkload)
 	after, unpairedNew := c.next.byIdentity(isWorkload)
 	if unpairedOld || unpairedNew {
@@ -359,6 +387,8 @@ func application(c *comparison) (Check, error) {
 	}
 	slices.SortFunc(ids, containerID.compare)
 	answers := map[string]componentAnswer{}
+	// The containers asked about and answered, per application.
+	asked, answered := map[string]int{}, map[string]int{}
 	for _, id := range ids {
 		is := next[id]
 		was, existed := old[id]
@@ -368,13 +398,24 @@ func application(c *comparison) (Check, error) {
 		}
 		// The text of the image is compared, not what can be read of it.
 		sameImage := existed && reflect.DeepEqual(was.value["image"], is.value["image"])
-		if sameImage && sameOptions(was.value, is.value) && !(known && c.stepped(slug, versions)) {
+		// A tag that can move is not the same image.
+		moving := sameImage && movingTag(imageOf(is.value))
+		unchanged := sameImage && sameOptions(was.value, is.value) && !(known && c.stepped(slug, versions))
+		if unchanged && !moving {
 			c.appSame++
 			continue
 		}
-		c.appAsked++
+		application := repositoryKey(imageOf(is.value), fmt.Sprintf("%v %s %s", id.object, id.list, id.name))
+		asked[application]++
 		object := c.objectOf(is.document)
 		who := fmt.Sprintf("%s, container %s", object, c.private(id.name))
+		if unchanged {
+			check.notDone(fixImage, "%s: %s", who, movingWords(c.shownImage(imageOf(is.value))))
+			continue
+		}
+		if moving {
+			check.Notes = append(check.Notes, who+": "+movingWords(c.shownImage(imageOf(is.value))))
+		}
 		if !existed {
 			check.notDone("check its image and arguments against the project's notes for that version; if it replaces a removed container, compare the two",
 				"%s: new in the new render, so there is no step to compare", who)
@@ -390,7 +431,7 @@ func application(c *comparison) (Check, error) {
 			step += ", same tag"
 		}
 		if first, found := again[id]; c.again != nil && (!found || !reflect.DeepEqual(first.value["image"], was.value["image"]) || !sameOptions(first.value, was.value)) {
-			check.notDone("compare your two renders of the old version (diff OLDFILE OLDAGAINFILE), fix the value the chart makes anew in your values and render again",
+			check.notDone("compare your two renders of the old version (diff OLDFILE OLDAGAINFILE), fix the value that is made anew and render again",
 				"%s: two renders of the old version write it differently", who)
 			continue
 		}
@@ -456,7 +497,7 @@ func application(c *comparison) (Check, error) {
 			answers[slug] = answer
 		}
 		if answer.decided {
-			c.appDone++
+			answered[application]++
 			continue
 		}
 		next := strings.Join(answer.next, "; ")
@@ -464,6 +505,12 @@ func application(c *comparison) (Check, error) {
 			next += "; " + promtool(to)
 		}
 		check.notDone(next, "%s: %s: %s", who, step, strings.Join(answer.reasons, "; "))
+	}
+	c.appAsked = len(asked)
+	for application, count := range asked {
+		if answered[application] == count {
+			c.appDone++
+		}
 	}
 	c.customWorkloads(&check)
 	if c.appUnread {

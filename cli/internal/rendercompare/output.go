@@ -35,7 +35,7 @@ func (r Report) notCoveredLine() string {
 	}
 	if len(parts) == 0 {
 		if r.Unchecked != "" {
-			return "Not covered: the applications that were not checked (see the first line)."
+			return "Not covered: the applications that were not checked (see above)."
 		}
 		return "Not covered: nothing."
 	}
@@ -81,13 +81,13 @@ func Render(r Report, format string) ([]byte, error) {
 		}
 		line("\n%s:", text)
 	}
+	// What changes comes first, then what was checked, then what was not.
 	if markdown {
-		line("# %s", r.Headline)
+		line("# %s\n", r.Opening)
+		line("%s\n", r.Headline)
 	} else {
+		line("%s", r.Opening)
 		line("%s", r.Headline)
-	}
-	if markdown {
-		line("")
 	}
 	line("%s", r.ChecksDone)
 	if r.PartlyApplied != "" {
@@ -96,11 +96,15 @@ func Render(r Report, format string) ([]byte, error) {
 	for _, note := range r.Notes {
 		line("\nNote: %s.", note)
 	}
-	line("\n%s", r.notCoveredLine())
-	for _, text := range []string{r.Checked, r.NotAnswered, r.OnlyLabels} {
+	line("")
+	for _, text := range []string{r.Checked, r.NotAnswered, r.notCoveredLine()} {
 		if text != "" {
 			line("%s", text)
 		}
+	}
+	oldSide, newSide := "old render", "new render"
+	if r.Declared.PlainFiles {
+		oldSide, newSide = "old files", "new files"
 	}
 	if len(r.Changes) > 0 {
 		heading("Changed (a change is not a finding)")
@@ -108,7 +112,6 @@ func Render(r Report, format string) ([]byte, error) {
 			line("- %s", change.What)
 			line("  next: %s", change.Next)
 		}
-		line("For the objects themselves, %s.", dryRun)
 	}
 	findings := false
 	for _, check := range r.Checks {
@@ -123,7 +126,7 @@ func Render(r Report, format string) ([]byte, error) {
 			}
 			line("- %s%s, %s", mark, f.Object, f.Field)
 			line("  %s", f.Message)
-			line("  old render: %s; new render: %s", place(f.Old), place(f.New))
+			line("  %s: %s; %s: %s", oldSide, place(f.Old), newSide, place(f.New))
 			if f.Template != "" {
 				line("  template: %s", f.Template)
 			}
@@ -143,6 +146,8 @@ func Render(r Report, format string) ([]byte, error) {
 			open = append(open, check.Name)
 		case StatePart:
 			open = append(open, check.Name+" (in part)")
+		case StateNone:
+			open = append(open, check.Name+" (none to compare)")
 		}
 		line("- %s: %s", check.Name, check.State)
 		for _, reason := range check.Reasons {

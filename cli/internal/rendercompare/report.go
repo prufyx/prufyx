@@ -82,6 +82,9 @@ const (
 	// StatePart is a check that read every object but those of kinds it does
 	// not know. It is never counted as done.
 	StatePart = "done in part"
+	// StateNone is the definitions check when neither side holds a definition.
+	// It is never counted as done.
+	StateNone = "nothing to compare"
 )
 
 // Check is one check and what it could tell.
@@ -138,7 +141,9 @@ type Declared struct {
 type Report struct {
 	Schema  string `json:"schema"`
 	Verdict string `json:"verdict"`
-	// Headline is the first line, ChecksDone the line directly under it.
+	// Opening is the first line: what differs between the two sides.
+	Opening string `json:"opening"`
+	// Headline is the line under it, ChecksDone the line under that.
 	Headline   string `json:"headline"`
 	ChecksDone string `json:"checksDone"`
 	// Unchecked says how many applications were not checked, or is "" when
@@ -153,7 +158,6 @@ type Report struct {
 	// Changes what differs without being a finding.
 	Checked     string      `json:"checked"`
 	NotAnswered string      `json:"notAnswered,omitempty"`
-	OnlyLabels  string      `json:"onlyLabels,omitempty"`
 	Changes     []Change    `json:"changes"`
 	Target      string      `json:"target"`
 	Notes       []string    `json:"notes"`
@@ -196,11 +200,7 @@ func (r *Report) conclude(c *comparison) {
 		return of
 	}
 	manifests := fmt.Sprintf("manifests %d of %d", count(manifestChecks), len(manifestChecks))
-	noun := "images"
-	if c.appAsked == 1 {
-		noun = "image"
-	}
-	applications := fmt.Sprintf("application %d of %d %s", c.appDone, c.appAsked, noun)
+	applications := fmt.Sprintf("applications %d of %d", c.appDone, c.appAsked)
 	switch {
 	case c.appUnread:
 		applications = "application not done"
@@ -223,6 +223,9 @@ func (r *Report) conclude(c *comparison) {
 	case c.appAsked == 0 && c.appSame == 0:
 		// No container seen at all is not "every image was checked".
 		r.Unchecked = "NOT every application checked (no container of a built-in workload is in the renders)."
+	case c.appAsked == 0:
+		// No image changed, so no application was looked at: that leads.
+		r.Unchecked = "No application was checked: no image or option of a container changes."
 	case open > 0:
 		word := "applications"
 		if c.appAsked == 1 {
@@ -255,7 +258,7 @@ func (r *Report) conclude(c *comparison) {
 	// Removed API versions stop Helm before it applies anything; a field that
 	// may not change stops it in the middle.
 	if blocked["fixed-fields"] {
-		r.PartlyApplied = "A refused upgrade can be partly applied: other objects of the release, Services for one, may already be changed. Change the files before you upgrade."
+		r.PartlyApplied = "A refused upgrade can be partly applied: other objects, Services for one, may already be changed. Change the files before you upgrade."
 	}
 	r.summarize(c)
 }

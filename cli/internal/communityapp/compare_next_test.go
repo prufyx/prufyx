@@ -37,7 +37,7 @@ func (r compareSteps) actions(id string) string {
 
 var (
 	deleteCommand  = regexp.MustCompile(`kubectl delete [a-z]+`)
-	applyCommandRE = regexp.MustCompile(`kubectl apply[^;|)]*-f NEWFILE`)
+	applyCommandRE = regexp.MustCompile(`kubectl apply|--dry-run`)
 	// claimsSafety matches the word; "safety" in a rule's own limit does not
 	// claim it.
 	claimsSafety = regexp.MustCompile(`(?i)\bsafe\b`)
@@ -68,10 +68,8 @@ func steps(t *testing.T, args ...string) (compareSteps, string) {
 			t.Errorf("a delete command: %s\n%s", command, stdout)
 		}
 	}
-	for _, command := range applyCommandRE.FindAllString(stdout, -1) {
-		if !strings.Contains(command, "--dry-run=server") || strings.Contains(command, "--server-side") {
-			t.Errorf("an apply command: %s", command)
-		}
+	if command := applyCommandRE.FindString(stdout); command != "" {
+		t.Errorf("an apply command: %s\n%s", command, stdout)
 	}
 	if found := claimsSafety.FindString(stdout); found != "" || strings.Contains(stdout, "--project-image") {
 		t.Errorf("prints %q or --project-image:\n%s", found, stdout)
@@ -362,19 +360,20 @@ spec:
 			[]string{"- BLOCKED: Deployment quux/zorblat, spec.selector", "do: put back in NEW (line "}},
 		"same selector": {render("5.0.0", "zorblat", "b"), "UNKNOWN: 1 of 1 application NOT checked.",
 			[]string{"frobnicator:4.1.0 -> registry.zorblat.example/frobnicator:5.0.0\n  next: read the program's release notes",
-				"- entries of ConfigMap quux/zorblat-settings: frob.ini\n  next: ",
-				"kubectl apply --dry-run=server -f NEWFILE", "it changes nothing only with --dry-run=server"}},
+				"- entries of ConfigMap quux/zorblat-settings: frob.ini\n  next: "}},
 	} {
 		args := []string{"--old", renderFile(t, "old.yaml", old), "--new", renderFile(t, "new.yaml", tc.next),
 			"--plain-files", "--cluster-matches-old", "--to", "kubernetes=1.34.0"}
 		_, human, stderr := compareRun(t, args...)
 		top, _, _ := strings.Cut(human, "\nChecks:")
 		want := append([]string{
-			"Checked: fields that may not change; custom resource definitions.",
+			"Checked: fields that may not change.",
+			"None to compare: custom resource definitions",
 			"Not checked in full: API versions the target serves",
-			"Not checked: rules for the programs themselves, for 1 of 1 changed container(s)",
+			"Not checked: rules for the programs themselves, for 1 of 1 application(s)",
 		}, tc.want...)
-		if !strings.HasPrefix(human, tc.first+"\nChecks done: manifests 2 of 3, application 0 of 1 image.\n") {
+		if !strings.HasPrefix(human, "With your files this step changes: ") ||
+			!strings.Contains(human, "\n"+tc.first+"\nChecks done: manifests 1 of 3, applications 0 of 1.\n") {
 			t.Errorf("%s: first lines:\n%s\n%s", name, human, stderr)
 		}
 		for _, each := range want {

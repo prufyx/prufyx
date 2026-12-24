@@ -151,7 +151,11 @@ func (r runtime) compare(args []string) int {
 	in.Scan = scanrun.Options{Clock: compareClock, AutoLocalDB: true, PinnedRoot: pinnedRootDigest, CompareEmbedded: scanCompareEmbedded, OpenStore: scanOpenStore, ExpiredRoot: scanExpiredRoot}
 	result, err := rendercompare.Compare(in)
 	if errors.Is(err, rendercompare.ErrInput) {
-		return r.usage(err.Error())
+		message := err.Error()
+		if in.PlainFiles {
+			message = plainRefusal.Replace(message)
+		}
+		return r.usage(message)
 	}
 	if err != nil {
 		return r.scanError(err)
@@ -180,6 +184,9 @@ func (r runtime) compare(args []string) int {
 	fmt.Fprintf(r.stderr, "prufyx: note: verdict %s (exit %d) reported as exit %d by --fail-on %s; this is not a PASS\n", result.Report.Verdict, verdict, ExitOK, failOn)
 	return ExitOK
 }
+
+// plainRefusal words a refusal of files no tool made.
+var plainRefusal = strings.NewReplacer("a render's", "a side's", "a render ", "a side ", "one release at a time", "fewer objects at a time")
 
 // compareInputMessage words a side that cannot be read. Under --redact no path
 // and nothing of the file is printed.

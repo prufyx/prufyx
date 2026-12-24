@@ -23,6 +23,9 @@ func RemovedFlags(slug string) []string {
 	return slices.Clone(argsProjects[slug].removedFlags)
 }
 
+// Repository is the repository of an image reference, spelled as scan spells it.
+func Repository(reference string) (string, bool) { return repositoryOf(reference) }
+
 // ContainerProject is the reader component a container may run, by the test
 // the readers recognise a container with.
 func ContainerProject(container map[string]any) (string, bool) {

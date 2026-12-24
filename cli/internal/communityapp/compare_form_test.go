@@ -163,20 +163,20 @@ func TestCompareFormWords(t *testing.T) {
 		args          []string
 		first, second string
 	}{
-		{same, "UNKNOWN: nothing found in the checks that were done.", "Checks done: manifests 2 of 3, application: nothing to ask (1 container with the same image and options)."},
-		{append(sides(t), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--cluster-matches-old"), "BLOCKED: this step is refused by the API server. 1 of 1 application NOT checked.", "Checks done: manifests 2 of 3, application 0 of 1 image."},
-		{append(sides(t), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34"), "UNKNOWN: findings: 1, none BLOCKED. 1 of 1 application NOT checked.", "Checks done: manifests 2 of 3, application 0 of 1 image."},
+		{same, "UNKNOWN: No application was checked: no image or option of a container changes.", "Checks done: manifests 2 of 3, application: nothing to ask (1 container with the same image and options)."},
+		{append(sides(t), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--cluster-matches-old"), "BLOCKED: this step is refused by the API server. 1 of 1 application NOT checked.", "Checks done: manifests 2 of 3, applications 0 of 1."},
+		{append(sides(t), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34"), "UNKNOWN: findings: 1, none BLOCKED. 1 of 1 application NOT checked.", "Checks done: manifests 2 of 3, applications 0 of 1."},
 	} {
 		_, human, stderr := compareRun(t, tc.args...)
-		lines := strings.SplitN(human, "\n", 3)
-		if len(lines) != 3 || lines[0] != tc.first || lines[1] != tc.second ||
+		lines := strings.SplitN(human, "\n", 4)
+		if len(lines) != 4 || !strings.HasPrefix(lines[0], "With your files ") || lines[1] != tc.first || lines[2] != tc.second ||
 			!strings.Contains(human, "\nNot done: ") || !strings.Contains(human, "\nNot covered: ") || !strings.Contains(human, "\nNot checked: how the application itself behaves") ||
-			strings.Contains(human, "Not covered: nothing.") != strings.Contains(tc.second, "nothing to ask") ||
+			strings.Contains(human, "Not covered: nothing.") ||
 			strings.Contains(human, "chart package") || strings.Contains(strings.ToLower(human), "safe") || strings.Contains(human, "PASS") {
 			t.Errorf("%s\n%s", human, stderr)
 		}
 		_, markdown, _ := compareRun(t, append(tc.args, "--format", "markdown")...)
-		if !strings.HasPrefix(markdown, "# "+tc.first+"\n") || !strings.Contains(markdown, tc.second) || !strings.Contains(markdown, "\nNot checked: ") {
+		if !strings.HasPrefix(markdown, "# With your files ") || !strings.Contains(markdown, "\n"+tc.first+"\n") || !strings.Contains(markdown, tc.second) || !strings.Contains(markdown, "\nNot checked: ") {
 			t.Errorf("markdown:\n%s", markdown)
 		}
 	}

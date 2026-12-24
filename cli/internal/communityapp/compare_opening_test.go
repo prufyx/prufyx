@@ -215,7 +215,8 @@ var aboutHelm = regexp.MustCompile(`(?i)\bhelm\b|\brender|\breleases?\b|chart|te
 
 // helmWords is the text without the words that hold for any input.
 func helmWords(text string) []string {
-	text = strings.NewReplacer("release notes", "notes", "version and chart labels", "version labels", "--renders-include-crds", "").Replace(text)
+	text = strings.NewReplacer("release notes", "notes", "version and chart labels", "version labels", "--renders-include-crds", "",
+		"prufyx.io/render-compare/v1alpha1", "").Replace(text)
 	var out []string
 	for _, line := range strings.Split(text, "\n") {
 		if aboutHelm.MatchString(line) {
@@ -278,7 +279,7 @@ func TestCompareNoHelmAdviceWithoutHelm(t *testing.T) {
 		"all declared":     append(files, "--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--renders-include-crds", "--cluster-matches-old"),
 	} {
 		_, stdout, _ := compareRun(t, args...)
-		if found := regexp.MustCompile(`(?i)helm|include-crds |test pod`).FindString(stdout); stdout == "" || found != "" {
+		if found := regexp.MustCompile(`(?i)helm|\s--include-crds|test pod`).FindString(stdout); stdout == "" || found != "" {
 			t.Errorf("%s: %q\n%s", name, found, stdout)
 		}
 	}
