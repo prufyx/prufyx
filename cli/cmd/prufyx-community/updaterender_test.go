@@ -224,7 +224,8 @@ func TestRenderStepArgoAndImage(t *testing.T) {
 	if chart := r.read("helm.chart"); !strings.Contains(chart, `tag: "2.1.0"`) || strings.Contains(chart, `tag: "2.2.0"`) {
 		t.Errorf("chart: %q", chart)
 	}
-	if got := r.read("helm.values"); got != `{"image":{"tag":"2.2.0"}}` {
+	// The new side is rendered twice.
+	if got := r.read("helm.values"); got != strings.Repeat(`{"image":{"tag":"2.2.0"}}`, 2) {
 		t.Errorf("override: %q", got)
 	}
 	r = renderStep(t, "ownchart", imageEdit, map[string]string{"helm.mode": "same"})

@@ -21,7 +21,7 @@ import (
 // test here; otherwise the field is only said to have changed. Never shown: a
 // value of a Secret (the reader of the files drops their data, and nothing else
 // of a Secret is written either), a value under a name that speaks of a
-// password, key, token, secret or credential, a URL, user info, a long or
+// password, key, token, secret, credential or certificate, a URL, user info, a long or
 // opaque string, a character that could shape a terminal or a Markdown page,
 // and, under --redact, any value. What is added or removed is named without its
 // value; only an entry of a list without names is written out, under the same
@@ -37,7 +37,7 @@ const (
 // secretWords are looked for in a name written in lower case without its
 // separators.
 var secretWords = []string{"password", "passwd", "passphrase", "pass", "pwd", "key", "token", "secret", "credential", "cred",
-	"auth", "private", "salt", "cookie", "bearer", "jwt", "psk", "dsn", "connectionstring", "connstr", "webhookurl"}
+	"auth", "cert", "crt", "pem", "cabundle", "private","salt", "cookie", "bearer", "jwt", "psk", "dsn", "connectionstring", "connstr", "webhookurl"}
 
 // speaks reports a name that may be that of a secret. A name with a character
 // that is not ASCII is taken as one, as it may only look like another.
@@ -363,7 +363,8 @@ func (c *comparison) diff(path, name string, a, b any, depth int, out *[]string)
 func (c *comparison) shownValues(name string, wasIn, isIn map[string]any) string {
 	a, had := wasIn[name]
 	b, has := isIn[name]
-	if c.noValues || c.in.Redact || !had || !has || speaks(name) || marked(wasIn) || marked(isIn) {
+	// A selector holds the labels a user chose, and a check of its own reads it.
+	if c.noValues || c.in.Redact || !had || !has || name == "selector" || speaks(name) || marked(wasIn) || marked(isIn) {
 		return ""
 	}
 	var parts []string
