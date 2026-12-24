@@ -71,21 +71,51 @@ no upgrade step in this change; nothing was compared
 These files changed without a version change and were not checked: FILE, ...
 ```
 
-The second line is there when a deployment file changed. The verdict in the
-JSON report stays `UNKNOWN`. It is said only when every changed file is
-documentation (Markdown, text, images, `LICENSE` and the like) that no chart or
-kustomization holds, or a YAML file that was read and in which no value that
-differs can name a version. Any other file, source code and Terraform included,
-counts as cannot be told. A value can name a version when its field, or a field
-above it, has `version`, `tag`, `image`, `revision`, `chart`, `release` or
-`channel` in its name, when its field is `ref`, `repository`, `url` or the like,
-or when it reads like one (a dotted number, a digest, an address, a name with a
-tag). A changed `apiVersion` or `kind`, an added or removed object, a template,
-a text of several lines and an alias count as cannot be told too.
+The second line is there when a YAML deployment file changed. The verdict in the
+JSON report stays `UNKNOWN`. It is said only when every changed file is one of
+the following.
+
+- Documentation that nothing names. Outside a chart or kustomization folder
+  that is Markdown, text, images, `LICENSE` and the like. Inside one it is
+  Markdown, `README`, `CHANGELOG` and `LICENSE`, outside `templates/`. A file
+  that a kustomize generator, a resource list, a values file or a template's
+  `.Files` can name is not documentation; a `.Files` use without a fixed name
+  can name any file of the chart.
+- A source file that no deployment tool reads, such as application source, a
+  `Dockerfile` or a script that installs nothing.
+- A YAML file that was read and in which no value that differs can name a
+  version.
+- With `--to`: a YAML manifest outside a chart in which the `apiVersion` of an
+  object changed and nothing else of it, or an object was added that holds no
+  image, chart or version-like field. The target must serve every object of the
+  file, so a custom resource does not count. Only the served API is checked, not
+  the fields.
+- The `version` of a chart's `Chart.yaml`, beside a change of that chart's
+  `values.yaml`, when no template makes an image of it. `appVersion` does not
+  count.
+
+A file that is no YAML is never read. The first lines of the report say how
+many such files changed and name them (`2 files not read: ...`), documentation
+left aside. Some of them fail: a file in a chart or kustomization folder;
+Terraform, OpenTofu, HCL, Jsonnet, CUE, KCL, Helm and helmfile templates and
+chart archives; Pulumi and cdk8s programs; a JSON manifest or values file; a
+script that runs `helm upgrade`, `install` or `template`, or `kubectl apply`
+with a version; and a file that a deployment file names. The others do not fail
+the check, and that says nothing about them: a new base image in a `Dockerfile`
+is not checked.
+
+A value can name a version when a word of its field name, or of a field above
+it, is `version`, `tag`, `image`, `revision`, `chart`, `release` or `channel`
+(as in `imageTag`, `image.tag` or `targetRevision`, but not `stage` or
+`imagePullPolicy`), when its field is `ref`, `repository`, `url` or the like, or
+when it reads like one (a dotted number, a digest, an address, a name with a
+tag). Every other changed `apiVersion` or `kind`, a removed object, a template, a
+text of several lines and an alias count as cannot be told.
 
 **One step was compared and other files changed.** The step speaks only for the
 file that holds its version line (and for `Chart.lock` when nothing but that
-dependency moved in it). Every other changed file of which it cannot be said
+dependency moved in it). In a `Chart.yaml` that holds the step, a changed
+`appVersion` is not compared. Every other changed file of which it cannot be said
 that it holds no upgrade step is named under `These changed files were not
 compared`, and the exit status is 11 under `blocked` and `unknown`.
 
