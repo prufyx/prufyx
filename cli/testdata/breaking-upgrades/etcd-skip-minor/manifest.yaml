@@ -1,0 +1,20 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: etcd
+  namespace: default
+spec:
+  serviceName: etcd
+  replicas: 3
+  selector:
+    matchLabels: {app: etcd}
+  template:
+    metadata:
+      labels: {app: etcd}
+    spec:
+      containers:
+        - name: etcd
+          image: quay.io/coreos/etcd:v3.4.33
+          command:
+            - etcd
+            - --data-dir=/var/lib/etcd

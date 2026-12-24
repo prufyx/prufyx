@@ -1,0 +1,9 @@
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: events
+  namespace: kafka
+  labels: {strimzi.io/cluster: main}
+spec:
+  partitions: 3
+  replicas: 3

@@ -1,0 +1,12 @@
+apiVersion: helm.toolkit.fluxcd.io/v2beta1
+kind: HelmRelease
+metadata:
+  name: web
+  namespace: default
+spec:
+  interval: 5m
+  chart:
+    spec:
+      chart: web
+      version: "1.0.0"
+      sourceRef: {kind: HelmRepository, name: charts}

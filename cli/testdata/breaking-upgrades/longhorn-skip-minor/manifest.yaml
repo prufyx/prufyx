@@ -1,0 +1,16 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: longhorn-manager
+  namespace: longhorn-system
+spec:
+  selector:
+    matchLabels: {app: longhorn-manager}
+  template:
+    metadata:
+      labels: {app: longhorn-manager}
+    spec:
+      containers:
+        - name: longhorn-manager
+          image: longhornio/longhorn-manager:v1.6.2
+          command: [longhorn-manager, daemon]
