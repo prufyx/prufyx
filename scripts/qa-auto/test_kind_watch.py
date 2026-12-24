@@ -274,6 +274,22 @@ class Releases(Base):
         steps = {"x": {"chart": {"repository": REPO, "name": "demo", "from": "1.0.0", "to": "1.0.1"}}}
         self.assertEqual(kw.add_to(self.db, steps, {}), {})
 
+    def test_a_step_nobody_asked_for_gives_way_to_the_release_step_of_its_pair(self):
+        repo = Repo("1.0.0")
+        watcher, one = self.seeded(repo)
+        repo.add("1.0.1")
+        self.read(watcher, one)
+        self.admit_all(watcher, one)
+        chart = {"repository": REPO, "name": "demo", "from": "1.0.0", "to": "1.0.1"}
+        steps, entries = {"x": {"chart": chart}}, {"x": {}}
+        added = kw.add_to(self.db, steps, entries, {"x"})
+        self.assertEqual((list(steps), list(entries)), (list(added), list(added)))
+        self.assertTrue(list(added)[0].startswith("release.demo."))
+        # of another pair it stays
+        steps, entries = {"x": {"chart": dict(chart, **{"from": "0.9.0"})}}, {"x": {}}
+        self.assertEqual(len(kw.add_to(self.db, steps, entries, {"x"})), 1)
+        self.assertIn("x", steps)
+
 
 class Hosts(Base):
     """(b) a package only from the reviewed address or a host named in the reviewed entry."""
@@ -785,6 +801,16 @@ class Watched(Base):
         self.assertEqual((found[0]["chart"], found[0]["requests"], found[0]["froms"]), ("demo", 3, ["1.0.0"]))
         self.assertEqual((found[1]["chart"], found[1]["line"]), ("c000", "1.30"))
         self.assertEqual(kw.addresses(None, None, {}), [])
+
+    def test_a_step_nobody_asked_for_changes_nothing_the_watcher_takes(self):
+        requests, _, _ = self.files()
+        doc = json.loads(requests.read_text())
+        doc["steps"].append(dict(doc["steps"][0], **{"from": "0.8.0"}))
+        del doc["steps"][1]["requests"]
+        doc["steps"].append(dict(doc["steps"][1], chart="other"))
+        requests.write_text(json.dumps(doc))
+        one, = kw.addresses(requests, None, {})
+        self.assertEqual((one["chart"], one["requests"], one["froms"]), ("demo", 3, ["1.0.0"]))
 
     def test_the_real_files(self):
         args = kw.kq.arguments(["--out", "unused"])

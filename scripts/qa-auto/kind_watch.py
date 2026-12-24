@@ -189,6 +189,8 @@ def addresses(requests_file, inputs_file, steps, hosts_file=None):
     if requests_file:
         doc = kind_requests.read(requests_file)
         for s in doc["steps"]:
+            if "requests" not in s:  # nobody asked: it must not change what a new release starts from
+                continue
             one = chart(s["repository"], s["chart"], s["project"], s["repo"], doc["kubernetesLine"], (1,))
             if one:
                 one["requests"] += s["requests"]
@@ -873,15 +875,23 @@ def released(path, since=0):
     return found
 
 
-def add_to(path, steps, entries):
+def add_to(path, steps, entries, unasked=()):
     """Puts the release steps of the last 30 days beside the others. Returns step id to when the release was seen.
-    A pair a hand-written file asks for already stays that step alone."""
-    have = {(c["repository"].rstrip("/"), c["name"], c["from"], c["to"])
-            for c in (s.get("chart") for s in steps.values()) if c}
+    A pair a hand-written file asks for already stays that step alone; a step of `unasked` (nobody asked for it) gives
+    way to the release step of its pair, which runs sooner."""
+    def pair(c):
+        return c["repository"].rstrip("/"), c["name"], c["from"], c["to"]
+
+    have = {pair(s["chart"]) for i, s in steps.items() if s.get("chart") and i not in unasked}
+    spare = {pair(steps[i]["chart"]): i for i in unasked}
     added = {}
     for ident, seen, one, held in released(path, time.time() - IN_THE_LANE):
-        if held or ident in steps or (one["repository"].rstrip("/"), one["chart"], one["from"], one["to"]) in have:
+        key = (one["repository"].rstrip("/"), one["chart"], one["from"], one["to"])
+        if held or ident in steps or key in have:
             continue
+        if key in spare:
+            old = spare.pop(key)
+            del steps[old], entries[old]
         own, mine = {}, {}
         kind_requests.add_to({"kubernetesLine": one["line"], "steps": [dict(one, requests=1)]}, own, mine)
         (old, step), = own.items()

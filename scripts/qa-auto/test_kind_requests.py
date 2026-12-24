@@ -29,6 +29,13 @@ def one(chart="demo", old="2.0.0", new="2.0.1", count=1, repository="https://cha
     return made
 
 
+def unasked(chart="demo", **change):
+    """A step nobody asked for: it names no count."""
+    made = one(chart, **change)
+    del made["requests"]
+    return made
+
+
 def document(steps, left=()):
     return {"schema": "prufyx.io/kind-requests/v1", "kubernetesLine": "1.34", "steps": list(steps),
             "leftOut": list(left)}
@@ -53,6 +60,14 @@ class Read(base.Base):
                                          "chartVersion": "2.0.0", "appVersion": "2.0.0", "chartSha256": base.DIGEST})
         self.assertNotIn("values", entry)
         self.assertNotIn("definitionsBy", entry)
+
+    def test_a_step_may_name_no_count_but_never_an_empty_one_and_a_left_out_pair_needs_one(self):
+        doc = self.load(document([unasked()]))
+        self.assertEqual(requests().add_to(doc, {}, {}), {"chart.demo.2.0.0-to-2.0.1": 0})
+        left = {"chart": "x", "repository": "", "from": "1.0.0", "to": "1.0.1", "reason": "a third party's chart"}
+        for bad in (document([one(count=None)]), document([one(count="1")]), document([], [left])):
+            with self.assertRaises(requests().kq.Refused, msg=json.dumps(bad)):
+                self.load(bad)
 
     def test_definitions_that_are_the_same_in_both_charts_are_said_so_others_are_not(self):
         for said, has in (("same", True), ("differ", False), ("none", False)):
@@ -116,7 +131,7 @@ class Committed(unittest.TestCase):
         self.assertEqual((first["chart"], first["from"], first["to"], first["repository"]),
                          ("kube-prometheus-stack", "96.9.4", "96.9.5",
                           "https://prometheus-community.github.io/helm-charts"))
-        counts = [s["requests"] for s in doc["steps"]]
+        counts = [s.get("requests", 0) for s in doc["steps"]]  # the steps nobody asked for come last
         self.assertEqual(counts, sorted(counts, reverse=True))
         self.assertNotIn(base.DIGEST, [s[side] for s in doc["steps"] for side in ("fromSha256", "toSha256")])
         self.assertNotIn("sha256:" + "0" * 64, [s[side] for s in doc["steps"] for side in ("fromSha256", "toSha256")])
@@ -162,6 +177,23 @@ class Lane(lanes.Lane):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.started(),
                          ["chart.often.2.0.0-to-2.0.1", "chart.rare.2.0.0-to-2.0.1", *ids])
+
+    def test_a_step_nobody_asked_for_runs_behind_all_other_new_work_and_once(self):
+        ids = self.steps(2)
+        self.requested(one("often", count=9), unasked("old"))
+        for step_id in ("chart.often.2.0.0-to-2.0.1", "chart.old.2.0.0-to-2.0.1"):
+            self.behave(step_id, "observed-ok")
+        code, out = self.run_queue("--once", "--max", "1")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.started(),
+                         ["chart.often.2.0.0-to-2.0.1", *ids, "chart.old.2.0.0-to-2.0.1"])
+        self.an_hour_ago()
+        code, out = self.run_queue("--once")  # the requested step runs again, the other does not
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.started().count("chart.old.2.0.0-to-2.0.1"), 1)
+        self.assertEqual(self.started().count("chart.often.2.0.0-to-2.0.1"), 2)
+        self.assertEqual([(r["chart"], r["requests"], r["why"], r["runs"]) for r in self.tsv()],
+                         [("often", "9", "requested", "2"), ("old", "", "older line", "1")])
 
     def an_hour_ago(self):
         """The runs so far, as of long ago. Only a test may change the history."""

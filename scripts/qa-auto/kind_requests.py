@@ -4,6 +4,8 @@
 
 A step is named by chart, repository and both chart versions. It is observed only: no answer or rule of ours is claimed
 for it. "requests" says how many different upgrade requests asked for the pair; the lane runs the most asked first.
+A step without "requests" is one nobody asked for (an upgrade from an older line to the newest version): the lane runs
+it behind releases, requested steps and our own rows, once, and the release watcher takes nothing from it.
 "leftOut" names the pairs asked for that the lane does not take, and why.
 
 A step runs with the chart's default values, unless it sets "values": then "valuesFrom" says where the chart's own
@@ -114,8 +116,10 @@ def read(path):
         for name, form in (("steps", STEP), ("leftOut", LEFT)):
             seen = set()
             for one in doc[name]:
-                if set(one) - (OPTIONAL if name == "steps" else set()) != set(form) | {"requests"} \
-                        or type(one["requests"]) is not int or one["requests"] < 1 or one["from"] == one["to"] \
+                optional = OPTIONAL | {"requests"} if name == "steps" else set()
+                count = one.get("requests", 1)  # a step may name no count; a count it names is one or more
+                if set(one) - optional != set(form) | ({"requests"} - optional) \
+                        or type(count) is not int or count < 1 or one["from"] == one["to"] \
                         or not all(isinstance(one[k], str) and re.fullmatch(f, one[k]) for k, f in form.items()) \
                         or name == "steps" and not known(one):
                     raise kq.Refused("%s: a member of %s has an unknown form: %.200s" % (path, name, json.dumps(one)))
@@ -135,7 +139,8 @@ def chart_of(one):
 
 
 def add_to(doc, steps, entries):
-    """Puts the file's steps and their inputs beside the others. Returns step id to its number of requests."""
+    """Puts the file's steps and their inputs beside the others. Returns step id to its number of requests, 0 for a
+    step nobody asked for."""
     counts = {}
     for one in doc["steps"]:
         ident = step_id(one)
@@ -155,7 +160,7 @@ def add_to(doc, steps, entries):
                            "appVersion": one[side], "chartSha256": one[side + "Sha256"]}
         if one["definitions"] == "same":
             entry["definitionsBy"] = SAME_DEFINITIONS
-        steps[ident], entries[ident], counts[ident] = step, entry, one["requests"]
+        steps[ident], entries[ident], counts[ident] = step, entry, one.get("requests", 0)
     return counts
 
 

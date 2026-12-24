@@ -19,7 +19,8 @@ out in the clone, so that a restart of the service starts the pinned program.
 dump prints a consistent copy of the database: "kind-lane-dump 1 BYTES SHA256", base64 lines, "kind-lane-dump end".
 
 The chart-version steps of kind_requests.json, what upgrade requests ask for, come before all other new work, the most
-asked first. A requested step with a result runs a second time, an hour or more later and in another cluster; both runs
+asked first. A step of that file that names no requests (nobody asked: from an older line to the newest version) runs
+with the steps we do not decide, once, and repeats like any other. A requested step with a result runs a second time, an hour or more later and in another cluster; both runs
 are kept, and requests says how many there are and whether they agree. Both are runs of one machine: seen once by us
 until a clean machine agrees. requests prints the steps as tab-separated lines (chart, repository, both chart versions, result, pods, cluster,
 date and more): a result there is about exactly that pair, the pinned package bytes, the values the values column
@@ -552,7 +553,8 @@ class Plan:
             doc = kind_requests.read(requests or tree / "kind_requests.json")
             self.requested = kind_requests.add_to(doc, self.steps, self.entries)
         # the release watcher: the steps it has made, and the charts of the hand-written files it reads
-        self.released = kind_watch.add_to(database, self.steps, self.entries)
+        unasked = {step_id for step_id, count in self.requested.items() if not count}
+        self.released = kind_watch.add_to(database, self.steps, self.entries, unasked)
         self.watched = kind_watch.addresses(
             None if requests == "none" else requests or tree / "kind_requests.json",
             None if self.args.public_inputs == "none" else self.args.public_inputs, self.steps,
@@ -974,15 +976,22 @@ def asked_table(state, path, hosts=HERE / kind_watch.HOSTS_FILE):
     publishers = kind_watch.publishers(hosts)
     history = State(database).history()
     pairs = [(one, False) for one in doc["steps"]] + [(one, True) for one in doc["leftOut"]]
+    released = set()
     for ident, seen, one, held in kind_watch.released(database):
         pairs.append((dict(one, requests=0, id=ident, seen=kind_watch.iso(seen), held=held), False))
+        if not held:
+            released.add((one["repository"].rstrip("/"), one["chart"], one["from"], one["to"]))
+    # a step nobody asked for gave way to the release step of its pair
+    pairs = [(one, left) for one, left in pairs if "id" in one or "requests" in one
+             or (one["repository"].rstrip("/"), one["chart"], one["from"], one["to"]) not in released]
     kq.say("# results with the values the values column names (default: the chart's own); %s" % kq.NOTE)
     for line in kind_watch.said(database, publishers):
         kq.say("# " + line)
     kq.say("\t".join(ASKED))
-    for one, left in sorted(pairs, key=lambda pair: ("id" not in pair[0], -pair[0]["requests"])):
-        got = {k: str(one[k]) for k in ("chart", "repository", "from", "to", "requests")}
-        got.update(why="release" if "id" in one else "requested", first_seen=one.get("seen", ""))
+    for one, left in sorted(pairs, key=lambda pair: ("id" not in pair[0], -pair[0].get("requests", 0))):
+        got = {k: str(one.get(k, "")) for k in ("chart", "repository", "from", "to", "requests")}
+        got.update(why="release" if "id" in one else "requested" if "requests" in one else "older line",
+                   first_seen=one.get("seen", ""))
         if left:
             got.update(result="left out", reason=one["reason"])
         else:
