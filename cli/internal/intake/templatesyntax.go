@@ -18,7 +18,8 @@ import (
 //     keeps the document unread. The Kubernetes check decodes component
 //     configurations and kubeconfigs held in such values, so a value that is,
 //     or may render to, one of them keeps the document unread too (see
-//     mayRenderToConfiguration).
+//     mayRenderToConfiguration). The limit: a variable later on an ordinary
+//     line is taken as text, though it could expand to several lines.
 //   - the expr, annotations and labels strings of a PrometheusRule rule may
 //     hold ${...}; annotations and labels may also hold the Prometheus alert
 //     template actions of promActionsOnly.
@@ -147,8 +148,13 @@ var (
 	configNameRE = regexp.MustCompile(`(?m)\b(?:KubeletConfiguration|KubeProxyConfiguration|KubeSchedulerConfiguration|KubeControllerManagerConfiguration|ClusterConfiguration|InitConfiguration|JoinConfiguration)\b` +
 		`|\b(?:kubelet|kubeproxy|kubescheduler|kubecontrollermanager)\.config\.k8s\.io\b|\bkubeadm\.k8s\.io\b` +
 		`|\bkind["']?[ \t]*:\s*["']?Config\b|:[ \t]*["']?Config["']?[ \t]*(?:[,}#]|$)`)
-	// templatedKindRE finds a kind that is or holds a variable or a template.
-	templatedKindRE = regexp.MustCompile(`\bkind["']?\s*:\s*(?:[!&]\S*\s+)*["']?[^\s"',}\]]*(?:\$\{|\{\{)`)
+	// kindKeyRE finds a kind or apiVersion key, whatever its value: the value
+	// can be a variable, an alias or a block on the lines below.
+	kindKeyRE = regexp.MustCompile(`\b(?:kind|apiVersion)["']?\s*:|\?[ \t]+["']?(?:kind|apiVersion)\b`)
+	// variableStartRE finds a line that starts with a variable or a template,
+	// which can render to any text, a kind key included. What YAML allows before
+	// the text of a line is stepped over, and so is $ without braces.
+	variableStartRE = regexp.MustCompile(`(?m)^[\s\x{FEFF}\-{\[,?"']*(?:[!&]\S*[ \t]+)*["']?(?:\$|\{\{)`)
 )
 
 // lineBreaks are the line breaks YAML reads besides the newline.
@@ -159,46 +165,11 @@ var lineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\u0085", "\n", "
 // kubeconfig, whose text the Kubernetes check reads.
 func mayRenderToConfiguration(text string) bool {
 	text = lineBreaks.Replace(text)
-	if configNameRE.MatchString(text) || templatedKindRE.MatchString(text) {
-		return true
-	}
-	// A line, or a whole value, that is nothing but variables can render to
-	// any text, a kind included.
-	for _, line := range strings.Split(text, "\n") {
-		line, _, _ = strings.Cut(strings.TrimPrefix(strings.TrimSpace(line), "--- "), " #")
-		if onlyVariables(line) {
-			return true
-		}
-	}
-	return false
-}
-
-// onlyVariables reports whether text holds a variable or a template and nothing
-// else but space and quotes. One left open counts as running to the end.
-func onlyVariables(text string) bool {
-	found, depth := false, 0
-	for i := 0; i < len(text); i++ {
-		switch rest := text[i:]; {
-		case strings.HasPrefix(rest, "${"):
-			found, depth, i = true, depth+1, i+1
-		case strings.HasPrefix(rest, "{{"):
-			found, depth, i = true, depth+2, i+1
-		case depth > 0:
-			if text[i] == '{' {
-				depth++
-			} else if text[i] == '}' {
-				depth--
-			}
-		case !strings.ContainsRune(" \t\"'", rune(text[i])):
-			return false
-		}
-	}
-	return found
+	return configNameRE.MatchString(text) || kindKeyRE.MatchString(text) || variableStartRE.MatchString(text)
 }
 
 func configMapLiteral(path []pathStep, text string) bool {
-	// No value is set aside for now.
-	if true || len(path) != 2 || path[0] != (pathStep{key: "data"}) || path[1].item || mayRenderToConfiguration(text) {
+	if len(path) != 2 || path[0] != (pathStep{key: "data"}) || path[1].item || mayRenderToConfiguration(text) {
 		return false
 	}
 	rest := placeholderRE.ReplaceAllStringFunc(text, func(match string) string {
