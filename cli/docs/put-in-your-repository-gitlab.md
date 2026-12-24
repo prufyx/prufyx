@@ -22,7 +22,8 @@ RUN apk add --no-cache bash git helm kustomize
 COPY --from=build /prufyx /usr/local/bin/prufyx
 ```
 
-Build it and push it to your registry. Use your own registry name.
+The project has not built this `Dockerfile` yet. Build it and push it to your
+registry. Use your own registry name.
 
 ```sh
 docker build -t registry.example.com/tools/prufyx:local .
