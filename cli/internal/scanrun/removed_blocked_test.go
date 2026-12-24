@@ -68,7 +68,7 @@ func TestSeenRefusalBlocks(t *testing.T) {
 				t.Fatalf("exit %d, findings %+v\n%s", result.Exit, found, gapText(result.Report, ""))
 			}
 			f := found[0]
-			if !strings.Contains(f.Computed, c.message) || !strings.Contains(f.Computed, "https://github.com/kubernetes/kubernetes/") ||
+			if !strings.Contains(f.Computed, c.message) || !strings.Contains(f.Fix, "https://github.com/kubernetes/kubernetes/") ||
 				f.Basis != "empirical" || len(f.Locations) != 1 || f.Citations == nil {
 				t.Errorf("finding %+v", f)
 			}

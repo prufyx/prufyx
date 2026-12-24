@@ -644,9 +644,10 @@ It never gives a pass, and a transition it does not match gets no claim from it.
 ## Removed things other than API versions
 
 A Kubernetes scan also names uses of things that a release removed. No rule
-decides them: each is a gap, so the answer is never a pass. What was removed,
-from which release and where it can stand is in one data file, with the
-upstream source of every row:
+decides them: each is a gap, so the answer is never a pass, except an option
+that its component was [seen to refuse](#options-a-component-was-seen-to-refuse),
+which blocks. What was removed, from which release and where it can stand is in
+one data file, with the upstream source of every row:
 [kubernetes-removed.json](../internal/scanrun/data/kubernetes-removed.json).
 A thing is read only from its carrier:
 
@@ -687,6 +688,39 @@ a kops `Cluster` or of other installer formats, files and commands that a
 Cluster API object writes on a node, a component run under another image and
 container name than its own, and a wrapper other than a shell, `env`, `tini` or
 `dumb-init`.
+
+### Options a component was seen to refuse
+
+For some command-line options of the Kubernetes components, the component
+itself was run at both releases: one accepted the option and the next refused
+it. Such a row of the table has a `seen` entry per component and option, with
+the refusal message word for word, the release that accepted the option, the
+release that refused it and the date. The scan is then `BLOCKED` (exit `10`,
+rule id `kubernetes.removed-flag.<component>.<option>`, evidence basis
+`empirical`) only when all of these hold:
+
+- the upgrade goes from below the release in the table to it or past it, and
+  neither end is a pre-release;
+- the distribution is declared `official_upstream`, and `--require-basis`, when
+  given, includes `empirical`;
+- the option is in the `command` or `args` of a container whose first word is
+  that component, spelled as it was seen (`--name` or `--name=value`, before any
+  `--`);
+- the container image is named after the component (an architecture suffix is
+  allowed) and tagged `v1.N.P`, with `N` not below the `--from` minor version.
+
+Anything else stays the `REMOVED_IN_TARGET` gap described above: kubeadm
+`extraArgs`, configuration files, a shell or another wrapper, an `args` list
+that does not start with the program, an underscore spelling, another image, an
+image without a release tag or pinned behind the cluster, a provider
+distribution, and every option without a `seen` entry. An option that was seen
+accepted and without effect gets no `seen` entry and stays a gap. The entry
+says what the two releases named in it did; other releases are decided by the
+release in the table.
+
+A finding of a removed option cites no pinned source lines: it quotes the
+refusal and links the upstream changelog. It keeps exit code `10` under every
+`--fail-on` value of the command line.
 
 ## One-way changes
 
