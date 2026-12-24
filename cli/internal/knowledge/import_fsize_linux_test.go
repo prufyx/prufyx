@@ -119,9 +119,11 @@ func TestFirstStateWriteFailsForReal(t *testing.T) {
 				t.Fatalf("the import under the size limit did not fail:\n%s", out)
 			}
 			t.Logf("the write failed for real: %s (limit %d bytes, first state.json %d bytes)", childErr, limit, maxState)
-			entries, _ := os.ReadDir(f.store)
-			for _, e := range entries {
-				t.Logf("store entry: %s", e.Name())
+			baseTree := treeDigest(t, base.store)
+			for name := range treeDigest(t, f.store) {
+				if _, ok := baseTree[name]; !ok {
+					t.Logf("added by the child: %s", name)
+				}
 			}
 			if !pendingExists(t, f.store) {
 				t.Fatal("the stopped import left no mark")
