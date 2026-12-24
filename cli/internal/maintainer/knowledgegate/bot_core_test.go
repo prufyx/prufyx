@@ -345,10 +345,10 @@ func TestBotCoreContentCoversEveryFile(t *testing.T) {
 	})
 	t.Run("a mode flipped after the wait", func(t *testing.T) {
 		c := start(t)
-		later(c)
 		if err := os.Chmod(filepath.Join(c.head.Root, filepath.FromSlash(pkg)), 0o755); err != nil {
 			t.Fatal(err)
 		}
+		later(c)
 		c.refused(t, "has stood for 12h", nil)
 	})
 	t.Run("a file added after the wait", func(t *testing.T) {
