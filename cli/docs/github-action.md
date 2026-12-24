@@ -96,7 +96,7 @@ not documented for `pull_request_target`.
 | `version` | yes | A release tag such as `v0.1.0`, or `source`. `latest` is refused. |
 | `verify-attestation` | no | `auto` (default), `true` or `false`. When on, `gh attestation verify` checks that the archive was built by the release workflow for that tag. The install fails if the check fails or `gh` is not on the runner. `auto` is on for a release and off for `source`; `true` with `source` is refused. |
 | `archive-sha256` | no | The SHA-256 of the release archive for the runner's platform. When given, the archive must match it in addition to the release's `SHA256SUMS`. Not valid with `source`. |
-| `paths` | yes | Manifest files or directories, one per line. A line must not start with `-`. |
+| `paths` | yes, for the scan | Manifest files or directories, one per line. A line must not start with `-`. With `check-change: "true"`, no `paths` and none of the scan's own inputs, no scan runs ([check-change](check-change.md#github)). |
 | `to` | yes, unless `config` sets targets | `COMPONENT=VERSION`, one per line. |
 | `from` | no | `COMPONENT=VERSION` in use now, one per line. |
 | `config` | no | A [`prufyx.yaml`](scan-config.md). |

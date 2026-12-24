@@ -191,12 +191,12 @@ time.
 - uses: prufyx/prufyx@REF
   with:
     version: source
-    paths: .
     to: kubernetes=1.34.0
     check-change: "true"
 ```
 
-Replace `REF` by a commit that holds the input. The two folders are the merge
+With no `paths` and none of the scan's own inputs, no scan runs. Without `to`
+the change is still compared. Replace `REF` by a commit that holds the input. The two folders are the merge
 base and the head of the pull request. The report is in the job summary and at
 the path of the `check-change-report` output. The other inputs of the step are
 `from`, `config`, `distribution`, `redact`,

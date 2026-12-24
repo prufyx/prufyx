@@ -34,8 +34,12 @@ inputs:
     required: false
     default: auto
   paths:
-    description: Manifest files or directories to scan, one per line.
-    required: true
+    description: >-
+      Manifest files or directories to scan, one per line. The scan needs them.
+      With check-change "true" they can be left out, and then no scan runs and
+      the exit-code, verdict and report-file outputs are empty.
+    required: false
+    default: ""
   to:
     description: Target versions, COMPONENT=VERSION, one per line (for example kubernetes=1.25.3).
     required: false
@@ -142,6 +146,8 @@ inputs:
       nothing is written to the pull request. It takes to, from, config,
       distribution and redact from the inputs of those names (check out with
       fetch-depth: 0). Needs a prufyx that has the command. Off by default.
+      With no paths and none of the scan's own inputs, only this check runs;
+      without to it still says what changes.
     required: false
     default: "false"
   check-change-cluster-matches-old:
@@ -203,8 +209,11 @@ runs:
         PRUFYX_ACTION_PATH: ${{ github.action_path }}
       run: bash "$PRUFYX_ACTION_PATH/scripts/action/install.sh"
 
+    # Left out only when check-change is on and nothing the scan alone reads is
+    # given. In every other case it runs, and it refuses empty paths itself.
     - name: Scan
       id: scan
+      if: ${{ inputs.check-change != 'true' || inputs.paths != '' || inputs.update-pr == 'true' || inputs.knowledge-db != '' || inputs.require-basis != '' || inputs.resource-scope-complete != '' || inputs.target-api-apply-required != '' || inputs.fail-on != 'blocked,unknown' || inputs.format != 'json' }}
       shell: bash
       env:
         PRUFYX_IN_PATHS: ${{ inputs.paths }}
