@@ -44,10 +44,12 @@ func TestCapabilityMismatchIsUnsupportedNotIntegrity(t *testing.T) {
 // is also exit 15.
 func TestAnotherBaseCapabilityWithEqualEngineCapabilityIsAMismatch(t *testing.T) {
 	base := projectsTargets(t, "5", nil)
-	mark := regexp.MustCompile(`"baseCapabilityDigest":"sha256:[0-9a-f]{64}"`)
-	index := mark.ReplaceAll(base[ConstraintsProjectsIndexTargetPath], []byte(`"baseCapabilityDigest":"sha256:`+strings.Repeat("ef", 32)+`"`))
-	if string(index) == string(base[ConstraintsProjectsIndexTargetPath]) {
-		t.Fatal("base capability digest not found in the index")
+	// The fixture index carries no mark: add one after the engine capability,
+	// where the index writes it, and leave the engine capability as it is.
+	engine := regexp.MustCompile(`("engineCapabilityDigest":"sha256:[0-9a-f]{64}")`)
+	index := engine.ReplaceAll(base[ConstraintsProjectsIndexTargetPath], []byte(`$1,"baseCapabilityDigest":"sha256:`+strings.Repeat("ef", 32)+`"`))
+	if string(index) == string(base[ConstraintsProjectsIndexTargetPath]) || strings.Count(string(index), "baseCapabilityDigest") != 1 {
+		t.Fatal("engine capability digest not found in the index, or the index already carries a mark")
 	}
 	base[ConstraintsProjectsIndexTargetPath] = index
 	f := newProjectsFixture(t)
