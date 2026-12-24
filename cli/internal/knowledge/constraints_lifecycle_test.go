@@ -131,8 +131,13 @@ func TestConstraintsInterruptedImportsRequireExactRetry(t *testing.T) {
 				if established {
 					wrongPackage.PackagePath = state.p1
 				}
-				if _, err := ImportConstraints(wrongPackage); !errors.Is(err, ErrRecoveryRequired) {
-					t.Fatalf("different package resumed transaction: %v", err)
+				// Refused (recovery required before; now by its own checks
+				// before it writes anything) and the stopped import stays.
+				if done, err := ImportConstraints(wrongPackage); err == nil || done.Status == "IMPORTED" {
+					t.Fatalf("different package accepted: %+v %v", done, err)
+				}
+				if !pendingExists(t, state.store) {
+					t.Fatal("the mark of the stopped import is gone")
 				}
 				wrongAssertions := req
 				wrongAssertions.ExpectedRevision = ""
@@ -313,8 +318,11 @@ func TestConstraintsRootRotationRecoveryKeepsGenericProfileBound(t *testing.T) {
 	if _, err := fixedConstraintsImport(t, failure, now, "refresh-returned"); !errors.Is(err, constraintsProcessCut) {
 		t.Fatalf("root rotation cut error=%v", err)
 	}
-	if _, err := ImportConstraints(continuation); !errors.Is(err, ErrRecoveryRequired) {
-		t.Fatalf("different root-rotation package resumed transaction: %v", err)
+	if done, err := ImportConstraints(continuation); err == nil || done.Status == "IMPORTED" {
+		t.Fatalf("different root-rotation package accepted: %+v %v", done, err)
+	}
+	if !pendingExists(t, state.store) {
+		t.Fatal("the mark of the stopped import is gone")
 	}
 	rejected, err := ImportConstraints(failure)
 	if !errors.Is(err, ErrIntegrity) || rejected.Status != "REJECTED" || !rejected.TrustStateAdvanced || rejected.SelectionChanged {

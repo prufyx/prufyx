@@ -49,8 +49,14 @@ func TestInitialImportFaultHooksRequireExactResume(t *testing.T) {
 			}
 			other := req
 			other.PackagePath = writeJournalFile(t, dir, "revision-2.tar", artifacts.Revision2)
-			if _, err = Import(other, journalAdmission); !errors.Is(err, ErrRecoveryRequired) {
-				t.Fatalf("different package resumed transaction: %v", err)
+			// A different package is refused (before: recovery required; now it
+			// fails its own checks, here the pins of the request, before it
+			// writes anything) and the stopped import stays to be resumed.
+			if done, importErr := Import(other, journalAdmission); importErr == nil || done.Status == "IMPORTED" {
+				t.Fatalf("different package accepted: %+v %v", done, importErr)
+			}
+			if !pendingExists(t, storeRoot) {
+				t.Fatal("the mark of the stopped import is gone")
 			}
 			other = req
 			other.ExpectedRevision = ""
