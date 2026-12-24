@@ -145,6 +145,17 @@ func TestCompareNeverPrintsAValueOfAnObject(t *testing.T) {
 	meta := func(name string) map[string]any { return map[string]any{"name": name, "namespace": "shop"} }
 	// side writes every kind of object with value where a value stands.
 	side := func(value, tag string, immutable bool) string {
+		// Each program's tag names the version a step declares for it: a
+		// declared version that contradicts its tag is refused.
+		tagOfStep := func(before, after string) string {
+			switch tag {
+			case "v2.55.1":
+				return before
+			case "v3.0.0":
+				return after
+			}
+			return tag
+		}
 		secret := map[string]any{"apiVersion": "v1", "kind": "Secret", "metadata": meta("db"), "type": "Opaque",
 			"immutable": immutable, "data": map[string]any{"password": base64.StdEncoding.EncodeToString([]byte(value))},
 			"stringData": map[string]any{"token": value}}
@@ -172,8 +183,8 @@ func TestCompareNeverPrintsAValueOfAnObject(t *testing.T) {
 			"spec": map[string]any{"password": value, "version": value, "image": "registry.example/demo:" + tag}})
 		return object(secret) + object(config) + job + custom +
 			workload("Deployment", "prometheus", "quay.io/prometheus/prometheus:"+tag) +
-			workload("StatefulSet", "thanos", "quay.io/thanos/thanos:"+tag) +
-			workload("Deployment", "cortex", "quay.io/cortexproject/cortex:"+tag)
+			workload("StatefulSet", "thanos", "quay.io/thanos/thanos:"+tagOfStep("v0.37.2", "v0.38.0")) +
+			workload("Deployment", "cortex", "quay.io/cortexproject/cortex:"+tagOfStep("v1.17.1", "v1.18.0"))
 	}
 	records := writeRecords(t, oldRecord(), newRecord())
 	for _, step := range [][]string{
@@ -211,6 +222,6 @@ func TestCompareRefusalHoldsNoValue(t *testing.T) {
 		noPlanted(t, true, name, good, bad, args...)
 		// After an object, a scalar and a wrongly tagged value are read past
 		// without a refusal.
-		noPlanted(t, name != "scalar" && name != "bad tag",name+" after an object", good, good+"# new\n---\n"+bad, args...)
+		noPlanted(t, name != "scalar" && name != "bad tag", name+" after an object", good, good+"# new\n---\n"+bad, args...)
 	}
 }
