@@ -295,8 +295,10 @@ expired rule, a missing declaration. Read the reason lines. Full tables:
   store that is older for any asked project is not used. If the store's
   signed metadata has expired, the embedded knowledge is used with a warning
   (run `db update`). If the store is invalid, rolled back or not private, the
-  command stops with exit `3` and does not fall back silently; repair it with
-  `db update`, remove the store, or pass `--knowledge=embedded`.
+  command stops with exit `3` and does not fall back silently; run `db update`
+  (it replaces a database that an older prufyx made, and refuses a damaged
+  one), remove the store directory named in the message and run `db update`, or
+  pass `--knowledge=embedded`.
 - `scan` and `check cncf` never refresh anything on their own. Details and
   exact flags: [knowledge updates](knowledge-updates.md).
 
