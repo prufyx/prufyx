@@ -121,6 +121,8 @@ class StartRuns(unittest.TestCase):
         self.assertEqual(start_runs.more_values("10s")[:2], ["10s", "1"])
         self.assertEqual(start_runs.more_values(None)[0], "1")
         self.assertNotIn("true", start_runs.more_values("true"))
+        # Some options take a day without a time.
+        self.assertIn("2020-01-01", start_runs.more_values(None))
 
     def test_no_start_while_the_machine_is_busy(self):
         loads, slept = [(40.0, 0, 0), (25.0, 0, 0), (24.0, 0, 0)], []
