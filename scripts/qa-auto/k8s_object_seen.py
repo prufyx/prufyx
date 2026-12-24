@@ -892,8 +892,8 @@ def use_release_binaries(node):
         raise RuntimeError("release binaries not installed: " + err[-400:])
     time.sleep(20)
     for _ in range(60):
-        running = [c for c in node.containers("kube-controller-manager") if c.get("state") == "CONTAINER_RUNNING"]
-        if running and api_ready(node) and image in json.dumps(running[0].get("image", {})):
+        items = node.get("-n kube-system pod -l component=kube-controller-manager").get("items", [])
+        if items and items[0]["spec"]["containers"][0]["image"] == image and is_running(items[0]):
             return
         time.sleep(3)
     raise RuntimeError("the upstream controller manager did not start")
@@ -960,6 +960,11 @@ def run_version(minor, checks, results):
             if phase in ("pods", "static"):
                 node.k("delete pods --all --grace-period=0 --force")
                 node.run("rm -f /etc/kubernetes/manifests/r[0-9]*.yaml")
+    except Exception:
+        for entry in checks:
+            if key_of(entry[0], entry[1], minor) not in results:
+                fail(entry, traceback.format_exc()[-600:])
+        raise
     finally:
         delete_cluster(node)
         say("deleted " + node.cluster)
@@ -969,6 +974,10 @@ def run(only):
     os.makedirs(OUT, exist_ok=True)
     work = plan(only)
     results = load()
+    # A result of an earlier run must not stand in for one of this run.
+    for minor, checks in work.items():
+        for entry in checks:
+            results.pop(key_of(entry[0], entry[1], minor), None)
     with concurrent.futures.ThreadPoolExecutor(PARALLEL) as pool:
         futures = [pool.submit(run_version, minor, work[minor], results) for minor in sorted(work)]
         for future in futures:
