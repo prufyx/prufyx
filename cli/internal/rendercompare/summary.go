@@ -93,12 +93,12 @@ func (c *comparison) changes(checks []Check) []Change {
 			is, _ := next.Value[field].(map[string]any)
 			for name, value := range is {
 				if previous, found := was[name]; !found || !reflect.DeepEqual(previous, value) {
-					changed = append(changed, c.private(name))
+					changed = append(changed, c.shownKey(name))
 				}
 			}
 			for name := range was {
 				if _, found := is[name]; !found {
-					changed = append(changed, c.private(name))
+					changed = append(changed, c.shownKey(name))
 				}
 			}
 		}
