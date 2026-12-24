@@ -162,7 +162,7 @@ class Lane(lanes.Lane):
         self.assertEqual(code, 0, out)
         db = lanes.lane().State(self.state / "state.db")
         record = json.loads(db.history()["chart.demo.2.0.0-to-2.0.1"][0]["record"])
-        self.assertEqual(record["comparison"], "no published answer: a chart-version step, observed only")
+        self.assertEqual(record["comparison"], "no published answer: a chart-version step; observed only, nothing confirmed")
         self.assertEqual(record["chart"]["from"], "2.0.0")
 
 
