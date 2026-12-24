@@ -199,7 +199,9 @@ func TestCoreEvidenceCollector(t *testing.T) {
 		"readings": func() error {
 			return botReadingsControl(ev, keys, "sha256:"+strings.Repeat("d", 64), content)
 		},
-		"announced": func() error { return botAnnouncedControl(ev, botAnnouncer{login: announcerLogin, appID: githubActionsAppID}, content, announced, now) },
+		"announced": func() error {
+			return botAnnouncedControl(ev, botAnnouncer{login: announcerLogin, appID: githubActionsAppID}, content, announced, now)
+		},
 	} {
 		if err := control(); err != nil {
 			t.Errorf("%s: %v", name, err)
