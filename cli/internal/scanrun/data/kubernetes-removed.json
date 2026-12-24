@@ -55,11 +55,15 @@
       {"component": "kube-apiserver", "name": "experimental-encryption-provider-config", "message": "Error: unknown flag: --experimental-encryption-provider-config", "accepted": "1.23.17", "refused": "1.24.0", "date": "2026-12-24"},
       {"component": "kube-apiserver", "name": "target-ram-mb", "message": "Error: unknown flag: --target-ram-mb", "accepted": "1.23.17", "refused": "1.24.0", "date": "2026-12-24"},
       {"component": "kube-apiserver", "name": "deserialization-cache-size", "message": "Error: unknown flag: --deserialization-cache-size", "accepted": "1.23.17", "refused": "1.24.0", "date": "2026-12-24"}
+    ], "distributionSeen": [
+      {"distribution": "k3s", "component": "kube-apiserver", "name": "insecure-port", "message": "Error: unknown flag: --insecure-port", "accepted": "1.23.17", "refused": "1.24.17", "date": "2026-12-24"}
     ]},
     {"release": "1.24", "carrier": "flag", "components": ["kube-controller-manager"], "names": ["port", "address", "deployment-controller-sync-period"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.24.md", "seen": [
       {"component": "kube-controller-manager", "name": "port", "message": "Error: unknown flag: --port", "accepted": "1.23.17", "refused": "1.24.0", "date": "2026-12-24"},
       {"component": "kube-controller-manager", "name": "address", "message": "Error: unknown flag: --address", "accepted": "1.23.17", "refused": "1.24.0", "date": "2026-12-24"},
       {"component": "kube-controller-manager", "name": "deployment-controller-sync-period", "message": "Error: unknown flag: --deployment-controller-sync-period", "accepted": "1.23.17", "refused": "1.24.0", "date": "2026-12-24"}
+    ], "distributionSeen": [
+      {"distribution": "k3s", "component": "kube-controller-manager", "name": "port", "message": "Error: unknown flag: --port", "accepted": "1.23.17", "refused": "1.24.17", "date": "2026-12-24"}
     ]},
     {"release": "1.24", "carrier": "flag", "components": ["kube-scheduler"], "names": ["port", "address"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.24.md", "seen": [
       {"component": "kube-scheduler", "name": "port", "message": "Error: unknown flag: --port", "accepted": "1.23.17", "refused": "1.24.0", "date": "2026-12-24"},
@@ -150,6 +154,10 @@
       {"component": "kube-proxy", "name": "stderrthreshold", "message": "Error: unknown flag: --stderrthreshold", "accepted": "1.25.16", "refused": "1.26.0", "date": "2026-12-24"},
       {"component": "kube-proxy", "name": "one-output", "message": "Error: unknown flag: --one-output", "accepted": "1.25.16", "refused": "1.26.0", "date": "2026-12-24"},
       {"component": "kube-proxy", "name": "log-backtrace-at", "message": "Error: unknown flag: --log-backtrace-at", "accepted": "1.25.16", "refused": "1.26.0", "date": "2026-12-24"}
+    ], "distributionSeen": [
+      {"distribution": "k3s", "component": "kube-apiserver", "name": "logtostderr", "message": "Error: unknown flag: --logtostderr", "accepted": "1.25.16", "refused": "1.26.15", "date": "2026-12-24"},
+      {"distribution": "k3s", "component": "kube-controller-manager", "name": "logtostderr", "message": "Error: unknown flag: --logtostderr", "accepted": "1.25.16", "refused": "1.26.15", "date": "2026-12-24"},
+      {"distribution": "k3s", "component": "kubelet", "name": "logtostderr", "message": "Error: failed to parse kubelet flag: unknown flag: --logtostderr", "accepted": "1.25.16", "refused": "1.26.15", "date": "2026-12-24"}
     ]},
     {"release": "1.26", "carrier": "flag-value", "components": ["kube-proxy"], "names": ["proxy-mode"], "values": ["userspace"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.26.md"},
     {"release": "1.26", "carrier": "config-field", "kinds": ["KubeProxyConfiguration"], "path": "mode", "values": ["userspace"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.26.md"},
@@ -161,12 +169,16 @@
     {"release": "1.27", "carrier": "flag", "components": ["kube-controller-manager"], "names": ["enable-taint-manager", "pod-eviction-timeout"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.27.md", "seen": [
       {"component": "kube-controller-manager", "name": "enable-taint-manager", "message": "Error: unknown flag: --enable-taint-manager", "accepted": "1.26.15", "refused": "1.27.0", "date": "2026-12-24"},
       {"component": "kube-controller-manager", "name": "pod-eviction-timeout", "message": "Error: unknown flag: --pod-eviction-timeout", "accepted": "1.26.15", "refused": "1.27.0", "date": "2026-12-24"}
+    ], "distributionSeen": [
+      {"distribution": "k3s", "component": "kube-controller-manager", "name": "pod-eviction-timeout", "message": "Error: unknown flag: --pod-eviction-timeout", "accepted": "1.26.15", "refused": "1.27.16", "date": "2026-12-24"}
     ]},
     {"release": "1.27", "carrier": "flag", "components": ["kube-apiserver", "kubelet"], "names": ["master-service-namespace"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.27.md", "seen": [
       {"component": "kube-apiserver", "name": "master-service-namespace", "message": "Error: unknown flag: --master-service-namespace", "accepted": "1.26.15", "refused": "1.27.0", "date": "2026-12-24"}
     ]},
     {"release": "1.27", "carrier": "flag", "components": ["kubelet"], "names": ["container-runtime"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.27.md", "seen": [
       {"component": "kubelet", "name": "container-runtime", "message": "\"command failed\" err=\"failed to parse kubelet flag: unknown flag: --container-runtime\"", "accepted": "1.26.15", "refused": "1.27.16", "date": "2026-12-24"}
+    ], "distributionSeen": [
+      {"distribution": "k3s", "component": "kubelet", "name": "container-runtime", "message": "Error: failed to parse kubelet flag: unknown flag: --container-runtime", "accepted": "1.26.15", "refused": "1.27.16", "date": "2026-12-24"}
     ]},
     {"release": "1.27", "carrier": "config-api", "apiVersion": "kubeadm.k8s.io/v1beta2", "kinds": ["ClusterConfiguration", "InitConfiguration", "JoinConfiguration", "ClusterStatus"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.27.md"},
 
@@ -281,6 +293,9 @@
       {"component": "kube-scheduler", "message": "Error: invalid argument \"NAME=VALUE\" for \"--feature-gates\" flag: unrecognized feature gate: NAME", "accepted": "1.23.17", "refused": "1.24.0", "date": "2026-12-24"},
       {"component": "kubelet", "message": "Error: failed to set feature gates from initial flags-based config: unrecognized feature gate: NAME", "accepted": "1.23.17", "refused": "1.24.17", "date": "2026-12-24"},
       {"component": "kube-proxy", "message": "\"command failed\" err=\"failed complete: unrecognized feature gate: NAME\"", "accepted": "1.23.17", "refused": "1.24.0", "date": "2026-12-24"}
+    ], "distributionSeen": [
+      {"distribution": "k3s", "component": "kube-apiserver", "name": "NamespaceDefaultLabelName", "value": "true", "message": "Error: invalid argument \"NamespaceDefaultLabelName=true\" for \"--feature-gates\" flag: unrecognized feature gate: NamespaceDefaultLabelName", "accepted": "1.23.17", "refused": "1.24.17", "date": "2026-12-24"},
+      {"distribution": "k3s", "component": "kube-controller-manager", "name": "NamespaceDefaultLabelName", "value": "true", "message": "Error: invalid argument \"NamespaceDefaultLabelName=true\" for \"--feature-gates\" flag: unrecognized feature gate: NamespaceDefaultLabelName", "accepted": "1.23.17", "refused": "1.24.17", "date": "2026-12-24"}
     ]},
     {"release": "1.25", "carrier": "feature-gate", "components": ["kube-apiserver", "kube-controller-manager", "kube-scheduler", "kubelet", "kube-proxy"], "names": ["CSIServiceAccountToken", "EndpointSlice", "EndpointSliceNodeName", "EndpointSliceProxying", "GenericEphemeralVolume", "IngressClassNamespacedParams", "StorageObjectInUseProtection", "TTLAfterFinished", "VolumeSubpath", "WindowsEndpointSliceProxying", "ConfigurableFSGroupPolicy", "CSIVolumeFSGroupPolicy", "PodDisruptionBudget", "SelectorIndex"], "source": "https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates-removed/", "seen": [
       {"component": "kube-apiserver", "message": "Error: invalid argument \"NAME=VALUE\" for \"--feature-gates\" flag: unrecognized feature gate: NAME", "accepted": "1.24.17", "refused": "1.25.0", "date": "2026-12-24"},
@@ -301,6 +316,10 @@
       {"component": "kube-scheduler", "message": "Error: invalid argument \"NAME=VALUE\" for \"--feature-gates\" flag: unrecognized feature gate: NAME", "accepted": "1.25.16", "refused": "1.26.0", "date": "2026-12-24"},
       {"component": "kubelet", "message": "\"command failed\" err=\"failed to set feature gates from initial flags-based config: unrecognized feature gate: NAME\"", "accepted": "1.25.16", "refused": "1.26.15", "date": "2026-12-24"},
       {"component": "kube-proxy", "message": "\"command failed\" err=\"failed complete: unrecognized feature gate: NAME\"", "accepted": "1.25.16", "refused": "1.26.0", "date": "2026-12-24"}
+    ], "distributionSeen": [
+      {"distribution": "k3s", "component": "kube-apiserver", "name": "DefaultPodTopologySpread", "value": "true", "message": "Error: invalid argument \"DefaultPodTopologySpread=true\" for \"--feature-gates\" flag: unrecognized feature gate: DefaultPodTopologySpread", "accepted": "1.25.16", "refused": "1.26.15", "date": "2026-12-24"},
+      {"distribution": "k3s", "component": "kube-controller-manager", "name": "DefaultPodTopologySpread", "value": "true", "message": "Error: invalid argument \"DefaultPodTopologySpread=true\" for \"--feature-gates\" flag: unrecognized feature gate: DefaultPodTopologySpread", "accepted": "1.25.16", "refused": "1.26.15", "date": "2026-12-24"},
+      {"distribution": "k3s", "component": "kubelet", "name": "DefaultPodTopologySpread", "value": "true", "message": "Error: failed to set feature gates from initial flags-based config: unrecognized feature gate: DefaultPodTopologySpread", "accepted": "1.25.16", "refused": "1.26.15", "date": "2026-12-24"}
     ]},
     {"release": "1.27", "carrier": "feature-gate", "components": ["kube-apiserver", "kube-controller-manager", "kube-scheduler", "kubelet", "kube-proxy"], "names": ["ControllerManagerLeaderMigration", "CSIInlineVolume", "CSIMigration", "CSIMigrationAWS", "CSIMigrationAzureDisk", "DaemonSetUpdateSurge", "EphemeralContainers", "ExpandCSIVolumes", "ExpandInUsePersistentVolumes", "ExpandPersistentVolumes", "IdentifyPodOS", "LocalStorageCapacityIsolation", "NetworkPolicyEndPort", "StatefulSetMinReadySeconds"], "source": "https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates-removed/", "seen": [
       {"component": "kube-apiserver", "message": "Error: invalid argument \"NAME=VALUE\" for \"--feature-gates\" flag: unrecognized feature gate: NAME", "accepted": "1.26.15", "refused": "1.27.0", "date": "2026-12-24"},
@@ -308,6 +327,10 @@
       {"component": "kube-scheduler", "message": "Error: invalid argument \"NAME=VALUE\" for \"--feature-gates\" flag: unrecognized feature gate: NAME", "accepted": "1.26.15", "refused": "1.27.0", "date": "2026-12-24"},
       {"component": "kubelet", "message": "\"command failed\" err=\"failed to set feature gates from initial flags-based config: unrecognized feature gate: NAME\"", "accepted": "1.26.15", "refused": "1.27.16", "date": "2026-12-24"},
       {"component": "kube-proxy", "message": "\"command failed\" err=\"failed complete: unrecognized feature gate: NAME\"", "accepted": "1.26.15", "refused": "1.27.0", "date": "2026-12-24"}
+    ], "distributionSeen": [
+      {"distribution": "k3s", "component": "kube-apiserver", "name": "CSIMigration", "value": "true", "message": "Error: invalid argument \"CSIMigration=true\" for \"--feature-gates\" flag: unrecognized feature gate: CSIMigration", "accepted": "1.26.15", "refused": "1.27.16", "date": "2026-12-24"},
+      {"distribution": "k3s", "component": "kube-controller-manager", "name": "CSIMigration", "value": "true", "message": "Error: invalid argument \"CSIMigration=true\" for \"--feature-gates\" flag: unrecognized feature gate: CSIMigration", "accepted": "1.26.15", "refused": "1.27.16", "date": "2026-12-24"},
+      {"distribution": "k3s", "component": "kubelet", "name": "CSIMigration", "value": "true", "message": "Error: failed to set feature gates from initial flags-based config: unrecognized feature gate: CSIMigration", "accepted": "1.26.15", "refused": "1.27.16", "date": "2026-12-24"}
     ]},
     {"release": "1.28", "carrier": "feature-gate", "components": ["kube-apiserver", "kube-controller-manager", "kube-scheduler", "kubelet", "kube-proxy"], "names": ["AdvancedAuditing", "CSIMigrationGCE", "CSIStorageCapacity", "DelegateFSGroupToCSIDriver", "DevicePlugins", "DisableAcceleratorUsageMetrics", "DryRun", "EndpointSliceTerminatingCondition", "MixedProtocolLBService", "NetworkPolicyStatus", "PodHasNetworkCondition", "PodSecurity", "ServiceInternalTrafficPolicy", "ServiceIPStaticSubrange", "UserNamespacesStatelessPodsSupport", "WindowsHostProcessContainers", "KubeletCredentialProviders"], "source": "https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates-removed/", "seen": [
       {"component": "kube-apiserver", "message": "Error: invalid argument \"NAME=VALUE\" for \"--feature-gates\" flag: unrecognized feature gate: NAME", "accepted": "1.27.16", "refused": "1.28.0", "date": "2026-12-24"},
