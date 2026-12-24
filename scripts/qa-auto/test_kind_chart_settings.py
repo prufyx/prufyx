@@ -102,6 +102,17 @@ class Committed(unittest.TestCase):
         self.assertEqual(values, {"cilium": {"operator": {"replicas": 1}},
                                   "traefik": {"service": {"spec": {"type": "NodePort"}}}})
 
+    def test_renovate_gets_its_required_config_and_victoria_metrics_distributed_short_names(self):
+        """The renovate chart does not render without renovate.config. The distributed chart's computed fullname makes
+        the names of its global vmauth services longer than a Service name may be."""
+        steps, entries = made(*(asked.one(chart, repository=repository) for chart, repository in (
+            ("renovate", "https://docs.renovatebot.com/helm-charts"),
+            ("victoria-metrics-distributed", "https://victoriametrics.github.io/helm-charts"))))
+        kind_requests.apply_settings(kind_requests.read_settings(HERE / "kind_chart_settings.json"), steps, entries)
+        values = {one["chart"]["name"]: one["chart"].get("values") for one in steps.values()}
+        self.assertEqual(values, {"renovate": {"renovate": {"config": '{"token":"..."}'}},
+                                  "victoria-metrics-distributed": {"fullnameOverride": "vmd"}})
+
     def test_project_steps_apply_the_documented_definitions(self):
         doc = json.loads((HERE / "kind_queue_definitions.json").read_text())
         for project in ("antrea", "node-feature-discovery", "scylla-operator"):
