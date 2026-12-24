@@ -71,7 +71,7 @@ class OptionStarts(unittest.TestCase):
         files = self.files() + self.files([value], [control(OLD, "accepted", "-prufyx-no-such-option=true")], "-rest")
         code, said = self.run_lane(*files)
         self.assertEqual(code, 0, said)
-        self.assertIn("2 rows read, 2 added, 2 held", said)
+        self.assertIn("2 rows read, 2 added, 0 filled, 2 held", said)
         first, second = self.held()
         self.assertEqual([first[k] for k in TABLE], ["bee", "b", OLD, NEW, "--x", "bool", "refused", "refused",
                                                      "accepted", "not_measured", "refused", "refused"])
